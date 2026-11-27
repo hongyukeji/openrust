@@ -332,3 +332,7 @@ Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状
 以 27e4bb00c 为基线，Rust 1.95.0 在 Windows x64 Docker 的 Linux AMD64 Debian 容器通过真实 schedule:run。非交互 sudo 1.9.13p3 以 nobody 执行 /usr/bin/id，输出文件内容为 nobody，真实文件 UID 与该账户相同。定向 scheduling Clippy 和格式通过。日志位于 target/tmp/scheduler-linux-user。后台钩子、Redis、命令环境和同一进程场景下的 Telescope 持久化继续验收。
 
 同一 Linux AMD64 环境再以 SQLite 实测 Telescope。已有用例核对有效时区、显式时区和空值；新增用例从真实 schedule:run 以 nobody 启动 /usr/bin/id，并确认 Telescope 实际存储 user 与 output 均为 nobody。复验首轮因归档文件时间触发旧二进制而执行零项，刷新隔离源码时间后定向通过 1 项，provider 严格 Clippy 通过。同一框架测试二进制连隔离 Redis 8.12.0 实际通过双进程重叠、选举和中断用例。后台用户钩子与环境传播仍待 Linux 联合复验。
+
+### Linux 后台调度用户与 Redis 锁
+
+以 27e4bb00c 隔离源码构建独立应用探针，Rust 1.95.0、Linux AMD64 Debian、sudo 1.9.13p3 与 Redis 8.12.0。真实 schedule:run 派生 schedule:finish。外部命令与完成钩子均以 nobody 执行，两个输出文件的 UID 都与该账户一致。钩子从显式 --env=matrix 加载 .env.matrix，读到区分于默认环境的值。命令在门闩等待时 Redis 中存在互斥键，第二个调度进程跳过任务。解除门闩后钩子执行，Redis 键归零。探针、复跑脚本及日志位于 target/tmp/scheduler-linux-user，验收容器退出。
