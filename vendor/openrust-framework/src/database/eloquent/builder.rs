@@ -1064,6 +1064,46 @@ impl<M: Model> Builder<'static, M> {
     }
 
     #[track_caller]
+    pub fn exists(self) -> impl Future<Output = DatabaseResult<bool>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.exists().await
+        })
+    }
+
+    #[track_caller]
+    pub fn doesnt_exist(self) -> impl Future<Output = DatabaseResult<bool>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.doesnt_exist().await
+        })
+    }
+
+    #[track_caller]
+    pub fn exists_or<T, Fut>(
+        self,
+        callback: impl FnOnce() -> Fut,
+    ) -> impl Future<Output = DatabaseResult<query::ExistsOr<T>>>
+    where
+        Fut: Future<Output = DatabaseResult<T>>,
+    {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.exists_or(callback).await
+        })
+    }
+
+    #[track_caller]
+    pub fn doesnt_exist_or<T, Fut>(
+        self,
+        callback: impl FnOnce() -> Fut,
+    ) -> impl Future<Output = DatabaseResult<query::ExistsOr<T>>>
+    where
+        Fut: Future<Output = DatabaseResult<T>>,
+    {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.doesnt_exist_or(callback).await
+        })
+    }
+
+    #[track_caller]
     pub fn count(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.to_base()?.count(column).await

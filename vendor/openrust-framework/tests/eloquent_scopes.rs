@@ -182,6 +182,30 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    let hidden = || {
+        let mut query = q();
+        query.where_key(2);
+        query
+    };
+    assert!(q().exists().await.unwrap());
+    assert!(hidden().doesnt_exist().await.unwrap());
+    assert!(hidden().without_global_scopes().exists().await.unwrap());
+    assert!(matches!(
+        hidden().exists_or(|| async { Ok(42) }).await.unwrap(),
+        query::ExistsOr::Callback(42)
+    ));
+    assert!(matches!(
+        hidden()
+            .doesnt_exist_or(|| async { Err::<(), _>(DatabaseError::RecordNotFound) })
+            .await
+            .unwrap(),
+        query::ExistsOr::Satisfied
+    ));
+    assert!(matches!(
+        q().doesnt_exist_or(|| async { Err::<(), _>(DatabaseError::RecordNotFound) })
+            .await,
+        Err(DatabaseError::RecordNotFound)
+    ));
     assert_eq!(q().count("*").await.unwrap(), 1);
     assert_eq!(q().min("id").await.unwrap(), Value::from(1));
     let unscoped = || q().without_global_scopes();
