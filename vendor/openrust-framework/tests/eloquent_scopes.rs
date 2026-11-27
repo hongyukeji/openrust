@@ -18,6 +18,7 @@ use std::sync::{
 struct Item(ModelState);
 struct Child(ModelState);
 struct Custom(ModelState);
+struct TableKey(ModelState);
 struct Visible;
 struct Tenant;
 impl Scope<Item> for Visible {
@@ -81,6 +82,19 @@ impl Model for Custom {
     state!();
     fn new_eloquent_builder(query: query::Builder<'static>) -> Builder<'static, Self> {
         Builder::from_query(query.r#where("tenant", "=", 2))
+    }
+}
+impl Model for TableKey {
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata = ModelMetadata::new("parity_default_keys")
+            .timestamps(None, None)
+            .unique_ids(&["table_key"]);
+        &META
+    }
+    state!();
+
+    fn new_unique_id(&self) -> DatabaseResult<Option<String>> {
+        Ok(Some(self.get_table().to_owned()))
     }
 }
 struct Extended(Arc<AtomicUsize>, Arc<AtomicUsize>);
@@ -158,6 +172,28 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
     let model = q().find_or_fail(1).await.unwrap();
+    db.statement(
+        "create table parity_custom_keys (table_key varchar(64) primary key)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let mut prototype = TableKey::new_instance_on(&db, Default::default()).unwrap();
+    prototype.set_table("parity_custom_keys");
+    let query = prototype.new_query().unwrap();
+    let rows = query
+        .fill_for_insert(vec![Default::default()])
+        .await
+        .unwrap();
+    assert_eq!(rows[0]["table_key"], "parity_custom_keys".into());
+    assert!(query.fill_and_insert(rows).await.unwrap());
+    assert_eq!(
+        db.table("parity_custom_keys")
+            .pluck("table_key")
+            .await
+            .unwrap(),
+        ["parity_custom_keys".into()]
+    );
     assert_eq!(
         ids(q()
             .order_by("id", "asc")

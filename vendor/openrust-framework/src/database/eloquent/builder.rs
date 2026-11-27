@@ -1949,6 +1949,9 @@ impl<M: Model> Builder<'static, M> {
         let mut prepared = Vec::with_capacity(rows.len());
         for row in rows {
             let mut model = M::new_instance_on(&self.connection, Attributes::new())?;
+            if let Some(table) = self.model_table {
+                model.set_table(table);
+            }
             let state = model.state_mut();
             state.casts.merge_from(&self.casts);
             let mut attributes = state.attributes.clone();
