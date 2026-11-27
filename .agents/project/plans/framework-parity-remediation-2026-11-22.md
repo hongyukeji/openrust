@@ -963,3 +963,5 @@ P1表示优先处理明显能力／协议／资源行为缺口；P2表示迁移�
 `TestResponse::json_at` 与 `collect` 对应固定响应的路径读取和集合转换，复用已有有序 `Collection::from_value`。实际 HTTP 消费者覆盖对象键序、数组、标量、缺失、空值与无效 JSON。以 `c133f0346` 为基线，Windows x64、Rust 1.95.0 的 `test_response_assertions` 10 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器 12 组通过。
 
 `TestResponse::get_cookie` 对应固定响应的首个同名 Cookie 读取。真实 HTTP 响应覆盖百分号解码、路径、域、安全属性、SameSite、Partitioned、缺失、框架密文和无效密文。PHP 对象反序列化与不可从响应头推断的原始标志留在兼容边界。以 `fa9e5e8d7` 为基线，Windows x64、Rust 1.95.0 的 `test_response_metadata` 7 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器 12 组通过。
+
+`TestResponse::from_base_response` 捕获独立构造的框架响应，保留状态、响应头和原始响应类型。Rust 入口异步读取正文，与 `TestApp` 共用捕获限额及超时。以 `fcbcf7350` 为基线，Windows x64、Rust 1.95.0 的 `test_response_metadata` 和 `test_response_assertions` 共 18 项通过，包括流类型、内容、限额与超时。两目标严格 Clippy、格式、三语站点及浏览器 12 组通过。

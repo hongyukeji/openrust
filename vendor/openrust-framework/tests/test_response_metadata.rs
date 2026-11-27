@@ -4,7 +4,7 @@ use openrust::{
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode, StreamedJson},
     routing::{RouteGroup, RouteParameter, SignatureMode},
     support::facades::{Route, Url},
-    testing::{TestApp, TestResponse},
+    testing::{ResponseCaptureOptions, TestApp, TestResponse},
     view::ViewValue,
 };
 use serde_json::json;
@@ -192,6 +192,44 @@ async fn stream_metadata_distinguishes_buffered_and_streamed_bodies_and_propagat
         .await
         .unwrap()
         .assert_streamed_content("firstsecond");
+}
+
+#[tokio::test]
+async fn base_response_capture_preserves_stream_metadata_and_limits() {
+    let response = || {
+        Response::stream(
+            StatusCode::ACCEPTED,
+            futures_util::stream::iter([Ok::<_, Infallible>("abc"), Ok("def")]),
+        )
+    };
+    TestResponse::from_base_response(response(), ResponseCaptureOptions::default())
+        .await
+        .unwrap()
+        .assert_status(StatusCode::ACCEPTED)
+        .assert_streamed()
+        .assert_streamed_content("abcdef");
+    let limited = ResponseCaptureOptions {
+        max_bytes: 5,
+        ..ResponseCaptureOptions::default()
+    };
+    assert!(
+        TestResponse::from_base_response(response(), limited)
+            .await
+            .is_err()
+    );
+    let pending = Response::stream(
+        StatusCode::OK,
+        futures_util::stream::pending::<Result<&str, Infallible>>(),
+    );
+    let deadline = ResponseCaptureOptions {
+        timeout: std::time::Duration::from_millis(10),
+        ..ResponseCaptureOptions::default()
+    };
+    assert!(
+        TestResponse::from_base_response(pending, deadline)
+            .await
+            .is_err()
+    );
 }
 
 #[tokio::test]

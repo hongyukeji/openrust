@@ -1,6 +1,8 @@
 use axum::body::Bytes;
 
-use crate::http::{HeaderMap, StatusCode};
+use crate::http::{Body, HeaderMap, Response, StatusCode};
+
+use super::ResponseCaptureOptions;
 
 /// 测试请求的状态、响应头、正文及会话快照。
 pub struct TestResponse {
@@ -17,34 +19,59 @@ pub struct TestResponse {
 }
 
 impl TestResponse {
-    pub(super) fn new(status: StatusCode, headers: HeaderMap, body: Bytes) -> Self {
+    /// 捕获已有响应的正文和元数据。
+    pub async fn from_base_response(
+        response: Response,
+        options: ResponseCaptureOptions,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let (parts, body) = response.into_parts();
+        let response_time = std::time::SystemTime::now();
+        let body = Self::capture_body(body, options).await?;
+        Ok(Self::from_parts(parts, body, response_time))
+    }
+
+    pub(super) async fn capture_body(
+        body: Body,
+        options: ResponseCaptureOptions,
+    ) -> Result<Bytes, Box<dyn std::error::Error + Send + Sync>> {
+        Ok(tokio::time::timeout(
+            options.timeout,
+            axum::body::to_bytes(body, options.max_bytes),
+        )
+        .await??)
+    }
+
+    pub(super) fn from_parts(
+        parts: ::http::response::Parts,
+        body: Bytes,
+        response_time: std::time::SystemTime,
+    ) -> Self {
+        let kind = parts.extensions.get::<crate::http::ResponseKind>().copied();
+        let view = parts
+            .extensions
+            .get::<std::sync::Arc<crate::view::RenderedView>>()
+            .cloned();
         Self {
-            status,
-            headers,
+            status: parts.status,
+            headers: parts.headers,
             body,
             session: serde_json::Value::Null,
-            response_kind: None,
-            original_view: None,
+            response_kind: kind,
+            original_view: view,
             urls: None,
-            response_time: std::time::SystemTime::now(),
+            response_time,
             clock: std::sync::Arc::new(crate::support::TestClock::default()),
             encrypter: None,
         }
     }
 
-    pub(super) fn with_original(
+    pub(super) fn with_request_context(
         mut self,
-        kind: Option<crate::http::ResponseKind>,
-        view: Option<std::sync::Arc<crate::view::RenderedView>>,
         urls: crate::routing::UrlGenerator,
         clock: std::sync::Arc<crate::support::TestClock>,
-        response_time: std::time::SystemTime,
     ) -> Self {
-        self.response_kind = kind;
-        self.original_view = view;
         self.urls = Some(urls);
         self.clock = clock;
-        self.response_time = response_time;
         self
     }
 

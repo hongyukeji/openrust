@@ -92,3 +92,5 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_view_is`, `assert_view_has`, `assert_view_has_all`, `assert_view_missing` and `view_data` inspect the original view data after creators and composers, including shared data. Use `assert_view_has_where` for a typed predicate on a view field, including a dotted path. The predicate receives `ViewValue::Null` for missing fields and explicit null values. Use `assert_view_missing` to check that the field is absent.
 `get_cookie(name, decrypt)` returns the first matching response cookie with its parsed attributes. Pass `true` for framework-encrypted cookies. A missing cookie returns `Ok(None)`, and invalid values return an error.
+
+Use `TestResponse::from_base_response(response, options).await` to inspect a response created outside `TestApp`. It retains response metadata and enforces the same body size and time limits as the application fixture.

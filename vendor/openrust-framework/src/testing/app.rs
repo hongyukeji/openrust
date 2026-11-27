@@ -151,21 +151,12 @@ impl TestApp {
                 .into_parts();
         let response_time: std::time::SystemTime =
             self.clock.now().unwrap_or_else(jiff::Timestamp::now).into();
-        let response_kind = parts.extensions.get::<crate::http::ResponseKind>().copied();
-        let original_view = parts
-            .extensions
-            .get::<Arc<crate::view::RenderedView>>()
-            .cloned();
         let urls = self
             .app
             .container()
             .get::<crate::routing::UrlGenerator>("url")?
             .for_request(&request);
-        let body = tokio::time::timeout(
-            self.response_capture.timeout,
-            axum::body::to_bytes(body, self.response_capture.max_bytes),
-        )
-        .await;
+        let body = TestResponse::capture_body(body, self.response_capture).await;
         use crate::contracts::session::Session as _;
         let session = request
             .session()
@@ -178,14 +169,8 @@ impl TestApp {
             .container()
             .make::<dyn crate::contracts::encryption::Encrypter>()
             .ok();
-        Ok(TestResponse::new(parts.status, parts.headers, body??)
-            .with_original(
-                response_kind,
-                original_view,
-                urls,
-                self.clock.clone(),
-                response_time,
-            )
+        Ok(TestResponse::from_parts(parts, body?, response_time)
+            .with_request_context(urls, self.clock.clone())
             .with_session(session)
             .with_encrypter(encrypter))
     }
