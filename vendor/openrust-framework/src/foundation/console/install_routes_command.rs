@@ -234,13 +234,14 @@ pub(super) fn build_application(root: &Path) -> Result<std::path::PathBuf, Conso
             "--message-format=json-render-diagnostics",
         ])
         .stderr(std::process::Stdio::inherit());
-    // Windows locks the installer executable until this command returns.
+    // Windows 会锁定当前执行文件。规范化路径后再比较，以兼容扩展长度路径和目录别名。
     #[cfg(windows)]
     let target = {
         let primary = root.join("target/artisan-rebuild");
-        let current =
-            std::env::current_exe().map_err(|error| ConsoleError::new(error.to_string()))?;
-        if current.starts_with(&primary) {
+        let current = std::env::current_exe()
+            .and_then(fs::canonicalize)
+            .map_err(|error| ConsoleError::new(error.to_string()))?;
+        if fs::canonicalize(&primary).is_ok_and(|primary| current.starts_with(primary)) {
             root.join("target/artisan-rebuild-next")
         } else {
             primary

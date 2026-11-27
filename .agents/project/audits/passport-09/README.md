@@ -31,3 +31,7 @@ Rust1.94.0、统一MySQL8.4.13。117个不同Passport普通函数、3项显式Ch
 ## 收尾
 
 只核定本批本地提交，不推送。保留同期Fortify／验证器等协作者改动。源码覆盖包、成功生成应用源码和证据保留后，按归属清理闲置专属source／target／generated／generated-target；磁盘与全部数据卷前后见cleanup.json，保留共享缓存、镜像和全部卷。继续API-S01及其后依赖单元，不把本批结束视为整个第一代开发完成。
+
+## 原生 Windows 安装与共存复验
+
+以 48fb29c01 为隔离基线，Windows x64、Rust 1.95.0、MySQL 8.4.13 完整通过 passport_install 专项及同目标严格 Clippy。验证默认特性首装重建、既有路由和密钥保留、强制路由、锁和守卫冲突、构建和 SQL 失败、迁移重试、管道提示、Sanctum 共存及分离迁移。原生 HTTP 在默认和多级 API 前缀下验证两种 Guard 的用户结构、令牌隔离及独立撤销，随后验证强制更新密钥。Windows Cargo 重建先规范化路径再判断运行中程序，避免覆盖已锁定的主执行文件。夹具对照生成路由的 ApiResult 数据结构。日志位于 target/tmp/controllers-win/passport-native-windows-after-disk-cleanup.log。Unix PTY 分支沿用已有证据，Windows 交互终端、优雅关停和发布组合继续待验。

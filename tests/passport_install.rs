@@ -189,10 +189,15 @@ async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_
     let target = std::env::var_os("INSTALL_TEST_TARGET_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| stage.join("generated-target"));
-    assert!(
-        !root.exists(),
-        "Use a new owned generated fixture directory"
-    );
+    if root.exists() {
+        assert!(
+            fs::read_dir(&root).unwrap().all(|entry| {
+                let entry = entry.unwrap();
+                entry.file_name() == "target" && entry.file_type().unwrap().is_dir()
+            }),
+            "Use a new owned generated fixture directory or retain only its Cargo target"
+        );
+    }
     copy_source(&source, &root, true);
     fs::create_dir_all(root.join("storage")).unwrap();
     let fixture = Generated {
@@ -209,10 +214,12 @@ async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_
     });
     fs::copy(env!("CARGO_BIN_EXE_main"), &initial_copy).unwrap();
     let initial = initial_copy.as_path();
+    let routes_path = fixture.root.join("routes/api.rs");
+    let original_routes = fs::read(&routes_path).unwrap();
     let help = fixture.run(initial, &["install:api", "--help"]);
     success(&help);
     assert!(String::from_utf8_lossy(&help.stdout).contains("--passport"));
-    assert!(!fixture.root.join("routes/api.rs").exists());
+    assert_eq!(fs::read(&routes_path).unwrap(), original_routes);
     let manifest_path = fixture.root.join("Cargo.toml");
     let manifest_source = fs::read_to_string(&manifest_path).unwrap();
     fs::write(
@@ -222,7 +229,7 @@ async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_
     .unwrap();
     let missing = fixture.run(initial, &["install:api", "--passport", "--no-interaction"]);
     assert!(!missing.status.success());
-    assert!(!fixture.root.join("routes/api.rs").exists());
+    assert_eq!(fs::read(&routes_path).unwrap(), original_routes);
     fs::write(&manifest_path, manifest_source).unwrap();
     fs::create_dir_all(fixture.root.join("tmp")).unwrap();
     let lock = fs::File::create(fixture.root.join("tmp/artisan-source.lock")).unwrap();
@@ -230,9 +237,11 @@ async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_
     let locked = fixture.run(initial, &["install:api", "--passport", "--no-interaction"]);
     assert!(!locked.status.success());
     assert!(String::from_utf8_lossy(&locked.stderr).contains("installation lock"));
-    assert!(!fixture.root.join("routes/api.rs").exists());
+    assert_eq!(fs::read(&routes_path).unwrap(), original_routes);
     drop(lock);
     println!("Missing feature and shared source lock rejection PASS");
+    // 验证针对尚未创建 API 路由文件的首次安装。
+    fs::remove_file(&routes_path).unwrap();
     let first = fixture.run(
         initial,
         &[
@@ -248,7 +257,6 @@ async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_
     assert!(binary.is_file());
     let manifest = fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
     assert!(manifest.contains("default = [\"passport\"]"));
-    let routes_path = fixture.root.join("routes/api.rs");
     let routes = fs::read_to_string(&routes_path).unwrap();
     assert!(routes.contains("auth:api"));
     assert!(routes.contains("feature = \"passport\""));
@@ -547,8 +555,8 @@ finally:
             .unwrap();
         assert_eq!(user.status(), 200);
         let user: serde_json::Value = user.json().unwrap();
-        assert_eq!(user["name"], "Installed");
-        assert!(user.get("password").is_none());
+        assert_eq!(user["data"]["name"], "Installed");
+        assert!(user["data"].get("password").is_none());
         let sanctum: serde_json::Value = client
             .get(&format!("{api}/testing/sanctum"))
             .await
@@ -570,8 +578,8 @@ finally:
             assert_eq!(response.status(), expected);
             if expected == 200 {
                 let attributes: serde_json::Value = response.json().unwrap();
-                assert_eq!(attributes["name"], "Installed");
-                assert!(attributes.get("password").is_none());
+                assert_eq!(attributes["data"]["name"], "Installed");
+                assert!(attributes["data"].get("password").is_none());
             }
         }
         let revoked = client
