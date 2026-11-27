@@ -2043,6 +2043,29 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 在同一事务中查找模型，未命中时才求值并通过保存点创建。
+    #[track_caller]
+    pub fn first_or_create_in_transaction<'a>(
+        self,
+        transaction: &mut crate::database::Transaction,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            if !transaction.belongs_to(&self.connection) || transaction.transaction_level() == 0 {
+                return Err(DatabaseError::InvalidQuery("创查需要同一连接的活动事务"));
+            }
+            let mut lookup = self.clone_query()?;
+            lookup.add_lookup_attributes(attributes.clone());
+            let models = lookup.limit(1).get_in_transaction(transaction).await?;
+            if let Some(model) = models.into_iter().next() {
+                return Ok(model);
+            }
+            self.create_or_first_in_transaction(transaction, attributes, values)
+                .await
+        })
+    }
+
     /// 创建缺失模型，或按常规批量赋值和保存规则更新已存在的模型。
     #[track_caller]
     pub fn update_or_create<'a>(
@@ -2057,6 +2080,32 @@ impl<M: Model> Builder<'static, M> {
                 .await?;
             if !model.state().was_recently_created() {
                 model.update(values.resolve()).await?;
+            }
+            Ok(model)
+        })
+    }
+
+    /// 在同一事务中创建缺失模型，或更新已存在的模型。
+    #[track_caller]
+    pub fn update_or_create_in_transaction<'a>(
+        self,
+        transaction: &mut crate::database::Transaction,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            let mut values = values.into();
+            let mut model = self
+                .first_or_create_in_transaction(
+                    transaction,
+                    attributes,
+                    RelatedValues::deferred(|| values.resolve()),
+                )
+                .await?;
+            if !model.state().was_recently_created() {
+                model
+                    .update_in_transaction(values.resolve(), transaction)
+                    .await?;
             }
             Ok(model)
         })

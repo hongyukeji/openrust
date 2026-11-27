@@ -1149,3 +1149,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 e9c6742ba 为基线加入 with_savepoint_if_needed。调用方可传入同连接的活动事务，回调复用 Transaction::transaction 的嵌套保存点。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证无事务直接返回、保存点错误回滚、成功后外层可读，以及外层继续可用。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-savepoint-*。
 
 以 870be1001 为基线增加 create_or_first_in_transaction。写入使用保存点，唯一键冲突后在同一事务中回查。Windows x64 和 Rust 1.95.0 的 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 验证回查外层事务内未提交记录、继续插入和外层回滚。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-transaction-create-or-first-*。
+
+以 1e79b767a 为基线增加 first_or_create_in_transaction 与 update_or_create_in_transaction。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 验证同事务内命中、创建属性延迟求值、更新已有记录、创建缺失记录和外层回滚。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-transaction-update-or-create-*。

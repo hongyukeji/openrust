@@ -255,8 +255,42 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert!(inserted.state().was_recently_created());
+    let existing = q()
+        .first_or_create_in_transaction(
+            &mut transaction,
+            [("id".into(), 10.into())].into_iter().collect(),
+            openrust::database::eloquent::relations::RelatedValues::deferred(|| {
+                panic!("命中时无需计算创建属性")
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(existing.get_key(), Some(&10.into()));
+    let updated = q()
+        .update_or_create_in_transaction(
+            &mut transaction,
+            [("id".into(), 10.into())].into_iter().collect(),
+            openrust::database::eloquent::Attributes::from([("tenant".into(), 2.into())]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated.get_attribute("tenant"), Some(&2.into()));
+    assert!(!updated.state().was_recently_created());
+    let created = q()
+        .update_or_create_in_transaction(
+            &mut transaction,
+            [("id".into(), 11.into())].into_iter().collect(),
+            openrust::database::eloquent::Attributes::from([
+                ("tenant".into(), 1.into()),
+                ("visible".into(), 1.into()),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert!(created.state().was_recently_created());
     transaction.roll_back(None).await.unwrap();
     assert!(q().find(10).await.unwrap().is_none());
+    assert!(q().find(11).await.unwrap().is_none());
     let mut grouped_not = q().without_global_scopes().order_by("id", "asc");
     grouped_not.where_not(|conditions| {
         conditions
