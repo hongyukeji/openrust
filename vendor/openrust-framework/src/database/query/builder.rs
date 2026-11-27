@@ -206,6 +206,24 @@ impl<'connection> Builder<'connection> {
         Self::new(self.executor, self.grammar, "")
     }
 
+    /// 为括号内的 WHERE 条件构造查询，并继承外层查询的 FROM 来源。
+    pub fn for_nested_where(&self) -> Builder<'static> {
+        let mut query = self.subquery("");
+        query.source = self.source.clone();
+        query
+    }
+
+    /// 将另一条查询的 WHERE 条件及其绑定作为一个括号组加入当前查询。
+    pub fn add_nested_where_query(mut self, mut query: Builder<'_>, or: bool) -> Self {
+        let change = query
+            .binding_changes
+            .as_mut()
+            .and_then(|changes| changes[3].take());
+        self.predicates
+            .nested(or, |_| query.predicates.with_binding_change(change), false);
+        self
+    }
+
     pub(in crate::database) fn group_predicates(mut self) -> Self {
         self.predicates = Conditions::default().where_nested(|_| self.predicates);
         self
@@ -329,9 +347,7 @@ impl<'connection> Builder<'connection> {
         mut self,
         configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
     ) -> Self {
-        let mut query = self.subquery("");
-        query.source = self.source.clone();
-        let mut query = configure(query);
+        let mut query = configure(self.for_nested_where());
         let change = query
             .binding_changes
             .as_mut()
@@ -345,9 +361,7 @@ impl<'connection> Builder<'connection> {
         mut self,
         configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
     ) -> Self {
-        let mut query = self.subquery("");
-        query.source = self.source.clone();
-        let mut query = configure(query);
+        let mut query = configure(self.for_nested_where());
         let change = query
             .binding_changes
             .as_mut()

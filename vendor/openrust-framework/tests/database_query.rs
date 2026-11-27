@@ -84,6 +84,60 @@ async fn query_can_dump_bound_sql_and_then_execute() {
 }
 
 #[tokio::test]
+async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transaction() {
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    db.statement("create table items (id integer, name text)", &[])
+        .await
+        .unwrap();
+    let mut tx = db.begin_transaction().await.unwrap();
+    tx.insert(
+        "insert into items values (1, 'first'), (2, 'second'), (3, 'third')",
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let query = tx
+        .table("items as i")
+        .select(["i.id"])
+        .r#where("i.id", "=", 1);
+    let empty = query.for_nested_where();
+    assert_eq!(
+        empty.get_connection().get_name(),
+        query.get_connection().get_name()
+    );
+    assert!(empty.get_columns().is_empty());
+    assert!(empty.get_bindings().unwrap().is_empty());
+    let mut group = query
+        .for_nested_where()
+        .select_raw("? as ignored", vec![999.into()])
+        .r#where("i.id", "=", 99)
+        .set_bindings(vec![2.into()], Some("where"))
+        .unwrap()
+        .r#where("i.name", "=", "second")
+        .order_by_raw("?", vec![888.into()]);
+    assert!(group.to_sql().unwrap().contains("from \"items\" as \"i\""));
+    let mut query = query
+        .add_nested_where_query(empty, false)
+        .add_nested_where_query(group, true)
+        .order_by("i.id", "asc");
+    assert_eq!(
+        query.to_sql().unwrap(),
+        "select \"i\".\"id\" from \"items\" as \"i\" where \"i\".\"id\" = ? or (\"i\".\"id\" = ? and \"i\".\"name\" = ?) order by \"i\".\"id\" asc"
+    );
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [1.into(), 2.into(), "second".into()]
+    );
+    let rows = query.get().await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].get("id"), Some(&1.into()));
+    assert_eq!(rows[1].get("id"), Some(&2.into()));
+    tx.roll_back(None).await.unwrap();
+    assert_eq!(db.table("items").count("*").await.unwrap(), 0);
+}
+
+#[tokio::test]
 async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     let driver = std::env::var("OPENRUST_SOLE_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {
