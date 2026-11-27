@@ -12,7 +12,7 @@ Windows 从 `origin/master` 已推送的提交接续，开工前记录完整 SHA
 
 | 顺序 | 待开发任务 | 接续条件与依赖 |
 | --- | --- | --- |
-| 1 | 接续 [Artisan 与 Controllers](#artisan-controllers-handoff)。先核对可选 Tinker 候选，能恢复则完成该批。Controllers 从批量单例、资源 URI 动词及剩余章节继续。 | 两项分批。Tinker 候选暂不可用时，Controllers 可从账本和已提交基线先做。原快照及旧工具链证据需按当前源码和 Rust 1.95.0 重验。 |
+| 1 | 接续 [Artisan 与 Controllers](#artisan-controllers-handoff)。先核对可选 Tinker 候选，能恢复则完成该批。Controllers 固定教程 30 节已通过 Windows 验收，见[控制器账本](audits/controllers-tutorial/README.md)。 | 两项分批。Tinker 候选暂不可用时，Controllers 可从账本和已提交基线先做。原快照及旧工具链证据需按当前源码和 Rust 1.95.0 重验。 |
 | 2 | 推进[全仓 Laravel 对齐](#laravel-对齐后续边界)。核对并补齐 Validation、TestResponse、Query 和 ORM 剩余公开契约。 | 按统一裁决队列逐项核对固定上游和旧版。下游批次实际依赖的接口先固定，独立组件可与教程并行。PCRE2 补丁迁移等待上游提供等价接口。 |
 | 3 | 接续 [Webhook 收发](#webhook独立扩展持续实施中完整收发未闭合)。按逐类型账本处理确认存在的源码缺口。 | 优先固定供内容审核回调复用的接收契约；已实现的恢复、拓扑和代理路径按账本进入验收。 |
 | 4 | 接续[内容审核](#内容安全与内容审核实施中)。按 CM 计划处理四家视频审核的剩余模态、回调和恢复契约。 | 回调联调依赖 Webhook 的可靠接收契约；独立驱动及模态核对可先行。实际供应商账号和样本作为验收输入。 |
