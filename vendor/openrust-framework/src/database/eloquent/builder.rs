@@ -1063,6 +1063,24 @@ impl<M: Model> Builder<'static, M> {
             .map(Self::get_query)
     }
 
+    /// 编译应用全局作用域后的 SQL 模板。
+    pub fn to_sql(self) -> DatabaseResult<String> {
+        self.to_base()?.to_sql()
+    }
+
+    /// 渲染应用全局作用域后的 SQL 及其参数。
+    pub fn to_raw_sql(self) -> DatabaseResult<String> {
+        self.to_base()?.to_raw_sql()
+    }
+
+    pub fn get_bindings(self) -> DatabaseResult<Vec<Value>> {
+        self.to_base()?.get_bindings()
+    }
+
+    pub fn get_raw_bindings(self) -> DatabaseResult<IndexMap<&'static str, Vec<Value>>> {
+        self.to_base()?.get_raw_bindings()
+    }
+
     #[track_caller]
     pub fn raw_value(
         self,

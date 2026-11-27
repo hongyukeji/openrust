@@ -187,6 +187,28 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         query.where_key(2);
         query
     };
+    let sql = hidden().to_sql().unwrap();
+    assert!(sql.contains("tenant"));
+    assert!(sql.contains("deleted_at"));
+    assert_eq!(
+        hidden().get_bindings().unwrap(),
+        [Value::from(2), Value::from(1), Value::from(1)]
+    );
+    let bindings = hidden().get_raw_bindings().unwrap();
+    assert_eq!(
+        bindings["where"],
+        [Value::from(2), Value::from(1), Value::from(1)]
+    );
+    let raw_sql = hidden().to_raw_sql().unwrap();
+    assert!(raw_sql.contains("= 2"));
+    assert!(!raw_sql.contains('?'));
+    assert!(
+        !hidden()
+            .without_global_scopes()
+            .to_sql()
+            .unwrap()
+            .contains("tenant")
+    );
     assert!(q().exists().await.unwrap());
     assert!(hidden().doesnt_exist().await.unwrap());
     assert!(hidden().without_global_scopes().exists().await.unwrap());
