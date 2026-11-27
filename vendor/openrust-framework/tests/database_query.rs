@@ -82,6 +82,22 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(paged.pluck("id").await.unwrap(), [Value::from(3)]);
     let mut grouped = table().select(["label"]).group_by(&["label"]).limit(1);
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 3);
+    let mut joined_groups = db
+        .table("query_sole_items as items")
+        .join("query_sole_items as matches", "items.id", "=", "matches.id")
+        .group_by(&["items.id"]);
+    assert_eq!(
+        joined_groups.get_count_for_pagination("*").await.unwrap(),
+        3
+    );
+    assert_eq!(
+        joined_groups
+            .get_count_for_pagination("label")
+            .await
+            .unwrap(),
+        2
+    );
+    assert!(joined_groups.get_columns().is_empty());
     let mut union = table()
         .select(["id"])
         .order_by("id", "asc")

@@ -215,6 +215,16 @@ impl Builder<'_> {
                 changes[8].take(),
             )
         });
+        let group_join_projection = (!self.groups.is_empty() || !self.havings.is_empty())
+            && !self.joins.is_empty()
+            && self.columns.is_empty()
+            && !matches!(self.source, super::subqueries::Source::Raw(_));
+        if group_join_projection {
+            self.columns = vec![Column::Identifier(format!(
+                "{}.*",
+                self.relation_qualifier()
+            ))];
+        }
         let compiled = if self.groups.is_empty()
             && self.havings.is_empty()
             && self.unions.is_empty()
@@ -229,6 +239,9 @@ impl Builder<'_> {
                 )
             })
         };
+        if group_join_projection {
+            self.columns.clear();
+        }
         if let Some((orders, limit, offset)) = inner {
             self.orders = orders;
             self.limit = limit;
