@@ -1081,3 +1081,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 在 b5e8feb4b 上补验自定义表集合的 load_count。测试使用主表中不存在的归档主键，确保聚合从归档表读取，并验证重复主键的每个模型都收到计数。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 均通过，定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-collection-aggregate-table-*。
 
 在 9bdf1eed8 上复验默认表的关系、预加载及集合聚合，Windows x64、Rust 1.95.0 的 SQLite 与真实 MySQL 8.4.13 定向回归和 eloquent_relationships 严格 Clippy 均通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-collection-recheck-*。
+
+在 39b84b824 上补验 PostgreSQL 18.7。Windows x64 与 Rust 1.95.0 通过独立容器实测模型复制、实例表保存与刷新、自定义表分页和游标、集合刷新、混表拒绝和 load_count。验收目标使用通用 TIMESTAMP 列与 PostgreSQL 独立自增序列，SQLite 和 MySQL 8.4.13 同时复验通过。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-custom-table-postgres-*。
