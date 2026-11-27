@@ -181,6 +181,18 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    let mut grouped_not = q().without_global_scopes().order_by("id", "asc");
+    grouped_not.where_not(|conditions| {
+        conditions
+            .r#where("tenant", "=", 2)
+            .or_where("visible", "=", 0)
+    });
+    assert_eq!(ids(grouped_not.get().await.unwrap()), [1, 4]);
+    let mut scoped_or_not = q().order_by("id", "asc");
+    scoped_or_not
+        .r#where("id", "=", 99)
+        .or_where_not(|conditions| conditions.r#where("id", "=", 99));
+    assert_eq!(ids(scoped_or_not.get().await.unwrap()), [1]);
     assert_eq!(q().get_limit(), None);
     assert_eq!(q().get_offset(), None);
     let limited = q()

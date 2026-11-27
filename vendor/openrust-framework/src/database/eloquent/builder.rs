@@ -517,6 +517,24 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 用 AND 加入一组取反的条件。
+    pub fn where_not(
+        &mut self,
+        configure: impl FnOnce(query::Conditions) -> query::Conditions,
+    ) -> &mut Self {
+        self.predicates = mem::take(&mut self.predicates).where_not(configure);
+        self
+    }
+
+    /// 用 OR 加入一组取反的条件。
+    pub fn or_where_not(
+        &mut self,
+        configure: impl FnOnce(query::Conditions) -> query::Conditions,
+    ) -> &mut Self {
+        self.predicates = mem::take(&mut self.predicates).or_where_not(configure);
+        self
+    }
+
     pub fn where_full_text(&mut self, columns: &[&str], value: &str) -> &mut Self {
         self.predicates = mem::take(&mut self.predicates).where_full_text(columns, value);
         self
