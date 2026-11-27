@@ -1165,3 +1165,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 01dcec678 为基线增加 TestResponse::with_exceptions 和 exceptions，附加异常时保留原有共享所有权及顺序。Windows x64、Rust 1.95.0 的三个集成目标共 38 项通过，真实 HTTP 验证可将实际已报告异常附加到响应并取得原类型。严格 Clippy 与 Rustfmt 通过。自动附加请求异常待续。日志位于 target/tmp/eloquent-hydration-win/test-response-exceptions-*。
 
 以 9205da92b 为基线，TestApp 自动将内核请求处理期间框架报告器及异常替身捕获的共享异常附到响应。Windows x64 与 Rust 1.95.0 的两个集成目标共 28 项通过，直接验证默认报告器与异常替身返回原始 HttpError。自定义报告器、正文消费与终止阶段的自动记录另行核对。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-auto-exceptions-*。
+
+以 6eaafb678 为基线将响应异常收集覆盖到正文消费和请求终止。Windows x64、Rust 1.95.0 的两个集成目标共 28 项通过，实际终止回调报告的异常保留在同一个成功响应中。严格 Clippy 与 Rustfmt 通过。自定义报告器和流式正文内报告的专门回归仍待核对。日志位于 target/tmp/eloquent-hydration-win/test-response-lifecycle-exceptions-*。

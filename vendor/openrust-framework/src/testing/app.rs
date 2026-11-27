@@ -145,36 +145,41 @@ impl TestApp {
         if let Some(identity) = &self.sanctum_identity {
             request.parts_mut().extensions.insert(identity.clone());
         }
-        let (handled, exceptions) = super::exception_handler_fake::collect_response_exceptions(
-            super::exception_handler_fake::catch_reported(kernel.handle(&mut request)),
-        )
-        .await;
-        let (parts, body) = handled?.into_parts();
-        let response_time: std::time::SystemTime =
-            self.clock.now().unwrap_or_else(jiff::Timestamp::now).into();
-        let urls = self
-            .app
-            .container()
-            .get::<crate::routing::UrlGenerator>("url")?
-            .for_request(&request);
-        let body = TestResponse::capture_body(body, self.response_capture).await;
-        use crate::contracts::session::Session as _;
-        let session = request
-            .session()
-            .ok()
-            .map(|session| serde_json::to_value(session.all()).expect("Session 可序列化"))
-            .unwrap_or_default();
-        kernel.terminate(request.parts(), &parts).await;
-        let encrypter = self
-            .app
-            .container()
-            .make::<dyn crate::contracts::encryption::Encrypter>()
-            .ok();
-        Ok(TestResponse::from_parts(parts, body?, response_time)
-            .with_request_context(urls, self.clock.clone())
-            .with_session(session)
-            .with_encrypter(encrypter)
-            .with_exceptions(exceptions))
+        let (response, exceptions) =
+            super::exception_handler_fake::collect_response_exceptions(async {
+                let (parts, body) =
+                    super::exception_handler_fake::catch_reported(kernel.handle(&mut request))
+                        .await?
+                        .into_parts();
+                let response_time: std::time::SystemTime =
+                    self.clock.now().unwrap_or_else(jiff::Timestamp::now).into();
+                let urls = self
+                    .app
+                    .container()
+                    .get::<crate::routing::UrlGenerator>("url")?
+                    .for_request(&request);
+                let body = TestResponse::capture_body(body, self.response_capture).await;
+                use crate::contracts::session::Session as _;
+                let session = request
+                    .session()
+                    .ok()
+                    .map(|session| serde_json::to_value(session.all()).expect("Session 可序列化"))
+                    .unwrap_or_default();
+                kernel.terminate(request.parts(), &parts).await;
+                let encrypter = self
+                    .app
+                    .container()
+                    .make::<dyn crate::contracts::encryption::Encrypter>()
+                    .ok();
+                Ok::<_, Box<dyn Error + Send + Sync>>(
+                    TestResponse::from_parts(parts, body?, response_time)
+                        .with_request_context(urls, self.clock.clone())
+                        .with_session(session)
+                        .with_encrypter(encrypter),
+                )
+            })
+            .await;
+        response.map(|response| response.with_exceptions(exceptions))
     }
 
     /// Dispatches a GET request through the application's HTTP kernel.

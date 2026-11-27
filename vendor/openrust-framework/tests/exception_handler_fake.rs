@@ -89,12 +89,23 @@ async fn app() -> TestApp {
         })
         .with_routing(Routing::default().web(|| {
             Route::get("/failure", fail)?;
+            Route::get("/terminal-report", terminal_report)?;
             Ok(())
         }))
     })
     .unwrap();
     app.boot().await.unwrap();
     app
+}
+
+fn terminal_report(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        openrust::foundation::http::after_termination(|_| async {
+            Exceptions::report(std::io::Error::other("terminal-report")).await
+        })
+        .expect("请求支持终止回调");
+        Ok(Response::empty(StatusCode::OK))
+    })
 }
 #[tokio::test]
 async fn owned_non_clone_errors_keep_identity_and_predicates_can_reenter() {
@@ -232,6 +243,10 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
             .unwrap()
             .is::<HttpError>()
     );
+    let terminal = second.get("/terminal-report").await.unwrap();
+    terminal.assert_ok();
+    assert_eq!(terminal.exceptions().len(), 1);
+    assert_eq!(terminal.exceptions()[0].to_string(), "terminal-report");
     fake.assert_reported_count(2);
 }
 #[tokio::test]
