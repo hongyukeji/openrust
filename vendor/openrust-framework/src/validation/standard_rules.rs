@@ -80,24 +80,22 @@ pub(crate) fn regex(pattern: &str) -> ValidationResult<pcre2::bytes::Regex> {
         return Err(ValidationError::InvalidRule);
     }
     let body = &pattern[delimiter.len_utf8()..end];
-    let prefix: String = modifiers
-        .chars()
-        .filter(|ch| "imsxUJnr".contains(*ch))
-        .collect();
-    let body = if modifiers.contains('A') {
-        format!("\\A(?:{body})")
-    } else {
-        body.to_owned()
-    };
+    let unicode = modifiers.contains('u');
     pcre2::bytes::RegexBuilder::new()
+        .caseless(modifiers.contains('i'))
+        .multi_line(modifiers.contains('m'))
+        .no_auto_capture(modifiers.contains('n'))
+        .dotall(modifiers.contains('s'))
+        .extended(modifiers.contains('x'))
+        .anchored(modifiers.contains('A'))
         .dollar_endonly(modifiers.contains('D'))
-        .utf(modifiers.contains('u'))
-        .ucp(modifiers.contains('u'))
-        .build(&if prefix.is_empty() {
-            body
-        } else {
-            format!("(?{prefix}){body}")
-        })
+        .caseless_restrict(modifiers.contains('r'))
+        .ungreedy(modifiers.contains('U'))
+        .utf(unicode)
+        .ucp(unicode)
+        .never_backslash_c(unicode)
+        .duplicate_names(modifiers.contains('J'))
+        .build(body)
         .map_err(|_| ValidationError::InvalidRule)
 }
 

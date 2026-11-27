@@ -76,6 +76,24 @@ async fn regex_modifiers_match_fixed_php_and_reject_unknown_flags() {
             "{pattern:?}"
         );
     }
+    assert!(Rule::parse(r"regex:/\C/u").is_err());
+    assert!(Rule::parse(r"regex:/\C/").is_ok());
+    for (pattern, subject, passes) in [
+        ("/(*UTF)é/Ai", "É", true),
+        ("/(*UTF)é/Ai", "xÉ", false),
+        ("/(*UTF)é/i", "xÉ", true),
+        ("/(*CRLF)^word/m", "other\r\nword", true),
+    ] {
+        let mut validator = Factory::default()
+            .make(
+                Data::new(serde_json::json!({"value": subject})).unwrap(),
+                rules(&serde_json::json!({"kind": "regex", "pattern": pattern})).unwrap(),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(validator.passes().await.unwrap(), passes, "{pattern:?}");
+    }
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<Kernel>>,

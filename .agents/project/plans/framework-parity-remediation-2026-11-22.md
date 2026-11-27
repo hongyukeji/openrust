@@ -1027,3 +1027,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 5faf28123 的隔离快照在 Windows x64 与 Rust 1.95.0 复验 Validation。validation_scalars 6 项通过，覆盖固定 PHP 标量规则、空值与必填调度、日期格式空字节、数字错误和参数。validation_regex_tutorial 2 项通过，覆盖固定 PHP 修饰符、未知旗标和真实 HTTP 的 regex/not_regex。更广的自然语言日期、全部 PCRE 选项及补丁迁移继续单列。
 
 以 0e6f3c373 为基线，修正 Validation 的 PCRE 分隔符扫描。首个未转义闭合分隔符结束正文，成对分隔符计算嵌套并跳过转义字符，拒绝 NUL 分隔符。原生 PHP 7.4.3 执行 8 个边界案例，扫描流程对照 [PHP 8.5 PCRE 实现](https://github.com/php/php-src/blob/PHP-8.5/ext/pcre/php_pcre.c)。Windows x64 与 Rust 1.95.0 的 validation_regex_tutorial、validation_scalars 合计 8 项和严格 Clippy、格式检查通过。完整 PCRE 选项对照与迁移仍在待办。
+
+以 c2030f44e 为基线，把 Validation 的 PHP 修饰符直接交给 PCRE2 的编译选项。正文开头的 (*UTF) 和 (*CRLF) 保留原位置，/u 禁用逐代码单元匹配。Windows x64 与 Rust 1.95.0 的 validation_regex_tutorial 和 validation_scalars 共通过 8 项，覆盖起始指令、锚定、UTF 限制、原语料与真实 HTTP。定向严格 Clippy、格式检查通过。[PHP 8.5 选项映射](https://github.com/php/php-src/blob/PHP-8.5/ext/pcre/php_pcre.c)
