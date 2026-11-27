@@ -125,6 +125,12 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         2
     );
     assert_eq!(paged.pluck("id").await.unwrap(), [Value::from(3)]);
+    let exclude = || Expression::new("nullif(id, ?)").with_bindings(vec![2.into()]);
+    let mut filtered = table().r#where("id", ">", 1);
+    assert_eq!(
+        filtered.get_count_for_pagination(exclude()).await.unwrap(),
+        1
+    );
     let mut grouped = table().select(["label"]).group_by(&["label"]).limit(1);
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 3);
     let mut joined_groups = db
@@ -154,6 +160,13 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .limit(1)
         .offset(1);
     assert_eq!(union.get_count_for_pagination("*").await.unwrap(), 2);
+    assert_eq!(
+        union
+            .get_count_for_pagination_columns([exclude()])
+            .await
+            .unwrap(),
+        1
+    );
     assert_eq!(
         union.get().await.unwrap()[0].get("id"),
         Some(&Value::from(3))

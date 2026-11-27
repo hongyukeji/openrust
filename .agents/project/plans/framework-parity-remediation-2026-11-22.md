@@ -989,3 +989,5 @@ Eloquent `first_or` 和 `find_or` 使用类型化 `FindOr` 返回模型或异步
 查询构建器公开 `aggregate` 与 `numeric_aggregate`。前者保留驱动原值，后者将数值文本转换为整数或浮点数，并将空聚合结果转换为零。以 `0d271d975` 为基线，Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 实测整数和小数聚合、空结果、无效名称及非数值结果。同目标严格 Clippy 与格式检查通过。当前入口接受一个列标识，复合列及表达式继续核对。
 
 通用聚合接受带绑定的 `Expression`，并通过 `aggregate_columns` 和 `numeric_aggregate_columns` 接受多项参数。以 `a00a8d5a0` 为基线，Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 验证表达式参数在查询条件之前绑定，以及多参数聚合结果。同目标严格 Clippy 与格式检查通过。
+
+分页计数接受带参数的 `Expression` 及 `get_count_for_pagination_columns` 列表入口。以 `48151b282` 为基线，在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 实测普通和联合计数的表达式绑定顺序与原查询状态恢复。同目标严格 Clippy 和格式检查通过。测试使用单个绑定表达式，各方言多列 COUNT 语义另验。

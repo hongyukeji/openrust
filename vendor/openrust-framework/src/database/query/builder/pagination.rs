@@ -37,7 +37,7 @@ impl Builder<'_> {
             let supplied_total = options.resolve_total()?;
             let total = match supplied_total {
                 Some(total) => total,
-                None => self.pagination_count("*").await?,
+                None => self.pagination_count(&[Column::from("*")]).await?,
             };
             let (links, page, size, offset) = match resolved_page {
                 Some(page) => page,
@@ -182,21 +182,35 @@ impl Builder<'_> {
     #[track_caller]
     pub fn get_count_for_pagination(
         &mut self,
-        column: &str,
+        column: impl Into<Column>,
     ) -> impl Future<Output = DatabaseResult<u64>> {
-        with_query_caller(
-            std::panic::Location::caller(),
-            self.pagination_count(column),
-        )
+        self.get_count_for_pagination_columns([column.into()])
     }
 
-    async fn pagination_count(&mut self, column: &str) -> DatabaseResult<u64> {
+    /// 以列列表或显式绑定表达式获取分页总数。
+    #[track_caller]
+    pub fn get_count_for_pagination_columns(
+        &mut self,
+        columns: impl IntoIterator<Item = impl Into<Column>>,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        let mut columns: Vec<Column> = columns.into_iter().map(Into::into).collect();
+        for column in &mut columns {
+            if let Column::Identifier(name) = column
+                && let Some(offset) = name.to_ascii_lowercase().find(" as ")
+            {
+                name.truncate(offset);
+            }
+        }
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.pagination_count(&columns).await
+        })
+    }
+
+    async fn pagination_count(&mut self, columns: &[Column]) -> DatabaseResult<u64> {
+        if columns.is_empty() {
+            return Err(DatabaseError::InvalidQuery("分页计数列不能为空"));
+        }
         self.apply_before_query_callbacks()?;
-        let column = column
-            .to_ascii_lowercase()
-            .find(" as ")
-            .map_or(column, |offset| &column[..offset]);
-        let wrapped_column = self.grammar.column(column)?;
         let keep_inner_pagination =
             !self.unions.is_empty() && self.groups.is_empty() && self.havings.is_empty();
         let inner = (!keep_inner_pagination).then(|| {
@@ -230,14 +244,17 @@ impl Builder<'_> {
             && self.unions.is_empty()
             && !self.distinct
         {
-            self.compile(Some(("count", &[Column::from(column)])))
+            self.compile(Some(("count", columns)))
         } else {
-            self.compile(None).map(|(sql, bindings)| {
-                (
-                    format!("select count({wrapped_column}) from ({sql}) as aggregate_table"),
-                    bindings,
-                )
-            })
+            (|| {
+                let (inner, inner_bindings) = self.compile(None)?;
+                let mut sql = String::from("select count(");
+                let mut bindings = Vec::new();
+                self.compile_columns(columns, &mut sql, &mut bindings, false)?;
+                sql.push_str(&format!(") from ({inner}) as aggregate_table"));
+                bindings.extend(inner_bindings);
+                Ok((sql, bindings))
+            })()
         };
         if group_join_projection {
             self.columns.clear();
