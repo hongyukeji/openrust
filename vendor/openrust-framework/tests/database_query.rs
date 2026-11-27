@@ -582,6 +582,24 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     );
     let mut grouped = table().select(["label"]).group_by(&["label"]).limit(1);
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 3);
+    let grouped_with_having = || {
+        table()
+            .select_raw(
+                "CASE WHEN id > ? THEN 1 ELSE 0 END AS bucket",
+                vec![1.into()],
+            )
+            .group_by(&["bucket"])
+            .having_raw("count(*) >= ?", vec![1.into()])
+    };
+    assert_eq!(grouped_with_having().count("*").await.unwrap(), 2);
+    let skip_bucket = Expression::new("nullif(bucket, ?)").with_bindings(vec![0.into()]);
+    assert_eq!(
+        grouped_with_having()
+            .numeric_aggregate("count", skip_bucket)
+            .await
+            .unwrap(),
+        Value::Integer(1)
+    );
     let mut joined_groups = db
         .table("query_sole_items as items")
         .join("query_sole_items as matches", "items.id", "=", "matches.id")

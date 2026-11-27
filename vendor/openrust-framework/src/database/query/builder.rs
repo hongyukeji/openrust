@@ -1287,7 +1287,7 @@ impl<'connection> Builder<'connection> {
             };
         }
         if let Some((function, column)) = aggregate
-            && !self.unions.is_empty()
+            && (!self.unions.is_empty() || !self.havings.is_empty())
         {
             let (sql, bindings) = self.compile_with_database(None, database)?;
             return self.wrap_aggregate(function, column, &sql, bindings);
