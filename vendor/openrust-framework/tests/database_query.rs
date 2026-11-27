@@ -600,6 +600,18 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             .unwrap(),
         Value::Integer(1)
     );
+    let mut union_branch = table().select(["id"]).r#where("id", "=", 3);
+    let union_count = table()
+        .select(["id"])
+        .order_by_raw("unused_sort_column + ?", vec![99.into()])
+        .union_all(&mut union_branch)
+        .unwrap()
+        .order_by("id", "desc")
+        .limit(1)
+        .max("id")
+        .await
+        .unwrap();
+    assert_eq!(union_count, Value::Integer(3));
     let mut joined_groups = db
         .table("query_sole_items as items")
         .join("query_sole_items as matches", "items.id", "=", "matches.id")

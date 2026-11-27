@@ -1250,6 +1250,10 @@ impl<'connection> Builder<'connection> {
         if columns.is_empty() {
             return Err(DatabaseError::InvalidQuery("聚合列不能为空"));
         }
+        if self.groups.is_empty() {
+            self.orders.clear();
+            self.clear_binding_changes(6);
+        }
         self.apply_before_query_callbacks()?;
         let (sql, bindings) = self.compile(Some((function, &columns)))?;
         let rows = self.execute(&sql, &bindings).await?;
