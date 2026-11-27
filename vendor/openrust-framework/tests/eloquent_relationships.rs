@@ -4263,6 +4263,22 @@ fn verify_collection_keys<'a>(
             vec![1.into(), 3.into()]
         );
         assert!(authors.find_many_or_fail(&[]).unwrap().is_empty());
+        use openrust::database::query::FindOr;
+        assert!(matches!(
+            authors.find_or(&"2".into(), || panic!("已有模型无需计算默认值")).unwrap(),
+            FindOr::Found(model) if std::ptr::eq(model, &authors[1])
+        ));
+        let mut calls = 0;
+        assert!(matches!(
+            authors
+                .find_or(&20.into(), || {
+                    calls += 1;
+                    "备用值"
+                })
+                .unwrap(),
+            FindOr::Callback("备用值")
+        ));
+        assert_eq!(calls, 1);
         let reloaded = ordered().find_or_fail(2).await.unwrap();
         assert!(authors[1].is(&reloaded));
         assert!(authors.contains_model(&reloaded));
@@ -4284,6 +4300,10 @@ fn verify_collection_keys<'a>(
             &authors[1]
         ));
         post.set_attribute("id", 20);
+        assert!(matches!(
+            authors.find_model_or(&post, || 20).unwrap(),
+            FindOr::Callback(20)
+        ));
         assert!(matches!(
             authors.find_model_or_fail(&post),
             Err(DatabaseError::ModelNotFound("relation_authors"))

@@ -7,6 +7,7 @@ use std::{
 
 use indexmap::IndexMap;
 
+use crate::database::query::FindOr;
 use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult, Value};
 use crate::support::{ArrayKey, Collection as BaseCollection, CollectionError, CollectionResult};
 
@@ -1026,6 +1027,18 @@ impl<M: Model> Collection<M> {
         Ok(None)
     }
 
+    /// 按主键查找模型，未命中时求值备用结果。
+    pub fn find_or<T>(
+        &self,
+        key: &Value,
+        fallback: impl FnOnce() -> T,
+    ) -> DatabaseResult<FindOr<T, &M>> {
+        Ok(match self.find(key)? {
+            Some(model) => FindOr::Found(model),
+            None => FindOr::Callback(fallback()),
+        })
+    }
+
     pub fn contains(&self, key: &Value) -> DatabaseResult<bool> {
         Ok(self.find(key)?.is_some())
     }
@@ -1060,6 +1073,15 @@ impl<M: Model> Collection<M> {
             Some(key) => self.find(key),
             None => Ok(None),
         }
+    }
+
+    /// 按所给模型的主键查找，未命中时求值备用结果。
+    pub fn find_model_or<T>(
+        &self,
+        model: &impl Model,
+        fallback: impl FnOnce() -> T,
+    ) -> DatabaseResult<FindOr<T, &M>> {
+        self.find_or(model.get_key().unwrap_or(&Value::Null), fallback)
     }
 
     pub fn find_model_or_fail(&self, model: &impl Model) -> DatabaseResult<&M> {

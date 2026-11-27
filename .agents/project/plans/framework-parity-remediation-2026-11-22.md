@@ -1087,3 +1087,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 056c4744d 为基线修复 Eloquent 集合的数据源校验。集合中的模型逐一解析实际连接，允许指向同一连接的已绑定及未绑定实例，拒绝不同连接上的同表同主键。Windows x64 与 Rust 1.95.0 的 SQLite、PostgreSQL 18.7、MySQL 8.4.13 均实测通过 to_query 的同源查询及 to_query、fresh 的混合连接拒绝路径。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-collection-connection-*。
 
 在 7e49e9b08 上复验常规 Eloquent 关系、预加载、集合刷新和聚合。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 定向用例及严格 Clippy 均通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-collection-source-regression-*。
+
+以 d63f7b556 为基线补齐 Eloquent Collection 的单键和模型键查找备用值。find_or 与 find_model_or 沿用现有键归一化并复用 FindOr 返回类型，未命中时才调用备用闭包。Windows x64、Rust 1.95.0 的 SQLite 与 MySQL 8.4.13 关系用例通过，覆盖字符串主键命中、闭包调用次数以及不同类型模型按主键查找。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-collection-find-or-*。[固定 Collection 查找契约](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Collection.php#L32)
