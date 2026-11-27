@@ -70,6 +70,18 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     .await
     .unwrap();
     let table = || db.table("query_sole_items");
+    let mut paged = table().order_by("id", "asc").limit(1).offset(2);
+    assert_eq!(paged.get_count_for_pagination("*").await.unwrap(), 3);
+    assert_eq!(
+        paged
+            .get_count_for_pagination("label AS name")
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(paged.pluck("id").await.unwrap(), [Value::from(3)]);
+    let mut grouped = table().select(["label"]).group_by(&["label"]).limit(1);
+    assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 3);
     let reset = table()
         .select(["label"])
         .r#where("id", "=", 99)

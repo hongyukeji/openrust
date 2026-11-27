@@ -977,3 +977,5 @@ Windows 上对照固定 `validateDateFormat` 和本机 PHP 8.2.9。输入包含 
 查询构建器的 `implode` 复用列读取，按结果顺序拼接字符串。SQLite、隔离 PostgreSQL 18.7 和隔离 MySQL 8.4.13 的同一用例均覆盖空值、结果顺序、空分隔符和无记录。Windows x64、Rust 1.95.0 同目标严格 Clippy、格式、三语站点与浏览器 12 组通过。
 
 `new_query` 在原连接或事务上构造空查询，重置选择列、过滤条件和分页。SQLite、隔离 PostgreSQL 18.7、隔离 MySQL 8.4.13 各验证空查询状态和未提交写入的事务可见性。Windows x64、Rust 1.95.0 的同目标严格 Clippy 与改动文件格式通过。
+
+`get_count_for_pagination` 开放分页计数，复用现有查询状态恢复，并支持指定单列及移除列别名。SQLite、隔离 PostgreSQL 18.7、隔离 MySQL 8.4.13 分别验证普通计数、非空列计数、分组计数和后续分页仍有效。Windows x64、Rust 1.95.0 的同目标严格 Clippy 与改动文件格式通过。多列计数及联合查询内层分页的差异待继续核对。

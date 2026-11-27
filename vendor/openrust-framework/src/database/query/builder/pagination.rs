@@ -37,7 +37,7 @@ impl Builder<'_> {
             let supplied_total = options.resolve_total()?;
             let total = match supplied_total {
                 Some(total) => total,
-                None => self.pagination_count().await?,
+                None => self.pagination_count("*").await?,
             };
             let (links, page, size, offset) = match resolved_page {
                 Some(page) => page,
@@ -178,8 +178,25 @@ impl Builder<'_> {
         }
     }
 
-    async fn pagination_count(&mut self) -> DatabaseResult<u64> {
+    /// 获取分页总数，忽略当前页的排序与行数限制。
+    #[track_caller]
+    pub fn get_count_for_pagination(
+        &mut self,
+        column: &str,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        with_query_caller(
+            std::panic::Location::caller(),
+            self.pagination_count(column),
+        )
+    }
+
+    async fn pagination_count(&mut self, column: &str) -> DatabaseResult<u64> {
         self.apply_before_query_callbacks()?;
+        let column = column
+            .to_ascii_lowercase()
+            .find(" as ")
+            .map_or(column, |offset| &column[..offset]);
+        let wrapped_column = self.grammar.column(column)?;
         let orders = mem::take(&mut self.orders);
         let union_orders = mem::take(&mut self.union_orders);
         let limits = (
@@ -198,11 +215,11 @@ impl Builder<'_> {
             && self.unions.is_empty()
             && !self.distinct
         {
-            self.compile(Some(("count", "*")))
+            self.compile(Some(("count", column)))
         } else {
             self.compile(None).map(|(sql, bindings)| {
                 (
-                    format!("select count(*) from ({sql}) as aggregate_table"),
+                    format!("select count({wrapped_column}) from ({sql}) as aggregate_table"),
                     bindings,
                 )
             })
