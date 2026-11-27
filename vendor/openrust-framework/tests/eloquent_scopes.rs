@@ -1,7 +1,7 @@
 use openrust::{
     config::Repository,
     database::{
-        Connection, DatabaseError, DatabaseManager, DatabaseResult, Value,
+        Bindings, Connection, DatabaseError, DatabaseManager, DatabaseResult, Value,
         eloquent::{
             Builder, Collection, EagerLoads, Model, ModelMetadata, ModelState, RelatedCollection,
             Scope, SoftDeletingScope, relations::HasMany,
@@ -162,6 +162,33 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let scoped = q().apply_scopes().unwrap().get_models().await.unwrap();
     assert_eq!(scoped.len(), 1);
     assert_eq!(scoped[0].get_key(), Some(&1.into()));
+    let raw = q()
+        .r#where("id", "=", 99)
+        .hydrate_from_sql(
+            "select id, visible, tenant, deleted_at from parity_scope_items where id >= :first_id order by id",
+            Bindings::Named(&[("first_id", 2.into())]),
+        )
+        .await
+        .unwrap();
+    assert!(
+        raw.iter()
+            .all(|model| model.state().exists() && !model.is_dirty().unwrap())
+    );
+    assert_eq!(ids(raw), [2, 3, 4]);
+    assert!(
+        q().hydrate_from_sql(
+            "select id from parity_scope_items where id = ?",
+            &[99.into()]
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    assert!(
+        q().hydrate_from_sql("select missing_column from parity_scope_items", &[])
+            .await
+            .is_err()
+    );
     let mut matching = q().order_by("id", "asc");
     matching.r#where("id", "=", 99).or_where("id", ">=", 1);
     assert_eq!(

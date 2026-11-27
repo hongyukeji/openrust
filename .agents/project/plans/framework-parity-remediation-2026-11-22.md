@@ -1113,3 +1113,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 4e78391d6 为基线实现 Eloquent Builder 的 to_base。转换时保留默认关联计数并应用全局作用域，再交给底层查询执行。Windows x64、Rust 1.95.0 的 SQLite 和 MySQL 8.4.13 验证关联计数，三库验证全局作用域与 OR 条件分组，PostgreSQL 版本为 18.7。两个测试目标的严格 Clippy、Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-to-base-*。[固定 Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
 
 以 9f16f9214 为基线增加 Eloquent 的 get_models、hydrate 与 eager_load_relations。get_models 运行当前底层查询，调用方可显式应用作用域。hydrate 将原始属性水合并派发检索事件，预加载可独立调用。Windows x64 和 Rust 1.95.0 的 SQLite 与 MySQL 8.4.13 通过水合、原始快照和显式预加载回归，三库通过 get_models 作用域回归，PostgreSQL 为 18.7。两个测试目标严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-hydration-api-*。
+
+以 1b85a96d2 为基线为上游 fromQuery 提供 hydrate_from_sql。该方法沿用连接的 select 和既有模型水合入口，支持具名及位置参数，按传入 SQL 返回结果。Windows x64 和 Rust 1.95.0 的 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 均验证了查询独立于构造器条件与模型作用域、水合后的存在状态与原始属性、空结果及错误传递。定向严格 Clippy 和 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-raw-hydration-*。

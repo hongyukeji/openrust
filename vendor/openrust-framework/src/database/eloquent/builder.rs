@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 
 use crate::{
     database::{
-        Connection, DatabaseCursor, DatabaseError, DatabaseResult, Row, Value,
+        Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Row, Value,
         events::with_query_caller, query,
     },
     pagination::{CursorOptions, CursorPaginator, LengthAwarePaginator, PageOptions, Paginator},
@@ -2135,6 +2135,24 @@ impl<M: Model> Builder<'static, M> {
             .collect::<Vec<_>>();
         super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
         Ok(M::new_collection(models))
+    }
+
+    /// 在当前连接上执行原始 SQL，将结果水合为模型并派发 retrieved 事件。
+    #[track_caller]
+    pub fn hydrate_from_sql<'a>(
+        &self,
+        sql: &str,
+        bindings: impl Into<Bindings<'a>>,
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        let rows = self.connection.select(sql, bindings);
+        async move {
+            self.hydrate(
+                rows.await?
+                    .into_iter()
+                    .map(|row| row.into_columns().into_iter().collect()),
+            )
+            .await
+        }
     }
 
     /// 在已有模型上执行当前构造器的预加载配置。
