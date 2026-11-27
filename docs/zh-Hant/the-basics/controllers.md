@@ -309,3 +309,5 @@ Route::resource(
 ### 方法注入 {#method-injection}
 
 用 `ControllerDispatcher::with_dependency(TeamController::update)` 註冊帶有依賴的型別化動作。動作接收 `&mut Request`，以及從目前應用程式容器解析的 `Arc<D>`。使用 `request.route("id")` 讀取具名路由參數。
+
+動作在 `&mut Request` 之後接收 `(Arc<TeamRepository>, Arc<AuditLog>)` 等相依服務元組時，用 `ControllerDispatcher::with_dependencies(TeamController::update)` 註冊。透過資源控制器註冊動作時，用 `ResourceController::action_with_dependencies`。應用程式容器在目前的請求範圍依宣告順序解析元組，解析失敗時中止分派。每個元組最多八項，可以巢狀組合。

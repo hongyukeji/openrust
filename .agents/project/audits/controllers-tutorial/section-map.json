@@ -218,8 +218,10 @@
     },
     {
       "anchor": "dependency-injection-and-controllers",
-      "status": "pending_public_contract_review",
-      "evidence": []
+      "status": "verified_tutorial_scope",
+      "evidence": [
+        "README.md 的 Windows 构造函数与动作多服务注入验收"
+      ]
     },
     {
       "anchor": "constructor-injection",
@@ -230,9 +232,9 @@
     },
     {
       "anchor": "method-injection",
-      "status": "pending_public_contract_review",
+      "status": "verified_tutorial_scope",
       "evidence": [
-        "README.md 的 Windows 单个异步动作依赖与路由参数用例，多服务签名及失败行为待核对"
+        "README.md 的 Windows 构造函数与动作多服务注入验收"
       ]
     }
   ],

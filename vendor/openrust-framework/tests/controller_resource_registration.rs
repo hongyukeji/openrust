@@ -1,4 +1,11 @@
-use std::{ffi::OsString, sync::Arc, time::Duration};
+use std::{
+    ffi::OsString,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
@@ -6,9 +13,13 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{
-        ResourceAction, ResourceController, ResourceRegistration, RouteInfo, Router, RoutingError,
+        ControllerDispatcher, ResourceAction, ResourceController, ResourceRegistration, RouteInfo,
+        Router, RoutingError,
     },
-    support::{ProviderResult, ServiceProvider, facades::Route},
+    support::{
+        ProviderResult, ServiceProvider,
+        facades::{Request as RequestFacade, Route},
+    },
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -185,6 +196,10 @@ struct ActionDependency(&'static str);
 struct ConstructorDependency(&'static str);
 struct InjectionController(Arc<ConstructorDependency>);
 struct TeamController;
+struct MissingDependency;
+struct SkippedDependency;
+static RESOLVED_AFTER_FAILURE: AtomicBool = AtomicBool::new(false);
+static ACTION_RAN_AFTER_FAILURE: AtomicBool = AtomicBool::new(false);
 
 impl TeamController {
     fn show<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Result<Response, HttpError>> {
@@ -206,6 +221,37 @@ impl InjectionController {
             Response::json(StatusCode::OK, format!("{}-{}", self.0.0, dependency.0))
         })
     }
+
+    fn update<'a>(
+        &'a self,
+        request: &'a mut Request,
+        (action, constructor): (Arc<ActionDependency>, Arc<ConstructorDependency>),
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let team = request.input(Some("team.name")).await?.unwrap();
+            let team = team.as_str().unwrap();
+            let parameter = request.route("id").or_else(|| request.route("injection"));
+            Response::json(
+                StatusCode::OK,
+                format!(
+                    "{}-{}-{}-{}-{team}",
+                    self.0.0,
+                    action.0,
+                    constructor.0,
+                    parameter.unwrap()
+                ),
+            )
+        })
+    }
+
+    fn missing<'a>(
+        &'a self,
+        _: &'a mut Request,
+        _: (Arc<MissingDependency>, Arc<SkippedDependency>),
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        ACTION_RAN_AFTER_FAILURE.store(true, Ordering::Relaxed);
+        Box::pin(async { Response::json(StatusCode::OK, "unexpected") })
+    }
 }
 
 impl ServiceProvider for FixtureProvider {
@@ -225,9 +271,17 @@ impl ServiceProvider for FixtureProvider {
                 })?;
             app.container()
                 .bind_async::<ActionDependency, _>(|_| {
-                    Box::pin(async { Ok(Arc::new(ActionDependency("injected"))) })
+                    Box::pin(async {
+                        tokio::task::yield_now().await;
+                        assert!(RequestFacade::path().is_ok());
+                        Ok(Arc::new(ActionDependency("injected")))
+                    })
                 })
                 .await?;
+            app.container().bind::<SkippedDependency, _>(|_| {
+                RESOLVED_AFTER_FAILURE.store(true, Ordering::Relaxed);
+                Ok(Arc::new(SkippedDependency))
+            })?;
             Ok(())
         })
     }
@@ -241,6 +295,21 @@ fn web() -> Result<(), RoutingError> {
     Route::get(
         "/injection/{id}",
         openrust::routing::ControllerDispatcher::with_dependency(InjectionController::injected),
+    )?;
+    Route::put(
+        "/injection/{id}",
+        ControllerDispatcher::with_dependencies(InjectionController::update),
+    )?;
+    Route::get(
+        "/injection-missing",
+        ControllerDispatcher::with_dependencies(InjectionController::missing),
+    )?;
+    Route::resource(
+        "resource-injections",
+        ResourceController::new()
+            .action_with_dependencies(ResourceAction::Update, InjectionController::update)
+            .only(&[ResourceAction::Update])
+            .parameter("resource-injections", "injection"),
     )?;
     Route::resources(entries(""))?;
     Route::api_resources(entries("api/"))?;
@@ -365,6 +434,11 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
         json!({"methods": "GET", "uri": "api/albums/12/thumbnail/create", "status": 404}),
         json!({"methods": "GET", "uri": "api/albums/12/thumbnail/edit", "status": 404}),
         json!({"methods": "GET", "uri": "injection/42", "action": "Ctor-Injected@show"}),
+        json!({"methods": "PUT", "uri": "injection/77", "response_body": "ctor-injected-ctor-77-teams",
+               "request_body": "{\"team\":{\"name\":\"teams\"}}"}),
+        json!({"methods": "PATCH", "uri": "resource-injections/78", "response_body": "ctor-injected-ctor-78-teams",
+               "request_body": "{\"team\":{\"name\":\"teams\"}}"}),
+        json!({"methods": "GET", "uri": "injection-missing", "status": 500}),
         json!({"methods": "GET", "uri": "localized/photos/new", "action": "Photos@create"}),
         json!({"methods": "GET", "uri": "localized/photos/1/change", "action": "Photos@edit"}),
         json!({"methods": "GET", "uri": "localized-settings/post/new", "action": "Posts@create"}),
@@ -397,6 +471,8 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
     }
     server.abort();
     let _ = server.await;
+    assert!(!RESOLVED_AFTER_FAILURE.load(Ordering::Relaxed));
+    assert!(!ACTION_RAN_AFTER_FAILURE.load(Ordering::Relaxed));
 }
 
 impl Photos {

@@ -80,6 +80,8 @@ try {
                     assert.equal(await page.locator('#basic-controllers').count(),1);
                     assert.equal(await page.locator('#method-injection').count(),1);
                     assert(text.includes('ControllerDispatcher::with_dependency'));
+                    assert(text.includes('ControllerDispatcher::with_dependencies(TeamController::update)'));
+                    assert(text.includes('ResourceController::action_with_dependencies'));
                     assert.equal(await page.locator('#single-action-controllers').count(),1);
                     assert(text.includes('make:controller ProvisionServer --invokable'));
                     assert(text.includes('ControllerDispatcher::<ProvisionServer>::invokable()'));

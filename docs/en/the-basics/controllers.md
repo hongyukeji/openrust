@@ -309,3 +309,5 @@ Resolve constructor services from the application container in the controller bi
 ### Method Injection {#method-injection}
 
 Register a typed action with `ControllerDispatcher::with_dependency(TeamController::update)`. The action receives `&mut Request` and an `Arc<D>` resolved from the current application's container. Read a named route parameter with `request.route("id")`.
+
+Use `ControllerDispatcher::with_dependencies(TeamController::update)` when the action takes a tuple such as `(Arc<TeamRepository>, Arc<AuditLog>)` after `&mut Request`. Use `ResourceController::action_with_dependencies` for an action registered through a resource controller. The application container resolves the tuple in declaration order within the current request. A resolution error interrupts dispatch before the action runs. Tuples can contain up to eight entries and can be nested.

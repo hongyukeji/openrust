@@ -8,8 +8,9 @@ use crate::{
 };
 
 use super::{
-    ControllerDispatcher, ControllerMiddleware, HasMiddleware, Route, Router, RoutingError,
-    controller_dispatcher::{Action, FormAction},
+    ControllerDependencies, ControllerDispatcher, ControllerMiddleware, HasMiddleware, Route,
+    Router, RoutingError,
+    controller_dispatcher::{Action, DependenciesAction, FormAction},
     controller_middleware::for_action,
 };
 
@@ -188,6 +189,22 @@ impl<C> ResourceController<C> {
     {
         self.actions
             .insert(action, Arc::new(ControllerDispatcher::new(handler)));
+        self
+    }
+
+    /// 为资源动作登记在当前请求作用域解析的服务。
+    pub fn action_with_dependencies<D: ControllerDependencies>(
+        mut self,
+        action: ResourceAction,
+        handler: DependenciesAction<C, D, impl Responsable + 'static>,
+    ) -> Self
+    where
+        C: Send + Sync + 'static,
+    {
+        self.actions.insert(
+            action,
+            Arc::new(ControllerDispatcher::with_dependencies(handler)),
+        );
         self
     }
 

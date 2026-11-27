@@ -79,3 +79,9 @@ Windows x64、Rust 1.95.0 的 `controller_resource_registration` 7 项、同目�
 以 `4ef5fea9a` 为基线补齐普通单例、可创建或可删除单例及 API 单例的三语章节。使用项目已有 Router 和 Facade 入口。真实 TCP 验证 14 个成功请求与 6 个 404／405 请求，涵盖固定 URL、父级占位符、创建和删除动作及 API 表单过滤。实际 Artisan `route:list --json` 核对五组共 19 条路由及其名称。[固定教程](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/controllers.md#singleton-resource-controllers)
 
 Windows x64、Rust 1.95.0 的 `cargo test --locked -p openrust-framework --test controller_resource_registration -- --nocapture`（7 项）、同目标严格 Clippy、改动文件格式检查、三语站点构建及 Controllers 专项浏览器检查（12 组）通过。输出位于 `target/tmp/controllers-win/singleton-tutorial-*.log`。
+
+## 动作多服务注入（Windows，2026-11-27）
+
+以 `a098f24af` 为基线。固定教程的动作可同时接收请求、服务和路由参数。借鉴 Axum 的元组解析，`ControllerDispatcher::with_dependencies` 和 `ResourceController::action_with_dependencies` 在当前请求作用域依序解析服务。每个元组支持最多八项与嵌套组合。查询 `origin/v0.x` 未发现独立的控制器分派模块。[固定教程](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/controllers.md#method-injection) · [Axum 元组解析](https://github.com/tokio-rs/axum/blob/axum-v0.8.4/axum-core/src/extract/tuple.rs)
+
+真实 TCP 的 PUT 和资源 PATCH 同时验证构造依赖、同步与异步动作依赖、请求正文与命名参数。缺少服务时返回 500，后续服务与动作均未执行。实际 Artisan 路由表包含两个登记入口。Windows x64、Rust 1.95.0 上控制器相关目标 9 项、MySQL 8.4.13 的 Precognition 回归 8 项、这三个目标的严格 Clippy、改动文件格式、三语构建和 12 组浏览器检查通过。Precognition 的官方前端夹具在该命令中有 1 项标记为忽略。验收日志为 `target/tmp/controllers-win/multi-injection-*.log`。
