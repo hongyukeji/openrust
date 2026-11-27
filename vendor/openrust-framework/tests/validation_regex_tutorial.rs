@@ -78,7 +78,14 @@ async fn regex_modifiers_match_fixed_php_and_reject_unknown_flags() {
     }
     assert!(Rule::parse(r"regex:/\C/u").is_err());
     assert!(Rule::parse(r"regex:/\C/").is_ok());
+    for pattern in ["§x§", "界x界", "/x/\0", "/x/\t"] {
+        assert!(
+            Rule::parse(&format!("regex:{pattern}")).is_err(),
+            "{pattern:?}"
+        );
+    }
     for (pattern, subject, passes) in [
+        ("\x0c/§界/u", "§界", true),
         ("/a/\r\ni", "A", true),
         ("/(*UTF)é/Ai", "É", true),
         ("/(*UTF)é/Ai", "xÉ", false),

@@ -46,7 +46,8 @@ pub(super) fn check_exponent(value: &Value) -> ValidationResult<()> {
 pub(crate) fn regex(pattern: &str) -> ValidationResult<pcre2::bytes::Regex> {
     let pattern = pattern.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
     let delimiter = pattern.chars().next().ok_or(ValidationError::InvalidRule)?;
-    if delimiter.is_ascii_alphanumeric()
+    if !delimiter.is_ascii()
+        || delimiter.is_ascii_alphanumeric()
         || matches!(delimiter, '\\' | '\0')
         || delimiter.is_whitespace()
     {
