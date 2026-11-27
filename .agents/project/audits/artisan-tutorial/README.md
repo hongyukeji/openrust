@@ -1061,3 +1061,7 @@ SQLite 和 MySQL 8.4.13 各三组终端通过，覆盖 HTTP、日志、查询、
 ## 90. 核心章节复核与可选 REPL
 
 按用户确认的范围，核心 43 节已验收。Tinker 的介绍、安装、使用、命令允许清单和类自动别名排除合计 5 节归入可选原生 REPL 扩展，仍待实现。固定教程使用 PsySH 和 PHP 运行时类反射。原生命令目录仍显示 Planned，实跑 help 退出 0，运行 tinker 退出 1。三语正文、站点构建和 12 组浏览器检查通过。见 accepted-artisan-optional-repl.json。
+
+### Windows 原生命令信号复验
+
+以 f9bda6d6f 为基线，Windows x64 与 Rust 1.95.0 在独立控制台子进程内发送真实 Ctrl+C 和 Ctrl+Break。独立 Artisan 命令及真实 HTTP 请求均验证六次回调的顺序、嵌套命令退出、手动解除和重新注册。独立 Artisan 同时验证无效批次、取消、异常与后续应用。首次运行因继承 Ctrl+C 忽略标志超时，子进程显式清除后通过。定向严格 Clippy 与 Rustfmt 通过。证据位于 target/tmp/eloquent-hydration-win/artisan-windows-signals-*。[Windows 控制台事件](https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent)

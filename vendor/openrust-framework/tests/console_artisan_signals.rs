@@ -1,4 +1,4 @@
-#![cfg(unix)]
+#![cfg(any(unix, windows))]
 
 use std::{
     path::Path,
@@ -16,8 +16,49 @@ use openrust::{
 use serde_json::{Value, json};
 use tokio::sync::Notify;
 
+#[cfg(unix)]
 const ORACLE: &str =
     include_str!("../../../.agents/project/audits/artisan-tutorial/artisan-signals-oracle.json");
+
+#[cfg(unix)]
+const PRIMARY: CommandSignal = CommandSignal::Terminate;
+#[cfg(windows)]
+const PRIMARY: CommandSignal = CommandSignal::Interrupt;
+#[cfg(unix)]
+const SECONDARY: CommandSignal = CommandSignal::Quit;
+#[cfg(windows)]
+const SECONDARY: CommandSignal = CommandSignal::Break;
+#[cfg(unix)]
+const FOLLOWUP: CommandSignal = CommandSignal::Raw(libc::SIGTERM);
+#[cfg(windows)]
+const FOLLOWUP: CommandSignal = PRIMARY;
+
+#[cfg(unix)]
+fn send_signal(signal: CommandSignal) {
+    let name = if signal == PRIMARY { "TERM" } else { "QUIT" };
+    assert!(
+        Command::new("kill")
+            .args(["-s", name, &std::process::id().to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[cfg(windows)]
+fn send_signal(signal: CommandSignal) {
+    use windows_sys::Win32::System::Console::{
+        CTRL_BREAK_EVENT, CTRL_C_EVENT, GenerateConsoleCtrlEvent,
+    };
+    let event = if signal == PRIMARY {
+        CTRL_C_EVENT
+    } else {
+        CTRL_BREAK_EVENT
+    };
+    // 子进程拥有独立控制台，组 0 只向该控制台内的进程投递。
+    let sent = unsafe { GenerateConsoleCtrlEvent(event, 0) };
+    assert_ne!(sent, 0, "{}", std::io::Error::last_os_error());
+}
 
 #[derive(Default)]
 struct Observed {
@@ -40,22 +81,15 @@ impl Observed {
         }
     }
 
-    async fn deliver(&self, name: &str, expected: usize) {
-        let target = std::process::id().to_string();
-        assert!(
-            Command::new("kill")
-                .args(["-s", name, &target])
-                .status()
-                .unwrap()
-                .success()
-        );
+    async fn deliver(&self, signal: CommandSignal, expected: usize) {
+        send_signal(signal);
         tokio::time::timeout(Duration::from_secs(4), async {
             while self.events.lock().unwrap().len() < expected {
                 self.changed.notified().await;
             }
         })
         .await
-        .expect("命令必须收到真实 OS 信号");
+        .unwrap_or_else(|_| panic!("命令未收到 {signal:?}，已记录 {}", self.value()));
     }
 
     fn value(&self) -> Value {
@@ -64,17 +98,16 @@ impl Observed {
 }
 
 fn commands() -> Result<(), ConsoleError> {
-    use CommandSignal::{Quit, Terminate};
     Artisan::command_with(
         "signal:inner",
         AsyncCommandCallback::new(|app, input, output| {
             Box::pin(async move {
                 let observed = app.make::<Observed>().await.unwrap();
                 let io = input.io(output);
-                io.trap_many([Terminate, Quit], observed.callback("inner-many"))?;
-                io.trap(Terminate, observed.callback("inner-last"))?;
-                observed.deliver("TERM", 3).await;
-                observed.deliver("QUIT", 4).await;
+                io.trap_many([PRIMARY, SECONDARY], observed.callback("inner-many"))?;
+                io.trap(PRIMARY, observed.callback("inner-last"))?;
+                observed.deliver(PRIMARY, 3).await;
+                observed.deliver(SECONDARY, 4).await;
                 Ok(0)
             })
         }),
@@ -85,12 +118,12 @@ fn commands() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 let observed = app.make::<Observed>().await.unwrap();
                 let mut io = input.io(output);
-                io.trap(Terminate, observed.callback("outer"))?;
+                io.trap(PRIMARY, observed.callback("outer"))?;
                 let code = io.call("signal:inner", &[]).await?;
-                observed.deliver("TERM", 5).await;
+                observed.deliver(PRIMARY, 5).await;
                 io.untrap();
-                io.trap(Terminate, observed.callback("replacement"))?;
-                observed.deliver("TERM", 6).await;
+                io.trap(PRIMARY, observed.callback("replacement"))?;
+                observed.deliver(PRIMARY, 6).await;
                 io.line(&observed.value().to_string())?;
                 Ok(code)
             })
@@ -105,16 +138,13 @@ fn commands() -> Result<(), ConsoleError> {
                 let before = observed.events.lock().unwrap().len();
                 assert!(
                     io.trap_many(
-                        [Terminate, CommandSignal::Raw(libc::SIGKILL)],
+                        [PRIMARY, CommandSignal::Raw(9)],
                         observed.callback("invalid")
                     )
                     .is_err()
                 );
-                io.trap(
-                    CommandSignal::Raw(libc::SIGTERM),
-                    observed.callback("after"),
-                )?;
-                observed.deliver("TERM", before + 1).await;
+                io.trap(FOLLOWUP, observed.callback("after"))?;
+                observed.deliver(PRIMARY, before + 1).await;
                 assert_eq!(observed.events.lock().unwrap().len(), before + 1);
                 io.line(&observed.value().to_string())?;
                 Ok(0)
@@ -128,7 +158,7 @@ fn commands() -> Result<(), ConsoleError> {
                 let observed = app.make::<Observed>().await.unwrap();
                 input
                     .io(output)
-                    .trap(Terminate, observed.callback("cancelled"))?;
+                    .trap(PRIMARY, observed.callback("cancelled"))?;
                 observed.changed.notify_one();
                 std::future::pending().await
             })
@@ -139,9 +169,7 @@ fn commands() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|app, input, output| {
             Box::pin(async move {
                 let observed = app.make::<Observed>().await.unwrap();
-                input
-                    .io(output)
-                    .trap(Terminate, observed.callback("error"))?;
+                input.io(output).trap(PRIMARY, observed.callback("error"))?;
                 Err(ConsoleError::new("预期的错误退出"))
             })
         }),
@@ -182,7 +210,14 @@ fn real_artisan_and_http_match_nested_os_signal_oracle() {
     let binary = std::env::current_exe().unwrap();
     for scenario in ["cli", "http"] {
         let root = tempfile::tempdir().unwrap();
-        let output = Command::new(&binary)
+        let mut child = Command::new(&binary);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt as _;
+            use windows_sys::Win32::System::Threading::CREATE_NEW_CONSOLE;
+            child.creation_flags(CREATE_NEW_CONSOLE);
+        }
+        let output = child
             .args([
                 "--ignored",
                 "--exact",
@@ -201,9 +236,21 @@ fn real_artisan_and_http_match_nested_os_signal_oracle() {
 #[tokio::test]
 #[ignore = "由父测试独立执行以隔离进程信号"]
 async fn isolated_signal_driver() {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::Console::SetConsoleCtrlHandler;
+        // 清除父进程可能继承给子进程的 Ctrl+C 忽略标志。
+        assert_ne!(unsafe { SetConsoleCtrlHandler(None, 0) }, 0);
+    }
     let root = std::env::var_os("SIGNAL_TEST_ROOT").unwrap();
     let app = application(Path::new(&root));
+    #[cfg(unix)]
     let oracle: Value = serde_json::from_str(ORACLE).unwrap();
+    #[cfg(windows)]
+    let oracle = json!({"status": 0, "observed": [
+        ["inner-last", "Interrupt"], ["inner-many", "Interrupt"], ["outer", "Interrupt"],
+        ["inner-many", "Break"], ["outer", "Interrupt"], ["replacement", "Interrupt"],
+    ]});
     match std::env::var("SIGNAL_SCENARIO").unwrap().as_str() {
         "cli" => {
             use openrust::support::facades::{App, Facade as _};
@@ -230,7 +277,7 @@ async fn isolated_signal_driver() {
             .await;
             assert_eq!(
                 next_observation.value(),
-                json!([["after", format!("Raw({})", libc::SIGTERM)]])
+                json!([["after", format!("{FOLLOWUP:?}")]])
             );
             assert_eq!(observed.value(), oracle["observed"]);
         }
