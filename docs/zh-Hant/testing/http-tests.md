@@ -53,7 +53,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 ## 工作階段與驗證斷言
 
-用 `assert_session_has_where` 和 `assert_session_has_input_where` 對工作階段與快閃輸入傳入型別化條件。缺少鍵或明確空值時，條件會收到 `Value::Null`。
+用 `assert_session_has_where` 和 `assert_session_has_input_where` 對工作階段與快閃輸入傳入型別化條件。缺少鍵或明確空值時，條件會收到 `Value::Null`。 需要斷言工作階段值不符合條件時，使用 `assert_session_missing_where`。
 
 `assert_session_has(key, expected)` 在 `expected=None` 時檢查非 null 值，傳入具體值時使用寬鬆純量比較。`assert_session_has_all(&bindings)` 接受欄位清單或預期值物件；`assert_session_missing(key, unexpected)` 檢查不存在或值不同。`assert_session_has_input`、`assert_session_missing_input` 檢查快閃輸入。
 

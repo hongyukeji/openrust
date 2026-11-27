@@ -595,6 +595,8 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .assert_session_has_input_where("missing", serde_json::Value::is_null)
         .assert_session_has_where("errors", serde_json::Value::is_object)
         .assert_session_has_where("missing", serde_json::Value::is_null)
+        .assert_session_missing_where("errors", serde_json::Value::is_null)
+        .assert_session_missing_where("missing", serde_json::Value::is_object)
         .assert_session_missing_input("nullable")
         .assert_session_has_errors_in("login", &serde_json::json!(["email"]), None)
         .assert_invalid(
@@ -605,6 +607,12 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .assert_valid(None, "default", "errors");
     fails(&first, |response| {
         response.assert_session_has_where("errors", serde_json::Value::is_null);
+    });
+    fails(&first, |response| {
+        response.assert_session_missing_where("errors", serde_json::Value::is_object);
+    });
+    fails(&first, |response| {
+        response.assert_session_missing_where("missing", serde_json::Value::is_null);
     });
     fails(&first, |response| {
         response.assert_session_has_input_where("email", serde_json::Value::is_null);

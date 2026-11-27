@@ -44,6 +44,21 @@ impl TestResponse {
         self
     }
 
+    /// 断言 Session 字段的值不满足给定条件，缺失字段以 JSON 空值传入。
+    #[track_caller]
+    pub fn assert_session_missing_where(
+        &self,
+        key: &str,
+        unexpected: impl FnOnce(&Value) -> bool,
+    ) -> &Self {
+        let actual = Arr::get(&self.session, key).unwrap_or(&Value::Null);
+        assert!(
+            !unexpected(actual),
+            "Session 字段 {key} 满足了不应匹配的条件"
+        );
+        self
+    }
+
     #[track_caller]
     pub fn assert_session_has_input(&self, key: &str, expected: Option<&Value>) -> &Self {
         let input = Arr::get(&self.session, "_old_input").unwrap_or(&Value::Null);

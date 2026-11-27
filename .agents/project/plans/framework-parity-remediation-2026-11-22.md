@@ -1001,3 +1001,5 @@ Eloquent `first_or` 和 `find_or` 使用类型化 `FindOr` 返回模型或异步
 `clean_bindings` 按原顺序提取普通参数，表达式仍由各自的 SQL 子句处理。以 `277c827b7` 为基线，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 实测混合输入中过滤表达式后重新绑定并执行查询。同目标严格 Clippy 与格式检查通过。
 
 固定提交 `2add56e21` 的 `database_query` 在 Windows x64、Rust 1.95.0 使用 PostgreSQL 18.7 和 MySQL 8.4.13 的隔离验收脚本分别通过 24 项。同一目标也执行本地 SQLite 用例。SQL Server、PgBouncer 等额外环境依赖的分支按夹具条件等待验证。日志位于 `target/tmp/controllers-win/query-regression-*.log`。
+
+`TestResponse::assert_session_missing_where` 补齐固定 `assertSessionMissing` 的条件分支。以 `66f1d3c34` 为基线，真实会话验证存在或缺失字段的条件通过与失败，缺失值传入 `Value::Null`。Windows x64、Rust 1.95.0 的断言目标 10 项、严格 Clippy、格式、三语构建及浏览器 12 组通过。
