@@ -201,6 +201,28 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     assert_eq!(values, [false.into(), true.into()]);
     assert_eq!(q().pluck("id").await.unwrap(), [1.into()]);
+    let keyed = q()
+        .without_global_scopes()
+        .order_by("id", "asc")
+        .with_casts([(
+            "visible",
+            openrust::database::eloquent::casts::AttributeCast::Boolean,
+        )])
+        .after_keyed_pluck(|mut values| {
+            assert_eq!(values.get(1), Some(&true.into()));
+            assert_eq!(values.get(2), Some(&true.into()));
+            values.put(1, false.into());
+            Ok(values)
+        })
+        .pluck_keyed("visible", "tenant")
+        .await
+        .unwrap();
+    assert_eq!(keyed.all().len(), 2);
+    assert_eq!(keyed.get(1), Some(&false.into()));
+    assert_eq!(
+        q().pluck_keyed("id", "id").await.unwrap().get(1),
+        Some(&1.into())
+    );
     assert!(q().first_where("id", "=", 2).await.unwrap().is_none());
     let grouped = |where_: query::Conditions| where_.r#where("id", "=", 1).or_where("id", "=", 2);
     assert_eq!(

@@ -9,6 +9,7 @@ use crate::{
         events::with_query_caller, query,
     },
     pagination::{CursorOptions, CursorPaginator, LengthAwarePaginator, PageOptions, Paginator},
+    support::{ArrayKey, Collection as ValueCollection},
 };
 
 use super::concerns::queries_relationships::cast_existence;
@@ -81,6 +82,8 @@ fn string_key(value: Value) -> Value {
 
 type AfterQuery<M> = dyn Fn(Collection<M>) -> DatabaseResult<Collection<M>> + Send + Sync;
 type AfterPluck = dyn Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync;
+type AfterKeyedPluck =
+    dyn Fn(ValueCollection<Value>) -> DatabaseResult<ValueCollection<Value>> + Send + Sync;
 
 /// Builds model queries and hydrates results from the selected connection.
 pub struct Builder<'connection, M: Model> {
@@ -96,6 +99,7 @@ pub struct Builder<'connection, M: Model> {
     eager_load: EagerLoads<M>,
     after_query: Vec<Arc<AfterQuery<M>>>,
     after_pluck: Vec<Arc<AfterPluck>>,
+    after_keyed_pluck: Vec<Arc<AfterKeyedPluck>>,
     default_counts: bool,
     removed_scopes: Vec<String>,
     scopes: Box<IndexMap<String, super::scope::ScopeEntry<M>>>,
@@ -130,6 +134,7 @@ impl<M: Model> Builder<'static, M> {
             eager_load: self.eager_load.clone(),
             after_query: self.after_query.clone(),
             after_pluck: self.after_pluck.clone(),
+            after_keyed_pluck: self.after_keyed_pluck.clone(),
             default_counts: self.default_counts,
             removed_scopes: self.removed_scopes.clone(),
             scopes: self.scopes.clone(),
@@ -153,6 +158,7 @@ impl<M: Model> Builder<'static, M> {
             eager_load: EagerLoads::default(),
             after_query: Vec::new(),
             after_pluck: Vec::new(),
+            after_keyed_pluck: Vec::new(),
             default_counts: false,
             removed_scopes: Vec::new(),
             scopes: Box::new(
@@ -2777,20 +2783,51 @@ impl<M: Model> Builder<'static, M> {
             for row in rows {
                 let mut columns = row.into_columns().into_iter();
                 let (name, value) = columns.next().ok_or(DatabaseError::RecordNotFound)?;
-                let value = if M::attribute(&name).is_some_and(|attribute| attribute.get.is_some())
-                    || super::casts::cast_for::<M>(&name, &hydration.casts).is_some()
-                {
-                    let mut model = hydration.model(Attributes::from([(name.clone(), value)]));
-                    super::concerns::has_events::retrieved(
-                        std::slice::from_mut(&mut model),
-                        &hydration.connection,
-                    )
-                    .await?;
-                    model.get_attribute_value(&name)?.unwrap_or(Value::Null)
-                } else {
-                    value
-                };
-                values.push(value);
+                values.push(hydration.pluck_value(name, value).await?);
+            }
+            for callback in callbacks {
+                values = callback(values)?;
+            }
+            Ok(values)
+        })
+    }
+
+    /// 注册在键控取值及模型转换完成后执行的回调。
+    #[must_use]
+    pub fn after_keyed_pluck(
+        mut self,
+        callback: impl Fn(ValueCollection<Value>) -> DatabaseResult<ValueCollection<Value>>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.after_keyed_pluck.push(Arc::new(callback));
+        self
+    }
+
+    /// 以指定列为键读取值，同键使用查询顺序中的最后一个值。
+    #[track_caller]
+    pub fn pluck_keyed(
+        mut self,
+        column: impl Into<query::Column>,
+        key: impl Into<query::Column>,
+    ) -> impl Future<Output = DatabaseResult<ValueCollection<Value>>> {
+        let columns = [column.into(), key.into()];
+        with_query_caller(std::panic::Location::caller(), async move {
+            let callbacks = mem::take(&mut self.after_keyed_pluck);
+            let mut hydration = self.hydration();
+            let query = self.to_base()?;
+            hydration.connection = query.get_connection().clone();
+            let mut raw = ValueCollection::new();
+            for row in query.select(columns).get().await? {
+                let mut columns = row.into_columns().into_iter();
+                let value = columns.next().ok_or(DatabaseError::RecordNotFound)?;
+                let (_, key) = columns.next().ok_or(DatabaseError::RecordNotFound)?;
+                raw.put(pluck_array_key(key)?, value);
+            }
+            let mut values = ValueCollection::new();
+            for (key, (name, value)) in raw {
+                values.put(key, hydration.pluck_value(name, value).await?);
             }
             for callback in callbacks {
                 values = callback(values)?;
@@ -3152,6 +3189,21 @@ fn run_after_query<M: Model>(
     Ok(models)
 }
 
+fn pluck_array_key(value: Value) -> DatabaseResult<ArrayKey> {
+    match value {
+        Value::Integer(value) => Ok(value.into()),
+        Value::Unsigned(value) => Ok(value.to_string().into()),
+        Value::Real(value) if value.is_finite() => Ok(integer_key(Value::Real(value)).into()),
+        Value::Bool(value) => Ok(value.into()),
+        Value::Text(value) => Ok(value.into()),
+        Value::Null => Ok("".into()),
+        Value::Bytes(value) => String::from_utf8(value)
+            .map(Into::into)
+            .map_err(|_| DatabaseError::InvalidQuery("列值集合的键必须是有效 UTF-8")),
+        _ => Err(DatabaseError::InvalidQuery("列值集合须使用标量作为键")),
+    }
+}
+
 struct Hydration<M: Model> {
     connection: Connection,
     casts: CastOverrides,
@@ -3162,6 +3214,18 @@ struct Hydration<M: Model> {
 }
 
 impl<M: Model> Hydration<M> {
+    async fn pluck_value(&self, name: String, value: Value) -> DatabaseResult<Value> {
+        if M::attribute(&name).is_none_or(|attribute| attribute.get.is_none())
+            && super::casts::cast_for::<M>(&name, &self.casts).is_none()
+        {
+            return Ok(value);
+        }
+        let mut model = self.model(Attributes::from([(name.clone(), value)]));
+        super::concerns::has_events::retrieved(std::slice::from_mut(&mut model), &self.connection)
+            .await?;
+        Ok(model.get_attribute_value(&name)?.unwrap_or(Value::Null))
+    }
+
     fn rows(&self, rows: Vec<Row>) -> Vec<M> {
         rows.into_iter().map(|row| self.row(row)).collect()
     }

@@ -1135,3 +1135,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 37493bcbe 为基线接入游标分页查询回调。注册回调时先水合并预加载完整取数批次，再用回调输出裁剪页面和计算游标。Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证重排后的页面边界与下一次查询。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-after-cursor-*。pluck 回调待续。
 
 以 19f2abedd 为基线接入 Eloquent 单列 pluck 和 after_pluck。值回调接收转换后的值列表，模型集合回调保持模型类型。Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证带表限定的选择列、转换先于回调、过滤及全局作用域。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-after-pluck-*。键控 pluck 待续。
+
+以 5a749bf3c 为基线增加 pluck_keyed 和 after_keyed_pluck。键控入口复用有序集合及单列转换，重复键保留最后一行的值。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 和 Rust 1.95.0 下验证重复键、模型转换、回调替换、同列作键及全局作用域。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-keyed-pluck-*。
