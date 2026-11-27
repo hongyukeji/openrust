@@ -76,7 +76,10 @@ pub(crate) fn regex(pattern: &str) -> ValidationResult<pcre2::bytes::Regex> {
         }
     };
     let modifiers = &pattern[end + closing.len_utf8()..];
-    if modifiers.chars().any(|ch| !"imsxuAUJnDSXr \n".contains(ch)) {
+    if modifiers
+        .chars()
+        .any(|ch| !"imsxuAUJnDSXr \n\r".contains(ch))
+    {
         return Err(ValidationError::InvalidRule);
     }
     let body = &pattern[delimiter.len_utf8()..end];

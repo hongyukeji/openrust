@@ -63,7 +63,7 @@ async fn regex_modifiers_match_fixed_php_and_reject_unknown_flags() {
         }
     }
     for pattern in [
-        "/a/e", "/a/z", "/a/\ti", "/a/\ri", "/a/\0i", "/a/b/i", r"/a\/", "{a}b}i", "\0a\0",
+        "/a/e", "/a/z", "/a/\ti", "/a/\0i", "/a/b/i", r"/a\/", "{a}b}i", "\0a\0",
     ] {
         assert!(
             Rule::parse(&format!("regex:{pattern}")).is_err(),
@@ -79,6 +79,7 @@ async fn regex_modifiers_match_fixed_php_and_reject_unknown_flags() {
     assert!(Rule::parse(r"regex:/\C/u").is_err());
     assert!(Rule::parse(r"regex:/\C/").is_ok());
     for (pattern, subject, passes) in [
+        ("/a/\r\ni", "A", true),
         ("/(*UTF)é/Ai", "É", true),
         ("/(*UTF)é/Ai", "xÉ", false),
         ("/(*UTF)é/i", "xÉ", true),
