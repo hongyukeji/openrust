@@ -265,6 +265,25 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .order_by("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [3.into(), "second".into()]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
+    let nullify = |id| Expression::new("nullif(i.id, ?)").with_bindings(vec![id]);
+    let query = tx
+        .table("items as i")
+        .r#where("i.id", "=", 1)
+        .where_null_safe_equals_operands(nullify(1.into()), nullify(2.into()), true)
+        .order_by("i.id", "asc");
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [1.into(), 1.into(), 2.into()]
+    );
+    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
+
+    let query = tx.table("items as i").where_null_safe_equals_operands(
+        nullify(2.into()),
+        Value::Null,
+        false,
+    );
+    assert_eq!(query.get_bindings().unwrap(), [2.into(), Value::Null]);
+    assert_eq!(query.pluck("i.id").await.unwrap(), [2.into()]);
     tx.roll_back(None).await.unwrap();
     assert_eq!(db.table("items").count("*").await.unwrap(), 0);
 }

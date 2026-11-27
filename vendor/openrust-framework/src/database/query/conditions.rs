@@ -77,6 +77,7 @@ enum Boolean {
 #[derive(Clone)]
 enum Predicate {
     Value(String, String, Value),
+    NullSafeOperands(Column, ValueOperand),
     ExactText(String, String),
     Binary(String, Value, bool),
     IntegerInRaw(String, Vec<i64>, bool),
@@ -165,6 +166,8 @@ impl Conditions {
                         qualify(name);
                     }
                 }
+                Predicate::NullSafeOperands(Column::Identifier(column), _) => qualify(column),
+                Predicate::NullSafeOperands(Column::Raw(_), _) => {}
                 Predicate::Group(conditions, _) => conditions.qualify_columns(table),
                 Predicate::Raw(_) => {}
             }
@@ -375,6 +378,17 @@ macro_rules! predicate_methods {
 
         pub fn or_where_null_safe_equals(self, column: &str, value: impl Into<Value>) -> Self {
             self.or_where(column, "<=>", value)
+        }
+
+        /// 使用空值安全等号比较显式 SQL 表达式、列或绑定值。
+        pub fn where_null_safe_equals_operands(
+            mut self,
+            left: impl Into<$crate::database::query::Column>,
+            right: impl Into<$crate::database::query::ValueOperand>,
+            or: bool,
+        ) -> Self {
+            self.conditions().null_safe_operands(or, left.into(), right.into());
+            self
         }
 
         /// Compare text literally, including case, regardless of the column collation.
@@ -707,6 +721,10 @@ impl Conditions {
         self.push(or, Predicate::Value(column.into(), operator.into(), value));
     }
 
+    pub(super) fn null_safe_operands(&mut self, or: bool, left: Column, right: ValueOperand) {
+        self.push(or, Predicate::NullSafeOperands(left, right));
+    }
+
     pub(super) fn compare_column(&mut self, or: bool, column: &str, operator: &str, other: &str) {
         self.push(
             or,
@@ -879,6 +897,30 @@ impl Predicate {
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
         match self {
+            Self::NullSafeOperands(left, right) => {
+                if grammar.is_sql_server() {
+                    sql.push_str("exists (select ");
+                }
+                left.compile(grammar, sql, bindings, false)?;
+                if grammar.is_sql_server() {
+                    sql.push_str(" intersect select ");
+                } else {
+                    sql.push_str(&format!(" {} ", grammar.null_safe_operator()));
+                }
+                match right {
+                    ValueOperand::Value(value) => {
+                        sql.push('?');
+                        bindings.push(value.clone());
+                    }
+                    ValueOperand::Expression(expression) => {
+                        sql.push_str(&expression.sql);
+                        bindings.extend_from_slice(&expression.bindings);
+                    }
+                }
+                if grammar.is_sql_server() {
+                    sql.push(')');
+                }
+            }
             Self::Value(column, comparison, value) => {
                 if grammar.is_sql_server() && comparison == "<=>" {
                     if matches!(value, Value::Null) {
