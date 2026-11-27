@@ -3441,6 +3441,23 @@ fn verify_default_eager_loads(
         if mysql {
             assert_eq!(select_count(db).await - baseline, 3);
         }
+        let source = &models[0];
+        for query in [
+            source.new_query().unwrap(),
+            source.new_query_without_scopes().unwrap(),
+        ] {
+            let model = query.find_or_fail(1).await.unwrap();
+            assert!(model.relation_loaded("posts"));
+            assert!(model.get_attribute("posts_count").is_some());
+        }
+        for query in [
+            source.new_query_without_relationships().unwrap(),
+            source.new_model_query().unwrap(),
+        ] {
+            let model = query.find_or_fail(1).await.unwrap();
+            assert!(!model.relation_loaded("posts"));
+            assert!(model.get_attribute("posts_count").is_none());
+        }
         assert!(
             models
                 .iter()

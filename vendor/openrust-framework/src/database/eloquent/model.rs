@@ -422,6 +422,39 @@ pub trait Model: Sized + Send + Sync + 'static {
             .enable_default_counts()
     }
 
+    /// 用当前模型的连接、表和属性转换开始常规查询。
+    fn new_query(&self) -> DatabaseResult<Builder<'static, Self>> {
+        Ok(self
+            .new_query_without_relationships()?
+            .with_only(Self::with_default_relations)
+            .enable_default_counts())
+    }
+
+    /// 保留模型作用域，省略模型默认的预加载和关联计数。
+    fn new_query_without_relationships(&self) -> DatabaseResult<Builder<'static, Self>> {
+        let connection = self.get_connection()?;
+        let mut query = Self::new_eloquent_builder(connection.table(self.get_table()));
+        query.casts.clone_from(&self.state().casts);
+        Ok(query)
+    }
+
+    /// 保留模型默认的预加载和关联计数，并移除全局作用域。
+    fn new_query_without_scopes(&self) -> DatabaseResult<Builder<'static, Self>> {
+        Ok(self.new_query()?.without_global_scopes())
+    }
+
+    /// 省略默认预加载和关联计数，并移除全局作用域。
+    fn new_model_query(&self) -> DatabaseResult<Builder<'static, Self>> {
+        Ok(self
+            .new_query_without_relationships()?
+            .without_global_scopes())
+    }
+
+    /// 从常规查询移除一个具名全局作用域。
+    fn new_query_without_scope(&self, scope: &str) -> DatabaseResult<Builder<'static, Self>> {
+        Ok(self.new_query()?.without_global_scope(scope))
+    }
+
     /// 使用模型的常规查询配置，强制从写连接读取。
     fn on_write_connection() -> DatabaseResult<Builder<'static, Self>> {
         Ok(Self::query()?.use_write_pdo())

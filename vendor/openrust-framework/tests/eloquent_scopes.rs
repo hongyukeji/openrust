@@ -157,6 +157,36 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    let model = q().find_or_fail(1).await.unwrap();
+    assert_eq!(ids(model.new_query().unwrap().get().await.unwrap()), [1]);
+    assert_eq!(
+        ids(model
+            .new_query_without_relationships()
+            .unwrap()
+            .get()
+            .await
+            .unwrap()),
+        [1]
+    );
+    assert_eq!(
+        ids(model
+            .new_query_without_scope("tenant")
+            .unwrap()
+            .order_by("id", "asc")
+            .get()
+            .await
+            .unwrap()),
+        [1, 2]
+    );
+    for query in [
+        model.new_query_without_scopes().unwrap(),
+        model.new_model_query().unwrap(),
+    ] {
+        assert_eq!(
+            ids(query.order_by("id", "asc").get().await.unwrap()),
+            [1, 2, 3, 4]
+        );
+    }
     {
         use openrust::support::{Date as DateValue, DateTimezone, facades::Date};
         let now = DateValue::from_utc("2026-11-23T00:00:00Z".parse().unwrap(), DateTimezone::UTC);
