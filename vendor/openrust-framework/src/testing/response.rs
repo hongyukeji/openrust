@@ -365,7 +365,7 @@ impl TestResponse {
         self
     }
 
-    fn response_diagnostic(&self) -> String {
+    pub(super) fn response_diagnostic(&self) -> String {
         let Some(exception) = self.exceptions.last() else {
             if self.status.is_redirection()
                 && self.headers.contains_key(::http::header::LOCATION)
@@ -453,8 +453,9 @@ impl TestResponse {
     pub fn assert_successful(&self) -> &Self {
         assert!(
             self.status.is_success(),
-            "响应状态 {} 不在 200..300 范围",
-            self.status
+            "响应状态 {} 不在 200..300 范围\n{}",
+            self.status,
+            self.response_diagnostic()
         );
         self
     }
@@ -463,8 +464,9 @@ impl TestResponse {
     pub fn assert_client_error(&self) -> &Self {
         assert!(
             self.status.is_client_error(),
-            "响应状态 {} 不在 400..500 范围",
-            self.status
+            "响应状态 {} 不在 400..500 范围\n{}",
+            self.status,
+            self.response_diagnostic()
         );
         self
     }
@@ -473,8 +475,9 @@ impl TestResponse {
     pub fn assert_server_error(&self) -> &Self {
         assert!(
             self.status.is_server_error(),
-            "响应状态 {} 不在 500..600 范围",
-            self.status
+            "响应状态 {} 不在 500..600 范围\n{}",
+            self.status,
+            self.response_diagnostic()
         );
         self
     }

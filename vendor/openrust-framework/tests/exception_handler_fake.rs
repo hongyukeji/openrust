@@ -256,6 +256,21 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     let detail = failure.unwrap_err().downcast::<String>().unwrap();
     assert!(detail.contains("500"));
     assert!(detail.contains("fake-http"));
+    for check in [
+        openrust::testing::TestResponse::assert_successful,
+        openrust::testing::TestResponse::assert_client_error,
+    ] {
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            check(&second_response);
+        }));
+        assert!(
+            failure
+                .unwrap_err()
+                .downcast::<String>()
+                .unwrap()
+                .contains("fake-http")
+        );
+    }
     assert!(
         second_response.exceptions()[0]
             .source()
