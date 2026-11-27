@@ -210,6 +210,16 @@ impl<'connection> Builder<'connection> {
         self.executor.source()
     }
 
+    /// 获取当前连接的查询语法。
+    pub fn get_grammar(&self) -> &Grammar {
+        &self.grammar
+    }
+
+    /// 创建显式原始 SQL 表达式。
+    pub fn raw(&self, sql: impl Into<String>) -> Expression {
+        Expression::new(sql)
+    }
+
     /// 在同一连接或事务上重新构造空查询。
     pub fn new_query(self) -> Self {
         Self::new(self.executor, self.grammar, "")

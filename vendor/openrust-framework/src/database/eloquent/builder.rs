@@ -1063,6 +1063,18 @@ impl<M: Model> Builder<'static, M> {
             .map(Self::get_query)
     }
 
+    pub fn get_connection(self) -> DatabaseResult<Connection> {
+        Ok(self.to_base()?.get_connection().clone())
+    }
+
+    pub fn get_grammar(self) -> DatabaseResult<query::grammars::Grammar> {
+        Ok(self.to_base()?.get_grammar().clone())
+    }
+
+    pub fn raw(self, sql: impl Into<String>) -> DatabaseResult<query::Expression> {
+        Ok(self.to_base()?.raw(sql))
+    }
+
     /// 通过底层查询批量插入记录。
     #[track_caller]
     pub fn insert(self, rows: &[query::Record]) -> impl Future<Output = DatabaseResult<bool>> {

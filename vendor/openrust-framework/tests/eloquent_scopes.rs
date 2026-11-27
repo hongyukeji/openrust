@@ -253,6 +253,18 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         query
     };
     let sql = hidden().to_sql().unwrap();
+    assert_eq!(hidden().get_connection().unwrap().get_name(), db.get_name());
+    let grammar = hidden().get_grammar().unwrap();
+    assert!(sql.contains(&grammar.table("parity_scope_items").unwrap()));
+    assert!(sql.contains(&grammar.column("tenant").unwrap()));
+    let expression = hidden()
+        .raw("id + ?")
+        .unwrap()
+        .with_bindings(vec![9.into()]);
+    assert_eq!(
+        q().numeric_aggregate("min", expression).await.unwrap(),
+        Value::from(10)
+    );
     assert!(sql.contains("tenant"));
     assert!(sql.contains("deleted_at"));
     assert_eq!(

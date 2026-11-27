@@ -33,7 +33,7 @@ pub(in crate::database::query) enum IndexHintKind {
 
 /// Compiles identifiers and pagination for the connection's SQL dialect.
 #[derive(Clone)]
-pub(crate) struct Grammar {
+pub struct Grammar {
     dialect: Dialect,
     prefix: Arc<str>,
     upsert_alias: bool,
@@ -242,7 +242,8 @@ impl Grammar {
         self.segments(name, table)
     }
 
-    pub(crate) fn table(&self, name: &str) -> DatabaseResult<String> {
+    /// 编译表标识符并应用连接的表前缀。
+    pub fn table(&self, name: &str) -> DatabaseResult<String> {
         self.wrap(name, true, true)
     }
 
@@ -263,7 +264,8 @@ impl Grammar {
         Ok(format!("{}.{table}", self.quote(database)?))
     }
 
-    pub(crate) fn column(&self, name: &str) -> DatabaseResult<String> {
+    /// 按当前方言编译列标识符。
+    pub fn column(&self, name: &str) -> DatabaseResult<String> {
         self.wrap(name, false, false)
     }
 
