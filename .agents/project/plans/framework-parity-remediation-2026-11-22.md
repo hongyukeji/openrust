@@ -1017,3 +1017,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 9e58799e8 为基线，补齐 Eloquent Model 的 qualify_column 和 qualify_columns。列名按模型表限定，原有表限定名保留，Column::Raw 中的表达式和绑定按原顺序传入查询。Builder 复用标识符限定逻辑并继续使用自己的表别名。固定上游为 [Model](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Model.php)。Windows x64 与 Rust 1.95.0 的 eloquent_models 在 SQLite 和隔离 MySQL 8.4.13 上共通过 3 项，包含真实查询投影及绑定读取。同目标严格 Clippy 与逐文件格式检查通过。
 
 固定 c43fa212d 的 Windows x64 / Rust 1.95.0 已复验 C23 与 C25 的既有消费者。eloquent_strictness 覆盖严格属性和懒加载策略、应用隔离、按类型抑制 touch、嵌套、错误、panic 和并行任务。eloquent_morph_aggregates 在 SQLite 核对 load_morph_max/min/sum/avg、scope、别名、空目标和失败后的已加载关系。两个测试目标各通过 1 项。此记录裁决这批已有入口，其他数据库和其余声明继续按队列核对。
+
+以 8073b7d5e 为基线，实现 Model::on_write_connection。它从模型常规查询出发，通过现有写连接选择保留模型配置。Windows x64 / Rust 1.95.0 的 db_facade_reads_sqlite_through_real_http_and_artisan 定向用例通过。原生 HTTP 消费者对比 SQLite 两份库文件，模型常规查询读取 170，指定写连接读取 18。同目标严格 Clippy 和逐文件格式检查通过。固定上游见 [Model](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Model.php)。

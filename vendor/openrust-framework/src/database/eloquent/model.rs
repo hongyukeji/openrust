@@ -424,6 +424,11 @@ pub trait Model: Sized + Send + Sync + 'static {
             .enable_default_counts()
     }
 
+    /// 使用模型的常规查询配置，强制从写连接读取。
+    fn on_write_connection() -> DatabaseResult<Builder<'static, Self>> {
+        Ok(Self::query()?.use_write_pdo())
+    }
+
     fn all() -> impl Future<Output = DatabaseResult<Collection<Self>>> + Send {
         async { Self::query()?.get().await }
     }

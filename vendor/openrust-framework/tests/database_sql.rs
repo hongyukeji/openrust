@@ -24,6 +24,7 @@ use openrust::{
     database::{
         Bindings, Connection, ConnectionInterface, DatabaseError, DatabaseManager, Transaction,
         Value,
+        eloquent::{Model, ModelMetadata, ModelState},
         events::{
             ConnectionEstablished, QueryBindings, QueryExecuted, QueryRole, TransactionBeginning,
             TransactionCommitted, TransactionCommitting, TransactionRolledBack,
@@ -377,6 +378,43 @@ fn replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
     })
 }
 
+struct ProbeModel(ModelState);
+
+impl Model for ProbeModel {
+    fn metadata() -> &'static ModelMetadata {
+        static METADATA: ModelMetadata = ModelMetadata::new("probe");
+        &METADATA
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
+
+fn model_replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    let force_writer = request.is("model-replica/primary");
+    Box::pin(async move {
+        let query = if force_writer {
+            ProbeModel::on_write_connection()?
+        } else {
+            ProbeModel::query()?
+        };
+        let model = query.first_or_fail().await?;
+        let Some(Value::Integer(id)) = model.get_key() else {
+            panic!("expected integer")
+        };
+        Ok(Response::new(StatusCode::OK, Body::from(id.to_string())))
+    })
+}
+
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     fn query(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async {
@@ -390,6 +428,7 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     router.get("/database", query)?;
     router.get("/replica/{mode}", replica)?;
+    router.get("/model-replica/{mode}", model_replica)?;
 
     Ok(router)
 }
@@ -551,6 +590,8 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
     );
     send(a, "/replica/read", "170").await;
     send(a, "/replica/primary", "18").await;
+    send(a, "/model-replica/read", "170").await;
+    send(a, "/model-replica/primary", "18").await;
     assert_eq!(established_a.calls.load(Ordering::SeqCst), 1);
     assert_eq!(established_b.calls.load(Ordering::SeqCst), 1);
     assert!(events_a.query_calls.load(Ordering::SeqCst) >= 4);
