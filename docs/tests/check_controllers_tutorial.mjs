@@ -61,6 +61,9 @@ try {
                     assert.equal(await page.locator('#restful-localizing-resource-uris').count(),1);
                     assert(text.includes('Route::set_resource_verbs'));
                     assert(text.includes('Route::resource_verbs'));
+                    assert.equal(await page.locator('#constructor-injection').count(),1);
+                    assert.equal(await page.locator('#method-injection').count(),1);
+                    assert(text.includes('ControllerDispatcher::with_dependency'));
                     assert.equal(await page.locator('#single-action-controllers').count(),1);
                     assert(text.includes('make:controller ProvisionServer --invokable'));
                     assert(text.includes('ControllerDispatcher::<ProvisionServer>::invokable()'));

@@ -290,3 +290,12 @@ Route::resource(
 ```
 
 用 `without_middleware_for` 从指定动作移除中间件，用 `without_middleware` 从所有动作移除中间件。普通、API 和单例资源均可使用这些方法，全局中间件仍会执行。
+## 控制器依赖注入 {#dependency-injection-and-controllers}
+
+### 构造函数注入 {#constructor-injection}
+
+在控制器的容器绑定中解析构造函数依赖。请求到达时，分派器通过该绑定构造控制器。
+
+### 方法注入 {#method-injection}
+
+用 `ControllerDispatcher::with_dependency(TeamController::update)` 注册带依赖的类型化动作。动作接收 `&mut Request`，以及从当前应用容器解析的 `Arc<D>`。使用 `request.route("id")` 读取命名路由参数。

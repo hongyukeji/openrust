@@ -181,18 +181,51 @@ fn router_batch_registration_matches_fixed_order_and_stops_at_first_error() {
 
 struct FixtureProvider;
 
+struct ActionDependency(&'static str);
+struct ConstructorDependency(&'static str);
+struct InjectionController(Arc<ConstructorDependency>);
+
+impl InjectionController {
+    fn injected<'a>(
+        &'a self,
+        request: &'a mut Request,
+        dependency: Arc<ActionDependency>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            assert_eq!(request.route("id"), Some("42"));
+            Response::json(StatusCode::OK, format!("{}-{}", self.0.0, dependency.0))
+        })
+    }
+}
+
 impl ServiceProvider for FixtureProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
             app.container()
                 .bind::<Photos, _>(|_| Ok(Arc::new(Photos)))?;
             app.container().bind::<Posts, _>(|_| Ok(Arc::new(Posts)))?;
+            app.container().bind::<ConstructorDependency, _>(|_| {
+                Ok(Arc::new(ConstructorDependency("ctor")))
+            })?;
+            app.container()
+                .bind::<InjectionController, _>(|container| {
+                    Ok(Arc::new(InjectionController(container.make()?)))
+                })?;
+            app.container()
+                .bind_async::<ActionDependency, _>(|_| {
+                    Box::pin(async { Ok(Arc::new(ActionDependency("injected"))) })
+                })
+                .await?;
             Ok(())
         })
     }
 }
 
 fn web() -> Result<(), RoutingError> {
+    Route::get(
+        "/injection/{id}",
+        openrust::routing::ControllerDispatcher::with_dependency(InjectionController::injected),
+    )?;
     Route::resources(entries(""))?;
     Route::api_resources(entries("api/"))?;
     Route::soft_deletable_resources(entries("archive/"))?;
@@ -288,6 +321,7 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
         json!({"methods": "GET", "uri": "settings/post/edit", "action": "Posts@edit"}),
         json!({"methods": "GET", "uri": "settings-api/photo", "action": "Photos@show"}),
         json!({"methods": "DELETE", "uri": "settings-api/post", "action": "Posts@destroy"}),
+        json!({"methods": "GET", "uri": "injection/42", "action": "Ctor-Injected@show"}),
         json!({"methods": "GET", "uri": "localized/photos/new", "action": "Photos@create"}),
         json!({"methods": "GET", "uri": "localized/photos/1/change", "action": "Photos@edit"}),
         json!({"methods": "GET", "uri": "localized-settings/post/new", "action": "Posts@create"}),

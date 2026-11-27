@@ -290,3 +290,12 @@ Route::resource(
 ```
 
 用 `without_middleware_for` 從指定動作移除中介層，用 `without_middleware` 從所有動作移除中介層。一般、API 和單例資源均可使用這些方法，全域中介層仍會執行。
+## 控制器依賴注入 {#dependency-injection-and-controllers}
+
+### 建構函式注入 {#constructor-injection}
+
+在控制器的容器綁定中解析建構函式依賴。請求抵達時，分派器透過該綁定建構控制器。
+
+### 方法注入 {#method-injection}
+
+用 `ControllerDispatcher::with_dependency(TeamController::update)` 註冊帶有依賴的型別化動作。動作接收 `&mut Request`，以及從目前應用程式容器解析的 `Arc<D>`。使用 `request.route("id")` 讀取具名路由參數。

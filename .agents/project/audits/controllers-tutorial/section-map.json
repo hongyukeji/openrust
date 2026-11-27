@@ -221,16 +221,16 @@
     },
     {
       "anchor": "constructor-injection",
-      "status": "pending_public_contract_review",
+      "status": "verified_tutorial_scope",
       "evidence": [
-        "04-02 由应用容器构造控制器；须复核当前正式示例"
+        "README.md 的 Windows 控制器依赖注入真实 TCP 用例"
       ]
     },
     {
       "anchor": "method-injection",
       "status": "pending_public_contract_review",
       "evidence": [
-        "Request Facade 专项含控制器方法调用；须复核教程的任意服务与路由参数组合"
+        "README.md 的 Windows 单个异步动作依赖与路由参数用例，多服务签名及失败行为待核对"
       ]
     }
   ],

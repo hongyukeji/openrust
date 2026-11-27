@@ -290,3 +290,12 @@ Route::resource(
 ```
 
 Use `without_middleware_for` to remove middleware from particular actions. Use `without_middleware` to remove it from every action. These methods apply to ordinary, API and singleton resources. Global middleware still runs.
+## Dependency Injection and Controllers {#dependency-injection-and-controllers}
+
+### Constructor Injection {#constructor-injection}
+
+Resolve constructor services from the application container in the controller binding. The dispatcher uses that binding when the request arrives.
+
+### Method Injection {#method-injection}
+
+Register a typed action with `ControllerDispatcher::with_dependency(TeamController::update)`. The action receives `&mut Request` and an `Arc<D>` resolved from the current application's container. Read a named route parameter with `request.route("id")`.

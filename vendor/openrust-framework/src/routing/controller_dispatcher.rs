@@ -1,4 +1,4 @@
-use std::{any::type_name, io};
+use std::{any::type_name, io, sync::Arc};
 
 use crate::{
     contracts::{container::Container as _, routing::Handler, support::Responsable},
@@ -22,6 +22,9 @@ pub trait InvokableController {
 
 type Dispatch<C, T> =
     dyn for<'a> Fn(&'a C, &'a mut Request) -> HttpFuture<'a, Result<T, HttpError>> + Send + Sync;
+
+type DependencyAction<C, D, T> =
+    for<'a> fn(&'a C, &'a mut Request, Arc<D>) -> HttpFuture<'a, Result<T, HttpError>>;
 
 use super::{HasMiddleware, MiddlewareEntry, controller_middleware::for_action};
 
@@ -69,6 +72,24 @@ pub(super) type FormAction<C, F, T = Response> = for<'a> fn(
     -> HttpFuture<'a, Result<T, HttpError>>;
 
 impl<C: Sync + 'static, T: Send + 'static> ControllerDispatcher<C, T> {
+    /// 在请求作用域解析动作声明的依赖。
+    pub fn with_dependency<D: ?Sized + Send + Sync + 'static>(
+        action: DependencyAction<C, D, T>,
+    ) -> Self {
+        Self {
+            action: Box::new(move |controller, request| {
+                Box::pin(async move {
+                    let container = controller_container()?;
+                    let dependency = request.with_container(container.make_async::<D>()).await?;
+                    action(controller, request, dependency).await
+                })
+            }),
+            form_request: false,
+            middleware: Vec::new(),
+            action_name: None,
+        }
+    }
+
     /// 不注入可变请求的控制器动作自动借出当前请求，供门面与服务使用。
     pub fn without_request(
         action: for<'a> fn(&'a C) -> HttpFuture<'a, Result<T, HttpError>>,
@@ -119,11 +140,7 @@ impl<C: Send + Sync + 'static, T: Responsable + 'static> Handler for ControllerD
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
-            let container = current_container().ok_or_else(|| HttpError::Internal {
-                source: Box::new(io::Error::other(
-                    "Controller dispatch requires an application scope.",
-                )),
-            })?;
+            let container = controller_container()?;
             let controller = request.with_container(container.make_async::<C>()).await?;
             if !self.form_request {
                 crate::foundation::Precognition::abort(request)?;
@@ -141,4 +158,12 @@ impl<C: Send + Sync + 'static, T: Responsable + 'static> Handler for ControllerD
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         self.handle(request)
     }
+}
+
+fn controller_container() -> Result<Arc<crate::container::Container>, HttpError> {
+    current_container().ok_or_else(|| HttpError::Internal {
+        source: Box::new(io::Error::other(
+            "Controller dispatch requires an application scope.",
+        )),
+    })
 }

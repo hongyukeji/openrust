@@ -65,3 +65,8 @@ Windows x64、Rust 1.95.0 的隔离快照经构建守卫执行 `cargo +1.95.0 te
 按固定 Router 与 ResourceRegistrar 核对默认 `create`／`edit`、部分更新合并，以及普通资源和单例的路径生成。Rust 将读写表达为 `resource_verbs` 和 `set_resource_verbs`，映射归当前 Router，Facade 从登记作用域访问。验收覆盖跨 Router 隔离、更新前后登记顺序、路径与路由名、真实 TCP 请求及 `route:list --json`。[固定上游入口](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/Router.php#L1318-L1327)
 
 以 `1f6d1b33a` 为基线，在 Windows x64 和 Rust 1.95.0 上通过 `cargo test --locked -p openrust-framework --test controller_resource_registration`（7 项）、同目标严格 Clippy、改动文件格式检查及三语站点构建和专项浏览器检查（12 组）。
+## 控制器依赖注入（Windows，2026-11-27）
+
+以 `46017290a` 为基线，核对控制器容器绑定、当前请求和命名路由参数。新增 `ControllerDispatcher::with_dependency`，在请求作用域中解析方法所声明的单个类型化服务。真实 TCP 用例同一次请求经过构造函数依赖、异步动作依赖与命名参数，应用的 `route:list --json` 同时覆盖已登记路由。多服务动作签名及依赖失败行为继续单列。[固定教程](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/controllers.md#dependency-injection-and-controllers)
+
+Windows x64、Rust 1.95.0 的 `controller_resource_registration` 7 项、同目标严格 Clippy、改动文件格式检查、三语站点构建与浏览器 12 组通过。
