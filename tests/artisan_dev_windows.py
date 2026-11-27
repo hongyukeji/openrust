@@ -194,6 +194,9 @@ def main():
     elif len(sys.argv) > 1 and sys.argv[1] == "asset":
         return asset()
     else:
+        # 子进程会继承调用方的 Ctrl+C 忽略标志，独立控制台也不例外。
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        checked(kernel.SetConsoleCtrlHandler(None, False))
         binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/main.exe").resolve())
         run(binary, fail=False)
         run(binary, fail=True)

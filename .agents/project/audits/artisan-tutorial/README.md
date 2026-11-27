@@ -1065,3 +1065,7 @@ SQLite 和 MySQL 8.4.13 各三组终端通过，覆盖 HTTP、日志、查询、
 ### Windows 原生命令信号复验
 
 以 f9bda6d6f 为基线，Windows x64 与 Rust 1.95.0 在独立控制台子进程内发送真实 Ctrl+C 和 Ctrl+Break。独立 Artisan 命令及真实 HTTP 请求均验证六次回调的顺序、嵌套命令退出、手动解除和重新注册。独立 Artisan 同时验证无效批次、取消、异常与后续应用。首次运行因继承 Ctrl+C 忽略标志超时，子进程显式清除后通过。定向严格 Clippy 与 Rustfmt 通过。证据位于 target/tmp/eloquent-hydration-win/artisan-windows-signals-*。[Windows 控制台事件](https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent)
+
+### Windows x64 开发进程监督
+
+固定 3feac416e 归档，使用 Rust 1.95.0 构建 Windows x64 main。原夹具已启动 HTTP、数据库队列和资产进程，发送 Ctrl+C 后等待退出超时。夹具启动前清除自身继承的 Ctrl+C 忽略标志后，同一制品通过正常退出、HTTP 与端口关闭、作业后代回收及 --no-restart 退出码 9。日志位于 target/tmp/eloquent-hydration-win/artisan-dev-win-native-*。
