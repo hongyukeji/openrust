@@ -415,6 +415,23 @@ fn model_replica(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
     })
 }
 
+fn model_reload(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let mut model = ProbeModel::find_or_fail(1_000).await?;
+        assert_eq!(model.get_attribute("marker"), Some(&"reader".into()));
+        model.set_attribute("id", 999_i64);
+        let fresh = model.fresh().await?.expect("写库中的模型应存在");
+        assert_eq!(fresh.get_key(), Some(&1_000.into()));
+        assert_eq!(fresh.get_attribute("marker"), Some(&"writer".into()));
+        assert_eq!(model.get_key(), Some(&999.into()));
+        model.refresh().await?;
+        assert_eq!(model.get_key(), Some(&1_000.into()));
+        assert_eq!(model.get_attribute("marker"), Some(&"writer".into()));
+        assert!(!model.is_dirty()?);
+        Ok(Response::new(StatusCode::OK, Body::from("writer")))
+    })
+}
+
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     fn query(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         Box::pin(async {
@@ -432,6 +449,7 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/database", query)?;
     router.get("/database/dump", dump)?;
     router.get("/replica/{mode}", replica)?;
+    router.get("/model-reload", model_reload)?;
     router.get("/model-replica/{mode}", model_replica)?;
 
     Ok(router)
@@ -467,19 +485,25 @@ async fn prepare(root: &Root, id: i64) {
     );
     let replica = split.connection(Some("reader")).unwrap();
     replica
-        .statement("CREATE TABLE probe (id INTEGER)", &[])
+        .statement("CREATE TABLE probe (id INTEGER, marker TEXT)", &[])
         .await
         .unwrap();
     replica
-        .insert("INSERT INTO probe VALUES (?)", &[(id * 10).into()])
+        .insert(
+            "INSERT INTO probe (id, marker) VALUES (?, NULL), (1000, 'reader')",
+            &[(id * 10).into()],
+        )
         .await
         .unwrap();
-    conn.statement("CREATE TABLE probe (id INTEGER)", &[])
+    conn.statement("CREATE TABLE probe (id INTEGER, marker TEXT)", &[])
         .await
         .unwrap();
-    conn.insert("INSERT INTO probe VALUES (?)", &[id.into()])
-        .await
-        .unwrap();
+    conn.insert(
+        "INSERT INTO probe (id, marker) VALUES (?, NULL), (1000, 'writer')",
+        &[id.into()],
+    )
+    .await
+    .unwrap();
 }
 
 async fn server(
@@ -627,6 +651,7 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
         send(a, "/database", "17")
     );
     send(a, "/replica/read", "170").await;
+    send(a, "/model-reload", "writer").await;
     tokio::join!(
         send(a, "/replica/write", "18"),
         send(b, "/replica/read", "420")
