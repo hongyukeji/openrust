@@ -250,6 +250,12 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     let second_response = second.get("/failure").await.unwrap();
     second_response.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(second_response.exceptions().len(), 1);
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        second_response.assert_ok();
+    }));
+    let detail = failure.unwrap_err().downcast::<String>().unwrap();
+    assert!(detail.contains("500"));
+    assert!(detail.contains("fake-http"));
     assert!(
         second_response.exceptions()[0]
             .source()

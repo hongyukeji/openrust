@@ -361,8 +361,22 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_status(&self, expected: StatusCode) -> &Self {
-        assert_eq!(self.status, expected);
+        assert_eq!(self.status, expected, "{}", self.exception_diagnostic());
         self
+    }
+
+    fn exception_diagnostic(&self) -> String {
+        let Some(exception) = self.exceptions.last() else {
+            return String::new();
+        };
+        let mut diagnostic = format!("上次请求报告的异常\n{exception}");
+        let mut source = std::error::Error::source(exception).and_then(std::error::Error::source);
+        while let Some(error) = source {
+            use std::fmt::Write as _;
+            write!(diagnostic, "\n原因 {error}").expect("写入字符串");
+            source = error.source();
+        }
+        diagnostic
     }
 
     #[track_caller]
