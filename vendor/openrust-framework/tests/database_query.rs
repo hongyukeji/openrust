@@ -201,6 +201,47 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .order_by("i.id", "asc");
     assert_eq!(query.get_bindings().unwrap(), [2.into(), "third".into()]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [2.into(), 3.into()]);
+
+    let query = tx
+        .table("items as i")
+        .r#where("i.id", ">", 1)
+        .where_sub_value_with(aggregate, "=", 2, false)
+        .unwrap()
+        .order_by("i.id", "asc");
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [1.into(), "third".into(), 2.into()]
+    );
+    assert_eq!(query.pluck("i.id").await.unwrap(), [2.into(), 3.into()]);
+
+    let query = tx.table("items as i").r#where("i.id", "=", 2);
+    let mut inner = query
+        .subquery("items as j")
+        .select(["j.id"])
+        .where_column("j.id", "=", "i.id")
+        .r#where("j.name", "=", "second");
+    let query = query
+        .where_sub_value(&mut inner, "=", Value::Null, true)
+        .unwrap()
+        .order_by("i.id", "asc");
+    assert_eq!(query.get_bindings().unwrap(), [2.into(), "second".into()]);
+    assert_eq!(
+        query.pluck("i.id").await.unwrap(),
+        [1.into(), 2.into(), 3.into()]
+    );
+
+    let query = tx.table("items as i");
+    let mut inner = aggregate(query.subquery(""));
+    let query = query
+        .where_sub_value(
+            &mut inner,
+            "<=>",
+            Expression::new("?").with_bindings(vec![1.into()]),
+            false,
+        )
+        .unwrap();
+    assert_eq!(query.get_bindings().unwrap(), ["third".into(), 1.into()]);
+    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into()]);
     tx.roll_back(None).await.unwrap();
     assert_eq!(db.table("items").count("*").await.unwrap(), 0);
 }

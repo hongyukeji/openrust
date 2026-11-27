@@ -1,7 +1,7 @@
 use crate::database::{DatabaseError, DatabaseResult, Value};
 
 use super::{Builder, Executor, Order};
-use crate::database::query::{Expression, JoinClause, grammars::Grammar};
+use crate::database::query::{Expression, JoinClause, ValueOperand, grammars::Grammar};
 
 #[derive(Clone)]
 pub(super) enum Source {
@@ -581,6 +581,63 @@ impl Builder<'_> {
                 .with_bindings(query.bindings),
         );
         Ok(self)
+    }
+
+    /// 将标量子查询的结果与绑定值或原始表达式比较。
+    pub fn where_sub_value(
+        mut self,
+        query: &mut Builder<'_>,
+        operator: &str,
+        value: impl Into<ValueOperand>,
+        or: bool,
+    ) -> DatabaseResult<Self> {
+        let comparison = super::super::conditions::operator(operator, &self.grammar)?;
+        let query = self.subquery_expression(query)?;
+        let mut bindings = query.bindings;
+        let null_safe = operator == "<=>";
+        let right = match value.into() {
+            ValueOperand::Value(Value::Null) => match comparison.as_str() {
+                "=" | "is" => "is null".into(),
+                "!=" | "<>" | "is not" => "is not null".into(),
+                _ if null_safe => "is null".into(),
+                _ => return Err(DatabaseError::InvalidQuery("operator for null value")),
+            },
+            operand => {
+                let value = match operand {
+                    ValueOperand::Value(value) => {
+                        bindings.push(value);
+                        "?".into()
+                    }
+                    ValueOperand::Expression(expression) => {
+                        bindings.extend(expression.bindings);
+                        expression.sql
+                    }
+                };
+                if null_safe && self.grammar.is_sql_server() {
+                    let sql = format!("exists (select ({}) intersect select {value})", query.sql);
+                    self.predicates
+                        .raw(or, Expression::new(sql).with_bindings(bindings));
+                    return Ok(self);
+                }
+                format!("{comparison} {value}")
+            }
+        };
+        let expression =
+            Expression::new(format!("({}) {right}", query.sql)).with_bindings(bindings);
+        self.predicates.raw(or, expression);
+        Ok(self)
+    }
+
+    /// 从当前连接配置左侧标量子查询，再与值比较。
+    pub fn where_sub_value_with(
+        self,
+        configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
+        operator: &str,
+        value: impl Into<ValueOperand>,
+        or: bool,
+    ) -> DatabaseResult<Self> {
+        let mut query = configure(self.subquery(""));
+        self.where_sub_value(&mut query, operator, value, or)
     }
 
     pub fn union(self, query: &mut Builder<'_>) -> DatabaseResult<Self> {
