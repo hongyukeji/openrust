@@ -174,12 +174,13 @@ def s3_requests(endpoint, bucket, access, secret):
             if signed:
                 command += ["--config", "-"]
             if content is not None:
-                data = stack.enter_context(tempfile.NamedTemporaryFile(dir=ROOT / "target/tmp"))
-                data.write(content)
-                data.flush()
+                folder = Path(stack.enter_context(tempfile.TemporaryDirectory(dir=ROOT / "target/tmp")))
+                data = folder / "body"
+                # curl 需要重新打开正文。Windows 不允许它打开仍持有删除句柄的临时文件。
+                data.write_bytes(content)
                 if signed:
                     command += ["--header", f"x-amz-content-sha256: {hashlib.sha256(content).hexdigest()}"]
-                command += ["--data-binary", f"@{data.name}"]
+                command += ["--data-binary", f"@{data}"]
             address = f"{endpoint}/{bucket}" + (f"/{key}" if key else "")
             if query:
                 address += "?" + query

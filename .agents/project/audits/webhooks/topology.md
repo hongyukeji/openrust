@@ -83,3 +83,10 @@
 - **双包往返。** 通过 HTTPS 登记两条出站投递，命令 `webhook-server:send --queue` 派发，独立 `queue:work` 执行。未配置测试 CA 的一次尝试无法到达接收应用，发送记录保留 `unknown`。授权目标和测试 CA 均配置时，经 Nginx 的 HTTPS 回调真实到达接收包，返回 200，发送状态为 `succeeded`，接收 Worker 按字节处理原始载荷并写入完成时间。
 
 本轮测试为同主机双容器和手动切换，覆盖证书轮换及 HTTPS 回调，使用私有 CA 与固定目标。物理节点、正式 CA、DNS、目标入口与后端链路 TLS 按发布环境验收。临时证书、容器、网络和应用目录已回收。数据库运行在 tmpfs，Docker 数据卷清单保持一致。原始日志见 `target/tmp/webhook-nginx-tls/acceptance.log`。三语指南的内容检查及根路径、`/docs/` 下的六项浏览器检查通过，本批使用 VitePress 开发服务验证文案，未重建静态站点。
+
+
+## Windows x64 同主机拓扑复验
+
+使用 f5935e555e7c3a2e151ccecc2638ad4e6511d1fd 归档及 618e142f8 的 Windows 私有存储修改构建的双特性夹具，运行 Windows x64 原生应用进程。SQLite 的数据库队列及文件调度锁通过，两个 Artisan 进程仅执行一次扫描和入队。PostgreSQL 18.7 和 MySQL 8.4.13 各以数据库与 Redis 8.12.0 通过双节点及同制品 2→3→1 扩缩容。Redis 两组另实测主写库及 Redis 失联和恢复，核对连接恢复后原进程继续工作及任务各领取一次。日志位于 target/tmp/webhook-recovery-win/topology-win-*.log。
+
+Windows 的 curl 无法打开仍持有删除句柄的临时正文，回环 HTTP 复现返回码 26。夹具改为在临时目录写入并关闭正文后再交给 curl，回环复验收到原始二进制字节及 SigV4 Authorization 头。实际 S3 复验仍需固定 SeaweedFS 镜像或隔离兼容端点。本机 Docker 数据盘 C: 可用约 30.1 GB，固定镜像缺失。物理跨主机仍待隔离主机验收。
