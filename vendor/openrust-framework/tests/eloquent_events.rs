@@ -147,6 +147,9 @@ impl ModelEventListener<Article> for Record {
                 (Creating, Some(Value::Text(title))) if title == "cancel" => {
                     return Ok(ModelEventResponse::Cancel);
                 }
+                (Deleting, Some(Value::Text(title))) if title == "keep-on-delete" => {
+                    return Ok(ModelEventResponse::Cancel);
+                }
                 (Creating, Some(Value::Text(title))) if title == "draft" => {
                     model.set_attribute("title", "published");
                 }
@@ -651,6 +654,72 @@ async fn verify(config: Json, id: &str) {
     duplicate.set_attribute("title", "retry");
     assert!(duplicate.save().await.unwrap());
     assert_eq!(take(), [Saving, Updating, Updated, Saved]);
+
+    let mut kept = article("keep-on-delete");
+    assert!(kept.save_quietly().await.unwrap());
+    let kept_key = kept.get_key().unwrap().clone();
+    let quiet_key = quiet.get_key().unwrap().clone();
+    use openrust::support::facades::{App, Facade};
+    App::set_facade_application(Some(&app), async {
+        assert_eq!(Article::destroy(Vec::<Value>::new()).await.unwrap(), 0);
+        assert_eq!(
+            Article::destroy([
+                quiet_key.clone(),
+                kept_key.clone(),
+                quiet_key.clone(),
+                999_999.into()
+            ])
+            .await
+            .unwrap(),
+            1
+        );
+        let events = take();
+        assert_eq!(&events[..2], &[Retrieved, Retrieved]);
+        assert_eq!(events.iter().filter(|&&event| event == Deleting).count(), 2);
+        assert_eq!(events.iter().filter(|&&event| event == Trashed).count(), 1);
+        assert_eq!(events.iter().filter(|&&event| event == Deleted).count(), 1);
+        assert_eq!(Article::destroy(quiet_key.clone()).await.unwrap(), 0);
+        assert!(take().is_empty());
+        assert_eq!(
+            Article::force_destroy([quiet_key.clone(), kept_key.clone()])
+                .await
+                .unwrap(),
+            1
+        );
+        let events = take();
+        assert_eq!(&events[..2], &[Retrieved, Retrieved]);
+        assert_eq!(
+            events
+                .iter()
+                .filter(|&&event| event == ForceDeleting)
+                .count(),
+            2
+        );
+        assert_eq!(
+            events
+                .iter()
+                .filter(|&&event| event == ForceDeleted)
+                .count(),
+            1
+        );
+        assert!(
+            Article::query_on(&db)
+                .with_trashed()
+                .find(quiet_key)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            Article::query_on(&db)
+                .find(kept_key)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        take();
+    })
+    .await;
 
     let (_other, other_db) =
         app_with_database(json!({"driver":"sqlite","database":":memory:"}), vec![]).await;

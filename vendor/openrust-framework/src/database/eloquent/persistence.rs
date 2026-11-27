@@ -1,7 +1,7 @@
 use crate::database::{Connection, DatabaseError, DatabaseResult, Transaction, Value};
 
 use super::{
-    Builder, Model, ModelState, NamedRelations,
+    Builder, Key, Model, ModelState, NamedRelations,
     concerns::{
         has_events::{ModelEvent::*, fire_with_transaction},
         has_relationships::load_eager_with_transaction,
@@ -694,6 +694,31 @@ pub(super) async fn update<M: Model>(
     }
     model.fill_async(attributes).await?;
     save(model, transaction).await
+}
+
+pub(super) async fn destroy<M: Model>(keys: Key, force: bool) -> DatabaseResult<u64> {
+    let keys = match keys {
+        Key::Scalar(key) => vec![key],
+        Key::Many(keys) => keys,
+    };
+    if keys.is_empty() {
+        return Ok(0);
+    }
+    let mut query = M::query()?;
+    if force && M::metadata().deleted_at.is_some() {
+        query = query.with_trashed();
+    }
+    query.where_in(M::metadata().primary_key, keys);
+    let mut deleted = 0;
+    for mut model in query.get().await? {
+        let success = if force {
+            model.force_delete().await?
+        } else {
+            model.delete().await?
+        };
+        deleted += u64::from(success);
+    }
+    Ok(deleted)
 }
 
 pub(super) async fn delete<M: Model>(

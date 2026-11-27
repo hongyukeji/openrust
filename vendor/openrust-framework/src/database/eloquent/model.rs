@@ -14,7 +14,7 @@ use crate::{
 };
 
 use super::{
-    Attributes, Builder, Collection, EagerLoads, ModelMetadata, ModelState, RelationAggregate,
+    Attributes, Builder, Collection, EagerLoads, Key, ModelMetadata, ModelState, RelationAggregate,
     RelationAggregateQuery, Scope, Touches, VisibilityCondition,
     casts::{self, Attribute, AttributeCast, CastableEnum, CastableObject},
     concerns, persistence,
@@ -470,6 +470,24 @@ pub trait Model: Sized + Send + Sync + 'static {
     fn find_or_fail(key: impl Into<Value>) -> impl Future<Output = DatabaseResult<Self>> + Send {
         let key = key.into();
         async move { Self::query()?.find_or_fail(key).await }
+    }
+
+    /// 按主键逐个删除模型，并返回实际成功删除的数量。
+    #[track_caller]
+    fn destroy(keys: impl Into<Key>) -> impl Future<Output = DatabaseResult<u64>> + Send {
+        with_query_caller(
+            std::panic::Location::caller(),
+            persistence::destroy::<Self>(keys.into(), false),
+        )
+    }
+
+    /// 按主键逐个永久删除模型，包括已经软删除的模型。
+    #[track_caller]
+    fn force_destroy(keys: impl Into<Key>) -> impl Future<Output = DatabaseResult<u64>> + Send {
+        with_query_caller(
+            std::panic::Location::caller(),
+            persistence::destroy::<Self>(keys.into(), true),
+        )
     }
 
     /// Reads a new instance from the write connection using the original model key.
