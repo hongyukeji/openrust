@@ -7,3 +7,4 @@
 ## 验收
 
 SQLite、PostgreSQL 18.7、MySQL 8.4.13 的共享数据库缓存均通过真实 HTTP、Artisan 迁移、配置及路由缓存、接收查询和独立 Worker。两个独立节点目录使用同一范围和不同配置修订，在十个已验签请求中只允许三个进入存储与队列，剩余返回 429 和有效等待时间。其他 profile／范围额度独立。另验忽略与无效签名保持额度、缓存表不可用时拒绝、手动 Processor 装配与缺失服务、未扩展原默认配置行为。PostgreSQL 和 MySQL 的 Redis 8.10.3 共享缓存重复该矩阵。接收契约、格式、严格 Clippy 及三语文档构建与浏览器检查通过。
+Windows x64 在固定源码 f5935e555e7c3a2e151ccecc2638ad4e6511d1fd 和 Rust 1.95.0 下，使用双 Webhook 特性夹具复验 SQLite、PostgreSQL 18.7、MySQL 8.4.13。各库分别使用数据库缓存和 Redis 8.12.0，共六组通过。两接收进程共享配额及 Retry-After，原生 Job 限流和共享锁通过真实 HTTP 与独立 Worker 验证。日志位于 target/tmp/webhook-recovery-win/verified-rate-*.log。
