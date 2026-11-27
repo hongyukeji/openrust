@@ -326,3 +326,7 @@ Rust 前态在真实 HTTP 发送后仍把原始正文中的连续数字键和空
 固定 PHP 8.5.12 的真实 PSR 响应和 `ClientRequestWatcher::response` 确认，`0` 在 HTML 和 JSON 标量回退时为 `Empty Response`，`text/plain` 保留字符串，302 优先报告目标地址。关联式 JSON 解码会把空对象以及从 0 开始且按顺序排列的数字键对象变成数组。逆序和带前导零的对象键保留。上限按千字符比较，整数、带小数的数字和数值文本均可设置。证据为 `target/tmp/observability-parity/telescope-client-response-shape-upstream.log`。 [固定 ClientRequestWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/ClientRequestWatcher.php)
 
 Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状。真实回环 HTTP 与 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各验证 11 项入库，包含 40 个字符时保留、41 个字符时清除及多字节对照。默认 Provider 回归 17 项通过，独占 Redis 项按条件跳过。隔离快照全仓格式与相关严格 Clippy 通过。其他平台与 Release 继续验收。最终夹具修改后同一三库矩阵复跑通过。证据为 `target/tmp/observability-parity/{telescope-client-response-shape-macos-verified,telescope-client-response-shape-final,observability-response-restart-verified}.log`。
+
+### Linux 前台调度用户
+
+以 27e4bb00c 为基线，Rust 1.95.0 在 Windows x64 Docker 的 Linux AMD64 Debian 容器通过真实 schedule:run。非交互 sudo 1.9.13p3 以 nobody 执行 /usr/bin/id，输出文件内容为 nobody，真实文件 UID 与该账户相同。定向 scheduling Clippy 和格式通过。日志位于 target/tmp/scheduler-linux-user。后台钩子、Redis、命令环境和同一进程场景下的 Telescope 持久化继续验收。

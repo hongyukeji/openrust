@@ -286,6 +286,15 @@ fn routes() -> Result<(), ConsoleError> {
             return Ok(());
         }
 
+        #[cfg(target_os = "linux")]
+        if profile == "system-user" {
+            schedule
+                .exec("/usr/bin/id", ["-un".into()])
+                .user("nobody")
+                .send_output_to("system-user.txt");
+            return Ok(());
+        }
+
         if profile == "hooks" {
             schedule
                 .before(hook("group-before"))
@@ -670,6 +679,34 @@ fn assert_success(output: &Output) {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn artisan_creates_scheduled_output_as_the_configured_linux_user() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+    if std::env::var_os("OPENRUST_TEST_SCHEDULER_LINUX_USER").is_none() {
+        return;
+    }
+    let root = root(None);
+    // 允许切换后的用户在隔离目录内创建输出文件。
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o777)).unwrap();
+    let account = Command::new("/usr/bin/id")
+        .args(["-u", "nobody"])
+        .output()
+        .await
+        .unwrap();
+    assert_success(&account);
+    let uid: u32 = String::from_utf8(account.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    run(&root, "system-user", MONDAY, &["schedule:run"]).await;
+    let output = root.join("system-user.txt");
+    assert_eq!(std::fs::read_to_string(&output).unwrap(), "nobody\n");
+    assert_eq!(std::fs::metadata(output).unwrap().uid(), uid);
 }
 
 #[tokio::test]
