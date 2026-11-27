@@ -299182,6 +299182,20 @@
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
       "remaining": "其他公开接口逐项裁决"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Database\\Eloquent\\Model fresh and refresh writer selection",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "remaining": "读写分离的直接测试使用 SQLite"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Database\\Eloquent\\Model instance query constructors",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "remaining": "其他公开接口逐项裁决"
     }
   ]
 }
