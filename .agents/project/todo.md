@@ -25,7 +25,7 @@ Windows 原生验收入口已在基线 `4140038ae8402813d2e28b069480fbf51a7cc57e
 
 | 顺序 | 验收任务 | 输入和通过条件 |
 | --- | --- | --- |
-| 1 | 优先复验已有固定提交的跨后端缺口。 | [Webhook 恢复事件](#webhook-recovery-handoff) `cb8151df1` 补 PostgreSQL／MySQL、Redis 队列和双 Scheduler。[Telescope 调度诊断](#observability-handoff) `5f0b2a769` 补 PostgreSQL／MySQL。SQLite 按各自记录保留已通过证据。Docker／Lima 或对应目标环境就绪后，可并行续验已冻结的 Linux ARM64 制品和 Linux 调度用户矩阵。 |
+| 1 | 优先复验已有固定提交的跨后端缺口。 | [Webhook 恢复事件](#webhook-recovery-handoff) `cb8151df1` 补 PostgreSQL／MySQL、Redis 队列和双 Scheduler。[Telescope 调度诊断](#observability-handoff) `5f0b2a769` 已补 Windows 原生 PostgreSQL／MySQL。SQLite 按各自记录保留已通过证据。Docker／Lima 或对应目标环境就绪后，可并行续验已冻结的 Linux ARM64 制品和 Linux 调度用户矩阵。 |
 | 2 | 每完成一批开发，在固定提交上执行相关验收。 | 记录提交 SHA、改动范围、feature、测试命令、工具链、实际平台和服务版本。Tinker 及 Controllers 沿用各自交接的 PTY、独立命令、真实 HTTP、`route:list` 和三语验收。其余按专项账本从实际消费者验收。失败回原批次修正，并用新 SHA 复验。 |
 | 3 | 固定最终交付组合，执行 [REL-V01 与平台矩阵](#平台与发布条件)。 | 核对源码、依赖、feature、平台和制品。按目标环境运行组合回归、迁移、启动关停及许可核对，旧制品证据只适用于当时的快照。 |
 | 4 | 跟进[真实供应商与部署验收](#external-acceptance)及[语言标识部署迁移](#语言标识统一迁移)。 | 在授权账号、实际端点、目标平台或应用映射齐备后按项执行，可与本地批次并行。目标环境部署者按备份和冲突审阅流程落实 BCP 47 迁移，Windows 跟进并收录结果。最终分发按用户授权办理。 |
@@ -161,7 +161,7 @@ L01–L22本批实现和实际验收见[审计修复节](audits/laravel-code-aud
 ## 2026-11-26 观测扩展对齐暂停交接
 
 - **已本地提交。** Telescope 的 Artisan 仓储恢复 `5a51f8358`、历史排除键 `796f6b595`、调度用户和诊断载荷 `3097087b1`。Pulse 的卡片筛选链接 `071ea533b` 经固定 Livewire 3.8.12／4.4.10 和原生桌面／移动验收。Horizon 的集群实现 `12c1459b0`、Linux 自动选主证据 `352a6be6b`／`2cbc59c43`、Linux Supervisor 排空 `3227965d2` 已提交。三扩展同批默认回归 159 项通过。系统用户调度已有 macOS 真正切换到 `nobody`、Redis 锁释放、三库字段验证和 Windows 11 ARM64 上 AMD64 测试程序的三项证据。详细见[对齐账本](audits/extension-parity.md)。
-- **调度作业诊断已本地提交。** `5f0b2a769` 修复默认描述及 `command`，沿用作业展示名、显式标题和原调度互斥键。SQLite 实际 Artisan 和 `telescope:show --json` 用例、相关 92 项回归及严格 Clippy 均已通过。Docker Engine 仍超时，恢复后按项目夹具在 PostgreSQL 18／MySQL 8.4 各执行 `cargo test --locked -p openrust-telescope --test provider scheduled_jobs_report_callback_and_display_description -- --exact`。证据位于 `target/tmp/observability-parity/horizon-cluster-reference/telescope-scheduled-jobs-{baseline,fixed,handoff-commit}.log`。
+- **调度作业诊断已完成跨库复验。** `5f0b2a769` 修复默认描述及 `command`，沿用作业展示名、显式标题和原调度互斥键。原批次 SQLite 实际 Artisan、`telescope:show --json`、92 项回归和严格 Clippy 已通过。2026-11-27 在 Windows x64、Rust 1.95.0 和 Docker Desktop 4.100.1 上，以固定快照 `5f0b2a76978b1a9d864bb3a4c77f0ec020f917c5` 和隔离夹具执行 `cargo +1.95.0 test --locked -p openrust-telescope --test provider scheduled_jobs_report_callback_and_display_description -- --exact`。使用 `TELESCOPE_TEST_DRIVER=pgsql` 和 `mysql`，PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，两批容器均已回收。日志位于 `target/tmp/telescope-win/{pgsql,mysql}.log`。
 - **Linux 与发布验收。** Docker Engine 在 Rust 调度身份测试期间连续超时。隔离 Debian ARM64 Lima 实例已启动至可执行 `sudo -n -u nobody -- /usr/bin/id -un`，本批 Rust Linux 进程矩阵尚未执行，停工时已关闭实例。恢复后任选已恢复的 Docker 或项目内 `target/tmp/ov-vz` 的 Lima 实例 `ovs`，待依赖就绪后用 Rust 1.95.0 运行 `/acceptance-input/run-scheduler-vz.sh`，验证命令与文件身份、后台钩子、Redis 8.10.3 互斥锁、命令环境及实际 Telescope 持久化。保留项目内镜像和启动日志。Docker 旧构建的宿主进程已退出，Engine 恢复后以全名核对本批旧容器 `openrust-telescope-scheduled-user-8018b2443e4bbd8d-build` 的残留状态。Horizon 集群的目标 Release、实际 Redis 端点、物理 x86_64 及最终业务部署矩阵继续按 REL-V01 验收。Pulse 剩余 Recorder／Livewire、Telescope Watcher 剩余契约仍在各自审计。当前证据不足以标记三个扩展完整对等或生产就绪。
 - **交接状态。** 本批宿主构建、定向验收和 Lima 已停止。保留源码、隔离快照、日志和独立制品；后续推送和编译产物清理由汇总对话统一执行。
 
