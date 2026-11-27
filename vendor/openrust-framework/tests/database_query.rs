@@ -616,6 +616,33 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         3
     );
     assert_eq!(distinct_page.get().await.unwrap().len(), 2);
+    let mut distinct_groups = table()
+        .select_raw("id, CASE WHEN id > 1 THEN 1 ELSE 0 END AS bucket", vec![])
+        .group_by(&["id"])
+        .distinct();
+    assert_eq!(
+        distinct_groups
+            .get_count_for_pagination("bucket")
+            .await
+            .unwrap(),
+        3
+    );
+    let bucket = || table().select_raw("CASE WHEN id > 1 THEN 1 ELSE 0 END AS bucket", vec![]);
+    let mut distinct_union = bucket()
+        .distinct()
+        .union_all(&mut bucket().r#where("id", "=", 3))
+        .unwrap();
+    assert_eq!(
+        distinct_union
+            .get_count_for_pagination("bucket")
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        distinct_union.get_count_for_pagination("*").await.unwrap(),
+        3
+    );
     assert_eq!(
         joined_distinct
             .get_count_for_pagination("items.label")

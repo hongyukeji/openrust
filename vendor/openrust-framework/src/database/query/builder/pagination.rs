@@ -271,10 +271,16 @@ impl Builder<'_> {
             } else {
                 (|| {
                     let (inner, inner_bindings) = self.compile(None)?;
-                    let mut sql = String::from("select count(");
+                    let mut sql = String::from("select ");
                     let mut bindings = Vec::new();
-                    self.compile_columns(columns, &mut sql, &mut bindings, false)?;
-                    sql.push_str(&format!(") from ({inner}) as aggregate_table"));
+                    self.compile_aggregate(
+                        "count",
+                        columns,
+                        keep_inner_pagination && self.distinct,
+                        &mut sql,
+                        &mut bindings,
+                    )?;
+                    sql.push_str(&format!(" from ({inner}) as aggregate_table"));
                     bindings.extend(inner_bindings);
                     Ok((sql, bindings))
                 })()

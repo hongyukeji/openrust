@@ -1304,7 +1304,7 @@ impl<'connection> Builder<'connection> {
     ) -> DatabaseResult<(String, Vec<Value>)> {
         let mut sql = String::from("select ");
         let mut bindings = Vec::new();
-        self.compile_aggregate(function, columns, &mut sql, &mut bindings)?;
+        self.compile_aggregate(function, columns, self.distinct, &mut sql, &mut bindings)?;
         let subquery = self.grammar.table("temp_table")?;
         sql.push_str(&format!(" from ({inner_sql}) as {subquery}"));
         bindings.extend(inner_bindings);
@@ -1315,12 +1315,13 @@ impl<'connection> Builder<'connection> {
         &self,
         function: &str,
         columns: &[Column],
+        distinct: bool,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
         sql.push_str(function);
         sql.push('(');
-        if self.distinct && !matches!(columns, [Column::Identifier(column)] if column == "*") {
+        if distinct && !matches!(columns, [Column::Identifier(column)] if column == "*") {
             sql.push_str("distinct ");
         }
         self.compile_columns(columns, sql, bindings, false)?;
@@ -1341,7 +1342,7 @@ impl<'connection> Builder<'connection> {
         let sql_server = self.grammar.is_sql_server();
 
         if let Some((function, columns)) = aggregate {
-            self.compile_aggregate(function, columns, &mut sql, &mut bindings)?;
+            self.compile_aggregate(function, columns, self.distinct, &mut sql, &mut bindings)?;
         } else {
             if self.distinct {
                 sql.push_str("distinct ");
