@@ -52,6 +52,28 @@ async fn date_format_rejects_a_null_byte_even_when_the_format_contains_it() {
 }
 
 #[tokio::test]
+async fn date_rule_checks_parsed_calendar_components_before_relative_normalization() {
+    for (text, passes) in [
+        ("2024-W01-3", true),
+        ("2000-01", true),
+        ("Jan 2024", true),
+        ("31 Dec", false),
+        ("2024-060", false),
+        ("2024-01-01 24:00", true),
+        ("2024-01-01 25:00", false),
+        ("2024-01-01 12:00:60", true),
+        ("2024-01-01 tomorrow", true),
+        ("2024-02-30 -1 day", false),
+        ("2024-01-01\0", true),
+        ("2024-01-01\0junk", false),
+        ("@-1", true),
+    ] {
+        assert_eq!(validate(json!(text), "date").await, passes, "{text:?}");
+    }
+    assert!(validate(json!(20240101), "date").await);
+}
+
+#[tokio::test]
 async fn ascii_and_scalar_rule_absence_nullable_and_required_follow_validation_lifecycle() {
     for (value, expected) in [
         (json!("hello"), true),

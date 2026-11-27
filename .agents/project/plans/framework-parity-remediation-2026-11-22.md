@@ -1031,3 +1031,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 c2030f44e 为基线，把 Validation 的 PHP 修饰符直接交给 PCRE2 的编译选项。正文开头的 (*UTF) 和 (*CRLF) 保留原位置，/u 禁用逐代码单元匹配。Windows x64 与 Rust 1.95.0 的 validation_regex_tutorial 和 validation_scalars 共通过 8 项，覆盖起始指令、锚定、UTF 限制、原语料与真实 HTTP。定向严格 Clippy、格式检查通过。[PHP 8.5 选项映射](https://github.com/php/php-src/blob/PHP-8.5/ext/pcre/php_pcre.c)
 
 以 9254abfab 为基线，按 PHP 8.5.12 允许正则分隔符后的 CR 和 LF，并验证 CRLF 后的修饰符生效。Windows x64 与 Rust 1.95.0 的 validation_regex_tutorial 和 validation_scalars 共通过 8 项，严格 Clippy 和格式检查通过。[固定 PHP 8.5.12](https://github.com/php/php-src/blob/php-8.5.12/ext/pcre/php_pcre.c#L686)
+
+以 fb2a2fb89 为基线，修正 date 验证规则对日期分量的检查。先独立校验解析得到的年月日，再确认完整表达式可以求值，允许合法的 24:00 跨日。以原生 PHP 8.2.9 对照 ISO 周、年月、非法日期、相对词、闰秒、时间边界、NUL 和时间戳。Windows x64 与 Rust 1.95.0 的标量和流式验证规则目标共通过 10 项，包含真实 HTTP。定向严格 Clippy 与格式检查通过。[固定 Laravel date 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L583)

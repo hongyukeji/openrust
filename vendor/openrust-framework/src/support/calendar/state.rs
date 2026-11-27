@@ -95,7 +95,14 @@ impl ParseState {
         {
             return false;
         }
-        self.civil.normalize().is_ok_and(|date| {
+        let calendar = Civil {
+            hour: 0,
+            minute: 0,
+            second: 0,
+            microsecond: 0,
+            ..self.civil
+        };
+        calendar.normalize().is_ok_and(|date| {
             date.year == self.civil.year
                 && date.month == self.civil.month
                 && date.day == self.civil.day
