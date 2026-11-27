@@ -299336,6 +299336,13 @@
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
       "remaining": "SQL Server 实机验收"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Testing\\TestResponse decodeResponseJson and withExceptions",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "remaining": "自定义报告器及流内异常报告专项验收"
     }
   ]
 }
