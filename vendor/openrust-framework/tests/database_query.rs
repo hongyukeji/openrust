@@ -350,6 +350,22 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
     .unwrap();
     db.statement("insert into query_calendar values (1, '2026-03-08', '2026-03-09'), (2, '2026-03-09', '2026-03-09'), (3, '2026-03-10', '2026-03-10'), (4, null, null)", &[])
         .await.unwrap();
+    db.statement(
+        "create table query_moments (id integer, starts_at timestamp, ends_at timestamp)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "insert into query_moments values
+        (1, '2026-03-09 01:59:59', '2026-03-09 02:00:01'),
+        (2, '2026-03-09 02:00:00', '2026-03-09 02:00:00'),
+        (3, '2026-03-09 02:00:01', '2026-03-09 02:00:01'),
+        (4, null, null)",
+        &[],
+    )
+    .await
+    .unwrap();
     let mut app = TestApp::create(|builder| {
         builder.with_config(|_, _| Ok([("app".into(), json!({"timezone":"Asia/Shanghai"}))].into()))
     })
@@ -409,6 +425,56 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
                     .await
                     .unwrap(),
                 [2.into(), 3.into()]
+            );
+
+            let moments = || db.table("query_moments").order_by("id", "asc");
+            for (query, expected) in [
+                (moments().where_past(["starts_at"]), vec![1.into()]),
+                (
+                    moments().where_now_or_past(["starts_at"]),
+                    vec![1.into(), 2.into()],
+                ),
+                (moments().where_future(["starts_at"]), vec![3.into()]),
+                (
+                    moments().where_now_or_future(["starts_at"]),
+                    vec![2.into(), 3.into()],
+                ),
+            ] {
+                assert_eq!(query.unwrap().pluck("id").await.unwrap(), expected);
+            }
+            let either = moments()
+                .r#where("id", "=", 4)
+                .or_where_future(["starts_at", "ends_at"])
+                .unwrap();
+            assert_eq!(
+                either.get_bindings().unwrap(),
+                [
+                    4.into(),
+                    "2026-03-09 02:00:00".into(),
+                    "2026-03-09 02:00:00".into()
+                ]
+            );
+            assert_eq!(
+                either.pluck("id").await.unwrap(),
+                [1.into(), 3.into(), 4.into()]
+            );
+            assert!(
+                moments()
+                    .where_future(["starts_at", "ends_at"])
+                    .unwrap()
+                    .get_bindings()
+                    .unwrap()
+                    .len()
+                    == 2
+            );
+            assert_eq!(
+                moments()
+                    .where_future(["starts_at", "ends_at"])
+                    .unwrap()
+                    .pluck("id")
+                    .await
+                    .unwrap(),
+                [3.into()]
             );
         }),
     )
