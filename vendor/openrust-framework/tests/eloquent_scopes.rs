@@ -196,6 +196,24 @@ async fn model_query_forwards_insert_operations() {
         1
     );
 
+    db.forget_record_modification_state();
+    assert!(
+        q().insert_or_ignore_returning(&[], &[], Some(&[]))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(!db.has_modified_records());
+    assert!(matches!(
+        q().insert_or_ignore_returning(&[record(4)], &[], None)
+            .await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
+    assert!(matches!(
+        q().insert_or_ignore_returning(&[record(4)], &["tenant"], Some(&[]))
+            .await,
+        Err(DatabaseError::InvalidQuery(_))
+    ));
     let returning = q()
         .insert_or_ignore_returning(&[record(1), record(4)], &["tenant"], Some(&["tenant"]))
         .await;
@@ -204,10 +222,33 @@ async fn model_query_forwards_insert_operations() {
             returning,
             Err(DatabaseError::UnsupportedOperation(_))
         ));
+        assert!(!db.has_modified_records());
     } else {
         let rows = returning.unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].get("tenant"), Some(&Value::from(4)));
+        assert!(db.has_modified_records());
+
+        db.forget_record_modification_state();
+        let ignored = q()
+            .insert_or_ignore_returning(&[record(1), record(4)], &["*"], None)
+            .await
+            .unwrap();
+        assert!(ignored.is_empty());
+        assert!(!db.has_modified_records());
+
+        let mut transaction = db.begin_transaction().await.unwrap();
+        let rows = transaction
+            .table("parity_scope_items")
+            .insert_or_ignore_returning(&[record(1), record(5)], &["*"], None)
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].get("tenant"), Some(&Value::from(5)));
+        transaction.roll_back(None).await.unwrap();
+        let mut rolled_back = q().without_global_scopes();
+        rolled_back.r#where("tenant", "=", 5);
+        assert!(rolled_back.doesnt_exist().await.unwrap());
     }
 
     let mut source = db
