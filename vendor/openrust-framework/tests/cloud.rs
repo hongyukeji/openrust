@@ -960,6 +960,7 @@ async fn macro_factories_skip_retained_entries_and_preserve_partial_progress_on_
     .await;
 }
 
+#[cfg(unix)]
 fn fixed() -> Value {
     serde_json::from_str(include_str!("fixtures/cloud/agent-contract.json")).unwrap()
 }

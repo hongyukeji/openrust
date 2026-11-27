@@ -160,10 +160,8 @@ fn normalized(mut value: Value) -> Value {
         for event in events {
             if let Some(parts) = event.as_array_mut() {
                 match parts[0].as_str() {
-                    Some("data") => {
-                        if parts[1] == json!([]) {
-                            parts[1] = json!({});
-                        }
+                    Some("data") if parts[1] == json!([]) => {
+                        parts[1] = json!({});
                     }
                     Some("validator") => {
                         for i in [1, 2] {

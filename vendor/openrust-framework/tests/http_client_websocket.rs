@@ -6,6 +6,10 @@ use openrust::http::client::{Error, Factory, Response, WebSocketConfig, WebSocke
 use tokio::{io::AsyncWriteExt, net::TcpListener, time::timeout};
 
 #[tokio::test]
+#[expect(
+    clippy::result_large_err,
+    reason = "握手回调的错误类型由 Tungstenite 接口定义"
+)]
 async fn websocket_upgrade_uses_http_client_headers_and_exchanges_frames() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

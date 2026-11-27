@@ -661,10 +661,10 @@ finally:
         #[cfg(not(unix))]
         {
             child.0.kill().unwrap();
+            child.0.wait().unwrap();
         }
-        let status = child.0.wait().unwrap();
         #[cfg(unix)]
-        assert!(status.success());
+        assert!(child.0.wait().unwrap().success());
     }
     let forced_keys = fixture.run(
         &binary,

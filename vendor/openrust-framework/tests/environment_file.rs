@@ -229,18 +229,12 @@ fn readonly_targets_and_permissions_are_respected() {
             0o640
         );
     }
-    let mut permissions = fs::metadata(file.path()).unwrap().permissions();
+    let original = fs::metadata(file.path()).unwrap().permissions();
+    let mut permissions = original.clone();
     permissions.set_readonly(true);
-    fs::set_permissions(file.path(), permissions.clone()).unwrap();
-    assert!(file.set("KEY", "denied").is_err());
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        permissions.set_mode(0o600);
-    }
-    #[cfg(windows)]
-    permissions.set_readonly(false);
     fs::set_permissions(file.path(), permissions).unwrap();
+    assert!(file.set("KEY", "denied").is_err());
+    fs::set_permissions(file.path(), original).unwrap();
     assert!(!text(&file).contains("denied"));
 }
 #[cfg(unix)]
@@ -399,6 +393,7 @@ fn windows_replacement_preserves_protected_acl() {
     let powershell = |script| {
         let output = Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-Command", script])
+            .env_remove("PSModulePath")
             .env("ENVIRONMENT_EDITOR_ACL", file.path())
             .output()
             .unwrap();

@@ -204,6 +204,10 @@ async fn request(upstream: &TcpListener) -> (TcpStream, String, http::HeaderMap,
     )
 }
 
+#[expect(
+    clippy::result_large_err,
+    reason = "握手回调的错误类型由 Tungstenite 接口定义"
+)]
 async fn confirm_sideband(upstream: &TcpListener, mode: LiveProtocol) {
     let (socket, _) = upstream.accept().await.unwrap();
     let mut ws = tokio_tungstenite::accept_hdr_async(
