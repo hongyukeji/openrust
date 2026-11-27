@@ -240,7 +240,7 @@ impl Logger {
     }
 
     pub fn log(&self, level: Level, message: &str, context: &LogContext) -> LogResult<()> {
-        self.write(level, message, context, &self.extra(), None)
+        self.write(level, message, context, &self.extra(), None, None)
     }
 
     /// Writes a record, then awaits observers that require the current request.
@@ -286,7 +286,14 @@ impl Logger {
                 LogContext::new(),
             ),
         };
-        self.write(level, message, context, &self.extra(), Some(&snapshot))
+        self.write(
+            level,
+            message,
+            context,
+            &self.extra(),
+            Some(&snapshot),
+            Some(&exception),
+        )
     }
 
     fn extra(&self) -> LogContext {
@@ -313,6 +320,7 @@ impl Logger {
         context: &LogContext,
         extra: &LogContext,
         exception: Option<&Value>,
+        original: Option<&Exception<'_>>,
     ) -> LogResult<()> {
         let merged = self.merged_context(context);
         let context = &merged;
@@ -321,29 +329,34 @@ impl Logger {
                 "openrust", level, message, context, extra, false,
             ))
         };
-        let Some(handlers) = &self.native.handlers else {
+        if let Some(handlers) = &self.native.handlers {
+            if !sink::accepts(handlers, level) {
+                return Ok(());
+            }
+            let mut record = LogRecord::new(
+                &self.native.name,
+                level,
+                message,
+                context,
+                extra,
+                self.native.replace_placeholders,
+            );
+            record.exception = exception.map(Cow::Borrowed);
+            if self.native.emit(&mut record).is_err() {
+                self.native.emergency.write(
+                    Level::Emergency,
+                    "Unable to write configured logger. Using emergency logger.",
+                    &LogContext::new(),
+                )?;
+                fallback()?;
+            }
+        } else {
             fallback()?;
-            return self.listeners.fire(level, message, context, exception);
-        };
-        if !sink::accepts(handlers, level) {
-            return Ok(());
         }
-        let mut record = LogRecord::new(
-            &self.native.name,
-            level,
-            message,
-            context,
-            extra,
-            self.native.replace_placeholders,
-        );
-        record.exception = exception.map(Cow::Borrowed);
-        if self.native.emit(&mut record).is_err() {
-            self.native.emergency.write(
-                Level::Emergency,
-                "Unable to write configured logger. Using emergency logger.",
-                &LogContext::new(),
-            )?;
-            fallback()?;
+        if let Some(original) = original {
+            crate::testing::exception_handler_fake::record_response_exception(|| {
+                crate::foundation::exceptions::view_exception::shared_owner(original)
+            });
         }
         self.listeners.fire(level, message, context, exception)
     }
@@ -430,7 +443,7 @@ impl crate::contracts::log::Logger for Logger {
         context: &LogContext,
         extra: &LogContext,
     ) -> LogResult<()> {
-        self.write(level, message, context, extra, None)
+        self.write(level, message, context, extra, None, None)
     }
 
     fn log_with_exception(
@@ -449,7 +462,7 @@ impl crate::contracts::log::Logger for Logger {
                 &existing
             }
         };
-        self.write(level, message, context, extra, Some(exception))
+        self.write(level, message, context, extra, Some(exception), None)
     }
 }
 

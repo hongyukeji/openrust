@@ -18,7 +18,7 @@ pub(crate) async fn scope_shared<F: Future>(error: SharedException, future: F) -
     CURRENT.scope(Owner::Shared(error), future).await
 }
 
-pub(super) fn shared_owner(exception: &Exception<'_>) -> Option<SharedException> {
+pub(crate) fn shared_owner(exception: &Exception<'_>) -> Option<SharedException> {
     if let Some(shared) = exception.shared() {
         return Some(shared.clone());
     }

@@ -299342,7 +299342,7 @@
       "scope": "Illuminate\\Testing\\TestResponse decodeResponseJson and withExceptions",
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
-      "remaining": "自定义报告器专项验收"
+      "coverage": "框架报告器、异常替身及使用结构化日志的自定义报告器已通过 Windows HTTP 验收"
     }
   ]
 }

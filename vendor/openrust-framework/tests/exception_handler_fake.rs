@@ -38,14 +38,24 @@ impl Error for Wrapper {
     }
 }
 #[derive(Default)]
-struct Observed(AtomicUsize);
+struct Observed(AtomicUsize, bool);
 impl ExceptionHandler for Observed {
     fn should_report<'a>(&'a self, _: &'a Exception<'_>) -> HttpFuture<'a, bool> {
         Box::pin(async { true })
     }
-    fn report<'a>(&'a self, _: &'a Exception<'_>) -> HttpFuture<'a, LogResult<()>> {
-        Box::pin(async {
+    fn report<'a>(&'a self, exception: &'a Exception<'_>) -> HttpFuture<'a, LogResult<()>> {
+        Box::pin(async move {
             self.0.fetch_add(1, Ordering::SeqCst);
+            if self.1 {
+                use openrust::log::{Level, Log, LogContext};
+
+                let context = LogContext::new();
+                if let Some(error) = exception.shared() {
+                    Log::log_exception(Level::Error, &error.to_string(), error, &context)?;
+                } else if let Some(error) = exception.downcast_ref::<HttpError>() {
+                    Log::log_exception(Level::Error, &error.to_string(), error, &context)?;
+                }
+            }
             Ok(())
         })
     }
@@ -303,6 +313,34 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     assert_eq!(stream.exceptions()[0].to_string(), "stream-report");
     fake.assert_reported_count(2);
 }
+#[tokio::test]
+async fn custom_handler_logs_original_exceptions_into_each_test_response() {
+    let mut app = app().await;
+    let observed = Arc::new(Observed(AtomicUsize::new(0), true));
+    app.instance::<dyn ExceptionHandler>(observed.clone())
+        .await
+        .unwrap();
+
+    let response = app.get("/failure").await.unwrap();
+    response
+        .assert_status(StatusCode::IM_A_TEAPOT)
+        .assert_content("underlying");
+    let [exception] = response.exceptions() else {
+        panic!("每次日志写入应记录一个异常");
+    };
+    let exception = Exception::Error(exception);
+    let error = exception.downcast_ref::<HttpError>().unwrap();
+    assert_eq!(error.source().unwrap().to_string(), "fake-http");
+
+    let response = app.get("/terminal-report").await.unwrap();
+    response.assert_ok();
+    let [exception] = response.exceptions() else {
+        panic!("响应只应包含当次请求的异常");
+    };
+    assert_eq!(exception.to_string(), "terminal-report");
+    assert_eq!(observed.0.load(Ordering::SeqCst), 2);
+}
+
 #[tokio::test]
 async fn selective_http_delegates_unselected_and_renders_selected_without_double_reporting() {
     let mut app = app().await;
