@@ -807,6 +807,46 @@ async fn scheduled_windows_executable_runs_and_reports_the_configured_user() {
     assert_eq!(entries[0].content["output"], "task-ran");
 }
 
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn scheduled_linux_executable_persists_the_effective_user_and_output() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if std::env::var_os("OPENRUST_TEST_SCHEDULER_LINUX_USER").is_none() {
+        return;
+    }
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_config(provider_config)
+            .with_providers(vec![Box::new(TelescopeServiceProvider)])
+            .with_commands(|_| {
+                openrust::support::facades::Schedule::configure(|schedule| {
+                    schedule
+                        .exec("/usr/bin/id", ["-un".into()])
+                        .name("Linux system user")
+                        .user("nobody")
+                        .send_output_to("linux-schedule-output.txt");
+                    Ok(())
+                })
+            })
+    })
+    .unwrap();
+    std::fs::set_permissions(app.root(), std::fs::Permissions::from_mode(0o777)).unwrap();
+    std::fs::File::create(app.root().join("telescope.sqlite")).unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.artisan(["schedule:run"]).await.assert_successful();
+    let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+    let entries = repository
+        .get(Some(EntryType::ScheduledTask), EntryQueryOptions::default())
+        .await
+        .unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].content["user"], "nobody");
+    assert_eq!(entries[0].content["output"], "nobody");
+}
+
 fn input_handler(
     request: &mut openrust::http::Request,
 ) -> openrust::http::HttpFuture<'_, Result<openrust::http::Response, openrust::http::HttpError>> {
