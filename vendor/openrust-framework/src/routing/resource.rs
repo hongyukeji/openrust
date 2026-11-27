@@ -663,9 +663,9 @@ impl Router {
                 configure(action, &mut route)?;
             }
             if let Some(middleware) = controller.controller_middleware {
-                route
-                    .middleware
-                    .extend(for_action(middleware(), action.name()));
+                let middleware = for_action(middleware(), action.name());
+                route.middleware.extend(middleware.entries);
+                route.excluded_middleware.extend(middleware.exclusions);
             }
             prepared.push((action, route));
         }

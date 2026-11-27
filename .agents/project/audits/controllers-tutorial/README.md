@@ -115,3 +115,7 @@ Windows x64 与 Rust 1.95.0 上 `eloquent_route_binding` 的 SQLite 和 MySQL 8.
 ## 动态 MorphTo 的作用域绑定（Windows，2026-11-27）
 
 以 `bcb4e4fc7` 为基线接通 `NamedRelations::morph_to`。根据父模型的类型标记选择目标，在限定外键的查询上应用自定义路由字段。SQLite 与 MySQL 8.4.13 的真实 HTTP 覆盖正确目标、错误字段、空外键和不同目标类型。Windows x64、Rust 1.95.0 的严格 Clippy、逐文件格式检查、三语构建和浏览器检查 12 组通过，见 `target/tmp/controllers-win/morph-binding-*.log`。
+
+## 控制器中间件排除声明（Windows，2026-11-27）
+
+以 `3e18b7433` 为基线，`ControllerMiddleware::without` 可按动作筛选排除项。普通控制器与资源控制器均复用路由中间件排除流程。真实 HTTP 验证控制器动作可排除组内中间件，且全局中间件仍执行。Artisan 路由表、`controller_resource_middleware` 2 项、同目标严格 Clippy 和逐文件格式检查通过。属性语法继续单列，日志在 `target/tmp/controllers-win/controller-exclusions-*.log`。

@@ -944,11 +944,11 @@ impl Router {
             .iter()
             .map(|group| group.name.as_str())
             .collect();
-        route.excluded_middleware = self
-            .groups
-            .iter()
-            .flat_map(|group| group.excluded_middleware.iter().cloned())
-            .collect();
+        route.excluded_middleware.extend(
+            self.groups
+                .iter()
+                .flat_map(|group| group.excluded_middleware.iter().cloned()),
+        );
         Ok(route)
     }
 

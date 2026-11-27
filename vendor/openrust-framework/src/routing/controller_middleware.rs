@@ -17,6 +17,7 @@ pub trait HasMiddleware {
 #[derive(Clone)]
 pub struct ControllerMiddleware {
     entries: Vec<MiddlewareEntry>,
+    exclusions: Vec<String>,
     only: Option<Vec<String>>,
     except: Vec<String>,
 }
@@ -25,6 +26,7 @@ impl ControllerMiddleware {
     pub fn new(entries: impl IntoIterator<Item = MiddlewareEntry>) -> Self {
         Self {
             entries: entries.into_iter().collect(),
+            exclusions: Vec::new(),
             only: None,
             except: Vec::new(),
         }
@@ -32,6 +34,13 @@ impl ControllerMiddleware {
 
     pub fn named(name: impl Into<String>) -> Self {
         Self::new([MiddlewareEntry::named(name)])
+    }
+
+    /// 从选定动作的路由管线排除指定中间件。
+    pub fn without(names: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        let mut declaration = Self::new([]);
+        declaration.exclusions = names.into_iter().map(Into::into).collect();
+        declaration
     }
 
     /// 将策略检查登记为可按动作筛选的控制器中间件。
@@ -70,15 +79,22 @@ impl ControllerMiddleware {
     }
 }
 
-pub(super) fn for_action(
-    definitions: Vec<ControllerMiddleware>,
-    action: &str,
-) -> Vec<MiddlewareEntry> {
-    definitions
+#[derive(Default)]
+pub(super) struct ActionMiddleware {
+    pub(super) entries: Vec<MiddlewareEntry>,
+    pub(super) exclusions: Vec<String>,
+}
+
+pub(super) fn for_action(definitions: Vec<ControllerMiddleware>, action: &str) -> ActionMiddleware {
+    let mut middleware = ActionMiddleware::default();
+    for definition in definitions
         .into_iter()
         .filter(|definition| definition.applies(action))
-        .flat_map(|definition| definition.entries)
-        .collect()
+    {
+        middleware.entries.extend(definition.entries);
+        middleware.exclusions.extend(definition.exclusions);
+    }
+    middleware
 }
 
 struct InlineMiddleware<F>(F);

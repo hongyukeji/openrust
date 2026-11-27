@@ -27,6 +27,12 @@ pub trait Handler: Send + Sync {
         &[]
     }
 
+    /// 控制器声明的路由中间件排除项。
+    #[doc(hidden)]
+    fn controller_middleware_exclusions(&self) -> &[String] {
+        &[]
+    }
+
     /// Route dispatch hook; parameter-aware adapters resolve dependencies first.
     #[doc(hidden)]
     fn handle_precognitive<'a>(

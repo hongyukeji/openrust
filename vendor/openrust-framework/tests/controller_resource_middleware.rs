@@ -134,6 +134,7 @@ impl HasMiddleware for Controller {
                 .only(&["index", "show"])
                 .except(&["index"]),
             ControllerMiddleware::named("unregistered-only-empty").only(&[]),
+            ControllerMiddleware::without(["auth", "global"]).only(&["store"]),
             ControllerMiddleware::from_fn(|request, next| {
                 Box::pin(async move { Trace("Closure").handle(request, next).await })
             }),
@@ -160,13 +161,11 @@ fn controller_web() -> Result<(), RoutingError> {
                 .name("direct.show");
             router
                 .post("/direct", dispatch("store"))?
-                .without_middleware("auth")
                 .name("direct.store");
             router.resource(
                 "entries",
                 actions(&[Index, Show, Store])
                     .middleware(&["route"])
-                    .without_middleware_for(&[Store], &["auth"])
                     .with_controller_middleware(),
             )
         },

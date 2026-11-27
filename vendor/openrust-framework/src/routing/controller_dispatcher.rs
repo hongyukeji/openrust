@@ -58,13 +58,16 @@ impl_controller_dependencies!(A, B, C, D, E, F);
 impl_controller_dependencies!(A, B, C, D, E, F, G);
 impl_controller_dependencies!(A, B, C, D, E, F, G, H);
 
-use super::{HasMiddleware, MiddlewareEntry, controller_middleware::for_action};
+use super::{
+    HasMiddleware, MiddlewareEntry,
+    controller_middleware::{ActionMiddleware, for_action},
+};
 
 /// Dispatches a typed controller action through the current application's container.
 pub struct ControllerDispatcher<C, T = Response> {
     action: Box<Dispatch<C, T>>,
     form_request: bool,
-    middleware: Vec<MiddlewareEntry>,
+    middleware: ActionMiddleware,
     action_name: Option<&'static str>,
 }
 
@@ -73,7 +76,7 @@ impl<C: 'static, T: 'static> ControllerDispatcher<C, T> {
         Self {
             action: Box::new(action),
             form_request: false,
-            middleware: Vec::new(),
+            middleware: ActionMiddleware::default(),
             action_name: None,
         }
     }
@@ -130,7 +133,7 @@ impl<C: Sync + 'static, T: Send + 'static> ControllerDispatcher<C, T> {
                 })
             }),
             form_request: false,
-            middleware: Vec::new(),
+            middleware: ActionMiddleware::default(),
             action_name: None,
         }
     }
@@ -148,7 +151,7 @@ impl<C: Sync + 'static, T: Send + 'static> ControllerDispatcher<C, T> {
                 })
             }),
             form_request: false,
-            middleware: Vec::new(),
+            middleware: ActionMiddleware::default(),
             action_name: None,
         }
     }
@@ -165,7 +168,7 @@ impl<C: Sync + 'static, T: Send + 'static> ControllerDispatcher<C, T> {
                 })
             }),
             form_request: true,
-            middleware: Vec::new(),
+            middleware: ActionMiddleware::default(),
             action_name: None,
         }
     }
@@ -177,7 +180,11 @@ impl<C: Send + Sync + 'static, T: Responsable + 'static> Handler for ControllerD
     }
 
     fn controller_middleware(&self) -> &[MiddlewareEntry] {
-        &self.middleware
+        &self.middleware.entries
+    }
+
+    fn controller_middleware_exclusions(&self) -> &[String] {
+        &self.middleware.exclusions
     }
 
     fn handle<'a>(
