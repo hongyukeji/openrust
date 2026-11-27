@@ -117,10 +117,10 @@ pub(super) fn strip(value: &str, allowed: &[&str]) -> String {
                     state = 0;
                     tag.clear();
                 }
-                b'\'' | b'"' if previous != Some(b'\\') => {
-                    if quote.is_none() || quote == Some(byte) {
-                        quote = if quote.is_some() { None } else { Some(byte) };
-                    }
+                b'\'' | b'"'
+                    if previous != Some(b'\\') && (quote.is_none() || quote == Some(byte)) =>
+                {
+                    quote = if quote.is_some() { None } else { Some(byte) };
                 }
                 b'-' if index >= 2 && &bytes[index - 2..index] == b"!-" => state = 4,
                 b'e' | b'E'

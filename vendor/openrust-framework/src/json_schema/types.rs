@@ -100,22 +100,20 @@ impl Type {
                 attributes.insert("anyOf".into(), Value::Array(schemas));
                 return Ok(Value::Object(attributes));
             }
-            Kind::Object(properties) => {
-                if !properties.is_empty() {
-                    let required = properties
-                        .iter()
-                        .filter(|(_, property)| property.required)
-                        .map(|(key, _)| Value::String(key.clone()))
-                        .collect::<Vec<_>>();
-                    if !required.is_empty() {
-                        attributes.insert("required".into(), required.into());
-                    }
-                    let properties = properties
-                        .iter()
-                        .map(|(key, property)| Ok((key.clone(), property.to_array()?)))
-                        .collect::<Result<Map<_, _>, SchemaError>>()?;
-                    attributes.insert("properties".into(), properties.into());
+            Kind::Object(properties) if !properties.is_empty() => {
+                let required = properties
+                    .iter()
+                    .filter(|(_, property)| property.required)
+                    .map(|(key, _)| Value::String(key.clone()))
+                    .collect::<Vec<_>>();
+                if !required.is_empty() {
+                    attributes.insert("required".into(), required.into());
                 }
+                let properties = properties
+                    .iter()
+                    .map(|(key, property)| Ok((key.clone(), property.to_array()?)))
+                    .collect::<Result<Map<_, _>, SchemaError>>()?;
+                attributes.insert("properties".into(), properties.into());
             }
             Kind::Array(Some(items)) => {
                 attributes.insert("items".into(), items.to_array()?);

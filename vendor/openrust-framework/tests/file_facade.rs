@@ -1,5 +1,7 @@
+#[cfg(unix)]
+use openrust::filesystem::FileMode;
 use openrust::{
-    filesystem::{FileError, FileMacro, FileMode, Filesystem},
+    filesystem::{FileError, FileMacro, Filesystem},
     support::facades::{App, Facade, File},
     testing::TestApp,
 };
@@ -138,11 +140,12 @@ fn locked_append_preserves_complete_records_under_concurrent_writers() {
 
 #[test]
 fn locked_put_waits_before_truncating_and_shared_reads_observe_the_completed_write() {
+    use std::io::Read as _;
     use std::sync::mpsc;
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("locked");
     fs::write(&path, b"original").unwrap();
-    let held = fs::OpenOptions::new()
+    let mut held = fs::OpenOptions::new()
         .read(true)
         .write(true)
         .open(&path)
@@ -157,7 +160,9 @@ fn locked_put_waits_before_truncating_and_shared_reads_observe_the_completed_wri
             .unwrap();
     });
     receiver.recv().unwrap();
-    assert_eq!(fs::read(&path).unwrap(), b"original");
+    let mut contents = Vec::new();
+    held.read_to_end(&mut contents).unwrap();
+    assert_eq!(contents, b"original");
     held.unlock().unwrap();
     handle.join().unwrap();
     assert_eq!(Filesystem::new().shared_get(&path).unwrap(), b"new");
@@ -273,7 +278,11 @@ async fn directory_queries_filter_depth_hidden_and_vcs_without_following_links()
         let relative = |files: Vec<openrust::filesystem::FileInfo>| {
             files
                 .into_iter()
-                .map(|file| file.relative_pathname().to_string_lossy().into_owned())
+                .map(|file| {
+                    file.relative_pathname()
+                        .to_string_lossy()
+                        .replace(std::path::MAIN_SEPARATOR, "/")
+                })
                 .collect::<Vec<_>>()
         };
         assert_eq!(relative(File::files(root).unwrap()), ["a", "z"]);

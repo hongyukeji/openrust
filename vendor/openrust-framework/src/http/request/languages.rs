@@ -35,7 +35,7 @@ impl Request {
             }
         }
         // 稳定排序保留同权输入顺序；去重保留同一标签的最高有效权重。
-        entries.sort_by(|left, right| right.1.cmp(&left.1));
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.1));
         let mut languages = Vec::new();
         for (language, _) in entries {
             if !languages.contains(&language) {

@@ -382,9 +382,11 @@ impl Filesystem {
         fs::remove_file(path).is_ok()
     }
     pub fn delete_many<P: AsRef<Path>>(&self, paths: impl IntoIterator<Item = P>) -> bool {
-        paths
-            .into_iter()
-            .fold(true, |success, path| self.delete(path) && success)
+        let mut success = true;
+        for path in paths {
+            success &= self.delete(path);
+        }
+        success
     }
     pub fn r#move(&self, source: impl AsRef<Path>, target: impl AsRef<Path>) -> FileResult<()> {
         let source = source.as_ref();
