@@ -158,6 +158,47 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
     let model = q().find_or_fail(1).await.unwrap();
+    assert_eq!(
+        ids(q()
+            .order_by("id", "asc")
+            .find_many(&[1.into(), 2.into(), 3.into()])
+            .await
+            .unwrap()),
+        [1]
+    );
+    assert!(q().find_many(&[]).await.unwrap().is_empty());
+    assert!(matches!(
+        q().find_many_or_fail(&[1.into(), 2.into()]).await,
+        Err(DatabaseError::ModelNotFound("parity_scope_items"))
+    ));
+    let projected = q()
+        .select(["tenant"])
+        .find_many_or_fail(&[1.into(), 1.into()])
+        .await
+        .unwrap();
+    assert_eq!(projected.len(), 1);
+    assert_eq!(projected[0].get_key(), None);
+    assert_eq!(q().find_sole(1).await.unwrap().get_key(), Some(&1.into()));
+    assert!(matches!(
+        q().find_sole(2).await,
+        Err(DatabaseError::ModelNotFound("parity_scope_items"))
+    ));
+    assert!(matches!(
+        q().without_global_scope("visible")
+            .set_query(
+                db.table("parity_scope_items")
+                    .join(
+                        "parity_scope_children",
+                        "parity_scope_items.id",
+                        "=",
+                        "parity_scope_children.parent_id",
+                    )
+                    .select(["parity_scope_items.id"])
+            )
+            .find_sole(1)
+            .await,
+        Err(DatabaseError::MultipleModelsFound { count: 2, .. })
+    ));
     assert_eq!(q().get_models().await.unwrap().len(), 4);
     let scoped = q().apply_scopes().unwrap().get_models().await.unwrap();
     assert_eq!(scoped.len(), 1);

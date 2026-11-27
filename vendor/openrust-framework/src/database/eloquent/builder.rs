@@ -2741,6 +2741,49 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 按当前查询的顺序返回主键列表中符合条件的模型。
+    #[track_caller]
+    pub fn find_many(
+        mut self,
+        keys: &[Value],
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            if keys.is_empty() {
+                return Ok(M::new_collection(Vec::new()));
+            }
+            self.where_key(keys.to_vec());
+            self.get().await
+        })
+    }
+
+    /// 要求结果行数与去重后的主键数一致，允许使用自定义查询投影。
+    #[track_caller]
+    pub fn find_many_or_fail(
+        self,
+        keys: &[Value],
+    ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            let models = self.find_many(keys).await?;
+            let mut distinct = HashSet::new();
+            for key in keys {
+                distinct.insert(super::relations::relation::dictionary_key(Some(key))?);
+            }
+            if models.len() != distinct.len() {
+                return Err(DatabaseError::ModelNotFound(M::metadata().table));
+            }
+            Ok(models)
+        })
+    }
+
+    /// 按主键查询，要求恰有一条符合当前查询条件的记录。
+    #[track_caller]
+    pub fn find_sole(mut self, key: impl Into<Value>) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.where_key(key);
+            self.sole().await
+        })
+    }
+
     #[track_caller]
     pub fn update(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {

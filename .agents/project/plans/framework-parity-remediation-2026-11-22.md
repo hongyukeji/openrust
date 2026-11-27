@@ -1115,3 +1115,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 9f16f9214 为基线增加 Eloquent 的 get_models、hydrate 与 eager_load_relations。get_models 运行当前底层查询，调用方可显式应用作用域。hydrate 将原始属性水合并派发检索事件，预加载可独立调用。Windows x64 和 Rust 1.95.0 的 SQLite 与 MySQL 8.4.13 通过水合、原始快照和显式预加载回归，三库通过 get_models 作用域回归，PostgreSQL 为 18.7。两个测试目标严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-hydration-api-*。
 
 以 1b85a96d2 为基线为上游 fromQuery 提供 hydrate_from_sql。该方法沿用连接的 select 和既有模型水合入口，支持具名及位置参数，按传入 SQL 返回结果。Windows x64 和 Rust 1.95.0 的 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 均验证了查询独立于构造器条件与模型作用域、水合后的存在状态与原始属性、空结果及错误传递。定向严格 Clippy 和 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-raw-hydration-*。
+
+以 f5d8041eb 为基线补齐 find_many、find_many_or_fail 与 find_sole。批量查找沿用模型查询、作用域及集合工厂。批量严格查找按固定上游比较去重键数与结果行数，支持省略主键的投影。Windows x64 和 Rust 1.95.0 的 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 通过空列表、作用域过滤、重复键及投影、单项命中和联表多行错误的回归。SQLite 同时运行既有标量回调、键类型与取值套件。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-key-lookup-*。
