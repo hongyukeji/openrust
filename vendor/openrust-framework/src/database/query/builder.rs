@@ -657,6 +657,41 @@ impl<'connection> Builder<'connection> {
         )
     }
 
+    /// 向标准输出写入 SQL 模板和绑定值，保留查询用于后续执行。
+    pub fn dump(&mut self) -> DatabaseResult<&mut Self> {
+        self.dump_with(&[])
+    }
+
+    /// 在查询诊断后追加指定的调试值。
+    pub fn dump_with(&mut self, context: &[&dyn std::fmt::Debug]) -> DatabaseResult<&mut Self> {
+        self.dump_to(std::io::stdout().lock(), context)
+    }
+
+    /// 将查询和附加调试值写入调用方指定的输出。
+    pub fn dump_to(
+        &mut self,
+        mut output: impl std::io::Write,
+        context: &[&dyn std::fmt::Debug],
+    ) -> DatabaseResult<&mut Self> {
+        let dump = self.query_dump()?;
+        writeln!(output, "{dump}").map_err(DatabaseError::QueryDiagnosticIo)?;
+        for value in context {
+            writeln!(output, "{value:#?}").map_err(DatabaseError::QueryDiagnosticIo)?;
+        }
+        Ok(self)
+    }
+
+    /// 通过诊断错误返回 SQL 模板和绑定值，传播后终止当前操作。
+    pub fn dd(&mut self) -> DatabaseResult<std::convert::Infallible> {
+        Err(DatabaseError::DumpAndDie(self.query_dump()?))
+    }
+
+    fn query_dump(&mut self) -> DatabaseResult<String> {
+        self.apply_before_query_callbacks()?;
+        let (sql, bindings) = self.compile(None)?;
+        Ok(format!("{sql}\n{bindings:?}"))
+    }
+
     /// 向标准输出写入嵌入绑定值的 SQL，保留查询用于后续执行。
     pub fn dump_raw_sql(&mut self) -> DatabaseResult<&mut Self> {
         self.dump_raw_sql_to(std::io::stdout().lock())

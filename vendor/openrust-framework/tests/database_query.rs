@@ -58,6 +58,17 @@ async fn query_can_dump_bound_sql_and_then_execute() {
         .await
         .unwrap();
     let mut query = db.table("items").r#where("name", "=", "O'Neil");
+    let mut parameterized = Vec::new();
+    query.dump_to(&mut parameterized, &[&"调试上下文"]).unwrap();
+    let diagnostic = "select * from \"items\" where \"name\" = ?\n[Text(\"O'Neil\")]";
+    assert_eq!(
+        String::from_utf8(parameterized).unwrap(),
+        format!("{diagnostic}\n\"调试上下文\"\n")
+    );
+    assert!(matches!(
+        query.dd(),
+        Err(DatabaseError::DumpAndDie(output)) if output == diagnostic
+    ));
     let mut dump = Vec::new();
     query.dump_raw_sql_to(&mut dump).unwrap();
     assert_eq!(

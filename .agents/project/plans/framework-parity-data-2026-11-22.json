@@ -299104,7 +299104,14 @@
       "scope": "Illuminate\\Database\\Query\\Builder dumpRawSql and ddRawSql",
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
-      "remaining": "Query Builder dump and dd and the rest of the open API review"
+      "remaining": "其他公开接口逐项裁决"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Database\\Query\\Builder dump and dd",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "remaining": "其他公开接口逐项裁决"
     }
   ]
 }
