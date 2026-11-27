@@ -1,3 +1,4 @@
+use futures_util::TryStreamExt as _;
 use openrust::{
     config::Repository,
     database::{
@@ -571,6 +572,68 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         reference["eager_names"]
     );
     let saved = query.get_eager_loads().clone();
+    let observed = q()
+        .set_eager_loads(saved.clone())
+        .after_query(|models| {
+            assert!(models[0].relation_loaded("children"));
+            Ok(Collection::new(Vec::new()))
+        })
+        .after_query(|models| {
+            assert!(models.is_empty());
+            Ok(models)
+        })
+        .get()
+        .await
+        .unwrap();
+    assert!(observed.is_empty());
+    let filtered: Vec<_> = q()
+        .without_global_scopes()
+        .order_by("id", "asc")
+        .after_query(|models| {
+            Ok(Collection::new(
+                models
+                    .into_iter()
+                    .filter(|model| model.get_key() != Some(&2.into()))
+                    .collect(),
+            ))
+        })
+        .cursor()
+        .try_collect()
+        .await
+        .unwrap();
+    assert_eq!(ids(Collection::new(filtered)), [1, 3, 4]);
+    let batches: Vec<_> = q()
+        .without_global_scopes()
+        .order_by("id", "asc")
+        .after_query(|models| Ok(Collection::new(models.into_iter().rev().collect())))
+        .lazy(2)
+        .try_collect()
+        .await
+        .unwrap();
+    assert_eq!(ids(Collection::new(batches)), [2, 1, 4, 3]);
+    let mut transaction = db.begin_transaction().await.unwrap();
+    let in_transaction = q()
+        .after_query(|models| {
+            assert_eq!(models[0].get_key(), Some(&1.into()));
+            Ok(Collection::new(Vec::new()))
+        })
+        .get_in_transaction(&mut transaction)
+        .await
+        .unwrap();
+    assert!(in_transaction.is_empty());
+    transaction.roll_back(None).await.unwrap();
+    let raw = q().after_query(|_| Err(DatabaseError::RecordNotFound));
+    assert!(matches!(
+        raw.apply_after_query_callbacks(Collection::new(Vec::new())),
+        Err(DatabaseError::RecordNotFound)
+    ));
+    assert_eq!(raw.get_models().await.unwrap().len(), 4);
+    assert!(matches!(
+        q().after_query(|_| Err(DatabaseError::RecordNotFound))
+            .first()
+            .await,
+        Err(DatabaseError::RecordNotFound)
+    ));
     let model = query.first_or_fail().await.unwrap();
     assert_eq!(
         model

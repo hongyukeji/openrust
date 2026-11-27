@@ -1,4 +1,4 @@
-use std::{collections::HashSet, marker::PhantomData, mem};
+use std::{collections::HashSet, marker::PhantomData, mem, sync::Arc};
 
 use futures_util::TryStreamExt as _;
 use indexmap::IndexMap;
@@ -79,6 +79,8 @@ fn string_key(value: Value) -> Value {
     }
 }
 
+type AfterQuery<M> = dyn Fn(Collection<M>) -> DatabaseResult<Collection<M>> + Send + Sync;
+
 /// Builds model queries and hydrates results from the selected connection.
 pub struct Builder<'connection, M: Model> {
     query: query::Builder<'connection>,
@@ -91,6 +93,7 @@ pub struct Builder<'connection, M: Model> {
     predicates: query::Conditions,
     pub(super) pending_attributes: Attributes,
     eager_load: EagerLoads<M>,
+    after_query: Vec<Arc<AfterQuery<M>>>,
     default_counts: bool,
     removed_scopes: Vec<String>,
     scopes: Box<IndexMap<String, super::scope::ScopeEntry<M>>>,
@@ -123,6 +126,7 @@ impl<M: Model> Builder<'static, M> {
             predicates: self.predicates.clone(),
             pending_attributes: self.pending_attributes.clone(),
             eager_load: self.eager_load.clone(),
+            after_query: self.after_query.clone(),
             default_counts: self.default_counts,
             removed_scopes: self.removed_scopes.clone(),
             scopes: self.scopes.clone(),
@@ -144,6 +148,7 @@ impl<M: Model> Builder<'static, M> {
             predicates: query::Conditions::default(),
             pending_attributes: Attributes::new(),
             eager_load: EagerLoads::default(),
+            after_query: Vec::new(),
             default_counts: false,
             removed_scopes: Vec::new(),
             scopes: Box::new(
@@ -2114,6 +2119,24 @@ impl<M: Model> Builder<'static, M> {
         self
     }
 
+    /// 注册在模型集合生成后按顺序执行的回调。
+    #[must_use]
+    pub fn after_query(
+        mut self,
+        callback: impl Fn(Collection<M>) -> DatabaseResult<Collection<M>> + Send + Sync + 'static,
+    ) -> Self {
+        self.after_query.push(Arc::new(callback));
+        self
+    }
+
+    /// 在传入的模型集合上执行已注册的回调。
+    pub fn apply_after_query_callbacks(
+        &self,
+        models: Collection<M>,
+    ) -> DatabaseResult<Collection<M>> {
+        run_after_query(&self.after_query, models)
+    }
+
     #[track_caller]
     pub fn get(self) -> impl Future<Output = DatabaseResult<Collection<M>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
@@ -2124,7 +2147,7 @@ impl<M: Model> Builder<'static, M> {
     /// 从明确的同连接事务水合模型，保留Scope、retrieved事件与关系加载。
     /// 连接不匹配时拒绝，不能悄悄改用池连接冒充事务读取。
     pub fn get_in_transaction<'a>(
-        self,
+        mut self,
         transaction: &'a mut crate::database::Transaction,
     ) -> crate::database::DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
         if !transaction.belongs_to(&self.connection) {
@@ -2135,20 +2158,22 @@ impl<M: Model> Builder<'static, M> {
             });
         }
         Box::pin(async move {
-            self.get_models_using_transaction(Some(transaction), true, |_, _| Ok(()))
-                .await
-                .map(M::new_collection)
+            let callbacks = mem::take(&mut self.after_query);
+            let models = self
+                .get_models_using_transaction(Some(transaction), true, |_, _| Ok(()))
+                .await?;
+            run_after_query(&callbacks, M::new_collection(models))
         })
     }
 
     pub(super) fn get_with_transaction<'a>(
-        self,
+        mut self,
         transaction: Option<&'a mut crate::database::Transaction>,
     ) -> crate::database::DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
         Box::pin(async move {
-            self.get_models_with_transaction(transaction)
-                .await
-                .map(M::new_collection)
+            let callbacks = mem::take(&mut self.after_query);
+            let models = self.get_models_with_transaction(transaction).await?;
+            run_after_query(&callbacks, M::new_collection(models))
         })
     }
 
@@ -2555,12 +2580,13 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) fn chunk_collections<'a>(
-        self,
+        mut self,
         count: u64,
         key: Option<query::ChunkKey>,
         mut hydrate: impl FnMut(&mut [M], &Connection) -> DatabaseResult<()> + Send + 'a,
     ) -> DatabaseCursor<'a, Collection<M>> {
         Box::pin(async_stream::try_stream! {
+            let callbacks = mem::take(&mut self.after_query);
             let primary_key = self.qualify_column(M::metadata().primary_key);
             let (mut query, hydration) = self.hydration_query()?;
             let mut pages = if let Some(key) = key {
@@ -2574,7 +2600,7 @@ impl<M: Model> Builder<'static, M> {
                 hydrate(&mut models, &hydration.connection)?;
                 super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
                 load_eager(hydration.eager.clone(), &mut models).await?;
-                yield M::new_collection(models);
+                yield run_after_query(&callbacks, M::new_collection(models))?;
             }
         })
     }
@@ -2589,10 +2615,11 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) fn cursor_hydrated<'a>(
-        self,
+        mut self,
         mut hydrate: impl FnMut(&mut M, &Connection) -> DatabaseResult<()> + Send + 'a,
     ) -> DatabaseCursor<'a, M> {
         Box::pin(async_stream::try_stream! {
+            let callbacks = mem::take(&mut self.after_query);
             let (query, hydration) = self.hydration_query()?;
             let mut rows = query.cursor();
             while let Some(row) = rows.try_next().await? {
@@ -2602,7 +2629,8 @@ impl<M: Model> Builder<'static, M> {
                     std::slice::from_mut(&mut model),
                     &hydration.connection,
                 ).await?;
-                if let Some(model) = M::new_collection(vec![model]).into_iter().next() {
+                let models = run_after_query(&callbacks, M::new_collection(vec![model]))?;
+                if let Some(model) = models.into_iter().next() {
                     yield model;
                 }
             }
@@ -3022,6 +3050,16 @@ impl<M: Model> Builder<'static, M> {
             self.scoped()?.0.delete().await
         })
     }
+}
+
+fn run_after_query<M: Model>(
+    callbacks: &[Arc<AfterQuery<M>>],
+    mut models: Collection<M>,
+) -> DatabaseResult<Collection<M>> {
+    for callback in callbacks {
+        models = callback(models)?;
+    }
+    Ok(models)
 }
 
 struct Hydration<M: Model> {

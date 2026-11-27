@@ -1125,3 +1125,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 bb8796cd1 为基线增加 first_where、except_model 和 except。first_where 复用比较条件和首条查询，两个排除入口分别接收单模型与模型迭代器并复用主键谓词。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证了首条查询的作用域与排序，以及模型排除的单项、多项和空输入。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-filter-lookup-*。
 
 以 3a89dfbfa 为基线增加 first_where_nested，使用原生 Conditions 接收复合条件。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证嵌套 OR 分组与全局作用域和已有显式条件的组合，以及排序后的首条结果。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-nested-first-*。
+
+以 f971fddbc 为基线加入 Eloquent after_query 与 apply_after_query_callbacks。Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证回调在预加载后运行、按注册顺序传递集合、向 first 返回错误，并可过滤游标、重排每个惰性批次、处理显式事务集合。get_models 保留原始水合入口。定向严格 Clippy 与 Rustfmt 通过。分页及 pluck 的回调契约尚待处理。日志位于 target/tmp/eloquent-hydration-win/eloquent-after-query-final-*。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
