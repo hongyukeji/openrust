@@ -98,7 +98,11 @@ def redis_backend(enabled):
     try:
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
-            if docker_command("exec", name, "redis-cli", "ping") == "PONG":
+            ping = subprocess.run(
+                ["docker", "exec", name, "redis-cli", "ping"],
+                capture_output=True, text=True, timeout=5,
+            )
+            if ping.returncode == 0 and ping.stdout.strip() == "PONG":
                 break
             time.sleep(.1)
         else:
