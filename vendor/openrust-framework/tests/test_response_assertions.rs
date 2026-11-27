@@ -52,6 +52,10 @@ fn app() -> TestApp {
                     "message": "请求无效", "errors": {"email": ["邮箱无效"]}
                 }))
             })?;
+            Route::get("/empty-json", || async {
+                Ok::<_, HttpError>(Response::new(StatusCode::NO_CONTENT, axum::body::Body::empty())
+                    .header(http::header::CONTENT_TYPE, http::HeaderValue::from_static("application/json")))
+            })?;
             Route::get("/old-input", read_old_input)?;
             Route::get("/{status}", response)?;
             Route::get("/{status}/{body}", response)?;
@@ -736,6 +740,29 @@ fn redirect_errors(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
         Ok(Response::new(StatusCode::FOUND, axum::body::Body::empty())
             .header(http::header::LOCATION, previous.parse().unwrap()))
     })
+}
+
+#[tokio::test]
+async fn validation_assertions_handle_empty_responses_and_report_actual_errors() {
+    let mut app = app();
+    let empty = app.get("/empty-json").await.unwrap();
+    empty
+        .assert_no_content(None)
+        .assert_json_missing_validation_errors(Some(&["email"]), "errors")
+        .assert_valid(None, "default", "errors");
+    fails(&empty, |response| {
+        response.assert_json_validation_error_for("email", "errors");
+    });
+
+    let invalid = app.get("/json-errors").await.unwrap();
+    let failure = catch_unwind(AssertUnwindSafe(|| {
+        invalid
+            .assert_json_validation_errors_at(&serde_json::json!({"email": "错误预期"}), "errors");
+    }))
+    .unwrap_err();
+    let detail = failure.downcast::<String>().unwrap();
+    assert!(detail.contains("错误预期"));
+    assert!(detail.contains("邮箱无效"));
 }
 
 #[tokio::test]

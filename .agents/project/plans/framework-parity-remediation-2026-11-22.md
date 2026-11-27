@@ -1183,3 +1183,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 56184befd 为基线，将请求诊断用于状态范围断言及 JSON 断言的解码错误。Windows x64、Rust 1.95.0 的两个集成目标共 30 项通过，实际 HTTP 500 的成功与客户端错误断言均显示底层异常。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-group-diagnostic-*。
 
 以 85ae0d1ad 为基线，JSON 路径、条件、精确匹配和会话验证断言统一使用带请求上下文的解码诊断。实际 HTTP 500 捕获的异常附到无效 JSON 响应后，路径断言同时显示解析失败和原错误。Windows x64、Rust 1.95.0 的两个集成目标共 30 项通过，严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-json-diagnostic-*。
+
+以 9f33a164f 为基线复核 JSON 验证断言。实际 HTTP 204 带 application/json 且正文为空时，无验证错误和 assert_valid 均通过。实际 HTTP 422 的消息断言失败时同时显示期望值和返回的验证消息。Windows x64、Rust 1.95.0 的两个集成目标共 19 项通过，严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-validation-empty-*。[固定上游 JSON 验证断言](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L1008)

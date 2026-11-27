@@ -184,7 +184,12 @@ impl TestResponse {
             let messages = actual
                 .get(field)
                 .filter(|value| !value.is_null())
-                .unwrap_or_else(|| panic!("JSON 缺少验证错误 {field}"));
+                .unwrap_or_else(|| {
+                    panic!(
+                        "JSON 缺少验证错误 {field}\n实际验证错误 {actual}\n{}",
+                        self.response_diagnostic()
+                    )
+                });
             if key.is_some() {
                 let expected = wrap(&value);
                 let messages = wrap(messages);
@@ -195,7 +200,8 @@ impl TestResponse {
                             && messages.iter().any(|message| message
                                 .as_str()
                                 .is_some_and(|message| message.contains(expected))),
-                        "JSON 缺少错误消息 {field}: {expected}"
+                        "JSON 缺少错误消息 {field}: {expected}\n实际验证错误 {actual}\n{}",
+                        self.response_diagnostic()
                     );
                 }
             }
@@ -208,7 +214,8 @@ impl TestResponse {
         let errors = self.json_errors(response_key);
         assert!(
             errors.get(key).is_some_and(|value| !value.is_null()),
-            "JSON 缺少验证错误 {key}"
+            "JSON 缺少验证错误 {key}\n实际验证错误 {errors}\n{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -219,16 +226,24 @@ impl TestResponse {
         keys: Option<&[&str]>,
         response_key: &str,
     ) -> &Self {
+        if self.body().is_empty() {
+            return self;
+        }
         let errors = self.json_errors(response_key);
         if let Some(keys) = keys {
             for key in keys {
                 assert!(
                     errors.get(*key).is_none_or(Value::is_null),
-                    "JSON 包含不应出现的错误 {key}"
+                    "JSON 包含不应出现的错误 {key}\n{}",
+                    self.response_diagnostic()
                 );
             }
         } else {
-            assert!(selection(&errors).is_empty(), "JSON 包含验证错误 {errors}");
+            assert!(
+                selection(&errors).is_empty(),
+                "JSON 包含验证错误 {errors}\n{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
