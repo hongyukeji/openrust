@@ -124,6 +124,18 @@ impl TestResponse {
         }
         self
     }
+    #[track_caller]
+    pub fn assert_session_has_where(
+        &self,
+        key: &str,
+        predicate: impl FnOnce(&serde_json::Value) -> bool,
+    ) -> &Self {
+        let actual =
+            crate::support::Arr::get(&self.session, key).unwrap_or(&serde_json::Value::Null);
+        assert!(predicate(actual), "Session 字段 {key} 未满足断言条件");
+        self
+    }
+
     fn cookie_value(&self, name: &str) -> String {
         self.headers
             .get_all("set-cookie")

@@ -558,6 +558,11 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .assert_ok()
         .assert_session_has_input("email", Some(&serde_json::json!("ada@example.test")))
         .assert_session_has_input("email", None)
+        .assert_session_has_input_where("email", |value| value.as_str() == Some("ada@example.test"))
+        .assert_session_has_input_where("nullable", serde_json::Value::is_null)
+        .assert_session_has_input_where("missing", serde_json::Value::is_null)
+        .assert_session_has_where("errors", serde_json::Value::is_object)
+        .assert_session_has_where("missing", serde_json::Value::is_null)
         .assert_session_missing_input("nullable")
         .assert_session_has_errors_in("login", &serde_json::json!(["email"]), None)
         .assert_invalid(
@@ -566,6 +571,12 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
             "errors",
         )
         .assert_valid(None, "default", "errors");
+    fails(&first, |response| {
+        response.assert_session_has_where("errors", serde_json::Value::is_null);
+    });
+    fails(&first, |response| {
+        response.assert_session_has_input_where("email", serde_json::Value::is_null);
+    });
     let cookie = first
         .headers()
         .get_all("set-cookie")

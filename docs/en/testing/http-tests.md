@@ -51,6 +51,8 @@ Use `assert_json_path_where` to check a JSON value with a typed predicate. Missi
 
 ## Session and validation assertions
 
+Use `assert_session_has_where` and `assert_session_has_input_where` for typed predicates on session values and flashed input. Missing keys and explicit null values both pass `Value::Null` to the predicate.
+
 `assert_session_has(key, expected)` checks a non-null value when `expected` is `None`. An explicit value uses loose scalar comparison. `assert_session_has_all(&bindings)` accepts a key list or an object of expected values; `assert_session_missing(key, unexpected)` checks absence or a different value. `assert_session_has_input` and `assert_session_missing_input` check flashed input.
 
 `assert_session_has_errors(&keys, format, error_bag)` accepts a field list or an object of exact messages. Use `None` for the default message format and `"default"` for the default bag. `assert_session_has_errors_in(error_bag, &keys, format)` selects the bag first. `assert_session_doesnt_have_errors` rejects selected errors; with an empty selection it requires no errors entry at all. `assert_session_has_no_errors` also checks that entry is absent.

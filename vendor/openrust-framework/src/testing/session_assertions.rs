@@ -60,6 +60,18 @@ impl TestResponse {
     }
 
     #[track_caller]
+    pub fn assert_session_has_input_where(
+        &self,
+        key: &str,
+        predicate: impl FnOnce(&Value) -> bool,
+    ) -> &Self {
+        let input = Arr::get(&self.session, "_old_input").unwrap_or(&Value::Null);
+        let actual = Arr::get(input, key).unwrap_or(&Value::Null);
+        assert!(predicate(actual), "闪存输入 {key} 未满足断言条件");
+        self
+    }
+
+    #[track_caller]
     pub fn assert_session_missing_input(&self, key: &str) -> &Self {
         let input = Arr::get(&self.session, "_old_input").unwrap_or(&Value::Null);
         assert!(
