@@ -299210,6 +299210,20 @@
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
       "remaining": "其他公开接口逐项裁决"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Database\\Eloquent\\Builder createOrFirst, firstOrCreate, updateOrCreate, incrementOrCreate, firstOrNew and findOrNew",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "remaining": "SQL Server 唯一键识别专项及其他公开接口逐项裁决"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Database\\Eloquent\\SoftDeletingScope createOrRestore and restoreOrCreate",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "remaining": "SQL Server 唯一键识别专项及其他公开接口逐项裁决"
     }
   ]
 }
