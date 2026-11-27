@@ -346,6 +346,21 @@ fn bind_postgres<'a, 'b: 'a>(
             query = query.bind(decimal);
             continue;
         }
+        if kind == Some("DATE") {
+            let date = match value {
+                Value::Null => None,
+                Value::Text(value) => Some(
+                    time::Date::parse(
+                        value,
+                        time::macros::format_description!("[year]-[month]-[day]"),
+                    )
+                    .map_err(|_| DatabaseError::InvalidQuery("PostgreSQL date parameter"))?,
+                ),
+                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL date parameter")),
+            };
+            query = query.bind(date);
+            continue;
+        }
         if kind == Some("TIMESTAMP") {
             let timestamp = match value {
                 Value::Null => None,

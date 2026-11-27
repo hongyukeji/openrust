@@ -136,6 +136,7 @@ pub enum DatabaseError {
     },
     InvalidQuery(&'static str),
     QueryDiagnosticIo(std::io::Error),
+    QueryDate(crate::support::DateError),
     DumpAndDie(String),
     Embedding(Box<dyn std::error::Error + Send + Sync>),
     AttributeEncryption(crate::encryption::EncryptException),
@@ -205,6 +206,7 @@ impl std::fmt::Display for DatabaseError {
             Self::InvalidConfiguration(key) => write!(formatter, "invalid database option {key}"),
             Self::SchemaIo(_) => formatter.write_str("database schema file operation failed"),
             Self::QueryDiagnosticIo(_) => formatter.write_str("写入查询诊断失败"),
+            Self::QueryDate(_) => formatter.write_str("无法取得查询使用的日期"),
             Self::DumpAndDie(_) => formatter.write_str("查询诊断已终止当前操作"),
             Self::DatabaseCreationDeclined => {
                 formatter.write_str("Database was not created. Aborting migration.")
@@ -312,6 +314,7 @@ impl std::error::Error for DatabaseError {
         match self {
             Self::SchemaIo(source) => Some(source),
             Self::QueryDiagnosticIo(source) => Some(source),
+            Self::QueryDate(source) => Some(source),
             Self::Translation(source) => Some(source.as_ref()),
             Self::MigrationFailed { source, .. } | Self::SeederFailed { source, .. } => {
                 Some(source.as_ref())

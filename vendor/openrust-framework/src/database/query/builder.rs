@@ -14,6 +14,7 @@ use super::{
 
 pub(super) mod bindings;
 mod chunks;
+mod dates;
 mod pagination;
 mod subqueries;
 mod vectors;

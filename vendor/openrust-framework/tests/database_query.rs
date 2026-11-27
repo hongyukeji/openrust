@@ -327,6 +327,96 @@ async fn sql_server_scalar_subquery_null_safe_comparison_preserves_each_binding_
 }
 
 #[tokio::test]
+async fn query_today_predicates_use_the_application_date_and_column_order() {
+    use openrust::{
+        support::{
+            Date as DateValue, DateTimezone,
+            facades::{App, Date, Facade},
+        },
+        testing::TestApp,
+    };
+    let driver = std::env::var("OPENRUST_NESTED_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let db = match driver.as_str() {
+        "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
+        "pgsql" => connection(json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})),
+        _ => panic!("未知验收驱动 {driver}"),
+    };
+    db.statement(
+        "create table query_calendar (id integer, starts_on date, ends_on date)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement("insert into query_calendar values (1, '2026-03-08', '2026-03-09'), (2, '2026-03-09', '2026-03-09'), (3, '2026-03-10', '2026-03-10'), (4, null, null)", &[])
+        .await.unwrap();
+    let mut app = TestApp::create(|builder| {
+        builder.with_config(|_, _| Ok([("app".into(), json!({"timezone":"Asia/Shanghai"}))].into()))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let time = DateValue::from_utc("2026-03-08T18:00:00Z".parse().unwrap(), DateTimezone::UTC);
+    App::set_facade_application(
+        Some(app.app()),
+        Date::with_test_now(Some(time), async {
+            let table = || db.table("query_calendar").order_by("id", "asc");
+            let exact = table().where_today(["starts_on", "ends_on"]).unwrap();
+            assert_eq!(
+                exact.get_bindings().unwrap(),
+                ["2026-03-09".into(), "2026-03-09".into()]
+            );
+            assert_eq!(exact.pluck("id").await.unwrap(), [2.into()]);
+            let either = table()
+                .r#where("id", "=", 4)
+                .or_where_today(["starts_on", "ends_on"])
+                .unwrap();
+            assert_eq!(
+                either.pluck("id").await.unwrap(),
+                [1.into(), 2.into(), 4.into()]
+            );
+            assert_eq!(
+                table()
+                    .where_before_today(["starts_on"])
+                    .unwrap()
+                    .pluck("id")
+                    .await
+                    .unwrap(),
+                [1.into()]
+            );
+            assert_eq!(
+                table()
+                    .where_today_or_before(["starts_on"])
+                    .unwrap()
+                    .pluck("id")
+                    .await
+                    .unwrap(),
+                [1.into(), 2.into()]
+            );
+            assert_eq!(
+                table()
+                    .where_after_today(["starts_on"])
+                    .unwrap()
+                    .pluck("id")
+                    .await
+                    .unwrap(),
+                [3.into()]
+            );
+            assert_eq!(
+                table()
+                    .where_today_or_after(["starts_on"])
+                    .unwrap()
+                    .pluck("id")
+                    .await
+                    .unwrap(),
+                [2.into(), 3.into()]
+            );
+        }),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
 async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     let driver = std::env::var("OPENRUST_SOLE_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {
