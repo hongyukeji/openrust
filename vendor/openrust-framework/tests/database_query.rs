@@ -149,6 +149,32 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         2
     );
     assert!(joined_groups.get_columns().is_empty());
+    let mut joined_distinct = db
+        .table("query_sole_items as items")
+        .join(
+            "query_sole_items as matches",
+            "items.id",
+            "<>",
+            "matches.id",
+        )
+        .select(["items.id", "items.label", "matches.id as match_id"])
+        .distinct();
+    assert_eq!(
+        joined_distinct
+            .get_count_for_pagination("items.label")
+            .await
+            .unwrap(),
+        2
+    );
+    if driver == "mysql" {
+        assert_eq!(
+            joined_distinct
+                .get_count_for_pagination_columns(["items.id", "items.label"])
+                .await
+                .unwrap(),
+            2
+        );
+    }
     let mut union = table()
         .select(["id"])
         .order_by("id", "asc")

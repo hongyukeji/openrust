@@ -239,10 +239,11 @@ impl Builder<'_> {
                 self.relation_qualifier()
             ))];
         }
+        let count_star = matches!(columns, [Column::Identifier(column)] if column == "*");
         let compiled = if self.groups.is_empty()
             && self.havings.is_empty()
             && self.unions.is_empty()
-            && !self.distinct
+            && (!self.distinct || !count_star)
         {
             self.compile(Some(("count", columns)))
         } else {
