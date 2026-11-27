@@ -86,6 +86,54 @@ async fn date_rule_checks_parsed_calendar_components_before_relative_normalizati
 }
 
 #[tokio::test]
+async fn date_comparisons_use_each_fields_format_and_compare_fractional_instants() {
+    for (value, rules, bound, bound_rule, expected) in [
+        (
+            "2024/12/30",
+            "date_format:Y/m/d|before:bound",
+            "31-12-2024",
+            "date_format:d-m-Y",
+            true,
+        ),
+        (
+            "2024/12/30",
+            "date_format:Y/m/d|after:bound",
+            "31-12-2024",
+            "date_format:d-m-Y",
+            false,
+        ),
+        (
+            "2024-12-31 00:00:00.100000",
+            "date_format:Y-m-d H:i:s.u|before:bound",
+            "2024-12-31 00:00:00.200000",
+            "date_format:Y-m-d H:i:s.u",
+            true,
+        ),
+        (
+            "2024-12-31T09:00:00+09:00",
+            r"date_format:Y-m-d\TH:i:sP|date_equals:bound",
+            "2024-12-31T00:00:00+00:00",
+            r"date_format:Y-m-d\TH:i:sP",
+            true,
+        ),
+    ] {
+        let mut validator = Factory::default()
+            .make(
+                Data::new(json!({"value":value, "bound":bound})).unwrap(),
+                RuleSet::parse([("value", rules), ("bound", bound_rule)]).unwrap(),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(
+            validator.passes().await.unwrap(),
+            expected,
+            "{rules}: {value}, {bound}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn ascii_and_scalar_rule_absence_nullable_and_required_follow_validation_lifecycle() {
     for (value, expected) in [
         (json!("hello"), true),

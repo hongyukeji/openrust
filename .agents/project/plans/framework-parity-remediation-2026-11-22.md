@@ -1171,3 +1171,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 b1b26e70d 为基线补验真实流式正文的异常报告。流生成器通过框架报告器提交共享异常，TestResponse 同时保留完整流内容和原异常。Windows x64 与 Rust 1.95.0 的两个集成目标共 28 项和严格 Clippy、Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-stream-exceptions-*。
 
 以 b88a85f2b 为基线补充 date 规则边界验收。在 Windows 原生 PHP 7.4.3 运行固定 Laravel 规则所用的 strtotime、date_parse 和 checkdate 组合，得到 12 个时区、相对词、紧凑时间、分数秒与周日期的预期结果。Windows x64 与 Rust 1.95.0 的 validation_scalars 7 项、定向严格 Clippy 与 Rustfmt 均通过。日志位于 target/tmp/eloquent-hydration-win/validation-date-supplement-*。
+
+以 cebbf25a9 为基线补验日期比较。固定 Laravel 的 compareDates 按各字段 date_format 构造时间并比较瞬间。Windows 原生 PHP 7.4.3 对照不同字段格式、微秒和跨时区等值，Windows x64 与 Rust 1.95.0 的 validation_scalars 8 项、定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/validation-date-comparisons-*。
