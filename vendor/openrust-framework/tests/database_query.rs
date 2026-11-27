@@ -247,6 +247,44 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
 }
 
 #[tokio::test]
+async fn sql_server_scalar_subquery_null_safe_comparison_preserves_each_binding_once() {
+    let url = std::env::var("OPENRUST_TEST_SQL_SERVER_URL").ok();
+    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let db =
+        connection(json!({"url":url.as_deref().unwrap_or("sqlsrv://sa:fixture@localhost/unused")}));
+    let table = format!("scalar_subquery_{}", fastrand::u64(..));
+    let mut outer = db.table(&format!("{table} as i")).select(["i.id"]);
+    let mut inner = outer
+        .subquery(&format!("{table} as j"))
+        .select_raw("max(j.id)", Vec::new())
+        .where_column("j.id", "=", "i.id")
+        .r#where("j.id", ">", 1);
+    outer = outer.where_sub_value(&mut inner, "<=>", 2, false).unwrap();
+    assert_eq!(
+        outer.to_sql().unwrap(),
+        format!(
+            "select [i].[id] from [{table}] as [i] where exists (select (select max(j.id) from [{table}] as [j] where [j].[id] = [i].[id] and [j].[id] > ?) intersect select ?)"
+        )
+    );
+    assert_eq!(outer.get_bindings().unwrap(), [1.into(), 2.into()]);
+    if url.is_some() {
+        db.statement(&format!("create table {table} (id int)"), &[])
+            .await
+            .unwrap();
+        let result = async {
+            db.statement(&format!("insert into {table} values (1), (2), (3)"), &[])
+                .await?;
+            outer.pluck("i.id").await
+        }
+        .await;
+        db.statement(&format!("drop table {table}"), &[])
+            .await
+            .unwrap();
+        assert_eq!(result.unwrap(), [2.into()]);
+    }
+}
+
+#[tokio::test]
 async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     let driver = std::env::var("OPENRUST_SOLE_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {
