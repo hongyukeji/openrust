@@ -1842,6 +1842,31 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 以初始计数创建缺失模型，或按步长更新已存在的模型。
+    #[track_caller]
+    pub fn increment_or_create(
+        self,
+        attributes: Attributes,
+        column: &str,
+        default: impl Into<Value>,
+        step: impl Into<Value>,
+        mut extra: Attributes,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        let default = default.into();
+        let step = step.into();
+        with_query_caller(std::panic::Location::caller(), async move {
+            super::persistence::validate_counter::<M>(column, &default, &step, &extra)?;
+            extra.remove(column);
+            let mut values = extra.clone();
+            values.insert(column.into(), default);
+            let model = self.first_or_create(attributes, values).await?;
+            if model.state().was_recently_created() {
+                return Ok(model);
+            }
+            super::persistence::increment_related(model, column, step, extra).await
+        })
+    }
+
     /// 优先查找并恢复匹配的模型，找不到时再创建。
     #[track_caller]
     pub fn restore_or_create<'a>(

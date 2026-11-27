@@ -966,7 +966,7 @@ struct ReplicaArticle(ModelState);
 impl Model for ReplicaArticle {
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata =
-            ModelMetadata::new("replica_articles").fillable(&["id", "title"]);
+            ModelMetadata::new("replica_articles").fillable(&["id", "title", "hits"]);
         &META
     }
 
@@ -1007,7 +1007,7 @@ impl ModelEventListener<ReplicaArticle> for ReplicatingListener {
 async fn verify_replication(config: Json, id: &str) {
     let (app, db) = app_with_database(config.clone(), vec![]).await;
     db.statement(
-        &format!("CREATE TABLE replica_articles_archive (id {id}, title VARCHAR(30) NOT NULL, created_at TIMESTAMP NULL, updated_at TIMESTAMP NULL)"),
+        &format!("CREATE TABLE replica_articles_archive (id {id}, title VARCHAR(30) NOT NULL, hits BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMP NULL, updated_at TIMESTAMP NULL)"),
         &[],
     )
     .await
@@ -1242,6 +1242,26 @@ async fn verify_replication(config: Json, id: &str) {
     assert_eq!(
         inserted.get_attribute("title"),
         Some(&"inserted through lookup".into())
+    );
+    let new_counter = archive_template
+        .new_query()
+        .unwrap()
+        .increment_or_create(title("counter"), "hits", 5, 2, Default::default())
+        .await
+        .unwrap();
+    assert_eq!(new_counter.get_attribute("hits"), Some(&5.into()));
+    let counter = archive_template
+        .new_query()
+        .unwrap()
+        .increment_or_create(title("counter"), "hits", 200, 2, title("counter updated"))
+        .await
+        .unwrap();
+    assert_eq!(counter.get_key(), new_counter.get_key());
+    let counter = counter.fresh().await.unwrap().unwrap();
+    assert_eq!(counter.get_attribute("hits"), Some(&7.into()));
+    assert_eq!(
+        counter.get_attribute("title"),
+        Some(&"counter updated".into())
     );
     ReplicaArticle::register_model_event(&app, Replicating, ReplicatingListener).unwrap();
 
