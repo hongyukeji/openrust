@@ -38,6 +38,13 @@ impl Authorize {
         self
     }
 
+    /// 在前面的参数之后传入指定路由参数。
+    #[must_use]
+    pub fn with_route_parameter(mut self, name: impl Into<String>) -> Self {
+        self.arguments.push(Source::Route(name.into()));
+        self
+    }
+
     pub(crate) fn parse(parameters: &str) -> Option<Self> {
         let mut fields = parameters.split(',').map(str::trim);
         let ability = fields.next().filter(|ability| !ability.is_empty())?;

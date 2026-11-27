@@ -89,3 +89,7 @@ Windows x64、Rust 1.95.0 的 `cargo test --locked -p openrust-framework --test 
 ## 控制器简介（Windows，2026-11-27）
 
 以 `cb5f85884` 为基线补齐三语简介，说明如何按 Rust 类型组织相关 HTTP 动作，以及应用的默认控制器目录。Windows x64、Rust 1.95.0 的独立 Artisan 测试 `controller_generator::actual_artisan_publishes_and_uses_controller_templates` 验证 `make:controller` 将控制器生成到 `app/http/controllers`，三语站点构建及 12 组浏览器检查通过。首次运行误带隔离的 Tinker 动态库探测配置，恢复仓库的原始 Cargo 清单后复验通过。日志位于 `target/tmp/controllers-win/controller-introduction-*.log`。[固定教程](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/controllers.md#introduction)
+
+## 控制器策略参数（Windows，2026-11-27）
+
+以 `2b412d813` 为基线，控制器中间件可直接接受配置好的 `Authorize`。新增 `with_route_parameter` 按调用顺序追加路由参数，让 Gate 先接收模型类型标记，再接收已绑定的父模型。实际控制器 HTTP 在 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 分别通过允许、403 拒绝与 404 缺失绑定的用例。同目标严格 Clippy 和改动文件格式检查通过，日志位于 `target/tmp/controllers-win/controller-policy-*.log`。授权属性语法继续列为待办。

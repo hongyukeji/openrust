@@ -24,7 +24,7 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
-    routing::RoutingError,
+    routing::{ControllerDispatcher, ControllerMiddleware, HasMiddleware, RoutingError},
     support::facades::{Gate, Route},
 };
 use serde_json::{Value as Json, json};
@@ -87,7 +87,7 @@ struct DocumentPolicy;
 
 impl Policy<Document> for DocumentPolicy {
     fn has_ability(&self, ability: &str) -> bool {
-        matches!(ability, "update" | "create" | "conceal")
+        matches!(ability, "update" | "create" | "create-for" | "conceal")
     }
 
     fn before<'a>(
@@ -110,6 +110,16 @@ impl Policy<Document> for DocumentPolicy {
             let decision = match ability {
                 "conceal" => Decision::deny_as_not_found("Document is unavailable."),
                 "create" => Decision::from(document.is_none() && identity(user, "owner")),
+                "create-for" => Decision::from(
+                    document.is_none()
+                        && identity(user, "owner")
+                        && args
+                            .first()
+                            .and_then(|arg| arg.downcast_ref::<Document>())
+                            .is_some_and(|parent| {
+                                parent.get_attribute("owner") == Some(&Value::from("owner"))
+                            }),
+                ),
                 "update"
                     if document.is_some_and(|document| {
                         document.get_attribute("owner") == Some(&Value::from("owner"))
@@ -130,6 +140,30 @@ impl Policy<Document> for DocumentPolicy {
 
 fn status(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async { Response::json(StatusCode::OK, json!({"ok":true})) })
+}
+
+struct DocumentController;
+
+impl DocumentController {
+    fn store<'a>(
+        &'a self,
+        request: &'a mut Request,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        status(request)
+    }
+}
+
+impl HasMiddleware for DocumentController {
+    fn middleware() -> Vec<ControllerMiddleware> {
+        vec![
+            ControllerMiddleware::authorize(
+                Authorize::new("create-for", std::iter::empty::<String>())
+                    .with_argument(PolicyTarget::of::<Document>())
+                    .with_route_parameter("document"),
+            )
+            .only(&["store"]),
+        ]
+    }
 }
 
 fn explicit(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -176,7 +210,15 @@ fn api() -> Result<(), RoutingError> {
                 .with_argument(PolicyTarget::of::<Document>()),
         ));
         Ok(())
-    })
+    })?;
+    Route::get_with(
+        "/controller/create/{document}",
+        ControllerDispatcher::new(DocumentController::store).with_middleware("store"),
+        |route| {
+            route.model::<Document>("document")?;
+            Ok(())
+        },
+    )
 }
 
 async fn transport(
@@ -259,6 +301,9 @@ async fn start(
         .create()
         .unwrap();
     app.boot().await.unwrap();
+    app.container()
+        .bind::<DocumentController, _>(|_| Ok(Arc::new(DocumentController)))
+        .unwrap();
     let repository = app.container().get::<dyn Repository>("config").unwrap();
     repository.set("database.default", json!("gate")).unwrap();
     repository.set("database.connections.gate", config).unwrap();
@@ -346,6 +391,9 @@ async fn verify(config: Json) {
         "Document is unavailable."
     );
     request(address, "/create", "owner", 200).await;
+    request(address, "/controller/create/1", "owner", 200).await;
+    request(address, "/controller/create/1", "other", 403).await;
+    request(address, "/controller/create/99", "owner", 404).await;
 
     let (isolated, other, _, isolated_db) =
         start(json!({"driver":"sqlite","database":":memory:"}), false).await;

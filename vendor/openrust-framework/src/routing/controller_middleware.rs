@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
+    auth::middleware::Authorize,
     contracts::http::Middleware,
     http::{HttpError, HttpFuture, Next, Request, Response},
 };
@@ -31,6 +32,11 @@ impl ControllerMiddleware {
 
     pub fn named(name: impl Into<String>) -> Self {
         Self::new([MiddlewareEntry::named(name)])
+    }
+
+    /// 将策略检查登记为可按动作筛选的控制器中间件。
+    pub fn authorize(authorization: Authorize) -> Self {
+        Self::new([Arc::new(authorization).into()])
     }
 
     pub fn from_fn<F>(callback: F) -> Self
