@@ -16,6 +16,7 @@ pub struct TestResponse {
     pub(super) headers: HeaderMap,
     pub(super) body: Bytes,
     decoded_json: OnceLock<serde_json::Value>,
+    exceptions: Vec<crate::contracts::debug::SharedException>,
     pub(super) session: serde_json::Value,
     pub(super) response_kind: Option<crate::http::ResponseKind>,
     pub(super) original_view: Option<std::sync::Arc<crate::view::RenderedView>>,
@@ -63,6 +64,7 @@ impl TestResponse {
             headers: parts.headers,
             body,
             decoded_json: OnceLock::new(),
+            exceptions: Vec::new(),
             session: serde_json::Value::Null,
             response_kind: kind,
             original_view: view,
@@ -225,6 +227,21 @@ impl TestResponse {
 
     pub fn body(&self) -> &[u8] {
         &self.body
+    }
+
+    /// 为响应附加已捕获的异常，保留异常对象及顺序。
+    #[must_use]
+    pub fn with_exceptions(
+        mut self,
+        exceptions: impl IntoIterator<Item = crate::contracts::debug::SharedException>,
+    ) -> Self {
+        self.exceptions = exceptions.into_iter().collect();
+        self
+    }
+
+    /// 返回与此测试响应关联的异常。
+    pub fn exceptions(&self) -> &[crate::contracts::debug::SharedException] {
+        &self.exceptions
     }
 
     pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
@@ -469,6 +486,7 @@ impl std::fmt::Debug for TestResponse {
             .field("status", &self.status)
             .field("headers", &self.headers)
             .field("body", &self.body)
+            .field("exceptions", &self.exceptions)
             .finish_non_exhaustive()
     }
 }

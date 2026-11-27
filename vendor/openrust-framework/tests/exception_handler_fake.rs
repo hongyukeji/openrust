@@ -209,13 +209,14 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     let mut first = app().await;
     let mut second = app().await;
     let fake = first.fake_exceptions(&[]).await.unwrap();
-    first
-        .get("/failure")
-        .await
-        .unwrap()
-        .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    let response = first.get("/failure").await.unwrap();
+    response.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
     fake.assert_reported::<HttpError>();
     fake.assert_reported_count(1);
+    let response = response.with_exceptions(fake.reported());
+    assert_eq!(response.exceptions().len(), 1);
+    assert!(response.exceptions()[0].source().unwrap().is::<HttpError>());
+    assert!(response.with_exceptions([]).exceptions().is_empty());
     let command = first.artisan(["fake:fail"]).await;
     command.assert_exit_code(1);
     assert!(command.stderr.contains("fake-command"));
