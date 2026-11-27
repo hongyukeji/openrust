@@ -916,6 +916,27 @@ impl<P: Model> MorphTo<P> {
             .await
     }
 
+    pub(in crate::database::eloquent) async fn resolve_route_child(
+        &self,
+        parent: &P,
+        child: TypeId,
+        binding: crate::routing::BindingContext<'_>,
+    ) -> Result<Option<Box<dyn Any + Send + Sync>>, crate::http::HttpError> {
+        let Some(alias) = self.query_alias(parent)? else {
+            return Ok(None);
+        };
+        let target = self
+            .targets
+            .get(alias)
+            .ok_or(DatabaseError::InvalidQuery("unknown morph type"))?;
+        if target.model_type() != child {
+            return Ok(None);
+        }
+        target
+            .resolve_route_child(parent, binding, self.soft_deletes)
+            .await
+    }
+
     fn query_alias<'a>(&self, parent: &'a P) -> DatabaseResult<Option<&'a str>> {
         if dictionary_key(parent.get_attribute(self.id_column))?.is_none() {
             return Ok(None);
@@ -1060,6 +1081,15 @@ trait Target<P: Model>: Send + Sync {
     fn as_any_mut(&mut self) -> &mut dyn Any;
     fn model_type(&self) -> TypeId;
     fn owner_key(&self) -> &'static str;
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: crate::routing::BindingContext<'a>,
+        soft_deletes: SoftDeleteMacros,
+    ) -> crate::http::HttpFuture<
+        'a,
+        Result<Option<Box<dyn Any + Send + Sync>>, crate::http::HttpError>,
+    >;
     fn existence_query(
         &self,
         connection: &Connection,
@@ -1156,6 +1186,27 @@ trait Target<P: Model>: Send + Sync {
 }
 
 impl<P: Model, R: Model> Target<P> for RelationKeys<P, R> {
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: crate::routing::BindingContext<'a>,
+        soft_deletes: SoftDeleteMacros,
+    ) -> crate::http::HttpFuture<
+        'a,
+        Result<Option<Box<dyn Any + Send + Sync>>, crate::http::HttpError>,
+    > {
+        Box::pin(async move {
+            let Some(query) = self.owner_query(parent)? else {
+                return Ok(None);
+            };
+            Ok(
+                super::super::route_binding::lookup(soft_deletes.apply(query), binding)
+                    .await?
+                    .map(|model| Box::new(model) as Box<dyn Any + Send + Sync>),
+            )
+        })
+    }
+
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }

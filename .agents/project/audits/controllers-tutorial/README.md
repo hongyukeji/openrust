@@ -111,3 +111,7 @@ Windows x64 与 Rust 1.95.0 上 `eloquent_route_binding` 的 SQLite 和 MySQL 8.
 ## 直接与多态命名关系（Windows，2026-11-27）
 
 以 `26cb152de` 为基线补齐 `HasOne`、`BelongsTo`、`MorphOne` 和 `MorphMany` 的命名路由绑定。关系查询保留外键、当前父模型连接、单一选择条件和多态类型限制。SQLite 和 MySQL 8.4.13 真实 HTTP 验证自定义字段、正确父级、跨父级、空外键和错误多态类型。Windows x64、Rust 1.95.0 的同目标严格 Clippy 与逐文件格式检查通过，日志在 `target/tmp/controllers-win/typed-binding-*.log`。动态 `MorphTo` 关系等待单独核对。
+
+## 动态 MorphTo 的作用域绑定（Windows，2026-11-27）
+
+以 `bcb4e4fc7` 为基线接通 `NamedRelations::morph_to`。根据父模型的类型标记选择目标，在限定外键的查询上应用自定义路由字段。SQLite 与 MySQL 8.4.13 的真实 HTTP 覆盖正确目标、错误字段、空外键和不同目标类型。Windows x64、Rust 1.95.0 的严格 Clippy、逐文件格式检查、三语构建和浏览器检查 12 组通过，见 `target/tmp/controllers-win/morph-binding-*.log`。

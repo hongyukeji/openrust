@@ -15,7 +15,7 @@ use openrust::{
             casts::{Attribute, AttributeCast},
             relations::{
                 BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOne, HasOneThrough,
-                MorphMany, MorphOne, MorphPivot, MorphToMany, Pivot,
+                MorphMany, MorphOne, MorphPivot, MorphTo, MorphToMany, Pivot,
             },
         },
     },
@@ -122,6 +122,11 @@ impl Model for Account {
             })
             .nested("ownedNotes", || {
                 BelongsTo::<Self, ThroughNote>::new("owner_note_id", "id")
+            })
+            .morph_to("polymorphicNotes", || {
+                MorphTo::new("owner_note_type", "owner_note_id")
+                    .target::<ThroughNote>("note", "id")
+                    .target::<Post>("post", "id")
             })
             .nested("morphNotes", || {
                 MorphMany::<Self, ThroughNote>::new("id", "post_id", "owner_type", "account")
@@ -331,6 +336,7 @@ fn through_note(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
             "featured_note",
             "direct_note",
             "owned_note",
+            "polymorphic_note",
             "morph_note",
             "primary_note",
         ]
@@ -363,6 +369,7 @@ fn api() -> Result<(), RoutingError> {
         ("featured", "featured_note"),
         ("direct", "direct_note"),
         ("owned", "owned_note"),
+        ("polymorphic", "polymorphic_note"),
         ("morph", "morph_note"),
         ("primary", "primary_note"),
     ] {
@@ -730,12 +737,12 @@ async fn verify(config: Value) {
         "DROP TABLE IF EXISTS route_posts",
         "DROP TABLE IF EXISTS route_accounts",
         "CREATE TABLE route_tickets (id VARCHAR(36) PRIMARY KEY, reference VARCHAR(36) NOT NULL UNIQUE)",
-        "CREATE TABLE route_accounts (id BIGINT PRIMARY KEY, owner_note_id BIGINT)",
+        "CREATE TABLE route_accounts (id BIGINT PRIMARY KEY, owner_note_id BIGINT, owner_note_type VARCHAR(20))",
         "CREATE TABLE route_posts (id BIGINT PRIMARY KEY, account_id BIGINT, slug VARCHAR(40), padded VARCHAR(12), deleted_at VARCHAR(30))",
         "CREATE TABLE route_notes (id BIGINT PRIMARY KEY, post_id BIGINT NOT NULL, uuid VARCHAR(20) NOT NULL, owner_type VARCHAR(20))",
         "CREATE TABLE route_post_links (owner_id BIGINT NOT NULL, post_id BIGINT NOT NULL, link_kind VARCHAR(20) NOT NULL)",
         "INSERT INTO route_notes VALUES (8, 1, 'abc', 'account'), (9, 2, 'xyz', 'account'), (10, 3, 'removed', 'account'), (11, 1, 'other-kind', 'project')",
-        "INSERT INTO route_accounts VALUES (1, 8), (2, NULL)",
+        "INSERT INTO route_accounts VALUES (1, 8, 'note'), (2, NULL, NULL), (3, 8, 'post')",
         "INSERT INTO route_post_links VALUES (1, 2, 'account'), (1, 1, 'other'), (1, 3, 'account')",
         "INSERT INTO route_posts VALUES (1, 1, 'first', '007', NULL), (2, 2, 'second', '008', NULL), (3, 1, 'deleted', '009', '2026-01-01 00:00:00')",
     ] {
@@ -786,6 +793,13 @@ async fn verify(config: Value) {
         .await;
     }
     request(address, "/api/through/2/owned/xyz", 404).await;
+    assert_eq!(
+        request(address, "/api/through/1/polymorphic/abc", 200).await,
+        "8"
+    );
+    request(address, "/api/through/1/polymorphic/xyz", 404).await;
+    request(address, "/api/through/2/polymorphic/abc", 404).await;
+    request(address, "/api/through/3/polymorphic/abc", 404).await;
     for segment in ["shared", "managed"] {
         let body = request(address, &format!("/api/pivot/1/{segment}/second"), 200).await;
         let result: Value = serde_json::from_str(&body).unwrap();

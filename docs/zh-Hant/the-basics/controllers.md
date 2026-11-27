@@ -197,7 +197,7 @@ Route::resource("accounts.posts", controller.scoped(&[]))?;
 Route::resource("accounts.posts.notes", controller.scoped(&[("post", "slug")]))?;
 ```
 
-在父模型的 `NamedRelations` 中註冊 `HasMany` 關聯。啟用範圍繫結時，OpenRust 將子參數名稱轉為小駝峰並取複數。例如 `{post:slug}` 使用父模型的 `posts` 關聯，並依 `slug` 查詢子模型。自訂解析可在子模型實作 `resolve_child_route_binding`。在 `configure` 中呼叫 `without_scoped_bindings()` 可關閉單一路由的父子範圍。
+在父模型的 `NamedRelations` 中註冊型別化關聯，例如用 `nested` 註冊 `HasMany`，或用 `morph_to` 註冊 `MorphTo`。啟用範圍繫結時，OpenRust 將子參數名稱轉為小駝峰並取複數。例如 `{post:slug}` 使用父模型的 `posts` 關聯，並依 `slug` 查詢子模型。自訂解析可在子模型實作 `resolve_child_route_binding`。在 `configure` 中呼叫 `without_scoped_bindings()` 可關閉單一路由的父子範圍。
 
 ### 自訂找不到模型時的行為 {#customizing-missing-model-behavior}
 

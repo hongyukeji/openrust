@@ -374,11 +374,17 @@ impl<M: Model> NamedRelations<M> {
         let missing = factory.clone();
         let discover = factory.clone();
         let descriptor = factory.clone();
+        let binding_factory = factory.clone();
         self.0.insert(
             name,
             NamedRelation {
                 descriptor: Box::new(move || Box::new(descriptor())),
-                route_child: None,
+                route_child: Some(Box::new(move |parent, child, binding| {
+                    let relation = binding_factory();
+                    Box::pin(
+                        async move { relation.resolve_route_child(parent, child, binding).await },
+                    )
+                })),
                 prepare: Box::new(
                     move |loads, name, children, columns, constraint, discovered| {
                         let mut relation = eager();
