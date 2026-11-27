@@ -6,6 +6,8 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 
 ## 正在推进与等待条件
 
+- 2026-11-27 Windows 接续已验批量单例、资源 URI 动词及构造函数和单个异步动作依赖。控制器多服务动作签名和其余章节按[账本](audits/controllers-tutorial/section-map.json)继续。Tinker 历史候选未在本机找到，固定 Windows 引擎与隔离共享库状态探测通过，应用接线仍在重建。[Tinker 接续计划](plans/tinker-native-repl.md)
+
 - Controllers 单动作类型注册、生成器和发布模板已验。真实 Artisan 生成的源码经过编译和 HTTP 验收，见[逐节对账](audits/controllers-tutorial/README.md)。控制器章其余入口保留；可选 Tinker 按接续计划独立验收。
 
 - Controllers 动作选择、嵌套、浅层、命名与补充路由六节已验。真实 Router、HTTP、Artisan 和三语正文通过，见[逐节对账](audits/controllers-tutorial/README.md)，继续单动作控制器。
