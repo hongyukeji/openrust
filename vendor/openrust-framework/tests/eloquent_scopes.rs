@@ -182,6 +182,25 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
     let model = q().find_or_fail(1).await.unwrap();
+    let values = q()
+        .without_global_scopes()
+        .order_by("id", "asc")
+        .with_casts([(
+            "visible",
+            openrust::database::eloquent::casts::AttributeCast::Boolean,
+        )])
+        .after_pluck(|values| {
+            assert_eq!(
+                values,
+                [true.into(), true.into(), false.into(), true.into()]
+            );
+            Ok(values.into_iter().skip(2).collect())
+        })
+        .pluck("parity_scope_items.visible")
+        .await
+        .unwrap();
+    assert_eq!(values, [false.into(), true.into()]);
+    assert_eq!(q().pluck("id").await.unwrap(), [1.into()]);
     assert!(q().first_where("id", "=", 2).await.unwrap().is_none());
     let grouped = |where_: query::Conditions| where_.r#where("id", "=", 1).or_where("id", "=", 2);
     assert_eq!(

@@ -80,6 +80,7 @@ fn string_key(value: Value) -> Value {
 }
 
 type AfterQuery<M> = dyn Fn(Collection<M>) -> DatabaseResult<Collection<M>> + Send + Sync;
+type AfterPluck = dyn Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync;
 
 /// Builds model queries and hydrates results from the selected connection.
 pub struct Builder<'connection, M: Model> {
@@ -94,6 +95,7 @@ pub struct Builder<'connection, M: Model> {
     pub(super) pending_attributes: Attributes,
     eager_load: EagerLoads<M>,
     after_query: Vec<Arc<AfterQuery<M>>>,
+    after_pluck: Vec<Arc<AfterPluck>>,
     default_counts: bool,
     removed_scopes: Vec<String>,
     scopes: Box<IndexMap<String, super::scope::ScopeEntry<M>>>,
@@ -127,6 +129,7 @@ impl<M: Model> Builder<'static, M> {
             pending_attributes: self.pending_attributes.clone(),
             eager_load: self.eager_load.clone(),
             after_query: self.after_query.clone(),
+            after_pluck: self.after_pluck.clone(),
             default_counts: self.default_counts,
             removed_scopes: self.removed_scopes.clone(),
             scopes: self.scopes.clone(),
@@ -149,6 +152,7 @@ impl<M: Model> Builder<'static, M> {
             pending_attributes: Attributes::new(),
             eager_load: EagerLoads::default(),
             after_query: Vec::new(),
+            after_pluck: Vec::new(),
             default_counts: false,
             removed_scopes: Vec::new(),
             scopes: Box::new(
@@ -2744,6 +2748,55 @@ impl<M: Model> Builder<'static, M> {
             .map(|model| model.get_attribute_value(column.rsplit('.').next().unwrap_or(column)))
             .transpose()
             .map(|value| value.flatten().unwrap_or(Value::Null))
+    }
+
+    /// 注册在 pluck 取值及模型转换完成后执行的回调。
+    #[must_use]
+    pub fn after_pluck(
+        mut self,
+        callback: impl Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync + 'static,
+    ) -> Self {
+        self.after_pluck.push(Arc::new(callback));
+        self
+    }
+
+    /// 按查询顺序读取单列，应用该列的模型访问器或转换。
+    #[track_caller]
+    pub fn pluck(
+        mut self,
+        column: impl Into<query::Column>,
+    ) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
+        let column = column.into();
+        with_query_caller(std::panic::Location::caller(), async move {
+            let callbacks = mem::take(&mut self.after_pluck);
+            let mut hydration = self.hydration();
+            let query = self.to_base()?;
+            hydration.connection = query.get_connection().clone();
+            let rows = query.select([column]).get().await?;
+            let mut values = Vec::with_capacity(rows.len());
+            for row in rows {
+                let mut columns = row.into_columns().into_iter();
+                let (name, value) = columns.next().ok_or(DatabaseError::RecordNotFound)?;
+                let value = if M::attribute(&name).is_some_and(|attribute| attribute.get.is_some())
+                    || super::casts::cast_for::<M>(&name, &hydration.casts).is_some()
+                {
+                    let mut model = hydration.model(Attributes::from([(name.clone(), value)]));
+                    super::concerns::has_events::retrieved(
+                        std::slice::from_mut(&mut model),
+                        &hydration.connection,
+                    )
+                    .await?;
+                    model.get_attribute_value(&name)?.unwrap_or(Value::Null)
+                } else {
+                    value
+                };
+                values.push(value);
+            }
+            for callback in callbacks {
+                values = callback(values)?;
+            }
+            Ok(values)
+        })
     }
 
     pub async fn sole(self) -> DatabaseResult<M> {
