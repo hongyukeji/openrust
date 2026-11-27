@@ -184,6 +184,16 @@ struct FixtureProvider;
 struct ActionDependency(&'static str);
 struct ConstructorDependency(&'static str);
 struct InjectionController(Arc<ConstructorDependency>);
+struct TeamController;
+
+impl TeamController {
+    fn show<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let team = request.input(Some("team.name")).await?;
+            Response::json(StatusCode::OK, team)
+        })
+    }
+}
 
 impl InjectionController {
     fn injected<'a>(
@@ -203,6 +213,8 @@ impl ServiceProvider for FixtureProvider {
         Box::pin(async move {
             app.container()
                 .bind::<Photos, _>(|_| Ok(Arc::new(Photos)))?;
+            app.container()
+                .bind::<TeamController, _>(|_| Ok(Arc::new(TeamController)))?;
             app.container().bind::<Posts, _>(|_| Ok(Arc::new(Posts)))?;
             app.container().bind::<ConstructorDependency, _>(|_| {
                 Ok(Arc::new(ConstructorDependency("ctor")))
@@ -222,6 +234,10 @@ impl ServiceProvider for FixtureProvider {
 }
 
 fn web() -> Result<(), RoutingError> {
+    Route::post(
+        "/team",
+        openrust::routing::ControllerDispatcher::new(TeamController::show),
+    )?;
     Route::get(
         "/injection/{id}",
         openrust::routing::ControllerDispatcher::with_dependency(InjectionController::injected),
@@ -316,6 +332,8 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
     });
     let mut rows = oracle().as_array().unwrap().clone();
     rows.extend([
+        json!({"methods": "POST", "uri": "team", "response_body": "routing",
+               "request_body": "{\"team\":{\"name\":\"routing\"}}"}),
         json!({"methods": "GET", "uri": "settings/photo", "action": "Photos@show"}),
         json!({"methods": "GET", "uri": "settings/post/create", "action": "Posts@create"}),
         json!({"methods": "GET", "uri": "settings/post/edit", "action": "Posts@edit"}),
@@ -334,16 +352,22 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
             .unwrap()
             .replace("{photo}", "1")
             .replace("{post}", "1");
-        let body = row["action"]
-            .as_str()
-            .unwrap()
-            .split('@')
-            .next()
-            .unwrap()
-            .to_ascii_lowercase();
+        let body = row["response_body"].as_str().map_or_else(
+            || {
+                row["action"]
+                    .as_str()
+                    .unwrap()
+                    .split('@')
+                    .next()
+                    .unwrap()
+                    .to_ascii_lowercase()
+            },
+            str::to_owned,
+        );
+        let request_body = row["request_body"].as_str().unwrap_or("");
         timeout(Duration::from_secs(6), async {
             let mut socket = TcpStream::connect(address).await.unwrap();
-            socket.write_all(format!("{method} /{path} HTTP/1.1\r\nHost: {address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+            socket.write_all(format!("{method} /{path} HTTP/1.1\r\nHost: {address}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{request_body}", request_body.len()).as_bytes()).await.unwrap();
             let mut response = String::new();
             socket.read_to_string(&mut response).await.unwrap();
             let (head, actual) = response.split_once("\r\n\r\n").unwrap();

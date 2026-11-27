@@ -11,16 +11,18 @@
     },
     {
       "anchor": "writing-controllers",
-      "status": "pending_public_contract_review",
+      "status": "verified_tutorial_scope",
       "evidence": [
-        "04-02 基础控制器与 Artisan 生成器"
+        "04-02 基础控制器与 Artisan 生成器",
+        "README.md 的 Windows 基础控制器验收"
       ]
     },
     {
       "anchor": "basic-controllers",
-      "status": "pending_public_contract_review",
+      "status": "verified_tutorial_scope",
       "evidence": [
-        "04-02 基础分派、请求体和应用隔离"
+        "04-02 基础分派、请求体和应用隔离",
+        "README.md 的 Windows 基础控制器验收"
       ]
     },
     {

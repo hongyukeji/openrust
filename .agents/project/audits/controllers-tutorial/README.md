@@ -70,3 +70,6 @@ Windows x64、Rust 1.95.0 的隔离快照经构建守卫执行 `cargo +1.95.0 te
 以 `46017290a` 为基线，核对控制器容器绑定、当前请求和命名路由参数。新增 `ControllerDispatcher::with_dependency`，在请求作用域中解析方法所声明的单个类型化服务。真实 TCP 用例同一次请求经过构造函数依赖、异步动作依赖与命名参数，应用的 `route:list --json` 同时覆盖已登记路由。多服务动作签名及依赖失败行为继续单列。[固定教程](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/controllers.md#dependency-injection-and-controllers)
 
 Windows x64、Rust 1.95.0 的 `controller_resource_registration` 7 项、同目标严格 Clippy、改动文件格式检查、三语站点构建与浏览器 12 组通过。
+## 基础控制器（Windows，2026-11-27）
+
+将三语教程的 `TeamController`、容器绑定和 `ControllerDispatcher::new` 登记放入真实 TCP 夹具，向 `POST /team` 发送 JSON 并校验嵌套的 `team.name` 返回值。另执行实际应用的 `route:list --json`。以 `919ce389a` 为基线，Windows x64、Rust 1.95.0 的 `controller_resource_registration` 7 项、同目标严格 Clippy、三语站点构建和浏览器检查 12 组通过。

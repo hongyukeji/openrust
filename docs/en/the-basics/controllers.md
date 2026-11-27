@@ -1,6 +1,8 @@
 # Controllers
 
-## Defining and Registering Controllers
+## Defining and Registering Controllers {#writing-controllers}
+
+### Basic Controllers {#basic-controllers}
 
 Register the controller in an application service provider. Use `ControllerDispatcher::new` with a typed method, and pass the dispatcher as the route handler. The dispatcher resolves the controller from the current application's container when it handles a request.
 

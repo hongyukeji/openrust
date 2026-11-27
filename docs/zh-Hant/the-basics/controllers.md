@@ -1,6 +1,8 @@
 # 控制器
 
-## 定義與註冊控制器
+## 定義與註冊控制器 {#writing-controllers}
+
+### 基礎控制器 {#basic-controllers}
 
 在應用程式的服務提供者中綁定控制器。將具型別的方法交給 `ControllerDispatcher::new`，再把分派器傳給路由。處理請求時，分派器從目前應用程式的容器解析控制器。
 

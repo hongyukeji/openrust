@@ -1,6 +1,8 @@
 # 控制器
 
-## 定义与注册控制器
+## 定义与注册控制器 {#writing-controllers}
+
+### 基础控制器 {#basic-controllers}
 
 在应用服务提供者中绑定控制器。将类型化方法交给 `ControllerDispatcher::new`，再把分发器传给路由。处理请求时，分发器从当前应用容器解析控制器。
 
