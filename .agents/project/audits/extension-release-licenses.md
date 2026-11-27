@@ -219,3 +219,11 @@ Docker Desktop 恢复后，使用上文冻结源码 `7dd141aac49bafa452f35293d68
 ### 较新 Linux ARM64 生产 Dockerfile 复验停点
 
 从干净提交 `6a7874a3cb04a5319a9fdfa98d28a82d328a3f26` 使用仓库生产 Dockerfile 构建九扩展 Release。格式检查通过。首次构建触及 32 GB 停线，守卫退出 75。空间恢复后在同一冻结快照续跑，构建进入框架和应用编译阶段。此后 Docker Desktop 引擎持续失去响应，代理日志记录了到 `docker.raw.sock` 的 I/O 超时，守卫终止本批构建并退出 143。本轮未取得可验证的完整镜像，安装版权报告后的新镜像运行验收仍开放。证据位于本机 `target/tmp/goal-extension-linux-current-release/`。
+
+### 较新 Linux ARM64 镜像完整复验
+
+Windows x64 的 Docker 29.9.3 使用仓库原 Dockerfile、冻结提交 6a7874a3cb04a5319a9fdfa98d28a82d328a3f26、Rust 1.94.0 和 standalone 加九扩展，交叉编译并在 ARM64 容器仿真环境验收。ARM64 清单 SHA-256 为 5046296f322a63157a95a395050b8aae986a94557c225dbfbfcde8af165004e2，镜像索引为 f3dbe3635c8436a8249848873a6062a75c64cb86d306dcdc6b74d9ce9b698b34，主执行文件为 4a18f5454d291dccff291ac9254e9cd5f37d4890329020bb93f85ac0130378f7。
+
+镜像配置用户为 10001:10001，容器 uname 返回 aarch64。11 份许可与冻结源码及构建工具链原件的 SHA-256 分别一致。package:discover 列出九扩展。隔离 SQLite 执行 58 项迁移并确认重跑幂等，独立数据库 Worker 执行一次后待处理及失败队列均为零。配置和路由缓存前后 /up、/、/api 返回 200，SIGTERM 后状态 0。缓存后的应用使用签名 Reverb 发布，WebSocket 收到预期事件。隔离回环 OTLP Collector 解码 200 个 Span 和 7 条指标记录，包含 HTTP、独立 Artisan 和耗时。正式目标宿主、托管服务和发布授权仍按各自验收项推进。
+
+初次构建基础镜像认证超时，分别拉取原标签后重试通过。签名验收首次缺失兼容的 WebSocket 客户端，使用项目内依赖后通过。后续 HTTP 失败发生在未迁移的隔离验收应用，补齐 SQLite 迁移及缓存后重测通过。原始日志在 target/tmp/goal-extension-linux-current-release/。
