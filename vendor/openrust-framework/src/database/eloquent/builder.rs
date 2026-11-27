@@ -81,6 +81,7 @@ fn string_key(value: Value) -> Value {
 }
 
 type AfterQuery<M> = dyn Fn(Collection<M>) -> DatabaseResult<Collection<M>> + Send + Sync;
+type OnClone<M> = dyn Fn(&mut Builder<'static, M>) -> DatabaseResult<()> + Send + Sync;
 type AfterPluck = dyn Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync;
 type AfterKeyedPluck =
     dyn Fn(ValueCollection<Value>) -> DatabaseResult<ValueCollection<Value>> + Send + Sync;
@@ -100,6 +101,7 @@ pub struct Builder<'connection, M: Model> {
     after_query: Vec<Arc<AfterQuery<M>>>,
     after_pluck: Vec<Arc<AfterPluck>>,
     after_keyed_pluck: Vec<Arc<AfterKeyedPluck>>,
+    on_clone: Vec<Arc<OnClone<M>>>,
     default_counts: bool,
     removed_scopes: Vec<String>,
     scopes: Box<IndexMap<String, super::scope::ScopeEntry<M>>>,
@@ -120,8 +122,9 @@ impl<M: Model> Builder<'static, M> {
         query
     }
 
-    fn clone_for_lookup(&self) -> DatabaseResult<Self> {
-        Ok(Self {
+    /// 复制查询及其配置，再在副本上执行已注册的克隆回调。
+    pub fn clone_query(&self) -> DatabaseResult<Self> {
+        let mut cloned = Self {
             query: self.query.clone_connection_query()?,
             connection: self.connection.clone(),
             model_table: self.model_table,
@@ -135,12 +138,32 @@ impl<M: Model> Builder<'static, M> {
             after_query: self.after_query.clone(),
             after_pluck: self.after_pluck.clone(),
             after_keyed_pluck: self.after_keyed_pluck.clone(),
+            on_clone: self.on_clone.clone(),
             default_counts: self.default_counts,
             removed_scopes: self.removed_scopes.clone(),
             scopes: self.scopes.clone(),
             trashed: self.trashed,
             model: PhantomData,
-        })
+        };
+        cloned.run_on_clone_callbacks()?;
+        Ok(cloned)
+    }
+
+    /// 注册克隆回调。回调可调整副本，也可返回数据库错误。
+    #[must_use]
+    pub fn on_clone(
+        mut self,
+        callback: impl Fn(&mut Self) -> DatabaseResult<()> + Send + Sync + 'static,
+    ) -> Self {
+        self.on_clone.push(Arc::new(callback));
+        self
+    }
+
+    fn run_on_clone_callbacks(&mut self) -> DatabaseResult<()> {
+        for callback in self.on_clone.clone() {
+            callback(self)?;
+        }
+        Ok(())
     }
 
     /// 用指定底层查询构造模型查询，供模型工厂定制默认行为。
@@ -159,6 +182,7 @@ impl<M: Model> Builder<'static, M> {
             after_query: Vec::new(),
             after_pluck: Vec::new(),
             after_keyed_pluck: Vec::new(),
+            on_clone: Vec::new(),
             default_counts: false,
             removed_scopes: Vec::new(),
             scopes: Box::new(
@@ -950,6 +974,9 @@ impl<M: Model> Builder<'static, M> {
     /// 应用当前作用域并移交查询所有权；保留注册项，重复调用会再次应用。
     pub fn apply_scopes(mut self) -> DatabaseResult<Self> {
         let scopes = self.scopes.clone();
+        if !scopes.is_empty() {
+            self.run_on_clone_callbacks()?;
+        }
         let mut conditions = mem::take(&mut self.predicates);
         if !scopes.is_empty() {
             self.query = self.query.group_predicates();
@@ -1882,7 +1909,7 @@ impl<M: Model> Builder<'static, M> {
         values: impl Into<RelatedValues<'a>> + Send,
     ) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let mut lookup = self.clone_for_lookup()?;
+            let mut lookup = self.clone_query()?;
             lookup.add_lookup_attributes(attributes.clone());
             if let Some(model) = lookup.first().await? {
                 return Ok(model);
@@ -1897,7 +1924,7 @@ impl<M: Model> Builder<'static, M> {
     pub fn find_or_new(self, key: impl Into<Value>) -> impl Future<Output = DatabaseResult<M>> {
         let key = key.into();
         with_query_caller(std::panic::Location::caller(), async move {
-            if let Some(model) = self.clone_for_lookup()?.find(key).await? {
+            if let Some(model) = self.clone_query()?.find(key).await? {
                 return Ok(model);
             }
             self.make_async(Attributes::new()).await
@@ -1912,7 +1939,7 @@ impl<M: Model> Builder<'static, M> {
         values: impl Into<RelatedValues<'a>> + Send,
     ) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let mut lookup = self.clone_for_lookup()?;
+            let mut lookup = self.clone_query()?;
             lookup.add_lookup_attributes(attributes.clone());
             if let Some(model) = lookup.first().await? {
                 return Ok(model);

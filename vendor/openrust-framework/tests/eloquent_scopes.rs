@@ -181,6 +181,41 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    let base = q()
+        .without_global_scopes()
+        .order_by("id", "asc")
+        .on_clone(|query| {
+            query.r#where("id", ">=", 2);
+            Ok(())
+        })
+        .on_clone(|query| {
+            query.r#where("id", "<=", 3);
+            Ok(())
+        })
+        .after_query(|models| Ok(Collection::new(models.into_iter().rev().collect())));
+    let mut branch = base.clone_query().unwrap();
+    branch.where_key_not(3);
+    assert_eq!(ids(branch.get().await.unwrap()), [2]);
+    assert_eq!(
+        ids(base.clone_query().unwrap().get().await.unwrap()),
+        [3, 2]
+    );
+    assert_eq!(ids(base.get().await.unwrap()), [4, 3, 2, 1]);
+    assert!(
+        q().on_clone(|query| {
+            query.where_key_not(1);
+            Ok(())
+        })
+        .get()
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    assert!(matches!(
+        q().on_clone(|_| Err(DatabaseError::RecordNotFound))
+            .clone_query(),
+        Err(DatabaseError::RecordNotFound)
+    ));
     let model = q().find_or_fail(1).await.unwrap();
     let values = q()
         .without_global_scopes()
