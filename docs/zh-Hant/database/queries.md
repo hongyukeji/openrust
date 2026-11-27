@@ -645,3 +645,5 @@ assert_eq!(bindings["where"], vec![2.into(), 9.into(), true.into()]);
 用 `sole().await` 要求查詢恰好回傳一列。`sole_value("label").await` 回傳該列選取的第一個值，既有投影保留欄位順序。查無記錄回傳 `RecordNotFound`，至少兩列回傳 `MultipleRecordsFound`。
 
 用 `find_or(id, callback).await` 在主鍵查詢無記錄時執行非同步回呼。透過 `FindOr::Found(row)` 和 `FindOr::Callback(value)` 分別讀取記錄或回呼值。查詢和回呼錯誤會回傳給呼叫端。
+
+`implode("label", "|").await` 按查詢結果順序拼接指定欄位。空值佔一個空欄位，傳入空分隔符可直接串接各值。

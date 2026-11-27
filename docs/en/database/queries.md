@@ -645,3 +645,5 @@ Later conditions append their values after a manual replacement. `select` clears
 Use `sole().await` when the query must return exactly one row. `sole_value("label").await` returns the first selected value from that row. An existing projection keeps its column order. An empty result returns `RecordNotFound`, and a result with at least two rows returns `MultipleRecordsFound`.
 
 Use `find_or(id, callback).await` to run an asynchronous fallback when the primary-key query finds no row. Match `FindOr::Found(row)` or `FindOr::Callback(value)` to distinguish the two results. Query errors and callback errors are returned to the caller.
+
+`implode("label", "|").await` joins the selected column in query result order. Null values contribute an empty field. Use an empty separator to concatenate the values directly.

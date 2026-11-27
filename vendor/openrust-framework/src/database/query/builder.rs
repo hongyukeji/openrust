@@ -938,6 +938,35 @@ impl<'connection> Builder<'connection> {
         })
     }
 
+    /// 按查询结果的顺序拼接指定列。
+    #[track_caller]
+    pub fn implode(self, column: &str, glue: &str) -> impl Future<Output = DatabaseResult<String>> {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            let values = self.pluck(column).await?;
+            let mut result = String::new();
+            for (index, value) in values.into_iter().enumerate() {
+                if index > 0 {
+                    result.push_str(glue);
+                }
+                match value {
+                    Value::Null | Value::Bool(false) => {}
+                    Value::Bool(true) => result.push('1'),
+                    Value::Integer(value) => write!(result, "{value}").expect("写入字符串"),
+                    Value::Unsigned(value) => write!(result, "{value}").expect("写入字符串"),
+                    Value::Real(value) => result.push_str(&crate::support::php_float_string(value)),
+                    Value::Text(value) => result.push_str(&value),
+                    Value::Bytes(bytes) => {
+                        result.push_str(std::str::from_utf8(&bytes).map_err(|_| {
+                            DatabaseError::InvalidQuery("无法拼接非 UTF-8 二进制列值")
+                        })?)
+                    }
+                    Value::Json(value) => write!(result, "{value}").expect("写入字符串"),
+                }
+            }
+            Ok(result)
+        })
+    }
+
     #[track_caller]
     pub fn exists(mut self) -> impl Future<Output = DatabaseResult<bool>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {

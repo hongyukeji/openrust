@@ -70,6 +70,30 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     .await
     .unwrap();
     let table = || db.table("query_sole_items");
+    assert_eq!(
+        table()
+            .order_by("id", "asc")
+            .implode("label", "|")
+            .await
+            .unwrap(),
+        "|second|third"
+    );
+    assert_eq!(
+        table()
+            .order_by("id", "desc")
+            .implode("id", "")
+            .await
+            .unwrap(),
+        "321"
+    );
+    assert_eq!(
+        table()
+            .r#where("id", "=", 99)
+            .implode("label", "|")
+            .await
+            .unwrap(),
+        ""
+    );
     let found = table()
         .select(["label"])
         .find_or(2, || async { panic!("查询命中时不执行回调") })

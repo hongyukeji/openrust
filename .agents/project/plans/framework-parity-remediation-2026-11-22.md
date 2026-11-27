@@ -973,3 +973,5 @@ Windows 上对照固定 `validateDateFormat` 和本机 PHP 8.2.9。输入包含 
 查询构建器 `find_or` 对应固定主键查找的回调分支。Rust 用 `FindOr` 保留记录与回调值的类型，现有选择列、查询错误和回调错误按原执行路径处理。SQLite、隔离 PostgreSQL 18.7、隔离 MySQL 8.4.13 各通过命中、未命中、回调错误和查询错误。Windows x64、Rust 1.95.0 同目标严格 Clippy、格式、三语站点与浏览器 12 组通过。
 
 查询构建器 `get_columns`、`get_limit`、`get_offset` 暴露当前选择列、行数限制和偏移。固定上游在有联合查询时读取外层分页，未设置时返回空值。Rust 保留显式列名和原始表达式的顺序。Windows x64、Rust 1.95.0 的 `database_query` 定向用例、同目标严格 Clippy 和改动文件格式通过。
+
+查询构建器的 `implode` 复用列读取，按结果顺序拼接字符串。SQLite、隔离 PostgreSQL 18.7 和隔离 MySQL 8.4.13 的同一用例均覆盖空值、结果顺序、空分隔符和无记录。Windows x64、Rust 1.95.0 同目标严格 Clippy、格式、三语站点与浏览器 12 组通过。
