@@ -59,6 +59,7 @@ pub struct Router {
     by_method: HashMap<Method, Vec<usize>>,
     groups: Vec<RouteGroup>,
     patterns: HashMap<String, String>,
+    pub(super) resource_verb_overrides: HashMap<String, String>,
     bindings: HashMap<String, Resolver>,
     static_mounts: Vec<StaticMount>,
     has_domains: bool,

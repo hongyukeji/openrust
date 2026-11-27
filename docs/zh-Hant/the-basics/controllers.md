@@ -162,6 +162,10 @@ Route::resource(
 )?;
 ```
 
+### 本地化資源 URI {#restful-localizing-resource-uris}
+
+註冊資源前呼叫 `Route::set_resource_verbs(&[("create", "new"), ("edit", "change")])?`。隨後註冊的一般資源與單例資源會使用這些 URI 路徑區段。路由名稱和控制器動作仍用 `create` 和 `edit`。用 `Route::resource_verbs()` 讀取目前的對應設定，更新會與目前設定合併。
+
 ### 補充資源路由 {#restful-supplementing-resource-controllers}
 
 在資源路由之前註冊補充路徑。這樣 `/photos/popular` 會進入專用動作，成員路由稍後才會嘗試把 popular 當作相片識別碼。

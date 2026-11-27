@@ -58,6 +58,9 @@ try {
                     assert(text.includes('.parameter("users", "operator")'));
                     assert(text.includes('Route::singletons'));
                     assert(text.includes('Route::api_singletons'));
+                    assert.equal(await page.locator('#restful-localizing-resource-uris').count(),1);
+                    assert(text.includes('Route::set_resource_verbs'));
+                    assert(text.includes('Route::resource_verbs'));
                     assert.equal(await page.locator('#single-action-controllers').count(),1);
                     assert(text.includes('make:controller ProvisionServer --invokable'));
                     assert(text.includes('ControllerDispatcher::<ProvisionServer>::invokable()'));

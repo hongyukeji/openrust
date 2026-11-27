@@ -172,8 +172,10 @@
     },
     {
       "anchor": "restful-localizing-resource-uris",
-      "status": "pending_public_contract_review",
-      "evidence": []
+      "status": "verified_tutorial_scope",
+      "evidence": [
+        "README.md 的本地化资源 URI Windows 验收"
+      ]
     },
     {
       "anchor": "restful-supplementing-resource-controllers",

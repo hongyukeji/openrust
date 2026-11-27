@@ -657,6 +657,33 @@ impl Route {
         Self::register_resources(resources, crate::routing::ResourceKind::Resource, false)
     }
 
+    /// 读取当前路由登记作用域的资源 URI 动词。
+    pub fn resource_verbs() -> Result<std::collections::HashMap<String, String>, RoutingError> {
+        ROUTER
+            .try_with(|scope| {
+                Ok(scope
+                    .router
+                    .try_borrow()
+                    .map_err(|_| RoutingError::RegistrationBorrowed)?
+                    .resource_verbs())
+            })
+            .map_err(|_| RoutingError::NoRegistrationScope)?
+    }
+
+    /// 合并当前路由登记作用域的资源 URI 动词。
+    pub fn set_resource_verbs(verbs: &[(&str, &str)]) -> Result<(), RoutingError> {
+        ROUTER
+            .try_with(|scope| {
+                scope
+                    .router
+                    .try_borrow_mut()
+                    .map_err(|_| RoutingError::RegistrationBorrowed)?
+                    .set_resource_verbs(verbs);
+                Ok(())
+            })
+            .map_err(|_| RoutingError::NoRegistrationScope)?
+    }
+
     #[track_caller]
     pub fn api_resources(
         resources: impl IntoIterator<Item = crate::routing::ResourceRegistration>,

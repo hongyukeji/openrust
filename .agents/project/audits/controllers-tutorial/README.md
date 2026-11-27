@@ -60,3 +60,8 @@ Rust Router 与实际 Artisan route:list 的 23 条方法、路径、名称和�
 在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上从固定 Laravel Router 的 `singletons`／`apiSingletons` 和 ResourceRegistrar 重建。旧版分支未找到对应 Rust 入口。本批为 Router 和 Route Facade 提供 snake_case 入口，沿用既有 `ResourceRegistration` 的类型擦除与逐项配置，以及按输入顺序注册和首错返回的约定。[固定 Router](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/Router.php#L380-L443) · [固定 ResourceRegistrar](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/ResourceRegistrar.php#L127-L183)
 
 Windows x64、Rust 1.95.0 的隔离快照经构建守卫执行 `cargo +1.95.0 test --locked -p openrust-framework --test controller_resource_registration`，6 项通过。覆盖异构控制器、默认与可创建动作、API 表单过滤、注册作用域和首错、真实 TCP 与应用的 `route:list --json`。三语站点构建及 Controllers 专项浏览器 12 组通过。同一测试目标的严格 Clippy 通过。工作区级 `cargo fmt` 遇到 Windows 错误 206，本批改动文件的 `rustfmt --check` 通过。资源 URI 动词另批接续。
+## 本地化资源 URI（Windows，2026-11-27）
+
+按固定 Router 与 ResourceRegistrar 核对默认 `create`／`edit`、部分更新合并，以及普通资源和单例的路径生成。Rust 将读写表达为 `resource_verbs` 和 `set_resource_verbs`，映射归当前 Router，Facade 从登记作用域访问。验收覆盖跨 Router 隔离、更新前后登记顺序、路径与路由名、真实 TCP 请求及 `route:list --json`。[固定上游入口](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/Router.php#L1318-L1327)
+
+以 `1f6d1b33a` 为基线，在 Windows x64 和 Rust 1.95.0 上通过 `cargo test --locked -p openrust-framework --test controller_resource_registration`（7 项）、同目标严格 Clippy、改动文件格式检查及三语站点构建和专项浏览器检查（12 组）。

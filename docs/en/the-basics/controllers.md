@@ -162,6 +162,10 @@ Route::resource(
 )?;
 ```
 
+### Localizing Resource URIs {#restful-localizing-resource-uris}
+
+Call `Route::set_resource_verbs(&[("create", "new"), ("edit", "change")])?` before registering resources. Later regular and singleton registrations use these URI segments. Route names and controller actions still use `create` and `edit`. Read the active mapping with `Route::resource_verbs()`. Each update merges into the current mapping.
+
 ### Supplemental Resource Routes {#restful-supplementing-resource-controllers}
 
 Register a supplemental path before the resource routes. This lets `/photos/popular` reach the dedicated action before the member route can interpret “popular” as the photo identifier.

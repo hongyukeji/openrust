@@ -413,6 +413,32 @@ impl ResourceRegistration {
 }
 
 impl Router {
+    /// 读取当前 Router 的资源 URI 动词。
+    pub fn resource_verbs(&self) -> HashMap<String, String> {
+        [
+            ("create".to_owned(), "create".to_owned()),
+            ("edit".to_owned(), "edit".to_owned()),
+        ]
+        .into_iter()
+        .chain(self.resource_verb_overrides.clone())
+        .collect()
+    }
+
+    /// 合并资源 URI 动词，供之后登记的资源路由使用。
+    pub fn set_resource_verbs(&mut self, verbs: &[(&str, &str)]) {
+        self.resource_verb_overrides.extend(
+            verbs
+                .iter()
+                .map(|&(action, segment)| (action.to_owned(), segment.to_owned())),
+        );
+    }
+
+    fn resource_verb(&self, action: ResourceAction) -> &str {
+        self.resource_verb_overrides
+            .get(action.name())
+            .map_or(action.name(), String::as_str)
+    }
+
     #[track_caller]
     pub fn resources(
         &mut self,
@@ -589,8 +615,8 @@ impl Router {
                     .map_or_else(|| base.to_owned(), |key| format!("{base}/{key}"))
             };
             let path = match action {
-                ResourceAction::Create => format!("{base}/create"),
-                ResourceAction::Edit => format!("{}/edit", member()),
+                ResourceAction::Create => format!("{base}/{}", self.resource_verb(action)),
+                ResourceAction::Edit => format!("{}/{}", member(), self.resource_verb(action)),
                 action if action.member() => member(),
                 _ => base.to_owned(),
             };

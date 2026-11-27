@@ -197,7 +197,52 @@ fn web() -> Result<(), RoutingError> {
     Route::api_resources(entries("api/"))?;
     Route::soft_deletable_resources(entries("archive/"))?;
     Route::singletons(singleton_entries("settings/"))?;
-    Route::api_singletons(singleton_entries("settings-api/"))
+    Route::api_singletons(singleton_entries("settings-api/"))?;
+    Route::set_resource_verbs(&[("create", "new"), ("edit", "change")])?;
+    assert_eq!(Route::resource_verbs()?["create"], "new");
+    Route::resources(entries("localized/"))?;
+    Route::singletons(singleton_entries("localized-settings/"))
+}
+
+#[test]
+fn resource_uri_verbs_merge_and_only_affect_future_registration() {
+    let mut router = Router::new();
+    assert_eq!(router.resource_verbs()["create"], "create");
+    assert_eq!(router.resource_verbs()["edit"], "edit");
+    router.resources(entries("original/")).unwrap();
+    router.set_resource_verbs(&[("create", "new")]);
+    router.set_resource_verbs(&[("edit", "change")]);
+    router.set_resource_verbs(&[]);
+    router.resources(entries("localized/")).unwrap();
+    router.singletons(singleton_entries("settings/")).unwrap();
+    assert_eq!(Router::new().resource_verbs()["create"], "create");
+    assert!(matches!(
+        Route::resource_verbs(),
+        Err(RoutingError::NoRegistrationScope)
+    ));
+    assert!(matches!(
+        Route::set_resource_verbs(&[]),
+        Err(RoutingError::NoRegistrationScope)
+    ));
+
+    let routes = router.get_routes();
+    for (uri, name) in [
+        ("original/photos/create", "photos.create"),
+        ("original/photos/{photo}/edit", "photos.edit"),
+        ("localized/photos/new", "photos.create"),
+        ("localized/photos/{photo}/change", "photos.edit"),
+        ("settings/post/new", "post.create"),
+        ("settings/post/change", "post.edit"),
+    ] {
+        assert!(
+            routes.iter().any(|route| {
+                route.uri == uri
+                    && route.name.as_deref() == Some(name)
+                    && route.method == "GET|HEAD"
+            }),
+            "{uri}"
+        );
+    }
 }
 
 async fn transport(
@@ -243,6 +288,10 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
         json!({"methods": "GET", "uri": "settings/post/edit", "action": "Posts@edit"}),
         json!({"methods": "GET", "uri": "settings-api/photo", "action": "Photos@show"}),
         json!({"methods": "DELETE", "uri": "settings-api/post", "action": "Posts@destroy"}),
+        json!({"methods": "GET", "uri": "localized/photos/new", "action": "Photos@create"}),
+        json!({"methods": "GET", "uri": "localized/photos/1/change", "action": "Photos@edit"}),
+        json!({"methods": "GET", "uri": "localized-settings/post/new", "action": "Posts@create"}),
+        json!({"methods": "GET", "uri": "localized-settings/post/change", "action": "Posts@edit"}),
     ]);
     for row in &rows {
         let method = row["methods"].as_str().unwrap().split('|').next().unwrap();
