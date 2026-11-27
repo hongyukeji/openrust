@@ -182,6 +182,34 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    assert_eq!(q().count("*").await.unwrap(), 1);
+    assert_eq!(q().min("id").await.unwrap(), Value::from(1));
+    let unscoped = || q().without_global_scopes();
+    assert_eq!(unscoped().max("id").await.unwrap(), Value::from(4));
+    assert_eq!(
+        unscoped()
+            .distinct_columns(["tenant"])
+            .count("*")
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        unscoped().average("id").await.unwrap(),
+        unscoped().avg("id").await.unwrap()
+    );
+    assert_eq!(
+        q().numeric_aggregate(
+            "min",
+            query::Expression::new("id + ?").with_bindings(vec![9.into()]),
+        )
+        .await
+        .unwrap(),
+        Value::from(10)
+    );
+    let mut empty = q();
+    empty.r#where("id", "=", -1);
+    assert_eq!(empty.sum("id").await.unwrap(), Value::from(0));
     let tenants = q()
         .without_global_scopes()
         .select(["tenant"])

@@ -1063,6 +1063,85 @@ impl<M: Model> Builder<'static, M> {
             .map(Self::get_query)
     }
 
+    #[track_caller]
+    pub fn count(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.count(column).await
+        })
+    }
+
+    #[track_caller]
+    pub fn min(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+        self.aggregate("min", column)
+    }
+
+    #[track_caller]
+    pub fn max(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+        self.aggregate("max", column)
+    }
+
+    #[track_caller]
+    pub fn sum(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.sum(column).await
+        })
+    }
+
+    #[track_caller]
+    pub fn avg(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+        self.aggregate("avg", column)
+    }
+
+    #[track_caller]
+    pub fn average(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+        self.avg(column)
+    }
+
+    /// 在应用全局作用域后执行数据库聚合。
+    #[track_caller]
+    pub fn aggregate(
+        self,
+        function: &str,
+        column: impl Into<query::Column>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        self.aggregate_columns(function, [column.into()])
+    }
+
+    #[track_caller]
+    pub fn aggregate_columns(
+        self,
+        function: &str,
+        columns: impl IntoIterator<Item = impl Into<query::Column>>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        let columns: Vec<_> = columns.into_iter().map(Into::into).collect();
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.aggregate_columns(function, columns).await
+        })
+    }
+
+    #[track_caller]
+    pub fn numeric_aggregate(
+        self,
+        function: &str,
+        column: impl Into<query::Column>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        self.numeric_aggregate_columns(function, [column.into()])
+    }
+
+    #[track_caller]
+    pub fn numeric_aggregate_columns(
+        self,
+        function: &str,
+        columns: impl IntoIterator<Item = impl Into<query::Column>>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        let columns: Vec<_> = columns.into_iter().map(Into::into).collect();
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?
+                .numeric_aggregate_columns(function, columns)
+                .await
+        })
+    }
+
     pub(super) fn scoped(self) -> DatabaseResult<(query::Builder<'static>, Connection)> {
         let query = self.apply_scopes()?;
         let connection = query.connection.clone();
