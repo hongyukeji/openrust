@@ -22,3 +22,5 @@ WH-04／WH-05 仍开放。[出站定时恢复](outbound-recovery.md)在后续批
 
 本批在隔离源码 `7ed3f823a` 叠加变更，用 Rust 1.94.0 构建实际夹具。SQLite 的真实 HTTP、Artisan、独立 Worker 和 Scheduler 通过。测试杀死正在发送的 Worker，核对新 Worker 领取后发出一次事件，且监听器从公开查询读取到已提交的 `unknown`。两次并行恢复扫描对已到期投递只收尾并通知一次，预演、重复扫描和过期所有者均未产生额外事件。三语站点构建通过。PostgreSQL、MySQL 和 Redis 队列的本批复验仍待 Docker 引擎恢复。证据位于本机 `target/tmp/goal-webhook-unknown-observation/`。
 扩展包的 11 个测试、扩展包与实际夹具的严格 Clippy、Rust 格式及 Python 语法检查均通过。
+
+Windows x64 对固定提交 cb8151df1 完成 PostgreSQL 18.7 和 MySQL 8.4.13 复验。两库各使用 database、Redis 8.12.0 队列验证双 Scheduler 只通知一次，另以无定时补派模式复验真实 HTTP 和独立 Worker。验收提交为 c7442d4c6，范围与步骤见 [Windows 交接](../../todo.md#webhook-recovery-handoff)。进程内事件与持久查询保持各自契约。

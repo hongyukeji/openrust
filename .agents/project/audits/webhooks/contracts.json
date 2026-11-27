@@ -465,7 +465,7 @@
         "uuid",
         "outputType"
       ],
-      "notes": "HTTP 尝试、状态码、重试时序、原生 Worker、结果事件与定时补派已验。具名 trait 提供停止重试、终态失败钩子、正文及有界响应，断连分类与结果事件一致。Job 钩子可读取既有快照的请求、签名、退避、队列及 TLS 验证设置。原生 HTTP 传输和凭据归当前策略，崩溃记录回补事件和外部多主机拓扑仍开放。",
+      "notes": "HTTP 尝试、状态码、重试时序、原生 Worker、结果事件与定时补派已验。具名 trait 提供停止重试、终态失败钩子、正文及有界响应，断连分类与结果事件一致。Job 钩子可读取既有快照的请求、签名、退避、队列及 TLS 验证设置。原生 HTTP 传输和凭据归当前策略，过期领取写入 unknown 后的进程内事件已通过 SQLite、PostgreSQL 与 MySQL 原生 Windows 复验，覆盖 database、Redis 队列及双 Scheduler。监听器中断后的持久查询与真实跨主机拓扑继续跟踪。",
       "evidence": [
         "tests/webhooks_send_acceptance.py",
         ".agents/project/audits/webhooks/custom-job.md",
