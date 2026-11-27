@@ -2397,6 +2397,23 @@ impl<M: Model> Builder<'static, M> {
     }
 
     #[track_caller]
+    pub fn first_or<T, Fut>(
+        self,
+        callback: impl FnOnce() -> Fut,
+    ) -> impl Future<Output = DatabaseResult<crate::database::query::FindOr<T, M>>>
+    where
+        Fut: Future<Output = DatabaseResult<T>>,
+    {
+        use crate::database::query::FindOr;
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            match self.first().await? {
+                Some(model) => Ok(FindOr::Found(model)),
+                None => callback().await.map(FindOr::Callback),
+            }
+        })
+    }
+
+    #[track_caller]
     pub fn find(
         mut self,
         key: impl Into<Value>,
@@ -2415,6 +2432,21 @@ impl<M: Model> Builder<'static, M> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.where_key(key);
             self.first_or_fail().await
+        })
+    }
+
+    #[track_caller]
+    pub fn find_or<T, Fut>(
+        mut self,
+        key: impl Into<Value>,
+        callback: impl FnOnce() -> Fut,
+    ) -> impl Future<Output = DatabaseResult<crate::database::query::FindOr<T, M>>>
+    where
+        Fut: Future<Output = DatabaseResult<T>>,
+    {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            self.where_key(key);
+            self.first_or(callback).await
         })
     }
 

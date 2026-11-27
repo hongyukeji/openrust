@@ -83,7 +83,7 @@ pub enum ExistsOr<T> {
 
 /// 按主键查询所得的记录，或未找到记录时的回调结果。
 #[derive(Debug, PartialEq)]
-pub enum FindOr<T> {
-    Found(crate::database::Row),
+pub enum FindOr<T, R = crate::database::Row> {
+    Found(R),
     Callback(T),
 }

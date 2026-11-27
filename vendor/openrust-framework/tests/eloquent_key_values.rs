@@ -5,6 +5,7 @@ use openrust::{
         eloquent::{
             Builder, Model, ModelKeyType, ModelMetadata, ModelState, Scope, casts::Attribute,
         },
+        query::FindOr,
     },
 };
 use serde_json::json;
@@ -235,6 +236,35 @@ async fn text_keys_cast_scalars_but_preserve_list_strings_and_empty_sets() {
     let mut query = TextItem::query_on(&db);
     query.where_key_not(Vec::<Value>::new());
     assert_eq!(query.get().await.unwrap().len(), 5);
+}
+
+#[tokio::test]
+async fn model_fallback_lookup_preserves_hydration_and_global_scopes() {
+    let db = setup_table("parity_model_values").await;
+    let found = ValueItem::query_on(&db)
+        .find_or(1, || async { panic!("查询命中时不执行回调") })
+        .await
+        .unwrap();
+    match found {
+        FindOr::<(), _>::Found(model) => {
+            assert_eq!(
+                model.get_attribute_value("label").unwrap(),
+                Some("ADA".into())
+            );
+        }
+        FindOr::Callback(()) => panic!("查询命中却返回回调结果"),
+    }
+    let hidden = ValueItem::query_on(&db)
+        .find_or(3, || async { Ok("hidden") })
+        .await
+        .unwrap();
+    assert!(matches!(hidden, FindOr::Callback("hidden")));
+    let mut missing = ValueItem::query_on(&db);
+    missing.where_key(99);
+    let error = missing
+        .first_or(|| async { Err::<(), _>(DatabaseError::RecordNotFound) })
+        .await;
+    assert!(matches!(error, Err(DatabaseError::RecordNotFound)));
 }
 
 #[tokio::test]
