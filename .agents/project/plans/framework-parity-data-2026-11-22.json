@@ -299343,6 +299343,14 @@
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
       "coverage": "框架报告器、异常替身及使用结构化日志的自定义报告器已通过 Windows HTTP 验收"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Database\\Eloquent\\Builder passthru",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "coverage": "固定上游转发列表的 33 个入口均有 Rust 对应方法。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 分批验证写入、聚合、存在性、标量、执行计划及诊断。",
+      "remaining": "SQL Server 执行计划和相关驱动分支仍需隔离实机验收。MySQL 的冲突忽略返回行沿用底层 UnsupportedOperation。"
     }
   ]
 }
