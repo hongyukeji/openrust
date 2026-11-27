@@ -646,6 +646,21 @@ impl<'connection> Builder<'connection> {
         };
         query
     }
+
+    pub(in crate::database) fn clone_connection_query(&self) -> DatabaseResult<Builder<'static>> {
+        let executor = match &self.executor {
+            Executor::Connection(connection) => Executor::Connection(connection.clone()),
+            Executor::Detached(connection) => Executor::Detached(connection.clone()),
+            Executor::Transaction(_) => {
+                return Err(DatabaseError::InvalidQuery(
+                    "cannot clone a transaction query",
+                ));
+            }
+        };
+        let mut query = self.snapshot();
+        query.executor = executor;
+        Ok(query)
+    }
     pub fn apply_before_query_callbacks(&mut self) -> DatabaseResult<()> {
         let callbacks = self.before_query.clone();
         for callback in callbacks {

@@ -111,6 +111,26 @@ impl<M: Model> Builder<'static, M> {
         query
     }
 
+    fn clone_for_lookup(&self) -> DatabaseResult<Self> {
+        Ok(Self {
+            query: self.query.clone_connection_query()?,
+            connection: self.connection.clone(),
+            model_table: self.model_table,
+            table_alias: self.table_alias.clone(),
+            pivot: self.pivot,
+            existence_attributes: self.existence_attributes.clone(),
+            casts: self.casts.clone(),
+            predicates: self.predicates.clone(),
+            pending_attributes: self.pending_attributes.clone(),
+            eager_load: self.eager_load.clone(),
+            default_counts: self.default_counts,
+            removed_scopes: self.removed_scopes.clone(),
+            scopes: self.scopes.clone(),
+            trashed: self.trashed,
+            model: PhantomData,
+        })
+    }
+
     /// 用指定底层查询构造模型查询，供模型工厂定制默认行为。
     pub fn from_query(query: query::Builder<'static>) -> Self {
         Self {
@@ -1771,14 +1791,55 @@ impl<M: Model> Builder<'static, M> {
                     if !model.state().exists()
                         && super::persistence::is_unique_violation(&error) =>
                 {
-                    for (column, value) in attributes {
-                        let column = self.qualify_column(&column);
-                        self.r#where(&column, "=", value);
-                    }
+                    self.add_lookup_attributes(attributes);
                     self.use_write_pdo().first().await?.ok_or(error)
                 }
                 Err(error) => Err(error),
             }
+        })
+    }
+
+    fn add_lookup_attributes(&mut self, attributes: Attributes) {
+        for (column, value) in attributes {
+            let column = self.qualify_column(&column);
+            self.r#where(&column, "=", value);
+        }
+    }
+
+    /// 查找匹配的模型，未命中时才求值并尝试创建。
+    #[track_caller]
+    pub fn first_or_create<'a>(
+        self,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            let mut lookup = self.clone_for_lookup()?;
+            lookup.add_lookup_attributes(attributes.clone());
+            if let Some(model) = lookup.first().await? {
+                return Ok(model);
+            }
+            self.create_or_first(attributes, values).await
+        })
+    }
+
+    /// 优先查找并恢复匹配的模型，找不到时再创建。
+    #[track_caller]
+    pub fn restore_or_create<'a>(
+        self,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            M::metadata()
+                .deleted_at
+                .ok_or_else(soft_deletes::unsupported)?;
+            let mut model = self
+                .with_trashed()
+                .first_or_create(attributes, values)
+                .await?;
+            model.restore().await?;
+            Ok(model)
         })
     }
 

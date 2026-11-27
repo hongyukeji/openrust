@@ -732,6 +732,20 @@ async fn verify(config: Json, id: &str) {
         assert!(!restored.trashed());
         assert!(!restored.state().was_recently_created());
         assert!(take().contains(&Restored));
+        let mut restored = restored;
+        assert!(restored.delete_quietly().await.unwrap());
+        let restored = Article::query_on(&db)
+            .restore_or_create(
+                [("title".into(), "reusable".into())].into(),
+                openrust::database::eloquent::relations::RelatedValues::deferred(|| {
+                    panic!("已有软删除记录时不应计算新值")
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(restored.get_key(), key.as_ref());
+        assert!(!restored.trashed());
+        assert!(take().contains(&Restored));
     })
     .await;
 
@@ -1166,6 +1180,33 @@ async fn verify_replication(config: Json, id: &str) {
         .unwrap();
     assert!(inserted.state().was_recently_created());
     assert_eq!(inserted.get_table(), "replica_articles_archive");
+    let found = archive_template
+        .new_query()
+        .unwrap()
+        .first_or_create(
+            archived_key(),
+            openrust::database::eloquent::relations::RelatedValues::deferred(|| {
+                panic!("已找到模型时不应计算新值")
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(found.get_key(), Some(&100.into()));
+    let mut calls = 0;
+    let created = archive_template
+        .new_query()
+        .unwrap()
+        .first_or_create(
+            title("lookup miss"),
+            openrust::database::eloquent::relations::RelatedValues::deferred(|| {
+                calls += 1;
+                Default::default()
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(calls, 1);
+    assert!(created.state().was_recently_created());
     ReplicaArticle::register_model_event(&app, Replicating, ReplicatingListener).unwrap();
 
     let mut copy = source.replicate(&["secret", "id"]).await.unwrap();
