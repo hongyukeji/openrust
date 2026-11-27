@@ -209,6 +209,33 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(q().count("*").await.unwrap(), 1);
     assert_eq!(q().min("id").await.unwrap(), Value::from(1));
     let unscoped = || q().without_global_scopes();
+    assert_eq!(
+        q().raw_value("id + ?", vec![9.into()]).await.unwrap(),
+        Value::from(10)
+    );
+    assert_eq!(hidden().raw_value("id", vec![]).await.unwrap(), Value::Null);
+    assert_eq!(
+        q().order_by("id", "asc").implode("id", "|").await.unwrap(),
+        "1"
+    );
+    assert_eq!(
+        unscoped()
+            .order_by("id", "asc")
+            .implode("id", "|")
+            .await
+            .unwrap(),
+        "1|2|3|4"
+    );
+    assert_eq!(q().get_count_for_pagination("id AS item").await.unwrap(), 1);
+    assert_eq!(
+        unscoped()
+            .get_count_for_pagination_columns([
+                query::Expression::new("nullif(id, ?)").with_bindings(vec![2.into()])
+            ])
+            .await
+            .unwrap(),
+        3
+    );
     assert_eq!(unscoped().max("id").await.unwrap(), Value::from(4));
     assert_eq!(
         unscoped()

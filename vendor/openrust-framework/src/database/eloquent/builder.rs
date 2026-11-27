@@ -1064,6 +1064,45 @@ impl<M: Model> Builder<'static, M> {
     }
 
     #[track_caller]
+    pub fn raw_value(
+        self,
+        expression: &str,
+        bindings: Vec<Value>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.raw_value(expression, bindings).await
+        })
+    }
+
+    #[track_caller]
+    pub fn implode(self, column: &str, glue: &str) -> impl Future<Output = DatabaseResult<String>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.implode(column, glue).await
+        })
+    }
+
+    #[track_caller]
+    pub fn get_count_for_pagination(
+        self,
+        column: impl Into<query::Column>,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        self.get_count_for_pagination_columns([column.into()])
+    }
+
+    #[track_caller]
+    pub fn get_count_for_pagination_columns(
+        self,
+        columns: impl IntoIterator<Item = impl Into<query::Column>>,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        let columns: Vec<_> = columns.into_iter().map(Into::into).collect();
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?
+                .get_count_for_pagination_columns(columns)
+                .await
+        })
+    }
+
+    #[track_caller]
     pub fn exists(self) -> impl Future<Output = DatabaseResult<bool>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.to_base()?.exists().await
