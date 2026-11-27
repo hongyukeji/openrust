@@ -907,6 +907,13 @@ impl<M: Model> Builder<'static, M> {
         Ok(self)
     }
 
+    /// 应用默认关联计数和全局作用域，交给底层查询构造器执行。
+    pub fn to_base(self) -> DatabaseResult<query::Builder<'static>> {
+        self.apply_default_counts()?
+            .apply_scopes()
+            .map(Self::get_query)
+    }
+
     pub(super) fn scoped(self) -> DatabaseResult<(query::Builder<'static>, Connection)> {
         let query = self.apply_scopes()?;
         let connection = query.connection.clone();

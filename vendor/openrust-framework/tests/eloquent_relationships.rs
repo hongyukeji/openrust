@@ -3442,6 +3442,17 @@ fn verify_default_eager_loads(
             assert_eq!(select_count(db).await - baseline, 3);
         }
         let source = &models[0];
+        let model_row = source
+            .new_query()
+            .unwrap()
+            .to_base()
+            .unwrap()
+            .r#where("id", "=", 1)
+            .first()
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(model_row.get("posts_count").is_some());
         for query in [
             source.new_query().unwrap(),
             source.new_query_without_scopes().unwrap(),

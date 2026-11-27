@@ -158,6 +158,24 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
     let model = q().find_or_fail(1).await.unwrap();
+    let mut matching = q().order_by("id", "asc");
+    matching.r#where("id", "=", 99).or_where("id", ">=", 1);
+    assert_eq!(
+        matching.to_base().unwrap().pluck("id").await.unwrap(),
+        [1.into()]
+    );
+    assert_eq!(
+        model
+            .new_query_without_scope("tenant")
+            .unwrap()
+            .to_base()
+            .unwrap()
+            .order_by("id", "asc")
+            .pluck("id")
+            .await
+            .unwrap(),
+        [1.into(), 2.into()]
+    );
     assert_eq!(ids(model.new_query().unwrap().get().await.unwrap()), [1]);
     assert_eq!(
         ids(model
