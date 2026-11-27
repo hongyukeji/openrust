@@ -965,3 +965,5 @@ P1表示优先处理明显能力／协议／资源行为缺口；P2表示迁移�
 `TestResponse::get_cookie` 对应固定响应的首个同名 Cookie 读取。真实 HTTP 响应覆盖百分号解码、路径、域、安全属性、SameSite、Partitioned、缺失、框架密文和无效密文。PHP 对象反序列化与不可从响应头推断的原始标志留在兼容边界。以 `fa9e5e8d7` 为基线，Windows x64、Rust 1.95.0 的 `test_response_metadata` 7 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器 12 组通过。
 
 `TestResponse::from_base_response` 捕获独立构造的框架响应，保留状态、响应头和原始响应类型。Rust 入口异步读取正文，与 `TestApp` 共用捕获限额及超时。以 `fcbcf7350` 为基线，Windows x64、Rust 1.95.0 的 `test_response_metadata` 和 `test_response_assertions` 共 18 项通过，包括流类型、内容、限额与超时。两目标严格 Clippy、格式、三语站点及浏览器 12 组通过。
+
+Windows 上对照固定 `validateDateFormat` 和本机 PHP 8.2.9。输入包含 NUL 时 PHP 抛出 `ValueError`，固定规则返回失败。Rust 规则在解析格式前拒绝该输入。验证覆盖 NUL、格式候选回退、无效日期和 PHP 数字字符串比较。Windows x64、Rust 1.95.0 的 `validation_scalars` 6 项、同目标严格 Clippy 和改动文件格式通过。

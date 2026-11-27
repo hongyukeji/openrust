@@ -43,6 +43,15 @@ async fn scalar_rules_follow_fixed_php_attribute_method_fixtures_and_empty_value
 }
 
 #[tokio::test]
+async fn date_format_rejects_a_null_byte_even_when_the_format_contains_it() {
+    assert!(validate(json!("2026-11-27"), "date_format:Y/m/d,Y-m-d").await);
+    assert!(!validate(json!("2026-11-27\u{0}"), "date_format:Y-m-d").await);
+    assert!(!validate(json!("2026-11-27\u{0}"), "date_format:Y-m-d\0,Y-m-d").await);
+    assert!(!validate(json!("2026-02-30"), "date_format:Y-m-d").await);
+    assert!(validate(json!("01"), "date_format:j").await);
+}
+
+#[tokio::test]
 async fn ascii_and_scalar_rule_absence_nullable_and_required_follow_validation_lifecycle() {
     for (value, expected) in [
         (json!("hello"), true),

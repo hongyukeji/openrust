@@ -378,21 +378,22 @@ impl ScalarRule {
                     false
                 } else {
                     let text = standard_rules::text(value).expect("字符串或数值可格式化");
-                    parameters.iter().any(|format| {
-                        crate::support::calendar::parse_input_date(
-                            Value::String(text.clone()),
-                            Some(&format!("!{format}")),
-                            "UTC",
-                            crate::support::calendar::DateReference::Frozen(
-                                jiff::Timestamp::UNIX_EPOCH,
-                            ),
-                        )
-                        .ok()
-                        .and_then(|date| date.format(format).ok())
-                        .is_some_and(|formatted| {
-                            crate::support::php_loose_string_value_equal(&formatted, value)
+                    !text.contains('\0')
+                        && parameters.iter().any(|format| {
+                            crate::support::calendar::parse_input_date(
+                                Value::String(text.clone()),
+                                Some(&format!("!{format}")),
+                                "UTC",
+                                crate::support::calendar::DateReference::Frozen(
+                                    jiff::Timestamp::UNIX_EPOCH,
+                                ),
+                            )
+                            .ok()
+                            .and_then(|date| date.format(format).ok())
+                            .is_some_and(|formatted| {
+                                crate::support::php_loose_string_value_equal(&formatted, value)
+                            })
                         })
-                    })
                 }
             }
             Self::Array { name, parameters } => {
