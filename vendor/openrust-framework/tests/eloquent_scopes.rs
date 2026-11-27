@@ -617,6 +617,29 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(page.items().len(), 2);
     assert_eq!(page.items()[1].get_key(), Some(&3.into()));
     assert!(!page.has_more_pages());
+    let cursor_query = || {
+        q().without_global_scopes()
+            .order_by("id", "asc")
+            .after_query(|models| {
+                if models[0].get_key() == Some(&1.into()) {
+                    return Ok(Collection::new(models.into_iter().rev().collect()));
+                }
+                Ok(models)
+            })
+    };
+    let page = cursor_query().cursor_paginate(1).await.unwrap();
+    let cursor = page.next_cursor().unwrap();
+    assert_eq!(page.items()[0].get_key(), Some(&2.into()));
+    assert_eq!(cursor.parameter("id").unwrap(), 2.into());
+    let next = cursor_query()
+        .cursor_paginate_with(openrust::pagination::CursorOptions {
+            per_page: Some(1),
+            cursor: Some(cursor),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert_eq!(next.items()[0].get_key(), Some(&3.into()));
     let filtered: Vec<_> = q()
         .without_global_scopes()
         .order_by("id", "asc")

@@ -1131,3 +1131,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 f433caa53 为基线为长度感知分页执行已水合模型集合的查询回调。回调执行后保留查询总数，零总数时跳过回调。Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证过滤第一页后总数正确及零总数路径。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-after-page-*。简单分页、游标分页与 pluck 的回调仍待核对。
 
 以 86f5a6662 为基线接入简单分页查询回调。注册回调时先水合含预读行的完整集合，再执行回调并计算下一页标记。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证回调读取三行并过滤为两行后页面无下一页。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-after-simple-*。游标分页及 pluck 待续。
+
+以 37493bcbe 为基线接入游标分页查询回调。注册回调时先水合并预加载完整取数批次，再用回调输出裁剪页面和计算游标。Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证重排后的页面边界与下一次查询。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-after-cursor-*。pluck 回调待续。

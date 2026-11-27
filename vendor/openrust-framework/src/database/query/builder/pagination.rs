@@ -10,6 +10,14 @@ use crate::{
 
 use super::{Builder, Column, Conditions, Order};
 
+pub(in crate::database) struct CursorPage {
+    pub rows: Vec<Row>,
+    pub size: u64,
+    pub links: Links,
+    pub cursor: Option<Cursor>,
+    pub names: Vec<String>,
+}
+
 impl Builder<'_> {
     #[track_caller]
     pub fn paginate(
@@ -106,67 +114,77 @@ impl Builder<'_> {
 
     #[track_caller]
     pub fn cursor_paginate_with(
-        mut self,
+        self,
         options: CursorOptions<'_>,
     ) -> impl Future<Output = DatabaseResult<CursorPaginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let size = page_size(options.per_page)?;
-            let links = Links::current(options.cursor_name);
-            // the framework starts at the first page when an incoming token cannot be decoded.
-            let cursor = links.current_cursor(options.cursor);
-            if !self.unions.is_empty()
-                || !self.groups.is_empty()
-                || !self.havings.is_empty()
-                || self.group_limit.is_some()
-            {
-                return Err(PaginationError::MissingCursorOrder.into());
-            }
-            self = self.select_page_columns(options.columns);
-            let order = self.cursor_order()?;
-            let names: Vec<_> = order.iter().map(|key| key.output.clone()).collect();
-            let backwards = cursor
-                .as_ref()
-                .is_some_and(Cursor::points_to_previous_items);
-            if let Some(cursor) = &cursor {
-                let keys = cursor.keys(&names)?;
-                let predicates = mem::take(&mut self.predicates);
-                self.predicates = Conditions::default()
-                    .where_nested(|_| predicates)
-                    .where_nested(|group| seek(group, &order, &keys, backwards));
-            }
-            if backwards {
-                for order in &mut self.orders {
-                    if let Order::Column(_, direction) = order {
-                        *direction = if direction.eq_ignore_ascii_case("asc") {
-                            "desc"
-                        } else {
-                            "asc"
-                        }
-                        .into();
-                    }
-                }
-            }
-            let items = self.limit(size + 1).offset(0).get().await?;
-
-            // Validate returned cursor columns even when the page has no next link.
-            if items
-                .iter()
-                .take(usize::try_from(size).unwrap_or(usize::MAX))
-                .any(|row| {
-                    names
-                        .iter()
-                        .any(|name| !row.get(name).is_some_and(valid_key))
-                })
-            {
-                return Err(PaginationError::InvalidCursor.into());
-            }
-            Ok(CursorPaginator::from_ordered(
-                items,
+            let CursorPage {
+                rows,
                 size,
                 links,
                 cursor,
-                |row, next| make_cursor(row, &names, next),
+                names,
+            } = self.cursor_page_rows(options).await?;
+
+            // Validate returned cursor columns even when the page has no next link.
+            validate_cursor_keys(rows.iter(), size, &names, Row::get)?;
+            Ok(CursorPaginator::from_ordered(
+                rows,
+                size,
+                links,
+                cursor,
+                |row, next| make_cursor(|name| row.get(name), &names, next),
             )?)
+        })
+    }
+
+    pub(in crate::database) async fn cursor_page_rows(
+        mut self,
+        options: CursorOptions<'_>,
+    ) -> DatabaseResult<CursorPage> {
+        let size = page_size(options.per_page)?;
+        let links = Links::current(options.cursor_name);
+        // the framework starts at the first page when an incoming token cannot be decoded.
+        let cursor = links.current_cursor(options.cursor);
+        if !self.unions.is_empty()
+            || !self.groups.is_empty()
+            || !self.havings.is_empty()
+            || self.group_limit.is_some()
+        {
+            return Err(PaginationError::MissingCursorOrder.into());
+        }
+        self = self.select_page_columns(options.columns);
+        let order = self.cursor_order()?;
+        let names: Vec<_> = order.iter().map(|key| key.output.clone()).collect();
+        let backwards = cursor
+            .as_ref()
+            .is_some_and(Cursor::points_to_previous_items);
+        if let Some(cursor) = &cursor {
+            let keys = cursor.keys(&names)?;
+            let predicates = mem::take(&mut self.predicates);
+            self.predicates = Conditions::default()
+                .where_nested(|_| predicates)
+                .where_nested(|group| seek(group, &order, &keys, backwards));
+        }
+        if backwards {
+            for order in &mut self.orders {
+                if let Order::Column(_, direction) = order {
+                    *direction = if direction.eq_ignore_ascii_case("asc") {
+                        "desc"
+                    } else {
+                        "asc"
+                    }
+                    .into();
+                }
+            }
+        }
+        let rows = self.limit(size + 1).offset(0).get().await?;
+        Ok(CursorPage {
+            rows,
+            size,
+            links,
+            cursor,
+            names,
         })
     }
 
@@ -380,14 +398,32 @@ fn valid_key(value: &Value) -> bool {
     }
 }
 
-fn make_cursor(row: &Row, names: &[String], next: bool) -> Result<Cursor, PaginationError> {
+pub(in crate::database) fn validate_cursor_keys<'a, T: 'a>(
+    items: impl Iterator<Item = &'a T>,
+    size: u64,
+    names: &[String],
+    get: impl Fn(&'a T, &str) -> Option<&'a Value>,
+) -> Result<(), PaginationError> {
+    for item in items.take(usize::try_from(size).unwrap_or(usize::MAX)) {
+        if names
+            .iter()
+            .any(|name| !get(item, name).is_some_and(valid_key))
+        {
+            return Err(PaginationError::InvalidCursor);
+        }
+    }
+    Ok(())
+}
+
+pub(in crate::database) fn make_cursor<'a>(
+    get: impl Fn(&str) -> Option<&'a Value>,
+    names: &[String],
+    next: bool,
+) -> Result<Cursor, PaginationError> {
     Cursor::from_keys(
-        names.iter().map(|name| {
-            (
-                name.as_str(),
-                row.get(name).expect("validated cursor column"),
-            )
-        }),
+        names
+            .iter()
+            .map(|name| (name.as_str(), get(name).expect("validated cursor column"))),
         next,
     )
 }

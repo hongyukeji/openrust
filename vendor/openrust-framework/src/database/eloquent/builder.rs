@@ -2675,15 +2675,36 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) async fn cursor_paginate_hydrated(
-        self,
+        mut self,
         mut options: CursorOptions<'_>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<CursorPaginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
         let key = self.qualify_column(M::metadata().primary_key);
+        let callbacks = mem::take(&mut self.after_query);
         let (query, hydration) = self.hydration_query()?;
+        let query = query.order_for_pagination(&key);
+        if !callbacks.is_empty() {
+            let page = query.cursor_page_rows(options).await?;
+            let mut models = hydration.rows(page.rows);
+            hydrate(&mut models, &hydration.connection)?;
+            super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+            load_eager(hydration.eager, &mut models).await?;
+            let models: Vec<_> = run_after_query(&callbacks, M::new_collection(models))?
+                .into_iter()
+                .collect();
+            query::validate_cursor_keys(models.iter(), page.size, &page.names, M::get_attribute)?;
+            return Ok(CursorPaginator::from_ordered(
+                models,
+                page.size,
+                page.links,
+                page.cursor,
+                |model, next| {
+                    query::make_cursor(|name| model.get_attribute(name), &page.names, next)
+                },
+            )?);
+        }
         let mut page = query
-            .order_for_pagination(&key)
             .cursor_paginate_with(options)
             .await?
             .map_items(|rows| hydration.rows(rows));
