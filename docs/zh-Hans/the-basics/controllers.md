@@ -1,5 +1,9 @@
 # 控制器
 
+## 简介 {#introduction}
+
+控制器把相关的 HTTP 动作组织在同一个 Rust 类型中。例如，团队控制器可以定义查看和更新团队的动作。应用控制器放在 `app/http/controllers`，这也是 `artisan make:controller` 的默认输出目录。为每个动作注册相应路由。
+
 ## 定义与注册控制器 {#writing-controllers}
 
 ### 基础控制器 {#basic-controllers}

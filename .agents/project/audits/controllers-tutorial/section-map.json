@@ -4,9 +4,9 @@
   "sections": [
     {
       "anchor": "introduction",
-      "status": "pending_public_contract_review",
+      "status": "verified_tutorial_scope",
       "evidence": [
-        "04-02 控制器基础消费者"
+        "README.md 的 Windows 控制器简介和独立 Artisan 生成器验收"
       ]
     },
     {

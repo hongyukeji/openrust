@@ -1,5 +1,9 @@
 # Controllers
 
+## Introduction {#introduction}
+
+Controllers organize related HTTP actions in a Rust type. A controller for teams, for example, can define actions for showing and updating a team. Put application controllers in `app/http/controllers`, the default destination used by `artisan make:controller`. Register each controller action on its route.
+
 ## Defining and Registering Controllers {#writing-controllers}
 
 ### Basic Controllers {#basic-controllers}

@@ -26,6 +26,9 @@ try {
                     assert.equal(await requests.count(),1);
                     await requests.scrollIntoViewIfNeeded();
                     const text=await page.locator('.vp-doc').innerText();
+                    const introduction=page.locator('#introduction + p');
+                    assert.equal(await introduction.count(),1);
+                    assert((await introduction.innerText()).includes('app/http/controllers'));
                     assert(text.includes('make:controller PhotoController --model=Photo --resource'));
                     assert(text.includes('StorePhotoRequest'));
                     assert(text.includes('UpdatePhotoRequest'));
