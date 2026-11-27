@@ -1311,6 +1311,24 @@ pub trait Model: Sized + Send + Sync + 'static {
         }
     }
 
+    /// 清除本实例的关系缓存和批量自动加载的关联。
+    fn unset_relations(&mut self) -> &mut Self {
+        let state = self.state_mut();
+        state.relations.clear();
+        state.detached_autoload = None;
+        self
+    }
+
+    /// 复制模型并清除副本中的关系，保留原实例的关系和业务字段。
+    fn without_relations(&self) -> Self
+    where
+        Self: Clone,
+    {
+        let mut copy = self.clone();
+        copy.unset_relations();
+        copy
+    }
+
     /// Eager loads registered paths onto this model.
     #[track_caller]
     fn load_paths(&mut self, paths: &[&str]) -> impl Future<Output = DatabaseResult<()>> + Send {

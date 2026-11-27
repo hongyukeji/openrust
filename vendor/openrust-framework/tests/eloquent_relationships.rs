@@ -20,6 +20,7 @@ use openrust::{
 };
 use serde_json::{Value as Json, json};
 
+#[derive(Clone)]
 struct Author(ModelState);
 
 struct StrictAuthor(ModelState);
@@ -3188,6 +3189,27 @@ fn verify_relation_autoload(
         if mysql {
             assert_eq!(select_count(db).await - baseline, 1);
         }
+        let mut copy = first.without_relations();
+        assert_eq!(copy.get_key(), first.get_key());
+        assert_eq!(copy.get_connection_name(), first.get_connection_name());
+        assert!(first.relation_loaded("posts"));
+        assert!(!copy.relation_loaded("posts"));
+        assert!(!copy.to_array().unwrap().contains_key("posts"));
+        assert!(copy.get_queueable_relations().is_empty());
+        assert!(copy.get_relation_or_load("posts", &broken).await.is_err());
+        assert_eq!(
+            copy.get_relation_or_load("posts", &posts)
+                .await
+                .unwrap()
+                .len(),
+            first
+                .get_relation::<RelatedCollection<Post>>("posts")
+                .unwrap()
+                .len()
+        );
+        copy.unset_relations();
+        assert!(!copy.relation_loaded("posts"));
+        assert!(second.relation_loaded("posts"));
         first.unset_relation("posts");
         assert!(!first.relation_loaded("posts"));
         assert!(!first.to_array().unwrap().contains_key("posts"));
