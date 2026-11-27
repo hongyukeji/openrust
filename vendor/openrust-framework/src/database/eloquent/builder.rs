@@ -1823,6 +1823,25 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 创建缺失模型，或按常规批量赋值和保存规则更新已存在的模型。
+    #[track_caller]
+    pub fn update_or_create<'a>(
+        self,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            let mut values = values.into();
+            let mut model = self
+                .first_or_create(attributes, RelatedValues::deferred(|| values.resolve()))
+                .await?;
+            if !model.state().was_recently_created() {
+                model.update(values.resolve()).await?;
+            }
+            Ok(model)
+        })
+    }
+
     /// 优先查找并恢复匹配的模型，找不到时再创建。
     #[track_caller]
     pub fn restore_or_create<'a>(

@@ -1207,6 +1207,42 @@ async fn verify_replication(config: Json, id: &str) {
         .unwrap();
     assert_eq!(calls, 1);
     assert!(created.state().was_recently_created());
+    let updated = archive_template
+        .new_query()
+        .unwrap()
+        .update_or_create(archived_key(), title("updated through lookup"))
+        .await
+        .unwrap();
+    assert_eq!(updated.get_key(), Some(&100.into()));
+    assert!(!updated.state().was_recently_created());
+    assert_eq!(
+        updated
+            .fresh()
+            .await
+            .unwrap()
+            .unwrap()
+            .get_attribute("title"),
+        Some(&"updated through lookup".into())
+    );
+    let mut update_calls = 0;
+    let inserted = archive_template
+        .new_query()
+        .unwrap()
+        .update_or_create(
+            title("new lookup key"),
+            openrust::database::eloquent::relations::RelatedValues::deferred(|| {
+                update_calls += 1;
+                title("inserted through lookup")
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(update_calls, 1);
+    assert!(inserted.state().was_recently_created());
+    assert_eq!(
+        inserted.get_attribute("title"),
+        Some(&"inserted through lookup".into())
+    );
     ReplicaArticle::register_model_event(&app, Replicating, ReplicatingListener).unwrap();
 
     let mut copy = source.replicate(&["secret", "id"]).await.unwrap();
