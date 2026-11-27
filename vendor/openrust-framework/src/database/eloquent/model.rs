@@ -1088,13 +1088,9 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     fn resolve_child_route_binding(
-        _binding: BindingContext<'_>,
+        binding: BindingContext<'_>,
     ) -> HttpFuture<'_, Result<Option<Self>, HttpError>> {
-        Box::pin(async {
-            Err(HttpError::from(DatabaseError::InvalidQuery(
-                "scoped route binding relation",
-            )))
-        })
+        Box::pin(binding.resolve_parent_relation::<Self>())
     }
 
     /// The configured creation timestamp column, or None when disabled.

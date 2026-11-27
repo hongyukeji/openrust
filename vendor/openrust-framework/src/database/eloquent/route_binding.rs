@@ -1,3 +1,5 @@
+use std::any::{Any, TypeId};
+
 use crate::{
     contracts::routing::UrlRoutable,
     database::{DatabaseResult, Value},
@@ -30,6 +32,18 @@ impl<M: Model> UrlRoutable for M {
         binding: BindingContext<'_>,
     ) -> HttpFuture<'_, Result<Option<Self>, HttpError>> {
         M::resolve_child_route_binding(binding)
+    }
+
+    fn resolve_related_route_binding<'a>(
+        &'a self,
+        child: TypeId,
+        binding: BindingContext<'a>,
+    ) -> HttpFuture<'a, Result<Option<Box<dyn Any + Send + Sync>>, HttpError>> {
+        Box::pin(async move {
+            M::named_relations()
+                .resolve_route_child(self, child, binding)
+                .await
+        })
     }
 }
 

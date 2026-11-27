@@ -197,7 +197,7 @@ Route::resource("accounts.posts", controller.scoped(&[]))?;
 Route::resource("accounts.posts.notes", controller.scoped(&[("post", "slug")]))?;
 ```
 
-在模型的 `resolve_child_route_binding` 中声明类型化子关系，可复用 `HasMany::resolve_route_binding`。在 `configure` 中调用 `without_scoped_bindings()` 可单独关闭某条路由的父子作用域。
+在父模型的 `NamedRelations` 中注册 `HasMany` 关系。启用作用域绑定时，OpenRust 将子参数名转为小驼峰并取复数。例如 `{post:slug}` 使用父模型的 `posts` 关系，并按 `slug` 查找子模型。自定义解析可在子模型实现 `resolve_child_route_binding`。在 `configure` 中调用 `without_scoped_bindings()` 可关闭一条路由的父子作用域。
 
 ### 自定义模型未命中的行为 {#customizing-missing-model-behavior}
 

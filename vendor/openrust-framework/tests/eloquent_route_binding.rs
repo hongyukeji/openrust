@@ -11,7 +11,7 @@ use openrust::{
     database::{
         DatabaseError, DatabaseManager, Value as DbValue,
         eloquent::{
-            Model, ModelMetadata, ModelState, UniqueId,
+            Model, ModelMetadata, ModelState, NamedRelations, UniqueId,
             casts::{Attribute, AttributeCast},
             relations::HasMany,
         },
@@ -109,6 +109,12 @@ impl Model for Account {
     fn state_mut(&mut self) -> &mut ModelState {
         &mut self.0
     }
+
+    fn named_relations() -> NamedRelations<Self> {
+        NamedRelations::default()
+            .nested("posts", || HasMany::<Self, Post>::new("id", "account_id"))
+            .nested("items", || HasMany::<Self, Post>::new("id", "account_id"))
+    }
 }
 
 struct Post(ModelState);
@@ -154,19 +160,6 @@ impl Model for Post {
 
     fn get_route_key_name() -> &'static str {
         "slug"
-    }
-
-    fn resolve_child_route_binding(
-        binding: BindingContext<'_>,
-    ) -> HttpFuture<'_, Result<Option<Self>, HttpError>> {
-        Box::pin(async move {
-            let Some(account) = binding.parent::<Account>() else {
-                return Ok(None);
-            };
-            HasMany::<Account, Post>::new("id", "account_id")
-                .resolve_route_binding(account, binding)
-                .await
-        })
     }
 }
 

@@ -169,7 +169,7 @@
         "accepted-nested-scopes.json"
       ],
       "remaining": [
-        "已验字段和父子作用域。固定基线会按父模型关系名推断关联，当前显式使用模型 resolve_child_route_binding。继续核对复用 NamedRelations 的默认关系选择。"
+        "README.md 的 Windows 验收已覆盖 HasMany 命名关系默认推断和显式覆盖。继续核对透过关系、中间表关系及其他关系。"
       ]
     },
     {

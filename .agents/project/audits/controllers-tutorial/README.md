@@ -93,3 +93,9 @@ Windows x64、Rust 1.95.0 的 `cargo test --locked -p openrust-framework --test 
 ## 控制器策略参数（Windows，2026-11-27）
 
 以 `2b412d813` 为基线，控制器中间件可直接接受配置好的 `Authorize`。新增 `with_route_parameter` 按调用顺序追加路由参数，让 Gate 先接收模型类型标记，再接收已绑定的父模型。实际控制器 HTTP 在 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 分别通过允许、403 拒绝与 404 缺失绑定的用例。同目标严格 Clippy 和改动文件格式检查通过，日志位于 `target/tmp/controllers-win/controller-policy-*.log`。授权属性语法继续列为待办。
+
+## 默认嵌套关系（Windows，2026-11-27）
+
+以 `f9da8a99d` 为基线。作用域绑定将子路由参数转换为小驼峰复数，再到父模型的 `NamedRelations` 中查找同名关系。复用现有 `HasMany::resolve_route_binding`，按实际父记录的关系、连接和作用域查询，保留子模型的显式覆盖。未注册关系或关联模型类型不符时终止解析。其他关系类型的默认入口继续单列。[固定框架](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Model.php#L2412-L2435)
+
+Windows x64 与 Rust 1.95.0 上 `eloquent_route_binding` 的 SQLite 和 MySQL 8.4.13 真 HTTP 分别通过，覆盖同父／跨父、命名参数、自定义字段、软删除、关闭作用域、三级绑定和 Artisan 路由表。同目标严格 Clippy、逐文件格式检查、三语构建与 12 组浏览器检查通过，日志位于 `target/tmp/controllers-win/named-binding-*.log`。

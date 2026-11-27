@@ -166,4 +166,16 @@ pub trait UrlRoutable: Send + Sync + 'static {
             })
         })
     }
+
+    /// 通过当前实例的命名关系解析路由子模型。
+    #[doc(hidden)]
+    fn resolve_related_route_binding<'a>(
+        &'a self,
+        _child: std::any::TypeId,
+        _binding: BindingContext<'a>,
+    ) -> HttpFuture<'a, Result<Option<Box<dyn std::any::Any + Send + Sync>>, HttpError>> {
+        Box::pin(async {
+            Err(std::io::Error::other("父模型未声明路由绑定关系").into())
+        })
+    }
 }

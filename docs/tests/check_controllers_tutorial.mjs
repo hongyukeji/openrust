@@ -51,6 +51,8 @@ try {
                     assert.equal(await page.locator('#scoping-nested-resources').count(),1);
                     assert.equal(await page.locator('#restful-scoping-resource-routes').count(),1);
                     assert(text.includes('controller.scoped(&[])'));
+                    assert(text.includes('NamedRelations'));
+                    assert(text.includes('{post:slug}'));
                     for (const anchor of [
                         'restful-partial-resource-routes', 'restful-nested-resources', 'shallow-nesting',
                         'restful-naming-resource-routes', 'restful-naming-resource-route-parameters',

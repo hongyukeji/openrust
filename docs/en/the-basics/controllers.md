@@ -197,7 +197,7 @@ Supply key overrides as parameter and field pairs. Nested models without an over
 Route::resource("accounts.posts.notes", controller.scoped(&[("post", "slug")]))?;
 ```
 
-Define the typed child relationship with your model’s `resolve_child_route_binding` and an existing relation such as `HasMany::resolve_route_binding`. Use `without_scoped_bindings()` in `configure` to opt out for an individual route.
+Register a `HasMany` relation on the parent’s `NamedRelations`. When a route scopes the binding, OpenRust converts the child parameter to camel case and pluralizes it. For example, `{post:slug}` uses the parent’s `posts` relation and looks up the child by `slug`. For a custom resolver, implement `resolve_child_route_binding` on the child model. Use `without_scoped_bindings()` in `configure` to opt out for an individual route.
 
 ### Customizing Missing Model Behavior {#customizing-missing-model-behavior}
 

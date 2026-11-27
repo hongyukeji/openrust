@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::{
     contracts::http::Middleware,
     http::{HttpError, HttpFuture, Next, Request, Response},
@@ -15,7 +17,8 @@ impl Middleware for SubstituteBindings {
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         Box::pin(async move {
             let plan = std::mem::take(&mut request.binding_plan);
-            for binding in plan.bindings {
+            let mut resolved = HashMap::new();
+            for binding in &plan.bindings {
                 if request.route_models.contains_key(&binding.name) {
                     continue;
                 }
@@ -27,6 +30,8 @@ impl Middleware for SubstituteBindings {
                     .as_deref()
                     .filter(|name| request.route_models.contains_key(*name));
                 let context = BindingContext {
+                    name: &binding.name,
+                    parent_resolver: parent.and_then(|name| resolved.get(name).copied()),
                     request: request.parts(),
                     value,
                     field: binding.field.as_deref(),
@@ -34,9 +39,10 @@ impl Middleware for SubstituteBindings {
                     with_trashed: binding.with_trashed,
                     models: &request.route_models,
                 };
-                match (binding.resolver)(context).await? {
+                match binding.resolver.resolve(context).await? {
                     Some(model) => {
-                        request.set_route_model(binding.name, model);
+                        resolved.insert(binding.name.as_str(), &binding.resolver);
+                        request.set_route_model(binding.name.clone(), model);
                     }
                     None => {
                         return match plan.missing {

@@ -258,16 +258,19 @@ impl ChannelRegistry {
                     continue;
                 };
                 let request = request.ok_or(BroadcastException::AccessDenied)?;
-                let model = resolve(BindingContext {
-                    request,
-                    value,
-                    field: None,
-                    parent: None,
-                    with_trashed: false,
-                    models: &models.0,
-                })
-                .await
-                .map_err(BroadcastException::Binding)?;
+                let model = resolve
+                    .resolve(BindingContext {
+                        name,
+                        parent_resolver: None,
+                        request,
+                        value,
+                        field: None,
+                        parent: None,
+                        with_trashed: false,
+                        models: &models.0,
+                    })
+                    .await
+                    .map_err(BroadcastException::Binding)?;
                 let model = model.ok_or(if explicit.is_some() {
                     BroadcastException::Binding(HttpError::NotFound)
                 } else {

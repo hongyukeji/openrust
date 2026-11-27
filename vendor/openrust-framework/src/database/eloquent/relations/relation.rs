@@ -101,6 +101,20 @@ pub trait NestedRelation: Relation {
     type Related: Model;
 
     #[doc(hidden)]
+    fn resolve_route_child<'a>(
+        &'a self,
+        _parent: &'a Self::Parent,
+        _binding: crate::routing::BindingContext<'a>,
+    ) -> crate::http::HttpFuture<'a, Result<Option<Self::Related>, crate::http::HttpError>> {
+        Box::pin(async {
+            Err(
+                DatabaseError::InvalidQuery("relationship does not support scoped route binding")
+                    .into(),
+            )
+        })
+    }
+
+    #[doc(hidden)]
     fn with_nested(self, nested: super::super::EagerLoads<Self::Related>) -> Self;
 
     #[doc(hidden)]

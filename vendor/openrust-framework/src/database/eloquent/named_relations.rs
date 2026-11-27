@@ -6,7 +6,11 @@ use std::{
 
 use indexmap::IndexMap;
 
-use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult, query};
+use crate::{
+    database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult, query},
+    http::{HttpError, HttpFuture},
+    routing::BindingContext,
+};
 
 use super::{
     EagerLoads, Model, RelatedModels,
@@ -136,9 +140,17 @@ type LoadMissing<M> = dyn for<'a> Fn(&'a mut [M], &'a str, &'a MissingPath<'a>) 
     + Sync;
 
 type Descriptor = dyn Fn() -> Box<dyn Any + Send + Sync> + Send + Sync;
+type RouteChild<M> = dyn for<'a> Fn(
+        &'a M,
+        TypeId,
+        BindingContext<'a>,
+    ) -> HttpFuture<'a, Result<Option<Box<dyn Any + Send + Sync>>, HttpError>>
+    + Send
+    + Sync;
 
 struct NamedRelation<M: Model> {
     descriptor: Box<Descriptor>,
+    route_child: Option<Box<RouteChild<M>>>,
     prepare: Box<Prepare<M>>,
     load_missing: Box<LoadMissing<M>>,
     existence: Option<Box<Existence>>,
@@ -155,6 +167,21 @@ impl<M: Model> Default for NamedRelations<M> {
 }
 
 impl<M: Model> NamedRelations<M> {
+    pub(super) async fn resolve_route_child(
+        &self,
+        parent: &M,
+        child: TypeId,
+        binding: BindingContext<'_>,
+    ) -> Result<Option<Box<dyn Any + Send + Sync>>, HttpError> {
+        let name = crate::support::Str::plural(&crate::support::Str::camel(binding.name), 2);
+        let resolve = self
+            .0
+            .get(name.as_str())
+            .and_then(|relation| relation.route_child.as_ref())
+            .ok_or(DatabaseError::InvalidQuery("scoped route binding relation"))?;
+        resolve(parent, child, binding).await
+    }
+
     pub(super) fn contains(&self, name: &str) -> bool {
         self.0.contains_key(name)
     }
@@ -187,10 +214,26 @@ impl<M: Model> NamedRelations<M> {
         let eager = factory.clone();
         let missing = factory.clone();
         let descriptor = factory.clone();
+        let binding_factory = factory.clone();
         self.0.insert(
             name,
             NamedRelation {
                 descriptor: Box::new(move || Box::new(descriptor())),
+                route_child: Some(Box::new(move |parent, child, binding| {
+                    let relation = binding_factory();
+                    Box::pin(async move {
+                        if child != TypeId::of::<R::Related>() {
+                            return Err(DatabaseError::InvalidQuery(
+                                "scoped route binding child type",
+                            )
+                            .into());
+                        }
+                        Ok(relation
+                            .resolve_route_child(parent, binding)
+                            .await?
+                            .map(|model| Box::new(model) as Box<dyn Any + Send + Sync>))
+                    })
+                })),
                 prepare: Box::new(
                     move |loads, name, children, columns, constraint, discovered| {
                         let relation = select_columns(eager(), columns)?;
@@ -277,6 +320,7 @@ impl<M: Model> NamedRelations<M> {
             name,
             NamedRelation {
                 descriptor: Box::new(move || Box::new(descriptor())),
+                route_child: None,
                 prepare: Box::new(move |loads, name, children, columns, constraint, _| {
                     if constraint.is_some() || columns.is_some() {
                         return Err(DatabaseError::InvalidQuery(
@@ -334,6 +378,7 @@ impl<M: Model> NamedRelations<M> {
             name,
             NamedRelation {
                 descriptor: Box::new(move || Box::new(descriptor())),
+                route_child: None,
                 prepare: Box::new(
                     move |loads, name, children, columns, constraint, discovered| {
                         let mut relation = eager();

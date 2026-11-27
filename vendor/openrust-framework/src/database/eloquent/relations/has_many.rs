@@ -821,6 +821,14 @@ impl<P: Model, R: Model> ExistenceRelation for HasMany<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for HasMany<P, R> {
     type Related = R;
 
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: BindingContext<'a>,
+    ) -> crate::http::HttpFuture<'a, Result<Option<R>, HttpError>> {
+        Box::pin(self.resolve_route_binding(parent, binding))
+    }
+
     fn with_nested(mut self, nested: super::super::EagerLoads<R>) -> Self {
         self.0.with_nested(nested);
         self
