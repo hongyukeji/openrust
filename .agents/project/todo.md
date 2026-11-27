@@ -62,7 +62,7 @@ L01–L22本批实现和实际验收见[审计修复节](audits/laravel-code-aud
 - [ ] **ART-01 Artisan固定教程剩余入口（实施中／整章未闭合）**：接续[48节清单](audits/artisan-tutorial/section-map.json)和[逐簇验收](audits/artisan-tutorial/README.md)。签名／声明式依赖、CommandInput、Isolatable ID／期限／取消与六存储验证已有已验批次，不重复实现。继续核对缺失输入提示、问答／表格／进度、生成／注册、信号、事件／Dev等未闭合入口，区分未实现与已有但未验；每项从正式命令声明和实际消费者实测HTTP、独立Artisan、三语直接示例及严格门禁。Tinker仍Planned，不能计作已有REPL；Sail／PHP生态及Rust交互环境须单独核定，不暗中引入PHP运行时。保留当前其他对话的Console在途改动，不用早期簇的未完成列表覆盖后续已验结果。
 - [x] **Reverb 用户登录协议**：`userRoutes`／`authenticateUser` 与 `pusher:signin`、套接字身份、定向投递及重连已通过真实 HTTP、Artisan、Echo、HTTPS 和两节点 Redis 验收。托管 Pusher 实例另按发布范围核对。[验收记录](audits/08-02/README.md#user-sign-in)
 - [x] **Fortify 偶发 Session 失败复现**：旧 HTTP 测试夹具在共享 MySQL schema 删建固定会话表，复现了缺表 `1146 / 42S02` 和 HTTP 500。改用每个应用独占的 schema，三个相关测试组及跨进程回归均通过。[复现与验收](audits/laravel-code-audit-2026-11-21.md#fortify-session-夹具隔离)
-- [ ] **PCRE2补丁上游跟进**：现有0.2.11本地补丁只开放原生DOLLAR_ENDONLY编译选项，上游提供等价builder方法后移除本地补丁，并复验D／mD与三语支持矩阵。实际分发继续复核MIT／Unlicense选择和notice。
+- [ ] **PCRE2 补丁上游跟进**。截至 2026-11-28，crates.io 最新仍为 0.2.11。固定上游源码还缺本地补丁提供的 anchored、caseless_restrict、dollar_endonly、duplicate_names、never_backslash_c、no_auto_capture 和 ungreedy。待上游提供等价接口后移除补丁，复验全部受影响选项及三语支持矩阵。分发时复核 MIT／Unlicense 选择和 notice。[固定上游 RegexBuilder](https://github.com/BurntSushi/rust-pcre2/blob/9f269262a71d88605c67bd3fcc8633970aa6ad81/src/bytes.rs)
 
 ## 自定义驱动与文本翻译能力（2026-11-25）
 
