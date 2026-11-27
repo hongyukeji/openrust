@@ -299335,7 +299335,7 @@
       "scope": "Eloquent createOrFirst conflict read after a concurrent commit under MySQL consistent snapshots",
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
-      "remaining": "MariaDB 独立实例及 SQL Server 实机验收"
+      "remaining": "SQL Server 实机验收"
     }
   ]
 }

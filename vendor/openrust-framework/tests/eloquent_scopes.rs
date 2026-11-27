@@ -345,7 +345,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .unwrap()
             .is_none()
     );
-    if db.get_driver_name() == "mysql" {
+    if matches!(db.get_driver_name(), "mysql" | "mariadb") {
         let mut snapshot = db.begin_transaction().await.unwrap();
         assert!(
             snapshot
