@@ -535,16 +535,48 @@ impl Builder<'_> {
     }
 
     pub fn where_sub(
+        self,
+        column: &str,
+        operator: &str,
+        query: &mut Builder<'_>,
+    ) -> DatabaseResult<Self> {
+        self.where_sub_boolean(column, operator, query, false)
+    }
+
+    /// 使用 OR 将列与标量子查询的结果比较。
+    pub fn or_where_sub(
+        self,
+        column: &str,
+        operator: &str,
+        query: &mut Builder<'_>,
+    ) -> DatabaseResult<Self> {
+        self.where_sub_boolean(column, operator, query, true)
+    }
+
+    /// 从同一连接的空构造器配置标量子查询，然后与列比较。
+    pub fn where_sub_with(
+        self,
+        column: &str,
+        operator: &str,
+        configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
+        or: bool,
+    ) -> DatabaseResult<Self> {
+        let mut query = configure(self.subquery(""));
+        self.where_sub_boolean(column, operator, &mut query, or)
+    }
+
+    fn where_sub_boolean(
         mut self,
         column: &str,
         operator: &str,
         query: &mut Builder<'_>,
+        or: bool,
     ) -> DatabaseResult<Self> {
         let query = self.subquery_expression(query)?;
         let column = self.grammar.column(column)?;
         let operator = crate::database::query::conditions::operator(operator, &self.grammar)?;
         self.predicates.raw(
-            false,
+            or,
             Expression::new(format!("{column} {operator} ({})", query.sql))
                 .with_bindings(query.bindings),
         );

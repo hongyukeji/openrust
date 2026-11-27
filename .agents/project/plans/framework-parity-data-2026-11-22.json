@@ -299126,6 +299126,13 @@
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
       "remaining": "其他公开接口逐项裁决"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Database\\Query\\Builder where with a scalar subquery on the right",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "remaining": "左侧标量子查询与其他公开接口逐项裁决"
     }
   ]
 }

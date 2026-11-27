@@ -176,6 +176,31 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .unwrap();
     assert_eq!(query.get_bindings().unwrap(), [1.into(), "third".into()]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [3.into()]);
+
+    let aggregate = |inner: openrust::database::query::Builder<'static>| {
+        inner
+            .from("items as j")
+            .select_raw("max(j.id)", Vec::new())
+            .where_column("j.id", "<=", "i.id")
+            .r#where("j.name", "!=", "third")
+    };
+    let query = tx
+        .table("items as i")
+        .r#where("i.id", "=", 1)
+        .where_sub_with("i.id", ">", aggregate, true)
+        .unwrap()
+        .order_by("i.id", "asc");
+    assert_eq!(query.get_bindings().unwrap(), [1.into(), "third".into()]);
+    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
+
+    let query = tx.table("items as i").r#where("i.id", "=", 2);
+    let mut inner = aggregate(query.subquery(""));
+    let query = query
+        .or_where_sub("i.id", ">", &mut inner)
+        .unwrap()
+        .order_by("i.id", "asc");
+    assert_eq!(query.get_bindings().unwrap(), [2.into(), "third".into()]);
+    assert_eq!(query.pluck("i.id").await.unwrap(), [2.into(), 3.into()]);
     tx.roll_back(None).await.unwrap();
     assert_eq!(db.table("items").count("*").await.unwrap(), 0);
 }
