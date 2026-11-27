@@ -1057,11 +1057,22 @@ impl<'connection> Builder<'connection> {
     pub fn aggregate(
         self,
         function: &str,
-        column: &str,
+        column: impl Into<Column>,
     ) -> impl Future<Output = DatabaseResult<Value>> {
+        self.aggregate_columns(function, [column.into()])
+    }
+
+    /// 以一组列或表达式执行聚合，保持参数在 SQL 中的顺序。
+    #[track_caller]
+    pub fn aggregate_columns(
+        self,
+        function: &str,
+        columns: impl IntoIterator<Item = impl Into<Column>>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        let columns: Vec<_> = columns.into_iter().map(Into::into).collect();
         crate::database::events::with_query_caller(
             std::panic::Location::caller(),
-            self.run_aggregate(function, column),
+            self.run_aggregate(function, columns),
         )
     }
 
@@ -1070,10 +1081,21 @@ impl<'connection> Builder<'connection> {
     pub fn numeric_aggregate(
         self,
         function: &str,
-        column: &str,
+        column: impl Into<Column>,
     ) -> impl Future<Output = DatabaseResult<Value>> {
+        self.numeric_aggregate_columns(function, [column.into()])
+    }
+
+    /// 将一组列或表达式的聚合结果转换为数值。
+    #[track_caller]
+    pub fn numeric_aggregate_columns(
+        self,
+        function: &str,
+        columns: impl IntoIterator<Item = impl Into<Column>>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        let columns: Vec<_> = columns.into_iter().map(Into::into).collect();
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let result = self.run_aggregate(function, column).await?;
+            let result = self.run_aggregate(function, columns).await?;
             let invalid = || DatabaseError::InvalidQuery("聚合结果不是数值");
             match result {
                 Value::Null => Ok(Value::Integer(0)),
@@ -1095,15 +1117,22 @@ impl<'connection> Builder<'connection> {
         })
     }
 
-    async fn run_aggregate(mut self, function: &str, column: &str) -> DatabaseResult<Value> {
+    async fn run_aggregate(
+        mut self,
+        function: &str,
+        columns: Vec<Column>,
+    ) -> DatabaseResult<Value> {
         let mut name = function.bytes();
         if !name.next().is_some_and(|byte| byte.is_ascii_alphabetic())
             || !name.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
         {
             return Err(DatabaseError::InvalidQuery("无效的聚合函数名"));
         }
+        if columns.is_empty() {
+            return Err(DatabaseError::InvalidQuery("聚合列不能为空"));
+        }
         self.apply_before_query_callbacks()?;
-        let (sql, bindings) = self.compile(Some((function, column)))?;
+        let (sql, bindings) = self.compile(Some((function, &columns)))?;
         let rows = self.execute(&sql, &bindings).await?;
         first_value(self.apply_after_query_callbacks(rows)?)
     }
@@ -1119,21 +1148,22 @@ impl<'connection> Builder<'connection> {
         }
     }
 
-    fn compile(&self, aggregate: Option<(&str, &str)>) -> DatabaseResult<(String, Vec<Value>)> {
+    fn compile(
+        &self,
+        aggregate: Option<(&str, &[Column])>,
+    ) -> DatabaseResult<(String, Vec<Value>)> {
         self.compile_with_database(aggregate, None)
     }
 
     fn compile_with_database(
         &self,
-        aggregate: Option<(&str, &str)>,
+        aggregate: Option<(&str, &[Column])>,
         database: Option<&str>,
     ) -> DatabaseResult<(String, Vec<Value>)> {
         if let Some(group) = &self.group_limit {
             let (sql, bindings) = self.compile_group_limit(group, database)?;
             return match aggregate {
-                Some((function, column)) => {
-                    Ok((self.wrap_aggregate(function, column, &sql)?, bindings))
-                }
+                Some((function, column)) => self.wrap_aggregate(function, column, &sql, bindings),
                 None => Ok((sql, bindings)),
             };
         }
@@ -1141,28 +1171,49 @@ impl<'connection> Builder<'connection> {
             && !self.unions.is_empty()
         {
             let (sql, bindings) = self.compile_with_database(None, database)?;
-            return Ok((self.wrap_aggregate(function, column, &sql)?, bindings));
+            return self.wrap_aggregate(function, column, &sql, bindings);
         }
         self.compile_components(aggregate, database, None)
     }
 
-    fn wrap_aggregate(&self, function: &str, column: &str, sql: &str) -> DatabaseResult<String> {
-        let distinct = if self.distinct && column != "*" {
-            "distinct "
-        } else {
-            ""
-        };
-        let column = self.grammar.column(column)?;
-        let alias = self.grammar.column("aggregate")?;
+    fn wrap_aggregate(
+        &self,
+        function: &str,
+        columns: &[Column],
+        inner_sql: &str,
+        inner_bindings: Vec<Value>,
+    ) -> DatabaseResult<(String, Vec<Value>)> {
+        let mut sql = String::from("select ");
+        let mut bindings = Vec::new();
+        self.compile_aggregate(function, columns, &mut sql, &mut bindings)?;
         let subquery = self.grammar.table("temp_table")?;
-        Ok(format!(
-            "select {function}({distinct}{column}) as {alias} from ({sql}) as {subquery}"
-        ))
+        sql.push_str(&format!(" from ({inner_sql}) as {subquery}"));
+        bindings.extend(inner_bindings);
+        Ok((sql, bindings))
+    }
+
+    fn compile_aggregate(
+        &self,
+        function: &str,
+        columns: &[Column],
+        sql: &mut String,
+        bindings: &mut Vec<Value>,
+    ) -> DatabaseResult<()> {
+        sql.push_str(function);
+        sql.push('(');
+        if self.distinct && !matches!(columns, [Column::Identifier(column)] if column == "*") {
+            sql.push_str("distinct ");
+        }
+        self.compile_columns(columns, sql, bindings, false)?;
+        let alias = self.grammar.column("aggregate")?;
+        sql.push_str(") as ");
+        sql.push_str(&alias);
+        Ok(())
     }
 
     fn compile_components(
         &self,
-        aggregate: Option<(&str, &str)>,
+        aggregate: Option<(&str, &[Column])>,
         database: Option<&str>,
         rank: Option<&Expression>,
     ) -> DatabaseResult<(String, Vec<Value>)> {
@@ -1170,15 +1221,8 @@ impl<'connection> Builder<'connection> {
         let mut bindings = Vec::new();
         let sql_server = self.grammar.is_sql_server();
 
-        if let Some((function, column)) = aggregate {
-            let distinct = if self.distinct && column != "*" {
-                "distinct "
-            } else {
-                ""
-            };
-            let column = self.grammar.column(column)?;
-            let alias = self.grammar.column("aggregate")?;
-            sql.push_str(&format!("{function}({distinct}{column}) as {alias}"));
+        if let Some((function, columns)) = aggregate {
+            self.compile_aggregate(function, columns, &mut sql, &mut bindings)?;
         } else {
             if self.distinct {
                 sql.push_str("distinct ");

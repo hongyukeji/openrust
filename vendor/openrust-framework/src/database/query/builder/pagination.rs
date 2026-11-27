@@ -230,7 +230,7 @@ impl Builder<'_> {
             && self.unions.is_empty()
             && !self.distinct
         {
-            self.compile(Some(("count", column)))
+            self.compile(Some(("count", &[Column::from(column)])))
         } else {
             self.compile(None).map(|(sql, bindings)| {
                 (

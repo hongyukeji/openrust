@@ -96,6 +96,25 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     );
     assert!(table().aggregate("min()", "label").await.is_err());
     assert!(table().numeric_aggregate("min", "label").await.is_err());
+    let shifted = || Expression::new("id + ?").with_bindings(vec![10.into()]);
+    assert_eq!(
+        table()
+            .r#where("id", "=", 3)
+            .numeric_aggregate("max", shifted())
+            .await
+            .unwrap(),
+        Value::Integer(13)
+    );
+    let shifted_max = Expression::new("max(id + ?)").with_bindings(vec![10.into()]);
+    let default_max = Expression::new("coalesce(max(id), ?)").with_bindings(vec![100.into()]);
+    assert_eq!(
+        table()
+            .r#where("id", ">", 99)
+            .numeric_aggregate_columns("coalesce", [shifted_max, default_max])
+            .await
+            .unwrap(),
+        Value::Integer(100)
+    );
     let mut paged = table().order_by("id", "asc").limit(1).offset(2);
     assert_eq!(paged.get_count_for_pagination("*").await.unwrap(), 3);
     assert_eq!(
