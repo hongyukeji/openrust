@@ -4,7 +4,8 @@ use super::TestResponse;
 use crate::support::{Arr, data_get, php_loose_value_equal};
 
 impl TestResponse {
-    fn json_value(&self) -> Value {
+    #[track_caller]
+    pub(super) fn json_value(&self) -> Value {
         self.json().unwrap_or_else(|error| {
             panic!("响应不是有效 JSON\n{error}\n{}", self.response_diagnostic())
         })

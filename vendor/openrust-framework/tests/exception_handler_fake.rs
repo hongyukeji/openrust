@@ -256,6 +256,22 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     let detail = failure.unwrap_err().downcast::<String>().unwrap();
     assert!(detail.contains("500"));
     assert!(detail.contains("fake-http"));
+    let invalid_body = openrust::testing::TestResponse::from_base_response(
+        Response::new(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            openrust::http::Body::from("invalid"),
+        ),
+        Default::default(),
+    )
+    .await
+    .unwrap()
+    .with_exceptions(second_response.exceptions().iter().cloned());
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        invalid_body.assert_json_path("status", &serde_json::json!(500));
+    }));
+    let detail = failure.unwrap_err().downcast::<String>().unwrap();
+    assert!(detail.contains("响应不是有效 JSON"));
+    assert!(detail.contains("fake-http"));
     for check in [
         openrust::testing::TestResponse::assert_successful,
         openrust::testing::TestResponse::assert_client_error,

@@ -166,7 +166,7 @@ impl TestResponse {
     }
 
     fn json_errors(&self, response_key: &str) -> Value {
-        let json: Value = self.json().expect("响应不是有效 JSON");
+        let json = self.json_value();
         Arr::get(&json, response_key)
             .cloned()
             .unwrap_or(Value::Null)

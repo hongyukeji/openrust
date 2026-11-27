@@ -100,7 +100,8 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_json_path(&self, path: &str, expected: &serde_json::Value) -> &Self {
-        let actual = self.json_at(Some(path)).expect("响应不是有效 JSON");
+        let actual = crate::support::data_get(&self.json_value(), Some(path))
+            .unwrap_or(serde_json::Value::Null);
         assert!(
             super::json_assertions::strict_equal(&actual, expected),
             "JSON 路径 {path} 不匹配，实际 {actual}，预期 {expected}"
@@ -114,7 +115,8 @@ impl TestResponse {
         path: &str,
         predicate: impl FnOnce(&serde_json::Value) -> bool,
     ) -> &Self {
-        let actual = self.json_at(Some(path)).expect("响应不是有效 JSON");
+        let actual = crate::support::data_get(&self.json_value(), Some(path))
+            .unwrap_or(serde_json::Value::Null);
         assert!(predicate(&actual), "JSON 路径 {path} 未满足断言条件");
         self
     }
@@ -507,7 +509,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_exact_json(&self, expected: &serde_json::Value) -> &Self {
-        let actual: serde_json::Value = self.json().expect("响应不是有效 JSON");
+        let actual = self.json_value();
         assert!(
             super::json_assertions::exact_json(&actual, expected),
             "JSON 内容不完全匹配，实际 {actual}，预期 {expected}"
