@@ -1071,3 +1071,5 @@ SQLite 和 MySQL 8.4.13 各三组终端通过，覆盖 HTTP、日志、查询、
 固定 3feac416e 归档，使用 Rust 1.95.0 构建 Windows x64 main。原夹具已启动 HTTP、数据库队列和资产进程，发送 Ctrl+C 后等待退出超时。夹具启动前清除自身继承的 Ctrl+C 忽略标志后，同一制品通过正常退出、HTTP 与端口关闭、作业后代回收及 --no-restart 退出码 9。日志位于 target/tmp/eloquent-hydration-win/artisan-dev-win-native-*。
 
 同一 Windows x64 制品以更新后的夹具再连续运行两次，均通过。直接运行 main.exe artisan list、inspire、help 均退出 0，传入未注册命令返回非零退出码。重复验收及 CLI 输出位于 target/tmp/eloquent-hydration-win/artisan-dev-win-native-repeat.log 和 artisan-win-native-*.log。
+
+同一 3feac416e 制品通过独立 queue:work 的 Ctrl+Break 验收。夹具先用 queue:pause 在 SQLite 中设置控制状态，收到工作进程的 paused 事件后发送 Ctrl+Break，确认退出码 0 和 stopped 事件的 interrupted 原因。附加到控制台的辅助进程等待自身收到事件后再退出。日志位于 target/tmp/eloquent-hydration-win/artisan-worker-win-native.log。

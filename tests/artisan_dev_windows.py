@@ -10,6 +10,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -19,12 +20,28 @@ def checked(result):
         raise ctypes.WinError(ctypes.get_last_error())
 
 
-def interrupt(pid):
+def interrupt(pid, event=0):
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.FreeConsole()
     checked(kernel.AttachConsole(pid))
     checked(kernel.SetConsoleCtrlHandler(None, True))
-    checked(kernel.GenerateConsoleCtrlEvent(0, 0))
+    # Ctrl+Break 也会发给附加到独立控制台的信号发送进程。
+    if event == 0:
+        checked(kernel.GenerateConsoleCtrlEvent(event, 0))
+        return
+    received = threading.Event()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.DWORD)
+    def handler(_event):
+        received.set()
+        return True
+
+    checked(kernel.SetConsoleCtrlHandler(handler, True))
+    try:
+        checked(kernel.GenerateConsoleCtrlEvent(event, 0))
+        assert received.wait(5), "sender did not receive Ctrl+Break"
+    finally:
+        checked(kernel.FreeConsole())
 
 
 def descendants_exited(pids):
@@ -188,9 +205,52 @@ def asset():
     return 9
 
 
+def worker_break(binary):
+    with tempfile.TemporaryDirectory(prefix="openrust-worker-windows-") as directory:
+        root = Path(directory)
+        (root / ".env").write_text("APP_ENV=local\n", encoding="utf-8")
+        database = root / "jobs.sqlite"
+        database.touch()
+        env = dict(
+            os.environ, APP_BASE_PATH=str(root), APP_ENV="local",
+            QUEUE_CONNECTION="database", DB_CONNECTION="sqlite", DB_DATABASE=str(database),
+        )
+        subprocess.run(
+            [binary, "artisan", "migrate", "--force"], env=env, check=True,
+            capture_output=True, timeout=45,
+        )
+        subprocess.run(
+            [binary, "artisan", "queue:pause", "database:default"], env=env,
+            check=True, capture_output=True, timeout=15,
+        )
+        output = root / "worker.log"
+        args = [binary, "artisan", "queue:work", "database", "--json", "--sleep=1"]
+        with output.open("wb") as log, running_console(args, env, log, log) as worker:
+            try:
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline and worker.poll() is None:
+                    if any(event.get("status") == "paused" for event in events_in(output)):
+                        break
+                    time.sleep(.05)
+                else:
+                    raise AssertionError(output.read_text(encoding="utf-8"))
+                subprocess.run(
+                    [sys.executable, "-B", __file__, "interrupt", str(worker.pid), "1"],
+                    check=True, timeout=15, creationflags=subprocess.DETACHED_PROCESS,
+                )
+                assert worker.wait(timeout=15) == 0
+                assert any(
+                    event.get("status") == "stopped" and event.get("reason") == "interrupted"
+                    for event in events_in(output)
+                )
+            finally:
+                if worker.poll() is None:
+                    worker.kill()
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "interrupt":
-        interrupt(int(sys.argv[2]))
+        interrupt(int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 0)
     elif len(sys.argv) > 1 and sys.argv[1] == "asset":
         return asset()
     else:
@@ -200,7 +260,9 @@ def main():
         binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else "target/debug/main.exe").resolve())
         run(binary, fail=False)
         run(binary, fail=True)
+        worker_break(binary)
         print("Windows Artisan dev: real Ctrl+C, HTTP, queue, Job descendants and no-restart PASS")
+        print("Windows Artisan queue:work: real Ctrl+Break and interrupted status PASS")
     return 0
 
 
