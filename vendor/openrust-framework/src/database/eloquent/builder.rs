@@ -24,7 +24,7 @@ use super::{
     soft_deleting_scope::Trashed,
 };
 
-/// 主键条件支持单值或列表；模型参数请显式传入 getKey() 的结果。
+/// 主键条件接受单值、键列表或模型集合中的主键。
 #[derive(Clone, Debug)]
 pub enum Key {
     Scalar(Value),
@@ -44,6 +44,12 @@ impl<T: Into<Value>> From<Vec<T>> for Key {
 impl<T: Into<Value>, const N: usize> From<[T; N]> for Key {
     fn from(values: [T; N]) -> Self {
         Self::Many(values.into_iter().map(Into::into).collect())
+    }
+}
+
+impl<M: Model> From<&Collection<M>> for Key {
+    fn from(models: &Collection<M>) -> Self {
+        Self::Many(models.model_keys())
     }
 }
 

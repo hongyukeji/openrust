@@ -680,12 +680,11 @@ async fn verify(config: Json, id: &str) {
         assert_eq!(events.iter().filter(|&&event| event == Deleted).count(), 1);
         assert_eq!(Article::destroy(quiet_key.clone()).await.unwrap(), 0);
         assert!(take().is_empty());
-        assert_eq!(
-            Article::force_destroy([quiet_key.clone(), kept_key.clone()])
-                .await
-                .unwrap(),
-            1
-        );
+        let mut batch = Article::query_on(&db).with_trashed();
+        batch.where_key([quiet_key.clone(), kept_key.clone()]);
+        let batch = batch.get().await.unwrap();
+        assert_eq!(take(), [Retrieved, Retrieved]);
+        assert_eq!(Article::force_destroy(&batch).await.unwrap(), 1);
         let events = take();
         assert_eq!(&events[..2], &[Retrieved, Retrieved]);
         assert_eq!(

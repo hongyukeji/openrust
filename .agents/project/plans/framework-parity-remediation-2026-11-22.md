@@ -1093,3 +1093,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 bf46c6556 为基线补齐 Model::destroy 与 Model::force_destroy。通过模型查询选取主键后逐个调用实例删除，保留生命周期事件、全局作用域及成功计数。永久删除包含已软删除行。Windows x64、Rust 1.95.0 的 SQLite 和 MySQL 8.4.13 实测覆盖空列表、重复和不存在主键、监听器取消、软删除与永久删除计数。定向严格 Clippy 和 Rustfmt 通过。PostgreSQL 18.7 通过同目标的自定义表回归，尚未执行批量删除分支。日志位于 target/tmp/eloquent-hydration-win/eloquent-destroy-*。[固定 SoftDeletes 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/SoftDeletes.php)
 
 在 65092b19a 上用隔离 PostgreSQL 18.7 补验批量删除。Windows x64、Rust 1.95.0 的 model_delete_events_on_postgres 实测通过软删除、永久删除、删除事件、监听器取消及计数，并通过 SQLite、MySQL 8.4.13 同场景复验、定向严格 Clippy 和 Rustfmt。日志位于 target/tmp/eloquent-hydration-win/eloquent-destroy-postgres-*。
+
+以 dc938fdea 为基线增加从借用的 Eloquent 集合转换主键的入口。调用方可直接传入集合，删除查询仍按调用模型的主键重新读取记录并派发生命周期事件。Windows x64、Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 定向用例均验证集合永久删除、取消和计数。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-destroy-collection-*。
