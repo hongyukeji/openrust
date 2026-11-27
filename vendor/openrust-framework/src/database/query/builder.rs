@@ -620,6 +620,17 @@ impl<'connection> Builder<'connection> {
             binary_text_column: self.binary_text_column.clone(),
         }
     }
+
+    /// 复制查询并在原执行上下文中使用副本；事务查询的副本独占借用同一事务。
+    pub fn clone_query(&mut self) -> Builder<'_> {
+        let mut query = self.snapshot();
+        query.executor = match &mut self.executor {
+            Executor::Connection(connection) => Executor::Connection(connection.clone()),
+            Executor::Transaction(transaction) => Executor::Transaction(transaction),
+            Executor::Detached(connection) => Executor::Detached(connection.clone()),
+        };
+        query
+    }
     pub fn apply_before_query_callbacks(&mut self) -> DatabaseResult<()> {
         let callbacks = self.before_query.clone();
         for callback in callbacks {

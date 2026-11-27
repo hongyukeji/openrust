@@ -307,6 +307,21 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         reset.r#where("id", "=", 1).value("label").await.unwrap(),
         Value::from("uncommitted")
     );
+    let mut bound = transaction.table("query_sole_items").r#where("id", "=", 2);
+    assert!(bound.clone_without_bindings(&["unknown"]).is_err());
+    let clone = bound.clone_without_bindings(&["where"]).unwrap();
+    assert!(clone.get_bindings().unwrap().is_empty());
+    assert_eq!(
+        clone
+            .set_bindings(vec![1.into()], None)
+            .unwrap()
+            .value("label")
+            .await
+            .unwrap(),
+        Value::from("uncommitted")
+    );
+    assert_eq!(bound.get_bindings().unwrap(), [2.into()]);
+    assert_eq!(bound.value("label").await.unwrap(), Value::from("second"));
     transaction.roll_back(None).await.unwrap();
 }
 

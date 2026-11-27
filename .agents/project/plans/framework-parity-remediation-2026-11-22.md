@@ -993,3 +993,5 @@ Eloquent `first_or` 和 `find_or` 使用类型化 `FindOr` 返回模型或异步
 分页计数接受带参数的 `Expression` 及 `get_count_for_pagination_columns` 列表入口。以 `48151b282` 为基线，在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 实测普通和联合计数的表达式绑定顺序与原查询状态恢复。同目标严格 Clippy 和格式检查通过。测试使用单个绑定表达式，各方言多列 COUNT 语义另验。
 
 带 DISTINCT 的普通分页计数按指定列去重，保留限定列名。以 `1d179d423` 为基线，在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证联表重复行和空值，MySQL 另验双列 DISTINCT。相关目标严格 Clippy 与格式检查通过。
+
+`clone_query` 与 `clone_without_bindings` 复用查询快照，并借用原事务执行副本。以 `40ef8d48b` 为基线，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证副本清空目标绑定、重新绑定后读取同一事务的未提交记录、原查询的绑定仍有效，以及未知类别返回错误。严格 Clippy 与改动文件格式检查通过。

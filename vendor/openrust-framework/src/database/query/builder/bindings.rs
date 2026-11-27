@@ -102,6 +102,15 @@ impl Builder<'_> {
         Ok(self)
     }
 
+    /// 复制查询并清空指定类别的参数，保留其他类别及查询结构。
+    pub fn clone_without_bindings(&mut self, kinds: &[&str]) -> DatabaseResult<Builder<'_>> {
+        let mut query = self.clone_query();
+        for kind in kinds {
+            query = query.set_bindings(Vec::new(), Some(kind))?;
+        }
+        Ok(query)
+    }
+
     pub(super) fn natural_bindings(&self, kind: usize) -> DatabaseResult<Vec<Value>> {
         let mut sql = String::new();
         let mut values = Vec::new();
