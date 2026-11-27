@@ -1,6 +1,5 @@
 use std::{io, path::PathBuf, sync::Arc, task::Poll};
 
-#[cfg(unix)]
 use openrust::filesystem::WriteOptions;
 use openrust::{
     config::Repository,
@@ -169,6 +168,38 @@ async fn stream_failures_and_cancellation_leave_existing_file_intact() {
     let mut rest = Vec::new();
     stream.read_to_end(&mut rest).await.unwrap();
     assert_eq!(first.len() + rest.len(), 512 * 1024);
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn explicit_private_write_remains_readable_and_removable() {
+    let root = Sandbox::new();
+    let disk = root.manager(true).disk(Some("public")).unwrap();
+    assert!(
+        disk.put_with_options(
+            "folder/hidden",
+            b"private",
+            WriteOptions {
+                visibility: Some(Visibility::Private),
+            },
+        )
+        .await
+        .unwrap()
+    );
+    assert_eq!(
+        disk.get_visibility("folder/hidden").await.unwrap(),
+        Visibility::Private
+    );
+    assert_eq!(
+        disk.get("folder/hidden").await.unwrap().unwrap(),
+        b"private"
+    );
+    assert!(disk.copy("folder/hidden", "folder/copy").await.unwrap());
+    assert_eq!(
+        disk.get_visibility("folder/copy").await.unwrap(),
+        Visibility::Private
+    );
+    assert!(disk.delete("folder/hidden").await.unwrap());
 }
 
 #[cfg(unix)]

@@ -7,6 +7,9 @@ use std::{
 use cap_std::{ambient_authority, fs::Dir};
 use tokio::io::{AsyncRead, AsyncWriteExt as _};
 
+#[cfg(windows)]
+mod windows_permissions;
+
 use super::{
     FilesystemError, FilesystemResult, LocalPermissions, Visibility,
     filesystem_adapter::validate_path,
@@ -137,8 +140,12 @@ impl LocalFilesystemAdapter {
         reader: &mut (impl AsyncRead + Unpin),
         visibility: Option<Visibility>,
     ) -> FilesystemResult<()> {
-        #[cfg(not(unix))]
+        #[cfg(not(any(unix, windows)))]
         if visibility.is_some() {
+            return Err(FilesystemError::UnsupportedOperation);
+        }
+        #[cfg(windows)]
+        if visibility == Some(Visibility::Public) {
             return Err(FilesystemError::UnsupportedOperation);
         }
         #[cfg(unix)]
@@ -148,7 +155,7 @@ impl LocalFilesystemAdapter {
         let disk = self.clone_for_task();
         let (stage, file) = blocking(move || {
             let (parent, destination) = disk.resolve(&path, true)?;
-            StagedWrite::create(parent, destination)
+            StagedWrite::create(parent, destination, visibility)
         })
         .await?;
         let mut writer = tokio::fs::File::from_std(file);
@@ -386,6 +393,10 @@ pub(crate) fn open_public_file(
             return Err(io::ErrorKind::PermissionDenied.into());
         }
     }
+    #[cfg(windows)]
+    if windows_permissions::is_private(&file)? {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     Ok(file)
 }
 
@@ -449,7 +460,16 @@ fn read_visibility(file: &std::fs::File, permissions: LocalPermissions) -> io::R
     Ok(permissions.file_visibility(file_mode(file)?))
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn read_visibility(file: &std::fs::File, _: LocalPermissions) -> io::Result<Visibility> {
+    if windows_permissions::is_private(file)? {
+        Ok(Visibility::Private)
+    } else {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+}
+
+#[cfg(not(any(unix, windows)))]
 fn read_visibility(_: &std::fs::File, _: LocalPermissions) -> io::Result<Visibility> {
     Err(io::ErrorKind::Unsupported.into())
 }
@@ -468,13 +488,21 @@ struct StagedWrite {
 }
 
 impl StagedWrite {
-    fn create(parent: Dir, destination: PathBuf) -> io::Result<(Self, std::fs::File)> {
+    fn create(
+        parent: Dir,
+        destination: PathBuf,
+        _visibility: Option<Visibility>,
+    ) -> io::Result<(Self, std::fs::File)> {
         let mut options = cap_std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
         {
             use cap_std::fs::OpenOptionsExt as _;
             options.mode(0o600);
+        }
+        #[cfg(windows)]
+        if _visibility == Some(Visibility::Private) {
+            windows_permissions::allow_dacl_write(&mut options);
         }
         let (name, file) = loop {
             let name = format!("{STAGING_PREFIX}{:032x}", fastrand::u128(..));
@@ -484,14 +512,16 @@ impl StagedWrite {
                 Err(error) => return Err(error),
             }
         };
-        Ok((
-            Self {
-                parent,
-                name,
-                destination,
-            },
-            file,
-        ))
+        let stage = Self {
+            parent,
+            name,
+            destination,
+        };
+        #[cfg(windows)]
+        if _visibility == Some(Visibility::Private) {
+            windows_permissions::make_private(&file)?;
+        }
+        Ok((stage, file))
     }
 
     fn publish(mut self) -> io::Result<()> {

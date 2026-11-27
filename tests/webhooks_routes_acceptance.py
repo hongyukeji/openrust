@@ -1238,7 +1238,22 @@ def check_attachment_storage(binary, env, root, port, driver, sql):
             scope_hash = hashlib.sha256(scope.encode()).hexdigest()
             obj = disk_root / "webhook-client" / scope_hash / f"{receipt}.multipart"
             assert set(disk_root.rglob("*.multipart")) == {orphan, obj}
-            assert obj.read_bytes() == body and obj.stat().st_mode & 0o077 == 0
+            assert obj.read_bytes() == body
+            if os.name == "nt":
+                result = subprocess.run(
+                    ["powershell.exe", "-NoProfile", "-Command",
+                     "$ErrorActionPreference = 'Stop'; "
+                     "$acl = [IO.FileInfo]::new($env:OPENRUST_TEST_ATTACHMENT_PATH).GetAccessControl(); "
+                     "if (-not $acl.AreAccessRulesProtected) { exit 1 }; "
+                     "$acl.Access | ForEach-Object { "
+                     "$_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }"],
+                    env=os.environ | {"OPENRUST_TEST_ATTACHMENT_PATH": str(obj)},
+                    capture_output=True, text=True, timeout=15,
+                )
+                assert result.returncode == 0, (result.stdout, result.stderr)
+                assert sorted(result.stdout.split()) == ["S-1-3-4", "S-1-5-18"], result.stdout
+            else:
+                assert obj.stat().st_mode & 0o077 == 0
             assert sql(f"SELECT length(raw_body) FROM webhook_calls WHERE id='{receipt}'") == "0"
             assert json.loads(sql(f"SELECT attachment_reference FROM webhook_calls WHERE id='{receipt}'")) == {
                 "disk": "local", "digest": hashlib.sha256(body).hexdigest(), "length": len(body),

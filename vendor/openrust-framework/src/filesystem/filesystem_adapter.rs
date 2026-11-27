@@ -340,7 +340,13 @@ impl FilesystemAdapter {
         let Some(mut reader) = self.read_stream(from).await? else {
             return Ok(false);
         };
-        let visibility = self.get_visibility(from).await?;
+        let visibility = match self.get_visibility(from).await {
+            Ok(visibility) => visibility,
+            #[cfg(windows)]
+            // 无法把其他 Windows ACL 映射为可见性时，复制件仍须限制访问。
+            Err(FilesystemError::UnsupportedOperation) => Visibility::Private,
+            Err(error) => return Err(error),
+        };
         self.write_stream_with_options(
             to,
             &mut reader,

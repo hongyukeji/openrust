@@ -9,3 +9,10 @@
 尚需通过暂存登记执行有界补偿，完成引用与附件的协同留存，并在跨主机共享磁盘及远端驱动上验收。WC-10、WH-02 及 WH-06 仍保留其余门禁。
 
 最终 SQLite、PostgreSQL 18.7、MySQL 8.4.13 每库通过本批 7 个真实 HTTP 和 3 次独立 Worker。迁移分别在仅有暂存登记和仅有已提交引用时拒绝真实回滚，预演仍输出迁移语句，隔离夹具解除引用后可以回滚再迁移。迁移查询使用当前事务或写连接。旧接收、签名和许可回归、全仓格式、两 Webhook feature 的 workspace/all-targets 严格 Clippy、三语示例及站点浏览器通过。隔离应用、数据库、测试附件及站点输出已清理。
+
+
+## Windows 本地私有附件
+
+Windows 本地驱动在写入任何正文前，通过文件句柄为暂存文件设置受保护的 DACL，仅授予文件所有者和 SYSTEM 访问权限。发布时保留 DACL，静态文件入口拒绝具有该私有 DACL 的文件。显式私有写入可读回、复制和删除。Windows 无法识别源文件可见性时，本地复制使用私有权限。显式公开写入和修改文件的可见性仍返回不支持。 [Windows 文件权限](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights)
+
+Windows x64、Rust 1.95.0 的 filesystem_local 六项测试、严格 Clippy 和 Rustfmt 通过。SQLite 路由套件的附件阶段通过七次真实 HTTP 和三次独立 Worker，核对磁盘 DACL、原文字节、并发去重、篡改拒绝、回滚和崩溃补偿。整套通过 139 次真实 HTTP 和 86 次独立 Worker。日志位于 target/tmp/eloquent-hydration-win/windows-private-final-*.log 和 target/tmp/webhook-recovery-win/private-acl-routes-final-sqlite.log。
