@@ -2111,6 +2111,48 @@ impl<M: Model> Builder<'static, M> {
             .await
     }
 
+    /// 执行当前底层查询并水合模型。调用方可事先应用全局作用域。
+    #[track_caller]
+    pub fn get_models(self) -> impl Future<Output = DatabaseResult<Vec<M>>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            let query = self.apply_default_counts()?;
+            let hydration = query.hydration();
+            let mut models = hydration.rows(query.get_query().get().await?);
+            super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+            Ok(models)
+        })
+    }
+
+    /// 将原始属性水合为模型并派发 retrieved 事件。
+    pub async fn hydrate(
+        &self,
+        rows: impl IntoIterator<Item = Attributes>,
+    ) -> DatabaseResult<Collection<M>> {
+        let hydration = self.hydration();
+        let mut models = rows
+            .into_iter()
+            .map(|row| hydration.model(row))
+            .collect::<Vec<_>>();
+        super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+        Ok(M::new_collection(models))
+    }
+
+    /// 在已有模型上执行当前构造器的预加载配置。
+    pub async fn eager_load_relations(&self, models: &mut [M]) -> DatabaseResult<()> {
+        load_eager(self.eager_load.clone(), models).await
+    }
+
+    fn hydration(&self) -> Hydration<M> {
+        Hydration {
+            connection: self.connection.clone(),
+            casts: self.casts.clone(),
+            eager: self.eager_load.clone(),
+            existence: self.existence_attributes.clone(),
+            pivot: self.pivot,
+            table: self.model_table,
+        }
+    }
+
     async fn get_models_using_transaction(
         self,
         mut transaction: Option<&mut crate::database::Transaction>,
@@ -2865,7 +2907,10 @@ impl<M: Model> Hydration<M> {
     }
 
     fn row(&self, row: Row) -> M {
-        let mut attributes = row.into_columns().into_iter().collect();
+        self.model(row.into_columns().into_iter().collect())
+    }
+
+    fn model(&self, mut attributes: Attributes) -> M {
         cast_existence(&mut attributes, &self.existence);
         let mut state = ModelState::hydrated_attributes(
             attributes,

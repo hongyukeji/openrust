@@ -158,6 +158,10 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
     let model = q().find_or_fail(1).await.unwrap();
+    assert_eq!(q().get_models().await.unwrap().len(), 4);
+    let scoped = q().apply_scopes().unwrap().get_models().await.unwrap();
+    assert_eq!(scoped.len(), 1);
+    assert_eq!(scoped[0].get_key(), Some(&1.into()));
     let mut matching = q().order_by("id", "asc");
     matching.r#where("id", "=", 99).or_where("id", ">=", 1);
     assert_eq!(

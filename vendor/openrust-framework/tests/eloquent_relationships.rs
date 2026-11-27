@@ -3442,6 +3442,24 @@ fn verify_default_eager_loads(
             assert_eq!(select_count(db).await - baseline, 3);
         }
         let source = &models[0];
+        let mut hydrated = ordered()
+            .hydrate([source.state().get_attributes().clone()])
+            .await
+            .unwrap()
+            .into_iter()
+            .collect::<Vec<_>>();
+        assert!(hydrated[0].state().exists());
+        assert!(!hydrated[0].state().is_dirty());
+        assert!(!hydrated[0].relation_loaded("posts"));
+        ordered().eager_load_relations(&mut hydrated).await.unwrap();
+        assert!(hydrated[0].relation_loaded("posts"));
+        let raw_models = ordered().get_models().await.unwrap();
+        assert_eq!(raw_models.len(), models.len());
+        assert!(
+            raw_models
+                .iter()
+                .all(|model| !model.relation_loaded("posts"))
+        );
         let model_row = source
             .new_query()
             .unwrap()
