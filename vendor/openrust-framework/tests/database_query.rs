@@ -82,6 +82,21 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     assert_eq!(paged.pluck("id").await.unwrap(), [Value::from(3)]);
     let mut grouped = table().select(["label"]).group_by(&["label"]).limit(1);
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 3);
+    let mut union = table()
+        .select(["id"])
+        .order_by("id", "asc")
+        .limit(1)
+        .offset(1)
+        .union_all(&mut table().select(["id"]).r#where("id", "=", 3))
+        .unwrap()
+        .order_by("id", "asc")
+        .limit(1)
+        .offset(1);
+    assert_eq!(union.get_count_for_pagination("*").await.unwrap(), 2);
+    assert_eq!(
+        union.get().await.unwrap()[0].get("id"),
+        Some(&Value::from(3))
+    );
     let reset = table()
         .select(["label"])
         .r#where("id", "=", 99)

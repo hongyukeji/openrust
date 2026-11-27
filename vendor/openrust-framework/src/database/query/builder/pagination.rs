@@ -197,19 +197,24 @@ impl Builder<'_> {
             .find(" as ")
             .map_or(column, |offset| &column[..offset]);
         let wrapped_column = self.grammar.column(column)?;
-        let orders = mem::take(&mut self.orders);
+        let keep_inner_pagination =
+            !self.unions.is_empty() && self.groups.is_empty() && self.havings.is_empty();
+        let inner = (!keep_inner_pagination).then(|| {
+            (
+                mem::take(&mut self.orders),
+                self.limit.take(),
+                self.offset.take(),
+            )
+        });
         let union_orders = mem::take(&mut self.union_orders);
-        let limits = (
-            self.limit.take(),
-            self.offset.take(),
-            self.union_limit.take(),
-            self.union_offset.take(),
-        );
+        let union_limits = (self.union_limit.take(), self.union_offset.take());
         let lock = self.lock.take();
-        let order_changes = self
-            .binding_changes
-            .as_mut()
-            .map(|changes| (changes[6].take(), changes[8].take()));
+        let order_changes = self.binding_changes.as_mut().map(|changes| {
+            (
+                (!keep_inner_pagination).then(|| changes[6].take()),
+                changes[8].take(),
+            )
+        });
         let compiled = if self.groups.is_empty()
             && self.havings.is_empty()
             && self.unions.is_empty()
@@ -224,13 +229,19 @@ impl Builder<'_> {
                 )
             })
         };
-        self.orders = orders;
+        if let Some((orders, limit, offset)) = inner {
+            self.orders = orders;
+            self.limit = limit;
+            self.offset = offset;
+        }
         self.union_orders = union_orders;
-        (self.limit, self.offset, self.union_limit, self.union_offset) = limits;
+        (self.union_limit, self.union_offset) = union_limits;
         self.lock = lock;
         if let Some((order, union_order)) = order_changes {
             let changes = self.binding_changes.as_mut().expect("绑定更改仍存在");
-            changes[6] = order;
+            if let Some(order) = order {
+                changes[6] = order;
+            }
             changes[8] = union_order;
         }
         let (sql, bindings) = compiled?;
