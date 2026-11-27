@@ -1009,3 +1009,5 @@ Eloquent `first_or` 和 `find_or` 使用类型化 `FindOr` 返回模型或异步
 `TestResponse` 的 `dd_body`、`dd_json`、`dd_headers` 和 `dd_session` 返回框架既有的 `HttpError::DumpAndDie`，通过错误传播终止当前测试操作。以 `4a8d739d1` 为基线，Windows x64、Rust 1.95.0 的 10 项真实响应断言测试通过，覆盖正文、JSON 路径、响应头与会话诊断。相关目标严格 Clippy 与逐文件格式检查通过。
 
 固定 Windows x64 隔离快照以 `5cbc7aba1` 为基线，通过 Rust 1.95.0 的全工作区严格 Clippy。修正两处固定握手回调诊断、平台限定的 Cloud 与 Passport 测试代码、Validation 测试分支和环境文件 ACL 夹具。AI Live、Cloud、环境文件、HTTP WebSocket 和 Validation 共 48 项实际测试通过。Passport 安装用例通过编译检查，完整生成安装流程仍单列。逐文件格式通过，全仓格式运行仍遇到 Windows 206。此次另对固定 `5cbc7aba1` 复验 PostgreSQL 18.7 与 PgBouncer 1.26.1 的事务池实际查询，关闭具名语句跟踪，使用独立直连库与池化库并完成容器和网络回收。日志位于 `target/tmp/controllers-win/windows-clippy-*.log`、`windows-full-clippy-*.log` 和 `windows-pgbouncer.log`。
+
+Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差异后 29 个工作区包全部通过。逐包使用 `cargo fmt -p <包名> --check`，其中框架包通过 Cargo 元数据列出 388 个目标入口，由同版本 Rustfmt 每批检查 25 个入口。该方式避开一次性调用的 Windows 206。

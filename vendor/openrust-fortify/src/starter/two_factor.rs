@@ -414,12 +414,10 @@ macro_rules! reader {
             request: &mut Request,
         ) -> HttpFuture<'_, Result<Response, HttpError>> {
             Box::pin(async move {
-                Ok(client::no_store(
-                    Response::json(
-                        StatusCode::OK,
-                        ApiResult::success(read::<M>(request, Read::$kind, false).await?),
-                    )?,
-                ))
+                Ok(client::no_store(Response::json(
+                    StatusCode::OK,
+                    ApiResult::success(read::<M>(request, Read::$kind, false).await?),
+                )?))
             })
         }
     };

@@ -13,9 +13,7 @@ use openrust::{
         Body, HeaderMap, HttpError, HttpFuture, Method, Request, RequestField, RequestValue,
         Response, ResponseMacro, StatusCode, StreamedEvent, StreamedJson, UploadedFileValue,
     },
-    routing::{
-        ControllerDispatcher, ResourceAction, ResourceController, Router, RoutingError,
-    },
+    routing::{ControllerDispatcher, ResourceAction, ResourceController, Router, RoutingError},
     support::{
         BackedEnum, ProviderResult, ServiceProvider,
         facades::{Response as ResponseFacade, Route},
