@@ -1657,6 +1657,17 @@ async fn verify(db: Connection, mysql: bool) {
     );
     assert!(model.get_attribute("created_at").is_some());
 
+    let qualified = model.qualify_columns([
+        Column::from("article_id"),
+        Column::from("articles.title"),
+        Column::from(Expression::new("? AS selected").with_bindings(vec!["bound".into()])),
+    ]);
+    assert!(matches!(&qualified[0], Column::Identifier(name) if name == "articles.article_id"));
+    assert!(matches!(&qualified[1], Column::Identifier(name) if name == "articles.title"));
+    let projection = query().select(qualified).find_or_fail(1).await.unwrap();
+    assert_eq!(projection.get_attribute("title"), Some(&"Initial".into()));
+    assert_eq!(projection.get_attribute("selected"), Some(&"bound".into()));
+
     let mut hydrated = query().find_or_fail(1).await.unwrap();
     assert!(!hydrated.state().was_recently_created());
     assert_eq!(hydrated.get_attribute("protected"), Some(&7.into()));

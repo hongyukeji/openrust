@@ -1,7 +1,10 @@
 use std::{borrow::Cow, future::Future};
 
 use crate::{
-    database::{Connection, DatabaseError, DatabaseResult, Db, Value, events::with_query_caller},
+    database::{
+        Connection, DatabaseError, DatabaseResult, Db, Value, events::with_query_caller,
+        query::Column,
+    },
     http::{
         HttpError, HttpFuture,
         resources::json::{JsonResource, UseResource},
@@ -28,12 +31,37 @@ pub enum ModelKeyType {
     Ulid,
 }
 
+pub(super) fn qualify_column(table: &str, column: &str) -> String {
+    if column.contains('.') {
+        return column.to_owned();
+    }
+    format!("{table}.{column}")
+}
+
 /// A model type implemented by the application.
 pub trait Model: Sized + Send + Sync + 'static {
     fn metadata() -> &'static ModelMetadata;
     fn from_state(state: ModelState) -> Self;
     fn state(&self) -> &ModelState;
     fn state_mut(&mut self) -> &mut ModelState;
+
+    /// 为未限定的列名补上模型表名，保留表达式及其绑定。
+    fn qualify_column(&self, column: impl Into<Column>) -> Column {
+        match column.into() {
+            Column::Identifier(name) => {
+                Column::Identifier(qualify_column(Self::metadata().table, &name))
+            }
+            column @ Column::Raw(_) => column,
+        }
+    }
+
+    /// 按原顺序限定多个列，可直接传给查询的 select 入口。
+    fn qualify_columns(&self, columns: impl IntoIterator<Item = impl Into<Column>>) -> Vec<Column> {
+        columns
+            .into_iter()
+            .map(|column| self.qualify_column(column))
+            .collect()
+    }
 
     /// Builds the resource declared for this model.
     fn to_resource(self) -> <Self as UseResource>::Resource

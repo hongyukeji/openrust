@@ -1013,3 +1013,5 @@ Eloquent `first_or` 和 `find_or` 使用类型化 `FindOr` 返回模型或异步
 Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差异后 29 个工作区包全部通过。逐包使用 `cargo fmt -p <包名> --check`，其中框架包通过 Cargo 元数据列出 388 个目标入口，由同版本 Rustfmt 每批检查 25 个入口。该方式避开一次性调用的 Windows 206。
 
 以 069b3ac7f 为基线，补齐 TestResponse 的 JSON 结构可选数据。普通和严格两种断言新增 with_data 入口，复用原有字段核对。空数据选用响应正文，空结构检查正文可解码为数组或对象。Windows x64 与 Rust 1.95.0 的 test_response_assertions 10 项及同目标严格 Clippy 通过，真实应用覆盖显式嵌套数据、空结构、响应正文回退失败。固定上游见 [TestResponse](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php) 与 [AssertableJsonString](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/AssertableJsonString.php)。
+
+以 9e58799e8 为基线，补齐 Eloquent Model 的 qualify_column 和 qualify_columns。列名按模型表限定，原有表限定名保留，Column::Raw 中的表达式和绑定按原顺序传入查询。Builder 复用标识符限定逻辑并继续使用自己的表别名。固定上游为 [Model](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Model.php)。Windows x64 与 Rust 1.95.0 的 eloquent_models 在 SQLite 和隔离 MySQL 8.4.13 上共通过 3 项，包含真实查询投影及绑定读取。同目标严格 Clippy 与逐文件格式检查通过。

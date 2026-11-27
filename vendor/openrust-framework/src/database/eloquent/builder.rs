@@ -603,10 +603,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     pub fn qualify_column(&self, column: &str) -> String {
-        if column.contains('.') {
-            return column.to_owned();
-        }
-        format!("{}.{column}", self.table_name())
+        super::model::qualify_column(self.table_name(), column)
     }
 
     pub(super) fn table_name(&self) -> &str {
