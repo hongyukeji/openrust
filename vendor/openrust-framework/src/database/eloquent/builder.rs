@@ -2352,15 +2352,25 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) async fn simple_paginate_hydrated(
-        self,
+        mut self,
         mut options: PageOptions<'_>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<Paginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
         let key = self.qualify_column(M::metadata().primary_key);
+        let callbacks = mem::take(&mut self.after_query);
         let (query, hydration) = self.hydration_query()?;
+        let query = query.order_for_pagination(&key);
+        if !callbacks.is_empty() {
+            let (rows, page, size, links) = query.simple_page_rows(options).await?;
+            let mut models = hydration.rows(rows);
+            hydrate(&mut models, &hydration.connection)?;
+            super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+            load_eager(hydration.eager, &mut models).await?;
+            let models = run_after_query(&callbacks, M::new_collection(models))?;
+            return Ok(Paginator::from_model_query(models, page, size, links));
+        }
         let mut page = query
-            .order_for_pagination(&key)
             .simple_paginate_with(options)
             .await?
             .map_items(|rows| hydration.rows(rows));

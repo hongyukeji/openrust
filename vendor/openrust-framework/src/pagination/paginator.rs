@@ -227,6 +227,21 @@ impl<T> Paginator<T> {
 }
 
 impl<M: Model> Paginator<M> {
+    pub(crate) fn from_model_query(
+        models: crate::database::eloquent::Collection<M>,
+        page: u64,
+        size: u64,
+        links: Links,
+    ) -> Self {
+        let (items, keys) = models.into_parts();
+        let mut paginator = Self::from_query(items, page, size, links);
+        paginator.keys = keys.map(|mut keys| {
+            keys.truncate(paginator.items.len());
+            keys
+        });
+        paginator
+    }
+
     pub(crate) fn apply_model_collection<E>(
         &mut self,
         transform: impl FnOnce(

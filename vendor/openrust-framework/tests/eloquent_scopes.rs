@@ -604,6 +604,19 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert_eq!(page.total(), 0);
+    let page = q()
+        .without_global_scopes()
+        .order_by("id", "asc")
+        .after_query(|models| {
+            assert_eq!(models.len(), 3);
+            Ok(Collection::new(models.into_iter().skip(1).collect()))
+        })
+        .simple_paginate(2)
+        .await
+        .unwrap();
+    assert_eq!(page.items().len(), 2);
+    assert_eq!(page.items()[1].get_key(), Some(&3.into()));
+    assert!(!page.has_more_pages());
     let filtered: Vec<_> = q()
         .without_global_scopes()
         .order_by("id", "asc")
