@@ -345,6 +345,36 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .unwrap()
             .is_none()
     );
+    if db.get_driver_name() == "mysql" {
+        let mut snapshot = db.begin_transaction().await.unwrap();
+        assert!(
+            snapshot
+                .select("select id from parity_scope_items where id = 99", &[])
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        db.statement("insert into parity_scope_items values (99,1,1,null)", &[])
+            .await
+            .unwrap();
+        let existing = q()
+            .create_or_first_in_transaction(
+                &mut snapshot,
+                [("id".into(), 99.into())].into_iter().collect(),
+                openrust::database::eloquent::Attributes::from([
+                    ("visible".into(), 1.into()),
+                    ("tenant".into(), 1.into()),
+                ]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(existing.get_key(), Some(&99.into()));
+        assert!(!existing.state().was_recently_created());
+        snapshot.roll_back(None).await.unwrap();
+        db.statement("delete from parity_scope_items where id = 99", &[])
+            .await
+            .unwrap();
+    }
     let mut grouped_not = q().without_global_scopes().order_by("id", "asc");
     grouped_not.where_not(|conditions| {
         conditions

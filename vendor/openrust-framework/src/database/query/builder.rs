@@ -605,6 +605,14 @@ impl<'connection> Builder<'connection> {
         self.lock(false)
     }
 
+    pub(in crate::database) fn shared_lock_if_unlocked(self) -> Self {
+        if self.lock.is_none() {
+            self.shared_lock()
+        } else {
+            self
+        }
+    }
+
     /// 回调返回修改后的查询，沿用 Builder 的所有权链式接口。
     pub fn before_query(
         mut self,

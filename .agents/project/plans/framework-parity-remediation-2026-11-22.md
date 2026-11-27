@@ -1155,3 +1155,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 486fa1f69 为基线增加 increment_or_create_in_transaction。复用计数校验、行锁、模型增量转换和同事务回读。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 验证同一事务内计数从 5 增至 7、模型新建标记，以及外层回滚。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-transaction-counter-*。
 
 以 2317770f5 为基线增加 restore_or_create_in_transaction 与 create_or_restore_in_transaction。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 验证查找命中与唯一键冲突两条恢复路径，以及回滚后记录重新被软删除作用域隐藏。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-transaction-restore-*。
+
+以 47a4e4c91 为基线修复事务内唯一键冲突回查的 MySQL 快照问题。MySQL／MariaDB 语法分支在调用方未配置锁时使用共享锁读取当前记录。MySQL 8.4.13 实测先建立快照，再由第二连接提交同键记录，修复前重现回查失败，修复后返回已提交记录。SQLite 与 PostgreSQL 18.7 定向回归、严格 Clippy 与 Rustfmt 通过。MariaDB 独立实例仍待验。日志位于 target/tmp/eloquent-hydration-win/eloquent-mysql-snapshot-*。[MySQL 一致性读取](https://dev.mysql.com/doc/refman/8.4/en/innodb-consistent-read.html)

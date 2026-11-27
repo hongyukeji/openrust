@@ -1977,6 +1977,13 @@ impl<M: Model> Builder<'static, M> {
                         && super::persistence::is_unique_violation(&error) =>
                 {
                     self.add_lookup_attributes(attributes);
+                    if matches!(
+                        transaction.get_connection().get_driver_name(),
+                        "mysql" | "mariadb"
+                    ) {
+                        // 一致性快照可能早于冲突记录的提交，锁定读取使用当前数据。
+                        self.query = self.query.shared_lock_if_unlocked();
+                    }
                     self.limit(1)
                         .get_in_transaction(transaction)
                         .await?
