@@ -856,10 +856,20 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 返回底层查询当前的行数上限。
+    pub fn get_limit(&self) -> Option<u64> {
+        self.query.get_limit()
+    }
+
     #[must_use]
     pub fn offset(mut self, offset: u64) -> Self {
         self.query = self.query.offset(offset);
         self
+    }
+
+    /// 返回底层查询当前的偏移量。
+    pub fn get_offset(&self) -> Option<u64> {
+        self.query.get_offset()
     }
 
     pub fn with_scope(&mut self, scope: &dyn Scope<M>) -> DatabaseResult<&mut Self> {
@@ -1827,6 +1837,12 @@ impl<M: Model> Builder<'static, M> {
     pub fn without(mut self, names: &[&str]) -> Self {
         self.eager_load = self.eager_load.without(names);
         self
+    }
+
+    /// 清空当前查询配置的全部预加载关系。
+    #[must_use]
+    pub fn without_eager_loads(self) -> Self {
+        self.set_eager_loads(EagerLoads::default())
     }
 
     /// Replaces this query's eager loads with the supplied relationships.

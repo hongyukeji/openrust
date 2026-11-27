@@ -181,6 +181,16 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    assert_eq!(q().get_limit(), None);
+    assert_eq!(q().get_offset(), None);
+    let limited = q()
+        .without_global_scopes()
+        .order_by("id", "asc")
+        .limit(1)
+        .offset(2);
+    assert_eq!(limited.get_limit(), Some(1));
+    assert_eq!(limited.get_offset(), Some(2));
+    assert_eq!(ids(limited.get().await.unwrap()), [3]);
     let query = q();
     let columns = query.qualify_columns([
         query::Column::from("id"),
@@ -795,9 +805,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .collect::<Vec<_>>(),
         vec![10]
     );
-    let query = q()
-        .set_eager_loads(saved)
-        .set_eager_loads(EagerLoads::default());
+    let query = q().set_eager_loads(saved).without_eager_loads();
     assert_eq!(
         json!(query.get_eager_loads().names().collect::<Vec<_>>()),
         reference["eager_reset"]
