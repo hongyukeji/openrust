@@ -16,3 +16,5 @@
 Windows 本地驱动在写入任何正文前，通过文件句柄为暂存文件设置受保护的 DACL，仅授予文件所有者和 SYSTEM 访问权限。发布时保留 DACL，静态文件入口拒绝具有该私有 DACL 的文件。显式私有写入可读回、复制和删除。Windows 无法识别源文件可见性时，本地复制使用私有权限。显式公开写入和修改文件的可见性仍返回不支持。 [Windows 文件权限](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights)
 
 Windows x64、Rust 1.95.0 的 filesystem_local 六项测试、严格 Clippy 和 Rustfmt 通过。SQLite 路由套件的附件阶段通过七次真实 HTTP 和三次独立 Worker，核对磁盘 DACL、原文字节、并发去重、篡改拒绝、回滚和崩溃补偿。整套通过 139 次真实 HTTP 和 86 次独立 Worker。日志位于 target/tmp/eloquent-hydration-win/windows-private-final-*.log 和 target/tmp/webhook-recovery-win/private-acl-routes-final-sqlite.log。
+
+同批 PostgreSQL 18.7 和 MySQL 8.4.13 路由复验均退出 0。两库各通过 139 次真实 HTTP 和 86 次独立 Worker，其中附件阶段各执行七次 HTTP 和三次 Worker。Windows 夹具直接读取 DACL 验证继承保护及所有者和 SYSTEM 的访问项。跨库日志位于 target/tmp/webhook-recovery-win/private-acl-routes-final-postgres.log 和 private-acl-routes-final-mysql.log。
