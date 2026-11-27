@@ -656,6 +656,21 @@ impl<'connection> Builder<'connection> {
             !self.executor.source().is_sqlite(),
         )
     }
+
+    /// 向标准输出写入嵌入绑定值的 SQL，保留查询用于后续执行。
+    pub fn dump_raw_sql(&mut self) -> DatabaseResult<&mut Self> {
+        self.dump_raw_sql_to(std::io::stdout().lock())
+    }
+
+    /// 向指定输出写入嵌入绑定值的 SQL。
+    pub fn dump_raw_sql_to(
+        &mut self,
+        mut output: impl std::io::Write,
+    ) -> DatabaseResult<&mut Self> {
+        let sql = self.to_raw_sql()?;
+        writeln!(output, "{sql}").map_err(DatabaseError::QueryDiagnosticIo)?;
+        Ok(self)
+    }
     pub fn to_sql(&mut self) -> DatabaseResult<String> {
         self.apply_before_query_callbacks()?;
         self.compile(None).map(|(sql, _)| sql)

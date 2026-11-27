@@ -49,6 +49,26 @@ async fn query_metadata_reports_explicit_projection_and_outer_union_pagination()
 }
 
 #[tokio::test]
+async fn query_can_dump_bound_sql_and_then_execute() {
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    db.statement("create table items (name text)", &[])
+        .await
+        .unwrap();
+    db.statement("insert into items values (?)", &["O'Neil".into()])
+        .await
+        .unwrap();
+    let mut query = db.table("items").r#where("name", "=", "O'Neil");
+    let mut dump = Vec::new();
+    query.dump_raw_sql_to(&mut dump).unwrap();
+    assert_eq!(
+        dump,
+        b"select * from \"items\" where \"name\" = 'O''Neil'\n"
+    );
+    assert_eq!(query.get_bindings().unwrap(), vec!["O'Neil".into()]);
+    assert!(query.exists().await.unwrap());
+}
+
+#[tokio::test]
 async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     let driver = std::env::var("OPENRUST_SOLE_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {
