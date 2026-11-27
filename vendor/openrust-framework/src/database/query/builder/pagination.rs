@@ -265,24 +265,20 @@ impl Builder<'_> {
                 self.relation_qualifier()
             ))];
         }
-        let count_star = matches!(columns, [Column::Identifier(column)] if column == "*");
-        let compiled = if self.groups.is_empty()
-            && self.havings.is_empty()
-            && self.unions.is_empty()
-            && (!self.distinct || !count_star)
-        {
-            self.compile(Some(("count", columns)))
-        } else {
-            (|| {
-                let (inner, inner_bindings) = self.compile(None)?;
-                let mut sql = String::from("select count(");
-                let mut bindings = Vec::new();
-                self.compile_columns(columns, &mut sql, &mut bindings, false)?;
-                sql.push_str(&format!(") from ({inner}) as aggregate_table"));
-                bindings.extend(inner_bindings);
-                Ok((sql, bindings))
-            })()
-        };
+        let compiled =
+            if self.groups.is_empty() && self.havings.is_empty() && self.unions.is_empty() {
+                self.compile(Some(("count", columns)))
+            } else {
+                (|| {
+                    let (inner, inner_bindings) = self.compile(None)?;
+                    let mut sql = String::from("select count(");
+                    let mut bindings = Vec::new();
+                    self.compile_columns(columns, &mut sql, &mut bindings, false)?;
+                    sql.push_str(&format!(") from ({inner}) as aggregate_table"));
+                    bindings.extend(inner_bindings);
+                    Ok((sql, bindings))
+                })()
+            };
         if group_join_projection {
             self.columns.clear();
         }

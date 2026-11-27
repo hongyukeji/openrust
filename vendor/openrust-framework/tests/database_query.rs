@@ -608,6 +608,14 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         )
         .select(["items.id", "items.label", "matches.id as match_id"])
         .distinct();
+    let mut distinct_page = table()
+        .select_raw("CASE WHEN id > 1 THEN 1 ELSE 0 END AS bucket", vec![])
+        .distinct();
+    assert_eq!(
+        distinct_page.get_count_for_pagination("*").await.unwrap(),
+        3
+    );
+    assert_eq!(distinct_page.get().await.unwrap().len(), 2);
     assert_eq!(
         joined_distinct
             .get_count_for_pagination("items.label")
