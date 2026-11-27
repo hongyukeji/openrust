@@ -182,6 +182,28 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let q = || Item::query_on(&db);
     let model = q().find_or_fail(1).await.unwrap();
     assert!(q().first_where("id", "=", 2).await.unwrap().is_none());
+    let grouped = |where_: query::Conditions| where_.r#where("id", "=", 1).or_where("id", "=", 2);
+    assert_eq!(
+        q().order_by("id", "desc")
+            .first_where_nested(grouped)
+            .await
+            .unwrap()
+            .unwrap()
+            .get_key(),
+        Some(&1.into())
+    );
+    let mut constrained = q().without_global_scopes();
+    constrained.r#where("tenant", "=", 1);
+    assert_eq!(
+        constrained
+            .order_by("id", "desc")
+            .first_where_nested(grouped)
+            .await
+            .unwrap()
+            .unwrap()
+            .get_key(),
+        Some(&1.into())
+    );
     let unscoped = || q().without_global_scopes().order_by("id", "desc");
     assert_eq!(
         unscoped()

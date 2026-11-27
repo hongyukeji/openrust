@@ -2728,6 +2728,16 @@ impl<M: Model> Builder<'static, M> {
         self.first()
     }
 
+    /// 添加一组嵌套条件并返回当前排序下的首条匹配记录。
+    #[track_caller]
+    pub fn first_where_nested(
+        mut self,
+        configure: impl FnOnce(query::Conditions) -> query::Conditions,
+    ) -> impl Future<Output = DatabaseResult<Option<M>>> {
+        self.where_nested(configure);
+        self.first()
+    }
+
     pub(super) async fn first_hydrated(
         self,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
