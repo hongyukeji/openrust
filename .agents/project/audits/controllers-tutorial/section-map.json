@@ -169,7 +169,7 @@
         "accepted-nested-scopes.json"
       ],
       "remaining": [
-        "README.md 的 Windows 验收已覆盖 HasMany、HasManyThrough 和 HasOneThrough 命名关系默认推断及显式覆盖。继续核对中间表关系及其他关系。"
+        "README.md 的 Windows 验收已覆盖 HasMany、HasManyThrough、HasOneThrough、BelongsToMany 和 MorphToMany 的命名关系推断及显式覆盖。继续核对直接单一关系和多态关系。"
       ]
     },
     {

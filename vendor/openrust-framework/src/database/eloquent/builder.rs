@@ -1871,7 +1871,7 @@ impl<M: Model> Builder<'static, M> {
             });
         }
         Box::pin(async move {
-            self.get_models_using_transaction(Some(transaction), true)
+            self.get_models_using_transaction(Some(transaction), true, |_, _| Ok(()))
                 .await
                 .map(M::new_collection)
         })
@@ -1892,13 +1892,15 @@ impl<M: Model> Builder<'static, M> {
         self,
         transaction: Option<&mut crate::database::Transaction>,
     ) -> DatabaseResult<Vec<M>> {
-        self.get_models_using_transaction(transaction, false).await
+        self.get_models_using_transaction(transaction, false, |_, _| Ok(()))
+            .await
     }
 
     async fn get_models_using_transaction(
         self,
         mut transaction: Option<&mut crate::database::Transaction>,
         strict: bool,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
     ) -> DatabaseResult<Vec<M>> {
         let (query, hydration) = self.hydration_query()?;
         if strict
@@ -1913,6 +1915,7 @@ impl<M: Model> Builder<'static, M> {
                 .get_with_transaction(transaction.as_deref_mut())
                 .await?,
         );
+        hydrate(&mut models, &hydration.connection)?;
         let source = transaction
             .as_deref_mut()
             .filter(|tx| tx.belongs_to(&hydration.connection));
@@ -2385,6 +2388,17 @@ impl<M: Model> Builder<'static, M> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             Ok(self.limit(1).get().await?.into_iter().next())
         })
+    }
+
+    pub(super) async fn first_hydrated(
+        self,
+        hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
+    ) -> DatabaseResult<Option<M>> {
+        let models = self
+            .limit(1)
+            .get_models_using_transaction(None, false, hydrate)
+            .await?;
+        Ok(models.into_iter().next())
     }
 
     #[track_caller]

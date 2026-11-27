@@ -13,7 +13,10 @@ use openrust::{
         eloquent::{
             Model, ModelMetadata, ModelState, NamedRelations, UniqueId,
             casts::{Attribute, AttributeCast},
-            relations::{HasMany, HasManyThrough, HasOneThrough},
+            relations::{
+                BelongsToMany, HasMany, HasManyThrough, HasOneThrough, MorphPivot, MorphToMany,
+                Pivot,
+            },
         },
     },
     foundation::{Application, configuration::Routing, http::Kernel},
@@ -119,6 +122,29 @@ impl Model for Account {
             })
             .nested("featuredNotes", || {
                 HasOneThrough::<Self, Post, ThroughNote>::new("account_id", "post_id", "id", "id")
+            })
+            .nested("sharedPosts", || {
+                BelongsToMany::<Self, Post>::new(
+                    "route_post_links",
+                    "owner_id",
+                    "post_id",
+                    "id",
+                    "id",
+                )
+                .with_pivot(["link_kind"])
+                .with_pivot_value("link_kind", "account")
+                .unwrap()
+            })
+            .nested("managedPosts", || {
+                MorphToMany::<Self, Post>::new(
+                    "route_post_links",
+                    "owner_id",
+                    "post_id",
+                    "id",
+                    "id",
+                    "link_kind",
+                    "account",
+                )
             })
     }
 }
@@ -301,6 +327,18 @@ fn through_note(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 }
 
 fn api() -> Result<(), RoutingError> {
+    for (segment, parameter) in [("shared", "shared_post"), ("managed", "managed_post")] {
+        Route::get_with(
+            &format!("/pivot/{{account}}/{segment}/{{{parameter}:slug}}"),
+            pivot_post,
+            |route| {
+                route
+                    .model::<Account>("account")?
+                    .model::<Post>(parameter)?;
+                Ok(())
+            },
+        )?;
+    }
     for (segment, parameter) in [("linked", "linked_note"), ("featured", "featured_note")] {
         Route::get_with(
             &format!("/through/{{account}}/{segment}/{{{parameter}:uuid}}"),
@@ -383,6 +421,25 @@ fn api() -> Result<(), RoutingError> {
     Route::get_with("/missing/{post}", lookup, |route| {
         route.model::<Post>("post")?.missing(custom_missing);
         Ok(())
+    })
+}
+
+fn pivot_post(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let pivot_loaded = if let Some(post) = request.route_model::<Post>("shared_post") {
+            post.get_relation::<Pivot>("pivot").is_some()
+        } else {
+            let post = request
+                .route_model::<Post>("managed_post")
+                .ok_or(HttpError::NotFound)?;
+            post.get_relation::<MorphPivot>("pivot").is_some()
+        };
+        Response::json(
+            StatusCode::OK,
+            json!({
+                "pivot_loaded": pivot_loaded
+            }),
+        )
     })
 }
 
@@ -642,6 +699,7 @@ async fn verify(config: Value) {
         .unwrap();
     for sql in [
         "DROP TABLE IF EXISTS route_notes",
+        "DROP TABLE IF EXISTS route_post_links",
         "DROP TABLE IF EXISTS route_tickets",
         "DROP TABLE IF EXISTS route_posts",
         "DROP TABLE IF EXISTS route_accounts",
@@ -649,8 +707,10 @@ async fn verify(config: Value) {
         "CREATE TABLE route_accounts (id BIGINT PRIMARY KEY)",
         "CREATE TABLE route_posts (id BIGINT PRIMARY KEY, account_id BIGINT, slug VARCHAR(40), padded VARCHAR(12), deleted_at VARCHAR(30))",
         "CREATE TABLE route_notes (id BIGINT PRIMARY KEY, post_id BIGINT NOT NULL, uuid VARCHAR(20) NOT NULL)",
+        "CREATE TABLE route_post_links (owner_id BIGINT NOT NULL, post_id BIGINT NOT NULL, link_kind VARCHAR(20) NOT NULL)",
         "INSERT INTO route_notes VALUES (8, 1, 'abc'), (9, 2, 'xyz'), (10, 3, 'removed')",
         "INSERT INTO route_accounts VALUES (1), (2)",
+        "INSERT INTO route_post_links VALUES (1, 2, 'account'), (1, 1, 'other'), (1, 3, 'account')",
         "INSERT INTO route_posts VALUES (1, 1, 'first', '007', NULL), (2, 2, 'second', '008', NULL), (3, 1, 'deleted', '009', '2026-01-01 00:00:00')",
     ] {
         connection.statement(sql, &[]).await.unwrap();
@@ -683,6 +743,14 @@ async fn verify(config: Value) {
         );
         request(address, &format!("/api/through/1/{segment}/xyz"), 404).await;
         request(address, &format!("/api/through/1/{segment}/removed"), 404).await;
+    }
+    for segment in ["shared", "managed"] {
+        let body = request(address, &format!("/api/pivot/1/{segment}/second"), 200).await;
+        let result: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(result["pivot_loaded"], true);
+        request(address, &format!("/api/pivot/1/{segment}/first"), 404).await;
+        request(address, &format!("/api/pivot/1/{segment}/deleted"), 404).await;
+        request(address, &format!("/api/pivot/2/{segment}/second"), 404).await;
     }
 
     for (path, slug) in [
@@ -789,7 +857,13 @@ async fn verify(config: Value) {
         r#"{"alias":"TEST"}"#
     );
     server.abort();
-    for table in ["route_posts", "route_accounts", "route_tickets"] {
+    for table in [
+        "route_post_links",
+        "route_notes",
+        "route_posts",
+        "route_accounts",
+        "route_tickets",
+    ] {
         connection
             .statement(&format!("DROP TABLE {table}"), &[])
             .await

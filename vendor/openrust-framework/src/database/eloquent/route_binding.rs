@@ -62,21 +62,29 @@ fn url_value(value: DatabaseResult<Option<Value>>) -> UrlResult<Option<UrlValue<
 }
 
 pub(super) async fn lookup<M: Model>(
-    mut query: Builder<'static, M>,
+    query: Builder<'static, M>,
     binding: BindingContext<'_>,
 ) -> DatabaseResult<Option<M>> {
+    match constrain(query, binding) {
+        Some(query) => query.first().await,
+        None => Ok(None),
+    }
+}
+
+pub(super) fn constrain<M: Model>(
+    mut query: Builder<'static, M>,
+    binding: BindingContext<'_>,
+) -> Option<Builder<'static, M>> {
     let field = binding.field().unwrap_or_else(|| M::get_route_key_name());
-    let Some(value) = M::route_binding_value(field, binding.value()) else {
-        return Ok(None);
-    };
+    let value = M::route_binding_value(field, binding.value())?;
     if matches!(value, Value::Unsigned(value) if i64::try_from(value).is_err())
         && query.connection.is_sqlite()
     {
-        return Ok(None);
+        return None;
     }
     if binding.allows_trashed_bindings() && M::metadata().deleted_at.is_some() {
         query = query.with_trashed();
     }
     query.r#where(&query.qualify_column(field), "=", value);
-    query.first().await
+    Some(query)
 }

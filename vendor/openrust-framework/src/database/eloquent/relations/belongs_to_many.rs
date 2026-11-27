@@ -2849,6 +2849,26 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for BelongsToMany<P, R> {
     type Related = R;
 
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: crate::routing::BindingContext<'a>,
+    ) -> crate::http::HttpFuture<'a, Result<Option<R>, crate::http::HttpError>> {
+        Box::pin(async move {
+            let names = self.pivot_names();
+            let columns = self.aliased_pivot_columns(&names);
+            let query = self.pagination_query(parent, &["*"], &columns)?;
+            let Some(query) = super::super::route_binding::constrain(query, binding) else {
+                return Ok(None);
+            };
+            Ok(query
+                .first_hydrated(|models, connection| {
+                    self.hydrate_page_pivots(parent, models, &columns, &names, connection)
+                })
+                .await?)
+        })
+    }
+
     fn with_nested(mut self, nested: super::super::EagerLoads<R>) -> Self {
         self.keys.with_nested(nested);
         self
