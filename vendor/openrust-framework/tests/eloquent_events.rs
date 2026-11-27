@@ -908,6 +908,12 @@ impl ModelEventListener<ReplicaArticle> for ReplicatingListener {
 
 async fn verify_replication(config: Json, id: &str) {
     let (app, db) = app_with_database(config, vec![]).await;
+    db.statement(
+        &format!("CREATE TABLE replica_articles_archive (id {id}, title VARCHAR(30) NOT NULL, created_at DATETIME NULL, updated_at DATETIME NULL)"),
+        &[],
+    )
+    .await
+    .unwrap();
     db.statement(&format!("CREATE TABLE replica_articles (id {id}, parent_id BIGINT NULL, title VARCHAR(30) NOT NULL, secret VARCHAR(30) NULL, created_at DATETIME NULL, updated_at DATETIME NULL)"), &[]).await.unwrap();
     db.insert("INSERT INTO replica_articles (id, title, secret, created_at, updated_at) VALUES (1, 'original', 'private', '2020-01-01 00:00:00', '2020-01-01 00:00:00')", &[]).await.unwrap();
     db.insert(
@@ -960,6 +966,37 @@ async fn verify_replication(config: Json, id: &str) {
             .unwrap(),
         1
     );
+    let mut archive_template = ReplicaArticle::new_instance_on(&db, Default::default()).unwrap();
+    archive_template.set_table("replica_articles_archive");
+    let title = |value: &str| [("title".into(), value.into())].into();
+    let mut archived = archive_template
+        .new_instance_like(title("archive"), false)
+        .unwrap();
+    assert!(archived.save().await.unwrap());
+    let mut fresh = archived.fresh().await.unwrap().unwrap();
+    assert_eq!(fresh.get_table(), "replica_articles_archive");
+    fresh.set_attribute("title", "updated archive");
+    assert!(fresh.save().await.unwrap());
+    archived.refresh().await.unwrap();
+    assert_eq!(
+        archived.get_attribute("title"),
+        Some(&"updated archive".into())
+    );
+    let created_by_query = archive_template
+        .new_query()
+        .unwrap()
+        .create(title("from query"))
+        .await
+        .unwrap();
+    assert_eq!(created_by_query.get_table(), "replica_articles_archive");
+    assert_eq!(
+        db.table("replica_articles_archive")
+            .count("*")
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(db.table("replica_articles").count("*").await.unwrap(), 3);
     ReplicaArticle::register_model_event(&app, Replicating, ReplicatingListener).unwrap();
 
     let mut copy = source.replicate(&["secret", "id"]).await.unwrap();
@@ -1004,6 +1041,9 @@ async fn verify_replication(config: Json, id: &str) {
     let detached = ReplicaArticle::from_state(ModelState::default());
     assert!(!detached.replicate(&[]).await.unwrap().state().exists());
     db.statement("DROP TABLE replica_articles", &[])
+        .await
+        .unwrap();
+    db.statement("DROP TABLE replica_articles_archive", &[])
         .await
         .unwrap();
 }

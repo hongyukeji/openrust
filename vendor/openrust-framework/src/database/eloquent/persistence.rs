@@ -100,12 +100,11 @@ fn reload_query_on<M: Model>(
     model: &M,
     connection: &Connection,
 ) -> DatabaseResult<Builder<'static, M>> {
-    let mut query = M::new_eloquent_builder(connection.table(model.get_table()))
+    let query = Builder::for_model(model, connection)
         .with_only(M::with_default_relations)
         .enable_default_counts()
         .without_global_scopes()
         .use_write_pdo();
-    query.casts.clone_from(&model.state().casts);
     query.for_persisted_model(model)
 }
 

@@ -77,6 +77,7 @@ fn string_key(value: Value) -> Value {
 pub struct Builder<'connection, M: Model> {
     query: query::Builder<'connection>,
     pub(super) connection: Connection,
+    model_table: Option<&'static str>,
     table_alias: Option<String>,
     pivot: Option<super::relations::custom_pivot::PivotIdentity>,
     existence_attributes: HashSet<String>,
@@ -96,11 +97,20 @@ impl<M: Model> Builder<'static, M> {
         M::new_eloquent_builder(connection.table(M::metadata().table))
     }
 
+    pub(super) fn for_model(model: &M, connection: &Connection) -> Self {
+        let table = model.get_table();
+        let mut query = M::new_eloquent_builder(connection.table(table));
+        query.model_table = Some(table);
+        query.casts.clone_from(&model.state().casts);
+        query
+    }
+
     /// 用指定底层查询构造模型查询，供模型工厂定制默认行为。
     pub fn from_query(query: query::Builder<'static>) -> Self {
         Self {
             connection: query.get_connection().clone(),
             query,
+            model_table: None,
             table_alias: None,
             pivot: None,
             existence_attributes: HashSet::new(),
@@ -609,7 +619,10 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     pub(super) fn table_name(&self) -> &str {
-        self.table_alias.as_deref().unwrap_or(M::metadata().table)
+        self.table_alias
+            .as_deref()
+            .or(self.model_table)
+            .unwrap_or(M::metadata().table)
     }
 
     #[must_use]
@@ -1711,9 +1724,16 @@ impl<M: Model> Builder<'static, M> {
 
     fn make_with_attributes(&self, attributes: Attributes) -> DatabaseResult<M> {
         if self.casts.is_empty() {
-            return M::new_instance_on(&self.connection, attributes);
+            let mut model = M::new_instance_on(&self.connection, attributes)?;
+            if let Some(table) = self.model_table {
+                model.set_table(table);
+            }
+            return Ok(model);
         }
         let mut model = M::new_instance_on(&self.connection, Attributes::new())?;
+        if let Some(table) = self.model_table {
+            model.set_table(table);
+        }
         model.state_mut().casts.merge_from(&self.casts);
         model.fill(attributes)?;
         Ok(model)
@@ -2331,6 +2351,7 @@ impl<M: Model> Builder<'static, M> {
         let existence = query.take_existence_attributes();
         let casts = mem::take(&mut query.casts);
         let pivot = query.pivot;
+        let table = query.model_table;
         let (query, connection) = query.scoped()?;
         Ok((
             query,
@@ -2340,6 +2361,7 @@ impl<M: Model> Builder<'static, M> {
                 eager,
                 existence,
                 pivot,
+                table,
             },
         ))
     }
@@ -2638,6 +2660,7 @@ struct Hydration<M: Model> {
     eager: EagerLoads<M>,
     existence: HashSet<String>,
     pivot: Option<super::relations::custom_pivot::PivotIdentity>,
+    table: Option<&'static str>,
 }
 
 impl<M: Model> Hydration<M> {
@@ -2654,6 +2677,7 @@ impl<M: Model> Hydration<M> {
             self.casts.clone(),
         );
         state.pivot_identity = self.pivot;
+        state.table = self.table;
         M::from_state(state)
     }
 }

@@ -299202,7 +299202,7 @@
       "scope": "Illuminate\\Database\\Eloquent\\Model instance-derived newInstance",
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
-      "remaining": "本轮实测使用模型的默认表"
+      "remaining": "其他公开接口逐项裁决"
     }
   ]
 }

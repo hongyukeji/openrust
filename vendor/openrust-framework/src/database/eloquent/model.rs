@@ -433,9 +433,7 @@ pub trait Model: Sized + Send + Sync + 'static {
     /// 保留模型作用域，省略模型默认的预加载和关联计数。
     fn new_query_without_relationships(&self) -> DatabaseResult<Builder<'static, Self>> {
         let connection = self.get_connection()?;
-        let mut query = Self::new_eloquent_builder(connection.table(self.get_table()));
-        query.casts.clone_from(&self.state().casts);
-        Ok(query)
+        Ok(Builder::for_model(self, &connection))
     }
 
     /// 保留模型默认的预加载和关联计数，并移除全局作用域。
@@ -1206,6 +1204,12 @@ pub trait Model: Sized + Send + Sync + 'static {
             || state.table.unwrap_or(Self::metadata().table),
             |identity| identity.table,
         )
+    }
+
+    /// 为当前实例指定表名，后续模型查询和持久化使用该表。
+    fn set_table(&mut self, table: &'static str) -> &mut Self {
+        self.state_mut().table = Some(table);
+        self
     }
 
     fn get_connection_name(&self) -> Option<&str> {
