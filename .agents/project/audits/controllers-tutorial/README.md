@@ -73,3 +73,9 @@ Windows x64、Rust 1.95.0 的 `controller_resource_registration` 7 项、同目�
 ## 基础控制器（Windows，2026-11-27）
 
 将三语教程的 `TeamController`、容器绑定和 `ControllerDispatcher::new` 登记放入真实 TCP 夹具，向 `POST /team` 发送 JSON 并校验嵌套的 `team.name` 返回值。另执行实际应用的 `route:list --json`。以 `919ce389a` 为基线，Windows x64、Rust 1.95.0 的 `controller_resource_registration` 7 项、同目标严格 Clippy、三语站点构建和浏览器检查 12 组通过。
+
+## 单例资源控制器（Windows，2026-11-27）
+
+以 `4ef5fea9a` 为基线补齐普通单例、可创建或可删除单例及 API 单例的三语章节。使用项目已有 Router 和 Facade 入口。真实 TCP 验证 14 个成功请求与 6 个 404／405 请求，涵盖固定 URL、父级占位符、创建和删除动作及 API 表单过滤。实际 Artisan `route:list --json` 核对五组共 19 条路由及其名称。[固定教程](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/controllers.md#singleton-resource-controllers)
+
+Windows x64、Rust 1.95.0 的 `cargo test --locked -p openrust-framework --test controller_resource_registration -- --nocapture`（7 项）、同目标严格 Clippy、改动文件格式检查、三语站点构建及 Controllers 专项浏览器检查（12 组）通过。输出位于 `target/tmp/controllers-win/singleton-tutorial-*.log`。

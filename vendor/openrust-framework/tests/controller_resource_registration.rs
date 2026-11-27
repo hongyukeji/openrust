@@ -247,6 +247,11 @@ fn web() -> Result<(), RoutingError> {
     Route::soft_deletable_resources(entries("archive/"))?;
     Route::singletons(singleton_entries("settings/"))?;
     Route::api_singletons(singleton_entries("settings-api/"))?;
+    Route::singleton("profile", all(Photos::handle))?;
+    Route::singleton("albums.thumbnail", all(Photos::handle).creatable())?;
+    Route::singleton("avatar", all(Photos::handle).destroyable())?;
+    Route::api_singleton("api/profile", all(Posts::handle))?;
+    Route::api_singleton("api/albums.thumbnail", all(Posts::handle).creatable())?;
     Route::set_resource_verbs(&[("create", "new"), ("edit", "change")])?;
     assert_eq!(Route::resource_verbs()?["create"], "new");
     Route::resources(entries("localized/"))?;
@@ -339,6 +344,26 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
         json!({"methods": "GET", "uri": "settings/post/edit", "action": "Posts@edit"}),
         json!({"methods": "GET", "uri": "settings-api/photo", "action": "Photos@show"}),
         json!({"methods": "DELETE", "uri": "settings-api/post", "action": "Posts@destroy"}),
+        json!({"methods": "GET", "uri": "profile", "action": "Photos@show"}),
+        json!({"methods": "GET", "uri": "profile/edit", "action": "Photos@edit"}),
+        json!({"methods": "PUT", "uri": "profile", "action": "Photos@update"}),
+        json!({"methods": "GET", "uri": "albums/12/thumbnail", "action": "Photos@show"}),
+        json!({"methods": "GET", "uri": "albums/12/thumbnail/edit", "action": "Photos@edit"}),
+        json!({"methods": "PATCH", "uri": "albums/12/thumbnail", "action": "Photos@update"}),
+        json!({"methods": "GET", "uri": "albums/12/thumbnail/create", "action": "Photos@create"}),
+        json!({"methods": "POST", "uri": "albums/12/thumbnail", "action": "Photos@store"}),
+        json!({"methods": "DELETE", "uri": "albums/12/thumbnail", "action": "Photos@destroy"}),
+        json!({"methods": "DELETE", "uri": "avatar", "action": "Photos@destroy"}),
+        json!({"methods": "GET", "uri": "api/profile", "action": "Posts@show"}),
+        json!({"methods": "PATCH", "uri": "api/profile", "action": "Posts@update"}),
+        json!({"methods": "POST", "uri": "api/albums/12/thumbnail", "action": "Posts@store"}),
+        json!({"methods": "DELETE", "uri": "api/albums/12/thumbnail", "action": "Posts@destroy"}),
+        json!({"methods": "GET", "uri": "profile/12", "status": 404}),
+        json!({"methods": "GET", "uri": "avatar/create", "status": 404}),
+        json!({"methods": "POST", "uri": "avatar", "status": 405}),
+        json!({"methods": "GET", "uri": "api/profile/edit", "status": 404}),
+        json!({"methods": "GET", "uri": "api/albums/12/thumbnail/create", "status": 404}),
+        json!({"methods": "GET", "uri": "api/albums/12/thumbnail/edit", "status": 404}),
         json!({"methods": "GET", "uri": "injection/42", "action": "Ctor-Injected@show"}),
         json!({"methods": "GET", "uri": "localized/photos/new", "action": "Photos@create"}),
         json!({"methods": "GET", "uri": "localized/photos/1/change", "action": "Photos@edit"}),
@@ -352,18 +377,7 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
             .unwrap()
             .replace("{photo}", "1")
             .replace("{post}", "1");
-        let body = row["response_body"].as_str().map_or_else(
-            || {
-                row["action"]
-                    .as_str()
-                    .unwrap()
-                    .split('@')
-                    .next()
-                    .unwrap()
-                    .to_ascii_lowercase()
-            },
-            str::to_owned,
-        );
+        let status = row["status"].as_u64().unwrap_or(200);
         let request_body = row["request_body"].as_str().unwrap_or("");
         timeout(Duration::from_secs(6), async {
             let mut socket = TcpStream::connect(address).await.unwrap();
@@ -371,8 +385,14 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
             let mut response = String::new();
             socket.read_to_string(&mut response).await.unwrap();
             let (head, actual) = response.split_once("\r\n\r\n").unwrap();
-            assert!(head.starts_with("HTTP/1.1 200"), "{method} {path}: {response}");
-            assert_eq!(serde_json::from_str::<Value>(actual).unwrap(), body, "{method} {path}");
+            assert!(head.starts_with(&format!("HTTP/1.1 {status} ")), "{method} {path}: {response}");
+            if status == 200 {
+                let body = row["response_body"].as_str().map_or_else(
+                    || row["action"].as_str().unwrap().split('@').next().unwrap().to_ascii_lowercase(),
+                    str::to_owned,
+                );
+                assert_eq!(serde_json::from_str::<Value>(actual).unwrap(), body, "{method} {path}");
+            }
         }).await.unwrap();
     }
     server.abort();

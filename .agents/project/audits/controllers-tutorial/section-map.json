@@ -189,23 +189,23 @@
     },
     {
       "anchor": "singleton-resource-controllers",
-      "status": "pending_public_contract_review",
+      "status": "verified_tutorial_scope",
       "evidence": [
-        "04-02 常规与嵌套单例"
+        "README.md 的 Windows 单例资源教程验收"
       ]
     },
     {
       "anchor": "creatable-singleton-resources",
-      "status": "pending_public_contract_review",
+      "status": "verified_tutorial_scope",
       "evidence": [
-        "04-02 creatable 和 destroyable"
+        "README.md 的 Windows 单例资源教程验收"
       ]
     },
     {
       "anchor": "api-singleton-resources",
-      "status": "pending_public_contract_review",
+      "status": "verified_tutorial_scope",
       "evidence": [
-        "04-02 API 单例"
+        "README.md 的 Windows 单例资源教程验收"
       ]
     },
     {

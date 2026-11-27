@@ -58,6 +58,20 @@ try {
                     assert(text.includes('.parameter("users", "operator")'));
                     assert(text.includes('Route::singletons'));
                     assert(text.includes('Route::api_singletons'));
+                    for (const anchor of [
+                        'singleton-resource-controllers', 'creatable-singleton-resources', 'api-singleton-resources',
+                    ]) {
+                        assert.equal(await page.locator(`#${anchor}`).count(),1);
+                    }
+                    for (const example of [
+                        'Route::singleton("profile", controller)',
+                        'Route::singleton("albums.thumbnail", controller.creatable())',
+                        'Route::singleton("avatar", controller.destroyable())',
+                        'Route::api_singleton("api/profile", controller)',
+                        'Route::api_singleton("api/albums.thumbnail", controller.creatable())',
+                    ]) {
+                        assert(text.includes(example));
+                    }
                     assert.equal(await page.locator('#restful-localizing-resource-uris').count(),1);
                     assert(text.includes('Route::set_resource_verbs'));
                     assert(text.includes('Route::resource_verbs'));

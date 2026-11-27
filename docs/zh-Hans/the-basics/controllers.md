@@ -269,13 +269,21 @@ Route::api_resources([
 ])?;
 ```
 
-### 单例资源
+### 单例资源控制器 {#singleton-resource-controllers}
 
 用 `Route::singletons` 或 `Route::api_singletons` 批量注册。每项用 `ResourceRegistration::new(name, controller)` 构造，按传入顺序注册并应用各控制器的生命周期选项。
 
-用 `Route::singleton("profile", controller)` 在固定 URL 上注册单个资源，默认动作是查看、编辑和更新。`destroyable` 增加删除，`creatable` 增加创建表单、保存和删除。`Route::api_singleton` 默认选择查看与更新，并在启用相应选项时加入保存和删除。也可用 `only` 显式选择已启用的动作。
+用 `Route::singleton("profile", controller)` 在固定 URL 上注册单个资源。默认的查看、编辑和更新动作对应 `GET /profile`、`GET /profile/edit` 和 `PUT/PATCH /profile`。也可用 `only` 显式选择已启用的动作。
 
 `albums.thumbnail` 这样的嵌套单例使用父资源参数和固定的子路径。启用 `shallow` 后，查看与保存仍使用嵌套路径，编辑、更新和删除使用独立的子路径。
+
+#### 可创建的单例资源 {#creatable-singleton-resources}
+
+`Route::singleton("albums.thumbnail", controller.creatable())` 还会注册 `GET /albums/{album}/thumbnail/create`、`POST /albums/{album}/thumbnail` 和 `DELETE /albums/{album}/thumbnail`。若只需在默认动作上增加删除，用 `Route::singleton("avatar", controller.destroyable())`。
+
+#### API 单例资源 {#api-singleton-resources}
+
+`Route::api_singleton("api/profile", controller)` 注册查看和更新。`Route::api_singleton("api/albums.thumbnail", controller.creatable())` 还会注册保存和删除。两组默认 API 动作均省略创建和编辑表单页。
 
 ### 资源控制器的中间件 {#middleware-and-resource-controllers}
 
