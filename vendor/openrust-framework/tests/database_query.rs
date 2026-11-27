@@ -85,7 +85,14 @@ async fn query_can_dump_bound_sql_and_then_execute() {
 
 #[tokio::test]
 async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transaction() {
-    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    let driver = std::env::var("OPENRUST_NESTED_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let db = match driver.as_str() {
+        "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
+        "pgsql" => connection(json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})),
+        _ => panic!("未知验收驱动 {driver}"),
+    };
+    let identifier_quote = if driver == "mysql" { '`' } else { '"' };
     db.statement("create table items (id integer, name text)", &[])
         .await
         .unwrap();
@@ -116,14 +123,18 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .unwrap()
         .r#where("i.name", "=", "second")
         .order_by_raw("?", vec![888.into()]);
-    assert!(group.to_sql().unwrap().contains("from \"items\" as \"i\""));
+    let from = format!(
+        "from {identifier_quote}items{identifier_quote} as {identifier_quote}i{identifier_quote}"
+    );
+    assert!(group.to_sql().unwrap().contains(&from));
     let mut query = query
         .add_nested_where_query(empty, false)
         .add_nested_where_query(group, true)
         .order_by("i.id", "asc");
+    let expected_sql = "select \"i\".\"id\" from \"items\" as \"i\" where \"i\".\"id\" = ? or (\"i\".\"id\" = ? and \"i\".\"name\" = ?) order by \"i\".\"id\" asc";
     assert_eq!(
         query.to_sql().unwrap(),
-        "select \"i\".\"id\" from \"items\" as \"i\" where \"i\".\"id\" = ? or (\"i\".\"id\" = ? and \"i\".\"name\" = ?) order by \"i\".\"id\" asc"
+        expected_sql.replace('"', &identifier_quote.to_string())
     );
     assert_eq!(
         query.get_bindings().unwrap(),
