@@ -751,6 +751,23 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self.select_relation_columns(columns)
     }
 
+    /// 对模型查询的投影去重。
+    #[must_use]
+    pub fn distinct(mut self) -> Self {
+        self.query = self.query.distinct();
+        self
+    }
+
+    /// 指定聚合去重列及 PostgreSQL 的 DISTINCT ON 列。
+    #[must_use]
+    pub fn distinct_columns(
+        mut self,
+        columns: impl IntoIterator<Item = impl Into<query::Column>>,
+    ) -> Self {
+        self.query = self.query.distinct_columns(columns);
+        self
+    }
+
     pub fn select_vector_distance(
         mut self,
         column: impl Into<query::Column>,

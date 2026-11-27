@@ -182,6 +182,24 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    let tenants = q()
+        .without_global_scopes()
+        .select(["tenant"])
+        .distinct()
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(tenants.len(), 2);
+    let page = q()
+        .without_global_scopes()
+        .select(["id", "tenant"])
+        .distinct_columns(["tenant"])
+        .order_by("tenant", "asc")
+        .order_by("id", "asc")
+        .paginate(2)
+        .await
+        .unwrap();
+    assert_eq!(page.total(), 2);
     let direct = q()
         .with_savepoint_if_needed(None, |transaction| {
             Box::pin(async move {
