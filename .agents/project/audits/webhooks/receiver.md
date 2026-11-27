@@ -37,3 +37,12 @@
 接收去重／冲突、持久信任分类、受限 Hint、Deferred、处理状态／租约／代次、提交与派发之间崩溃补偿、恢复扫描、业务事务幂等、清理／Gate／配额及同一实现的双拓扑仍待 WH-03／WH-06／WH-07。当前每个有效重复请求仍会形成独立接收记录，不宣称可靠处理或恰好一次。创建时间来自当前进程，不作为尚未实现的跨节点租约时钟。
 
 发送 Builder、安全连接／SSRF／DNS固定／TLS／代理、持久投递与重试／重放等继续后续批次。远程多主机、交付平台、生产TLS、真实供应商／账号许可仍未验。最终记录见 accepted-public-entries.log、accepted-runtime.log、accepted-docs.log；本批临时应用／隔离数据库与站点生成物已清理，保留源码、日志及可复用 Cargo 缓存。不推送、不发布、不操作正式环境；持续目标保持进行中。
+
+
+## Windows 原生接收复验
+
+固定源码 f5935e555e7c3a2e151ccecc2638ad4e6511d1fd 在 Windows x64、Rust 1.95.0 下构建。隔离快照的 Cargo 清单登记夹具 example，使用 locked 和 webhook-client、webhook-server 两项特性。构建及验收通过 tests/build_guard.py。
+
+SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 18 个真实 HTTP 请求和 6 个独立 Artisan Worker。覆盖缓存前后的原文、重复及非 UTF-8 头、拒绝、存储和派发失败、按范围隔离及按持久记录回读。首次 SQLite 运行缺少 OPENRUST_TEST_SMS_SQLITE，补上后重跑通过。构建和三库日志位于 target/tmp/webhook-recovery-win 的 receiver-build.log、receiver-sqlite-final.log、receiver-postgres.log 和 receiver-mysql.log。
+
+本批验收覆盖本机 HTTP 和独立 Worker。跨主机和远端附件的门禁继续按拓扑账本跟踪。
