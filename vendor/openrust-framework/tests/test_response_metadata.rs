@@ -240,6 +240,9 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         .assert_view_has("composed", Some(&"composer".into()))
         .assert_view_has("shared", Some(&"shared".into()))
         .assert_view_has("number", Some(&f64::INFINITY.into()))
+        .assert_view_has_where("user.name", |value| value.as_str() == Some("Ada"))
+        .assert_view_has_where("user.nil", ViewValue::is_null)
+        .assert_view_has_where("user.other", ViewValue::is_null)
         .assert_view_missing("user.other");
     assert_eq!(response.view_data(Some("user"))["name"], "Ada");
     assert_eq!(response.view_data(None)["created"], "creator");
@@ -255,10 +258,21 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     fails(&response, |response| {
         response.assert_view_missing("user.nil");
     });
+    fails(&response, |response| {
+        response.assert_view_has_where("user.name", ViewValue::is_null);
+    });
     let plain = app.get("/api/target/1").await.unwrap();
     fails(&plain, |response| {
         response.assert_view_is("card");
     });
+    let called = std::cell::Cell::new(false);
+    fails(&plain, |response| {
+        response.assert_view_has_where("user.name", |_| {
+            called.set(true);
+            true
+        });
+    });
+    assert!(!called.get());
 }
 
 fn encoding(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

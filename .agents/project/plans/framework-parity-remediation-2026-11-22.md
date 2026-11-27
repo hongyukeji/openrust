@@ -954,3 +954,6 @@ P1表示优先处理明显能力／协议／资源行为缺口；P2表示迁移�
 6. **交付与复核。** 每条候选裁决为“同名已有”“等价Rust映射”“确认缺口”“用户额外要求”“不适用”或“待证据”，给源码和正反测试。对额外功能先隔离可选装配边界，不擅自删除。修复时遵守项目TMPDIR／独占Cargo target／正常增量并发及32GB停线清理规则。
 
 因此，本报告可以用于安排下一轮Agent核对和修复，**不能作为“所有偏差均已找齐／全框架已1:1验收”的认证**。本轮没有运行Cargo测试，没有提交或推送。
+### Windows 视图断言闭包（2026-11-27）
+
+`TestResponse::assert_view_has_where` 对应固定 `assertViewHas` 的闭包分支。点号路径使用现有视图数据路径解析，缺失键和显式空值都传入 `ViewValue::Null`。当前应用真实响应覆盖条件通过、失败和非视图时不执行闭包。Windows x64、Rust 1.95.0 的 `test_response_metadata` 7 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器检查 12 项通过。模型身份比较和其余断言继续逐项核对。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php)

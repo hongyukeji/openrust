@@ -314,6 +314,17 @@ impl TestResponse {
     }
 
     #[track_caller]
+    pub fn assert_view_has_where(
+        &self,
+        key: &str,
+        predicate: impl FnOnce(&ViewValue) -> bool,
+    ) -> &Self {
+        let actual = view_path(&self.view().data, key).unwrap_or(&ViewValue::Null);
+        assert!(predicate(actual), "视图字段 {key} 未满足断言条件");
+        self
+    }
+
+    #[track_caller]
     pub fn assert_view_has_all(&self, bindings: &ViewValue) -> &Self {
         match bindings {
             ViewValue::Array(keys) => {

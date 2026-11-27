@@ -84,4 +84,4 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_cookie_expired`、`assert_cookie_not_expired`、`assert_cookie_missing` 檢查回應 Cookie。到期判斷使用目前測試時鐘，Max-Age 從回應建立時開始計算；工作階段 Cookie 沒有到期時間。
 
-`assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料，不解析最終 HTML。不接受動態回呼與 PHP 物件。
+`assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing` 檢查欄位是否缺少。

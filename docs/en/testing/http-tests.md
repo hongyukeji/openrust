@@ -84,4 +84,4 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_cookie_expired`, `assert_cookie_not_expired` and `assert_cookie_missing` inspect response cookies. Expiration uses the current test clock; Max-Age starts at response creation. A session cookie has no expiration.
 
-`assert_view_is`, `assert_view_has`, `assert_view_has_all`, `assert_view_missing` and `view_data` inspect the original view data after creators and composers, including shared data. They do not parse rendered HTML. Dynamic callbacks and PHP objects are not accepted.
+`assert_view_is`, `assert_view_has`, `assert_view_has_all`, `assert_view_missing` and `view_data` inspect the original view data after creators and composers, including shared data. Use `assert_view_has_where` for a typed predicate on a view field, including a dotted path. The predicate receives `ViewValue::Null` for missing fields and explicit null values. Use `assert_view_missing` to check that the field is absent.
