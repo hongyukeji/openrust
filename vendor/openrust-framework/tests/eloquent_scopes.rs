@@ -181,6 +181,30 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
     let model = q().find_or_fail(1).await.unwrap();
+    assert!(q().first_where("id", "=", 2).await.unwrap().is_none());
+    let unscoped = || q().without_global_scopes().order_by("id", "desc");
+    assert_eq!(
+        unscoped()
+            .first_where("id", "<", 4)
+            .await
+            .unwrap()
+            .unwrap()
+            .get_key(),
+        Some(&3.into())
+    );
+    let excluded = unscoped().find_many(&[1.into(), 3.into()]).await.unwrap();
+    assert_eq!(
+        ids(unscoped().except(excluded.iter()).get().await.unwrap()),
+        [4, 2]
+    );
+    assert_eq!(
+        ids(unscoped().except_model(&model).get().await.unwrap()),
+        [4, 3, 2]
+    );
+    assert_eq!(
+        ids(unscoped().except([]).get().await.unwrap()),
+        [4, 3, 2, 1]
+    );
     for sql in [
         "create table parity_time_items (id integer primary key, created_on integer, created_at integer)",
         "insert into parity_time_items values (1,10,30),(2,20,20),(3,30,10)",

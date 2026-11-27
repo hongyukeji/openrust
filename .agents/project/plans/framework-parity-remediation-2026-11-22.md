@@ -1121,3 +1121,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 81fc15f36 为基线修复 fill_for_insert 的实例表名继承。固定上游通过 newModelInstance 保留实例表名后生成唯一键。现有三个批量写入入口共用 fill_for_insert。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证唯一键生成读取实例表名，以及 fill_and_insert 写入该表。默认属性、转换、时间戳及其他写入入口的历史验收见五月账本。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-fill-table-*。[历史批量插入验收](../audits/05-04/README.md#eloquent-批量插入准备)
 
 以 249cef813 为基线补齐 Eloquent latest 与 oldest。默认使用模型创建列，普通联表中限定该列所属的模型表。调用方可传入列名或带绑定的查询表达式。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 通过自定义默认列、created_at 回退、显式列、联表同名列及表达式绑定的排序结果验收。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-timestamp-order-*。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
+
+以 bb8796cd1 为基线增加 first_where、except_model 和 except。first_where 复用比较条件和首条查询，两个排除入口分别接收单模型与模型迭代器并复用主键谓词。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证了首条查询的作用域与排序，以及模型排除的单项、多项和空输入。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-filter-lookup-*。

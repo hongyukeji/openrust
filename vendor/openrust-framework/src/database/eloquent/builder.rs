@@ -597,6 +597,27 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self.key_condition(value.into(), false, true)
     }
 
+    /// 按主键排除一个模型。
+    #[must_use]
+    pub fn except_model(mut self, model: &M) -> Self {
+        self.where_key_not(model.get_key().cloned().unwrap_or(Value::Null));
+        self
+    }
+
+    /// 按主键排除一组模型，可传入集合的迭代器。
+    #[must_use]
+    pub fn except<'a>(mut self, models: impl IntoIterator<Item = &'a M>) -> Self
+    where
+        M: 'a,
+    {
+        let keys: Vec<_> = models
+            .into_iter()
+            .map(|model| model.get_key().cloned().unwrap_or(Value::Null))
+            .collect();
+        self.where_key_not(keys);
+        self
+    }
+
     pub fn or_where_key(&mut self, value: impl Into<Key>) -> &mut Self {
         self.key_condition(value.into(), true, false)
     }
@@ -2693,6 +2714,18 @@ impl<M: Model> Builder<'static, M> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             Ok(self.limit(1).get().await?.into_iter().next())
         })
+    }
+
+    /// 添加比较条件并返回当前排序下的首条匹配记录。
+    #[track_caller]
+    pub fn first_where(
+        mut self,
+        column: &str,
+        operator: &str,
+        value: impl Into<Value>,
+    ) -> impl Future<Output = DatabaseResult<Option<M>>> {
+        self.r#where(column, operator, value);
+        self.first()
     }
 
     pub(super) async fn first_hydrated(
