@@ -49,6 +49,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 使用 `assert_json_path_where` 对 JSON 路径的值执行类型化条件断言。缺失路径和显式空值均向条件传入 `Value::Null`。
 
+`json_at(Some("data.items"))` 解码所选路径。用 `collect(None)` 将整个响应转换为保留键的集合，或用 `collect(Some("data.items"))` 转换指定路径。无效 JSON 返回错误，缺失或空值路径转换为空集合。
+
 ## 会话与验证断言
 
 用 `assert_session_has_where` 和 `assert_session_has_input_where` 对会话与闪存输入传入类型化条件。缺失键和显式空值均向条件传入 `Value::Null`。

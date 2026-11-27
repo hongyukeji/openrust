@@ -49,6 +49,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 使用 `assert_json_path_where` 對 JSON 路徑的值執行型別化條件斷言。缺少路徑或明確空值時，條件會收到 `Value::Null`。
 
+`json_at(Some("data.items"))` 解碼所選路徑。用 `collect(None)` 將整份回應轉為保留鍵的集合，或用 `collect(Some("data.items"))` 轉換指定路徑。無效 JSON 回傳錯誤，缺少或空值路徑轉換為空集合。
+
 ## 工作階段與驗證斷言
 
 用 `assert_session_has_where` 和 `assert_session_has_input_where` 對工作階段與快閃輸入傳入型別化條件。缺少鍵或明確空值時，條件會收到 `Value::Null`。

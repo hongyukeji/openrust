@@ -321,6 +321,38 @@ fn shared_tag_removal_matches_fixed_php_for_quotes_comments_and_allowed_tags() {
 }
 
 #[tokio::test]
+async fn response_collection_preserves_order_and_path_shapes() {
+    let mut app = app();
+    let document = serde_json::json!({"z": [2, 1], "a": {"name": "Ada"}, "nil": null});
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    serde_json::json!({"body": document.to_string()}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let collected = response.collect(None).unwrap();
+    let keys: Vec<_> = collected.all().keys().map(ToString::to_string).collect();
+    assert_eq!(keys, ["z", "a", "nil"]);
+    assert_eq!(
+        response.collect(Some("z")).unwrap().get(0),
+        Some(&serde_json::json!(2))
+    );
+    assert_eq!(
+        response.collect(Some("a.name")).unwrap().get(0),
+        Some(&serde_json::json!("Ada"))
+    );
+    assert_eq!(response.json_at(Some("a.name")).unwrap(), "Ada");
+    assert!(response.collect(Some("nil")).unwrap().is_empty());
+    assert!(response.collect(Some("missing")).unwrap().is_empty());
+    assert!(app.get("/flash").await.unwrap().collect(None).is_err());
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

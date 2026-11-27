@@ -63,9 +63,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_json_path(&self, path: &str, expected: &serde_json::Value) -> &Self {
-        let actual: serde_json::Value = self.json().expect("响应不是有效 JSON");
-        let actual =
-            crate::support::data_get(&actual, Some(path)).unwrap_or(serde_json::Value::Null);
+        let actual = self.json_at(Some(path)).expect("响应不是有效 JSON");
         assert!(
             super::json_assertions::strict_equal(&actual, expected),
             "JSON 路径 {path} 不匹配，实际 {actual}，预期 {expected}"
@@ -79,9 +77,7 @@ impl TestResponse {
         path: &str,
         predicate: impl FnOnce(&serde_json::Value) -> bool,
     ) -> &Self {
-        let actual: serde_json::Value = self.json().expect("响应不是有效 JSON");
-        let actual =
-            crate::support::data_get(&actual, Some(path)).unwrap_or(serde_json::Value::Null);
+        let actual = self.json_at(Some(path)).expect("响应不是有效 JSON");
         assert!(predicate(&actual), "JSON 路径 {path} 未满足断言条件");
         self
     }
@@ -217,6 +213,26 @@ impl TestResponse {
 
     pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
         serde_json::from_slice(&self.body)
+    }
+
+    /// 解码响应 JSON，可按点路径选择其中一项。
+    pub fn json_at(&self, path: Option<&str>) -> Result<serde_json::Value, serde_json::Error> {
+        let document = self.json()?;
+        Ok(match path {
+            Some(path) => {
+                crate::support::data_get(&document, Some(path)).unwrap_or(serde_json::Value::Null)
+            }
+            None => document,
+        })
+    }
+
+    /// 将响应 JSON 或选中的路径转换为保留键和顺序的集合。
+    pub fn collect(
+        &self,
+        path: Option<&str>,
+    ) -> Result<crate::support::Collection, serde_json::Error> {
+        self.json_at(path)
+            .map(crate::support::Collection::from_value)
     }
 
     #[track_caller]
