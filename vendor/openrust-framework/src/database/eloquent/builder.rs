@@ -1806,6 +1806,36 @@ impl<M: Model> Builder<'static, M> {
         }
     }
 
+    /// 查找匹配模型，未命中时构造一个待保存的模型。
+    #[track_caller]
+    pub fn first_or_new<'a>(
+        self,
+        mut attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            let mut lookup = self.clone_for_lookup()?;
+            lookup.add_lookup_attributes(attributes.clone());
+            if let Some(model) = lookup.first().await? {
+                return Ok(model);
+            }
+            attributes.extend(values.into().resolve());
+            self.make_async(attributes).await
+        })
+    }
+
+    /// 按主键读取模型，未命中时构造一个待保存的模型。
+    #[track_caller]
+    pub fn find_or_new(self, key: impl Into<Value>) -> impl Future<Output = DatabaseResult<M>> {
+        let key = key.into();
+        with_query_caller(std::panic::Location::caller(), async move {
+            if let Some(model) = self.clone_for_lookup()?.find(key).await? {
+                return Ok(model);
+            }
+            self.make_async(Attributes::new()).await
+        })
+    }
+
     /// 查找匹配的模型，未命中时才求值并尝试创建。
     #[track_caller]
     pub fn first_or_create<'a>(

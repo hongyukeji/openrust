@@ -1263,6 +1263,41 @@ async fn verify_replication(config: Json, id: &str) {
         counter.get_attribute("title"),
         Some(&"counter updated".into())
     );
+    let pending = archive_template
+        .new_query()
+        .unwrap()
+        .first_or_new(
+            title("draft only"),
+            openrust::database::eloquent::Attributes::new(),
+        )
+        .await
+        .unwrap();
+    assert!(!pending.state().exists());
+    assert_eq!(pending.get_table(), "replica_articles_archive");
+    assert_eq!(pending.get_attribute("title"), Some(&"draft only".into()));
+    assert_eq!(
+        db.table("replica_articles_archive")
+            .r#where("title", "=", "draft only")
+            .count("*")
+            .await
+            .unwrap(),
+        0
+    );
+    let found = archive_template
+        .new_query()
+        .unwrap()
+        .find_or_new(100)
+        .await
+        .unwrap();
+    assert_eq!(found.get_key(), Some(&100.into()));
+    let missing = archive_template
+        .new_query()
+        .unwrap()
+        .find_or_new(999_999)
+        .await
+        .unwrap();
+    assert!(!missing.state().exists());
+    assert_eq!(missing.get_key(), None);
     ReplicaArticle::register_model_event(&app, Replicating, ReplicatingListener).unwrap();
 
     let mut copy = source.replicate(&["secret", "id"]).await.unwrap();

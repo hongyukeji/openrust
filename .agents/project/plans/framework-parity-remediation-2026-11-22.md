@@ -1105,3 +1105,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 e29e96634 为基线补齐 Eloquent Builder 的 update_or_create。已有模型经常规赋值和更新生命周期保存，缺失模型沿用先查后建。Windows x64、Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 实测确认更新保留原主键、刷新可见，创建时延迟值只求值一次并保留自定义表。严格 Clippy 和 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-update-or-create-*。
 
 以 151e4bbd5 为基线补齐 Eloquent Builder 的 increment_or_create，复用关系查询已使用的计数器校验和实例增量写入。Windows x64、Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证自定义表中新建计数为 5，已有记录在原主键上改为 7，并同步写入附加属性。严格 Clippy 和 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-increment-or-create-*。
+
+以 c507e349d 为基线补齐 first_or_new 和 find_or_new。命中时返回水合模型，未命中时按当前构造器配置生成待保存实例。Windows x64、Rust 1.95.0 的 SQLite、PostgreSQL 18.7、MySQL 8.4.13 验证了查找、未保存状态、自定义表及未产生数据库写入。定向严格 Clippy 和 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-model-or-new-*。
