@@ -202,6 +202,23 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let raw_sql = hidden().to_raw_sql().unwrap();
     assert!(raw_sql.contains("= 2"));
     assert!(!raw_sql.contains('?'));
+    let mut dump = Vec::new();
+    let base = hidden().dump_to(&mut dump, &[&"scope probe"]).unwrap();
+    let dump = String::from_utf8(dump).unwrap();
+    assert!(dump.contains(&sql));
+    assert!(dump.contains("scope probe"));
+    assert!(!base.exists().await.unwrap());
+    let mut raw_dump = Vec::new();
+    hidden().dump_raw_sql_to(&mut raw_dump).unwrap();
+    assert_eq!(String::from_utf8(raw_dump).unwrap().trim_end(), raw_sql);
+    assert!(matches!(
+        hidden().dd(),
+        Err(DatabaseError::DumpAndDie(message)) if message.contains(&sql)
+    ));
+    assert!(matches!(
+        hidden().dd_raw_sql(),
+        Err(DatabaseError::DumpAndDie(message)) if message == raw_sql
+    ));
     assert!(
         !hidden()
             .without_global_scopes()

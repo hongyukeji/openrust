@@ -1081,6 +1081,43 @@ impl<M: Model> Builder<'static, M> {
         self.to_base()?.get_raw_bindings()
     }
 
+    /// 输出 SQL 模板和绑定值，返回已应用作用域的底层查询。
+    pub fn dump(self) -> DatabaseResult<query::Builder<'static>> {
+        self.dump_to(std::io::stdout().lock(), &[])
+    }
+
+    pub fn dump_to(
+        self,
+        output: impl std::io::Write,
+        context: &[&dyn std::fmt::Debug],
+    ) -> DatabaseResult<query::Builder<'static>> {
+        let mut query = self.to_base()?;
+        query.dump_to(output, context)?;
+        Ok(query)
+    }
+
+    /// 输出已嵌入绑定值的 SQL，返回已应用作用域的底层查询。
+    pub fn dump_raw_sql(self) -> DatabaseResult<query::Builder<'static>> {
+        self.dump_raw_sql_to(std::io::stdout().lock())
+    }
+
+    pub fn dump_raw_sql_to(
+        self,
+        output: impl std::io::Write,
+    ) -> DatabaseResult<query::Builder<'static>> {
+        let mut query = self.to_base()?;
+        query.dump_raw_sql_to(output)?;
+        Ok(query)
+    }
+
+    pub fn dd(self) -> DatabaseResult<std::convert::Infallible> {
+        self.to_base()?.dd()
+    }
+
+    pub fn dd_raw_sql(self) -> DatabaseResult<std::convert::Infallible> {
+        self.to_base()?.dd_raw_sql()
+    }
+
     #[track_caller]
     pub fn raw_value(
         self,
