@@ -907,7 +907,7 @@ impl ModelEventListener<ReplicaArticle> for ReplicatingListener {
 }
 
 async fn verify_replication(config: Json, id: &str) {
-    let (app, db) = app_with_database(config, vec![]).await;
+    let (app, db) = app_with_database(config.clone(), vec![]).await;
     db.statement(
         &format!("CREATE TABLE replica_articles_archive (id {id}, title VARCHAR(30) NOT NULL, created_at TIMESTAMP NULL, updated_at TIMESTAMP NULL)"),
         &[],
@@ -1097,6 +1097,53 @@ async fn verify_replication(config: Json, id: &str) {
 
     let detached = ReplicaArticle::from_state(ModelState::default());
     assert!(!detached.replicate(&[]).await.unwrap().state().exists());
+
+    use openrust::support::facades::{App, Facade};
+    app.config()
+        .unwrap()
+        .set("database.connections.alternate", config)
+        .unwrap();
+    App::set_facade_application(Some(&app), async {
+        let alternate = Db::connection(Some("alternate")).unwrap();
+        let unbound = || {
+            let prototype = ReplicaArticle::from_state(ModelState::default());
+            let mut model = prototype
+                .new_instance_like(Default::default(), true)
+                .unwrap();
+            model.set_attribute("id", 1_i64);
+            model
+        };
+        let same_source = openrust::database::eloquent::Collection::new(vec![
+            ReplicaArticle::from_state(source.state().clone()),
+            unbound(),
+        ]);
+        assert_eq!(
+            same_source.to_query().unwrap().get().await.unwrap().len(),
+            1
+        );
+
+        let mut other_bound = ReplicaArticle::new_instance_on(&alternate, Default::default())
+            .unwrap()
+            .new_instance_like(Default::default(), true)
+            .unwrap();
+        other_bound.set_attribute("id", 1_i64);
+        let mixed_sources =
+            openrust::database::eloquent::Collection::new(vec![other_bound, unbound()]);
+        assert!(matches!(
+            mixed_sources.to_query(),
+            Err(DatabaseError::InvalidQuery(
+                "mixed model collection connections"
+            ))
+        ));
+        assert!(matches!(
+            mixed_sources.fresh().await,
+            Err(DatabaseError::InvalidQuery(
+                "mixed model collection connections"
+            ))
+        ));
+    })
+    .await;
+
     db.statement("DROP TABLE replica_articles", &[])
         .await
         .unwrap();

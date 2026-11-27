@@ -1693,9 +1693,7 @@ fn collection_query_source<'a, M: Model>(
         if first.get_table() != model.get_table() {
             return Err(DatabaseError::InvalidQuery("mixed model collection tables"));
         }
-        if let Some(source) = &model.state().connection
-            && !connection.same_query_source(source)
-        {
+        if !connection.same_query_source(&model.get_connection()?) {
             return Err(DatabaseError::InvalidQuery(
                 "mixed model collection connections",
             ));
