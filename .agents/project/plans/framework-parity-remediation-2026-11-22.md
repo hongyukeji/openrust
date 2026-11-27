@@ -1077,3 +1077,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 在 d8413433c 上用 Windows x64 与 Rust 1.95.0 复验 SQLite 和实际 MySQL 8.4.13 的 Eloquent 关系、预加载、事务刷新与自定义中间表场景。两个数据库定向用例及 eloquent_relationships 严格 Clippy 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-instance-table-relations-*。
 
 以 f0ce352fb 为基线修复 Eloquent Collection 的自定义表来源。fresh、to_query 和聚合查询使用同一模型表，混合表集合返回明确错误，避免相同主键串表。重复模型刷新后保留表名和集合顺序。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 定向用例验证分页和游标水合、集合刷新、查询、重复主键及拒绝混合表。严格 Clippy 和 Rustfmt 通过。集合聚合的自定义表分支仍待专项测试。日志位于 target/tmp/eloquent-hydration-win/eloquent-collection-table-retry-*。[固定 Collection 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Collection.php)
+
+在 b5e8feb4b 上补验自定义表集合的 load_count。测试使用主表中不存在的归档主键，确保聚合从归档表读取，并验证重复主键的每个模型都收到计数。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 均通过，定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-collection-aggregate-table-*。

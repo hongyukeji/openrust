@@ -972,6 +972,7 @@ async fn verify_replication(config: Json, id: &str) {
     let mut archived = archive_template
         .new_instance_like(title("archive"), false)
         .unwrap();
+    archived.set_attribute("id", 100_i64);
     assert!(archived.save().await.unwrap());
     let mut fresh = archived.fresh().await.unwrap().unwrap();
     assert_eq!(fresh.get_table(), "replica_articles_archive");
@@ -1018,13 +1019,20 @@ async fn verify_replication(config: Json, id: &str) {
         streamed.into_iter().chain([duplicate]).collect(),
     );
     assert_eq!(models.to_query().unwrap().get().await.unwrap().len(), 2);
-    let refreshed = models.fresh().await.unwrap();
+    let mut refreshed = models.fresh().await.unwrap();
     assert_eq!(refreshed.len(), 3);
     assert_eq!(refreshed[0].get_key(), refreshed[2].get_key());
     assert!(
         refreshed
             .iter()
             .all(|model| model.get_table() == "replica_articles_archive")
+    );
+    let children = HasMany::<ReplicaArticle, ReplicaArticle>::new("id", "parent_id");
+    refreshed.load_count("children", &children).await.unwrap();
+    assert!(
+        refreshed
+            .iter()
+            .all(|model| model.get_attribute("children_count") == Some(&0.into()))
     );
     let mixed = openrust::database::eloquent::Collection::new(vec![
         ReplicaArticle::from_state(archived.state().clone()),
