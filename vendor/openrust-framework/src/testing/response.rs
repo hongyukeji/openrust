@@ -361,12 +361,32 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_status(&self, expected: StatusCode) -> &Self {
-        assert_eq!(self.status, expected, "{}", self.exception_diagnostic());
+        assert_eq!(self.status, expected, "{}", self.response_diagnostic());
         self
     }
 
-    fn exception_diagnostic(&self) -> String {
+    fn response_diagnostic(&self) -> String {
         let Some(exception) = self.exceptions.last() else {
+            if self.status.is_redirection()
+                && self.headers.contains_key(::http::header::LOCATION)
+                && let Some(value) = self.session.get("errors")
+                && let Ok(bags) =
+                    serde_json::from_value::<crate::support::ViewErrorBag>(value.clone())
+                && bags.any()
+            {
+                return format!("响应的会话验证错误\n{}", bags.all(None).join("\n"));
+            }
+            if self
+                .headers
+                .get(::http::header::CONTENT_TYPE)
+                .is_some_and(|value| value == "application/json")
+                && let Ok(document) = self.decode_response_json()
+                && document
+                    .get("errors")
+                    .is_some_and(|errors| !errors.is_null())
+            {
+                return format!("响应的 JSON 验证错误\n{document}");
+            }
             return String::new();
         };
         let mut diagnostic = format!("上次请求报告的异常\n{exception}");

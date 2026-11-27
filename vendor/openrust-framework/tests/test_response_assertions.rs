@@ -47,6 +47,11 @@ fn app() -> TestApp {
             )?;
             Route::get("/flash", flash_session)?;
             Route::get("/redirect-errors/{bag}", redirect_errors)?;
+            Route::get("/json-errors", || async {
+                Response::json(StatusCode::UNPROCESSABLE_ENTITY, serde_json::json!({
+                    "message": "请求无效", "errors": {"email": ["邮箱无效"]}
+                }))
+            })?;
             Route::get("/old-input", read_old_input)?;
             Route::get("/{status}", response)?;
             Route::get("/{status}/{body}", response)?;
@@ -736,6 +741,14 @@ fn redirect_errors(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 #[tokio::test]
 async fn redirect_back_with_errors_uses_real_session_and_named_bags() {
     let mut app = app();
+    for path in ["/redirect-errors/default", "/json-errors"] {
+        let response = app.get(path).await.unwrap();
+        let error = catch_unwind(AssertUnwindSafe(|| {
+            response.assert_ok();
+        }))
+        .unwrap_err();
+        assert!(error.downcast::<String>().unwrap().contains("邮箱无效"));
+    }
     for bag in ["default", "login"] {
         let response = app
             .call(

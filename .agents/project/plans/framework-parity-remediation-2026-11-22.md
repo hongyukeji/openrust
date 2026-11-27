@@ -1177,3 +1177,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 18b464d11 为基线修复 Validation 的 PCRE 分隔符兼容性。PHP 将分隔符按单字节读取，原生 PHP 7.4.3 验证多字节分隔符被拒绝。保留 ASCII 分隔符内的 UTF-8 表达式。Windows x64 与 Rust 1.95.0 的正则和标量集成目标共 10 项通过，含真实 HTTP，定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/validation-ascii-delimiter-*。[PHP 分隔符解析](https://github.com/php/php-src/blob/PHP-8.5/ext/pcre/php_pcre.c)
 
 以 5d5090960 为基线，TestResponse 状态码精确断言失败时显示最近一次请求报告的异常及其原因。Windows x64 与 Rust 1.95.0 的两个集成目标共 30 项通过，实际 HTTP 500 的断言失败同时包含状态和底层错误。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-status-diagnostic-*。[固定上游响应断言装饰](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponseAssert.php)
+
+以 e485b91cf 为基线增加状态断言失败时的验证诊断。有请求异常时显示该异常，其次从重定向会话或 JSON 错误响应取诊断。Windows x64、Rust 1.95.0 的两个集成目标共 18 项通过，真实应用覆盖会话重定向和 JSON 422。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-validation-diagnostic-*。
