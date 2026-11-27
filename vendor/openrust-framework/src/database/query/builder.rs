@@ -671,6 +671,12 @@ impl<'connection> Builder<'connection> {
         writeln!(output, "{sql}").map_err(DatabaseError::QueryDiagnosticIo)?;
         Ok(self)
     }
+
+    /// 通过诊断错误返回嵌入绑定值的 SQL，以便调用方用 `?` 终止当前操作。
+    pub fn dd_raw_sql(&mut self) -> DatabaseResult<std::convert::Infallible> {
+        Err(DatabaseError::DumpAndDie(self.to_raw_sql()?))
+    }
+
     pub fn to_sql(&mut self) -> DatabaseResult<String> {
         self.apply_before_query_callbacks()?;
         self.compile(None).map(|(sql, _)| sql)

@@ -217,9 +217,12 @@ impl From<crate::contracts::debug::SharedException> for HttpError {
 }
 
 impl From<crate::database::DatabaseError> for HttpError {
-    fn from(source: crate::database::DatabaseError) -> Self {
-        Self::Internal {
-            source: Box::new(source),
+    fn from(error: crate::database::DatabaseError) -> Self {
+        match error {
+            crate::database::DatabaseError::DumpAndDie(output) => Self::DumpAndDie(output),
+            source => Self::Internal {
+                source: Box::new(source),
+            },
         }
     }
 }

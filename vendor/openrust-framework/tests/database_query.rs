@@ -65,6 +65,10 @@ async fn query_can_dump_bound_sql_and_then_execute() {
         b"select * from \"items\" where \"name\" = 'O''Neil'\n"
     );
     assert_eq!(query.get_bindings().unwrap(), vec!["O'Neil".into()]);
+    assert!(matches!(
+        query.dd_raw_sql(),
+        Err(DatabaseError::DumpAndDie(sql)) if sql.as_bytes() == &dump[..dump.len() - 1]
+    ));
     assert!(query.exists().await.unwrap());
 }
 

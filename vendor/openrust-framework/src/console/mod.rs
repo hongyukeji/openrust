@@ -488,6 +488,17 @@ impl From<crate::support::CollectionError> for ConsoleError {
     }
 }
 
+impl From<crate::database::DatabaseError> for ConsoleError {
+    fn from(error: crate::database::DatabaseError) -> Self {
+        match error {
+            crate::database::DatabaseError::DumpAndDie(output) => {
+                Self(ConsoleFailure::Dump(output))
+            }
+            source => Self::from_source(source),
+        }
+    }
+}
+
 impl fmt::Display for ConsoleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {

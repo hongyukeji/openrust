@@ -425,12 +425,25 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
             Ok(Response::new(StatusCode::OK, Body::from(id.to_string())))
         })
     }
+    fn dump(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async { match dump_query()? {} })
+    }
     let mut router = Router::new();
     router.get("/database", query)?;
+    router.get("/database/dump", dump)?;
     router.get("/replica/{mode}", replica)?;
     router.get("/model-replica/{mode}", model_replica)?;
 
     Ok(router)
+}
+
+const DUMP_SQL: &str = "select * from \"probe\" where \"id\" = 42";
+
+fn dump_query() -> Result<std::convert::Infallible, DatabaseError> {
+    Db::connection(None)?
+        .table("probe")
+        .r#where("id", "=", 42)
+        .dd_raw_sql()
 }
 
 async fn transport(
@@ -499,6 +512,15 @@ async fn server(
 }
 
 async fn send(address: std::net::SocketAddr, path: &'static str, expected: &str) {
+    send_with_status(address, path, 200, expected).await;
+}
+
+async fn send_with_status(
+    address: std::net::SocketAddr,
+    path: &'static str,
+    status: u16,
+    expected: &str,
+) {
     let expected = expected.to_owned();
     tokio::task::spawn_blocking(move || {
         let timeout = Duration::from_secs(5);
@@ -512,7 +534,10 @@ async fn send(address: std::net::SocketAddr, path: &'static str, expected: &str)
         let mut response = String::new();
         stream.read_to_string(&mut response).unwrap();
         let (header, body) = response.split_once("\r\n\r\n").unwrap();
-        assert!(header.starts_with("HTTP/1.1 200 "));
+        assert!(
+            header.starts_with(&format!("HTTP/1.1 {status} ")),
+            "{header}"
+        );
         assert_eq!(body, expected);
     })
     .await
@@ -527,10 +552,13 @@ impl Command for DatabaseCommand {
     fn handle<'a>(
         &'a self,
         _: &'a Application,
-        _: &'a Input,
+        input: &'a Input,
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
+            if input.option("dump") == Some(json!(true)) {
+                match dump_query()? {}
+            }
             let value = probe_value()
                 .await
                 .map_err(|error| ConsoleError::new(error.to_string()))?;
@@ -545,7 +573,11 @@ impl Command for DatabaseCommand {
 
 fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleError> {
     artisan.add_command(Box::new(DatabaseCommand(CommandDefinition::new(
-        clap::Command::new("db:probe"),
+        clap::Command::new("db:probe").arg(
+            clap::Arg::new("dump")
+                .long("dump")
+                .action(clap::ArgAction::SetTrue),
+        ),
     ))))
 }
 
@@ -553,7 +585,7 @@ fn commands(artisan: &mut openrust::console::Application) -> Result<(), ConsoleE
 async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
     const CHILD: &str = "OPENRUST_TEST_DATABASE_CHILD";
     if let Some(root) = std::env::var_os(CHILD) {
-        let mut app = Application::configure(root.into())
+        let mut app = Application::configure(PathBuf::from(&root))
             .with_commands(commands)
             .create()
             .unwrap();
@@ -570,6 +602,17 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
                 (TransactionCommitting::NAME, 1),
                 (TransactionCommitted::NAME, 0),
             ]
+        );
+        let mut app = Application::configure(root.into())
+            .with_commands(commands)
+            .create()
+            .unwrap();
+        app.boot().await.unwrap();
+        assert_eq!(
+            app.handle_command(&["db:probe".into(), "--dump".into()])
+                .await
+                .unwrap(),
+            1,
         );
         return;
     }
@@ -617,6 +660,7 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
             (TransactionCommitted::NAME, 0),
         ]
     );
+    send_with_status(b, "/database/dump", 500, DUMP_SQL).await;
     for server in [x, y] {
         server.abort();
         assert!(server.await.unwrap_err().is_cancelled());
@@ -635,7 +679,10 @@ async fn db_facade_reads_sqlite_through_real_http_and_artisan() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(String::from_utf8_lossy(&output.stdout).contains("database probe 42"));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(stdout.matches("database probe 42").count(), 1);
+    assert_eq!(stdout.matches(DUMP_SQL).count(), 1);
+    assert!(output.stderr.is_empty());
 }
 
 #[tokio::test]
