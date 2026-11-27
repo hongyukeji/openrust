@@ -1139,3 +1139,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 5a749bf3c 为基线增加 pluck_keyed 和 after_keyed_pluck。键控入口复用有序集合及单列转换，重复键保留最后一行的值。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 和 Rust 1.95.0 下验证重复键、模型转换、回调替换、同列作键及全局作用域。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-keyed-pluck-*。
 
 以 2422b8538 为基线补齐 clone_query 与 on_clone。副本独立修改查询，保留已注册的查询回调。应用非空全局作用域时执行克隆回调，沿用原有的按值查询接口。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 下验证了副本条件隔离、回调结果、作用域入口及错误传递。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-query-clone-*。
+
+以 46bc1248f 为基线补齐 Eloquent Builder 的 qualify_columns。Rust 入口接收有序列迭代器并返回可直接传给 select 的投影列表。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 验证未限定列、已限定列及保留参数绑定的表达式投影。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-qualified-columns-*。

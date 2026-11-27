@@ -181,6 +181,22 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    let query = q();
+    let columns = query.qualify_columns([
+        query::Column::from("id"),
+        "parity_scope_items.tenant".into(),
+        query::Expression::new("id + ? as offset_id")
+            .with_bindings(vec![10.into()])
+            .into(),
+    ]);
+    assert!(
+        matches!(&columns[0], query::Column::Identifier(name) if name == "parity_scope_items.id")
+    );
+    assert!(
+        matches!(&columns[1], query::Column::Identifier(name) if name == "parity_scope_items.tenant")
+    );
+    let models = query.select(columns).get().await.unwrap();
+    assert_eq!(models[0].get_attribute("offset_id"), Some(&11.into()));
     let base = q()
         .without_global_scopes()
         .order_by("id", "asc")

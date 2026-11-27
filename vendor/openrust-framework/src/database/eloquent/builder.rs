@@ -704,6 +704,22 @@ impl<'connection, M: Model> Builder<'connection, M> {
         super::model::qualify_column(self.table_name(), column)
     }
 
+    /// 按原顺序补全列名的表限定，保留已限定列和绑定表达式。
+    pub fn qualify_columns(
+        &self,
+        columns: impl IntoIterator<Item = impl Into<query::Column>>,
+    ) -> Vec<query::Column> {
+        columns
+            .into_iter()
+            .map(|column| match column.into() {
+                query::Column::Identifier(name) => {
+                    query::Column::Identifier(self.qualify_column(&name))
+                }
+                expression @ query::Column::Raw(_) => expression,
+            })
+            .collect()
+    }
+
     pub(super) fn table_name(&self) -> &str {
         self.table_alias
             .as_deref()
