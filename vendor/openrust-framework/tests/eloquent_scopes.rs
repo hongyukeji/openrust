@@ -288,9 +288,32 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert!(created.state().was_recently_created());
+    for expected in [5, 7] {
+        let counted = q()
+            .without_global_scopes()
+            .increment_or_create_in_transaction(
+                &mut transaction,
+                [("id".into(), 12.into())].into_iter().collect(),
+                "visible",
+                5,
+                2,
+                openrust::database::eloquent::Attributes::from([("tenant".into(), 1.into())]),
+            )
+            .await
+            .unwrap();
+        assert_eq!(counted.get_attribute("visible"), Some(&expected.into()));
+        assert_eq!(counted.state().was_recently_created(), expected == 5);
+    }
     transaction.roll_back(None).await.unwrap();
     assert!(q().find(10).await.unwrap().is_none());
     assert!(q().find(11).await.unwrap().is_none());
+    assert!(
+        q().without_global_scopes()
+            .find(12)
+            .await
+            .unwrap()
+            .is_none()
+    );
     let mut grouped_not = q().without_global_scopes().order_by("id", "asc");
     grouped_not.where_not(|conditions| {
         conditions

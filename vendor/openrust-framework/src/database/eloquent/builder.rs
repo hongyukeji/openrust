@@ -2136,6 +2136,41 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 在同一事务中用初始计数创建模型，或增加现有模型的计数。
+    #[track_caller]
+    pub fn increment_or_create_in_transaction(
+        self,
+        transaction: &mut crate::database::Transaction,
+        attributes: Attributes,
+        column: &str,
+        default: impl Into<Value>,
+        step: impl Into<Value>,
+        mut extra: Attributes,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        let default = default.into();
+        let step = step.into();
+        with_query_caller(std::panic::Location::caller(), async move {
+            super::persistence::validate_counter::<M>(column, &default, &step, &extra)?;
+            extra.remove(column);
+            let mut values = extra.clone();
+            values.insert(column.into(), default);
+            let model = self
+                .first_or_create_in_transaction(transaction, attributes, values)
+                .await?;
+            if model.state().was_recently_created() {
+                return Ok(model);
+            }
+            super::persistence::increment_related_in_transaction(
+                model,
+                transaction,
+                column,
+                step,
+                extra,
+            )
+            .await
+        })
+    }
+
     /// 优先查找并恢复匹配的模型，找不到时再创建。
     #[track_caller]
     pub fn restore_or_create<'a>(

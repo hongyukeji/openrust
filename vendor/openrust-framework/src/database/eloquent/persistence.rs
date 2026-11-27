@@ -504,6 +504,35 @@ async fn write_counters(
     }
 }
 
+pub(super) async fn increment_related_in_transaction<M: Model>(
+    mut model: M,
+    transaction: &mut Transaction,
+    column: &str,
+    step: Value,
+    extra: super::Attributes,
+) -> DatabaseResult<M> {
+    let connection = connection(&model)?;
+    let columns = super::Attributes::from([(column.into(), step)]);
+    let original = M::from_state(model.state().clone());
+    let (state, _) = transaction
+        .transaction(move |transaction| {
+            Box::pin(async move {
+                change_counters_in_transaction(
+                    original,
+                    &connection,
+                    transaction,
+                    columns,
+                    extra,
+                    false,
+                )
+                .await
+            })
+        })
+        .await?;
+    *model.state_mut() = state;
+    Ok(model)
+}
+
 fn add_counter_timestamp<M: Model>(
     connection: &Connection,
     assignments: &mut super::Attributes,
