@@ -13,7 +13,7 @@ use openrust::{
         eloquent::{
             Model, ModelMetadata, ModelState, NamedRelations, UniqueId,
             casts::{Attribute, AttributeCast},
-            relations::HasMany,
+            relations::{HasMany, HasManyThrough, HasOneThrough},
         },
     },
     foundation::{Application, configuration::Routing, http::Kernel},
@@ -114,6 +114,12 @@ impl Model for Account {
         NamedRelations::default()
             .nested("posts", || HasMany::<Self, Post>::new("id", "account_id"))
             .nested("items", || HasMany::<Self, Post>::new("id", "account_id"))
+            .nested("linkedNotes", || {
+                HasManyThrough::<Self, Post, ThroughNote>::new("account_id", "post_id", "id", "id")
+            })
+            .nested("featuredNotes", || {
+                HasOneThrough::<Self, Post, ThroughNote>::new("account_id", "post_id", "id", "id")
+            })
     }
 }
 
@@ -164,6 +170,26 @@ impl Model for Post {
 }
 
 struct Note(ModelState);
+
+struct ThroughNote(ModelState);
+
+impl Model for ThroughNote {
+    fn metadata() -> &'static ModelMetadata {
+        Note::metadata()
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
 
 impl Model for Note {
     fn metadata() -> &'static ModelMetadata {
@@ -260,7 +286,33 @@ fn custom_missing(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
     Box::pin(async { Ok(Response::empty(StatusCode::GONE)) })
 }
 
+fn through_note(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let note = request
+            .route_model::<ThroughNote>("linked_note")
+            .or_else(|| request.route_model::<ThroughNote>("featured_note"))
+            .ok_or(HttpError::NotFound)?;
+        let id = match note.get_attribute("id") {
+            Some(DbValue::Integer(id)) => *id,
+            value => panic!("无效的 Note 主键 {value:?}"),
+        };
+        Response::json(StatusCode::OK, id)
+    })
+}
+
 fn api() -> Result<(), RoutingError> {
+    for (segment, parameter) in [("linked", "linked_note"), ("featured", "featured_note")] {
+        Route::get_with(
+            &format!("/through/{{account}}/{segment}/{{{parameter}:uuid}}"),
+            through_note,
+            |route| {
+                route
+                    .model::<Account>("account")?
+                    .model::<ThroughNote>(parameter)?;
+                Ok(())
+            },
+        )?;
+    }
     Route::get_with("/uuid/{ticket}", empty, |route| {
         route.model::<Ticket<false>>("ticket")?;
         Ok(())
@@ -597,7 +649,7 @@ async fn verify(config: Value) {
         "CREATE TABLE route_accounts (id BIGINT PRIMARY KEY)",
         "CREATE TABLE route_posts (id BIGINT PRIMARY KEY, account_id BIGINT, slug VARCHAR(40), padded VARCHAR(12), deleted_at VARCHAR(30))",
         "CREATE TABLE route_notes (id BIGINT PRIMARY KEY, post_id BIGINT NOT NULL, uuid VARCHAR(20) NOT NULL)",
-        "INSERT INTO route_notes VALUES (8, 1, 'abc'), (9, 2, 'xyz')",
+        "INSERT INTO route_notes VALUES (8, 1, 'abc'), (9, 2, 'xyz'), (10, 3, 'removed')",
         "INSERT INTO route_accounts VALUES (1), (2)",
         "INSERT INTO route_posts VALUES (1, 1, 'first', '007', NULL), (2, 2, 'second', '008', NULL), (3, 1, 'deleted', '009', '2026-01-01 00:00:00')",
     ] {
@@ -624,6 +676,15 @@ async fn verify(config: Value) {
         .await
         .unwrap();
     });
+    for segment in ["linked", "featured"] {
+        assert_eq!(
+            request(address, &format!("/api/through/1/{segment}/abc"), 200).await,
+            "8"
+        );
+        request(address, &format!("/api/through/1/{segment}/xyz"), 404).await;
+        request(address, &format!("/api/through/1/{segment}/removed"), 404).await;
+    }
+
     for (path, slug) in [
         ("/posts/first", "first"),
         ("/api/id/1", "first"),

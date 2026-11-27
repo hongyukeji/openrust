@@ -99,3 +99,7 @@ Windows x64、Rust 1.95.0 的 `cargo test --locked -p openrust-framework --test 
 以 `f9da8a99d` 为基线。作用域绑定将子路由参数转换为小驼峰复数，再到父模型的 `NamedRelations` 中查找同名关系。复用现有 `HasMany::resolve_route_binding`，按实际父记录的关系、连接和作用域查询，保留子模型的显式覆盖。未注册关系或关联模型类型不符时终止解析。其他关系类型的默认入口继续单列。[固定框架](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Model.php#L2412-L2435)
 
 Windows x64 与 Rust 1.95.0 上 `eloquent_route_binding` 的 SQLite 和 MySQL 8.4.13 真 HTTP 分别通过，覆盖同父／跨父、命名参数、自定义字段、软删除、关闭作用域、三级绑定和 Artisan 路由表。同目标严格 Clippy、逐文件格式检查、三语构建与 12 组浏览器检查通过，日志位于 `target/tmp/controllers-win/named-binding-*.log`。
+
+## 透过关系的作用域绑定（Windows，2026-11-27）
+
+以 `a538096dc` 为基线，为 `HasManyThrough` 与 `HasOneThrough` 复用带中间表关联、父级约束及中间模型软删除过滤的查询。通过下划线路由参数推断小驼峰关系名，使用自定义 `uuid` 字段选择返回模型。Windows x64、Rust 1.95.0 的 SQLite 和 MySQL 8.4.13 实际 HTTP 覆盖正确父级、跨父级 404 和已软删除中间模型 404。严格 Clippy 及改动文件格式检查通过，日志在 `target/tmp/controllers-win/through-binding-*.log`。

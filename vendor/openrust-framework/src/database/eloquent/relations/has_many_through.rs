@@ -855,6 +855,17 @@ impl<P: Model, I: Model, R: Model> ExistenceRelation for HasManyThrough<P, I, R>
 impl<P: Model, I: Model, R: Model> super::NestedRelation for HasManyThrough<P, I, R> {
     type Related = R;
 
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: crate::routing::BindingContext<'a>,
+    ) -> crate::http::HttpFuture<'a, Result<Option<R>, crate::http::HttpError>> {
+        Box::pin(async move {
+            let query = self.pagination_query(parent, &["*"])?;
+            Ok(super::super::route_binding::lookup(query, binding).await?)
+        })
+    }
+
     fn with_nested(mut self, nested: super::super::EagerLoads<R>) -> Self {
         self.keys.with_nested(nested);
         self
