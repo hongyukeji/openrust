@@ -14,8 +14,8 @@ use openrust::{
             Model, ModelMetadata, ModelState, NamedRelations, UniqueId,
             casts::{Attribute, AttributeCast},
             relations::{
-                BelongsToMany, HasMany, HasManyThrough, HasOneThrough, MorphPivot, MorphToMany,
-                Pivot,
+                BelongsTo, BelongsToMany, HasMany, HasManyThrough, HasOne, HasOneThrough,
+                MorphMany, MorphOne, MorphPivot, MorphToMany, Pivot,
             },
         },
     },
@@ -117,6 +117,18 @@ impl Model for Account {
         NamedRelations::default()
             .nested("posts", || HasMany::<Self, Post>::new("id", "account_id"))
             .nested("items", || HasMany::<Self, Post>::new("id", "account_id"))
+            .nested("directNotes", || {
+                HasOne::<Self, ThroughNote>::new("id", "post_id")
+            })
+            .nested("ownedNotes", || {
+                BelongsTo::<Self, ThroughNote>::new("owner_note_id", "id")
+            })
+            .nested("morphNotes", || {
+                MorphMany::<Self, ThroughNote>::new("id", "post_id", "owner_type", "account")
+            })
+            .nested("primaryNotes", || {
+                MorphOne::<Self, ThroughNote>::new("id", "post_id", "owner_type", "account")
+            })
             .nested("linkedNotes", || {
                 HasManyThrough::<Self, Post, ThroughNote>::new("account_id", "post_id", "id", "id")
             })
@@ -314,10 +326,17 @@ fn custom_missing(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 
 fn through_note(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let note = request
-            .route_model::<ThroughNote>("linked_note")
-            .or_else(|| request.route_model::<ThroughNote>("featured_note"))
-            .ok_or(HttpError::NotFound)?;
+        let note = [
+            "linked_note",
+            "featured_note",
+            "direct_note",
+            "owned_note",
+            "morph_note",
+            "primary_note",
+        ]
+        .iter()
+        .find_map(|name| request.route_model::<ThroughNote>(name))
+        .ok_or(HttpError::NotFound)?;
         let id = match note.get_attribute("id") {
             Some(DbValue::Integer(id)) => *id,
             value => panic!("无效的 Note 主键 {value:?}"),
@@ -339,7 +358,14 @@ fn api() -> Result<(), RoutingError> {
             },
         )?;
     }
-    for (segment, parameter) in [("linked", "linked_note"), ("featured", "featured_note")] {
+    for (segment, parameter) in [
+        ("linked", "linked_note"),
+        ("featured", "featured_note"),
+        ("direct", "direct_note"),
+        ("owned", "owned_note"),
+        ("morph", "morph_note"),
+        ("primary", "primary_note"),
+    ] {
         Route::get_with(
             &format!("/through/{{account}}/{segment}/{{{parameter}:uuid}}"),
             through_note,
@@ -704,12 +730,12 @@ async fn verify(config: Value) {
         "DROP TABLE IF EXISTS route_posts",
         "DROP TABLE IF EXISTS route_accounts",
         "CREATE TABLE route_tickets (id VARCHAR(36) PRIMARY KEY, reference VARCHAR(36) NOT NULL UNIQUE)",
-        "CREATE TABLE route_accounts (id BIGINT PRIMARY KEY)",
+        "CREATE TABLE route_accounts (id BIGINT PRIMARY KEY, owner_note_id BIGINT)",
         "CREATE TABLE route_posts (id BIGINT PRIMARY KEY, account_id BIGINT, slug VARCHAR(40), padded VARCHAR(12), deleted_at VARCHAR(30))",
-        "CREATE TABLE route_notes (id BIGINT PRIMARY KEY, post_id BIGINT NOT NULL, uuid VARCHAR(20) NOT NULL)",
+        "CREATE TABLE route_notes (id BIGINT PRIMARY KEY, post_id BIGINT NOT NULL, uuid VARCHAR(20) NOT NULL, owner_type VARCHAR(20))",
         "CREATE TABLE route_post_links (owner_id BIGINT NOT NULL, post_id BIGINT NOT NULL, link_kind VARCHAR(20) NOT NULL)",
-        "INSERT INTO route_notes VALUES (8, 1, 'abc'), (9, 2, 'xyz'), (10, 3, 'removed')",
-        "INSERT INTO route_accounts VALUES (1), (2)",
+        "INSERT INTO route_notes VALUES (8, 1, 'abc', 'account'), (9, 2, 'xyz', 'account'), (10, 3, 'removed', 'account'), (11, 1, 'other-kind', 'project')",
+        "INSERT INTO route_accounts VALUES (1, 8), (2, NULL)",
         "INSERT INTO route_post_links VALUES (1, 2, 'account'), (1, 1, 'other'), (1, 3, 'account')",
         "INSERT INTO route_posts VALUES (1, 1, 'first', '007', NULL), (2, 2, 'second', '008', NULL), (3, 1, 'deleted', '009', '2026-01-01 00:00:00')",
     ] {
@@ -744,6 +770,22 @@ async fn verify(config: Value) {
         request(address, &format!("/api/through/1/{segment}/xyz"), 404).await;
         request(address, &format!("/api/through/1/{segment}/removed"), 404).await;
     }
+    for segment in ["direct", "owned", "morph", "primary"] {
+        assert_eq!(
+            request(address, &format!("/api/through/1/{segment}/abc"), 200).await,
+            "8"
+        );
+        request(address, &format!("/api/through/1/{segment}/xyz"), 404).await;
+    }
+    for segment in ["morph", "primary"] {
+        request(
+            address,
+            &format!("/api/through/1/{segment}/other-kind"),
+            404,
+        )
+        .await;
+    }
+    request(address, "/api/through/2/owned/xyz", 404).await;
     for segment in ["shared", "managed"] {
         let body = request(address, &format!("/api/pivot/1/{segment}/second"), 200).await;
         let result: Value = serde_json::from_str(&body).unwrap();

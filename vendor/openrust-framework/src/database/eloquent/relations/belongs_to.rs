@@ -387,6 +387,19 @@ impl<P: Model, R: Model> ExistenceRelation for BelongsTo<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for BelongsTo<P, R> {
     type Related = R;
 
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: crate::routing::BindingContext<'a>,
+    ) -> crate::http::HttpFuture<'a, Result<Option<R>, crate::http::HttpError>> {
+        Box::pin(async move {
+            let Some(query) = self.0.owner_query(parent)? else {
+                return Ok(None);
+            };
+            Ok(super::super::route_binding::lookup(query, binding).await?)
+        })
+    }
+
     fn with_nested(mut self, nested: super::super::EagerLoads<R>) -> Self {
         self.0.with_nested(nested);
         self

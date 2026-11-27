@@ -456,6 +456,17 @@ impl<P: Model, R: Model> ExistenceRelation for HasOne<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for HasOne<P, R> {
     type Related = R;
 
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: crate::routing::BindingContext<'a>,
+    ) -> crate::http::HttpFuture<'a, Result<Option<R>, crate::http::HttpError>> {
+        Box::pin(async move {
+            let query = self.0.single_pagination_query(parent)?;
+            Ok(super::super::route_binding::lookup(query, binding).await?)
+        })
+    }
+
     fn with_nested(mut self, nested: super::super::EagerLoads<R>) -> Self {
         self.0.0.with_nested(nested);
         self

@@ -107,3 +107,7 @@ Windows x64 与 Rust 1.95.0 上 `eloquent_route_binding` 的 SQLite 和 MySQL 8.
 ## 中间表关系的作用域绑定（Windows，2026-11-27）
 
 以 `3fe401d19` 为基线，`BelongsToMany` 与 `MorphToMany` 通过已有中间表查询选择绑定记录，在模型 retrieved 事件之前水合中间表。Windows x64、Rust 1.95.0 的 SQLite 和 MySQL 8.4.13 真实 HTTP 验证自定义 `slug`、中间表加载以及跨父级、错误类型和已软删除模型的 404。相关目标严格 Clippy 与改动文件格式检查通过，日志在 `target/tmp/controllers-win/pivot-binding-*.log`。
+
+## 直接与多态命名关系（Windows，2026-11-27）
+
+以 `26cb152de` 为基线补齐 `HasOne`、`BelongsTo`、`MorphOne` 和 `MorphMany` 的命名路由绑定。关系查询保留外键、当前父模型连接、单一选择条件和多态类型限制。SQLite 和 MySQL 8.4.13 真实 HTTP 验证自定义字段、正确父级、跨父级、空外键和错误多态类型。Windows x64、Rust 1.95.0 的同目标严格 Clippy 与逐文件格式检查通过，日志在 `target/tmp/controllers-win/typed-binding-*.log`。动态 `MorphTo` 关系等待单独核对。

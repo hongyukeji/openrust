@@ -408,6 +408,14 @@ impl<P: Model, R: Model> ExistenceRelation for MorphOne<P, R> {
 impl<P: Model, R: Model> super::NestedRelation for MorphOne<P, R> {
     type Related = R;
 
+    fn resolve_route_child<'a>(
+        &'a self,
+        parent: &'a P,
+        binding: crate::routing::BindingContext<'a>,
+    ) -> crate::http::HttpFuture<'a, Result<Option<R>, crate::http::HttpError>> {
+        self.0.resolve_route_child(parent, binding)
+    }
+
     fn with_nested(self, nested: super::super::EagerLoads<R>) -> Self {
         Self(super::NestedRelation::with_nested(self.0, nested))
     }
