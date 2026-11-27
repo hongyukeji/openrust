@@ -1,6 +1,7 @@
 """用真实 Docker 验证独立 MySQL 夹具的回收与并发隔离。"""
 
 import json
+import os
 from pathlib import Path
 import signal
 import subprocess
@@ -13,6 +14,9 @@ from mysql_acceptance import DATA_DIR, LABEL, docker, owned_containers
 
 
 RUNNER = Path(__file__).with_name("mysql_acceptance.py")
+PROCESS_FLAGS = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+CANCEL_SIGNAL = signal.SIGBREAK if os.name == "nt" else signal.SIGTERM
+CANCEL_EVENT = signal.CTRL_BREAK_EVENT if os.name == "nt" else CANCEL_SIGNAL
 PROBE = '''
 import os
 from pathlib import Path
@@ -41,7 +45,9 @@ class MysqlAcceptanceLifecycle(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="openrust-test-mysql-") as directory:
             marker = Path(directory) / "running"
             command = [sys.executable, "-B", str(RUNNER), "--", sys.executable, "-c", PROBE]
-            with subprocess.Popen([*command, str(marker), "hold"]) as other:
+            with subprocess.Popen(
+                [*command, str(marker), "hold"], creationflags=PROCESS_FLAGS
+            ) as other:
                 try:
                     survivor = self.wait_for_fixture(other, marker)
                     for outcome in ("0", "37", "hold"):
@@ -55,12 +61,14 @@ class MysqlAcceptanceLifecycle(unittest.TestCase):
                             )
                 finally:
                     if other.poll() is None:
-                        other.terminate()
+                        other.send_signal(CANCEL_EVENT)
                         other.wait(timeout=120)
             self.assertNotIn(survivor, docker("ps", "-aq", "--no-trunc").splitlines())
 
     def verify_outcome(self, command, marker, outcome):
-        with subprocess.Popen([*command, str(marker), outcome]) as process:
+        with subprocess.Popen(
+            [*command, str(marker), outcome], creationflags=PROCESS_FLAGS
+        ) as process:
             try:
                 container = self.wait_for_fixture(process, marker)
                 info, = json.loads(docker("inspect", container))
@@ -68,8 +76,8 @@ class MysqlAcceptanceLifecycle(unittest.TestCase):
                 self.assertEqual(set(info["HostConfig"]["Tmpfs"]), {DATA_DIR})
                 self.assertTrue(all(mount["Type"] == "tmpfs" for mount in info["Mounts"]))
                 if outcome == "hold":
-                    process.send_signal(signal.SIGTERM)
-                    expected = 128 + signal.SIGTERM
+                    process.send_signal(CANCEL_EVENT)
+                    expected = 128 + CANCEL_SIGNAL
                 else:
                     marker.with_suffix(".release").touch()
                     expected = int(outcome)
@@ -78,7 +86,7 @@ class MysqlAcceptanceLifecycle(unittest.TestCase):
                 self.assertEqual(docker("volume", "ls", "-q", "--filter", f"label={LABEL}={run_id}"), "")
             finally:
                 if process.poll() is None:
-                    process.terminate()
+                    process.send_signal(CANCEL_EVENT)
                     process.wait(timeout=120)
 
 

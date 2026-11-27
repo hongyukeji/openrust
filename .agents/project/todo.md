@@ -21,6 +21,8 @@ Windows 从 `origin/master` 已推送的提交接续，开工前记录完整 SHA
 
 ### 验收顺序
 
+Windows 原生验收入口已在基线 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上修复并复验。Docker Desktop 4.100.1 下，PostgreSQL 18.7 和 MySQL 8.4.13 分别通过 `py -3 -B tests/build_guard.py --workflow controllers-win -- python -B <隔离快照>/tests/<数据库>_acceptance_lifecycle.py -v` 的正常退出、失败码传递、CTRL+BREAK 取消及并行实例隔离检查。业务级跨库验收按下表继续。
+
 | 顺序 | 验收任务 | 输入和通过条件 |
 | --- | --- | --- |
 | 1 | 优先复验已有固定提交的跨后端缺口。 | [Webhook 恢复事件](#webhook-recovery-handoff) `cb8151df1` 补 PostgreSQL／MySQL、Redis 队列和双 Scheduler。[Telescope 调度诊断](#observability-handoff) `5f0b2a769` 补 PostgreSQL／MySQL。SQLite 按各自记录保留已通过证据。Docker／Lima 或对应目标环境就绪后，可并行续验已冻结的 Linux ARM64 制品和 Linux 调度用户矩阵。 |

@@ -17,7 +17,7 @@ DATABASE = "openrust_acceptance"
 def docker(*args, timeout=20):
     # 单独的进程组让终端取消先交给本脚本，再完成资源交接。
     result = subprocess.run(["docker", *args], capture_output=True, text=True,
-                            timeout=timeout, start_new_session=True)
+                            timeout=timeout, start_new_session=os.name != "nt")
     if result.returncode:
         raise RuntimeError(f"Docker {args[0]} 失败，退出码 {result.returncode}")
     return result.stdout.strip()
@@ -83,6 +83,21 @@ def signal_group(child, signum):
 
 
 def run_workload(command, env, cancelled):
+    if os.name == "nt":
+        from build_guard_windows import launch
+
+        with launch(command, env, None) as (child, stop_tree):
+            while not cancelled():
+                try:
+                    code = child.wait(timeout=0.2)
+                except subprocess.TimeoutExpired:
+                    continue
+                if not cancelled():
+                    return code
+            stop_tree()
+            child.wait()
+            return 128 + cancelled()
+
     with subprocess.Popen(command, env=env, start_new_session=True) as child:
         while not cancelled():
             try:
@@ -117,8 +132,10 @@ def main():
         nonlocal received
         received = received or signum
 
-    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-        signal.signal(signum, cancel)
+    for name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
+        signum = getattr(signal, name, None)
+        if signum is not None:
+            signal.signal(signum, cancel)
 
     run_id = secrets.token_hex(16)
     password = secrets.token_hex(24)
