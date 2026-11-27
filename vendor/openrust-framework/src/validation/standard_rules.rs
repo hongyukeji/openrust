@@ -46,7 +46,10 @@ pub(super) fn check_exponent(value: &Value) -> ValidationResult<()> {
 pub(crate) fn regex(pattern: &str) -> ValidationResult<pcre2::bytes::Regex> {
     let pattern = pattern.trim_start_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
     let delimiter = pattern.chars().next().ok_or(ValidationError::InvalidRule)?;
-    if delimiter.is_ascii_alphanumeric() || delimiter == '\\' || delimiter.is_whitespace() {
+    if delimiter.is_ascii_alphanumeric()
+        || matches!(delimiter, '\\' | '\0')
+        || delimiter.is_whitespace()
+    {
         return Err(ValidationError::InvalidRule);
     }
     let closing = match delimiter {
@@ -56,11 +59,23 @@ pub(crate) fn regex(pattern: &str) -> ValidationResult<pcre2::bytes::Regex> {
         '<' => '>',
         other => other,
     };
-    let end = pattern
-        .rfind(closing)
-        .filter(|end| *end > 0)
-        .ok_or(ValidationError::InvalidRule)?;
-    let modifiers = &pattern[end + delimiter.len_utf8()..];
+    let mut chars = pattern.char_indices();
+    chars.next();
+    let mut depth = 1;
+    let end = loop {
+        let (index, ch) = chars.next().ok_or(ValidationError::InvalidRule)?;
+        if ch == '\\' {
+            chars.next();
+        } else if ch == closing {
+            depth -= 1;
+            if depth == 0 {
+                break index;
+            }
+        } else if ch == delimiter {
+            depth += 1;
+        }
+    };
+    let modifiers = &pattern[end + closing.len_utf8()..];
     if modifiers.chars().any(|ch| !"imsxuAUJnDSXr \n".contains(ch)) {
         return Err(ValidationError::InvalidRule);
     }

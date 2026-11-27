@@ -62,9 +62,17 @@ async fn regex_modifiers_match_fixed_php_and_reject_unknown_flags() {
             assert_eq!(errors, case["errors"], "{case}");
         }
     }
-    for pattern in ["/a/e", "/a/z", "/a/\ti", "/a/\ri", "/a/\0i"] {
+    for pattern in [
+        "/a/e", "/a/z", "/a/\ti", "/a/\ri", "/a/\0i", "/a/b/i", r"/a\/", "{a}b}i", "\0a\0",
+    ] {
         assert!(
             Rule::parse(&format!("regex:{pattern}")).is_err(),
+            "{pattern:?}"
+        );
+    }
+    for pattern in [r"/a\/b/i", r"/a\\/i", "{a{2}}i", r"{a\}b}i"] {
+        assert!(
+            Rule::parse(&format!("regex:{pattern}")).is_ok(),
             "{pattern:?}"
         );
     }
