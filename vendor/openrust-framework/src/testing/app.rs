@@ -145,10 +145,11 @@ impl TestApp {
         if let Some(identity) = &self.sanctum_identity {
             request.parts_mut().extensions.insert(identity.clone());
         }
-        let (parts, body) =
-            super::exception_handler_fake::catch_reported(kernel.handle(&mut request))
-                .await?
-                .into_parts();
+        let (handled, exceptions) = super::exception_handler_fake::collect_response_exceptions(
+            super::exception_handler_fake::catch_reported(kernel.handle(&mut request)),
+        )
+        .await;
+        let (parts, body) = handled?.into_parts();
         let response_time: std::time::SystemTime =
             self.clock.now().unwrap_or_else(jiff::Timestamp::now).into();
         let urls = self
@@ -172,7 +173,8 @@ impl TestApp {
         Ok(TestResponse::from_parts(parts, body?, response_time)
             .with_request_context(urls, self.clock.clone())
             .with_session(session)
-            .with_encrypter(encrypter))
+            .with_encrypter(encrypter)
+            .with_exceptions(exceptions))
     }
 
     /// Dispatches a GET request through the application's HTTP kernel.

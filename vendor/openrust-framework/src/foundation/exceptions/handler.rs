@@ -480,6 +480,9 @@ impl Handler {
         {
             return Ok(());
         }
+        crate::testing::exception_handler_fake::record_response_exception(|| {
+            super::view_exception::shared_owner(exception)
+        });
         let owner = self.owner.upgrade();
         let logger = owner
             .as_ref()

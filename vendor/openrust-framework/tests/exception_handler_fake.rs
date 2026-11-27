@@ -213,6 +213,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     response.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
     fake.assert_reported::<HttpError>();
     fake.assert_reported_count(1);
+    assert_eq!(response.exceptions().len(), 1);
     let response = response.with_exceptions(fake.reported());
     assert_eq!(response.exceptions().len(), 1);
     assert!(response.exceptions()[0].source().unwrap().is::<HttpError>());
@@ -222,11 +223,15 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     assert!(command.stderr.contains("fake-command"));
     fake.assert_reported::<ConsoleError>();
     fake.assert_reported_count(2);
-    second
-        .get("/failure")
-        .await
-        .unwrap()
-        .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    let second_response = second.get("/failure").await.unwrap();
+    second_response.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    assert_eq!(second_response.exceptions().len(), 1);
+    assert!(
+        second_response.exceptions()[0]
+            .source()
+            .unwrap()
+            .is::<HttpError>()
+    );
     fake.assert_reported_count(2);
 }
 #[tokio::test]

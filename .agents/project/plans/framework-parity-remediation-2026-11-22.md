@@ -1163,3 +1163,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 8e0c1ce45 为基线增加 TestResponse::decode_response_json。入口返回引用形式的原生 JSON，复用成功解码的文档，按固定上游拒绝 null、false 及无效正文。既有泛型 json 和 json_at 保留 Rust 的解析行为。Windows x64 与 Rust 1.95.0 的两项 TestResponse 集成目标共 18 项通过，覆盖真实应用普通与流式响应及解码缓存。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-decode-*。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L1181)
 
 以 01dcec678 为基线增加 TestResponse::with_exceptions 和 exceptions，附加异常时保留原有共享所有权及顺序。Windows x64、Rust 1.95.0 的三个集成目标共 38 项通过，真实 HTTP 验证可将实际已报告异常附加到响应并取得原类型。严格 Clippy 与 Rustfmt 通过。自动附加请求异常待续。日志位于 target/tmp/eloquent-hydration-win/test-response-exceptions-*。
+
+以 9205da92b 为基线，TestApp 自动将内核请求处理期间框架报告器及异常替身捕获的共享异常附到响应。Windows x64 与 Rust 1.95.0 的两个集成目标共 28 项通过，直接验证默认报告器与异常替身返回原始 HttpError。自定义报告器、正文消费与终止阶段的自动记录另行核对。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-auto-exceptions-*。

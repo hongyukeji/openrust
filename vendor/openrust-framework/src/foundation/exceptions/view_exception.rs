@@ -18,6 +18,22 @@ pub(crate) async fn scope_shared<F: Future>(error: SharedException, future: F) -
     CURRENT.scope(Owner::Shared(error), future).await
 }
 
+pub(super) fn shared_owner(exception: &Exception<'_>) -> Option<SharedException> {
+    if let Some(shared) = exception.shared() {
+        return Some(shared.clone());
+    }
+    let http = exception.downcast_ref::<HttpError>()?;
+    CURRENT
+        .try_with(|owner| match owner {
+            Owner::Http(original) if std::ptr::eq(original.as_ref(), http) => {
+                Some(SharedException::from_typed_arc(original.clone()))
+            }
+            _ => None,
+        })
+        .ok()
+        .flatten()
+}
+
 #[derive(Clone)]
 enum Owner {
     Http(Arc<HttpError>),

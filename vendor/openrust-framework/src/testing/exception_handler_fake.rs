@@ -18,6 +18,28 @@ use std::{
 
 tokio::task_local! {
     static REPORT_ESCAPE: Mutex<Option<tokio::sync::oneshot::Sender<SharedException>>>;
+    static RESPONSE_EXCEPTIONS: Mutex<Vec<SharedException>>;
+}
+
+pub(crate) async fn collect_response_exceptions<T>(
+    future: impl Future<Output = T>,
+) -> (T, Vec<SharedException>) {
+    RESPONSE_EXCEPTIONS
+        .scope(Mutex::new(Vec::new()), async {
+            let result = future.await;
+            let exceptions =
+                RESPONSE_EXCEPTIONS.with(|items| std::mem::take(&mut *items.lock().unwrap()));
+            (result, exceptions)
+        })
+        .await
+}
+
+pub(crate) fn record_response_exception(shared: impl FnOnce() -> Option<SharedException>) {
+    let _ = RESPONSE_EXCEPTIONS.try_with(|items| {
+        if let Some(shared) = shared() {
+            items.lock().unwrap().push(shared);
+        }
+    });
 }
 
 /// 只中止当前受保护调用；不把测试控制信号泄漏到并发任务或外层调用。
@@ -247,6 +269,7 @@ impl ExceptionHandler for ExceptionHandlerFake {
             let error = SharedException::from_exception(exception)
                 .map_err(|error| LogError::WriteFailed(Box::new(error)))?;
             self.reported.lock().unwrap().push(error.clone());
+            record_response_exception(|| Some(error.clone()));
             if self.throw_on_report.load(Ordering::Acquire) {
                 return escape_report(error).await;
             }
