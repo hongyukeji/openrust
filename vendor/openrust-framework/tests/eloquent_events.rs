@@ -717,6 +717,21 @@ async fn verify(config: Json, id: &str) {
                 .is_some()
         );
         take();
+        let mut recoverable = article("reusable");
+        assert!(recoverable.save_quietly().await.unwrap());
+        assert!(recoverable.delete_quietly().await.unwrap());
+        let key = recoverable.get_key().cloned();
+        let restored = Article::query_on(&db)
+            .create_or_restore(
+                [("title".into(), "reusable".into())].into(),
+                openrust::database::eloquent::Attributes::new(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(restored.get_key(), key.as_ref());
+        assert!(!restored.trashed());
+        assert!(!restored.state().was_recently_created());
+        assert!(take().contains(&Restored));
     })
     .await;
 

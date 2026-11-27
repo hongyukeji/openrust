@@ -1782,6 +1782,26 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 尝试创建模型，唯一键已存在时恢复匹配的软删除记录。
+    #[track_caller]
+    pub fn create_or_restore<'a>(
+        self,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            M::metadata()
+                .deleted_at
+                .ok_or_else(soft_deletes::unsupported)?;
+            let mut model = self
+                .with_trashed()
+                .create_or_first(attributes, values)
+                .await?;
+            model.restore().await?;
+            Ok(model)
+        })
+    }
+
     /// Prepares insert rows with model defaults, casts, unique IDs and timestamps.
     pub async fn fill_for_insert(&self, rows: Vec<Attributes>) -> DatabaseResult<Vec<Attributes>> {
         let mut prepared = Vec::with_capacity(rows.len());
