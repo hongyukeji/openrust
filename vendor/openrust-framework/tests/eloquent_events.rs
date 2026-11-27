@@ -989,6 +989,55 @@ async fn verify_replication(config: Json, id: &str) {
         .await
         .unwrap();
     assert_eq!(created_by_query.get_table(), "replica_articles_archive");
+    let page = archive_template
+        .new_query()
+        .unwrap()
+        .order_by("id", "asc")
+        .paginate(1)
+        .await
+        .unwrap();
+    assert_eq!(page.total(), 2);
+    assert_eq!(page.items()[0].get_table(), "replica_articles_archive");
+    let streamed: Vec<ReplicaArticle> = futures_util::TryStreamExt::try_collect(
+        archive_template
+            .new_query()
+            .unwrap()
+            .order_by("id", "asc")
+            .cursor(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(streamed.len(), 2);
+    assert!(
+        streamed
+            .iter()
+            .all(|model| model.get_table() == "replica_articles_archive")
+    );
+    let duplicate = ReplicaArticle::from_state(streamed[0].state().clone());
+    let models = openrust::database::eloquent::Collection::new(
+        streamed.into_iter().chain([duplicate]).collect(),
+    );
+    assert_eq!(models.to_query().unwrap().get().await.unwrap().len(), 2);
+    let refreshed = models.fresh().await.unwrap();
+    assert_eq!(refreshed.len(), 3);
+    assert_eq!(refreshed[0].get_key(), refreshed[2].get_key());
+    assert!(
+        refreshed
+            .iter()
+            .all(|model| model.get_table() == "replica_articles_archive")
+    );
+    let mixed = openrust::database::eloquent::Collection::new(vec![
+        ReplicaArticle::from_state(archived.state().clone()),
+        ReplicaArticle::from_state(source.state().clone()),
+    ]);
+    assert!(matches!(
+        mixed.to_query(),
+        Err(DatabaseError::InvalidQuery("mixed model collection tables"))
+    ));
+    assert!(matches!(
+        mixed.fresh().await,
+        Err(DatabaseError::InvalidQuery("mixed model collection tables"))
+    ));
     assert_eq!(
         db.table("replica_articles_archive")
             .count("*")

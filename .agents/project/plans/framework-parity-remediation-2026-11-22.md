@@ -1075,3 +1075,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 6e851277f 为基线补验模型自定义表。实例可用 set_table 指定静态表名，实例查询及水合保留该表，fresh 返回的模型可以继续向归档表保存。Windows x64、Rust 1.95.0 的 SQLite 与 MySQL 8.4.13 实测验证新实例插入、fresh 后更新、refresh、实例查询 create 及主表记录数。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-instance-table-*。
 
 在 d8413433c 上用 Windows x64 与 Rust 1.95.0 复验 SQLite 和实际 MySQL 8.4.13 的 Eloquent 关系、预加载、事务刷新与自定义中间表场景。两个数据库定向用例及 eloquent_relationships 严格 Clippy 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-instance-table-relations-*。
+
+以 f0ce352fb 为基线修复 Eloquent Collection 的自定义表来源。fresh、to_query 和聚合查询使用同一模型表，混合表集合返回明确错误，避免相同主键串表。重复模型刷新后保留表名和集合顺序。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 定向用例验证分页和游标水合、集合刷新、查询、重复主键及拒绝混合表。严格 Clippy 和 Rustfmt 通过。集合聚合的自定义表分支仍待专项测试。日志位于 target/tmp/eloquent-hydration-win/eloquent-collection-table-retry-*。[固定 Collection 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Collection.php)

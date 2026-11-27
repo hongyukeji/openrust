@@ -7,7 +7,7 @@ use std::{
 
 use indexmap::IndexMap;
 
-use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult, Db, Value};
+use crate::database::{Connection, DatabaseError, DatabaseFuture, DatabaseResult, Value};
 use crate::support::{ArrayKey, Collection as BaseCollection, CollectionError, CollectionResult};
 
 use super::{
@@ -1240,7 +1240,7 @@ impl<M: Model> Collection<M> {
     }
 
     pub fn to_query(&self) -> DatabaseResult<Builder<'static, M>> {
-        let connection = collection_connection(self.iter())?
+        let (first, connection) = collection_query_source(self.iter())?
             .ok_or(DatabaseError::InvalidQuery("empty model collection"))?;
         let mut keys = Vec::with_capacity(self.models.len());
         for model in &self.models {
@@ -1250,7 +1250,7 @@ impl<M: Model> Collection<M> {
                 .ok_or(DatabaseError::InvalidQuery("model collection key"))?;
             keys.push(key.clone());
         }
-        let mut query = Builder::<M>::new(connection).without_global_scopes();
+        let mut query = Builder::for_model(first, &connection).without_global_scopes();
         query.where_in(M::metadata().primary_key, keys);
         Ok(query)
     }
@@ -1282,7 +1282,8 @@ impl<M: Model> Collection<M> {
             .iter()
             .enumerate()
             .filter(|(_, model)| model.state().exists());
-        let Some(connection) = collection_connection(existing.clone().map(|(_, model)| model))?
+        let Some((first, connection)) =
+            collection_query_source(existing.clone().map(|(_, model)| model))?
         else {
             return Ok(Self {
                 models: Vec::new(),
@@ -1301,15 +1302,11 @@ impl<M: Model> Collection<M> {
             }
         }
         let bindings: Vec<_> = bindings.into_values().collect();
-        let casts = self.models.first().map(|model| &model.state().casts);
         let mut refreshed = HashMap::new();
         for batch in bindings.chunks(500) {
-            let mut query = M::query_on(&connection)
-                .with_only(|relations| relations)
+            let mut query = Builder::for_model(first, &connection)
+                .enable_default_counts()
                 .without_global_scopes();
-            if let Some(casts) = casts {
-                query.casts.clone_from(casts);
-            }
             query.where_in(M::metadata().primary_key, batch.to_vec());
             for model in query.get().await? {
                 if let Some(key) = dictionary_key(model.get_key())? {
@@ -1326,11 +1323,12 @@ impl<M: Model> Collection<M> {
                 models.push(model);
             } else if let Some(&position) = positions.get(key) {
                 let original = models[position].state();
-                let state = ModelState::hydrated_attributes(
+                let mut state = ModelState::hydrated_attributes(
                     original.attributes.clone(),
                     connection.clone(),
                     original.casts.clone(),
                 );
+                state.table = original.table;
                 models.push(M::from_state(state));
             } else {
                 continue;
@@ -1647,12 +1645,12 @@ pub(super) async fn aggregate_attributes<M: Model>(
         bindings.entry(key.clone()).or_insert_with(|| value.clone());
         keys.push(key);
     }
-    let connection = collection_connection(models.iter().copied())?
+    let (first, connection) = collection_query_source(models.iter().copied())?
         .ok_or(DatabaseError::InvalidQuery("empty model collection"))?;
     let bindings: Vec<_> = bindings.into_values().collect();
     let mut values = HashMap::new();
     for batch in bindings.chunks(500) {
-        let mut query = Builder::<M>::new(connection.clone())
+        let mut query = Builder::for_model(first, &connection)
             .without_global_scopes()
             .select([primary_key]);
         for aggregate in aggregates {
@@ -1684,17 +1682,17 @@ pub(super) async fn aggregate_attributes<M: Model>(
         .collect()
 }
 
-fn collection_connection<'a, M: Model>(
+fn collection_query_source<'a, M: Model>(
     mut models: impl Iterator<Item = &'a M>,
-) -> DatabaseResult<Option<Connection>> {
+) -> DatabaseResult<Option<(&'a M, Connection)>> {
     let Some(first) = models.next() else {
         return Ok(None);
     };
-    let connection = match &first.state().connection {
-        Some(connection) => connection.clone(),
-        None => Db::connection(M::metadata().connection)?,
-    };
+    let connection = first.get_connection()?;
     for model in models {
+        if first.get_table() != model.get_table() {
+            return Err(DatabaseError::InvalidQuery("mixed model collection tables"));
+        }
         if let Some(source) = &model.state().connection
             && !connection.same_query_source(source)
         {
@@ -1703,7 +1701,7 @@ fn collection_connection<'a, M: Model>(
             ));
         }
     }
-    Ok(Some(connection))
+    Ok(Some((first, connection)))
 }
 
 fn model_dictionary<T>(
