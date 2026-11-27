@@ -23,6 +23,32 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn query_metadata_reports_explicit_projection_and_outer_union_pagination() {
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    let query = db.table("items");
+    assert!(query.get_columns().is_empty());
+    assert_eq!(query.get_limit(), None);
+    assert_eq!(query.get_offset(), None);
+    let query = query
+        .select(["id"])
+        .select_raw("? as extra", vec![1.into()])
+        .limit(3)
+        .offset(4);
+    assert_eq!(query.get_columns(), ["id", "? as extra"]);
+    assert_eq!(query.get_limit(), Some(3));
+    assert_eq!(query.get_offset(), Some(4));
+    let query = query
+        .union_all(&mut db.table("other").select(["id", "extra"]))
+        .unwrap();
+    assert_eq!(query.get_limit(), None);
+    assert_eq!(query.get_offset(), None);
+    let query = query.limit(8).offset(2);
+    assert_eq!(query.get_columns(), ["id", "? as extra"]);
+    assert_eq!(query.get_limit(), Some(8));
+    assert_eq!(query.get_offset(), Some(2));
+}
+
+#[tokio::test]
 async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     let driver = std::env::var("OPENRUST_SOLE_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {

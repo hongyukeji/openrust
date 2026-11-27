@@ -216,6 +216,17 @@ impl<'connection> Builder<'connection> {
         !self.columns.is_empty()
     }
 
+    /// 返回显式选择的列名和原始表达式，顺序与投影一致。
+    pub fn get_columns(&self) -> Vec<&str> {
+        self.columns
+            .iter()
+            .map(|column| match column {
+                Column::Identifier(name) => name.as_str(),
+                Column::Raw(expression) => expression.sql.as_str(),
+            })
+            .collect()
+    }
+
     pub fn select<C: Into<Column>>(mut self, columns: impl IntoIterator<Item = C>) -> Self {
         self.columns.clear();
         self.clear_binding_changes(0);
@@ -476,6 +487,15 @@ impl<'connection> Builder<'connection> {
         self.limit(rows)
     }
 
+    /// 返回当前查询层的行数限制，包括联合查询的外层限制。
+    pub fn get_limit(&self) -> Option<u64> {
+        if self.unions.is_empty() {
+            self.limit
+        } else {
+            self.union_limit
+        }
+    }
+
     pub fn offset(mut self, rows: u64) -> Self {
         if self.unions.is_empty() {
             self.offset = Some(rows);
@@ -487,6 +507,15 @@ impl<'connection> Builder<'connection> {
 
     pub fn skip(self, rows: u64) -> Self {
         self.offset(rows)
+    }
+
+    /// 返回当前查询层的偏移，包括联合查询的外层偏移。
+    pub fn get_offset(&self) -> Option<u64> {
+        if self.unions.is_empty() {
+            self.offset
+        } else {
+            self.union_offset
+        }
     }
 
     pub fn for_page(self, page: u64, per_page: u64) -> Self {
