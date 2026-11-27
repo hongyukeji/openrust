@@ -24,7 +24,7 @@ use openrust::{
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
-    routing::{ControllerDispatcher, ControllerMiddleware, HasMiddleware, RoutingError},
+    routing::{ControllerDispatcher, RoutingError, controller},
     support::facades::{Gate, Route},
 };
 use serde_json::{Value as Json, json};
@@ -144,25 +144,14 @@ fn status(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 struct DocumentController;
 
+#[controller]
 impl DocumentController {
+    #[authorize("create-for", PolicyTarget::of::<Document>(), "document")]
     fn store<'a>(
         &'a self,
         request: &'a mut Request,
     ) -> HttpFuture<'a, Result<Response, HttpError>> {
         status(request)
-    }
-}
-
-impl HasMiddleware for DocumentController {
-    fn middleware() -> Vec<ControllerMiddleware> {
-        vec![
-            ControllerMiddleware::authorize(
-                Authorize::new("create-for", std::iter::empty::<String>())
-                    .with_argument(PolicyTarget::of::<Document>())
-                    .with_route_parameter("document"),
-            )
-            .only(&["store"]),
-        ]
     }
 }
 

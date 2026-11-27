@@ -11,8 +11,8 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
     routing::{
-        ControllerDispatcher, ControllerMiddleware, HasMiddleware, MiddlewareEntry, ResourceAction,
-        ResourceController, RouteGroup, RoutingError,
+        ControllerDispatcher, ControllerMiddleware, HasMiddleware, ResourceAction,
+        ResourceController, RouteGroup, RoutingError, controller,
     },
     support::{ProviderResult, ServiceProvider, facades::Route},
 };
@@ -61,7 +61,50 @@ impl ServiceProvider for FixtureProvider {
 }
 
 struct Controller;
+
+struct BaseMiddleware;
+
+impl HasMiddleware for BaseMiddleware {
+    fn middleware() -> Vec<ControllerMiddleware> {
+        vec![ControllerMiddleware::without(["auth", "global"]).except(&["index", "show"])]
+    }
+}
+
+#[controller(base = BaseMiddleware)]
+#[middleware("auth")]
+#[middleware("verified", only = ["index", "show"], except = ["index"])]
 impl Controller {
+    #[middleware(["audit", "log"])]
+    #[middleware(Self::inline())]
+    fn index<'a>(
+        &'a self,
+        request: &'a mut Request,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        self.handle(request)
+    }
+
+    #[middleware(Self::inline())]
+    #[without_middleware("global")]
+    fn show<'a>(&'a self, request: &'a mut Request) -> HttpFuture<'a, Result<Response, HttpError>> {
+        self.handle(request)
+    }
+
+    #[middleware(|request, next| Box::pin(async move { Trace("Closure").handle(request, next).await }))]
+    fn store<'a>(
+        &'a self,
+        request: &'a mut Request,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        self.handle(request)
+    }
+}
+
+impl Controller {
+    fn inline() -> ControllerMiddleware {
+        ControllerMiddleware::from_fn(|request, next| {
+            Box::pin(async move { Trace("Closure").handle(request, next).await })
+        })
+    }
+
     fn handle<'a>(
         &'a self,
         request: &'a mut Request,
@@ -121,27 +164,6 @@ fn web() -> Result<(), RoutingError> {
     )
 }
 
-impl HasMiddleware for Controller {
-    fn middleware() -> Vec<ControllerMiddleware> {
-        vec![
-            ControllerMiddleware::named("auth"),
-            ControllerMiddleware::new([
-                MiddlewareEntry::named("audit"),
-                MiddlewareEntry::named("log"),
-            ])
-            .only(&["index"]),
-            ControllerMiddleware::named("verified")
-                .only(&["index", "show"])
-                .except(&["index"]),
-            ControllerMiddleware::named("unregistered-only-empty").only(&[]),
-            ControllerMiddleware::without(["auth", "global"]).only(&["store"]),
-            ControllerMiddleware::from_fn(|request, next| {
-                Box::pin(async move { Trace("Closure").handle(request, next).await })
-            }),
-        ]
-    }
-}
-
 fn controller_web() -> Result<(), RoutingError> {
     use ResourceAction::{Index, Show, Store};
 
@@ -150,17 +172,24 @@ fn controller_web() -> Result<(), RoutingError> {
             .middleware_name("group")
             .middleware_name("auth"),
         |router| {
-            let dispatch =
-                |name| ControllerDispatcher::new(Controller::handle).with_middleware(name);
             router
-                .get("/direct", dispatch("index"))?
+                .get(
+                    "/direct",
+                    ControllerDispatcher::new(Controller::index).with_middleware("index"),
+                )?
                 .middleware_name("route")
                 .name("direct.index");
             router
-                .get("/direct/{id}", dispatch("show"))?
+                .get(
+                    "/direct/{id}",
+                    ControllerDispatcher::new(Controller::show).with_middleware("show"),
+                )?
                 .name("direct.show");
             router
-                .post("/direct", dispatch("store"))?
+                .post(
+                    "/direct",
+                    ControllerDispatcher::new(Controller::store).with_middleware("store"),
+                )?
                 .name("direct.store");
             router.resource(
                 "entries",

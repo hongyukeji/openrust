@@ -98,6 +98,16 @@ Route::get(
 )?;
 ```
 
+### 中间件属性 {#middleware-attributes}
+
+在固有 `impl` 上方加 `#[controller]`。在控制器上用 `#[middleware("auth", only = ["show"])]`，也可在动作上用 `#[middleware(["audit", "log"])]` 或内联闭包。先应用控制器声明，再应用动作声明。`#[without_middleware("audit")]` 按路由别名排除中间件。`#[controller(base = BaseController)]` 可复用基础控制器的声明。
+
+### 授权属性 {#authorization-attributes}
+
+在动作上加 `#[authorize("create", PolicyTarget::of::<Comment>(), "post")]`。字符串参数指定路由参数，其余表达式提供类型化值。策略按声明顺序接收参数。
+
+直接注册动作时用 `ControllerDispatcher::new(CommentController::store).with_middleware("store")`。注册资源控制器时用 `with_controller_middleware()`。
+
 ## 资源控制器
 
 用 `Route::resource("photos", controller)` 或 `Route::api_resource("photos", controller)` 注册约定路由。创建 `ResourceController` 时，用 `.action(ResourceAction::Index, PhotosController::index)` 这样的类型化方法指针提供所选动作。路由名采用 `photos.index`、`photos.show` 等框架约定，集合和成员的 URL 同样遵循该约定。API 资源默认省略创建和编辑表单路由，也可用 `only` 显式选择这些动作。

@@ -30,6 +30,7 @@ pub use error::RoutingError;
 pub use middleware::MiddlewareEntry;
 #[doc(hidden)]
 pub use model_response::ModelResponse;
+pub use openrust_routing_macros::controller;
 pub(crate) use resource::ResourceKind;
 pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
 pub use route::{Route, RouteMetadata};

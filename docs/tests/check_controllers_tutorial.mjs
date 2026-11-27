@@ -46,6 +46,10 @@ try {
                         assert(text.includes(`.${method}(`));
                     }
                     assert.equal(await page.locator('#controller-middleware').count(),1);
+                    assert.equal(await page.locator('#middleware-attributes').count(),1);
+                    assert.equal(await page.locator('#authorization-attributes').count(),1);
+                    assert(text.includes('#[controller(base = BaseController)]'));
+                    assert(text.includes('#[authorize("create", PolicyTarget::of::<Comment>(), "post")]'));
                     assert(text.includes('impl HasMiddleware for PhotosController'));
                     assert(text.includes('.with_middleware("index")'));
                     assert.equal(await page.locator('#scoping-nested-resources').count(),1);

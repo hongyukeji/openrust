@@ -43,13 +43,17 @@
     },
     {
       "anchor": "middleware-attributes",
-      "status": "pending_public_contract_review",
-      "evidence": []
+      "status": "verified_tutorial_scope",
+      "evidence": [
+        "README.md 的 Windows 控制器属性验收"
+      ]
     },
     {
       "anchor": "authorization-attributes",
-      "status": "pending_public_contract_review",
-      "evidence": []
+      "status": "verified_tutorial_scope",
+      "evidence": [
+        "README.md 的 Windows 控制器属性验收"
+      ]
     },
     {
       "anchor": "resource-controllers",

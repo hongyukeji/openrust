@@ -98,6 +98,16 @@ Route::get(
 )?;
 ```
 
+### Middleware Attributes {#middleware-attributes}
+
+Put `#[controller]` above an inherent `impl` block. Add `#[middleware("auth", only = ["show"])]` for the controller or `#[middleware(["audit", "log"])]` on an action. An action can also declare an inline closure. Class declarations run before action declarations. `#[without_middleware("audit")]` removes a route middleware alias. A controller can reuse a base controller’s declarations with `#[controller(base = BaseController)]`.
+
+### Authorization Attributes {#authorization-attributes}
+
+Add `#[authorize("create", PolicyTarget::of::<Comment>(), "post")]` to the action. String arguments name route parameters and other expressions supply typed values. The policy receives the arguments in declaration order.
+
+Register a direct action with `ControllerDispatcher::new(CommentController::store).with_middleware("store")`. For a resource controller, use `with_controller_middleware()`.
+
 ## Resource Controllers
 
 Register conventional routes with `Route::resource("photos", controller)` or `Route::api_resource("photos", controller)`. Create the `ResourceController` descriptor with typed method pointers such as `.action(ResourceAction::Index, PhotosController::index)`. Supply each selected action. The resource route names follow `photos.index` and `photos.show`, and the collection and member URLs follow conventions. API resources omit the create and edit form routes by default. An explicit `only` can select those actions.

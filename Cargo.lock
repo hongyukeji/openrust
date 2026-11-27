@@ -4832,6 +4832,7 @@ dependencies = [
  "mime_guess",
  "multer",
  "openrust-blade-compiler",
+ "openrust-routing-macros",
  "oxideav-heif",
  "oxideav-jpegxl",
  "oxideav-webp",
@@ -5090,6 +5091,15 @@ dependencies = [
  "tokio-tungstenite",
  "tokio-util",
  "url",
+]
+
+[[package]]
+name = "openrust-routing-macros"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

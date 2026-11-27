@@ -1,0 +1,230 @@
+use proc_macro::TokenStream;
+use proc_macro2::TokenStream as Tokens;
+use quote::quote;
+use syn::{
+    Attribute, Error, Expr, ExprLit, Ident, ImplItem, ItemImpl, Lit, LitStr, Result, Token,
+    parse::{Parse, ParseStream},
+    parse_macro_input,
+    punctuated::Punctuated,
+};
+
+/// 收集控制器和各动作的中间件属性。
+#[proc_macro_attribute]
+pub fn controller(args: TokenStream, input: TokenStream) -> TokenStream {
+    let args = parse_macro_input!(args as ControllerArgs);
+    let implementation = parse_macro_input!(input as ItemImpl);
+    expand_controller(args, implementation)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+#[derive(Default)]
+struct ControllerArgs {
+    base: Option<syn::Type>,
+}
+
+impl Parse for ControllerArgs {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        if input.is_empty() {
+            return Ok(Self::default());
+        }
+        let key: Ident = input.parse()?;
+        if key != "base" {
+            return Err(Error::new(key.span(), "仅支持 base 参数"));
+        }
+        input.parse::<Token![=]>()?;
+        Ok(Self {
+            base: Some(input.parse()?),
+        })
+    }
+}
+
+fn expand_controller(args: ControllerArgs, mut implementation: ItemImpl) -> Result<Tokens> {
+    if implementation.trait_.is_some() {
+        return Err(Error::new_spanned(
+            &implementation,
+            "请在控制器的固有 impl 上使用此属性",
+        ));
+    }
+    let mut declarations = Vec::new();
+    read_declarations(&mut implementation.attrs, None, &mut declarations)?;
+    for item in &mut implementation.items {
+        if let ImplItem::Fn(method) = item {
+            let name = method.sig.ident.to_string();
+            let start = declarations.len();
+            read_declarations(&mut method.attrs, Some(&name), &mut declarations)?;
+            let cfg = method
+                .attrs
+                .iter()
+                .filter(|attr| attr.path().is_ident("cfg"));
+            let cfg = quote!(#(#cfg)*);
+            for declaration in &mut declarations[start..] {
+                *declaration = quote!(#cfg { entries.push(#declaration); });
+            }
+        }
+    }
+    let declaration_count = declarations.len();
+    let inherited = args.base.map(|base| {
+        quote! {
+            entries.extend(<#base as ::openrust::routing::HasMiddleware>::middleware());
+        }
+    });
+    let controller_type = &implementation.self_ty;
+    let (generics, _, constraints) = implementation.generics.split_for_impl();
+    let cfg = implementation
+        .attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("cfg"));
+    Ok(quote! {
+        #implementation
+        #(#cfg)*
+        impl #generics ::openrust::routing::HasMiddleware for #controller_type #constraints {
+            fn middleware() -> ::std::vec::Vec<::openrust::routing::ControllerMiddleware> {
+                #[allow(unused_mut)]
+                let mut entries = ::std::vec::Vec::with_capacity(#declaration_count);
+                #inherited
+                #(#declarations)*
+                entries
+            }
+        }
+    })
+}
+
+fn read_declarations(
+    attributes: &mut Vec<Attribute>,
+    action: Option<&str>,
+    output: &mut Vec<Tokens>,
+) -> Result<()> {
+    let mut other = Vec::new();
+    for attribute in std::mem::take(attributes) {
+        let path = attribute.path();
+        let mut declaration = if path.is_ident("middleware") || path.is_ident("without_middleware")
+        {
+            let spec = attribute.parse_args::<MiddlewareSpec>()?;
+            if action.is_some() && (spec.only.is_some() || spec.except.is_some()) {
+                return Err(Error::new_spanned(attribute, "动作属性已经限定了动作范围"));
+            }
+            spec.expand(path.is_ident("without_middleware"))?
+        } else if path.is_ident("authorize") {
+            let spec = attribute.parse_args::<AuthorizationSpec>()?;
+            spec.expand()
+        } else {
+            other.push(attribute);
+            continue;
+        };
+        if let Some(name) = action {
+            declaration = quote!(#declaration.only(&[#name]));
+        } else {
+            declaration = quote!(entries.push(#declaration););
+        }
+        output.push(declaration);
+    }
+    *attributes = other;
+    Ok(())
+}
+
+struct MiddlewareSpec {
+    value: Expr,
+    only: Option<syn::ExprArray>,
+    except: Option<syn::ExprArray>,
+}
+
+impl Parse for MiddlewareSpec {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        let mut spec = Self {
+            value: input.parse()?,
+            only: None,
+            except: None,
+        };
+        while !input.is_empty() {
+            input.parse::<Token![,]>()?;
+            if input.is_empty() {
+                break;
+            }
+            let filter: Ident = input.parse()?;
+            input.parse::<Token![=]>()?;
+            let target = match filter.to_string().as_str() {
+                "only" => &mut spec.only,
+                "except" => &mut spec.except,
+                _ => return Err(Error::new(filter.span(), "仅支持 only 和 except")),
+            };
+            if target.is_some() {
+                return Err(Error::new(filter.span(), "重复的动作过滤条件"));
+            }
+            *target = Some(input.parse()?);
+        }
+        Ok(spec)
+    }
+}
+
+impl MiddlewareSpec {
+    fn expand(self, exclude: bool) -> Result<Tokens> {
+        let value = self.value;
+        let middleware = quote!(::openrust::routing::ControllerMiddleware);
+        let mut declaration = match (&value, exclude) {
+            (
+                Expr::Lit(ExprLit {
+                    lit: Lit::Str(_), ..
+                }),
+                true,
+            ) => quote!(#middleware::without([#value])),
+            (Expr::Array(_), true) => quote!(#middleware::without(#value)),
+            (_, true) => return Err(Error::new_spanned(value, "请提供中间件名称或名称数组")),
+            (
+                Expr::Lit(ExprLit {
+                    lit: Lit::Str(_), ..
+                }),
+                false,
+            ) => quote!(#middleware::named(#value)),
+            (Expr::Closure(_), false) => quote!(#middleware::from_fn(#value)),
+            (Expr::Array(array), false) => {
+                let names = array.elems.iter();
+                quote!(#middleware::new([#((#names).into()),*]))
+            }
+            (_, false) => quote!(#value),
+        };
+        if let Some(only) = self.only {
+            declaration = quote!(#declaration.only(&#only));
+        }
+        if let Some(except) = self.except {
+            declaration = quote!(#declaration.except(&#except));
+        }
+        Ok(declaration)
+    }
+}
+
+struct AuthorizationSpec {
+    ability: LitStr,
+    arguments: Punctuated<Expr, Token![,]>,
+}
+
+impl Parse for AuthorizationSpec {
+    fn parse(input: ParseStream<'_>) -> Result<Self> {
+        let ability = input.parse()?;
+        let arguments = if input.is_empty() {
+            Punctuated::new()
+        } else {
+            input.parse::<Token![,]>()?;
+            Punctuated::parse_terminated(input)?
+        };
+        Ok(Self { ability, arguments })
+    }
+}
+
+impl AuthorizationSpec {
+    fn expand(self) -> Tokens {
+        let ability = self.ability;
+        let arguments = self.arguments.iter().map(|arg| match arg {
+            Expr::Lit(ExprLit {
+                lit: Lit::Str(_), ..
+            }) => quote!(.with_route_parameter(#arg)),
+            _ => quote!(.with_argument(#arg)),
+        });
+        quote! {
+            ::openrust::routing::ControllerMiddleware::authorize(
+                ::openrust::auth::middleware::Authorize::new(#ability, ::std::iter::empty::<&str>())
+                #(#arguments)*
+            )
+        }
+    }
+}

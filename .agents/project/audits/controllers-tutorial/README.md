@@ -119,3 +119,9 @@ Windows x64 与 Rust 1.95.0 上 `eloquent_route_binding` 的 SQLite 和 MySQL 8.
 ## 控制器中间件排除声明（Windows，2026-11-27）
 
 以 `3e18b7433` 为基线，`ControllerMiddleware::without` 可按动作筛选排除项。普通控制器与资源控制器均复用路由中间件排除流程。真实 HTTP 验证控制器动作可排除组内中间件，且全局中间件仍执行。Artisan 路由表、`controller_resource_middleware` 2 项、同目标严格 Clippy 和逐文件格式检查通过。属性语法继续单列，日志在 `target/tmp/controllers-win/controller-exclusions-*.log`。
+
+## 控制器属性（Windows，2026-11-27）
+
+以 `b3a31c0e8` 为基线，Rust `#[controller]` 过程宏收集控制器 impl 与各动作的 `middleware`、`without_middleware` 和 `authorize` 声明。复用现有控制器声明、路由管线及 Gate，支持别名、内联闭包、动作过滤和基础控制器声明。直接路由通过 `with_middleware` 选择动作，资源路由通过 `with_controller_middleware` 应用。排除参数使用项目的路由别名。[固定教程](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/controllers.md#middleware-attributes) · [Rust 过程宏](https://doc.rust-lang.org/reference/procedural-macros.html#attribute-macros)
+
+Windows x64、Rust 1.95.0 的 `controller_resource_middleware` 2 项验证真实 HTTP 顺序、继承的排除项、全局中间件及 Artisan 路由表。授权属性通过 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的实际允许、403 与绑定 404。相关测试目标与宏包严格 Clippy、逐文件格式检查、三语构建和浏览器检查 12 组通过。日志位于 `target/tmp/controllers-win/controller-attrs-*.log`。
