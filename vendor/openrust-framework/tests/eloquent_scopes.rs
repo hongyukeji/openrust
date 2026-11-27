@@ -157,6 +157,24 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    {
+        use openrust::support::{Date as DateValue, DateTimezone, facades::Date};
+        let now = DateValue::from_utc("2026-11-23T00:00:00Z".parse().unwrap(), DateTimezone::UTC);
+        Date::with_test_now(Some(now), async {
+            let mut scoped = q();
+            scoped.or_where_today(["deleted_at"]).unwrap();
+            assert!(ids(scoped.get().await.unwrap()).is_empty());
+            let mut unscoped = q().without_global_scopes();
+            unscoped
+                .where_today(["deleted_at"])
+                .unwrap()
+                .where_now_or_past(["deleted_at"])
+                .unwrap();
+            assert_eq!(ids(unscoped.get().await.unwrap()), [4]);
+        })
+        .await
+        .unwrap();
+    }
     run("default", q(), &reference).await;
     run(
         "override",

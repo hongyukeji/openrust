@@ -14,7 +14,7 @@ use super::{
 
 pub(super) mod bindings;
 mod chunks;
-mod dates;
+pub(in crate::database) mod dates;
 mod pagination;
 mod subqueries;
 mod vectors;

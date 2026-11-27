@@ -412,6 +412,8 @@ impl<M: Model> Builder<'static, M> {
 }
 
 impl<'connection, M: Model> Builder<'connection, M> {
+    crate::database::query::relative_date_methods!([&mut] self => &mut Self);
+
     pub fn r#where(&mut self, column: &str, operator: &str, value: impl Into<Value>) -> &mut Self {
         self.predicates = mem::take(&mut self.predicates).r#where(column, operator, value);
         self
