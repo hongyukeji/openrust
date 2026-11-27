@@ -792,6 +792,34 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
+    pub fn sole(self) -> impl Future<Output = DatabaseResult<Row>> {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            let mut rows = self.limit(2).get().await?;
+            match rows.len() {
+                0 => Err(DatabaseError::RecordNotFound),
+                1 => Ok(rows.pop().expect("已确认查询返回一条记录")),
+                count => Err(DatabaseError::MultipleRecordsFound { count }),
+            }
+        })
+    }
+
+    #[track_caller]
+    pub fn sole_value(
+        self,
+        column: impl Into<Column>,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            let query = if self.has_columns() {
+                self
+            } else {
+                self.select([column])
+            };
+            let row = query.sole().await?;
+            row.get_at(0).cloned().ok_or(DatabaseError::InvalidScalar)
+        })
+    }
+
+    #[track_caller]
     pub fn find(self, id: impl Into<Value>) -> impl Future<Output = DatabaseResult<Option<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.r#where("id", "=", id).first().await

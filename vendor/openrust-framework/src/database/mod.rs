@@ -113,6 +113,10 @@ pub enum DatabaseError {
         source: Box<DatabaseError>,
     },
     InvalidScalar,
+    RecordNotFound,
+    MultipleRecordsFound {
+        count: usize,
+    },
     Pagination(crate::pagination::PaginationError),
     MassAssignment(String),
     MissingAttribute {
@@ -258,6 +262,10 @@ impl std::fmt::Display for DatabaseError {
             Self::Translation(error) => std::fmt::Display::fmt(error, formatter),
             Self::InvalidScalar => {
                 formatter.write_str("a scalar query must return exactly one column")
+            }
+            Self::RecordNotFound => formatter.write_str("查询未返回记录"),
+            Self::MultipleRecordsFound { count } => {
+                write!(formatter, "查询预期返回一条记录，实际读取到 {count} 条")
             }
             Self::InvalidTransactionAttempts => {
                 formatter.write_str("database transaction requires at least one attempt")

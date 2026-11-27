@@ -641,3 +641,5 @@ Later conditions append their values after a manual replacement. `select` clears
 `raw_value(expression, bindings)` appends a raw projection and returns the first column of the first row, or `Value::Null` for no row. Existing projections retain priority. PostgreSQL can infer an untyped parameter projection as text, so `select ?` may return `Value::Text`; use an explicit SQL cast when the result needs a particular type.
 
 `exists_or` and `doesnt_exist_or` accept a lazy async callback returning `DatabaseResult<T>`. They return `query::ExistsOr::Satisfied` when the condition holds, or `Callback(T)` after running the callback. Query errors skip the callback; callback errors propagate.
+
+Use `sole().await` when the query must return exactly one row. `sole_value("label").await` returns the first selected value from that row. An existing projection keeps its column order. An empty result returns `RecordNotFound`, and a result with at least two rows returns `MultipleRecordsFound`.

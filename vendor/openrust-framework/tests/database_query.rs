@@ -23,6 +23,64 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
+    let driver = std::env::var("OPENRUST_SOLE_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let db = match driver.as_str() {
+        "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
+        "pgsql" => connection(json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})),
+        _ => panic!("未知验收驱动 {driver}"),
+    };
+    db.statement(
+        "CREATE TABLE query_sole_items (id BIGINT PRIMARY KEY, label VARCHAR(20))",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "INSERT INTO query_sole_items VALUES (1, NULL), (2, 'second'), (3, 'third')",
+        &[],
+    )
+    .await
+    .unwrap();
+    let table = || db.table("query_sole_items");
+    assert!(matches!(
+        table().r#where("id", "=", 99).sole().await,
+        Err(DatabaseError::RecordNotFound)
+    ));
+    assert!(matches!(
+        table().sole_value("label").await,
+        Err(DatabaseError::MultipleRecordsFound { count: 2 })
+    ));
+    assert_eq!(
+        table()
+            .r#where("id", "=", 1)
+            .sole_value("label")
+            .await
+            .unwrap(),
+        Value::Null
+    );
+    assert_eq!(
+        table()
+            .r#where("id", "=", 2)
+            .select(["label", "id"])
+            .sole_value("id")
+            .await
+            .unwrap(),
+        Value::from("second")
+    );
+    assert_eq!(
+        table()
+            .r#where("id", "=", 3)
+            .sole()
+            .await
+            .unwrap()
+            .get("id"),
+        Some(&Value::from(3))
+    );
+}
+
+#[tokio::test]
 async fn exact_text_compiles_with_bound_values_for_each_database_family() {
     let text = "A'_%@example.test ";
     for (driver, expression, binds) in [

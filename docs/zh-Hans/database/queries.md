@@ -641,3 +641,5 @@ assert_eq!(bindings["where"], vec![2.into(), 9.into(), true.into()]);
 `raw_value(expression, bindings)` 追加原始投影，取首行首列；没有结果返回 `Value::Null`，既有投影仍优先。PostgreSQL 可将无类型的参数投影推断为文本，因此 `select ?` 可能返回 `Value::Text`；需要指定结果类型时显式使用 SQL 类型转换。
 
 `exists_or` 和 `doesnt_exist_or` 接收返回 `DatabaseResult<T>` 的惰性异步回调。条件成立返回 `query::ExistsOr::Satisfied`，否则执行回调并返回 `Callback(T)`。查询失败不调用回调，回调错误继续向上传播。
+
+用 `sole().await` 要求查询恰好返回一行。`sole_value("label").await` 返回该行选取的第一个值，已有投影保留列顺序。查无记录返回 `RecordNotFound`，至少两行返回 `MultipleRecordsFound`。
