@@ -1208,7 +1208,7 @@ def check_attachment_storage(binary, env, root, port, driver, sql):
         try:
             try:
                 send(atomic)
-            except http.client.RemoteDisconnected:
+            except (http.client.RemoteDisconnected, ConnectionResetError):
                 pass
             else:
                 raise AssertionError("预期派发事务提交前退出")
@@ -1389,7 +1389,7 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
         try:
             try:
                 send("recovery", 200)
-            except http.client.RemoteDisconnected:
+            except (http.client.RemoteDisconnected, ConnectionResetError):
                 pass
             else:
                 raise AssertionError("预期在提交接收记录和待派发意图后退出")
@@ -1992,7 +1992,7 @@ def main():
      connection.request("POST","/api/package/atomic",body,{"Content-Type":"application/octet-stream","Signature":signature})
      try:
       response=connection.getresponse()
-     except http.client.RemoteDisconnected:
+     except (http.client.RemoteDisconnected, ConnectionResetError):
       pass
      else:
       raise AssertionError((checkpoint,response.status,response.read()))

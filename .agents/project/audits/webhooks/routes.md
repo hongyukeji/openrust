@@ -50,3 +50,10 @@
 - 固定上游 Response 接收请求和配置，默认返回 200 及 `{"message":"ok"}`。Rust 适配保留这两个输入与默认响应，工厂可返回原生 `Response` 或类型化错误。既有 HTTP 入口在缓存前后核对默认 200 和 JSON、自定义 202 和正文。 [固定 Response 接口与实现](https://github.com/spatie/laravel-webhook-client/tree/ff886d1bae33d35ad98b6c91403f280df158129d/src/WebhookResponse)
 
 本次复核的是五个直接声明类型及对应的既有消费者证据。修改仅涉及逐类型清单和验收记录。Job 进程退出后的领域结算、模型继承及外部拓扑继续按各自门禁验收。
+
+
+## Windows 路由与进程退出复验
+
+使用 f5935e555e7c3a2e151ccecc2638ad4e6511d1fd 的双特性夹具，在 Windows x64、Rust 1.95.0 和 SQLite 上执行路由套件。故意退出的 HTTP 子进程在 Windows 上返回连接重置。脚本现在同时识别连接重置和无响应断开，并继续核对约定的退出码和事务持久状态。复跑通过原子入队两个退出点、处理租约、已签名事件去重、待关联延期和唤醒、摘要去重、无签名提示及验签证据。
+
+全套在私有附件阶段停于暂存记录数量检查。当前 Windows 本地存储驱动拒绝带显式可见性的写入，而附件存储显式请求私有可见性。复验还需满足 Windows 上的私有存储契约。原始失败和复跑记录分别位于 target/tmp/webhook-recovery-win/routes-sqlite.log 和 routes-sqlite-retry.log。其余路由套件和跨库复跑保持待验。
