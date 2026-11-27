@@ -95,7 +95,7 @@ impl Listener for MappedListener {
                 .lock()
                 .unwrap()
                 .push(format!("{}:{}", event.name, event.title));
-            if event.name == "article.retrieved" {
+            if event.name == "article.retrieved" && event.title == "mapped-retrieved" {
                 let transaction = context
                     .transaction()
                     .expect("locked retrieval has a transaction");
@@ -107,6 +107,9 @@ impl Listener for MappedListener {
                     .expect("read the uncommitted row");
                 assert_eq!(title, Value::Text(event.title.clone()));
                 return Ok(None);
+            }
+            if event.name == "article.retrieved" && event.title == "mapped-raw" {
+                assert!(context.transaction().is_none());
             }
             if event.name == "article.saving" {
                 return Ok(match event.title.as_str() {
@@ -813,6 +816,32 @@ async fn verify_mapped_events(config: Json, id: &str) {
             .unwrap()
             .iter()
             .any(|call| call == "article.retrieved:mapped-retrieved")
+    );
+
+    let raw = |title: &str| [("id".into(), 987.into()), ("title".into(), title.into())].into();
+    let hydrated = article
+        .new_from_builder(raw("mapped-raw"), None)
+        .await
+        .unwrap();
+    assert!(hydrated.state().exists());
+    assert!(!hydrated.state().was_recently_created());
+    assert!(!hydrated.state().is_dirty());
+    assert_eq!(hydrated.get_raw_original("id"), Some(&987.into()));
+    assert_eq!(hydrated.get_connection_name(), Some(db.get_name()));
+    let explicit = article
+        .new_from_builder(raw("mapped-raw-isolated"), Some(&isolated_db))
+        .await
+        .unwrap();
+    assert_eq!(explicit.get_connection_name(), Some(isolated_db.get_name()));
+    assert_eq!(
+        calls
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|call| call.contains("mapped-raw"))
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["article.retrieved:mapped-raw"]
     );
 
     let before = calls.lock().unwrap().len();

@@ -1019,3 +1019,7 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 固定 c43fa212d 的 Windows x64 / Rust 1.95.0 已复验 C23 与 C25 的既有消费者。eloquent_strictness 覆盖严格属性和懒加载策略、应用隔离、按类型抑制 touch、嵌套、错误、panic 和并行任务。eloquent_morph_aggregates 在 SQLite 核对 load_morph_max/min/sum/avg、scope、别名、空目标和失败后的已加载关系。两个测试目标各通过 1 项。此记录裁决这批已有入口，其他数据库和其余声明继续按队列核对。
 
 以 8073b7d5e 为基线，实现 Model::on_write_connection。它从模型常规查询出发，通过现有写连接选择保留模型配置。Windows x64 / Rust 1.95.0 的 db_facade_reads_sqlite_through_real_http_and_artisan 定向用例通过。原生 HTTP 消费者对比 SQLite 两份库文件，模型常规查询读取 170，指定写连接读取 18。同目标严格 Clippy 和逐文件格式检查通过。固定上游见 [Model](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Model.php)。
+
+以 48fb29c01 为基线补齐 Model::new_from_builder。复用原始属性水合，保留原值快照和现有转换，使用指定连接或原模型连接派发 retrieved。Model 列名限定使用实例表名。Windows x64 与 Rust 1.95.0 的 SQLite 和 MySQL 8.4.13 实测覆盖原值、状态、连接选择和独立应用事件。锁定读取仍由原测试验证事务上下文，直接水合用例验证独立事件无事务。定向严格 Clippy 和格式检查通过。[固定上游 Model](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Model.php)
+
+更正 c43fa212d 的 MySQL 证据。早先包装器只注入通用变量，Eloquent 用例实际需专用变量，原日志的 MySQL 通过数含空跑。本批显式映射连接并启用 OPENRUST_REQUIRE_ELOQUENT_MYSQL，真实 MySQL 的 eloquent_events 和 eloquent_models 各通过 1 项，后者复验带参数的模型列投影。当前列投影也通过 SQLite 定向复验。

@@ -48,9 +48,7 @@ pub trait Model: Sized + Send + Sync + 'static {
     /// 为未限定的列名补上模型表名，保留表达式及其绑定。
     fn qualify_column(&self, column: impl Into<Column>) -> Column {
         match column.into() {
-            Column::Identifier(name) => {
-                Column::Identifier(qualify_column(Self::metadata().table, &name))
-            }
+            Column::Identifier(name) => Column::Identifier(qualify_column(self.get_table(), &name)),
             column @ Column::Raw(_) => column,
         }
     }
@@ -495,6 +493,29 @@ pub trait Model: Sized + Send + Sync + 'static {
         model.state_mut().connection = Some(connection.clone());
         model.fill(attributes)?;
         Ok(model)
+    }
+
+    /// 从数据库原始属性水合已存在的模型，并触发 retrieved 事件。
+    fn new_from_builder(
+        &self,
+        attributes: Attributes,
+        connection: Option<&Connection>,
+    ) -> impl Future<Output = DatabaseResult<Self>> + Send {
+        async move {
+            let connection = match connection {
+                Some(connection) => connection.clone(),
+                None => self.get_connection()?,
+            };
+            let mut state = ModelState::hydrated_attributes(
+                attributes,
+                connection.clone(),
+                self.state().casts.clone(),
+            );
+            state.pivot_identity = self.state().pivot_identity;
+            let mut model = Self::from_state(state);
+            concerns::has_events::retrieved(std::slice::from_mut(&mut model), &connection).await?;
+            Ok(model)
+        }
     }
 
     fn unique_ids() -> &'static [&'static str] {
