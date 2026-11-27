@@ -90,6 +90,7 @@ async fn app() -> TestApp {
         .with_routing(Routing::default().web(|| {
             Route::get("/failure", fail)?;
             Route::get("/terminal-report", terminal_report)?;
+            Route::get("/stream-report", stream_report)?;
             Ok(())
         }))
     })
@@ -105,6 +106,18 @@ fn terminal_report(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         })
         .expect("请求支持终止回调");
         Ok(Response::empty(StatusCode::OK))
+    })
+}
+
+fn stream_report(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let handler = Exceptions::handler()?;
+        let stream = futures_util::stream::once(async move {
+            let error = SharedException::new(std::io::Error::other("stream-report"));
+            handler.report(&Exception::Error(&error)).await?;
+            Ok::<_, openrust::log::LogError>("body")
+        });
+        Ok(Response::stream(StatusCode::OK, stream))
     })
 }
 #[tokio::test]
@@ -247,6 +260,10 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     terminal.assert_ok();
     assert_eq!(terminal.exceptions().len(), 1);
     assert_eq!(terminal.exceptions()[0].to_string(), "terminal-report");
+    let stream = second.get("/stream-report").await.unwrap();
+    stream.assert_streamed_content("body");
+    assert_eq!(stream.exceptions().len(), 1);
+    assert_eq!(stream.exceptions()[0].to_string(), "stream-report");
     fake.assert_reported_count(2);
 }
 #[tokio::test]
