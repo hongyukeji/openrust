@@ -19,6 +19,7 @@ struct Item(ModelState);
 struct Child(ModelState);
 struct Custom(ModelState);
 struct TableKey(ModelState);
+struct Timed(ModelState);
 struct Visible;
 struct Tenant;
 impl Scope<Item> for Visible {
@@ -97,6 +98,14 @@ impl Model for TableKey {
         Ok(Some(self.get_table().to_owned()))
     }
 }
+impl Model for Timed {
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata =
+            ModelMetadata::new("parity_time_items").timestamps(Some("created_on"), None);
+        &META
+    }
+    state!();
+}
 struct Extended(Arc<AtomicUsize>, Arc<AtomicUsize>);
 impl Scope<Item> for Extended {
     fn extend(&self, builder: &mut Builder<'_, Item>) -> DatabaseResult<()> {
@@ -172,6 +181,50 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
     let model = q().find_or_fail(1).await.unwrap();
+    for sql in [
+        "create table parity_time_items (id integer primary key, created_on integer, created_at integer)",
+        "insert into parity_time_items values (1,10,30),(2,20,20),(3,30,10)",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+    let timed = || Timed::query_on(&db);
+    assert_eq!(ids(timed().latest(None).get().await.unwrap()), [3, 2, 1]);
+    assert_eq!(
+        ids(timed()
+            .oldest(Some("created_at".into()))
+            .get()
+            .await
+            .unwrap()),
+        [3, 2, 1]
+    );
+    let joined = db
+        .table("parity_time_items")
+        .join(
+            "parity_time_items as related",
+            "related.id",
+            "=",
+            "parity_time_items.id",
+        )
+        .select(["parity_time_items.id"]);
+    assert_eq!(
+        ids(timed().set_query(joined).oldest(None).get().await.unwrap()),
+        [1, 2, 3]
+    );
+    let expression =
+        query::Expression::new("case when id = ? then 0 else id end").with_bindings(vec![3.into()]);
+    assert_eq!(
+        ids(timed().oldest(Some(expression.into())).get().await.unwrap()),
+        [3, 1, 2]
+    );
+    assert_eq!(
+        ids(TableKey::query_on(&db)
+            .set_query(db.table("parity_time_items"))
+            .latest(None)
+            .get()
+            .await
+            .unwrap()),
+        [1, 2, 3]
+    );
     db.statement(
         "create table parity_custom_keys (table_key varchar(64) primary key)",
         &[],

@@ -705,6 +705,31 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 按创建时间降序排列，也可指定列或表达式。
+    #[must_use]
+    pub fn latest(self, column: Option<query::Column>) -> Self {
+        self.order_by_timestamp(column, "desc")
+    }
+
+    /// 按创建时间升序排列，也可指定列或表达式。
+    #[must_use]
+    pub fn oldest(self, column: Option<query::Column>) -> Self {
+        self.order_by_timestamp(column, "asc")
+    }
+
+    fn order_by_timestamp(mut self, column: Option<query::Column>, direction: &str) -> Self {
+        let column = column.unwrap_or_else(|| {
+            let created = M::metadata().created_at.unwrap_or("created_at");
+            if self.query.qualifies_default_timestamp() {
+                query::Column::Identifier(self.qualify_column(created))
+            } else {
+                created.into()
+            }
+        });
+        self.query = self.query.order_by_column(column, direction);
+        self
+    }
+
     /// Orders models by a supplied sequence of values using the native query grammar.
     #[must_use]
     pub fn in_order_of(mut self, column: &str, values: Vec<Value>) -> Self {

@@ -475,6 +475,20 @@ impl<'connection> Builder<'connection> {
         self.order_by(column, "asc")
     }
 
+    pub(in crate::database) fn qualifies_default_timestamp(&self) -> bool {
+        !self.joins.is_empty() && self.unions.is_empty() && matches!(self.source, Source::Table(_))
+    }
+
+    pub(in crate::database) fn order_by_column(self, column: Column, direction: &str) -> Self {
+        match column {
+            Column::Identifier(name) => self.order_by(&name, direction),
+            Column::Raw(expression) => self.order_by_raw(
+                &format!("{} {direction}", expression.sql),
+                expression.bindings,
+            ),
+        }
+    }
+
     /// Limits the rows returned for each value of the partition column.
     pub fn group_limit(mut self, limit: u64, column: &str) -> Self {
         self.group_limit = Some(Box::new(GroupLimit {
