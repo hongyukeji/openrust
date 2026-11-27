@@ -182,11 +182,14 @@ async fn stream_metadata_distinguishes_buffered_and_streamed_bodies_and_propagat
             response.streamed_content();
         });
     }
-    app.get("/api/stream/json")
-        .await
-        .unwrap()
+    let streamed_json = app.get("/api/stream/json").await.unwrap();
+    streamed_json
         .assert_streamed()
         .assert_streamed_json_content(&json!({"name":"中文/路径","n":1.0}));
+    assert_eq!(
+        streamed_json.decode_response_json().unwrap()["name"],
+        "中文/路径"
+    );
     assert!(app.get("/api/stream/error").await.is_err());
     app.get("/api/stream/plain")
         .await

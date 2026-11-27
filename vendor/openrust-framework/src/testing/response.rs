@@ -1,6 +1,7 @@
 use std::{
     convert::Infallible,
     io::{self, Write},
+    sync::OnceLock,
 };
 
 use axum::body::Bytes;
@@ -14,6 +15,7 @@ pub struct TestResponse {
     pub(super) status: StatusCode,
     pub(super) headers: HeaderMap,
     pub(super) body: Bytes,
+    decoded_json: OnceLock<serde_json::Value>,
     pub(super) session: serde_json::Value,
     pub(super) response_kind: Option<crate::http::ResponseKind>,
     pub(super) original_view: Option<std::sync::Arc<crate::view::RenderedView>>,
@@ -60,6 +62,7 @@ impl TestResponse {
             status: parts.status,
             headers: parts.headers,
             body,
+            decoded_json: OnceLock::new(),
             session: serde_json::Value::Null,
             response_kind: kind,
             original_view: view,
@@ -226,6 +229,23 @@ impl TestResponse {
 
     pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
         serde_json::from_slice(&self.body)
+    }
+
+    /// 解码普通或流式响应的 JSON，后续调用复用已解码的文档。
+    pub fn decode_response_json(&self) -> Result<&serde_json::Value, serde_json::Error> {
+        if let Some(document) = self.decoded_json.get() {
+            return Ok(document);
+        }
+        let document = self.json()?;
+        if matches!(
+            document,
+            serde_json::Value::Null | serde_json::Value::Bool(false)
+        ) {
+            return Err(serde::de::Error::custom(
+                "响应 JSON 的根值不能是 null 或 false",
+            ));
+        }
+        Ok(self.decoded_json.get_or_init(|| document))
     }
 
     /// 解码响应 JSON，可按点路径选择其中一项。

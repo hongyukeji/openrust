@@ -336,6 +336,12 @@ async fn response_collection_preserves_order_and_path_shapes() {
         .await
         .unwrap();
     let collected = response.collect(None).unwrap();
+    let decoded = response.decode_response_json().unwrap();
+    assert_eq!(decoded, &document);
+    assert!(std::ptr::eq(
+        decoded,
+        response.decode_response_json().unwrap()
+    ));
     let keys: Vec<_> = collected.all().keys().map(ToString::to_string).collect();
     assert_eq!(keys, ["z", "a", "nil"]);
     assert_eq!(
@@ -365,6 +371,14 @@ async fn response_collection_preserves_order_and_path_shapes() {
     assert_eq!(diagnostics, b"\"Ada\"\n");
     diagnostics.clear();
     let text = app.get("/200/hello").await.unwrap();
+    assert!(text.decode_response_json().is_err());
+    for payload in ["null", "false", "true", "0"] {
+        let raw = app.get(&format!("/200/{payload}")).await.unwrap();
+        assert_eq!(
+            raw.decode_response_json().is_ok(),
+            matches!(payload, "true" | "0")
+        );
+    }
     text.dump_to(&mut diagnostics, None).unwrap();
     assert_eq!(diagnostics, b"hello\n");
     assert!(
