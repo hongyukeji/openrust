@@ -1063,6 +1063,81 @@ impl<M: Model> Builder<'static, M> {
             .map(Self::get_query)
     }
 
+    /// 通过底层查询批量插入记录。
+    #[track_caller]
+    pub fn insert(self, rows: &[query::Record]) -> impl Future<Output = DatabaseResult<bool>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.insert(rows).await
+        })
+    }
+
+    #[track_caller]
+    pub fn insert_get_id(
+        self,
+        values: query::Record,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        self.insert_get_id_for(values, "id")
+    }
+
+    #[track_caller]
+    pub fn insert_get_id_for(
+        self,
+        values: query::Record,
+        key: &str,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.insert_get_id_for(values, key).await
+        })
+    }
+
+    #[track_caller]
+    pub fn insert_or_ignore(
+        self,
+        rows: &[query::Record],
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.insert_or_ignore(rows).await
+        })
+    }
+
+    #[track_caller]
+    pub fn insert_or_ignore_returning(
+        self,
+        rows: &[query::Record],
+        returning: &[&str],
+        unique_by: Option<&[&str]>,
+    ) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?
+                .insert_or_ignore_returning(rows, returning, unique_by)
+                .await
+        })
+    }
+
+    #[track_caller]
+    pub fn insert_using(
+        self,
+        columns: &[&str],
+        source: &mut query::Builder<'_>,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.insert_using(columns, source).await
+        })
+    }
+
+    #[track_caller]
+    pub fn insert_or_ignore_using(
+        self,
+        columns: &[&str],
+        source: &mut query::Builder<'_>,
+    ) -> impl Future<Output = DatabaseResult<u64>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?
+                .insert_or_ignore_using(columns, source)
+                .await
+        })
+    }
+
     /// 编译应用全局作用域后的 SQL 模板。
     pub fn to_sql(self) -> DatabaseResult<String> {
         self.to_base()?.to_sql()
