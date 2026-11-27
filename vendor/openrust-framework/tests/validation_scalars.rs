@@ -67,6 +67,18 @@ async fn date_rule_checks_parsed_calendar_components_before_relative_normalizati
         ("2024-01-01\0", true),
         ("2024-01-01\0junk", false),
         ("@-1", true),
+        ("2024-01-01 UTC UTC", true),
+        ("2024-01-01 GMT+0000", true),
+        ("2024-01-01 12:00 Europe/Paris", true),
+        ("2024-01-01 12:00:00,25", false),
+        ("2024-01-01T120000Z", true),
+        ("2024-01-01 10:00:00 UTC tomorrow", true),
+        ("2024-01-01 today yesterday", true),
+        ("2024-01-01 noon", true),
+        ("2024-01-01 24:00:00.5", true),
+        ("2024-01-01 12:30 p.m.", true),
+        ("2024-01-01 UTC (UTC)", true),
+        ("2024-W01", true),
     ] {
         assert_eq!(validate(json!(text), "date").await, passes, "{text:?}");
     }

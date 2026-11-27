@@ -1169,3 +1169,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 6eaafb678 为基线将响应异常收集覆盖到正文消费和请求终止。Windows x64、Rust 1.95.0 的两个集成目标共 28 项通过，实际终止回调报告的异常保留在同一个成功响应中。严格 Clippy 与 Rustfmt 通过。自定义报告器和流式正文内报告的专门回归仍待核对。日志位于 target/tmp/eloquent-hydration-win/test-response-lifecycle-exceptions-*。
 
 以 b1b26e70d 为基线补验真实流式正文的异常报告。流生成器通过框架报告器提交共享异常，TestResponse 同时保留完整流内容和原异常。Windows x64 与 Rust 1.95.0 的两个集成目标共 28 项和严格 Clippy、Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/test-response-stream-exceptions-*。
+
+以 b88a85f2b 为基线补充 date 规则边界验收。在 Windows 原生 PHP 7.4.3 运行固定 Laravel 规则所用的 strtotime、date_parse 和 checkdate 组合，得到 12 个时区、相对词、紧凑时间、分数秒与周日期的预期结果。Windows x64 与 Rust 1.95.0 的 validation_scalars 7 项、定向严格 Clippy 与 Rustfmt 均通过。日志位于 target/tmp/eloquent-hydration-win/validation-date-supplement-*。
