@@ -461,22 +461,34 @@ impl Builder<'_> {
     }
 
     pub fn where_exists(self, query: &mut Builder<'_>) -> DatabaseResult<Self> {
-        self.where_exists_boolean(query, false, false)
+        self.add_where_exists_query(query, false, false)
     }
 
     pub fn or_where_exists(self, query: &mut Builder<'_>) -> DatabaseResult<Self> {
-        self.where_exists_boolean(query, true, false)
+        self.add_where_exists_query(query, true, false)
     }
 
     pub fn where_not_exists(self, query: &mut Builder<'_>) -> DatabaseResult<Self> {
-        self.where_exists_boolean(query, false, true)
+        self.add_where_exists_query(query, false, true)
     }
 
     pub fn or_where_not_exists(self, query: &mut Builder<'_>) -> DatabaseResult<Self> {
-        self.where_exists_boolean(query, true, true)
+        self.add_where_exists_query(query, true, true)
     }
 
-    fn where_exists_boolean(
+    /// 在当前连接的空查询上配置子查询，再按指定布尔关系加入 EXISTS 条件。
+    pub fn where_exists_with(
+        self,
+        configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
+        or: bool,
+        negated: bool,
+    ) -> DatabaseResult<Self> {
+        let mut query = configure(self.subquery(""));
+        self.add_where_exists_query(&mut query, or, negated)
+    }
+
+    /// 将已构造的子查询加入 WHERE，可选择 OR 和 NOT EXISTS。
+    pub fn add_where_exists_query(
         mut self,
         query: &mut Builder<'_>,
         or: bool,

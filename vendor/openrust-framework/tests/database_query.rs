@@ -144,6 +144,38 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].get("id"), Some(&1.into()));
     assert_eq!(rows[1].get("id"), Some(&2.into()));
+
+    let query = tx
+        .table("items as i")
+        .r#where("i.id", "=", 3)
+        .where_exists_with(
+            |inner| {
+                inner
+                    .from("items as j")
+                    .where_column("j.id", "=", "i.id")
+                    .r#where("j.name", "=", "third")
+            },
+            true,
+            true,
+        )
+        .unwrap()
+        .order_by("i.id", "asc");
+    assert_eq!(query.get_bindings().unwrap(), [3.into(), "third".into()]);
+    assert_eq!(
+        query.pluck("i.id").await.unwrap(),
+        [1.into(), 2.into(), 3.into()]
+    );
+
+    let query = tx.table("items as i").r#where("i.id", ">", 1);
+    let mut inner = query
+        .subquery("items as j")
+        .where_column("j.id", "=", "i.id")
+        .r#where("j.name", "=", "third");
+    let query = query
+        .add_where_exists_query(&mut inner, false, false)
+        .unwrap();
+    assert_eq!(query.get_bindings().unwrap(), [1.into(), "third".into()]);
+    assert_eq!(query.pluck("i.id").await.unwrap(), [3.into()]);
     tx.roll_back(None).await.unwrap();
     assert_eq!(db.table("items").count("*").await.unwrap(), 0);
 }

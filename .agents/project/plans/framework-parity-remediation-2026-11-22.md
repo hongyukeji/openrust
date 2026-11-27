@@ -1045,3 +1045,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 在 a804467a6 上补验 Windows x64 原生 query_parity。项目 PostgreSQL 夹具启动隔离的实际 18.7 实例，显式映射 OPENRUST_TEST_QUERY_URL 并启用 OPENRUST_REQUIRE_QUERY，使用 --include-ignored 执行全部 5 项。包含 PostgreSQL 专用推断绑定、分组查询及实际数据库子查询，全部通过。新增事务用例的直接覆盖为 SQLite。日志位于 target/tmp/eloquent-hydration-win/query-nested-where-postgres.log。
 
 以 17b469c2a 为基线扩展嵌套 WHERE 的事务回归。在 Windows x64、Rust 1.95.0 上分别连接 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13，三库均通过完整 SQL、WHERE 绑定顺序、事务内读取与回滚后的空表断言。两种外部数据库使用项目隔离夹具并显式选择驱动。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/query-nested-where-matrix-*。
+
+以 1db12d95b 为基线补齐 add_where_exists_query 和 where_exists_with。四个已存在的 EXISTS 入口复用同一实现，闭包入口从外层连接的空构造器建立子查询。Windows x64 与 Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均实际执行相关子查询，验证 OR NOT EXISTS、AND EXISTS、绑定顺序及事务内读取。定向严格 Clippy、Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/query-exists-retry-*。[固定 Query Builder EXISTS](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L2204)
