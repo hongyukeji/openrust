@@ -70,6 +70,15 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     .await
     .unwrap();
     let table = || db.table("query_sole_items");
+    let reset = table()
+        .select(["label"])
+        .r#where("id", "=", 99)
+        .limit(1)
+        .new_query()
+        .from("query_sole_items");
+    assert!(reset.get_columns().is_empty());
+    assert_eq!(reset.get_limit(), None);
+    assert_eq!(reset.count("*").await.unwrap(), 3);
     assert_eq!(
         table()
             .order_by("id", "asc")
@@ -155,6 +164,23 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             .get("id"),
         Some(&Value::from(3))
     );
+    let mut transaction = db.begin_transaction().await.unwrap();
+    transaction
+        .update(
+            "UPDATE query_sole_items SET label = 'uncommitted' WHERE id = 1",
+            &[],
+        )
+        .await
+        .unwrap();
+    let reset = transaction
+        .table("query_sole_items")
+        .new_query()
+        .from("query_sole_items");
+    assert_eq!(
+        reset.r#where("id", "=", 1).value("label").await.unwrap(),
+        Value::from("uncommitted")
+    );
+    transaction.roll_back(None).await.unwrap();
 }
 
 #[tokio::test]

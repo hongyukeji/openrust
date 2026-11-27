@@ -201,6 +201,11 @@ impl<'connection> Builder<'connection> {
         self.executor.source()
     }
 
+    /// 在同一连接或事务上重新构造空查询。
+    pub fn new_query(self) -> Self {
+        Self::new(self.executor, self.grammar, "")
+    }
+
     pub(in crate::database) fn group_predicates(mut self) -> Self {
         self.predicates = Conditions::default().where_nested(|_| self.predicates);
         self
