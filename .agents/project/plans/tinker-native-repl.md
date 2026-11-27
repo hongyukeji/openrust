@@ -28,6 +28,8 @@
 
 2026-11-27 在 Windows x64 使用 Rust 1.95.0，校验并解压固定版本的 MSVC 制品。默认在项目内生成求值包时，Cargo 将其识别为外层应用工作区的未登记成员。给求值包和探测库使用独立工作区后，命令行求值连续两次读取同一 Rust 共享库状态，返回 1 和 2，进程退出码为 0。日志位于 `target/tmp/tinker-windows/probe-dynamic-checked.log`。下一步在同一机制上接入应用启动、容器和实际模型消费者。[固定上游制品](https://github.com/evcxr/evcxr/releases/tag/v0.21.1)
 
+真实应用适配层复用 `bootstrap::create_application`，以 SQLite 内存库启动，比较应用容器与 Facade 解析结果的实例地址。默认 MSVC 报 `LNK1189`，`rust-lld` 确认完整 Rust DLL 的 665589 个导出超过 PE 的 65535 个上限。隔离探测按两个固定表达式保留导出后返回 1、2，退出码为 0。静态符号清单随求值片段变化，正式的任意 Rust 片段仍需可维护的链接策略。日志为 `target/tmp/tinker-windows/probe-application-rust-lld.log` 和 `probe-link-filter-more.log`。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
