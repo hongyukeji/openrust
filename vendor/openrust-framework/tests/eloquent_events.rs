@@ -868,7 +868,7 @@ struct ReplicaArticle(ModelState);
 
 impl Model for ReplicaArticle {
     fn metadata() -> &'static ModelMetadata {
-        static META: ModelMetadata = ModelMetadata::new("replica_articles");
+        static META: ModelMetadata = ModelMetadata::new("replica_articles").fillable(&["title"]);
         &META
     }
 
@@ -930,6 +930,36 @@ async fn verify_replication(config: Json, id: &str) {
         .unwrap();
     source.set_attribute("laravel_through_key", 1_i64);
     source.set_attribute("title", "unsaved-edit");
+    source.merge_casts([(
+        "title",
+        openrust::database::eloquent::casts::AttributeCast::Boolean,
+    )]);
+    let instance = |exists| {
+        source
+            .new_instance_like([("title".into(), "new title".into())].into(), exists)
+            .unwrap()
+    };
+    let mut created = instance(false);
+    assert!(!created.state().exists());
+    assert!(!created.relation_loaded("children"));
+    assert_eq!(created.get_key(), None);
+    assert!(created.state().get_original().is_empty());
+    assert_eq!(created.get_connection_name(), Some(db.get_name()));
+    assert_eq!(created.get_table(), source.get_table());
+    assert_eq!(
+        created.get_attribute_value("title").unwrap(),
+        Some(Value::Bool(true))
+    );
+    assert!(instance(true).state().exists());
+    assert!(created.save().await.unwrap());
+    assert_eq!(
+        db.table("replica_articles")
+            .r#where("title", "=", "new title")
+            .count("*")
+            .await
+            .unwrap(),
+        1
+    );
     ReplicaArticle::register_model_event(&app, Replicating, ReplicatingListener).unwrap();
 
     let mut copy = source.replicate(&["secret", "id"]).await.unwrap();

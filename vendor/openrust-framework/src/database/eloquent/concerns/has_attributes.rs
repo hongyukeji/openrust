@@ -22,6 +22,7 @@ pub struct ModelState {
     value_objects: Option<Box<ValueObjects>>,
     serialization: Option<Box<SerializationOptions>>,
     pub(in crate::database::eloquent) connection: Option<Connection>,
+    pub(in crate::database::eloquent) table: Option<&'static str>,
     pub(in crate::database::eloquent) pivot_identity:
         Option<super::super::relations::custom_pivot::PivotIdentity>,
     pub(in crate::database::eloquent) exists: bool,
@@ -168,6 +169,7 @@ impl ModelState {
             attributes,
             relations: self.relations.clone(),
             connection: self.connection.clone(),
+            table: self.table,
             original: self
                 .pivot_identity
                 .map_or_else(Attributes::new, |identity| {

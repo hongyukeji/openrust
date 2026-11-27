@@ -68,10 +68,7 @@ fn persisted_key<M: Model>(model: &M) -> DatabaseResult<Value> {
 }
 
 fn persistence_table<M: Model>(model: &M) -> &'static str {
-    model
-        .state()
-        .pivot_identity
-        .map_or(M::metadata().table, |identity| identity.table)
+    model.get_table()
 }
 
 pub(super) fn scoped_model<'a, M: Model>(
@@ -103,7 +100,9 @@ fn reload_query_on<M: Model>(
     model: &M,
     connection: &Connection,
 ) -> DatabaseResult<Builder<'static, M>> {
-    let mut query = M::query_on(connection)
+    let mut query = M::new_eloquent_builder(connection.table(model.get_table()))
+        .with_only(M::with_default_relations)
+        .enable_default_counts()
         .without_global_scopes()
         .use_write_pdo();
     query.casts.clone_from(&model.state().casts);

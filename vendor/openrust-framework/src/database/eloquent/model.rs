@@ -528,6 +528,20 @@ pub trait Model: Sized + Send + Sync + 'static {
         Ok(model)
     }
 
+    /// 用当前模型的表、连接和转换规则构造独立实例，并按常规规则批量赋值。
+    fn new_instance_like(&self, attributes: Attributes, exists: bool) -> DatabaseResult<Self> {
+        let source = self.state();
+        let mut state = ModelState::default();
+        state.connection.clone_from(&source.connection);
+        state.table = Some(self.get_table());
+        state.casts.clone_from(&source.casts);
+        state.pivot_identity = source.pivot_identity;
+        state.exists = exists;
+        let mut model = Self::from_state(state);
+        model.fill(attributes)?;
+        Ok(model)
+    }
+
     /// 从数据库原始属性水合已存在的模型，并触发 retrieved 事件。
     fn new_from_builder(
         &self,
@@ -545,6 +559,7 @@ pub trait Model: Sized + Send + Sync + 'static {
                 self.state().casts.clone(),
             );
             state.pivot_identity = self.state().pivot_identity;
+            state.table = Some(self.get_table());
             let mut model = Self::from_state(state);
             concerns::has_events::retrieved(std::slice::from_mut(&mut model), &connection).await?;
             Ok(model)
@@ -1186,9 +1201,11 @@ pub trait Model: Sized + Send + Sync + 'static {
     }
 
     fn get_table(&self) -> &'static str {
-        self.state()
-            .pivot_identity
-            .map_or(Self::metadata().table, |identity| identity.table)
+        let state = self.state();
+        state.pivot_identity.map_or_else(
+            || state.table.unwrap_or(Self::metadata().table),
+            |identity| identity.table,
+        )
     }
 
     fn get_connection_name(&self) -> Option<&str> {
