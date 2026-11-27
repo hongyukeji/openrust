@@ -665,6 +665,20 @@ impl Route {
     }
 
     #[track_caller]
+    pub fn singletons(
+        resources: impl IntoIterator<Item = crate::routing::ResourceRegistration>,
+    ) -> Result<(), RoutingError> {
+        Self::register_resources(resources, crate::routing::ResourceKind::Singleton, false)
+    }
+
+    #[track_caller]
+    pub fn api_singletons(
+        resources: impl IntoIterator<Item = crate::routing::ResourceRegistration>,
+    ) -> Result<(), RoutingError> {
+        Self::register_resources(resources, crate::routing::ResourceKind::ApiSingleton, false)
+    }
+
+    #[track_caller]
     pub fn soft_deletable_resources(
         resources: impl IntoIterator<Item = crate::routing::ResourceRegistration>,
     ) -> Result<(), RoutingError> {

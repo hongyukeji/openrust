@@ -435,6 +435,32 @@ impl Router {
     }
 
     #[track_caller]
+    pub fn singletons(
+        &mut self,
+        resources: impl IntoIterator<Item = ResourceRegistration>,
+    ) -> Result<(), RoutingError> {
+        self.register_resources(
+            resources,
+            ResourceKind::Singleton,
+            false,
+            Location::caller(),
+        )
+    }
+
+    #[track_caller]
+    pub fn api_singletons(
+        &mut self,
+        resources: impl IntoIterator<Item = ResourceRegistration>,
+    ) -> Result<(), RoutingError> {
+        self.register_resources(
+            resources,
+            ResourceKind::ApiSingleton,
+            false,
+            Location::caller(),
+        )
+    }
+
+    #[track_caller]
     pub fn soft_deletable_resources(
         &mut self,
         resources: impl IntoIterator<Item = ResourceRegistration>,

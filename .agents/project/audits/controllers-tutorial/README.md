@@ -55,3 +55,8 @@ Rust Router 与实际 Artisan route:list 的 23 条方法、路径、名称和�
 固定框架通过 Route Facade 注册单动作类型，由容器构造并分派给唯一动作。Rust 的 InvokableController 承诺同一入口，ControllerDispatcher::invokable 注册时只需要类型。运行仍由同一容器和请求管线完成。生成模板保留既有固有 invoke 方法，同时生成 trait 实现。应用自定义模板可以单独实现 trait。
 
 实际 Artisan 发布模板并生成两份源码。隔离应用编译真实生成产物，响应 200 与固定源码值一致，默认脚手架返回 501，手写控制器返回类型化 302。实际 Artisan route:list 展示单动作类标识。三语命令和路由代码直接提取执行，另通过 9 次真实请求；47 项回归、站点构建、12 组浏览器和格式通过。首次严格 Clippy 受 32 GB 守卫停止，清理后重新完整通过。见[验收记录](accepted-invokable-controller.json)。
+## Windows 批量单例接续（2026-11-27）
+
+在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上从固定 Laravel Router 的 `singletons`／`apiSingletons` 和 ResourceRegistrar 重建。旧版分支未找到对应 Rust 入口。本批为 Router 和 Route Facade 提供 snake_case 入口，沿用既有 `ResourceRegistration` 的类型擦除与逐项配置，以及按输入顺序注册和首错返回的约定。[固定 Router](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/Router.php#L380-L443) · [固定 ResourceRegistrar](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/ResourceRegistrar.php#L127-L183)
+
+Windows x64、Rust 1.95.0 的隔离快照经构建守卫执行 `cargo +1.95.0 test --locked -p openrust-framework --test controller_resource_registration`，6 项通过。覆盖异构控制器、默认与可创建动作、API 表单过滤、注册作用域和首错、真实 TCP 与应用的 `route:list --json`。三语站点构建及 Controllers 专项浏览器 12 组通过。同一测试目标的严格 Clippy 通过。工作区级 `cargo fmt` 遇到 Windows 错误 206，本批改动文件的 `rustfmt --check` 通过。资源 URI 动词另批接续。

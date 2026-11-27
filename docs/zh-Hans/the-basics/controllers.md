@@ -265,6 +265,8 @@ Route::api_resources([
 
 ### 单例资源
 
+用 `Route::singletons` 或 `Route::api_singletons` 批量注册。每项用 `ResourceRegistration::new(name, controller)` 构造，按传入顺序注册并应用各控制器的生命周期选项。
+
 用 `Route::singleton("profile", controller)` 在固定 URL 上注册单个资源，默认动作是查看、编辑和更新。`destroyable` 增加删除，`creatable` 增加创建表单、保存和删除。`Route::api_singleton` 默认选择查看与更新，并在启用相应选项时加入保存和删除。也可用 `only` 显式选择已启用的动作。
 
 `albums.thumbnail` 这样的嵌套单例使用父资源参数和固定的子路径。启用 `shallow` 后，查看与保存仍使用嵌套路径，编辑、更新和删除使用独立的子路径。

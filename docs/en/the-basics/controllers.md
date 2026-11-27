@@ -265,6 +265,8 @@ Route::api_resources([
 
 ### Singleton Resources
 
+Register a batch with `Route::singletons` or `Route::api_singletons`. Pass `ResourceRegistration::new(name, controller)` for each entry. The routes follow the input order and each controller’s lifecycle options.
+
 Register one instance at a fixed URL with `Route::singleton("profile", controller)`. The default actions are show, edit, and update. Use `destroyable` to add deletion or `creatable` to add create, store, and destroy. `Route::api_singleton` selects show and update by default, plus store and destroy when enabled. An explicit `only` can select a supported lifecycle action.
 
 A nested singleton such as `albums.thumbnail` uses the parent parameter and a fixed child path. With `shallow`, show and store stay nested, while edit, update, and destroy use the child path alone.

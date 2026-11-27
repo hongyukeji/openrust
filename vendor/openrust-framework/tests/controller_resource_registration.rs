@@ -50,6 +50,70 @@ fn entries(prefix: &str) -> [ResourceRegistration; 2] {
     ]
 }
 
+fn singleton_entries(prefix: &str) -> [ResourceRegistration; 2] {
+    [
+        ResourceRegistration::new(format!("{prefix}photo"), all(Photos::handle)),
+        ResourceRegistration::new(format!("{prefix}post"), all(Posts::handle).creatable()),
+    ]
+}
+
+#[test]
+fn singleton_batches_preserve_lifecycle_order_and_stop_at_first_error() {
+    let mut router = Router::new();
+    router.singletons(singleton_entries("")).unwrap();
+    router.api_singletons(singleton_entries("api/")).unwrap();
+    let routes: Vec<_> = router
+        .get_routes()
+        .into_iter()
+        .map(|route| (route.uri, route.name.unwrap()))
+        .collect();
+    let expected = [
+        ("photo", "photo.show"),
+        ("photo/edit", "photo.edit"),
+        ("photo", "photo.update"),
+        ("post", "post.show"),
+        ("post/edit", "post.edit"),
+        ("post", "post.update"),
+        ("post/create", "post.create"),
+        ("post", "post.store"),
+        ("post", "post.destroy"),
+        ("api/photo", "photo.show"),
+        ("api/photo", "photo.update"),
+        ("api/post", "post.show"),
+        ("api/post", "post.update"),
+        ("api/post", "post.store"),
+        ("api/post", "post.destroy"),
+    ];
+    assert_eq!(
+        routes
+            .iter()
+            .map(|(uri, name)| (uri.as_str(), name.as_str()))
+            .collect::<Vec<_>>(),
+        expected
+    );
+    assert!(matches!(
+        Route::singletons(singleton_entries("")),
+        Err(RoutingError::NoRegistrationScope)
+    ));
+    assert!(matches!(
+        Route::api_singletons(singleton_entries("")),
+        Err(RoutingError::NoRegistrationScope)
+    ));
+
+    let mut router = Router::new();
+    let result = router.singletons([
+        ResourceRegistration::new("first", all(Photos::handle).only(&[ResourceAction::Show])),
+        ResourceRegistration::new("broken", ResourceController::<Posts>::new()),
+        ResourceRegistration::new("last", all(Photos::handle)),
+    ]);
+    assert!(matches!(
+        result,
+        Err(RoutingError::MissingResourceAction { .. })
+    ));
+    assert_eq!(router.get_routes().len(), 1);
+    assert_eq!(router.get_routes()[0].name.as_deref(), Some("first.show"));
+}
+
 fn oracle() -> Value {
     serde_json::from_str(include_str!(
         "../../../.agents/project/audits/controllers-tutorial/resource-batches-oracle.json"
@@ -131,7 +195,9 @@ impl ServiceProvider for FixtureProvider {
 fn web() -> Result<(), RoutingError> {
     Route::resources(entries(""))?;
     Route::api_resources(entries("api/"))?;
-    Route::soft_deletable_resources(entries("archive/"))
+    Route::soft_deletable_resources(entries("archive/"))?;
+    Route::singletons(singleton_entries("settings/"))?;
+    Route::api_singletons(singleton_entries("settings-api/"))
 }
 
 async fn transport(
@@ -170,7 +236,15 @@ async fn facade_batch_registration_dispatches_distinct_controllers_over_tcp() {
         .await
         .unwrap();
     });
-    for row in oracle().as_array().unwrap() {
+    let mut rows = oracle().as_array().unwrap().clone();
+    rows.extend([
+        json!({"methods": "GET", "uri": "settings/photo", "action": "Photos@show"}),
+        json!({"methods": "GET", "uri": "settings/post/create", "action": "Posts@create"}),
+        json!({"methods": "GET", "uri": "settings/post/edit", "action": "Posts@edit"}),
+        json!({"methods": "GET", "uri": "settings-api/photo", "action": "Photos@show"}),
+        json!({"methods": "DELETE", "uri": "settings-api/post", "action": "Posts@destroy"}),
+    ]);
+    for row in &rows {
         let method = row["methods"].as_str().unwrap().split('|').next().unwrap();
         let path = row["uri"]
             .as_str()
