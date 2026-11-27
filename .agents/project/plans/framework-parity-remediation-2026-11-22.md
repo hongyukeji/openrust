@@ -969,3 +969,5 @@ P1表示优先处理明显能力／协议／资源行为缺口；P2表示迁移�
 Windows 上对照固定 `validateDateFormat` 和本机 PHP 8.2.9。输入包含 NUL 时 PHP 抛出 `ValueError`，固定规则返回失败。Rust 规则在解析格式前拒绝该输入。验证覆盖 NUL、格式候选回退、无效日期和 PHP 数字字符串比较。Windows x64、Rust 1.95.0 的 `validation_scalars` 6 项、同目标严格 Clippy 和改动文件格式通过。
 
 查询构建器的 `sole` 与 `sole_value` 读取至多两行并区分无记录与多条记录。现有投影保留列顺序，`sole_value` 返回首列，包括 SQL NULL。Windows x64、Rust 1.95.0 的同一定向用例在 SQLite、隔离 PostgreSQL 18.7、隔离 MySQL 8.4.13 分别通过。同目标严格 Clippy、改动文件格式、三语站点与浏览器 12 组通过。[固定查询构建器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)
+
+查询构建器 `find_or` 对应固定主键查找的回调分支。Rust 用 `FindOr` 保留记录与回调值的类型，现有选择列、查询错误和回调错误按原执行路径处理。SQLite、隔离 PostgreSQL 18.7、隔离 MySQL 8.4.13 各通过命中、未命中、回调错误和查询错误。Windows x64、Rust 1.95.0 同目标严格 Clippy、格式、三语站点与浏览器 12 组通过。

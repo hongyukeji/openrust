@@ -80,3 +80,10 @@ pub enum ExistsOr<T> {
     Satisfied,
     Callback(T),
 }
+
+/// 按主键查询所得的记录，或未找到记录时的回调结果。
+#[derive(Debug, PartialEq)]
+pub enum FindOr<T> {
+    Found(crate::database::Row),
+    Callback(T),
+}

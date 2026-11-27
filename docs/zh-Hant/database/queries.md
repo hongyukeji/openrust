@@ -643,3 +643,5 @@ assert_eq!(bindings["where"], vec![2.into(), 9.into(), true.into()]);
 `exists_or` 和 `doesnt_exist_or` 接收回傳 `DatabaseResult<T>` 的惰性非同步回呼。條件成立回傳 `query::ExistsOr::Satisfied`，否則執行回呼並回傳 `Callback(T)`。查詢失敗不呼叫回呼，回呼錯誤繼續向上傳播。
 
 用 `sole().await` 要求查詢恰好回傳一列。`sole_value("label").await` 回傳該列選取的第一個值，既有投影保留欄位順序。查無記錄回傳 `RecordNotFound`，至少兩列回傳 `MultipleRecordsFound`。
+
+用 `find_or(id, callback).await` 在主鍵查詢無記錄時執行非同步回呼。透過 `FindOr::Found(row)` 和 `FindOr::Callback(value)` 分別讀取記錄或回呼值。查詢和回呼錯誤會回傳給呼叫端。

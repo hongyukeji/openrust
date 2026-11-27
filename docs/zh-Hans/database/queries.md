@@ -643,3 +643,5 @@ assert_eq!(bindings["where"], vec![2.into(), 9.into(), true.into()]);
 `exists_or` 和 `doesnt_exist_or` 接收返回 `DatabaseResult<T>` 的惰性异步回调。条件成立返回 `query::ExistsOr::Satisfied`，否则执行回调并返回 `Callback(T)`。查询失败不调用回调，回调错误继续向上传播。
 
 用 `sole().await` 要求查询恰好返回一行。`sole_value("label").await` 返回该行选取的第一个值，已有投影保留列顺序。查无记录返回 `RecordNotFound`，至少两行返回 `MultipleRecordsFound`。
+
+用 `find_or(id, callback).await` 在主键查询无记录时执行异步回调。通过 `FindOr::Found(row)` 和 `FindOr::Callback(value)` 分别读取记录或回调值。查询和回调错误会返回给调用方。

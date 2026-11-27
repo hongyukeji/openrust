@@ -827,6 +827,23 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
+    pub fn find_or<T, Fut>(
+        self,
+        id: impl Into<Value>,
+        callback: impl FnOnce() -> Fut,
+    ) -> impl Future<Output = DatabaseResult<super::FindOr<T>>>
+    where
+        Fut: Future<Output = DatabaseResult<T>>,
+    {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            match self.find(id).await? {
+                Some(row) => Ok(super::FindOr::Found(row)),
+                None => callback().await.map(super::FindOr::Callback),
+            }
+        })
+    }
+
+    #[track_caller]
     pub fn value(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             self.select([column])

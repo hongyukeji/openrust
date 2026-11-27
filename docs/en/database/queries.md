@@ -643,3 +643,5 @@ Later conditions append their values after a manual replacement. `select` clears
 `exists_or` and `doesnt_exist_or` accept a lazy async callback returning `DatabaseResult<T>`. They return `query::ExistsOr::Satisfied` when the condition holds, or `Callback(T)` after running the callback. Query errors skip the callback; callback errors propagate.
 
 Use `sole().await` when the query must return exactly one row. `sole_value("label").await` returns the first selected value from that row. An existing projection keeps its column order. An empty result returns `RecordNotFound`, and a result with at least two rows returns `MultipleRecordsFound`.
+
+Use `find_or(id, callback).await` to run an asynchronous fallback when the primary-key query finds no row. Match `FindOr::Found(row)` or `FindOr::Callback(value)` to distinguish the two results. Query errors and callback errors are returned to the caller.

@@ -6,7 +6,7 @@ use openrust::{
     config::Repository,
     database::{
         Connection, DatabaseError, DatabaseManager, Value,
-        query::{Column, Expression},
+        query::{Column, Expression, FindOr},
     },
     support::facades::Db,
 };
@@ -44,6 +44,33 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     .await
     .unwrap();
     let table = || db.table("query_sole_items");
+    let found = table()
+        .select(["label"])
+        .find_or(2, || async { panic!("查询命中时不执行回调") })
+        .await
+        .unwrap();
+    match found {
+        FindOr::<()>::Found(row) => assert_eq!(row.get("label"), Some(&Value::from("second"))),
+        FindOr::Callback(()) => panic!("查询命中却返回回调结果"),
+    }
+    assert_eq!(
+        table()
+            .find_or(99, || async { Ok("fallback") })
+            .await
+            .unwrap(),
+        FindOr::Callback("fallback")
+    );
+    assert!(matches!(
+        table()
+            .find_or(99, || async { Err::<(), _>(DatabaseError::RecordNotFound) })
+            .await,
+        Err(DatabaseError::RecordNotFound)
+    ));
+    let failed: Result<FindOr<()>, _> = db
+        .table("query_missing_items")
+        .find_or(2, || async { panic!("查询失败时不执行回调") })
+        .await;
+    assert!(failed.is_err());
     assert!(matches!(
         table().r#where("id", "=", 99).sole().await,
         Err(DatabaseError::RecordNotFound)
