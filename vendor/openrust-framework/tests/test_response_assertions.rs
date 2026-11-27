@@ -347,6 +347,19 @@ async fn response_collection_preserves_order_and_path_shapes() {
         Some(&serde_json::json!("Ada"))
     );
     assert_eq!(response.json_at(Some("a.name")).unwrap(), "Ada");
+    let shape = serde_json::json!(["name"]);
+    let nested = response.json_at(Some("a")).unwrap();
+    response
+        .assert_json_structure_with_data(&shape, &nested)
+        .assert_exact_json_structure_with_data(&shape, &nested)
+        .assert_json_structure(&serde_json::Value::Null)
+        .assert_exact_json_structure_with_data(&serde_json::Value::Null, &serde_json::json!(3));
+    assert!(
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            response.assert_json_structure_with_data(&shape, &serde_json::Value::Null);
+        }))
+        .is_err()
+    );
     let mut diagnostics = Vec::new();
     response.dump_to(&mut diagnostics, Some("a.name")).unwrap();
     assert_eq!(diagnostics, b"\"Ada\"\n");

@@ -115,15 +115,6 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_json_structure(&self, structure: &serde_json::Value) -> &Self {
-        super::json_assertions::check_structure(
-            &self.json::<serde_json::Value>().expect("响应不是有效 JSON"),
-            structure,
-            false,
-        );
-        self
-    }
-    #[track_caller]
     pub fn assert_json_validation_errors(&self, keys: &[&str]) -> &Self {
         self.assert_json_validation_errors_at(&serde_json::json!(keys), "errors")
     }

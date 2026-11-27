@@ -160,8 +160,39 @@ impl TestResponse {
     }
 
     #[track_caller]
+    pub fn assert_json_structure(&self, structure: &Value) -> &Self {
+        self.assert_json_structure_with_data(structure, &Value::Null)
+    }
+
+    /// 使用显式 JSON 数据核对结构。空数据值选用响应正文。
+    #[track_caller]
+    pub fn assert_json_structure_with_data(&self, structure: &Value, data: &Value) -> &Self {
+        self.check_json_structure(structure, data, false)
+    }
+
+    #[track_caller]
     pub fn assert_exact_json_structure(&self, structure: &Value) -> &Self {
-        check_structure(&self.json_value(), structure, true);
+        self.assert_exact_json_structure_with_data(structure, &Value::Null)
+    }
+
+    /// 使用显式 JSON 数据核对结构和全部字段。空数据值选用响应正文。
+    #[track_caller]
+    pub fn assert_exact_json_structure_with_data(&self, structure: &Value, data: &Value) -> &Self {
+        self.check_json_structure(structure, data, true)
+    }
+
+    #[track_caller]
+    fn check_json_structure(&self, structure: &Value, data: &Value, exact: bool) -> &Self {
+        let response = self.json_value();
+        if structure.is_null() {
+            assert!(
+                response.is_array() || response.is_object(),
+                "响应 JSON 必须为数组或对象"
+            );
+        } else {
+            let data = if data.is_null() { &response } else { data };
+            check_structure(data, structure, exact);
+        }
         self
     }
 
@@ -383,7 +414,7 @@ pub(super) fn encode(value: &Value) -> String {
     }
 }
 
-pub(super) fn check_structure(data: &Value, shape: &Value, exact: bool) {
+fn check_structure(data: &Value, shape: &Value, exact: bool) {
     let fields = entries(shape);
     assert!(
         shape.is_array() || shape.is_object(),
