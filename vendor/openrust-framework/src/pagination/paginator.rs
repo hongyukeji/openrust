@@ -227,8 +227,15 @@ impl<T> Paginator<T> {
 }
 
 impl<M: Model> Paginator<M> {
-    pub(crate) fn apply_model_collection(&mut self) {
-        (self.items, self.keys) = M::new_collection(std::mem::take(&mut self.items)).into_parts();
+    pub(crate) fn apply_model_collection<E>(
+        &mut self,
+        transform: impl FnOnce(
+            crate::database::eloquent::Collection<M>,
+        ) -> Result<crate::database::eloquent::Collection<M>, E>,
+    ) -> Result<(), E> {
+        let models = M::new_collection(std::mem::take(&mut self.items));
+        (self.items, self.keys) = transform(models)?.into_parts();
+        Ok(())
     }
 }
 

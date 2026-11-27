@@ -1127,3 +1127,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 3a89dfbfa 为基线增加 first_where_nested，使用原生 Conditions 接收复合条件。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证嵌套 OR 分组与全局作用域和已有显式条件的组合，以及排序后的首条结果。定向严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-nested-first-*。
 
 以 f971fddbc 为基线加入 Eloquent after_query 与 apply_after_query_callbacks。Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证回调在预加载后运行、按注册顺序传递集合、向 first 返回错误，并可过滤游标、重排每个惰性批次、处理显式事务集合。get_models 保留原始水合入口。定向严格 Clippy 与 Rustfmt 通过。分页及 pluck 的回调契约尚待处理。日志位于 target/tmp/eloquent-hydration-win/eloquent-after-query-final-*。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
+
+以 f433caa53 为基线为长度感知分页执行已水合模型集合的查询回调。回调执行后保留查询总数，零总数时跳过回调。Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13、PostgreSQL 18.7 验证过滤第一页后总数正确及零总数路径。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-after-page-*。简单分页、游标分页与 pluck 的回调仍待核对。

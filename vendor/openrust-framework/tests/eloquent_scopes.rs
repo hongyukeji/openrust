@@ -586,6 +586,24 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert!(observed.is_empty());
+    let page = q()
+        .without_global_scopes()
+        .order_by("id", "asc")
+        .after_query(|models| Ok(Collection::new(models.into_iter().skip(1).collect())))
+        .paginate(2)
+        .await
+        .unwrap();
+    assert_eq!(page.total(), 4);
+    assert_eq!(page.items().len(), 1);
+    assert_eq!(page.items()[0].get_key(), Some(&2.into()));
+    let mut empty = q();
+    empty.where_key(99);
+    let page = empty
+        .after_query(|_| panic!("无记录时不执行分页查询回调"))
+        .paginate(2)
+        .await
+        .unwrap();
+    assert_eq!(page.total(), 0);
     let filtered: Vec<_> = q()
         .without_global_scopes()
         .order_by("id", "asc")

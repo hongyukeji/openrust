@@ -2305,12 +2305,13 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) async fn paginate_hydrated(
-        self,
+        mut self,
         mut options: PageOptions<'_>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<LengthAwarePaginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
         let key = self.qualify_column(M::metadata().primary_key);
+        let callbacks = mem::take(&mut self.after_query);
         let (query, hydration) = self.hydration_query()?;
         let mut page = query
             .order_for_pagination(&key)
@@ -2320,7 +2321,12 @@ impl<M: Model> Builder<'static, M> {
         hydrate(page.items_mut(), &hydration.connection)?;
         super::concerns::has_events::retrieved(page.items_mut(), &hydration.connection).await?;
         load_eager(hydration.eager, page.items_mut()).await?;
-        page.apply_model_collection();
+        let callbacks = if page.total() == 0 {
+            &[][..]
+        } else {
+            &callbacks
+        };
+        page.apply_model_collection(|models| run_after_query(callbacks, models))?;
         Ok(page)
     }
 
@@ -2361,7 +2367,7 @@ impl<M: Model> Builder<'static, M> {
         hydrate(page.items_mut(), &hydration.connection)?;
         super::concerns::has_events::retrieved(page.items_mut(), &hydration.connection).await?;
         load_eager(hydration.eager, page.items_mut()).await?;
-        page.apply_model_collection();
+        page.apply_model_collection(Ok::<_, DatabaseError>)?;
         Ok(page)
     }
 
