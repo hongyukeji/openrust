@@ -1153,3 +1153,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 1e79b767a 为基线增加 first_or_create_in_transaction 与 update_or_create_in_transaction。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 验证同事务内命中、创建属性延迟求值、更新已有记录、创建缺失记录和外层回滚。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-transaction-update-or-create-*。
 
 以 486fa1f69 为基线增加 increment_or_create_in_transaction。复用计数校验、行锁、模型增量转换和同事务回读。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 验证同一事务内计数从 5 增至 7、模型新建标记，以及外层回滚。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-transaction-counter-*。
+
+以 2317770f5 为基线增加 restore_or_create_in_transaction 与 create_or_restore_in_transaction。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 验证查找命中与唯一键冲突两条恢复路径，以及回滚后记录重新被软删除作用域隐藏。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-transaction-restore-*。

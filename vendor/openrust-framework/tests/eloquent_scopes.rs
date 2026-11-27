@@ -304,7 +304,38 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         assert_eq!(counted.get_attribute("visible"), Some(&expected.into()));
         assert_eq!(counted.state().was_recently_created(), expected == 5);
     }
+    let restored = q()
+        .create_or_restore_in_transaction(
+            &mut transaction,
+            [("id".into(), 4.into())].into_iter().collect(),
+            openrust::database::eloquent::Attributes::from([
+                ("tenant".into(), 1.into()),
+                ("visible".into(), 1.into()),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(restored.get_attribute("deleted_at"), Some(&Value::Null));
+    transaction
+        .statement(
+            "update parity_scope_items set deleted_at = '2026-11-23 00:00:00' where id = 4",
+            &[],
+        )
+        .await
+        .unwrap();
+    let restored = q()
+        .restore_or_create_in_transaction(
+            &mut transaction,
+            [("id".into(), 4.into())].into_iter().collect(),
+            openrust::database::eloquent::relations::RelatedValues::deferred(|| {
+                panic!("恢复现有记录时无需计算创建属性")
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(restored.get_attribute("deleted_at"), Some(&Value::Null));
     transaction.roll_back(None).await.unwrap();
+    assert!(q().find(4).await.unwrap().is_none());
     assert!(q().find(10).await.unwrap().is_none());
     assert!(q().find(11).await.unwrap().is_none());
     assert!(

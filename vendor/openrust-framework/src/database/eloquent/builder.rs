@@ -2211,6 +2211,48 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 在同一事务中优先查找并恢复模型，找不到时再创建。
+    #[track_caller]
+    pub fn restore_or_create_in_transaction<'a>(
+        self,
+        transaction: &mut crate::database::Transaction,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            M::metadata()
+                .deleted_at
+                .ok_or_else(soft_deletes::unsupported)?;
+            let mut model = self
+                .with_trashed()
+                .first_or_create_in_transaction(transaction, attributes, values)
+                .await?;
+            model.restore_in_transaction(transaction).await?;
+            Ok(model)
+        })
+    }
+
+    /// 在同一事务中尝试创建，唯一键冲突时回查并恢复匹配模型。
+    #[track_caller]
+    pub fn create_or_restore_in_transaction<'a>(
+        self,
+        transaction: &mut crate::database::Transaction,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            M::metadata()
+                .deleted_at
+                .ok_or_else(soft_deletes::unsupported)?;
+            let mut model = self
+                .with_trashed()
+                .create_or_first_in_transaction(transaction, attributes, values)
+                .await?;
+            model.restore_in_transaction(transaction).await?;
+            Ok(model)
+        })
+    }
+
     /// Prepares insert rows with model defaults, casts, unique IDs and timestamps.
     pub async fn fill_for_insert(&self, rows: Vec<Attributes>) -> DatabaseResult<Vec<Attributes>> {
         let mut prepared = Vec::with_capacity(rows.len());
