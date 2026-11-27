@@ -997,3 +997,5 @@ Eloquent `first_or` 和 `find_or` 使用类型化 `FindOr` 返回模型或异步
 `clone_query` 与 `clone_without_bindings` 复用查询快照，并借用原事务执行副本。以 `40ef8d48b` 为基线，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证副本清空目标绑定、重新绑定后读取同一事务的未提交记录、原查询的绑定仍有效，以及未知类别返回错误。严格 Clippy 与改动文件格式检查通过。
 
 `clone_without` 通过 `QueryProperty` 清除副本的指定查询子句和分页属性。以 `3a588244b` 为基线，SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 验证清除 WHERE 后保留原绑定、通过 `clone_without_bindings` 去除参数后查询可执行，以及原事务查询仍有效。相关目标严格 Clippy 与格式检查通过。
+
+`clean_bindings` 按原顺序提取普通参数，表达式仍由各自的 SQL 子句处理。以 `277c827b7` 为基线，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 实测混合输入中过滤表达式后重新绑定并执行查询。同目标严格 Clippy 与格式检查通过。

@@ -1,7 +1,7 @@
 use indexmap::IndexMap;
 
 use super::{Builder, subqueries::Source};
-use crate::database::{DatabaseError, DatabaseResult, Value};
+use crate::database::{DatabaseError, DatabaseResult, Value, query::ValueOperand};
 
 const TYPES: &[&str] = &[
     "select",
@@ -175,6 +175,17 @@ impl Builder<'_> {
             self = self.add_binding(values, Some(kind))?;
         }
         Ok(self)
+    }
+
+    /// 从操作数中提取直接绑定的值。表达式的参数由编译该表达式的子句负责。
+    pub fn clean_bindings(&self, operands: impl IntoIterator<Item = ValueOperand>) -> Vec<Value> {
+        operands
+            .into_iter()
+            .filter_map(|operand| match operand {
+                ValueOperand::Value(value) => Some(value),
+                ValueOperand::Expression(_) => None,
+            })
+            .collect()
     }
 
     /// 复制查询并清空指定类别的参数，保留其他类别及查询结构。

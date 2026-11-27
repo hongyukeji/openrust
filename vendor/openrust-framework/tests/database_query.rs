@@ -6,7 +6,7 @@ use openrust::{
     config::Repository,
     database::{
         Connection, DatabaseError, DatabaseManager, Value,
-        query::{Column, Expression, FindOr, QueryProperty},
+        query::{Column, Expression, FindOr, QueryProperty, ValueOperand},
     },
     support::facades::Db,
 };
@@ -70,6 +70,21 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     .await
     .unwrap();
     let table = || db.table("query_sole_items");
+    let query = table().where_raw("id = ?", vec![99.into()]);
+    let bindings = query.clean_bindings([
+        ValueOperand::from(Expression::new("id + ?").with_bindings(vec![10.into()])),
+        ValueOperand::from(2),
+    ]);
+    assert_eq!(bindings, [Value::Integer(2)]);
+    assert_eq!(
+        query
+            .set_bindings(bindings, None)
+            .unwrap()
+            .value("label")
+            .await
+            .unwrap(),
+        Value::from("second")
+    );
     assert_eq!(
         table().aggregate("MIN", "label").await.unwrap(),
         Value::from("second")
