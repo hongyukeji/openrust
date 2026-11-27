@@ -1145,3 +1145,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 ceb698ac5 为基线补齐 get_limit、get_offset 与 without_eager_loads。已有 without 接收指定关系名。SQLite、MySQL 8.4.13、PostgreSQL 18.7 在 Windows x64 与 Rust 1.95.0 验证未设置和已设置的查询边界、实际分页位置，以及清空预加载后查询返回的模型状态。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-query-state-*。
 
 以 0321c2941 为基线补齐 Eloquent where_not 和 or_where_not。两个入口使用原生 Conditions 配置单个或复合谓词，沿用底层取反和作用域分组逻辑。Windows x64、Rust 1.95.0 的 SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 验证复合 OR 取反及全局作用域分组。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-negated-group-*。
+
+以 e9c6742ba 为基线加入 with_savepoint_if_needed。调用方可传入同连接的活动事务，回调复用 Transaction::transaction 的嵌套保存点。Windows x64 与 Rust 1.95.0 的 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证无事务直接返回、保存点错误回滚、成功后外层可读，以及外层继续可用。严格 Clippy 与 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-savepoint-*。

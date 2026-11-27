@@ -181,6 +181,55 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         serde_json::from_str(include_str!("reference/eloquent-scopes.json")).unwrap();
     assert_eq!(reference.as_object().unwrap().len(), 23);
     let q = || Item::query_on(&db);
+    let direct = q()
+        .with_savepoint_if_needed(None, |transaction| {
+            Box::pin(async move {
+                assert!(transaction.is_none());
+                Ok(42)
+            })
+        })
+        .await
+        .unwrap();
+    assert_eq!(direct, 42);
+    let mut transaction = db.begin_transaction().await.unwrap();
+    let query = q();
+    let failed = query
+        .with_savepoint_if_needed(Some(&mut transaction), |transaction| {
+            Box::pin(async move {
+                let transaction = transaction.unwrap();
+                assert_eq!(transaction.transaction_level(), 2);
+                transaction
+                    .statement("insert into parity_scope_items values (9,1,1,null)", &[])
+                    .await?;
+                Err::<(), _>(DatabaseError::RecordNotFound)
+            })
+        })
+        .await;
+    assert!(matches!(failed, Err(DatabaseError::RecordNotFound)));
+    assert_eq!(transaction.transaction_level(), 1);
+    let rows = transaction
+        .select("select id from parity_scope_items where id = 9", &[])
+        .await
+        .unwrap();
+    assert!(rows.is_empty());
+    query
+        .with_savepoint_if_needed(Some(&mut transaction), |transaction| {
+            Box::pin(async move {
+                let transaction = transaction.unwrap();
+                transaction
+                    .statement("insert into parity_scope_items values (9,1,1,null)", &[])
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+    let rows = transaction
+        .select("select id from parity_scope_items where id = 9", &[])
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    transaction.roll_back(None).await.unwrap();
     let mut grouped_not = q().without_global_scopes().order_by("id", "asc");
     grouped_not.where_not(|conditions| {
         conditions

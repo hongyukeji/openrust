@@ -299308,6 +299308,13 @@
       "status": "verified_native_adaptation",
       "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
       "remaining": "其他公开接口逐项裁决"
+    },
+    {
+      "date": "2026-11-28",
+      "scope": "Illuminate\\Database\\Eloquent\\Builder withSavepointIfNeeded",
+      "status": "verified_native_adaptation",
+      "evidence": ".agents/project/plans/framework-parity-remediation-2026-11-22.md",
+      "remaining": "事务内创查入口的组合验收"
     }
   ]
 }

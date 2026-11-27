@@ -2253,6 +2253,32 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 有活动事务时在同一连接的保存点内执行回调，否则直接执行。
+    #[track_caller]
+    pub fn with_savepoint_if_needed<T: Send>(
+        &self,
+        transaction: Option<&mut crate::database::Transaction>,
+        callback: impl for<'a> FnOnce(
+            Option<&'a mut crate::database::Transaction>,
+        ) -> crate::database::DatabaseFuture<'a, DatabaseResult<T>>
+        + Send,
+    ) -> impl Future<Output = DatabaseResult<T>> {
+        let connection = self.connection.clone();
+        with_query_caller(std::panic::Location::caller(), async move {
+            match transaction {
+                Some(transaction) if !transaction.belongs_to(&connection) => Err(
+                    DatabaseError::InvalidQuery("模型查询与事务必须使用同一连接"),
+                ),
+                Some(transaction) if transaction.transaction_level() > 0 => {
+                    transaction
+                        .transaction(|transaction| callback(Some(transaction)))
+                        .await
+                }
+                _ => callback(None).await,
+            }
+        })
+    }
+
     pub(super) fn get_with_transaction<'a>(
         mut self,
         transaction: Option<&'a mut crate::database::Transaction>,
