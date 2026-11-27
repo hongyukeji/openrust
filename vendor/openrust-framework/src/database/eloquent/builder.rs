@@ -1081,6 +1081,14 @@ impl<M: Model> Builder<'static, M> {
         self.to_base()?.get_raw_bindings()
     }
 
+    /// 返回应用全局作用域后生成的数据库执行计划。
+    #[track_caller]
+    pub fn explain(self) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            self.to_base()?.explain().await
+        })
+    }
+
     /// 输出 SQL 模板和绑定值，返回已应用作用域的底层查询。
     pub fn dump(self) -> DatabaseResult<query::Builder<'static>> {
         self.dump_to(std::io::stdout().lock(), &[])

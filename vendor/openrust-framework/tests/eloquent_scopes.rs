@@ -200,6 +200,15 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         [Value::from(2), Value::from(1), Value::from(1)]
     );
     let raw_sql = hidden().to_raw_sql().unwrap();
+    let plan = hidden().explain().await.unwrap();
+    let plan_column = match db.get_driver_name() {
+        "sqlite" => "opcode",
+        "pgsql" => "QUERY PLAN",
+        "mysql" => "select_type",
+        driver => panic!("未知验收驱动 {driver}"),
+    };
+    assert!(!plan.is_empty());
+    assert!(plan[0].get(plan_column).is_some());
     assert!(raw_sql.contains("= 2"));
     assert!(!raw_sql.contains('?'));
     let mut dump = Vec::new();

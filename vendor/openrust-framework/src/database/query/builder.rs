@@ -795,6 +795,19 @@ impl<'connection> Builder<'connection> {
         self.compile(None).map(|(_, bindings)| bindings)
     }
 
+    /// 返回数据库对当前查询生成的 EXPLAIN 行。
+    #[track_caller]
+    pub fn explain(mut self) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            if self.grammar.is_sql_server() {
+                return Err(DatabaseError::UnsupportedOperation("SQL Server EXPLAIN"));
+            }
+            self.apply_before_query_callbacks()?;
+            let (sql, bindings) = self.compile(None)?;
+            self.execute(&format!("EXPLAIN {sql}"), &bindings).await
+        })
+    }
+
     /// Fetches ordered pages and calls the callback with each nonempty page and its number.
     #[track_caller]
     pub fn chunk<Fut>(
