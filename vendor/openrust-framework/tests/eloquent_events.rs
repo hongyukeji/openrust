@@ -1298,6 +1298,19 @@ async fn verify_replication(config: Json, id: &str) {
         .unwrap();
     assert!(!missing.state().exists());
     assert_eq!(missing.get_key(), None);
+    let make_race = || {
+        archive_template.new_query().unwrap().create_or_first(
+            [("id".into(), 5000.into())].into(),
+            title("concurrent insert"),
+        )
+    };
+    let (left, right) = tokio::join!(make_race(), make_race());
+    let (left, right) = (left.unwrap(), right.unwrap());
+    assert_eq!(left.get_key(), right.get_key());
+    assert_ne!(
+        left.state().was_recently_created(),
+        right.state().was_recently_created()
+    );
     ReplicaArticle::register_model_event(&app, Replicating, ReplicatingListener).unwrap();
 
     let mut copy = source.replicate(&["secret", "id"]).await.unwrap();

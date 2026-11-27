@@ -391,7 +391,13 @@ async fn save_model<M: Model>(
 }
 
 pub(super) fn is_unique_violation(error: &DatabaseError) -> bool {
-    matches!(error, DatabaseError::Driver { source, .. } if source.as_database_error().is_some_and(|error| error.is_unique_violation()))
+    match error {
+        DatabaseError::Driver { source, .. } => source
+            .as_database_error()
+            .is_some_and(|error| error.is_unique_violation()),
+        DatabaseError::SqlServer { source, .. } => matches!(source.code(), Some(2601 | 2627)),
+        _ => false,
+    }
 }
 
 fn numeric_counter(value: &Value) -> bool {

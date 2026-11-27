@@ -1107,3 +1107,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 151e4bbd5 为基线补齐 Eloquent Builder 的 increment_or_create，复用关系查询已使用的计数器校验和实例增量写入。Windows x64、Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证自定义表中新建计数为 5，已有记录在原主键上改为 7，并同步写入附加属性。严格 Clippy 和 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-increment-or-create-*。
 
 以 c507e349d 为基线补齐 first_or_new 和 find_or_new。命中时返回水合模型，未命中时按当前构造器配置生成待保存实例。Windows x64、Rust 1.95.0 的 SQLite、PostgreSQL 18.7、MySQL 8.4.13 验证了查找、未保存状态、自定义表及未产生数据库写入。定向严格 Clippy 和 Rustfmt 通过。日志位于 target/tmp/eloquent-hydration-win/eloquent-model-or-new-*。
+
+以 7f2785c9e 为基线将 SQL Server 的重复键错误 2601 与 2627 纳入统一分类。Windows x64、Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过两个 create_or_first 调用竞争同一主键的回归，只有一个实例标记为新建。定向严格 Clippy 与 Rustfmt 通过。SQL Server 分类已编译并对照官方错误表，实际 SQL Server 回查仍缺 TLS 实例。日志位于 target/tmp/eloquent-hydration-win/eloquent-unique-race-*。[Microsoft SQL Server 错误目录](https://learn.microsoft.com/en-us/sql/relational-databases/errors-events/database-engine-events-and-errors-2000-to-2999?view=sql-server-ver17)
