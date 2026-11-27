@@ -646,6 +646,37 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         3
     );
     assert_eq!(distinct_page.get().await.unwrap().len(), 2);
+    let distinct_columns = || {
+        table()
+            .select(["id", "label"])
+            .distinct_columns(["label"])
+            .order_by("label", "asc")
+    };
+    let mut distinct_labels = distinct_columns();
+    assert_eq!(
+        distinct_labels.get_count_for_pagination("*").await.unwrap(),
+        2
+    );
+    assert_eq!(distinct_columns().count("*").await.unwrap(), 2);
+    assert_eq!(
+        distinct_columns()
+            .clone_without(&[openrust::database::query::QueryProperty::Distinct])
+            .unwrap()
+            .count("*")
+            .await
+            .unwrap(),
+        3
+    );
+    let distinct_bucket = || {
+        table()
+            .select(["id"])
+            .distinct_columns([
+                Expression::new("CASE WHEN id > ? THEN 1 ELSE 0 END").with_bindings(vec![1.into()])
+            ])
+    };
+    assert_eq!(distinct_bucket().count("*").await.unwrap(), 2);
+    let rows = distinct_bucket().get().await.unwrap();
+    assert_eq!(rows.len(), if driver == "pgsql" { 2 } else { 3 });
     let mut distinct_groups = table()
         .select_raw("id, CASE WHEN id > 1 THEN 1 ELSE 0 END AS bucket", vec![])
         .group_by(&["id"])

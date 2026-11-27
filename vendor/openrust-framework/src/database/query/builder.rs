@@ -94,6 +94,14 @@ enum Order {
     FullText(Vec<String>, String, super::FullTextOptions),
 }
 
+#[derive(Clone, Default)]
+enum Distinct {
+    #[default]
+    None,
+    All,
+    Columns(Vec<Column>),
+}
+
 #[derive(Clone)]
 struct GroupLimit {
     partition: String,
@@ -116,7 +124,7 @@ pub struct Builder<'connection> {
     lock: Option<QueryLock>,
     index_hint: Option<(IndexHintKind, String)>,
     columns: Vec<Column>,
-    distinct: bool,
+    distinct: Distinct,
     predicates: Conditions,
     groups: Vec<Column>,
     havings: Conditions,
@@ -176,7 +184,7 @@ impl<'connection> Builder<'connection> {
             lock: None,
             index_hint: None,
             columns: Vec::new(),
-            distinct: false,
+            distinct: Distinct::None,
             predicates: Conditions::default(),
             groups: Vec::new(),
             havings: Conditions::default(),
@@ -267,7 +275,21 @@ impl<'connection> Builder<'connection> {
     }
 
     pub fn distinct(mut self) -> Self {
-        self.distinct = true;
+        self.distinct = Distinct::All;
+        self
+    }
+
+    /// 指定聚合去重列。PostgreSQL 普通查询也用这些列执行 DISTINCT ON。
+    pub fn distinct_columns(
+        mut self,
+        columns: impl IntoIterator<Item = impl Into<Column>>,
+    ) -> Self {
+        let columns: Vec<_> = columns.into_iter().map(Into::into).collect();
+        self.distinct = if columns.is_empty() {
+            Distinct::None
+        } else {
+            Distinct::Columns(columns)
+        };
         self
     }
 
@@ -642,7 +664,7 @@ impl<'connection> Builder<'connection> {
             lock: self.lock.clone(),
             index_hint: self.index_hint.clone(),
             columns: self.columns.clone(),
-            distinct: self.distinct,
+            distinct: self.distinct.clone(),
             predicates: self.predicates.clone(),
             groups: self.groups.clone(),
             havings: self.havings.clone(),
@@ -1308,7 +1330,7 @@ impl<'connection> Builder<'connection> {
     ) -> DatabaseResult<(String, Vec<Value>)> {
         let mut sql = String::from("select ");
         let mut bindings = Vec::new();
-        self.compile_aggregate(function, columns, self.distinct, &mut sql, &mut bindings)?;
+        self.compile_aggregate(function, columns, &self.distinct, &mut sql, &mut bindings)?;
         let subquery = self.grammar.table("temp_table")?;
         sql.push_str(&format!(" from ({inner_sql}) as {subquery}"));
         bindings.extend(inner_bindings);
@@ -1319,15 +1341,23 @@ impl<'connection> Builder<'connection> {
         &self,
         function: &str,
         columns: &[Column],
-        distinct: bool,
+        distinct: &Distinct,
         sql: &mut String,
         bindings: &mut Vec<Value>,
     ) -> DatabaseResult<()> {
         sql.push_str(function);
         sql.push('(');
-        if distinct && !matches!(columns, [Column::Identifier(column)] if column == "*") {
-            sql.push_str("distinct ");
-        }
+        let columns = match distinct {
+            Distinct::Columns(columns) => {
+                sql.push_str("distinct ");
+                columns
+            }
+            Distinct::All if !matches!(columns, [Column::Identifier(column)] if column == "*") => {
+                sql.push_str("distinct ");
+                columns
+            }
+            _ => columns,
+        };
         self.compile_columns(columns, sql, bindings, false)?;
         let alias = self.grammar.column("aggregate")?;
         sql.push_str(") as ");
@@ -1346,11 +1376,9 @@ impl<'connection> Builder<'connection> {
         let sql_server = self.grammar.is_sql_server();
 
         if let Some((function, columns)) = aggregate {
-            self.compile_aggregate(function, columns, self.distinct, &mut sql, &mut bindings)?;
+            self.compile_aggregate(function, columns, &self.distinct, &mut sql, &mut bindings)?;
         } else {
-            if self.distinct {
-                sql.push_str("distinct ");
-            }
+            self.compile_distinct(&mut sql, &mut bindings)?;
             if sql_server && self.limit == Some(0) {
                 sql.push_str("top (0) ");
             }
@@ -1434,6 +1462,19 @@ impl<'connection> Builder<'connection> {
             self.change_bindings(8, &mut bindings, start);
         }
         Ok((sql, bindings))
+    }
+
+    fn compile_distinct(&self, sql: &mut String, bindings: &mut Vec<Value>) -> DatabaseResult<()> {
+        match &self.distinct {
+            Distinct::None => {}
+            Distinct::Columns(columns) if self.grammar.is_postgres() => {
+                sql.push_str("distinct on (");
+                self.compile_columns(columns, sql, bindings, false)?;
+                sql.push_str(") ");
+            }
+            _ => sql.push_str("distinct "),
+        }
+        Ok(())
     }
 
     fn compile_joins(&self, sql: &mut String, bindings: &mut Vec<Value>) -> DatabaseResult<()> {

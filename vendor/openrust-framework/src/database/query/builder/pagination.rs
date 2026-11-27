@@ -276,7 +276,11 @@ impl Builder<'_> {
                     self.compile_aggregate(
                         "count",
                         columns,
-                        keep_inner_pagination && self.distinct,
+                        if keep_inner_pagination {
+                            &self.distinct
+                        } else {
+                            &super::Distinct::None
+                        },
                         &mut sql,
                         &mut bindings,
                     )?;

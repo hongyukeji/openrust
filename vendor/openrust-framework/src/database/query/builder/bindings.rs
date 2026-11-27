@@ -71,7 +71,7 @@ impl QueryProperty {
             Self::UnionOrders => query.union_orders.clear(),
             Self::UnionLimit => query.union_limit = None,
             Self::UnionOffset => query.union_offset = None,
-            Self::Distinct => query.distinct = false,
+            Self::Distinct => query.distinct = Default::default(),
             Self::Lock => query.lock = None,
             Self::GroupLimit => query.group_limit = None,
             Self::IndexHint => query.index_hint = None,
@@ -201,7 +201,10 @@ impl Builder<'_> {
         let mut sql = String::new();
         let mut values = Vec::new();
         match kind {
-            0 => self.compile_columns(&self.columns, &mut sql, &mut values, true)?,
+            0 => {
+                self.compile_distinct(&mut sql, &mut values)?;
+                self.compile_columns(&self.columns, &mut sql, &mut values, true)?;
+            }
             1 => match &self.source {
                 Source::Table(_) => {}
                 Source::Query(expression, _) | Source::Raw(expression) => {
