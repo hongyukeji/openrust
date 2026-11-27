@@ -1944,6 +1944,51 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 在保存点内尝试创建模型，唯一键冲突后在同一事务中回查。
+    #[track_caller]
+    pub fn create_or_first_in_transaction<'a>(
+        mut self,
+        transaction: &mut crate::database::Transaction,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            if !transaction.belongs_to(&self.connection) || transaction.transaction_level() == 0 {
+                return Err(DatabaseError::InvalidQuery("创查需要同一连接的活动事务"));
+            }
+            let mut insert = attributes.clone();
+            insert.extend(values.into().resolve());
+            let mut model = self.make_async(insert).await?;
+            let inserted = Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let state = inserted.clone();
+            let result = transaction
+                .transaction(move |transaction| {
+                    Box::pin(async move {
+                        let saved = model.save_in_transaction(transaction).await;
+                        state.store(model.state().exists(), std::sync::atomic::Ordering::Relaxed);
+                        saved?;
+                        Ok(model)
+                    })
+                })
+                .await;
+            match result {
+                Err(error)
+                    if !inserted.load(std::sync::atomic::Ordering::Relaxed)
+                        && super::persistence::is_unique_violation(&error) =>
+                {
+                    self.add_lookup_attributes(attributes);
+                    self.limit(1)
+                        .get_in_transaction(transaction)
+                        .await?
+                        .into_iter()
+                        .next()
+                        .ok_or(error)
+                }
+                result => result,
+            }
+        })
+    }
+
     fn add_lookup_attributes(&mut self, attributes: Attributes) {
         for (column, value) in attributes {
             let column = self.qualify_column(&column);

@@ -58,6 +58,7 @@ impl Model for Item {
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_scope_items")
             .timestamps(None, None)
+            .fillable(&["id", "visible", "tenant"])
             .soft_deletes("deleted_at");
         &META
     }
@@ -229,7 +230,33 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert_eq!(rows.len(), 1);
+    let existing = q()
+        .create_or_first_in_transaction(
+            &mut transaction,
+            [("id".into(), 9.into())].into_iter().collect(),
+            openrust::database::eloquent::Attributes::from([
+                ("visible".into(), 1.into()),
+                ("tenant".into(), 1.into()),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert_eq!(existing.get_key(), Some(&9.into()));
+    assert!(!existing.state().was_recently_created());
+    let inserted = q()
+        .create_or_first_in_transaction(
+            &mut transaction,
+            [("id".into(), 10.into())].into_iter().collect(),
+            openrust::database::eloquent::Attributes::from([
+                ("visible".into(), 1.into()),
+                ("tenant".into(), 1.into()),
+            ]),
+        )
+        .await
+        .unwrap();
+    assert!(inserted.state().was_recently_created());
     transaction.roll_back(None).await.unwrap();
+    assert!(q().find(10).await.unwrap().is_none());
     let mut grouped_not = q().without_global_scopes().order_by("id", "asc");
     grouped_not.where_not(|conditions| {
         conditions
