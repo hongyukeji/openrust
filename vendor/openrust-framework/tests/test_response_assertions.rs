@@ -354,6 +354,16 @@ async fn response_collection_preserves_order_and_path_shapes() {
     let text = app.get("/200/hello").await.unwrap();
     text.dump_to(&mut diagnostics, None).unwrap();
     assert_eq!(diagnostics, b"hello\n");
+    assert!(
+        matches!(text.dd_body(Some("a")), Err(HttpError::DumpAndDie(output)) if output == "hello")
+    );
+    assert!(
+        matches!(response.dd_json(Some("a.name")), Err(HttpError::DumpAndDie(output)) if output == "\"Ada\"")
+    );
+    assert!(matches!(
+        response.dd_headers(),
+        Err(HttpError::DumpAndDie(_))
+    ));
     assert!(response.collect(Some("nil")).unwrap().is_empty());
     assert!(response.collect(Some("missing")).unwrap().is_empty());
     assert!(app.get("/flash").await.unwrap().collect(None).is_err());
@@ -603,6 +613,9 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     let session: serde_json::Value = serde_json::from_slice(&diagnostics).unwrap();
     assert_eq!(session["_old_input"]["email"], "ada@example.test");
     assert!(session.get("errors").is_none());
+    assert!(
+        matches!(first.dd_session(&["_old_input"]), Err(HttpError::DumpAndDie(output)) if output.contains("ada@example.test"))
+    );
     diagnostics.clear();
     first.dump_headers_to(&mut diagnostics).unwrap();
     assert!(

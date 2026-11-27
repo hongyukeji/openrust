@@ -1,8 +1,11 @@
-use std::io::{self, Write};
+use std::{
+    convert::Infallible,
+    io::{self, Write},
+};
 
 use axum::body::Bytes;
 
-use crate::http::{Body, HeaderMap, Response, StatusCode};
+use crate::http::{Body, HeaderMap, HttpError, Response, StatusCode};
 
 use super::ResponseCaptureOptions;
 
@@ -286,6 +289,39 @@ impl TestResponse {
         Ok(self)
     }
 
+    /// 以诊断错误终止当前测试操作。
+    pub fn dd_body(&self, path: Option<&str>) -> Result<Infallible, HttpError> {
+        diagnostic_error(|output| {
+            match self.json_at(path) {
+                Ok(value) => serde_json::to_writer_pretty(output, &value)?,
+                Err(_) => output.write_all(self.body())?,
+            }
+            Ok(())
+        })
+    }
+
+    pub fn dd_json(&self, path: Option<&str>) -> Result<Infallible, HttpError> {
+        let value = self.json_at(path).map_err(io::Error::from)?;
+        diagnostic_error(|output| {
+            serde_json::to_writer_pretty(output, &value)?;
+            Ok(())
+        })
+    }
+
+    pub fn dd_headers(&self) -> Result<Infallible, HttpError> {
+        diagnostic_error(|output| {
+            self.dump_headers_to(output)?;
+            Ok(())
+        })
+    }
+
+    pub fn dd_session(&self, keys: &[&str]) -> Result<Infallible, HttpError> {
+        diagnostic_error(|output| {
+            self.dump_session_to(output, keys)?;
+            Ok(())
+        })
+    }
+
     /// 将响应 JSON 或选中的路径转换为保留键和顺序的集合。
     pub fn collect(
         &self,
@@ -500,6 +536,16 @@ impl<const N: usize> From<&[&str; N]> for ContentValues {
     fn from(values: &[&str; N]) -> Self {
         Self::from(values.as_slice())
     }
+}
+
+fn diagnostic_error(
+    write: impl FnOnce(&mut Vec<u8>) -> io::Result<()>,
+) -> Result<Infallible, HttpError> {
+    let mut bytes = Vec::new();
+    write(&mut bytes)?;
+    Err(HttpError::DumpAndDie(
+        String::from_utf8_lossy(&bytes).into_owned(),
+    ))
 }
 
 fn escaped(value: &str, escape: bool) -> String {
