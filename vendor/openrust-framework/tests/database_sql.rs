@@ -382,7 +382,9 @@ struct ProbeModel(ModelState);
 
 impl Model for ProbeModel {
     fn metadata() -> &'static ModelMetadata {
-        static METADATA: ModelMetadata = ModelMetadata::new("probe");
+        static METADATA: ModelMetadata = ModelMetadata::new("probe")
+            .timestamps(None, None)
+            .fillable(&["id", "marker"]);
         &METADATA
     }
 
@@ -428,6 +430,14 @@ fn model_reload(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
         assert_eq!(model.get_key(), Some(&1_000.into()));
         assert_eq!(model.get_attribute("marker"), Some(&"writer".into()));
         assert!(!model.is_dirty()?);
+        let existing = ProbeModel::query()?
+            .create_or_first(
+                [("id".into(), 1_000.into())].into(),
+                openrust::database::eloquent::Attributes::new(),
+            )
+            .await?;
+        assert_eq!(existing.get_attribute("marker"), Some(&"writer".into()));
+        assert!(!existing.state().was_recently_created());
         Ok(Response::new(StatusCode::OK, Body::from("writer")))
     })
 }
@@ -485,7 +495,10 @@ async fn prepare(root: &Root, id: i64) {
     );
     let replica = split.connection(Some("reader")).unwrap();
     replica
-        .statement("CREATE TABLE probe (id INTEGER, marker TEXT)", &[])
+        .statement(
+            "CREATE TABLE probe (id INTEGER PRIMARY KEY, marker TEXT)",
+            &[],
+        )
         .await
         .unwrap();
     replica
@@ -495,9 +508,12 @@ async fn prepare(root: &Root, id: i64) {
         )
         .await
         .unwrap();
-    conn.statement("CREATE TABLE probe (id INTEGER, marker TEXT)", &[])
-        .await
-        .unwrap();
+    conn.statement(
+        "CREATE TABLE probe (id INTEGER PRIMARY KEY, marker TEXT)",
+        &[],
+    )
+    .await
+    .unwrap();
     conn.insert(
         "INSERT INTO probe (id, marker) VALUES (?, NULL), (1000, 'writer')",
         &[id.into()],

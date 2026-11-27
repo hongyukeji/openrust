@@ -18,7 +18,7 @@ use super::{
     concerns::{has_relationships::load_eager, has_timestamps::timestamp},
     relations::{
         BelongsTo, BelongsToMany, ConstrainableRelation, ExistenceRelation, MorphIdentity, MorphTo,
-        Relation,
+        RelatedValues, Relation,
     },
     soft_deletes,
     soft_deleting_scope::Trashed,
@@ -1751,6 +1751,34 @@ impl<M: Model> Builder<'static, M> {
             let mut model = self.make_async(attributes).await?;
             model.save().await?;
             Ok(model)
+        })
+    }
+
+    /// 尝试创建模型，唯一键冲突时从写连接查找符合条件的现有模型。
+    #[track_caller]
+    pub fn create_or_first<'a>(
+        mut self,
+        attributes: Attributes,
+        values: impl Into<RelatedValues<'a>> + Send,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            let mut insert = attributes.clone();
+            insert.extend(values.into().resolve());
+            let mut model = self.make_async(insert).await?;
+            match model.save().await {
+                Ok(_) => Ok(model),
+                Err(error)
+                    if !model.state().exists()
+                        && super::persistence::is_unique_violation(&error) =>
+                {
+                    for (column, value) in attributes {
+                        let column = self.qualify_column(&column);
+                        self.r#where(&column, "=", value);
+                    }
+                    self.use_write_pdo().first().await?.ok_or(error)
+                }
+                Err(error) => Err(error),
+            }
         })
     }
 

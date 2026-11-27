@@ -936,7 +936,8 @@ struct ReplicaArticle(ModelState);
 
 impl Model for ReplicaArticle {
     fn metadata() -> &'static ModelMetadata {
-        static META: ModelMetadata = ModelMetadata::new("replica_articles").fillable(&["title"]);
+        static META: ModelMetadata =
+            ModelMetadata::new("replica_articles").fillable(&["id", "title"]);
         &META
     }
 
@@ -1122,6 +1123,34 @@ async fn verify_replication(config: Json, id: &str) {
         2
     );
     assert_eq!(db.table("replica_articles").count("*").await.unwrap(), 3);
+    let archived_key = || [("id".into(), 100.into())].into();
+    let found = archive_template
+        .new_query()
+        .unwrap()
+        .create_or_first(archived_key(), title("duplicate attempt"))
+        .await
+        .unwrap();
+    assert_eq!(
+        found.get_attribute("title"),
+        Some(&"updated archive".into())
+    );
+    assert!(!found.state().was_recently_created());
+    let mut scoped = archive_template.new_query().unwrap();
+    scoped.r#where("title", "=", "missing");
+    assert!(matches!(
+        scoped
+            .create_or_first(archived_key(), title("duplicate attempt"))
+            .await,
+        Err(DatabaseError::Driver { .. })
+    ));
+    let inserted = archive_template
+        .new_query()
+        .unwrap()
+        .create_or_first(Default::default(), title("fresh insert"))
+        .await
+        .unwrap();
+    assert!(inserted.state().was_recently_created());
+    assert_eq!(inserted.get_table(), "replica_articles_archive");
     ReplicaArticle::register_model_event(&app, Replicating, ReplicatingListener).unwrap();
 
     let mut copy = source.replicate(&["secret", "id"]).await.unwrap();
