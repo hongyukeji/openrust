@@ -47,6 +47,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 Assertions take JSON values and explicit typed arguments. Dynamic fluent assertion callbacks and model objects are not accepted. JSON depth and path checks use the framework's existing support limits.
 
+Use `assert_json_path_where` to check a JSON value with a typed predicate. Missing paths and explicit null values both pass `Value::Null` to the predicate.
+
 ## Session and validation assertions
 
 `assert_session_has(key, expected)` checks a non-null value when `expected` is `None`. An explicit value uses loose scalar comparison. `assert_session_has_all(&bindings)` accepts a key list or an object of expected values; `assert_session_missing(key, unexpected)` checks absence or a different value. `assert_session_has_input` and `assert_session_missing_input` check flashed input.

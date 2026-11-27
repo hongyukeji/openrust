@@ -957,3 +957,4 @@ P1表示优先处理明显能力／协议／资源行为缺口；P2表示迁移�
 ### Windows 视图断言闭包（2026-11-27）
 
 `TestResponse::assert_view_has_where` 对应固定 `assertViewHas` 的闭包分支。点号路径使用现有视图数据路径解析，缺失键和显式空值都传入 `ViewValue::Null`。当前应用真实响应覆盖条件通过、失败和非视图时不执行闭包。Windows x64、Rust 1.95.0 的 `test_response_metadata` 7 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器检查 12 项通过。模型身份比较和其余断言继续逐项核对。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php)
+`TestResponse::assert_json_path_where` 使用同一 JSON 点路径和空值语义，对应 `AssertableJsonString::assertPath` 的闭包分支。以 `305642cf8` 为基线，Windows x64、Rust 1.95.0 的 `test_response_assertions` 9 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器 12 组通过。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/AssertableJsonString.php)

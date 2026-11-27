@@ -587,13 +587,18 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .unwrap()
         .assert_ok()
         .assert_json_path("email", &serde_json::json!("ada@example.test"))
+        .assert_json_path_where("email", |value| value.as_str() == Some("ada@example.test"))
+        .assert_json_path_where("absent", serde_json::Value::is_null)
         .assert_session_missing_input("email")
         .assert_session_has_no_errors();
-    app.call(request())
-        .await
-        .unwrap()
+    let response = app.call(request()).await.unwrap();
+    response
         .assert_json_path("email", &serde_json::Value::Null)
+        .assert_json_path_where("email", serde_json::Value::is_null)
         .assert_session_missing_input("email");
+    fails(&response, |response| {
+        response.assert_json_path_where("email", serde_json::Value::is_string);
+    });
 }
 
 fn redirect_errors(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {

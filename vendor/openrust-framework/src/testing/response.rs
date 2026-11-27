@@ -74,6 +74,19 @@ impl TestResponse {
     }
 
     #[track_caller]
+    pub fn assert_json_path_where(
+        &self,
+        path: &str,
+        predicate: impl FnOnce(&serde_json::Value) -> bool,
+    ) -> &Self {
+        let actual: serde_json::Value = self.json().expect("响应不是有效 JSON");
+        let actual =
+            crate::support::data_get(&actual, Some(path)).unwrap_or(serde_json::Value::Null);
+        assert!(predicate(&actual), "JSON 路径 {path} 未满足断言条件");
+        self
+    }
+
+    #[track_caller]
     pub fn assert_json_structure(&self, structure: &serde_json::Value) -> &Self {
         super::json_assertions::check_structure(
             &self.json::<serde_json::Value>().expect("响应不是有效 JSON"),

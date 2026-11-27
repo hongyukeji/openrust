@@ -47,6 +47,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 斷言使用 JSON 值及明確型別參數，不接受動態 Fluent 斷言回呼和模型物件。JSON 深度及路徑沿用框架支援元件的現有限制。
 
+使用 `assert_json_path_where` 對 JSON 路徑的值執行型別化條件斷言。缺少路徑或明確空值時，條件會收到 `Value::Null`。
+
 ## 工作階段與驗證斷言
 
 `assert_session_has(key, expected)` 在 `expected=None` 時檢查非 null 值，傳入具體值時使用寬鬆純量比較。`assert_session_has_all(&bindings)` 接受欄位清單或預期值物件；`assert_session_missing(key, unexpected)` 檢查不存在或值不同。`assert_session_has_input`、`assert_session_missing_input` 檢查快閃輸入。

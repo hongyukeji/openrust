@@ -47,6 +47,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 断言使用 JSON 值及显式类型参数，不接受动态 Fluent 断言回调和模型对象。JSON 深度及路径沿用框架支持组件的现有限制。
 
+使用 `assert_json_path_where` 对 JSON 路径的值执行类型化条件断言。缺失路径和显式空值均向条件传入 `Value::Null`。
+
 ## 会话与验证断言
 
 `assert_session_has(key, expected)` 在 `expected=None` 时检查非 null 值，传入具体值时使用宽松标量比较。`assert_session_has_all(&bindings)` 接受字段列表或预期值对象；`assert_session_missing(key, unexpected)` 检查不存在或值不同。`assert_session_has_input`、`assert_session_missing_input` 检查闪存输入。
