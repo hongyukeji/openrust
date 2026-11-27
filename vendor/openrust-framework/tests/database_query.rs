@@ -70,6 +70,32 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     .await
     .unwrap();
     let table = || db.table("query_sole_items");
+    assert_eq!(
+        table().aggregate("MIN", "label").await.unwrap(),
+        Value::from("second")
+    );
+    assert_eq!(
+        table().numeric_aggregate("sum", "id").await.unwrap(),
+        Value::Integer(6)
+    );
+    assert_eq!(
+        table()
+            .r#where("id", ">", 1)
+            .numeric_aggregate("avg", "id")
+            .await
+            .unwrap(),
+        Value::Real(2.5)
+    );
+    assert_eq!(
+        table()
+            .r#where("id", ">", 99)
+            .numeric_aggregate("avg", "id")
+            .await
+            .unwrap(),
+        Value::Integer(0)
+    );
+    assert!(table().aggregate("min()", "label").await.is_err());
+    assert!(table().numeric_aggregate("min", "label").await.is_err());
     let mut paged = table().order_by("id", "asc").limit(1).offset(2);
     assert_eq!(paged.get_count_for_pagination("*").await.unwrap(), 3);
     assert_eq!(

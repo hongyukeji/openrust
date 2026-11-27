@@ -1052,7 +1052,56 @@ impl<'connection> Builder<'connection> {
         })
     }
 
-    async fn aggregate(mut self, function: &'static str, column: &str) -> DatabaseResult<Value> {
+    /// 执行数据库聚合函数，保留驱动返回的原始值。
+    #[track_caller]
+    pub fn aggregate(
+        self,
+        function: &str,
+        column: &str,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        crate::database::events::with_query_caller(
+            std::panic::Location::caller(),
+            self.run_aggregate(function, column),
+        )
+    }
+
+    /// 将聚合结果转换为数值，空结果返回零。
+    #[track_caller]
+    pub fn numeric_aggregate(
+        self,
+        function: &str,
+        column: &str,
+    ) -> impl Future<Output = DatabaseResult<Value>> {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            let result = self.run_aggregate(function, column).await?;
+            let invalid = || DatabaseError::InvalidQuery("聚合结果不是数值");
+            match result {
+                Value::Null => Ok(Value::Integer(0)),
+                Value::Bool(value) => Ok(Value::Integer(i64::from(value))),
+                value @ (Value::Integer(_) | Value::Unsigned(_) | Value::Real(_)) => Ok(value),
+                Value::Text(value) if value.contains('.') => value
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|value| value.is_finite())
+                    .map(Value::Real)
+                    .ok_or_else(invalid),
+                Value::Text(value) => value
+                    .parse::<i64>()
+                    .map(Value::Integer)
+                    .or_else(|_| value.parse::<u64>().map(Value::Unsigned))
+                    .map_err(|_| invalid()),
+                _ => Err(invalid()),
+            }
+        })
+    }
+
+    async fn run_aggregate(mut self, function: &str, column: &str) -> DatabaseResult<Value> {
+        let mut name = function.bytes();
+        if !name.next().is_some_and(|byte| byte.is_ascii_alphabetic())
+            || !name.all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        {
+            return Err(DatabaseError::InvalidQuery("无效的聚合函数名"));
+        }
         self.apply_before_query_callbacks()?;
         let (sql, bindings) = self.compile(Some((function, column)))?;
         let rows = self.execute(&sql, &bindings).await?;
