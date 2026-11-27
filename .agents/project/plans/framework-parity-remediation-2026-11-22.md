@@ -1003,3 +1003,5 @@ Eloquent `first_or` 和 `find_or` 使用类型化 `FindOr` 返回模型或异步
 固定提交 `2add56e21` 的 `database_query` 在 Windows x64、Rust 1.95.0 使用 PostgreSQL 18.7 和 MySQL 8.4.13 的隔离验收脚本分别通过 24 项。同一目标也执行本地 SQLite 用例。SQL Server、PgBouncer 等额外环境依赖的分支按夹具条件等待验证。日志位于 `target/tmp/controllers-win/query-regression-*.log`。
 
 `TestResponse::assert_session_missing_where` 补齐固定 `assertSessionMissing` 的条件分支。以 `66f1d3c34` 为基线，真实会话验证存在或缺失字段的条件通过与失败，缺失值传入 `Value::Null`。Windows x64、Rust 1.95.0 的断言目标 10 项、严格 Clippy、格式、三语构建及浏览器 12 组通过。
+
+`TestResponse` 增加正文、响应头和会话快照诊断输出，可写入标准输出或调用者提供的 writer。以 `c250c91c5` 为基线，Windows x64、Rust 1.95.0 的 10 项真实响应断言测试验证 JSON 路径、原始正文、响应头和会话键选择，同目标严格 Clippy 及逐文件格式检查通过。终止脚本的 dd 系列继续单列。

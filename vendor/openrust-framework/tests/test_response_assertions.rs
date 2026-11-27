@@ -347,6 +347,13 @@ async fn response_collection_preserves_order_and_path_shapes() {
         Some(&serde_json::json!("Ada"))
     );
     assert_eq!(response.json_at(Some("a.name")).unwrap(), "Ada");
+    let mut diagnostics = Vec::new();
+    response.dump_to(&mut diagnostics, Some("a.name")).unwrap();
+    assert_eq!(diagnostics, b"\"Ada\"\n");
+    diagnostics.clear();
+    let text = app.get("/200/hello").await.unwrap();
+    text.dump_to(&mut diagnostics, None).unwrap();
+    assert_eq!(diagnostics, b"hello\n");
     assert!(response.collect(Some("nil")).unwrap().is_empty());
     assert!(response.collect(Some("missing")).unwrap().is_empty());
     assert!(app.get("/flash").await.unwrap().collect(None).is_err());
@@ -586,6 +593,23 @@ fn read_old_input(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_session_requests() {
     let mut app = app();
     let first = app.get("/flash").await.unwrap();
+    let mut diagnostics = Vec::new();
+    assert!(std::ptr::eq(
+        first
+            .dump_session_to(&mut diagnostics, &["_old_input"])
+            .unwrap(),
+        &first
+    ));
+    let session: serde_json::Value = serde_json::from_slice(&diagnostics).unwrap();
+    assert_eq!(session["_old_input"]["email"], "ada@example.test");
+    assert!(session.get("errors").is_none());
+    diagnostics.clear();
+    first.dump_headers_to(&mut diagnostics).unwrap();
+    assert!(
+        String::from_utf8(diagnostics)
+            .unwrap()
+            .contains("set-cookie")
+    );
     first
         .assert_ok()
         .assert_session_has_input("email", Some(&serde_json::json!("ada@example.test")))

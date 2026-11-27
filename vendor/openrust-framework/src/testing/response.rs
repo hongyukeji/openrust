@@ -1,3 +1,5 @@
+use std::io::{self, Write};
+
 use axum::body::Bytes;
 
 use crate::http::{Body, HeaderMap, Response, StatusCode};
@@ -241,6 +243,47 @@ impl TestResponse {
             }
             None => document,
         })
+    }
+
+    /// 输出响应正文。JSON 可通过路径选取并缩进显示。
+    pub fn dump(&self, path: Option<&str>) -> io::Result<&Self> {
+        self.dump_to(io::stdout().lock(), path)
+    }
+
+    pub fn dump_to(&self, mut output: impl Write, path: Option<&str>) -> io::Result<&Self> {
+        match self.json_at(path) {
+            Ok(value) => serde_json::to_writer_pretty(&mut output, &value)?,
+            Err(_) if path.is_some() => output.write_all(b"null")?,
+            Err(_) => output.write_all(self.body())?,
+        }
+        output.write_all(b"\n")?;
+        Ok(self)
+    }
+
+    /// 输出响应头，保留重复头及原始头值。
+    pub fn dump_headers(&self) -> io::Result<&Self> {
+        self.dump_headers_to(io::stdout().lock())
+    }
+
+    pub fn dump_headers_to(&self, mut output: impl Write) -> io::Result<&Self> {
+        writeln!(output, "{:#?}", self.headers())?;
+        Ok(self)
+    }
+
+    /// 输出响应的会话快照。空键列表表示输出全部字段。
+    pub fn dump_session(&self, keys: &[&str]) -> io::Result<&Self> {
+        self.dump_session_to(io::stdout().lock(), keys)
+    }
+
+    pub fn dump_session_to(&self, mut output: impl Write, keys: &[&str]) -> io::Result<&Self> {
+        if keys.is_empty() {
+            serde_json::to_writer_pretty(&mut output, &self.session)?;
+        } else {
+            let selected = crate::support::Arr::only(&self.session, keys);
+            serde_json::to_writer_pretty(&mut output, &selected)?;
+        }
+        output.write_all(b"\n")?;
+        Ok(self)
     }
 
     /// 将响应 JSON 或选中的路径转换为保留键和顺序的集合。
