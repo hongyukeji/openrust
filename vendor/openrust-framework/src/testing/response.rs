@@ -13,7 +13,7 @@ pub struct TestResponse {
     pub(super) urls: Option<crate::routing::UrlGenerator>,
     pub(super) response_time: std::time::SystemTime,
     pub(super) clock: std::sync::Arc<crate::support::TestClock>,
-    encrypter: Option<std::sync::Arc<dyn crate::contracts::encryption::Encrypter>>,
+    pub(super) encrypter: Option<std::sync::Arc<dyn crate::contracts::encryption::Encrypter>>,
 }
 
 impl TestResponse {
@@ -133,24 +133,14 @@ impl TestResponse {
     }
 
     fn cookie_value(&self, name: &str) -> String {
-        self.headers
-            .get_all("set-cookie")
-            .iter()
-            .filter_map(|header| header.to_str().ok())
-            .filter_map(|header| header.split(';').next())
-            .find_map(|pair| {
-                let (key, value) = pair.split_once('=')?;
-                let key = percent_encoding::percent_decode_str(key.trim())
-                    .decode_utf8()
-                    .ok()?;
-                (key == name).then(|| {
-                    percent_encoding::percent_decode_str(value)
-                        .decode_utf8()
-                        .expect("Cookie 编码无效")
-                        .into_owned()
-                })
-            })
-            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}"))
+        let raw = self
+            .raw_cookie(name)
+            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}"));
+        let (_, value) = raw.split(';').next().unwrap().split_once('=').unwrap();
+        percent_encoding::percent_decode_str(value)
+            .decode_utf8()
+            .expect("Cookie 编码无效")
+            .into_owned()
     }
     #[track_caller]
     pub fn assert_cookie(&self, name: &str, expected: Option<&str>) -> &Self {

@@ -72,12 +72,28 @@ fn cookie_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             "session=x; Path=/",
             "short=x; Max-Age=120; Path=/",
             "gone=x; Max-Age=-10; Path=/",
+            "preferences=Ada%20Lovelace; Path=/team; Domain=example.test; Secure; HttpOnly; SameSite=Strict; Partitioned",
         ] {
             response
                 .parts_mut()
                 .headers
                 .append(http::header::SET_COOKIE, value.parse().unwrap());
         }
+        let encrypter = openrust::support::facades::App::make::<
+            dyn openrust::contracts::encryption::Encrypter,
+        >()
+        .await
+        .unwrap();
+        let mut clear =
+            openrust::cookie::CookieValuePrefix::create("protected", encrypter.get_key()).to_vec();
+        clear.extend(b"private");
+        let ciphertext = encrypter.encrypt_string(&clear).unwrap();
+        response.parts_mut().headers.append(
+            http::header::SET_COOKIE,
+            format!("protected={ciphertext}; Path=/team; HttpOnly")
+                .parse()
+                .unwrap(),
+        );
         Ok(response)
     })
 }
@@ -182,6 +198,27 @@ async fn stream_metadata_distinguishes_buffered_and_streamed_bodies_and_propagat
 async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
     let mut app = app();
     let response = app.get("/api/cookies").await.unwrap();
+    let cookie = response.get_cookie("preferences", false).unwrap().unwrap();
+    assert_eq!(cookie.value(), Some("Ada Lovelace"));
+    assert_eq!(cookie.path(), "/team");
+    assert_eq!(cookie.domain(), Some("example.test"));
+    assert_eq!(cookie.secure(), Some(true));
+    assert!(cookie.http_only());
+    assert!(cookie.partitioned());
+    assert_eq!(cookie.same_site(), Some(openrust::cookie::SameSite::Strict));
+    assert!(response.get_cookie("absent", false).unwrap().is_none());
+    assert!(response.get_cookie("preferences", true).is_err());
+    let protected = response.get_cookie("protected", true).unwrap().unwrap();
+    assert_eq!(protected.value(), Some("private"));
+    assert_eq!(protected.path(), "/team");
+    assert_ne!(
+        response
+            .get_cookie("protected", false)
+            .unwrap()
+            .unwrap()
+            .value(),
+        protected.value()
+    );
     response
         .assert_cookie_expired("old")
         .assert_cookie_expired("gone")

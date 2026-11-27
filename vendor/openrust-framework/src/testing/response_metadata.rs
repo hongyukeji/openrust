@@ -1,6 +1,7 @@
 use super::TestResponse;
 use crate::{
     contracts::routing::UrlGenerator as _,
+    cookie::{Cookie, CookieError, CookieOptions, CookieValuePrefix, SameSite},
     http::{Body, Request, ResponseKind},
     routing::{RouteParameter, SignatureMode, SignatureQueryFilter},
     view::ViewValue,
@@ -141,7 +142,7 @@ impl TestResponse {
         self
     }
 
-    fn raw_cookie(&self, name: &str) -> Option<&str> {
+    pub(super) fn raw_cookie(&self, name: &str) -> Option<&str> {
         self.headers
             .get_all("set-cookie")
             .iter()
@@ -159,10 +160,7 @@ impl TestResponse {
             })
     }
 
-    fn cookie_expiration(&self, name: &str) -> Option<SystemTime> {
-        let cookie = self
-            .raw_cookie(name)
-            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}"));
+    fn cookie_expiration(&self, cookie: &str) -> Option<SystemTime> {
         let mut expires = None;
         for attribute in cookie.split(';').skip(1) {
             if let Some((key, value)) = attribute.trim().split_once('=') {
@@ -189,10 +187,64 @@ impl TestResponse {
         expires.filter(|time| *time != UNIX_EPOCH)
     }
 
+    /// 读取第一个同名响应 Cookie，可解析框架加密的值。
+    pub fn get_cookie(&self, name: &str, decrypt: bool) -> Result<Option<Cookie>, CookieError> {
+        let Some(header) = self.raw_cookie(name) else {
+            return Ok(None);
+        };
+        let mut attributes = header.split(';');
+        let (_, raw_value) = attributes
+            .next()
+            .and_then(|pair| pair.split_once('='))
+            .ok_or(CookieError)?;
+        let value = percent_encoding::percent_decode_str(raw_value)
+            .decode_utf8()
+            .map_err(|_| CookieError)?;
+        let clear;
+        let value = if decrypt {
+            let encrypter = self.encrypter.as_ref().ok_or(CookieError)?;
+            clear = encrypter.decrypt_string(&value).map_err(|_| CookieError)?;
+            let value = CookieValuePrefix::validate(name, &clear, encrypter.get_all_keys())
+                .ok_or(CookieError)?;
+            std::str::from_utf8(value).map_err(|_| CookieError)?
+        } else {
+            value.as_ref()
+        };
+        let mut options = CookieOptions {
+            secure: Some(false),
+            http_only: false,
+            ..CookieOptions::default()
+        };
+        for attribute in attributes {
+            let attribute = attribute.trim();
+            let (key, value) = attribute.split_once('=').unwrap_or((attribute, ""));
+            match key.to_ascii_lowercase().as_str() {
+                "path" => options.path = Some(value.to_owned()),
+                "domain" => options.domain = Some(value.to_owned()),
+                "secure" => options.secure = Some(true),
+                "httponly" => options.http_only = true,
+                "partitioned" => options.partitioned = true,
+                "samesite" => {
+                    options.same_site = match value.to_ascii_lowercase().as_str() {
+                        "lax" => Some(SameSite::Lax),
+                        "strict" => Some(SameSite::Strict),
+                        "none" => Some(SameSite::None),
+                        _ => None,
+                    };
+                }
+                _ => {}
+            }
+        }
+        Cookie::new(name, Some(value), self.cookie_expiration(header), options).map(Some)
+    }
+
     #[track_caller]
     pub fn assert_cookie_expired(&self, name: &str) -> &Self {
+        let cookie = self
+            .raw_cookie(name)
+            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}"));
         assert!(
-            self.cookie_expiration(name)
+            self.cookie_expiration(cookie)
                 .is_some_and(|expires| expires < self.assertion_time()),
             "Cookie {name} 尚未过期"
         );
@@ -201,8 +253,11 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_cookie_not_expired(&self, name: &str) -> &Self {
+        let cookie = self
+            .raw_cookie(name)
+            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}"));
         assert!(
-            self.cookie_expiration(name)
+            self.cookie_expiration(cookie)
                 .is_none_or(|expires| expires > self.assertion_time()),
             "Cookie {name} 已过期"
         );

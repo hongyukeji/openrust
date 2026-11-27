@@ -961,3 +961,5 @@ P1表示优先处理明显能力／协议／资源行为缺口；P2表示迁移�
 `TestResponse::assert_session_has_where` 与 `assert_session_has_input_where` 对应固定 Session 与闪存输入的闭包分支。真实会话覆盖已存在值、显式空值、缺失键、谓词失败及后续请求仍能读取闪存。以 `b5237ba17` 为基线，Windows x64、Rust 1.95.0 的 `test_response_assertions` 9 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器 12 组通过。
 
 `TestResponse::json_at` 与 `collect` 对应固定响应的路径读取和集合转换，复用已有有序 `Collection::from_value`。实际 HTTP 消费者覆盖对象键序、数组、标量、缺失、空值与无效 JSON。以 `c133f0346` 为基线，Windows x64、Rust 1.95.0 的 `test_response_assertions` 10 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器 12 组通过。
+
+`TestResponse::get_cookie` 对应固定响应的首个同名 Cookie 读取。真实 HTTP 响应覆盖百分号解码、路径、域、安全属性、SameSite、Partitioned、缺失、框架密文和无效密文。PHP 对象反序列化与不可从响应头推断的原始标志留在兼容边界。以 `fa9e5e8d7` 为基线，Windows x64、Rust 1.95.0 的 `test_response_metadata` 7 项、同目标严格 Clippy、改动文件格式、三语站点及浏览器 12 组通过。

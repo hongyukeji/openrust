@@ -65,7 +65,7 @@ impl fmt::Debug for Cookie {
 }
 
 impl Cookie {
-    pub(super) fn new(
+    pub(crate) fn new(
         name: &str,
         value: Option<&str>,
         expires: Option<SystemTime>,
@@ -115,6 +115,9 @@ impl Cookie {
     }
     pub fn same_site(&self) -> Option<SameSite> {
         self.options.same_site
+    }
+    pub fn partitioned(&self) -> bool {
+        self.options.partitioned
     }
     pub fn expires(&self) -> Option<SystemTime> {
         self.expires
