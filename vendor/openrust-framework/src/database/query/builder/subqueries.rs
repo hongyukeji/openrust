@@ -510,24 +510,51 @@ impl Builder<'_> {
     }
 
     pub fn where_in_sub(self, column: &str, query: &mut Builder<'_>) -> DatabaseResult<Self> {
-        self.where_in_sub_negated(column, query, false)
+        self.where_in_sub_boolean(column, query, false, false)
     }
 
     pub fn where_not_in_sub(self, column: &str, query: &mut Builder<'_>) -> DatabaseResult<Self> {
-        self.where_in_sub_negated(column, query, true)
+        self.where_in_sub_boolean(column, query, false, true)
     }
 
-    fn where_in_sub_negated(
+    /// 使用 OR 检查列值是否在子查询结果中。
+    pub fn or_where_in_sub(self, column: &str, query: &mut Builder<'_>) -> DatabaseResult<Self> {
+        self.where_in_sub_boolean(column, query, true, false)
+    }
+
+    /// 使用 OR 检查列值是否不在子查询结果中。
+    pub fn or_where_not_in_sub(
+        self,
+        column: &str,
+        query: &mut Builder<'_>,
+    ) -> DatabaseResult<Self> {
+        self.where_in_sub_boolean(column, query, true, true)
+    }
+
+    /// 在同一连接上配置 IN 或 NOT IN 子查询。
+    pub fn where_in_sub_with(
+        self,
+        column: &str,
+        configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
+        or: bool,
+        negated: bool,
+    ) -> DatabaseResult<Self> {
+        let mut query = configure(self.subquery(""));
+        self.where_in_sub_boolean(column, &mut query, or, negated)
+    }
+
+    fn where_in_sub_boolean(
         mut self,
         column: &str,
         query: &mut Builder<'_>,
+        or: bool,
         negated: bool,
     ) -> DatabaseResult<Self> {
         let query = self.subquery_expression(query)?;
         let column = self.grammar.column(column)?;
         let operator = if negated { "not in" } else { "in" };
         self.predicates.raw(
-            false,
+            or,
             Expression::new(format!("{column} {operator} ({})", query.sql))
                 .with_bindings(query.bindings),
         );

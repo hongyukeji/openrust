@@ -242,6 +242,29 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
         .unwrap();
     assert_eq!(query.get_bindings().unwrap(), ["third".into(), 1.into()]);
     assert_eq!(query.pluck("i.id").await.unwrap(), [1.into()]);
+    let subset = |inner: openrust::database::query::Builder<'static>| {
+        inner
+            .from("items as j")
+            .select(["j.id"])
+            .r#where("j.name", "=", "second")
+    };
+    let query = tx
+        .table("items as i")
+        .r#where("i.id", "=", 1)
+        .where_in_sub_with("i.id", subset, true, false)
+        .unwrap()
+        .order_by("i.id", "asc");
+    assert_eq!(query.get_bindings().unwrap(), [1.into(), "second".into()]);
+    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 2.into()]);
+
+    let query = tx.table("items as i").r#where("i.id", "=", 3);
+    let mut inner = subset(query.subquery(""));
+    let query = query
+        .or_where_not_in_sub("i.id", &mut inner)
+        .unwrap()
+        .order_by("i.id", "asc");
+    assert_eq!(query.get_bindings().unwrap(), [3.into(), "second".into()]);
+    assert_eq!(query.pluck("i.id").await.unwrap(), [1.into(), 3.into()]);
     tx.roll_back(None).await.unwrap();
     assert_eq!(db.table("items").count("*").await.unwrap(), 0);
 }
