@@ -20,6 +20,64 @@ pub enum BindingValues {
     Value(Value),
     Values(Vec<Value>),
 }
+
+/// 可在查询副本中清除的 SQL 子句与分页状态。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QueryProperty {
+    Columns,
+    Joins,
+    Wheres,
+    Groups,
+    Havings,
+    Orders,
+    Limit,
+    Offset,
+    Unions,
+    UnionOrders,
+    UnionLimit,
+    UnionOffset,
+    Distinct,
+    Lock,
+    GroupLimit,
+    IndexHint,
+}
+
+impl QueryProperty {
+    fn binding_kind(self) -> Option<&'static str> {
+        match self {
+            Self::Columns => Some("select"),
+            Self::Joins => Some("join"),
+            Self::Wheres => Some("where"),
+            Self::Groups => Some("groupBy"),
+            Self::Havings => Some("having"),
+            Self::Orders => Some("order"),
+            Self::Unions => Some("union"),
+            Self::UnionOrders => Some("unionOrder"),
+            _ => None,
+        }
+    }
+
+    fn clear(self, query: &mut Builder<'_>) {
+        match self {
+            Self::Columns => query.columns.clear(),
+            Self::Joins => query.joins.clear(),
+            Self::Wheres => query.predicates = Default::default(),
+            Self::Groups => query.groups.clear(),
+            Self::Havings => query.havings = Default::default(),
+            Self::Orders => query.orders.clear(),
+            Self::Limit => query.limit = None,
+            Self::Offset => query.offset = None,
+            Self::Unions => query.unions.clear(),
+            Self::UnionOrders => query.union_orders.clear(),
+            Self::UnionLimit => query.union_limit = None,
+            Self::UnionOffset => query.union_offset = None,
+            Self::Distinct => query.distinct = false,
+            Self::Lock => query.lock = None,
+            Self::GroupLimit => query.group_limit = None,
+            Self::IndexHint => query.index_hint = None,
+        }
+    }
+}
 impl<T: Into<Value>> From<T> for BindingValues {
     fn from(value: T) -> Self {
         Self::Value(value.into())
@@ -60,6 +118,23 @@ fn index(kind: Option<&str>) -> DatabaseResult<usize> {
 }
 
 impl Builder<'_> {
+    /// 复制查询并清除指定属性，原有绑定可通过 `clone_without_bindings` 独立清除。
+    pub fn clone_without(&mut self, properties: &[QueryProperty]) -> DatabaseResult<Builder<'_>> {
+        let mut query = self.clone_query();
+        for &property in properties {
+            if let Some(kind) = property.binding_kind() {
+                let kind_index = index(Some(kind))?;
+                let mut values = query.natural_bindings(kind_index)?;
+                query.change_bindings(kind_index, &mut values, 0);
+                property.clear(&mut query);
+                query = query.set_bindings(values, Some(kind))?;
+            } else {
+                property.clear(&mut query);
+            }
+        }
+        Ok(query)
+    }
+
     pub fn get_raw_bindings(&self) -> DatabaseResult<IndexMap<&'static str, Vec<Value>>> {
         TYPES
             .iter()

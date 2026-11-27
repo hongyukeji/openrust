@@ -995,3 +995,5 @@ Eloquent `first_or` 和 `find_or` 使用类型化 `FindOr` 返回模型或异步
 带 DISTINCT 的普通分页计数按指定列去重，保留限定列名。以 `1d179d423` 为基线，在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证联表重复行和空值，MySQL 另验双列 DISTINCT。相关目标严格 Clippy 与格式检查通过。
 
 `clone_query` 与 `clone_without_bindings` 复用查询快照，并借用原事务执行副本。以 `40ef8d48b` 为基线，SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证副本清空目标绑定、重新绑定后读取同一事务的未提交记录、原查询的绑定仍有效，以及未知类别返回错误。严格 Clippy 与改动文件格式检查通过。
+
+`clone_without` 通过 `QueryProperty` 清除副本的指定查询子句和分页属性。以 `3a588244b` 为基线，SQLite、MySQL 8.4.13 与 PostgreSQL 18.7 验证清除 WHERE 后保留原绑定、通过 `clone_without_bindings` 去除参数后查询可执行，以及原事务查询仍有效。相关目标严格 Clippy 与格式检查通过。

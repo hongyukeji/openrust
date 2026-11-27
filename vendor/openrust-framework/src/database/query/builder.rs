@@ -19,7 +19,7 @@ mod subqueries;
 mod vectors;
 mod writes;
 
-pub use bindings::BindingValues;
+pub use bindings::{BindingValues, QueryProperty};
 pub(in crate::database) use chunks::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };

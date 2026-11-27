@@ -6,7 +6,7 @@ use openrust::{
     config::Repository,
     database::{
         Connection, DatabaseError, DatabaseManager, Value,
-        query::{Column, Expression, FindOr},
+        query::{Column, Expression, FindOr, QueryProperty},
     },
     support::facades::Db,
 };
@@ -321,6 +321,21 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         Value::from("uncommitted")
     );
     assert_eq!(bound.get_bindings().unwrap(), [2.into()]);
+    let mut clause_removed = bound
+        .clone_without(&[QueryProperty::Wheres, QueryProperty::Limit])
+        .unwrap();
+    assert!(!clause_removed.to_sql().unwrap().contains(" where "));
+    assert_eq!(clause_removed.get_bindings().unwrap(), [2.into()]);
+    assert_eq!(
+        clause_removed
+            .clone_without_bindings(&["where"])
+            .unwrap()
+            .count("*")
+            .await
+            .unwrap(),
+        3
+    );
+    drop(clause_removed);
     assert_eq!(bound.value("label").await.unwrap(), Value::from("second"));
     transaction.roll_back(None).await.unwrap();
 }
