@@ -863,7 +863,7 @@ async fn relay(
             | TextEndpoint::CompactResponses
             | TextEndpoint::CountResponseTokens
     ) {
-        // 共享上游 Key 暂不承载跨请求资源，防止不同下游 Key 通过资源 ID 互访。
+        // 跨请求资源必须由网关签发并绑定到当前 Key 和上游连接。
         if (state.is_none()
             && ["store", "previous_response_id"].iter().any(|field| {
                 data.get(*field).is_some_and(|value| {
@@ -881,15 +881,21 @@ async fn relay(
             || ["conversation", "prompt"]
                 .iter()
                 .any(|field| !matches!(data.get(*field), None | Some(Value::Null)))
-            || data.get("input").is_some_and(|input| {
-                if !endpoint.is_counting() {
-                    resources::openai_references(input)
-                } else {
-                    input.as_array().is_some_and(|items| {
-                        items.iter().any(|item| item["type"] == "item_reference")
-                    })
-                }
-            })
+            || data
+                .get("input")
+                .is_some_and(|input| match (endpoint, input.as_array()) {
+                    (TextEndpoint::CountResponseTokens, Some(items)) => {
+                        items.iter().any(resources::openai_item_reference)
+                    }
+                    (TextEndpoint::CountResponseTokens, None) => false,
+                    (TextEndpoint::Responses, Some(items)) => items.iter().any(|item| {
+                        resources::openai_references(item)
+                            && !state
+                                .as_ref()
+                                .is_some_and(|state| state.allows_item_reference(item))
+                    }),
+                    _ => resources::openai_references(input),
+                })
         {
             return protocol.error(
                 StatusCode::BAD_REQUEST,

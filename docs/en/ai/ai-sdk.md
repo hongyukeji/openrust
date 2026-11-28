@@ -264,6 +264,8 @@ Use `GET /v1/responses/{response_id}` to retrieve a stored response and `DELETE 
 
 Use `GET /v1/responses/{response_id}/input_items` to inspect the saved inputs. The endpoint supports `limit` (1–100), `order` (`asc` or `desc`) and `include`. When `has_more` is true, pass the returned `last_id` as `after` on the same response. The gateway checks that the cursor belongs to that response and Key before contacting the upstream.
 
+Use the signed item ID returned by `input_items` as the `id` in an explicit `item_reference` in the top-level `input` array. Supply that same saved response as `previous_response_id`. The gateway verifies the item against the parent response, gateway Key, public model, and upstream connection. Use inline attachments for files and images.
+
 ### Background Responses {#responses-background}
 
 Run `artisan ai:gateway:responses:recover --limit=50` to check due background responses when clients are no longer polling. The command uses the original upstream connection and credentials. An upstream 404 is reported as `missing` and polling continues. When retrieval returns 410, the gateway records `background_expired`, stops polling, and releases the receivable reservation. Usage remains unknown, and output token and provider cost reservations remain held. Import matching provider billing evidence and use `ai:gateway:budget:reconcile` to settle the cost reservation.

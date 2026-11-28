@@ -264,6 +264,8 @@ Schedule::configure(|schedule| {
 
 通过 `GET /v1/responses/{response_id}/input_items` 查看已保存的输入，支持 `limit`（1–100）、`order`（`asc` 或 `desc`）和 `include`。当 `has_more` 为真时，在同一响应的下一次查询中把返回的 `last_id` 传给 `after`。网关转发前校验游标是否属于该响应和 Key。
 
+可将 `input_items` 返回的已签名条目标识作为顶层 `input` 数组中显式 `item_reference` 的 `id`，并以同一已保存响应作为 `previous_response_id`。网关按父响应、Key、公开模型和上游连接校验条目标识。文件和图片可使用内联附件。
+
 ### Responses 后台执行 {#responses-background}
 
 客户端停止查询后，可执行 `artisan ai:gateway:responses:recover --limit=50` 查询已到轮询时间的后台响应。命令使用原上游连接和凭据。上游返回 404 时报告 `missing` 并继续轮询。查询收到 410 时，网关将尝试记为 `background_expired`，停止轮询并释放下游应收预占。未知的用量、输出 Token 配额预占和上游成本预占保留。导入匹配的供应商账单后，可用 `ai:gateway:budget:reconcile` 核销成本预占。

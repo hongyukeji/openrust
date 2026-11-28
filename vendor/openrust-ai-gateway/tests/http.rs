@@ -150,6 +150,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let upstream = tokio::spawn(async move {
+        let input_items = "GET /private/v1/responses/resp_fixture/input_items HTTP/1.1";
         let json_requests = [
             ("POST /private/v1/responses HTTP/1.1", "queued"),
             (
@@ -164,6 +165,8 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                 "GET /private/v1/responses/resp_fixture HTTP/1.1",
                 "completed",
             ),
+            (input_items, "items"),
+            ("POST /private/v1/responses HTTP/1.1", "continued"),
         ];
         let stream_requests = [
             ("POST /private/v1/responses HTTP/1.1", "in_progress"),
@@ -180,6 +183,8 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             &stream_requests[..]
         } else if recovery && !expiry {
             &json_requests[..3]
+        } else if expiry {
+            &json_requests[..4]
         } else {
             &json_requests[..]
         };
@@ -206,7 +211,14 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             }
             let mut body = vec![0; length];
             socket.read_exact(&mut body).await.unwrap();
-            if request.starts_with("POST") {
+            if status == "continued" {
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(body["previous_response_id"], "resp_fixture");
+                assert_eq!(
+                    body["input"][0],
+                    json!({"type":"item_reference","id":"msg_fixture"})
+                );
+            } else if request.starts_with("POST") {
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(body["background"], true);
                 assert_eq!(body["store"], true);
@@ -241,6 +253,23 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                     format!("data: {event}\n\ndata: {delta}\n\n")
                 };
                 ("text/event-stream", reply)
+            } else if status == "items" {
+                (
+                    "application/json",
+                    json!({"object":"list","has_more":false,
+                    "first_id":"msg_fixture","last_id":"msg_fixture","data":[
+                    {"id":"msg_fixture","type":"message","role":"user","content":[
+                        {"type":"input_text","text":"fixture"}]}]})
+                    .to_string(),
+                )
+            } else if status == "continued" {
+                (
+                    "application/json",
+                    json!({"object":"response","id":"resp_followup",
+                    "previous_response_id":"resp_fixture","model":"private-responses",
+                    "status":"completed","output":[],"usage":{"input_tokens":2,"output_tokens":1}})
+                    .to_string(),
+                )
             } else {
                 ("application/json", response.to_string())
             };
@@ -579,6 +608,45 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         assert_eq!(balance["reserved"], "0");
         assert_eq!(balance["booked_within_limit"], "0.09");
     }
+    if !streaming && !recovery {
+        let items = send(&mut app, &format!("{path}/input_items"), token, None).await?;
+        items.assert_ok();
+        let items = items.json::<Value>()?;
+        let signed = items["data"][0]["id"].as_str().unwrap();
+        assert_ne!(signed, "msg_fixture");
+        let request = |item: Value| {
+            json!({"model":"public-responses",
+            "previous_response_id":id,"input":[item]})
+        };
+        let signed_item = json!({"type":"item_reference","id":signed});
+        let tampered = format!("{signed}a");
+        for (caller, body) in [
+            (
+                token,
+                request(json!({"type":"item_reference","id":"msg_fixture"})),
+            ),
+            (token, request(json!({"id":"msg_fixture"}))),
+            (
+                token,
+                request(json!({"type":"item_reference","id":tampered})),
+            ),
+            (
+                token,
+                json!({"model":"public-responses","input":[signed_item.clone()]}),
+            ),
+            (Some("Bearer other-caller"), request(signed_item.clone())),
+        ] {
+            assert_eq!(
+                send(&mut app, "/v1/responses", caller, Some(body))
+                    .await?
+                    .status(),
+                StatusCode::BAD_REQUEST
+            );
+        }
+        let response = send(&mut app, "/v1/responses", token, Some(request(signed_item))).await?;
+        response.assert_ok();
+        assert_eq!(response.json::<Value>()?["previous_response_id"], id);
+    }
     upstream.await?;
     Ok(())
 }
@@ -838,6 +906,7 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
         json!({"store":true}),
         json!({"previous_response_id":"resp_other"}),
         json!({"input":[{"type":"item_reference","id":"item_other"}]}),
+        json!({"input":[{"id":"item_other"}]}),
         json!({"input":[{"role":"user","content":[{"type":"input_file","file_id":"file_other"}]}]}),
         json!({"input":[{"role":"user","content":[{"type":"input_image","file_id":"file_other"}]}]}),
         json!({"input":[{"type":"function_call_output","call_id":"call_demo","output":[{"type":"input_file","file_id":"file_other"}]}]}),

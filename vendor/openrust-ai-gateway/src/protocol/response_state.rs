@@ -128,6 +128,15 @@ pub(super) fn prepare(
 }
 
 impl State {
+    pub(super) fn allows_item_reference(&self, item: &Value) -> bool {
+        self.previous.is_some()
+            && item["type"] == "item_reference"
+            && item.as_object().is_some_and(|fields| fields.len() == 2)
+            && item["id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with(ITEM_PREFIX))
+    }
+
     pub(super) fn bind(
         &self,
         key: &Key,
@@ -153,6 +162,15 @@ impl State {
             let binding = read(&crypt, id)?;
             if binding.model != model || binding.scope != scope {
                 return None;
+            }
+            if let Some(items) = payload.get_mut("input").and_then(Value::as_array_mut) {
+                for item in items
+                    .iter_mut()
+                    .filter(|item| item["type"] == "item_reference")
+                {
+                    let raw = open_cursor(&crypt, &binding, item["id"].as_str()?)?;
+                    item["id"] = raw.to_owned().into();
+                }
             }
             payload.insert("previous_response_id".into(), binding.upstream.into());
         }

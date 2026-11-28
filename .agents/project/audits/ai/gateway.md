@@ -571,6 +571,14 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 - [OpenAI Python SDK 分页入口](https://github.com/openai/openai-python/blob/main/src/openai/resources/responses/input_items.py)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)
 
+### Responses 已签名输入条目引用
+
+创建 Responses 续轮时，顶层 `input` 接受从该父响应的 `input_items` 取得的已签名 `item_reference`，请求同时携带父响应的 `previous_response_id`。网关按原响应、下游 Key、模型和上游连接验证签名，再向原生 Responses 转发供应商标识。无类型且携带原始 ID 的引用请求在准入时拒绝。
+
+Windows x64 上的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环 HTTP 验证授权续轮、缺少父响应、原始及篡改标识与跨 Key 拒绝。SQLite 另外复验计数和 Chat 桥接，库级严格 Clippy 通过。日志文件名匹配 `gateway-responses-item-reference-*.log`。供应商实机及其他共享资源的准入仍待核对。
+
+- [OpenAI Responses 创建契约](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
 ### Responses 后台流式提交与续读
 
 启用持久状态和用量存储的原生 OpenAI 模型支持后台 SSE 创建及 `GET /v1/responses/{response_id}?stream=true&starting_after=…`。网关在公开 `response.created` 前登记上游资源，续读绑定原 Key、上游账号和用量尝试。业务事件沿用上游序号，游标过滤跳过已读事件，保活事件独立转发。已登记的流中断后继续保留待结算状态，原生终态复用 JSON 路径的事务结算。旧响应标识仍可用于 JSON 读取，只有流式创建的后台响应可续读。 [OpenAI 后台流式指南](https://developers.openai.com/api/docs/guides/background#streaming-a-background-response)

@@ -1,17 +1,21 @@
 use openrust_ai::TextEndpoint;
 use serde_json::{Map, Value};
 
+pub(super) fn openai_item_reference(item: &Value) -> bool {
+    item["type"] == "item_reference" || (item["type"].is_null() && present(&item["id"]))
+}
+
 pub(super) fn openai_references(value: &Value) -> bool {
     match value {
         Value::Array(items) => items.iter().any(openai_references),
         Value::Object(item) => {
             let resource = match value["type"].as_str() {
-                Some("item_reference") => true,
                 Some("input_file" | "input_image") => present(&value["file_id"]),
                 Some("file") => present(&value["file"]["file_id"]),
                 _ => false,
             };
             resource
+                || openai_item_reference(value)
                 || (item.contains_key("role") && present(&value["audio"]["id"]))
                 || ["content", "output"]
                     .iter()
