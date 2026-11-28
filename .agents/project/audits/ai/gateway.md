@@ -742,6 +742,8 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 
 图片批次可配置 `batch_image` 作为每图费率，按对应方向费率中声明的 `batch_image_max_outputs` 和展开后的请求数计算预算预占。供应商单个候选可能返回多张图片。超过声明上限时沿用预算超额处理。Windows SQLite、PostgreSQL、MySQL 的 Vertex 样例验证两项请求预占 0.16 USD、竞争提交返回 429、应用重建后一个成功项实扣 0.04 USD、失败项释放差额以及重复读取只结算一次。日志为 `gateway-image-batch-budget*.log`。Gemini 两个测试通过，另一个进程夹具由父测试单独运行并通过。 [Google Cloud 图片输出规格](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-1-flash-image)
 
+同一 Vertex 部分成功样例启用账户预算后，Windows 三库验证下游结算后仍保留 0.08 USD 的上游预占，等待失败项成本证据。日志为 `gateway-image-batch-account-hold*.log`。
+
 ### 通用视频任务固定基线
 
 固定实现为 xAI 视频开放生成、编辑、延长、查询和内容读取。生成兼容入口 `POST /videos` 归一为供应商的 `/v1/videos/generations`。编辑与延长各自使用原生提交路径，三类任务均从同一 `GET /v1/videos/{request_id}` 查询状态。下游同时有通用路径和带操作名的状态与内容路径，并按网关配置开放无版本别名。
