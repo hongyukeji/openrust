@@ -270,6 +270,71 @@ async fn array_rules_distinguish_key_presence_and_strict_value_exclusion() {
 }
 
 #[tokio::test]
+async fn same_and_different_use_strict_values_and_resolve_each_wildcard_row() {
+    for (data, attribute, rule, expected) in [
+        (json!({"value":null}), "value", "same:missing", true),
+        (json!({"value":null}), "value", "different:missing", true),
+        (
+            json!({"value":null,"other":null}),
+            "value",
+            "different:other",
+            false,
+        ),
+        (json!({"value":1,"other":1.0}), "value", "same:other", false),
+        (
+            json!({"value":1,"other":"1"}),
+            "value",
+            "different:other",
+            true,
+        ),
+        (
+            json!({"value":{"a":1,"b":2},"other":{"b":2,"a":1}}),
+            "value",
+            "same:other",
+            false,
+        ),
+        (
+            json!({"value":1,"other":1,"third":2}),
+            "value",
+            "same:other,third",
+            true,
+        ),
+        (
+            json!({"value":1,"other":1}),
+            "value",
+            "different:missing,other",
+            false,
+        ),
+        (
+            json!({"rows":[{"value":1,"other":1},{"value":2,"other":2}]}),
+            "rows.*.value",
+            "same:rows.*.other",
+            true,
+        ),
+        (
+            json!({"rows":[{"value":1,"other":1},{"value":2,"other":1}]}),
+            "rows.*.value",
+            "same:rows.*.other",
+            false,
+        ),
+    ] {
+        let mut validator = Factory::default()
+            .make(
+                Data::new(data.clone()).unwrap(),
+                RuleSet::parse([(attribute, rule)]).unwrap(),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(
+            validator.passes().await.unwrap(),
+            expected,
+            "{attribute} {rule}: {data}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),
