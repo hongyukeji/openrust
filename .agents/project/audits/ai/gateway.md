@@ -56,6 +56,8 @@ Windows SDK 原生 HTTP 回环通过一项测试，验证 Basic 客户端认证�
 
 Windows 原生回环三项通过，覆盖原客户端凭据回归、两个连接分别轮换、应用重建后复用已轮换的刷新令牌，以及 `invalid_grant` 在重建后继续阻止请求。日志为 `upstream-oauth-refresh.log`。配置采用已获授权的刷新令牌作为启动凭据。供应商原生授权交互、主动撤销和真实服务重启继续按 B01 验收。 [OAuth 2.0 刷新授权](https://www.rfc-editor.org/rfc/rfc6749.html#section-6)
 
+配置 `refresh.revoke_url` 后，应用可通过具名连接的 `TextProvider::revoke_oauth_refresh_token` 撤销当前刷新授权。连接读取已轮换的刷新令牌，按 RFC 7009 提交撤销请求，收到 HTTP 200 后清除本连接缓存并持久化失效。重复撤销直接返回成功。其他进程已缓存的访问令牌仍由授权服务器的撤销语义与有效期决定。Windows 回环四项通过，覆盖轮换、撤销表单、只出站一次及应用重建后的失效。日志为 `upstream-oauth-revocation.log`。 [OAuth 2.0 撤销规范](https://www.rfc-editor.org/rfc/rfc7009.html#section-2.1)
+
 ## GW-04 上游账号冷却
 
 `accounts.<provider>.cooldown_seconds` 以命名连接标识账号。收到 429、503 或 529 后，优先使用标准 `Retry-After`，缺少有效值时按配置冷却。所有引用该连接的模型共用状态。复用项目 Cache 和所有者锁，多个并发失败保留更晚的截止时间。冷却账号在发送前退出候选，依序选可用目标。无可用且有冷却候选时返回协议 HTTP 503 和最早重试时间。没有配置冷却的连接沿用原行为。

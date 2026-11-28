@@ -7,7 +7,7 @@ use std::{
 use http::{HeaderValue, StatusCode, header};
 use openrust::{
     config::Environment,
-    encryption::Crypt,
+    encryption::{Crypt, Encrypter},
     filesystem::File,
     http::client::{self, Factory, PendingRequest},
     support::facades::Facade,
@@ -35,6 +35,7 @@ pub(crate) struct ClientCredentialsConfig {
 struct RefreshConfig {
     initial_token_env: String,
     state_directory: PathBuf,
+    revoke_url: Option<String>,
 }
 
 pub(crate) struct ClientCredentials {
@@ -64,6 +65,13 @@ struct RefreshState {
     token: Option<String>,
 }
 
+struct RefreshFile {
+    identity: String,
+    path: PathBuf,
+    cipher: Arc<Encrypter>,
+    _lock: std::fs::File,
+}
+
 impl ClientCredentialsConfig {
     pub(crate) fn build(
         &self,
@@ -85,6 +93,13 @@ impl ClientCredentialsConfig {
             })
         {
             return Err(AiError::InvalidConfiguration(FIELD));
+        }
+        if let Some(url) = self
+            .refresh
+            .as_ref()
+            .and_then(|refresh| refresh.revoke_url.as_deref())
+        {
+            validate_url(url)?;
         }
         Ok(ClientCredentials {
             config: self.clone(),
@@ -211,13 +226,21 @@ impl ClientCredentials {
     }
 
     async fn token_request(&self, mut form: Vec<(&str, &str)>) -> client::Result<client::Response> {
+        if let Some(scope) = self.config.scope.as_deref() {
+            form.push(("scope", scope));
+        }
+        self.send_form(&self.config.token_url, form).await
+    }
+
+    async fn send_form(
+        &self,
+        url: &str,
+        form: Vec<(&str, &str)>,
+    ) -> client::Result<client::Response> {
         let secret = self.secret().map_err(|_| client::Error::Configuration)?;
         let encode = |input: &str| {
             url::form_urlencoded::byte_serialize(input.as_bytes()).collect::<String>()
         };
-        if let Some(scope) = self.config.scope.as_deref() {
-            form.push(("scope", scope));
-        }
         self.http
             .pending_request()
             .without_redirecting()
@@ -227,11 +250,11 @@ impl ClientCredentials {
             .retry(1, Duration::ZERO)
             .with_basic_auth(&encode(&self.config.client_id), &encode(secret))
             .as_form()
-            .post(&self.config.token_url, &form)
+            .post(url, &form)
             .await
     }
 
-    async fn refresh(&self, config: &RefreshConfig) -> client::Result<TokenResponse> {
+    async fn refresh_file(&self, config: &RefreshConfig) -> client::Result<RefreshFile> {
         let identity = self.namespace().map_err(|_| client::Error::Configuration)?;
         let cipher = Crypt::get_facade_root().map_err(|_| client::Error::Configuration)?;
         let path = config.state_directory.join(format!("{identity}.oauth"));
@@ -249,37 +272,61 @@ impl ClientCredentials {
         .await
         .map_err(|_| client::Error::Configuration)?
         .map_err(|_| client::Error::Configuration)?;
-        let save = |token| {
-            let state = RefreshState {
-                identity: identity.clone(),
-                token,
-            };
-            let raw = serde_json::to_vec(&state).map_err(|_| client::Error::Configuration)?;
-            let encrypted = cipher
-                .encrypt_string(&raw)
-                .map_err(|_| client::Error::Configuration)?;
-            File::replace(&path, encrypted.as_bytes()).map_err(|_| client::Error::Configuration)
-        };
-        let current = match tokio::fs::read_to_string(&path).await {
-            Ok(encrypted) => {
-                let decoded = cipher
-                    .decrypt_string(&encrypted)
-                    .map_err(|_| client::Error::Configuration)?;
-                let state: RefreshState =
-                    serde_json::from_slice(&decoded).map_err(|_| client::Error::Configuration)?;
-                if state.identity != identity {
-                    return Err(client::Error::Configuration);
-                }
-                state.token.ok_or(client::Error::ConnectionNotEstablished)?
+        Ok(RefreshFile {
+            identity,
+            path,
+            cipher,
+            _lock,
+        })
+    }
+
+    pub(crate) async fn revoke(&self) -> AiResult<()> {
+        let config = self
+            .config
+            .refresh
+            .as_ref()
+            .ok_or(AiError::EndpointNotSupported)?;
+        let url = config
+            .revoke_url
+            .as_deref()
+            .ok_or(AiError::EndpointNotSupported)?;
+        let mut access = self.access.lock().await;
+        let file = self
+            .refresh_file(config)
+            .await
+            .map_err(crate::text::transport_error)?;
+        if let Some(current) = file
+            .read(self.initial_refresh_token(config)?)
+            .await
+            .map_err(crate::text::transport_error)?
+        {
+            let response = self
+                .send_form(
+                    url,
+                    vec![("token", &current), ("token_type_hint", "refresh_token")],
+                )
+                .await
+                .map_err(crate::text::transport_error)?;
+            if response.status() != StatusCode::OK {
+                return Err(AiError::ProviderStatus(response.status().as_u16()));
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => self
-                .initial_refresh_token(config)
-                .map_err(|_| client::Error::Configuration)?
-                .to_owned(),
-            Err(_) => return Err(client::Error::Configuration),
-        };
+            file.save(None).map_err(crate::text::transport_error)?;
+        }
+        *access = None;
+        Ok(())
+    }
+
+    async fn refresh(&self, config: &RefreshConfig) -> client::Result<TokenResponse> {
+        let file = self.refresh_file(config).await?;
+        let current = file
+            .read(
+                self.initial_refresh_token(config)
+                    .map_err(|_| client::Error::Configuration)?,
+            )
+            .await?
+            .ok_or(client::Error::ConnectionNotEstablished)?;
         // 刷新可能在网络中断前已经轮换，先阻止旧令牌被再次使用。
-        save(None)?;
+        file.save(None)?;
         let response = self
             .token_request(vec![
                 ("grant_type", "refresh_token"),
@@ -302,7 +349,7 @@ impl ClientCredentials {
                     )
                 )
             }) {
-                save(Some(current))?;
+                file.save(Some(current))?;
             }
             return Err(client::Error::ConnectionNotEstablished);
         }
@@ -311,8 +358,43 @@ impl ClientCredentials {
         if next.trim().is_empty() {
             return Err(client::Error::InvalidRequest);
         }
-        save(Some(next))?;
+        file.save(Some(next))?;
         Ok(token)
+    }
+}
+
+impl RefreshFile {
+    async fn read(&self, initial: &str) -> client::Result<Option<String>> {
+        let encrypted = match tokio::fs::read_to_string(&self.path).await {
+            Ok(encrypted) => encrypted,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Ok(Some(initial.to_owned()));
+            }
+            Err(_) => return Err(client::Error::Configuration),
+        };
+        let decoded = self
+            .cipher
+            .decrypt_string(&encrypted)
+            .map_err(|_| client::Error::Configuration)?;
+        let state: RefreshState =
+            serde_json::from_slice(&decoded).map_err(|_| client::Error::Configuration)?;
+        if state.identity != self.identity {
+            return Err(client::Error::Configuration);
+        }
+        Ok(state.token)
+    }
+
+    fn save(&self, token: Option<String>) -> client::Result<()> {
+        let state = RefreshState {
+            identity: self.identity.clone(),
+            token,
+        };
+        let raw = serde_json::to_vec(&state).map_err(|_| client::Error::Configuration)?;
+        let encrypted = self
+            .cipher
+            .encrypt_string(&raw)
+            .map_err(|_| client::Error::Configuration)?;
+        File::replace(&self.path, encrypted.as_bytes()).map_err(|_| client::Error::Configuration)
     }
 }
 
