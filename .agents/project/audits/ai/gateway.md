@@ -776,6 +776,8 @@ AI SDK 的具名 xAI 连接已提供视频生成、编辑、延长和状态查�
 
 分组预算按生成 15 秒、编辑 9 秒和延长后交付 25 秒预占。上游账户 USD 预算按 `ai_gateway.billing.upstream.<provider>.<model>.video_max_cost` 预占每次调用的成本上限。终态用量进入现有预算结算。Windows 三库验证四次提交完成后分别拒绝超出分组预算和账户预算的请求，账本仍为四行，日志为 `gateway-xai-video-budget*.log`。生成、编辑和延长的供应商实机仍待验收。
 
+Windows 三库对四个视频任务逐次核对预算。创建后分组分别预占 1.125、0.675、1.875 和 1.125 USD，账户每次预占 0.1 USD。终态查询或后台恢复结算后两侧预占均归零，重复查询及下载后累计仍为 1.2 USD 应收和 0.2 USD 上游成本。日志为 `gateway-xai-video-budget-release*.log`。
+
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
 ### Seedance／方舟视频任务
