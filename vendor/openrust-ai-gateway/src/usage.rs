@@ -288,7 +288,9 @@ impl Settlement {
             standalone_search: context
                 .get("endpoint")
                 .and_then(serde_json::Value::as_str)
-                .is_some_and(|endpoint| matches!(endpoint, "web_search" | "x_search")),
+                .is_some_and(|endpoint| {
+                    matches!(endpoint, "web_search" | "x_search" | "alpha/search")
+                }),
             resource_usage: resource_usage.cloned(),
             state,
             input_only,

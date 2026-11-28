@@ -477,11 +477,28 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 "endpoints":["web_search","x_search","responses"],
                 "server_tools":["web_search","x_search"]
             });
+            gateway["models"]["public-alpha"] = json!({"provider":"openai","model":"alpha-fixture",
+                "endpoints":["alpha/search"],"server_tools":["web_search"]});
+            gateway["models"]["public-alpha-bridge"] = json!({"provider":"alpha-bridge","model":"alpha-fixture",
+                "endpoints":["alpha/search"],"server_tools":["web_search"]});
+            gateway["keys"]["general"]["models"] = json!(["public-responses","public-alpha","public-alpha-bridge"]);
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["billing"] = json!({"enabled":true,"version":"search-fixture",
-                "upstream":{"xai":{"grok-fixture":{"currency":"USD","input":"1","output":"1"}}},
-                "downstream":{"public-responses":{"currency":"USD","input":"1","output":"1","search_per_request":"0.03"}}
+                "upstream":{
+                    "xai":{"grok-fixture":{"currency":"USD","input":"1","output":"1"}},
+                    "openai":{"alpha-fixture":{"currency":"USD","input":"1","output":"1"}},
+                    "alpha-bridge":{"alpha-fixture":{"currency":"USD","input":"1","output":"1"}}
+                },
+                "downstream":{
+                    "public-responses":{"currency":"USD","input":"1","output":"1","search_per_request":"0.03"},
+                    "public-alpha":{"currency":"USD","input":"1","output":"1","search_per_request":"0.05"},
+                    "public-alpha-bridge":{"currency":"USD","input":"1","output":"1","search_per_request":"0.05"}
+                }
             });
+            let mut ai = openrust_ai::default_config(env)?;
+            ai["providers"]["alpha-bridge"] = json!({"driver":"openai","alpha_search":"responses",
+                "url":"https://alpha-bridge.fixture.invalid/v1","key_env":"OPENAI_API_KEY"});
+            values.insert("ai".into(), ai);
             let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"xsb_","prefix_indexes":true}),
                 (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"xsb_"}),
@@ -493,7 +510,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nXAI_API_KEY=fixture\nXAI_URL=https://xai.fixture.invalid/v1\n",
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nXAI_API_KEY=fixture\nXAI_URL=https://xai.fixture.invalid/v1\nOPENAI_API_KEY=fixture\nOPENAI_URL=https://alpha.fixture.invalid/v1\n",
     )?;
     app.artisan(["migrate", "--force"])
         .await
@@ -502,8 +519,32 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
     let attempts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let counter = attempts.clone();
     factory.fake(move |request| {
+        if request.url().path() == "/v1/alpha/search" {
+            let attempt = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let payload = if attempt == 5 {
+                json!({"output":"summary","usage":{"input_tokens":14,"output_tokens":5}})
+            } else {
+                assert_eq!(attempt, 6);
+                json!({"usage":{"input_tokens":14,"output_tokens":5}})
+            };
+            return Some(Ok(openrust::http::client::Response::new(
+                StatusCode::OK,
+                http::HeaderMap::new(),
+                payload.to_string(),
+            )));
+        }
         assert_eq!(request.url().path(), "/v1/responses");
         let attempt = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if attempt == 7 {
+            let event = json!({"type":"response.completed","response":{
+                "status":"completed","model":"alpha-fixture","output":[],
+                "usage":{"input_tokens":14,"output_tokens":5}
+            }});
+            let mut headers = http::HeaderMap::new();
+            headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
+            return Some(Ok(openrust::http::client::Response::new(StatusCode::OK, headers,
+                format!("event: response.completed\ndata: {event}\n\n"))));
+        }
         if matches!(attempt, 3 | 4) {
             assert!(!request.headers().contains_key(openrust_ai::INVOCATION_HEADER));
             let second_turn = attempt == 4;
@@ -584,14 +625,28 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         streamed.assert_ok();
         assert!(!streamed.streamed_content().is_empty());
     }
-    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 5);
+    for (model, status) in [
+        ("public-alpha", StatusCode::OK),
+        ("public-alpha", StatusCode::BAD_GATEWAY),
+        ("public-alpha-bridge", StatusCode::OK),
+    ] {
+        let reply = send(
+            &mut app,
+            "/v1/alpha/search",
+            Some("Bearer first-caller"),
+            Some(json!({"model":model,"input":"fixture"})),
+        )
+        .await?;
+        assert_eq!(reply.status(), status);
+    }
+    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 8);
     let output = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     output.assert_successful();
     let report: Value = serde_json::from_str(&output.stdout)?;
     let usages = report["usage"].as_array().unwrap();
     let charges = report["charges"].as_array().unwrap();
-    assert_eq!(usages.len(), 5);
-    assert_eq!(charges.len(), 10);
+    assert_eq!(usages.len(), 8);
+    assert_eq!(charges.len(), 16);
     let mut turns = Vec::new();
     for usage in usages {
         let charge = |direction| {
@@ -602,7 +657,24 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 })
                 .unwrap()
         };
-        if usage["endpoint"] == "responses" {
+        if usage["endpoint"] == "alpha/search" {
+            assert_eq!(
+                usage["upstream_endpoint"],
+                if usage["provider"] == "alpha-bridge" {
+                    "responses"
+                } else {
+                    "alpha/search"
+                }
+            );
+            assert_eq!(charge("cost")["state"], "awaiting_usage");
+            if usage["outcome"] == "completed" {
+                assert_eq!(usage["resource_usage"], json!({"search_requests":1}));
+                assert_eq!(charge("receivable")["amount"], "0.05");
+            } else {
+                assert_eq!(usage["outcome"], "invalid_upstream_response");
+                assert_eq!(charge("receivable")["amount"], "0");
+            }
+        } else if usage["endpoint"] == "responses" {
             assert_eq!(usage["outcome"], "completed");
             assert_eq!(usage["consumer_invocation"], invocation);
             let turn = usage["model_turn"].as_u64().unwrap();

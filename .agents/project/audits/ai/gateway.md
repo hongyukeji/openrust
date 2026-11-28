@@ -547,6 +547,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用隔离原生搜索夹具通过�
 
 账本同时保存 xAI 响应提供的 `num_server_side_tools_used`、`x_posts_fetched` 和 `x_users_fetched`，供核查供应商工具用量。Windows 三库验证独立搜索请求计数与这三项供应商证据可共存，零计数也会保留。日志为 `gateway-search-tool-evidence*.log`。 [xAI 工具用量字段](https://docs.x.ai/developers/tools/tool-usage-details)
 
+原生 Alpha Search 和经 Responses 转换的 Alpha Search 共用 `search_per_request`。成功请求需要为公开模型配置该费率。缺少费率时应收待补价，缺少供应商报告金额时上游成本待对账。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 验证两条路径各应收 0.05 USD，原生结果缺少必要字段时应收为零。日志为 `target/tmp/moderation-win-02f9871d9/b05-alpha-search-*.log`。供应商正式计费仍待账单对照。 [OpenAI 网页搜索工具价格](https://developers.openai.com/api/docs/pricing)
+
 Windows 三库发送两次相同的 Responses SSE 终态，确认一条用量记录保留两次工具调用的供应商总计及 0.02 USD 成本。日志为 `gateway-search-tool-terminal*.log`。
 
 在同一调用标识下发送两个携带独立回合编号的 Responses 请求，每轮重复发送终态。Windows 三库验证第一轮的两次工具调用和 0.02 USD 成本、第二轮的三次工具调用和 0.03 USD 成本分别入账。上游请求未携带调用关联头。日志为 `gateway-search-tool-turns*.log`。
