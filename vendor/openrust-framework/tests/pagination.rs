@@ -2668,6 +2668,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         .unwrap();
     app.boot().await.unwrap();
     StreamedComment::register_model_event(&app, ModelEvent::Retrieved, RejectThirdComment)?;
+    app.set_fallback_locale("en").unwrap();
     let repository = app.container().get::<dyn Repository>("config").unwrap();
     // 此夹具用 locale 参数独立验证翻译器回退，不让 HTTP 语言候选校验提前接管。
     repository
