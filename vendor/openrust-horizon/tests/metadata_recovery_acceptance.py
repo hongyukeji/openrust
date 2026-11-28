@@ -1,4 +1,4 @@
-"""Run native Unix Horizon against two dedicated Redis instances and promote the replica."""
+"""Run native Horizon against two dedicated Redis instances and promote the replica."""
 import contextlib
 import json
 import os
@@ -76,6 +76,32 @@ def docker(*args, env=None, check=True, input=None):
     if check and result.returncode:
         raise RuntimeError(f'dedicated Docker fixture failed during {args[0]}')
     return result.stdout.strip()
+
+
+def watch_worker_exit(cleanup, workers):
+    if os.name == 'nt':
+        import _winapi
+
+        handles = []
+        for worker in workers:
+            handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, worker['pid'])
+            cleanup.callback(_winapi.CloseHandle, handle)
+            handles.append(handle)
+        return lambda: all(
+            _winapi.WaitForSingleObject(handle, 0) == _winapi.WAIT_OBJECT_0
+            for handle in handles
+        )
+
+    def exited():
+        for worker in workers:
+            try:
+                os.kill(worker['pid'], 0)
+            except ProcessLookupError:
+                continue
+            return False
+        return True
+
+    return exited
 
 
 def exercise(binary, scenario):
@@ -164,6 +190,7 @@ def exercise(binary, scenario):
 
         previous = until(lambda: next((row for row in statuses()
                                       if row['pid'] == master.pid and row['workers']), None), label='live Horizon process tree')
+        worker_exited = watch_worker_exit(cleanup, previous['workers'])
         first = dispatch()
         until(lambda: completed(first), label='queue work before promotion')
         reply = redis(leader, input=f'SET promotion-fence:{batch} ready\nWAIT 1 6000\n')
@@ -173,15 +200,6 @@ def exercise(binary, scenario):
         prior_token = redis(leader, 'GET', owner_key)
         assert prior_token and redis(follower, 'GET', owner_key) == prior_token
         proxy.change(None)
-
-        def worker_exited():
-            for worker in previous['workers']:
-                try:
-                    os.kill(worker['pid'], 0)
-                except ProcessLookupError:
-                    continue
-                return False
-            return True
 
         if scenario == 'prolonged':
             pending = direct_dispatch(leader)
@@ -233,8 +251,6 @@ def exercise(binary, scenario):
 
 
 def main():
-    if os.name != 'posix':
-        raise SystemExit('This process-reaping fixture requires POSIX process probes.')
     binary = str(Path(sys.argv[1]).resolve())
     for scenario in sys.argv[2:] or ('short', 'missing-owner', 'replacement-owner', 'prolonged'):
         assert scenario in ('short', 'missing-owner', 'replacement-owner', 'prolonged')
