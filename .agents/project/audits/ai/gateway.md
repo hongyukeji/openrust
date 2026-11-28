@@ -1156,3 +1156,5 @@ G04 的本地后台流式提交、游标续读、独立进程恢复和结算已�
 验收需复用 WebSocket 回环夹具，覆盖 accepted 后自动后继、父响应正常完成及 steered 两条路径、pending 后提交工具结果或审批、跨连接或通道拒绝、重复终态及客户端断开。SQLite、PostgreSQL 与 MySQL 各核对父轮和后继的预算、尝试与结算。此批完成协议和源码核对，G07 的实现、回环和实机验收仍开放。
 
 G04 后台流式续读补验以 `fafd55a25` 为基线。Windows x64 和 Rust 1.95.0 上，SQLite、PostgreSQL 18.7、MySQL 8.4.13 均通过实际 HTTP 夹具。新增用例核对百分号编码后的重复游标、超过 u64 的游标以及关闭流式时仍提交游标，三种请求均返回 400。同一用例继续验证正常断流续读与终态只结算一次。日志为 `target/tmp/moderation-win-02f9871d9/gateway-g04-query-validation*.log`。
+
+G04 在 Windows x64 和 Rust 1.95.0 上复用游标边界批次的回环制品，SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过无人查询时恢复结算及过期保留上游成本两项。每项服务库使用独立夹具。回环 404 的恢复流程与明确 410 的预占释放和账单核销均沿用原用例。生产上游的过期行为和正式账单仍待授权环境验收。日志为 target/tmp/moderation-win-02f9871d9/gateway-g04-recovery-*.log。
