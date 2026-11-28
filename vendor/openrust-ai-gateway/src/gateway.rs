@@ -59,6 +59,8 @@ struct ModelConfiguration {
     #[serde(default)]
     responses_state: bool,
     #[serde(default)]
+    responses_websocket: bool,
+    #[serde(default)]
     gemini_cached_contents: bool,
     #[serde(default)]
     server_tools: HashSet<ResponsesServerTool>,
@@ -295,6 +297,7 @@ pub(crate) struct Target {
 pub(crate) struct Model {
     pub(crate) codex: Option<CodexMetadata>,
     pub(crate) responses_state: bool,
+    pub(crate) responses_websocket: bool,
     pub(crate) gemini_cached_contents: bool,
     server_tools: HashSet<ResponsesServerTool>,
     file_search_collections: HashSet<String>,
@@ -554,6 +557,14 @@ impl Gateway {
                 {
                     return Err(invalid("Responses 持久状态需要原生 Responses 连接"));
                 }
+                if model.responses_websocket
+                    && (!endpoints.contains(&TextEndpoint::Responses)
+                        || !targets
+                            .iter()
+                            .any(|target| target.provider.supports_response_state()))
+                {
+                    return Err(invalid("Responses WebSocket 需要原生 Responses 连接"));
+                }
                 if endpoints
                     .iter()
                     .any(|endpoint| endpoint.is_gemini_batch() || *endpoint == TextEndpoint::Live)
@@ -623,6 +634,7 @@ impl Gateway {
                         endpoints,
                         codex: model.codex,
                         responses_state: model.responses_state,
+                        responses_websocket: model.responses_websocket,
                         gemini_cached_contents: model.gemini_cached_contents,
                         server_tools: model.server_tools,
                         file_search_collections: model.file_search_collections,

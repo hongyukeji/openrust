@@ -573,6 +573,15 @@ async fn relay(
     endpoint: TextEndpoint,
     path_model: Option<String>,
 ) -> HttpResult {
+    relay_with_websocket(request, endpoint, path_model, None).await
+}
+
+async fn relay_with_websocket(
+    request: &mut Request,
+    endpoint: TextEndpoint,
+    path_model: Option<String>,
+    websocket: Option<websocket::Upstream>,
+) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let protocol = match endpoint {
         TextEndpoint::Messages | TextEndpoint::CountMessageTokens => Protocol::Anthropic,
@@ -1093,6 +1102,10 @@ async fn relay(
     } else {
         None
     };
+    let websocket = websocket.filter(|_| {
+        model.responses_websocket && !state.as_ref().is_some_and(|state| state.background)
+    });
+    let may_replay = may_replay && websocket.is_none();
     let mut targets: Vec<_> = model
         .targets_for(endpoint, key)
         .filter(|(target, upstream)| {
@@ -1106,6 +1119,9 @@ async fn relay(
                     || (*upstream == TextEndpoint::ChatCompletions
                         && target.provider.supports_chat_reasoning_replay()))
                 && (!native_responses_only || *upstream == endpoint)
+                && (websocket.is_none()
+                    || (*upstream == TextEndpoint::Responses
+                        && target.provider.supports_response_state()))
                 && (state.is_none()
                     || (*upstream == TextEndpoint::Responses
                         && target.provider.supports_response_state()))
@@ -1130,6 +1146,13 @@ async fn relay(
             StatusCode::BAD_REQUEST,
             "unsupported_endpoint",
             "所选工具要求当前凭证可访问原生 Responses 上游",
+        );
+    }
+    if websocket.is_some() && targets.is_empty() {
+        return protocol.error(
+            StatusCode::BAD_REQUEST,
+            "unsupported_endpoint",
+            "当前凭证无法访问原生 Responses WebSocket",
         );
     }
     if sealed_responses && targets.is_empty() {
@@ -1379,6 +1402,8 @@ async fn relay(
             RelayTransport::AlphaSearch(search, session)
         } else if let Some(parts) = uploads.take() {
             RelayTransport::Multipart(parts)
+        } else if let Some(websocket) = &websocket {
+            RelayTransport::WebSocket(websocket, key.relay_scope(&name, target))
         } else {
             RelayTransport::Json(relay_scope)
         };
@@ -1631,6 +1656,7 @@ struct UpstreamFailure {
 
 enum RelayTransport<'a> {
     Json(Option<String>),
+    WebSocket(&'a websocket::Upstream, String),
     Multipart(Vec<(String, client::Part)>),
     AlphaSearch(&'a alpha_search::RequestOptions, Option<String>),
 }
@@ -1651,6 +1677,9 @@ async fn request_upstream(
             target.provider.relay_multipart(endpoint, data, parts).await
         }
         RelayTransport::Json(scope) => target.provider.scoped_relay(endpoint, data, scope).await,
+        RelayTransport::WebSocket(websocket, scope) => {
+            websocket.relay(target.provider.as_ref(), scope, data).await
+        }
         RelayTransport::AlphaSearch(options, session) => {
             target
                 .provider

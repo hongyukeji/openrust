@@ -571,6 +571,12 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 - [OpenAI Python SDK 分页入口](https://github.com/openai/openai-python/blob/main/src/openai/resources/responses/input_items.py)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)
 
+### Responses 原生上游 WebSocket
+
+公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
+
+Windows x64 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验收覆盖四次请求和两次握手。连续两次完成后上游断开，原尝试记录 `incomplete_stream`。第四次请求重新握手并完成，账本共登记三次完成及一次中断。HTTP 和 Chat 桥接回归、两个 AI 包库级严格 Clippy 通过。日志文件名匹配 `gateway-native-websocket*.log`。原生续接、取消及供应商实机留待后续验收。
+
 ### Responses 文件搜索集合授权
 
 原生 OpenAI Responses 复用公开模型的 `file_search_collections` 授权。网关同时检查当前 Key 的模型权限及请求中的每个集合 ID，再选择支持原生文件搜索的上游。不同集合可以授权给不同模型别名，即使这些别名使用同一上游连接。

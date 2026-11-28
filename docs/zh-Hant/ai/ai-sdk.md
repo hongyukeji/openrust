@@ -282,6 +282,8 @@ Schedule::configure(|schedule| {
 
 ### Responses WebSocket {#responses-websocket}
 
+在使用原生 OpenAI Responses 上游的公開模型上設定 `"responses_websocket": true`，可透過上游 WebSocket 轉送前台回合。同一通道且閘道 Key、公開模型和上游目標相符時，後續回合會重複使用連線。中斷後的下一個請求會重新連線。背景請求使用 HTTP。
+
 使用 HTTP 端點相同的 Bearer Key 連線到 `wss://your-app.example/v1/responses`。啟用 `unversioned_paths` 時也可使用 `/responses`。傳送 `response.create` JSON 文字訊框，讀取 Responses 事件直到 `response.completed` 或 `response.incomplete`。
 
 ```json

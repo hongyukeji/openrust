@@ -245,6 +245,117 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
 }
 
 #[tokio::test]
+async fn responses_websocket_reuses_upstream_and_discards_interrupted_connections() -> TestResult {
+    use axum::extract::ws::{Message, WebSocketUpgrade};
+    use futures_util::{SinkExt, StreamExt};
+    use openrust::contracts::http::Kernel as _;
+    use openrust::http::client::{Factory, WebSocketConfig, WebSocketMessage};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let upstream_listener = TcpListener::bind("127.0.0.1:0").await?;
+    let upstream_address = upstream_listener.local_addr()?;
+    let connections = Arc::new(AtomicUsize::new(0));
+    let observed = connections.clone();
+    let upstream = axum::Router::new().route("/private/v1/responses", axum::routing::get(
+        move |headers: http::HeaderMap, ws: WebSocketUpgrade| {
+            assert_eq!(headers["authorization"], "Bearer upstream-fixture");
+            let connection = observed.fetch_add(1, Ordering::SeqCst);
+            async move { ws.on_upgrade(move |mut socket| async move {
+                while let Some(Ok(Message::Text(frame))) = socket.recv().await {
+                    let data: Value = serde_json::from_str(frame.as_str()).unwrap();
+                    assert_eq!(data["type"], "response.create");
+                    assert_eq!(data["model"], "private-responses");
+                    assert!(data.get("stream").is_none());
+                    let input = data["input"].as_str().unwrap();
+                    if input == "interrupt" {
+                        assert_eq!(connection, 0);
+                        return;
+                    }
+                    assert_eq!(connection, usize::from(input == "four"));
+                    let event = json!({"type":"response.completed","response":{
+                        "id":format!("resp_{input}"),"object":"response","model":"private-responses",
+                        "status":"completed","output":[],"usage":{"input_tokens":4,"output_tokens":2}}});
+                    socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                }
+            }) }
+        }
+    ));
+    let upstream = tokio::spawn(async move { axum::serve(upstream_listener, upstream).await });
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("background.sqlite");
+    fs::File::create(&database)?;
+    let env_file = files.path().join("gateway.env");
+    fs::write(
+        &env_file,
+        format!(
+            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{upstream_address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nRESPONSES_WEBSOCKET_FIXTURE=true\n"
+        ),
+    )?;
+    let mut app = background_app(&env_file, &database)?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await?;
+    let kernel = Arc::new(kernel);
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut socket = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .connect_websocket(
+            &format!("ws://{address}/v1/responses"),
+            WebSocketConfig::default(),
+        )
+        .await?;
+    for input in ["one", "two", "interrupt", "four"] {
+        let event = json!({"type":"response.create","model":"public-responses","input":input});
+        socket
+            .send(WebSocketMessage::Text(event.to_string().into()))
+            .await?;
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        if input == "interrupt" {
+            assert_eq!(event["type"], "error");
+        } else {
+            assert_eq!(event["type"], "response.completed", "{event}");
+            assert_eq!(event["response"]["model"], "public-responses");
+            assert_eq!(event["response"]["usage"]["output_tokens"], 2);
+        }
+    }
+    socket.close(None).await?;
+    assert_eq!(connections.load(Ordering::SeqCst), 2);
+    let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+    usage.assert_successful();
+    let report: Value = serde_json::from_str(&usage.stdout)?;
+    let rows = report["usage"].as_array().unwrap();
+    assert_eq!(rows.len(), 4, "{report}");
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row["outcome"] == "completed")
+            .count(),
+        3
+    );
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row["outcome"] == "incomplete_stream")
+            .count(),
+        1
+    );
+    server.abort();
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn disabled_routes_are_unavailable() -> TestResult {
     let mut app = fixture()?;
     let response = app.get("/v1/models").await?;
@@ -805,6 +916,9 @@ fn background_app(
             let gateway = values.get_mut("ai_gateway").unwrap();
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["models"]["public-responses"]["responses_state"] = true.into();
+            if env.get("RESPONSES_WEBSOCKET_FIXTURE").as_deref() == Some("true") {
+                gateway["models"]["public-responses"]["responses_websocket"] = true.into();
+            }
             let mut tariff = json!({"currency":"USD","input":"10000","output":"20000","input_token_limit":20,
                 "completion_windows":{"2h":{"input":"5000","output":"10000"},
                     "8h":{"input":"2000","output":"4000"}}});

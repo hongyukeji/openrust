@@ -1,6 +1,6 @@
 use std::{
     collections::{HashSet, VecDeque},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -22,10 +22,14 @@ use openrust::{
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
-use super::{Gateway, HttpResult, Protocol, authorize, error_body, responses};
+use super::{
+    Gateway, HttpResult, Protocol, TextEndpoint, authorize, error_body, relay_with_websocket,
+};
 
 mod replay;
+mod upstream;
 use replay::{Checkpoint, replay_input};
+pub(super) use upstream::Upstream;
 
 const MAX_MESSAGE: usize = 2 * 1024 * 1024;
 const MAX_STREAMS: usize = 4;
@@ -116,6 +120,7 @@ async fn serve(
     let mut running = FuturesUnordered::new();
     let mut active = HashSet::new();
     let mut checkpoints = VecDeque::new();
+    let upstream = Arc::new(Mutex::new(VecDeque::new()));
     let app = app.as_ref();
     let headers = &headers;
     loop {
@@ -153,9 +158,10 @@ async fn serve(
                         }
                         active.insert(turn.lane.clone());
                         let sender = sender.clone();
+                        let upstream = Upstream::new(upstream.clone(), turn.lane.clone());
                         running.push(async move {
                             let lane = turn.lane.clone();
-                            let (message, history) = run(app, headers, turn, &sender).await?;
+                            let (message, history) = run(app, headers, turn, &sender, upstream).await?;
                             sender.send(Frame::Finished {lane, message, history}).await.map_err(|_| ())
                         });
                     }
@@ -300,6 +306,7 @@ async fn run(
     headers: &HeaderMap,
     turn: Turn,
     sender: &mpsc::Sender<Frame>,
+    upstream: Upstream,
 ) -> Result<(Message, History), ()> {
     let mut history = turn
         .body
@@ -323,7 +330,15 @@ async fn run(
     raw.headers_mut().clone_from(headers);
     let (parts, body) = raw.into_parts();
     let mut request = Request::from_parts(parts, body);
-    let Ok(response) = app.scope(responses(&mut request)).await else {
+    let Ok(response) = app
+        .scope(relay_with_websocket(
+            &mut request,
+            TextEndpoint::Responses,
+            None,
+            Some(upstream),
+        ))
+        .await
+    else {
         return fail("upstream_error", "无法执行 Responses 请求");
     };
     let (parts, body) = response.into_parts();
