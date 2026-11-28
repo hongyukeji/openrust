@@ -37,6 +37,7 @@ pub(crate) struct Batch {
     pub(crate) item_count: i32,
     pub(crate) downloaded_at: Option<i64>,
     pub(crate) output_deleted_at: Option<i64>,
+    pub(crate) parent_id: Option<String>,
 }
 
 impl Batch {
@@ -58,6 +59,10 @@ impl Batch {
             endpoint,
             downloaded_at: integer(row, "downloaded_at")?,
             output_deleted_at: integer(row, "output_deleted_at")?,
+            parent_id: match row.get("parent_id") {
+                Some(Value::Text(id)) => Some(id.clone()),
+                _ => None,
+            },
             item_count: integer(row, "item_count")?
                 .and_then(|count| i32::try_from(count).ok())
                 .filter(|count| *count > 0)
@@ -85,6 +90,9 @@ impl UsageStore {
             ("endpoint".into(), batch.endpoint.path().into()),
             ("item_count".into(), i64::from(batch.item_count).into()),
         ]);
+        if let Some(parent) = &batch.parent_id {
+            record.insert("parent_id".into(), parent.as_str().into());
+        }
         if let Some(idempotency) = idempotency {
             record.insert(
                 "idempotency_scope".into(),

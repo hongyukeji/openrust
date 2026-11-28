@@ -39,6 +39,7 @@ fn image_batch_app(
             gateway["groups"] = json!({"team":{"models":["public-image","text-batch"]}});
             gateway["keys"] = json!({
                 "caller":{"key_env":"CALLER_KEY","group":"team"},
+                "other":{"key_env":"OTHER_KEY","group":"team"},
                 "restricted":{"key_env":"RESTRICTED_KEY","group":"team","models":["text-batch"]}
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
@@ -63,7 +64,7 @@ fn image_batch_app(
         })
     })?;
     let mut environment = format!(
-        "AI_GATEWAY_ENABLED=true\nGEMINI_URL={url}\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nRESTRICTED_KEY=text-caller\n"
+        "AI_GATEWAY_ENABLED=true\nGEMINI_URL={url}\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nOTHER_KEY=other-caller\nRESTRICTED_KEY=text-caller\n"
     );
     if let Some(database) = database {
         environment.push_str(&format!(
@@ -189,6 +190,9 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "file-body",
             "delete-output",
             "file-job",
+            "upload-start",
+            "upload-retry",
+            "public-retry",
         ] {
             let (socket, _) = timeout(Duration::from_secs(8), upstream.accept()).await??;
             let mut socket = BufReader::new(socket);
@@ -205,7 +209,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 "delete-output" => "DELETE /v1beta/files/image-results HTTP/1.1",
                 "cancel" => "POST /v1beta/batches/private-public:cancel HTTP/1.1",
                 "upload-start" | "upload-fails" => "POST /upload/v1beta/files HTTP/1.1",
-                "upload-first" | "upload-second" => {
+                "upload-first" | "upload-second" | "upload-retry" => {
                     "POST /upload/v1beta/files?session=batch HTTP/1.1"
                 }
                 _ => "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1",
@@ -246,7 +250,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 ).as_bytes()).await?;
                 continue;
             }
-            if matches!(operation, "upload-first" | "upload-second") {
+            if matches!(operation, "upload-first" | "upload-second" | "upload-retry") {
                 assert_eq!(headers["x-goog-upload-command"], "upload, finalize");
                 let mut body = vec![0; headers["content-length"].parse()?];
                 socket.read_exact(&mut body).await?;
@@ -254,25 +258,34 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                     .lines()
                     .map(serde_json::from_str::<Value>)
                     .collect::<Result<Vec<_>, _>>()?;
-                assert_eq!(rows.len(), if operation == "upload-second" { 3 } else { 2 });
-                assert_eq!(rows[0]["key"], "image.square.square_01");
-                assert_eq!(rows[1]["key"], "image.square.square_02");
-                assert_eq!(
-                    rows[0]["request"]["generationConfig"]["responseModalities"],
-                    json!(["TEXT", "IMAGE"])
-                );
-                assert_eq!(
-                    rows[0]["request"]["generationConfig"]["imageConfig"]["aspectRatio"],
-                    "1:1"
-                );
-                assert_eq!(
-                    rows[0]["request"]["contents"][0]["parts"][0]["text"],
-                    "A blue square"
-                );
-                let name = if operation == "upload-second" {
-                    "files/source-second"
+                if operation == "upload-retry" {
+                    assert_eq!(rows.len(), 1);
+                    assert_eq!(rows[0]["key"], "image.triangle.triangle");
+                    assert_eq!(
+                        rows[0]["request"]["contents"][0]["parts"][0]["text"],
+                        "A triangle"
+                    );
                 } else {
-                    "files/source-first"
+                    assert_eq!(rows.len(), if operation == "upload-second" { 3 } else { 2 });
+                    assert_eq!(rows[0]["key"], "image.square.square_01");
+                    assert_eq!(rows[1]["key"], "image.square.square_02");
+                    assert_eq!(
+                        rows[0]["request"]["generationConfig"]["responseModalities"],
+                        json!(["TEXT", "IMAGE"])
+                    );
+                    assert_eq!(
+                        rows[0]["request"]["generationConfig"]["imageConfig"]["aspectRatio"],
+                        "1:1"
+                    );
+                    assert_eq!(
+                        rows[0]["request"]["contents"][0]["parts"][0]["text"],
+                        "A blue square"
+                    );
+                }
+                let name = match operation {
+                    "upload-second" => "files/source-second",
+                    "upload-retry" => "files/source-retry",
+                    _ => "files/source-first",
                 };
                 let body = json!({"file":{"name":name}}).to_string();
                 socket.get_mut().write_all(format!(
@@ -295,7 +308,10 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 ).as_bytes()).await?;
                 continue;
             }
-            if matches!(operation, "native" | "public" | "public-second") {
+            if matches!(
+                operation,
+                "native" | "public" | "public-second" | "public-retry"
+            ) {
                 let mut body = vec![0; headers["content-length"].parse()?];
                 socket.read_exact(&mut body).await?;
                 let data: Value = serde_json::from_slice(&body)?;
@@ -311,16 +327,17 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                     );
                     assert_eq!(item["metadata"]["key"], "square");
                 } else {
-                    let source = if operation == "public-second" {
-                        "files/source-second"
-                    } else {
-                        "files/source-first"
+                    let source = match operation {
+                        "public-second" => "files/source-second",
+                        "public-retry" => "files/source-retry",
+                        _ => "files/source-first",
                     };
                     assert_eq!(data["batch"]["inputConfig"], json!({"fileName":source}));
                 }
             }
             let id = match operation {
                 "native" => "batches/private-batch",
+                "public-retry" => "batches/private-retry",
                 "public-second" | "get-second" | "content" | "file-job" => "batches/private-second",
                 _ => "batches/private-public",
             };
@@ -416,17 +433,24 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         "idempotency_conflict"
     );
     tokio::time::sleep(Duration::from_millis(20)).await;
-    let second = app.call(
+    let retry = |token: &str| {
         http::Request::post("/v1/images/batches")
-            .header("authorization", "Bearer image-caller")
-            .header("content-type", "application/json")
-            .body(Body::from(json!({"model":"public-image","task_name":"Square","provider":"gemini_api",
-                "aspect_ratio":"1:1","items":[{"custom_id":"square","prompt":"A blue square","output_count":2},
-                    {"custom_id":"triangle","prompt":"A triangle"}]}).to_string()))?,
-    ).await?;
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(Body::from(json!({"model":"public-image","task_name":"Square","provider":"gemini_api",
+            "parent_batch_id":id,
+            "aspect_ratio":"1:1","items":[{"custom_id":"square","prompt":"A blue square","output_count":2},
+                {"custom_id":"triangle","prompt":"A triangle"}]}).to_string()))
+    };
+    assert_eq!(
+        app.call(retry("other-caller")?).await?.status(),
+        StatusCode::NOT_FOUND
+    );
+    let second = app.call(retry("image-caller")?).await?;
     second.assert_ok();
     let second = second.json::<Value>()?;
     let second_id = second["id"].as_str().unwrap();
+    assert_eq!(second["parent_batch_id"], id);
     let page = app
         .call(
             http::Request::get(format!(
@@ -439,6 +463,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         .json::<Value>()?;
     assert_eq!(page["has_more"], true);
     assert_eq!(page["data"][0]["id"], second_id);
+    assert_eq!(page["data"][0]["parent_batch_id"], id);
     assert_eq!(page["next_cursor"], second_id);
     let export = |token: &str| {
         http::Request::get(format!(
@@ -686,6 +711,23 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         repeated.json::<Value>()?["output_deleted_at"],
         removed["output_deleted_at"]
     );
+    let retried = app
+        .call(
+            http::Request::post("/v1/images/batches")
+                .header("authorization", "Bearer image-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"model":"public-image","parent_batch_id":second_id,
+            "items":[{"custom_id":"triangle","prompt":"A triangle"}]})
+                    .to_string(),
+                ))?,
+        )
+        .await?;
+    retried.assert_ok();
+    let retried = retried.json::<Value>()?;
+    assert_eq!(retried["parent_batch_id"], id);
+    assert_eq!(retried["item_count"], 1);
+    assert_ne!(retried["id"], second_id);
     fixture.await??;
     Ok(())
 }

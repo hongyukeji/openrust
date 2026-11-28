@@ -121,6 +121,7 @@ pub(super) enum Presentation<'a> {
         task_name: &'a str,
         idempotency: Option<&'a BatchIdempotency>,
         source_keys: &'a [Option<String>],
+        parent_id: Option<&'a str>,
     },
 }
 
@@ -246,6 +247,10 @@ pub(super) async fn submit(
             item_count: count,
             downloaded_at: None,
             output_deleted_at: None,
+            parent_id: match presentation {
+                Presentation::Native(_) => None,
+                Presentation::Image { parent_id, .. } => parent_id.map(str::to_owned),
+            },
         };
         let idempotency = match presentation {
             Presentation::Native(_) => None,

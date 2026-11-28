@@ -45,6 +45,7 @@ pub(super) fn models(request: &mut Request) -> HttpFuture<'_, HttpResult> {
 #[serde(deny_unknown_fields)]
 struct ImageBatchInput {
     model: String,
+    parent_batch_id: Option<String>,
     #[serde(default)]
     task_name: String,
     provider: Option<String>,
@@ -118,22 +119,46 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         {
             return not_found();
         }
-        if gateway.usage_store.is_none() {
+        let Some(store) = &gateway.usage_store else {
             return storage_error();
-        }
+        };
         let (payload, count) = match input.payload() {
             Ok(value) => value,
             Err(message) => return invalid(message),
         };
-        let idempotency = idempotency_scope.map(|scope| BatchIdempotency {
-            scope,
-            digest: session_affinity::key(&[&input.model, &payload.to_string()]),
+        let parent = input
+            .parent_batch_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty());
+        let idempotency = idempotency_scope.map(|scope| {
+            let encoded = payload.to_string();
+            let digest = match parent {
+                Some(parent) => session_affinity::key(&[&input.model, &encoded, parent]),
+                None => session_affinity::key(&[&input.model, &encoded]),
+            };
+            BatchIdempotency { scope, digest }
         });
         if let Some(idempotency) = &idempotency
             && let Some(response) = replay(&gateway, &key, idempotency).await
         {
             return response;
         }
+        let parent_id = if let Some(id) = parent {
+            if !gemini_batches::valid_id(id) {
+                return not_found();
+            }
+            match store
+                .gemini_batch(&gemini_batches::image_owner(&key), id)
+                .await
+            {
+                Ok(Some(parent)) => Some(parent.parent_id.unwrap_or(parent.id)),
+                Ok(None) => return not_found(),
+                Err(_) => return storage_error(),
+            }
+        } else {
+            None
+        };
         // 保持已有请求摘要稳定。归组字段只用于关联供应商结果。
         let original_ids = input.items.iter().flat_map(|item| {
             std::iter::repeat_n(item.custom_id.as_str(), item.output_count.unwrap_or(1))
@@ -158,6 +183,7 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
                 task_name: &input.task_name,
                 idempotency: idempotency.as_ref(),
                 source_keys: &source_keys,
+                parent_id: parent_id.as_deref(),
             },
         )
         .await
@@ -922,7 +948,7 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
     {
         (success, failed) = (None, None);
     }
-    json!({
+    let mut view = json!({
         "id":batch.id,"object":"image.batch","task_name":task_name,
         "status":if batch.output_deleted_at.is_some() { "output_deleted" } else { status(job) },
         "model":batch.model,"provider":"gemini_api","item_count":batch.item_count,
@@ -932,7 +958,11 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
         "submitted_at":metadata["createTime"].as_str().and_then(rfc3339_seconds),
         "success_count":success,
         "fail_count":failed
-    })
+    });
+    if let Some(parent) = &batch.parent_id {
+        view["parent_batch_id"] = json!(parent);
+    }
+    view
 }
 
 fn status(job: &Value) -> &'static str {

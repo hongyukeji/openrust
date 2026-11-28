@@ -58,6 +58,8 @@ mod image_batch_download_migration;
 mod image_batch_idempotency_migration;
 #[path = "../database/migrations/2026_11_28_000033_add_output_deleted_at_to_ai_gateway_gemini_batches.rs"]
 mod image_batch_output_migration;
+#[path = "../database/migrations/2026_11_28_000034_add_parent_id_to_ai_gateway_gemini_batches.rs"]
+mod image_batch_parent_migration;
 #[path = "../database/migrations/2026_11_28_000030_add_claim_deadline_to_ai_gateway_image_tasks.rs"]
 mod image_claim_migration;
 #[path = "../database/migrations/2026_11_28_000029_create_ai_gateway_image_tasks_table.rs"]
@@ -266,6 +268,10 @@ static USAGE_MIGRATIONS: &[MigrationEntry] = &[
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000033_add_output_deleted_at_to_ai_gateway_gemini_batches.rs",
         &image_batch_output_migration::MIGRATION,
     ),
+    MigrationEntry::new(
+        "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000034_add_parent_id_to_ai_gateway_gemini_batches.rs",
+        &image_batch_parent_migration::MIGRATION,
+    ),
 ];
 
 #[derive(Default, Deserialize)]
@@ -444,6 +450,10 @@ impl ServiceProvider for AiGatewayServiceProvider {
                     (
                         "database/migrations/2026_11_28_000033_add_output_deleted_at_to_ai_gateway_gemini_batches.rs",
                         include_bytes!("../database/migrations/2026_11_28_000033_add_output_deleted_at_to_ai_gateway_gemini_batches.rs"),
+                    ),
+                    (
+                        "database/migrations/2026_11_28_000034_add_parent_id_to_ai_gateway_gemini_batches.rs",
+                        include_bytes!("../database/migrations/2026_11_28_000034_add_parent_id_to_ai_gateway_gemini_batches.rs"),
                     ),
                 ],
                 "ai-gateway-migrations",
