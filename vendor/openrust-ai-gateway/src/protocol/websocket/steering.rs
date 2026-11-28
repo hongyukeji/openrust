@@ -19,6 +19,7 @@ pub(in crate::protocol) struct Steering {
     receiver: Mutex<Option<mpsc::Receiver<Value>>>,
     enabled: AtomicBool,
     pending: AtomicBool,
+    input: Mutex<Option<Value>>,
     successor: Mutex<Option<Call>>,
 }
 
@@ -30,6 +31,7 @@ impl Steering {
             receiver: Mutex::new(Some(receiver)),
             enabled: AtomicBool::new(false),
             pending: AtomicBool::new(false),
+            input: Mutex::new(None),
             successor: Mutex::new(None),
         }
     }
@@ -63,6 +65,15 @@ impl Steering {
 
     pub(super) fn set_pending(&self, pending: bool) {
         self.pending.store(pending, Ordering::Relaxed);
+    }
+
+    pub(super) fn begin(&self, input: Value) {
+        *self.input.lock().expect("转向输入锁可用") = Some(input);
+        self.set_pending(true);
+    }
+
+    pub(super) fn take_input(&self) -> Option<Value> {
+        self.input.lock().ok()?.take()
     }
 
     pub(super) fn pending(&self) -> bool {

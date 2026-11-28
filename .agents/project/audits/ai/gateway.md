@@ -1199,3 +1199,5 @@ G07 的下游入口已按官方事件参考校验转向帧字段和用户消息�
 G07 已接入单次文本转向的自动后继。显式 store=false、无工具且启用持久用量的原生通道，在发帧前按原模型和账号登记后继用量尝试，复用限流、输出配额和预算规则。回环夹具核对上游转向帧使用当前父响应 ID，并在同连接上发送 accepted、父响应以 steered 原因结束、后继创建及完成。账本分别记录两次尝试的不同输入及输出 Token。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-auto-steer-*.log。父响应正常完成、工具结果或审批续接、后继回放、多次转向、非文本输入及真实供应商仍待补验或实现。
 
 G07 已补验父响应正常完成后触发自动后继。父响应正常完成和因 steered 结束两条路径均在后继创建后注入带不同用量的重复父终态，网关丢弃重复帧，父响应及后继各只结算一次。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-normal-parent-*.log。
+
+G07 的文本自动后继通过终态校验和结算后可续接。同通道在已有连接上发送后继原生 ID 和新增输入。另一通道无可复用连接时调用原检查点规则重建文本历史，顺序为父输入、父输出、转向输入、后继输出及新增输入。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项回环验收，覆盖上述两种路径。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-successor-replay-*.log。检查点仍受支持的输入输出类型与体积约束。

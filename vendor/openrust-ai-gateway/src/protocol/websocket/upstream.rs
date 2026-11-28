@@ -146,14 +146,14 @@ impl Upstream {
                                 continue;
                             }
                         };
-                        let frame = json!({"type":"response.steer","previous_response_id":parent,"input":input});
+                        let frame = json!({"type":"response.steer","previous_response_id":parent,"input":&input});
                         if !matches!(tokio::time::timeout(WRITE_TIMEOUT,
                             socket.send(WebSocketMessage::Text(frame.to_string().into()))).await, Ok(Ok(()))) {
                             call.outcome("upstream_error");
                             call.settle().await;
                             break;
                         }
-                        steering.set_pending(true);
+                        steering.begin(input);
                         successor = Some(call);
                         continue;
                     }
@@ -241,10 +241,6 @@ impl Upstream {
                             yield Ok(bytes);
                         }
                         continue;
-                    }
-                    if steered {
-                        yield Ok(bytes);
-                        break;
                     }
                     if let Some(receiver) = commands.as_mut() {
                         receiver.close();

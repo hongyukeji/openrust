@@ -27,7 +27,7 @@ use super::{Gateway, HttpResult, Protocol, TextEndpoint, authorize, error_body, 
 mod replay;
 mod steering;
 mod upstream;
-use replay::{Checkpoint, replay_input};
+use replay::{Checkpoint, replay_input, replay_steering};
 pub(super) use steering::{Steering, SteeringAdmission};
 pub(super) use upstream::Upstream;
 
@@ -490,7 +490,11 @@ async fn run(
         };
         let terminal = match kind {
             "response.completed" | "response.incomplete" if upstream.steering.pending() => {
-                history = None;
+                history = history.take().and_then(|(model, input)| {
+                    let steer = upstream.steering.take_input()?;
+                    replay_steering(input, data.get("response")?, &steer)
+                        .map(|input| (model, input))
+                });
                 waiting_for_successor = true;
                 None
             }

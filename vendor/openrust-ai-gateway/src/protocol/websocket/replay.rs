@@ -18,11 +18,11 @@ impl Checkpoint {
     ) -> Option<Self> {
         let id = response["id"].as_str().filter(|id| valid_id(id))?;
         let output = response["output"].as_array()?;
-        if output.is_empty() != warmup || input.len() + output.len() > MAX_ITEMS {
+        if output.is_empty() != warmup {
             return None;
         }
-        input.extend(output.iter().map(replay_item).collect::<Option<Vec<_>>>()?);
-        bounded(&input).then(|| Self {
+        append_output(&mut input, output)?;
+        Some(Self {
             id: id.into(),
             model,
             history: input,
@@ -53,6 +53,28 @@ impl Checkpoint {
         body.insert("input".into(), Value::Array(full));
         Ok(next)
     }
+}
+
+fn append_output(input: &mut Vec<Value>, output: &[Value]) -> Option<()> {
+    if input.len() + output.len() > MAX_ITEMS {
+        return None;
+    }
+    input.extend(output.iter().map(replay_item).collect::<Option<Vec<_>>>()?);
+    bounded(input).then_some(())
+}
+
+pub(super) fn replay_steering(
+    mut history: Vec<Value>,
+    parent: &Value,
+    steer: &Value,
+) -> Option<Vec<Value>> {
+    append_output(&mut history, parent["output"].as_array()?)?;
+    let input = input_items(Some(steer))?;
+    if history.len() + input.len() > MAX_ITEMS {
+        return None;
+    }
+    history.extend(input);
+    bounded(&history).then_some(history)
 }
 
 pub(super) fn replay_input(input: Option<&Value>) -> Option<Vec<Value>> {
