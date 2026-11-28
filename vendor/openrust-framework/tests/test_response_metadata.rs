@@ -326,6 +326,30 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         .assert_view_missing("user.other");
     assert_eq!(response.view_data(Some("user"))["name"], "Ada");
     assert_eq!(response.view_data(None)["created"], "creator");
+    let response = response.with_exceptions([openrust::contracts::debug::SharedException::new(
+        std::io::Error::other("view-diagnostic"),
+    )]);
+    let checks: [fn(&TestResponse); 3] = [
+        |response| {
+            response.assert_view_is("unexpected");
+        },
+        |response| {
+            response.assert_view_has("user.name", Some(&"unexpected".into()));
+        },
+        |response| {
+            response.assert_view_missing("user.name");
+        },
+    ];
+    for check in checks {
+        let failure = catch_unwind(AssertUnwindSafe(|| check(&response)));
+        assert!(
+            failure
+                .unwrap_err()
+                .downcast::<String>()
+                .unwrap()
+                .contains("view-diagnostic")
+        );
+    }
     response
         .assert_view_has_all(&ViewValue::from(json!(["created", "shared"])))
         .assert_view_has_all(&ViewValue::from(json!({"composed":"composer"})))

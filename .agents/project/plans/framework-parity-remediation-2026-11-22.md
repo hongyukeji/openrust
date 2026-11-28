@@ -1281,3 +1281,5 @@ TestResponse 的流式正文和流式 JSON 内容断言在不匹配时附带响�
 TestResponse 的正文和可见文本包含、排除、顺序断言在失败时附带请求异常，UTF-8 解码错误也包含该诊断。通过真实 HTTP 响应验证六种匹配失败都保留原异常。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项和 test_response_assertions 11 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-text-diagnostics.log。
 
 TestResponse 的 JSON 路径、片段、结构、计数、类型与子集断言在失败时附带请求异常。真实 JSON HTTP 500 响应验证路径、片段、结构和计数的失败诊断。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项与 test_response_assertions 11 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-json-diagnostics.log。
+
+TestResponse 的视图断言及视图数据读取失败时附带响应诊断。真实 HTTP 500 验证非视图入口，实际渲染视图验证视图名、字段值与字段缺失断言保留显式附加的异常。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项与 test_response_metadata 9 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-view-diagnostics.log。

@@ -328,13 +328,21 @@ impl TestResponse {
         self.assert_streamed_content(encoded)
     }
 
+    #[track_caller]
     fn view(&self) -> &crate::view::RenderedView {
-        self.original_view.as_deref().expect("响应不是视图")
+        self.original_view
+            .as_deref()
+            .unwrap_or_else(|| panic!("响应不是视图{}", self.response_diagnostic()))
     }
 
     #[track_caller]
     pub fn assert_view_is(&self, name: &str) -> &Self {
-        assert_eq!(self.view().name, name, "响应视图名称不匹配");
+        assert_eq!(
+            self.view().name,
+            name,
+            "响应视图名称不匹配{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -345,7 +353,7 @@ impl TestResponse {
             || ViewValue::Object(data.clone()),
             |key| {
                 data.get(key)
-                    .unwrap_or_else(|| panic!("视图缺少字段 {key}"))
+                    .unwrap_or_else(|| panic!("视图缺少字段 {key}{}", self.response_diagnostic()))
                     .clone()
             },
         )
@@ -364,10 +372,15 @@ impl TestResponse {
             };
             assert!(
                 equal,
-                "视图字段 {key} 不匹配，实际 {actual:?}，预期 {expected:?}"
+                "视图字段 {key} 不匹配，实际 {actual:?}，预期 {expected:?}{}",
+                self.response_diagnostic()
             );
         } else {
-            assert!(actual.is_some(), "视图缺少字段 {key}");
+            assert!(
+                actual.is_some(),
+                "视图缺少字段 {key}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
@@ -379,7 +392,11 @@ impl TestResponse {
         predicate: impl FnOnce(&ViewValue) -> bool,
     ) -> &Self {
         let actual = view_path(&self.view().data, key).unwrap_or(&ViewValue::Null);
-        assert!(predicate(actual), "视图字段 {key} 未满足断言条件");
+        assert!(
+            predicate(actual),
+            "视图字段 {key} 未满足断言条件{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -388,28 +405,36 @@ impl TestResponse {
         match bindings {
             ViewValue::Array(keys) => {
                 for key in keys {
-                    self.assert_view_has(key.as_str().expect("视图字段名必须为字符串"), None);
+                    self.assert_view_has(self.view_key(key), None);
                 }
             }
             ViewValue::Object(fields) => {
                 for (key, value) in fields {
                     if crate::support::data_integer_key(key) {
-                        self.assert_view_has(value.as_str().expect("视图字段名必须为字符串"), None);
+                        self.assert_view_has(self.view_key(value), None);
                     } else {
                         self.assert_view_has(key, Some(value));
                     }
                 }
             }
-            _ => panic!("视图预期必须为字段列表或对象"),
+            _ => panic!("视图预期必须为字段列表或对象{}", self.response_diagnostic()),
         }
         self
+    }
+
+    #[track_caller]
+    fn view_key<'a>(&self, value: &'a ViewValue) -> &'a str {
+        value
+            .as_str()
+            .unwrap_or_else(|| panic!("视图字段名必须为字符串{}", self.response_diagnostic()))
     }
 
     #[track_caller]
     pub fn assert_view_missing(&self, key: &str) -> &Self {
         assert!(
             view_path(&self.view().data, key).is_none(),
-            "视图包含字段 {key}"
+            "视图包含字段 {key}{}",
+            self.response_diagnostic()
         );
         self
     }
