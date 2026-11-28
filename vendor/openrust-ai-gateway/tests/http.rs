@@ -833,6 +833,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
 #[tokio::test]
 async fn async_image_edit_preserves_original_and_mask() -> TestResult {
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
+    const SECOND_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRfoAAAAASUVORK5CYII=";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let router = axum::Router::new().route(
@@ -848,12 +849,21 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
                         boundary,
                     );
                     let mut seen = std::collections::BTreeMap::new();
+                    let mut images = Vec::new();
                     while let Some(field) = parts.next_field().await.unwrap() {
                         let name = field.name().unwrap().to_owned();
-                        assert!(seen.insert(name, field.bytes().await.unwrap()).is_none());
+                        let bytes = field.bytes().await.unwrap();
+                        if name == "image[]" {
+                            images.push(bytes);
+                        } else {
+                            assert!(seen.insert(name, bytes).is_none());
+                        }
                     }
                     let png = openrust::support::Str::from_base64(PNG).unwrap();
-                    assert_eq!(seen["image"].as_ref(), png);
+                    let second = openrust::support::Str::from_base64(SECOND_PNG).unwrap();
+                    assert_eq!(images.len(), 2);
+                    assert_eq!(images[0].as_ref(), png);
+                    assert_eq!(images[1].as_ref(), second);
                     assert_eq!(seen["mask"].as_ref(), png);
                     assert_eq!(seen["model"].as_ref(), b"private-image");
                     assert_eq!(seen["prompt"].as_ref(), b"  edit fixture  ");
@@ -913,11 +923,16 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         "--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture-image\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n  edit fixture  \r\n"
     ).into_bytes();
     let png = openrust::support::Str::from_base64(PNG)?;
-    for name in ["image", "mask"] {
+    let second = openrust::support::Str::from_base64(SECOND_PNG)?;
+    for (name, contents) in [
+        ("image[]", png.as_slice()),
+        ("image[]", second.as_slice()),
+        ("mask", png.as_slice()),
+    ] {
         multipart.extend(format!(
             "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"fixture.png\"\r\nContent-Type: image/png\r\n\r\n"
         ).as_bytes());
-        multipart.extend_from_slice(&png);
+        multipart.extend_from_slice(contents);
         multipart.extend_from_slice(b"\r\n");
     }
     multipart.extend(format!("--{boundary}--\r\n").as_bytes());

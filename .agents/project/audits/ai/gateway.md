@@ -624,6 +624,8 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 
 `POST /v1/images/edits/async` 接收非流式 JSON 或 multipart。网关先检查公开模型权限，multipart 复用同步编辑的图片与遮罩校验。后台任务使用原编辑端点执行。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环分别验证 JSON 内联数据和 multipart 原图及遮罩、提示词空格、任务完成及跨 Key 下载拒绝。SQLite 17 项 HTTP 回归和严格 Clippy 通过，日志为 `gateway-image-task-edit*.log`。多图编辑、上游 URL 结果和供应商实机待验。
 
+异步 multipart 多图编辑另用两张不同的 PNG 验证 `image[]` 的发送顺序、原图与遮罩字节及结果下载。Windows 三库回环通过，SQLite 共 17 项 HTTP 回归通过。日志为 `gateway-image-task-multi-edit*.log`。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
