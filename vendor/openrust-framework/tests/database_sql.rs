@@ -48,7 +48,7 @@ struct Root(PathBuf);
 impl Root {
     fn new() -> Self {
         let root = std::env::temp_dir().join(format!(
-            "openrust-sql-{}-{}",
+            "database-sql-{}-{}",
             std::process::id(),
             fastrand::u64(..)
         ));

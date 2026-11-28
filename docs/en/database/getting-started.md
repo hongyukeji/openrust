@@ -35,7 +35,7 @@ Set the application's `MYSQL_ATTR_SSL_CA` to the CA certificate and use a `DB_HO
 
 #### Oracle Linux 7 image {#mysql-57-oracle-linux-7}
 
-The original `mysql:5.7` image lacks the server-side ECDHE setup needed by OpenRust. Build the derived image from the repository root. It enables ephemeral curve selection for the pinned MySQL 5.7.44 server and applies the TLS settings above.
+The original `mysql:5.7` image lacks the server-side ECDHE setup required by the MySQL client. Build the derived image from the repository root. It enables ephemeral curve selection for the pinned MySQL 5.7.44 server and applies the TLS settings above.
 
 ```sh
 docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecdhe

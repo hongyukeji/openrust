@@ -1,3 +1,6 @@
+#[path = "support/sqlite_cleanup.rs"]
+mod sqlite_cleanup;
+
 use std::sync::Arc;
 
 use openrust::{
@@ -217,15 +220,19 @@ async fn verify(config: Document, native_type: &str) {
         .statement("DROP TABLE json_codec_records", &[])
         .await
         .unwrap();
+    for connection in [&first, &second, &default] {
+        connection.disconnect();
+    }
 }
 
 #[tokio::test]
 async fn json_cast_codec_on_sqlite() {
-    let path =
-        std::env::temp_dir().join(format!("openrust-json-codec-{}.sqlite", fastrand::u64(..)));
+    let path = std::env::temp_dir().join(format!("model-json-codec-{}.sqlite", fastrand::u64(..)));
     std::fs::File::create_new(&path).unwrap();
     verify(json!({"driver":"sqlite","database":path}), "TEXT").await;
-    std::fs::remove_file(path).unwrap();
+    sqlite_cleanup::remove(|| std::fs::remove_file(&path))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

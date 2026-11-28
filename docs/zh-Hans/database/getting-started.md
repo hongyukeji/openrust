@@ -35,7 +35,7 @@ ssl_cipher=ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384
 
 #### Oracle Linux 7 镜像 {#mysql-57-oracle-linux-7}
 
-原版 `mysql:5.7` 镜像缺少 OpenRust 所需的服务端 ECDHE 设置。从仓库根目录构建派生镜像。它为固定的 MySQL 5.7.44 服务端启用临时曲线选择，并应用上面的 TLS 配置。
+原版 `mysql:5.7` 镜像缺少 MySQL 客户端所需的服务端 ECDHE 设置。从仓库根目录构建派生镜像。它为固定的 MySQL 5.7.44 服务端启用临时曲线选择，并应用上面的 TLS 配置。
 
 ```sh
 docker build --platform linux/amd64 -t openrust/mysql57-ecdhe docker/mysql57-ecdhe

@@ -1180,7 +1180,7 @@ pub async fn upsert_comments<P: Model, I: Model, R: Model>(
 }
 ```
 
-`BelongsTo` 會將 `upsert` 轉發至所屬模型表。`MorphTo` 依宣告模型上已註冊的多型別名選擇目標表。OpenRust 要求非空批次具有有效別名。每次呼叫都使用傳入的衝突欄位，宣告模型的關聯維持原樣。
+`BelongsTo` 會將 `upsert` 轉發至所屬模型表。`MorphTo` 依宣告模型上已註冊的多型別名選擇目標表。非空批次需要有效別名。每次呼叫都使用傳入的衝突欄位，宣告模型的關聯維持原樣。
 
 ```rust
 use openrust::database::{
@@ -1485,7 +1485,7 @@ fn touches() -> openrust::database::eloquent::Touches<Self> {
 
 使用 `with_touching_related()` 後，附加、更新中介資料表、解除、同步或切換產生變更時，框架批次更新操作後仍有關聯的模型。更新時間戳記與中介資料表寫入共用交易，並遵循中介資料表篩選、多型型別和相關模型的作用域。可透過 `touch(&parent)` 主動更新相關模型，即使關聯未啟用自動觸碰。
 
-需要在宣告端模型自身發生變更時更新相關模型，可在 `Model::touches()` 中透過 `belongs_to_many` 或 `morph_to_many` 宣告關聯。有變更的儲存會批次更新時間戳記，並沿相關模型自己的宣告遞迴傳播。批次更新不會觸發相關模型的 `Saved` 事件。中介資料表寫入時，父模型上的相符宣告會更新相關模型，相關模型上的相符反向宣告會更新父模型。OpenRust 依模型型別、中介資料表、鍵對應、多型別名和中介資料表篩選識別關聯。宣告和寫入請使用同一描述符，反向關聯需交換兩端的鍵。也可使用 `with_touching_related()` 和 `with_touching_parent()` 明確啟用。
+需要在宣告端模型自身發生變更時更新相關模型，可在 `Model::touches()` 中透過 `belongs_to_many` 或 `morph_to_many` 宣告關聯。有變更的儲存會批次更新時間戳記，並沿相關模型自己的宣告遞迴傳播。批次更新不會觸發相關模型的 `Saved` 事件。中介資料表寫入時，父模型上的相符宣告會更新相關模型，相關模型上的相符反向宣告會更新父模型。框架依模型型別、中介資料表、鍵對應、多型別名和中介資料表篩選識別關聯。宣告和寫入請使用同一描述符，反向關聯需交換兩端的鍵。也可使用 `with_touching_related()` 和 `with_touching_parent()` 明確啟用。
 
 ```rust
 fn touches() -> openrust::database::eloquent::Touches<Self> {

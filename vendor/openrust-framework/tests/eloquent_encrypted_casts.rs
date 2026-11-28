@@ -1,3 +1,6 @@
+#[path = "support/sqlite_cleanup.rs"]
+mod sqlite_cleanup;
+
 use openrust::{
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
     database::{
@@ -308,6 +311,9 @@ async fn verify(config: Json) {
             .unwrap(),
         b"private sentinel"
     );
+    for connection in [&old, &rotated, &wrong, &missing] {
+        connection.disconnect();
+    }
 }
 
 async fn verify_projections(
@@ -450,11 +456,12 @@ fn verify_json_edits(record: &mut Record) {
 
 #[tokio::test]
 async fn encrypted_attributes_rotate_on_sqlite() {
-    let path =
-        std::env::temp_dir().join(format!("openrust-encrypted-{}.sqlite", fastrand::u64(..)));
+    let path = std::env::temp_dir().join(format!("encrypted-casts-{}.sqlite", fastrand::u64(..)));
     std::fs::File::create_new(&path).unwrap();
     verify(json!({"driver": "sqlite", "database": path})).await;
-    std::fs::remove_file(path).unwrap();
+    sqlite_cleanup::remove(|| std::fs::remove_file(&path))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

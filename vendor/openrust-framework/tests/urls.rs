@@ -830,8 +830,7 @@ fn local_links(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 #[tokio::test]
 async fn serves_private_local_files_only_with_the_matching_temporary_method() {
-    let root =
-        std::env::temp_dir().join(format!("openrust-signed-files-{:016x}", fastrand::u64(..)));
+    let root = std::env::temp_dir().join(format!("signed-files-{:016x}", fastrand::u64(..)));
     let root_guard = TestRoot(root.clone());
     std::fs::create_dir_all(root.join("public/storage")).unwrap();
     std::fs::write(root.join("public/storage/public.txt"), b"public data").unwrap();

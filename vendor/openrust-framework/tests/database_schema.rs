@@ -1,3 +1,6 @@
+#[path = "support/sqlite_cleanup.rs"]
+mod sqlite_cleanup;
+
 use std::{collections::BTreeMap, sync::Arc};
 
 use futures_util::TryStreamExt as _;
@@ -1338,7 +1341,7 @@ async fn schema_facade_uses_the_artisan_application_connection() {
     }
 
     let root = std::env::temp_dir().join(format!(
-        "openrust-schema-{}-{}",
+        "database-schema-{}-{}",
         std::process::id(),
         fastrand::u64(..)
     ));
@@ -1364,8 +1367,10 @@ async fn schema_facade_uses_the_artisan_application_connection() {
             .await
             .unwrap()
     );
-    drop(isolated);
-    std::fs::remove_dir_all(root).unwrap();
+    isolated.disconnect();
+    sqlite_cleanup::remove(|| std::fs::remove_dir_all(&root))
+        .await
+        .unwrap();
 }
 
 #[tokio::test]
@@ -1373,7 +1378,7 @@ async fn cancelled_sqlite_rebuild_finishes_and_restores_foreign_key_checks() {
     use std::time::Duration;
 
     let file = std::env::temp_dir().join(format!(
-        "openrust-schema-cancel-{}-{}.sqlite",
+        "database-schema-cancel-{}-{}.sqlite",
         std::process::id(),
         fastrand::u64(..),
     ));
@@ -1452,8 +1457,10 @@ async fn cancelled_sqlite_rebuild_finishes_and_restores_foreign_key_checks() {
         "in flight".into()
     );
     drop(schema);
-    drop(db);
-    std::fs::remove_file(file).unwrap();
+    db.disconnect();
+    sqlite_cleanup::remove(|| std::fs::remove_file(&file))
+        .await
+        .unwrap();
 }
 
 async fn verify_foreign_key_scope(db: Connection, mysql: bool) {

@@ -1180,7 +1180,7 @@ pub async fn upsert_comments<P: Model, I: Model, R: Model>(
 }
 ```
 
-`BelongsTo` forwards `upsert` to the owner table. `MorphTo` selects the owner table from the declaring model’s registered morph alias. A nonempty batch requires a valid alias in OpenRust. Each call uses the supplied conflict columns and leaves the declaring model’s association as it was.
+`BelongsTo` forwards `upsert` to the owner table. `MorphTo` selects the owner table from the declaring model’s registered morph alias. A nonempty batch requires a valid alias. Each call uses the supplied conflict columns and leaves the declaring model’s association as it was.
 
 ```rust
 use openrust::database::{
@@ -1485,7 +1485,7 @@ Enable `with_touching_parent()` on a many-to-many relation to update the declari
 
 Enable `with_touching_related()` to refresh all models still linked after an attach, pivot update, detach, sync, or toggle changes the relationship. The update shares the pivot transaction and respects pivot filters, morph type, and related model scopes. It updates timestamps in bulk. Call `touch(&parent)` to refresh linked models explicitly, even on a descriptor without automatic touching.
 
-To refresh related models when the declaring model itself changes, add the relationship to `Model::touches()` with `belongs_to_many` or `morph_to_many`. A dirty save updates linked timestamps in bulk and follows each related model’s own touch declarations without firing its `Saved` event for the bulk update. During pivot writes, a matching declaration on the parent refreshes the related models, and a matching inverse declaration on the related model refreshes the parent. OpenRust matches model types, pivot table, key mappings, morph alias, and pivot filters. Use the same descriptor for the declaration and the write. For the inverse, swap the parent and related keys. `with_touching_related()` and `with_touching_parent()` also enable touching explicitly.
+To refresh related models when the declaring model itself changes, add the relationship to `Model::touches()` with `belongs_to_many` or `morph_to_many`. A dirty save updates linked timestamps in bulk and follows each related model’s own touch declarations without firing its `Saved` event for the bulk update. During pivot writes, a matching declaration on the parent refreshes the related models, and a matching inverse declaration on the related model refreshes the parent. The framework matches model types, pivot table, key mappings, morph alias, and pivot filters. Use the same descriptor for the declaration and the write. For the inverse, swap the parent and related keys. `with_touching_related()` and `with_touching_parent()` also enable touching explicitly.
 
 ```rust
 fn touches() -> openrust::database::eloquent::Touches<Self> {
