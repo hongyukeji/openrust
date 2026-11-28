@@ -1,6 +1,7 @@
 """Hive V2 点播送审、私有版本与可靠回执的真实消费者。"""
 
 import argparse
+from contextlib import closing
 import http.client
 import http.server
 import json
@@ -323,7 +324,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
         artisan(summary, "drivers:moderation-review", "submit", "app", "tenant", next_review["id"])
         change = f"UPDATE moderation_checks SET available_at = 1 WHERE id = '{next_review['check_id']}'"
         if driver == "sqlite":
-            with sqlite3.connect(sqlite) as connection:
+            with closing(sqlite3.connect(sqlite)) as connection, connection:
                 connection.execute(change)
         else:
             DATABASE["database_rows"](DATABASE["database_container"](), change)
@@ -379,7 +380,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
             artisan(current, "drivers:moderation-review", "submit", "app", "tenant", intent["id"])
             due = f"UPDATE moderation_checks SET available_at = 1 WHERE id = '{intent['check_id']}'"
             if driver == "sqlite":
-                with sqlite3.connect(sqlite) as connection:
+                with closing(sqlite3.connect(sqlite)) as connection, connection:
                     connection.execute(due)
             else:
                 DATABASE["database_rows"](DATABASE["database_container"](), due)

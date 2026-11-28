@@ -1,6 +1,7 @@
 """Sightengine 点播提交、查询和停止，检查 GET 凭据从观察事件中移除。"""
 
 import argparse
+from contextlib import closing
 import http.client
 import http.server
 import json
@@ -260,12 +261,12 @@ def exercise(binary, work, storage_env, storage, *, credentials=False, media_ca=
         assert json.loads(artisan(cached, COMMAND, "query", TASK)) == checked
         assert json.loads(artisan(cached, COMMAND, "queue", TASK)) == {"queued": True}
         path = work / "worker-results.json"
-        with sqlite3.connect(database) as conn:
+        with closing(sqlite3.connect(database)) as conn, conn:
             payload, = conn.execute("SELECT payload FROM jobs").fetchone()
             assert TASK in payload and all(value not in payload for value in sensitive)
         artisan(cached | {"MODERATION_FIXTURE_RESULT": str(path)}, "queue:work", "database", "--once")
         assert json.loads(path.read_text()) == checked
-        with sqlite3.connect(database) as conn:
+        with closing(sqlite3.connect(database)) as conn, conn:
             assert conn.execute("SELECT COUNT(*) FROM jobs").fetchone() == (0,)
             assert conn.execute("SELECT COUNT(*) FROM failed_jobs").fetchone() == (0,)
         assert supplier.posted == [(first, original), (last, changed), (first, original), (first, original)]
@@ -315,7 +316,7 @@ def exercise(binary, work, storage_env, storage, *, credentials=False, media_ca=
             encoded = json.dumps(query)
             assert not any(value in encoded for value in (*sensitive, old_endpoint))
             assert json.loads(artisan(pinned_env, COMMAND, "queue-pinned", encoded)) == {"queued": True}
-            with sqlite3.connect(database) as conn:
+            with closing(sqlite3.connect(database)) as conn, conn:
                 payload, = conn.execute("SELECT payload FROM jobs").fetchone()
                 assert TASK in payload and not any(value in payload for value in (*sensitive, old_endpoint))
 

@@ -1,6 +1,7 @@
 """腾讯 VM 标准点播：真实 HTTP、Artisan、Worker 与独立 TC3。"""
 
 import argparse
+from contextlib import closing
 import http.client
 import http.server
 import json
@@ -248,13 +249,13 @@ def exercise(binary, directory, storage_env, storage, *, media_ca=None):
         assert json.loads(artisan(cached, COMMAND, "query", TASK)) == checked
         assert json.loads(artisan(cached, COMMAND, "cancel", "pending")) == {"cancelled": True}
         assert json.loads(artisan(cached, COMMAND, "queue", TASK)) == {"queued": True}
-        with sqlite3.connect(database) as conn:
+        with closing(sqlite3.connect(database)) as conn, conn:
             (payload,), = conn.execute("SELECT payload FROM jobs").fetchall()
             assert TASK in payload and KEY not in payload and secret not in payload
         path = directory / "worker-response.json"
         artisan(cached | {"MODERATION_FIXTURE_RESULT": str(path)}, "queue:work", "database", "--once")
         assert json.loads(path.read_text()) == checked
-        with sqlite3.connect(database) as conn:
+        with closing(sqlite3.connect(database)) as conn, conn:
             assert conn.execute("SELECT COUNT(*) FROM jobs").fetchone() == (0,)
             assert conn.execute("SELECT COUNT(*) FROM failed_jobs").fetchone() == (0,)
         assert supplier.submissions == [(first, original)] + [(last, changed)] * 4

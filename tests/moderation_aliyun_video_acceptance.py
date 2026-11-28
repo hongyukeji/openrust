@@ -1,6 +1,7 @@
 """阿里云点播协议，验证实际 HTTP、Artisan、数据库 Worker 和私有视频。"""
 
 import argparse
+from contextlib import closing
 import http.client
 import http.server
 import json
@@ -249,13 +250,13 @@ def exercise(binary, root, storage_env, storage, *, media_ca=None):
             assert all(value not in trace for value in (PRIVATE, secret, token, "X-Amz-Signature", "manual-work-remains"))
         assert json.loads(artisan(cached, COMMAND, "query", TASK)) == complete
         assert json.loads(artisan(cached, COMMAND, "queue", TASK)) == {"queued": True}
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db, db:
             (payload,), = db.execute("SELECT payload FROM jobs").fetchall()
             assert TASK in payload and KEY not in payload and secret not in payload
         result = root / "worker-response.json"
         artisan(cached | {"MODERATION_FIXTURE_RESULT": str(result)}, "queue:work", "database", "--once")
         assert json.loads(result.read_text()) == complete
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db, db:
             assert db.execute("SELECT COUNT(*) FROM jobs").fetchone() == (0,)
             assert db.execute("SELECT COUNT(*) FROM failed_jobs").fetchone() == (0,)
         assert supplier.submissions == [(first, first_clip), (last, new_clip)] + [(first, first_clip)] * 3

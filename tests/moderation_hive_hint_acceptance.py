@@ -1,6 +1,7 @@
 """真实 HTTP、Artisan、独立 Worker 验收 Hive 的无签名点播查单提示。"""
 
 import argparse
+from contextlib import closing
 import http.server
 import json
 import os
@@ -80,7 +81,7 @@ def exercise(binary, driver, url, root, storage_env, storage):
 
     def sql(query):
         if driver == "sqlite":
-            with sqlite3.connect(db) as connection:
+            with closing(sqlite3.connect(db)) as connection, connection:
                 return "\n".join("\t".join(map(str, row)) for row in connection.execute(query))
         return DATABASE["database_rows"](DATABASE["database_container"](), query).strip()
 

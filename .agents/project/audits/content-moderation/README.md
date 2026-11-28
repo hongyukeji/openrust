@@ -191,6 +191,8 @@ Windows x64 MSVC 使用 Rust 1.95.0 和隔离源码 `02f9871d9`，通过 `cargo 
 
 同一 Windows 制品通过阿里云、腾讯云、Sightengine 和 Hive 的四组文本、四组图片以及 Hive 独立 OCR 协议夹具。图片与 OCR 夹具通过 `OPENRUST_TEST_WEBHOOK_SEAWEEDFS_BINARY` 使用本机 SeaweedFS 4.53，覆盖私有对象版本和实际 HTTP／Artisan。在本地供应商夹具上检查签名或项目凭据、结果映射及覆盖边界。九组日志位于 `target/tmp/moderation-win-02f9871d9/supplier-*.log`。真实供应商账号与样本验收仍开放。
 
+SQLite 下继续通过四家点播、Sightengine 短视频语音及 Hive 无签名查单提示共六组。使用同一 Windows 制品、FFmpeg 9.1 和 SeaweedFS 4.53，覆盖实际 HTTP、Artisan、独立 Worker、私有视频版本、时间证据和覆盖判定。六个夹具显式关闭 SQLite 连接后可清理临时库。日志为 `target/tmp/moderation-win-02f9871d9/supplier-*-sqlite-native-video-retry.log`。
+
 ## CM-03K 关联 Sightengine 回调并确认原任务 {#sightengine-callback-association}
 
 `SightengineCallbackProcessor` 复用 Webhook Client 的已验证接收记录和延期预算。按接收范围、路由配置及修订核对可信入口，再按审核应用／租户、驱动、账户别名和供应商任务 ID 匹配原检查。确认字段只保留一份接收记录 ID。终态通知使一次原任务查单到期，仍由审核 Scheduler 和原凭据进行带认证确认；查单预算与完整覆盖门禁保持生效。收到通知时回执尚未写入则由通用接收记录延期，已知接收 ID 时可主动唤醒。跨配置、任务号歧义和非法载荷走确定失败。
