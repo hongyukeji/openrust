@@ -36,3 +36,10 @@ RustFS 1.0.5 真实测试中的 `GetBucketOwnershipControls` 返回 `501 NotImpl
 Laravel 的可见性选项仍委托底层适配器。内置路径继续使用显式私有 ACL。按 AWS 对象所有权契约，省略 ACL 可兼容 `BucketOwnerEnforced`，但桶和接入点的策略决定实际可访问范围。AWS 的 `GetBucketPolicyStatus` 也采用其定义的公开判定，某些固定 VPC 或端点条件仍可被判为非公开。因此，不能用省略 ACL、读取 ACL 或单一策略状态替代目标环境的私有性核验。禁用 ACL 的内置附件路径当前仍拒绝写入。 [固定 Laravel FilesystemAdapter](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Filesystem/FilesystemAdapter.php) · [AWS 对象所有权](https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html) · [AWS Block Public Access 判定](https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html)
 
 三语指南补充桶策略、接入点和签名／无签名探测要求。静态站点构建、两种部署路径下的三语浏览器检查及冻结源码的工作区格式检查通过。正式验收需隔离桶、可核对所有权与访问策略的部署权限、仅限附件前缀的应用读写删除权限，以及从目标网络发起的无签名测试。托管 AWS 的 IAM、接入点、账号级控制和真实跨机仍待验收。测试桶、容器和网络均已回收，两项服务使用内存文件系统，Docker 数据卷清单一致。并行冷构建的主程序链接被终止，单任务构建通过并重新实测三组。运行及文档日志归档在 `target/tmp/webhook-s3-bucket-policy/`。
+
+
+## Windows x64 原生 SeaweedFS 复验
+
+Windows x64 双特性夹具使用 Rust 1.95.0 构建。验收脚本通过 OPENRUST_TEST_WEBHOOK_SEAWEEDFS_BINARY 启动官方 SeaweedFS 4.53 原生程序，所有服务绑定回环地址，数据使用项目内独立临时目录。发布包 windows_amd64.zip 的 SHA256 为 d458d60e6a4120a64244b0ad7bc02cbc0e2fca71a7f775a88edc01da3b435cd7，与官方发布元数据一致。 [SeaweedFS 4.53 发布](https://github.com/seaweedfs/seaweedfs/releases/tag/4.53)
+
+PostgreSQL 18.7 和 MySQL 8.4.13 分别搭配数据库队列和 Redis 8.12.0，共四组通过。两节点实测私有对象的匿名读取返回 403，另一节点的独立 Worker 能恢复原始 multipart 正文。对象存储断连、等长篡改拒绝、崩溃暂存补偿、到期删除和 2→3→1 节点切换同时通过。原生 SeaweedFS 进程与临时数据已回收。日志位于 target/tmp/webhook-recovery-win/topology-win-native-s3-*.log。托管对象存储和物理跨主机继续按 WH-V26、WH-V27 验收。

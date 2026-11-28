@@ -115,13 +115,40 @@ def redis_backend(enabled):
 
 
 @contextmanager
-def object_storage(enabled):
-    if not enabled:
-        yield None, None
+def object_storage_process(docker_env):
+    native_binary = os.environ.get("OPENRUST_TEST_WEBHOOK_SEAWEEDFS_BINARY")
+    if native_binary:
+        binary = Path(native_binary).resolve(strict=True)
+        print(subprocess.check_output([str(binary), "version"], text=True, timeout=10).splitlines()[0], flush=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="webhook-s3-") as directory:
+            root = Path(directory)
+            services = ("s3", "filer", "master", "volume", "admin")
+            ports = reserve_ports(2 * len(services))
+            options = [
+                f"-{service}.port{suffix}={port}"
+                for port, (service, suffix) in zip(
+                    ports, ((service, suffix) for service in services for suffix in ("", ".grpc")), strict=True,
+                )
+            ]
+            with (root / "server.log").open("w+b") as log:
+                process = subprocess.Popen(
+                    [str(binary), "mini", "-dir=.", "-ip=127.0.0.1", "-ip.bind=127.0.0.1",
+                     "-admin.port.legacy=0", "-s3.port.iceberg=0", "-s3.port.lance=0", "-webdav.port=0",
+                     *options],
+                    cwd=root, env=docker_env, stdout=log, stderr=subprocess.STDOUT,
+                )
+                try:
+                    yield ports[0]
+                except BaseException:
+                    log.seek(0)
+                    print(log.read().decode("utf-8", errors="replace"))
+                    raise
+                finally:
+                    if process.poll() is None:
+                        http_helpers["stop"](process)
         return
+
     name = f"openrust-webhook-storage-{uuid.uuid4().hex}"
-    access, secret = secrets.token_hex(12), secrets.token_hex(20)
-    docker_env = os.environ | {"AWS_ACCESS_KEY_ID": access, "AWS_SECRET_ACCESS_KEY": secret}
     image = docker_command("image", "inspect", S3_IMAGE, "--format", "{{.Id}}")
     subprocess.check_output([
         "docker", "run", "-d", "--rm", "--name", name,
@@ -130,7 +157,19 @@ def object_storage(enabled):
         image, "mini", "-dir=/data",
     ], env=docker_env, timeout=45)
     try:
-        port = int(docker_command("port", name, "8333/tcp").rsplit(":", 1)[1])
+        yield int(docker_command("port", name, "8333/tcp").rsplit(":", 1)[1])
+    finally:
+        docker_command("rm", "-f", name)
+
+
+@contextmanager
+def object_storage(enabled):
+    if not enabled:
+        yield None, None
+        return
+    access, secret = secrets.token_hex(12), secrets.token_hex(20)
+    storage_process_env = os.environ | {"AWS_ACCESS_KEY_ID": access, "AWS_SECRET_ACCESS_KEY": secret}
+    with object_storage_process(storage_process_env) as port:
         endpoint = f"http://127.0.0.1:{port}"
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
@@ -161,8 +200,6 @@ def object_storage(enabled):
             "AWS_ENDPOINT": endpoint, "AWS_USE_PATH_STYLE_ENDPOINT": "true",
             "FIXTURE_ATTACHMENT_DISK": "s3",
         }, request
-    finally:
-        docker_command("rm", "-f", name)
 
 
 def s3_requests(endpoint, bucket, access, secret):
