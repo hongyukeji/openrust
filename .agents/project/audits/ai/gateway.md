@@ -722,6 +722,8 @@ xAI 的完成响应提供托管视频 URL，网关内容入口需要将网关任
 
 AI SDK 的具名 xAI 连接已提供视频生成、编辑、延长和状态查询。Windows HTTP 回环验证三条提交路径、统一查询路径、凭据、请求 ID 和非法 ID 拒绝。日志为 `xai-video-native.log`。公开网关路径、持久化归属和内容下载待接入。
 
+公开模型通过 `xai_video_tasks` 启用视频任务。网关将生成、编辑和延长映射到原生提交路径，并按创建 Key、公开模型、操作和上游连接保存任务。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证公开模型重写、网关任务 ID、状态查询、跨 Key 拒绝、操作不匹配和无版本别名。日志为 `gateway-xai-video-tasks*.log`。二进制下载及视频用量仍待接入。
+
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
 ### Responses 原生上游 WebSocket
