@@ -4,9 +4,21 @@ Search for custom EVM addresses offline. Each match has its own private key, whi
 
 ## Launch by double-clicking on Windows
 
-Keep `.env` beside the extracted standalone executable. Edit `.env` in Notepad, then double-click `web3-wallet-vanity.exe`. The shareable ZIP includes a sample configured to save one wallet starting with `88`. The program automatically exports to `wallets/TASK_ID.csv` in the same folder. Press Enter to close the window.
+These steps are for someone who receives a Windows x64 ZIP. Extract the entire ZIP in File Explorer and open the extracted folder.
 
-Set `WEB3_VANITY_COUNT` in `.env` to limit the number of matches. Leave it blank to keep searching. Press Ctrl+C to save a checkpoint and export any matches. To resume, set `WEB3_VANITY_RESUME` to the task ID shown in the window and double-click again. Resuming uses the original rules and target count. Clear the setting to start a new task.
+1. Open `.env` next to the executable in Notepad. You can use the sample below as is for your first run. Save edits as UTF-8. Show file extensions in File Explorer if you need to check whether Notepad saved the file as `.env.txt`.
+2. Double-click `web3-wallet-vanity.exe`. The sample generates one wallet whose address starts with `0x88` and exports it automatically. Press Enter to close the window. The tool runs offline and uses an empty password in this mode.
+3. Open the `wallets` folder next to the executable and find the CSV named after the task ID on screen. Read the full values in Notepad, or select both columns in Excel and double-click the right edge of a column header to fit the contents. The CSV stores the values, and the viewer sets the column widths. In your wallet, select **Import private key**, paste the complete `private_key` value including `0x`, and check the resulting address against the `address` column. The tool generates no recovery phrase.
+
+```dotenv
+WEB3_VANITY_PREFIX=88
+WEB3_VANITY_SUFFIX=
+WEB3_VANITY_EXCLUDE=
+WEB3_VANITY_COUNT=1
+WEB3_VANITY_RESUME=
+```
+
+Leave any of the first three values blank to skip that condition. Separate multiple exclusions with commas, for example `4,7,a`. Leave `WEB3_VANITY_COUNT` blank to keep searching. Press Ctrl+C to save a checkpoint and export the current results. The tool also saves a checkpoint every hour by default. To resume, enter the task ID printed in the window in `WEB3_VANITY_RESUME` and double-click the executable again. Resuming uses the original rules and target count. Clear the setting to start a new task with the current rules.
 
 ## Quick start
 
@@ -119,11 +131,33 @@ The default output is in `target/release/`. With `--target`, use `target/<target
 .\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
 ```
 
-Run the following commands from the project root. To package the full application, substitute `main.exe` or `main` in the archive command and include the resources your application uses.
+### Package the Windows x64 standalone tool for sharing
+
+Run these commands from the project root on Windows x64. The release build statically links the C runtime.
 
 ```powershell
-Compress-Archive -Path target/release/web3-wallet-vanity.exe, LICENSE, .env.example -DestinationPath web3-wallet-vanity-windows.zip
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
+cargo +1.95.0 build --locked --release --target x86_64-pc-windows-msvc -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
+Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
+
+$package = 'target/tmp/web3-wallet-vanity-windows-x64'
+New-Item -ItemType Directory -Path $package
+Copy-Item target/x86_64-pc-windows-msvc/release/web3-wallet-vanity.exe, LICENSE -Destination $package
 ```
+
+Save the sample settings above as `.env` in the package directory. Copy the three steps under “Launch by double-clicking on Windows” into `README.txt` in the same directory. Include only the EXE, sample configuration, instructions, and license. Keep any `wallets/` and `storage/` directories created during testing on your own machine because they contain wallet data.
+
+```powershell
+$files = 'web3-wallet-vanity.exe', '.env', 'README.txt', 'LICENSE' |
+    ForEach-Object { Join-Path $package $_ }
+Compress-Archive -LiteralPath $files -DestinationPath web3-wallet-vanity-windows-x64.zip
+```
+
+Before sharing, extract the ZIP to another directory and double-click the EXE to confirm that the sample generates a wallet and exports a CSV automatically. Then edit one rule in `.env` and double-click again to check the new result. The tested Windows x64 ZIP was about 2.54 MiB. Its executable was unsigned.
+
+### Package for Linux and macOS
+
+Run the following command from the project root. To package the full application, substitute `main` and include the resources your application uses.
 
 ```sh
 tar -czf web3-wallet-vanity.tar.gz -C target/release web3-wallet-vanity -C ../.. LICENSE .env.example

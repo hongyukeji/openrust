@@ -4,9 +4,21 @@
 
 ## Windows 按兩下啟動
 
-將獨立工具與 `.env` 放在同一個解壓縮後的資料夾，用記事本編輯 `.env`，再按兩下 `web3-wallet-vanity.exe`。分享包預設前綴 `88`，產生一個錢包後自動匯出至同目錄的 `wallets/TASK_ID.csv`，按 Enter 關閉視窗。
+這段流程適用於從開發者手中拿到 Windows x64 ZIP 的使用者。在檔案總管將 ZIP 全部解壓縮，再開啟解壓縮後的資料夾。
 
-在 `.env` 中用 `WEB3_VANITY_COUNT` 設定產生數量，留空會持續搜尋。按 Ctrl+C 儲存斷點並匯出已命中的結果。若要繼續，將視窗顯示的工作 ID 填入 `WEB3_VANITY_RESUME` 後再次按兩下。繼續執行會沿用原工作的規則與數量上限，清空該值會開始新工作。
+1. 用記事本開啟同目錄的 `.env`。第一次可直接使用下方範例。修改後儲存為 UTF-8，並確認檔名是 `.env`。可在檔案總管顯示副檔名，檢查是否誤存為 `.env.txt`。
+2. 按兩下 `web3-wallet-vanity.exe`。範例會產生一個以 `0x88` 開頭的錢包，自動匯出後按 Enter 關閉視窗。工具離線執行，按兩下啟動時使用空密碼。
+3. 開啟同目錄的 `wallets` 資料夾，找到視窗中工作 ID 對應的 CSV。用記事本查看完整值，或在 Excel 選取兩欄，按兩下欄標題右側的邊界以自動調整欄寬。CSV 只儲存資料，欄寬由檢視程式決定。複製 `private_key` 欄中帶有 `0x` 的完整私鑰，在錢包選擇「匯入私鑰」，再核對 `address` 欄。此工具不產生助記詞。
+
+```dotenv
+WEB3_VANITY_PREFIX=88
+WEB3_VANITY_SUFFIX=
+WEB3_VANITY_EXCLUDE=
+WEB3_VANITY_COUNT=1
+WEB3_VANITY_RESUME=
+```
+
+前三項留空表示不限。排除多個字元時使用半形逗號，例如 `4,7,a`。`WEB3_VANITY_COUNT` 留空會持續搜尋，按 Ctrl+C 儲存斷點並匯出目前結果。預設每小時自動儲存一次斷點。若要繼續搜尋，將視窗顯示的工作 ID 寫入 `WEB3_VANITY_RESUME`，再按兩下啟動。繼續搜尋會沿用原工作的規則和數量上限，清空該值會依目前規則建立新工作。
 
 ## 快速上手
 
@@ -119,11 +131,33 @@ cargo run --features web3 -- artisan web3:wallet:vanity --prefix=88 --suffix= --
 .\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
 ```
 
-請在專案根目錄執行下列命令。封裝完整應用時，將封裝命令中的檔名換成 `main.exe` 或 `main`，並加入應用所需的資源。
+### 封裝 Windows x64 分享版
+
+在 Windows x64 上，從專案根目錄執行下列命令。發行建置會靜態連結 C 執行階段程式庫。
 
 ```powershell
-Compress-Archive -Path target/release/web3-wallet-vanity.exe, LICENSE, .env.example -DestinationPath web3-wallet-vanity-windows.zip
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
+cargo +1.95.0 build --locked --release --target x86_64-pc-windows-msvc -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
+Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
+
+$package = 'target/tmp/web3-wallet-vanity-windows-x64'
+New-Item -ItemType Directory -Path $package
+Copy-Item target/x86_64-pc-windows-msvc/release/web3-wallet-vanity.exe, LICENSE -Destination $package
 ```
+
+將上方的範例設定儲存為封裝目錄中的 `.env`，再將「Windows 按兩下啟動」的三個步驟儲存到同目錄的 `README.txt`。封裝目錄只放 EXE、範例設定、說明及授權條款。測試產生的 `wallets/` 和 `storage/` 含有錢包資料，請留在本機。
+
+```powershell
+$files = 'web3-wallet-vanity.exe', '.env', 'README.txt', 'LICENSE' |
+    ForEach-Object { Join-Path $package $_ }
+Compress-Archive -LiteralPath $files -DestinationPath web3-wallet-vanity-windows-x64.zip
+```
+
+分享前將 ZIP 解壓縮到另一個目錄，按兩下 EXE 確認預設規則可產生錢包並自動匯出 CSV。再編輯 `.env` 更改一條規則，按兩下確認新規則生效。已實測的 Windows x64 分享包約 2.54 MiB，程式未經數位簽署。
+
+### 封裝 Linux 和 macOS 版本
+
+在專案根目錄執行下列命令。封裝完整應用時換成 `main`，並加入應用所需的資源。
 
 ```sh
 tar -czf web3-wallet-vanity.tar.gz -C target/release web3-wallet-vanity -C ../.. LICENSE .env.example
