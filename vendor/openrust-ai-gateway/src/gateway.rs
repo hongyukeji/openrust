@@ -922,6 +922,52 @@ impl Gateway {
         .await
     }
 
+    pub(crate) async fn video_usage(
+        &self,
+        key: &Key,
+        task: &crate::usage::xai_video_tasks::VideoTask,
+        target: &Target,
+        operation: &'static str,
+        lease: Option<ConcurrencyLease>,
+    ) -> Result<Call, UsageAdmission> {
+        let charges = self.billing.as_ref().map(|prices| {
+            prices.select(
+                &target.provider_name,
+                &target.upstream_model,
+                &task.model,
+                key.rate_multiplier(),
+                false,
+                None,
+            )
+        });
+        self.record_usage(
+            key,
+            &task.model,
+            target,
+            UsageRoute {
+                endpoint: "videos",
+                image_metered: false,
+            },
+            CallIdentity {
+                request_id: &task.id,
+                invocation: None,
+            },
+            AttemptAdmission {
+                input_characters: None,
+                resource_id: Some(task.id.clone()),
+                lease,
+                quota: None,
+                budget: BudgetReservations::default(),
+                count: 1,
+                charges,
+                operation,
+                hide_chat_usage: false,
+            },
+        )
+        .await
+        .map(|mut attempts| attempts.pop().expect("视频任务只登记一次出站"))
+    }
+
     pub(crate) async fn cache_usage(
         &self,
         key: &Key,

@@ -10,7 +10,11 @@ use super::{
     Admission, Gateway, HttpResult, Protocol, Target, account_state_unavailable, admit, authorize,
     request_too_large,
 };
-use crate::{session_affinity, usage::xai_video_tasks::VideoTask};
+use crate::{
+    billing::Amount,
+    session_affinity,
+    usage::{Settlement, xai_video_tasks::VideoTask},
+};
 
 const PROTOCOL: Protocol = Protocol::OpenAi;
 
@@ -46,7 +50,11 @@ fn content(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(status(request, true))
 }
 
-async fn submit(request: &mut Request, name: &str, operation: XaiVideoOperation) -> HttpResult {
+async fn submit(
+    request: &mut Request,
+    name: &'static str,
+    operation: XaiVideoOperation,
+) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
@@ -112,17 +120,28 @@ async fn submit(request: &mut Request, name: &str, operation: XaiVideoOperation)
         upstream_id: String::new(),
     };
     if store.reserve_xai_video(&task).await.is_err() {
+        if let Some(lease) = lease {
+            let _ = lease.release().await;
+        }
+        return unavailable();
+    }
+    let Ok(mut attempt) = gateway.video_usage(&key, &task, target, name, lease).await else {
+        return unavailable();
+    };
+    if !attempt.begin_dispatch().await {
+        attempt.release().await;
         return unavailable();
     }
     payload["model"] = json!(target.upstream_model);
     let video = target.provider.xai_video_gateway().expect("已校验视频连接");
     let result = video.submit_video(operation, &payload).await;
-    if let Some(lease) = lease {
-        let _ = lease.release().await;
-    }
+    attempt.release().await;
+    attempt.outcome("upstream_error");
     let Ok(response) = result else {
         return upstream_error();
     };
+    attempt.status(response.status());
+    attempt.observe_headers(response.headers());
     if !response.successful() {
         return upstream_error();
     }
@@ -138,6 +157,8 @@ async fn submit(request: &mut Request, name: &str, operation: XaiVideoOperation)
     if store.attach_xai_video(&task).await.is_err() {
         return unavailable();
     }
+    attempt.outcome("video_pending");
+    attempt.defer_settlement();
     Response::json(StatusCode::OK, json!({"request_id":task.id}))
 }
 
@@ -194,6 +215,11 @@ async fn status(request: &mut Request, download: bool) -> HttpResult {
     let Some(state @ ("pending" | "done" | "expired" | "failed")) = data["status"].as_str() else {
         return upstream_error();
     };
+    if let Some(settlement) = video_settlement(&task, state, &data)
+        && store.finish_xai_video(&task, settlement).await.is_err()
+    {
+        return unavailable();
+    }
     let source = data["video"]["url"]
         .as_str()
         .filter(|_| state == "done")
@@ -212,6 +238,48 @@ async fn status(request: &mut Request, download: bool) -> HttpResult {
         result["video"]["url"] = json!(format!("/v1/videos/{}/content", task.id));
     }
     Response::json(StatusCode::OK, result)
+}
+
+fn video_settlement(task: &VideoTask, state: &str, data: &Value) -> Option<Settlement> {
+    let outcome = match state {
+        "done" => "completed",
+        "failed" => "video_failed",
+        "expired" => "video_expired",
+        _ => return None,
+    };
+    let mut context: openrust::log::LogContext = [
+        ("upstream_endpoint".into(), json!(task.operation)),
+        ("upstream_request_id".into(), json!(task.upstream_id)),
+        ("status".into(), json!(200)),
+    ]
+    .into_iter()
+    .collect();
+    let mut evidence = serde_json::Map::new();
+    if let Some(duration) = data["video"]["duration"].as_number()
+        && duration.as_f64().is_some_and(|seconds| seconds > 0.0)
+    {
+        evidence.insert("video_duration_seconds".into(), json!(duration));
+    }
+    let ticks = data["usage"]["cost_in_usd_ticks"].as_u64();
+    if let Some(ticks) = ticks {
+        evidence.insert("cost_in_usd_ticks".into(), json!(ticks));
+    }
+    let has_evidence = !evidence.is_empty();
+    if has_evidence {
+        context.insert("resource_usage".into(), Value::Object(evidence));
+    }
+    if let Some(model) = data["model"]
+        .as_str()
+        .filter(|model| crate::gateway::valid_reported_identifier(model))
+    {
+        context.insert("reported_model".into(), json!(model));
+    }
+    let mut settlement = Settlement::from_context(outcome, &context, true);
+    if has_evidence {
+        settlement.state = "final";
+    }
+    settlement.reported_cost_usd = ticks.map(Amount::from_usd_ticks);
+    Some(settlement)
 }
 
 async fn download_video(url: url::Url) -> HttpResult {

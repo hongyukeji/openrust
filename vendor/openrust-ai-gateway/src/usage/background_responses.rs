@@ -98,31 +98,48 @@ impl UsageStore {
         resource: &str,
         settlement: Settlement,
     ) -> DatabaseResult<()> {
+        self.finish_deferred(attempt, resource, "responses", settlement)
+            .await
+    }
+
+    pub(super) async fn finish_deferred(
+        &self,
+        attempt: &str,
+        resource: &str,
+        operation: &str,
+        settlement: Settlement,
+    ) -> DatabaseResult<()> {
         let attempt = attempt.to_owned();
         let resource = resource.to_owned();
+        let operation = operation.to_owned();
         self.connection
             .transaction(
                 move |transaction| {
                     let attempt = attempt.clone();
                     let resource = resource.clone();
+                    let operation = operation.clone();
                     let mut settlement = settlement.clone();
                     Box::pin(async move {
                         let row = transaction
                             .table(TABLE)
                             .r#where("id", "=", attempt.as_str())
                             .r#where("resource_id", "=", resource.as_str())
-                            .r#where("upstream_endpoint", "=", "responses")
+                            .r#where("upstream_endpoint", "=", operation.as_str())
                             .first()
                             .await?
                             .ok_or(DatabaseError::InvalidScalar)?;
                         if integer(&row, "finished_at")?.is_some() {
                             return Ok(());
                         }
-                        settlement.upstream_request_id = match row.get("upstream_request_id") {
-                            Some(Value::Text(id)) => Some(id.clone()),
-                            _ => None,
-                        };
-                        settlement.status = integer(&row, "status")?;
+                        if settlement.upstream_request_id.is_none() {
+                            settlement.upstream_request_id = match row.get("upstream_request_id") {
+                                Some(Value::Text(id)) => Some(id.clone()),
+                                _ => None,
+                            };
+                        }
+                        if settlement.status.is_none() {
+                            settlement.status = integer(&row, "status")?;
+                        }
                         if finish_usage(transaction.table(TABLE), &attempt, &settlement).await? == 0
                         {
                             return Ok(());

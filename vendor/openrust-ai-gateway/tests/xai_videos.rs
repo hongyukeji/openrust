@@ -81,7 +81,12 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 } else {
                     "media.fixture.invalid"
                 };
-                json!({"status":"done","video":{"duration":4,"url":format!("https://{host}/video.mp4?signature=fixture")}})
+                json!({
+                    "status":"done",
+                    "model":"upstream-video",
+                    "video":{"duration":4,"url":format!("https://{host}/video.mp4?signature=fixture")},
+                    "usage":{"cost_in_usd_ticks":500000000}
+                })
             }.to_string();
             socket.get_mut().write_all(format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}", response.len()
@@ -123,6 +128,11 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
     const VIDEO: &[u8] = b"\0\0\0\x18ftypmp42";
     let factory = app.app().make::<openrust::http::client::Factory>().await?;
     factory.fake(|request| {
@@ -163,6 +173,8 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         let data = accepted.json::<Value>()?;
         let id = data["request_id"].as_str().unwrap();
         assert_eq!(id.len(), 26);
+        let usage = || db.table("ai_gateway_usage").r#where("request_id", "=", id);
+        assert_eq!(usage().where_null("finished_at").count("*").await?, 1);
         for (token, path, expected) in [
             (
                 "video-b",
@@ -224,6 +236,23 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 .assert_header("x-content-type-options", "nosniff");
             assert_eq!(response.body(), VIDEO);
         }
+        let rows = usage().get().await?;
+        assert_eq!(rows.len(), 1);
+        let row = &rows[0];
+        use openrust::database::Value as DbValue;
+        assert_eq!(row.get("outcome"), Some(&DbValue::Text("completed".into())));
+        assert_eq!(row.get("usage_state"), Some(&DbValue::Text("final".into())));
+        assert_eq!(
+            row.get("upstream_request_id"),
+            Some(&DbValue::Text(format!("provider-{index}")))
+        );
+        let Some(DbValue::Text(evidence)) = row.get("resource_usage") else {
+            panic!("缺少视频用量证据");
+        };
+        assert_eq!(
+            serde_json::from_str::<Value>(evidence)?,
+            json!({"video_duration_seconds":4,"cost_in_usd_ticks":500000000})
+        );
     }
     upstream.await??;
     Ok(())

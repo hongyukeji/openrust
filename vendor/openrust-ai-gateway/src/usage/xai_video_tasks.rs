@@ -1,6 +1,6 @@
 use openrust::database::{DatabaseError, DatabaseResult, query::Record};
 
-use super::UsageStore;
+use super::{Settlement, UsageStore};
 use crate::managed_keys::text;
 
 const TABLE: &str = "ai_gateway_xai_video_tasks";
@@ -15,6 +15,35 @@ pub(crate) struct VideoTask {
 }
 
 impl UsageStore {
+    pub(crate) async fn finish_xai_video(
+        &self,
+        task: &VideoTask,
+        settlement: Settlement,
+    ) -> DatabaseResult<()> {
+        let row = self
+            .connection
+            .table(super::TABLE)
+            .use_write_pdo()
+            .select(["id"])
+            .r#where("request_id", "=", task.id.as_str())
+            .r#where("resource_id", "=", task.id.as_str())
+            .r#where("endpoint", "=", "videos")
+            .r#where(
+                "upstream_endpoint",
+                "=",
+                settlement.upstream_endpoint.as_str(),
+            )
+            .where_null("finished_at")
+            .first()
+            .await?;
+        if let Some(row) = row {
+            let operation = settlement.upstream_endpoint.clone();
+            self.finish_deferred(&text(&row, "id")?, &task.id, &operation, settlement)
+                .await?;
+        }
+        Ok(())
+    }
+
     pub(crate) async fn reserve_xai_video(&self, task: &VideoTask) -> DatabaseResult<()> {
         let record = Record::from([
             ("id".into(), task.id.as_str().into()),
