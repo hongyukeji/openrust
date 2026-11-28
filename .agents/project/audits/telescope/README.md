@@ -348,3 +348,5 @@ Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状
 同一 Windows x64 Provider 二进制在隔离 PostgreSQL 18.7 与 MySQL 8.4.13 各通过 `native_event_gate_notification_model_view_and_dump_sources_are_observed`。两库均验证实际渲染的视图路径使用 Windows 分隔符入库，并通过事件、授权、通知、模型与 Dump 的观察回归。日志为 `target/tmp/telescope-win/view-watcher-postgres.log` 和 `view-watcher-mysql.log`。
 
 同一 Windows x64 Provider 二进制在 PostgreSQL 18.7 和 MySQL 8.4.13 各通过请求视图与路由绑定、身份快照两项专项。各用例使用独立数据库，验证请求诊断保留实际渲染视图和显式绑定，身份快照复用当前请求已经解析的身份，并验证请求间隔离。日志为 `target/tmp/telescope-win/request-watchers-*.log`。
+
+同一 Windows x64 Provider 二进制在 PostgreSQL 18.7 和 MySQL 8.4.13 各通过数据库 Worker 与批量派发、同步任务与终态更新两项验收。每项使用独立数据库，核对 Worker 尝试与 Artisan 记录的隔离，以及同步任务在原批次内记录载荷和终态。首轮调用了正在修改的工作树数据库包装器，测试因缺少旧环境变量而退出。改用同一固定快照的包装器后四项通过。日志为 `target/tmp/telescope-win/job-watchers-fixed-*.log`。
