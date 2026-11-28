@@ -1287,3 +1287,5 @@ TestResponse 的视图断言及视图数据读取失败时附带响应诊断。�
 TestResponse 的 Cookie 值、解密、过期和缺失断言失败时附带响应诊断。实际带 Cookie 的 HTTP 响应覆盖七种错误分支，并验证显式附加异常出现在诊断中。Windows x64 与 Rust 1.95.0 的 test_response_metadata 9 项与 test_response_assertions 11 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-cookie-diagnostics.log。
 
 TestResponse 的会话字段、闪存输入和命名错误包断言在匹配失败时附带响应诊断。真实会话验证字段缺失、意外字段、闪存值错误和命名错误包缺项，同时确认后续请求仍可消费闪存。Windows x64 与 Rust 1.95.0 的 test_response_assertions 11 项和 exception_handler_fake 21 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-session-diagnostics.log。
+
+以 `580b31564` 的数值时区修复为准，Windows x64 与 Rust 1.95.0 通过 16 项回归。标量校验通过 9 项，涵盖偏移后固定文本和紧邻时间字段。正则通过 2 项，覆盖 480 条固定样例和实际 HTTP 路径。日期创建和格式匹配通过 5 项，包括 Facade、Factory 和实际 Artisan Worker。日志为 `target/tmp/moderation-win-02f9871d9/validation-offset-regex-regression.log` 与 `validation-offset-date-consumers.log`。
