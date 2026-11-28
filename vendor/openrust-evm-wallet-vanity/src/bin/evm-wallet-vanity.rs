@@ -11,7 +11,10 @@ fn main() -> std::process::ExitCode {
         Ok(code) => std::process::ExitCode::from(code as u8),
         Err(error) => {
             if desktop {
-                eprintln!("\n运行失败\n  {error}");
+                eprintln!(
+                    "\n{}\n  {error}",
+                    openrust_evm_wallet_vanity::standalone::exit_message(true)
+                );
             } else {
                 eprintln!("{error}");
             }
@@ -19,7 +22,11 @@ fn main() -> std::process::ExitCode {
         }
     };
     if desktop && io::stdin().is_terminal() {
-        let _ = writeln!(io::stdout(), "\n按回车键关闭窗口。");
+        let _ = writeln!(
+            io::stdout(),
+            "\n{}",
+            openrust_evm_wallet_vanity::standalone::exit_message(false)
+        );
         let _ = io::stdin().read_line(&mut String::new());
     }
     exit

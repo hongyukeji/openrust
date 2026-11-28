@@ -1,0 +1,9 @@
+{
+  "web3_config": "Configuración Web3 no válida",
+  "rpc_failed": "Falló la solicitud a la cadena",
+  "missing_default": "No hay conexión EVM predeterminada",
+  "bad_url": "URL RPC de EVM no válida",
+  "bad_scheme": "La URL RPC de EVM debe usar HTTP o HTTPS",
+  "missing_connection": "No se encontró la conexión EVM",
+  "chain_mismatch": "ID de cadena EVM distinto (configurado / recibido)"
+}

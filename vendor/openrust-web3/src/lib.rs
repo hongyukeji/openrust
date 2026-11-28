@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod localization;
+
 #[cfg(feature = "framework")]
 #[path = "../config/web3.rs"]
 mod configuration;
@@ -41,6 +43,8 @@ impl ServiceProvider for Web3ServiceProvider {
 
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            self.load_bundled_translations_from(app, localization::RESOURCES, "web3")
+                .await?;
             self.publishes(
                 app,
                 &[("config/web3.rs", include_bytes!("../config/web3.rs"))],
@@ -60,10 +64,10 @@ pub fn openrust_providers() -> Vec<Box<dyn ServiceProvider>> {
 pub enum Error {
     #[error("{0}")]
     Invalid(String),
-    #[error("Web3 配置格式错误：{0}")]
+    #[error("{}: {source}", localization::text("web3_config"), source = .0)]
     Json(#[from] serde_json::Error),
     #[cfg(feature = "framework")]
-    #[error("链上请求失败：{0}")]
+    #[error("{}: {source}", localization::text("rpc_failed"), source = .0)]
     Rpc(#[from] alloy::transports::TransportError),
 }
 

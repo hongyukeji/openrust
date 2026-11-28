@@ -1,3 +1,5 @@
+use crate::localization::text;
+
 use std::{
     sync::Arc,
     time::{Duration, Instant, SystemTime},
@@ -44,15 +46,15 @@ pub(crate) async fn run(
     desktop: bool,
     mut report: impl FnMut(String),
 ) -> Result<i32, Error> {
-    report(format!("任务 ID {}", task.id));
+    report(format!("{} {}", text("task_id"), task.id));
     if task.target.is_some_and(|target| task.saved >= target) {
         if !desktop {
-            report("任务已完成".into());
+            report(text("completed").into());
         }
         return Ok(0);
     }
     if desktop {
-        report("\n搜索中。按 Ctrl+C 保存进度并导出。".into());
+        report(format!("\n{}", text("searching")));
     }
 
     let matcher = Arc::new(task.rule.compile()?);
@@ -60,7 +62,7 @@ pub(crate) async fn run(
         rayon::ThreadPoolBuilder::new()
             .num_threads(options.threads)
             .build()
-            .map_err(|_| invalid("无法创建搜索线程"))?,
+            .map_err(|_| invalid(text("thread_creation")))?,
     );
     let signal = interrupt();
     tokio::pin!(signal);
@@ -79,13 +81,11 @@ pub(crate) async fn run(
         let batch = cursor / BATCH_SIZE;
         let end = cursor
             .checked_add(256)
-            .ok_or_else(|| invalid("已达候选编号上限"))?
+            .ok_or_else(|| invalid(text("candidate_limit")))?
             .min(cursor.saturating_add(BATCH_SIZE - cursor % BATCH_SIZE));
         if cached.as_ref().is_none_or(|(number, _)| *number != batch) {
             let seed = store.batch_seed(&task, batch).await.map_err(|error| {
-                invalid(format!(
-                    "保存或加载批次失败，最近成功位置 {durable}。{error}"
-                ))
+                invalid(format!("{}: {durable}. {error}", text("batch_failure")))
             })?;
             cached = Some((
                 batch,
@@ -116,7 +116,7 @@ pub(crate) async fn run(
                 round.await
             }
         };
-        let mut matches = result.map_err(|_| invalid("搜索线程异常退出"))?;
+        let mut matches = result.map_err(|_| invalid(text("thread_failure")))?;
         matches.sort_unstable_by_key(|(index, _)| *index);
         let remaining = task.target.map(|target| target - task.saved);
         let mut hits = Vec::new();
@@ -142,18 +142,20 @@ pub(crate) async fn run(
             exit = exit.or(Some(0));
         }
         if !hits.is_empty() || last_save.elapsed() >= options.interval || exit.is_some() {
-            let saved = store
-                .checkpoint(&mut task, hits)
-                .await
-                .map_err(|error| invalid(format!("保存失败，最近成功位置 {durable}。{error}")))?;
+            let saved = store.checkpoint(&mut task, hits).await.map_err(|error| {
+                invalid(format!(
+                    "{}: {durable}. {error}",
+                    text("checkpoint_failure")
+                ))
+            })?;
             durable = task.cursor;
             last_save = Instant::now();
             saved_at = SystemTime::now();
             for address in saved {
-                report(format!("已保存 {address}"));
+                report(format!("{} {address}", text("saved")));
             }
             if !desktop {
-                report(format!("断点 {durable}"));
+                report(format!("{} {durable}", text("checkpoint")));
             }
         }
         if progress.elapsed() >= Duration::from_secs(5)
@@ -163,8 +165,14 @@ pub(crate) async fn run(
             let speed = (task.cursor - initial) as f64 / start.elapsed().as_secs_f64();
             if desktop {
                 report(format!(
-                    "已检查 {}  |  命中 {}  |  {:.0} 个/秒  |  断点 {durable}",
-                    task.cursor, task.saved, speed
+                    "{} {}  |  {} {}  |  {:.0} {}  |  {} {durable}",
+                    text("checked"),
+                    task.cursor,
+                    text("matches"),
+                    task.saved,
+                    speed,
+                    text("per_second"),
+                    text("checkpoint")
                 ));
             } else {
                 let last = saved_at
@@ -172,8 +180,15 @@ pub(crate) async fn run(
                     .unwrap_or_default()
                     .as_secs();
                 report(format!(
-                    "已检查 {}，每秒 {:.0}，命中 {}，最近断点位置 {durable}，记录时间 {last}（Unix 秒）",
-                    task.cursor, speed, task.saved
+                    "{} {}, {} {:.0}, {} {}, {} {durable}, {} {last} (Unix s)",
+                    text("checked"),
+                    task.cursor,
+                    text("rate"),
+                    speed,
+                    text("matches"),
+                    task.saved,
+                    text("checkpoint"),
+                    text("timestamp")
                 ));
             }
             progress = Instant::now();

@@ -1,0 +1,9 @@
+{
+  "web3_config": "Недопустимая конфигурация Web3",
+  "rpc_failed": "Ошибка запроса к блокчейну",
+  "missing_default": "Не задано соединение EVM по умолчанию",
+  "bad_url": "Недопустимый URL EVM RPC",
+  "bad_scheme": "URL EVM RPC должен использовать HTTP или HTTPS",
+  "missing_connection": "Соединение EVM не найдено",
+  "chain_mismatch": "ID цепочки EVM не совпадает (задан / получен)"
+}

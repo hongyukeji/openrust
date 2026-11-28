@@ -72,3 +72,49 @@ fn unique_subtags(input: &str) -> bool {
     }
     true
 }
+
+pub(crate) fn supported_locale<'a>(locale: &str, supported: &'a [String]) -> Option<&'a str> {
+    let locale = canonical_locale(locale).ok()?;
+    let base = locale
+        .split('-')
+        .take_while(|part| part.len() != 1)
+        .collect::<Vec<_>>();
+    let language = *base.first()?;
+    let script = base
+        .iter()
+        .skip(1)
+        .find(|part| part.len() == 4 && part.bytes().all(|byte| byte.is_ascii_alphabetic()));
+    // 显式文字体系优先；未知文字体系不再通过地区推断中文资源。
+    let chinese = if language == "zh" {
+        match script.copied() {
+            Some("Hant") => Some("zh-Hant"),
+            Some("Hans") => Some("zh-Hans"),
+            Some(_) => return None,
+            None if base.iter().any(|part| matches!(*part, "TW" | "HK" | "MO")) => Some("zh-Hant"),
+            None => Some("zh-Hans"),
+        }
+    } else {
+        None
+    };
+    let candidate = chinese.unwrap_or(&locale);
+    supported
+        .iter()
+        .find(|item| item.as_str() == candidate)
+        .or_else(|| supported.iter().find(|item| **item == locale))
+        .or_else(|| supported.iter().find(|item| item.as_str() == language))
+        .map(String::as_str)
+}
+
+/// 默认回退语言。
+pub const DEFAULT_FALLBACK_LOCALE: &str = "zh-Hans";
+
+/// 从系统语言偏好中选择首个有内置资源的语言。
+pub fn system_locale() -> String {
+    let supported: Vec<_> = super::bundled::locales().map(str::to_owned).collect();
+    sys_locale::get_locales()
+        .find_map(|locale| {
+            let tag = locale.split(['.', '@']).next()?.replace('_', "-");
+            supported_locale(&tag, &supported).map(str::to_owned)
+        })
+        .unwrap_or_else(|| DEFAULT_FALLBACK_LOCALE.to_owned())
+}

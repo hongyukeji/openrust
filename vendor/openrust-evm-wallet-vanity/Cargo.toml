@@ -13,7 +13,7 @@ providers = true
 [features]
 default = ["framework"]
 framework = ["dep:openrust"]
-standalone = ["dep:dotenvy", "dep:rpassword", "aws-lc-rs/prebuilt-nasm"]
+standalone = ["dep:dotenvy", "dep:rpassword", "dep:sys-locale", "aws-lc-rs/prebuilt-nasm"]
 
 [[bin]]
 name = "evm-wallet-vanity"
@@ -24,9 +24,10 @@ required-features = ["standalone"]
 openrust = { package = "openrust-framework", path = "../openrust-framework", optional = true }
 openrust-web3 = { path = "../openrust-web3", default-features = false }
 aws-lc-rs = { version = "1.19.0", default-features = false, features = ["alloc", "non-fips"] }
-clap = "4.6.1"
+clap = { version = "4.6.1", features = ["string"] }
 getrandom = "0.4"
 dotenvy = { version = "0.15", optional = true }
+sys-locale = { version = "0.3.2", optional = true }
 rpassword = { version = "7.5.5", optional = true }
 rand = "0.8"
 rayon = "1.12"

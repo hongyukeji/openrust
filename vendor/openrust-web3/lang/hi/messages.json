@@ -1,0 +1,9 @@
+{
+  "web3_config": "अमान्य Web3 कॉन्फ़िगरेशन",
+  "rpc_failed": "ब्लॉकचेन अनुरोध विफल रहा",
+  "missing_default": "डिफ़ॉल्ट EVM कनेक्शन उपलब्ध नहीं है",
+  "bad_url": "अमान्य EVM RPC URL",
+  "bad_scheme": "EVM RPC URL में HTTP या HTTPS होना चाहिए",
+  "missing_connection": "EVM कनेक्शन नहीं मिला",
+  "chain_mismatch": "EVM चेन ID मेल नहीं खाती (कॉन्फ़िगर की गई / प्राप्त)"
+}

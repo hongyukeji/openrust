@@ -1,0 +1,9 @@
+{
+  "web3_config": "تهيئة Web3 غير صالحة",
+  "rpc_failed": "فشل الطلب إلى البلوك تشين",
+  "missing_default": "لا يوجد اتصال EVM افتراضي",
+  "bad_url": "عنوان URL لخدمة EVM RPC غير صالح",
+  "bad_scheme": "يجب أن يستخدم عنوان EVM RPC بروتوكول HTTP أو HTTPS",
+  "missing_connection": "لم يُعثر على اتصال EVM",
+  "chain_mismatch": "معرّف سلسلة EVM غير مطابق (المهيّأ / المستلم)"
+}

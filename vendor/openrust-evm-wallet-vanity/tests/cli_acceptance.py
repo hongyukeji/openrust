@@ -31,7 +31,7 @@ def main():
         work = Path(work)
         storage = work / "storage"
         database = storage / "app" / "evm-wallet-vanity" / "vanity.sqlite"
-        env = dict(os.environ, APP_BASE_PATH=str(args.app.resolve()), APP_STORAGE_PATH=str(storage))
+        env = dict(os.environ, APP_LOCALE="zh-Hans", APP_BASE_PATH=str(args.app.resolve()), APP_STORAGE_PATH=str(storage))
         command = [str(args.binary.resolve())]
         if not args.standalone:
             command.extend(("artisan", "evm:wallet:vanity"))
@@ -155,7 +155,7 @@ def main():
             """)
         failed = run("--prefix=88", "--count=1", status=1, password=f"{PASSWORD}\n{PASSWORD}\n")
         replay_id = TASK_ID.search(failed)[1]
-        assert "最近成功位置 0" in failed and read_task(replay_id) == (0, 0)
+        assert "最近成功位置: 0" in failed and read_task(replay_id) == (0, 0)
         with closing(sqlite3.connect(database)) as db, db:
             db.execute("DROP TRIGGER reject_wallet")
         restored_storage = work / "restored"

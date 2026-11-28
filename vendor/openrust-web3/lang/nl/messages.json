@@ -1,0 +1,9 @@
+{
+  "web3_config": "Ongeldige Web3-configuratie",
+  "rpc_failed": "Blockchainverzoek mislukt",
+  "missing_default": "Geen standaard EVM-verbinding",
+  "bad_url": "Ongeldige EVM RPC-URL",
+  "bad_scheme": "EVM RPC-URL moet HTTP of HTTPS gebruiken",
+  "missing_connection": "EVM-verbinding niet gevonden",
+  "chain_mismatch": "EVM-chain-ID komt niet overeen (ingesteld / ontvangen)"
+}

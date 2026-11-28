@@ -1,3 +1,5 @@
+use crate::localization::text;
+
 use std::{
     path::{Path, PathBuf},
     time::Duration,
@@ -15,16 +17,16 @@ use crate::{
 
 pub(crate) fn syntax(name: &'static str) -> Syntax {
     Syntax::new(name)
-        .about("离线试算、搜索和恢复 EVM 靓号任务，或导出钱包地址和私钥")
-        .arg(Arg::new("prefix").long("prefix").help("固定前缀"))
-        .arg(Arg::new("suffix").long("suffix").help("固定后缀"))
-        .arg(Arg::new("exclude").long("exclude").help("中间禁用字符"))
+        .about(text("about"))
+        .arg(Arg::new("prefix").long("prefix").help(text("prefix")))
+        .arg(Arg::new("suffix").long("suffix").help(text("suffix")))
+        .arg(Arg::new("exclude").long("exclude").help(text("exclude")))
         .arg(
             Arg::new("password")
                 .long("password")
                 .action(ArgAction::SetTrue)
                 .conflicts_with("estimate")
-                .help("隐藏输入任务密码，省略时使用空密码"),
+                .help(text("help_password")),
         )
         .arg(
             Arg::new("estimate")
@@ -38,13 +40,13 @@ pub(crate) fn syntax(name: &'static str) -> Syntax {
                     "max-runtime",
                     "checkpoint-interval",
                 ])
-                .help("只校验和试算规则"),
+                .help(text("help_estimate")),
         )
         .arg(
             Arg::new("resume")
                 .long("resume")
                 .conflicts_with_all(["export", "prefix", "suffix", "exclude", "count"])
-                .help("按任务 ID 恢复"),
+                .help(text("help_resume")),
         )
         .arg(
             Arg::new("export")
@@ -59,42 +61,36 @@ pub(crate) fn syntax(name: &'static str) -> Syntax {
                     "max-runtime",
                     "checkpoint-interval",
                 ])
-                .help("按任务 ID 导出钱包地址和原始私钥 CSV"),
+                .help(text("help_export")),
         )
         .arg(
             Arg::new("output")
                 .long("output")
                 .requires("export")
-                .help("导出目录"),
+                .help(text("output")),
         )
-        .arg(
-            Arg::new("count")
-                .long("count")
-                .help("命中数量上限，省略时不限"),
-        )
+        .arg(Arg::new("count").long("count").help(text("help_count")))
         .arg(
             Arg::new("threads")
                 .long("threads")
-                .help("搜索线程数，默认使用可用并行度"),
+                .help(text("help_threads")),
         )
         .arg(
             Arg::new("max-runtime")
                 .long("max-runtime")
-                .help("本次时限，例如 30m"),
+                .help(text("help_runtime")),
         )
         .arg(
             Arg::new("checkpoint-interval")
                 .long("checkpoint-interval")
-                .help("断点间隔，默认 1h"),
+                .help(text("help_interval")),
         )
 }
 
 fn positive<T: std::str::FromStr + Default + PartialOrd>(value: &str) -> Result<T, Error> {
-    let value = value
-        .parse::<T>()
-        .map_err(|_| invalid("参数必须为正整数"))?;
+    let value = value.parse::<T>().map_err(|_| invalid(text("positive")))?;
     if value <= T::default() {
-        return Err(invalid("参数必须为正整数"));
+        return Err(invalid(text("positive")));
     }
     Ok(value)
 }
@@ -104,16 +100,16 @@ fn duration(value: &str) -> Result<Duration, Error> {
         Some(b's') => 1,
         Some(b'm') => 60,
         Some(b'h') => 3600,
-        _ => return Err(invalid("时长需要 s、m 或 h 单位")),
+        _ => return Err(invalid(text("time_unit"))),
     };
     positive::<u64>(&value[..value.len() - 1])?
         .checked_mul(units)
         .map(Duration::from_secs)
-        .ok_or_else(|| invalid("时长超出范围"))
+        .ok_or_else(|| invalid(text("time_range")))
 }
 
 fn task_id(value: &str) -> Result<Uuid, Error> {
-    value.parse().map_err(|_| invalid("任务 ID 无效"))
+    value.parse().map_err(|_| invalid(text("invalid_id")))
 }
 
 pub(crate) enum Request {
@@ -140,7 +136,7 @@ impl Request {
         load_rule: impl FnOnce() -> Result<Rule, Error>,
     ) -> Result<Self, Error> {
         if let Some(id) = get("export") {
-            let destination = get("output").ok_or_else(|| invalid("需要导出目录"))?;
+            let destination = get("output").ok_or_else(|| invalid(text("required_output")))?;
             return Ok(Self::Export {
                 id: task_id(&id)?,
                 destination: destination.into(),
@@ -206,11 +202,18 @@ impl Request {
             Self::Estimate(rule, matcher) => {
                 let probability = matcher.probability();
                 report(format!(
-                    "前缀 {:?}，后缀 {:?}，中间禁用 {:?}",
-                    rule.prefix, rule.suffix, rule.exclude_middle
+                    "{} {:?}，{} {:?}，{} {:?}",
+                    text("prefix"),
+                    rule.prefix,
+                    text("suffix"),
+                    rule.suffix,
+                    text("exclude"),
+                    rule.exclude_middle
                 ));
                 report(format!(
-                    "单次命中概率 {probability:e}，平均尝试次数 {:.6e}",
+                    "{} {probability:e}，{} {:.6e}",
+                    text("probability"),
+                    text("attempts"),
                     probability.recip()
                 ));
                 return Ok(0);
@@ -221,7 +224,9 @@ impl Request {
                     .export(id, &destination, password)
                     .await?;
                 report(format!(
-                    "已导出 {count} 个钱包至 {}",
+                    "{} {count}\n{} {}",
+                    text("exported"),
+                    text("csv"),
                     destination.join(format!("{id}.csv")).display()
                 ));
                 return Ok(0);
@@ -264,7 +269,7 @@ impl Request {
         let (task, _lock) = if let Some(previous) = previous {
             previous
         } else {
-            let (rule, target) = new.ok_or_else(|| invalid("缺少新任务规则"))?;
+            let (rule, target) = new.ok_or_else(|| invalid(text("missing_rule")))?;
             let id = Uuid::new_v4();
             let lock = store.lock(id)?;
             let task = store
@@ -277,24 +282,29 @@ impl Request {
         if desktop {
             let rule_value = |value: &str| {
                 if value.is_empty() {
-                    "不限".into()
+                    text("unlimited").into()
                 } else {
                     value.to_owned()
                 }
             };
             let target = task
                 .target
-                .map_or_else(|| "不限".into(), |count| count.to_string());
+                .map_or_else(|| text("unlimited").into(), |count| count.to_string());
             let mode = if continuing {
-                "继续任务"
+                text("resume")
             } else {
-                "新任务"
+                text("new_task")
             };
             report(format!(
-                "{mode}\n前缀  {}\n后缀  {}\n排除  {}\n目标  {target}    已保存  {}",
+                "{mode}\n{}  {}\n{}  {}\n{}  {}\n{}  {target}    {}  {}",
+                text("prefix"),
                 rule_value(&task.rule.prefix),
+                text("suffix"),
                 rule_value(&task.rule.suffix),
+                text("exclude"),
                 rule_value(&task.rule.exclude_middle),
+                text("target"),
+                text("saved"),
                 task.saved,
             ));
         }
@@ -302,12 +312,14 @@ impl Request {
         if let Some(destination) = export_after {
             let count = store.export_locked(id, destination, password).await?;
             let status = if code == 130 {
-                "已暂停并保存断点"
+                text("paused")
             } else {
-                "任务完成"
+                text("completed")
             };
             report(format!(
-                "\n{status}\n已导出  {count} 个钱包\nCSV 文件\n  {}",
+                "\n{status}\n{}  {count}\n{}\n  {}",
+                text("exported"),
+                text("csv"),
                 destination.join(format!("{id}.csv")).display()
             ));
         }

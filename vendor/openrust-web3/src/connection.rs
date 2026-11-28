@@ -1,3 +1,5 @@
+use crate::localization::text;
+
 use alloy::{
     network::EthereumWallet,
     providers::{DynProvider, Provider, ProviderBuilder},
@@ -43,19 +45,19 @@ impl Web3Manager {
         let default = self.config.get("web3.default");
         let name = name
             .or_else(|| default.as_ref().and_then(|value| value.as_str()))
-            .ok_or_else(|| invalid("缺少默认 EVM 连接"))?;
+            .ok_or_else(|| invalid(text("missing_default")))?;
         let settings: Connection = serde_json::from_value(
             self.config
                 .get("web3.connections")
                 .and_then(|connections| connections.get(name).cloned())
-                .ok_or_else(|| invalid(format!("EVM 连接不存在：{name}")))?,
+                .ok_or_else(|| invalid(format!("{}: {name}", text("missing_connection"))))?,
         )?;
         let url = settings
             .url
             .parse::<alloy::transports::http::reqwest::Url>()
-            .map_err(|_| invalid("EVM RPC URL 无效"))?;
+            .map_err(|_| invalid(text("bad_url")))?;
         if !matches!(url.scheme(), "http" | "https") {
-            return Err(invalid("EVM RPC URL 必须使用 HTTP 或 HTTPS"));
+            return Err(invalid(text("bad_scheme")));
         }
         let provider = match signer {
             Some(signer) => ProviderBuilder::new()
@@ -68,7 +70,8 @@ impl Web3Manager {
         let actual = provider.get_chain_id().await?;
         if actual != settings.chain_id {
             return Err(invalid(format!(
-                "EVM 链 ID 不匹配，配置为 {}，节点返回 {actual}",
+                "{}: {} / {actual}",
+                text("chain_mismatch"),
                 settings.chain_id
             )));
         }

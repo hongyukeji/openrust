@@ -1,3 +1,5 @@
+use crate::localization::text;
+
 use std::{
     collections::HashMap,
     io::{self, IsTerminal, Write as _},
@@ -14,8 +16,37 @@ use crate::{
 
 pub async fn run() -> Result<i32, Error> {
     let desktop = cfg!(windows) && std::env::args_os().nth(1).is_none();
+    let root = match std::env::var_os("APP_BASE_PATH") {
+        Some(path) if Path::new(&path).is_absolute() => PathBuf::from(path),
+        Some(_) => return Err(invalid(text("absolute_path"))),
+        None => std::env::current_exe()?
+            .parent()
+            .ok_or_else(|| invalid(text("missing_directory")))?
+            .to_owned(),
+    };
+    let env_path = root.join(".env");
+    let values = match std::fs::read_to_string(&env_path) {
+        Ok(contents) => {
+            let contents = contents.strip_prefix('\u{feff}').unwrap_or(&contents);
+            dotenvy::from_read_iter(contents.as_bytes())
+                .collect::<Result<HashMap<_, _>, _>>()
+                .map_err(|_| invalid(format!("{}: {}", text("parse_config"), env_path.display())))?
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => HashMap::new(),
+        Err(error) => return Err(error.into()),
+    };
+    let setting = |key: &str| std::env::var(key).ok().or_else(|| values.get(key).cloned());
+    let locale = setting("APP_LOCALE")
+        .filter(|value| !value.trim().is_empty())
+        .or_else(|| sys_locale::get_locales().find(|locale| crate::localization::supports(locale)))
+        .unwrap_or_else(|| "zh-Hans".into());
+    crate::localization::set_locale(locale);
     if desktop {
-        let _ = writeln!(io::stdout(), "EVM 钱包靓号\n------------------------------");
+        let _ = writeln!(
+            io::stdout(),
+            "{}\n------------------------------",
+            text("title")
+        );
     }
     let args = match syntax("evm-wallet-vanity").try_get_matches() {
         Ok(args) => args,
@@ -25,26 +56,6 @@ pub async fn run() -> Result<i32, Error> {
             return Ok(status);
         }
     };
-    let root = match std::env::var_os("APP_BASE_PATH") {
-        Some(path) if Path::new(&path).is_absolute() => PathBuf::from(path),
-        Some(_) => return Err(invalid("APP_BASE_PATH 必须是绝对路径")),
-        None => std::env::current_exe()?
-            .parent()
-            .ok_or_else(|| invalid("找不到程序目录"))?
-            .to_owned(),
-    };
-    let env_path = root.join(".env");
-    let values = match std::fs::read_to_string(&env_path) {
-        Ok(contents) => {
-            let contents = contents.strip_prefix('\u{feff}').unwrap_or(&contents);
-            dotenvy::from_read_iter(contents.as_bytes())
-                .collect::<Result<HashMap<_, _>, _>>()
-                .map_err(|_| invalid(format!("无法解析 {}", env_path.display())))?
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => HashMap::new(),
-        Err(error) => return Err(error.into()),
-    };
-    let setting = |key: &str| std::env::var(key).ok().or_else(|| values.get(key).cloned());
     let request = Request::parse(
         |key| {
             if desktop {
@@ -69,10 +80,9 @@ pub async fn run() -> Result<i32, Error> {
     )?;
     let secret =
         if let (true, Some(new)) = (args.get_flag("password"), request.password_confirmation()) {
-            let password = read_password("钱包任务密码（可留空）")?;
-            if new && password != read_password("再次输入钱包任务密码（空密码再次回车）")?
-            {
-                return Err(invalid("两次输入的密码不一致"));
+            let password = read_password(&text("password"))?;
+            if new && password != read_password(&text("confirm_password"))? {
+                return Err(invalid(text("password_mismatch")));
             }
             password
         } else {
@@ -95,6 +105,10 @@ pub async fn run() -> Result<i32, Error> {
         .await
 }
 
+pub fn exit_message(error: bool) -> String {
+    text(if error { "failed" } else { "press_enter" })
+}
+
 fn read_password(label: &str) -> Result<Zeroizing<String>, Error> {
     if io::stdin().is_terminal() {
         return rpassword::prompt_password(format!("{label} "))
@@ -103,7 +117,7 @@ fn read_password(label: &str) -> Result<Zeroizing<String>, Error> {
     }
     let mut password = Zeroizing::new(String::new());
     if io::stdin().read_line(&mut password)? == 0 {
-        return Err(invalid("未收到钱包任务密码输入"));
+        return Err(invalid(text("missing_password")));
     }
     if password.ends_with('\n') {
         password.pop();

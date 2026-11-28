@@ -7,6 +7,8 @@
 default = ["web3"]
 ```
 
+Web3 error messages follow the application language.
+
 ## Enable Web3
 
 ```sh

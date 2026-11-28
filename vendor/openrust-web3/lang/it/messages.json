@@ -1,0 +1,9 @@
+{
+  "web3_config": "Configurazione Web3 non valida",
+  "rpc_failed": "Richiesta alla blockchain non riuscita",
+  "missing_default": "Nessuna connessione EVM predefinita",
+  "bad_url": "URL RPC EVM non valido",
+  "bad_scheme": "L’URL RPC EVM deve usare HTTP o HTTPS",
+  "missing_connection": "Connessione EVM non trovata",
+  "chain_mismatch": "ID della catena EVM diverso (configurato / ricevuto)"
+}

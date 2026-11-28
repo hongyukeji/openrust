@@ -1,0 +1,9 @@
+{
+  "web3_config": "Cấu hình Web3 không hợp lệ",
+  "rpc_failed": "Yêu cầu trên chuỗi thất bại",
+  "missing_default": "Không có kết nối EVM mặc định",
+  "bad_url": "URL RPC EVM không hợp lệ",
+  "bad_scheme": "URL RPC EVM phải dùng HTTP hoặc HTTPS",
+  "missing_connection": "Không tìm thấy kết nối EVM",
+  "chain_mismatch": "ID chuỗi EVM không khớp (cấu hình / trả về)"
+}

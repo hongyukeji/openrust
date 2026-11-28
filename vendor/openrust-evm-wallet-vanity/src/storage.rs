@@ -1,3 +1,5 @@
+use crate::localization::text;
+
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
     io::Write,
@@ -63,7 +65,7 @@ impl Store {
         }
         let path = directory.join("vanity.sqlite");
         if !create && !path.is_file() {
-            return Err(invalid("找不到靓号任务数据库"));
+            return Err(invalid(text("missing_database")));
         }
         let options = SqliteConnectOptions::new()
             .filename(&path)
@@ -97,11 +99,11 @@ impl Store {
     }
 
     pub fn lock(&self, id: Uuid) -> Result<File, Error> {
-        self.lock_file(&format!("{id}.lock"), "此任务正在另一个进程中运行")
+        self.lock_file(&format!("{id}.lock"), text("task_busy"))
     }
 
     pub async fn lock_desktop(&mut self) -> Result<File, Error> {
-        let lock = self.lock_file("desktop.lock", "钱包靓号窗口已经打开，请切换到原来的窗口")?;
+        let lock = self.lock_file("desktop.lock", text("window_busy"))?;
         sqlx::query(
             "CREATE TABLE IF NOT EXISTS desktop_task (
             slot INTEGER PRIMARY KEY CHECK (slot = 1),
@@ -113,7 +115,7 @@ impl Store {
         Ok(lock)
     }
 
-    fn lock_file(&self, name: &str, busy: &str) -> Result<File, Error> {
+    fn lock_file(&self, name: &str, busy: String) -> Result<File, Error> {
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -146,7 +148,7 @@ impl Store {
         let id: &str = row.try_get("id")?;
         id.parse()
             .map(Some)
-            .map_err(|_| invalid("上一次任务的 ID 无效"))
+            .map_err(|_| invalid(text("previous_id")))
     }
 
     pub async fn remember_desktop_task(&mut self, id: Uuid) -> Result<(), Error> {
@@ -205,9 +207,9 @@ impl Store {
             .bind(id.to_string())
             .fetch_optional(&mut self.db)
             .await?
-            .ok_or_else(|| invalid("找不到靓号任务"))?;
+            .ok_or_else(|| invalid(text("missing_task")))?;
         if row.try_get::<i64, _>("version")? != VERSION {
-            return Err(invalid("不支持此任务的候选生成算法版本"));
+            return Err(invalid(text("unsupported_version")));
         }
         let salt: Vec<u8> = row.try_get("salt")?;
         let nonce: Vec<u8> = row.try_get("nonce")?;
@@ -260,7 +262,7 @@ impl Store {
         }
 
         if task.cursor % BATCH_SIZE != 0 {
-            return Err(invalid("已保存的断点缺少对应批次种子"));
+            return Err(invalid(text("missing_seed")));
         }
 
         let seed = Zeroizing::new(random::<32>()?);
@@ -375,12 +377,12 @@ impl Store {
         for (address, encoded) in &wallets {
             let address: alloy::primitives::Address = address
                 .parse()
-                .map_err(|_| invalid("数据库中的钱包地址无效"))?;
+                .map_err(|_| invalid(text("invalid_address")))?;
             fs::write(keystore.path(), encoded)?;
             let signer = PrivateKeySigner::decrypt_keystore(keystore.path(), password)
                 .map_err(|_| Error::Crypto)?;
             if signer.address() != address {
-                return Err(invalid("钱包地址与私钥不匹配"));
+                return Err(invalid(text("key_mismatch")));
             }
             let key = Zeroizing::new(signer.to_bytes().0);
             let hex = Zeroizing::new(alloy::primitives::hex::encode(key.as_ref()));

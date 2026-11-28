@@ -4,6 +4,8 @@ Search for custom EVM addresses offline. Each match has its own private key, whi
 
 Enable `evm-wallet-vanity` to use the tool in an application.
 
+The standalone tool follows the system language. Set `APP_LOCALE` in `.env` to override it. If the selected language is unavailable, the tool uses Simplified Chinese.
+
 ## Launch by double-clicking on Windows
 
 1. In File Explorer, right-click the Windows x64 ZIP, select **Extract All**, and open the extracted folder.

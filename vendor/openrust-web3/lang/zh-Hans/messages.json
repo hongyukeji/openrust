@@ -1,0 +1,9 @@
+{
+  "web3_config": "Web3 配置格式错误",
+  "rpc_failed": "链上请求失败",
+  "missing_default": "缺少默认 EVM 连接",
+  "bad_url": "EVM RPC URL 无效",
+  "bad_scheme": "EVM RPC URL 必须使用 HTTP 或 HTTPS",
+  "missing_connection": "EVM 连接不存在",
+  "chain_mismatch": "EVM 链 ID 不匹配（配置值 / 返回值）"
+}

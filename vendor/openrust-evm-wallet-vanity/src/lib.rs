@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+mod localization;
+
 #[cfg(feature = "framework")]
 mod command;
 #[cfg(feature = "framework")]
@@ -38,6 +40,8 @@ impl ServiceProvider for EvmWalletVanityServiceProvider {
 
     fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
+            self.load_bundled_translations_from(app, localization::RESOURCES, "evm-wallet-vanity")
+                .await?;
             self.publishes(
                 app,
                 &[(
@@ -61,13 +65,13 @@ pub fn openrust_providers() -> Vec<Box<dyn ServiceProvider>> {
 pub enum Error {
     #[error("{0}")]
     Invalid(String),
-    #[error("文件操作失败：{0}")]
+    #[error("{}: {source}", localization::text("io_error"), source = .0)]
     Io(#[from] std::io::Error),
-    #[error("钱包任务数据库操作失败：{0}")]
+    #[error("{}: {source}", localization::text("database_error"), source = .0)]
     Database(#[from] sqlx::Error),
-    #[error("钱包任务数据格式错误：{0}")]
+    #[error("{}: {source}", localization::text("json_error"), source = .0)]
     Json(#[from] serde_json::Error),
-    #[error("无法处理加密钱包或解锁任务")]
+    #[error("{}", localization::text("crypto_error"))]
     Crypto,
 }
 

@@ -74,7 +74,8 @@ impl ServiceProvider for LocalizationServiceProvider {
 fn locale(config: &dyn Repository, key: &str) -> Result<String, TranslationError> {
     match config.get(key) {
         Some(serde_json::Value::String(locale)) => Ok(locale),
-        None => Ok("en".to_owned()),
+        None if key == "app.locale" => Ok(super::system_locale()),
+        None => Ok(super::DEFAULT_FALLBACK_LOCALE.to_owned()),
         _ => Err(TranslationError::InvalidLocale),
     }
 }

@@ -17,7 +17,8 @@ use std::{collections::BTreeMap, future::Future, pin::Pin};
 
 pub use facade::{__, Lang, trans_choice};
 pub use file_loader::FileLoader;
-pub use locale::canonical_locale;
+pub(crate) use locale::supported_locale;
+pub use locale::{DEFAULT_FALLBACK_LOCALE, canonical_locale, system_locale};
 pub use localization_service_provider::LocalizationServiceProvider;
 pub use localizer::Localizer;
 pub use lookup::MissingTranslation;

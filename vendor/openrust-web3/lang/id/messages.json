@@ -1,0 +1,9 @@
+{
+  "web3_config": "Konfigurasi Web3 tidak valid",
+  "rpc_failed": "Permintaan ke rantai gagal",
+  "missing_default": "Koneksi EVM bawaan tidak tersedia",
+  "bad_url": "URL RPC EVM tidak valid",
+  "bad_scheme": "URL RPC EVM harus menggunakan HTTP atau HTTPS",
+  "missing_connection": "Koneksi EVM tidak ditemukan",
+  "chain_mismatch": "ID rantai EVM berbeda (konfigurasi / respons)"
+}

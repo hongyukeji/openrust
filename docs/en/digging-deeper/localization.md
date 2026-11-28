@@ -13,6 +13,8 @@ APP_LOCALE=en
 APP_FALLBACK_LOCALE=en
 ```
 
+When `APP_LOCALE` is unset or empty, the application selects a supported system language. `APP_FALLBACK_LOCALE` defaults to `zh-Hans`. Explicit values take precedence. For web requests, a saved user preference or the browser language can still select the request language.
+
 Following the framework tutorial, use `App::set_locale` to change the locale for an HTTP request, `App::current_locale` to read it, and `App::is_locale("en")?` to check it. For example:
 
 ```rust

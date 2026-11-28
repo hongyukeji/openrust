@@ -1,0 +1,9 @@
+{
+  "web3_config": "Geçersiz Web3 yapılandırması",
+  "rpc_failed": "Zincir isteği başarısız",
+  "missing_default": "Varsayılan EVM bağlantısı yok",
+  "bad_url": "Geçersiz EVM RPC URL'si",
+  "bad_scheme": "EVM RPC URL'si HTTP veya HTTPS kullanmalıdır",
+  "missing_connection": "EVM bağlantısı bulunamadı",
+  "chain_mismatch": "EVM zincir kimliği uyuşmuyor (ayarlanan / dönen)"
+}

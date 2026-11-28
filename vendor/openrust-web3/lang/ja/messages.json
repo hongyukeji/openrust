@@ -1,0 +1,9 @@
+{
+  "web3_config": "Web3 の設定が無効です",
+  "rpc_failed": "チェーンへの要求に失敗しました",
+  "missing_default": "既定の EVM 接続がありません",
+  "bad_url": "EVM RPC の URL が無効です",
+  "bad_scheme": "EVM RPC の URL は HTTP または HTTPS で指定してください",
+  "missing_connection": "EVM 接続が見つかりません",
+  "chain_mismatch": "EVM チェーン ID が一致しません（設定値 / 応答値）"
+}

@@ -1,0 +1,9 @@
+{
+  "web3_config": "การตั้งค่า Web3 ไม่ถูกต้อง",
+  "rpc_failed": "คำขอไปยังบล็อกเชนล้มเหลว",
+  "missing_default": "ไม่มีการเชื่อมต่อ EVM เริ่มต้น",
+  "bad_url": "URL RPC ของ EVM ไม่ถูกต้อง",
+  "bad_scheme": "URL RPC ของ EVM ต้องใช้ HTTP หรือ HTTPS",
+  "missing_connection": "ไม่พบการเชื่อมต่อ EVM",
+  "chain_mismatch": "รหัสเชน EVM ไม่ตรงกัน (ค่าที่ตั้งไว้ / ค่าที่ได้รับ)"
+}

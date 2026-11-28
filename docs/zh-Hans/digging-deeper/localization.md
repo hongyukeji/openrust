@@ -13,6 +13,8 @@ APP_LOCALE=en
 APP_FALLBACK_LOCALE=en
 ```
 
+`APP_LOCALE` 未设置或为空时，应用会选择有对应资源的系统语言。`APP_FALLBACK_LOCALE` 默认为 `zh-Hans`。显式设置的值优先。Web 请求仍可通过已保存的用户偏好或浏览器语言选择本次请求使用的语言。
+
 按框架教程，使用 `App::set_locale` 切换一次 HTTP 请求的语言，使用 `App::current_locale` 读取语言，使用 `App::is_locale("en")?` 判断语言。路由示例：
 
 ```rust

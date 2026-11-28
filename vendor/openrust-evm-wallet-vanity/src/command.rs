@@ -1,3 +1,5 @@
+use crate::localization::text;
+
 use openrust::{
     console::{Command, CommandDefinition, CommandIo, ConsoleError, ConsoleFuture, Input, Output},
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
@@ -22,26 +24,24 @@ async fn password(
     new: bool,
 ) -> Result<Zeroizing<String>, ConsoleError> {
     if !input.is_interactive() {
-        return Err(ConsoleError::new(
-            "请提供钱包任务密码输入，空密码可直接回车",
-        ));
+        return Err(ConsoleError::new(text("password_input")));
     }
     let mut style = CommandIo::new(input, output);
     let password = Zeroizing::new(
         style
-            .secret_with("钱包任务密码（可留空）", false)
+            .secret_with(&text("password"), false)
             .await?
             .unwrap_or_default(),
     );
     if new {
         let confirmation = Zeroizing::new(
             style
-                .secret_with("再次输入钱包任务密码（空密码再次回车）", false)
+                .secret_with(&text("confirm_password"), false)
                 .await?
                 .unwrap_or_default(),
         );
         if *password != *confirmation {
-            return Err(ConsoleError::new("两次输入的密码不一致"));
+            return Err(ConsoleError::new(text("password_mismatch")));
         }
     }
     Ok(password)

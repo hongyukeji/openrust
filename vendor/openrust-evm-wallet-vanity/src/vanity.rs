@@ -1,3 +1,5 @@
+use crate::localization::text;
+
 use crate::alloy::primitives::Address;
 use serde::{Deserialize, Serialize};
 
@@ -30,7 +32,7 @@ impl Rule {
         }
         let fixed = prefix.len() + suffix.len();
         if fixed > 40 || (fixed < 40 && excluded == u16::MAX) {
-            return Err(invalid("靓号规则无法命中"));
+            return Err(invalid(text("impossible_rule")));
         }
         Ok(Matcher {
             prefix,
@@ -47,7 +49,7 @@ fn digits(value: &str) -> Result<Vec<u8>, Error> {
             b'0'..=b'9' => Ok(byte - b'0'),
             b'a'..=b'f' => Ok(byte - b'a' + 10),
             b'A'..=b'F' => Ok(byte - b'A' + 10),
-            _ => Err(invalid("规则仅接受十六进制字符")),
+            _ => Err(invalid(text("hex_only"))),
         })
         .collect()
 }
