@@ -795,7 +795,7 @@ Windows x64 MSVC、Rust 1.95.0。SQLite 的 `--test http --test chat_responses` 
 
 在启用用量持久化的原生 OpenAI 模型上，`responses_state` 允许 JSON 请求传入 `background: true`。使用同一网关 Key 查询 `GET /v1/responses/{response_id}` 或通过 `POST /v1/responses/{response_id}/cancel` 取消。响应标识将原用量尝试和上游归属一起加密保存。网关在返回标识前登记上游资源，保留创建时的请求 ID、费用快照及预算预占。出站后不换账号重试。删除前需通过查询或取消观察终态。
 
-固定 Sub2API 的根路径和 Codex 路由通过 POST 子路径转发覆盖取消形状。OpenRust 的这两个别名调用已有取消处理器。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 验证无版本入口跨 Key 拒绝、任务归属及竞态下终态用量只结算一次，日志为 `gateway-responses-cancel-http*.log`。SQLite 的路由清单和 HTTP 检查验证开关及 Codex 入口鉴权，读取、删除和输入条目由 `/v1` 提供，日志为 `gateway-responses-cancel-alias.log`。
+固定 Sub2API 的根路径和 Codex 路由通过 POST 子路径转发覆盖取消请求。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 验证 OpenRust 两个别名均拒绝跨 Key 取消，创建者由两个入口请求取消已完成的任务时，网关保留一个已结算的用量记录。日志为 `gateway-responses-cancel-http.log` 与 `gateway-responses-cancel-codex-*.log`。路由清单和 HTTP 检查验证无版本开关，读取、删除和输入条目由 `/v1` 提供，日志为 `gateway-responses-cancel-alias.log`。
 
 `queued` 和 `in_progress` 保持待结算。并发观察终态时，原用量尝试只更新一次，费用及预算在同一事务结算。取消、失败和不完整响应按既有内部失败规则记录已知上游成本，无下游应收。缺失的用量不会当作零；费用和预算按既有未知证据规则处理。网关查询、取消和删除不另记生成尝试。
 

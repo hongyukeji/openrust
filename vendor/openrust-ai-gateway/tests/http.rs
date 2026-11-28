@@ -1266,8 +1266,12 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                 "completed",
             ),
         ];
-        let mut cancel_requests = json_requests;
-        cancel_requests[3].0 = "POST /private/v1/responses/resp_fixture/cancel HTTP/1.1";
+        let mut cancel_requests = json_requests.to_vec();
+        let cancel_path = "POST /private/v1/responses/resp_fixture/cancel HTTP/1.1";
+        cancel_requests.splice(
+            3..4,
+            [(cancel_path, "completed"), (cancel_path, "completed")],
+        );
         let requests = if streaming {
             &stream_requests[..]
         } else if recovery && !expiry {
@@ -1552,7 +1556,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
     } else if streaming {
         &["completed", "completed"][..]
     } else {
-        &["in_progress", "completed", "completed"][..]
+        &["in_progress", "completed", "completed", "completed"][..]
     };
     for (index, &status) in statuses.iter().enumerate() {
         let response = if streaming {
@@ -1562,8 +1566,9 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             assert_eq!(events[0]["type"], "response.completed");
             assert_eq!(events[0]["sequence_number"], 2);
             events[0]["response"].clone()
-        } else if !recovery && !expiry && index == 2 {
-            let cancel = format!("/responses/{id}/cancel");
+        } else if !recovery && !expiry && index >= 2 {
+            let prefix = if index == 2 { "" } else { "/backend-api/codex" };
+            let cancel = format!("{prefix}/responses/{id}/cancel");
             let denied = send(
                 &mut app,
                 &cancel,
