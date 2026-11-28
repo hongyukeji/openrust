@@ -19,6 +19,15 @@ fn target(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mode = request.route("mode").unwrap();
+        if mode == "opaque-location" {
+            return Ok(Response::new(StatusCode::FOUND, Body::empty()).header(
+                http::header::LOCATION,
+                http::HeaderValue::from_bytes(b"/\xff").unwrap(),
+            ));
+        }
+        if mode == "missing-location" {
+            return Ok(Response::new(StatusCode::FOUND, Body::empty()));
+        }
         let params = [RouteParameter::named("id", "a b")];
         let location = match mode {
             "back" => Url::previous(request, None)?,
@@ -125,6 +134,14 @@ fn fails(response: &TestResponse, assertion: impl FnOnce(&TestResponse)) {
 #[tokio::test]
 async fn redirect_assertions_use_actual_route_action_parameters_and_signatures() {
     let mut app = app();
+    let opaque = app.get("/api/redirect/opaque-location").await.unwrap();
+    fails(&opaque, |response| {
+        response.assert_redirect(Some("http://example.test"));
+    });
+    app.get("/api/redirect/missing-location")
+        .await
+        .unwrap()
+        .assert_redirect(Some("http://example.test"));
     let params = [RouteParameter::named("id", "a b")];
     for mode in ["route", "action"] {
         let response = app.get(&format!("/api/redirect/{mode}")).await.unwrap();

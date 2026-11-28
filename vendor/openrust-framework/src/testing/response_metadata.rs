@@ -23,8 +23,15 @@ impl TestResponse {
         let location = self
             .headers
             .get("location")
-            .and_then(|header| header.to_str().ok())
-            .unwrap_or("");
+            .map(|header| {
+                header.to_str().unwrap_or_else(|_| {
+                    panic!(
+                        "重定向地址无法读作 HTTP 头字段文本\n{}",
+                        self.response_diagnostic()
+                    )
+                })
+            })
+            .unwrap_or_default();
         assert_eq!(
             self.urls().to(uri, &[], None).expect("预期重定向地址无效"),
             self.urls()
