@@ -107,19 +107,24 @@ pub(super) async fn create(
         endpoint,
         &data["batch"],
         count,
-        source_keys.as_deref(),
+        Presentation::Native(source_keys.as_deref()),
     )
     .await
 }
 
-async fn submit(
+pub(super) enum Presentation<'a> {
+    Native(Option<&'a [Option<String>]>),
+    Image(&'a str),
+}
+
+pub(super) async fn submit(
     gateway: &Gateway,
     key: &Key,
     model: &str,
     endpoint: TextEndpoint,
     payload: &Value,
     count: i32,
-    source_keys: Option<&[Option<String>]>,
+    presentation: Presentation<'_>,
 ) -> HttpResult {
     let model_config = &gateway.models[model];
     let store = gateway.usage_store.as_ref().expect("已核对批任务持久化");
@@ -158,6 +163,10 @@ async fn submit(
             Err(message) => return invalid(message),
         };
         rewrite_input_models(&mut payload, &target.upstream_model);
+        let source_keys = match presentation {
+            Presentation::Native(keys) => keys,
+            Presentation::Image(_) => None,
+        };
         let upload = match source_keys
             .map(|keys| upload::prepared_source(&payload, keys))
             .transpose()
@@ -217,7 +226,10 @@ async fn submit(
         };
         let batch = Batch {
             id: call.attempt_id().expect("批任务需要持久化用量").into(),
-            owner: owner(key),
+            owner: match presentation {
+                Presentation::Native(_) => owner(key),
+                Presentation::Image(_) => image_owner(key),
+            },
             scope,
             provider: target.provider_name.clone(),
             model: model.to_owned(),
@@ -300,7 +312,12 @@ async fn submit(
         call.defer_settlement();
         call.release().await;
         return match present(store, &batch, job).await {
-            Ok(job) => Response::json(status, job),
+            Ok(job) => match presentation {
+                Presentation::Native(_) => Response::json(status, job),
+                Presentation::Image(task_name) => {
+                    super::image_batches::respond(&batch, &job, task_name)
+                }
+            },
             Err(error) => error,
         };
     }
@@ -545,7 +562,11 @@ async fn list(request: &mut Request) -> HttpResult {
     Response::json(StatusCode::OK, page)
 }
 
-async fn read(store: &UsageStore, batch: &Batch, target: &Target) -> Result<Value, HttpResult> {
+pub(super) async fn read(
+    store: &UsageStore,
+    batch: &Batch,
+    target: &Target,
+) -> Result<Value, HttpResult> {
     present(store, batch, fetch(batch, target).await?).await
 }
 
@@ -763,7 +784,11 @@ fn redact_error(error: &mut Value) {
     *error = json!({"code":error["code"].as_i64().unwrap_or(13), "message":"上游批任务处理失败"});
 }
 
-fn target_for<'a>(gateway: &'a Gateway, key: &'a Key, batch: &Batch) -> Option<&'a Target> {
+pub(super) fn target_for<'a>(
+    gateway: &'a Gateway,
+    key: &'a Key,
+    batch: &Batch,
+) -> Option<&'a Target> {
     if !key.allows_model(&batch.model) {
         return None;
     }
@@ -790,7 +815,11 @@ fn owner(key: &Key) -> String {
     key.usage_owner().invocation_scope("gemini-batches")
 }
 
-fn valid_id(value: &str) -> bool {
+pub(super) fn image_owner(key: &Key) -> String {
+    key.usage_owner().invocation_scope("image-batches")
+}
+
+pub(super) fn valid_id(value: &str) -> bool {
     value.len() == 26
         && value
             .bytes()

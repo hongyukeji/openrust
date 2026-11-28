@@ -644,7 +644,9 @@ OpenRust 已有 Gemini 批任务的生命周期、归属与用量，以及异步
 
 `GET /v1/images/batches/models` 返回经网关 Key、分组和上游连接授权筛选的公开模型别名。Gemini Developer API 图片模型通过 `gemini_image_batches: true` 和 `batchGenerateContent` 显式配置。Windows Gemini HTTP 共两项通过，验证未认证请求拒绝、分组及 Key 授权、普通文本批次排除和原生 Gemini 回归。日志为 `gateway-image-batch-catalog.log`。Vertex 目录及批次执行待验。
 
-Gemini 原生 `POST /v1beta/models/{model}:batchGenerateContent` 对显式图片输出应用相同的模型授权，复用原生批次的归属持久化。Windows SQLite 回环验证普通文本批次别名与越权 Key 在出站前拒绝，授权提交保留提示词和单项键，响应使用网关批次 ID 和公开模型。另验证跨 Key 查询拒绝。Gemini HTTP 两项通过，日志为 `gateway-image-batch-native-submit.log`。`POST /v1/images/batches` 的公开请求格式与幂等提交仍待实现。
+Gemini 原生 `POST /v1beta/models/{model}:batchGenerateContent` 对显式图片输出应用相同的模型授权，复用原生批次的归属持久化。Windows SQLite 回环验证普通文本批次别名与越权 Key 在出站前拒绝，授权提交保留提示词和单项键，响应使用网关批次 ID 和公开模型。另验证跨 Key 查询拒绝。Gemini HTTP 两项通过，日志为 `gateway-image-batch-native-submit.log`。
+
+网关 `POST /v1/images/batches` 支持 Gemini Developer API 内联提交，`GET /v1/images/batches/{id}` 按创建 Key 和绑定供应商连接读取状态。Windows SQLite 回环验证请求展开、宽高比映射、原生与公开批次标识隔离、跨 Key 拒绝及状态从已提交更新为运行中，Gemini HTTP 共两项通过。日志为 `gateway-image-batch-public-submit.log`。持久化幂等键、完整公开字段、分页筛选、重启后查询、取消、删除及其他供应商仍待验收。
 
 - [Gemini Developer API 图片批处理](https://ai.google.dev/gemini-api/docs/batch-api#image-generation)
 

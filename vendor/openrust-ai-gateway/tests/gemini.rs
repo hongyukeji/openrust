@@ -62,7 +62,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     for (token, expected) in [
         (
             "Bearer image-caller",
-            json!([{"id":"public-image","object":"model","provider":"gemini_api"}]),
+            json!([{"id":"public-image","object":"image.batch.model","provider":"gemini_api"}]),
         ),
         ("Bearer text-caller", json!([])),
     ] {
@@ -108,46 +108,77 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     );
 
     let fixture = tokio::spawn(async move {
-        let (socket, _) = timeout(Duration::from_secs(8), upstream.accept()).await??;
-        let mut socket = BufReader::new(socket);
-        let mut line = String::new();
-        socket.read_line(&mut line).await?;
-        assert_eq!(
-            line.trim_end(),
-            "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1"
-        );
-        let mut headers = BTreeMap::new();
-        loop {
-            line.clear();
-            assert_ne!(socket.read_line(&mut line).await?, 0);
-            if line == "\r\n" {
-                break;
+        for operation in ["native", "public", "get"] {
+            let (socket, _) = timeout(Duration::from_secs(8), upstream.accept()).await??;
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await?;
+            let expected = if operation == "get" {
+                "GET /v1beta/batches/private-public HTTP/1.1"
+            } else {
+                "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1"
+            };
+            assert_eq!(line.trim_end(), expected);
+            let mut headers = BTreeMap::new();
+            loop {
+                line.clear();
+                assert_ne!(socket.read_line(&mut line).await?, 0);
+                if line == "\r\n" {
+                    break;
+                }
+                let (name, value) = line.split_once(':').expect("有效 HTTP 标头");
+                headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
-            let (name, value) = line.split_once(':').expect("有效 HTTP 标头");
-            headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
-        }
-        assert_eq!(headers["x-goog-api-key"], "server-only");
-        let mut body = vec![0; headers["content-length"].parse()?];
-        socket.read_exact(&mut body).await?;
-        let data: Value = serde_json::from_slice(&body)?;
-        let item = &data["batch"]["inputConfig"]["requests"]["requests"][0];
-        assert_eq!(
-            item["request"]["generationConfig"]["responseModalities"],
-            json!(["IMAGE"])
-        );
-        assert_eq!(
-            item["request"]["contents"][0]["parts"][0]["text"],
-            "A blue square"
-        );
-        assert_eq!(item["metadata"]["key"], "square");
-        let result = json!({"name":"batches/private-batch",
-            "metadata":{"state":"JOB_STATE_PENDING","name":"batches/private-batch",
+            assert_eq!(headers["x-goog-api-key"], "server-only");
+            if operation != "get" {
+                let mut body = vec![0; headers["content-length"].parse()?];
+                socket.read_exact(&mut body).await?;
+                let data: Value = serde_json::from_slice(&body)?;
+                let item = &data["batch"]["inputConfig"]["requests"]["requests"][0];
+                assert_eq!(
+                    item["request"]["generationConfig"]["responseModalities"],
+                    if operation == "native" {
+                        json!(["IMAGE"])
+                    } else {
+                        json!(["TEXT", "IMAGE"])
+                    }
+                );
+                assert_eq!(
+                    item["request"]["contents"][0]["parts"][0]["text"],
+                    "A blue square"
+                );
+                if operation == "public" {
+                    let requests = &data["batch"]["inputConfig"]["requests"]["requests"];
+                    assert_eq!(requests.as_array().unwrap().len(), 2);
+                    assert_eq!(requests[0]["metadata"]["key"], "square_01");
+                    assert_eq!(requests[1]["metadata"]["key"], "square_02");
+                    assert_eq!(
+                        requests[0]["request"]["generationConfig"]["imageConfig"]["aspectRatio"],
+                        "1:1"
+                    );
+                } else {
+                    assert_eq!(item["metadata"]["key"], "square");
+                }
+            }
+            let id = if operation == "native" {
+                "batches/private-batch"
+            } else {
+                "batches/private-public"
+            };
+            let state = if operation == "get" {
+                "JOB_STATE_RUNNING"
+            } else {
+                "JOB_STATE_PENDING"
+            };
+            let result = json!({"name":id,
+            "metadata":{"state":state,"name":id,"displayName":"Square",
                 "model":"models/gemini-3.1-flash-image"}})
-        .to_string();
-        socket.get_mut().write_all(format!(
+            .to_string();
+            socket.get_mut().write_all(format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{result}",
             result.len()
         ).as_bytes()).await?;
+        }
         Ok::<_, Box<dyn Error + Send + Sync>>(())
     });
     let accepted = send(
@@ -157,7 +188,6 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         Some(payload),
     )
     .await?;
-    fixture.await??;
     accepted.assert_ok();
     let batch = accepted.json::<Value>()?;
     let name = batch["name"].as_str().expect("返回本地批次名称");
@@ -175,6 +205,52 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         .status(),
         StatusCode::NOT_FOUND
     );
+    let submitted = app.call(
+        http::Request::post("/v1/images/batches")
+            .header("authorization", "Bearer image-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(json!({"model":"public-image","task_name":"Square","provider":"gemini_api",
+                "aspect_ratio":"1:1","items":[{"custom_id":"square","prompt":"A blue square","output_count":2}]}).to_string()))?,
+    ).await?;
+    submitted.assert_ok();
+    let submitted = submitted.json::<Value>()?;
+    assert_eq!(submitted["status"], "submitted");
+    assert_eq!(submitted["item_count"], 2);
+    assert_eq!(submitted["model"], "public-image");
+    let id = submitted["id"].as_str().unwrap();
+    assert_eq!(id.len(), 26);
+    let path = format!("/v1/images/batches/{id}");
+    assert_eq!(
+        send(
+            &mut app,
+            &format!("/v1beta/batches/{id}"),
+            Some("image-caller"),
+            None
+        )
+        .await?
+        .status(),
+        StatusCode::NOT_FOUND
+    );
+    for (token, status) in [
+        ("text-caller", StatusCode::NOT_FOUND),
+        ("image-caller", StatusCode::OK),
+    ] {
+        let response = app
+            .call(
+                http::Request::get(&path)
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), status);
+        if status == StatusCode::OK {
+            let job = response.json::<Value>()?;
+            assert_eq!(job["id"], id);
+            assert_eq!(job["status"], "running");
+            assert_eq!(job["task_name"], "Square");
+        }
+    }
+    fixture.await??;
     Ok(())
 }
 

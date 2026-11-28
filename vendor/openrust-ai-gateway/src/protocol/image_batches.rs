@@ -1,13 +1,21 @@
 use super::{
-    Gateway, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, authorize, json,
+    Gateway, HttpError, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, Str,
+    admit, authorize, gemini_batches, json,
 };
 use openrust::support::facades::Facade;
+use openrust_ai::TextEndpoint;
+use serde::Deserialize;
+use serde_json::Value;
+use std::collections::HashSet;
+
+use crate::usage::gemini_batches::Batch;
+
+const PROTOCOL: Protocol = Protocol::OpenAi;
 
 pub(super) fn models(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(async move {
         let gateway = Gateway::get_facade_root()?;
-        let protocol = Protocol::OpenAi;
-        let key = match authorize(&gateway, protocol.token(request), protocol).await {
+        let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
             Ok(key) => key,
             Err(response) => return response,
         };
@@ -17,8 +25,253 @@ pub(super) fn models(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             .filter(|(name, model)| {
                 key.allows_model(name) && model.supports_gemini_image_batches(&key)
             })
-            .map(|(name, _)| json!({"id":name,"object":"model","provider":"gemini_api"}))
+            .map(
+                |(name, _)| json!({"id":name,"object":"image.batch.model","provider":"gemini_api"}),
+            )
             .collect();
         Response::json(StatusCode::OK, json!({"object":"list","data":data}))
     })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImageBatchInput {
+    model: String,
+    #[serde(default)]
+    task_name: String,
+    provider: Option<String>,
+    items: Vec<ImageBatchItem>,
+    aspect_ratio: Option<String>,
+    image_size: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImageBatchItem {
+    custom_id: String,
+    prompt: String,
+    output_count: Option<usize>,
+    #[serde(default)]
+    reference_images: Vec<ImageReference>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImageReference {
+    mime_type: String,
+    data: String,
+}
+
+pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(async move {
+        let gateway = Gateway::get_facade_root()?;
+        let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
+            Ok(key) => key,
+            Err(error) => return error,
+        };
+        if request.has_header("Idempotency-Key") {
+            return invalid("图片批次暂不支持 Idempotency-Key");
+        }
+        let bytes = match request.body_bytes().await {
+            Ok(bytes) => bytes,
+            Err(HttpError::PayloadTooLarge) => return super::request_too_large(PROTOCOL),
+            Err(_) => return invalid("无法读取图片批次正文"),
+        };
+        let Ok(input) = serde_json::from_slice::<ImageBatchInput>(&bytes) else {
+            return invalid("图片批次格式无效");
+        };
+        if input
+            .provider
+            .as_deref()
+            .is_some_and(|name| name != "gemini_api")
+        {
+            return invalid("图片批次供应商不可用");
+        }
+        if !key.allows_model(&input.model)
+            || !gateway
+                .models
+                .get(&input.model)
+                .is_some_and(|model| model.supports_gemini_image_batches(&key))
+        {
+            return not_found();
+        }
+        if gateway.usage_store.is_none() {
+            return storage_error();
+        }
+        let (payload, count) = match input.payload() {
+            Ok(value) => value,
+            Err(message) => return invalid(message),
+        };
+        gemini_batches::submit(
+            &gateway,
+            &key,
+            &input.model,
+            TextEndpoint::GeminiBatchGenerateContent,
+            &payload,
+            count,
+            gemini_batches::Presentation::Image(&input.task_name),
+        )
+        .await
+    })
+}
+
+impl ImageBatchInput {
+    fn payload(&self) -> Result<(Value, i32), &'static str> {
+        let mut config = json!({"responseModalities":["TEXT","IMAGE"]});
+        if let Some(ratio) = &self.aspect_ratio {
+            config["imageConfig"]["aspectRatio"] = json!(ratio);
+        }
+        if let Some(size) = &self.image_size {
+            config["imageConfig"]["imageSize"] = json!(size);
+        }
+        let mut requests = Vec::new();
+        let mut custom_ids = HashSet::new();
+        let mut ids = HashSet::new();
+        let mut reference_count = 0;
+        for item in &self.items {
+            let copies = item.output_count.unwrap_or(1);
+            if !(1..=4).contains(&copies)
+                || requests.len() + copies > 200
+                || item.custom_id.is_empty()
+                || item.custom_id.len() > 128
+                || !item
+                    .custom_id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                || item.prompt.trim().is_empty()
+            {
+                return Err("图片批次项参数或数量无效");
+            }
+            if !custom_ids.insert(&item.custom_id) {
+                return Err("图片批次项标识重复");
+            }
+            if item.reference_images.len() > 14 {
+                return Err("图片批次项的参考图数量超限");
+            }
+            reference_count += copies * item.reference_images.len();
+            if reference_count > 1000 {
+                return Err("图片批次的参考图总数超限");
+            }
+            let mut parts = vec![json!({"text":item.prompt})];
+            for image in &item.reference_images {
+                if !matches!(
+                    image.mime_type.as_str(),
+                    "image/png" | "image/jpeg" | "image/webp"
+                ) || !Str::from_base64(&image.data).is_ok_and(|bytes| !bytes.is_empty())
+                {
+                    return Err("参考图需要受支持的图片类型和内联 Base64 数据");
+                }
+                parts.push(json!({"inlineData":{"mimeType":image.mime_type,"data":image.data}}));
+            }
+            for index in 1..=copies {
+                let id = if copies == 1 {
+                    item.custom_id.clone()
+                } else {
+                    format!("{}_{index:02}", item.custom_id)
+                };
+                if !ids.insert(id.clone()) {
+                    return Err("图片批次项标识重复");
+                }
+                requests.push(json!({
+                    "request":{"contents":[{"role":"user","parts":parts}],"generationConfig":config},
+                    "metadata":{"key":id}
+                }));
+            }
+        }
+        if requests.is_empty() {
+            return Err("图片批次至少需要一项请求");
+        }
+        let count = i32::try_from(requests.len()).expect("已限制图片批次项数");
+        let mut payload = json!({"inputConfig":{"requests":{"requests":requests}}});
+        if !self.task_name.is_empty() {
+            payload["displayName"] = json!(self.task_name);
+        }
+        Ok((payload, count))
+    }
+}
+
+pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(async move {
+        let gateway = Gateway::get_facade_root()?;
+        let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
+            Ok(key) => key,
+            Err(error) => return error,
+        };
+        let Some(id) = request
+            .route("id")
+            .filter(|id| gemini_batches::valid_id(id))
+        else {
+            return not_found();
+        };
+        let Some(store) = &gateway.usage_store else {
+            return storage_error();
+        };
+        let batch = match store
+            .gemini_batch(&gemini_batches::image_owner(&key), id)
+            .await
+        {
+            Ok(Some(batch)) => batch,
+            Ok(None) => return not_found(),
+            Err(_) => return storage_error(),
+        };
+        if !gateway
+            .models
+            .get(&batch.model)
+            .is_some_and(|model| model.supports_gemini_image_batches(&key))
+        {
+            return not_found();
+        }
+        let Some(target) = gemini_batches::target_for(&gateway, &key, &batch) else {
+            return not_found();
+        };
+        if let Some(response) = admit(&key, PROTOCOL).await? {
+            return Ok(response);
+        }
+        match gemini_batches::read(store, &batch, target).await {
+            Ok(job) => {
+                let name = job["metadata"]["displayName"].as_str().unwrap_or_default();
+                respond(&batch, &job, name)
+            }
+            Err(error) => error,
+        }
+    })
+}
+
+pub(super) fn respond(batch: &Batch, job: &Value, task_name: &str) -> HttpResult {
+    let metadata = &job["metadata"];
+    let status = match metadata["state"].as_str() {
+        Some("JOB_STATE_RUNNING" | "BATCH_STATE_RUNNING") => "running",
+        Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED" | "BATCH_STATE_SUCCEEDED") => {
+            "completed"
+        }
+        Some("JOB_STATE_CANCELLED" | "BATCH_STATE_CANCELLED") => "cancelled",
+        Some(
+            "JOB_STATE_FAILED" | "JOB_STATE_EXPIRED" | "BATCH_STATE_FAILED" | "BATCH_STATE_EXPIRED",
+        ) => "failed",
+        _ if !job["error"].is_null() => "failed",
+        _ => "submitted",
+    };
+    Response::json(
+        StatusCode::OK,
+        json!({
+            "id":batch.id,"object":"image.batch","task_name":task_name,"status":status,
+            "model":batch.model,"provider":"gemini_api","item_count":batch.item_count
+        }),
+    )
+}
+
+fn invalid(message: &str) -> HttpResult {
+    PROTOCOL.error(StatusCode::BAD_REQUEST, "invalid_request", message)
+}
+
+fn not_found() -> HttpResult {
+    PROTOCOL.error(StatusCode::NOT_FOUND, "not_found", "图片批次或模型不可用")
+}
+
+fn storage_error() -> HttpResult {
+    PROTOCOL.error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "usage_unavailable",
+        "图片批次持久化暂不可用",
+    )
 }
