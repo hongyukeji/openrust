@@ -25,6 +25,25 @@ const OPTIONAL_PATHS: &[(&str, &str)] = &[
     ("POST", "/messages/count_tokens"),
     ("POST", "/images/generations"),
     ("POST", "/images/edits"),
+    ("POST", "/images/generations/async"),
+    ("POST", "/images/edits/async"),
+    ("GET", "/images/tasks/task"),
+    ("GET", "/images/tasks/task/files/0"),
+    ("POST", "/videos"),
+    ("POST", "/videos/generations"),
+    ("POST", "/videos/edits"),
+    ("POST", "/videos/extensions"),
+    ("GET", "/videos/task"),
+    ("GET", "/videos/task/content"),
+    ("GET", "/videos/generations/task"),
+    ("GET", "/videos/generations/task/content"),
+    ("GET", "/videos/edits/task"),
+    ("GET", "/videos/edits/task/content"),
+    ("GET", "/videos/extensions/task"),
+    ("GET", "/videos/extensions/task/content"),
+    ("POST", "/contents/generations/tasks"),
+    ("GET", "/contents/generations/tasks/task"),
+    ("DELETE", "/contents/generations/tasks/task"),
     ("POST", "/tts"),
     ("POST", "/stt"),
     ("GET", "/custom-voices"),
@@ -80,11 +99,23 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["models"]["xai-default"] = json!({"provider":"xai","model":"grok-fixture"});
                 gateway["keys"]["xai"] = json!({"key_env":"XAI_COUNT_KEY","models":["xai-literal","xai-default"]});
             }
-            Ok([
+            let mut values = std::collections::BTreeMap::from([
                 ("ai_gateway".into(),gateway),
                 ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
                 ("logging".into(),json!({"default":"usage","channels":{"usage":{"driver":"single","path":base.join("usage.log"),"formatter":"json"}}})),
-            ].into())
+            ]);
+            if env.get("MEDIA_ALIAS_FIXTURE").as_deref() == Some("true") {
+                let gateway = values.get_mut("ai_gateway").unwrap();
+                gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+                gateway["image_tasks_disk"] = json!("local");
+                values.insert("database".into(),json!({"default":"fixture","connections":{
+                    "fixture":{"driver":"sqlite","database":base.join("media-alias.sqlite")}
+                }}));
+                values.insert("filesystems".into(),json!({"default":"local","disks":{
+                    "local":{"driver":"local","root":base.join("media")}
+                }}));
+            }
+            Ok(values)
         })
     })
 }
@@ -97,10 +128,41 @@ async fn versionless_paths_follow_the_switch_and_keep_versioned_authentication()
     for context in [&enabled, &disabled] {
         fs::write(
             context.root().join(".env.testing"),
-            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-fixture\n",
+            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-fixture\nMEDIA_ALIAS_FIXTURE=true\n",
         )?;
     }
+    let mut routes_by_switch = Vec::new();
+    for context in [&mut enabled, &mut disabled] {
+        let listing = context.artisan(["route:list", "--json"]).await;
+        listing.assert_successful();
+        routes_by_switch.push(serde_json::from_str::<Vec<Value>>(&listing.stdout)?);
+    }
     for &(method, path) in OPTIONAL_PATHS {
+        let registered = |routes: &[Value], uri: &str| {
+            routes.iter().any(|route| {
+                let Some(pattern) = route["uri"].as_str() else {
+                    return false;
+                };
+                route["method"]
+                    .as_str()
+                    .is_some_and(|methods| methods.split('|').any(|verb| verb == method))
+                    && pattern.trim_start_matches('/').split('/').count()
+                        == uri.trim_start_matches('/').split('/').count()
+                    && pattern
+                        .trim_start_matches('/')
+                        .split('/')
+                        .zip(uri.trim_start_matches('/').split('/'))
+                        .all(|(segment, actual)| {
+                            segment == actual || segment.starts_with('{') && segment.ends_with('}')
+                        })
+            })
+        };
+        assert!(registered(&routes_by_switch[0], path), "{method} {path}");
+        assert!(!registered(&routes_by_switch[1], path), "{method} {path}");
+        assert!(
+            registered(&routes_by_switch[1], &format!("/v1{path}")),
+            "{method} /v1{path}"
+        );
         for (aliases, uri, status) in [
             (true, path.to_owned(), StatusCode::UNAUTHORIZED),
             (false, path.to_owned(), StatusCode::NOT_FOUND),

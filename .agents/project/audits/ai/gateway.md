@@ -548,14 +548,14 @@ SQLite、PostgreSQL 18.7、MySQL 8.4.13 使用独立本地网关和上游协议�
 
 SQLite、PostgreSQL 18.7、MySQL 8.4.13 通过独立网关进程比较开关前后的 `route:list` 精确增量，重建两套缓存后逐路由发送 HTTP 请求。验证关闭时根路径 404、对应版本化路径继续要求认证，开启后两条路径均返回相同的未认证响应。另验收目录和单模型、Responses、原生计数和 Alpha Search 的授权、越权拒绝、相同上游路径及同一账目口径。新增 Rust 回归覆盖全部 22 条路径，四项计数测试与 12 项 HTTP／回退回归通过。计数测试的严格 Clippy 及三语文档通过。其他端点的成功请求及协议限制保留各节证据。
 
-| 仍缺基础操作的固定基线路由族 | 关联任务 |
+| 固定基线路由族 | 关联任务 |
 |---|---|
 | 其余适用的 Responses 状态与资源子路径 | G04 按固定基线逐条裁决。已验收 [`/v1` 持久响应读取和删除](#responses-持久响应与归属续接)及[输入条目分页](#responses-输入条目分页)，后台 JSON 执行和取消见[终态结算](#responses-后台执行与终态结算)，流式读取和剩余资源子路径仍待验。 |
 | `POST /images/{generations,edits}/async` 和 `GET /images/tasks/{id}` | G09 与 G10 的任务归属与读取 |
 | `/videos`、`/videos/{generations,edits,extensions}` 及其状态和内容路由 | G13 的视频任务与下载 |
 | `/contents/generations/tasks` 及任务查询和删除 | G14 的 Seedance 路径族及所有权 |
 
-上表尚未实现的路径当前 HTTP 返回 404。G22 在这些基础操作及对应别名验收后闭合。
+Windows 通过 `route:list --json` 与测试应用 HTTP 请求核对已登记的 19 条新增媒体别名，覆盖异步图片提交、状态和文件、xAI 视频提交、状态和内容，以及方舟视频任务创建、查询和删除。开关开启时根路径要求认证，关闭时根路径返回 404，版本化路径继续要求认证。日志为 `gateway-media-aliases.log`。Responses 状态子路径仍随 G04 验收。
 
 - [固定 Sub2API 无版本路由注册](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L381)
 - [OpenAI Responses Compact 公开契约](https://developers.openai.com/api/reference/resources/responses/methods/compact)
