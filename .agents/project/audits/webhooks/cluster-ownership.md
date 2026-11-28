@@ -11,3 +11,5 @@ PostgreSQL 18.7 和 MySQL 8.4.13 分别搭配 database 与 Redis 8.10.3，通过
 已补[同主机两版本滚动升级](rolling-upgrade.md)。真实跨主机、时差及生产升级仍在 WH-V27。
 
 Windows x64 原生应用以相同双特性夹具在 PostgreSQL 18.7 和 MySQL 8.4.13 上复验，两库均使用 Redis 8.12.0。Scheduler 退出后的跨节点恢复、端点撤销与凭据失效、旧领取隔离以及 2→3→1 节点切换均通过。日志位于 target/tmp/webhook-recovery-win/topology-win-ownership-postgres.log 和 topology-win-ownership-mysql.log。
+
+固定 `21d3ada5516467d7a8d4e538ef7f0fd630b93ae6` 的 Windows x64 MSVC 双特性夹具以 Rust 1.95.0 构建。使用 `OPENRUST_TEST_WEBHOOK_TOPOLOGY_OWNERSHIP=1`，在 PostgreSQL 18.7 和 MySQL 8.4.13 上分别复验数据库队列和 Redis 8.12.0 队列。四组均通过同主机双节点的调度器退出后恢复、端点撤销和凭据失效、旧 Worker 返回后无法覆盖新代次，以及独立 Artisan／Worker 基础拓扑。日志为 `target/tmp/webhook-recovery-win/topology-21d3ada55-ownership-*.log`。物理跨主机验收继续按 WH-V27 跟踪。
