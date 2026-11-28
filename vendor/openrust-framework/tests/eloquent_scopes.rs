@@ -1259,6 +1259,22 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         model.get_attribute_value("visible").unwrap(),
         Some(true.into())
     );
+    let page = with_scope_hydration().paginate(2).await.unwrap();
+    assert_eq!(page.total(), 1);
+    assert!(page.items()[0].relation_loaded("children"));
+    assert_eq!(
+        page.items()[0].get_attribute_value("visible").unwrap(),
+        Some(true.into())
+    );
+    let mut cursor = with_scope_hydration()
+        .after_query(|models| {
+            assert_eq!(models[0].get_attribute_value("visible")?, Some(true.into()));
+            Ok(models)
+        })
+        .cursor();
+    let model = cursor.try_next().await.unwrap().unwrap();
+    assert!(!model.relation_loaded("children"));
+    assert!(cursor.try_next().await.unwrap().is_none());
     assert_eq!(
         with_scope_hydration().pluck("visible").await.unwrap(),
         [true.into()]
