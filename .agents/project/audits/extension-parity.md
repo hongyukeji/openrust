@@ -431,6 +431,8 @@ macOS Rust 1.94.0 隔离快照通过 Watcher 21 项、框架授权 5 项。SQLit
 
 macOS 默认 Release 的标准路径重映射以自定义 Cargo 路径修复前的快照构建。Telescope 的 Gate、嵌套 Gate 与 Query 加上 Pulse 的 SlowQueries，在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过四项真实路由测试，共 12 项。证据为 `target/tmp/observability-parity/source-remap-macos-release.log`。自定义 Cargo 路径修复版的优化构建与 Linux／Windows Release 继续验收。
 
+Windows x64 MSVC 使用 Rust 1.95.0 和隔离源码 `97c136144d2afdf5a43283fd1a73a44339f26373`，通过构建守卫执行 `cargo test --locked --release -p openrust-telescope --test watchers -- --test-threads=1`。使用 `--remap-path-prefix` 将 vendor 与 Cargo 缓存分别映射到 `/openrust-release/vendor` 和 `/release/cargo`，并确认两个前缀均出现在优化后的可执行文件中。复用同一制品运行 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13，各报告 21 项通过。剔除数据库专属用例的提前返回后，实际执行 19、20、20 项，包含 PostgreSQL 事务约束时机与 MySQL 批量清理的查询来源。日志位于 `target/tmp/telescope-release-win-97c136144/watchers-release-*.log`。
+
 ### Telescope Query 数据库调用来源
 
 固定 [QueryWatcher](https://github.com/laravel/telescope/blob/39a8ea8ad79915df6c3ac9b4e72659ade808eba3/src/Watchers/QueryWatcher.php) 选择第一处未过滤来源。Rust 用 `Location::caller()` 捕获连接与 Facade SQL、事务 SQL、游标、常用 Query Builder 终结操作和 Eloquent Builder 读取入口的编译位置。位置只在 Future 或 Stream 的当前 `poll` 期间加入候选，复用原有成功 SQL 事件和观测派发。旧版数据库连接示例使用 SeaORM，缺少对应的 OpenRust 查询事件来源。
