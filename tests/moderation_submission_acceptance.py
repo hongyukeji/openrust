@@ -1,6 +1,7 @@
 """三库以真实 HTTP、Artisan 和 Worker 验收点播领取、失联与过期。"""
 
 import argparse
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import formatdate
 import http.client
@@ -109,7 +110,7 @@ def exercise(binary, driver, url, root, storage_env, storage):
 
     def sql(query):
         if driver == "sqlite":
-            with sqlite3.connect(sqlite) as connection:
+            with closing(sqlite3.connect(sqlite)) as connection, connection:
                 return "\n".join("\t".join(map(str, row)) for row in connection.execute(query))
         return DATABASE["database_rows"](DATABASE["database_container"](), query).strip()
 

@@ -1,6 +1,7 @@
 """复合审核同库落单、固定检查集合和独立 Worker 验收。"""
 
 import argparse
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
@@ -53,7 +54,7 @@ def exercise(binary, driver, database_url, root):
 
     def sql(query):
         if driver == "sqlite":
-            with sqlite3.connect(sqlite) as connection:
+            with closing(sqlite3.connect(sqlite)) as connection, connection:
                 return "\n".join("\t".join(map(str, row)) for row in connection.execute(query))
         return DATABASE["database_rows"](DATABASE["database_container"](), query).strip()
 

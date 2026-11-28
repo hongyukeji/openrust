@@ -1,6 +1,7 @@
 """点播审核本地最终取消、供应商回执和陈旧 Worker 隔离的真实验收。"""
 
 import argparse
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 import http.client
 import http.server
@@ -121,7 +122,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, test_in_flight=
 
     def sql(query):
         if driver == "sqlite":
-            with sqlite3.connect(db) as connection:
+            with closing(sqlite3.connect(db)) as connection, connection:
                 return "\n".join("\t".join(map(str, row)) for row in connection.execute(query))
         return DATABASE["database_rows"](DATABASE["database_container"](), query).strip()
 

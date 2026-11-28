@@ -1,6 +1,7 @@
 """用真实 HTTP、Artisan 和独立 Worker 验收共享账户提交和查单速率。"""
 
 import argparse
+from contextlib import closing
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import http.client
@@ -111,7 +112,7 @@ def exercise(binary, driver, url, root, storage_env, storage):
 
     def sql(query):
         if driver == "sqlite":
-            with sqlite3.connect(db) as connection:
+            with closing(sqlite3.connect(db)) as connection, connection:
                 return "\n".join("\t".join(map(str, row)) for row in connection.execute(query))
         return DATABASE["database_rows"](DATABASE["database_container"](), query).strip()
 

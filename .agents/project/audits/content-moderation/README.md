@@ -195,6 +195,8 @@ SQLite 下继续通过四家点播、Sightengine 短视频语音及 Hive 无签�
 
 PostgreSQL 18.7 和 MySQL 8.4.13 随后复验同样六组，12 次执行均退出 0。每组通过数据库验收脚本使用独立容器，经构建守卫运行。日志位于同一目录，文件名为 `supplier-*-postgres-native-video.log` 和 `supplier-*-mysql-native-video.log`。
 
+同一 Windows 消费者的 SQLite 生命周期复验通过外部驱动装配、审核存储、送审与查单预算、数据库队列 Scheduler 补派、取消、复合审核及账户速率共七组。复合审核覆盖 30 个独立 Worker、修订撤回及显式清理。六个生命周期夹具显式关闭 SQLite 查询连接，Windows 临时库清理随各组通过。使用项目构建守卫执行 `tests/moderation_*_acceptance.py`，日志为 `target/tmp/moderation-win-02f9871d9/lifecycle-driver-sqlite.log` 和同目录的 `lifecycle-*-sqlite-retry.log`。
+
 ## CM-03K 关联 Sightengine 回调并确认原任务 {#sightengine-callback-association}
 
 `SightengineCallbackProcessor` 复用 Webhook Client 的已验证接收记录和延期预算。按接收范围、路由配置及修订核对可信入口，再按审核应用／租户、驱动、账户别名和供应商任务 ID 匹配原检查。确认字段只保留一份接收记录 ID。终态通知使一次原任务查单到期，仍由审核 Scheduler 和原凭据进行带认证确认；查单预算与完整覆盖门禁保持生效。收到通知时回执尚未写入则由通用接收记录延期，已知接收 ID 时可主动唤醒。跨配置、任务号歧义和非法载荷走确定失败。
