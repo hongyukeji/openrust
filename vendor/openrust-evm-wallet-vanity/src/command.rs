@@ -1,7 +1,10 @@
 use crate::localization::text;
 
 use openrust::{
-    console::{Command, CommandDefinition, CommandIo, ConsoleError, ConsoleFuture, Input, Output},
+    config::{Environment, Value},
+    console::{
+        Command, CommandDefinition, CommandIo, ConsoleError, ConsoleFuture, Input, Output, Question,
+    },
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
     foundation::Application,
     support::facades::Artisan,
@@ -12,8 +15,11 @@ use crate::vanity_command::{Request, syntax};
 
 struct VanityCommand(CommandDefinition);
 
+pub(crate) const NAME: &str = "evm:wallet:vanity";
+pub(crate) struct DesktopLaunch;
+
 pub(crate) fn register() -> Result<(), ConsoleError> {
-    let command = syntax("evm:wallet:vanity");
+    let command = syntax(NAME);
     Artisan::add(Box::new(VanityCommand(CommandDefinition::new(command))))?;
     Ok(())
 }
@@ -27,21 +33,34 @@ async fn password(
         return Err(ConsoleError::new(text("password_input")));
     }
     let mut style = CommandIo::new(input, output);
-    let password = Zeroizing::new(
-        style
-            .secret_with(&text("password"), false)
-            .await?
-            .unwrap_or_default(),
-    );
+    let password = read_password(&mut style, "password").await?;
     if new {
-        let confirmation = Zeroizing::new(
-            style
-                .secret_with(&text("confirm_password"), false)
-                .await?
-                .unwrap_or_default(),
-        );
+        let confirmation = read_password(&mut style, "confirm_password").await?;
         if *password != *confirmation {
             return Err(ConsoleError::new(text("password_mismatch")));
+        }
+    }
+    Ok(password)
+}
+
+async fn read_password(
+    style: &mut CommandIo<'_>,
+    label: &str,
+) -> Result<Zeroizing<String>, ConsoleError> {
+    let mut question = Question::new(&text(label), None)?;
+    question
+        .set_hidden(true)?
+        .set_hidden_fallback(false)
+        .set_trimmable(false);
+    let answer = style.get_output().ask_question(&question).await?;
+    let mut password = Zeroizing::new(match answer {
+        Value::String(password) => password,
+        _ => String::new(),
+    });
+    if password.ends_with('\n') {
+        password.pop();
+        if password.ends_with('\r') {
+            password.pop();
         }
     }
     Ok(password)
@@ -59,11 +78,43 @@ impl Command for VanityCommand {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
+            let desktop = app.container().bound::<DesktopLaunch>();
+            let desktop_env = if desktop {
+                output
+                    .write_raw(&format!(
+                        "{}\n------------------------------\n",
+                        text("title")
+                    ))
+                    .map_err(ConsoleError::from_source)?;
+                Some(
+                    app.make::<Environment>()
+                        .await
+                        .map_err(ConsoleError::from_source)?,
+                )
+            } else {
+                None
+            };
+            let desktop_option = |variable| -> Result<Option<&str>, ConsoleError> {
+                let Some(env) = &desktop_env else {
+                    return Ok(None);
+                };
+                Ok(env
+                    .get_utf8(variable)
+                    .map_err(ConsoleError::from_source)?
+                    .filter(|value| !value.is_empty()))
+            };
+            let resume = desktop_option("EVM_WALLET_VANITY_RESUME")?;
+            let count = desktop_option("EVM_WALLET_VANITY_COUNT")?;
             let request = Request::parse(
                 |key| {
                     input
                         .option(key)
                         .and_then(|value| value.as_str().map(str::to_owned))
+                        .or_else(|| match key {
+                            "resume" => resume.map(str::to_owned),
+                            "count" => count.map(str::to_owned),
+                            _ => None,
+                        })
                 },
                 input.option("estimate").and_then(|value| value.as_bool()) == Some(true),
                 || {
@@ -88,11 +139,12 @@ impl Command for VanityCommand {
             } else {
                 Zeroizing::default()
             };
+            let destination = desktop.then(|| app.base_path().join("wallets"));
             request
                 .execute(
                     &app.storage_path("app/evm-wallet-vanity"),
                     &secret,
-                    None,
+                    destination.as_deref(),
                     |message| {
                         let _ = output.write_raw(&format!("{message}\n"));
                     },

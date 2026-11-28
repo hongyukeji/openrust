@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import time
 
-PASSWORD = "wallet acceptance fixture"
+PASSWORD = " wallet acceptance fixture "
 TASK_ID = re.compile(r"任务 ID ([a-f0-9-]{36})")
 ADDRESS = re.compile(r"已保存 (0x[0-9a-fA-F]{40})")
 
@@ -88,6 +88,7 @@ def main():
         options = (f"--export={id}", f"--output={export}")
         run(*options, status=1)
         run(*options, password="incorrect\n", status=1)
+        run(*options, password=f"{PASSWORD.strip()}\n", status=1)
         assert not export.exists()
         run(*options, password=f"{PASSWORD}\n")
         run(*options, password=f"{PASSWORD}\n")

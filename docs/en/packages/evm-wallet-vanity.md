@@ -4,6 +4,8 @@ Search for custom EVM addresses offline. Each match has its own private key, whi
 
 Enable `evm-wallet-vanity` to use the tool in an application.
 
+The standalone tool uses OpenRust's console-only startup and shares its application configuration, command handling, and localization. It loads the services required by the console and the wallet tool's provider.
+
 The standalone tool follows the system language. Set `APP_LOCALE` in `.env` to override it. If the selected language is unavailable, the tool uses Simplified Chinese.
 
 ## Launch by double-clicking on Windows
