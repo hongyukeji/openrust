@@ -145,6 +145,7 @@
 - [內容審核（擴充）](packages/content-moderation.md)
 - [New Relic APM（擴充）](packages/new-relic.md)
 - [支付（擴充）](packages/pay.md)
+- [Web3（擴充）](packages/web3.md)
 - [Webhook 接收（擴展）](packages/webhook-client.md)
 - [Webhook 發送（擴展）](packages/webhook-server.md)
 - [Telescope 應用程式除錯](packages/telescope.md)

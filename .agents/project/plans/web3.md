@@ -1,6 +1,6 @@
 # Web3 SDK 扩展与 EVM 靓号钱包开发计划
 
-计划复审完成，等待用户下令启动开发。计划范围包括可选的 `openrust-web3` 扩展及首个离线钱包用例 `wallet:vanity`。扩展默认关闭，由需要 Web3 的应用显式启用。
+首版已实现并完成 Windows 验收，见[验收记录](../audits/web3/README.md)。计划范围包括可选的 `openrust-web3` 扩展及首个离线钱包用例 `wallet:vanity`。扩展默认关闭，由需要 Web3 的应用显式启用。
 
 ## 方案调研与复用
 
