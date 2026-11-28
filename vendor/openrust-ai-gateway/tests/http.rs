@@ -826,7 +826,116 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     );
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
+    if db.get_driver_name() == "pgsql" {
+        recover_after_checkpoint_process_exit(&mut app, &db, &env_file, &database, &hits).await?;
+    }
     upstream.abort();
+    Ok(())
+}
+
+async fn recover_after_checkpoint_process_exit(
+    app: &mut TestApp,
+    db: &openrust::database::Connection,
+    env_file: &std::path::Path,
+    database: &std::path::Path,
+    hits: &std::sync::atomic::AtomicUsize,
+) -> TestResult {
+    use openrust::database::Value as SqlValue;
+    use std::sync::atomic::Ordering;
+
+    let prefix = db.get_table_prefix();
+    assert_eq!(prefix, "igs_");
+    let table = format!("{prefix}ai_gateway_image_tasks");
+    let function = format!("{prefix}pause_image_completion");
+    db.unprepared(&format!(
+        "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS
+         $$ BEGIN PERFORM pg_sleep(8); RAISE EXCEPTION 'fixture blocks image completion'; END; $$"
+    ))
+    .await?;
+    db.unprepared(&format!(
+        "CREATE TRIGGER pause_image_completion BEFORE UPDATE ON {table}
+         FOR EACH ROW WHEN (NEW.status = 'completed') EXECUTE FUNCTION {function}()"
+    ))
+    .await?;
+    let token = Some("Bearer first-caller");
+    let accepted = send(
+        app,
+        "/v1/images/generations/async",
+        token,
+        Some(json!({
+            "model":"fixture-image","prompt":"  image fixture  "
+        })),
+    )
+    .await?;
+    assert_eq!(accepted.status(), StatusCode::ACCEPTED);
+    let location = accepted.headers()["location"].to_str()?;
+    let data = accepted.json::<Value>()?;
+    let id = data["id"].as_str().unwrap();
+    let mut worker = tokio::process::Command::new(std::env::current_exe()?)
+        .kill_on_drop(true)
+        .args(["--ignored", "--exact", "image_worker_process_fixture"])
+        .env("BACKGROUND_FIXTURE_ENV", env_file)
+        .env("BACKGROUND_FIXTURE_DB", database)
+        .spawn()?;
+    let checkpoint = timeout(Duration::from_secs(15), async {
+        loop {
+            let row = db
+                .table("ai_gateway_image_tasks")
+                .r#where("id", "=", id)
+                .first()
+                .await?
+                .expect("已提交图片任务");
+            if let Some(SqlValue::Text(response)) = row.get("response") {
+                assert_eq!(
+                    row.get("status"),
+                    Some(&SqlValue::Text("processing".into()))
+                );
+                break serde_json::from_str::<Value>(response)
+                    .map_err(|error| Box::new(error) as Box<dyn Error + Send + Sync>);
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await??;
+    assert_eq!(checkpoint["sha256"].as_array().unwrap().len(), 1);
+    assert!(worker.try_wait()?.is_none());
+    worker.start_kill()?;
+    assert!(
+        !timeout(Duration::from_secs(10), worker.wait())
+            .await??
+            .success()
+    );
+    db.unprepared(&format!("DROP TRIGGER pause_image_completion ON {table}"))
+        .await?;
+    db.unprepared(&format!("DROP FUNCTION {function}()"))
+        .await?;
+    db.table("ai_gateway_image_tasks")
+        .r#where("id", "=", id)
+        .update(
+            [("claim_deadline".into(), 1_i64.into())]
+                .into_iter()
+                .collect(),
+        )
+        .await?;
+    let report = app.artisan(["ai:gateway:images:recover"]).await;
+    report.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&report.stdout)?["recovered"],
+        1
+    );
+    let task = send(app, location, token, None).await?.json::<Value>()?;
+    assert_eq!(task["status"], "completed");
+    assert_eq!(task["result"], checkpoint["body"]);
+    let file = task["result"]["data"][0]["url"].as_str().unwrap();
+    let image = send(app, file, token, None).await?;
+    image.assert_ok();
+    use sha2::{Digest, Sha256};
+    assert_eq!(
+        checkpoint["sha256"][0],
+        format!("{:x}", Sha256::digest(image.body()))
+    );
+    assert_eq!(hits.load(Ordering::SeqCst), 3);
+    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 3);
     Ok(())
 }
 

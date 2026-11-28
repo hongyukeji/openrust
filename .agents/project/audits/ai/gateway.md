@@ -620,7 +620,9 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 
 独立进程验收补充了真实中断。模拟上游确认收到生成请求并等待，数据库已登记出站且用量尚未完成。此时终止独立工作进程，再模拟认领期限已到。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均验证任务关闭、暂存请求清理、原出站记录保留及重复执行不再出站。SQLite 16 项 HTTP 回归通过，日志为 `gateway-image-task-kill*.log`。已有生成结果的恢复仍待验收。
 
-成功保存全部图片后，执行器在写入终态前登记结果和逐张图片的 SHA-256。恢复命令核验私有文件后发布原结果。Windows 三库使用已经由真实 HTTP 生成的图片模拟检查点已写入、终态未写入，核对恢复前后下载字节一致、上游出站次数未增加。SQLite 16 项 HTTP 回归和严格 Clippy 通过，日志为 `gateway-image-result-recovery*.log`。实际在检查点写入后终止进程仍待验收。
+成功保存全部图片后，执行器在写入终态前登记结果和逐张图片的 SHA-256。恢复命令核验私有文件后发布原结果。Windows 三库使用已经由真实 HTTP 生成的图片模拟检查点已写入、终态未写入，核对恢复前后下载字节一致、上游出站次数未增加。SQLite 16 项 HTTP 回归和严格 Clippy 通过，日志为 `gateway-image-result-recovery*.log`。
+
+Windows PostgreSQL 18.7 使用验收表触发器阻止写入完成状态。从独立数据库连接确认检查点已经写入且任务仍在处理中后，强制终止独立 Artisan 工作进程。撤销触发器并模拟认领到期后，恢复命令发布同一结果，私有下载的 SHA-256 与检查点一致，上游请求和用量记录均未重复。SQLite 17 项 HTTP 回归和 MySQL 8.4.13 异步生成定向回归也通过。日志为 `gateway-image-checkpoint-kill*.log`。真实供应商需有图片生成权限的测试项目及已授权模型。
 
 `POST /v1/images/edits/async` 接收非流式 JSON 或 multipart。网关先检查公开模型权限，multipart 复用同步编辑的图片与遮罩校验。后台任务使用原编辑端点执行。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环分别验证 JSON 内联数据和 multipart 原图及遮罩、提示词空格、任务完成及跨 Key 下载拒绝。SQLite 17 项 HTTP 回归和严格 Clippy 通过，日志为 `gateway-image-task-edit*.log`。多图编辑、上游 URL 结果和供应商实机待验。
 
