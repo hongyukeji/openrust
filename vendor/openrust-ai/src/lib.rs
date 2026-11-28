@@ -19,6 +19,7 @@ mod anthropic;
 mod approval_store;
 mod approval_turn;
 mod approvals;
+mod ark_videos;
 mod attachment_storage;
 mod attachments;
 mod audio;
@@ -185,6 +186,7 @@ pub use vertex_batch_provider::VertexBatchProvider;
 
 /// Chat Completions 中供支持签名推理的连接续轮使用的字段。
 pub const CHAT_REASONING_REPLAY: &str = "reasoning_replay";
+pub use ark_videos::ArkVideoGateway;
 pub use tool_choice::ToolChoice;
 pub use tools::{
     StepEvent, StepEventStream, StepResponse, StepTextGateway, Tool, ToolCall, ToolDefinition,

@@ -86,6 +86,8 @@ struct Configuration {
     forward_usage_context: bool,
     live: Option<crate::LiveProtocol>,
     #[serde(default)]
+    ark_video_tasks: bool,
+    #[serde(default)]
     alpha_search: AlphaSearchProtocol,
     #[serde(default)]
     models: Models,
@@ -135,6 +137,10 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
+    pub(crate) fn ark_video_tasks(&self) -> bool {
+        self.config.ark_video_tasks
+    }
+
     pub(crate) fn new(
         config: Value,
         environment: Arc<Environment>,
