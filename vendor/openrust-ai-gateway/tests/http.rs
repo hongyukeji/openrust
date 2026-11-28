@@ -2235,6 +2235,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         let balance: Value = serde_json::from_str(&balance.stdout)?;
         assert_eq!(balance["reserved"], "0");
         assert_eq!(balance["booked_within_limit"], "0.07");
+        verify_billing_period(&mut app, &db, attempt).await?;
         return Ok(());
     }
     assert_eq!(
@@ -2312,6 +2313,93 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         assert_eq!(response.json::<Value>()?["previous_response_id"], id);
     }
     upstream.await?;
+    Ok(())
+}
+
+async fn verify_billing_period(
+    app: &mut TestApp,
+    db: &openrust::database::Connection,
+    attempt: &str,
+) -> TestResult {
+    use openrust::database::query::Record;
+    assert_eq!(
+        db.table("ai_gateway_usage")
+            .r#where("id", "=", attempt)
+            .update(Record::from([("finished_at".into(), 86_399_i64.into())]))
+            .await?,
+        1
+    );
+    assert_eq!(
+        db.table("ai_gateway_charges")
+            .r#where("attempt_id", "=", attempt)
+            .r#where("direction", "=", "receivable")
+            .update(Record::from([
+                ("currency".into(), "EUR".into()),
+                ("amount".into(), "2".into())
+            ]))
+            .await?,
+        1
+    );
+    for (reference, direction, currency, kind, amount, created_at) in [
+        (
+            "opening-debit",
+            "receivable",
+            "EUR",
+            "debit",
+            "0.5",
+            86_399_i64,
+        ),
+        (
+            "period-credit",
+            "receivable",
+            "EUR",
+            "credit",
+            "0.25",
+            86_400,
+        ),
+        ("period-usd", "cost", "USD", "debit", "0.07", 172_799),
+        ("next-debit", "receivable", "EUR", "debit", "0.4", 172_800),
+    ] {
+        assert!(
+            db.table("ai_gateway_charge_adjustments")
+                .insert(&[Record::from([
+                    ("id".into(), reference.into()),
+                    ("attempt_id".into(), attempt.into()),
+                    ("direction".into(), direction.into()),
+                    ("currency".into(), currency.into()),
+                    ("kind".into(), kind.into()),
+                    ("amount".into(), amount.into()),
+                    ("reference".into(), reference.into()),
+                    ("reason".into(), "账期验收".into()),
+                    ("actor".into(), "fixture".into()),
+                    ("created_at".into(), created_at.into()),
+                    ("fingerprint".into(), reference.into()),
+                ])])
+                .await?
+        );
+    }
+    let opening = app
+        .artisan(["ai:gateway:billing:period", "0", "86400"])
+        .await;
+    opening.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&opening.stdout)?["totals"],
+        json!([
+            {"currency":"EUR","direction":"receivable","base":"2","debits":"0.5","credits":"0","net":"2.5","pending":0},
+            {"currency":"USD","direction":"cost","base":"0","debits":"0","credits":"0","net":"0","pending":1}
+        ])
+    );
+    let period = app
+        .artisan(["ai:gateway:billing:period", "86400", "172800"])
+        .await;
+    period.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&period.stdout)?["totals"],
+        json!([
+            {"currency":"EUR","direction":"receivable","base":"0","debits":"0","credits":"0.25","net":"-0.25","pending":0},
+            {"currency":"USD","direction":"cost","base":"0","debits":"0.07","credits":"0","net":"0.07","pending":0}
+        ])
+    );
     Ok(())
 }
 

@@ -208,6 +208,36 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
     )?
     .with_help_namespace(NAMESPACE)?;
     Artisan::command_with(
+        "ai:gateway:billing:period {start : 账期起始 Unix 秒} {end : 账期结束 Unix 秒}",
+        AsyncCommandCallback::new(|_, input, output| {
+            Box::pin(async move {
+                let start = required(input, "start")?
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|time| *time >= 0)
+                    .ok_or_else(|| ConsoleError::new("账期起始时间须为非负 Unix 秒"))?;
+                let end = required(input, "end")?
+                    .parse::<i64>()
+                    .ok()
+                    .filter(|time| *time > start)
+                    .ok_or_else(|| ConsoleError::new("账期结束时间须晚于起始时间"))?;
+                let gateway =
+                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let store = gateway
+                    .usage_store
+                    .as_ref()
+                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let totals = store
+                    .billing_period(start, end)
+                    .await
+                    .map_err(|_| ConsoleError::new("无法计算账期合计"))?;
+                write_json(output, json!({"start":start,"end":end,"totals":totals}))?;
+                Ok(0)
+            })
+        }),
+    )?
+    .with_help_namespace(NAMESPACE)?;
+    Artisan::command_with(
         "ai:gateway:budget:show {group : 分组或连接名称} {--account : 按上游连接查询}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
