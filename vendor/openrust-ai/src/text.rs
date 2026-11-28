@@ -367,6 +367,10 @@ pub trait TextProvider: Send + Sync {
         None
     }
 
+    fn xai_video_gateway(&self) -> Option<&dyn crate::XaiVideoGateway> {
+        None
+    }
+
     fn live_gateway(&self) -> Option<&dyn crate::LiveGateway> {
         None
     }
@@ -1237,6 +1241,11 @@ impl TextProvider for OpenAiTextProvider {
     fn xai_custom_voice_gateway(&self) -> Option<&dyn crate::XaiCustomVoiceGateway> {
         matches!(self.protocol, OpenAiProtocol::Xai)
             .then(|| self.connection.as_ref() as &dyn crate::XaiCustomVoiceGateway)
+    }
+
+    fn xai_video_gateway(&self) -> Option<&dyn crate::XaiVideoGateway> {
+        matches!(self.protocol, OpenAiProtocol::Xai)
+            .then_some(self.connection.as_ref() as &dyn crate::XaiVideoGateway)
     }
 
     fn live_gateway(&self) -> Option<&dyn crate::LiveGateway> {
