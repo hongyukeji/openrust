@@ -692,6 +692,10 @@ Vertex 图片批次使用项目与区域下的 `batchPredictionJobs`。提交引
 
 `openrust-ai` 的 `VertexBatchJobs` 已提供 Vertex 任务创建、查询、取消和删除。调用方传入已鉴权的请求以及 Cloud Storage 输入和输出路径。Windows HTTP 回环验证 Bearer 凭据、请求路径、JSONL 配置和跨项目任务名拒绝。日志为 `vertex-image-batch-jobs.log`。网关装配、Cloud Storage 对象操作和实机验收仍待完成。
 
+`VertexBatchObjects` 已提供 Cloud Storage JSONL 上传、流式下载和删除，限制在配置的存储桶和对象前缀内。Windows HTTP 回环验证上传的世代条件和原始字节、下载、删除和重复删除，并拒绝前缀外对象。Vertex 任务与对象测试共两项通过，日志为 `vertex-image-batch-objects.log`。网关装配及实机验收仍待完成。
+
+- [Cloud Storage 对象上传](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/insert) · [对象下载](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/get) · [对象删除](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/delete)
+
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
 ### Responses 原生上游 WebSocket

@@ -178,7 +178,7 @@ pub use structured::{
 };
 pub use summarize::{SummarizeAgent, Summarizes, SummarizesText};
 pub use text::{AgentResponse, Meta, TextEndpoint, TextModelTier, TextPrompt, TextProvider};
-pub use vertex_batch_jobs::VertexBatchJobs;
+pub use vertex_batch_jobs::{VertexBatchJobs, VertexBatchObjects};
 
 /// Chat Completions 中供支持签名推理的连接续轮使用的字段。
 pub const CHAT_REASONING_REPLAY: &str = "reasoning_replay";

@@ -1,6 +1,9 @@
 use std::time::Duration;
 
-use openrust::http::{Method, client::PendingRequest};
+use openrust::http::{
+    Method, StatusCode,
+    client::{PendingRequest, ResponseStream},
+};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -29,23 +32,8 @@ impl VertexBatchJobs {
         if !resource_segment(project) || !resource_segment(location) {
             return Err(AiError::InvalidConfiguration("vertex.project_or_location"));
         }
-        let endpoint =
-            Url::parse(endpoint).map_err(|_| AiError::InvalidConfiguration("vertex.url"))?;
-        let loopback = matches!(
-            endpoint.host_str(),
-            Some("127.0.0.1" | "[::1]" | "localhost")
-        );
-        if !(endpoint.scheme() == "https" || endpoint.scheme() == "http" && loopback)
-            || endpoint.host().is_none()
-            || !endpoint.username().is_empty()
-            || endpoint.password().is_some()
-            || endpoint.query().is_some()
-            || endpoint.fragment().is_some()
-        {
-            return Err(AiError::InvalidConfiguration("vertex.url"));
-        }
         Ok(Self {
-            endpoint,
+            endpoint: parse_endpoint(endpoint)?,
             collection: format!("projects/{project}/locations/{location}/batchPredictionJobs"),
         })
     }
@@ -139,6 +127,128 @@ impl VertexBatchJobs {
     }
 }
 
+/// Vertex 图片批次使用的 Cloud Storage JSONL 对象，限定在配置的存储桶和前缀内。
+pub struct VertexBatchObjects {
+    endpoint: Url,
+    bucket: String,
+    prefix: String,
+}
+
+impl VertexBatchObjects {
+    pub fn new(prefix_uri: &str) -> AiResult<Self> {
+        Self::with_endpoint(prefix_uri, "https://storage.googleapis.com")
+    }
+
+    pub fn with_endpoint(prefix_uri: &str, endpoint: &str) -> AiResult<Self> {
+        let (bucket, prefix) = gcs_parts(prefix_uri)
+            .filter(|(_, prefix)| {
+                prefix.ends_with('/') && valid_object(prefix.trim_end_matches('/'))
+            })
+            .ok_or(AiError::InvalidConfiguration("vertex.storage_prefix"))?;
+        Ok(Self {
+            endpoint: parse_endpoint(endpoint)?,
+            bucket: bucket.to_owned(),
+            prefix: prefix.to_owned(),
+        })
+    }
+
+    pub fn object_uri(&self, relative: &str) -> AiResult<String> {
+        if !valid_object(relative) {
+            return Err(AiError::InvalidFile);
+        }
+        Ok(format!("gs://{}/{}{relative}", self.bucket, self.prefix))
+    }
+
+    pub async fn upload(&self, request: PendingRequest, uri: &str, jsonl: Vec<u8>) -> AiResult<()> {
+        let object = self.object(uri)?;
+        let mut url = self.object_url(true, None);
+        url.query_pairs_mut()
+            .append_pair("uploadType", "media")
+            .append_pair("name", object)
+            .append_pair("ifGenerationMatch", "0");
+        validate(
+            request
+                .without_redirecting()
+                .retry(1, Duration::ZERO)
+                .with_body(jsonl, "application/jsonl".parse().expect("有效的媒体类型"))
+                .send(Method::POST, url.as_str())
+                .await,
+        )?;
+        Ok(())
+    }
+
+    pub async fn download(&self, request: PendingRequest, uri: &str) -> AiResult<ResponseStream> {
+        let mut url = self.object_url(false, Some(self.object(uri)?));
+        url.query_pairs_mut().append_pair("alt", "media");
+        validate(
+            request
+                .without_redirecting()
+                .stream()
+                .get(url.as_str())
+                .await,
+        )?
+        .into_stream()
+        .map_err(crate::text::transport_error)
+    }
+
+    pub async fn delete(&self, request: PendingRequest, uri: &str) -> AiResult<bool> {
+        let url = self.object_url(false, Some(self.object(uri)?));
+        let response = request
+            .without_redirecting()
+            .retry(1, Duration::ZERO)
+            .send(Method::DELETE, url.as_str())
+            .await
+            .map_err(crate::text::transport_error)?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        validate(Ok(response)).map(|_| true)
+    }
+
+    fn object<'a>(&self, uri: &'a str) -> AiResult<&'a str> {
+        gcs_parts(uri)
+            .filter(|(bucket, object)| {
+                *bucket == self.bucket
+                    && object.strip_prefix(&self.prefix).is_some_and(valid_object)
+            })
+            .map(|(_, object)| object)
+            .ok_or(AiError::InvalidFile)
+    }
+
+    fn object_url(&self, upload: bool, object: Option<&str>) -> Url {
+        let mut url = self.endpoint.clone();
+        let mut path = url.path_segments_mut().expect("已校验 HTTP 端点");
+        path.pop_if_empty();
+        if upload {
+            path.push("upload");
+        }
+        path.extend(["storage", "v1", "b", &self.bucket, "o"]);
+        if let Some(object) = object {
+            path.push(object);
+        }
+        drop(path);
+        url
+    }
+}
+
+fn parse_endpoint(endpoint: &str) -> AiResult<Url> {
+    let endpoint = Url::parse(endpoint).map_err(|_| AiError::InvalidConfiguration("vertex.url"))?;
+    let loopback = matches!(
+        endpoint.host_str(),
+        Some("127.0.0.1" | "[::1]" | "localhost")
+    );
+    if !(endpoint.scheme() == "https" || endpoint.scheme() == "http" && loopback)
+        || endpoint.host().is_none()
+        || !endpoint.username().is_empty()
+        || endpoint.password().is_some()
+        || endpoint.query().is_some()
+        || endpoint.fragment().is_some()
+    {
+        return Err(AiError::InvalidConfiguration("vertex.url"));
+    }
+    Ok(endpoint)
+}
+
 fn resource_segment(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 128
@@ -149,16 +259,29 @@ fn resource_segment(value: &str) -> bool {
 }
 
 fn gcs_path(value: &str) -> bool {
+    gcs_parts(value).is_some()
+}
+
+fn gcs_parts(value: &str) -> Option<(&str, &str)> {
     let Some((bucket, object)) = value
         .strip_prefix("gs://")
         .and_then(|path| path.split_once('/'))
     else {
-        return false;
+        return None;
     };
-    !bucket.is_empty()
+    (!bucket.is_empty()
         && !object.is_empty()
         && bucket.bytes().all(|byte| {
             byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'_' | b'.')
         })
-        && !object.bytes().any(|byte| byte.is_ascii_control())
+        && !object.bytes().any(|byte| byte.is_ascii_control()))
+    .then_some((bucket, object))
+}
+
+fn valid_object(value: &str) -> bool {
+    !value.contains('\\')
+        && !value.bytes().any(|byte| byte.is_ascii_control())
+        && value
+            .split('/')
+            .all(|segment| !matches!(segment, "" | "." | ".."))
 }

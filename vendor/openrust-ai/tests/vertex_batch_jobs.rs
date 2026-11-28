@@ -1,13 +1,104 @@
 use std::{error::Error, time::Duration};
 
+use futures_util::StreamExt;
 use openrust::http::client::Factory;
-use openrust_ai::VertexBatchJobs;
+use openrust_ai::{VertexBatchJobs, VertexBatchObjects};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
     time::timeout,
 };
+
+#[tokio::test]
+async fn vertex_objects_only_access_the_configured_storage_prefix()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let endpoint = format!("http://{}/edge", listener.local_addr()?);
+    let objects = VertexBatchObjects::with_endpoint("gs://batch-bucket/team/", &endpoint)?;
+    let fixture = tokio::spawn(async move {
+        for (method, path, status, body) in [
+            (
+                "POST",
+                "/edge/upload/storage/v1/b/batch-bucket/o?uploadType=media&name=team%2Fjob%2Finput.jsonl&ifGenerationMatch=0",
+                "200 OK",
+                "{}",
+            ),
+            (
+                "GET",
+                "/edge/storage/v1/b/batch-bucket/o/team%2Fjob%2Finput.jsonl?alt=media",
+                "200 OK",
+                "{}\n",
+            ),
+            (
+                "DELETE",
+                "/edge/storage/v1/b/batch-bucket/o/team%2Fjob%2Finput.jsonl",
+                "204 No Content",
+                "",
+            ),
+            (
+                "DELETE",
+                "/edge/storage/v1/b/batch-bucket/o/team%2Fjob%2Finput.jsonl",
+                "404 Not Found",
+                "",
+            ),
+        ] {
+            let (socket, _) = timeout(Duration::from_secs(8), listener.accept()).await??;
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await?;
+            assert_eq!(line.trim_end(), format!("{method} {path} HTTP/1.1"));
+            let mut length = 0;
+            let mut authorized = false;
+            loop {
+                line.clear();
+                assert_ne!(socket.read_line(&mut line).await?, 0);
+                if line == "\r\n" {
+                    break;
+                }
+                let (key, value) = line.split_once(':').unwrap();
+                if key.eq_ignore_ascii_case("content-length") {
+                    length = value.trim().parse()?;
+                }
+                if key.eq_ignore_ascii_case("authorization") {
+                    authorized = value.trim() == "Bearer fixture";
+                }
+            }
+            assert!(authorized);
+            if method == "POST" {
+                let mut uploaded = vec![0; length];
+                socket.read_exact(&mut uploaded).await?;
+                assert_eq!(uploaded, b"{}\n");
+            }
+            socket.get_mut().write_all(format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            ).as_bytes()).await?;
+        }
+        Ok::<_, Box<dyn Error + Send + Sync>>(())
+    });
+    let factory = Factory::new()?;
+    let request = || factory.pending_request().with_token("fixture");
+    assert!(
+        objects
+            .delete(request(), "gs://batch-bucket/team-other/result.jsonl")
+            .await
+            .is_err()
+    );
+    assert!(objects.object_uri("../result.jsonl").is_err());
+    let uri = objects.object_uri("job/input.jsonl")?;
+    objects.upload(request(), &uri, b"{}\n".to_vec()).await?;
+    let mut stream = objects.download(request(), &uri).await?;
+    let mut content = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        content.extend_from_slice(&chunk?);
+    }
+    assert_eq!(content, b"{}\n");
+    assert!(objects.delete(request(), &uri).await?);
+    assert!(!objects.delete(request(), &uri).await?);
+    fixture.await??;
+    Ok(())
+}
 
 #[tokio::test]
 async fn vertex_jobs_use_the_configured_project_and_location()
