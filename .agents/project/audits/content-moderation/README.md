@@ -362,3 +362,5 @@ Sightengine 语音响应报告类别与时间证据，公开协议未提供可�
 在 `d31032e98` 隔离快照叠加既有实现及本批改动。SQLite、PostgreSQL 18.7、MySQL 8.4.13 用真实 HTTP、Artisan 和独立 Worker 分别验收 8 并发清理、第二子项注入失败时全组回滚、单项直删防止孤儿、既有裁决清除、跨租户隔离、旧排队任务消费、签名回调保留期及过期后延后。核对清理上限、过期前保留、迁移回滚门禁和旧修订禁发布。SQLite 另验时长／分段、原接收、回调与取消。包及隔离应用严格 Clippy、3 项包契约、关闭回调 feature 的编译、三语文档构建和 Chrome 检查通过。
 
 原素材和业务数据由应用保留策略处理。Webhook Client 接收载荷使用其自己的清理命令。真实供应商重试时段、跨物理主机与部署保留政策继续验收。
+
+Windows x64、Rust 1.95.0 补验 Hive 点播 V1 查单的跨页状态不一致。第一页返回完整 64 条，第二页转为处理中，应用在真实 HTTP 入口返回 502 Protocol，两个请求偏移分别为 0 和 64。使用本地 Hive 协议夹具、FFmpeg 9.1、SeaweedFS 4.53、HTTP、Artisan 和独立 Worker。PostgreSQL 18.7 与 MySQL 8.4.13 首轮通过。SQLite 首轮在送审阶段返回提交结果未知，独立重跑整组通过。日志位于 target/tmp/moderation-win-02f9871d9/moderation-hive-later-page-*.log。

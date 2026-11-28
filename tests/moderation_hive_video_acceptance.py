@@ -101,7 +101,7 @@ class Supplier(http.server.BaseHTTPRequestHandler):
         status = 200
         task = {"id": TASK, "project_id": PROJECT}
         frames = []
-        if mode in ("paged", "capped") and (offset == 0 or mode == "capped"):
+        if mode in ("paged", "capped", "pending-later") and (offset == 0 or mode == "capped"):
             frames = [{"time": offset + index, "classes": [{"class": "general_nsfw", "score": .1}]}
                       for index in range(64)]
         elif mode == "too-many":
@@ -118,7 +118,7 @@ class Supplier(http.server.BaseHTTPRequestHandler):
         }]
         if mode == "cached":
             task["from_cache"] = True
-        elif mode == "pending":
+        elif mode == "pending" or (mode == "pending-later" and offset > 0):
             task["status"] = []
         elif mode == "accepted":
             status, task = 202, {}
@@ -296,6 +296,9 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
                 label, = assessment["labels"]
                 assert label["span_ms"] == [64500, 64500] and label["confidence"] == {"value": .97, "maximum": 1.0}
                 assert server.summary_calls == [0, 0, 0, 64]
+                server.query_mode = "pending-later"
+                assert post(502, task=TASK) == {"error": "Protocol"}
+                assert server.summary_calls[-2:] == [0, 64]
                 server.query_mode = "capped"
                 assert post(task=TASK)["assessment"]["decision"] is None
                 assert server.summary_calls[-4:] == [0, 64, 128, 192]
@@ -335,7 +338,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
         assert confirmed["state"] == "Failed" and confirmed["query_failure"] == "incomplete_coverage"
         assert confirmed["query_attempts"] == 1 and confirmed["decision"] is None
         assert confirmed["assessment"]["labels"] == checked["assessment"]["labels"]
-        assert len(server.summary_calls) == 23
+        assert len(server.summary_calls) == 25
         for name, project, secret, model, coverage, provider, score, span in (
             ("ocr", 48176, OCR_TOKEN, "OCR_MODERATION", "Ocr", "hate", 2.0, [1440, 1440]),
             ("speech", 48177, SPEECH_TOKEN, "TRANSCRIPTION", "Speech", "violence", 3.0, None),
@@ -391,7 +394,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
             assert result["profile"]["required_modalities"] == [name]
             assert result["query_failure"] == "incomplete_coverage" and result["decision"] is None
             assert result["assessment"]["labels"] == direct["assessment"]["labels"]
-        assert len(server.summary_calls) == 34
+        assert len(server.summary_calls) == 36
         assert server.tls_verified == (media_ca is not None)
     finally:
         server.shutdown()
