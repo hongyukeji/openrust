@@ -356,3 +356,5 @@ Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状
 同一 Windows x64 Provider 二进制在 PostgreSQL 18.7 和 MySQL 8.4.13 各通过三项 Artisan 验收。每项使用独立数据库，验证小数小时保留期的记录清理、异常记录保留、list 与 show 的 UTC 相对时间，以及批次和游标过滤。日志为 `target/tmp/telescope-win/prune-console-*.log`。
 
 Windows x64、Rust 1.95.0 补验 PostgreSQL 扩展 DDL 的 QueryWatcher 来源。实际 HTTP 路由经公开 Schema Builder 调用 ensure_extension_exists，验证采集的 SQL 指向应用文件与调用方法的精确行号。watchers 默认环境报告 21 项通过，PostgreSQL 18.7 专项通过。首次 PostgreSQL 专项发现测试的行号取到了格式化后的接收者行，拆开 Future 创建和等待后通过。日志位于 target/tmp/moderation-win-02f9871d9/telescope-schema-extension-*.log。
+
+Windows x64、Rust 1.95.0 在 PostgreSQL 18.7 的隔离 schema 补验类型清理归因。QueryWatcher 将目录读取和 DROP TYPE 两条 SQL 归到 drop_all_types 调用行，将随后确认类型已清空的目录读取归到 get_types 调用行。首轮漏列后续目录读取的预期行，补齐后 PostgreSQL 专项通过。Windows 默认 Watchers 套件报告 21 项通过，真实 MySQL 8.4.13 批量清理专项通过。日志位于 target/tmp/moderation-win-02f9871d9/telescope-schema-types-*.log。

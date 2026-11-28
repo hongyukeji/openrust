@@ -966,11 +966,37 @@ fn schema_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let mut calls = vec![create, exists, alter, condition, absent, foreign, column];
         let connection = Db::connection(None).unwrap();
         let mut foreign_toggle = None;
+        let mut type_cleanup = None;
         if connection.get_driver_name() == "pgsql" {
             let extension = line!() + 1;
             let ensured = schema.ensure_extension_exists("plpgsql", None);
             ensured.await.unwrap();
             calls.push(extension);
+
+            connection
+                .statement("create schema watcher_type_probe", &[])
+                .await
+                .unwrap();
+            connection
+                .statement(
+                    "create type watcher_type_probe.sample as enum ('ready')",
+                    &[],
+                )
+                .await
+                .unwrap();
+            let mut types = Schema::connection("type_probe").unwrap();
+            let removed_types = line!() + 1;
+            types.drop_all_types().await.unwrap();
+            calls.push(removed_types);
+            type_cleanup = Some(removed_types);
+            let inspect_types = line!() + 1;
+            let remaining = types.get_types(Some("watcher_type_probe"));
+            assert!(remaining.await.unwrap().is_empty());
+            calls.push(inspect_types);
+            connection
+                .statement("drop schema watcher_type_probe", &[])
+                .await
+                .unwrap();
         }
         if connection.get_driver_name() == "sqlite" {
             let rebuild = line!() + 1;
@@ -1001,16 +1027,32 @@ fn schema_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let removed = line!() + 1;
         assert!(!schema.has_table(table).await.unwrap());
         calls.extend([drop, removed]);
-        Response::json(http::StatusCode::OK, json!((calls, foreign_toggle)))
+        Response::json(
+            http::StatusCode::OK,
+            json!((calls, foreign_toggle, type_cleanup)),
+        )
     })
 }
 
 #[tokio::test]
 async fn query_watcher_attributes_schema_queries_to_the_public_entry() {
+    use openrust::contracts::foundation::Application as _;
+
     let mut app = application();
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
+    if std::env::var("TELESCOPE_TEST_DRIVER").as_deref() == Ok("pgsql") {
+        app.app()
+            .config()
+            .unwrap()
+            .set(
+                "database.connections.type_probe",
+                json!({"driver":"pgsql","url":std::env::var("TEST_POSTGRES_URL").unwrap(),
+                   "search_path":["watcher_type_probe"]}),
+            )
+            .unwrap();
+    }
     QueryWatcher::new(
         json!({"ignore_packages":false})
             .as_object()
@@ -1022,7 +1064,9 @@ async fn query_watcher_attributes_schema_queries_to_the_public_entry() {
     .unwrap();
     let response = app.get("/api/schema-callers").await.unwrap();
     response.assert_ok();
-    let (expected, foreign_toggle) = response.json::<(Vec<u64>, Option<u64>)>().unwrap();
+    let (expected, foreign_toggle, type_cleanup) = response
+        .json::<(Vec<u64>, Option<u64>, Option<u64>)>()
+        .unwrap();
     let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
     let entries = repository
         .get(Some(EntryType::Query), EntryQueryOptions::default())
@@ -1034,6 +1078,8 @@ async fn query_watcher_attributes_schema_queries_to_the_public_entry() {
         if sql.contains("query_schema_probe")
             || sql.contains("schema_callback_probe")
             || sql.starts_with("create extension if not exists ")
+            || sql.contains("as type_catalog")
+            || sql.starts_with("drop type ")
             || sql.starts_with("pragma foreign_keys =")
             || sql.starts_with("set session foreign_key_checks =")
             || sql.starts_with("set constraints all ")
@@ -1045,6 +1091,9 @@ async fn query_watcher_attributes_schema_queries_to_the_public_entry() {
         }
     }
     if let Some(line) = foreign_toggle {
+        assert_eq!(actual.get(&line), Some(&2));
+    }
+    if let Some(line) = type_cleanup {
         assert_eq!(actual.get(&line), Some(&2));
     }
     assert_eq!(actual.keys().copied().collect::<Vec<_>>(), expected);
