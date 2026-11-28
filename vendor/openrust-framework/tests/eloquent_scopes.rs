@@ -1451,6 +1451,31 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     let batched = aliased_pages().lazy(2).try_collect().await.unwrap();
     assert_eq!(ids(Collection::new(batched)), [1, 2, 3, 4]);
+    let descending = aliased_pages()
+        .lazy_by_id_desc(2, None, None)
+        .try_collect()
+        .await
+        .unwrap();
+    assert_eq!(ids(Collection::new(descending)), [4, 3, 2, 1]);
+    let mut visited = Vec::new();
+    assert!(
+        aliased_pages()
+            .each_by_id(
+                |model, index| {
+                    visited.push((index, model.get_key().unwrap().clone()));
+                    std::future::ready(Ok(true))
+                },
+                2,
+                Some("scoped_items.id"),
+                Some("id"),
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        visited,
+        [(0, 1.into()), (1, 2.into()), (2, 3.into()), (3, 4.into())]
+    );
     let scoped_pages = || {
         let connection = db.clone();
         q().without_global_scopes()

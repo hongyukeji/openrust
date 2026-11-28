@@ -3064,7 +3064,7 @@ impl<M: Model> Builder<'static, M> {
         alias: Option<&str>,
         descending: bool,
     ) -> DatabaseCursor<'static, M> {
-        let mut key = self.chunk_key(column, alias, descending);
+        let mut key = Self::chunk_key(column, alias, descending);
         key.lazy = true;
         query::flatten_batches(
             self.chunk_collections(chunk_size, Some(key), |_, _| Ok(())),
@@ -3121,7 +3121,7 @@ impl<M: Model> Builder<'static, M> {
         Fut: Future<Output = DatabaseResult<bool>>,
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let key = self.chunk_key(column, alias, false);
+            let key = Self::chunk_key(column, alias, false);
             let batches = self
                 .chunk_collections(count, Some(key), |_, _| Ok(()))
                 .map_ok(Collection::to_base);
@@ -3192,21 +3192,21 @@ impl<M: Model> Builder<'static, M> {
         Fut: Future<Output = DatabaseResult<bool>>,
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let key = self.chunk_key(column, alias, descending);
+            let key = Self::chunk_key(column, alias, descending);
             self.chunk_hydrated(count, Some(key), |_, _| Ok(()), callback)
                 .await
         })
     }
 
     pub(super) fn chunk_key(
-        &self,
         column: Option<&str>,
         alias: Option<&str>,
         descending: bool,
     ) -> query::ChunkKey {
         let primary_key = M::metadata().primary_key;
         query::ChunkKey {
-            column: column.map_or_else(|| self.qualify_column(primary_key), str::to_owned),
+            column: column.unwrap_or(primary_key).to_owned(),
+            qualify_source: column.is_none(),
             alias: alias.or(column).unwrap_or(primary_key).into(),
             descending,
             lazy: false,

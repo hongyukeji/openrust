@@ -9,6 +9,7 @@ use super::{Builder, Conditions, Order};
 
 pub(in crate::database) struct ChunkKey {
     pub column: String,
+    pub qualify_source: bool,
     pub alias: String,
     pub descending: bool,
     pub lazy: bool,
@@ -198,7 +199,7 @@ impl<'connection> Builder<'connection> {
     pub(in crate::database) fn chunk_id_pages_with<'a, T, Fut>(
         &'a mut self,
         count: u64,
-        key: ChunkKey,
+        mut key: ChunkKey,
         mut map: impl FnMut(Vec<Row>) -> Fut + Send + 'a,
     ) -> DatabaseCursor<'a, T>
     where
@@ -214,6 +215,9 @@ impl<'connection> Builder<'connection> {
             }
 
             self.apply_before_query_callbacks()?;
+            if key.qualify_source {
+                key.column = self.qualify_source_column(&key.column);
+            }
             let (direction, operator) = if key.descending { ("desc", "<") } else { ("asc", ">") };
             let unqualified = key.column.rsplit('.').next().expect("column has one component");
             self.orders.retain(|order| {
@@ -266,6 +270,7 @@ fn query_chunk_key(column: Option<&str>, alias: Option<&str>, descending: bool) 
     let column = column.unwrap_or("id");
     ChunkKey {
         column: column.into(),
+        qualify_source: false,
         alias: alias.unwrap_or(column).into(),
         descending,
         lazy: false,

@@ -86,7 +86,7 @@ async fn prune_models<M: Prunable>(
         )));
     }
     let query = candidates::<M>().map_err(ConsoleError::from_source)?;
-    let key = query.chunk_key(None, None, false);
+    let key = Builder::<M>::chunk_key(None, None, false);
     let mut pages = query.chunk_collections(u64::from(chunk), Some(key), |_, _| Ok(()));
     while let Some(models) = pages.try_next().await.map_err(ConsoleError::from_source)? {
         let mut completed = 0;

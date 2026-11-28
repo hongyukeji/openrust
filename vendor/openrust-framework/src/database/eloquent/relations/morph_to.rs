@@ -1435,7 +1435,7 @@ impl<P: Model, R: Model> Target<P> for RelationKeys<P, R> {
             if let Some(query) = self.owner_query(parent)? {
                 let query = soft_deletes.apply(query);
                 let key = key.map(|(column, alias, descending)| {
-                    let mut key = query.chunk_key(column, alias, descending);
+                    let mut key = Builder::<R>::chunk_key(column, alias, descending);
                     key.lazy = lazy;
                     key
                 });

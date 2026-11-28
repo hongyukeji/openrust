@@ -212,18 +212,22 @@ impl Builder<'_> {
 
     pub(in crate::database) fn order_for_pagination(self, column: &str) -> Self {
         if self.orders.is_empty() && self.union_orders.is_empty() {
-            let qualified = match &self.source {
-                Source::Table(table) => {
-                    let qualifier = pluck_alias(table)
-                        .unwrap_or_else(|| table.rsplit('.').next().unwrap_or(table));
-                    format!("{qualifier}.{column}")
-                }
-                Source::Query(_, alias) => format!("{alias}.{column}"),
-                Source::Raw(_) => column.to_owned(),
-            };
+            let qualified = self.qualify_source_column(column);
             self.order_by(&qualified, "asc")
         } else {
             self
+        }
+    }
+
+    pub(super) fn qualify_source_column(&self, column: &str) -> String {
+        match &self.source {
+            Source::Table(table) => {
+                let qualifier =
+                    pluck_alias(table).unwrap_or_else(|| table.rsplit('.').next().unwrap_or(table));
+                format!("{qualifier}.{column}")
+            }
+            Source::Query(_, alias) => format!("{alias}.{column}"),
+            Source::Raw(_) => column.to_owned(),
         }
     }
 

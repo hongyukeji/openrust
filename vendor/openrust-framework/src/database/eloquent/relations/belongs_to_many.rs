@@ -1916,7 +1916,8 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
             let columns = self.aliased_pivot_columns(&names);
             let query = self.pagination_query(parent, &["*"], &columns)?;
             let key = key.map(|(column, alias, descending)| query::ChunkKey {
-                column: column.map_or_else(|| query.qualify_column(self.keys.related), str::to_owned),
+                column: column.unwrap_or(self.keys.related).to_owned(),
+                qualify_source: column.is_none(),
                 alias: alias.unwrap_or(self.keys.related).into(),
                 descending,
                 lazy,
