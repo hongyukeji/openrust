@@ -1273,3 +1273,5 @@ Eloquent 在应用全局作用域后读取模型水合配置。普通模型读�
 扩展全局作用域水合验收至流式游标与长度感知分页。流式游标逐行水合，模型结果回调可读到新转换的属性。分页项应用相同转换并加载作用域声明的关系。Windows x64 与 Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过 eloquent_scopes 专项。日志为 target/tmp/eloquent-hydration-win/eloquent-scope-hydration-consumers*.log。
 
 TestApp 在应用作用域内消费响应正文。修复前，自定义异常报告器在流式正文中调用日志 Facade 返回 FacadeNotSet。修复后，Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项及 test_response_capture 3 项通过，确认流内容与原始异常一并保留。日志为 target/tmp/eloquent-hydration-win/test-response-custom-stream-report.log。
+
+TestResponse 的无正文断言、正文精确断言及 JSON 精确断言在值不匹配时附带响应诊断。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项和 test_response_assertions 11 项通过，实际 HTTP 500 验证三种失败均显示原始请求异常。日志为 target/tmp/eloquent-hydration-win/test-response-body-diagnostics.log。

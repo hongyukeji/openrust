@@ -310,11 +310,15 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     let detail = failure.unwrap_err().downcast::<String>().unwrap();
     assert!(detail.contains("响应不是有效 JSON"));
     assert!(detail.contains("fake-http"));
-    for check in [
+    let checks: [fn(&openrust::testing::TestResponse) -> &openrust::testing::TestResponse; 6] = [
         openrust::testing::TestResponse::assert_successful,
         openrust::testing::TestResponse::assert_client_error,
         openrust::testing::TestResponse::assert_streamed,
-    ] {
+        |response| response.assert_no_content(Some(StatusCode::INTERNAL_SERVER_ERROR)),
+        |response| response.assert_content("unexpected body"),
+        |response| response.assert_exact_json(&serde_json::json!({"unexpected": true})),
+    ];
+    for check in checks {
         let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             check(&second_response);
         }));

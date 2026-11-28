@@ -502,7 +502,8 @@ impl TestResponse {
         // PHPUnit 对字符串采用 PHP empty 语义，字符串 0 同样为空。
         assert!(
             self.body.is_empty() || self.body.as_ref() == b"0",
-            "响应正文不为空"
+            "响应正文不为空{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -515,7 +516,12 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_content(&self, expected: impl AsRef<[u8]>) -> &Self {
-        assert_eq!(self.body(), expected.as_ref());
+        assert_eq!(
+            self.body(),
+            expected.as_ref(),
+            "响应正文不完全匹配{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -524,7 +530,8 @@ impl TestResponse {
         let actual = self.json_value();
         assert!(
             super::json_assertions::exact_json(&actual, expected),
-            "JSON 内容不完全匹配，实际 {actual}，预期 {expected}"
+            "JSON 内容不完全匹配，实际 {actual}，预期 {expected}{}",
+            self.response_diagnostic()
         );
         self
     }
