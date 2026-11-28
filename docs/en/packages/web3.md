@@ -1,6 +1,6 @@
 # Web3 (Extension)
 
-`openrust-web3` provides local EVM wallets, offline vanity address search, and chain connections. The extension is disabled in default builds. To enable it permanently in a derived application, add the following to the existing `[features]` section, or append `"web3"` to its existing default list. Commit the application manifest so ordinary builds and tests enable the extension.
+`openrust-web3` provides local EVM wallets and chain connections. The extension is disabled in default builds. To enable it permanently in a derived application, add the following to the existing `[features]` section, or append `"web3"` to its existing default list. Commit the application manifest so ordinary builds and tests enable the extension.
 
 ```toml
 [features]
@@ -15,7 +15,9 @@ cargo run --features web3 -- artisan list
 
 ## Tools
 
-- [Wallet Vanity Address Generation](web3/wallet-vanity.md)
+The separate `openrust-evm-wallet-vanity` package provides vanity addresses. Enable `evm-wallet-vanity` when needed.
+
+- [Wallet Vanity Address Generation](evm-wallet-vanity.md)
 
 ## Configuration and connections
 

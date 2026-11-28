@@ -146,7 +146,7 @@
 - [New Relic APM（扩展）](packages/new-relic.md)
 - [支付（扩展）](packages/pay.md)
 - [Web3（扩展）](packages/web3.md)
-  - [钱包靓号生成](packages/web3/wallet-vanity.md)
+- [钱包靓号生成](packages/evm-wallet-vanity.md)
 - [Webhook 接收（扩展）](packages/webhook-client.md)
 - [Webhook 发送（扩展）](packages/webhook-server.md)
 - [Telescope 应用调试](packages/telescope.md)

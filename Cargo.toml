@@ -60,6 +60,7 @@ ai-gateway = ["ai", "dep:openrust-ai-gateway"]
 content-moderation = ["dep:openrust-content-moderation"]
 pay = ["dep:openrust-pay"]
 web3 = ["dep:openrust-web3"]
+evm-wallet-vanity = ["dep:openrust-evm-wallet-vanity"]
 new-relic = ["dep:openrust-new-relic"]
 webhook-client = ["dep:openrust-webhook-client", "openrust-content-moderation?/webhooks"]
 webhook-server = ["dep:openrust-webhook-server"]
@@ -89,6 +90,7 @@ openrust-ai-gateway = { path = "vendor/openrust-ai-gateway", optional = true }
 openrust-content-moderation = { path = "vendor/openrust-content-moderation", optional = true }
 openrust-pay = { path = "vendor/openrust-pay", optional = true }
 openrust-web3 = { path = "vendor/openrust-web3", optional = true }
+openrust-evm-wallet-vanity = { path = "vendor/openrust-evm-wallet-vanity", optional = true }
 openrust-new-relic = { path = "vendor/openrust-new-relic", optional = true }
 openrust-webhook-client = { path = "vendor/openrust-webhook-client", optional = true }
 openrust-webhook-server = { path = "vendor/openrust-webhook-server", optional = true }

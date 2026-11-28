@@ -142,7 +142,7 @@
 
 ## Web3 SDK 可选扩展
 
-`openrust-web3` 默认关闭，由需要 Web3 的应用显式启用。首期提供 EVM 钱包基础与离线靓号生成，随后按业务需要接入 EVM RPC、交易和合约能力。配置规则、每小时断点、加密保存、恢复及验收条件见 [Web3 SDK 扩展与 EVM 靓号钱包开发计划](plans/web3.md)。
+`openrust-web3` 默认关闭，由需要 Web3 的应用显式启用。基础包提供 EVM 钱包签名和链上连接。离线靓号生成由独立的 `openrust-evm-wallet-vanity` 包提供。配置规则、每小时断点、加密保存、恢复及验收条件见 [Web3 SDK 扩展与 EVM 靓号钱包开发计划](plans/web3.md)。
 
 ## 多平台二进制打包工作流（暂缓）
 

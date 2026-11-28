@@ -146,7 +146,7 @@
 - [New Relic APM (Extension)](packages/new-relic.md)
 - [Payments (Extension)](packages/pay.md)
 - [Web3 (Extension)](packages/web3.md)
-  - [Wallet Vanity Address Generation](packages/web3/wallet-vanity.md)
+- [Wallet Vanity Address Generation](packages/evm-wallet-vanity.md)
 - [Webhook Client (Extension)](packages/webhook-client.md)
 - [Webhook Server (Extension)](packages/webhook-server.md)
 - [Telescope](packages/telescope.md)
