@@ -2,6 +2,7 @@
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 import hashlib
 import http.server
 import json
@@ -139,7 +140,7 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
 
     def sql(query):
         if driver == "sqlite":
-            with sqlite3.connect(db_path) as connection:
+            with closing(sqlite3.connect(db_path)) as connection, connection:
                 rows = connection.execute(query).fetchall()
                 return "\n".join("\t".join("" if value is None else str(value) for value in row) for row in rows)
         return DATABASE["database_rows"](DATABASE["database_container"](), query).strip()
