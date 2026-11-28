@@ -716,13 +716,15 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 
 固定实现为 xAI 视频开放生成、编辑、延长、查询和内容读取。生成兼容入口 `POST /videos` 归一为供应商的 `/v1/videos/generations`。编辑与延长各自使用原生提交路径，三类任务均从同一 `GET /v1/videos/{request_id}` 查询状态。下游同时有通用路径和带操作名的状态与内容路径，并按网关配置开放无版本别名。
 
-xAI 的完成响应提供托管视频 URL，网关内容入口需要将网关任务 ID 与创建 Key、模型及原连接绑定，校验状态后再取二进制。OpenRust 的异步图片任务已具备持久化归属和受配置来源限制的无凭据下载，可复用这些机制。当前代码尚无视频供应商驱动和公开视频路由。G13 的供应商实机需具有生成、编辑和延长权限的 xAI 测试项目与支持对应操作的模型。
+xAI 的完成响应提供托管视频 URL，网关内容入口将网关任务 ID 与创建 Key、模型及原连接绑定，校验状态后再取二进制。G13 的供应商实机需具有生成、编辑和延长权限的 xAI 测试项目与支持对应操作的模型。
 
 - [固定路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go) · [xAI 视频 REST 契约](https://docs.x.ai/developers/rest-api-reference/inference/videos)
 
-AI SDK 的具名 xAI 连接已提供视频生成、编辑、延长和状态查询。Windows HTTP 回环验证三条提交路径、统一查询路径、凭据、请求 ID 和非法 ID 拒绝。日志为 `xai-video-native.log`。公开网关路径、持久化归属和内容下载待接入。
+AI SDK 的具名 xAI 连接已提供视频生成、编辑、延长和状态查询。Windows HTTP 回环验证三条提交路径、统一查询路径、凭据、请求 ID 和非法 ID 拒绝。日志为 `xai-video-native.log`。
 
-公开模型通过 `xai_video_tasks` 启用视频任务。网关将生成、编辑和延长映射到原生提交路径，并按创建 Key、公开模型、操作和上游连接保存任务。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证公开模型重写、网关任务 ID、状态查询、跨 Key 拒绝、操作不匹配和无版本别名。日志为 `gateway-xai-video-tasks*.log`。二进制下载及视频用量仍待接入。
+公开模型通过 `xai_video_tasks` 启用视频任务。网关将生成、编辑和延长映射到原生提交路径，并按创建 Key、公开模型、操作和上游连接保存任务。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证公开模型重写、网关任务 ID、状态查询、跨 Key 拒绝、操作不匹配和无版本别名。日志为 `gateway-xai-video-tasks*.log`。
+
+在 `ai_gateway.video_task_result_origins` 配置可信 HTTPS 来源后，完成状态返回网关内容路径，下载支持 MP4 和 WebM，单个响应上限 128 MiB。Windows 三库使用回环任务上游和媒体 HTTP 客户端桩验证通用与操作专属下载入口、无版本入口、跨 Key 拒绝、拒绝未配置来源、签名保留、无 Authorization 头及实际返回字节。日志为 `gateway-xai-video-content*.log`。SQLite 图片编辑回归通过，日志为 `gateway-xai-video-image-regression.log`。视频用量、预算和供应商实测仍待完成。
 
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 

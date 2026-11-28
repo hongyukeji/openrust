@@ -483,18 +483,7 @@ async fn execute(
 }
 
 async fn download_result(gateway: &Gateway, source: &str) -> Option<Vec<u8>> {
-    let url = url::Url::parse(source).ok()?;
-    if url.scheme() != "https"
-        || !matches!(url.host(), Some(url::Host::Domain(_)))
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.fragment().is_some()
-        || !gateway
-            .image_task_result_origins
-            .contains(&url.origin().ascii_serialization())
-    {
-        return None;
-    }
+    let url = super::trusted_media_url(&gateway.image_task_result_origins, source)?;
     let response = Http::pending_request()
         .ok()?
         .without_redirecting()
