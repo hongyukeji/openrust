@@ -190,7 +190,10 @@ fn get_locale(env: &Environment, key: &str, fallback_locale: &Value) -> Result<V
         .get_utf8(key)?
         .filter(|locale| !locale.trim().is_empty())
     else {
-        return Ok(fallback_locale.clone());
+        return Ok(match fallback_locale.as_str() {
+            Some(fallback) => Value::from(openrust::localization::system_locale(fallback)),
+            None => fallback_locale.clone(),
+        });
     };
     canonical_locale(locale)
         .map(Value::from)

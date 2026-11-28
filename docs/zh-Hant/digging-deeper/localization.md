@@ -13,7 +13,7 @@ APP_LOCALE=zh-Hans
 APP_FALLBACK_LOCALE=en-US
 ```
 
-`APP_LOCALE` 未設定或留空時，應用程式語言使用 `APP_FALLBACK_LOCALE`。`APP_FALLBACK_LOCALE` 預設為 `en-US`，`APP_FAKER_LOCALE` 未設定時使用應用程式語言。Web 請求仍可透過已儲存的使用者偏好或瀏覽器語言選擇本次請求使用的語言。
+`APP_LOCALE` 未設定或留空時，應用程式使用第一個支援的系統語言。無相符語言時使用 `APP_FALLBACK_LOCALE`。`APP_FALLBACK_LOCALE` 預設為 `en-US`，`APP_FAKER_LOCALE` 未設定時使用應用程式語言。Web 請求仍可透過已儲存的使用者偏好或瀏覽器語言選擇本次請求使用的語言。
 
 依照框架教學，使用 `App::set_locale` 切換一次 HTTP 請求的語言，使用 `App::current_locale` 讀取語言，使用 `App::is_locale("en")?` 判斷語言。路由範例：
 

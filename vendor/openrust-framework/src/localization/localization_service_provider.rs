@@ -38,16 +38,11 @@ impl ServiceProvider for LocalizationServiceProvider {
                 let config = container.get::<dyn Repository>("config")?;
                 let loader = container.make::<FileLoader>()?;
                 let make = || -> Result<Localizer, TranslationError> {
-                    let selected = locale(config.as_ref(), "app.locale")?;
-                    let fallback = locale(config.as_ref(), "app.fallback_locale")?;
+                    let (selected, fallback) = locales(config.as_ref())?;
                     // 首次解析也可能发生在请求内；常驻默认值不能取自请求配置。
                     let (default_locale, default_fallback) =
-                        crate::container::ScopeSnapshot::without(container).run(|| {
-                            Ok::<_, TranslationError>((
-                                locale(config.as_ref(), "app.locale")?,
-                                locale(config.as_ref(), "app.fallback_locale")?,
-                            ))
-                        })?;
+                        crate::container::ScopeSnapshot::without(container)
+                            .run(|| locales(config.as_ref()))?;
                     let localizer =
                         Localizer::with_loader(loader, default_locale, default_fallback)?
                             .with_owner(owner.clone());
@@ -71,11 +66,21 @@ impl ServiceProvider for LocalizationServiceProvider {
     }
 }
 
-fn locale(config: &dyn Repository, key: &str) -> Result<String, TranslationError> {
+fn locales(config: &dyn Repository) -> Result<(String, String), TranslationError> {
+    let selected =
+        configured_locale(config, "app.locale")?.ok_or(TranslationError::InvalidLocale)?;
+    let fallback =
+        configured_locale(config, "app.fallback_locale")?.unwrap_or_else(|| selected.clone());
+    Ok((selected, fallback))
+}
+
+fn configured_locale(
+    config: &dyn Repository,
+    key: &str,
+) -> Result<Option<String>, TranslationError> {
     match config.get(key) {
-        Some(serde_json::Value::String(locale)) => Ok(locale),
-        None if key == "app.locale" => Ok(super::system_locale()),
-        None => Ok(super::DEFAULT_FALLBACK_LOCALE.to_owned()),
+        Some(serde_json::Value::String(locale)) => Ok(Some(locale)),
+        None => Ok(None),
         _ => Err(TranslationError::InvalidLocale),
     }
 }

@@ -338,18 +338,23 @@ pub(super) fn load_from(
     locale: &str,
     group: &str,
 ) -> TranslationResult<Lines> {
-    let name = if group == "*" {
-        format!("{locale}.json")
-    } else {
-        format!("{locale}/{group}.json")
+    let find = |locale| {
+        let name = if group == "*" {
+            format!("{locale}.json")
+        } else {
+            format!("{locale}/{group}.json")
+        };
+        catalogs.iter().find(|(path, _)| *path == name)
     };
-    catalogs.iter().find(|(path, _)| *path == name).map_or_else(
-        || Ok(Lines::new()),
-        |(_, contents)| {
-            serde_json::from_str(contents)
-                .map_err(|source| TranslationError::Source(Box::new(source)))
-        },
-    )
+    find(locale)
+        .or_else(|| (locale == "en-US").then(|| find("en")).flatten())
+        .map_or_else(
+            || Ok(Lines::new()),
+            |(_, contents)| {
+                serde_json::from_str(contents)
+                    .map_err(|source| TranslationError::Source(Box::new(source)))
+            },
+        )
 }
 
 pub(super) fn locales() -> impl Iterator<Item = &'static str> {

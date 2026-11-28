@@ -105,16 +105,16 @@ pub(crate) fn supported_locale<'a>(locale: &str, supported: &'a [String]) -> Opt
         .map(String::as_str)
 }
 
-/// 默认回退语言。
-pub const DEFAULT_FALLBACK_LOCALE: &str = "zh-Hans";
-
-/// 从系统语言偏好中选择首个有内置资源的语言。
-pub fn system_locale() -> String {
+/// 在框架随附的语言资源中匹配系统格式或 BCP 47 语言标签。
+pub fn bundled_locale(locale: &str) -> Option<String> {
     let supported: Vec<_> = super::bundled::locales().map(str::to_owned).collect();
+    let tag = locale.split(['.', '@']).next()?.replace('_', "-");
+    supported_locale(&tag, &supported).map(str::to_owned)
+}
+
+/// 从系统语言偏好中选择首个有内置资源的语言，无匹配时使用调用方指定的语言。
+pub fn system_locale(fallback: &str) -> String {
     sys_locale::get_locales()
-        .find_map(|locale| {
-            let tag = locale.split(['.', '@']).next()?.replace('_', "-");
-            supported_locale(&tag, &supported).map(str::to_owned)
-        })
-        .unwrap_or_else(|| DEFAULT_FALLBACK_LOCALE.to_owned())
+        .find_map(|locale| bundled_locale(&locale))
+        .unwrap_or_else(|| fallback.to_owned())
 }
