@@ -56,6 +56,8 @@ WH-V01至WH-V27仍按计划逐项完成；本批只有部分基础证据。真�
 
 ## 签名、验签及退避的逐类型复核
 
+在 Windows x64 MSVC、Rust 1.95.0 和隔离源码 `360bfcbd9776b2d1328654322b4f85a3f65a22e3` 上，通过构建守卫运行 `cargo test --locked -p openrust-webhook-client -p openrust-webhook-server --tests`。两个包共 46 项通过，覆盖签名、外部 trait 实现、具名工厂、处理器、发送 Builder 与 Provider。日志为 `target/tmp/webhook-recovery-win/contracts-windows-native.log`。正式应用及独立 Worker 的跨库覆盖见[安装验收](installation.md#Windows-原生复验)。
+
 - 固定默认签名使用配置头和原始正文的 HMAC-SHA256。Rust 原生签名上下文提供 URL、消息 ID、时间和正文，默认实现仅绑定正文。固定字节向量核对默认及自定义头、二进制正文和 URL 等额外输入变化。具名签名器的独立扩展已有实际 Artisan 消费。 [固定默认 Signer](https://github.com/spatie/laravel-webhook-server/blob/6da6be3a721190bcdedcdef32d31d5980b77eb0e/src/Signer/DefaultSigner.php)
 - 固定默认验签先读取配置头，再处理密钥及签名比较。Rust 实测向量覆盖缺签名、空密钥、字符串 0、正文修改和签名大小写。重复头拒绝、正文上限和同配置密钥轮换为原生边界。现有路由验收验证具名验签器可消费当前原始请求。 [固定默认 Validator](https://github.com/spatie/laravel-webhook-client/blob/ff886d1bae33d35ad98b6c91403f280df158129d/src/SignatureValidator/DefaultSignatureValidator.php)
 - 固定指数退避对零至四取 10 的编号次幂，后续固定 100000 秒。Rust 使用非负尝试编号，实际首次领取为一。已有契约测试覆盖两侧边界及最大编号，发送验收另核对已登记的具名退避和 Worker 行为。 [固定指数退避](https://github.com/spatie/laravel-webhook-server/blob/6da6be3a721190bcdedcdef32d31d5980b77eb0e/src/BackoffStrategy/ExponentialBackoffStrategy.php)
