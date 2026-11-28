@@ -3,7 +3,7 @@ use std::{error::Error, fs, time::Duration};
 use futures_util::{SinkExt, StreamExt};
 use openrust::{
     foundation::configuration::Routing,
-    http::{HttpError, Response, StatusCode, client::WebSocketMessage},
+    http::{Body, HttpError, Response, StatusCode, client::WebSocketMessage},
     support::facades::{Config, Route},
     testing::TestApp,
 };
@@ -18,6 +18,97 @@ use tokio::{
 const OFFER: &str = "v=0\r\ns=offer\r\n";
 const ANSWER: &str = "v=0\r\ns=answer\r\n";
 const ID: &str = "live_fixture";
+
+#[tokio::test]
+async fn native_responses_websocket_uses_the_named_connection()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    let upstream = TcpListener::bind("127.0.0.1:0").await?;
+    let address = upstream.local_addr()?;
+    let fixture = tokio::spawn(async move {
+        let (socket, _) = upstream.accept().await.unwrap();
+        let mut ws = tokio_tungstenite::accept_hdr_async(
+            socket,
+            |request: &tokio_tungstenite::tungstenite::handshake::server::Request, response| {
+                assert_eq!(request.uri().path(), "/edge/v1/responses");
+                assert_eq!(request.headers()["authorization"], "Bearer fixture-key");
+                assert_eq!(request.headers()["openai-project"], "proj_fixture");
+                Ok(response)
+            },
+        )
+        .await
+        .unwrap();
+        let frame = ws.next().await.unwrap().unwrap();
+        let event: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+        assert_eq!(
+            event,
+            json!({"type":"response.create","model":"fixture","input":"hello"})
+        );
+        ws.send(WebSocketMessage::Text(
+            json!({"type":"response.completed",
+            "response":{"id":"resp_fixture","usage":{"input_tokens":2,"output_tokens":1}}})
+            .to_string()
+            .into(),
+        ))
+        .await
+        .unwrap();
+        assert!(matches!(
+            ws.next().await.unwrap().unwrap(),
+            WebSocketMessage::Close(_)
+        ));
+    });
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::openrust_providers())
+            .with_config(|_, env| {
+                Ok([(
+                    "responses_fixture_address".into(),
+                    json!(env.get_utf8("RESPONSES_FIXTURE_ADDRESS")?),
+                )]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/responses-socket-test", || async {
+                    let address = Config::get("responses_fixture_address").unwrap().unwrap();
+                    let url = format!("http://{}/edge/v1", address.as_str().unwrap());
+                    let chat = Ai::build(json!({"driver":"openai-compatible","url":url,
+                        "key_env":"LIVE_FIXTURE_KEY"}))
+                    .unwrap();
+                    assert!(matches!(
+                        chat.connect_responses_websocket().await,
+                        Err(AiError::EndpointNotSupported)
+                    ));
+                    let openai = Ai::build(json!({"driver":"openai","url":url,
+                        "key_env":"LIVE_FIXTURE_KEY","headers":{"OpenAI-Project":"proj_fixture"}}))
+                    .unwrap();
+                    let mut ws = openai.connect_responses_websocket().await.unwrap();
+                    ws.send(WebSocketMessage::Text(
+                        json!({"type":"response.create","model":"fixture",
+                        "input":"hello"})
+                        .to_string()
+                        .into(),
+                    ))
+                    .await
+                    .unwrap();
+                    let frame = ws.next().await.unwrap().unwrap();
+                    let event: Value = serde_json::from_str(frame.to_text().unwrap()).unwrap();
+                    assert_eq!(event["type"], "response.completed");
+                    assert_eq!(event["response"]["id"], "resp_fixture");
+                    ws.close(None).await.unwrap();
+                    Ok::<_, HttpError>(Response::new(StatusCode::NO_CONTENT, Body::empty()))
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("RESPONSES_FIXTURE_ADDRESS={address}\nLIVE_FIXTURE_KEY=fixture-key\n"),
+    )?;
+    app.get("/responses-socket-test")
+        .await?
+        .assert_no_content(None);
+    fixture.await?;
+    Ok(())
+}
 
 #[tokio::test]
 async fn native_live_connections_use_their_own_create_and_sideband_wire_contracts()

@@ -24,7 +24,7 @@ use openrust::{
     config::Environment,
     http::{
         HttpFuture,
-        client::{self, Factory, Part, Response},
+        client::{self, Factory, Part, Response, WebSocket, WebSocketConfig},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -269,6 +269,11 @@ pub trait TextProvider: Send + Sync {
 
     fn supports_response_state(&self) -> bool {
         false
+    }
+
+    /// 经当前具名连接建立原生 Responses WebSocket。
+    fn connect_responses_websocket(&self) -> HttpFuture<'_, AiResult<WebSocket>> {
+        Box::pin(async { Err(AiError::EndpointNotSupported) })
     }
 
     fn response_resource<'a>(
@@ -1015,6 +1020,27 @@ impl TextProvider for OpenAiTextProvider {
 
     fn supports_response_state(&self) -> bool {
         matches!(self.protocol, OpenAiProtocol::Responses)
+    }
+
+    fn connect_responses_websocket(&self) -> HttpFuture<'_, AiResult<WebSocket>> {
+        Box::pin(async move {
+            if !matches!(self.protocol, OpenAiProtocol::Responses) {
+                return Err(AiError::EndpointNotSupported);
+            }
+            let limit = 8 * 1024 * 1024;
+            self.connection
+                .request(None)?
+                .max_response_bytes(limit)
+                .connect_websocket(
+                    "responses",
+                    WebSocketConfig::default()
+                        .max_frame_size(Some(limit))
+                        .max_message_size(Some(limit))
+                        .max_write_buffer_size(2 * limit),
+                )
+                .await
+                .map_err(transport_error)
+        })
     }
 
     fn response_resource<'a>(
