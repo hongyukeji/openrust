@@ -1461,18 +1461,8 @@ impl Validator {
             }
             (Kind::InArray(other), Some(value)) => {
                 let other = dependent_path_for_values(pattern, attribute, other)?;
-                let mut characters = other.chars();
-                let has_wildcard = loop {
-                    match characters.next() {
-                        Some('\\') => {
-                            characters.next();
-                        }
-                        Some('*') => break true,
-                        Some(_) => {}
-                        None => break false,
-                    }
-                };
-                let matches = if has_wildcard {
+                // 转义路径需要保留分段，扁平化会混淆字面键和嵌套字段。
+                let matches = if other.contains('*') && !other.contains('\\') {
                     let entries = crate::support::Arr::dot(self.data.as_value())
                         .map_err(|_| ValidationError::InvalidPath)?;
                     entries.iter().any(|(key, item)| {

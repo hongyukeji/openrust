@@ -1347,3 +1347,5 @@ Validation 的 different 错误消息补验确认，第二个依赖字段发生�
 Validation 的 in_array 在无通配符的依赖路径中按原路径定位候选值，区分转义的字面点号和嵌套字段。公开规则入口覆盖两种路径、各自的反例和常规通配路径。Windows x64、Rust 1.95.0 的 validation_scalars 13 项与 alignment_validation 9 项通过。日志位于 target/tmp/moderation-win-02f9871d9/validation-in-array-literal.log。[固定上游规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L1464)
 
 Validation 的 in_array 将转义星号作为字面键。公开规则入口验证星号键可被精确命中，其他候选值在该路径下失败，普通通配符仍可匹配嵌套候选。Windows x64、Rust 1.95.0 通过 validation_scalars 13 项及 alignment_validation 9 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-in-array-literal-star.log。
+
+Validation 的 in_array 复用字段路径展开处理完整通配段与转义键的组合。公开规则入口验证 groups.*.a\.b 命中字面点号字段，以及 groups.*.\* 命中字面星号字段。Windows x64、Rust 1.95.0 的 validation_scalars 与 alignment_validation 共 22 项通过。日志位于 target/tmp/moderation-win-02f9871d9/validation-in-array-mixed-path.log。
