@@ -57,6 +57,8 @@ The `App` facade currently exposes these locale methods; other the framework App
 
 The application automatically installs `openrust::http::middleware::SetLocale`. Applications do not need a locale middleware file or manual registration in `bootstrap/app.rs`.
 
+When assembling an application directly with `Application::configure`, set a valid `app.locale` before serving requests that use this middleware.
+
 Default candidates are discovered once at HTTP startup from framework and application translation resources; the framework provides all 18 bundled locales. The middleware shares the request language parser for its configured negotiation header, respects quality weights, skips `q=0`, and keeps browser order for equal weights. Without a match, it uses a supported `APP_LOCALE`, then the first candidate in stable tag order. Controllers, validation, and Blade share the current request locale.
 
 `zh-Hans`, `zh-CN`, `zh-SG`, and bare `zh` select Simplified Chinese; `zh-Hant`, `zh-TW`, `zh-HK`, and `zh-MO` select Traditional Chinese. An explicit script takes precedence over region; unknown scripts are not inferred from Chinese regions. Numeric variants are not scripts. Other languages match an exact tag or base language. This selection policy does not change public locale canonicalization.

@@ -297,12 +297,12 @@ impl Middleware for SetLocale {
             if self.supported.is_empty() {
                 return Ok(next.run(request).await);
             }
-            // 最小应用可不提供 app.locale，沿用译器已有的英文默认值。
-            let default = if Config::has("app.locale")? {
-                App::current_locale()?
-            } else {
-                "en".to_owned()
-            };
+            let default = canonical_locale(&Config::string("app.locale")?).map_err(|_| {
+                ConfigError::InvalidType {
+                    key: "app.locale".into(),
+                    expected: "有效的 BCP 47 语言标签",
+                }
+            })?;
             let parameter = query_parameter()?;
             let header = locale_header()?;
             let cookie = locale_cookie()?;

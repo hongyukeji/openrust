@@ -6,6 +6,7 @@ use std::{
 };
 
 use openrust::{
+    config::ConfigError,
     contracts::{
         events::{Event as EventContract, Listener},
         foundation::Application as _,
@@ -225,9 +226,15 @@ async fn default_stack_detects_languages_without_application_registration() {
 }
 
 #[tokio::test]
-async fn minimal_applications_without_locale_configuration_still_render() {
+async fn minimal_applications_use_the_configured_locale_on_the_first_request() {
     let root = Root::new();
     let app = Application::configure(root.0.clone())
+        .with_config(|_, _| {
+            Ok(BTreeMap::from([(
+                "app".into(),
+                serde_json::json!({"locale":"de"}),
+            )]))
+        })
         .with_routing(Routing::default().web(|| {
             Route::get("/", inspect)?;
             Ok(())
@@ -236,11 +243,40 @@ async fn minimal_applications_without_locale_configuration_still_render() {
         .unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
-    for (header, expected) in [("", "en|Hello"), ("zh-CN", "zh-Hans|你好")] {
+    for (header, expected) in [("", "de|Hallo"), ("zh-CN", "zh-Hans|你好")] {
         let (status, _, body) = send(&kernel, "/", header).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(body, expected);
     }
+    assert_eq!(
+        kernel.get_application().config().unwrap().get("app.locale"),
+        Some(serde_json::json!("de"))
+    );
+}
+
+#[tokio::test]
+async fn minimal_applications_without_locale_report_a_configuration_error() {
+    let root = Root::new();
+    let app = Application::configure(root.0.clone())
+        .with_exceptions(|exceptions| {
+            exceptions.render::<ConfigError>(|error, _| {
+                Some(Response::new(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    Body::from(error.to_string()),
+                ))
+            });
+        })
+        .with_routing(Routing::default().web(|| {
+            Route::get("/", inspect)?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let (status, _, body) = send(&kernel, "/", "zh-CN").await;
+    assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
+    assert!(body.contains("app.locale"), "{body}");
     assert_eq!(
         kernel.get_application().config().unwrap().get("app.locale"),
         None
@@ -865,6 +901,12 @@ async fn session_rules_require_correct_group_order_and_keep_private_cache_policy
 async fn callback_source_errors_are_visible_to_registered_exception_renderers() {
     let root = Root::new();
     let app = Application::configure(root.0.clone())
+        .with_config(|_, _| {
+            Ok(BTreeMap::from([(
+                "app".into(),
+                serde_json::json!({"locale":"en"}),
+            )]))
+        })
         .with_middleware(|middleware| {
             middleware.locale_using(|_| {
                 Err(HttpError::Internal {
