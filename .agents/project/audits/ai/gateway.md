@@ -690,6 +690,8 @@ Windows 三库模拟文件上传返回 503，验证释放尚未提交的批次�
 
 Vertex 图片批次使用项目与区域下的 `batchPredictionJobs`。提交引用 Cloud Storage JSONL 输入和结果前缀，状态读取使用返回的完整任务名。固定实现和 Google Cloud REST 文档均区分任务 API 与对象存储。当前 OpenRust 的 Gemini Developer API 文件上传与批次路由无法满足该协议。Vertex 实机验收需要启用 Vertex AI 批预测的隔离项目、支持图片批处理的模型和区域、用于输入及输出的隔离存储桶，以及具备任务操作和对象读写删除权限的凭据。
 
+`openrust-ai` 的 `VertexBatchJobs` 已提供 Vertex 任务创建、查询、取消和删除。调用方传入已鉴权的请求以及 Cloud Storage 输入和输出路径。Windows HTTP 回环验证 Bearer 凭据、请求路径、JSONL 配置和跨项目任务名拒绝。日志为 `vertex-image-batch-jobs.log`。网关装配、Cloud Storage 对象操作和实机验收仍待完成。
+
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
 ### Responses 原生上游 WebSocket
