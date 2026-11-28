@@ -59,7 +59,7 @@ mod xai_realtime;
 mod xai_search;
 mod xai_speech;
 mod xai_transcription;
-mod xai_videos;
+pub(crate) mod xai_videos;
 
 pub(crate) fn routes() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new().prefix("/v1"), |router| {
