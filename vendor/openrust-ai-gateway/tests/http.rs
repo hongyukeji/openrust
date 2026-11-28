@@ -121,15 +121,20 @@ async fn disabled_routes_are_unavailable() -> TestResult {
 
 #[tokio::test]
 async fn background_response_keeps_one_usage_attempt_across_status_reads() -> TestResult {
-    background_response(false).await
+    background_response(false, false).await
 }
 
 #[tokio::test]
 async fn background_response_resumes_an_interrupted_stream_and_settles_once() -> TestResult {
-    background_response(true).await
+    background_response(true, false).await
 }
 
-async fn background_response(streaming: bool) -> TestResult {
+#[tokio::test]
+async fn background_response_recovers_without_client_polling() -> TestResult {
+    background_response(false, true).await
+}
+
+async fn background_response(streaming: bool, recovery: bool) -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let upstream = tokio::spawn(async move {
@@ -161,6 +166,8 @@ async fn background_response(streaming: bool) -> TestResult {
         ];
         let requests = if streaming {
             &stream_requests[..]
+        } else if recovery {
+            &json_requests[..3]
         } else {
             &json_requests[..]
         };
@@ -200,6 +207,7 @@ async fn background_response(streaming: bool) -> TestResult {
             };
             let response = json!({"id":"resp_fixture","object":"response","model":"private-responses",
                                  "status":status,"usage":usage,"output":[]});
+            let expired = recovery && status == "in_progress";
             let (content_type, reply) = if streaming {
                 let delta = json!({"type":"response.output_text.delta","sequence_number":1,"delta":"fixture"});
                 let event = if status == "completed" {
@@ -216,8 +224,9 @@ async fn background_response(streaming: bool) -> TestResult {
             } else {
                 ("application/json", response.to_string())
             };
+            let http_status = if expired { "404 Not Found" } else { "200 OK" };
             let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {http_status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 reply.len()
             );
             socket.get_mut().write_all(head.as_bytes()).await.unwrap();
@@ -229,7 +238,13 @@ async fn background_response(streaming: bool) -> TestResult {
     fs::File::create(&database)?;
     let environment = format!(
         "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX={}\n",
-        if streaming { "bgs_" } else { "bgj_" },
+        if streaming {
+            "bgs_"
+        } else if recovery {
+            "bgr_"
+        } else {
+            "bgj_"
+        },
     );
     let env_file = files.path().join("gateway.env");
     fs::write(&env_file, environment)?;
@@ -310,7 +325,32 @@ async fn background_response(streaming: bool) -> TestResult {
             .await?,
         1
     );
-    let statuses = if streaming {
+    let statuses = if recovery {
+        for (missing, settled) in [(1, 0), (0, 1), (0, 0)] {
+            db.table("ai_gateway_usage")
+                .update(
+                    [("background_poll_at".into(), 0_i64.into())]
+                        .into_iter()
+                        .collect(),
+                )
+                .await?;
+            let result = app
+                .artisan(["ai:gateway:responses:recover", "--limit=1"])
+                .await;
+            result.assert_successful();
+            let report: Value = serde_json::from_str(&result.stdout)?;
+            assert_eq!(report["missing"], missing);
+            assert_eq!(report["settled"], settled);
+            assert_eq!(
+                db.table("ai_gateway_usage")
+                    .where_null("finished_at")
+                    .count("*")
+                    .await?,
+                u64::from(missing == 1)
+            );
+        }
+        &[][..]
+    } else if streaming {
         &["completed", "completed"][..]
     } else {
         &["in_progress", "completed", "completed"][..]

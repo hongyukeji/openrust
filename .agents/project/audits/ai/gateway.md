@@ -593,6 +593,12 @@ Windows x64 MSVC、Rust 1.95.0 使用隔离源码 `02f9871d9` 和本批 HTTP 回
 - [OpenAI Responses 取消契约](https://developers.openai.com/api/reference/resources/responses/methods/cancel)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)
 
+### Responses 无人查询时的恢复
+
+`ai:gateway:responses:recover --limit=50` 按到期时间扫描新增的后台响应。创建时保存原上游连接指纹。命令只有匹配到原模型、连接及凭据时才查询，并使用原费用快照结算。每条查询前原子推迟下次查询时间 60 秒，单次上游查询最长 20 秒。上游返回 404 或 410 时报告缺失，保留原用量及预算记录供后续核对。早期记录缺少连接指纹，仍可由原响应标识查询。
+
+Windows x64、Rust 1.95.0，SQLite 的 HTTP 和 Responses 回归 12 项通过。PostgreSQL 和 MySQL 各通过新增命令回归。夹具先模拟上游返回 404，再返回终态，验证首次查询保留预结算记录，后续只结算一次。网关库级严格 Clippy 通过。日志位于 `target/tmp/moderation-win-02f9871d9/`。
+
 ### xAI 自定义音色
 
 固定 Sub2API 基线在版本化前缀和可选无版本路径分别公开列表、上传、读取、更新、音频下载及删除。OpenRust 沿用已有 xAI 连接、语音合成别名和协议 HTTP 管道，兼用大文件转录的分段上传与私有暂存。Laravel AI 的合成契约沿用原有 SDK 源码，旧版 OpenRust 未找到音色管理实现。

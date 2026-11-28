@@ -37,7 +37,7 @@ mod image_upload;
 mod live;
 pub(crate) use live::LiveObserver;
 mod resources;
-mod response_state;
+pub(crate) mod response_state;
 mod system_one;
 mod usage_summary;
 mod websocket;

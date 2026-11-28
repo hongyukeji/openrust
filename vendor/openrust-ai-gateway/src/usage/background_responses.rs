@@ -11,7 +11,7 @@ use crate::{
 const PENDING: &str = "background_pending";
 
 impl UsageAttempt {
-    pub(crate) async fn park_background(&self, resource: &str) -> DatabaseResult<()> {
+    pub(crate) async fn park_background(&self, resource: &str, target: &str) -> DatabaseResult<()> {
         let changed = self
             .store
             .connection
@@ -22,6 +22,8 @@ impl UsageAttempt {
             .update(Record::from([
                 ("resource_id".into(), resource.into()),
                 ("outcome".into(), PENDING.into()),
+                ("background_target".into(), target.into()),
+                ("background_poll_at".into(), super::now().into()),
             ]))
             .await?;
         if changed != 1 {
@@ -32,6 +34,49 @@ impl UsageAttempt {
 }
 
 impl UsageStore {
+    pub(crate) async fn background_due(
+        &self,
+        at: i64,
+        limit: u64,
+    ) -> DatabaseResult<Vec<openrust::database::Row>> {
+        self.connection
+            .table(TABLE)
+            .use_write_pdo()
+            .select([
+                "id",
+                "model",
+                "resource_id",
+                "background_target",
+                "background_poll_at",
+            ])
+            .r#where("outcome", "=", PENDING)
+            .r#where("background_poll_at", "<=", at)
+            .where_null("finished_at")
+            .order_by("background_poll_at", "asc")
+            .order_by("id", "asc")
+            .limit(limit)
+            .get()
+            .await
+    }
+
+    pub(crate) async fn claim_background(
+        &self,
+        id: &str,
+        due: i64,
+        next: i64,
+    ) -> DatabaseResult<bool> {
+        Ok(self
+            .connection
+            .table(TABLE)
+            .r#where("id", "=", id)
+            .r#where("outcome", "=", PENDING)
+            .r#where("background_poll_at", "=", due)
+            .where_null("finished_at")
+            .update(Record::from([("background_poll_at".into(), next.into())]))
+            .await?
+            == 1)
+    }
+
     pub(crate) async fn background_pending(
         &self,
         attempt: &str,

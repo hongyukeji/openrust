@@ -524,7 +524,7 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
 }
 
 enum BackgroundStream {
-    Create(Box<Call>),
+    Create(Box<Call>, String),
     Resume {
         id: String,
         cursor: Option<u64>,
@@ -542,13 +542,16 @@ pub(super) fn stream_background_create(
 ) -> HttpResult {
     context.attempt = call.attempt_id().map(str::to_owned);
     context.streaming = true;
+    let Some(identity) = background_target(target) else {
+        return malformed();
+    };
     stream_background(
         upstream,
         target.provider.clone(),
         context,
         compact_context,
         store.clone(),
-        BackgroundStream::Create(Box::new(call)),
+        BackgroundStream::Create(Box::new(call), identity),
     )
 }
 
@@ -579,7 +582,7 @@ fn stream_background(
     let error = PROTOCOL.stream_error_body();
     let stream = async_stream::stream! {
         let (mut call, mut id, mut cursor, _lease) = match mode {
-            BackgroundStream::Create(call) => (Some(call), None, None, None),
+            BackgroundStream::Create(call, identity) => (Some((call, identity)), None, None, None),
             BackgroundStream::Resume { id, cursor, lease } => (None, Some(id), cursor, lease),
         };
         let mut format = StreamFormat::EventSource;
@@ -609,8 +612,8 @@ fn stream_background(
                     break;
                 }
                 let Some(original) = data["response"]["id"].as_str().filter(|id| valid_upstream(id)) else { break };
-                let Some(call) = call.as_mut() else { break };
-                if !call.park_background(&background_resource(original)).await {
+                let Some((call, identity)) = call.as_mut() else { break };
+                if !call.park_background(&background_resource(original), identity).await {
                     break;
                 }
                 id = Some(original.to_owned());
@@ -639,7 +642,7 @@ fn stream_background(
             }
         }
         // 已登记的后台请求等待续读或 JSON 查询观察其终态。
-        if let Some(call) = call.as_mut() && id.is_none() {
+        if let Some((call, _)) = call.as_mut() && id.is_none() {
             call.outcome("incomplete_stream");
             call.settle().await;
         }
@@ -673,7 +676,13 @@ pub(super) async fn respond_background(
     let Some(attempt) = call.attempt_id().map(str::to_owned) else {
         return storage_error();
     };
-    if !call.park_background(&background_resource(&id)).await {
+    let Some(identity) = background_target(target) else {
+        return malformed();
+    };
+    if !call
+        .park_background(&background_resource(&id), &identity)
+        .await
+    {
         return storage_error();
     }
     call.release().await;
@@ -694,6 +703,116 @@ pub(super) async fn respond_background(
 
 fn background_resource(id: &str) -> String {
     format!("openai-response:{id}")
+}
+
+fn background_target(target: &Target) -> Option<String> {
+    let namespace = target
+        .provider
+        .step_text_gateway()?
+        .approval_replay_scope()
+        .ok()??;
+    Some(crate::session_affinity::key(&[
+        "background-response",
+        &target.provider_name,
+        &target.upstream_model,
+        &namespace,
+    ]))
+}
+
+pub(crate) async fn recover_background(
+    gateway: &Gateway,
+    limit: u64,
+) -> openrust::database::DatabaseResult<Value> {
+    use crate::managed_keys::{integer, now, text};
+    use openrust::database::DatabaseError;
+
+    let store = gateway
+        .usage_store
+        .as_ref()
+        .ok_or(DatabaseError::InvalidQuery("未启用网关用量记录"))?;
+    let mut settled = 0;
+    let mut unavailable = 0;
+    let mut missing = 0;
+    let mut pending = 0;
+    for row in store.background_due(now(), limit).await? {
+        let attempt = text(&row, "id")?;
+        let resource = text(&row, "resource_id")?;
+        let identity = text(&row, "background_target")?;
+        let due = integer(&row, "background_poll_at")?.ok_or(DatabaseError::InvalidScalar)?;
+        if !store
+            .claim_background(&attempt, due, now().saturating_add(60))
+            .await?
+        {
+            continue;
+        }
+        let Some(id) = resource
+            .strip_prefix("openai-response:")
+            .filter(|id| valid_upstream(id))
+        else {
+            unavailable += 1;
+            continue;
+        };
+        let Some(target) = gateway
+            .models
+            .get(&text(&row, "model")?)
+            .into_iter()
+            .flat_map(|model| model.background_targets())
+            .find(|target| background_target(target).as_deref() == Some(identity.as_str()))
+        else {
+            unavailable += 1;
+            continue;
+        };
+        let lease = if let Some(account) = &target.account {
+            match account
+                .acquire(gateway.account_cache_store.as_deref())
+                .await
+            {
+                Ok(Admission::Allowed(lease)) => lease,
+                _ => {
+                    unavailable += 1;
+                    continue;
+                }
+            }
+        } else {
+            None
+        };
+        let response = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            target.provider.response_resource(id, false),
+        )
+        .await;
+        if let Some(lease) = lease {
+            let _ = lease.release().await;
+        }
+        let Ok(Ok(response)) = response else {
+            unavailable += 1;
+            continue;
+        };
+        if matches!(response.status(), StatusCode::NOT_FOUND | StatusCode::GONE) {
+            // 缺少上游响应不能证明未计费，保留原记录供后续核对。
+            missing += 1;
+            continue;
+        }
+        let Ok(data) = response.json::<Value>() else {
+            unavailable += 1;
+            continue;
+        };
+        if !response.status().is_success()
+            || data["id"] != id
+            || finish_background(store, &attempt, id, &data, target.provider.as_ref())
+                .await
+                .is_err()
+        {
+            unavailable += 1;
+        } else if matches!(data["status"].as_str(), Some("queued" | "in_progress")) {
+            pending += 1;
+        } else {
+            settled += 1;
+        }
+    }
+    Ok(
+        json!({"settled": settled, "pending": pending, "missing": missing, "unavailable": unavailable}),
+    )
 }
 
 async fn finish_background(

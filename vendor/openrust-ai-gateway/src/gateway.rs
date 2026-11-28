@@ -303,6 +303,14 @@ pub(crate) struct Model {
 }
 
 impl Model {
+    pub(crate) fn background_targets(&self) -> impl Iterator<Item = &Target> {
+        self.targets.iter().filter(|target| {
+            self.responses_state
+                && self.endpoints.contains(&TextEndpoint::Responses)
+                && target.provider.supports_response_state()
+        })
+    }
+
     pub(crate) fn live_targets(&self) -> impl Iterator<Item = &Target> {
         self.targets.iter().filter(|target| {
             self.endpoints.contains(&TextEndpoint::Live) && target.provider.live_gateway().is_some()
@@ -1118,12 +1126,12 @@ impl Call {
         self.attempt.as_ref().map(|attempt| attempt.id.as_str())
     }
 
-    pub(crate) async fn park_background(&mut self, resource: &str) -> bool {
+    pub(crate) async fn park_background(&mut self, resource: &str, target: &str) -> bool {
         let Some(attempt) = self.attempt.take() else {
             return false;
         };
         self.outcome("background_pending");
-        attempt.park_background(resource).await.is_ok()
+        attempt.park_background(resource, target).await.is_ok()
     }
 
     pub(crate) fn defer_settlement(&mut self) {

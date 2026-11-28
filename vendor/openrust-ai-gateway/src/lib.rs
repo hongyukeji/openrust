@@ -21,6 +21,8 @@ mod aggregate_costs;
 mod aggregate_costs_migration;
 #[path = "../database/migrations/2026_11_27_000023_add_audio_duration_to_ai_gateway_usage.rs"]
 mod audio_duration_migration;
+#[path = "../database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs"]
+mod background_recovery_migration;
 mod billing;
 #[path = "../database/migrations/2026_11_26_000013_create_ai_gateway_charge_adjustments_table.rs"]
 mod billing_adjustments_migration;
@@ -230,6 +232,10 @@ static USAGE_MIGRATIONS: &[MigrationEntry] = &[
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000027_add_lifecycle_to_ai_gateway_live_calls.rs",
         &live_lifecycle_migration::MIGRATION,
     ),
+    MigrationEntry::new(
+        "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs",
+        &background_recovery_migration::MIGRATION,
+    ),
 ];
 
 #[derive(Default, Deserialize)]
@@ -384,6 +390,10 @@ impl ServiceProvider for AiGatewayServiceProvider {
                     (
                         "database/migrations/2026_11_27_000027_add_lifecycle_to_ai_gateway_live_calls.rs",
                         include_bytes!("../database/migrations/2026_11_27_000027_add_lifecycle_to_ai_gateway_live_calls.rs"),
+                    ),
+                    (
+                        "database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs",
+                        include_bytes!("../database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs"),
                     ),
                 ],
                 "ai-gateway-migrations",
