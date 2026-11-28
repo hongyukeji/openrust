@@ -60,6 +60,22 @@ Extract the archive on the target system, create `.env` next to the executable, 
 .\main.exe artisan wallet:vanity --prefix=88 --suffix= --exclude= --estimate
 ```
 
+## Mini executable
+
+For offline vanity search, build `vanity-mini` with the same matching, checkpoint and encryption code as the Artisan command. Place `.env` next to the executable. The default database is `storage/app/web3/vanity.sqlite` under that directory. It stores encrypted private keys and task checkpoints. To reuse an existing task, point `APP_STORAGE_PATH` to its storage directory.
+
+```sh
+cargo +1.95.0 build --locked --release -p openrust-web3 --bin vanity-mini --no-default-features --features mini
+```
+
+```powershell
+.\vanity-mini.exe --prefix=88 --estimate
+.\vanity-mini.exe --prefix=88 --count=1
+.\vanity-mini.exe --export=TASK_ID --output=wallets
+```
+
+Create a Windows ZIP containing `vanity-mini.exe`, the license and an example `.env` file. Use `./vanity-mini` on Unix.
+
 ## Configure the rule in `.env`
 
 Add these variables to `.env` in the application root. Omit a variable or leave it empty to allow any value for that part. Write prefixes and suffixes as hexadecimal digits, for example `88`.

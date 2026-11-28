@@ -60,6 +60,22 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 .\main.exe artisan wallet:vanity --prefix=88 --suffix= --exclude= --estimate
 ```
 
+## 靓号 Mini 版
+
+仅需离线靓号时，可构建 `vanity-mini`。它和 Artisan 命令共用匹配、断点和加密逻辑。将 `.env` 放在可执行文件旁。默认数据库位于同目录下的 `storage/app/web3/vanity.sqlite`，存放加密私钥和任务断点。若要续跑已有任务，可通过 `APP_STORAGE_PATH` 指向其存储目录。
+
+```sh
+cargo +1.95.0 build --locked --release -p openrust-web3 --bin vanity-mini --no-default-features --features mini
+```
+
+```powershell
+.\vanity-mini.exe --prefix=88 --estimate
+.\vanity-mini.exe --prefix=88 --count=1
+.\vanity-mini.exe --export=TASK_ID --output=wallets
+```
+
+Windows ZIP 可放入 `vanity-mini.exe`、许可证和 `.env` 配置示例。Unix 使用 `./vanity-mini`。
+
 ## 用 `.env` 设置规则
 
 在应用根目录的 `.env` 中添加以下变量。省略某项或将其留空表示该项不限。前后缀填写十六进制字符，例如 `88`。

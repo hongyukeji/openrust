@@ -1,0 +1,236 @@
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use clap::{Arg, ArgAction, Command as Syntax};
+use uuid::Uuid;
+
+use crate::{
+    Error, invalid,
+    search::{self, Options},
+    storage::Store,
+    vanity::{Matcher, Rule},
+};
+
+pub(crate) fn syntax(name: &'static str) -> Syntax {
+    Syntax::new(name)
+        .about("离线试算、搜索和恢复 EVM 靓号任务，或导出加密钱包")
+        .arg(Arg::new("prefix").long("prefix").help("固定前缀"))
+        .arg(Arg::new("suffix").long("suffix").help("固定后缀"))
+        .arg(Arg::new("exclude").long("exclude").help("中间禁用字符"))
+        .arg(
+            Arg::new("estimate")
+                .long("estimate")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all([
+                    "resume",
+                    "export",
+                    "count",
+                    "threads",
+                    "max-runtime",
+                    "checkpoint-interval",
+                ])
+                .help("只校验和试算规则"),
+        )
+        .arg(
+            Arg::new("resume")
+                .long("resume")
+                .conflicts_with_all(["export", "prefix", "suffix", "exclude", "count"])
+                .help("按任务 ID 恢复"),
+        )
+        .arg(
+            Arg::new("export")
+                .long("export")
+                .requires("output")
+                .conflicts_with_all([
+                    "prefix",
+                    "suffix",
+                    "exclude",
+                    "count",
+                    "threads",
+                    "max-runtime",
+                    "checkpoint-interval",
+                ])
+                .help("按任务 ID 导出加密 Keystore"),
+        )
+        .arg(
+            Arg::new("output")
+                .long("output")
+                .requires("export")
+                .help("导出目录"),
+        )
+        .arg(
+            Arg::new("count")
+                .long("count")
+                .help("命中数量上限，省略时不限"),
+        )
+        .arg(
+            Arg::new("threads")
+                .long("threads")
+                .help("搜索线程数，默认使用可用并行度"),
+        )
+        .arg(
+            Arg::new("max-runtime")
+                .long("max-runtime")
+                .help("本次时限，例如 30m"),
+        )
+        .arg(
+            Arg::new("checkpoint-interval")
+                .long("checkpoint-interval")
+                .help("断点间隔，默认 1h"),
+        )
+}
+
+fn positive<T: std::str::FromStr + Default + PartialOrd>(value: &str) -> Result<T, Error> {
+    let value = value
+        .parse::<T>()
+        .map_err(|_| invalid("参数必须为正整数"))?;
+    if value <= T::default() {
+        return Err(invalid("参数必须为正整数"));
+    }
+    Ok(value)
+}
+
+fn duration(value: &str) -> Result<Duration, Error> {
+    let units = match value.as_bytes().last() {
+        Some(b's') => 1,
+        Some(b'm') => 60,
+        Some(b'h') => 3600,
+        _ => return Err(invalid("时长需要 s、m 或 h 单位")),
+    };
+    positive::<u64>(&value[..value.len() - 1])?
+        .checked_mul(units)
+        .map(Duration::from_secs)
+        .ok_or_else(|| invalid("时长超出范围"))
+}
+
+fn task_id(value: &str) -> Result<Uuid, Error> {
+    value.parse().map_err(|_| invalid("任务 ID 无效"))
+}
+
+pub(crate) enum Request {
+    Estimate(Rule, Matcher),
+    Start {
+        rule: Rule,
+        target: Option<i64>,
+        options: Options,
+    },
+    Resume {
+        id: Uuid,
+        options: Options,
+    },
+    Export {
+        id: Uuid,
+        destination: PathBuf,
+    },
+}
+
+impl Request {
+    pub fn parse(
+        get: impl Fn(&str) -> Option<String>,
+        estimate: bool,
+        load_rule: impl FnOnce() -> Result<Rule, Error>,
+    ) -> Result<Self, Error> {
+        if let Some(id) = get("export") {
+            let destination = get("output").ok_or_else(|| invalid("需要导出目录"))?;
+            return Ok(Self::Export {
+                id: task_id(&id)?,
+                destination: destination.into(),
+            });
+        }
+        let options = Options {
+            threads: get("threads")
+                .map(|value| positive(&value))
+                .transpose()?
+                .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from)),
+            interval: get("checkpoint-interval")
+                .map(|value| duration(&value))
+                .transpose()?
+                .unwrap_or(Duration::from_secs(3600)),
+            limit: get("max-runtime")
+                .map(|value| duration(&value))
+                .transpose()?,
+        };
+        if let Some(id) = get("resume") {
+            return Ok(Self::Resume {
+                id: task_id(&id)?,
+                options,
+            });
+        }
+        let mut rule = load_rule()?;
+        for (key, field) in [
+            ("prefix", &mut rule.prefix),
+            ("suffix", &mut rule.suffix),
+            ("exclude", &mut rule.exclude_middle),
+        ] {
+            if let Some(value) = get(key) {
+                *field = value;
+            }
+        }
+        let matcher = rule.compile()?;
+        if estimate {
+            return Ok(Self::Estimate(rule, matcher));
+        }
+        let target = get("count").map(|value| positive(&value)).transpose()?;
+        Ok(Self::Start {
+            rule,
+            target,
+            options,
+        })
+    }
+
+    pub fn password_confirmation(&self) -> Option<bool> {
+        match self {
+            Self::Start { .. } => Some(true),
+            Self::Resume { .. } => Some(false),
+            _ => None,
+        }
+    }
+
+    pub async fn execute(
+        self,
+        dir: &Path,
+        password: &str,
+        mut report: impl FnMut(String),
+    ) -> Result<i32, Error> {
+        let (id, new, options) = match self {
+            Self::Estimate(rule, matcher) => {
+                let probability = matcher.probability();
+                report(format!(
+                    "前缀 {:?}，后缀 {:?}，中间禁用 {:?}",
+                    rule.prefix, rule.suffix, rule.exclude_middle
+                ));
+                report(format!(
+                    "单次命中概率 {probability:e}，平均尝试次数 {:.6e}",
+                    probability.recip()
+                ));
+                return Ok(0);
+            }
+            Self::Export { id, destination } => {
+                let count = Store::open(dir, false)
+                    .await?
+                    .export(id, &destination)
+                    .await?;
+                report(format!(
+                    "已导出 {count} 个加密钱包至 {}",
+                    destination.display()
+                ));
+                return Ok(0);
+            }
+            Self::Start {
+                rule,
+                target,
+                options,
+            } => (Uuid::new_v4(), Some((rule, target)), options),
+            Self::Resume { id, options } => (id, None, options),
+        };
+        let mut store = Store::open(dir, new.is_some()).await?;
+        let _lock = store.lock(id)?;
+        let task = match new {
+            Some((rule, target)) => store.create(id, rule, target, password).await?,
+            None => store.load(id, password).await?,
+        };
+        search::run(&mut store, task, password, options, report).await
+    }
+}

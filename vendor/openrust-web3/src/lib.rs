@@ -1,17 +1,25 @@
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "framework")]
 mod command;
+#[cfg(feature = "framework")]
 #[path = "../config/web3.rs"]
 mod configuration;
+#[cfg(feature = "framework")]
 mod connection;
+#[cfg(feature = "mini")]
+pub mod mini;
 mod search;
 mod storage;
 pub mod vanity;
+mod vanity_command;
 
 pub use alloy;
 pub use alloy::signers::local::PrivateKeySigner;
+#[cfg(feature = "framework")]
 pub use connection::Web3Manager;
 
+#[cfg(feature = "framework")]
 use openrust::{
     contracts::container::Container as _,
     contracts::foundation::Application as _,
@@ -19,10 +27,13 @@ use openrust::{
     http::HttpFuture,
     support::{ProviderResult, ServiceProvider},
 };
+#[cfg(feature = "framework")]
 use std::sync::Arc;
 
+#[cfg(feature = "framework")]
 pub struct Web3ServiceProvider;
 
+#[cfg(feature = "framework")]
 impl ServiceProvider for Web3ServiceProvider {
     fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
         Box::pin(async move {
@@ -50,6 +61,7 @@ impl ServiceProvider for Web3ServiceProvider {
     }
 }
 
+#[cfg(feature = "framework")]
 pub fn openrust_providers() -> Vec<Box<dyn ServiceProvider>> {
     vec![Box::new(Web3ServiceProvider)]
 }
@@ -66,6 +78,7 @@ pub enum Error {
     Json(#[from] serde_json::Error),
     #[error("无法处理加密钱包或解锁任务")]
     Crypto,
+    #[cfg(feature = "framework")]
     #[error("链上请求失败：{0}")]
     Rpc(#[from] alloy::transports::TransportError),
 }

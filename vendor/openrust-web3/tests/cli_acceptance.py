@@ -24,6 +24,7 @@ def main():
     parser.add_argument("cast", type=Path)
     parser.add_argument("app", type=Path)
     parser.add_argument("tmp", type=Path)
+    parser.add_argument("--mini", action="store_true")
     args = parser.parse_args()
 
     with tempfile.TemporaryDirectory(dir=args.tmp) as work:
@@ -31,7 +32,9 @@ def main():
         storage = work / "storage"
         database = storage / "app" / "web3" / "vanity.sqlite"
         env = dict(os.environ, APP_BASE_PATH=str(args.app.resolve()), APP_STORAGE_PATH=str(storage))
-        command = [str(args.binary.resolve()), "artisan", "wallet:vanity"]
+        command = [str(args.binary.resolve())]
+        if not args.mini:
+            command.extend(("artisan", "wallet:vanity"))
 
         def run(*options, password="", status=0):
             process = subprocess.run(
