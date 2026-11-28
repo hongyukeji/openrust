@@ -2170,28 +2170,53 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         );
         let dispatch = report["usage"][0]["dispatch_started_at"].as_i64().unwrap();
         let invoice = files.path().join("invoice.json");
-        fs::write(
-            &invoice,
-            serde_json::to_vec(&json!({
-                "source":"fixture-invoice","statement_id":"expiry","revision":1,
-                "complete":true,"starts_at":dispatch,"ends_at":dispatch + 60,
-                "entries":[{"id":"fixture-line","provider":"openai",
-                    "upstream_request_id":"req_background_fixture","currency":"USD","amount":"0.07"}]
-            }))?,
-        )?;
-        let imported = app
+        let attempt = report["usage"][0]["id"].as_str().unwrap();
+        let mut statement = json!({
+            "source":"fixture-invoice","statement_id":"expiry-wrong-provider","revision":1,
+            "complete":true,"starts_at":dispatch,"ends_at":dispatch + 60,
+            "entries":[{"id":"wrong-provider-line","provider":"deepseek",
+                "upstream_request_id":"req_background_fixture","currency":"USD","amount":"0.09"}]
+        });
+        fs::write(&invoice, serde_json::to_vec(&statement)?)?;
+        let import = [
+            "ai:gateway:billing:import",
+            invoice.to_str().unwrap(),
+            "--actor=fixture",
+        ];
+        let imported = app.artisan(import).await;
+        imported.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&imported.stdout)?["entries"][0]["state"],
+            "unmatched"
+        );
+        let rejected = app
             .artisan([
-                "ai:gateway:billing:import",
-                invoice.to_str().unwrap(),
+                "ai:gateway:budget:reconcile",
+                attempt,
+                "--direction=cost",
+                "--reference=wrong-provider-line",
                 "--actor=fixture",
             ])
             .await;
+        assert_ne!(rejected.status, 0);
+        let retained = app
+            .artisan(["ai:gateway:budget:show", "openai", "--account"])
+            .await;
+        retained.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&retained.stdout)?["reserved"],
+            "0.15"
+        );
+        statement["statement_id"] = "expiry".into();
+        statement["entries"][0] = json!({"id":"fixture-line","provider":"openai",
+            "upstream_request_id":"req_background_fixture","currency":"USD","amount":"0.07"});
+        fs::write(&invoice, serde_json::to_vec(&statement)?)?;
+        let imported = app.artisan(import).await;
         imported.assert_successful();
         assert_eq!(
             serde_json::from_str::<Value>(&imported.stdout)?["entries"][0]["state"],
             "matched"
         );
-        let attempt = report["usage"][0]["id"].as_str().unwrap();
         for _ in 0..2 {
             app.artisan([
                 "ai:gateway:budget:reconcile",
