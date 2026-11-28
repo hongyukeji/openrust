@@ -36,7 +36,7 @@ impl ChatReplay {
         model: Option<&str>,
     ) -> Option<Self> {
         let scope = digest(json!([
-            "openrust-bedrock-chat-v1",
+            "bedrock-chat-replay-v1",
             downstream_scope?,
             upstream_scope?,
             model?,

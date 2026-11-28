@@ -1267,7 +1267,7 @@ impl Drop for Root {
 }
 fn fixture(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) -> Root {
     let id = format!("{:016x}", fastrand::u64(..));
-    let root = Root(std::env::temp_dir().join(format!("openrust-mail-{id}")));
+    let root = Root(std::env::temp_dir().join(format!("mail-render-{id}")));
     std::fs::create_dir_all(root.0.join("resources/views")).unwrap();
     std::fs::File::create(root.0.join("fixture.sqlite")).unwrap();
     std::fs::write(
@@ -2178,7 +2178,7 @@ async fn artisan_sends_themed_markdown_mail_through_smtp() {
         assert!(html.contains(expected), "{html}");
     }
     assert!(!html.contains("<script>") && !html.contains("javascript:"));
-    assert!(!html.contains("openrust-mail-"));
+    assert!(!html.contains("mail-render-"));
     assert_eq!(html.matches("data-custom=\"yes\"").count(), 2);
     assert!(text.starts_with("Published text"), "{text}");
     assert!(
@@ -2348,7 +2348,7 @@ async fn artisan_sends_themed_markdown_mail_through_smtp() {
         assert!(html.contains(expected), "missing {expected}: {html}");
     }
     assert_eq!(html.matches("<html").count(), 1, "{html}");
-    assert!(!html.contains("openrust-mail-"));
+    assert!(!html.contains("mail-render-"));
     let text = layout["Text"].as_str().unwrap();
     let sections = [
         "Account header",

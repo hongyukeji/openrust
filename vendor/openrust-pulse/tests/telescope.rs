@@ -167,7 +167,7 @@ async fn long_running_check_stores_telescope_each_iteration_and_exits_on_shared_
     .expect("Telescope must persist before the long command exits");
     assert!(!task.is_finished());
     cache
-        .forever("openrust:pulse:restart", &openrust::cache::Value::from(1))
+        .forever("pulse:restart", &openrust::cache::Value::from(1))
         .await
         .unwrap();
     tokio::time::timeout(Duration::from_secs(3), task)

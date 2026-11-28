@@ -42,7 +42,7 @@ fn config(
         let suffix = root
             .file_name()
             .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_prefix("openrust-test-"))
+            .and_then(|name| name.strip_prefix("test-app-"))
             .expect("TestApp 临时目录应带有独立后缀")
             .to_ascii_lowercase();
         connection["prefix"] = json!(format!("pc_{suffix}_"));
@@ -279,30 +279,22 @@ async fn native_cache_driver_throttles_by_instance_and_shares_restart_signal() {
         .unwrap()
         .store(None)
         .unwrap();
-    assert!(cache.get("openrust:pulse:restart").await.unwrap().is_some());
+    assert!(cache.get("pulse:restart").await.unwrap().is_some());
     let mut first = cache
-        .lock(
-            "openrust:pulse:check",
-            Some(std::time::Duration::from_secs(1)),
-            None,
-        )
+        .lock("pulse:check", Some(std::time::Duration::from_secs(1)), None)
         .unwrap();
     let mut second = cache
-        .lock(
-            "openrust:pulse:check",
-            Some(std::time::Duration::from_secs(1)),
-            None,
-        )
+        .lock("pulse:check", Some(std::time::Duration::from_secs(1)), None)
         .unwrap();
     assert!(first.get().await.unwrap());
     assert!(!second.get().await.unwrap());
     first.release().await.unwrap();
     assert!(second.get().await.unwrap());
     second.release().await.unwrap();
-    cache.forget("openrust:pulse:restart").await.unwrap();
+    cache.forget("pulse:restart").await.unwrap();
     for instance in ["one", "two"] {
         cache
-            .forget(&format!("openrust:pulse:throttle:{instance}:Servers"))
+            .forget(&format!("pulse:throttle:{instance}:Servers"))
             .await
             .unwrap();
     }
@@ -346,7 +338,7 @@ async fn pulse_work_and_check_use_their_own_iteration_schedules() {
             if pass == 2 {
                 Cache::store(Some("array"))?
                     .forever(
-                        "openrust:pulse:restart",
+                        "pulse:restart",
                         &openrust::cache::Value::from(restart_value),
                     )
                     .await?;

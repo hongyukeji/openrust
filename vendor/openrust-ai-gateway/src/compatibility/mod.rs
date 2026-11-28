@@ -10,7 +10,7 @@ mod tools;
 use openrust_ai::TextEndpoint;
 use serde_json::{Map, Value};
 
-pub(super) const BEDROCK_REASONING_PREFIX: &str = "openrust-bedrock-v1.";
+pub(super) const BEDROCK_REASONING_PREFIX: &str = "bedrock-reasoning-v1.";
 
 #[derive(Clone, Copy)]
 pub(super) enum Bridge {

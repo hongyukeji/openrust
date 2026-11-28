@@ -103,7 +103,7 @@ impl DeliveryService {
     fn worker_name(&self, name: &str) -> Result<String> {
         extensions::validate_name("delivery.job", name)?;
         Ok(format!(
-            "openrust_webhook_server.{}.{name}",
+            "webhook.delivery.{}.{name}",
             self.store.worker_key()
         ))
     }

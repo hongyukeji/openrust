@@ -16,7 +16,7 @@ impl AppRoot {
             .unwrap()
             .as_nanos();
         let root = std::env::temp_dir().join(format!(
-            "openrust-mail-generator-{}-{}-{stamp}",
+            "mail-generator-test-{}-{}-{stamp}",
             std::process::id(),
             NEXT_ROOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));

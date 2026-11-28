@@ -313,7 +313,7 @@ mod unix {
             .unwrap();
         assert!(quiet.output().is_empty() && quiet.error_output().is_empty());
         assert!(
-            matches!(factory.run(["/missing-openrust-test-executable"]).await, Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound)
+            matches!(factory.run(["/missing-fixture-executable"]).await, Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::NotFound)
         );
     }
 

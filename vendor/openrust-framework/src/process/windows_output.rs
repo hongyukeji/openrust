@@ -14,7 +14,7 @@ pub(super) fn attach(command: &mut Command) -> io::Result<(NamedPipeServer, Name
 
 fn pipe() -> io::Result<(NamedPipeServer, Stdio)> {
     // Tokio 的异步读取不占用等待子进程写入的阻塞线程，父进程可独立退出。
-    let name = format!(r"\\.\pipe\openrust-stream-{}", uuid::Uuid::now_v7());
+    let name = format!(r"\\.\pipe\process-stream-{}", uuid::Uuid::now_v7());
     let reader = ServerOptions::new()
         .first_pipe_instance(true)
         .max_instances(1)

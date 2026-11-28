@@ -69,9 +69,7 @@ impl TestApp {
     pub fn create(
         configure: impl FnOnce(ApplicationBuilder) -> ApplicationBuilder,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
-        let directory = tempfile::Builder::new()
-            .prefix("openrust-test-")
-            .tempdir()?;
+        let directory = tempfile::Builder::new().prefix("test-app-").tempdir()?;
         let builder = Application::configure(directory.path().canonicalize()?)
             .with_config(|_, _| Ok([("app".into(), serde_json::json!({"env": "testing"}))].into()));
         let app = configure(builder).create()?;

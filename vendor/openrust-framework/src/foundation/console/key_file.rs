@@ -76,7 +76,7 @@ fn replace_assignment(
 
     // Locate the logical assignment without changing matching text in multiline values.
     let raw_assignment = zeroize::Zeroizing::new(format!("{variable}={expected}"));
-    let marker = "openrust-key-probe-";
+    let marker = "key-write-probe-";
     let mut probe = zeroize::Zeroizing::new(String::with_capacity(original.len()));
     for (index, line) in original.split_inclusive('\n').enumerate() {
         let body = line.trim_end_matches(['\r', '\n']);

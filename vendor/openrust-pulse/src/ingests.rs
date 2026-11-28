@@ -41,7 +41,7 @@ pub enum Retention {
 }
 impl RedisIngest {
     pub fn new(connection: Arc<openrust::redis::connections::Connection>) -> Self {
-        let stream = connection.key("openrust:pulse:ingest");
+        let stream = connection.key("pulse:ingest");
         Self {
             connection,
             stream,

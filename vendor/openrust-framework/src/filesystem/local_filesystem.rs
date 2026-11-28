@@ -247,7 +247,7 @@ impl Filesystem {
             .filter(|path| !path.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         let mut builder = tempfile::Builder::new();
-        builder.prefix(".openrust-file-");
+        builder.prefix(".atomic-file-");
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt as _;

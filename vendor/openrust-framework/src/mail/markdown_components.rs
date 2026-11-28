@@ -142,7 +142,7 @@ impl<'a> Render<'a> {
     }
 
     fn document_marker(&self) -> String {
-        format!("<!--openrust-mail-{}-layout-->", self.nonce)
+        format!("<!--mail-render-{}-layout-->", self.nonce)
     }
 
     fn explicit_layout(&self, properties: &ViewData, slots: &ViewData) -> MailResult<String> {
@@ -209,7 +209,7 @@ impl<'a> Render<'a> {
         }
         let rendered = self.template(component, &data)?;
         let mut fragments = self.fragments.borrow_mut();
-        let marker = format!("<!--openrust-mail-{}-{}-->", self.nonce, fragments.len());
+        let marker = format!("<!--mail-render-{}-{}-->", self.nonce, fragments.len());
         fragments.insert(marker.clone(), rendered);
         Ok(format!("\n\n{marker}\n\n"))
     }

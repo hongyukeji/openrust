@@ -21,6 +21,8 @@ retired_names = re.compile(
     r'|\bopenrust_(?:session|union|fixture_owner|parallel_test_case_process|process_shutdown_pipe)\b'
     r'|\bopenrust_test_(?:[a-f0-9]{32}\b|<id>|\{\}|(?=\x22))|\bopenrust_(?=\{\})'
     r'|\b__openrust_(?:chain|config_write|dev_child|serve_http)\b'
+    r'|\bopenrust-(?:stream-|file-|key-probe-|mail-|test-|compact-v1\.|bedrock-v1\.|bedrock-chat-v1\b)'
+    r'|\bopenrust_webhook_server\.|\bopenrust-webhook-client:verified:|\bopenrust:(?:pulse|reverb):'
     r'|\bOpenRust (?:Foundation|(?:gRPC )?listening on)\b|\bOpenRust-Socialite/\d'
     r'|\bLARAVEL_(?:CLOUD|PARALLEL_TESTING)(?:_|\b)'
     r'|\blaravel_(?:unique_job|maintenance|throttles_exceptions)\b'

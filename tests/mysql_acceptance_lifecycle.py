@@ -42,7 +42,7 @@ class MysqlAcceptanceLifecycle(unittest.TestCase):
         self.fail("验收子进程未报告夹具容器")
 
     def test_success_failure_and_cancel_preserve_the_other_instance(self):
-        with tempfile.TemporaryDirectory(prefix="openrust-test-mysql-") as directory:
+        with tempfile.TemporaryDirectory(prefix="mysql-fixture-") as directory:
             marker = Path(directory) / "running"
             command = [sys.executable, "-B", str(RUNNER), "--", sys.executable, "-c", PROBE]
             with subprocess.Popen(

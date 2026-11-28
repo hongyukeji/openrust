@@ -185,7 +185,7 @@ impl NativeWatcher {
                     "framework/schedule*",
                     "telescope:*",
                     "openrust:queue:restart",
-                    "openrust:reverb:restart"
+                    "reverb:restart"
                 ]),
                 key,
             )

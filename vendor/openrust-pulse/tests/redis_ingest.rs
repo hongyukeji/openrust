@@ -78,7 +78,7 @@ async fn redis_stream_batches_retry_without_deleting_failed_storage_and_trim_ret
     let connection = openrust::redis::RedisManager::new(Arc::new(config))
         .connection(None)
         .unwrap();
-    let key = connection.key("openrust:pulse:ingest");
+    let key = connection.key("pulse:ingest");
     let ingest = RedisIngest::new(connection.clone()).with_chunk(2).unwrap();
     let sink = Sink::default();
     let now = jiff::Timestamp::now().as_second();

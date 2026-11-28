@@ -346,7 +346,7 @@ impl<'a> WebhookProcessor<'a> {
             .as_ref()
             .ok_or(Error::InvalidConfig("verified_requests_per_minute.limiter"))?;
         let key = format!(
-            "openrust-webhook-client:verified:{}:{}",
+            "webhook:receiver:verified:{}:{}",
             crate::storage::scope_key(scope),
             crate::storage::scope_key(self.config.name())
         );

@@ -11,7 +11,7 @@ use super::{
     usage_storage_failure,
 };
 
-const PREFIX: &str = "openrust-compact-v1.";
+const PREFIX: &str = "compact-replay-v1.";
 
 pub(super) fn route(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(relay(request, TextEndpoint::CompactResponses, None))

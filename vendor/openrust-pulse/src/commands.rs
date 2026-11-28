@@ -127,7 +127,7 @@ impl Command for PulseCommand {
                     cache(app)
                         .await?
                         .forever(
-                            "openrust:pulse:restart",
+                            "pulse:restart",
                             &openrust::cache::Value::from(jiff::Timestamp::now().as_second()),
                         )
                         .await
@@ -136,7 +136,7 @@ impl Command for PulseCommand {
                 }
                 kind => {
                     let cache = cache(app).await?;
-                    let restart = cache.get("openrust:pulse:restart").await.map_err(error)?;
+                    let restart = cache.get("pulse:restart").await.map_err(error)?;
                     let mut trimmed = jiff::Timestamp::now().as_second() / 60 * 60;
                     let dispatcher = app
                         .make::<openrust::events::Dispatcher>()
@@ -160,7 +160,7 @@ impl Command for PulseCommand {
                     {
                         Some(
                             cache
-                                .lock("openrust:pulse:check", Some(Duration::from_secs(1)), None)
+                                .lock("pulse:check", Some(Duration::from_secs(1)), None)
                                 .map_err(error)?,
                         )
                     } else {
@@ -168,7 +168,7 @@ impl Command for PulseCommand {
                     };
                     loop {
                         let now = jiff::Timestamp::now().as_second();
-                        if cache.get("openrust:pulse:restart").await.map_err(error)? != restart {
+                        if cache.get("pulse:restart").await.map_err(error)? != restart {
                             return Ok(0);
                         }
                         if matches!(kind, Kind::Check) {

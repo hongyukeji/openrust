@@ -9,7 +9,7 @@ use openrust::{
 use restart_server::RestartServer;
 use start_server::StartServer;
 
-const RESTART: &str = "openrust:reverb:restart";
+const RESTART: &str = "reverb:restart";
 
 pub(crate) fn register() -> Result<(), ConsoleError> {
     Artisan::add(Box::new(StartServer(CommandDefinition::new(

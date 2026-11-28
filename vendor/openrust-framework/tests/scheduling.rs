@@ -336,7 +336,7 @@ fn routes() -> Result<(), ConsoleError> {
                 .call(|_, _| Box::pin(async { Err(ConsoleError::new("scheduled callback error")) }))
                 .name("exception");
             schedule
-                .exec("openrust-test-executable-that-does-not-exist", [])
+                .exec("fixture-executable-that-does-not-exist", [])
                 .name("spawn-error");
             group_task(schedule, "filtered").skip(|_| true);
             group_task(schedule, "listener-error");

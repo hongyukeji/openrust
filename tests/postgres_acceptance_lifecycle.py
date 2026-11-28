@@ -42,7 +42,7 @@ class PostgresAcceptanceLifecycle(unittest.TestCase):
         self.fail("验收子进程未报告夹具容器")
 
     def test_success_failure_and_cancel_preserve_the_other_instance(self):
-        with tempfile.TemporaryDirectory(prefix="openrust-test-postgres-") as directory:
+        with tempfile.TemporaryDirectory(prefix="postgres-fixture-") as directory:
             marker = Path(directory) / "running"
             command = [sys.executable, "-B", str(RUNNER), "--", sys.executable, "-c", PROBE]
             with subprocess.Popen(

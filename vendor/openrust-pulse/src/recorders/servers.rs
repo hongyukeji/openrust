@@ -65,7 +65,7 @@ impl Servers {
         let cache = Cache::get_facade_root()
             .map_err(|_| Error::StateUnavailable)?
             .store(cache_name.as_deref())?;
-        let key = format!("openrust:pulse:throttle:{}:Servers", event.instance);
+        let key = format!("pulse:throttle:{}:Servers", event.instance);
         if cache
             .get(&key)
             .await?

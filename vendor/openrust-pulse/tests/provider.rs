@@ -462,7 +462,7 @@ fn recorder_database_config(
         let suffix = root
             .file_name()
             .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_prefix("openrust-test-"))
+            .and_then(|name| name.strip_prefix("test-app-"))
             .expect("TestApp 临时目录应带有独立后缀")
             .to_ascii_lowercase();
         values.get_mut("database").unwrap()["connections"]["test"] = json!({
@@ -1191,7 +1191,7 @@ async fn dashboard_slow_cards_cache_queries_by_card_order_and_period() {
         let cache = manager.store(Some("cards")).unwrap();
         assert!(
             cache
-                .get("openrust:pulse:card:query:slow_requests:max:1h")
+                .get("pulse:card:query:slow_requests:max:1h")
                 .await
                 .unwrap()
                 .is_some()

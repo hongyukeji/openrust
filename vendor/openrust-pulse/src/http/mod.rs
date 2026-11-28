@@ -334,7 +334,7 @@ async fn remember_card(
     key: &str,
     query: impl Future<Output = crate::Result<Value>>,
 ) -> Result<CardSnapshot, HttpError> {
-    let key = format!("openrust:pulse:card:query:{key}");
+    let key = format!("pulse:card:query:{key}");
     let value = pulse
         .ignore(cache.remember(&key, Some(Ttl::Seconds(5)), async {
             let run_at = Date::now(Some(DateTimezone::UTC))
