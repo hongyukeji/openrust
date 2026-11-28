@@ -30,8 +30,12 @@ source = args.source.resolve()
 assert source.is_relative_to(ROOT / "target/tmp")
 assert not (source / ".env").exists()
 target = Path(os.environ["CARGO_TARGET_DIR"]).resolve()
+if os.name == "nt":
+    # Windows 上 init 将应用重编译到独立目录，避免覆盖运行中的 exe。
+    target = source / "target/artisan-rebuild"
 initial = args.initial.resolve()
-assert initial != target / "debug/main"
+binary = target / "debug" / ("main.exe" if os.name == "nt" else "main")
+assert initial != binary
 helpers = runpy.run_path(str(ROOT / "tests/sms_worker.py"))
 driver, url = helpers["database_settings"]()
 assert args.profile or driver == "sqlite"
@@ -39,10 +43,10 @@ assert not args.publish_migrations or args.profile == "both"
 assert not args.roundtrip or (args.profile == "both" and not args.publish_migrations)
 
 
-def command(binary, *options, expected=0, environment=None):
+def command(binary, *options, expected=0, environment=None, timeout=240):
     result = subprocess.run([str(binary), "artisan", *options], cwd=source,
                             env=env if environment is None else environment,
-                            capture_output=True, text=True, timeout=240)
+                            capture_output=True, text=True, timeout=timeout)
     assert (result.returncode == 0) == (expected == 0), (options, result.stdout, result.stderr)
     return result.stdout
 
@@ -123,8 +127,12 @@ def install_roundtrip_fixture():
     )
     replace_fixture_source("routes/api.rs", '    Route::get("/", ApiController::index)',
                            '    Route::get("/", ApiController::index)?;\n    crate::app::providers::installed_webhooks::routes()')
-    replace_fixture_source("app/console/commands/mod.rs", "_artisan: &mut Artisan) -> Result<(), ConsoleError> {\n    Ok(())",
-                           "artisan: &mut Artisan) -> Result<(), ConsoleError> {\n    crate::app::providers::installed_webhooks::commands(artisan)")
+    command_entry = source / "app/console/commands/installed_webhooks.rs"
+    command_entry.write_text(
+        "use openrust::console::{Application as Artisan, ConsoleError};\n\n"
+        "pub(crate) const COMMAND: fn(&mut Artisan) -> Result<(), ConsoleError> =\n"
+        "    crate::app::providers::installed_webhooks::commands;\n"
+    )
     with (source / "config/webhook_client.rs").open("a") as config:
         config.write("""
 pub(crate) fn installed_fixture(env: &Environment) -> Result<Value, ConfigError> {
@@ -156,7 +164,7 @@ pub(crate) fn installed_fixture(env: &Environment) -> Result<Value, ConfigError>
                            '        ("webhook-client".to_owned(), webhook_client::installed_fixture(env)?),\n'
                            '        ("webhook-server".to_owned(), webhook_server::load(env)?),')
     formatted = [provider, source / "bootstrap/providers.rs", source / "routes/api.rs",
-                 source / "app/console/commands/mod.rs", source / "config/mod.rs",
+                 command_entry, source / "config/mod.rs",
                  source / "config/webhook_client.rs"]
     result = subprocess.run(["rustfmt", "--edition", "2024", "--config", "skip_children=true",
                              *map(str, formatted)], cwd=source, env=env,
@@ -314,7 +322,8 @@ custom_stub.write_text("existing application stub\n")
 base_routes = (source / "routes/web.rs").read_bytes()
 configs = {kind: source / "config" / f"webhook_{kind}.rs" for kind in ("client", "server")}
 assert all(not path.exists() for path in configs.values())
-env = os.environ | {"APP_BASE_PATH": str(source), "APP_DISABLED_RUNNERS": "queue,schedule,reverb,grpc",
+env = os.environ | {"CARGO_TARGET_DIR": str(target),
+                    "APP_BASE_PATH": str(source), "APP_DISABLED_RUNNERS": "queue,schedule,reverb,grpc",
                     "APP_CONFIG_CACHE": str(source / f"fixture-{driver}-initial-config.json"),
                     "APP_ROUTES_CACHE": str(source / f"fixture-{driver}-initial-routes.json")}
 for key in ("APP_ENV", "DB_URL", "DB_DATABASE"):
@@ -336,9 +345,10 @@ for selected in (profiles[args.profile],) if args.profile else profiles.values()
     if driver == "sqlite":
         database.touch()
     env_path = source / ".env"
+    database_value = database.as_posix() if isinstance(database, Path) else database
     env_path.write_text(
         f"APP_ENV=testing\nAPP_KEY=\nAPP_HOST=127.0.0.1\nAPP_PORT={port}\nAPP_URL=http://localhost:{port}\n"
-        f'DB_CONNECTION={driver}\nDB_DATABASE="{database}"\nCACHE_STORE=file\nSESSION_DRIVER=array\n'
+        f'DB_CONNECTION={driver}\nDB_DATABASE="{database_value}"\nCACHE_STORE=file\nSESSION_DRIVER=array\n'
         + (f'DB_URL="{url}"\n' if url else "") +
         "QUEUE_CONNECTION=database\nLOG_CHANNEL=stderr\nLOG_LEVEL=error\n"
     )
@@ -353,8 +363,7 @@ for selected in (profiles[args.profile],) if args.profile else profiles.values()
     assert manifest.read_bytes() == base_manifest and env_path.read_bytes() == before
     assert not package_tables(database)
 
-    command(initial, "init", selector, "--no-interaction")
-    binary = target / "debug/main"
+    command(initial, "init", selector, "--no-interaction", timeout=900)
     defaults = tomllib.loads(manifest.read_text())["features"]["default"]
     assert sorted(defaults) == sorted(base_features + selected_features), defaults
     key = [line for line in env_path.read_text().splitlines() if line.startswith("APP_KEY=")]
@@ -380,7 +389,7 @@ for selected in (profiles[args.profile],) if args.profile else profiles.values()
     live_http(binary, port, source.parent / f"{label}-http.log")
     migration_count = database_rows(database, "SELECT COUNT(*) FROM migrations")
 
-    command(binary, "init", selector, "--no-interaction")
+    command(binary, "init", selector, "--no-interaction", timeout=900)
     assert package_tables(database) == tables
     assert key == [line for line in env_path.read_text().splitlines() if line.startswith("APP_KEY=")]
     assert user_file.read_bytes() == custom_model and custom_stub.read_text() == "existing application stub\n"

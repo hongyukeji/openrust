@@ -21,3 +21,9 @@
 隔离源码基线 `bcbd85b31`，Rust 1.94.0。内嵌 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 4 次双向协议投递和 2 次 HTTP 无效签名校验。完成三库验收后，最终生成应用通过全工作区 `cargo fmt --all -- --check` 和正式二进制 `cargo clippy --locked --bin main -- -D warnings`。首次 SQLite 验收中，夹具误把 64 位十六进制投递 ID 当作 UUID，按投递与接收记录各自的 ID 格式校验后重测通过。
 
 夹具只授权固定回环地址和两条路径。正式应用的默认骨架和安装器均保持原有装配。跨主机部署、真实远端供应商和生产 TLS 仍走各自验收门禁。
+
+## Windows 原生复验
+
+在 Windows x64 MSVC、Rust 1.95.0 和隔离源码 `360bfcbd9776b2d1328654322b4f85a3f65a22e3` 上，用构建守卫运行 `tests/webhooks_install_acceptance.py --source <隔离源码> --initial <未启用包的 main.exe> --profile both --roundtrip`。SQLite 通过双包初始化、重复安装、配置发布、迁移账本保持及 `/up`。已安装应用在有缓存和无缓存时均通过两个签名协议，合计四次 Artisan 入队、真实 HTTP 接收及独立收发 Worker 处理，两次无效签名请求未落库。日志位于 `target/tmp/webhook-recovery-win/install-roundtrip-sqlite-command-discovery.log`。
+
+此前运行分别暴露了 `.env` 的反斜杠解析、首次原生冷构建超过 240 秒，以及夹具仍依赖旧的手动命令注册入口。复验使用正斜杠序列化 SQLite 路径，直接运行安装器构建的 `main.exe`，增大初始化超时，并由应用编译清单发现夹具命令。Windows 单包装配、迁移发布和 PostgreSQL／MySQL 安装往返仍待按各自组合复验。
