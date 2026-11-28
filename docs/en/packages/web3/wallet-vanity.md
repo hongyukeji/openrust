@@ -5,7 +5,7 @@ Search for custom EVM addresses offline. Each match has its own private key, whi
 ## Launch by double-clicking on Windows
 
 1. In File Explorer, right-click the Windows x64 ZIP, select **Extract All**, and open the extracted folder.
-2. Double-click `web3-wallet-vanity.exe`. The sample generates one wallet whose address starts with `0x8`, ends with `8`, and has no `4` in between. Press Enter after the export completes.
+2. Double-click `web3-wallet-vanity.exe`. The sample generates one wallet whose address starts with `0x8`, ends with `88`, and has no `4` in between. Press Enter after the export completes.
 3. Open the CSV shown in the window. It is in the `wallets` folder beside the executable. In Notepad, copy the full `private_key` value including `0x`. Select **Import private key** in your wallet, then check the resulting address against the `address` column. Keep the CSV private.
 
 ### Change the rules
@@ -14,7 +14,7 @@ Edit `.env` beside the executable in Notepad, save it as UTF-8, and launch the t
 
 ```dotenv
 WEB3_VANITY_PREFIX=8
-WEB3_VANITY_SUFFIX=8
+WEB3_VANITY_SUFFIX=88
 WEB3_VANITY_EXCLUDE=4
 WEB3_VANITY_COUNT=1
 WEB3_VANITY_RESUME=
@@ -41,8 +41,8 @@ Extract the standalone package and open PowerShell in the directory containing `
 Run the two commands below. The first estimates the odds for the same test rule. The second saves one matching wallet and exits.
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --estimate
-.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --count=1
+.\web3-wallet-vanity.exe --prefix=8 --suffix=88 --exclude=4 --estimate
+.\web3-wallet-vanity.exe --prefix=8 --suffix=88 --exclude=4 --count=1
 ```
 
 ### Export the address and private key
@@ -80,7 +80,7 @@ Six `8` digits at both ends with `4` excluded from the middle takes about 1.715 
 Omit `--count` for a continuous search. The following command runs for about 30 minutes. Press Ctrl+C to save a checkpoint and exit earlier.
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --max-runtime=30m
+.\web3-wallet-vanity.exe --prefix=8 --suffix=88 --exclude=4 --max-runtime=30m
 .\web3-wallet-vanity.exe --resume=TASK_ID --threads=4 --max-runtime=30m
 ```
 
@@ -91,7 +91,7 @@ The tool checkpoints every hour by default and saves matches immediately. After 
 Tasks use an empty password by default, so generation, resume and export run without a prompt. Add `--password` and enter it twice to create a protected task. Add `--password` and enter the original password to resume or export it.
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --count=1 --password
+.\web3-wallet-vanity.exe --prefix=8 --suffix=88 --exclude=4 --count=1 --password
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets --password
 ```
 
@@ -126,7 +126,7 @@ Use a build machine with the same operating system and CPU architecture as the d
 ```sh
 cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
 cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,web3
-cargo run --features web3 -- artisan web3:wallet:vanity --prefix=8 --suffix=8 --exclude=4 --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --estimate
 ```
 
 | Operating system | x86_64 | ARM64 |
@@ -138,7 +138,7 @@ cargo run --features web3 -- artisan web3:wallet:vanity --prefix=8 --suffix=8 --
 The default output is in `target/release/`. With `--target`, use `target/<target>/release/`. Include the executable, license and `.env.example` in the standalone package. For the full application, also preserve the paths to any `resources/views/` and `public/` resources it uses. Configure `.env` beside the executable after deployment.
 
 ```powershell
-.\main.exe artisan web3:wallet:vanity --prefix=8 --suffix=8 --exclude=4 --count=1
+.\main.exe artisan web3:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --count=1
 .\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
 ```
 
