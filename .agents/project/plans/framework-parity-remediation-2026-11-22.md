@@ -1301,3 +1301,5 @@ Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，�
 Eloquent 的 pluck 与 pluck_keyed 应用作用域后，底层查询取列回调先处理原始结果，随后执行模型转换及 Eloquent 结果回调。测试覆盖回调替换原始值、带表限定的列、键控结果，以及底层回调出错时终止后续处理。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项与 eloquent_scopes 2 项，真实 PostgreSQL 和 MySQL 各通过 1 项作用域取列用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-pluck-base-callbacks-*.log。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php#L1049)
 
 Eloquent 的 pluck 和 pluck_keyed 在作用域生效后取得模型层回调，使作用域注册的回调接收模型转换结果并按注册顺序运行。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项及 eloquent_scopes 2 项。真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-pluck-scope-callbacks-*.log。
+
+Eloquent 常规查询与显式事务从应用作用域后的构造器取得模型集合回调，在检索事件和关联加载后执行。测试覆盖 get、first、value 和 get_in_transaction，并继续验证 get_models 可单独读取原始水合结果。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项及 eloquent_scopes 2 项，真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-model-scope-callbacks-*.log。分页与游标的作用域注册行为另有入口，待复验。

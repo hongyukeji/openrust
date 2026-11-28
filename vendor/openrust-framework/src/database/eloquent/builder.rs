@@ -2744,7 +2744,7 @@ impl<M: Model> Builder<'static, M> {
     /// 从明确的同连接事务水合模型，保留Scope、retrieved事件与关系加载。
     /// 连接不匹配时拒绝，不能悄悄改用池连接冒充事务读取。
     pub fn get_in_transaction<'a>(
-        mut self,
+        self,
         transaction: &'a mut crate::database::Transaction,
     ) -> crate::database::DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
         if !transaction.belongs_to(&self.connection) {
@@ -2754,13 +2754,7 @@ impl<M: Model> Builder<'static, M> {
                 ))
             });
         }
-        Box::pin(async move {
-            let callbacks = mem::take(&mut self.after_query);
-            let models = self
-                .get_models_using_transaction(Some(transaction), true, None, |_, _| Ok(()))
-                .await?;
-            run_after_query(&callbacks, M::new_collection(models))
-        })
+        Box::pin(self.get_collection_using_transaction(Some(transaction), true, None))
     }
 
     /// 有活动事务时在同一连接的保存点内执行回调，否则直接执行。
@@ -2790,21 +2784,33 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) fn get_with_transaction<'a>(
-        mut self,
+        self,
         transaction: Option<&'a mut crate::database::Transaction>,
     ) -> crate::database::DatabaseFuture<'a, DatabaseResult<Collection<M>>> {
-        Box::pin(async move {
-            let callbacks = mem::take(&mut self.after_query);
-            let models = self.get_models_with_transaction(transaction).await?;
-            run_after_query(&callbacks, M::new_collection(models))
-        })
+        Box::pin(self.get_collection_using_transaction(transaction, false, None))
+    }
+
+    async fn get_collection_using_transaction(
+        self,
+        transaction: Option<&mut crate::database::Transaction>,
+        strict: bool,
+        fallback_column: Option<query::Column>,
+    ) -> DatabaseResult<Collection<M>> {
+        let mut scoped = self.apply_default_counts()?.apply_scopes()?;
+        let callbacks = mem::take(&mut scoped.after_query);
+        let models = scoped
+            .get_models_using_transaction(transaction, strict, fallback_column, |_, _| Ok(()))
+            .await?;
+        run_after_query(&callbacks, M::new_collection(models))
     }
 
     pub(super) async fn get_models_with_transaction(
         self,
         transaction: Option<&mut crate::database::Transaction>,
     ) -> DatabaseResult<Vec<M>> {
-        self.get_models_using_transaction(transaction, false, None, |_, _| Ok(()))
+        self.apply_default_counts()?
+            .apply_scopes()?
+            .get_models_using_transaction(transaction, false, None, |_, _| Ok(()))
             .await
     }
 
@@ -2875,7 +2881,7 @@ impl<M: Model> Builder<'static, M> {
         fallback_column: Option<query::Column>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
     ) -> DatabaseResult<Vec<M>> {
-        let (query, hydration) = self.hydration_query()?;
+        let (query, hydration) = self.into_hydration_query();
         if strict
             && transaction
                 .as_deref()
@@ -3533,16 +3539,13 @@ impl<M: Model> Builder<'static, M> {
     }
 
     async fn value_models(
-        mut self,
+        self,
         column: query::Column,
         limit: u64,
     ) -> DatabaseResult<Collection<M>> {
-        let callbacks = mem::take(&mut self.after_query);
-        let models = self
-            .limit(limit)
-            .get_models_using_transaction(None, false, Some(column), |_, _| Ok(()))
-            .await?;
-        run_after_query(&callbacks, M::new_collection(models))
+        self.limit(limit)
+            .get_collection_using_transaction(None, false, Some(column))
+            .await
     }
 
     #[track_caller]
@@ -3580,6 +3583,8 @@ impl<M: Model> Builder<'static, M> {
     ) -> DatabaseResult<Option<M>> {
         let models = self
             .limit(1)
+            .apply_default_counts()?
+            .apply_scopes()?
             .get_models_using_transaction(None, false, None, hydrate)
             .await?;
         Ok(models.into_iter().next())

@@ -1380,6 +1380,53 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert!(observed.is_empty());
+    let with_scope_collection_callback = || {
+        let connection = db.clone();
+        let eager = saved.clone();
+        q().with_global_scope(
+            "filter_collection",
+            move |builder: &mut Builder<'_, Item>| {
+                *builder = Item::query_on(&connection)
+                    .without_global_scopes()
+                    .set_query(connection.table("parity_scope_items").r#where("id", "=", 1))
+                    .set_eager_loads(eager.clone())
+                    .after_query(|models| {
+                        assert_eq!(models.len(), 1);
+                        assert!(models[0].relation_loaded("children"));
+                        Ok(Collection::new(Vec::new()))
+                    });
+                Ok(())
+            },
+        )
+        .unwrap()
+    };
+    assert!(
+        with_scope_collection_callback()
+            .get()
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        with_scope_collection_callback()
+            .first()
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        with_scope_collection_callback().value("id").await.unwrap(),
+        Value::Null
+    );
+    let mut scoped_transaction = db.begin_transaction().await.unwrap();
+    assert!(
+        with_scope_collection_callback()
+            .get_in_transaction(&mut scoped_transaction)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    scoped_transaction.roll_back(None).await.unwrap();
     let page = q()
         .without_global_scopes()
         .order_by("id", "asc")
