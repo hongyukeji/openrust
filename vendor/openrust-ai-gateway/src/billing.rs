@@ -144,6 +144,10 @@ struct Tariff {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     image: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    batch_image: Option<Amount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    batch_image_max_outputs: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     audio_per_hour: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     audio_redaction_per_hour: Option<Amount>,
@@ -530,6 +534,26 @@ impl ChargePlan {
         self.ceiling(self.upstream.as_ref()?, currency, output, items)
     }
 
+    pub(crate) fn batch_image_ceiling(
+        &self,
+        currency: &str,
+        count: i64,
+        cost: bool,
+    ) -> Option<i64> {
+        let tariff = if cost {
+            self.upstream.as_ref()?
+        } else {
+            self.downstream.as_ref()?
+        };
+        (tariff.currency == currency).then_some(())?;
+        let maximum = tariff
+            .batch_image_max_outputs
+            .filter(|maximum| *maximum > 0)?;
+        tariff
+            .batch_image_amount(count.checked_mul(i64::from(maximum))?, Rounding::Ceiling)?
+            .atoms()
+    }
+
     fn ceiling(&self, tariff: &Tariff, currency: &str, output: i64, items: i64) -> Option<i64> {
         if tariff.currency != currency {
             return None;
@@ -750,7 +774,13 @@ impl ChargePlan {
         if settlement.state != "final" || (direction == "cost" && settlement.cost_pending) {
             return ("awaiting_usage", None);
         }
-        let amount = if self.by_image {
+        let amount = if settlement.upstream_endpoint == "batchGenerateContent"
+            && tariff.batch_image.is_some()
+        {
+            settlement
+                .output_images
+                .and_then(|count| tariff.batch_image_amount(count, Rounding::HalfEven))
+        } else if self.by_image {
             settlement
                 .output_images
                 .and_then(|count| tariff.image_amount(count, Rounding::HalfEven))
@@ -773,6 +803,11 @@ impl ChargePlan {
 }
 
 impl Tariff {
+    fn batch_image_amount(&self, count: i64, rounding: Rounding) -> Option<Amount> {
+        let amount = self.batch_image?.0.checked_mul(i128::from(count))?;
+        self.scaled_amount(amount, 1, rounding)
+    }
+
     fn speech_amount(&self, characters: i64, rounding: Rounding) -> Option<Amount> {
         let numerator = self
             .speech_per_million_characters?

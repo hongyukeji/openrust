@@ -1241,6 +1241,38 @@ impl Gateway {
         })
     }
 
+    pub(crate) fn image_batch_budget(
+        &self,
+        key: &Key,
+        target: &Target,
+        count: i32,
+        charges: Option<&ChargePlan>,
+    ) -> Result<BudgetReservations, &'static str> {
+        let reserve = |scope, budget: &Budget, cost| {
+            let atoms = charges.and_then(|plan| {
+                plan.batch_image_ceiling(&budget.currency, i64::from(count), cost)
+            });
+            budget.reserve_amount(scope, atoms)
+        };
+        let group = match key
+            .group
+            .as_ref()
+            .and_then(|group| group.budget.as_ref().map(|budget| (&group.name, budget)))
+        {
+            Some((name, budget)) => reserve(BudgetScope::Group(name), budget, false)?,
+            None => None,
+        };
+        let account = match target
+            .account
+            .as_ref()
+            .and_then(|account| account.budget.as_ref())
+        {
+            Some(budget) => reserve(BudgetScope::Account(&target.provider_name), budget, true)?,
+            None => None,
+        };
+        Ok(BudgetReservations { group, account })
+    }
+
     pub(crate) fn charge_plan(
         &self,
         key: &Key,
