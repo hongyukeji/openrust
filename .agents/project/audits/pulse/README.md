@@ -295,3 +295,9 @@ SQLite 的两项 Telescope 联动用例通过。写入应用自己的 `.env.test
 同一快照使用独占 Redis 容器，设置 `PULSE_TEST_CACHE=redis` 和 `PULSE_TEST_INGEST_REDIS=1`，三库各通过六项。严格 PostgreSQL 和 MySQL 的首批非 UTF-8 分组键在连续两次消费中均被数据库拒绝，明细和聚合表保持为空。SQLite 继续验证字节键的消费、展示和流清空。日志为同目录的 `pulse-cache-release-strict-*.log`。
 
 同一 Redis 组合另以 `PULSE_TEST_MYSQL_NON_STRICT=1` 在 MySQL 8.4.13 通过六项。夹具按实际提交的键数核对流消费，SQLite 另有两条键隔离探针。此配置实测截断、同键覆盖和消费后流清空，日志为 `pulse-cache-release-non-strict-mysql-redis.log`。
+
+## Windows Worker 队列复验
+
+在 Windows x64 MSVC 和 Rust 1.95.0 上构建固定源码 `ddf6b905cd64d063ada5339a3b2df9b1e4427f93` 的 Pulse `worker` 测试目标。SQLite、PostgreSQL 18.7、MySQL 8.4.13 的数据库队列各通过两项，SQLite 加独占 Redis 8.12.0 队列也通过两项。验收覆盖嵌入式 Worker 超时清除未结算慢任务、失败尝试记录和每次作用域缓冲提交。
+
+磁盘停线后持锁清理释放 57717112832 字节，Cargo 锁文件保留。Redis 首轮漏设 `OPENRUST_REQUIRE_REDIS=1`，补齐后使用新实例复验并正常回收。日志为 `target/tmp/telescope-win/pulse-slow-worker-windows-retry.log` 与 `target/tmp/telescope-win/pulse-worker-windows-*.log`。
