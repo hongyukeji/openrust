@@ -673,6 +673,26 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     );
     let mut grouped = table().select(["label"]).group_by(&["label"]).limit(1);
     assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 3);
+    let grouped = table()
+        .select(["id"])
+        .r#where("id", ">", 0)
+        .group_by(&["id"]);
+    let nested = grouped
+        .for_nested_where()
+        .r#where("id", "=", 99)
+        .having_raw("count(*) >= ?", vec![99.into()])
+        .set_bindings(vec![1.into()], Some("having"))
+        .unwrap()
+        .having("id", "=", 2);
+    let mut grouped = grouped
+        .having("id", "=", 1)
+        .add_nested_having_query(nested, true)
+        .add_nested_having_query(table().r#where("id", "=", 99), false)
+        .having_nested(|query| query.having("id", "<", 3))
+        .or_having_nested(|query| query.having("id", "=", 99))
+        .order_by("id", "asc");
+    assert_eq!(grouped.get_count_for_pagination("*").await.unwrap(), 2);
+    assert_eq!(grouped.pluck("id").await.unwrap(), [1.into(), 2.into()]);
     let grouped_with_having = || {
         table()
             .select_raw(

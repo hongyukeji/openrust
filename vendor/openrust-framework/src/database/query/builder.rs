@@ -377,30 +377,29 @@ impl<'connection> Builder<'connection> {
     }
 
     pub fn having_nested(
-        mut self,
+        self,
         configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
     ) -> Self {
-        let mut query = configure(self.for_nested_where());
-        let change = query
-            .binding_changes
-            .as_mut()
-            .and_then(|changes| changes[5].take());
-        self.havings
-            .nested(false, |_| query.havings.with_binding_change(change), false);
-        self
+        let query = configure(self.for_nested_where());
+        self.add_nested_having_query(query, false)
     }
 
     pub fn or_having_nested(
-        mut self,
+        self,
         configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
     ) -> Self {
-        let mut query = configure(self.for_nested_where());
+        let query = configure(self.for_nested_where());
+        self.add_nested_having_query(query, true)
+    }
+
+    /// 将子查询的 HAVING 条件和绑定作为一个条件组加入当前查询。
+    pub fn add_nested_having_query(mut self, mut query: Builder<'_>, or: bool) -> Self {
         let change = query
             .binding_changes
             .as_mut()
             .and_then(|changes| changes[5].take());
         self.havings
-            .nested(true, |_| query.havings.with_binding_change(change), false);
+            .nested(or, |_| query.havings.with_binding_change(change), false);
         self
     }
 
