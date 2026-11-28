@@ -56,7 +56,7 @@ class Receiver(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             return
         status = 204
-        if (key in ("retry", "retry-date") and attempt == 1) or key in ("exhausted", "excluded", "sync-throws", "worker-throws"):
+        if (key in ("retry", "retry-date", "retry-malformed") and attempt == 1) or key in ("exhausted", "excluded", "sync-throws", "worker-throws"):
             status = 503
         if key.startswith("custom-stop") or key == "custom-continue" and attempt == 1:
             status = 503
@@ -75,6 +75,8 @@ class Receiver(http.server.BaseHTTPRequestHandler):
             self.send_header("Retry-After", "15")
         if key == "retry-date" and attempt == 1:
             self.send_header("Retry-After", email.utils.formatdate(owner.retry_at, usegmt=True))
+        if key == "retry-malformed" and attempt == 1:
+            self.send_header("Retry-After", "15, 30")
         if key == "redirect":
             self.send_header("Location", "/unapproved")
         response_body = b"fixture-remote-response" if key.startswith("custom-") and status == 503 else b""
@@ -1852,6 +1854,17 @@ def exercise(binary, env, log, receiver, driver, sql):
     assert '"pending"' in send(retry_date)
     assert int(sql(f"SELECT available_at FROM webhook_deliveries WHERE id='{retry_date}'")) == receiver.retry_at
     captured("retry-date")
+
+    malformed = submit("retry-malformed")
+    assert '"pending"' in send(malformed)
+    assert sql(
+        "SELECT d.available_at - a.finished_at "
+        "FROM webhook_deliveries d JOIN webhook_delivery_attempts a ON a.delivery_id=d.id "
+        f"WHERE d.id='{malformed}' AND a.number=1"
+    ) == "0"
+    assert '"succeeded"' in send(malformed)
+    assert attempts(malformed) == "1\thttp_failure\t503\n2\tsucceeded\t204"
+    captured("retry-malformed", 2)
 
     excluded = submit("excluded", "exclude-503")
     assert '"failed"' in send(excluded)
