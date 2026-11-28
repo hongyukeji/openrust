@@ -665,6 +665,8 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 
 Windows PostgreSQL 18.7 使用验收表触发器阻止写入完成状态。从独立数据库连接确认检查点已经写入且任务仍在处理中后，强制终止独立 Artisan 工作进程。撤销触发器并模拟认领到期后，恢复命令发布同一结果，私有下载的 SHA-256 与检查点一致，上游请求和用量记录均未重复。SQLite 17 项 HTTP 回归和 MySQL 8.4.13 异步生成定向回归也通过。日志为 `gateway-image-checkpoint-kill*.log`。真实供应商需有图片生成权限的测试项目及已授权模型。
 
+Windows x64 已将写入检查点后的独立进程强制终止验收扩展至 MySQL 8.4.13，并复验 PostgreSQL 18.7。两库均恢复原结果、保留私有图片的 SHA-256，且无重复出站或生成用量。SQLite 复验异步生成及上游接收请求后的进程中断，检查点写入后的强制终止仍待覆盖。日志为 `target/tmp/moderation-win-02f9871d9/g09-checkpoint-*.log`。 [MySQL 触发器语法](https://dev.mysql.com/doc/refman/8.4/en/create-trigger.html)
+
 `POST /v1/images/edits/async` 接收非流式 JSON 或 multipart。网关先检查公开模型权限，multipart 复用同步编辑的图片与遮罩校验。后台任务使用原编辑端点执行。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环分别验证 JSON 内联数据和 multipart 原图及遮罩、提示词空格、任务完成及跨 Key 下载拒绝。SQLite 17 项 HTTP 回归和严格 Clippy 通过，日志为 `gateway-image-task-edit*.log`。多图编辑、上游 URL 结果和供应商实机待验。
 
 异步 multipart 多图编辑另用两张不同的 PNG 验证 `image[]` 的发送顺序、原图与遮罩字节及结果下载。Windows 三库回环通过，SQLite 共 17 项 HTTP 回归通过。日志为 `gateway-image-task-multi-edit*.log`。

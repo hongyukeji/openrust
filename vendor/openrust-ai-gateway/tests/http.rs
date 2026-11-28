@@ -1455,7 +1455,7 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             reserved
         );
     }
-    if db.get_driver_name() == "pgsql" {
+    if matches!(db.get_driver_name(), "pgsql" | "mysql") {
         recover_after_checkpoint_process_exit(&mut app, &db, &env_file, &database, &hits).await?;
     }
     upstream.abort();
@@ -1476,16 +1476,31 @@ async fn recover_after_checkpoint_process_exit(
     assert_eq!(prefix, "igs_");
     let table = format!("{prefix}ai_gateway_image_tasks");
     let function = format!("{prefix}pause_image_completion");
-    db.unprepared(&format!(
-        "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS
-         $$ BEGIN PERFORM pg_sleep(8); RAISE EXCEPTION 'fixture blocks image completion'; END; $$"
-    ))
-    .await?;
-    db.unprepared(&format!(
-        "CREATE TRIGGER pause_image_completion BEFORE UPDATE ON {table}
-         FOR EACH ROW WHEN (NEW.status = 'completed') EXECUTE FUNCTION {function}()"
-    ))
-    .await?;
+    let trigger = format!("{prefix}pause_image_completion_trigger");
+    let postgres = db.get_driver_name() == "pgsql";
+    if postgres {
+        db.unprepared(&format!(
+            "CREATE FUNCTION {function}() RETURNS trigger LANGUAGE plpgsql AS
+             $$ BEGIN PERFORM pg_sleep(8); RAISE EXCEPTION 'fixture blocks image completion'; END; $$"
+        ))
+        .await?;
+        db.unprepared(&format!(
+            "CREATE TRIGGER {trigger} BEFORE UPDATE ON {table}
+             FOR EACH ROW WHEN (NEW.status = 'completed') EXECUTE FUNCTION {function}()"
+        ))
+        .await?;
+    } else {
+        db.unprepared(&format!(
+            "CREATE TRIGGER {trigger} BEFORE UPDATE ON {table} FOR EACH ROW
+             BEGIN
+                 IF NEW.status = 'completed' THEN
+                     DO SLEEP(8);
+                     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'fixture blocks image completion';
+                 END IF;
+             END"
+        ))
+        .await?;
+    }
     let token = Some("Bearer first-caller");
     let accepted = send(
         app,
@@ -1534,10 +1549,14 @@ async fn recover_after_checkpoint_process_exit(
             .await??
             .success()
     );
-    db.unprepared(&format!("DROP TRIGGER pause_image_completion ON {table}"))
-        .await?;
-    db.unprepared(&format!("DROP FUNCTION {function}()"))
-        .await?;
+    if postgres {
+        db.unprepared(&format!("DROP TRIGGER {trigger} ON {table}"))
+            .await?;
+        db.unprepared(&format!("DROP FUNCTION {function}()"))
+            .await?;
+    } else {
+        db.unprepared(&format!("DROP TRIGGER {trigger}")).await?;
+    }
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", id)
         .update(
