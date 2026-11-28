@@ -783,6 +783,45 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         q().without_global_scopes().sole_value(expression()).await,
         Err(DatabaseError::MultipleModelsFound { count: 2, .. })
     ));
+    let with_scope_projection = || {
+        let connection = db.clone();
+        q().without_global_scopes()
+            .with_global_scope(
+                "computed_projection",
+                move |builder: &mut Builder<'_, Item>| {
+                    let replacement = Item::query_on(&connection)
+                        .without_global_scopes()
+                        .set_query(
+                            connection
+                                .table("parity_scope_items")
+                                .select_raw("id + ? AS computed_id", vec![70.into()])
+                                .r#where("id", "=", 1),
+                        );
+                    let previous = std::mem::replace(builder, replacement);
+                    assert!(previous.get_query().get_columns().is_empty());
+                    Ok(())
+                },
+            )
+            .unwrap()
+    };
+    assert_eq!(
+        with_scope_projection().value(expression()).await.unwrap(),
+        71.into()
+    );
+    assert_eq!(
+        with_scope_projection()
+            .sole_value(expression())
+            .await
+            .unwrap(),
+        71.into()
+    );
+    assert_eq!(
+        with_scope_projection()
+            .value_or_fail(expression())
+            .await
+            .unwrap(),
+        71.into()
+    );
     let keyed = q()
         .without_global_scopes()
         .order_by("id", "asc")

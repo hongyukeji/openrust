@@ -2757,7 +2757,7 @@ impl<M: Model> Builder<'static, M> {
         Box::pin(async move {
             let callbacks = mem::take(&mut self.after_query);
             let models = self
-                .get_models_using_transaction(Some(transaction), true, |_, _| Ok(()))
+                .get_models_using_transaction(Some(transaction), true, None, |_, _| Ok(()))
                 .await?;
             run_after_query(&callbacks, M::new_collection(models))
         })
@@ -2804,7 +2804,7 @@ impl<M: Model> Builder<'static, M> {
         self,
         transaction: Option<&mut crate::database::Transaction>,
     ) -> DatabaseResult<Vec<M>> {
-        self.get_models_using_transaction(transaction, false, |_, _| Ok(()))
+        self.get_models_using_transaction(transaction, false, None, |_, _| Ok(()))
             .await
     }
 
@@ -2872,6 +2872,7 @@ impl<M: Model> Builder<'static, M> {
         self,
         mut transaction: Option<&mut crate::database::Transaction>,
         strict: bool,
+        fallback_column: Option<query::Column>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()> + Send,
     ) -> DatabaseResult<Vec<M>> {
         let (query, hydration) = self.hydration_query()?;
@@ -2882,6 +2883,10 @@ impl<M: Model> Builder<'static, M> {
         {
             return Err(DatabaseError::InvalidQuery("模型Scope切换了事务连接"));
         }
+        let query = match fallback_column {
+            Some(column) if !query.has_columns() => query.select([column]),
+            _ => query,
+        };
         let mut models = hydration.rows(
             query
                 .get_with_transaction(transaction.as_deref_mut())
@@ -3382,9 +3387,10 @@ impl<M: Model> Builder<'static, M> {
     pub async fn value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
         let column = column.into();
         let attribute = value_attribute(&column)?;
-        self.value_query(column)
-            .first()
+        self.value_models(column, 1)
             .await?
+            .into_iter()
+            .next()
             .map(|model| model.get_attribute_value(&attribute))
             .transpose()
             .map(|value| value.flatten().unwrap_or(Value::Null))
@@ -3487,9 +3493,7 @@ impl<M: Model> Builder<'static, M> {
     pub async fn sole_value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
         let column = column.into();
         let attribute = value_attribute(&column)?;
-        self.value_query(column)
-            .sole()
-            .await?
+        super::relations::sole_match(self.value_models(column, 2).await?.into_iter().collect())?
             .get_attribute_value(&attribute)
             .map(|value| value.unwrap_or(Value::Null))
     }
@@ -3497,19 +3501,26 @@ impl<M: Model> Builder<'static, M> {
     pub async fn value_or_fail(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
         let column = column.into();
         let attribute = value_attribute(&column)?;
-        self.value_query(column)
-            .first_or_fail()
+        self.value_models(column, 1)
             .await?
+            .into_iter()
+            .next()
+            .ok_or(DatabaseError::ModelNotFound(M::metadata().table))?
             .get_attribute_value(&attribute)
             .map(|value| value.unwrap_or(Value::Null))
     }
 
-    fn value_query(self, column: query::Column) -> Self {
-        if self.query.has_columns() {
-            self
-        } else {
-            self.select([column])
-        }
+    async fn value_models(
+        mut self,
+        column: query::Column,
+        limit: u64,
+    ) -> DatabaseResult<Collection<M>> {
+        let callbacks = mem::take(&mut self.after_query);
+        let models = self
+            .limit(limit)
+            .get_models_using_transaction(None, false, Some(column), |_, _| Ok(()))
+            .await?;
+        run_after_query(&callbacks, M::new_collection(models))
     }
 
     #[track_caller]
@@ -3547,7 +3558,7 @@ impl<M: Model> Builder<'static, M> {
     ) -> DatabaseResult<Option<M>> {
         let models = self
             .limit(1)
-            .get_models_using_transaction(None, false, hydrate)
+            .get_models_using_transaction(None, false, None, hydrate)
             .await?;
         Ok(models.into_iter().next())
     }
