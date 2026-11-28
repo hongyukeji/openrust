@@ -737,6 +737,21 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     );
     assert!(table().aggregate("min()", "label").await.is_err());
     assert!(table().numeric_aggregate("min", "label").await.is_err());
+    for (literal, expected) in [
+        ("' 42 '", Value::Integer(42)),
+        ("'2e3'", Value::Integer(2000)),
+        ("'-2E-1'", Value::Integer(0)),
+        ("'2.5e1'", Value::Real(25.0)),
+    ] {
+        assert_eq!(
+            table()
+                .numeric_aggregate("min", Expression::new(literal))
+                .await
+                .unwrap(),
+            expected,
+            "{literal}"
+        );
+    }
     let shifted = || Expression::new("id + ?").with_bindings(vec![10.into()]);
     assert_eq!(
         table()

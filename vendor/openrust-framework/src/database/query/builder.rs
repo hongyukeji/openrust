@@ -1357,17 +1357,32 @@ impl<'connection> Builder<'connection> {
                 Value::Null => Ok(Value::Integer(0)),
                 Value::Bool(value) => Ok(Value::Integer(i64::from(value))),
                 value @ (Value::Integer(_) | Value::Unsigned(_) | Value::Real(_)) => Ok(value),
-                Value::Text(value) if value.contains('.') => value
-                    .parse::<f64>()
-                    .ok()
-                    .filter(|value| value.is_finite())
-                    .map(Value::Real)
-                    .ok_or_else(invalid),
-                Value::Text(value) => value
-                    .parse::<i64>()
-                    .map(Value::Integer)
-                    .or_else(|_| value.parse::<u64>().map(Value::Unsigned))
-                    .map_err(|_| invalid()),
+                Value::Text(value) => {
+                    let value = value.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+                    if !value.contains('.') {
+                        if let Ok(integer) = value.parse::<i64>() {
+                            return Ok(Value::Integer(integer));
+                        }
+                        if let Ok(integer) = value.parse::<u64>() {
+                            return Ok(Value::Unsigned(integer));
+                        }
+                        if !value.contains(['e', 'E']) {
+                            return Err(invalid());
+                        }
+                    }
+                    let number = value
+                        .parse::<f64>()
+                        .ok()
+                        .filter(|value| value.is_finite())
+                        .ok_or_else(invalid)?;
+                    if value.contains('.') {
+                        return Ok(Value::Real(number));
+                    }
+                    // 固定上游按小数点选择类型，纯指数形式转换为整数。
+                    #[allow(clippy::cast_possible_truncation)]
+                    let integer = number as i64;
+                    Ok(Value::Integer(integer))
+                }
                 _ => Err(invalid()),
             }
         })
