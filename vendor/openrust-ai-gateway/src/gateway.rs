@@ -70,6 +70,8 @@ struct ModelConfiguration {
     #[serde(default)]
     gemini_image_batches: bool,
     #[serde(default)]
+    xai_video_tasks: bool,
+    #[serde(default)]
     server_tools: HashSet<ResponsesServerTool>,
     #[serde(default)]
     file_search_collections: HashSet<String>,
@@ -308,6 +310,7 @@ pub(crate) struct Model {
     allow_text_token_count: bool,
     pub(crate) gemini_cached_contents: bool,
     gemini_image_batches: bool,
+    xai_video_tasks: bool,
     server_tools: HashSet<ResponsesServerTool>,
     file_search_collections: HashSet<String>,
     targets: Vec<Target>,
@@ -315,6 +318,13 @@ pub(crate) struct Model {
 }
 
 impl Model {
+    pub(crate) fn video_targets<'a>(&'a self, key: &'a Key) -> impl Iterator<Item = &'a Target> {
+        self.targets.iter().filter(|target| {
+            self.xai_video_tasks
+                && key.allows_target(target)
+                && target.provider.xai_video_gateway().is_some()
+        })
+    }
     pub(crate) fn supports_gemini_image_batches(&self, key: &Key) -> bool {
         self.gemini_image_batches
             && self
@@ -629,6 +639,14 @@ impl Gateway {
                 {
                     return Err(invalid("Gemini 批任务和 Live 会话需要启用持久化用量"));
                 }
+                if model.xai_video_tasks
+                    && (usage_store.is_none()
+                        || !targets
+                            .iter()
+                            .any(|target| target.provider.xai_video_gateway().is_some()))
+                {
+                    return Err(invalid("xAI 视频任务需要原生连接和持久化用量"));
+                }
                 if model.gemini_image_batches
                     && !endpoints.contains(&TextEndpoint::GeminiBatchGenerateContent)
                 {
@@ -702,6 +720,7 @@ impl Gateway {
                         allow_text_token_count: model.allow_text_token_count,
                         gemini_cached_contents: model.gemini_cached_contents,
                         gemini_image_batches: model.gemini_image_batches,
+                        xai_video_tasks: model.xai_video_tasks,
                         server_tools: model.server_tools,
                         file_search_collections: model.file_search_collections,
                     },

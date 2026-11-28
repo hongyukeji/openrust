@@ -48,6 +48,7 @@ mod xai_realtime;
 mod xai_search;
 mod xai_speech;
 mod xai_transcription;
+mod xai_videos;
 
 pub(crate) fn routes() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new().prefix("/v1"), |router| {
@@ -131,6 +132,7 @@ fn shared_routes(router: &mut Router) -> Result<(), RoutingError> {
         .post("/stt", xai_transcription)?
         .streaming_body(xai_transcription::MAX_BODY_BYTES);
     xai_custom_voices::routes(router)?;
+    xai_videos::routes(router)?;
     router.post("/messages/count_tokens", count_message_tokens)?;
     responses_routes(router)
 }

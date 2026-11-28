@@ -27,6 +27,7 @@ pub(crate) mod gemini_caches;
 pub(crate) mod image_tasks;
 pub(crate) mod live_calls;
 pub(crate) mod xai_custom_voices;
+pub(crate) mod xai_video_tasks;
 
 const TABLE: &str = "ai_gateway_usage";
 const COLUMNS: [&str; 31] = [

@@ -100,6 +100,8 @@ mod usage_resource_evidence_migration;
 mod usage_scope_migration;
 #[path = "../database/migrations/2026_11_27_000025_create_ai_gateway_xai_custom_voices_table.rs"]
 mod xai_custom_voices_migration;
+#[path = "../database/migrations/2026_11_28_000035_create_ai_gateway_xai_video_tasks_table.rs"]
+mod xai_video_tasks_migration;
 
 pub use configuration::load as default_config;
 use gateway::Gateway;
@@ -271,6 +273,10 @@ static USAGE_MIGRATIONS: &[MigrationEntry] = &[
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000034_add_parent_id_to_ai_gateway_gemini_batches.rs",
         &image_batch_parent_migration::MIGRATION,
+    ),
+    MigrationEntry::new(
+        "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000035_create_ai_gateway_xai_video_tasks_table.rs",
+        &xai_video_tasks_migration::MIGRATION,
     ),
 ];
 
@@ -454,6 +460,10 @@ impl ServiceProvider for AiGatewayServiceProvider {
                     (
                         "database/migrations/2026_11_28_000034_add_parent_id_to_ai_gateway_gemini_batches.rs",
                         include_bytes!("../database/migrations/2026_11_28_000034_add_parent_id_to_ai_gateway_gemini_batches.rs"),
+                    ),
+                    (
+                        "database/migrations/2026_11_28_000035_create_ai_gateway_xai_video_tasks_table.rs",
+                        include_bytes!("../database/migrations/2026_11_28_000035_create_ai_gateway_xai_video_tasks_table.rs"),
                     ),
                 ],
                 "ai-gateway-migrations",
