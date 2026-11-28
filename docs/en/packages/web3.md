@@ -32,7 +32,7 @@ Add these variables to `.env` in the application root. Omit a variable or leave 
 ```dotenv
 WEB3_VANITY_PREFIX=888888
 WEB3_VANITY_SUFFIX=888888
-WEB3_VANITY_EXCLUDE_MIDDLE=4
+WEB3_VANITY_EXCLUDE=4
 ```
 
 ```sh
@@ -42,7 +42,7 @@ cargo run --features web3 -- artisan wallet:vanity --count=1
 
 With a packaged Windows binary, use `./main.exe artisan wallet:vanity --estimate`. The next command reads your `.env` changes without rebuilding. If configuration caching is enabled, run `artisan config:clear` or regenerate the cache with `artisan config:cache` first.
 
-Use `--prefix`, `--suffix`, and `--exclude-middle` to override individual `.env` values. `--resume` uses the rule saved when the task was created.
+Use `--prefix`, `--suffix`, and `--exclude` to override individual `.env` values. `--resume` uses the rule saved when the task was created.
 
 ## Search, resume, and export
 

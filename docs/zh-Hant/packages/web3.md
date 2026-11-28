@@ -32,7 +32,7 @@ Unix 使用 `./main`。將 `TASK_ID` 換成搜尋命令輸出的工作 ID。建�
 ```dotenv
 WEB3_VANITY_PREFIX=888888
 WEB3_VANITY_SUFFIX=888888
-WEB3_VANITY_EXCLUDE_MIDDLE=4
+WEB3_VANITY_EXCLUDE=4
 ```
 
 ```sh
@@ -42,7 +42,7 @@ cargo run --features web3 -- artisan wallet:vanity --count=1
 
 打包後的 Windows 執行檔可使用 `./main.exe artisan wallet:vanity --estimate`。修改 `.env` 後，下次執行即讀取新規則，無需重新建置。啟用設定快取時，先執行 `artisan config:clear` 或重新執行 `artisan config:cache`。
 
-`--prefix`、`--suffix` 與 `--exclude-middle` 可逐項覆寫 `.env` 的值。`--resume` 使用建立工作時儲存的規則快照。
+`--prefix`、`--suffix` 與 `--exclude` 可逐項覆寫 `.env` 的值。`--resume` 使用建立工作時儲存的規則快照。
 
 ## 搜尋、恢復與匯出
 

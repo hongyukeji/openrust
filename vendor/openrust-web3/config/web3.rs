@@ -5,7 +5,7 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
     let environment_rule = json!({
         "prefix": env.get_utf8("WEB3_VANITY_PREFIX")?.unwrap_or_default(),
         "suffix": env.get_utf8("WEB3_VANITY_SUFFIX")?.unwrap_or_default(),
-        "exclude_middle": env.get_utf8("WEB3_VANITY_EXCLUDE_MIDDLE")?.unwrap_or_default(),
+        "exclude_middle": env.get_utf8("WEB3_VANITY_EXCLUDE")?.unwrap_or_default(),
     });
     Ok(json!({
         "default": "local",

@@ -25,11 +25,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         .about("离线试算、搜索和恢复 EVM 靓号任务，或导出加密钱包")
         .arg(Arg::new("prefix").long("prefix").help("固定前缀"))
         .arg(Arg::new("suffix").long("suffix").help("固定后缀"))
-        .arg(
-            Arg::new("exclude-middle")
-                .long("exclude-middle")
-                .help("中间禁用字符"),
-        )
+        .arg(Arg::new("exclude").long("exclude").help("中间禁用字符"))
         .arg(
             Arg::new("estimate")
                 .long("estimate")
@@ -47,7 +43,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         .arg(
             Arg::new("resume")
                 .long("resume")
-                .conflicts_with_all(["export", "prefix", "suffix", "exclude-middle", "count"])
+                .conflicts_with_all(["export", "prefix", "suffix", "exclude", "count"])
                 .help("按任务 ID 恢复"),
         )
         .arg(
@@ -57,7 +53,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 .conflicts_with_all([
                     "prefix",
                     "suffix",
-                    "exclude-middle",
+                    "exclude",
                     "count",
                     "threads",
                     "max-runtime",
@@ -138,7 +134,7 @@ fn rule(app: &Application, input: &Input) -> Result<Rule, ConsoleError> {
     for (key, field) in [
         ("prefix", &mut rule.prefix),
         ("suffix", &mut rule.suffix),
-        ("exclude-middle", &mut rule.exclude_middle),
+        ("exclude", &mut rule.exclude_middle),
     ] {
         if let Some(value) = option(input, key) {
             *field = value;

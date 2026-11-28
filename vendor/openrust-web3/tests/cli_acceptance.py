@@ -48,19 +48,24 @@ def main():
         dotenv_app.mkdir()
         dotenv = dotenv_app / ".env"
         env["APP_BASE_PATH"] = str(dotenv_app)
-        for name in ("PREFIX", "SUFFIX", "EXCLUDE_MIDDLE"):
+        for name in ("PREFIX", "SUFFIX", "EXCLUDE", "EXCLUDE_MIDDLE"):
             env.pop(f"WEB3_VANITY_{name}", None)
         dotenv.write_text("WEB3_VANITY_PREFIX=88\n", encoding="utf-8")
         assert "2.560000e2" in run("--estimate")
         dotenv.write_text(
             "WEB3_VANITY_PREFIX=888888\nWEB3_VANITY_SUFFIX=888888\n"
-            "WEB3_VANITY_EXCLUDE_MIDDLE=4\n",
+            "WEB3_VANITY_EXCLUDE=4\nWEB3_VANITY_EXCLUDE_MIDDLE=7\n",
             encoding="utf-8",
         )
         assert '前缀 "888888"，后缀 "888888"，中间禁用 "4"' in run("--estimate")
         assert '前缀 "88"，后缀 ""，中间禁用 ""' in run(
-            "--estimate", "--prefix=88", "--suffix=", "--exclude-middle=",
+            "--estimate", "--prefix=88", "--suffix=", "--exclude=",
         )
+        run("--estimate", "--exclude-middle=7", status=1)
+        dotenv.write_text(
+            "WEB3_VANITY_PREFIX=88\nWEB3_VANITY_EXCLUDE_MIDDLE=7\n", encoding="utf-8"
+        )
+        assert '中间禁用 ""' in run("--estimate")
         run("--rule=debug", "--estimate", status=1)
         env["APP_BASE_PATH"] = str(args.app.resolve())
 
