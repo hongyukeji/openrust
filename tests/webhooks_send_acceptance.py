@@ -56,7 +56,7 @@ class Receiver(http.server.BaseHTTPRequestHandler):
             self.close_connection = True
             return
         status = 204
-        if (key in ("retry", "retry-date", "retry-malformed") and attempt == 1) or key in ("exhausted", "excluded", "sync-throws", "worker-throws"):
+        if (key in ("retry", "retry-date", "retry-malformed", "retry-after-deadline") and attempt == 1) or key in ("exhausted", "excluded", "sync-throws", "worker-throws"):
             status = 503
         if key.startswith("custom-stop") or key == "custom-continue" and attempt == 1:
             status = 503
@@ -77,6 +77,8 @@ class Receiver(http.server.BaseHTTPRequestHandler):
             self.send_header("Retry-After", email.utils.formatdate(owner.retry_at, usegmt=True))
         if key == "retry-malformed" and attempt == 1:
             self.send_header("Retry-After", "15, 30")
+        if key == "retry-after-deadline" and attempt == 1:
+            self.send_header("Retry-After", "86400")
         if key == "redirect":
             self.send_header("Location", "/unapproved")
         response_body = b"fixture-remote-response" if key.startswith("custom-") and status == 503 else b""
@@ -1865,6 +1867,14 @@ def exercise(binary, env, log, receiver, driver, sql):
     assert '"succeeded"' in send(malformed)
     assert attempts(malformed) == "1\thttp_failure\t503\n2\tsucceeded\t204"
     captured("retry-malformed", 2)
+
+    late_retry = submit("retry-after-deadline")
+    update(late_retry, f"deadline={int(time.time()) + 120}")
+    assert '"failed"' in send(late_retry)
+    assert read(late_retry) == "failed\t1"
+    assert attempts(late_retry) == "1\thttp_failure\t503"
+    assert '"unavailable"' in send(late_retry)
+    captured("retry-after-deadline")
 
     excluded = submit("excluded", "exclude-503")
     assert '"failed"' in send(excluded)

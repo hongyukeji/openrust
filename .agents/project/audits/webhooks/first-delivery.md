@@ -25,3 +25,5 @@ Windows x64、Rust 1.95.0 补验 WS-07 的响应头判定。发送端在可重�
 Windows x64、Rust 1.95.0 补验持久投递结算中的重试时间。测试覆盖退避和 Retry-After 取较晚时刻、过期日期提示、缺少退避、极大退避以及恰好到达截止时不安排重试。固定上游也在最后一次尝试跳过释放重试；原生持久结算继续检查尝试余额。发送包 13 项通过。此批验证包级时间判定，日志为 target/tmp/moderation-win-02f9871d9/webhook-retry-deadline-windows.log。
 
 Windows x64、Rust 1.95.0 的真实 HTTP／Artisan 投递验收补齐非法 Retry-After。接收端首轮返回 503 和无法解析的合并值 15, 30，持久化的下次可投递时间与该次结束时间相同，符合夹具零秒退避。第二次实际发送成功，数据库记录两次尝试。SQLite、独立 PostgreSQL 18.7 和 MySQL 8.4.13 的完整发送夹具均通过。日志位于 target/tmp/moderation-win-02f9871d9/webhook-retry-http-*.log。
+
+Windows x64、Rust 1.95.0 补验实际投递的重试截止边界。隔离接收端返回 503 且建议等待 86400 秒，投递截止时间设置为约两分钟后。发送命令在首次尝试后结算失败，数据库只保留一次 503 结果，再次调用命令返回不可领取，接收端记录也只有一次请求。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的发送夹具均通过。日志位于 target/tmp/moderation-win-02f9871d9/webhook-deadline-http-*.log。
