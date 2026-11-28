@@ -666,7 +666,9 @@ Gemini 图片批次将供应商创建时间映射为 `submitted_at`，将批次�
 
 - [Gemini 批任务资源字段](https://aistudio.google.com/api-reference/batch-api#data-models)
 
-`GET /v1/images/batches/{id}/items/{custom_id}/content` 支持 Gemini 内联响应，按创建 Key、供应商绑定、返回的单项键和图片索引读取。Windows 三库验证 PNG 逐字节一致、禁止缓存、跨 Key 拒绝和同批失败项不可下载。重复输出暂按供应商返回的展开键索引。原始单项聚合、任务项列表、文件型结果及导出仍待验收。日志为 `gateway-image-batch-inline-content*.log`。
+`GET /v1/images/batches/{id}/items/{custom_id}/content` 支持 Gemini 内联响应，按创建 Key、供应商绑定、返回的单项键和图片索引读取。Windows 三库验证 PNG 逐字节一致、禁止缓存、跨 Key 拒绝和同批失败项不可下载。重复输出暂按供应商返回的展开键索引。日志为 `gateway-image-batch-inline-content*.log`。
+
+`GET /v1/images/batches/{id}/items` 按创建 Key 返回 Gemini 内联任务项，支持偏移游标和按状态筛选。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证成功项的 MIME 类型和图片数、失败项的公开错误、连续两页及跨 Key 拒绝。原始单项聚合、文件型结果及导出仍待验收。日志为 `gateway-image-batch-inline-items*.log`。
 
 ### Responses 原生上游 WebSocket
 

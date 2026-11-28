@@ -56,6 +56,7 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
         router.post("/images/batches", image_batches::create)?;
         router.get("/images/batches", image_batches::list)?;
         router.get("/images/batches/{id}", image_batches::get)?;
+        router.get("/images/batches/{id}/items", image_batches::items)?;
         router.get(
             "/images/batches/{id}/items/{custom_id}/content",
             image_batches::content,

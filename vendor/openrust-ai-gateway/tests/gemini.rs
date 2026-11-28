@@ -161,6 +161,9 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "get-second",
             "content",
             "content",
+            "content",
+            "content",
+            "content",
             "get",
             "get",
             "get",
@@ -334,6 +337,36 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(page["has_more"], true);
     assert_eq!(page["data"][0]["id"], second_id);
     assert_eq!(page["next_cursor"], second_id);
+    let items_path = format!("/v1/images/batches/{second_id}/items");
+    let items = |query: &str, token: &str| {
+        http::Request::get(format!("{items_path}{query}"))
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+    };
+    let denied = app.call(items("", "text-caller")?).await?;
+    assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+    let page = app.call(items("?limit=1", "image-caller")?).await?;
+    page.assert_ok();
+    let page = page.json::<Value>()?;
+    assert_eq!(page["has_more"], true);
+    assert_eq!(page["next_cursor"], "1");
+    assert_eq!(
+        page["data"],
+        json!([{"custom_id":"square_01","status":"succeeded",
+        "mime_type":"image/png","file_extension":"png","image_count":1,"error":null}])
+    );
+    let next = app
+        .call(items("?limit=1&cursor=1", "image-caller")?)
+        .await?;
+    next.assert_ok();
+    let next = next.json::<Value>()?;
+    assert_eq!(next["has_more"], false);
+    assert_eq!(next["data"][0]["custom_id"], "square_02");
+    assert_eq!(next["data"][0]["status"], "failed");
+    assert_eq!(next["data"][0]["error"]["code"], "image_batch_item_failed");
+    let filtered = app.call(items("?status=failed", "image-caller")?).await?;
+    filtered.assert_ok();
+    assert_eq!(filtered.json::<Value>()?["data"], next["data"]);
     for (token, custom_id, expected) in [
         ("text-caller", "square_01", StatusCode::NOT_FOUND),
         ("image-caller", "square_01", StatusCode::OK),

@@ -446,11 +446,16 @@ pub(super) fn content(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(manage(request, Action::Content))
 }
 
+pub(super) fn items(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(manage(request, Action::Items))
+}
+
 enum Action {
     Get,
     Cancel,
     Delete,
     Content,
+    Items,
 }
 
 async fn manage(request: &mut Request, action: Action) -> HttpResult {
@@ -496,6 +501,9 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     if matches!(action, Action::Content) {
         return inline_content(request, &job);
     }
+    if matches!(action, Action::Items) {
+        return inline_items(request, &job);
+    }
     if matches!(action, Action::Delete) {
         if is_active(&job) {
             return PROTOCOL.error(
@@ -536,6 +544,84 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     respond(&batch, &job, name)
 }
 
+fn inline_items(request: &Request, job: &Value) -> HttpResult {
+    let limit = match request.query(Some("limit")) {
+        Ok(None) => 20,
+        Ok(Some(Value::String(value))) => match value.parse::<usize>() {
+            Ok(limit @ 1..=100) => limit,
+            _ => return invalid("limit 须为 1 至 100"),
+        },
+        _ => return invalid("limit 无效"),
+    };
+    let offset = match request.query(Some("cursor")) {
+        Ok(None) => 0,
+        Ok(Some(Value::String(value))) => match value.parse::<usize>() {
+            Ok(offset) => offset,
+            Err(_) => return invalid("cursor 无效"),
+        },
+        _ => return invalid("cursor 无效"),
+    };
+    let filter = match request.query(Some("status")) {
+        Ok(None) => None,
+        Ok(Some(Value::String(value))) => match value.trim() {
+            "" | "all" => None,
+            "success" | "succeeded" => Some("succeeded"),
+            "pending" => Some("pending"),
+            "failed" => Some("failed"),
+            _ => return invalid("status 无效"),
+        },
+        _ => return invalid("status 无效"),
+    };
+    let mut identifiers = HashSet::new();
+    let mut data = Vec::new();
+    for item in gemini_batches::batch_items(job).into_iter().flatten() {
+        let Some(id) = item["metadata"]["key"].as_str().filter(|id| !id.is_empty()) else {
+            return invalid_results();
+        };
+        if !identifiers.insert(id) {
+            return invalid_results();
+        }
+        let mut blobs = image_blobs(item);
+        let first = blobs.next();
+        let status = match (item["error"].is_null(), item["response"].is_null(), first) {
+            (true, _, Some(_)) => "succeeded",
+            (true, true, None) => "pending",
+            _ => "failed",
+        };
+        if filter.is_some_and(|filter| status != filter) {
+            continue;
+        }
+        let mime = first.and_then(|blob| blob["mimeType"].as_str());
+        let extension = match mime {
+            Some("image/png") => Some("png"),
+            Some("image/jpeg") => Some("jpg"),
+            Some("image/webp") => Some("webp"),
+            _ => None,
+        };
+        let error = (status == "failed").then(|| {
+            json!({
+                "code":"image_batch_item_failed","message":"上游未返回可用图片","source":"upstream"
+            })
+        });
+        data.push(json!({
+            "custom_id":id, "status":status, "mime_type":mime, "file_extension":extension,
+            "image_count":usize::from(first.is_some()) + blobs.count(), "error":error
+        }));
+    }
+    let mut page: Vec<_> = data.into_iter().skip(offset).take(limit + 1).collect();
+    let has_more = page.len() > limit;
+    if has_more {
+        page.pop();
+    }
+    Response::json(
+        StatusCode::OK,
+        json!({
+            "object":"list", "data":page, "has_more":has_more,
+            "next_cursor":has_more.then(|| (offset + limit).to_string())
+        }),
+    )
+}
+
 fn inline_content(request: &Request, job: &Value) -> HttpResult {
     let Some(custom_id) = request.route("custom_id") else {
         return not_found();
@@ -560,7 +646,32 @@ fn inline_content(request: &Request, job: &Value) -> HttpResult {
     if matching.next().is_some() || !item["error"].is_null() {
         return not_found();
     }
-    let blob = item["response"]["candidates"]
+    let Some(blob) = image_blobs(item).nth(index) else {
+        return not_found();
+    };
+    let image = blob["data"]
+        .as_str()
+        .and_then(|data| Str::from_base64(data).ok())
+        .and_then(|bytes| ImageAttachment::from_bytes(bytes).ok())
+        .filter(|image| blob["mimeType"] == image.mime());
+    let Some(image) = image else {
+        return invalid_results();
+    };
+    Ok(
+        Response::new(StatusCode::OK, Body::from(image.content().to_vec()))
+            .header(
+                http::header::CONTENT_TYPE,
+                image.mime().parse().expect("图片媒体类型"),
+            )
+            .header(
+                http::header::CACHE_CONTROL,
+                http::HeaderValue::from_static("no-store"),
+            ),
+    )
+}
+
+fn image_blobs(item: &Value) -> impl Iterator<Item = &Value> {
+    item["response"]["candidates"]
         .as_array()
         .into_iter()
         .flatten()
@@ -573,32 +684,13 @@ fn inline_content(request: &Request, job: &Value) -> HttpResult {
                 Some("image/png" | "image/jpeg" | "image/webp")
             )
         })
-        .nth(index);
-    let Some(blob) = blob else {
-        return not_found();
-    };
-    let image = blob["data"]
-        .as_str()
-        .and_then(|data| Str::from_base64(data).ok())
-        .and_then(|bytes| ImageAttachment::from_bytes(bytes).ok())
-        .filter(|image| blob["mimeType"] == image.mime());
-    let Some(image) = image else {
-        return PROTOCOL.error(
-            StatusCode::BAD_GATEWAY,
-            "invalid_upstream_response",
-            "供应商图片内容无效",
-        );
-    };
-    Ok(
-        Response::new(StatusCode::OK, Body::from(image.content().to_vec()))
-            .header(
-                http::header::CONTENT_TYPE,
-                image.mime().parse().expect("图片媒体类型"),
-            )
-            .header(
-                http::header::CACHE_CONTROL,
-                http::HeaderValue::from_static("no-store"),
-            ),
+}
+
+fn invalid_results() -> HttpResult {
+    PROTOCOL.error(
+        StatusCode::BAD_GATEWAY,
+        "invalid_upstream_response",
+        "供应商图片批次结果无效",
     )
 }
 
