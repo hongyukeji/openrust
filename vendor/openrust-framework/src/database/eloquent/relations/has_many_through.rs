@@ -341,14 +341,10 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
         let table = intermediate.table;
         let mut alias = table;
         if table == related_table || parent_table == Some(table) {
-            alias = [
-                "laravel_reserved_1",
-                "laravel_reserved_2",
-                "laravel_reserved_3",
-            ]
-            .into_iter()
-            .find(|alias| *alias != related_table && Some(*alias) != parent_table)
-            .expect("three aliases for two tables");
+            alias = ["orm_reserved_1", "orm_reserved_2", "orm_reserved_3"]
+                .into_iter()
+                .find(|alias| *alias != related_table && Some(*alias) != parent_table)
+                .expect("three aliases for two tables");
         }
         let source = if alias == table {
             table.into()
@@ -694,7 +690,7 @@ impl<P: Model, I: Model, R: Model> HasManyThrough<P, I, R> {
                 let eager_load = query.take_eager_load();
                 let existence = query.take_existence_attributes();
                 let casts = query.casts.clone();
-                let match_column = format!("{} as laravel_through_key", join.match_key);
+                let match_column = format!("{} as orm_through_key", join.match_key);
                 let rows = join
                     .apply(query.scoped()?.0)
                     .add_select([match_column.as_str()])

@@ -114,7 +114,7 @@ try {
                     assert.equal(await page.locator('h3#artisan-starting-event').count(),1);
                     assert.equal(await page.locator('h3#command-execution-events').count(),1);
                     assert.equal(await page.locator('h3#controller-templates').count(),1);
-                    assert.equal(await page.locator('h3#laravel-sail').count(),1);
+                    assert.equal(await page.locator('h3#artisan-in-docker').count(),1);
                     const shell=page.locator('h3#tinker + p');
                     assert.equal(await shell.count(),1);
                     assert((await shell.innerText()).includes('Planned'));

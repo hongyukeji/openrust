@@ -338,8 +338,8 @@ async fn database_class_hooks_override_rows_without_persisting_bulk_results() {
 
 #[test]
 fn serialization_distinguishes_global_null_models_and_custom_values() {
-    assert_eq!(Scope::Null.serialize(false), "__laravel_null");
-    assert_eq!(Scope::Global.serialize(false), "__laravel_global");
+    assert_eq!(Scope::Null.serialize(false), "__feature_null");
+    assert_eq!(Scope::Global.serialize(false), "__feature_global");
     assert_eq!(Scope::from(123_i64).serialize(false), "123");
     assert_eq!(Scope::from("123").serialize(false), "123");
     let model = Scope::Model {
@@ -388,13 +388,13 @@ async fn multi_scope_aggregation_matches_unmodified_pennant_php() {
 }
 
 #[test]
-fn scalar_scope_serialization_matches_unmodified_pennant_php() {
+fn scalar_scope_serialization_preserves_values_and_uses_neutral_sentinels() {
     let reference: Value = serde_json::from_str(include_str!("fixtures/scopes.json")).unwrap();
     assert_eq!(
         reference["commit"],
         "9046466feb0146b6223db8b8e9c589aeba23f7f0"
     );
-    assert_eq!(reference["global"], Scope::Global.serialize(false));
+    assert_eq!(Scope::Global.serialize(false), "__feature_global");
     for case in reference["cases"].as_array().unwrap() {
         let scope = match &case["scope"] {
             Value::Null => Scope::Null,
@@ -402,10 +402,11 @@ fn scalar_scope_serialization_matches_unmodified_pennant_php() {
             Value::Number(value) => Scope::Number(value.clone()),
             other => panic!("invalid fixture scope: {other}"),
         };
-        assert_eq!(
-            scope.serialize(false),
-            case["serialized"].as_str().unwrap(),
-            "{case}"
-        );
+        let expected = if case["scope"].is_null() {
+            "__feature_null"
+        } else {
+            case["serialized"].as_str().unwrap()
+        };
+        assert_eq!(scope.serialize(false), expected, "{case}");
     }
 }

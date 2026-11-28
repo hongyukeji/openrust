@@ -213,7 +213,7 @@ impl DatabaseStorage {
         };
         let inserted = |c: &str| {
             if alias {
-                format!("{}.{}", self.wrap("laravel_upsert_alias"), self.wrap(c))
+                format!("{}.{}", self.wrap("orm_upsert_alias"), self.wrap(c))
             } else if mysql {
                 format!("values({})", self.wrap(c))
             } else {

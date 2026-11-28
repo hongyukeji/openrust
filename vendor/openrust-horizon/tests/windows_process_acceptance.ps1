@@ -62,7 +62,7 @@ function Supervisor-Command($Name, $Command, $Options, [switch]$MasterQueue) {
     $env:HORIZON_PROBE_COMMAND_QUEUE = @{
         action = 'push'; name = $Name; master = $MasterQueue.IsPresent
         bound = $env:HORIZON_PROBE_CUSTOM_COMMAND_QUEUE -in @('1', 'file')
-        command = 'Laravel\Horizon\SupervisorCommands\' + $Command
+        command = 'Horizon\SupervisorCommands\' + $Command
         options = $Options
     } | ConvertTo-Json -Depth 4 -Compress
     try {

@@ -253,7 +253,7 @@ impl ServiceProvider for AppServiceProvider {
 使用 `pagination::semantic-ui` 可指定 Semantic UI 页码视图。命令将九个内置模板发布到 `resources/views/vendor/pagination`。修改已发布的模板即可覆盖内置视图。加上 `--force` 可覆盖已有文件。
 
 ```bash
-./artisan vendor:publish --tag=laravel-pagination
+./artisan vendor:publish --tag=pagination-views
 ```
 
 ## 分页窗口和 JSON {#pagination-windows-and-json}

@@ -270,7 +270,7 @@ async fn environment_defaults_and_provider_routes_follow_configuration_without_r
     default_app.boot().await.unwrap();
     let env = default_app.app().make::<Environment>().await.unwrap();
     let defaults = configuration::load(&env).unwrap();
-    assert_eq!(defaults["prefix"], "laravel_horizon:");
+    assert_eq!(defaults["prefix"], "application_horizon:");
     assert_eq!(defaults["middleware"], json!(["web"]));
     assert_eq!(defaults.get("name"), Some(&serde_json::Value::Null));
     assert_eq!(defaults["waits"], json!({"redis:default":60}));

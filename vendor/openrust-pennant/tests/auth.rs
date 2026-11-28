@@ -115,7 +115,7 @@ async fn lazy_native_guard_concrete_class_morph_and_guest_scopes_are_request_loc
     );
     assert_eq!(
         app.get("/api/guest").await.unwrap().assert_ok().body(),
-        b"__laravel_null"
+        b"__feature_null"
     );
     let manager = app.app().make::<FeatureManager>().await.unwrap();
     manager.use_morph_map(true);
@@ -129,6 +129,6 @@ async fn lazy_native_guard_concrete_class_morph_and_guest_scopes_are_request_loc
         .assert_status(StatusCode::BAD_REQUEST);
     assert_eq!(
         app.get("/api/guest").await.unwrap().assert_ok().body(),
-        b"__laravel_null"
+        b"__feature_null"
     );
 }

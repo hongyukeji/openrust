@@ -54,7 +54,7 @@ impl ServiceProvider for MailServiceProvider {
                         .map(|(path, bytes)| (path.as_str(), *bytes)),
                 )
                 .collect();
-            self.publishes(app, &views, "laravel-mail")
+            self.publishes(app, &views, "mail-views")
         })
     }
 }

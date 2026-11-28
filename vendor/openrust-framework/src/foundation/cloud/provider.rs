@@ -31,12 +31,12 @@ impl ServiceProvider for CloudServiceProvider {
             }
             let env = owner.make::<crate::config::Environment>()?;
             let address = env
-                .get("LARAVEL_CLOUD_LOG_SOCKET")
+                .get("MANAGED_CLOUD_LOG_SOCKET")
                 .unwrap_or("unix:///tmp/cloud-init.sock")
                 .to_owned();
             owner.instance(Arc::new(super::Events::new(address)))?;
 
-            if let Some(config) = env.get("LARAVEL_CLOUD_MANAGED_QUEUES_CONFIG") {
+            if let Some(config) = env.get("MANAGED_CLOUD_QUEUES_CONFIG") {
                 let mut value: serde_json::Value = serde_json::from_str(config)?;
                 let connection = value
                     .get_mut("connection")

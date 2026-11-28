@@ -736,7 +736,7 @@ async fn real_artisan_retry_downloads_and_requeues_an_encrypted_record_then_real
  ].into()))).unwrap();
     std::fs::write(
         app.root().join(".env"),
-        format!("LARAVEL_CLOUD=1\nCLOUD_TEST_SQS_ENDPOINT=http://{address}\n"),
+        format!("MANAGED_CLOUD=1\nCLOUD_TEST_SQS_ENDPOINT=http://{address}\n"),
     )
     .unwrap();
     app.boot().await.unwrap();

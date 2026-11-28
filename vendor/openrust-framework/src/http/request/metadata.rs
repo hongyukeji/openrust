@@ -297,9 +297,6 @@ impl Request {
             })
             .or_else(|| default.map(str::to_owned))
     }
-    pub fn set_laravel_session(&mut self, session: crate::session::Store) {
-        self.attach_session(session);
-    }
     pub fn set_session(&mut self, session: crate::session::Store) {
         self.attach_session(session);
     }

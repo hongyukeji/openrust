@@ -27,7 +27,7 @@ In `routes/console.rs`, import `openrust::support::facades::Artisan`. `Artisan::
 `Application::handle_command` calls the Console Kernel’s `handle` and `terminate` methods. After boot, the kernel loads deferred providers and registers the command catalog, built-in commands and application commands before dispatch.
 
 
-### Run Artisan in Docker {#laravel-sail}
+### Run Artisan in Docker {#artisan-in-docker}
 
 From the application directory, use the same [Docker Compose configuration](../getting-started/deployment.md#docker-deployment) for HTTP and Artisan. Use `exec` while the application container is running. Use a one-off `run` when you only need command help and the application is stopped.
 

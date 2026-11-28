@@ -2035,7 +2035,7 @@ async fn artisan_sends_themed_markdown_mail_through_smtp() {
     let path = root.0.join("config.json");
     let mut config: Json = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     let theme_path = root.0.join("resources/views/vendor/mail");
-    let publish = ["vendor:publish", "--tag=laravel-mail"];
+    let publish = ["vendor:publish", "--tag=mail-views"];
     artisan(&root.0, &publish).await;
     let html_layout = theme_path.join("html/layout.blade.html");
     let text_layout = theme_path.join("text/layout.blade.html");
@@ -2268,11 +2268,7 @@ async fn artisan_sends_themed_markdown_mail_through_smtp() {
             .starts_with("Explicit plain text")
     );
 
-    artisan(
-        &root.0,
-        &["vendor:publish", "--tag=laravel-mail", "--force"],
-    )
-    .await;
+    artisan(&root.0, &["vendor:publish", "--tag=mail-views", "--force"]).await;
     assert_eq!(std::fs::read_to_string(&html_layout).unwrap(), stock);
     assert!(
         !std::fs::read_to_string(&published_panel)
@@ -2801,7 +2797,7 @@ async fn formatted_notification_mail_renders_over_http_and_publishes_the_view() 
         .0
         .join("resources/views/vendor/notifications/email.blade.html");
     assert!(!published.exists());
-    artisan(&root.0, &["vendor:publish", "--tag=laravel-notifications"]).await;
+    artisan(&root.0, &["vendor:publish", "--tag=notification-views"]).await;
     assert!(
         std::fs::read_to_string(&published)
             .unwrap()

@@ -18,7 +18,7 @@ use std::{
     },
 };
 async fn app(hosted: &str, config: Value) -> TestApp {
-    app_with_environment(&format!("LARAVEL_CLOUD={hosted}\n"), config).await
+    app_with_environment(&format!("MANAGED_CLOUD={hosted}\n"), config).await
 }
 async fn app_with_environment(environment: &str, config: Value) -> TestApp {
     let mut app = TestApp::create(|builder| {
@@ -397,7 +397,7 @@ mod agent {
         let mut cfg = config();
         cfg["connections"]["cloud"]["agent"] = json!({"enabled":true,"socket":server.path});
         let mut app = app_with_environment(
-            &format!("LARAVEL_CLOUD=1\nLARAVEL_CLOUD_LOG_SOCKET=tcp://{address}\n"),
+            &format!("MANAGED_CLOUD=1\nMANAGED_CLOUD_LOG_SOCKET=tcp://{address}\n"),
             cfg,
         )
         .await;
@@ -481,7 +481,7 @@ mod agent {
             let mut cfg = config();
             cfg["connections"]["cloud"]["agent"] = json!({"enabled":true,"socket":server.path});
             let mut app = app_with_environment(
-                &format!("LARAVEL_CLOUD=1\nLARAVEL_CLOUD_LOG_SOCKET=tcp://{address}\n"),
+                &format!("MANAGED_CLOUD=1\nMANAGED_CLOUD_LOG_SOCKET=tcp://{address}\n"),
                 cfg,
             )
             .await;
@@ -901,7 +901,7 @@ async fn hosted_json_configuration_applies_nullable_after_commit_and_existing_ov
     let mut cloud = config()["connections"]["cloud"].clone();
     cloud["connection"]["after_commit"] = Value::Null;
     let environment = format!(
-        "LARAVEL_CLOUD=1\nCLOUD_QUEUE_AFTER_COMMIT=(true)\nCLOUD_QUEUE_OVERFLOW_ENABLED=(false)\nCLOUD_QUEUE_OVERFLOW_STORE=private\nLARAVEL_CLOUD_MANAGED_QUEUES_CONFIG='{}'\n",
+        "MANAGED_CLOUD=1\nCLOUD_QUEUE_AFTER_COMMIT=(true)\nCLOUD_QUEUE_OVERFLOW_ENABLED=(false)\nCLOUD_QUEUE_OVERFLOW_STORE=private\nMANAGED_CLOUD_QUEUES_CONFIG='{}'\n",
         cloud
     );
     let app = app_with_environment(

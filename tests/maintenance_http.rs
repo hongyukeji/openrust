@@ -207,7 +207,7 @@ fn artisan_maintenance_changes_live_http_and_isolates_application_roots() {
     assert_eq!(json.header("content-type"), Some("application/json"));
     assert_eq!(json.header("retry-after"), Some("60"));
     let payload: serde_json::Value = serde_json::from_str(&json.body).unwrap();
-    assert_eq!(payload["message"], "Server Error");
+    assert_eq!(payload["message"], "Service Unavailable");
     assert!(
         live.request("HEAD", "/unavailable", "text/html", None)
             .body
@@ -224,10 +224,10 @@ fn artisan_maintenance_changes_live_http_and_isolates_application_roots() {
     assert!(cookie.to_ascii_lowercase().contains("httponly"));
     assert_eq!(bypass.header("cache-control"), Some("no-store, private"));
     let cookie = cookie.split(';').next().unwrap();
-    assert!(cookie.starts_with("laravel_maintenance="));
+    assert!(cookie.starts_with("maintenance_bypass="));
     assert_eq!(get("/", "application/json", Some(cookie)).status(), 200);
     assert_eq!(
-        get("/", "application/json", Some("laravel_maintenance=invalid")).status(),
+        get("/", "application/json", Some("maintenance_bypass=invalid")).status(),
         502
     );
 

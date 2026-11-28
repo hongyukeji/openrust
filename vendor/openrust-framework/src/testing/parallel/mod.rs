@@ -216,10 +216,7 @@ impl ParallelTesting {
             Some(resolver) => resolver(option),
             None => Ok(self
                 .server
-                .get(&format!(
-                    "LARAVEL_PARALLEL_TESTING_{}",
-                    option.to_uppercase()
-                ))
+                .get(&format!("PARALLEL_TESTING_{}", option.to_uppercase()))
                 .cloned()
                 .map_or(Value::Bool(false), Value::String)),
         }
@@ -242,7 +239,7 @@ impl ParallelTesting {
     fn in_parallel(&self) -> Result<bool, ParallelTestError> {
         Ok(self
             .server
-            .get("LARAVEL_PARALLEL_TESTING")
+            .get("PARALLEL_TESTING")
             .is_some_and(|v| !v.is_empty() && v != "0")
             && truthy(&self.token()?))
     }

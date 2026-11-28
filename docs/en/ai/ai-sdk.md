@@ -2,7 +2,7 @@
 
 ## Support status {#support-status}
 
-The optional `ai` feature provides Laravel-style `Ai`, `AiManager`, `Agent`, and a text fake. Use OpenAI Responses, OpenAI-compatible Chat Completions, Anthropic Messages, or Gemini GenerateContent for text and streaming. Agents can save text conversations in the application database.
+The optional `ai` feature provides `Ai`, `AiManager`, `Agent`, and a text fake. Use OpenAI Responses, OpenAI-compatible Chat Completions, Anthropic Messages, or Gemini GenerateContent for text and streaming. Agents can save text conversations in the application database.
 
 The SDK and gateway use the framework’s [HTTP client](../digging-deeper/http-client.md).
 
@@ -91,7 +91,7 @@ A confirmed connection setup failure, rate limit, insufficient credit, or suppor
 
 For built-in text protocols, the SDK retries the same request once when a rate limit or supported overload response supplies an integer `Retry-After` from 0 to 10 seconds. An exhausted quota or credit response goes directly to failover handling. The retry keeps the original invocation ID and emits a failover event only if the connection changes.
 
-Anthropic Messages can retry or fail over on HTTP 529 and fail over on credit errors recognized by the fixed Laravel baseline. Applications can match `AiError::ProviderOverloaded` or `AiError::ProviderInsufficientCredits` to read the HTTP status. The error omits the upstream body.
+Anthropic Messages can retry or fail over on HTTP 529 and fail over on credit errors recognized by the SDK. Applications can match `AiError::ProviderOverloaded` or `AiError::ProviderInsufficientCredits` to read the HTTP status. The error omits the upstream body.
 
 ### Agent prompt events {#agent-prompt-events}
 
@@ -1109,7 +1109,7 @@ Bedrock supports local functions configured with `with_tools` in both Converse a
 
 With the AWS default credential chain, the SDK confirms the caller through STS `GetCallerIdentity`. Another application process can approve a pending tool or continue a conversation with its saved signed tool steps using the same Bedrock connection, model, and IAM role. Temporary credentials can rotate within the same role. Approval recovery rejects the request before running any tool if the caller changes or cannot be verified. Signatures and redacted reasoning stay in the internal replay state. Explicit Bearer or SigV4 credentials follow their existing replay rules.
 
-Bedrock supports `with_schema` for ordinary and streamed calls. The SDK sends the schema in a dedicated tool definition and treats its arguments as the final JSON response. With local functions, it allows them on earlier steps and selects the schema tool on the final step. For models in the pinned Laravel list that reject forced tool selection, it sends the schema as a system instruction and checks that the final text decodes to a JSON object.
+Bedrock supports `with_schema` for ordinary and streamed calls. The SDK sends the schema in a dedicated tool definition and treats its arguments as the final JSON response. With local functions, it allows them on earlier steps and selects the schema tool on the final step. For models that reject forced tool selection, it sends the schema as a system instruction and checks that the final text decodes to a JSON object.
 
 For Bedrock text embeddings, set `AI_EMBEDDINGS_PROVIDER=bedrock` and `BEDROCK_EMBEDDING_MODEL=amazon.titan-embed-text-v2:0`, then use `Embeddings::for` (`Embeddings::r#for` in Rust). Titan sends one input per request and defaults to 1024 dimensions. Use `.dimensions(256)` or `.dimensions(512)` with Titan V2 when your vector index requires that size. Cohere Embed models send the inputs in one request as `search_document` and use the model's native vector size.
 
@@ -1270,7 +1270,7 @@ AI_TRANSCRIPTION_PROVIDER=mistral
 MISTRAL_TRANSCRIPTION_MODEL=voxtral-mini-transcribe-3-0
 ```
 
-Speech defaults to MP3 and also supports WAV, Opus, FLAC and PCM. `male()` selects `en_paul_neutral`, while the default and `female()` select `gb_jane_neutral`. Use `voice()` for a Mistral voice ID. The Mistral driver follows Laravel’s mapping and takes speech direction from the input text. `diarize(true)` requests speaker segments and takes precedence over `language()`.
+Speech defaults to MP3 and also supports WAV, Opus, FLAC and PCM. `male()` selects `en_paul_neutral`, while the default and `female()` select `gb_jane_neutral`. Use `voice()` for a Mistral voice ID. The Mistral driver takes speech direction from the input text. `diarize(true)` requests speaker segments and takes precedence over `language()`.
 
 Gemini uses the native Interactions API for speech and transcription. Set `AI_AUDIO_PROVIDER=gemini` with `GEMINI_AUDIO_MODEL`, or `AI_TRANSCRIPTION_PROVIDER=gemini` with `GEMINI_TRANSCRIPTION_MODEL`. Both use `GEMINI_API_KEY` and accept a `GEMINI_URL` override. Speech defaults to WAV and also accepts explicit PCM. The SDK wraps legacy PCM replies as WAV when needed. Transcription models can return speaker turns assembled from word timestamps. General-purpose Gemini models can return plain text or timed segments through the same SDK.
 

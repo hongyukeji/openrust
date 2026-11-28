@@ -7,7 +7,7 @@ use serde_json::json;
 use std::{collections::BTreeMap, sync::Arc};
 fn service(token: &str) -> Service {
     Service::new(BTreeMap::from([
-        ("LARAVEL_PARALLEL_TESTING".into(), "1".into()),
+        ("PARALLEL_TESTING".into(), "1".into()),
         ("TEST_TOKEN".into(), token.into()),
     ]))
     .with_default_isolation()

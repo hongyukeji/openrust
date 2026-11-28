@@ -119,7 +119,7 @@ impl WithoutOverlapping {
             key: key.into(),
             release_after: Some(Delay::For(Duration::ZERO)),
             expires_after: Duration::ZERO,
-            prefix: "laravel-queue-overlap:".into(),
+            prefix: "queue:overlap:".into(),
             shared: false,
         }
     }

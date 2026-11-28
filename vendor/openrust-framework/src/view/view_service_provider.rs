@@ -33,7 +33,7 @@ impl ServiceProvider for ViewServiceProvider {
                 .iter()
                 .map(|(path, bytes)| (path.as_str(), *bytes))
                 .collect();
-            self.publishes(app, &files, "laravel-errors")
+            self.publishes(app, &files, "error-views")
         })
     }
 

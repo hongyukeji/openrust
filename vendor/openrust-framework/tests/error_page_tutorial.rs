@@ -469,7 +469,7 @@ async fn artisan_publishes_eight_default_pages_without_overwriting_customization
     async fn publish(root: &std::path::Path, force: bool) {
         let mut arguments = vec![
             "vendor:publish".into(),
-            "--tag=laravel-errors".into(),
+            "--tag=error-views".into(),
             "--no-interaction".into(),
         ];
         if force {

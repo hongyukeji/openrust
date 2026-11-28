@@ -2,12 +2,12 @@
 use crate::{Error, QueuedCommand, Result};
 use serde_json::Value;
 
-pub const PAUSE: &str = "Laravel\\Horizon\\SupervisorCommands\\Pause";
-pub const CONTINUE_WORKING: &str = "Laravel\\Horizon\\SupervisorCommands\\ContinueWorking";
-pub const RESTART: &str = "Laravel\\Horizon\\SupervisorCommands\\Restart";
-pub const TERMINATE: &str = "Laravel\\Horizon\\SupervisorCommands\\Terminate";
-pub const SCALE: &str = "Laravel\\Horizon\\SupervisorCommands\\Scale";
-pub const BALANCE: &str = "Laravel\\Horizon\\SupervisorCommands\\Balance";
+pub const PAUSE: &str = "Horizon\\SupervisorCommands\\Pause";
+pub const CONTINUE_WORKING: &str = "Horizon\\SupervisorCommands\\ContinueWorking";
+pub const RESTART: &str = "Horizon\\SupervisorCommands\\Restart";
+pub const TERMINATE: &str = "Horizon\\SupervisorCommands\\Terminate";
+pub const SCALE: &str = "Horizon\\SupervisorCommands\\Scale";
+pub const BALANCE: &str = "Horizon\\SupervisorCommands\\Balance";
 
 pub(crate) enum Command {
     Pause,

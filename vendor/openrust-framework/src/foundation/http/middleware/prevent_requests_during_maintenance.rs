@@ -25,7 +25,7 @@ use crate::{
     support::facades::{Cookie, Redirect},
 };
 
-const BYPASS_COOKIE: &str = "laravel_maintenance";
+const BYPASS_COOKIE: &str = "maintenance_bypass";
 const BYPASS_MINUTES: i64 = 12 * 60;
 
 /// Enforces application maintenance state before route middleware runs.

@@ -219,7 +219,7 @@ async fn queueing_uses_the_formal_connection_and_normalizes_fifo_names_without_a
         ("app".into(),json!({"env":"testing"})),
         ("queue".into(),json!({"default":"cloud","connections":{"cloud":{"driver":"cloud","queues":["priority.fifo"],"connection":{"prefix":"https://sqs.test/account","suffix":"-env","queue":"default","key":"test","secret":"test","region":"us-east-1"}}}})),
     ].into()))).unwrap();
-    std::fs::write(app.root().join(".env"), "LARAVEL_CLOUD=1\n").unwrap();
+    std::fs::write(app.root().join(".env"), "MANAGED_CLOUD=1\n").unwrap();
     app.boot().await.unwrap();
     let bytes = Arc::new(Mutex::new(Vec::new()));
     let capture = bytes.clone();

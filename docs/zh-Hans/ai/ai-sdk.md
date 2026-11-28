@@ -2,7 +2,7 @@
 
 ## 支持状态 {#support-status}
 
-可选 `ai` feature 提供 Laravel 风格的 `Ai`、`AiManager`、`Agent` 和文本 Fake。普通文本和流式调用支持 OpenAI Responses、OpenAI 兼容 Chat Completions、Anthropic Messages 和 Gemini GenerateContent。Agent 可以将文本会话保存在应用数据库。
+可选 `ai` feature 提供 `Ai`、`AiManager`、`Agent` 和文本 Fake。普通文本和流式调用支持 OpenAI Responses、OpenAI 兼容 Chat Completions、Anthropic Messages 和 Gemini GenerateContent。Agent 可以将文本会话保存在应用数据库。
 
 SDK 和网关复用框架的 [HTTP 客户端](../digging-deeper/http-client.md)。
 
@@ -91,7 +91,7 @@ let answer = responder.prompt("What can I do next?").await?;
 
 内置文本协议遇到限流或指定的过载状态时，如果上游的 `Retry-After` 是 0 到 10 秒的整数，SDK 会等待后重试当前请求一次。上游报告额度或余额耗尽时直接按故障转移规则处理。切换事件只记录连接切换，同连接重试沿用原调用 ID。
 
-Anthropic Messages 的 HTTP 529 可触发重试或切换。Messages 返回符合固定 Laravel 基线的额度错误时也可切换。发生这两类错误时，应用可分别匹配 `AiError::ProviderOverloaded` 和 `AiError::ProviderInsufficientCredits`，获取 HTTP 状态。原始错误正文不会进入应用错误。
+Anthropic Messages 的 HTTP 529 可触发重试或切换。Messages 返回SDK 可识别的额度错误时也可切换。发生这两类错误时，应用可分别匹配 `AiError::ProviderOverloaded` 和 `AiError::ProviderInsufficientCredits`，获取 HTTP 状态。原始错误正文不会进入应用错误。
 
 ### Agent 提示事件 {#agent-prompt-events}
 
@@ -1109,7 +1109,7 @@ Bedrock 的 Converse 和 ConverseStream 均可通过 `with_tools` 调用本地�
 
 使用 AWS 默认凭证链时，SDK 通过 STS `GetCallerIdentity` 确认调用者。另一个应用进程可以用同一 Bedrock 连接、模型和 IAM 角色批准待执行的工具，也可以在继续会话时回放已保存的签名工具步骤。同一角色刷新临时凭证后仍可继续。恢复待审批工具时，身份变更或无法确认会在执行工具前拒绝请求。签名和脱敏推理保留在内部回放状态中。显式 Bearer 或 SigV4 凭证继续使用原有回放规则。
 
-Bedrock 的普通和流式调用均支持 `with_schema`。SDK 通过专用工具定义发送 Schema，并将该工具的参数作为最终 JSON 响应。与本地函数混用时，前面的回合可以调用本地函数，最后一轮选择结构化工具。对于固定 Laravel 基线中拒绝强制选工具的模型，SDK 把 Schema 加入系统指令，并检查最终文本能否解码为 JSON 对象。
+Bedrock 的普通和流式调用均支持 `with_schema`。SDK 通过专用工具定义发送 Schema，并将该工具的参数作为最终 JSON 响应。与本地函数混用时，前面的回合可以调用本地函数，最后一轮选择结构化工具。对于拒绝强制选工具的模型，SDK 把 Schema 加入系统指令，并检查最终文本能否解码为 JSON 对象。
 
 使用 Bedrock 文本向量时，设置 `AI_EMBEDDINGS_PROVIDER=bedrock` 和 `BEDROCK_EMBEDDING_MODEL=amazon.titan-embed-text-v2:0`，然后调用 `Embeddings::r#for`。Titan 每次请求发送一条输入，默认 1024 维。向量索引需要其他维数时，Titan V2 支持 `.dimensions(256)` 和 `.dimensions(512)`。Cohere Embed 模型用 `search_document` 一次发送整批输入，维数由模型决定。
 
@@ -1270,7 +1270,7 @@ AI_TRANSCRIPTION_PROVIDER=mistral
 MISTRAL_TRANSCRIPTION_MODEL=voxtral-mini-transcribe-3-0
 ```
 
-语音默认返回 MP3，也支持 WAV、Opus、FLAC 和 PCM。`male()` 使用 `en_paul_neutral`，默认音色和 `female()` 使用 `gb_jane_neutral`。可通过 `voice()` 指定 Mistral 音色 ID。此驱动沿用 Laravel 的映射，朗读风格通过输入文本表达。`diarize(true)` 请求带说话人标记的分段，优先于 `language()`。
+语音默认返回 MP3，也支持 WAV、Opus、FLAC 和 PCM。`male()` 使用 `en_paul_neutral`，默认音色和 `female()` 使用 `gb_jane_neutral`。可通过 `voice()` 指定 Mistral 音色 ID。朗读风格通过输入文本表达。`diarize(true)` 请求带说话人标记的分段，优先于 `language()`。
 
 Gemini 通过原生 Interactions API 合成语音和转录音频。合成设置 `AI_AUDIO_PROVIDER=gemini` 和 `GEMINI_AUDIO_MODEL`，转录设置 `AI_TRANSCRIPTION_PROVIDER=gemini` 和 `GEMINI_TRANSCRIPTION_MODEL`。两者均使用 `GEMINI_API_KEY`，可用 `GEMINI_URL` 覆盖连接地址。语音默认返回 WAV，也可显式选择 PCM。上游旧版返回裸 PCM 时，SDK 可封装为 WAV。专用转录模型按词级时间戳归并说话人轮次。通用 Gemini 模型通过同一入口返回文本或带时间戳的分段。
 

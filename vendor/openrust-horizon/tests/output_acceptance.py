@@ -79,7 +79,7 @@ def run_case(binary, mode):
             if mode in ('supervisor', 'ansi'):
                 run(HORIZON_PROBE_COMMAND_QUEUE=json.dumps({
                     'action': 'push', 'name': 'callback',
-                    'command': 'Laravel\\Horizon\\SupervisorCommands\\Terminate', 'options': [],
+                    'command': 'Horizon\\SupervisorCommands\\Terminate', 'options': [],
                 }))
             else:
                 run('artisan', 'horizon:terminate')

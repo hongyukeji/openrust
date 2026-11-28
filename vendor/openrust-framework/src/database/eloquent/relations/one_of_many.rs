@@ -126,14 +126,10 @@ impl OneOfMany {
         outer_group_table: Option<&str>,
         group: impl Fn(Builder<'static, R>) -> DatabaseResult<query::Builder<'static>>,
     ) -> DatabaseResult<Builder<'static, R>> {
-        let alias = [
-            "laravel_candidates",
-            "laravel_candidates_1",
-            "laravel_candidates_2",
-        ]
-        .into_iter()
-        .find(|alias| *alias != related.table_name() && Some(*alias) != outer_group_table)
-        .expect("three aliases for two tables");
+        let alias = ["orm_candidates", "orm_candidates_1", "orm_candidates_2"]
+            .into_iter()
+            .find(|alias| *alias != related.table_name() && Some(*alias) != outer_group_table)
+            .expect("three aliases for two tables");
         // Narrow the candidate group by each preceding aggregate before
         // calculating the next one, including the primary key tie breaker.
         for (index, (column, aggregate)) in self.columns.iter().enumerate() {

@@ -38,7 +38,7 @@ pub(super) async fn acquire(
     let repository = manager.store(Some(&store)).map_err(backend)?;
     // Frame the name so separators in job names or IDs cannot alias other jobs.
     let key = format!(
-        "laravel_unique_job:{}:{}:{}",
+        "queue:unique-job:{}:{}:{}",
         payload.name().len(),
         payload.name(),
         policy.id

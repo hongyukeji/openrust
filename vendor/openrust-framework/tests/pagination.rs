@@ -514,14 +514,14 @@ fn pivot_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
                         .state()
                         .get_attributes()
                         .keys()
-                        .all(|key| !key.starts_with("laravel_pivot_"))
+                        .all(|key| !key.starts_with("orm_pivot_"))
                 );
                 assert!(
                     label
                         .state()
                         .get_original()
                         .keys()
-                        .all(|key| !key.starts_with("laravel_pivot_"))
+                        .all(|key| !key.starts_with("orm_pivot_"))
                 );
                 let pivot = label.get_relation::<PageMembership>("membership").unwrap();
                 assert!(pivot.get_attribute("weight").is_none());
@@ -1237,8 +1237,8 @@ fn relationship_cursor_page(_: &mut Request) -> HttpFuture<'_, Result<Response, 
                 let Some(Value::Text(value)) = pivot.get_attribute("label") else {
                     panic!("missing pivot value");
                 };
-                assert!(label.get_attribute("laravel_pivot_0").is_none());
-                assert!(label.get_raw_original("laravel_pivot_0").is_none());
+                assert!(label.get_attribute("orm_pivot_0").is_none());
+                assert!(label.get_raw_original("orm_pivot_0").is_none());
                 pivot_values.push(value.clone());
             }
             let custom = BelongsToMany::<Article, Label>::new(
@@ -1370,7 +1370,7 @@ fn relationship_chunk_page(_: &mut Request) -> HttpFuture<'_, Result<Response, H
                     let color: Vec<_> = models
                         .iter()
                         .map(|model| {
-                            assert!(model.get_attribute("laravel_pivot_0").is_none());
+                            assert!(model.get_attribute("orm_pivot_0").is_none());
                             let key = format!("pivot-{}", id(model.get_key()));
                             assert!(models.get_by_key(key).is_some());
                             let pivot = model.get_relation::<Pivot>("pivot").unwrap();

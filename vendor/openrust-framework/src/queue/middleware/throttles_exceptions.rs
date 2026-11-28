@@ -56,7 +56,7 @@ impl ThrottlesExceptions {
         Self {
             max_attempts,
             decay: decay_seconds,
-            prefix: "laravel_throttles_exceptions:".into(),
+            prefix: "queue:throttles-exceptions:".into(),
             key: None,
             by_job: false,
             backoff: Box::new(|_| 0),

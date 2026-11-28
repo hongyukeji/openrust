@@ -8171,7 +8171,7 @@ async fn verify_eager_limits<const N: usize>(db: &Connection, mysql: bool, paren
                     indexes.map(|index| &post_keys[index])
                 );
                 for post in posts {
-                    assert!(post.get_attribute("laravel_row").is_none());
+                    assert!(post.get_attribute("orm_row").is_none());
                     if name == "featured" {
                         let pivot = post.get_relation::<Pivot>("pivot").unwrap();
                         assert_eq!(pivot.get_attribute("label"), Some(&"rank fixture".into()));
@@ -8190,8 +8190,8 @@ async fn verify_eager_limits<const N: usize>(db: &Connection, mysql: bool, paren
                 indexes.map(|index| &comment_keys[index])
             );
             assert!(comments.iter().all(|comment| {
-                comment.get_attribute("laravel_row").is_none()
-                    && comment.get_attribute("laravel_through_key").is_none()
+                comment.get_attribute("orm_row").is_none()
+                    && comment.get_attribute("orm_through_key").is_none()
             }));
         }
     }
@@ -8366,7 +8366,7 @@ async fn verify(db: Connection, other: Connection, mysql: bool) {
             .unwrap();
         assert_eq!(posts.len(), 1);
         assert_eq!(posts[0].get_key(), key);
-        assert!(posts[0].get_attribute("laravel_row").is_none());
+        assert!(posts[0].get_attribute("orm_row").is_none());
     }
     let baseline = if mysql { select_count(&db).await } else { 0 };
     let aggregates = Author::query_on(&db)

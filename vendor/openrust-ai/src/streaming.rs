@@ -330,7 +330,7 @@ impl StreamableAgentResponse {
         self.using_protocol(AgentUserInteractionProtocol::new(thread_id, run_id))
     }
 
-    /// 以 Laravel 默认的 SSE 数据帧返回 Agent 事件。
+    /// 以默认 SSE 数据帧返回 Agent 事件。
     pub fn to_response(mut self) -> Response {
         let protocol = self.protocol.take();
         let mut events = self.into_stream();

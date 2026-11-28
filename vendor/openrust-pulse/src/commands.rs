@@ -58,7 +58,7 @@ fn error(e: impl std::fmt::Display) -> ConsoleError {
     ConsoleError::new(e.to_string())
 }
 fn vapor_enabled(value: &str) -> bool {
-    // Laravel 的 Env::get 先处理保留字，再去掉成对引号，最后由命令转为布尔值。
+    // Env::get 先处理保留字，再去掉成对引号，最后由命令转为布尔值。
     if ["false", "(false)", "empty", "(empty)", "null", "(null)"]
         .iter()
         .any(|literal| value.eq_ignore_ascii_case(literal))

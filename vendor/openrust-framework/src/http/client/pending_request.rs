@@ -801,7 +801,7 @@ impl PendingRequest {
                         descriptors.extend(input.descriptor);
                     }
                 }
-                // Laravel 先发送普通字段，然后按登记顺序追加附件。
+                // 先发送普通字段，然后按登记顺序追加附件。
                 for Attachment {
                     name,
                     part,

@@ -180,7 +180,7 @@ async fn maintenance() -> Result<Response, HttpError> {
 發布八份預設範本後即可修改：
 
 ```sh
-./artisan vendor:publish --tag=laravel-errors
+./artisan vendor:publish --tag=error-views
 ```
 
 此既有外部標籤為命令相容保留。發布預設不覆寫已有檔案，明確傳入 `--force` 才覆寫。預設範本顯示狀態及通用標題，不輸出內部例外訊息。

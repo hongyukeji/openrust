@@ -1032,7 +1032,7 @@ async fn verify_replication(config: Json, id: &str) {
         )
         .await
         .unwrap();
-    source.set_attribute("laravel_through_key", 1_i64);
+    source.set_attribute("orm_through_key", 1_i64);
     source.set_attribute("title", "unsaved-edit");
     source.merge_casts([(
         "title",
@@ -1323,7 +1323,7 @@ async fn verify_replication(config: Json, id: &str) {
         "secret",
         "created_at",
         "updated_at",
-        "laravel_through_key",
+        "orm_through_key",
     ] {
         assert!(copy.get_attribute(column).is_none(), "{column}");
     }

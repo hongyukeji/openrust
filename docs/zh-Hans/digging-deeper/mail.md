@@ -264,7 +264,7 @@ CommonMark 和表格始终可用。在 `config/mail.rs` 的 `mail.markdown.exten
 将 `mail.markdown.secured_encoding` 设为 `true` 后，Markdown 正文中通过 `{{ $value }}` 插入的字符串按字面显示。比如值为 `[View](https://example.com)` 时，邮件会原样显示该文本。模板可以写 `[View]({{ $url }})` 来动态指定链接目的地。HTML 转义和 URL 过滤仍然生效。该选项默认关闭，按应用生效，涵盖自动生成的纯文本邮件。
 
 ```sh
-./artisan vendor:publish --tag=laravel-mail
+./artisan vendor:publish --tag=mail-views
 ```
 
 编辑 `html/layout.blade.html` 和 `text/layout.blade.html` 可添加页眉、页脚或外层内容。保留 `{!! $slot !!}` 作为渲染后正文的位置。修改 `html/themes/default.css` 可更新默认主题。`mail.markdown.paths` 中的相对路径按应用根目录解析，按声明顺序查找，随后使用标准发布目录。只有传入 `--force` 才会覆盖已有文件。

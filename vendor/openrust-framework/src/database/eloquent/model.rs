@@ -659,7 +659,7 @@ pub trait Model: Sized + Send + Sync + 'static {
                         || (column != metadata.primary_key
                             && Some(column) != metadata.created_at
                             && Some(column) != metadata.updated_at
-                            && column != "laravel_through_key"
+                            && column != "orm_through_key"
                             && !self.unique_ids_for_instance().contains(&column)
                             && !metadata.refreshes.contains(&column)
                             && !except.contains(&column))

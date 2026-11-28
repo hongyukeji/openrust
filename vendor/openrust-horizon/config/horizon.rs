@@ -11,7 +11,7 @@ use openrust::config::{ConfigError, Environment, Value};
 | trim 为记录保留分钟数；metrics.trim_snapshots 为指标快照条数。
 */
 pub fn load(environment: &Environment) -> Result<Value, ConfigError> {
-    let name = environment.get_utf8("APP_NAME")?.unwrap_or("laravel");
+    let name = environment.get_utf8("APP_NAME")?.unwrap_or("application");
     let prefix = format!(
         "{}_horizon:",
         openrust::support::Str::slug_with(name, "_", Some("en"), &[("@", "at")])

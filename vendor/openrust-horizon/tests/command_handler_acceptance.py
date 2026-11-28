@@ -7,7 +7,7 @@ import sys
 import tempfile
 import time
 
-PAUSE = r'Laravel\Horizon\SupervisorCommands\Pause'
+PAUSE = r'Horizon\SupervisorCommands\Pause'
 
 
 def main(binary):
@@ -87,7 +87,7 @@ def main(binary):
             queue('ordinary', PAUSE, options)
             until(lambda: 'is paused' in run('artisan', 'horizon:supervisor-status', 'ordinary',
                                              accepted=(0, 1, 2)))
-            queue('ordinary', r'Laravel\Horizon\SupervisorCommands\Terminate', [])
+            queue('ordinary', r'Horizon\SupervisorCommands\Terminate', [])
             assert ordinary.wait(timeout=15) == 0, ordinary.stderr.read()
             print('PASS: named handler deployment, same-name override, raw options, exit status and app isolation')
         finally:

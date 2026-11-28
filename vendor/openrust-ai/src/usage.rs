@@ -169,7 +169,7 @@ impl OpenAiUsage {
     pub(crate) fn into_xai_responses(mut self) -> Usage {
         let total = self.total_tokens.take();
         let cost = self.cost_in_usd_ticks.as_ref().and_then(Value::as_u64);
-        // 固定 Laravel 基线使用分开计数。报告总数时，用它区分是否已包含推理。
+        // 输入、输出和推理分开计数。报告总数时，用它区分是否已包含推理。
         let mut usage = Usage::from(self);
         usage.cost_in_usd_ticks = cost;
         if let Some((output, reasoning)) = usage.completion_tokens.zip(usage.reasoning_tokens)

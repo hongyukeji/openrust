@@ -22,8 +22,8 @@ pub trait FeatureScopeSerializeable {
 impl Scope {
     pub fn serialize(&self, use_morph_map: bool) -> String {
         match self {
-            Self::Null => "__laravel_null".into(),
-            Self::Global => "__laravel_global".into(),
+            Self::Null => "__feature_null".into(),
+            Self::Global => "__feature_global".into(),
             Self::String(value) | Self::Custom(value) => value.clone(),
             Self::Number(value) => {
                 if value.is_f64() {

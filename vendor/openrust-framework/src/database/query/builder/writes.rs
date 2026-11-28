@@ -214,7 +214,7 @@ impl Builder<'_> {
         let alias = mysql && self.grammar.uses_upsert_alias();
         if mysql {
             if alias {
-                sql.push_str(" as laravel_upsert_alias");
+                sql.push_str(" as orm_upsert_alias");
             }
             sql.push_str(" on duplicate key update ");
         } else {
@@ -232,7 +232,7 @@ impl Builder<'_> {
                     let value = if !mysql {
                         format!("\"excluded\".{column}")
                     } else if alias {
-                        format!("`laravel_upsert_alias`.{column}")
+                        format!("`orm_upsert_alias`.{column}")
                     } else {
                         format!("values({column})")
                     };

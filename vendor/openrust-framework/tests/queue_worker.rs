@@ -3508,7 +3508,7 @@ async fn verify_job_overlap(
     let payload = Payload::new("overlap_holder", ()).unwrap();
     assert_eq!(
         WithoutOverlapping::new("resource").get_lock_key(&payload),
-        "laravel-queue-overlap:overlap_holder:resource",
+        "queue:overlap:overlap_holder:resource",
     );
     assert_eq!(
         WithoutOverlapping::new("resource")

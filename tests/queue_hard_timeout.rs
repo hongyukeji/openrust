@@ -2916,7 +2916,7 @@ mod acceptance {
         // Overflow acceptance purges the configured Redis database. Use a dedicated instance.
         if let Ok(mode) = std::env::var("OPENRUST_TEST_SQS_OVERFLOW") {
             let count = || async {
-                let pattern = redis.key("*laravel:sqs-payloads:*");
+                let pattern = redis.key("*queue:sqs-payloads:*");
                 let openrust::redis::Value::Array(keys) =
                     redis.command("KEYS", &[pattern.as_bytes()]).await.unwrap()
                 else {
@@ -2956,7 +2956,7 @@ mod acceptance {
             let retained = retained + usize::from(mode == "retain");
             assert_eq!(count().await, retained);
             if mode == "retain" {
-                let pattern = redis.key("*laravel:sqs-payloads:*");
+                let pattern = redis.key("*queue:sqs-payloads:*");
                 let openrust::redis::Value::Array(keys) =
                     redis.command("KEYS", &[pattern.as_bytes()]).await.unwrap()
                 else {

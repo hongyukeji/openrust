@@ -102,7 +102,7 @@ let delivery = MailDelivery::Message(Box::new(
 ));
 ```
 
-未指定主题时，邮件渠道根据通知类型名生成主题。运行 `./artisan vendor:publish --tag=laravel-notifications`，可编辑 `resources/views/vendor/notifications/email.blade.html` 覆盖默认视图。 要为单条消息选择模板，可调用 `view` 设置 HTML 视图，再按需用 `text` 添加纯文本视图。对新消息直接调用 `text` 可只生成纯文本。
+未指定主题时，邮件渠道根据通知类型名生成主题。运行 `./artisan vendor:publish --tag=notification-views`，可编辑 `resources/views/vendor/notifications/email.blade.html` 覆盖默认视图。 要为单条消息选择模板，可调用 `view` 设置 HTML 视图，再按需用 `text` 添加纯文本视图。对新消息直接调用 `text` 可只生成纯文本。
 
 ### 发件人和收件人 {#sender-and-recipients}
 

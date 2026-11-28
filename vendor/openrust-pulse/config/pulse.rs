@@ -49,13 +49,10 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         }
     }
     recorders["CacheInteractions"]["ignore"] = serde_json::json!([
-        r"/(^laravel_vapor_job_attemp(t?)s:)/",
         r"/^.+@.+\|(?:(?:\d+\.\d+\.\d+\.\d+)|[0-9a-fA-F:]+)(?::timer)?$/",
         r"/^[a-zA-Z0-9]{40}$/",
         r"/^illuminate:/",
         r"/^openrust:/",
-        r"/^laravel:pulse:/",
-        r"/^laravel:reverb:/",
         r"/^nova/",
         r"/^telescope:/"
     ]);

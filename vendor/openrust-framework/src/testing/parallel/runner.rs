@@ -24,7 +24,7 @@ pub(crate) async fn run(
     let mut harness = Vec::<OsString>::new();
     let mut environment = vec![
         ("APP_ENV".to_owned(), "testing".to_owned()),
-        ("LARAVEL_PARALLEL_TESTING".into(), "1".into()),
+        ("PARALLEL_TESTING".into(), "1".into()),
         ("OPENRUST_PARALLEL_TEST_CASE_PROCESS".into(), "1".into()),
     ];
     let mut after_separator = false;
@@ -71,11 +71,11 @@ pub(crate) async fn run(
             "--without-databases" => Some("WITHOUT_DATABASES"),
             _ => None,
         } {
-            environment.push((format!("LARAVEL_PARALLEL_TESTING_{option}"), "1".into()));
+            environment.push((format!("PARALLEL_TESTING_{option}"), "1".into()));
             continue;
         }
         if value == "--without-cache" {
-            environment.push(("LARAVEL_PARALLEL_TESTING_WITHOUT_CACHE".into(), "1".into()));
+            environment.push(("PARALLEL_TESTING_WITHOUT_CACHE".into(), "1".into()));
             continue;
         }
         if value == "--message-format" {

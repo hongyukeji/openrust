@@ -568,7 +568,7 @@ async fn change_counters_in_transaction<M: Model>(
     for (index, (column, step)) in columns.iter().enumerate() {
         let quoted = connection.grammar.column(column)?;
         projection = projection.select_raw(
-            &format!("{quoted} {operator} ? as laravel_counter_{index}"),
+            &format!("{quoted} {operator} ? as orm_counter_{index}"),
             vec![step.clone()],
         );
     }

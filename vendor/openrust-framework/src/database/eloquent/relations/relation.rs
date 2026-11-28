@@ -452,10 +452,10 @@ impl<P: Model, R: Model> RelationKeys<P, R> {
         }
         let mut query = R::query_on(connection);
         if parent_table == R::metadata().table {
-            let alias = if parent_table == "laravel_reserved_0" {
-                "laravel_reserved_1"
+            let alias = if parent_table == "orm_reserved_0" {
+                "orm_reserved_1"
             } else {
-                "laravel_reserved_0"
+                "orm_reserved_0"
             };
             query = query.alias_relation(alias);
         }

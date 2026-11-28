@@ -327,7 +327,7 @@ fn session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         store.start().await?;
         request
             .with_container(async move {
-                R::set_laravel_session(store)?;
+                R::set_session(store)?;
                 assert!(R::has_session()?);
                 assert!(R::has_previous_session()?);
                 R::session(|session| session.put("visited", json!(true)))??;

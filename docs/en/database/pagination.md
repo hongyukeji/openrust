@@ -253,7 +253,7 @@ impl ServiceProvider for AppServiceProvider {
 Select `pagination::semantic-ui` explicitly for numbered Semantic UI links. All nine built-in templates are published to `resources/views/vendor/pagination`. Edit a published template to override the built-in version. Add `--force` to replace existing files.
 
 ```bash
-./artisan vendor:publish --tag=laravel-pagination
+./artisan vendor:publish --tag=pagination-views
 ```
 
 ## Pagination Windows and JSON {#pagination-windows-and-json}

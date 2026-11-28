@@ -40,7 +40,7 @@ async fn fixture(url: Option<String>) -> TestApp {
 }
 fn service() -> Service {
     Service::new(BTreeMap::from([
-        ("LARAVEL_PARALLEL_TESTING".into(), "1".into()),
+        ("PARALLEL_TESTING".into(), "1".into()),
         ("OPENRUST_PARALLEL_TEST_CASE_PROCESS".into(), "1".into()),
         ("TEST_TOKEN".into(), "parallel_contract".into()),
     ]))

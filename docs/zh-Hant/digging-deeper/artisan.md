@@ -27,7 +27,7 @@ Windows 上使用 `artisan.bat`。編譯後的應用程式透過 `main artisan` 
 `Application::handle_command` 呼叫 Console Kernel 的 `handle` 和 `terminate`。Kernel 完成引導後載入延遲 Provider，再登記命令清單、框架內建命令和應用程式命令，最後分派。
 
 
-### 在 Docker 中執行 Artisan {#laravel-sail}
+### 在 Docker 中執行 Artisan {#artisan-in-docker}
 
 在應用程式根目錄，HTTP 和 Artisan 使用同一份 [Docker Compose 設定](../getting-started/deployment.md#docker-deployment)。應用程式容器執行時用 `exec`；應用程式停止後若只需查看命令說明，可用一次性的 `run`。
 

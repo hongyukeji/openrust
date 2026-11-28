@@ -65,7 +65,7 @@ fn get_email_verification_identifier(
 
 ## 憑據生命週期 {#credential-lifecycle}
 
-明確安裝套件提供兩份遷移範本（發佈時依 Laravel 機制產生時間戳記檔名）：`0001_01_01_000020_add_credential_version_to_users_table.rs` 和 `0001_01_01_000021_add_credential_stamp_to_personal_access_tokens_table.rs`，跟隨所設定的使用者及權杖模型資料表和連線。升級應用開始服務前先執行正常遷移。啟用此策略後，既有工作階段須重新驗證，既有個人權杖須重新簽發；請勿手動重設憑據版本。
+明確安裝套件提供兩份遷移範本（發佈時產生時間戳記檔名）：`0001_01_01_000020_add_credential_version_to_users_table.rs` 和 `0001_01_01_000021_add_credential_stamp_to_personal_access_tokens_table.rs`，跟隨所設定的使用者及權杖模型資料表和連線。升級應用開始服務前先執行正常遷移。啟用此策略後，既有工作階段須重新驗證，既有個人權杖須重新簽發；請勿手動重設憑據版本。
 
 產生的 User 保留 Sanctum 的 `create_token` 入口。在已驗證的應用作用域內使用，先完成所需的近期驗證及額外因素；此服務不會替呼叫方執行這些 HTTP 檢查：
 

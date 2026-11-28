@@ -180,7 +180,7 @@ The object also exposes `getHeaders()` and `getPrevious()` (up to 32 source leve
 Publish the eight default templates, then edit the files:
 
 ```sh
-./artisan vendor:publish --tag=laravel-errors
+./artisan vendor:publish --tag=error-views
 ```
 
 This existing external tag is retained for command compatibility. Publishing preserves existing files; `--force` explicitly overwrites them. Default templates show the status and its generic title, without an internal exception message.

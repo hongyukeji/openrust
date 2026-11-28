@@ -56,7 +56,7 @@ impl ServiceProvider for NotificationServiceProvider {
                     "resources/views/vendor/notifications/email.blade.html",
                     super::messages::EMAIL_VIEW.as_bytes(),
                 )],
-                "laravel-notifications",
+                "notification-views",
             )
         })
     }

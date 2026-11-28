@@ -1611,7 +1611,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
     };
     assert_eq!(
         ranked().to_sql().unwrap(),
-        "select * from (select `id`, `category`, `score`, row_number() over (partition by `category` order by case when score >= ? then 0 else 1 end, `score` desc) as `laravel_row` from `app_group_items` where `active` = ?) as `laravel_table` where `laravel_row` <= ? and `laravel_row` > ? order by `laravel_row`"
+        "select * from (select `id`, `category`, `score`, row_number() over (partition by `category` order by case when score >= ? then 0 else 1 end, `score` desc) as `orm_row` from `app_group_items` where `active` = ?) as `orm_table` where `orm_row` <= ? and `orm_row` > ? order by `orm_row`"
     );
     assert_eq!(
         ranked().get_bindings().unwrap(),
@@ -1621,7 +1621,7 @@ async fn group_limits_rank_each_partition_on_mysql_8_4() {
         ranked().get().await.unwrap(),
         ranked().cursor().try_collect::<Vec<_>>().await.unwrap(),
     ] {
-        assert!(rows.iter().all(|row| row.get("laravel_row").is_none()));
+        assert!(rows.iter().all(|row| row.get("orm_row").is_none()));
         let ids = rows
             .iter()
             .map(|row| row.get("id").unwrap())

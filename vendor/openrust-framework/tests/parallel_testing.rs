@@ -14,11 +14,8 @@ use std::{
 };
 fn server(flag: &str, token: Option<&str>) -> BTreeMap<String, String> {
     let mut out = BTreeMap::from([
-        ("LARAVEL_PARALLEL_TESTING".into(), flag.into()),
-        (
-            "LARAVEL_PARALLEL_TESTING_RECREATE_DATABASES".into(),
-            "1".into(),
-        ),
+        ("PARALLEL_TESTING".into(), flag.into()),
+        ("PARALLEL_TESTING_RECREATE_DATABASES".into(), "1".into()),
     ]);
     if let Some(token) = token {
         out.insert("TEST_TOKEN".into(), token.into());

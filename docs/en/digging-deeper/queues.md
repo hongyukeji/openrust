@@ -1047,11 +1047,11 @@ Use `ListenerRegistry::listen_queued::<YourEvent>` with a stable listener ID and
 
 ## Managed queues
 
-The `Cloud` facade reads the application environment snapshot. `hosted()` requires `LARAVEL_CLOUD=1`; `uses_managed_queues()` checks `queue.connections.cloud.driver`, independently of the default queue connection. `queue()` returns the actual managed SQS connection, and `is_managed_queue("priority")` checks its configured queue names strictly.
+The `Cloud` facade reads the application environment snapshot. `hosted()` requires `MANAGED_CLOUD=1`; `uses_managed_queues()` checks `queue.connections.cloud.driver`, independently of the default queue connection. `queue()` returns the actual managed SQS connection, and `is_managed_queue("priority")` checks its configured queue names strictly.
 
 Cloud macros execute synchronously. Their owned argument and return values only require `Any`; thread-local values such as `Rc<Cell<_>>` stay on the calling thread. Registered callbacks must still be `Send + Sync` because the application shares the registry across workers.
 
-In a hosted application, `LARAVEL_CLOUD_MANAGED_QUEUES_CONFIG` can contain the JSON configuration below. The nested `connection` belongs to the existing SQS driver; `queues` lists managed queue names. Credentials are read by each application process and are not included in job payloads.
+In a hosted application, `MANAGED_CLOUD_QUEUES_CONFIG` can contain the JSON configuration below. The nested `connection` belongs to the existing SQS driver; `queues` lists managed queue names. Credentials are read by each application process and are not included in job payloads.
 
 ```json
 {
@@ -1083,7 +1083,7 @@ let normalized = queue.normalize_queue(Some("priority"))?;
 
 Agent polling is enabled only for a matching single queue inside `queue:work`; ordinary callers and multi-queue workers use SQS. The agent receives `processed` or `released` results and owns SQS settlement. Result HTTP 4xx errors remain request errors; connection failures and HTTP 5xx are lost-agent errors. Unix agent transport is supported on Unix systems; other systems can use SQS directly. Shared credential caching and correlated exception reporting are not yet available; real hosted delivery requires separate acceptance.
 
-Managed queue events are newline-delimited JSON sent to `LARAVEL_CLOUD_LOG_SOCKET` (default `unix:///tmp/cloud-init.sock`). `tcp://host:port` is also supported. Events include `queued`, `started`, `processed`, `released` and `failed`; completion includes `duration_ms` and UTC microsecond timestamps. Transport errors return false and do not interrupt queue operations. A cancelled partial write closes that socket so the next event starts a clean connection.
+Managed queue events are newline-delimited JSON sent to `MANAGED_CLOUD_LOG_SOCKET` (default `unix:///tmp/cloud-init.sock`). `tcp://host:port` is also supported. Events include `queued`, `started`, `processed`, `released` and `failed`; completion includes `duration_ms` and UTC microsecond timestamps. Transport errors return false and do not interrupt queue operations. A cancelled partial write closes that socket so the next event starts a clean connection.
 
 `queue:work` daemon polling and stopping finish the current event; a retryable timeout emits `released` and exits 124 without acknowledging the SQS reservation. `--once` does not dispatch daemon stopping events. `Cloud::queue()?.processing_job_details()?` returns the current queue, attempts and start time inside a managed Worker, or `None` when no job is active. Concurrent workers keep separate processing state even when they share an application.
 

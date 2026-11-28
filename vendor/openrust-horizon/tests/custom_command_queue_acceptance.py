@@ -11,8 +11,8 @@ from urllib.parse import urlsplit
 import uuid
 
 
-RESTART = r'Laravel\Horizon\SupervisorCommands\Restart'
-TERMINATE = r'Laravel\Horizon\SupervisorCommands\Terminate'
+RESTART = r'Horizon\SupervisorCommands\Restart'
+TERMINATE = r'Horizon\SupervisorCommands\Terminate'
 
 
 def run_case(binary, transport_type):

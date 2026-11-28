@@ -2110,7 +2110,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                         .is_some_and(|(source, _)| source == column)
                 });
                 if !already_selected {
-                    columns.push(format!("{column} as laravel_pivot_{}", columns.len()));
+                    columns.push(format!("{column} as orm_pivot_{}", columns.len()));
                 }
             }
         }
@@ -2121,9 +2121,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
         names
             .iter()
             .enumerate()
-            .map(|(index, column)| {
-                format!("{}.{column} as laravel_pivot_{index}", self.pivot.table)
-            })
+            .map(|(index, column)| format!("{}.{column} as orm_pivot_{index}", self.pivot.table))
             .collect()
     }
 

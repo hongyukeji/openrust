@@ -66,7 +66,7 @@ struct OverflowStore {
 }
 
 const PAYLOAD_LIMIT: usize = 1024 * 1024;
-const POINTER_PREFIX: &str = "laravel:sqs-payloads:";
+const POINTER_PREFIX: &str = "queue:sqs-payloads:";
 
 #[derive(serde::Deserialize, serde::Serialize)]
 struct Pointer {

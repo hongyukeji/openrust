@@ -938,8 +938,8 @@ impl<'connection> Builder<'connection> {
             return Err(DatabaseError::InvalidQuery("group limit with union"));
         }
         let partition = self.grammar.column(&group.partition)?;
-        let rank = self.grammar.quote("laravel_row")?;
-        let alias = self.grammar.quote("laravel_table")?;
+        let rank = self.grammar.quote("orm_row")?;
+        let alias = self.grammar.quote("orm_table")?;
         let mut window = format!("row_number() over (partition by {partition}");
         let mut window_bindings = Vec::new();
         self.compile_orders(&self.orders, &mut window, &mut window_bindings)?;

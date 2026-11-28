@@ -37,7 +37,7 @@ impl ServiceProvider for PaginationServiceProvider {
                 .iter()
                 .map(|(path, bytes)| (path.as_str(), *bytes))
                 .collect();
-            self.publishes(app, &files, "laravel-pagination")
+            self.publishes(app, &files, "pagination-views")
         })
     }
 }

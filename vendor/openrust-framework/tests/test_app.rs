@@ -624,7 +624,7 @@ async fn publishes_pagination_templates_and_preserves_overrides()
 -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut app = TestApp::create(|builder| builder)?;
     let destination = app.root().join("resources/views/vendor/pagination");
-    app.artisan(["vendor:publish", "--tag=laravel-pagination"])
+    app.artisan(["vendor:publish", "--tag=pagination-views"])
         .await
         .assert_successful();
     for name in [
@@ -644,11 +644,11 @@ async fn publishes_pagination_templates_and_preserves_overrides()
     let file = destination.join("bootstrap-5.blade.html");
     let original = fs::read(&file)?;
     fs::write(&file, "my pagination view")?;
-    app.artisan(["vendor:publish", "--tag=laravel-pagination"])
+    app.artisan(["vendor:publish", "--tag=pagination-views"])
         .await
         .assert_successful();
     assert_eq!(fs::read_to_string(&file)?, "my pagination view");
-    app.artisan(["vendor:publish", "--tag=laravel-pagination", "--force"])
+    app.artisan(["vendor:publish", "--tag=pagination-views", "--force"])
         .await
         .assert_successful();
     assert_eq!(fs::read(file)?, original);

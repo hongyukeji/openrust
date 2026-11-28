@@ -238,7 +238,7 @@ Wrap the entire view in `<x-mail::layout>` to choose its sections yourself. The 
 Publish the HTML and text layouts, component templates, and default stylesheet into `resources/views/vendor/mail`.
 
 ```sh
-./artisan vendor:publish --tag=laravel-mail
+./artisan vendor:publish --tag=mail-views
 ```
 
 Edit `html/layout.blade.html` and `text/layout.blade.html` to add headers, footers, or other wrapping content. Keep `{!! $slot !!}` where the rendered message belongs. Edit `html/themes/default.css` to update the default theme. Roots in `mail.markdown.paths` are resolved relative to the application and are checked in order before the standard published directory. Publishing preserves existing files unless you pass `--force`.

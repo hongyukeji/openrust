@@ -183,7 +183,6 @@ impl NativeWatcher {
                 &json!([
                     "illuminate:queue:restart",
                     "framework/schedule*",
-                    "laravel:reverb:restart",
                     "telescope:*",
                     "openrust:queue:restart",
                     "openrust:reverb:restart"

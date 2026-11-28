@@ -105,7 +105,7 @@ impl CloudManager {
             .ok_or_else(|| BindingResolutionError::FacadeNotSet.into())
     }
     pub fn hosted(&self) -> CloudResult<bool> {
-        Ok(self.owner()?.make::<Environment>()?.get("LARAVEL_CLOUD") == Some("1"))
+        Ok(self.owner()?.make::<Environment>()?.get("MANAGED_CLOUD") == Some("1"))
     }
     pub fn uses_managed_queues(&self) -> CloudResult<bool> {
         Ok(self

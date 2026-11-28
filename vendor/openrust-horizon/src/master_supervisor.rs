@@ -207,7 +207,7 @@ impl SupervisorProcess {
 pub struct AddSupervisor;
 
 impl AddSupervisor {
-    pub const NAME: &str = "Laravel\\Horizon\\MasterSupervisorCommands\\AddSupervisor";
+    pub const NAME: &str = "Horizon\\MasterSupervisorCommands\\AddSupervisor";
 
     pub fn process(&self, master: &mut MasterSupervisor, options: serde_json::Value) -> Result<()> {
         let mut options = SupervisorOptions::from_array(options)?;

@@ -102,7 +102,7 @@ let delivery = MailDelivery::Message(Box::new(
 ));
 ```
 
-The mail channel uses the notification type name as the default subject. Override the default message view by running `./artisan vendor:publish --tag=laravel-notifications` and editing `resources/views/vendor/notifications/email.blade.html`. To select templates for one message, call `view` for HTML and optionally follow it with `text` for the plain-text alternative. Call `text` on a new message for plain text only.
+The mail channel uses the notification type name as the default subject. Override the default message view by running `./artisan vendor:publish --tag=notification-views` and editing `resources/views/vendor/notifications/email.blade.html`. To select templates for one message, call `view` for HTML and optionally follow it with `text` for the plain-text alternative. Call `text` on a new message for plain text only.
 
 ### Sender and recipients {#sender-and-recipients}
 

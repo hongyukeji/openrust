@@ -776,9 +776,6 @@ impl Request {
     pub fn get_route_resolver() -> Result<Option<crate::http::RouteResolver>, HttpError> {
         Ok(Self::instance()?.with(|request| request.get_route_resolver())?)
     }
-    pub fn set_laravel_session(session: crate::session::Store) -> Result<(), HttpError> {
-        Ok(Self::instance()?.with_mut(|request| request.set_laravel_session(session))?)
-    }
     pub fn set_session(session: crate::session::Store) -> Result<(), HttpError> {
         Ok(Self::instance()?.with_mut(|request| request.set_session(session))?)
     }

@@ -116,7 +116,7 @@ def main():
             until(lambda: statuses()[0]['status'] == 'paused')
             pending_job = run(HORIZON_PROBE_DISPATCH='{"record_start":true,"probe_output":"master-replacement"}',
                               HORIZON_PROBE_DISPATCH_UUID='1', HORIZON_PROBE_DISPATCH_QUEUE='added')
-            command = 'Laravel\\Horizon\\SupervisorCommands\\Restart'
+            command = 'Horizon\\SupervisorCommands\\Restart'
             queue('push', name, master=True, command=command, options=[])
             resumed = until(lambda: next((row for row in statuses() if row['status'] == 'running'), None))
             assert resumed['pid'] == master.pid and resumed['name'] == name, resumed

@@ -37,7 +37,7 @@ def main():
             return result.stdout.strip()
 
         def push(command, options):
-            body = dict(action='push', name=name, command='Laravel\\Horizon\\SupervisorCommands\\' + command,
+            body = dict(action='push', name=name, command='Horizon\\SupervisorCommands\\' + command,
                         options=options)
             invoke(HORIZON_PROBE_COMMAND_QUEUE=json.dumps(body))
 

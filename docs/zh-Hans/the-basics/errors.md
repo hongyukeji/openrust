@@ -180,7 +180,7 @@ async fn maintenance() -> Result<Response, HttpError> {
 发布八份默认模板后即可修改：
 
 ```sh
-./artisan vendor:publish --tag=laravel-errors
+./artisan vendor:publish --tag=error-views
 ```
 
 此既有外部标签为命令兼容保留。发布默认不覆盖已有文件，显式传入 `--force` 才覆盖。默认模板显示状态及通用标题，不输出内部异常消息。
