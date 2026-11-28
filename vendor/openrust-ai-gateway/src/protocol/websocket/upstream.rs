@@ -8,9 +8,9 @@ use futures_util::{SinkExt, StreamExt};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use openrust::http::client::{Response, WebSocket, WebSocketMessage};
 use openrust_ai::{AiError, AiResult, TextProvider};
-use serde_json::Value;
+use serde_json::{Value, json};
 
-use super::{MAX_STREAMS, StreamId, WRITE_TIMEOUT};
+use super::{MAX_STREAMS, Steering, SteeringAdmission, StreamId, WRITE_TIMEOUT};
 
 pub(super) struct IdleConnection {
     lane: StreamId,
@@ -30,6 +30,7 @@ pub(in crate::protocol) struct Upstream {
     lane: StreamId,
     continuation: Option<Continuation>,
     pub(in crate::protocol) warmup: bool,
+    pub(in crate::protocol) steering: Arc<Steering>,
 }
 
 impl Upstream {
@@ -38,6 +39,7 @@ impl Upstream {
         lane: StreamId,
         continuation: Option<Continuation>,
         warmup: bool,
+        steering: Arc<Steering>,
     ) -> Self {
         Self {
             idle,
@@ -45,6 +47,7 @@ impl Upstream {
             lane,
             continuation,
             warmup,
+            steering,
         }
     }
 
@@ -70,6 +73,7 @@ impl Upstream {
         provider: &dyn TextProvider,
         scope: String,
         mut data: Value,
+        admission: Option<SteeringAdmission>,
     ) -> AiResult<Response> {
         let cached = {
             let mut idle = self.idle.lock().map_err(|_| AiError::Transport)?;
@@ -113,11 +117,49 @@ impl Upstream {
         );
         let completed = self.completed.clone();
         let lane = self.lane.clone();
+        let steering = self.steering.clone();
         let stream = async_stream::stream! {
             let mut response_id = None;
+            let mut commands = admission.as_ref().and_then(|_| steering.receive());
+            let mut successor = None;
+            let mut accepted_id = None::<String>;
+            let mut parent_finished = false;
+            let mut steered = false;
+            let mut finished_parent = None;
             // 终态通过网关校验和结算后，下游回合才会将连接移入空闲池。
             loop {
-                let Ok(Some(Ok(frame))) = tokio::time::timeout(Duration::from_secs(60), socket.next()).await else {
+                let frame = tokio::select! {
+                    input = async { commands.as_mut().expect("转向接收器已启用").recv().await },
+                        if commands.is_some() && response_id.is_some() && successor.is_none() && !steered => {
+                        let Some(input) = input else {
+                            commands = None;
+                            continue;
+                        };
+                        commands.as_mut().expect("转向接收器已启用").close();
+                        let parent = response_id.as_deref().expect("活动响应已有标识");
+                        let mut call = match admission.as_ref().expect("转向用量已配置").register(data.clone()).await {
+                            Ok(call) => call,
+                            Err(code) => {
+                                yield Ok(sse(&json!({"type":"response.steer.failed",
+                                    "steer":{"previous_response_id":parent},
+                                    "error":{"code":code,"message":"无法登记后继响应用量"}})));
+                                continue;
+                            }
+                        };
+                        let frame = json!({"type":"response.steer","previous_response_id":parent,"input":input});
+                        if !matches!(tokio::time::timeout(WRITE_TIMEOUT,
+                            socket.send(WebSocketMessage::Text(frame.to_string().into()))).await, Ok(Ok(()))) {
+                            call.outcome("upstream_error");
+                            call.settle().await;
+                            break;
+                        }
+                        steering.set_pending(true);
+                        successor = Some(call);
+                        continue;
+                    }
+                    frame = tokio::time::timeout(Duration::from_secs(60), socket.next()) => frame,
+                };
+                let Ok(Some(Ok(frame))) = frame else {
                     break;
                 };
                 let text = match frame {
@@ -137,23 +179,81 @@ impl Upstream {
                 let Some(kind) = event["type"].as_str() else {
                     break;
                 };
+                if matches!(kind, "response.steer.accepted" | "response.steer.failed" | "response.steer.pending") {
+                    if successor.is_none() || event["steer"]["previous_response_id"].as_str() != response_id.as_deref() {
+                        break;
+                    }
+                    let id = event["steer"]["id"].as_str().filter(|id| crate::gateway::valid_reported_identifier(id));
+                    if let Some(accepted) = accepted_id.as_deref() && id != Some(accepted) {
+                        break;
+                    }
+                    match kind {
+                        "response.steer.accepted" => {
+                            let Some(id) = id else { break };
+                            accepted_id = Some(id.to_owned());
+                        }
+                        "response.steer.failed" => {
+                            let mut call = successor.take().expect("已有后继用量尝试");
+                            call.outcome("steering_rejected");
+                            call.settle().await;
+                            steering.set_pending(false);
+                            accepted_id = None;
+                        }
+                        _ => break,
+                    }
+                    yield Ok(sse(&event));
+                    if parent_finished && successor.is_none() {
+                        break;
+                    }
+                    continue;
+                }
                 let id = event["response"]["id"].as_str();
                 if kind == "response.created" {
                     let Some(id) = id.filter(|id| crate::gateway::valid_reported_identifier(id)) else {
                         break;
                     };
-                    if response_id.as_deref().is_some_and(|previous| previous != id) {
+                    if parent_finished && accepted_id.is_some()
+                        && response_id.as_deref() != Some(id) && event["response"]["object"] == "response"
+                    {
+                        let Some(call) = successor.take() else { break };
+                        steering.bind(call);
+                        finished_parent = response_id.take();
+                        steered = true;
+                        parent_finished = false;
+                    } else if response_id.as_deref().is_some_and(|previous| previous != id) {
                         break;
                     }
                     response_id = Some(id.to_owned());
                 }
-                if matches!(kind, "response.completed" | "response.incomplete" | "response.failed" | "response.cancelled")
-                    && response_id.as_deref().is_some_and(|expected| id != Some(expected))
-                {
-                    break;
+                if matches!(kind, "response.completed" | "response.incomplete" | "response.failed" | "response.cancelled") {
+                    if finished_parent.as_deref().is_some_and(|parent| id == Some(parent)) {
+                        continue;
+                    }
+                    if response_id.as_deref().is_some_and(|expected| id != Some(expected)) {
+                        break;
+                    }
                 }
-                let bytes = format!("data: {event}\n\n").into();
+                let bytes = sse(&event);
                 if matches!(kind, "response.completed" | "response.incomplete") {
+                    if successor.is_some() {
+                        if !parent_finished {
+                            parent_finished = true;
+                            yield Ok(bytes);
+                        }
+                        continue;
+                    }
+                    if steered {
+                        yield Ok(bytes);
+                        break;
+                    }
+                    if let Some(receiver) = commands.as_mut() {
+                        receiver.close();
+                        if receiver.try_recv().is_ok() {
+                            yield Ok(sse(&json!({"type":"response.steer.failed",
+                                "steer":{"previous_response_id":response_id},
+                                "error":{"code":"response_not_found","message":"活动响应已结束"}})));
+                        }
+                    }
                     if let Ok(mut completed) = completed.lock() {
                         let previous = (kind == "response.completed").then(|| {
                             event["response"]["id"].as_str().map(str::to_owned)
@@ -175,4 +275,8 @@ impl Upstream {
             Box::pin(stream),
         ))
     }
+}
+
+fn sse(event: &Value) -> axum::body::Bytes {
+    format!("data: {event}\n\n").into()
 }

@@ -25,8 +25,10 @@ use tokio::sync::mpsc;
 use super::{Gateway, HttpResult, Protocol, TextEndpoint, authorize, error_body, relay_request};
 
 mod replay;
+mod steering;
 mod upstream;
 use replay::{Checkpoint, replay_input};
+pub(super) use steering::{Steering, SteeringAdmission};
 pub(super) use upstream::Upstream;
 
 const MAX_MESSAGE: usize = 2 * 1024 * 1024;
@@ -134,11 +136,13 @@ async fn serve(
                     Message::Text(text) => {
                         let mut turn = match Command::parse(text.as_str()) {
                             Ok(Command::Create(turn)) => turn,
-                            Ok(Command::Steer { parent }) => {
-                                let result = steer_lane(&active, &parent);
-                                match result {
-                                    Some(lane) => write_error(socket, StatusCode::BAD_REQUEST,
-                                        "unsupported_event", "当前连接尚未启用实时转向", lane.as_deref()).await?,
+                            Ok(Command::Steer { parent, input }) => {
+                                match steer_lane(&active, &parent) {
+                                    Some((lane, steering)) => {
+                                        if let Err((code, message)) = steering.submit(input) {
+                                            write_error(socket, StatusCode::BAD_REQUEST, code, message, lane.as_deref()).await?;
+                                        }
+                                    }
                                     None => write_error(socket, StatusCode::BAD_REQUEST,
                                         "response_not_found", "未找到此连接上的活动响应", None).await?,
                                 }
@@ -172,9 +176,10 @@ async fn serve(
                                 continue;
                             }
                         };
-                        active.insert(turn.lane.clone(), None);
+                        let steering = Arc::new(Steering::new());
+                        active.insert(turn.lane.clone(), (None, steering.clone()));
                         let sender = sender.clone();
-                        let upstream = Upstream::new(upstream.clone(), turn.lane.clone(), continuation, turn.warmup);
+                        let upstream = Upstream::new(upstream.clone(), turn.lane.clone(), continuation, turn.warmup, steering);
                         running.push(async move {
                             let lane = turn.lane.clone();
                             let (message, history) = run(app, headers, turn, &sender, upstream).await?;
@@ -194,7 +199,7 @@ async fn serve(
                 let message = match outbound {
                     Frame::Event(message) => message,
                     Frame::Created { lane, id, message } => {
-                        if let Some(parent) = active.get_mut(&lane) {
+                        if let Some((parent, _)) = active.get_mut(&lane) {
                             *parent = Some(id);
                         }
                         message
@@ -234,7 +239,7 @@ struct InvalidTurn {
 
 enum Command {
     Create(Turn),
-    Steer { parent: String },
+    Steer { parent: String, input: Value },
 }
 
 impl Command {
@@ -269,21 +274,27 @@ impl Command {
                     message: "previous_response_id 无效",
                     lane: None,
                 })?;
-            return Ok(Self::Steer { parent });
+            return Ok(Self::Steer {
+                parent,
+                input: body.remove("input").expect("已校验转向输入"),
+            });
         }
         Turn::parse(body).map(Self::Create)
     }
 }
 
 fn steer_lane<'a>(
-    active: &'a HashMap<StreamId, Option<String>>,
+    active: &'a HashMap<StreamId, (Option<String>, Arc<Steering>)>,
     parent: &str,
-) -> Option<&'a StreamId> {
+) -> Option<(&'a StreamId, &'a Steering)> {
     let mut matches = active
         .iter()
-        .filter(|(_, id)| id.as_deref() == Some(parent));
-    let (lane, _) = matches.next()?;
-    matches.next().is_none().then_some(lane)
+        .filter(|(_, (id, _))| id.as_deref() == Some(parent));
+    let (lane, (_, steering)) = matches.next()?;
+    matches
+        .next()
+        .is_none()
+        .then_some((lane, steering.as_ref()))
 }
 
 fn valid_steering_input(input: &Value) -> bool {
@@ -458,6 +469,7 @@ async fn run(
         ));
     }
     let mut events = body.into_data_stream().eventsource();
+    let mut waiting_for_successor = false;
     while let Some(Ok(event)) = events.next().await {
         if event.data == "[DONE]" {
             return fail("incomplete_stream", "上游缺少 Responses 终止事件");
@@ -465,7 +477,9 @@ async fn run(
         let Ok(mut data) = serde_json::from_str::<Map<String, Value>>(&event.data) else {
             return fail("invalid_upstream_response", "Responses 事件格式无效");
         };
-        if let Some(error) = data.get("error").filter(|error| !error.is_null()) {
+        if let Some(error) = data.get("error").filter(|error| !error.is_null())
+            && data.get("type").and_then(Value::as_str) != Some("response.steer.failed")
+        {
             return Ok((
                 forward_error(StatusCode::BAD_GATEWAY, error, lane),
                 History::Keep,
@@ -475,6 +489,12 @@ async fn run(
             return fail("invalid_upstream_response", "Responses 事件缺少类型");
         };
         let terminal = match kind {
+            "response.completed" | "response.incomplete" if upstream.steering.pending() => {
+                history = None;
+                waiting_for_successor = true;
+                None
+            }
+            "response.steer.failed" if waiting_for_successor => Some(History::Replace(None)),
             "response.completed" => Some(History::Replace(history.take().and_then(
                 |(model, input)| {
                     Checkpoint::from_complete(
@@ -491,6 +511,9 @@ async fn run(
         let created = (kind == "response.created")
             .then(|| data.get("response")?.get("id")?.as_str().map(str::to_owned))
             .flatten();
+        if created.is_some() {
+            waiting_for_successor = false;
+        }
         if let Some(lane) = lane {
             data.insert("stream_id".into(), Value::String(lane.into()));
         } else {

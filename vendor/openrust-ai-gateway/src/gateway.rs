@@ -302,6 +302,7 @@ const ENDPOINTS: [TextEndpoint; 24] = [
     TextEndpoint::XaiSpeechToText,
 ];
 
+#[derive(Clone)]
 pub(crate) struct Target {
     pub(crate) affinity_key: String,
     pub(crate) provider_name: String,

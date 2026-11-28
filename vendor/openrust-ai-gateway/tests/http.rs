@@ -931,17 +931,34 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         assert_eq!(connection, 0);
                         return;
                     }
-                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output") {
+                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output" | "steer") {
                         assert_eq!(connection, match input {
                             "wrong-terminal" => 2,
                             "invalid-output" => 3,
-                            _ => 4,
+                            "steer" => 4,
+                            _ => 5,
                         });
                         let created = json!({"type":"response.created","response":{
                             "id":format!("resp_{input}"),"object":"response","model":"private-responses",
                             "status":"in_progress","output":[]}});
                         socket.send(Message::Text(created.to_string().into())).await.unwrap();
-                        if input != "client-close" {
+                        if input == "steer" {
+                            let request = timeout(Duration::from_secs(5), socket.recv()).await
+                                .unwrap().unwrap().unwrap();
+                            assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
+                                json!({"type":"response.steer","previous_response_id":"resp_steer","input":"更新"}));
+                            for event in [
+                                json!({"type":"response.steer.accepted","steer":{"id":"steer_fixture","previous_response_id":"resp_steer"}}),
+                                json!({"type":"response.incomplete","response":{"id":"resp_steer","object":"response",
+                                    "status":"incomplete","incomplete_details":{"reason":"steered"},"output":[],
+                                    "usage":{"input_tokens":7,"output_tokens":1}}}),
+                                json!({"type":"response.created","response":{"id":"resp_successor","object":"response","status":"in_progress","output":[]}}),
+                                json!({"type":"response.completed","response":{"id":"resp_successor","object":"response",
+                                    "status":"completed","output":[],"usage":{"input_tokens":11,"output_tokens":3}}}),
+                            ] {
+                                socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                            }
+                        } else if input != "client-close" {
                             let (id, output) = if input == "wrong-terminal" {
                                 ("resp_other_turn", json!([]))
                             } else {
@@ -1078,7 +1095,33 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             assert_eq!(event["type"], kind, "{event}");
         }
     }
-    let event = json!({"type":"response.create","model":"public-responses","input":"client-close"});
+    let request =
+        json!({"type":"response.create","model":"public-responses","input":"steer","store":false});
+    socket
+        .send(WebSocketMessage::Text(request.to_string().into()))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), socket.next())
+        .await?
+        .unwrap()?;
+    let event: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(event["type"], "response.created");
+    let steer = json!({"type":"response.steer","previous_response_id":event["response"]["id"],"input":"更新"});
+    socket
+        .send(WebSocketMessage::Text(steer.to_string().into()))
+        .await?;
+    for kind in [
+        "response.steer.accepted",
+        "response.incomplete",
+        "response.created",
+        "response.completed",
+    ] {
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(event["type"], kind, "{event}");
+    }
+    let event = json!({"type":"response.create","model":"public-responses","input":"client-close","store":true});
     socket
         .send(WebSocketMessage::Text(event.to_string().into()))
         .await?;
@@ -1117,7 +1160,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 5);
+    assert_eq!(connections.load(Ordering::SeqCst), 6);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1136,7 +1179,17 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 9, "{report}");
+    assert_eq!(rows.len(), 11, "{report}");
+    for (input, output) in [(7, 1), (11, 3)] {
+        assert_eq!(
+            rows.iter()
+                .filter(|row| row["input_tokens"] == input
+                    && row["output_tokens"] == output
+                    && row["outcome"] == "completed")
+                .count(),
+            1
+        );
+    }
     assert!(
         rows.iter()
             .any(|row| row["outcome"] == "invalid_upstream_response")
@@ -1168,7 +1221,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        4
+        6
     );
     assert_eq!(
         rows.iter()

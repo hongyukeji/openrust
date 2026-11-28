@@ -646,7 +646,8 @@ async fn relay_request(
         Ok(key) => key,
         Err(response) => return response,
     };
-    let key = key.as_ref();
+    let authorized_key = key;
+    let key = authorized_key.as_ref();
     let (mut data, mut uploads) = if endpoint == TextEndpoint::XaiSpeechToText {
         match xai_transcription::parse(request, &gateway.upload_directory).await {
             Ok((data, parts)) => (data, Some(parts)),
@@ -904,6 +905,7 @@ async fn relay_request(
         }),
         compaction: None,
         state: None,
+        steering: None,
         image_task,
     };
     let mut native_responses_only = false;
@@ -1485,7 +1487,27 @@ async fn relay_request(
         } else if let Some(parts) = uploads.take() {
             RelayTransport::Multipart(parts)
         } else if let Some(websocket) = websocket {
-            RelayTransport::WebSocket(websocket, key.relay_scope(&name, target))
+            let steering = (!websocket.warmup
+                && gateway.usage_store.is_some()
+                && !state.as_ref().is_some_and(|state| state.store)
+                && payload["store"] == false
+                && payload["conversation"].is_null()
+                && payload["context_management"].is_null()
+                && payload["tools"].as_array().is_none_or(Vec::is_empty))
+            .then(|| -> Result<_, HttpError> {
+                Ok(websocket::SteeringAdmission {
+                    gateway: gateway.clone(),
+                    key: authorized_key.clone(),
+                    name: name.clone(),
+                    target: target.clone(),
+                    limiter: key
+                        .requests_per_minute
+                        .map(|_| RateLimiter::get_facade_root())
+                        .transpose()?,
+                })
+            })
+            .transpose()?;
+            RelayTransport::WebSocket(websocket, key.relay_scope(&name, target), steering)
         } else {
             RelayTransport::Json(relay_scope)
         };
@@ -1552,6 +1574,7 @@ async fn relay_request(
                     ResponseOptions {
                         compaction: compact_context,
                         state: state_context,
+                        steering: websocket.map(|socket| socket.steering.clone()),
                         ..response_options
                     },
                     protocol,
@@ -1753,7 +1776,11 @@ struct UpstreamFailure {
 
 enum RelayTransport<'a> {
     Json(Option<String>),
-    WebSocket(&'a websocket::Upstream, String),
+    WebSocket(
+        &'a websocket::Upstream,
+        String,
+        Option<websocket::SteeringAdmission>,
+    ),
     Multipart(Vec<(String, client::Part)>),
     AlphaSearch(&'a alpha_search::RequestOptions, Option<String>),
 }
@@ -1774,8 +1801,10 @@ async fn request_upstream(
             target.provider.relay_multipart(endpoint, data, parts).await
         }
         RelayTransport::Json(scope) => target.provider.scoped_relay(endpoint, data, scope).await,
-        RelayTransport::WebSocket(websocket, scope) => {
-            websocket.relay(target.provider.as_ref(), scope, data).await
+        RelayTransport::WebSocket(websocket, scope, steering) => {
+            websocket
+                .relay(target.provider.as_ref(), scope, data, steering)
+                .await
         }
         RelayTransport::AlphaSearch(options, session) => {
             target
@@ -2047,6 +2076,7 @@ struct ResponseOptions<'a> {
     gemini_candidates: Option<u64>,
     compaction: Option<compact::Context>,
     state: Option<response_state::Context>,
+    steering: Option<std::sync::Arc<websocket::Steering>>,
     image_task: Option<image_tasks::Delivery<'a>>,
 }
 
@@ -2209,6 +2239,18 @@ async fn stream(
                 yield Ok(format.error(&error));
                 return;
             };
+            if let Some(steering) = &options.steering {
+                if data["type"] == "response.steer.failed" {
+                    yield Ok(format.event(event, &data));
+                    continue;
+                }
+                if data["type"] == "response.created"
+                    && let Some(successor) = steering.take_successor()
+                {
+                    call = successor;
+                    terminal = false;
+                }
+            }
             if endpoint == TextEndpoint::GeminiStreamGenerateContent && !data.is_object() {
                 call.outcome("stream_error");
                 call.settle().await;
