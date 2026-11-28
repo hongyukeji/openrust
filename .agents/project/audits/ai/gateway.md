@@ -686,6 +686,8 @@ Windows 三库模拟文件上传返回 503，验证释放尚未提交的批次�
 
 客户端可用 `parent_batch_id` 重提选定任务项。网关校验父批次归属并为新批次保存原始批次 ID。Windows 三库验证具有相同模型权限的其他 Key 无法引用该父批次，列表返回父批次 ID，重试只发送客户端重提的失败项，连续重试仍关联最初批次。日志为 `gateway-image-batch-parent*.log`。
 
+图片批次列表使用与响应一致的公开状态筛选。Windows 三库验证 `status=output_deleted` 返回已清理的批次，并排除其他记录。日志为 `gateway-image-batch-cleaned-filter*.log`。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。

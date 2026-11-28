@@ -348,6 +348,7 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
                 "completed" => Some("completed"),
                 "cancelled" => Some("cancelled"),
                 "failed" => Some("failed"),
+                "output_deleted" => Some("output_deleted"),
                 _ => return invalid("status 无效"),
             },
             _ => return invalid("status 无效"),
@@ -417,7 +418,7 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
                 Err(error) => return error,
             };
             let name = job["metadata"]["displayName"].as_str().unwrap_or_default();
-            if status_filter.is_none_or(|filter| status(&job) == filter)
+            if status_filter.is_none_or(|filter| public_status(&batch, &job) == filter)
                 && name.to_lowercase().contains(&task_name)
             {
                 data.push(batch_view(&batch, &job, name));
@@ -950,7 +951,7 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
     }
     let mut view = json!({
         "id":batch.id,"object":"image.batch","task_name":task_name,
-        "status":if batch.output_deleted_at.is_some() { "output_deleted" } else { status(job) },
+        "status":public_status(batch, job),
         "model":batch.model,"provider":"gemini_api","item_count":batch.item_count,
         "created_at":created_at(batch),
         "downloaded_at":batch.downloaded_at,
@@ -963,6 +964,14 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
         view["parent_batch_id"] = json!(parent);
     }
     view
+}
+
+fn public_status(batch: &Batch, job: &Value) -> &'static str {
+    if batch.output_deleted_at.is_some() {
+        "output_deleted"
+    } else {
+        status(job)
+    }
 }
 
 fn status(job: &Value) -> &'static str {

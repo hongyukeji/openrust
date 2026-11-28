@@ -190,6 +190,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "file-body",
             "delete-output",
             "file-job",
+            "file-job",
             "upload-start",
             "upload-retry",
             "public-retry",
@@ -711,6 +712,18 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         repeated.json::<Value>()?["output_deleted_at"],
         removed["output_deleted_at"]
     );
+    let cleaned = app
+        .call(
+            http::Request::get("/v1/images/batches?status=output_deleted")
+                .header("authorization", "Bearer image-caller")
+                .body(Body::empty())?,
+        )
+        .await?;
+    cleaned.assert_ok();
+    let cleaned = cleaned.json::<Value>()?;
+    assert_eq!(cleaned["data"].as_array().unwrap().len(), 1);
+    assert_eq!(cleaned["data"][0]["id"], second_id);
+    assert_eq!(cleaned["data"][0]["status"], "output_deleted");
     let retried = app
         .call(
             http::Request::post("/v1/images/batches")
