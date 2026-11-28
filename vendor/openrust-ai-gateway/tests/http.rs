@@ -485,6 +485,112 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
 }
 
 #[tokio::test]
+async fn async_image_task_reads_are_scoped_to_the_creating_key_and_expiry() -> TestResult {
+    use openrust::database::query::Record;
+    use sha2::{Digest, Sha256};
+
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("background.sqlite");
+    fs::File::create(&database)?;
+    let env_file = files.path().join("gateway.env");
+    fs::write(
+        &env_file,
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX=igt_\n",
+    )?;
+    let mut app = background_app(&env_file, &database)?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    let digest = Sha256::digest(b"first-caller");
+    let scope = format!(
+        "{:x}",
+        Sha256::new()
+            .chain_update(b"openrust.ai-gateway.usage")
+            .chain_update(digest)
+            .chain_update(b"general")
+            .finalize()
+    );
+    let owner = format!(
+        "{:x}",
+        Sha256::new()
+            .chain_update(b"openrust.ai-gateway.invocation\0static\0")
+            .chain_update(scope)
+            .chain_update(b"\0image-tasks")
+            .finalize()
+    );
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs() as i64;
+    let id = format!("imgtask_{}", openrust::support::Str::ulid());
+    let rows = db.table("ai_gateway_image_tasks");
+    rows.insert(&[Record::from([
+        ("id".into(), id.as_str().into()),
+        ("owner".into(), owner.into()),
+        ("status".into(), "processing".into()),
+        ("created_at".into(), now.into()),
+        ("expires_at".into(), (now + 600).into()),
+    ])])
+    .await?;
+    let path = format!("/v1/images/tasks/{id}");
+    let token = Some("Bearer first-caller");
+    assert_eq!(
+        send(&mut app, &path, None, None).await?.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(&mut app, &path, Some("Bearer other-caller"), None)
+            .await?
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    let processing = send(&mut app, &path, token, None).await?;
+    processing.assert_ok();
+    assert_eq!(processing.headers()["cache-control"], "no-store");
+    let processing = processing.json::<Value>()?;
+    assert_eq!(processing["status"], "processing");
+    assert_eq!(processing["task_id"], id);
+    for (state, field, code, body) in [
+        (
+            "completed",
+            "result",
+            200_i64,
+            json!({"data":[{"url":"https://fixture.invalid/image.png"}]}),
+        ),
+        ("failed", "error", 502, json!({"message":"生成失败"})),
+    ] {
+        db.table("ai_gateway_image_tasks")
+            .r#where("id", "=", id.as_str())
+            .update(Record::from([
+                ("status".into(), state.into()),
+                ("http_status".into(), code.into()),
+                ("completed_at".into(), now.into()),
+                ("response".into(), body.to_string().into()),
+            ]))
+            .await?;
+        let response = send(&mut app, &path, token, None).await?;
+        response.assert_ok();
+        let task = response.json::<Value>()?;
+        assert_eq!(task["status"], state);
+        assert_eq!(task["http_status"], code);
+        assert_eq!(task[field], body);
+    }
+    db.table("ai_gateway_image_tasks")
+        .r#where("id", "=", id.as_str())
+        .update(Record::from([("expires_at".into(), now.into())]))
+        .await?;
+    assert_eq!(
+        send(&mut app, &path, token, None).await?.status(),
+        StatusCode::NOT_FOUND
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn disabled_routes_are_unavailable() -> TestResult {
     let mut app = fixture()?;
     let response = app.get("/v1/models").await?;

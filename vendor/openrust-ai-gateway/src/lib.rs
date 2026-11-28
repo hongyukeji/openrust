@@ -52,6 +52,8 @@ mod gemini_batch_input;
 mod gemini_batches_migration;
 #[path = "../database/migrations/2026_11_27_000021_create_ai_gateway_gemini_caches_table.rs"]
 mod gemini_caches_migration;
+#[path = "../database/migrations/2026_11_28_000029_create_ai_gateway_image_tasks_table.rs"]
+mod image_tasks_migration;
 #[path = "../database/migrations/2026_11_27_000024_add_input_characters_to_ai_gateway_usage.rs"]
 mod input_characters_migration;
 mod invocation;
@@ -236,6 +238,10 @@ static USAGE_MIGRATIONS: &[MigrationEntry] = &[
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs",
         &background_recovery_migration::MIGRATION,
     ),
+    MigrationEntry::new(
+        "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000029_create_ai_gateway_image_tasks_table.rs",
+        &image_tasks_migration::MIGRATION,
+    ),
 ];
 
 #[derive(Default, Deserialize)]
@@ -394,6 +400,10 @@ impl ServiceProvider for AiGatewayServiceProvider {
                     (
                         "database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs",
                         include_bytes!("../database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs"),
+                    ),
+                    (
+                        "database/migrations/2026_11_28_000029_create_ai_gateway_image_tasks_table.rs",
+                        include_bytes!("../database/migrations/2026_11_28_000029_create_ai_gateway_image_tasks_table.rs"),
                     ),
                 ],
                 "ai-gateway-migrations",

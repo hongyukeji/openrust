@@ -33,6 +33,7 @@ mod embedding_batch;
 mod gemini_batches;
 mod gemini_caches;
 mod gemini_count;
+mod image_tasks;
 mod image_upload;
 mod live;
 pub(crate) use live::LiveObserver;
@@ -100,6 +101,7 @@ fn shared_routes(router: &mut Router) -> Result<(), RoutingError> {
     router.post("/embeddings", embeddings)?;
     router.post("/images/generations", images_generations)?;
     router.post("/images/edits", images_edits)?;
+    router.get("/images/tasks/{id}", image_tasks::get)?;
     router.post("/tts", xai_speech)?;
     router.get("/realtime", xai_realtime::handshake)?;
     router.post("/web_search", xai_search::web)?;

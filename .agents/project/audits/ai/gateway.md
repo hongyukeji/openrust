@@ -606,6 +606,12 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 - [OpenAI Python SDK 分页入口](https://github.com/openai/openai-python/blob/main/src/openai/resources/responses/input_items.py)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)
 
+### 异步图片任务轮询
+
+`GET /v1/images/tasks/{id}` 按任务 ID、创建 Key 和到期时间读取任务元数据。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用迁移后的任务记录夹具验证处理中、完成、失败、跨 Key 拒绝及到期拒绝。SQLite HTTP 回归 15 项及严格 Clippy 通过。日志为 `gateway-image-task-read*.log`。提交、执行和私有图片存储待接入。
+
+- [固定 Sub2API 异步图片契约](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/docs/ASYNC_IMAGE_TASKS.md)
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
