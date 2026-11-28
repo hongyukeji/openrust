@@ -1,0 +1,252 @@
+use openrust::{
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    routing::{Router, RoutingError},
+    support::{Str, facades::Facade},
+};
+use serde_json::{Value, json};
+
+use super::{Gateway, HttpResult, Protocol, Target, admit, authorize, request_too_large};
+use crate::{session_affinity, usage::ark_video_tasks::ArkVideoTask};
+
+const PROTOCOL: Protocol = Protocol::OpenAi;
+const TASKS: &str = "/contents/generations/tasks";
+
+pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.post(TASKS, submit)?;
+    router.get("/contents/generations/tasks/{id}", get)?;
+    router.delete("/contents/generations/tasks/{id}", delete)?;
+    Ok(())
+}
+
+fn submit(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(create(request))
+}
+
+fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(resource(request, false))
+}
+
+fn delete(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(resource(request, true))
+}
+
+async fn create(request: &mut Request) -> HttpResult {
+    let gateway = Gateway::get_facade_root()?;
+    let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
+        Ok(key) => key,
+        Err(response) => return response,
+    };
+    let Some(store) = &gateway.usage_store else {
+        return not_found();
+    };
+    let bytes = match request.body_bytes().await {
+        Ok(bytes) => bytes,
+        Err(HttpError::PayloadTooLarge) => return request_too_large(PROTOCOL),
+        Err(_) => return invalid("无法读取方舟视频任务请求"),
+    };
+    let Ok(mut payload) = serde_json::from_slice::<Value>(&bytes) else {
+        return invalid("方舟视频任务需要 JSON 对象");
+    };
+    let Some(model) = payload["model"].as_str().map(str::to_owned) else {
+        return invalid("方舟视频任务需要公开模型名");
+    };
+    if payload
+        .get("callback_url")
+        .is_some_and(|value| !value.is_null())
+    {
+        return invalid("方舟视频任务请使用网关查询状态");
+    }
+    let Some(config) = gateway
+        .models
+        .get(&model)
+        .filter(|_| key.allows_model(&model))
+    else {
+        return not_found();
+    };
+    let Some((target, scope)) = config
+        .ark_video_targets(&key)
+        .find_map(|target| scope(&model, target).map(|scope| (target, scope)))
+    else {
+        return not_found();
+    };
+    if key.live_has_budget_or_quota(target) {
+        return invalid("方舟视频任务暂无法核定当前预算或配额");
+    }
+    if let Some(response) = admit(&key, PROTOCOL).await? {
+        return Ok(response);
+    }
+    let owner = key.usage_owner().invocation_scope("ark-videos");
+    if let Some(content) = payload.get_mut("content").and_then(Value::as_array_mut) {
+        for part in content
+            .iter_mut()
+            .filter(|part| part["type"] == "draft_task")
+        {
+            let Some(id) = part["draft_task"]["id"]
+                .as_str()
+                .filter(|id| Str::is_ulid(id))
+            else {
+                return not_found();
+            };
+            match store.ark_video(&owner, id).await {
+                Ok(Some(draft)) if draft.scope == scope => {
+                    part["draft_task"]["id"] = json!(draft.upstream_id)
+                }
+                Ok(_) => return not_found(),
+                Err(_) => return unavailable(),
+            }
+        }
+    }
+    let mut task = ArkVideoTask {
+        id: Str::ulid().to_string(),
+        model,
+        scope,
+        upstream_id: String::new(),
+    };
+    if store.reserve_ark_video(&task, &owner).await.is_err() {
+        return unavailable();
+    }
+    payload["model"] = json!(target.upstream_model);
+    let adapter = target
+        .provider
+        .ark_video_gateway()
+        .expect("已校验方舟视频连接");
+    let Ok(response) = adapter.create_ark_video(&payload).await else {
+        return upstream_error();
+    };
+    if !response.successful() {
+        return provider_error(response.status());
+    }
+    let Ok(data) = response.json::<Value>() else {
+        return upstream_error();
+    };
+    let Some(id) = data["id"].as_str().filter(|id| {
+        (1..=128).contains(&id.len())
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    }) else {
+        return upstream_error();
+    };
+    task.upstream_id = id.to_owned();
+    if store.attach_ark_video(&task).await.is_err() {
+        return unavailable();
+    }
+    Response::json(StatusCode::OK, json!({"id":task.id}))
+}
+
+async fn resource(request: &mut Request, delete: bool) -> HttpResult {
+    let gateway = Gateway::get_facade_root()?;
+    let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
+        Ok(key) => key,
+        Err(response) => return response,
+    };
+    let (Some(store), Some(id)) = (
+        &gateway.usage_store,
+        request.route("id").filter(|id| Str::is_ulid(id)),
+    ) else {
+        return not_found();
+    };
+    let owner = key.usage_owner().invocation_scope("ark-videos");
+    let task = match store.ark_video(&owner, id).await {
+        Ok(Some(task)) => task,
+        Ok(None) => return not_found(),
+        Err(_) => return unavailable(),
+    };
+    let Some(target) = gateway
+        .models
+        .get(&task.model)
+        .filter(|_| key.allows_model(&task.model))
+        .into_iter()
+        .flat_map(|model| model.ark_video_targets(&key))
+        .find(|target| scope(&task.model, target).as_deref() == Some(&task.scope))
+    else {
+        return not_found();
+    };
+    if let Some(response) = admit(&key, PROTOCOL).await? {
+        return Ok(response);
+    }
+    let adapter = target
+        .provider
+        .ark_video_gateway()
+        .expect("已校验方舟视频连接");
+    let response = if delete {
+        adapter.delete_ark_video(&task.upstream_id).await
+    } else {
+        adapter.get_ark_video(&task.upstream_id).await
+    };
+    let Ok(response) = response else {
+        return upstream_error();
+    };
+    if !response.successful() {
+        return provider_error(response.status());
+    }
+    if delete {
+        return Response::json(StatusCode::OK, json!({}));
+    }
+    let Ok(mut data) = response.json::<Value>() else {
+        return upstream_error();
+    };
+    if data["id"].as_str() != Some(task.upstream_id.as_str()) {
+        return upstream_error();
+    }
+    data["id"] = json!(task.id);
+    data["model"] = json!(task.model);
+    if data["error"].is_object() {
+        data["error"] = json!({"code":"upstream_error","message":"方舟视频任务执行失败"});
+    }
+    Response::json(StatusCode::OK, data)
+}
+
+fn scope(model: &str, target: &Target) -> Option<String> {
+    let upstream = target
+        .provider
+        .ark_video_gateway()?
+        .ark_video_scope()
+        .ok()?;
+    Some(session_affinity::key(&[
+        model,
+        &target.affinity_key,
+        &upstream,
+    ]))
+}
+
+fn provider_error(status: StatusCode) -> HttpResult {
+    match status {
+        StatusCode::NOT_FOUND => not_found(),
+        StatusCode::BAD_REQUEST | StatusCode::CONFLICT | StatusCode::UNPROCESSABLE_ENTITY => {
+            PROTOCOL.error(status, "invalid_request", "方舟视频任务不接受当前操作")
+        }
+        StatusCode::TOO_MANY_REQUESTS => {
+            PROTOCOL.error(status, "rate_limit", "方舟视频任务请求过多")
+        }
+        _ => upstream_error(),
+    }
+}
+
+fn invalid(message: &str) -> HttpResult {
+    PROTOCOL.error(StatusCode::BAD_REQUEST, "invalid_request", message)
+}
+
+fn not_found() -> HttpResult {
+    PROTOCOL.error(
+        StatusCode::NOT_FOUND,
+        "not_found",
+        "方舟视频任务或模型不可用",
+    )
+}
+
+fn unavailable() -> HttpResult {
+    PROTOCOL.error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "usage_unavailable",
+        "方舟视频任务持久化暂不可用",
+    )
+}
+
+fn upstream_error() -> HttpResult {
+    PROTOCOL.error(
+        StatusCode::BAD_GATEWAY,
+        "upstream_error",
+        "上游方舟视频任务请求失败",
+    )
+}

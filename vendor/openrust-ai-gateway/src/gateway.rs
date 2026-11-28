@@ -74,6 +74,8 @@ struct ModelConfiguration {
     #[serde(default)]
     xai_video_tasks: bool,
     #[serde(default)]
+    ark_video_tasks: bool,
+    #[serde(default)]
     server_tools: HashSet<ResponsesServerTool>,
     #[serde(default)]
     file_search_collections: HashSet<String>,
@@ -313,6 +315,7 @@ pub(crate) struct Model {
     pub(crate) gemini_cached_contents: bool,
     gemini_image_batches: bool,
     xai_video_tasks: bool,
+    ark_video_tasks: bool,
     server_tools: HashSet<ResponsesServerTool>,
     file_search_collections: HashSet<String>,
     targets: Vec<Target>,
@@ -320,6 +323,17 @@ pub(crate) struct Model {
 }
 
 impl Model {
+    pub(crate) fn ark_video_targets<'a>(
+        &'a self,
+        key: &'a Key,
+    ) -> impl Iterator<Item = &'a Target> {
+        self.targets.iter().filter(|target| {
+            self.ark_video_tasks
+                && key.allows_target(target)
+                && target.provider.ark_video_gateway().is_some()
+        })
+    }
+
     pub(crate) fn video_targets<'a>(&'a self, key: &'a Key) -> impl Iterator<Item = &'a Target> {
         self.video_recovery_targets()
             .filter(|target| key.allows_target(target))
@@ -653,6 +667,14 @@ impl Gateway {
                 {
                     return Err(invalid("xAI 视频任务需要原生连接和持久化用量"));
                 }
+                if model.ark_video_tasks
+                    && (usage_store.is_none()
+                        || !targets
+                            .iter()
+                            .any(|target| target.provider.ark_video_gateway().is_some()))
+                {
+                    return Err(invalid("方舟视频任务需要原生连接和持久化用量"));
+                }
                 if model.gemini_image_batches
                     && !endpoints.contains(&TextEndpoint::GeminiBatchGenerateContent)
                 {
@@ -727,6 +749,7 @@ impl Gateway {
                         gemini_cached_contents: model.gemini_cached_contents,
                         gemini_image_batches: model.gemini_image_batches,
                         xai_video_tasks: model.xai_video_tasks,
+                        ark_video_tasks: model.ark_video_tasks,
                         server_tools: model.server_tools,
                         file_search_collections: model.file_search_collections,
                     },

@@ -1,0 +1,205 @@
+use std::{error::Error, time::Duration};
+
+use openrust::{
+    http::{Body, StatusCode},
+    testing::TestApp,
+};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::TcpListener,
+    time::timeout,
+};
+
+#[tokio::test]
+async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Send + Sync>> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let upstream = tokio::spawn(async move {
+        for (index, method, path) in [
+            (1, "POST", ""),
+            (1, "GET", "/cgt-1"),
+            (2, "POST", ""),
+            (1, "DELETE", "/cgt-1"),
+            (1, "GET", "/cgt-1"),
+        ] {
+            let (stream, _) = timeout(Duration::from_secs(45), listener.accept()).await??;
+            let mut socket = BufReader::new(stream);
+            let mut line = String::new();
+            socket.read_line(&mut line).await?;
+            assert_eq!(
+                line.trim_end(),
+                format!("{method} /api/v3/contents/generations/tasks{path} HTTP/1.1")
+            );
+            let mut authorized = false;
+            let mut length = 0;
+            loop {
+                line.clear();
+                assert_ne!(socket.read_line(&mut line).await?, 0);
+                if line == "\r\n" {
+                    break;
+                }
+                let (name, value) = line.split_once(':').unwrap();
+                if name.eq_ignore_ascii_case("authorization") {
+                    authorized = value.trim() == "Bearer video-fixture";
+                }
+                if name.eq_ignore_ascii_case("content-length") {
+                    length = value.trim().parse()?;
+                }
+            }
+            assert!(authorized);
+            let mut body = vec![0; length];
+            socket.read_exact(&mut body).await?;
+            if method == "POST" {
+                let payload: Value = serde_json::from_slice(&body)?;
+                assert_eq!(payload["model"], "private-ark");
+                if index == 2 {
+                    assert_eq!(payload["content"][0]["draft_task"]["id"], "cgt-1");
+                }
+            }
+            let body = match method {
+                "POST" => json!({"id":format!("cgt-{index}")}),
+                "GET" => json!({"id":"cgt-1","model":"private-ark","status":"cancelled"}),
+                _ => json!({}),
+            }
+            .to_string();
+            socket.get_mut().write_all(format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()
+            ).as_bytes()).await?;
+        }
+        Ok::<_, Box<dyn Error + Send + Sync>>(())
+    });
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut gateway = openrust_ai_gateway::default_config(env)?;
+            gateway["unversioned_paths"] = true.into();
+            gateway["models"] = json!({
+                "public-ark":{"provider":"ark","model":"private-ark","ark_video_tasks":true},
+                "other":{"provider":"ark","model":"private-other"}
+            });
+            gateway["keys"] = json!({
+                "a":{"key_env":"ARK_A","models":["public-ark"]},
+                "b":{"key_env":"ARK_B","models":["public-ark"]},
+                "c":{"key_env":"ARK_C","models":["other"]}
+            });
+            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            let database = match (env.get("OPENRUST_TEST_POSTGRES_URL"), env.get("OPENRUST_TEST_MYSQL_URL")) {
+                (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"ark_","prefix_indexes":true}),
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"ark_"}),
+                _ => json!({"driver":"sqlite","database":base.join("ark.sqlite")}),
+            };
+            Ok([
+                ("ai_gateway".into(), gateway),
+                ("ai".into(), json!({"providers":{"ark":{"driver":"openai-compatible","ark_video_tasks":true,"url":env.get_utf8("ARK_URL")?,"key_env":"ARK_SECRET"}}})),
+                ("database".into(),json!({"default":"fixture","connections":{"fixture":database}})),
+            ].into())
+        })
+    })?;
+    std::fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nARK_URL=http://{address}/api/v3\nARK_SECRET=video-fixture\nARK_A=ark-a\nARK_B=ark-b\nARK_C=ark-c\n"
+        ),
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let tasks = "/contents/generations/tasks";
+    let payload = json!({"model":"public-ark","content":[{"type":"text","text":"A square"}]});
+    let denied = app
+        .call(request(
+            "POST",
+            format!("/api/v3{tasks}"),
+            "ark-c",
+            &payload,
+        )?)
+        .await?;
+    assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+    let created = app
+        .call(request(
+            "POST",
+            format!("/api/v3{tasks}"),
+            "ark-a",
+            &payload,
+        )?)
+        .await?;
+    created.assert_ok();
+    let data = created.json::<Value>()?;
+    let id = data["id"].as_str().unwrap();
+    assert_eq!(id.len(), 26);
+    for method in ["GET", "DELETE"] {
+        let denied = app
+            .call(request(
+                method,
+                format!("/v3{tasks}/{id}"),
+                "ark-b",
+                &Value::Null,
+            )?)
+            .await?;
+        assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+    }
+    let status = app
+        .call(request(
+            "GET",
+            format!("/v3{tasks}/{id}"),
+            "ark-a",
+            &Value::Null,
+        )?)
+        .await?;
+    status.assert_ok();
+    assert_eq!(
+        status.json::<Value>()?,
+        json!({"id":id,"model":"public-ark","status":"cancelled"})
+    );
+    let draft =
+        json!({"model":"public-ark","content":[{"type":"draft_task","draft_task":{"id":id}}]});
+    let denied = app
+        .call(request("POST", tasks.into(), "ark-b", &draft)?)
+        .await?;
+    assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+    app.call(request("POST", tasks.into(), "ark-a", &draft)?)
+        .await?
+        .assert_ok();
+    let deleted = app
+        .call(request(
+            "DELETE",
+            format!("/v1{tasks}/{id}"),
+            "ark-a",
+            &Value::Null,
+        )?)
+        .await?;
+    deleted.assert_ok();
+    assert_eq!(deleted.json::<Value>()?, json!({}));
+    let status = app
+        .call(request(
+            "GET",
+            format!("{tasks}/{id}"),
+            "ark-a",
+            &Value::Null,
+        )?)
+        .await?;
+    status.assert_ok();
+    assert_eq!(status.json::<Value>()?["id"], id);
+    upstream.await??;
+    Ok(())
+}
+
+fn request(
+    method: &str,
+    path: String,
+    key: &str,
+    body: &Value,
+) -> Result<http::Request<Body>, http::Error> {
+    http::Request::builder()
+        .method(method)
+        .uri(path)
+        .header("authorization", format!("Bearer {key}"))
+        .header("content-type", "application/json")
+        .body(if body.is_null() {
+            Body::empty()
+        } else {
+            Body::from(body.to_string())
+        })
+}

@@ -736,6 +736,14 @@ AI SDK 的具名 xAI 连接已提供视频生成、编辑、延长和状态查�
 
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
+### Seedance／方舟视频任务
+
+上游具名 `openai-compatible` 连接与网关公开模型均通过 `ark_video_tasks` 启用。创建、查询和删除支持 `/api/v3`、`/v3`、`/v1` 前缀。配置 `unversioned_paths` 后也支持无版本入口。网关按创建 Key、公开模型和原上游连接保存任务。查询返回网关任务 ID 和公开模型，任务状态和已授权的结果地址沿用供应商契约。样片引用使用同一 Key 与连接持有的网关 ID。客户端通过网关查询状态，提交时拒绝自带回调地址。应用分组预算、账户预算或输出 Token 配额时，方舟视频创建暂拒绝出站，直到该路径可登记对应的预占和结算。
+
+Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 回环验证四种前缀、上游 Bearer 凭据、公开模型重写、操作权限、跨 Key 查询与删除拒绝、样片引用隔离、删除后查询取消状态。日志为 `gateway-ark-videos*.log`。SQLite 复跑 xAI 路由通过，日志为 `gateway-ark-xai-regression.log`。真实方舟项目和权限见 E07。
+
+- [方舟创建任务](https://docs.volcengine.com/docs/ark/create-video-generation-task-api) · [查询任务](https://docs.volcengine.com/docs/ark/get-video-generation-task-api) · [取消或删除任务](https://docs.volcengine.com/docs/ark/cancel-or-delete-video-generation-tasks-api)
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
