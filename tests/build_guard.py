@@ -80,7 +80,7 @@ class Project:
             active = self.active()
             if active:
                 raise RuntimeError(f'仍有项目构建进程，等待其安全退出后重试：{active}')
-            profiles = sorted({path.parent for path in (self.root / 'target').rglob('.cargo-lock') if path.parent.name in {'debug', 'release'}})
+            profiles = sorted({path.parent for path in (self.root / 'target').rglob('.cargo-lock') if path.parent.name in {'debug', 'release', 'vanity-release'}})
             handles = []
             inodes = {}
             try:

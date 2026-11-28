@@ -140,7 +140,7 @@ cargo run --features evm-wallet-vanity -- artisan vendor:publish --tag=evm-walle
 在与部署目标相同的系统和 CPU 架构上构建最直接。以下命令分别构建独立工具和启用 Web3 的完整应用。
 
 ```sh
-cargo +1.95.0 build --locked --release -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
+cargo +1.95.0 build --locked --profile vanity-release -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
 cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,evm-wallet-vanity
 cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --estimate
 ```
@@ -151,7 +151,7 @@ cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 -
 | Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
 | macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
 
-默认产物在 `target/release/`。指定 `--target` 时在 `target/<目标>/release/`。独立包放入程序、许可证和 `.env.example`。完整应用包还需按原路径放入用到的 `resources/views/` 和 `public/`。部署后在可执行文件旁配置 `.env`。
+独立工具使用面向体积优化的 `vanity-release` 构建配置，产物位于 `target/vanity-release/`。指定 `--target` 时位于 `target/<目标>/vanity-release/`。完整应用的产物位于 `target/release/`。独立包放入程序、许可证和 `.env.example`。完整应用包还需按原路径放入用到的 `resources/views/` 和 `public/`。部署后在可执行文件旁配置 `.env`。
 
 ```powershell
 .\main.exe artisan evm:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --count=1
@@ -164,12 +164,12 @@ cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 -
 
 ```powershell
 $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-cargo +1.95.0 build --locked --release --target x86_64-pc-windows-msvc -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
+cargo +1.95.0 build --locked --profile vanity-release --target x86_64-pc-windows-msvc -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
 Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
 
 $package = 'target/tmp/evm-wallet-vanity-windows-x64'
 New-Item -ItemType Directory -Path $package
-Copy-Item target/x86_64-pc-windows-msvc/release/evm-wallet-vanity.exe, LICENSE -Destination $package
+Copy-Item target/x86_64-pc-windows-msvc/vanity-release/evm-wallet-vanity.exe, LICENSE -Destination $package
 ```
 
 把上面的示例配置保存为打包目录中的 `.env`，再将「Windows 双击启动」的三步保存到同目录的 `README.txt`。打包目录中只放 EXE、示例配置、说明和许可证。测试生成的 `wallets/` 和 `storage/` 含钱包数据，应留在本机。
@@ -182,7 +182,7 @@ New-Item -ItemType Directory -Path $dist -Force | Out-Null
 Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $dist 'evm-wallet-vanity-windows-x64.zip')
 ```
 
-分享前把 ZIP 解压到另一个目录，双击 EXE 验证默认规则能生成钱包并自动导出 CSV。再编辑 `.env` 改一条规则，双击确认新规则生效。已实测的 Windows x64 分享包约 2.54 MiB，程序未做数字签名。
+分享前把 ZIP 解压到另一个目录，双击 EXE 验证默认规则能生成钱包并自动导出 CSV。再编辑 `.env` 改一条规则，双击确认新规则生效。已实测的 Windows x64 分享包约 18.3 MiB。包内程序未做数字签名，使用 Microsoft Visual C++ 运行库。
 
 ### Linux 和 macOS 归档
 
@@ -195,7 +195,7 @@ platform=linux-x64
 dist="dist/evm-wallet-vanity/$platform"
 mkdir -p "$dist"
 tar -czf "$dist/evm-wallet-vanity-$platform.tar.gz" \
-    -C target/release evm-wallet-vanity -C ../.. LICENSE .env.example
+    -C target/vanity-release evm-wallet-vanity -C ../.. LICENSE .env.example
 ```
 
 依赖和部署约定见 [部署指南](../getting-started/deployment.md) 与 [Web3 扩展启用说明](web3.md)。

@@ -29,6 +29,13 @@ non_upper_case_globals = "deny"
 [lints]
 workspace = true
 
+# 独立钱包工具的发布构建。
+[profile.vanity-release]
+inherits = "release"
+opt-level = "s"
+lto = "thin"
+strip = "symbols"
+
 [patch.crates-io]
 reqwest = { path = "vendor/reqwest" }
 pcre2 = { path = "vendor/pcre2" }
