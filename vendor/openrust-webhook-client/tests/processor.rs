@@ -377,6 +377,35 @@ async fn processor_budget_applies_even_when_a_custom_validator_always_accepts() 
 }
 
 #[tokio::test]
+async fn receipt_keeps_the_saved_exception_when_clearing_fails() {
+    let (store, _, result) = run(
+        Case {
+            clear_fails: true,
+            ..Case::default()
+        },
+        &["validate", "profile", "store", "clear", "exception"],
+    )
+    .await;
+    assert!(result.is_err());
+
+    let mut receipt = WebhookCall::find(store.as_ref(), "fixture-record")
+        .await
+        .unwrap()
+        .unwrap();
+    let previous = receipt.exception().cloned().unwrap();
+    assert!(matches!(
+        receipt.clear_exception(store.as_ref()).await,
+        Err(Error::InvalidConfig("clear fixture"))
+    ));
+    assert_eq!(receipt.exception(), Some(&previous));
+    let saved = WebhookCall::find(store.as_ref(), receipt.id())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.exception(), Some(&previous));
+}
+
+#[tokio::test]
 async fn exception_clear_failure_is_recorded_without_dispatching_or_responding() {
     let (store, _, result) = run(
         Case {

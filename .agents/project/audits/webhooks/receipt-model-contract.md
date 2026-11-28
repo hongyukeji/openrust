@@ -12,3 +12,5 @@
 | `webhook_model` 自定义类、保护方法与 Eloquent 继承 | 名称解析进入 `register_webhook_store`，Store 可控制原文入库、查找、诊断、附件和清理。测试应用用具名工厂与独立 Worker 实测另一接收范围。实际工厂产出数据库 Store，自定义实现的接口另由 Rust 契约测试覆盖。 |
 
 动态模型继承、通用查询转发和 `guarded` 批量赋值属于 Eloquent 的装配方式。Rust 公开记录和具名存储工厂保持接收与验签边界，应用需要的读写行为通过 `WebhookStore` 明确授权和实现。模型 ID 使用 UUID，时间用 Unix 秒，异常结构采用可控诊断。原 Laravel 整表迁移仍需逐行映射和行为验收。已覆盖的旧附件导出和本地共享私有 S3 证据沿用各自记录，目标对象存储及发布环境独立核验。
+
+Windows x64、Rust 1.95.0 补验接收模型的异常清除失败路径。自定义 WebhookStore 返回错误后，调用方仍持有原先的异常诊断，重新读取的持久快照也保留该诊断。processor 12 项通过。日志为 target/tmp/moderation-win-02f9871d9/webhook-receipt-exception-windows.log。
