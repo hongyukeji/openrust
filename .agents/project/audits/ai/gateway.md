@@ -599,6 +599,14 @@ Windows x64 MSVC、Rust 1.95.0 使用隔离源码 `02f9871d9` 和本批 HTTP 回
 
 Windows x64、Rust 1.95.0，SQLite 的 HTTP 和 Responses 回归 12 项通过。PostgreSQL 和 MySQL 各通过新增命令回归。夹具先模拟上游返回 404，再返回终态，验证首次查询保留预结算记录，后续只结算一次。网关库级严格 Clippy 通过。日志位于 `target/tmp/moderation-win-02f9871d9/`。
 
+### Responses 后台完成时间窗
+
+原生 OpenAI Responses 接收默认流式 `soonest` 与非流式 `2h`、`8h`。延时档的出站请求指定 Standard。续轮优先级标识按下游 Key、公开模型和上游连接派生。两侧费用分别从 `completion_windows` 选档并保存快照，后台恢复读取原档位和价格。缺档时该侧金额待核对，硬预算按未知费用配置处理。
+
+Windows x64 MSVC 的 SQLite HTTP 回归通过 12 项，PostgreSQL 18.7 和 MySQL 8.4.13 各通过两项延时档测试。回环上游核对实际出站参数和有效组合。测试费率下，14 输入及 2 输出 Token 的 `2h` 样例预占 0.15 USD，首次 404 保留待结算，后续终态入账 0.09 USD 并释放剩余预占。`8h` 样例入账 0.036 USD。缺档请求被硬预算拦在出站前。三语站点构建通过。生产上游报价和实账仍待验。日志位于 `target/tmp/moderation-win-02f9871d9/`，文件名匹配 `gateway-background-window-*.log` 与 `gateway-window-*.log`。
+
+- [OpenAI 后台时间窗](https://developers.openai.com/api/docs/guides/background#choose-a-completion-window)
+
 ### xAI 自定义音色
 
 固定 Sub2API 基线在版本化前缀和可选无版本路径分别公开列表、上传、读取、更新、音频下载及删除。OpenRust 沿用已有 xAI 连接、语音合成别名和协议 HTTP 管道，兼用大文件转录的分段上传与私有暂存。Laravel AI 的合成契约沿用原有 SDK 源码，旧版 OpenRust 未找到音色管理实现。

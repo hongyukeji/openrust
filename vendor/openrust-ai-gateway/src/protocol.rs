@@ -874,9 +874,10 @@ async fn relay(
                 && data
                     .get("background")
                     .is_some_and(|value| !value.is_null() && value != false))
-            || data
-                .get("background_options")
-                .is_some_and(|value| !value.is_null())
+            || (endpoint != TextEndpoint::Responses
+                && data
+                    .get("background_options")
+                    .is_some_and(|value| !value.is_null()))
             || ["conversation", "prompt"]
                 .iter()
                 .any(|field| !matches!(data.get(*field), None | Some(Value::Null)))

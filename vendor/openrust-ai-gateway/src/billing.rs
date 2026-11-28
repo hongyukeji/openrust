@@ -153,6 +153,10 @@ struct Tariff {
     image_tiers: BTreeMap<String, Amount>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     image_tier: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    completion_windows: BTreeMap<String, TokenRates>,
+    #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
+    completion_window: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     input_token_limit: Option<i64>,
     #[serde(
@@ -161,6 +165,16 @@ struct Tariff {
         rename = "rate_multiplier"
     )]
     multiplier: Option<Amount>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TokenRates {
+    input: Amount,
+    output: Amount,
+    cache_read: Option<Amount>,
+    cache_write: Option<Amount>,
+    reasoning: Option<Amount>,
 }
 
 #[derive(Default, Deserialize)]
@@ -226,6 +240,20 @@ impl PriceBook {
                 "图片价格档须使用尺寸或宽高比以及质量，例如 1152x768/standard",
             ));
         }
+        if self
+            .upstream
+            .values()
+            .flat_map(|models| models.values())
+            .chain(self.downstream.values())
+            .any(|tariff| {
+                tariff
+                    .completion_windows
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "2h" | "8h"))
+            })
+        {
+            return Err(invalid("完成时间窗价格档须为 2h 或 8h"));
+        }
         Ok(Some(self))
     }
 
@@ -236,7 +264,7 @@ impl PriceBook {
         model: &str,
         multiplier: Option<Amount>,
         by_image: bool,
-        image_tier: Option<&str>,
+        price_tier: Option<&str>,
     ) -> ChargePlan {
         let mut downstream = self.downstream.get(model).cloned();
         if let Some(tariff) = &mut downstream {
@@ -248,15 +276,24 @@ impl PriceBook {
             .and_then(|models| models.get(upstream_model))
             .cloned();
         let selected = |tariff: Option<Tariff>| {
-            tariff.map(|mut tariff| {
+            tariff.and_then(|mut tariff| {
                 if by_image {
-                    tariff.image = image_tier
+                    tariff.image = price_tier
                         .and_then(|tier| tariff.image_tiers.get(tier).copied())
                         .or(tariff.image);
-                    tariff.image_tier = image_tier.map(str::to_owned);
+                    tariff.image_tier = price_tier.map(str::to_owned);
+                } else if let Some(window) = price_tier {
+                    let rates = tariff.completion_windows.remove(window)?;
+                    tariff.input = rates.input;
+                    tariff.output = rates.output;
+                    tariff.cache_read = rates.cache_read;
+                    tariff.cache_write = rates.cache_write;
+                    tariff.reasoning = rates.reasoning;
+                    tariff.completion_window = Some(window.to_owned());
                 }
                 tariff.image_tiers.clear();
-                tariff
+                tariff.completion_windows.clear();
+                Some(tariff)
             })
         };
         ChargePlan {
@@ -440,9 +477,15 @@ impl ChargePlan {
                         .map(serde_json::from_value)
                         .transpose()
                         .map_err(|_| invalid())?;
+                    let completion_window = object
+                        .remove("completion_window")
+                        .map(serde_json::from_value)
+                        .transpose()
+                        .map_err(|_| invalid())?;
                     let mut tariff: Tariff =
                         serde_json::from_value(tariff).map_err(|_| invalid())?;
                     tariff.multiplier = multiplier;
+                    tariff.completion_window = completion_window;
                     Ok::<_, openrust::database::DatabaseError>(tariff)
                 })
                 .transpose()?;

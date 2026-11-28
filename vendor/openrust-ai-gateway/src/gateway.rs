@@ -1046,16 +1046,25 @@ impl Gateway {
                     | TextEndpoint::GeminiBatchGenerateContent
             );
         self.billing.as_ref().filter(|_| billable).map(|prices| {
-            let tier = by_image
+            let image_tier = by_image
                 .then(|| target.provider.relay_image_price_tier(payload))
                 .flatten();
+            let tier = if by_image {
+                image_tier.as_deref()
+            } else if endpoint == TextEndpoint::Responses {
+                payload["background_options"]["completion_window"]
+                    .as_str()
+                    .filter(|window| matches!(*window, "2h" | "8h"))
+            } else {
+                None
+            };
             prices.select(
                 &target.provider_name,
                 &target.upstream_model,
                 name,
                 key.rate_multiplier(),
                 by_image,
-                tier.as_deref(),
+                tier,
             )
         })
     }

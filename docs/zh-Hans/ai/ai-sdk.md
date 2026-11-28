@@ -268,6 +268,10 @@ Schedule::configure(|schedule| {
 
 客户端停止查询后，可执行 `artisan ai:gateway:responses:recover --limit=50` 查询已到轮询时间的后台响应。命令使用原上游连接和凭据。上游返回 404 或 410 时，命令报告响应缺失，并保留待结算用量和预算预占供后续核对。
 
+支持延时档的 OpenAI Responses 上游可用 `background_options.completion_window` 选择 `2h` 或 `8h`。请求须开启 `background` 并省略 `stream` 或设为 `false`。网关为延时档明确发送标准服务层级 `service_tier: "default"`，并按 Key、公开模型和上游连接限定 `continuation_id` 的作用域。默认的 `soonest` 时间窗支持流式响应。
+
+在上下游费率中分别配置 `completion_windows`，例如 `{"2h":{"input":"0.70","output":"2.80"},"8h":{"input":"0.60","output":"2.40"}}`。金额为对应币种的每百万 Token 单价，可另填 `cache_read`、`cache_write` 和 `reasoning`。入账时保存选中的档位和费率，后台恢复按原快照结算。缺少所选档位的一侧金额待核对，配置了拒绝未知费用的硬预算会拦截该请求。 [OpenAI 后台模式](https://developers.openai.com/api/docs/guides/background)
+
 同时设置 `"background": true` 和 `"stream": true` 可接收 SSE。保存 `response.created` 返回的网关响应 ID 和最后一条已存储事件的 `sequence_number`。断流后用同一 Key 请求 `GET /v1/responses/{response_id}?stream=true&starting_after=<sequence_number>`。流式请求使用默认完成时间窗，续读沿用原用量尝试及费率快照。
 
 开启网关用量持久化。对已启用 `responses_state` 的模型，在 Responses JSON 请求中传入 `"background": true`。上游状态为 `queued` 或 `in_progress` 时，使用同一 Key 通过 `GET /v1/responses/{response_id}` 继续查询。通过 `POST /v1/responses/{response_id}/cancel` 取消。使用同一数据库、应用加密密钥和上游凭证的网关实例可以接续查询和取消。

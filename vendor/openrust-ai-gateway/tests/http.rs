@@ -135,6 +135,13 @@ async fn background_response_recovers_without_client_polling() -> TestResult {
 }
 
 async fn background_response(streaming: bool, recovery: bool) -> TestResult {
+    let window = if streaming {
+        "soonest"
+    } else if recovery {
+        "2h"
+    } else {
+        "8h"
+    };
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let upstream = tokio::spawn(async move {
@@ -199,6 +206,15 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
                 assert_eq!(body["background"], true);
                 assert_eq!(body["store"], true);
                 assert_eq!(body["stream"].as_bool().unwrap_or(false), streaming);
+                if !streaming {
+                    assert_eq!(body["service_tier"], "default");
+                    assert_eq!(body["background_options"]["completion_window"], window);
+                    let continuation = body["background_options"]["continuation_id"]
+                        .as_str()
+                        .unwrap();
+                    assert_eq!(continuation.len(), 64);
+                    assert_ne!(continuation, "fixture-workflow");
+                }
             }
             let usage = if status == "completed" {
                 json!({"input_tokens":14,"output_tokens":2,"total_tokens":16})
@@ -261,6 +277,39 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
             .map(|data| serde_json::from_str(data).unwrap())
             .collect()
     };
+    for invalid in [
+        json!({"background":false,"background_options":{"completion_window":"2h"}}),
+        json!({"background":true,"background_options":{"completion_window":"2h"},"stream":true}),
+        json!({"background":true,"background_options":{"completion_window":"8h"},"service_tier":"priority"}),
+        json!({"background":true,"background_options":{"completion_window":"1h"}}),
+    ] {
+        let mut body = json!({"model":"public-responses","input":"fixture"});
+        body.as_object_mut()
+            .unwrap()
+            .extend(invalid.as_object().unwrap().clone());
+        assert_eq!(
+            send(&mut app, "/v1/responses", token, Some(body))
+                .await?
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    if recovery {
+        let response = send(
+            &mut app,
+            "/v1/responses",
+            token,
+            Some(
+                json!({"model":"public-responses","input":"fixture","background":true,
+                "background_options":{"completion_window":"8h"}}),
+            ),
+        )
+        .await?;
+        assert_eq!(
+            response.json::<Value>()?["error"]["code"],
+            "budget_unbounded"
+        );
+    }
     let created = if streaming {
         let body = background_process("/v1/responses", &env_file, &database).await?;
         let events = read_stream(&body);
@@ -273,7 +322,9 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
             &mut app,
             "/v1/responses",
             token,
-            Some(json!({"model":"public-responses","input":"fixture","background":true})),
+            Some(json!({"model":"public-responses","input":"fixture","background":true,
+                "service_tier":"auto",
+                "background_options":{"completion_window":window,"continuation_id":"fixture-workflow"}})),
         )
         .await?;
         response.assert_ok();
@@ -283,6 +334,16 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
     };
     let id = created["id"].as_str().unwrap();
     assert_ne!(id, "resp_fixture");
+    if recovery {
+        let balance = app
+            .artisan(["ai:gateway:budget:show", "openai", "--account"])
+            .await;
+        balance.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+            "0.15"
+        );
+    }
     for query in [
         "starting_after=1",
         "stream=true&starting_after=-1",
@@ -388,6 +449,33 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
         row.get("output_tokens"),
         Some(&openrust::database::Value::Integer(2))
     );
+    let charges = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+    charges.assert_successful();
+    let report: Value = serde_json::from_str(&charges.stdout)?;
+    let charges = report["charges"].as_array().unwrap();
+    assert_eq!(charges.len(), 2, "{report}");
+    for charge in charges {
+        let amount = if streaming {
+            "0.18"
+        } else if recovery {
+            "0.09"
+        } else {
+            "0.036"
+        };
+        assert_eq!(charge["amount"], amount, "{charge}");
+        if !streaming {
+            assert_eq!(charge["tariff"]["completion_window"], window, "{charge}");
+        }
+    }
+    if recovery {
+        let balance = app
+            .artisan(["ai:gateway:budget:show", "openai", "--account"])
+            .await;
+        balance.assert_successful();
+        let balance: Value = serde_json::from_str(&balance.stdout)?;
+        assert_eq!(balance["reserved"], "0");
+        assert_eq!(balance["booked_within_limit"], "0.09");
+    }
     upstream.await?;
     Ok(())
 }
@@ -413,6 +501,17 @@ fn background_app(
             let gateway = values.get_mut("ai_gateway").unwrap();
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["models"]["public-responses"]["responses_state"] = true.into();
+            let mut tariff = json!({"currency":"USD","input":"10000","output":"20000","input_token_limit":20,
+                "completion_windows":{"2h":{"input":"5000","output":"10000"},
+                    "8h":{"input":"2000","output":"4000"}}});
+            if env.get("BACKGROUND_TEST_PREFIX").as_deref() == Some("bgr_") {
+                tariff["completion_windows"].as_object_mut().unwrap().remove("8h");
+                gateway["accounts"]["openai"]["budget"] =
+                    json!({"currency":"USD","daily_limit":"1","max_output_tokens":5});
+            }
+            gateway["billing"] = json!({"enabled":true,"version":"fixture",
+                "upstream":{"openai":{"private-responses":tariff}},
+                "downstream":{"public-responses":tariff}});
             gateway["keys"]["other"] = json!({"key_env":"CALLER_OTHER","models":["public-responses"]});
             Ok(values)
         })

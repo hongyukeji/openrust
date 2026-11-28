@@ -43,6 +43,7 @@ struct Binding {
 pub(super) struct State {
     pub(super) store: bool,
     pub(super) background: bool,
+    completion_window: Option<&'static str>,
     previous: Option<String>,
 }
 
@@ -66,6 +67,42 @@ pub(super) fn prepare(
         Some(Value::Bool(true)) => true,
         _ => return Err("background 须为布尔值"),
     };
+    let completion_window = match data.get("background_options") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(options)) if background => {
+            if options
+                .keys()
+                .any(|key| !matches!(key.as_str(), "completion_window" | "continuation_id"))
+            {
+                return Err("background_options 包含未知选项");
+            }
+            let window = match options.get("completion_window") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(window)) if window == "soonest" => None,
+                Some(Value::String(window)) if window == "2h" => Some("2h"),
+                Some(Value::String(window)) if window == "8h" => Some("8h"),
+                _ => return Err("completion_window 须为 soonest、2h 或 8h"),
+            };
+            if options
+                .get("continuation_id")
+                .is_some_and(|id| !id.is_null() && id.as_str().is_none_or(str::is_empty))
+            {
+                return Err("continuation_id 须为非空字符串");
+            }
+            window
+        }
+        _ => return Err("background_options 须为对象且要求 background=true"),
+    };
+    if completion_window.is_some() {
+        if data.get("stream") == Some(&Value::Bool(true)) {
+            return Err("2h 和 8h 完成时间窗仅支持非流式请求");
+        }
+        if data.get("service_tier").is_some_and(|tier| {
+            !tier.is_null() && !matches!(tier.as_str(), Some("default" | "auto"))
+        }) {
+            return Err("2h 和 8h 完成时间窗要求标准服务层级");
+        }
+    }
     let store = match data.get("store") {
         None | Some(Value::Null) => background,
         Some(Value::Bool(value)) => *value,
@@ -85,6 +122,7 @@ pub(super) fn prepare(
     Ok(Some(State {
         store,
         background,
+        completion_window,
         previous,
     }))
 }
@@ -99,6 +137,18 @@ impl State {
     ) -> Option<Context> {
         let crypt = Crypt::get_facade_root().ok()?;
         let scope = scope(key, model, target)?;
+        if let Some(options) = payload
+            .get_mut("background_options")
+            .and_then(Value::as_object_mut)
+            && let Some(id) = options.get_mut("continuation_id")
+            && let Some(value) = id.as_str()
+        {
+            *id = crate::session_affinity::key(&["background-continuation", &scope, value]).into();
+        }
+        if self.completion_window.is_some() {
+            // 固定 Standard，确保预占的时间窗费率适用于本次实际请求。
+            payload.insert("service_tier".into(), "default".into());
+        }
         if let Some(id) = &self.previous {
             let binding = read(&crypt, id)?;
             if binding.model != model || binding.scope != scope {

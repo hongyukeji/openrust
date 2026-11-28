@@ -214,18 +214,24 @@ impl Budget {
 
 fn billable_text_only(endpoint: TextEndpoint, payload: &Value) -> bool {
     let present = |key| payload.get(key).is_some_and(|value| !value.is_null());
-    if [
-        "web_search_options",
-        "audio",
-        "modalities",
-        "mcp_servers",
-        "container",
-        "service_tier",
-        "previous_response_id",
-        "context_management",
-    ]
-    .into_iter()
-    .any(present)
+    let priced_window = endpoint == TextEndpoint::Responses
+        && payload["service_tier"] == "default"
+        && matches!(
+            payload["background_options"]["completion_window"].as_str(),
+            Some("2h" | "8h")
+        );
+    if (present("service_tier") && !priced_window)
+        || [
+            "web_search_options",
+            "audio",
+            "modalities",
+            "mcp_servers",
+            "container",
+            "previous_response_id",
+            "context_management",
+        ]
+        .into_iter()
+        .any(present)
     {
         return false;
     }
