@@ -7,6 +7,7 @@
 
 # Build output and dependencies
 /target/
+/dist/
 /node_modules/
 
 # Application runtime data

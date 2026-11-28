@@ -161,7 +161,9 @@ Save the sample settings above as `.env` in the package directory. Copy the thre
 ```powershell
 $files = 'web3-wallet-vanity.exe', '.env', 'README.txt', 'LICENSE' |
     ForEach-Object { Join-Path $package $_ }
-Compress-Archive -LiteralPath $files -DestinationPath web3-wallet-vanity-windows-x64.zip
+$dist = 'dist/web3-wallet-vanity/windows-x64'
+New-Item -ItemType Directory -Path $dist -Force | Out-Null
+Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $dist 'web3-wallet-vanity-windows-x64.zip')
 ```
 
 Before sharing, extract the ZIP to another directory and double-click the EXE to confirm that the sample generates a wallet and exports a CSV automatically. Then edit one rule in `.env` and double-click again to check the new result. The tested Windows x64 ZIP was about 2.54 MiB. Its executable was unsigned.
@@ -170,8 +172,14 @@ Before sharing, extract the ZIP to another directory and double-click the EXE to
 
 Run the following command from the project root. To package the full application, substitute `main` and include the resources your application uses.
 
+Set `platform` to the current build platform, for example `linux-x64`, `linux-arm64`, `macos-x64`, or `macos-arm64`.
+
 ```sh
-tar -czf web3-wallet-vanity.tar.gz -C target/release web3-wallet-vanity -C ../.. LICENSE .env.example
+platform=linux-x64
+dist="dist/web3-wallet-vanity/$platform"
+mkdir -p "$dist"
+tar -czf "$dist/web3-wallet-vanity-$platform.tar.gz" \
+    -C target/release web3-wallet-vanity -C ../.. LICENSE .env.example
 ```
 
 See the [deployment guide](../../getting-started/deployment.md) and [Web3 setup guide](../web3.md) for dependencies and setup.

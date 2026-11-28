@@ -161,7 +161,9 @@ Copy-Item target/x86_64-pc-windows-msvc/release/web3-wallet-vanity.exe, LICENSE 
 ```powershell
 $files = 'web3-wallet-vanity.exe', '.env', 'README.txt', 'LICENSE' |
     ForEach-Object { Join-Path $package $_ }
-Compress-Archive -LiteralPath $files -DestinationPath web3-wallet-vanity-windows-x64.zip
+$dist = 'dist/web3-wallet-vanity/windows-x64'
+New-Item -ItemType Directory -Path $dist -Force | Out-Null
+Compress-Archive -LiteralPath $files -DestinationPath (Join-Path $dist 'web3-wallet-vanity-windows-x64.zip')
 ```
 
 分享前將 ZIP 解壓縮到另一個目錄，按兩下 EXE 確認預設規則可產生錢包並自動匯出 CSV。再編輯 `.env` 更改一條規則，按兩下確認新規則生效。已實測的 Windows x64 分享包約 2.54 MiB，程式未經數位簽署。
@@ -170,8 +172,14 @@ Compress-Archive -LiteralPath $files -DestinationPath web3-wallet-vanity-windows
 
 在專案根目錄執行下列命令。封裝完整應用時換成 `main`，並加入應用所需的資源。
 
+將 `platform` 設為目前建置的平台，例如 `linux-x64`、`linux-arm64`、`macos-x64` 或 `macos-arm64`。
+
 ```sh
-tar -czf web3-wallet-vanity.tar.gz -C target/release web3-wallet-vanity -C ../.. LICENSE .env.example
+platform=linux-x64
+dist="dist/web3-wallet-vanity/$platform"
+mkdir -p "$dist"
+tar -czf "$dist/web3-wallet-vanity-$platform.tar.gz" \
+    -C target/release web3-wallet-vanity -C ../.. LICENSE .env.example
 ```
 
 相依需求與部署約定請見 [部署指南](../../getting-started/deployment.md) 與 [Web3 擴充啟用說明](../web3.md)。
