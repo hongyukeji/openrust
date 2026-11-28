@@ -761,6 +761,8 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 
 Vertex 的 PostgreSQL 验收在同一个数据库中为提交和取消用例分别建立 schema，应用重新装配时继续使用该用例的 schema。两个用例同批并行通过，SQLite 和 MySQL 也各通过两项。日志为 `target/tmp/moderation-win-02f9871d9/g11-vertex-schema-*.log`。
 
+G12 的 Vertex Cloud Storage JSONL 回环复验覆盖任务项列表。第一页返回成功项的 MIME 类型和张数，第二页返回独立失败项和公开错误码，失败状态筛选返回同一项。其他 Key 在发起上游读取前收到 404。Windows SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 各通过两个 Vertex 用例。日志为 `target/tmp/moderation-win-02f9871d9/g12-vertex-items-*.log`。供应商实机仍需有 Vertex 批量预测及对应 Cloud Storage 权限的测试项目。
+
 同一 Vertex 部分成功样例启用账户预算后，Windows 三库验证下游结算后仍保留 0.08 USD 的上游预占，等待失败项成本证据。日志为 `gateway-image-batch-account-hold*.log`。
 
 OpenAI 兼容图片生成与编辑端点使用返回的图片数量计量，可配置双方的每图费率 `image`。异步工作进程复用同一计价路径。Windows 三库的异步生成回环各完成一项测试，核对一张图片的 0.02 USD 上游成本和 0.04 USD 下游应收，重复运行和恢复已保存结果后仍各只有一条入账。异步编辑在三库核对 JSON 和 Multipart 的结果计费以及重复运行。当前编辑样例中，供应商成功产图但交付因 URL 来源被拒绝的请求也入账，需继续核对下游应收。日志为 `gateway-async-image-charges*.log` 和 `gateway-async-image-edit-charges*.log`。

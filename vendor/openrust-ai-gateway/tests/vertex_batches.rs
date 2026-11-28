@@ -72,6 +72,13 @@ async fn exercise_vertex_image_batch(
                 ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
                 ("GET", job_path.as_str()),
             ]);
+        } else {
+            let read_results = [
+                ("GET", job_path.as_str()),
+                ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
+                ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
+            ];
+            requests.splice(11..11, read_results.into_iter().cycle().take(9));
         }
         for (step, (method, prefix)) in requests.into_iter().enumerate() {
             let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
@@ -390,6 +397,45 @@ async fn exercise_vertex_image_batch(
         .await?;
     result.assert_ok();
     assert_eq!(result.body(), &openrust::support::Str::from_base64(PNG)?);
+    let items = |query: &str, token: &str| {
+        http::Request::get(format!("{path}/items{query}"))
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+    };
+    assert_eq!(
+        app.call(items("?limit=1", "gateway-b")?).await?.status(),
+        StatusCode::NOT_FOUND
+    );
+    let first = app.call(items("?limit=1", "gateway-a")?).await?;
+    first.assert_ok();
+    let first = first.json::<Value>()?;
+    assert_eq!(first["has_more"], true);
+    assert_eq!(first["data"].as_array().unwrap().len(), 1);
+    assert_eq!(first["data"][0]["custom_id"], "square");
+    assert_eq!(first["data"][0]["status"], "succeeded");
+    assert_eq!(first["data"][0]["image_count"], 1);
+    assert_eq!(first["data"][0]["mime_type"], "image/png");
+    let cursor = first["next_cursor"].as_str().unwrap();
+    let second = app
+        .call(items(&format!("?limit=1&cursor={cursor}"), "gateway-a")?)
+        .await?;
+    second.assert_ok();
+    let second = second.json::<Value>()?;
+    assert_eq!(second["has_more"], false);
+    assert!(second["next_cursor"].is_null());
+    assert_eq!(second["data"].as_array().unwrap().len(), 1);
+    assert_eq!(second["data"][0]["custom_id"], "circle");
+    assert_eq!(second["data"][0]["status"], "failed");
+    assert_eq!(second["data"][0]["image_count"], 0);
+    assert_eq!(
+        second["data"][0]["error"]["code"],
+        "image_batch_item_failed"
+    );
+    let failed = app
+        .call(items("?status=failed&limit=1", "gateway-a")?)
+        .await?;
+    failed.assert_ok();
+    assert_eq!(failed.json::<Value>()?, second);
     let export = app
         .call(
             http::Request::get(format!("{path}/download"))
