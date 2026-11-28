@@ -87,6 +87,7 @@ mod vertex_batch_provider;
 mod xai;
 mod xai_custom_voices;
 mod xai_realtime;
+mod xai_videos;
 
 pub use agent::{Agent, AnonymousAgent, PromptOptions, ProviderTarget, agent};
 pub use agent_queue::{AgentQueueCatch, AgentQueueThen, QueueableAgent, QueuedAgentResponse};
@@ -192,6 +193,7 @@ pub use tools::{
 pub use usage::Usage;
 pub use xai_custom_voices::{XaiCustomVoiceGateway, XaiCustomVoiceRequest};
 pub use xai_realtime::XaiRealtimeGateway;
+pub use xai_videos::{XaiVideoGateway, XaiVideoOperation};
 
 pub use transcription::{
     PendingTranscriptionGeneration, Transcription, TranscriptionAudio, TranscriptionPrompt,

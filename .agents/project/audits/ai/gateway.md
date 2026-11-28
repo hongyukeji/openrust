@@ -720,6 +720,8 @@ xAI 的完成响应提供托管视频 URL，网关内容入口需要将网关任
 
 - [固定路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go) · [xAI 视频 REST 契约](https://docs.x.ai/developers/rest-api-reference/inference/videos)
 
+AI SDK 的具名 xAI 连接已提供视频生成、编辑、延长和状态查询。Windows HTTP 回环验证三条提交路径、统一查询路径、凭据、请求 ID 和非法 ID 拒绝。日志为 `xai-video-native.log`。公开网关路径、持久化归属和内容下载待接入。
+
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
 ### Responses 原生上游 WebSocket
