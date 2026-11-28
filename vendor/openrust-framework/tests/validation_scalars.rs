@@ -216,6 +216,36 @@ async fn ascii_and_scalar_rule_absence_nullable_and_required_follow_validation_l
 }
 
 #[tokio::test]
+async fn ulid_rule_accepts_only_the_fixed_alphabet_and_timestamp_prefix() {
+    let alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz";
+    for byte in b'0'..=b'z' {
+        let character = char::from(byte);
+        let value = format!("0{character}{}", "0".repeat(24));
+        assert_eq!(
+            validate(json!(value), "ulid").await,
+            alphabet.contains(character),
+            "ULID 字符 {character:?}"
+        );
+    }
+
+    for value in [
+        json!("7ZZZZZZZZZZZZZZZZZZZZZZZZZ"),
+        json!("00000000000000000000000000"),
+    ] {
+        assert!(validate(value, "ulid").await);
+    }
+    for value in [
+        json!("80000000000000000000000000"),
+        json!("A0000000000000000000000000"),
+        json!("0".repeat(25)),
+        json!("0".repeat(27)),
+        json!(0),
+    ] {
+        assert!(!validate(value, "ulid").await);
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),
