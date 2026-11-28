@@ -63,3 +63,7 @@ WH-V01至WH-V27仍按计划逐项完成；本批只有部分基础证据。真�
 - 固定指数退避对零至四取 10 的编号次幂，后续固定 100000 秒。Rust 使用非负尝试编号，实际首次领取为一。已有契约测试覆盖两侧边界及最大编号，发送验收另核对已登记的具名退避和 Worker 行为。 [固定指数退避](https://github.com/spatie/laravel-webhook-server/blob/6da6be3a721190bcdedcdef32d31d5980b77eb0e/src/BackoffStrategy/ExponentialBackoffStrategy.php)
 
 本次复核更新这三组接口及默认实现的判定，证据为固定源码、当前实现和既有实际消费者验收。接收处理及出站投递的终态、进程恢复、完整模型继承和外部拓扑仍按各自门禁跟踪。
+
+## Windows 三语示例复验
+
+在 Windows x64 MSVC、Rust 1.95.0 和隔离源码 `360bfcbd9776b2d1328654322b4f85a3f65a22e3` 上，`tests/webhooks_docs.py --source <隔离源码>` 提取英文、简体中文和繁体中文的收发 Rust 示例。通过构建守卫执行 `cargo test --locked --features webhook-client,webhook-server --test webhooks_docs_generated`，六组全部通过。日志为 `target/tmp/webhook-recovery-win/docs-contracts-windows-native.log`。
