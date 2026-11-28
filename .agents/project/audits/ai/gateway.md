@@ -132,6 +132,10 @@ Windows 回环验证了两种出站格式、上游鉴权、系统指令、助手
 
 - [Gemini Token 计数](https://ai.google.dev/api/tokens)
 
+两条入口也可转换客户端函数定义和调用历史。回环 HTTP 核对 Gemini 实际收到同批次的两个调用及对应结果，保留名称、调用 ID、参数与结果文本。孤立结果在出站前拒绝。Windows 七项回归和网关库级严格 Clippy 通过，日志为 `gateway-gemini-count-tools*.log`。实机计数及账单待核对。
+
+- [Gemini 函数调用契约](https://ai.google.dev/gemini-api/docs/function-calling)
+
 ### Bedrock 原生输入计数
 
 原生 Anthropic `messages/count_tokens` 校验上游的非负整数计数。明确零及上游扩展字段正常返回，缺失或负数返回 502，生成用量留空。Windows 回环 HTTP 和计数共 19 项回归通过，日志为 `gateway-anthropic-count-validation.log`。

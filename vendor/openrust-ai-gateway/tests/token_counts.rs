@@ -398,6 +398,29 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
                         json!({"totalTokens":0})
                     }
                     "invalid" => json!({"totalTokens":2,"cachedContentTokenCount":3}),
+                    "functions" => {
+                        assert_eq!(
+                            config["tools"][0]["functionDeclarations"][0],
+                            json!({"name":"lookup","parametersJsonSchema":{"type":"object"}})
+                        );
+                        assert_eq!(
+                            config["contents"][1]["parts"][0]["functionCall"],
+                            json!({"name":"lookup","id":"call_a","args":{"city":"Beijing"}})
+                        );
+                        assert_eq!(
+                            config["contents"][2]["parts"][0]["functionResponse"],
+                            json!({"name":"lookup","id":"call_a","response":{"output":"found"}})
+                        );
+                        assert_eq!(
+                            config["contents"][1]["parts"][1]["functionCall"]["id"],
+                            "call_b"
+                        );
+                        assert_eq!(
+                            config["contents"][2]["parts"][1]["functionResponse"]["id"],
+                            "call_b"
+                        );
+                        json!({"totalTokens":31})
+                    }
                     "attachment" => {
                         assert_eq!(
                             config["contents"][0]["parts"][1],
@@ -428,6 +451,31 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
         ),
     )?;
     for (path, body, status, count) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"tools":[{"type":"function","name":"lookup","parameters":{"type":"object"}}],
+            "input":[{"role":"user","content":"functions"},{"type":"function_call","name":"lookup","call_id":"call_a",
+            "arguments":"{\"city\":\"Beijing\"}"},{"type":"function_call","name":"lookup","call_id":"call_b","arguments":"{}"},
+            {"type":"function_call_output","call_id":"call_a","output":"found"},{"type":"function_call_output","call_id":"call_b","output":"second"}]}),
+            StatusCode::OK,
+            Some(31),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"tools":[{"name":"lookup","input_schema":{"type":"object"}}],
+            "messages":[{"role":"user","content":"functions"},{"role":"assistant","content":[{"type":"tool_use",
+            "id":"call_a","name":"lookup","input":{"city":"Beijing"}},{"type":"tool_use","id":"call_b","name":"lookup","input":{}}]},
+            {"role":"user","content":[{"type":"tool_result","tool_use_id":"call_a","content":"found"},
+            {"type":"tool_result","tool_use_id":"call_b","content":"second"}]}]}),
+            StatusCode::OK,
+            Some(31),
+        ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":[{"type":"function_call_output","call_id":"call_other","output":"never"}]}),
+            StatusCode::BAD_REQUEST,
+            None,
+        ),
         (
             "/v1/responses/input_tokens",
             json!({"input":[{"role":"user","content":[{"type":"input_text","text":"attachment"},
@@ -472,7 +520,7 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
         ),
         (
             "/v1/messages/count_tokens",
-            json!({"messages":[{"role":"user","content":"never"}],"tools":[{"name":"test","input_schema":{"type":"object"}}]}),
+            json!({"messages":[{"role":"user","content":"never"}],"tools":[{"type":"web_search","name":"test"}]}),
             StatusCode::BAD_REQUEST,
             None,
         ),
