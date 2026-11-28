@@ -100,8 +100,31 @@ pub(super) async fn create(
     {
         return not_found();
     }
+    submit(
+        &gateway,
+        &key,
+        &model,
+        endpoint,
+        &data["batch"],
+        count,
+        source_keys.as_deref(),
+    )
+    .await
+}
+
+async fn submit(
+    gateway: &Gateway,
+    key: &Key,
+    model: &str,
+    endpoint: TextEndpoint,
+    payload: &Value,
+    count: i32,
+    source_keys: Option<&[Option<String>]>,
+) -> HttpResult {
+    let model_config = &gateway.models[model];
+    let store = gateway.usage_store.as_ref().expect("已核对批任务持久化");
     let cache_store = gateway.account_cache_store.as_deref();
-    for (target, _) in model_config.targets_for(endpoint, &key) {
+    for (target, _) in model_config.targets_for(endpoint, key) {
         let Some(provider) = target.provider.gemini_batch_gateway() else {
             continue;
         };
@@ -119,10 +142,10 @@ pub(super) async fn create(
                 Err(_) => return account_state_unavailable(PROTOCOL),
             }
         }
-        let mut payload = data["batch"].clone();
-        let charges = gateway.charge_plan(&key, &model, target, endpoint, &payload);
+        let mut payload = payload.clone();
+        let charges = gateway.charge_plan(key, model, target, endpoint, &payload);
         let Ok(budget) =
-            gateway.budget_reservations(&key, target, endpoint, &mut payload, charges.as_ref())
+            gateway.budget_reservations(key, target, endpoint, &mut payload, charges.as_ref())
         else {
             return PROTOCOL.error(
                 StatusCode::BAD_REQUEST,
@@ -136,7 +159,6 @@ pub(super) async fn create(
         };
         rewrite_input_models(&mut payload, &target.upstream_model);
         let upload = match source_keys
-            .as_ref()
             .map(|keys| upload::prepared_source(&payload, keys))
             .transpose()
         {
@@ -152,7 +174,7 @@ pub(super) async fn create(
         } else {
             None
         };
-        if let Some(response) = admit(&key, PROTOCOL).await? {
+        if let Some(response) = admit(key, PROTOCOL).await? {
             return Ok(response);
         }
         let request_id = Str::ulid().to_string();
@@ -162,8 +184,8 @@ pub(super) async fn create(
         };
         let mut call = match gateway
             .usage(
-                &key,
-                &model,
+                key,
+                model,
                 target,
                 (endpoint, endpoint),
                 identity,
@@ -195,10 +217,10 @@ pub(super) async fn create(
         };
         let batch = Batch {
             id: call.attempt_id().expect("批任务需要持久化用量").into(),
-            owner: owner(&key),
+            owner: owner(key),
             scope,
             provider: target.provider_name.clone(),
-            model,
+            model: model.to_owned(),
             upstream_model: target.upstream_model.clone(),
             upstream_name: None,
             endpoint,
