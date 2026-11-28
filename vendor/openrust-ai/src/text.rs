@@ -982,6 +982,10 @@ impl OpenAiTextProvider {
 }
 
 impl TextProvider for OpenAiTextProvider {
+    fn relay_meters_images(&self, endpoint: TextEndpoint) -> bool {
+        endpoint.is_image() && self.supports_endpoint(endpoint)
+    }
+
     fn revoke_oauth_refresh_token(&self) -> HttpFuture<'_, AiResult<()>> {
         Box::pin(self.connection.revoke_oauth_refresh_token())
     }

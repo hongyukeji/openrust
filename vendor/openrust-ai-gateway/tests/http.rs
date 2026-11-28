@@ -961,6 +961,18 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     assert!(!directory.exists());
     assert_eq!(db.table("ai_gateway_image_tasks").count("*").await?, 0);
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
+    for (direction, amount) in [("cost", "0.02"), ("receivable", "0.04")] {
+        assert_eq!(
+            db.table("ai_gateway_charges")
+                .r#where("direction", "=", direction)
+                .r#where("state", "=", "priced")
+                .r#where("amount", "=", amount)
+                .count("*")
+                .await?,
+            1
+        );
+    }
     let interrupted = send(
         &mut app,
         "/v1/images/generations/async",
@@ -2027,6 +2039,12 @@ fn background_app(
             gateway["billing"] = json!({"enabled":true,"version":"fixture",
                 "upstream":{"openai":{"private-responses":tariff}},
                 "downstream":{"public-responses":tariff}});
+            if background_prefix.as_deref() == Some("igs_") {
+                gateway["billing"]["upstream"]["openai"]["private-image"] =
+                    json!({"currency":"USD","input":"0","output":"0","image":"0.02"});
+                gateway["billing"]["downstream"]["fixture-image"] =
+                    json!({"currency":"USD","input":"0","output":"0","image":"0.04"});
+            }
             gateway["keys"]["other"] = json!({"key_env":"CALLER_OTHER","models":["public-responses"]});
             Ok(values)
         })
