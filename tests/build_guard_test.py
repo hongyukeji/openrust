@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from build_guard import Project, STOP_BYTES, run, main, signal_group, lock_file
+from build_guard import Project, STOP_BYTES, launch, run, main, signal_group, lock_file
 
 
 class BuildGuardTest(unittest.TestCase):
@@ -30,7 +30,7 @@ class BuildGuardTest(unittest.TestCase):
         self.artifact.write_bytes(b'compiled')
         self.source = self.root / 'source.rs'
         self.source.write_text('source')
-        self.project = Project(self.root, active=lambda: [])
+        self.project = Project(self.root, free=lambda: STOP_BYTES + 1024, active=lambda: [])
         self.env = dict(os.environ, TMPDIR=str(self.root))
 
     def tearDown(self):
@@ -99,33 +99,31 @@ class BuildGuardTest(unittest.TestCase):
                 marker = self.root / 'finished'
                 marker.unlink(missing_ok=True)
                 self.artifact.write_text('compiled')
+                exited = False
+
+                @contextlib.contextmanager
+                def tracked_launch(command, env, cwd):
+                    nonlocal exited
+                    with launch(command, env, cwd) as child:
+                        yield child
+                    exited = True
+
                 def free():
-                    low = timing == 'before' or marker.exists()
-                    if timing == 'after' and marker.exists():
-                        try:
-                            pid = int(marker.read_text())
-                            if os.name == 'nt':
-                                from build_guard_windows import open_process, wait_event, close_handle
-                                handle = open_process(0x00100000, False, pid)
-                                if handle:
-                                    try:
-                                        low = wait_event(handle, 0) == 0
-                                    finally:
-                                        close_handle(handle)
-                            else:
-                                os.kill(pid, 0)
-                                low = False
-                        except ProcessLookupError:
-                            pass
+                    low = (
+                        timing == 'before'
+                        or (timing == 'during' and marker.exists())
+                        or (timing == 'after' and exited)
+                    )
                     return STOP_BYTES if self.artifact.exists() and low else STOP_BYTES + 1024
 
                 self.project.free = free
-                script = 'import os; from pathlib import Path; Path("finished").write_text(str(os.getppid() if os.name == "nt" else os.getpid()));'
+                script = 'from pathlib import Path; Path("finished").touch();'
                 if timing == 'during':
                     script = 'import signal,time; signal.signal(signal.SIGINT, lambda *_: exit(0));' + script + 'time.sleep(30)'
                 else:
                     script += f'raise SystemExit({code})'
-                result = run(self.project, self.command(script), self.env, interval=.01)
+                with patch('build_guard.launch', tracked_launch):
+                    result = run(self.project, self.command(script), self.env, interval=.01)
                 self.assertEqual(result, 75 if timing == 'during' else code)
                 self.assertFalse(self.artifact.exists())
                 self.assertTrue(self.source.exists())
@@ -140,7 +138,7 @@ class BuildGuardTest(unittest.TestCase):
 
     def test_cli_sets_project_tmp_and_target_and_preserves_toolchain_selection(self):
         target = self.profile.parent
-        temporary = self.root / 'cli-tmp'
+        temporary = self.root / 'target' / 'tmp' / 'cli-tmp'
         script = (
             'import os, sys; from pathlib import Path; '
             'assert os.environ.get("RUSTUP_TOOLCHAIN") == (sys.argv[1] or None); '
@@ -154,14 +152,15 @@ class BuildGuardTest(unittest.TestCase):
                     env.pop('RUSTUP_TOOLCHAIN', None)
                 else:
                     env['RUSTUP_TOOLCHAIN'] = toolchain
-                result = subprocess.run(
-                    [sys.executable, '-B', str(self.workspace / 'tests/build_guard.py'),
-                     '--workflow', 'build-guard-tests', '--target-dir', str(target),
-                     '--tmp-dir', str(temporary), '--', *self.command(script),
-                     toolchain or '', str(temporary), str(target)],
-                    capture_output=True, text=True, env=env,
-                )
-                self.assertEqual(result.returncode, 0, result.stderr)
+                args = [
+                    'build_guard.py', '--workflow', 'build-guard-tests',
+                    '--target-dir', str(target), '--tmp-dir', str(temporary),
+                    '--', *self.command(script), toolchain or '', str(temporary), str(target),
+                ]
+                with patch('sys.argv', args), patch.dict(os.environ, env, clear=True), \
+                        patch('build_guard.Project', return_value=self.project), \
+                        patch('build_guard.signal.signal'):
+                    self.assertEqual(main(), 0)
 
     def test_cli_system_error_preserves_stop_code_and_origin(self):
         args = ['build_guard.py', '--workflow', 'build-guard-tests', '--target-dir', str(self.profile.parent), '--tmp-dir', str(self.root / 'tmp'), '--', 'ignored']
