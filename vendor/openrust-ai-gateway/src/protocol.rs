@@ -86,7 +86,6 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
         router.post("/images/batches/{id}/cancel", image_batches::cancel)?;
         router.get("/responses/{response_id}", response_state::get)?;
         router.delete("/responses/{response_id}", response_state::delete)?;
-        router.post("/responses/{response_id}/cancel", response_state::cancel)?;
         router.get(
             "/responses/{response_id}/input_items",
             response_state::input_items,
@@ -158,6 +157,7 @@ fn responses_routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/responses", websocket)?;
     router.post("/responses/input_tokens", count_response_tokens)?;
     router.post("/responses/compact", compact::route)?;
+    router.post("/responses/{response_id}/cancel", response_state::cancel)?;
     Ok(())
 }
 
