@@ -3,15 +3,20 @@ use std::{
     time::Duration,
 };
 
-use openrust::{console::ConsoleError, support::facades::Http};
-use serde::Deserialize;
+use openrust::{
+    console::ConsoleError,
+    database::{Connection, query::Record},
+    support::{Str, facades::Http},
+};
+use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-use crate::{aggregate_costs::CostTotal, billing::Amount};
+use crate::{aggregate_costs::CostTotal, billing::Amount, managed_keys::text};
 
 use super::{CostReport, valid};
 
 const ENDPOINT: &str = "https://api.openai.com/v1/organization/costs";
+const CHECKPOINTS: &str = "ai_gateway_cost_pull_checkpoints";
 pub(crate) const DAY: i64 = 86_400;
 
 #[derive(Deserialize)]
@@ -38,6 +43,23 @@ struct Cost {
 struct MonetaryValue {
     currency: String,
     value: Box<RawValue>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct Checkpoint {
+    totals: BTreeMap<String, i128>,
+    seen: BTreeSet<String>,
+    cursor: Option<String>,
+    done: bool,
+}
+
+pub(crate) struct Pull<'a> {
+    pub(crate) token: &'a str,
+    pub(crate) project: &'a str,
+    pub(crate) provider: &'a str,
+    pub(crate) day: i64,
+    pub(crate) revision: i64,
+    pub(crate) complete: bool,
 }
 
 fn invalid() -> ConsoleError {
@@ -77,19 +99,53 @@ fn signed_amount(value: &str) -> Option<Amount> {
     Some(Amount::from_wide_atoms(atoms))
 }
 
-pub(crate) async fn fetch(
-    token: &str,
-    project: &str,
-    provider: &str,
-    day: i64,
-    revision: i64,
-    complete: bool,
-) -> Result<CostReport, ConsoleError> {
+pub(crate) async fn fetch_and_import(
+    connection: &Connection,
+    pull: Pull<'_>,
+    actor: String,
+) -> Result<super::ImportResult, ConsoleError> {
+    let Pull {
+        token,
+        project,
+        provider,
+        day,
+        revision,
+        complete,
+    } = pull;
     let end = day.checked_add(DAY).ok_or_else(invalid)?;
-    let mut totals = BTreeMap::<String, Amount>::new();
-    let mut seen = BTreeSet::new();
-    let mut cursor = None;
-    loop {
+    let id = super::fingerprint(&(project, provider, day, revision, complete));
+    let storage_error = |_| ConsoleError::new("无法保存或读取组织成本分页断点");
+    let row = || {
+        connection
+            .table(CHECKPOINTS)
+            .use_write_pdo()
+            .r#where("id", "=", id.as_str())
+    };
+    let (totals, version) = loop {
+        let mut version = Str::ulid().to_string();
+        let mut checkpoint = if let Some(saved) = row().first().await.map_err(storage_error)? {
+            version = text(&saved, "version").map_err(storage_error)?;
+            serde_json::from_str::<Checkpoint>(&text(&saved, "payload").map_err(storage_error)?)
+                .map_err(|_| ConsoleError::new("组织成本分页断点内容无效"))?
+        } else {
+            let empty = Checkpoint::default();
+            let payload = serde_json::to_string(&empty).map_err(|_| invalid())?;
+            let inserted = row()
+                .insert_or_ignore(&[Record::from([
+                    ("id".into(), id.as_str().into()),
+                    ("version".into(), version.as_str().into()),
+                    ("payload".into(), payload.into()),
+                ])])
+                .await
+                .map_err(storage_error)?;
+            if inserted == 0 {
+                continue;
+            }
+            empty
+        };
+        if checkpoint.done {
+            break (checkpoint.totals, version);
+        }
         let parameters = [
             ("start_time".into(), day.to_string()),
             ("end_time".into(), end.to_string()),
@@ -104,7 +160,7 @@ pub(crate) async fn fetch(
             .without_redirecting()
             .max_response_bytes(4 * 1024 * 1024)
             .with_query_parameters(parameters);
-        let request = match cursor.take() {
+        let request = match checkpoint.cursor.take() {
             Some(cursor) => request.with_query_parameters([("page".into(), cursor)]),
             None => request,
         };
@@ -135,27 +191,41 @@ pub(crate) async fn fetch(
                     return Err(invalid());
                 }
                 let amount = signed_amount(cost.amount.value.get()).ok_or_else(invalid)?;
-                let total = totals
+                let total = checkpoint
+                    .totals
                     .entry(cost.amount.currency.to_ascii_uppercase())
-                    .or_insert(Amount::ZERO);
-                *total = total.add(amount).map_err(|_| invalid())?;
+                    .or_default();
+                *total = total.checked_add(amount.wide_atoms()).ok_or_else(invalid)?;
             }
         }
         match (page.has_more, page.next_page) {
-            (false, None) => break,
+            (false, None) => checkpoint.done = true,
             (true, Some(next))
-                if valid(&next, 4096) && seen.len() < 180 && seen.insert(next.clone()) =>
+                if valid(&next, 4096)
+                    && checkpoint.seen.len() < 180
+                    && checkpoint.seen.insert(next.clone()) =>
             {
-                cursor = Some(next);
+                checkpoint.cursor = Some(next);
             }
             _ => return Err(ConsoleError::new("OpenAI 组织成本报表分页游标无效")),
         }
-    }
+        let payload = serde_json::to_string(&checkpoint).map_err(|_| invalid())?;
+        row()
+            .r#where("version", "=", version.as_str())
+            .update(Record::from([
+                ("version".into(), Str::ulid().to_string().into()),
+                ("payload".into(), payload.into()),
+            ]))
+            .await
+            .map_err(storage_error)?;
+    };
     let totals = totals
         .into_iter()
-        .map(|(currency, amount)| CostTotal::organization_cost(provider, currency, amount))
+        .map(|(currency, amount)| {
+            CostTotal::organization_cost(provider, currency, Amount::from_wide_atoms(amount))
+        })
         .collect();
-    Ok(CostReport {
+    let report = CostReport {
         source: "openai-organization-costs".into(),
         statement_id: super::fingerprint(&(project, provider)),
         revision,
@@ -165,5 +235,17 @@ pub(crate) async fn fetch(
         page: None,
         entries: Vec::new(),
         totals,
-    })
+    };
+    let imported = super::import(connection, report, actor)
+        .await
+        .map_err(|error| match error {
+            openrust::database::DatabaseError::InvalidQuery(reason) => ConsoleError::new(reason),
+            _ => ConsoleError::new("无法导入网关账单"),
+        })?;
+    row()
+        .r#where("version", "=", version.as_str())
+        .delete()
+        .await
+        .map_err(storage_error)?;
+    Ok(imported)
 }

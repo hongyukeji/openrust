@@ -392,6 +392,14 @@ pub(crate) struct UsageRecord {
 }
 
 impl UsageStore {
+    pub(crate) async fn pull_openai_cost_report(
+        &self,
+        pull: crate::reconciliation::openai_costs::Pull<'_>,
+        actor: String,
+    ) -> Result<crate::reconciliation::ImportResult, openrust::console::ConsoleError> {
+        crate::reconciliation::openai_costs::fetch_and_import(&self.connection, pull, actor).await
+    }
+
     pub(crate) async fn billing_period(
         &self,
         start: i64,

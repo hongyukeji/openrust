@@ -52,12 +52,12 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         assert_eq!(parameters["project_ids[]"], "proj_fixture");
         assert_eq!(parameters["group_by[]"], "project_id");
         let call = observed.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(parameters.get("page").map(|value| value.as_ref()), (call % 2 == 1).then_some("next"));
+        assert_eq!(parameters.get("page").map(|value| value.as_ref()), matches!(call, 1 | 2 | 4 | 6).then_some("next"));
         let (status, amount, currency, next) = match call {
             1 => (StatusCode::SERVICE_UNAVAILABLE, "0", "usd", false),
-            n if n % 2 == 0 => (StatusCode::OK, "1.25001e-1", "usd", true),
-            3 | 5 => (StatusCode::OK, "0.02", "eur", false),
-            7 => (StatusCode::OK, "0.012", "usd", false),
+            0 | 3 | 5 => (StatusCode::OK, "1.25001e-1", "usd", true),
+            2 | 4 => (StatusCode::OK, "0.02", "eur", false),
+            6 => (StatusCode::OK, "0.012", "usd", false),
             _ => panic!("意外的组织成本请求"),
         };
         let cursor = if next { r#""next""# } else { "null" };
@@ -80,6 +80,12 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         .await?
         .connection(None)?;
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
+        1
+    );
     let imported = app.artisan(run).await;
     imported.assert_successful();
     let imported: Value = serde_json::from_str(&imported.stdout)?;
@@ -98,7 +104,13 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     assert_ne!(corrected["report_id"], imported["report_id"]);
     assert_eq!(corrected["totals"][0]["reported"], "0.137001");
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
-    assert_eq!(calls.load(Ordering::SeqCst), 8);
+    assert_eq!(calls.load(Ordering::SeqCst), 7);
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
+        0
+    );
     let expected = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs()
