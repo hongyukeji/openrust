@@ -1,14 +1,16 @@
 # Wallet Vanity Address Generation
 
-Search for custom EVM addresses offline. Each match has its own private key, which you can use to restore the wallet. Use the task ID to resume the search or export its results. [Web3](../web3.md)
+Search for custom EVM addresses offline. Each match has its own private key, which you can use to restore the wallet. [Web3](../web3.md)
 
 ## Launch by double-clicking on Windows
 
-These steps are for someone who receives a Windows x64 ZIP. Extract the entire ZIP in File Explorer and open the extracted folder.
+1. In File Explorer, right-click the Windows x64 ZIP, select **Extract All**, and open the extracted folder.
+2. Double-click `web3-wallet-vanity.exe`. The sample generates one wallet whose address starts with `0x8`, ends with `8`, and has no `4` in between. Press Enter after the export completes.
+3. Open the CSV shown in the window. It is in the `wallets` folder beside the executable. In Notepad, copy the full `private_key` value including `0x`. Select **Import private key** in your wallet, then check the resulting address against the `address` column. Keep the CSV private.
 
-1. Open `.env` next to the executable in Notepad. You can use the sample below as is for your first run. Save edits as UTF-8. Show file extensions in File Explorer if you need to check whether Notepad saved the file as `.env.txt`.
-2. Double-click `web3-wallet-vanity.exe`. The test configuration generates and automatically exports one wallet whose address starts with `0x8`, ends with `8`, and has no `4` in between. Press Enter to close the window. The tool runs offline and uses an empty password in this mode.
-3. Open the `wallets` folder next to the executable and find the CSV named after the task ID on screen. Read the full values in Notepad, or select both columns in Excel and double-click the right edge of a column header to fit the contents. The CSV stores the values, and the viewer sets the column widths. In your wallet, select **Import private key**, paste the complete `private_key` value including `0x`, and check the resulting address against the `address` column. The tool generates no recovery phrase.
+### Change the rules
+
+Edit `.env` beside the executable in Notepad, save it as UTF-8, and launch the tool again. If your edits have no effect, check whether the file was saved as `.env.txt`. The shareable ZIP uses these test settings.
 
 ```dotenv
 WEB3_VANITY_PREFIX=8
@@ -18,9 +20,17 @@ WEB3_VANITY_COUNT=1
 WEB3_VANITY_RESUME=
 ```
 
-Leave any of the first three values blank to skip that condition. Separate multiple exclusions with commas, for example `4,7,a`. Leave `WEB3_VANITY_COUNT` blank to keep searching. Press Ctrl+C to save a checkpoint and export the current results. The tool also saves a checkpoint every hour by default. Leave `WEB3_VANITY_RESUME` blank for automatic resume. Double-click again with the same rules and target count to continue the last unfinished task. Changing either starts a new task. After reaching the target and exporting, the next launch generates another batch. To pick an older task, set `WEB3_VANITY_RESUME` to its task ID. The selected task's saved rules and target count take priority.
+You can leave the prefix, suffix, or exclusions blank. Separate multiple exclusions with commas, for example `4,7,a`. Set `WEB3_VANITY_COUNT` to the number of matches you want, or leave it blank to keep searching.
 
-## Quick start
+### Pause and resume
+
+- Press **Ctrl+C** to save a checkpoint and export any matches found so far. The tool also saves a checkpoint every hour by default.
+- Leave `WEB3_VANITY_RESUME` blank and double-click again with the same rules and target count to resume. Changing either setting or finishing and exporting the last batch starts a new task on the next launch.
+- To pick a specific task, set `WEB3_VANITY_RESUME` to its task ID from the window. The tool uses that task's saved rules and target count.
+
+Double-click mode runs offline and uses an empty password. The tool generates addresses and private keys.
+
+## Command-line quick start
 
 ### Extract the package and open a terminal
 
@@ -89,6 +99,7 @@ The standalone tool saves encrypted keys and checkpoints at `storage/app/web3/va
 
 ## Troubleshooting
 
+- **The CSV preview cuts off a value.** Open it in Notepad, or select both columns in Excel and double-click the right edge of a column header to fit the contents.
 - **The estimate differs from the configuration.** Check for process environment variables that override `.env`. If application configuration is cached, run `artisan config:clear` or regenerate the cache.
 - **Export reports that the task is running.** Wait for the search to finish or press Ctrl+C before exporting. Repeating the export refreshes that task’s CSV with the current results.
 - **Resume cannot find the task.** Check the task ID and `APP_STORAGE_PATH`. If you moved the program, point it to the original storage directory or move the database.
