@@ -3379,11 +3379,13 @@ impl<M: Model> Builder<'static, M> {
     }
 
     /// 通过模型取值，保留访问器、类型转换、检索事件及全局作用域。
-    pub async fn value(self, column: &str) -> DatabaseResult<Value> {
+    pub async fn value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
+        let column = column.into();
+        let attribute = value_attribute(&column)?;
         self.value_query(column)
             .first()
             .await?
-            .map(|model| model.get_attribute_value(column.rsplit('.').next().unwrap_or(column)))
+            .map(|model| model.get_attribute_value(&attribute))
             .transpose()
             .map(|value| value.flatten().unwrap_or(Value::Null))
     }
@@ -3482,23 +3484,27 @@ impl<M: Model> Builder<'static, M> {
         super::relations::sole_match(self.limit(2).get().await?.into_iter().collect())
     }
 
-    pub async fn sole_value(self, column: &str) -> DatabaseResult<Value> {
+    pub async fn sole_value(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
+        let column = column.into();
+        let attribute = value_attribute(&column)?;
         self.value_query(column)
             .sole()
             .await?
-            .get_attribute_value(column.rsplit('.').next().unwrap_or(column))
+            .get_attribute_value(&attribute)
             .map(|value| value.unwrap_or(Value::Null))
     }
 
-    pub async fn value_or_fail(self, column: &str) -> DatabaseResult<Value> {
+    pub async fn value_or_fail(self, column: impl Into<query::Column>) -> DatabaseResult<Value> {
+        let column = column.into();
+        let attribute = value_attribute(&column)?;
         self.value_query(column)
             .first_or_fail()
             .await?
-            .get_attribute_value(column.rsplit('.').next().unwrap_or(column))
+            .get_attribute_value(&attribute)
             .map(|value| value.unwrap_or(Value::Null))
     }
 
-    fn value_query(self, column: &str) -> Self {
+    fn value_query(self, column: query::Column) -> Self {
         if self.query.has_columns() {
             self
         } else {
@@ -3829,6 +3835,15 @@ fn run_after_query<M: Model>(
         models = callback(models)?;
     }
     Ok(models)
+}
+
+fn value_attribute(column: &query::Column) -> DatabaseResult<String> {
+    column
+        .pluck_output()
+        .map(str::to_owned)
+        .ok_or(DatabaseError::InvalidQuery(
+            "模型单值查询的表达式需要列别名",
+        ))
 }
 
 fn pluck_model_column<'a>(

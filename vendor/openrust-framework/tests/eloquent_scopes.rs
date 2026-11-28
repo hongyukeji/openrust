@@ -756,6 +756,33 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert_eq!(aliases.get(1), Some(&1.into()));
+    assert_eq!(
+        q().value("parity_scope_items.id AS computed_id")
+            .await
+            .unwrap(),
+        Value::Integer(1)
+    );
+    let expression =
+        || query::Expression::new("id + ? AS computed_id").with_bindings(vec![41.into()]);
+    assert_eq!(
+        q().sole_value(expression()).await.unwrap(),
+        Value::Integer(42)
+    );
+    assert_eq!(
+        q().value_or_fail(expression()).await.unwrap(),
+        Value::Integer(42)
+    );
+    assert_eq!(
+        q().select(["id AS computed_id"])
+            .value("parity_scope_items.id AS computed_id")
+            .await
+            .unwrap(),
+        Value::Integer(1)
+    );
+    assert!(matches!(
+        q().without_global_scopes().sole_value(expression()).await,
+        Err(DatabaseError::MultipleModelsFound { count: 2, .. })
+    ));
     let keyed = q()
         .without_global_scopes()
         .order_by("id", "asc")
