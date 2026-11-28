@@ -342,3 +342,5 @@ Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状
 固定源码 `ddf6b905cd64d063ada5339a3b2df9b1e4427f93` 的 Windows x64 原生 Provider 回归发现，测试把视图路径限定为 Unix 分隔符。固定 Telescope 的 ViewWatcher 保留原路径分隔符，夹具改为使用平台原生路径核对实际入库值。Rust 1.95.0 复验通过 38 项，独占 Redis 观察用例仍需专用环境，本次跳过 1 项。首次复跑因磁盘停线退出，随后复用原验收工作流完成。日志为 `target/tmp/telescope-win/provider-windows-native-path-retry.log`。
 
 同一 Windows x64 Provider 二进制在独占 Redis 8.12.0 容器补验先前跳过的观察用例。定向运行 `--ignored --exact native_redis_commands_preserve_connection_parameters_and_elapsed_time`，实际 HTTP 触发 SET、GET 和 DEL，验证命令参数、连接名和耗时均写入。验收通过 1 项，临时容器已停止。日志为 `target/tmp/telescope-win/provider-windows-redis.log`。
+
+同一 Windows x64 Provider 二进制在隔离 PostgreSQL 18.7、MySQL 8.4.13 各完成三项出站 HTTP 观察复验。每个用例使用新建数据库，分别核对原始请求 JSON 的 PHP 数组形状、真实响应的形状与大小上限，以及 JSON／表单／查询参数脱敏和 SQL 观察。部分启动因磁盘停线中止，空间恢复后定向补验，六项均通过。日志为 `target/tmp/telescope-win/client-watchers-*.log`。
