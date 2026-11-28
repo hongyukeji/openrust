@@ -708,6 +708,8 @@ Vertex 批次现可将结果导出为 ZIP 并清理输出 JSONL。清理按创�
 
 Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变更同一身份的 Bearer 令牌后，重新装配的应用仍可查询、导出和清理此前以该身份创建的批次。Windows 三库同时验证更换身份标识后无法读取原批次。未配置该字段的批次继续绑定创建时的令牌摘要。日志为 `gateway-vertex-batch-rotation*.log`。
 
+图片批次响应从网关用量账本读取 `settled_at`。Windows 三库验证活动批次返回空值，读完供应商结果并归集用量后返回实际结算时间，重复清理保留该时间。日志为 `gateway-image-batch-settlement-view*.log`。金额字段待补齐。
+
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
 ### Responses 原生上游 WebSocket
