@@ -364,3 +364,5 @@ Sightengine 语音响应报告类别与时间证据，公开协议未提供可�
 原素材和业务数据由应用保留策略处理。Webhook Client 接收载荷使用其自己的清理命令。真实供应商重试时段、跨物理主机与部署保留政策继续验收。
 
 Windows x64、Rust 1.95.0 补验 Hive 点播 V1 查单的跨页状态不一致。第一页返回完整 64 条，第二页转为处理中，应用在真实 HTTP 入口返回 502 Protocol，两个请求偏移分别为 0 和 64。使用本地 Hive 协议夹具、FFmpeg 9.1、SeaweedFS 4.53、HTTP、Artisan 和独立 Worker。PostgreSQL 18.7 与 MySQL 8.4.13 首轮通过。SQLite 首轮在送审阶段返回提交结果未知，独立重跑整组通过。日志位于 target/tmp/moderation-win-02f9871d9/moderation-hive-later-page-*.log。
+
+Windows x64、Rust 1.95.0 补验 Hive 分页异常的持久审核结算。独立 Worker 查询偏移 0 和 64，后续页返回处理中时，审核终态为 Failed，诊断为 protocol。本次计为一次查单，无下次查询时间、审核决定或评估。独立 Artisan 进程重新读取的结果一致。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的本地协议夹具均通过，日志位于 target/tmp/moderation-win-02f9871d9/moderation-hive-worker-page-*.log。

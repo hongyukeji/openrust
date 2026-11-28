@@ -339,6 +339,26 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
         assert confirmed["query_attempts"] == 1 and confirmed["decision"] is None
         assert confirmed["assessment"]["labels"] == checked["assessment"]["labels"]
         assert len(server.summary_calls) == 25
+        inconsistent = json.loads(artisan(summary, "drivers:moderation-review", "stage", "app", "tenant",
+                                          "hive-inconsistent-summary", first))
+        artisan(summary, "drivers:moderation-review", "submit", "app", "tenant", inconsistent["id"])
+        change = f"UPDATE moderation_checks SET available_at = 1 WHERE id = '{inconsistent['check_id']}'"
+        if driver == "sqlite":
+            with closing(sqlite3.connect(sqlite)) as connection, connection:
+                connection.execute(change)
+        else:
+            DATABASE["database_rows"](DATABASE["database_container"](), change)
+        server.query_mode = "pending-later"
+        artisan(summary, "drivers:moderation-review", "queue-query", "app", "tenant", inconsistent["id"])
+        output.unlink()
+        artisan(summary | {"MODERATION_FIXTURE_RESULT": str(output)}, "queue:work", "database", "--once")
+        failed = json.loads(output.read_text())
+        assert failed["state"] == "Failed" and failed["query_failure"] == "protocol"
+        assert failed["query_attempts"] == 1 and failed["next_query_at"] is None
+        assert failed["decision"] is None and failed["assessment"] is None
+        assert json.loads(artisan(summary, "drivers:moderation-review", "find", "app", "tenant",
+                                  inconsistent["id"])) == failed
+        assert server.summary_calls[-2:] == [0, 64]
         for name, project, secret, model, coverage, provider, score, span in (
             ("ocr", 48176, OCR_TOKEN, "OCR_MODERATION", "Ocr", "hate", 2.0, [1440, 1440]),
             ("speech", 48177, SPEECH_TOKEN, "TRANSCRIPTION", "Speech", "violence", 3.0, None),
@@ -394,7 +414,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
             assert result["profile"]["required_modalities"] == [name]
             assert result["query_failure"] == "incomplete_coverage" and result["decision"] is None
             assert result["assessment"]["labels"] == direct["assessment"]["labels"]
-        assert len(server.summary_calls) == 36
+        assert len(server.summary_calls) == 38
         assert server.tls_verified == (media_ca is not None)
     finally:
         server.shutdown()
