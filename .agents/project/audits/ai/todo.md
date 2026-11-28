@@ -196,7 +196,8 @@
   - [x] DeepSeek [官方用量与成本文件人工导入](gateway.md#gw-04-deepseek-正式用量与小时账单)通过，按报表原有小时粒度核对。
   - [x] Windows 三库验证 Artisan 报表分批断点续传、重复页去重和更正版本保留原记录。
   - [x] OpenAI 组织成本报表按项目和 UTC 日分页拉取，Windows 三库验证单日重试、重复导入和更正版本。
-  - [ ] OpenAI 组织成本报表的定时调度和页级断点恢复待接入。实机需要具备读取组织成本权限的凭据及可核对的项目账期。 [OpenAI 组织用量接口](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage)
+  - [x] Windows 三库验证 Artisan 调度器执行 `yesterday` 拉取并写入上一 UTC 日的报表。
+  - [ ] OpenAI 组织成本报表页级断点恢复待接入。实机需要具备读取组织成本权限的凭据及可核对的项目账期。 [OpenAI 组织用量接口](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage)
 
 ## 供应商实机与外部条件
 
