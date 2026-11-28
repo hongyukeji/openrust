@@ -13,7 +13,7 @@ use crate::{
 };
 
 pub async fn run() -> Result<i32, Error> {
-    let args = match syntax("vanity-mini").try_get_matches() {
+    let args = match syntax("web3-wallet-vanity-mini").try_get_matches() {
         Ok(args) => args,
         Err(error) => {
             let status = i32::from(error.use_stderr());
@@ -50,11 +50,9 @@ pub async fn run() -> Result<i32, Error> {
         },
     )?;
     let secret = if let Some(new) = request.password_confirmation() {
-        let password = read_password("钱包任务密码")?;
-        if password.is_empty() {
-            return Err(invalid("钱包任务密码不能为空"));
-        }
-        if new && password != read_password("再次输入钱包任务密码")? {
+        let password = read_password("钱包任务密码（可留空）")?;
+        if new && password != read_password("再次输入钱包任务密码（空密码再次回车）")?
+        {
             return Err(invalid("两次输入的密码不一致"));
         }
         password
@@ -79,7 +77,9 @@ fn read_password(label: &str) -> Result<Zeroizing<String>, Error> {
             .map_err(Into::into);
     }
     let mut password = Zeroizing::new(String::new());
-    io::stdin().read_line(&mut password)?;
+    if io::stdin().read_line(&mut password)? == 0 {
+        return Err(invalid("未收到钱包任务密码输入"));
+    }
     if password.ends_with('\n') {
         password.pop();
         if password.ends_with('\r') {

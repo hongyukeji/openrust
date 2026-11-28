@@ -57,26 +57,26 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 
 ## 靓号 Mini 版
 
-仅需离线靓号时，可构建 `vanity-mini`。它和 Artisan 命令共用匹配、断点和加密逻辑。将 `.env` 放在可执行文件旁。默认数据库位于同目录下的 `storage/app/web3/vanity.sqlite`，存放加密私钥和任务断点。若要续跑已有任务，可通过 `APP_STORAGE_PATH` 指向其存储目录。
+仅需离线靓号时，可构建 `web3-wallet-vanity-mini`。它和 Artisan 命令共用匹配、断点和加密逻辑。将 `.env` 放在可执行文件旁。默认数据库位于同目录下的 `storage/app/web3/vanity.sqlite`，存放加密私钥和任务断点。若要续跑已有任务，可通过 `APP_STORAGE_PATH` 指向其存储目录。
 
 ```sh
-cargo +1.95.0 build --locked --release -p openrust-web3 --bin vanity-mini --no-default-features --features mini
+cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity-mini --no-default-features --features mini
 ```
 
-解压 Windows 包后，在程序所在目录运行。第一次生成时输入并确认任务密码。下面的试算和生成命令匹配 `0x88` 开头的地址。
+解压 Windows 包后，在程序所在目录运行。新建任务时，两次直接回车即可使用空密码。续跑该任务时回车一次。拿到数据库或导出的 Keystore 的人也可以用空密码解锁钱包。下面的试算和生成命令匹配 `0x88` 开头的地址。
 
 ```powershell
-.\vanity-mini.exe --prefix=88 --estimate
-.\vanity-mini.exe --prefix=88 --count=1
-.\vanity-mini.exe --resume=TASK_ID
-.\vanity-mini.exe --export=TASK_ID --output=wallets
+.\web3-wallet-vanity-mini.exe --prefix=88 --estimate
+.\web3-wallet-vanity-mini.exe --prefix=88 --count=1
+.\web3-wallet-vanity-mini.exe --resume=TASK_ID
+.\web3-wallet-vanity-mini.exe --export=TASK_ID --output=wallets
 ```
 
 持续搜索时省略 `--count`，可用 Ctrl+C 保存断点后退出。把 `TASK_ID` 换成搜索输出的任务 ID，续跑时输入原任务密码。导出后，`wallets/` 里会有按地址命名的加密 JSON 文件，用同一密码解锁。
 
 本次 Windows x64 发布构建中，Mini 版二进制为 5.06 MiB，ZIP 为 2.47 MiB。完整版二进制为 85.50 MiB，ZIP 为 29.85 MiB。
 
-Windows ZIP 可放入 `vanity-mini.exe`、许可证和 `.env` 配置示例。Unix 使用 `./vanity-mini`。
+Windows ZIP 可放入 `web3-wallet-vanity-mini.exe`、许可证和 `.env` 配置示例。Unix 使用 `./web3-wallet-vanity-mini`。
 
 ## 用 `.env` 设置规则
 

@@ -180,6 +180,25 @@ def main():
         run(f"--resume={unlimited_id}", "--max-runtime=2s", password=f"{PASSWORD}\n")
         assert read_task(unlimited_id)[1] > saved
 
+        # Explicit empty input differs from a closed input stream.
+        run("--prefix=88", "--count=1", status=1)
+        run("--prefix=88", "--count=1", password="\n", status=1)
+        run("--prefix=88", "--count=1", password="\nnot-empty\n", status=1)
+        blank = run("--prefix=88", "--count=1", password="\n\n")
+        blank_id = TASK_ID.search(blank)[1]
+        blank_address = ADDRESS.search(blank)[1]
+        assert "任务已完成" in run(f"--resume={blank_id}", password="\n")
+        blank_export = work / "blank-export"
+        run(f"--export={blank_id}", f"--output={blank_export}")
+        password_file.write_text("", encoding="utf-8")
+        decrypted = subprocess.run(
+            [str(args.cast.resolve()), "wallet", "address", "--keystore",
+             str(blank_export / f"{blank_address}.json"), "--password-file",
+             str(password_file)],
+            capture_output=True, text=True, check=True, timeout=30,
+        )
+        assert blank_address.lower() == decrypted.stdout.strip().lower()
+
         print(f"CLI and independent Keystore validation passed. Single-thread candidates in a one-second run: {first}")
 
 

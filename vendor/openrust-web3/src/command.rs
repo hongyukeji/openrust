@@ -21,18 +21,22 @@ async fn password(
     output: &mut Output,
     new: bool,
 ) -> Result<Zeroizing<String>, ConsoleError> {
+    if !input.is_interactive() {
+        return Err(ConsoleError::new(
+            "请提供钱包任务密码输入，空密码可直接回车",
+        ));
+    }
     let mut style = CommandIo::new(input, output);
     let password = Zeroizing::new(
         style
-            .secret_with("钱包任务密码", false)
+            .secret_with("钱包任务密码（可留空）", false)
             .await?
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| ConsoleError::new("钱包任务密码不能为空"))?,
+            .unwrap_or_default(),
     );
     if new {
         let confirmation = Zeroizing::new(
             style
-                .secret_with("再次输入钱包任务密码", false)
+                .secret_with("再次输入钱包任务密码（空密码再次回车）", false)
                 .await?
                 .unwrap_or_default(),
         );

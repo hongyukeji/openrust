@@ -57,26 +57,26 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 
 ## 靚號 Mini 版
 
-只需離線靚號時，可建置 `vanity-mini`。它與 Artisan 命令共用比對、中斷點和加密邏輯。將 `.env` 放在執行檔旁。預設資料庫位於同目錄下的 `storage/app/web3/vanity.sqlite`，儲存加密私鑰和工作中斷點。若要繼續既有工作，可透過 `APP_STORAGE_PATH` 指向其儲存目錄。
+只需離線靚號時，可建置 `web3-wallet-vanity-mini`。它與 Artisan 命令共用比對、中斷點和加密邏輯。將 `.env` 放在執行檔旁。預設資料庫位於同目錄下的 `storage/app/web3/vanity.sqlite`，儲存加密私鑰和工作中斷點。若要繼續既有工作，可透過 `APP_STORAGE_PATH` 指向其儲存目錄。
 
 ```sh
-cargo +1.95.0 build --locked --release -p openrust-web3 --bin vanity-mini --no-default-features --features mini
+cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity-mini --no-default-features --features mini
 ```
 
-解壓縮 Windows 套件後，在程式所在目錄執行。第一次產生時輸入並確認工作密碼。以下試算與產生命令會比對以 `0x88` 開頭的地址。
+解壓縮 Windows 套件後，在程式所在目錄執行。建立工作時，兩次直接按 Enter 即可使用空密碼。繼續該工作時按一次 Enter。拿到資料庫或匯出的 Keystore 的人也可以用空密碼解鎖錢包。以下試算與產生命令會比對以 `0x88` 開頭的地址。
 
 ```powershell
-.\vanity-mini.exe --prefix=88 --estimate
-.\vanity-mini.exe --prefix=88 --count=1
-.\vanity-mini.exe --resume=TASK_ID
-.\vanity-mini.exe --export=TASK_ID --output=wallets
+.\web3-wallet-vanity-mini.exe --prefix=88 --estimate
+.\web3-wallet-vanity-mini.exe --prefix=88 --count=1
+.\web3-wallet-vanity-mini.exe --resume=TASK_ID
+.\web3-wallet-vanity-mini.exe --export=TASK_ID --output=wallets
 ```
 
 持續搜尋時省略 `--count`，可按 Ctrl+C 儲存中斷點後結束。將 `TASK_ID` 換成搜尋輸出的工作 ID，繼續時輸入原工作密碼。匯出後，`wallets/` 會有依地址命名的加密 JSON 檔案，使用相同密碼解鎖。
 
 本次 Windows x64 發行建置中，Mini 版執行檔為 5.06 MiB，ZIP 為 2.47 MiB。完整版執行檔為 85.50 MiB，ZIP 為 29.85 MiB。
 
-Windows ZIP 可包含 `vanity-mini.exe`、授權條款和 `.env` 設定範例。Unix 使用 `./vanity-mini`。
+Windows ZIP 可包含 `web3-wallet-vanity-mini.exe`、授權條款和 `.env` 設定範例。Unix 使用 `./web3-wallet-vanity-mini`。
 
 ## 用 `.env` 設定規則
 

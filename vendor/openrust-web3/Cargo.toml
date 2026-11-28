@@ -19,8 +19,8 @@ framework = [
 mini = ["dep:dotenvy", "dep:rpassword", "aws-lc-rs/prebuilt-nasm"]
 
 [[bin]]
-name = "vanity-mini"
-path = "src/bin/vanity-mini.rs"
+name = "web3-wallet-vanity-mini"
+path = "src/bin/web3-wallet-vanity-mini.rs"
 required-features = ["mini"]
 
 [dependencies]

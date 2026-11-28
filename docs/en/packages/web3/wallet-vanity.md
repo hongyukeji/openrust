@@ -57,26 +57,26 @@ Extract the archive on the target system, create `.env` next to the executable, 
 
 ## Mini executable
 
-For offline vanity search, build `vanity-mini` with the same matching, checkpoint and encryption code as the Artisan command. Place `.env` next to the executable. The default database is `storage/app/web3/vanity.sqlite` under that directory. It stores encrypted private keys and task checkpoints. To reuse an existing task, point `APP_STORAGE_PATH` to its storage directory.
+For offline vanity search, build `web3-wallet-vanity-mini` with the same matching, checkpoint and encryption code as the Artisan command. Place `.env` next to the executable. The default database is `storage/app/web3/vanity.sqlite` under that directory. It stores encrypted private keys and task checkpoints. To reuse an existing task, point `APP_STORAGE_PATH` to its storage directory.
 
 ```sh
-cargo +1.95.0 build --locked --release -p openrust-web3 --bin vanity-mini --no-default-features --features mini
+cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity-mini --no-default-features --features mini
 ```
 
-Extract the Windows package and run the commands from the executable’s directory. Enter and confirm a task password on the first search. The estimate and generation commands below match addresses starting with `0x88`.
+Extract the Windows package and run the commands from the executable’s directory. To use an empty password, press Enter at both prompts when creating a task. Press Enter once when resuming that task. Anyone with the task database or exported Keystore can unlock an empty-password wallet. The estimate and generation commands below match addresses starting with `0x88`.
 
 ```powershell
-.\vanity-mini.exe --prefix=88 --estimate
-.\vanity-mini.exe --prefix=88 --count=1
-.\vanity-mini.exe --resume=TASK_ID
-.\vanity-mini.exe --export=TASK_ID --output=wallets
+.\web3-wallet-vanity-mini.exe --prefix=88 --estimate
+.\web3-wallet-vanity-mini.exe --prefix=88 --count=1
+.\web3-wallet-vanity-mini.exe --resume=TASK_ID
+.\web3-wallet-vanity-mini.exe --export=TASK_ID --output=wallets
 ```
 
 Omit `--count` for a continuous search. Press Ctrl+C to save a checkpoint and exit. Replace `TASK_ID` with the ID printed by the search and enter the original task password when resuming. The export writes encrypted JSON files named by address into `wallets/`. Unlock them with the same password.
 
 The measured Windows x64 release sizes were 5.06 MiB for the Mini executable and 2.47 MiB for its ZIP. The full executable was 85.50 MiB and its ZIP was 29.85 MiB.
 
-Create a Windows ZIP containing `vanity-mini.exe`, the license and an example `.env` file. Use `./vanity-mini` on Unix.
+Create a Windows ZIP containing `web3-wallet-vanity-mini.exe`, the license and an example `.env` file. Use `./web3-wallet-vanity-mini` on Unix.
 
 ## Configure the rule in `.env`
 
