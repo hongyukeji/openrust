@@ -43,7 +43,7 @@ def main():
             assert PASSWORD not in output, "密码出现在输出中"
             return output
 
-        # 每次启动读取当前 .env，显式规则和临时覆盖可继续使用。
+        # 每次启动读取当前 .env，临时覆盖可继续使用。
         dotenv_app = work / "dotenv-app"
         dotenv_app.mkdir()
         dotenv = dotenv_app / ".env"
@@ -61,15 +61,15 @@ def main():
         assert '前缀 "88"，后缀 ""，中间禁用 ""' in run(
             "--estimate", "--prefix=88", "--suffix=", "--exclude-middle=",
         )
-        assert "2.560000e2" in run("--rule=debug", "--estimate")
+        run("--rule=debug", "--estimate", status=1)
         env["APP_BASE_PATH"] = str(args.app.resolve())
 
-        assert "2.560000e2" in run("--rule=debug", "--estimate")
+        assert "2.560000e2" in run("--prefix=88", "--estimate")
         assert not database.exists()
-        run("--rule=debug", "--estimate", "--count=1", status=1)
+        run("--prefix=88", "--estimate", "--count=1", status=1)
         assert not database.exists()
 
-        output = run("--rule=debug", "--count=1", password=f"{PASSWORD}\n{PASSWORD}\n")
+        output = run("--prefix=88", "--count=1", password=f"{PASSWORD}\n{PASSWORD}\n")
         id = TASK_ID.search(output)[1]
         address = ADDRESS.search(output)[1]
         assert address.startswith("0x88")
@@ -133,7 +133,7 @@ def main():
                 CREATE TRIGGER reject_wallet BEFORE INSERT ON wallets
                 BEGIN SELECT RAISE(ABORT, 'acceptance fixture'); END
             """)
-        failed = run("--rule=debug", "--count=1", status=1, password=f"{PASSWORD}\n{PASSWORD}\n")
+        failed = run("--prefix=88", "--count=1", status=1, password=f"{PASSWORD}\n{PASSWORD}\n")
         replay_id = TASK_ID.search(failed)[1]
         assert "最近成功位置 0" in failed and read_task(replay_id) == (0, 0)
         with closing(sqlite3.connect(database)) as db, db:

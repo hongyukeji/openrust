@@ -12,13 +12,13 @@ default = ["web3"]
 From the application root, estimate a search, generate a wallet, or build the release. Run the deployed executable from the application directory. Cargo is optional on the target machine.
 
 ```sh
-cargo run --features web3 -- artisan wallet:vanity --rule=debug --estimate
-cargo run --features web3 -- artisan wallet:vanity --rule=debug --count=1
+cargo run --features web3 -- artisan wallet:vanity --estimate
+cargo run --features web3 -- artisan wallet:vanity --count=1
 cargo build --release --features web3
 ```
 
 ```powershell
-.\main.exe artisan wallet:vanity --rule=debug --count=1
+.\main.exe artisan wallet:vanity --count=1
 .\main.exe artisan wallet:vanity --resume=TASK_ID --threads=4
 .\main.exe artisan wallet:vanity --export=TASK_ID --output=wallets
 ```
@@ -42,11 +42,11 @@ cargo run --features web3 -- artisan wallet:vanity --count=1
 
 With a packaged Windows binary, use `./main.exe artisan wallet:vanity --estimate`. The next command reads your `.env` changes without rebuilding. If configuration caching is enabled, run `artisan config:clear` or regenerate the cache with `artisan config:cache` first.
 
-Use `--rule=debug` or `--rule=lucky` to select a named rule explicitly. Use `--prefix`, `--suffix`, and `--exclude-middle` to override individual fields. `--resume` uses the rule saved when the task was created.
+Use `--prefix`, `--suffix`, and `--exclude-middle` to override individual `.env` values. `--resume` uses the rule saved when the task was created.
 
 ## Search, resume, and export
 
-The `debug` rule matches addresses beginning with `0x88` and takes an average of 256 attempts. The built-in `lucky` rule requires six `8` digits at each end and excludes `4` in the middle. It takes about 1.715 × 10¹⁵ attempts on average. Override named rules with `--prefix`, `--suffix`, and `--exclude-middle`. Use `--estimate` to calculate the probability.
+For a quick run, set `WEB3_VANITY_PREFIX=88` in `.env` and leave the suffix and exclusion empty.
 
 Tasks and encrypted results are stored in `storage/app/web3/vanity.sqlite`. The search checkpoints hourly by default and saves matches immediately. Set `--checkpoint-interval=5m` to change the interval or `--max-runtime=30m` to limit a run. Ctrl+C saves a checkpoint before exit. After a forced stop, resume from the last committed position with the original task password. The same password opens exported Web3 V3 keystores. Use a consistent SQLite snapshot to back up tasks and store the password securely.
 
@@ -56,7 +56,7 @@ Tasks and encrypted results are stored in `storage/app/web3/vanity.sqlite`. The 
 cargo run --features web3 -- artisan vendor:publish --tag=web3-config
 ```
 
-Declare `mod web3;` in `config/mod.rs` and add `("web3".to_owned(), web3::load(env)?),` to its configuration mapping. Rebuild after editing `config/web3.rs` and refresh any deployed configuration cache. Named rules live under `web3.vanity.rules`.
+Declare `mod web3;` in `config/mod.rs` and add `("web3".to_owned(), web3::load(env)?),` to its configuration mapping. Rebuild after editing `config/web3.rs` and refresh any deployed configuration cache.
 
 Resolve `Web3Manager` from the application container. Configure `web3.default` and `web3.connections` with an HTTP(S) URL and expected `chain_id` per connection. The manager validates the remote chain ID.
 

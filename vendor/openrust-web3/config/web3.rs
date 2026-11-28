@@ -12,12 +12,6 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
         "vanity_environment": environment_rule,
         "connections": {
             "local": { "url": "http://127.0.0.1:8545", "chain_id": 31337 }
-        },
-        "vanity": {
-            "rules": {
-                "debug": { "prefix": "88" },
-                "lucky": { "prefix": "888888", "suffix": "888888", "exclude_middle": "4" }
-            }
         }
     }))
 }

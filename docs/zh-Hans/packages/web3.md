@@ -12,13 +12,13 @@ default = ["web3"]
 在应用根目录试算、生成或构建发行版。部署时在应用目录运行发行版二进制，目标机器无需 Cargo。
 
 ```sh
-cargo run --features web3 -- artisan wallet:vanity --rule=debug --estimate
-cargo run --features web3 -- artisan wallet:vanity --rule=debug --count=1
+cargo run --features web3 -- artisan wallet:vanity --estimate
+cargo run --features web3 -- artisan wallet:vanity --count=1
 cargo build --release --features web3
 ```
 
 ```powershell
-.\main.exe artisan wallet:vanity --rule=debug --count=1
+.\main.exe artisan wallet:vanity --count=1
 .\main.exe artisan wallet:vanity --resume=TASK_ID --threads=4
 .\main.exe artisan wallet:vanity --export=TASK_ID --output=wallets
 ```
@@ -42,11 +42,11 @@ cargo run --features web3 -- artisan wallet:vanity --count=1
 
 打包后的 Windows 二进制可运行 `./main.exe artisan wallet:vanity --estimate`。修改 `.env` 后，下一次命令会读取新规则，无需重新构建。启用配置缓存时，先运行 `artisan config:clear` 或重新执行 `artisan config:cache`。
 
-`--rule=debug` 或 `--rule=lucky` 显式选择命名规则。`--prefix`、`--suffix` 和 `--exclude-middle` 可逐项覆盖所选规则。`--resume` 使用创建任务时保存的规则快照。
+`--prefix`、`--suffix` 和 `--exclude-middle` 可逐项覆盖 `.env` 的值。`--resume` 使用创建任务时保存的规则快照。
 
 ## 搜索、恢复和导出
 
-`debug` 只匹配 `0x88` 开头，平均约 256 次尝试。内置 `lucky` 规则要求首尾各 6 个 `8`，中间不含 `4`，平均约需 1.715 × 10¹⁵ 次尝试。可用 `--prefix`、`--suffix` 和 `--exclude-middle` 覆盖命名规则，`--estimate` 只计算概率。
+快速调试时，在 `.env` 中设置 `WEB3_VANITY_PREFIX=88`，并将后缀和禁用字符留空。
 
 任务及加密结果保存在 `storage/app/web3/vanity.sqlite`。默认每小时保存断点，命中后立即保存。可用 `--checkpoint-interval=5m` 修改间隔，用 `--max-runtime=30m` 限制本次运行。Ctrl+C 保存断点后退出。强制中断后从最近一次成功提交的位置恢复，恢复需要原任务密码。该密码也用于解锁导出的 Web3 V3 Keystore。备份任务时使用一致的 SQLite 快照，并妥善保管密码。
 
@@ -56,7 +56,7 @@ cargo run --features web3 -- artisan wallet:vanity --count=1
 cargo run --features web3 -- artisan vendor:publish --tag=web3-config
 ```
 
-在 `config/mod.rs` 中添加 `mod web3;`，并在配置映射中加入 `("web3".to_owned(), web3::load(env)?),`。编辑 `config/web3.rs` 后重新构建，使用配置缓存的部署也要更新缓存。命名规则位于 `web3.vanity.rules`。
+在 `config/mod.rs` 中添加 `mod web3;`，并在配置映射中加入 `("web3".to_owned(), web3::load(env)?),`。编辑 `config/web3.rs` 后重新构建，使用配置缓存的部署也要更新缓存。
 
 通过应用容器解析 `Web3Manager`。连接由 `web3.default` 和 `web3.connections` 配置，每条连接设定 HTTP(S) URL 和预期的 `chain_id`。连接时校验节点链 ID。
 

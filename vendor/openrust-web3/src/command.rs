@@ -23,7 +23,6 @@ struct VanityCommand(CommandDefinition);
 pub(crate) fn register() -> Result<(), ConsoleError> {
     let syntax = Syntax::new("wallet:vanity")
         .about("离线试算、搜索和恢复 EVM 靓号任务，或导出加密钱包")
-        .arg(Arg::new("rule").long("rule").help("配置中的规则名称"))
         .arg(Arg::new("prefix").long("prefix").help("固定前缀"))
         .arg(Arg::new("suffix").long("suffix").help("固定后缀"))
         .arg(
@@ -48,14 +47,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         .arg(
             Arg::new("resume")
                 .long("resume")
-                .conflicts_with_all([
-                    "export",
-                    "rule",
-                    "prefix",
-                    "suffix",
-                    "exclude-middle",
-                    "count",
-                ])
+                .conflicts_with_all(["export", "prefix", "suffix", "exclude-middle", "count"])
                 .help("按任务 ID 恢复"),
         )
         .arg(
@@ -63,7 +55,6 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 .long("export")
                 .requires("output")
                 .conflicts_with_all([
-                    "rule",
                     "prefix",
                     "suffix",
                     "exclude-middle",
@@ -138,16 +129,8 @@ fn rule(app: &Application, input: &Input) -> Result<Rule, ConsoleError> {
         .container()
         .get::<dyn Repository>("config")
         .map_err(ConsoleError::from_source)?;
-    let configured = match option(input, "rule") {
-        Some(name) => Some(
-            config
-                .get("web3.vanity.rules")
-                .and_then(|rules| rules.get(&name).cloned())
-                .ok_or_else(|| ConsoleError::new(format!("找不到靓号规则：{name}")))?,
-        ),
-        None => config.get("web3.vanity_environment"),
-    };
-    let mut rule = configured
+    let mut rule = config
+        .get("web3.vanity_environment")
         .map(serde_json::from_value::<Rule>)
         .transpose()
         .map_err(ConsoleError::from_source)?
