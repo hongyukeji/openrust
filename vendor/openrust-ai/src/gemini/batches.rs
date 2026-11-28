@@ -20,6 +20,18 @@ impl GeminiBatchGateway for GeminiTextProvider {
         Box::pin(async move { GeminiFileProvider(self.0.clone()).put_file(file).await })
     }
 
+    fn delete_batch_output<'a>(&'a self, file: &'a str) -> HttpFuture<'a, AiResult<Response>> {
+        Box::pin(async move {
+            let id = file.strip_prefix("files/").ok_or(AiError::InvalidFile)?;
+            validate_gemini_id(id)?;
+            self.0
+                .request(None)?
+                .send(Method::DELETE, file)
+                .await
+                .map_err(transport_error)
+        })
+    }
+
     fn send_batch<'a>(
         &'a self,
         operation: GeminiBatchRequest<'a>,

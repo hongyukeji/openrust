@@ -36,6 +36,7 @@ pub(crate) struct Batch {
     pub(crate) endpoint: TextEndpoint,
     pub(crate) item_count: i32,
     pub(crate) downloaded_at: Option<i64>,
+    pub(crate) output_deleted_at: Option<i64>,
 }
 
 impl Batch {
@@ -56,6 +57,7 @@ impl Batch {
             upstream_name: Some(field("upstream_name")?),
             endpoint,
             downloaded_at: integer(row, "downloaded_at")?,
+            output_deleted_at: integer(row, "output_deleted_at")?,
             item_count: integer(row, "item_count")?
                 .and_then(|count| i32::try_from(count).ok())
                 .filter(|count| *count > 0)
@@ -203,6 +205,35 @@ impl UsageStore {
             .update(Record::from([("deleted_at".into(), now().into())]))
             .await?;
         Ok(changed == 1)
+    }
+
+    pub(crate) async fn mark_gemini_batch_output_deleted(
+        &self,
+        batch: &Batch,
+    ) -> DatabaseResult<Option<i64>> {
+        let query = || {
+            self.connection
+                .table(TABLE)
+                .r#where("id", "=", batch.id.as_str())
+                .r#where("owner", "=", batch.owner.as_str())
+                .where_null("deleted_at")
+        };
+        let deleted_at = now();
+        let updated = query()
+            .where_null("output_deleted_at")
+            .update(Record::from([(
+                "output_deleted_at".into(),
+                deleted_at.into(),
+            )]))
+            .await?;
+        if updated == 1 {
+            return Ok(Some(deleted_at));
+        }
+        let row = query().use_write_pdo().first().await?;
+        row.as_ref()
+            .map(|row| integer(row, "output_deleted_at"))
+            .transpose()
+            .map(Option::flatten)
     }
 
     pub(crate) async fn mark_gemini_batch_downloaded(&self, batch: &Batch) -> DatabaseResult<()> {

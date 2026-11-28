@@ -245,6 +245,7 @@ pub(super) async fn submit(
             endpoint,
             item_count: count,
             downloaded_at: None,
+            output_deleted_at: None,
         };
         let idempotency = match presentation {
             Presentation::Native(_) => None,
@@ -636,6 +637,45 @@ pub(super) async fn read_image_results(
     let mut job = present(store, batch, job).await?;
     job["response"] = json!({"inlinedResponses":rows});
     Ok(job)
+}
+
+pub(super) async fn delete_image_results(
+    store: &UsageStore,
+    batch: &Batch,
+    target: &Target,
+) -> Result<Value, HttpResult> {
+    let job = fetch(batch, target).await?;
+    if super::image_batches::is_active(&job) {
+        return Err(Protocol::OpenAi.error(
+            StatusCode::CONFLICT,
+            "batch_not_terminal",
+            "图片批次结束后才可清理结果",
+        ));
+    }
+    if let Some(file) = download::upstream_file(&job) {
+        match download::result_stream(store, batch, target, file).await {
+            Ok(stream) => {
+                futures_util::pin_mut!(stream);
+                while let Some(row) = stream.next().await {
+                    row.map_err(|_| malformed())?;
+                }
+            }
+            Err(Ok(error)) if error.status() == StatusCode::NOT_FOUND => {}
+            Err(error) => return Err(error),
+        }
+        let provider = target
+            .provider
+            .gemini_batch_gateway()
+            .expect("已验证批任务连接");
+        let response = provider
+            .delete_batch_output(file)
+            .await
+            .map_err(driver_error)?;
+        if !response.status().is_success() && response.status() != StatusCode::NOT_FOUND {
+            return Err(upstream_status(response.status()));
+        }
+    }
+    present(store, batch, job).await
 }
 
 async fn fetch(batch: &Batch, target: &Target) -> Result<Value, HttpResult> {

@@ -58,6 +58,10 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
         router.get("/images/batches/{id}", image_batches::get)?;
         router.get("/images/batches/{id}/items", image_batches::items)?;
         router.get("/images/batches/{id}/download", image_batches::download)?;
+        router.delete(
+            "/images/batches/{id}/outputs",
+            image_batches::delete_outputs,
+        )?;
         router.get(
             "/images/batches/{id}/items/{custom_id}/content",
             image_batches::content,
@@ -1517,7 +1521,7 @@ async fn relay_with_websocket(
                         && target.provider.relay_count_is_text_only(upstream_endpoint)
                     {
                         response.header(
-                            header::HeaderName::from_static("x-openrust-token-count"),
+                            header::HeaderName::from_static("token-count-scope"),
                             HeaderValue::from_static("text-only"),
                         )
                     } else {

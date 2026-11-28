@@ -185,6 +185,10 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "cancelled",
             "cancelled",
             "cancelled",
+            "file-job",
+            "file-body",
+            "delete-output",
+            "file-job",
         ] {
             let (socket, _) = timeout(Duration::from_secs(8), upstream.accept()).await??;
             let mut socket = BufReader::new(socket);
@@ -198,6 +202,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 "file-body" => {
                     "GET /download/v1beta/files/image-results:download?alt=media HTTP/1.1"
                 }
+                "delete-output" => "DELETE /v1beta/files/image-results HTTP/1.1",
                 "cancel" => "POST /v1beta/batches/private-public:cancel HTTP/1.1",
                 "upload-start" | "upload-fails" => "POST /upload/v1beta/files HTTP/1.1",
                 "upload-first" | "upload-second" => {
@@ -217,6 +222,13 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
             assert_eq!(headers["x-goog-api-key"], "server-only");
+            if operation == "delete-output" {
+                socket
+                    .get_mut()
+                    .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                    .await?;
+                continue;
+            }
             if operation == "upload-fails" {
                 socket.get_mut().write_all(
                     b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -648,6 +660,31 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(
         app.call(keyed(&image_request)?).await?.status(),
         StatusCode::NOT_FOUND
+    );
+    let output_path = format!("/v1/images/batches/{second_id}/outputs");
+    let delete = |token: &str| {
+        http::Request::delete(&output_path)
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+    };
+    assert_eq!(
+        app.call(delete("text-caller")?).await?.status(),
+        StatusCode::NOT_FOUND
+    );
+    let removed = app.call(delete("image-caller")?).await?;
+    removed.assert_ok();
+    let removed = removed.json::<Value>()?;
+    assert_eq!(removed["status"], "output_deleted");
+    assert!(removed["output_deleted_at"].is_i64());
+    assert_eq!(
+        app.call(export("image-caller")?).await?.status(),
+        StatusCode::NOT_FOUND
+    );
+    let repeated = app.call(delete("image-caller")?).await?;
+    repeated.assert_ok();
+    assert_eq!(
+        repeated.json::<Value>()?["output_deleted_at"],
+        removed["output_deleted_at"]
     );
     fixture.await??;
     Ok(())

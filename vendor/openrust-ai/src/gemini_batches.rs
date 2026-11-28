@@ -46,6 +46,11 @@ pub trait GeminiBatchGateway: Send + Sync {
         Box::pin(async { Err(AiError::EndpointNotSupported) })
     }
 
+    /// 删除同一连接下的批任务结果文件。
+    fn delete_batch_output<'a>(&'a self, _file: &'a str) -> HttpFuture<'a, AiResult<Response>> {
+        Box::pin(async { Err(AiError::EndpointNotSupported) })
+    }
+
     fn send_batch<'a>(
         &'a self,
         request: GeminiBatchRequest<'a>,

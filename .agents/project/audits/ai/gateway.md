@@ -682,6 +682,8 @@ Gemini 图片批次将供应商创建时间映射为 `submitted_at`，将批次�
 
 Windows 三库模拟文件上传返回 503，验证释放尚未提交的批次登记后，原幂等键可以重试。重试完成上传并向供应商创建一次批次。批次创建已发出而结果未知的场景仍保留原登记。日志为 `gateway-image-batch-upload-retry*.log`。
 
+`DELETE /v1/images/batches/{id}/outputs` 清理终态批次的结果文件。网关通过绑定的 Gemini 连接读取 JSONL 用量证据，再删除由上游批次返回的同源结果文件。内联结果通过持久化标记停止向客户端提供。Windows 三库验证跨 Key 拒绝、同源文件删除、重复清理返回原时间及清理后拒绝导出。日志为 `gateway-image-batch-cleanup*.log`。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。

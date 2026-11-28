@@ -477,6 +477,10 @@ pub(super) fn download(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(manage(request, Action::Download))
 }
 
+pub(super) fn delete_outputs(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(manage(request, Action::DeleteOutputs))
+}
+
 enum Action {
     Get,
     Cancel,
@@ -484,6 +488,7 @@ enum Action {
     Content,
     Items,
     Download,
+    DeleteOutputs,
 }
 
 async fn manage(request: &mut Request, action: Action) -> HttpResult {
@@ -501,7 +506,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     let Some(store) = &gateway.usage_store else {
         return storage_error();
     };
-    let batch = match store
+    let mut batch = match store
         .gemini_batch(&gemini_batches::image_owner(&key), id)
         .await
     {
@@ -522,7 +527,13 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     if let Some(response) = admit(&key, PROTOCOL).await? {
         return Ok(response);
     }
-    let result = if matches!(action, Action::Content | Action::Items | Action::Download) {
+    let reads_output = matches!(action, Action::Content | Action::Items | Action::Download);
+    if reads_output && batch.output_deleted_at.is_some() {
+        return not_found();
+    }
+    let result = if matches!(action, Action::DeleteOutputs) && batch.output_deleted_at.is_none() {
+        gemini_batches::delete_image_results(store, &batch, target).await
+    } else if reads_output {
         gemini_batches::read_image_results(store, &batch, target).await
     } else {
         gemini_batches::read(store, &batch, target).await
@@ -531,6 +542,13 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         Ok(job) => job,
         Err(error) => return error,
     };
+    if matches!(action, Action::DeleteOutputs) && batch.output_deleted_at.is_none() {
+        batch.output_deleted_at = match store.mark_gemini_batch_output_deleted(&batch).await {
+            Ok(Some(timestamp)) => Some(timestamp),
+            Ok(None) => return not_found(),
+            Err(_) => return storage_error(),
+        };
+    }
     if matches!(action, Action::Content) {
         return inline_content(request, &job);
     }
@@ -881,7 +899,7 @@ fn invalid_results() -> HttpResult {
     )
 }
 
-fn is_active(job: &Value) -> bool {
+pub(super) fn is_active(job: &Value) -> bool {
     matches!(status(job), "submitted" | "running")
 }
 
@@ -905,10 +923,12 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
         (success, failed) = (None, None);
     }
     json!({
-        "id":batch.id,"object":"image.batch","task_name":task_name,"status":status(job),
+        "id":batch.id,"object":"image.batch","task_name":task_name,
+        "status":if batch.output_deleted_at.is_some() { "output_deleted" } else { status(job) },
         "model":batch.model,"provider":"gemini_api","item_count":batch.item_count,
         "created_at":created_at(batch),
         "downloaded_at":batch.downloaded_at,
+        "output_deleted_at":batch.output_deleted_at,
         "submitted_at":metadata["createTime"].as_str().and_then(rfc3339_seconds),
         "success_count":success,
         "fail_count":failed
