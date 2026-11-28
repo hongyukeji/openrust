@@ -591,6 +591,96 @@ async fn async_image_task_reads_are_scoped_to_the_creating_key_and_expiry() -> T
 }
 
 #[tokio::test]
+async fn async_image_generation_runs_once_and_keeps_the_result_private() -> TestResult {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let observed = hits.clone();
+    let router = axum::Router::new().route(
+        "/v1/images/generations",
+        axum::routing::post(move |headers: http::HeaderMap, bytes: axum::body::Bytes| {
+            observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async move {
+                assert_eq!(headers["authorization"], "Bearer upstream-fixture");
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(body["model"], "private-image");
+                assert_eq!(body["prompt"], "  image fixture  ");
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    json!({"created":1,"data":[{"b64_json":PNG}]}).to_string(),
+                )
+            }
+        }),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("background.sqlite");
+    fs::File::create(&database)?;
+    let env_file = files.path().join("gateway.env");
+    fs::write(
+        &env_file,
+        format!(
+            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nIMAGE_TASK_FIXTURE=true\nBACKGROUND_TEST_PREFIX=igs_\n"
+        ),
+    )?;
+    let mut app = background_app(&env_file, &database)?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let response = send(
+        &mut app,
+        "/v1/images/generations/async",
+        Some("Bearer first-caller"),
+        Some(json!({"model":"fixture-image","prompt":"  image fixture  "})),
+    )
+    .await?;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let poll = response.headers()["location"].to_str()?.to_owned();
+    assert_eq!(response.json::<Value>()?["status"], "processing");
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+    for count in [1, 0] {
+        let result = app.artisan(["ai:gateway:images:run"]).await;
+        result.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&result.stdout)?["processed"],
+            count
+        );
+    }
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let result = send(&mut app, &poll, Some("Bearer first-caller"), None)
+        .await?
+        .json::<Value>()?;
+    assert_eq!(result["status"], "completed", "{result}");
+    let url = result["result"]["data"][0]["url"].as_str().unwrap();
+    assert!(result["result"]["data"][0]["b64_json"].is_null());
+    assert_eq!(
+        send(&mut app, url, Some("Bearer other-caller"), None)
+            .await?
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    let image = send(&mut app, url, Some("Bearer first-caller"), None).await?;
+    image.assert_ok();
+    assert_eq!(image.headers()["content-type"], "image/png");
+    assert_eq!(
+        image.body(),
+        openrust::support::Str::from_base64(PNG)?.as_slice()
+    );
+    let usage = app.artisan(["ai:gateway:usage:list"]).await;
+    usage.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&usage.stdout)?["usage"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn disabled_routes_are_unavailable() -> TestResult {
     let mut app = fixture()?;
     let response = app.get("/v1/models").await?;
@@ -1148,7 +1238,17 @@ fn background_app(
                 None => json!({"driver":"sqlite","database":env.get("BACKGROUND_TEST_DATABASE").map_or_else(|| base.join("background.sqlite"), std::path::PathBuf::from)}),
             };
             values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
+            if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
+                values.insert("filesystems".into(), json!({"default":"local",
+                    "disks":{"local":{"driver":"local","root":base.join("task-storage")}}}));
+            }
             let gateway = values.get_mut("ai_gateway").unwrap();
+            if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
+                gateway["image_tasks_disk"] = "local".into();
+                gateway["models"]["fixture-image"] = json!({"provider":"openai","model":"private-image",
+                    "endpoints":["images/generations"]});
+                gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("fixture-image".into());
+            }
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["models"]["public-responses"]["responses_state"] = true.into();
             if env.get("RESPONSES_WEBSOCKET_FIXTURE").as_deref() == Some("true") {

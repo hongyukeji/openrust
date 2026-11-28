@@ -42,6 +42,7 @@ struct Configuration {
     accounts: BTreeMap<String, AccountConfiguration>,
     account_cache_store: Option<String>,
     account_session_ttl: Option<i64>,
+    image_tasks_disk: Option<String>,
     #[serde(default)]
     groups: BTreeMap<String, GroupConfiguration>,
     #[serde(default)]
@@ -437,6 +438,7 @@ pub(crate) struct Gateway {
     keys: Vec<Arc<Key>>,
     pub(crate) managed_keys: Option<KeyStore>,
     pub(crate) usage_store: Option<UsageStore>,
+    pub(crate) image_tasks_disk: Option<String>,
     pub(crate) upload_directory: std::path::PathBuf,
     billing: Option<PriceBook>,
     logger: Arc<Logger>,
@@ -777,6 +779,7 @@ impl Gateway {
             managed_keys,
             billing,
             usage_store,
+            image_tasks_disk: config.image_tasks_disk,
             upload_directory,
             logger,
         }))

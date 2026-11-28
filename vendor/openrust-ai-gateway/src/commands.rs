@@ -311,6 +311,25 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         }),
     )?
     .with_help_namespace(NAMESPACE)?;
+    Artisan::command_with(
+        "ai:gateway:images:run {--limit= : 最多执行任务数，默认 10}",
+        AsyncCommandCallback::new(|_, input, output| {
+            Box::pin(async move {
+                let gateway =
+                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let limit = positive(input, "limit")?.unwrap_or(10);
+                if limit > 100 {
+                    return Err(ConsoleError::new("每次最多执行 100 个图片任务"));
+                }
+                let processed = crate::protocol::image_tasks::run(&gateway, limit as u64)
+                    .await
+                    .map_err(|_| ConsoleError::new("无法执行异步图片任务"))?;
+                write_json(output, json!({"processed":processed}))?;
+                Ok(0)
+            })
+        }),
+    )?
+    .with_help_namespace(NAMESPACE)?;
     Ok(())
 }
 

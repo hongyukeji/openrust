@@ -1,9 +1,294 @@
 use super::{
     Facade as _, Gateway, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, Str,
-    authorize,
+    authorize, images_generations, resources,
 };
+use openrust::{
+    database::{DatabaseError, DatabaseResult},
+    filesystem::{FilesystemAdapter, Visibility, WriteOptions},
+    http::Body,
+    support::facades::{Crypt, Storage},
+};
+use openrust_ai::{ImageAttachment, TextEndpoint};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 const PROTOCOL: Protocol = Protocol::OpenAi;
+const MAX_RESULT: usize = 32 * 1024 * 1024;
+
+#[derive(Serialize, Deserialize)]
+struct Job {
+    id: String,
+    token: String,
+    body: Value,
+}
+
+fn directory(id: &str) -> String {
+    format!("ai-gateway/image-tasks/{id}")
+}
+
+fn valid_id(id: &str) -> bool {
+    id.strip_prefix("imgtask_").is_some_and(Str::is_ulid)
+}
+
+fn disk(gateway: &Gateway) -> Option<std::sync::Arc<FilesystemAdapter>> {
+    Storage::disk(Some(gateway.image_tasks_disk.as_deref()?)).ok()
+}
+
+async fn put(disk: &FilesystemAdapter, path: &str, content: impl AsRef<[u8]>) -> bool {
+    matches!(
+        disk.put_with_options(
+            path,
+            content,
+            WriteOptions {
+                visibility: Some(Visibility::Private),
+            }
+        )
+        .await,
+        Ok(true)
+    )
+}
+
+fn not_found() -> HttpResult {
+    PROTOCOL.error(
+        StatusCode::NOT_FOUND,
+        "image_task_not_found",
+        "未找到图片任务",
+    )
+}
+
+fn unavailable() -> HttpResult {
+    PROTOCOL.error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "usage_unavailable",
+        "图片任务存储暂不可用",
+    )
+}
+
+pub(super) fn submit(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(async move {
+        let gateway = Gateway::get_facade_root()?;
+        let (Some(store), Some(disk)) = (&gateway.usage_store, disk(&gateway)) else {
+            return not_found();
+        };
+        let token = PROTOCOL.token(request).map(str::to_owned);
+        let key = match authorize(&gateway, token.as_deref(), PROTOCOL).await {
+            Ok(key) => key,
+            Err(error) => return error,
+        };
+        let Ok(bytes) = request.body_bytes().await else {
+            return PROTOCOL.error(StatusCode::BAD_REQUEST, "invalid_json", "无法读取任务正文");
+        };
+        let body = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+        let valid = body.as_object().is_some_and(|fields| {
+            [Value::Null, Value::Bool(false)].contains(&body["stream"])
+                && (body["response_format"].is_null() || body["response_format"] == "b64_json")
+                && body["file_id"].is_null()
+                && !fields.values().any(resources::image_file_references)
+        });
+        if !valid
+            || body["prompt"]
+                .as_str()
+                .is_none_or(|prompt| prompt.trim().is_empty())
+        {
+            return PROTOCOL.error(
+                StatusCode::BAD_REQUEST,
+                "invalid_request",
+                "图片任务需要提示词和非流式 JSON 输入",
+            );
+        }
+        if !body["model"]
+            .as_str()
+            .and_then(|name| gateway.models.get(name))
+            .is_some_and(|model| model.supports_for(TextEndpoint::ImagesGenerations, &key))
+        {
+            return PROTOCOL.error(StatusCode::NOT_FOUND, "model_not_found", "模型不可用");
+        }
+        let id = format!("imgtask_{}", Str::ulid());
+        let job = Job {
+            id: id.clone(),
+            token: token.expect("已鉴权"),
+            body,
+        };
+        let crypt = Crypt::get_facade_root()?;
+        let Ok(sealed) = crypt.encrypt_string(&serde_json::to_vec(&job).expect("任务可序列化"))
+        else {
+            return unavailable();
+        };
+        let path = format!("{}/request", directory(&id));
+        if !put(&disk, &path, sealed).await {
+            return unavailable();
+        }
+        let at = crate::managed_keys::now();
+        let owner = key.usage_owner().invocation_scope("image-tasks");
+        if !matches!(store.queue_image_task(&id, &owner, at).await, Ok(true)) {
+            let _ = disk.delete(&path).await;
+            return unavailable();
+        }
+        let location = format!("/v1/images/tasks/{id}");
+        Ok(Response::json(
+            StatusCode::ACCEPTED,
+            json!({
+                "id":id,"task_id":id,"object":"image.generation.task","status":"processing",
+                "created_at":at,"expires_at":at.saturating_add(86_400),"poll_url":location
+            }),
+        )?
+        .header(
+            http::header::LOCATION,
+            location.parse().expect("固定任务路径"),
+        )
+        .header(
+            http::header::RETRY_AFTER,
+            http::HeaderValue::from_static("3"),
+        )
+        .header(
+            http::header::CACHE_CONTROL,
+            http::HeaderValue::from_static("no-store"),
+        ))
+    })
+}
+
+pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
+    let store = gateway
+        .usage_store
+        .as_ref()
+        .ok_or(DatabaseError::InvalidScalar)?;
+    let disk = disk(gateway).ok_or(DatabaseError::InvalidScalar)?;
+    let crypt = Crypt::get_facade_root().map_err(|_| DatabaseError::InvalidScalar)?;
+    let mut processed = 0;
+    for row in store.queued_image_tasks(limit).await? {
+        let id = crate::managed_keys::text(&row, "id")?;
+        let owner = crate::managed_keys::text(&row, "owner")?;
+        if !valid_id(&id) || !store.claim_image_task(&id).await? {
+            continue;
+        }
+        let path = format!("{}/request", directory(&id));
+        let job = disk
+            .get(&path)
+            .await
+            .ok()
+            .flatten()
+            .and_then(|bytes| {
+                std::str::from_utf8(&bytes)
+                    .ok()
+                    .and_then(|sealed| crypt.decrypt_string(sealed).ok())
+            })
+            .and_then(|bytes| serde_json::from_slice::<Job>(&bytes).ok())
+            .filter(|job| job.id == id);
+        let result = match job {
+            Some(job) => execute(gateway, &disk, &owner, job).await,
+            None => None,
+        };
+        let (status, body) = result.unwrap_or_else(|| {
+            (
+                502,
+                json!({
+                    "code":"image_task_failed","message":"图片任务未能完成"
+                }),
+            )
+        });
+        store.settle_image_task(&id, status, body).await?;
+        if (200..300).contains(&status) {
+            let _ = disk.delete(&path).await;
+        } else {
+            let _ = disk.delete_directory(&directory(&id)).await;
+        }
+        processed += 1;
+    }
+    Ok(processed)
+}
+
+async fn execute(
+    gateway: &Gateway,
+    disk: &FilesystemAdapter,
+    owner: &str,
+    job: Job,
+) -> Option<(i64, Value)> {
+    let key = gateway.authorize(&job.token).await.ok()??;
+    if key.usage_owner().invocation_scope("image-tasks") != owner {
+        return None;
+    }
+    let raw = http::Request::post("/v1/images/generations")
+        .header(http::header::AUTHORIZATION, format!("Bearer {}", job.token))
+        .header(http::header::CONTENT_TYPE, "application/json")
+        .body(Body::from(job.body.to_string()))
+        .ok()?;
+    let (parts, body) = raw.into_parts();
+    let (parts, body) = images_generations(&mut Request::from_parts(parts, body))
+        .await
+        .ok()?
+        .into_parts();
+    let bytes = axum::body::to_bytes(body, MAX_RESULT).await.ok()?;
+    let mut body: Value = serde_json::from_slice(&bytes).ok()?;
+    let status = i64::from(parts.status.as_u16());
+    if !parts.status.is_success() {
+        return Some((status, body.get_mut("error")?.take()));
+    }
+    let images = body["data"]
+        .as_array_mut()
+        .filter(|items| !items.is_empty())?;
+    for (index, image) in images.iter_mut().enumerate() {
+        let fields = image.as_object_mut()?;
+        let encoded = fields.remove("b64_json")?;
+        let bytes = Str::from_base64(encoded.as_str()?).ok()?;
+        ImageAttachment::from_bytes(bytes.clone()).ok()?;
+        let path = format!("{}/{index}", directory(&job.id));
+        if !put(disk, &path, bytes).await {
+            return None;
+        }
+        fields.insert(
+            "url".into(),
+            format!("/v1/images/tasks/{}/files/{index}", job.id).into(),
+        );
+    }
+    Some((status, body))
+}
+
+pub(super) fn file(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(async move {
+        let gateway = Gateway::get_facade_root()?;
+        let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
+            Ok(key) => key,
+            Err(error) => return error,
+        };
+        let (Some(store), Some(disk)) = (&gateway.usage_store, disk(&gateway)) else {
+            return not_found();
+        };
+        let Some(id) = request.route("id").filter(|id| valid_id(id)) else {
+            return not_found();
+        };
+        let Some(index) = request
+            .route("index")
+            .and_then(|index| index.parse::<usize>().ok())
+        else {
+            return not_found();
+        };
+        let owner = key.usage_owner().invocation_scope("image-tasks");
+        match store.image_task(id, &owner).await {
+            Ok(Some(task))
+                if task["status"] == "completed" && task["result"]["data"].get(index).is_some() => {
+            }
+            Ok(_) => return not_found(),
+            Err(_) => return unavailable(),
+        }
+        let Ok(Some(bytes)) = disk.get(&format!("{}/{index}", directory(id))).await else {
+            return unavailable();
+        };
+        let Ok(image) = ImageAttachment::from_bytes(bytes) else {
+            return unavailable();
+        };
+        Ok(
+            Response::new(StatusCode::OK, Body::from(image.content().to_vec()))
+                .header(
+                    http::header::CONTENT_TYPE,
+                    image.mime().parse().expect("图片媒体类型"),
+                )
+                .header(
+                    http::header::CACHE_CONTROL,
+                    http::HeaderValue::from_static("no-store"),
+                ),
+        )
+    })
+}
 
 pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(async move {
@@ -12,20 +297,10 @@ pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             Ok(key) => key,
             Err(error) => return error,
         };
-        let not_found = || {
-            PROTOCOL.error(
-                StatusCode::NOT_FOUND,
-                "image_task_not_found",
-                "未找到图片任务",
-            )
-        };
         let Some(store) = &gateway.usage_store else {
             return not_found();
         };
-        let Some(id) = request
-            .route("id")
-            .filter(|id| id.strip_prefix("imgtask_").is_some_and(Str::is_ulid))
-        else {
+        let Some(id) = request.route("id").filter(|id| valid_id(id)) else {
             return not_found();
         };
         let owner = key.usage_owner().invocation_scope("image-tasks");
