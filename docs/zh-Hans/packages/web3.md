@@ -21,6 +21,8 @@ cargo run --features web3 -- artisan list
 
 ## 配置和连接
 
+启用 Web3 后，服务提供者会加载包内默认配置。需要自定义连接时，再发布 `config/web3.rs`。
+
 ```sh
 cargo run --features web3 -- artisan vendor:publish --tag=web3-config
 ```

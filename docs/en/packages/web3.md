@@ -21,6 +21,8 @@ The separate `openrust-evm-wallet-vanity` package provides vanity addresses. Ena
 
 ## Configuration and connections
 
+After you enable Web3, its service provider loads the package defaults. To customize connections, publish `config/web3.rs`.
+
 ```sh
 cargo run --features web3 -- artisan vendor:publish --tag=web3-config
 ```

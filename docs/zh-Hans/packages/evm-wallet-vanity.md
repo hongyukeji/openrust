@@ -77,6 +77,16 @@ EVM_WALLET_VANITY_EXCLUDE=4
 
 首尾各 6 个 `8` 且中间不含 `4` 的规则，平均约需 1.715 × 10¹⁵ 个候选。试算只显示概率，不会开始搜索。
 
+### 发布应用配置
+
+在框架应用中，靓号包会加载包内默认配置。匹配规则可以直接通过 `.env` 设置。需要维护应用自己的 Rust 配置时，再发布 `config/evm_wallet_vanity.rs`。
+
+```sh
+cargo run --features evm-wallet-vanity -- artisan vendor:publish --tag=evm-wallet-vanity-config
+```
+
+在 `config/mod.rs` 添加 `mod evm_wallet_vanity;`，并在配置映射中加入 `("evm_wallet_vanity".to_owned(), evm_wallet_vanity::load(env)?),`。修改后重新构建应用，并更新已启用的配置缓存。
+
 ## 持续搜索和断点续跑
 
 省略 `--count` 会持续搜索。以下命令将本次运行限制在约 30 分钟。也可以按 Ctrl+C 保存断点后退出。

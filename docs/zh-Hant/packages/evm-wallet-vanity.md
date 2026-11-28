@@ -77,6 +77,16 @@ EVM_WALLET_VANITY_EXCLUDE=4
 
 首尾各 6 個 `8` 且中間不含 `4` 時，平均約需 1.715 × 10¹⁵ 個候選。試算只顯示機率，無需開始搜尋。
 
+### 發佈應用程式設定
+
+在框架應用程式中，靚號套件會載入套件內的預設設定。比對規則可直接透過 `.env` 設定。需要維護應用程式自己的 Rust 設定時，再發佈 `config/evm_wallet_vanity.rs`。
+
+```sh
+cargo run --features evm-wallet-vanity -- artisan vendor:publish --tag=evm-wallet-vanity-config
+```
+
+在 `config/mod.rs` 加入 `mod evm_wallet_vanity;`，並在設定映射加入 `("evm_wallet_vanity".to_owned(), evm_wallet_vanity::load(env)?),`。修改後重新建置應用程式，並更新已啟用的設定快取。
+
 ## 持續搜尋及中斷後繼續
 
 省略 `--count` 會持續搜尋。以下命令將本次執行限制在約 30 分鐘。也可按 Ctrl+C 儲存中斷點後結束。

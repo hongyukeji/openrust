@@ -21,6 +21,8 @@ cargo run --features web3 -- artisan list
 
 ## 設定與連線
 
+啟用 Web3 後，服務提供者會載入套件內的預設設定。需要自訂連線時，再發佈 `config/web3.rs`。
+
 ```sh
 cargo run --features web3 -- artisan vendor:publish --tag=web3-config
 ```

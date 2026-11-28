@@ -77,6 +77,16 @@ All three default to empty. Omit a command-line option to use the configured val
 
 Six `8` digits at both ends with `4` excluded from the middle takes about 1.715 × 10¹⁵ candidates on average. The estimate reports the probability without starting a search.
 
+### Publish application configuration
+
+In a framework application, the vanity service provider loads the package defaults. You can set matching rules directly in `.env`. Publish `config/evm_wallet_vanity.rs` when you want to maintain your own Rust configuration.
+
+```sh
+cargo run --features evm-wallet-vanity -- artisan vendor:publish --tag=evm-wallet-vanity-config
+```
+
+Declare `mod evm_wallet_vanity;` in `config/mod.rs` and add `("evm_wallet_vanity".to_owned(), evm_wallet_vanity::load(env)?),` to its configuration mapping. Rebuild the application after editing the file and refresh any configuration cache.
+
 ## Continuous search and checkpoints
 
 Omit `--count` for a continuous search. The following command runs for about 30 minutes. Press Ctrl+C to save a checkpoint and exit earlier.
