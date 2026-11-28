@@ -597,14 +597,21 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     let address = listener.local_addr()?;
     let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let observed = hits.clone();
+    let received = std::sync::Arc::new(tokio::sync::Notify::new());
+    let observed_interrupt = received.clone();
     let router = axum::Router::new().route(
         "/v1/images/generations",
         axum::routing::post(move |headers: http::HeaderMap, bytes: axum::body::Bytes| {
             observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let interrupted = observed_interrupt.clone();
             async move {
                 assert_eq!(headers["authorization"], "Bearer upstream-fixture");
                 let body: Value = serde_json::from_slice(&bytes).unwrap();
                 assert_eq!(body["model"], "private-image");
+                if body["prompt"] == "interrupted fixture" {
+                    interrupted.notify_one();
+                    std::future::pending::<()>().await;
+                }
                 assert_eq!(body["prompt"], "  image fixture  ");
                 (
                     [(http::header::CONTENT_TYPE, "application/json")],
@@ -677,9 +684,9 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         1
     );
     let id = result["id"].as_str().unwrap();
-    let directory = app
-        .root()
-        .join("task-storage/ai-gateway/image-tasks")
+    let directory = env_file
+        .with_extension("storage")
+        .join("ai-gateway/image-tasks")
         .join(id);
     assert!(directory.join("0").is_file());
     let db = app
@@ -725,27 +732,37 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .as_str()
         .unwrap()
         .to_owned();
-    let directory = app
-        .root()
-        .join("task-storage/ai-gateway/image-tasks")
+    let directory = env_file
+        .with_extension("storage")
+        .join("ai-gateway/image-tasks")
         .join(&id);
     assert!(directory.join("request").is_file());
-    db.table("ai_gateway_image_tasks")
-        .r#where("id", "=", id.as_str())
-        .update(
-            [
-                ("status".into(), "processing".into()),
-                ("claim_deadline".into(), i64::MAX.into()),
-            ]
-            .into_iter()
-            .collect(),
-        )
-        .await?;
+    let mut worker = tokio::process::Command::new(std::env::current_exe()?)
+        .kill_on_drop(true)
+        .args(["--ignored", "--exact", "image_worker_process_fixture"])
+        .env("BACKGROUND_FIXTURE_ENV", &env_file)
+        .env("BACKGROUND_FIXTURE_DB", &database)
+        .spawn()?;
+    timeout(Duration::from_secs(15), received.notified()).await?;
+    assert_eq!(
+        db.table("ai_gateway_usage")
+            .where_not_null("dispatch_started_at")
+            .where_null("finished_at")
+            .count("*")
+            .await?,
+        1
+    );
     let result = app.artisan(["ai:gateway:images:recover"]).await;
     result.assert_successful();
     assert_eq!(
         serde_json::from_str::<Value>(&result.stdout)?["recovered"],
         0
+    );
+    worker.start_kill()?;
+    assert!(
+        !timeout(Duration::from_secs(10), worker.wait())
+            .await??
+            .success()
     );
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", id.as_str())
@@ -775,7 +792,8 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         serde_json::from_str::<Value>(&result.stdout)?["processed"],
         0
     );
-    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
     upstream.abort();
     Ok(())
 }
@@ -1340,7 +1358,7 @@ fn background_app(
             values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
             if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
                 values.insert("filesystems".into(), json!({"default":"local",
-                    "disks":{"local":{"driver":"local","root":base.join("task-storage")}}}));
+                    "disks":{"local":{"driver":"local","root":env.get("IMAGE_TASK_STORAGE")}}}));
             }
             let gateway = values.get_mut("ai_gateway").unwrap();
             if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
@@ -1380,11 +1398,27 @@ fn background_app(
     })?;
     let mut environment = fs::read_to_string(env_file)?;
     environment.push_str(&format!(
-        "BACKGROUND_TEST_DATABASE=\"{}\"\n",
-        database.to_string_lossy().replace('\\', "/")
+        "BACKGROUND_TEST_DATABASE=\"{}\"\nIMAGE_TASK_STORAGE=\"{}\"\n",
+        database.to_string_lossy().replace('\\', "/"),
+        env_file
+            .with_extension("storage")
+            .to_string_lossy()
+            .replace('\\', "/"),
     ));
     fs::write(app.root().join(".env.testing"), environment)?;
     Ok(app)
+}
+
+#[tokio::test]
+#[ignore = "由异步图片验收在独立进程执行"]
+async fn image_worker_process_fixture() -> TestResult {
+    let env_file = std::path::PathBuf::from(std::env::var_os("BACKGROUND_FIXTURE_ENV").unwrap());
+    let database = std::path::PathBuf::from(std::env::var_os("BACKGROUND_FIXTURE_DB").unwrap());
+    let mut app = background_app(&env_file, &database)?;
+    app.artisan(["ai:gateway:images:run"])
+        .await
+        .assert_successful();
+    Ok(())
 }
 
 #[tokio::test]

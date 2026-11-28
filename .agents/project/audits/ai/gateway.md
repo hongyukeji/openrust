@@ -618,6 +618,8 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 
 新增认领期限后，`ai:gateway:images:recover` 将过期认领标记为 `image_task_interrupted`，该任务退出待执行队列，已有用量仍可用于核对。旧版本已认领记录沿用原来的到期清理。Windows 三库用数据库认领状态夹具验证有效认领保留、过期认领关闭、加密请求删除和重复执行。后续运行器没有新增上游请求。SQLite HTTP 16 项回归和严格 Clippy 通过，日志为 `gateway-image-task-recover*.log`。此批以认领状态夹具模拟中断，独立进程强制退出及已生成结果恢复仍待验收。
 
+独立进程验收补充了真实中断。模拟上游确认收到生成请求并等待，数据库已登记出站且用量尚未完成。此时终止独立工作进程，再模拟认领期限已到。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均验证任务关闭、暂存请求清理、原出站记录保留及重复执行不再出站。SQLite 16 项 HTTP 回归通过，日志为 `gateway-image-task-kill*.log`。已有生成结果的恢复仍待验收。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
