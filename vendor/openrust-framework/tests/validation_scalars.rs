@@ -430,6 +430,28 @@ async fn in_array_uses_the_current_rows_index_and_requires_enough_wildcard_indic
 }
 
 #[tokio::test]
+async fn distinct_keeps_literal_dot_keys_separate_from_nested_paths() {
+    let data = Data::new(json!({
+        "rows": [
+            {"code.id": "duplicate", "code": {"id": "first"}},
+            {"code.id": "duplicate", "code": {"id": "second"}}
+        ]
+    }))
+    .unwrap();
+    for (attribute, expected) in [(r"rows.*.code\.id", false), ("rows.*.code.id", true)] {
+        let mut validator = Factory::default()
+            .make(
+                data.clone(),
+                RuleSet::parse([(attribute, "distinct:strict")]).unwrap(),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(validator.passes().await.unwrap(), expected, "{attribute}");
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),

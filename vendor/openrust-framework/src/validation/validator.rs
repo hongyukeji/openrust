@@ -1496,18 +1496,7 @@ impl Validator {
                 },
                 Some(value),
             ) => {
-                let entries = crate::support::Arr::dot(self.data.as_value())
-                    .map_err(|_| ValidationError::InvalidPath)?;
-                let pattern = path::parse(pattern)?
-                    .into_iter()
-                    .map(|segment| match segment {
-                        path::Segment::Any => "[^.]+".into(),
-                        path::Segment::Key(key) => regex::escape(&key),
-                    })
-                    .collect::<Vec<_>>()
-                    .join(r"\.");
-                let field_pattern = regex::Regex::new(&format!(r"\A{pattern}\z"))
-                    .map_err(|_| ValidationError::InvalidRule)?;
+                let segments = path::parse(pattern)?;
                 let case_pattern = if *ignore_case {
                     value
                         .as_str()
@@ -1522,11 +1511,24 @@ impl Validator {
                     None
                 };
                 let mut duplicate = false;
-                let actual = unescape(attribute);
-                for (_, other) in entries
-                    .iter()
-                    .filter(|(field, _)| *field != &actual && field_pattern.is_match(field))
-                {
+                for (field, other) in self.data.attributes(pattern)? {
+                    let Some(other) = other.filter(|item| {
+                        !item.as_array().is_some_and(|items| !items.is_empty())
+                            && !item.as_object().is_some_and(|items| !items.is_empty())
+                    }) else {
+                        continue;
+                    };
+                    if field == attribute
+                        || segments
+                            .iter()
+                            .zip(path::parse(&field)?)
+                            .any(|(pattern, key)| {
+                                matches!(pattern, path::Segment::Any)
+                                    && matches!(key, path::Segment::Key(key) if key.is_empty())
+                            })
+                    {
+                        continue;
+                    }
                     let equal = if let Some(expression) = &case_pattern {
                         let text =
                             super::standard_rules::text(other).unwrap_or_else(|| "Array".into());
