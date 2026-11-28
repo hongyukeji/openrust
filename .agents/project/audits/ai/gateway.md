@@ -555,7 +555,7 @@ SQLite、PostgreSQL 18.7、MySQL 8.4.13 通过独立网关进程比较开关前�
 | `/videos`、`/videos/{generations,edits,extensions}` 及其状态和内容路由 | G13 的视频任务与下载 |
 | `/contents/generations/tasks` 及任务查询和删除 | G14 的 Seedance 路径族及所有权 |
 
-Windows 通过 `route:list --json` 与测试应用 HTTP 请求核对已登记的 19 条新增媒体别名，覆盖异步图片提交、状态和文件、xAI 视频提交、状态和内容，以及方舟视频任务创建、查询和删除。开关开启时根路径要求认证，关闭时根路径返回 404，版本化路径继续要求认证。日志为 `gateway-media-aliases.log`。Responses 状态子路径仍随 G04 验收。
+Windows 通过 `route:list --json` 与测试应用 HTTP 请求核对已登记的 19 条新增媒体别名，覆盖异步图片提交、状态和文件、xAI 视频提交、状态和内容，以及方舟视频任务创建、查询和删除。开关开启时根路径要求认证，关闭时根路径返回 404，版本化路径继续要求认证。日志为 `gateway-media-aliases.log`。Responses 取消别名与其余状态操作的路径见[后台执行与终态结算](#responses-后台执行与终态结算)。
 
 - [固定 Sub2API 无版本路由注册](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L381)
 - [OpenAI Responses Compact 公开契约](https://developers.openai.com/api/reference/resources/responses/methods/compact)
@@ -793,7 +793,9 @@ Windows x64 MSVC、Rust 1.95.0。SQLite 的 `--test http --test chat_responses` 
 
 ### Responses 后台执行与终态结算
 
-在启用用量持久化的原生 OpenAI 模型上，`responses_state` 允许 JSON 请求传入 `background: true`。使用同一网关 Key 查询 `GET /v1/responses/{response_id}` 或通过 `POST /v1/responses/{response_id}/cancel` 取消。响应标识将原用量尝试和上游归属一起加密保存。网关在返回标识前登记上游资源，保留创建时的请求 ID、费用快照及预算预占。出站后不换账号重试。删除前需通过查询或取消观察终态。固定 Sub2API 基线未开放对应取消子路径。
+在启用用量持久化的原生 OpenAI 模型上，`responses_state` 允许 JSON 请求传入 `background: true`。使用同一网关 Key 查询 `GET /v1/responses/{response_id}` 或通过 `POST /v1/responses/{response_id}/cancel` 取消。响应标识将原用量尝试和上游归属一起加密保存。网关在返回标识前登记上游资源，保留创建时的请求 ID、费用快照及预算预占。出站后不换账号重试。删除前需通过查询或取消观察终态。
+
+固定 Sub2API 的根路径和 Codex 路由通过 POST 子路径转发覆盖取消形状。OpenRust 的这两个别名调用已有取消处理器。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 验证无版本入口跨 Key 拒绝、任务归属及竞态下终态用量只结算一次，日志为 `gateway-responses-cancel-http*.log`。SQLite 的路由清单和 HTTP 检查验证开关及 Codex 入口鉴权，读取、删除和输入条目由 `/v1` 提供，日志为 `gateway-responses-cancel-alias.log`。
 
 `queued` 和 `in_progress` 保持待结算。并发观察终态时，原用量尝试只更新一次，费用及预算在同一事务结算。取消、失败和不完整响应按既有内部失败规则记录已知上游成本，无下游应收。缺失的用量不会当作零；费用和预算按既有未知证据规则处理。网关查询、取消和删除不另记生成尝试。
 

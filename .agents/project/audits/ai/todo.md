@@ -149,7 +149,7 @@
 - [ ] **G22 剩余兼容路径**。按端点通过 `route:list` 和真实 HTTP 核对启用条件、授权及账号隔离。
   - [x] [22 条现有无版本别名](gateway.md#现有无版本路径核对)已按开关、路由缓存、授权和用量在本地三库验收。
   - [x] [Responses Compact 无版本别名](gateway.md#responses-独立压缩与归属校验)已通过本地三库。
-  - [ ] 其余适用 Responses 状态子路径随 G04 验收。
+  - [x] 后台取消的无版本入口通过 Windows 三库归属与用量回归，Codex 别名通过 HTTP 鉴权检查。读取、删除和输入条目保持 `/v1` 入口。
   - [x] 异步图片、通用视频和 Seedance 的 19 条无版本别名已通过 Windows 路由清单、开关和 HTTP 鉴权验收，各操作与归属见 G09／G10、G13、G14。
   - [x] Antigravity [专用路径与账号隔离](gateway.md#antigravity-专用路径与账号隔离)已通过本地三库。实际原生账号与凭证见 B01、E11。
 

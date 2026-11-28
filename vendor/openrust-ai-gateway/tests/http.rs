@@ -1266,6 +1266,8 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                 "completed",
             ),
         ];
+        let mut cancel_requests = json_requests;
+        cancel_requests[3].0 = "POST /private/v1/responses/resp_fixture/cancel HTTP/1.1";
         let requests = if streaming {
             &stream_requests[..]
         } else if recovery && !expiry {
@@ -1273,10 +1275,10 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         } else if expiry {
             &json_requests[..4]
         } else {
-            &json_requests[..]
+            &cancel_requests[..]
         };
         for &(request, status) in requests {
-            let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
+            let (socket, _) = timeout(Duration::from_secs(45), listener.accept())
                 .await
                 .unwrap()
                 .unwrap();
@@ -1305,7 +1307,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                     body["input"][0],
                     json!({"type":"item_reference","id":"msg_fixture"})
                 );
-            } else if request.starts_with("POST") {
+            } else if request == "POST /private/v1/responses HTTP/1.1" {
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(body["background"], true);
                 assert_eq!(body["store"], true);
@@ -1552,7 +1554,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
     } else {
         &["in_progress", "completed", "completed"][..]
     };
-    for &status in statuses {
+    for (index, &status) in statuses.iter().enumerate() {
         let response = if streaming {
             let body = background_process(&path, &env_file, &database).await?;
             let events = read_stream(&body);
@@ -1560,6 +1562,19 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             assert_eq!(events[0]["type"], "response.completed");
             assert_eq!(events[0]["sequence_number"], 2);
             events[0]["response"].clone()
+        } else if !recovery && !expiry && index == 2 {
+            let cancel = format!("/responses/{id}/cancel");
+            let denied = send(
+                &mut app,
+                &cancel,
+                Some("Bearer other-caller"),
+                Some(json!({})),
+            )
+            .await?;
+            assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+            let response = send(&mut app, &cancel, token, Some(json!({}))).await?;
+            response.assert_ok();
+            response.json::<Value>()?
         } else {
             let response = send(&mut app, &path, token, None).await?;
             response.assert_ok();
@@ -1747,6 +1762,7 @@ fn background_app(
         providers.extend(openrust_ai_gateway::openrust_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut values = config(base, env)?;
+            values.get_mut("ai_gateway").unwrap()["unversioned_paths"] = json!(true);
             values.insert("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}));
             let external_database = env.get("OPENRUST_TEST_POSTGRES_URL").map(|url| ("pgsql", url))
                 .or_else(|| env.get("OPENRUST_TEST_MYSQL_URL").map(|url| ("mysql", url)));

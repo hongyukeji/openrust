@@ -21,6 +21,7 @@ const OPTIONAL_PATHS: &[(&str, &str)] = &[
     ("POST", "/responses"),
     ("POST", "/responses/input_tokens"),
     ("POST", "/responses/compact"),
+    ("POST", "/responses/response/cancel"),
     ("POST", "/embeddings"),
     ("POST", "/messages/count_tokens"),
     ("POST", "/images/generations"),
@@ -196,6 +197,33 @@ async fn versionless_paths_follow_the_switch_and_keep_versioned_authentication()
             .await?;
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {path}");
     }
+    for (method, path) in [
+        ("GET", "/responses/response"),
+        ("DELETE", "/responses/response"),
+        ("GET", "/responses/response/input_items"),
+    ] {
+        for (prefix, expected) in [
+            ("", StatusCode::NOT_FOUND),
+            ("/v1", StatusCode::UNAUTHORIZED),
+        ] {
+            let response = enabled
+                .call(
+                    http::Request::builder()
+                        .method(method)
+                        .uri(format!("{prefix}{path}"))
+                        .body(Body::empty())?,
+                )
+                .await?;
+            assert_eq!(response.status(), expected, "{method} {prefix}{path}");
+        }
+    }
+    let codex_cancel = enabled
+        .call(
+            http::Request::post("/backend-api/codex/responses/response/cancel")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(codex_cancel.status(), StatusCode::UNAUTHORIZED);
     Ok(())
 }
 
