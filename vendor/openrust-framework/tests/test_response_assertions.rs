@@ -10,7 +10,7 @@ fn response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
     Box::pin(async move {
         let status: u16 = request.route("status").unwrap().parse().unwrap();
         let body = request.route("body").unwrap_or("");
-        let content = if matches!(body, "no-header" | "wrong-header") {
+        let content = if matches!(body, "no-header" | "wrong-header" | "uppercase-header") {
             ""
         } else {
             body
@@ -23,10 +23,10 @@ fn response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         if body != "no-header" {
             response = response.header(
                 "precognition-success".parse().unwrap(),
-                if body == "wrong-header" {
-                    "false"
-                } else {
-                    "true"
+                match body {
+                    "wrong-header" => "false",
+                    "uppercase-header" => "TRUE",
+                    _ => "true",
                 }
                 .parse()
                 .unwrap(),
@@ -169,7 +169,11 @@ async fn no_content_and_precognition_require_status_body_and_success_header() {
         .await
         .unwrap()
         .assert_no_content(Some(StatusCode::OK));
-    for path in ["/204/no-header", "/204/wrong-header"] {
+    for path in [
+        "/204/no-header",
+        "/204/wrong-header",
+        "/204/uppercase-header",
+    ] {
         let response = app.get(path).await.unwrap();
         response.assert_no_content(None);
         fails(&response, |response| {

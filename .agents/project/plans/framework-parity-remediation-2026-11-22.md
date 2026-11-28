@@ -1317,3 +1317,5 @@ Eloquent 偏移分批按模型结果回调后的集合长度确定是否继续�
 Eloquent 的长度感知分页、简单分页、游标分页和偏移分批按应用作用域后的查询来源生成默认主键排序。测试用作用域改写 SQL 表别名，验证分页顺序、下一页标记、游标键和分批顺序。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项、eloquent_scopes 2 项和 pagination 15 项。真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-scope-pagination-alias-*.log。
 
 Eloquent 按 ID 分批在作用域和底层查询前置回调生效后，用实际查询来源限定默认主键。调用者可显式提供列和输出别名。回归在作用域替换表别名后验证默认键降序惰性读取，以及显式列与输出别名的 each_by_id 索引。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项、eloquent_scopes 2 项和 pagination 15 项。真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-scope-chunk-alias-*.log。
+
+Precognition 成功断言按固定上游精确比较头字段值，仅接受小写 `true`。真实 HTTP 回归确认旧实现误接受 `TRUE`，修复后拒绝缺失、`false` 和 `TRUE`。Windows x64 与 Rust 1.95.0 的 test_response_assertions 通过 11 项。precognition_http 在隔离 MySQL 8.4.13 下通过 8 项，固定浏览器夹具的专项按定义忽略。日志位于 target/tmp/moderation-win-02f9871d9/test-response-precognition-*.log。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L118)

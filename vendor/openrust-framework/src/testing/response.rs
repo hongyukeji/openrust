@@ -538,8 +538,16 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_successful_precognition(&self) -> &Self {
-        self.assert_no_content(None)
-            .assert_header("precognition-success", "true")
+        self.assert_no_content(None);
+        self.assert_header("precognition-success", None);
+        let actual = &self.headers["precognition-success"];
+        assert_eq!(
+            actual,
+            "true",
+            "预验证成功标记的值必须为 true\n{}",
+            self.response_diagnostic()
+        );
+        self
     }
 
     #[track_caller]
