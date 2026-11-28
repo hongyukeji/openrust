@@ -44,6 +44,12 @@
 | `GET /antigravity/models`、`/antigravity/v1` 下的目录、Messages、计数和用量、`/antigravity/v1beta` 下的 Gemini 目录与动作 | G22 的[专用路径与账号隔离](#antigravity-专用路径与账号隔离)已通过本地三库。实际上游账号与原生凭证生命周期见 B01、E11。 |
 | 上游 API Key、OAuth／订阅、平台专用连接与组合分组 | API Key 已通过 SDK 与自托管网关验证。同名模型按端点、原生／转换支持和账号可用性选路。OAuth 刷新、订阅限制、会话黏性、分组模型白名单和跨账号失败回退归 GW-04；管理与发布入口验收归 GW-05。 |
 
+## GW-04 上游 OAuth 客户端凭据
+
+支持客户端凭据模式的具名 Bearer 连接可在 `ai.providers.<name>.oauth_client_credentials` 配置 `token_url`、`client_id`、`client_secret_env` 及可选 `scope`。连接只能选择 OAuth 或静态 `key_env` 中的一种凭据来源。授权端点和上游使用 HTTPS，本地回环夹具可使用 HTTP。令牌按连接保存在内存，按有效期续取。上游返回 401 时使该令牌失效，下一次请求再取令牌。连接资源范围按配置的主体和凭据派生，令牌续取时保持一致。
+
+Windows SDK 原生 HTTP 回环通过一项测试，验证 Basic 客户端认证、表单授权、两连接隔离、缓存命中、过期续取、上游 401、授权服务器拒绝和应用重建后的重新取令牌。方舟和 xAI 静态 Bearer 各一项回归通过。日志为 `upstream-oauth-client-credentials.log` 与 `upstream-oauth-static-regression.log`。供应商原生用户授权、刷新令牌轮换及撤销继续按 B01 核对。 [OAuth 2.0 客户端凭据规范](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4)
+
 ## GW-04 上游账号冷却
 
 `accounts.<provider>.cooldown_seconds` 以命名连接标识账号。收到 429、503 或 529 后，优先使用标准 `Retry-After`，缺少有效值时按配置冷却。所有引用该连接的模型共用状态。复用项目 Cache 和所有者锁，多个并发失败保留更晚的截止时间。冷却账号在发送前退出候选，依序选可用目标。无可用且有冷却候选时返回协议 HTTP 503 和最早重试时间。没有配置冷却的连接沿用原行为。

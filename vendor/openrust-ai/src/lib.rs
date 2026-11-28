@@ -61,6 +61,7 @@ mod messages;
 mod middleware;
 mod models;
 mod native_tool_stream;
+mod oauth;
 mod ollama;
 mod on_demand;
 mod provider_options;
