@@ -148,6 +148,8 @@ struct Tariff {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     audio_redaction_per_hour: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    video_per_second: Option<Amount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     speech_per_million_characters: Option<Amount>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     image_tiers: BTreeMap<String, Amount>,
@@ -557,6 +559,9 @@ impl ChargePlan {
     }
 
     pub(crate) fn cost(&self, settlement: &Settlement) -> Option<Amount> {
+        if settlement.is_xai_video() {
+            return self.charge("cost", self.upstream.as_ref(), settlement).1;
+        }
         if let Some(actual) = settlement.reported_cost_usd {
             return self
                 .upstream
@@ -668,6 +673,27 @@ impl ChargePlan {
         {
             return ("model_mismatch", None);
         }
+        if settlement.is_xai_video() {
+            let amount = if direction == "cost" {
+                if tariff.currency != "USD" {
+                    return ("missing_price", None);
+                }
+                settlement.reported_cost_usd
+            } else {
+                let Some(rate) = tariff.video_per_second else {
+                    return ("missing_price", None);
+                };
+                settlement.video_duration().and_then(|duration| {
+                    let seconds = Amount::parse_decimal(&duration.to_string(), 12).ok()?;
+                    let numerator = rate.0.checked_mul(seconds.0)?;
+                    tariff.scaled_amount(numerator, SCALE, Rounding::HalfEven)
+                })
+            };
+            return match amount {
+                Some(amount) => ("priced", Some(amount)),
+                None => ("awaiting_usage", None),
+            };
+        }
         let audio =
             settlement.upstream_endpoint == openrust_ai::TextEndpoint::XaiSpeechToText.path();
         let speech =
@@ -770,10 +796,10 @@ impl Tariff {
             let divisor = units * SCALE;
             // 分解两侧整除项，避免在最终金额可表示时中间乘积溢出。
             let fraction = numerator % divisor;
-            let tail = fraction * (multiplier.0 % divisor);
+            let tail = fraction.checked_mul(multiplier.0 % divisor)?;
             let quotient = (numerator / divisor)
                 .checked_mul(multiplier.0)?
-                .checked_add(fraction * (multiplier.0 / divisor))?
+                .checked_add(fraction.checked_mul(multiplier.0 / divisor)?)?
                 .checked_add(tail / divisor)?;
             (quotient, tail % divisor, divisor)
         } else {
