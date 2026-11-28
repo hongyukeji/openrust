@@ -30,6 +30,8 @@
 
 真实应用适配层复用 `bootstrap::create_application`，以 SQLite 内存库启动，比较应用容器与 Facade 解析结果的实例地址。默认 MSVC 报 `LNK1189`，`rust-lld` 确认完整 Rust DLL 的 665589 个导出超过 PE 的 65535 个上限。隔离探测按两个固定表达式保留导出后返回 1、2，退出码为 0。静态符号清单随求值片段变化，正式的任意 Rust 片段仍需可维护的链接策略。日志为 `target/tmp/tinker-windows/probe-application-rust-lld.log` 和 `probe-link-filter-more.log`。
 
+Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续输入。为生成的求值包建立独立 Cargo 工作区并登记为成员。类型错误后，原变量仍为 41。捕获 panic 后继续求值得到 42，文件内容 `once:panic` 证实已执行的两段写入各发生一次。求值子进程主动以状态码 17 退出后，下一段表达式在新 PID 执行，控制台正常退出。脚本及日志在 `target/tmp/tinker-windows/failure-recovery/`。本次副作用证据来自文件，应用模型写入、Ctrl+C 和正式 Artisan 入口仍待验收。[固定引擎的子进程模型](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr/HOW_IT_WORKS.md)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
