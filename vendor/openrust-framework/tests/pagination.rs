@@ -2085,6 +2085,26 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .try_collect()
                 .await?;
             let descending: Vec<_> = rows.iter().map(|row| id(row.get("boundary"))).collect();
+            let ordered = || {
+                db.table("pagination_articles")
+                    .r#where("id", "<=", 5)
+                    .order_by("id", "desc")
+                    .limit(2)
+            };
+            let explicit: Vec<_> = ordered()
+                .lazy_by_id(2, Some("pagination_articles.id"), Some("id"))
+                .try_collect()
+                .await?;
+            let unqualified: Vec<_> = ordered()
+                .lazy_by_id(2, Some("id"), None)
+                .try_collect()
+                .await?;
+            for (rows, expected) in [(explicit, [5, 4]), (unqualified, [1, 2])] {
+                assert_eq!(
+                    rows.iter().map(|row| id(row.get("id"))).collect::<Vec<_>>(),
+                    expected
+                );
+            }
             let offsets = || {
                 db.table("pagination_articles")
                     .r#where("id", "<=", 5)

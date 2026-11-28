@@ -222,7 +222,8 @@ impl<'connection> Builder<'connection> {
             let (direction, operator) = if key.descending { ("desc", "<") } else { ("asc", ">") };
             let unqualified = key.column.rsplit('.').next().expect("column has one component");
             self.orders.retain(|order| {
-                !matches!(order, Order::Column(column, _) if column == &key.column || column == unqualified)
+                !matches!(order, Order::Column(column, _)
+                    if column == &key.column || (key.qualify_source && column == unqualified))
             });
             self.orders.push(Order::Column(key.column.clone(), direction.into()));
             let predicates = std::mem::take(&mut self.predicates);
