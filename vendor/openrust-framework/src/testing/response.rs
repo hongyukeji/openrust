@@ -455,9 +455,10 @@ impl TestResponse {
             .unwrap_or_else(|| panic!("响应缺少头 {name}\n{}", self.response_diagnostic()));
         if let Some(expected) = expected.into().0 {
             assert!(
-                actual
-                    .to_str()
-                    .is_ok_and(|actual| actual.eq_ignore_ascii_case(expected)),
+                std::str::from_utf8(actual.as_bytes()).is_ok_and(|actual| {
+                    actual.eq_ignore_ascii_case(expected)
+                        || actual.to_lowercase() == expected.to_lowercase()
+                }),
                 "响应头 {name} 不匹配，实际 {actual:?}，预期 {expected:?}\n{}",
                 self.response_diagnostic()
             );
@@ -470,11 +471,12 @@ impl TestResponse {
         self.assert_header(name, None);
         assert!(
             !value.is_empty()
-                && self
-                    .headers
-                    .get(name)
-                    .and_then(|header| header.to_str().ok())
-                    .is_some_and(|actual| actual.contains(value)),
+                && self.headers.get(name).is_some_and(|actual| {
+                    actual
+                        .as_bytes()
+                        .windows(value.len())
+                        .any(|part| part == value.as_bytes())
+                }),
             "响应头 {name} 不包含 {value}\n{}",
             self.response_diagnostic()
         );

@@ -20,6 +20,16 @@ fn response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             axum::body::Body::from(content.to_owned()),
         )
         .header("x-probe".parse().unwrap(), "present".parse().unwrap());
+        let headers = &mut response.parts_mut().headers;
+        headers.append("x-probe", "second".parse().unwrap());
+        headers.insert(
+            "x-display",
+            http::HeaderValue::from_bytes("CAFÉ".as_bytes()).unwrap(),
+        );
+        headers.insert(
+            "x-opaque",
+            http::HeaderValue::from_bytes(b"prefix\xffsuffix").unwrap(),
+        );
         if body != "no-header" {
             response = response.header(
                 "precognition-success".parse().unwrap(),
@@ -138,6 +148,9 @@ async fn status_groups_preserve_boundaries_and_header_assertions_reject_missing_
         .assert_header("X-Probe", "present")
         .assert_header("X-Probe", "PRESENT")
         .assert_header_contains("X-Probe", "rese")
+        .assert_header("x-display", "café")
+        .assert_header_contains("x-display", "FÉ")
+        .assert_header_contains("x-opaque", "suffix")
         .assert_header("x-probe", &String::from("present"))
         .assert_header("x-probe", None)
         .assert_header_missing("x-missing");
@@ -147,7 +160,10 @@ async fn status_groups_preserve_boundaries_and_header_assertions_reject_missing_
     fails(&response, |response| {
         response.assert_header("x-probe", "wrong");
     });
-    for value in ["", "PRESENT", "absent"] {
+    fails(&response, |response| {
+        response.assert_header("x-probe", "second");
+    });
+    for value in ["", "PRESENT", "absent", "second"] {
         fails(&response, |response| {
             response.assert_header_contains("x-probe", value);
         });
