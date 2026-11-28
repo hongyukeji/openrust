@@ -15,17 +15,32 @@ use super::{MAX_STREAMS, StreamId, WRITE_TIMEOUT};
 pub(super) struct IdleConnection {
     lane: StreamId,
     scope: String,
+    previous: Option<String>,
     socket: WebSocket,
+}
+
+pub(super) struct Continuation {
+    pub(super) parent: String,
+    pub(super) input: Vec<Value>,
 }
 
 pub(in crate::protocol) struct Upstream {
     idle: Arc<Mutex<VecDeque<IdleConnection>>>,
     lane: StreamId,
+    continuation: Option<Continuation>,
 }
 
 impl Upstream {
-    pub(super) fn new(idle: Arc<Mutex<VecDeque<IdleConnection>>>, lane: StreamId) -> Self {
-        Self { idle, lane }
+    pub(super) fn new(
+        idle: Arc<Mutex<VecDeque<IdleConnection>>>,
+        lane: StreamId,
+        continuation: Option<Continuation>,
+    ) -> Self {
+        Self {
+            idle,
+            lane,
+            continuation,
+        }
     }
 
     pub(in crate::protocol) async fn relay(
@@ -41,11 +56,21 @@ impl Upstream {
                 .and_then(|index| idle.remove(index))
                 .filter(|entry| entry.scope == scope)
         };
+        let fields = data.as_object_mut().ok_or(AiError::InvalidPrompt)?;
+        if let Some(continuation) = &self.continuation
+            && cached.as_ref().and_then(|entry| entry.previous.as_deref())
+                == Some(&continuation.parent)
+        {
+            fields.insert("input".into(), Value::Array(continuation.input.clone()));
+            fields.insert(
+                "previous_response_id".into(),
+                continuation.parent.clone().into(),
+            );
+        }
         let mut socket = match cached {
             Some(entry) => entry.socket,
             None => provider.connect_responses_websocket().await?,
         };
-        let fields = data.as_object_mut().ok_or(AiError::InvalidPrompt)?;
         fields.remove("stream");
         fields.insert("type".into(), "response.create".into());
         tokio::time::timeout(
@@ -92,7 +117,10 @@ impl Upstream {
                         if idle.len() == MAX_STREAMS {
                             idle.pop_front();
                         }
-                        idle.push_back(IdleConnection { lane, scope, socket });
+                        let previous = (kind == "response.completed").then(|| {
+                            event["response"]["id"].as_str().map(str::to_owned)
+                        }).flatten();
+                        idle.push_back(IdleConnection { lane, scope, previous, socket });
                     }
                     yield Ok(bytes);
                     break;

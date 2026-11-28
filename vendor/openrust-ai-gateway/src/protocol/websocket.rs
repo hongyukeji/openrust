@@ -147,18 +147,21 @@ async fn serve(
                                 "此连接的活动通道已达上限", turn.lane.as_deref()).await?;
                             continue;
                         }
-                        if let Err(code) = turn.resume(&mut checkpoints) {
+                        let continuation = match turn.resume(&mut checkpoints) {
+                            Ok(continuation) => continuation,
+                            Err(code) => {
                             let message = match code {
                                 "unsupported_continuation_input" => "续接仅支持文本消息与客户端函数工具",
                                 "continuation_too_large" => "续接上下文超出连接限制",
                                 _ => "未找到当前连接上的响应，请重发完整 input",
                             };
                             write_error(socket, StatusCode::BAD_REQUEST, code, message, turn.lane.as_deref()).await?;
-                            continue;
-                        }
+                                continue;
+                            }
+                        };
                         active.insert(turn.lane.clone());
                         let sender = sender.clone();
-                        let upstream = Upstream::new(upstream.clone(), turn.lane.clone());
+                        let upstream = Upstream::new(upstream.clone(), turn.lane.clone(), continuation);
                         running.push(async move {
                             let lane = turn.lane.clone();
                             let (message, history) = run(app, headers, turn, &sender, upstream).await?;
@@ -277,9 +280,9 @@ impl Turn {
     fn resume(
         &mut self,
         checkpoints: &mut VecDeque<(StreamId, Checkpoint)>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<Option<upstream::Continuation>, &'static str> {
         let Some(previous) = &self.previous else {
-            return Ok(());
+            return Ok(None);
         };
         let mut matching = checkpoints
             .iter()
@@ -292,12 +295,16 @@ impl Turn {
                 matching.next().is_none().then_some(only)
             })
             .ok_or("previous_response_not_found")?;
-        checkpoint.resume(&mut self.body)?;
+        let input = checkpoint.resume(&mut self.body)?;
         if lane == &self.lane {
             // 续接消耗本通道的检查点。分叉保留来源通道。
             checkpoints.remove(index);
+            return Ok(Some(upstream::Continuation {
+                parent: previous.clone(),
+                input,
+            }));
         }
-        Ok(())
+        Ok(None)
     }
 }
 

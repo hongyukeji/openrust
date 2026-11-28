@@ -577,6 +577,10 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 
 Windows x64 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验收覆盖四次请求和两次握手。连续两次完成后上游断开，原尝试记录 `incomplete_stream`。第四次请求重新握手并完成，账本共登记三次完成及一次中断。HTTP 和 Chat 桥接回归、两个 AI 包库级严格 Clippy 通过。日志文件名匹配 `gateway-native-websocket*.log`。原生续接、取消及供应商实机留待后续验收。
 
+同通道命中原上游连接的最新响应时，续轮发送 `previous_response_id` 和本轮新增输入。连接已丢失时，网关可使用当前会话内的检查点重建受支持的文本或客户端函数历史。Windows 三库回环样例核对第二轮的单项增量及第四轮重连后的五项完整输入，原中断尝试保持独立。15 项网关回归及严格 Clippy 通过，日志文件名匹配 `gateway-websocket-continuation*.log`。
+
+- [OpenAI WebSocket 续接协议](https://developers.openai.com/api/docs/guides/websocket-mode#how-continuation-works)
+
 ### Responses 文件搜索集合授权
 
 原生 OpenAI Responses 复用公开模型的 `file_search_collections` 授权。网关同时检查当前 Key 的模型权限及请求中的每个集合 ID，再选择支持原生文件搜索的上游。不同集合可以授权给不同模型别名，即使这些别名使用同一上游连接。

@@ -269,7 +269,23 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                     assert_eq!(data["type"], "response.create");
                     assert_eq!(data["model"], "private-responses");
                     assert!(data.get("stream").is_none());
-                    let input = data["input"].as_str().unwrap();
+                    let input = data["input"].as_str().unwrap_or_else(|| {
+                        let items = data["input"].as_array().unwrap();
+                        if connection == 0 {
+                            assert_eq!(items.len(), 1);
+                            assert_eq!(data["previous_response_id"], "resp_one");
+                        } else {
+                            assert_eq!(items.len(), 5);
+                            assert_eq!(items[0]["content"], "one");
+                            assert_eq!(items[2]["content"], "two");
+                        }
+                        items.last().unwrap()["content"].as_str().unwrap()
+                    });
+                    if input == "two" {
+                        assert_eq!(data["previous_response_id"], "resp_one");
+                    } else {
+                        assert!(data["previous_response_id"].is_null());
+                    }
                     if input == "interrupt" {
                         assert_eq!(connection, 0);
                         return;
@@ -277,7 +293,9 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                     assert_eq!(connection, usize::from(input == "four"));
                     let event = json!({"type":"response.completed","response":{
                         "id":format!("resp_{input}"),"object":"response","model":"private-responses",
-                        "status":"completed","output":[],"usage":{"input_tokens":4,"output_tokens":2}}});
+                        "status":"completed","output":[{"type":"message","role":"assistant",
+                            "content":[{"type":"output_text","text":"fixture"}]}],
+                        "usage":{"input_tokens":4,"output_tokens":2}}});
                     socket.send(Message::Text(event.to_string().into())).await.unwrap();
                 }
             }) }
@@ -315,7 +333,12 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         )
         .await?;
     for input in ["one", "two", "interrupt", "four"] {
-        let event = json!({"type":"response.create","model":"public-responses","input":input});
+        let mut event = json!({"type":"response.create","model":"public-responses","input":input});
+        if input == "two" {
+            event["previous_response_id"] = "resp_one".into();
+        } else if input == "four" {
+            event["previous_response_id"] = "resp_two".into();
+        }
         socket
             .send(WebSocketMessage::Text(event.to_string().into()))
             .await?;

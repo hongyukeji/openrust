@@ -32,7 +32,7 @@ impl Checkpoint {
         self.id == id
     }
 
-    pub(super) fn resume(&self, body: &mut Map<String, Value>) -> Result<(), &'static str> {
+    pub(super) fn resume(&self, body: &mut Map<String, Value>) -> Result<Vec<Value>, &'static str> {
         match body.get("model") {
             None | Some(Value::Null) => {
                 body.insert("model".into(), self.model.clone().into());
@@ -45,12 +45,12 @@ impl Checkpoint {
             return Err("continuation_too_large");
         }
         let mut full = self.history.clone();
-        full.extend(next);
+        full.extend(next.iter().cloned());
         if !bounded(&full) {
             return Err("continuation_too_large");
         }
         body.insert("input".into(), Value::Array(full));
-        Ok(())
+        Ok(next)
     }
 }
 
