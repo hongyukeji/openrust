@@ -197,6 +197,8 @@ PostgreSQL 18.7 和 MySQL 8.4.13 随后复验同样六组，12 次执行均退�
 
 同一 Windows 消费者的 SQLite 生命周期复验通过外部驱动装配、审核存储、送审与查单预算、数据库队列 Scheduler 补派、取消、复合审核及账户速率共七组。复合审核覆盖 30 个独立 Worker、修订撤回及显式清理。六个生命周期夹具显式关闭 SQLite 查询连接，Windows 临时库清理随各组通过。使用项目构建守卫执行 `tests/moderation_*_acceptance.py`，日志为 `target/tmp/moderation-win-02f9871d9/lifecycle-driver-sqlite.log` 和同目录的 `lifecycle-*-sqlite-retry.log`。
 
+继续执行 30 组 Windows 生命周期矩阵，全部退出 0。SQLite 补齐 Redis 补派、在途名额、腾讯云和阿里云提前回调、Sightengine 迟到回调和撤回后清理六组。PostgreSQL 18.7 与 MySQL 8.4.13 各执行这六组以及存储、送审预算、数据库队列补派、取消、复合审核和账户速率。日志为 `target/tmp/moderation-win-02f9871d9/lifecycle-*-matrix.log`。同一隔离源码在 Rust 1.95.0 下执行 `cargo test --locked -p openrust-content-moderation --features webhooks --tests`，3 项通过。该包同特性的 `cargo clippy --locked --all-targets -- -D warnings` 通过。日志分别为 `contracts-windows.log` 和 `clippy-windows.log`。
+
 ## CM-03K 关联 Sightengine 回调并确认原任务 {#sightengine-callback-association}
 
 `SightengineCallbackProcessor` 复用 Webhook Client 的已验证接收记录和延期预算。按接收范围、路由配置及修订核对可信入口，再按审核应用／租户、驱动、账户别名和供应商任务 ID 匹配原检查。确认字段只保留一份接收记录 ID。终态通知使一次原任务查单到期，仍由审核 Scheduler 和原凭据进行带认证确认；查单预算与完整覆盖门禁保持生效。收到通知时回执尚未写入则由通用接收记录延期，已知接收 ID 时可主动唤醒。跨配置、任务号歧义和非法载荷走确定失败。
