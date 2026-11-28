@@ -536,6 +536,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用隔离原生搜索夹具通过�
 
 Windows 三库发送两次相同的 Responses SSE 终态，确认一条用量记录保留两次工具调用的供应商总计及 0.02 USD 成本。日志为 `gateway-search-tool-terminal*.log`。
 
+在同一调用标识下发送两个携带独立回合编号的 Responses 请求，每轮重复发送终态。Windows 三库验证第一轮的两次工具调用和 0.02 USD 成本、第二轮的三次工具调用和 0.03 USD 成本分别入账。上游请求未携带调用关联头。日志为 `gateway-search-tool-turns*.log`。
+
 ### Codex PAT 经 Responses 执行 Alpha Search
 
 固定 Sub2API 对 Codex PAT 使用原生 Responses 托管网页搜索。OpenRust 在具名 OpenAI 连接通过 `alpha_search: "responses"` 显式选择该模式，默认继续使用原生 Alpha Search。部署方按获准连接配置 URL、凭证和身份头，客户端使用相同的三条路径、Key 和公开模型。网关将搜索命令和上下文转为 Responses 输入，传递网页搜索的上下文大小、地点、域名过滤、联网模式和输出 Token 上限。会话标识按下游 Key、模型、出站连接和原请求 ID 隔离。整个调用只派发一次。

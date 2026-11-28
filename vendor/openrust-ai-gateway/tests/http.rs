@@ -151,11 +151,13 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
     factory.fake(move |request| {
         assert_eq!(request.url().path(), "/v1/responses");
         let attempt = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        if attempt == 3 {
+        if matches!(attempt, 3 | 4) {
+            assert!(!request.headers().contains_key(openrust_ai::INVOCATION_HEADER));
+            let second_turn = attempt == 4;
             let event = json!({"type":"response.completed","response":{
-                "id":"resp_search","object":"response","status":"completed","model":"grok-fixture","output":[],
-                "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":200000000,
-                    "num_server_side_tools_used":2}
+                "id":format!("resp_search_{attempt}"),"object":"response","status":"completed","model":"grok-fixture","output":[],
+                "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":if second_turn {300000000} else {200000000},
+                    "num_server_side_tools_used":if second_turn {3} else {2}}
             }});
             let frame = format!("event: response.completed\ndata: {event}\n\n");
             let mut headers = http::HeaderMap::new();
@@ -200,19 +202,44 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         .await?;
         assert_eq!(response.status(), expected);
     }
-    let streamed = send(&mut app, "/v1/responses", Some("Bearer first-caller"), Some(json!({
-        "model":"public-responses","input":"fixture","stream":true,"tools":[{"type":"web_search"}]
-    }))).await?;
-    streamed.assert_ok();
-    assert!(!streamed.streamed_content().is_empty());
-    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 4);
+    let invocation = openrust::support::Str::ulid().to_string();
+    for (turn, input) in [
+        ("0", json!("Find evidence for the first question.")),
+        (
+            "1",
+            json!([{"role":"user","content":"Find evidence for the first question."},
+            {"role":"assistant","content":"Here is the initial summary."},
+            {"role":"user","content":"Now find a second source."}]),
+        ),
+    ] {
+        let streamed = app
+            .call(
+                http::Request::post("/v1/responses")
+                    .header("authorization", "Bearer first-caller")
+                    .header("content-type", "application/json")
+                    .header(openrust_ai::INVOCATION_HEADER, invocation.as_str())
+                    .header(openrust_ai::MODEL_TURN_HEADER, turn)
+                    .body(Body::from(
+                        json!({
+                            "model":"public-responses","input":input,"stream":true,
+                            "tools":[{"type":"web_search"}]
+                        })
+                        .to_string(),
+                    ))?,
+            )
+            .await?;
+        streamed.assert_ok();
+        assert!(!streamed.streamed_content().is_empty());
+    }
+    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 5);
     let output = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     output.assert_successful();
     let report: Value = serde_json::from_str(&output.stdout)?;
     let usages = report["usage"].as_array().unwrap();
     let charges = report["charges"].as_array().unwrap();
-    assert_eq!(usages.len(), 4);
-    assert_eq!(charges.len(), 8);
+    assert_eq!(usages.len(), 5);
+    assert_eq!(charges.len(), 10);
+    let mut turns = Vec::new();
     for usage in usages {
         let charge = |direction| {
             charges
@@ -224,10 +251,16 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         };
         if usage["endpoint"] == "responses" {
             assert_eq!(usage["outcome"], "completed");
-            assert_eq!(charge("cost")["reported_cost_usd"], "0.02");
+            assert_eq!(usage["consumer_invocation"], invocation);
+            let turn = usage["model_turn"].as_u64().unwrap();
+            turns.push(turn);
+            assert_eq!(
+                charge("cost")["reported_cost_usd"],
+                if turn == 0 { "0.02" } else { "0.03" }
+            );
             assert_eq!(
                 usage["resource_usage"],
-                json!({"num_server_side_tools_used":2})
+                json!({"num_server_side_tools_used":turn+2})
             );
         } else if usage["outcome"] == "completed" {
             assert_eq!(charge("receivable")["amount"], "0.03");
@@ -249,6 +282,8 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             assert_eq!(charge("receivable")["amount"], "0");
         }
     }
+    turns.sort_unstable();
+    assert_eq!(turns, [0, 1]);
     Ok(())
 }
 
