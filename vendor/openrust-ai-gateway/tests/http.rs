@@ -2167,6 +2167,9 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         "starting_after=1",
         "stream=true&starting_after=-1",
         "stream=true&stream=false",
+        "stream=true&starting_after=1&%73tarting_after=2",
+        "stream=true&starting_after=18446744073709551616",
+        "stream=false&starting_after=1",
     ] {
         let invalid = format!("/v1/responses/{id}?{query}");
         assert_eq!(

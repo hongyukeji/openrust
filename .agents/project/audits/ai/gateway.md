@@ -1154,3 +1154,5 @@ G04 的本地后台流式提交、游标续读、独立进程恢复和结算已�
 当前 Turn 解析只接收 response.create。run 经 relay_request 为每个显式创建执行鉴权、路由和账务，在读到终态后回收活动通道。Upstream::send 在首个 completed 或 incomplete 帧后将 Socket 放回空闲池，因此无法接收同一轮的 pending 或自动后继。实施时需让同一活动通道继续持有二者之间的连接，父响应和后继各自拥有独立终态。父响应 ID 由当前 Key、连接和通道的状态解析，保持现有上游路由归属。向上游发送 steer 前锁定后继预算和尝试，在 created 时绑定后继 ID。等待工具或审批期间维持关联，显式创建应消费同一个后继尝试。拒绝、未生成后继、断开和重复终态分别核对预占释放或已发送的未知成本。
 
 验收需复用 WebSocket 回环夹具，覆盖 accepted 后自动后继、父响应正常完成及 steered 两条路径、pending 后提交工具结果或审批、跨连接或通道拒绝、重复终态及客户端断开。SQLite、PostgreSQL 与 MySQL 各核对父轮和后继的预算、尝试与结算。此批完成协议和源码核对，G07 的实现、回环和实机验收仍开放。
+
+G04 后台流式续读补验以 `fafd55a25` 为基线。Windows x64 和 Rust 1.95.0 上，SQLite、PostgreSQL 18.7、MySQL 8.4.13 均通过实际 HTTP 夹具。新增用例核对百分号编码后的重复游标、超过 u64 的游标以及关闭流式时仍提交游标，三种请求均返回 400。同一用例继续验证正常断流续读与终态只结算一次。日志为 `target/tmp/moderation-win-02f9871d9/gateway-g04-query-validation*.log`。
