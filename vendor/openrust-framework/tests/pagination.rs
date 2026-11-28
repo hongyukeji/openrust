@@ -2437,6 +2437,8 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 .paginate_with(
                     &activities[4],
                     PageOptions {
+                        page: Some(0),
+                        page_name: "rows",
                         per_page_using: Some(&|total| {
                             assert_eq!(total, 0);
                             Ok(Some(3))
@@ -2446,6 +2448,7 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 )
                 .await?;
             assert_eq!(empty.total(), 0);
+            assert_eq!(empty.current_page(), 2);
             assert_eq!(empty.per_page(), 3);
             assert!(empty.items().is_empty());
 
@@ -2508,6 +2511,7 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 })
                 .paginate_with(PageOptions {
                     page_name: "callback-order",
+                    page: Some(0),
                     total_using: Some(&|| {
                         steps.lock().unwrap().push("total");
                         Ok(Some(5))
@@ -2536,6 +2540,7 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 })
                 .simple_paginate_with(PageOptions {
                     page_name: "callback-order",
+                    page: Some(0),
                     per_page: Some(2),
                     ..Default::default()
                 })

@@ -9,21 +9,28 @@ use crate::{
 pub(super) fn empty_length<T>(
     mut options: PageOptions<'_>,
 ) -> DatabaseResult<LengthAwarePaginator<T>> {
+    let page = options.resolve_page();
     let total = options.resolve_total()?.unwrap_or(0);
     options.per_page = options.resolve_per_page(total)?;
-    let (links, page, size) = empty_offset(&options)?;
+    let size = empty_offset_size(&options, page)?;
     Ok(LengthAwarePaginator::from_query(
         Vec::new(),
         total,
         page,
         size,
-        links,
+        Links::current(options.page_name),
     ))
 }
 
 pub(super) fn empty_simple<T>(options: PageOptions<'_>) -> DatabaseResult<Paginator<T>> {
-    let (links, page, size) = empty_offset(&options)?;
-    Ok(Paginator::from_query(Vec::new(), page, size, links))
+    let page = options.resolve_page();
+    let size = empty_offset_size(&options, page)?;
+    Ok(Paginator::from_query(
+        Vec::new(),
+        page,
+        size,
+        Links::current(options.page_name),
+    ))
 }
 
 pub(super) fn empty_cursor<T>(options: CursorOptions<'_>) -> DatabaseResult<CursorPaginator<T>> {
@@ -39,12 +46,10 @@ pub(super) fn empty_cursor<T>(options: CursorOptions<'_>) -> DatabaseResult<Curs
     )?)
 }
 
-fn empty_offset(options: &PageOptions<'_>) -> DatabaseResult<(Links, u64, u64)> {
-    let links = Links::current(options.page_name);
-    let page = links.current_page(options.page);
+fn empty_offset_size(options: &PageOptions<'_>, page: u64) -> DatabaseResult<u64> {
     let size = page_size(options.per_page)?;
     page_offset(page, size)?;
-    Ok((links, page, size))
+    Ok(size)
 }
 
 macro_rules! relation_pages {

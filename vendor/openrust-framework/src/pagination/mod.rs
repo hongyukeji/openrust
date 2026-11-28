@@ -58,6 +58,13 @@ impl Default for PageOptions<'_> {
 }
 
 impl PageOptions<'_> {
+    pub(crate) fn resolve_page(&self) -> u64 {
+        self.page
+            .filter(|page| *page != 0)
+            .unwrap_or_else(|| Paginator::resolve_current_page(self.page_name, 1))
+            .max(1)
+    }
+
     pub(crate) fn resolve_total(&self) -> DatabaseResult<Option<u64>> {
         match (self.total, self.total_using) {
             (None, Some(resolve)) => resolve(),

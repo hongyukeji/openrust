@@ -51,7 +51,7 @@ impl Builder<'_> {
         mut self,
         options: PageOptions<'_>,
     ) -> DatabaseResult<(Vec<Row>, u64, u64, u64)> {
-        let page = resolve_page(&options);
+        let page = options.resolve_page();
         let size_and_offset = |size| {
             let size = page_size(size)?;
             Ok::<_, PaginationError>((size, page_offset(page, size)?))
@@ -111,7 +111,7 @@ impl Builder<'_> {
         self,
         options: PageOptions<'_>,
     ) -> DatabaseResult<(Vec<Row>, u64, u64)> {
-        let page = resolve_page(&options);
+        let page = options.resolve_page();
         let size = page_size(options.per_page)?;
         let offset = page_offset(page, size)?;
         let items = self
@@ -370,13 +370,6 @@ impl Builder<'_> {
             })
             .collect()
     }
-}
-
-fn resolve_page(options: &PageOptions<'_>) -> u64 {
-    options
-        .page
-        .unwrap_or_else(|| Paginator::resolve_current_page(options.page_name, 1))
-        .max(1)
 }
 
 struct CursorOrder {
