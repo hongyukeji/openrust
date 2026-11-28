@@ -514,6 +514,30 @@ async fn uuid_versions_use_the_fixed_uuid_codec_and_check_variant() {
 }
 
 #[tokio::test]
+async fn timezone_rules_distinguish_region_country_and_backward_compatible_identifiers() {
+    for (identifier, rule, expected) in [
+        ("UTC", "timezone", true),
+        ("UTC", "timezone:utc", true),
+        ("Etc/UTC", "timezone:utc", false),
+        ("Etc/UTC", "timezone:all_with_bc", true),
+        ("US/Eastern", "timezone", false),
+        ("US/Eastern", "timezone:all_with_bc", true),
+        ("America/New_York", "timezone:america", true),
+        ("America/New_York", r#"timezone:"per_country","us""#, true),
+        ("America/New_York", "timezone:per_country,ca", false),
+        ("america/new_york", "timezone:america", false),
+        ("America/Coyhaique", "timezone:per_country,cl", true),
+        ("Europe/Paris", "timezone:america", false),
+    ] {
+        assert_eq!(
+            validate(json!(identifier), rule).await,
+            expected,
+            "{rule}: {identifier}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),
