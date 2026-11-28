@@ -579,6 +579,8 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 
 SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 实测路由缓存、异步提交、重启后双进程并发查询、即时终态、待结算时拒绝删除、终态后删除、重复取消、跨 Key 和凭证变化拒绝。查询阶段更换费率配置后仍按创建快照结算 14／2 Token，上游成本 0.00018 USD、下游应收 0.00036 USD。仍在运行时保留预算和配额预占，终态后释放未使用部分。Artisan 用量和计费查询、16 项 Rust 回归、两个 AI 包库级严格 Clippy 和三语文档通过。后台流式创建及恢复、完成时间窗的供应商费率、无人查询时的恢复与生产上游仍待验收。
 
+Windows x64 MSVC、Rust 1.95.0 使用隔离源码 `02f9871d9` 和本批 HTTP 回归。通过构建守卫执行 `cargo test --locked -p openrust-ai-gateway --test http --test chat_responses`，10 项通过。新增 SQLite 用例经原生 OpenAI 连接访问回环 HTTP，核对创建和三次状态读取共用一条用量记录、跨 Key 拒绝、外部 ID 重写，以及重复终态后保持 14／2 Token。日志为 `target/tmp/moderation-win-02f9871d9/gateway-responses-windows-retry.log`。
+
 - [OpenAI 后台执行指南](https://developers.openai.com/api/docs/guides/background)
 - [OpenAI Responses 取消契约](https://developers.openai.com/api/reference/resources/responses/methods/cancel)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)

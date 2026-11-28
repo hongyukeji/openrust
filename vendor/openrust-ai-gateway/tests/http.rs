@@ -120,6 +120,154 @@ async fn disabled_routes_are_unavailable() -> TestResult {
 }
 
 #[tokio::test]
+async fn background_response_keeps_one_usage_attempt_across_status_reads() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let upstream = tokio::spawn(async move {
+        for (request, status) in [
+            ("POST /private/v1/responses HTTP/1.1", "queued"),
+            (
+                "GET /private/v1/responses/resp_fixture HTTP/1.1",
+                "in_progress",
+            ),
+            (
+                "GET /private/v1/responses/resp_fixture HTTP/1.1",
+                "completed",
+            ),
+            (
+                "GET /private/v1/responses/resp_fixture HTTP/1.1",
+                "completed",
+            ),
+        ] {
+            let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await.unwrap();
+            assert_eq!(line.trim_end(), request);
+            let mut length = 0;
+            loop {
+                line.clear();
+                assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+                let (name, value) = line.split_once(':').unwrap();
+                if name.eq_ignore_ascii_case("content-length") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut body = vec![0; length];
+            socket.read_exact(&mut body).await.unwrap();
+            if request.starts_with("POST") {
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(body["background"], true);
+                assert_eq!(body["store"], true);
+            }
+            let usage = if status == "completed" {
+                json!({"input_tokens":14,"output_tokens":2,"total_tokens":16})
+            } else {
+                Value::Null
+            };
+            let reply = json!({"id":"resp_fixture","object":"response","model":"private-responses",
+                               "status":status,"usage":usage,"output":[]})
+            .to_string();
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                reply.len()
+            );
+            socket.get_mut().write_all(head.as_bytes()).await.unwrap();
+            socket.get_mut().write_all(reply.as_bytes()).await.unwrap();
+        }
+    });
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut values = config(base, env)?;
+            values.insert("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}));
+            values.insert("database".into(), json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":base.join("background.sqlite")}}}));
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["usage"] = json!({"enabled":true,"connection":"sqlite"});
+            gateway["models"]["public-responses"]["responses_state"] = true.into();
+            gateway["keys"]["other"] = json!({"key_env":"CALLER_OTHER","models":["public-responses"]});
+            Ok(values)
+        })
+    })?;
+    fs::File::create(app.root().join("background.sqlite"))?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\n"
+        ),
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let token = Some("Bearer first-caller");
+    let response = send(
+        &mut app,
+        "/v1/responses",
+        token,
+        Some(json!({"model":"public-responses","input":"fixture","background":true})),
+    )
+    .await?;
+    response.assert_ok();
+    let created = response.json::<Value>()?;
+    assert_eq!(created["status"], "queued");
+    let id = created["id"].as_str().unwrap();
+    assert_ne!(id, "resp_fixture");
+    let path = format!("/v1/responses/{id}");
+    assert_eq!(
+        send(&mut app, &path, Some("Bearer other-caller"), None)
+            .await?
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    assert_eq!(
+        db.table("ai_gateway_usage")
+            .where_null("finished_at")
+            .count("*")
+            .await?,
+        1
+    );
+    for status in ["in_progress", "completed", "completed"] {
+        let response = send(&mut app, &path, token, None).await?;
+        response.assert_ok();
+        let response = response.json::<Value>()?;
+        assert_eq!(response["id"], id);
+        assert_eq!(response["status"], status);
+        assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+        assert_eq!(
+            db.table("ai_gateway_usage")
+                .where_null("finished_at")
+                .count("*")
+                .await?,
+            u64::from(status == "in_progress")
+        );
+    }
+    let row = db.table("ai_gateway_usage").first().await?.unwrap();
+    assert_eq!(
+        row.get("input_tokens"),
+        Some(&openrust::database::Value::Integer(14))
+    );
+    assert_eq!(
+        row.get("output_tokens"),
+        Some(&openrust::database::Value::Integer(2))
+    );
+    upstream.await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn antigravity_paths_keep_unmarked_accounts_and_models_out_of_the_pool() -> TestResult {
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::openrust_providers();
