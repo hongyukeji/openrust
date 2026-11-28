@@ -1668,6 +1668,40 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .collect::<Vec<_>>(),
         [2.into(), 1.into(), 4.into(), 3.into()]
     );
+    let expanded_batches = || {
+        by_id()
+            .order_by("id", "asc")
+            .limit(6)
+            .after_query(|models| {
+                let mut models = models.into_iter().collect::<Vec<_>>();
+                if let Some(key) = models.first().and_then(|model| model.get_key()).cloned() {
+                    let mut extra = Item::new_instance(Default::default())?;
+                    extra.set_attribute("id", key);
+                    models.insert(0, extra);
+                }
+                Ok(Collection::new(models))
+            })
+    };
+    let lazy = expanded_batches()
+        .lazy(2)
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(ids(Collection::new(lazy)), [1, 1, 2, 3, 3, 4]);
+    let mapped = expanded_batches()
+        .chunk_map(
+            |model| std::future::ready(Ok(model.get_key().unwrap().clone())),
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        mapped
+            .into_iter()
+            .map(|(_, value)| value)
+            .collect::<Vec<_>>(),
+        [1.into(), 1.into(), 2.into()]
+    );
     let page = q()
         .without_global_scopes()
         .order_by("id", "asc")
