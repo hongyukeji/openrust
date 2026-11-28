@@ -101,6 +101,14 @@ impl AttemptResult {
             transport_failure: None,
         }
     }
+
+    fn next_retry_at(&self, backoff: Option<u64>, now: i64, deadline: i64) -> Option<i64> {
+        let next = self
+            .retry_after?
+            .earliest_at(now)
+            .max(future_time(now, backoff?));
+        (next < deadline).then_some(next)
+    }
 }
 
 impl DeliveryStore {
@@ -740,14 +748,11 @@ impl DeliveryStore {
                 }
             }
             let now = self.time_in(&mut tx).await?;
-            let next = attempt
-                .retry_after
-                .zip(backoff)
-                .filter(|_| claim.number < claim.snapshot.tries)
-                .map(|(retry_after, delay)| {
-                    retry_after.earliest_at(now).max(future_time(now, delay))
-                })
-                .filter(|next| *next < claim.deadline);
+            let next = if claim.number < claim.snapshot.tries {
+                attempt.next_retry_at(backoff, now, claim.deadline)
+            } else {
+                None
+            };
             let revoked = self
                 .endpoints()
                 .permission_for_finish(&claim.snapshot, &mut tx)
@@ -1021,4 +1026,25 @@ pub(crate) fn check_id(id: &str) -> Result<()> {
         return Err(Error::InvalidRecord);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_delay_uses_the_later_time_and_respects_the_deadline() {
+        let mut attempt = AttemptResult::transient("http_failure");
+        assert_eq!(attempt.next_retry_at(Some(5), 100, 120), Some(105));
+        attempt.retry_after = Some(RetryAfter::Timestamp(99));
+        assert_eq!(attempt.next_retry_at(Some(5), 100, 120), Some(105));
+        attempt.retry_after = Some(RetryAfter::Seconds(15));
+        assert_eq!(attempt.next_retry_at(Some(5), 100, 120), Some(115));
+        assert_eq!(attempt.next_retry_at(Some(5), 100, 115), None);
+        assert_eq!(attempt.next_retry_at(Some(20), 100, 120), None);
+        assert_eq!(attempt.next_retry_at(Some(u64::MAX), 100, 120), None);
+        assert_eq!(attempt.next_retry_at(None, 100, 120), None);
+        attempt.retry_after = None;
+        assert_eq!(attempt.next_retry_at(Some(5), 100, 120), None);
+    }
 }

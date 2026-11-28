@@ -21,3 +21,5 @@ Rust 1.94.0，使用 `4f19d7c29` 独立源码和已验收 Webhook 实现至 `289
 WH-04／WH-05 保持开放。[Builder 派发和发送事件](dispatch-events.md)在后续批次已接入。任务定制、自动调度和入列丢失恢复、撤销前后时序、重放、端点／订阅、限流、日志保留、代理／mTLS／自定义 CA 和单机／集群部署门禁仍须分别验收。首次投递用应用授权的回环 HTTP 对端，TLS 边界来自上一批固定连接测试。MariaDB／SQL Server 尚未运行本批发送夹具。本批没有远程供应商或生产 TLS 结果。
 
 Windows x64、Rust 1.95.0 补验 WS-07 的响应头判定。发送端在可重试响应且启用该设置时采用 Retry-After。缺失、非法或超出范围的值回到常规退避，排除的状态码也不因响应头进入重试。测试覆盖秒数、HTTP 日期、禁用设置及非法值。发送包 12 项测试通过，本次为包级复验。日志为 target/tmp/moderation-win-02f9871d9/webhook-retry-after-windows.log。
+
+Windows x64、Rust 1.95.0 补验持久投递结算中的重试时间。测试覆盖退避和 Retry-After 取较晚时刻、过期日期提示、缺少退避、极大退避以及恰好到达截止时不安排重试。固定上游也在最后一次尝试跳过释放重试；原生持久结算继续检查尝试余额。发送包 13 项通过。此批验证包级时间判定，日志为 target/tmp/moderation-win-02f9871d9/webhook-retry-deadline-windows.log。
