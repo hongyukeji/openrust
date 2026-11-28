@@ -927,9 +927,12 @@ fn group_inline_items(job: &Value) -> Result<Vec<(&str, Vec<&Value>)>, ()> {
 }
 
 fn image_blobs(item: &Value) -> impl Iterator<Item = &Value> {
-    item["response"]["candidates"]
+    response_image_blobs(&item["response"]).filter(|_| item["error"].is_null())
+}
+
+pub(super) fn response_image_blobs(response: &Value) -> impl Iterator<Item = &Value> {
+    response["candidates"]
         .as_array()
-        .filter(|_| item["error"].is_null())
         .into_iter()
         .flatten()
         .filter_map(|candidate| candidate["content"]["parts"].as_array())

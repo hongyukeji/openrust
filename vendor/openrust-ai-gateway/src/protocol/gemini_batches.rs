@@ -166,9 +166,12 @@ pub(super) async fn submit(
         }
         let mut payload = payload.clone();
         let charges = gateway.charge_plan(key, model, target, endpoint, &payload);
-        let Ok(budget) =
+        let budget = if matches!(presentation, Presentation::Image { .. }) {
+            gateway.image_batch_budget(key, target, count, charges.as_ref())
+        } else {
             gateway.budget_reservations(key, target, endpoint, &mut payload, charges.as_ref())
-        else {
+        };
+        let Ok(budget) = budget else {
             return PROTOCOL.error(
                 StatusCode::BAD_REQUEST,
                 "budget_unbounded",
@@ -975,6 +978,7 @@ const USAGE_FIELDS: [(&str, &str); 4] = [
 
 struct BatchUsage {
     totals: [Option<i64>; USAGE_FIELDS.len()],
+    images: Option<i64>,
     reported_model: Option<String>,
     partial: bool,
 }
@@ -983,12 +987,22 @@ impl BatchUsage {
     fn new() -> Self {
         Self {
             totals: [Some(0); USAGE_FIELDS.len()],
+            images: Some(0),
             reported_model: None,
             partial: false,
         }
     }
 
     fn observe(&mut self, batch: &Batch, response: &Value) {
+        if batch.endpoint == TextEndpoint::GeminiBatchGenerateContent {
+            let images = super::image_batches::response_image_blobs(response)
+                .filter(|blob| blob["data"].as_str().is_some_and(|data| !data.is_empty()))
+                .count();
+            self.images = self
+                .images
+                .zip(i64::try_from(images).ok())
+                .and_then(|(total, count)| total.checked_add(count));
+        }
         for (total, (_, field)) in self.totals.iter_mut().zip(USAGE_FIELDS) {
             *total = total
                 .zip(usage_count(&response["usageMetadata"], field))
@@ -1020,6 +1034,11 @@ impl BatchUsage {
             if let Some(total) = total {
                 context.insert(field.into(), json!(total));
             }
+        }
+        if batch.endpoint == TextEndpoint::GeminiBatchGenerateContent
+            && let Some(images) = self.images
+        {
+            context.insert("output_images".into(), json!(images));
         }
         if let Some(model) = self.reported_model {
             context.insert("reported_model".into(), json!(model));

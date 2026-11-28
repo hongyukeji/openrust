@@ -50,7 +50,7 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
         .into_iter()
         .enumerate()
         {
-            let (socket, _) = timeout(Duration::from_secs(8), listener.accept()).await??;
+            let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
             socket.read_line(&mut line).await?;
@@ -79,10 +79,20 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             let mut body = vec![0; length];
             socket.read_exact(&mut body).await?;
             if method == "POST" {
-                let request: Value = serde_json::from_slice(&body)?;
                 if prefix.starts_with("/upload") {
-                    assert_eq!(request["key"], "image.square.square");
+                    let keys = std::str::from_utf8(&body)?
+                        .lines()
+                        .map(|line| {
+                            serde_json::from_str::<Value>(line)
+                                .map(|request| request["key"].clone())
+                        })
+                        .collect::<Result<Vec<_>, _>>()?;
+                    assert_eq!(
+                        keys,
+                        [json!("image.square.square"), json!("image.circle.circle")]
+                    );
                 } else if !prefix.ends_with(":cancel") {
+                    let request: Value = serde_json::from_slice(&body)?;
                     assert_eq!(request["instanceConfig"]["keyField"], "key");
                     output = request["outputConfig"]["gcsDestination"]["outputUriPrefix"]
                         .as_str()
@@ -110,10 +120,13 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             let body = if prefix.contains("?prefix=") {
                 json!({"items":[{"name":format!("{output}predictions.jsonl")}]}).to_string()
             } else if method == "GET" && prefix.contains("/o/images") {
-                json!({"key":"image.square.square","response":{"candidates":[{"content":{"parts":[
+                let success = json!({"key":"image.square.square","response":{"candidates":[{"content":{"parts":[
                     {"inlineData":{"mimeType":"image/png","data":PNG}}
                 ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1,"totalTokenCount":3}}})
-                .to_string()
+                .to_string();
+                let failure =
+                    json!({"key":"image.circle.circle","error":{"code":13,"message":"fixture"}});
+                format!("{success}\n{failure}\n")
             } else {
                 json!({"name":JOB,"displayName":"Square","state":state}).to_string()
             };
@@ -135,11 +148,13 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             gateway["models"] = json!({"image":{"provider":"vertex","model":"gemini-3.1-flash-image",
                 "endpoints":["batchGenerateContent"],"gemini_image_batches":true}});
-            gateway["keys"] = json!({"a":{"key_env":"KEY_A","models":["image"]},
+            gateway["keys"] = json!({"a":{"key_env":"KEY_A","models":["image"],"group":"team"},
                 "b":{"key_env":"KEY_B","models":["image"]}});
+            gateway["groups"]["team"] = json!({"models":["image"],
+                "budget":{"currency":"USD","daily_limit":"0.16","max_output_tokens":32}});
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["billing"] = json!({"enabled":true,"version":"fixture",
-                "downstream":{"image":{"currency":"USD","input":"1","output":"2"}}});
+                "downstream":{"image":{"currency":"USD","input":"1","output":"2","batch_image":"0.04","batch_image_max_outputs":2}}});
             let endpoint = env.get_utf8("VERTEX_URL")?;
             let connection = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
                 (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"vib_","prefix_indexes":true}),
@@ -188,7 +203,7 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             .header("idempotency-key", "fixture-vertex-batch")
             .body(Body::from(
                 json!({"provider":"vertex","model":"image","task_name":"Square",
-            "items":[{"custom_id":"square","prompt":"A square"}]})
+            "items":[{"custom_id":"square","prompt":"A square"},{"custom_id":"circle","prompt":"A circle"}]})
                 .to_string(),
             ))
     };
@@ -198,7 +213,17 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
     assert_eq!(batch["provider"], "vertex");
     assert!(batch["settled_at"].is_null());
     assert!(batch["actual_cost"].is_null());
+    assert_eq!(batch["hold_amount"], "0.16");
     assert_eq!(batch["currency"], "USD");
+    let mut competing = submit()?;
+    competing.headers_mut().insert(
+        "idempotency-key",
+        http::HeaderValue::from_static("competing-batch"),
+    );
+    assert_eq!(
+        app.call(competing).await?.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
     let path = format!("/v1/images/batches/{}", batch["id"].as_str().unwrap());
     let database = app.root().join("vertex.sqlite");
     let mut wrong_principal = create_app("rotated-token", "another-account", Some(&database))?;
@@ -288,8 +313,13 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
     assert_eq!(cleaned["status"], "output_deleted");
     assert!(cleaned["output_deleted_at"].is_i64());
     assert!(cleaned["settled_at"].is_i64());
-    assert_eq!(cleaned["actual_cost"], "0.000004");
-    assert!(cleaned["hold_amount"].is_null());
+    assert_eq!(cleaned["actual_cost"], "0.04");
+    assert_eq!(cleaned["hold_amount"], "0.16");
+    let budget = app.artisan(["ai:gateway:budget:show", "team"]).await;
+    budget.assert_successful();
+    let budget: Value = serde_json::from_str(&budget.stdout)?;
+    assert_eq!(budget["reserved"], "0");
+    assert_eq!(budget["booked_within_limit"], "0.04");
     let repeated = app.call(cleanup("gateway-a")?).await?;
     repeated.assert_ok();
     assert_eq!(repeated.json::<Value>()?, cleaned);

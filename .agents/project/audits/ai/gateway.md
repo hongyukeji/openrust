@@ -738,7 +738,9 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 
 图片批次响应从网关用量账本读取 `settled_at`。Windows 三库验证活动批次返回空值，读完供应商结果并归集用量后返回实际结算时间，重复清理保留该时间。日志为 `gateway-image-batch-settlement-view*.log`。金额字段待补齐。
 
-图片批次从账本读取 `hold_amount`、`actual_cost` 和 `currency`。`actual_cost` 对应调用方实际应收，金额沿用账本十进制字符串。Windows 三库核对终态实测应收 `0.000004 USD`，并验证提交时应收为空及未启用预算时预占为空。日志为 `gateway-image-batch-billing-view*.log`。提交时费用估算待补齐。
+图片批次从账本读取 `hold_amount`、`actual_cost` 和 `currency`。`actual_cost` 对应调用方实际应收，金额沿用账本十进制字符串。Windows 三库曾按 Token 费率核对终态应收 `0.000004 USD`，并验证提交时应收为空及未启用预算时预占为空。日志为 `gateway-image-batch-billing-view*.log`。
+
+图片批次可配置 `batch_image` 作为每图费率，按对应方向费率中声明的 `batch_image_max_outputs` 和展开后的请求数计算预算预占。供应商单个候选可能返回多张图片。超过声明上限时沿用预算超额处理。Windows SQLite、PostgreSQL、MySQL 的 Vertex 样例验证两项请求预占 0.16 USD、竞争提交返回 429、应用重建后一个成功项实扣 0.04 USD、失败项释放差额以及重复读取只结算一次。日志为 `gateway-image-batch-budget*.log`。Gemini 两个测试通过，另一个进程夹具由父测试单独运行并通过。 [Google Cloud 图片输出规格](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-1-flash-image)
 
 ### 通用视频任务固定基线
 
