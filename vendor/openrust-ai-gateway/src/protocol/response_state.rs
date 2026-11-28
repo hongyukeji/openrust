@@ -697,16 +697,22 @@ fn stream_background(
                 id = Some(original.to_owned());
             }
             let original = id.as_deref().expect("后台响应已获得上游标识");
-            if let Some(expected) = terminal {
+            let terminal_response = if let Some(expected) = terminal {
                 let response = &data["response"];
-                if response["id"] != original || response["status"] != expected
-                    || finish_background(&store, &attempt, original, response, provider.as_ref()).await.is_err()
-                {
+                if response["id"] != original || response["status"] != expected {
                     break;
                 }
-            }
+                Some(response.clone())
+            } else {
+                None
+            };
             if !compact::protect_event(&mut data, compact_context.as_mut())
                 || !context.rewrite_event(&mut data, terminal.is_some())
+            {
+                break;
+            }
+            if let Some(response) = terminal_response
+                && finish_background(&store, &attempt, original, &response, provider.as_ref()).await.is_err()
             {
                 break;
             }

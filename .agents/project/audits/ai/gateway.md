@@ -1179,3 +1179,5 @@ G04 后台流式续读补验以 `fafd55a25` 为基线。Windows x64 和 Rust 1.9
 G04 在 Windows x64 和 Rust 1.95.0 上复用游标边界批次的回环制品，SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过无人查询时恢复结算及过期保留上游成本两项。每项服务库使用独立夹具。回环 404 的恢复流程与明确 410 的预占释放和账单核销均沿用原用例。生产上游的过期行为和正式账单仍待授权环境验收。日志为 target/tmp/moderation-win-02f9871d9/gateway-g04-recovery-*.log。
 
 G05 与 G06 在 Windows x64、Rust 1.95.0 上复用 G04 游标批次的固定制品。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过原生 Responses WebSocket 回环用例。夹具核对同通道连接复用、断线后重连、原生父响应 ID 和完整输入重建、预热失败后的连接处置、客户端关闭时未知上游用量及零应收。日志为 target/tmp/moderation-win-02f9871d9/gateway-g05-g06-websocket-*.log。供应商原生 WebSocket 项目和账单仍待实机验收。
+
+G04 后台流式续读在校验终态事件及完成标识改写后才结算，原始上游响应仍用于用量解析。回环 HTTP 夹具验证终态事件的两个响应标识不一致时返回流错误，原尝试保持待结算。后续独立进程收到有效终态后完成结算，重复续读仍只有一条尝试。Windows x64、Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-terminal-validation*.log。

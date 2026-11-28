@@ -2055,6 +2055,10 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             ("POST /private/v1/responses HTTP/1.1", "in_progress"),
             (
                 "GET /private/v1/responses/resp_fixture?stream=true&starting_after=1 HTTP/1.1",
+                "mismatched_event",
+            ),
+            (
+                "GET /private/v1/responses/resp_fixture?stream=true&starting_after=1 HTTP/1.1",
                 "completed",
             ),
             (
@@ -2122,7 +2126,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                     assert_ne!(continuation, "fixture-workflow");
                 }
             }
-            let usage = if status == "completed" {
+            let usage = if matches!(status, "completed" | "mismatched_event") {
                 json!({"input_tokens":14,"output_tokens":2,"total_tokens":16})
             } else {
                 Value::Null
@@ -2131,12 +2135,17 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                                  "status":status,"usage":usage,"output":[]});
             let (content_type, reply) = if streaming {
                 let delta = json!({"type":"response.output_text.delta","sequence_number":1,"delta":"fixture"});
-                let event = if status == "completed" {
+                let event = if status == "mismatched_event" {
+                    let mut response = response;
+                    response["status"] = json!("completed");
+                    json!({"type":"response.completed","sequence_number":2,
+                           "response_id":"resp_unrelated","response":response})
+                } else if status == "completed" {
                     json!({"type":"response.completed","sequence_number":2,"response":response})
                 } else {
                     json!({"type":"response.created","sequence_number":0,"response":response})
                 };
-                let reply = if status == "completed" {
+                let reply = if matches!(status, "completed" | "mismatched_event") {
                     format!("data: {delta}\n\ndata: {event}\n\n")
                 } else {
                     format!("data: {event}\n\ndata: {delta}\n\n")
@@ -2325,6 +2334,19 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             .await?,
         1
     );
+    if streaming {
+        let body = background_process(&path, &env_file, &database).await?;
+        let events = read_stream(&body);
+        assert_eq!(events.len(), 1);
+        assert!(events[0].get("error").is_some());
+        assert_eq!(
+            db.table("ai_gateway_usage")
+                .where_null("finished_at")
+                .count("*")
+                .await?,
+            1
+        );
+    }
     let statuses = if recovery {
         let terminal = if expiry { (0, 0, 1) } else { (0, 1, 0) };
         for (missing, settled, expired) in [(1, 0, 0), terminal, (0, 0, 0)] {
