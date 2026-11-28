@@ -31,7 +31,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         &env_file,
         "AI_GATEWAY_ENABLED=true\nOPENAI_ADMIN_API_KEY=cost-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX=ocp_\n",
     )?;
-    let mut app = background_app(&env_file, &database)?;
+    let mut app = background_app_with_schedule(&env_file, &database, true)?;
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -43,6 +43,9 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         assert_eq!(request.url().path(), "/v1/organization/costs");
         assert_eq!(request.headers()["authorization"], "Bearer cost-fixture");
         let parameters: BTreeMap<_, _> = request.url().query_pairs().collect();
+        if parameters.get("project_ids[]").is_some_and(|project| project == "proj_schedule") {
+            return None;
+        }
         assert_eq!(parameters["start_time"], "86400");
         assert_eq!(parameters["end_time"], "172800");
         assert_eq!(parameters["bucket_width"], "1d");
@@ -96,6 +99,34 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     assert_eq!(corrected["totals"][0]["reported"], "0.137001");
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
     assert_eq!(calls.load(Ordering::SeqCst), 8);
+    let expected = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs()
+        / 86_400
+        * 86_400
+        - 86_400;
+    factory.fake(move |request| {
+        let parameters: BTreeMap<_, _> = request.url().query_pairs().collect();
+        assert_eq!(parameters["start_time"].parse::<u64>().unwrap(), expected);
+        assert_eq!(
+            parameters["end_time"].parse::<u64>().unwrap(),
+            expected + 86_400
+        );
+        assert_eq!(parameters["project_ids[]"], "proj_schedule");
+        Some(Ok(Response::new(
+            StatusCode::OK,
+            http::HeaderMap::new(),
+            r#"{"data":[],"has_more":false,"next_page":null}"#,
+        )))
+    });
+    app.artisan(["schedule:run"]).await.assert_successful();
+    assert_eq!(
+        db.table("ai_gateway_cost_reports")
+            .r#where("starts_at", "=", expected as i64)
+            .count("*")
+            .await?,
+        1
+    );
     Ok(())
 }
 
@@ -2568,7 +2599,30 @@ fn background_app(
     env_file: &std::path::Path,
     database: &std::path::Path,
 ) -> Result<TestApp, Box<dyn Error + Send + Sync>> {
+    background_app_with_schedule(env_file, database, false)
+}
+
+fn background_app_with_schedule(
+    env_file: &std::path::Path,
+    database: &std::path::Path,
+    schedule_cost_pull: bool,
+) -> TestResult<TestApp> {
     let app = TestApp::create(|builder| {
+        let builder = if schedule_cost_pull {
+            builder.with_schedule(|schedule| {
+                schedule
+                    .command(
+                        "ai:gateway:billing:pull-openai",
+                        ["yesterday", "proj_schedule", "openai", "--actor=fixture"]
+                            .map(std::ffi::OsString::from),
+                    )
+                    .every_minute()
+                    .without_overlapping();
+                Ok(())
+            })
+        } else {
+            builder
+        };
         let mut providers = openrust_ai::openrust_providers();
         providers.extend(openrust_ai_gateway::openrust_providers());
         builder.with_providers(providers).with_config(|base, env| {

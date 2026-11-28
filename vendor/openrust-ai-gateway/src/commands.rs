@@ -150,14 +150,19 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
     )?
     .with_help_namespace(NAMESPACE)?;
     Artisan::command_with(
-        "ai:gateway:billing:pull-openai {day : UTC 午夜 Unix 秒} {project : OpenAI 项目 ID} {provider : 网关具名上游连接} {--revision= : 报表版本} {--complete : 已确认账期数据完整} {--actor= : 审计操作者}",
+        "ai:gateway:billing:pull-openai {day : UTC 午夜 Unix 秒或 yesterday} {project : OpenAI 项目 ID} {provider : 网关具名上游连接} {--revision= : 报表版本} {--complete : 已确认账期数据完整} {--actor= : 审计操作者}",
         AsyncCommandCallback::new(|app, input, output| {
             Box::pin(async move {
                 use crate::reconciliation::{openai_costs, valid};
-                let day = required(input, "day")?.parse::<i64>().ok()
-                    .filter(|day| *day >= 0 && day % openai_costs::DAY == 0)
-                    .ok_or_else(|| ConsoleError::new("账期日期须为 UTC 午夜 Unix 秒"))?;
-                if day.checked_add(openai_costs::DAY).is_none_or(|end| end > now()) {
+                let current = now();
+                let day = match required(input, "day")? {
+                    "yesterday" => (current.div_euclid(openai_costs::DAY) - 1)
+                        * openai_costs::DAY,
+                    day => day.parse::<i64>().ok()
+                        .filter(|day| *day >= 0 && day % openai_costs::DAY == 0)
+                        .ok_or_else(|| ConsoleError::new("账期日期须为 UTC 午夜 Unix 秒"))?,
+                };
+                if day.checked_add(openai_costs::DAY).is_none_or(|end| end > current) {
                     return Err(ConsoleError::new("组织报表拉取需要已结束的 UTC 日期"));
                 }
                 let project = required(input, "project")?;
