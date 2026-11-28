@@ -581,6 +581,11 @@ Windows x64 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验收覆盖四�
 
 - [OpenAI WebSocket 续接协议](https://developers.openai.com/api/docs/guides/websocket-mode#how-continuation-works)
 
+前台客户端在收到 `response.created` 后关闭 WebSocket，网关结束该次转发并释放上游连接。账本登记 `cancelled`，输出计数和上游成本保留未知，应收为零。Responses WebSocket 入口拒绝未定义的 `response.cancel` 帧，后台响应沿用 HTTP 取消端点。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均验收，日志匹配 `gateway-websocket-client-close*.log`。实际供应商的取消状态及计费待实机核对。
+
+- [Responses WebSocket 事件](https://developers.openai.com/api/reference/resources/responses/websocket-events)
+- [后台 Responses 取消端点](https://developers.openai.com/api/reference/resources/responses/methods/cancel)
+
 ### Responses 文件搜索集合授权
 
 原生 OpenAI Responses 复用公开模型的 `file_search_collections` 授权。网关同时检查当前 Key 的模型权限及请求中的每个集合 ID，再选择支持原生文件搜索的上游。不同集合可以授权给不同模型别名，即使这些别名使用同一上游连接。

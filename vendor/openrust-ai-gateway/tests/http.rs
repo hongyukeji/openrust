@@ -259,10 +259,13 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     let upstream_address = upstream_listener.local_addr()?;
     let connections = Arc::new(AtomicUsize::new(0));
     let observed = connections.clone();
+    let disconnected = Arc::new(tokio::sync::Notify::new());
+    let observed_disconnect = disconnected.clone();
     let upstream = axum::Router::new().route("/private/v1/responses", axum::routing::get(
         move |headers: http::HeaderMap, ws: WebSocketUpgrade| {
             assert_eq!(headers["authorization"], "Bearer upstream-fixture");
             let connection = observed.fetch_add(1, Ordering::SeqCst);
+            let observed_disconnect = observed_disconnect.clone();
             async move { ws.on_upgrade(move |mut socket| async move {
                 while let Some(Ok(Message::Text(frame))) = socket.recv().await {
                     let data: Value = serde_json::from_str(frame.as_str()).unwrap();
@@ -288,6 +291,17 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                     }
                     if input == "interrupt" {
                         assert_eq!(connection, 0);
+                        return;
+                    }
+                    if input == "client-close" {
+                        assert_eq!(connection, 1);
+                        let created = json!({"type":"response.created","response":{
+                            "id":"resp_client_close","object":"response","model":"private-responses",
+                            "status":"in_progress","output":[]}});
+                        socket.send(Message::Text(created.to_string().into())).await.unwrap();
+                        let end = timeout(Duration::from_secs(5), socket.recv()).await.unwrap();
+                        assert!(matches!(end, None | Some(Err(_)) | Some(Ok(Message::Close(_)))));
+                        observed_disconnect.notify_one();
                         return;
                     }
                     assert_eq!(connection, usize::from(input == "four"));
@@ -354,13 +368,65 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             assert_eq!(event["response"]["usage"]["output_tokens"], 2);
         }
     }
+    socket
+        .send(WebSocketMessage::Text(
+            json!({"type":"response.cancel"}).to_string().into(),
+        ))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), socket.next())
+        .await?
+        .unwrap()?;
+    let rejected: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(rejected["error"]["code"], "unsupported_event", "{rejected}");
+    let event = json!({"type":"response.create","model":"public-responses","input":"client-close"});
+    socket
+        .send(WebSocketMessage::Text(event.to_string().into()))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), socket.next())
+        .await?
+        .unwrap()?;
+    let created: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(created["type"], "response.created");
     socket.close(None).await?;
+    timeout(Duration::from_secs(5), disconnected.notified()).await?;
     assert_eq!(connections.load(Ordering::SeqCst), 2);
-    let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
-    usage.assert_successful();
-    let report: Value = serde_json::from_str(&usage.stdout)?;
+    let report = timeout(Duration::from_secs(5), async {
+        loop {
+            let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+            usage.assert_successful();
+            let report: Value = serde_json::from_str(&usage.stdout).unwrap();
+            if report["usage"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|row| row["outcome"] == "cancelled" && !row["finished_at"].is_null())
+            {
+                break report;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 4, "{report}");
+    assert_eq!(rows.len(), 5, "{report}");
+    let cancelled = rows
+        .iter()
+        .find(|row| row["outcome"] == "cancelled")
+        .unwrap();
+    assert_eq!(cancelled["usage_state"], "unknown");
+    assert!(cancelled["output_tokens"].is_null());
+    let charges = report["charges"].as_array().unwrap();
+    let cost = charges
+        .iter()
+        .find(|row| row["attempt_id"] == cancelled["id"] && row["direction"] == "cost")
+        .unwrap();
+    let receivable = charges
+        .iter()
+        .find(|row| row["attempt_id"] == cancelled["id"] && row["direction"] == "receivable")
+        .unwrap();
+    assert_eq!(cost["state"], "awaiting_usage");
+    assert!(cost["amount"].is_null());
+    assert_eq!(receivable["amount"], "0");
     assert_eq!(
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
