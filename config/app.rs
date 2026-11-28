@@ -89,7 +89,8 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         "locale": locale,
         "fallback_locale": fallback_locale,
         "faker_locale": get(env, "APP_FAKER_LOCALE", locale)?,
-        // "*" 自动发现全部可用语言；数组限制候选，空数组关闭语言协商。配置值示例：en,zh-Hans,zh-Hant
+        // 默认 "*" 自动发现全部可用语言。将 APP_SUPPORTED_LOCALES 留空可关闭语言协商。
+        // 在 .env 中可用英文逗号分隔候选语言，例如 APP_SUPPORTED_LOCALES=en,zh-Hans,zh-Hant。
         "supported_locales": get_supported_locales(env, "APP_SUPPORTED_LOCALES", "*")?,
         // 保存语言偏好的表单字段名。
         "locale_form_field": get(env, "APP_LOCALE_FORM_FIELD", "locale")?,
