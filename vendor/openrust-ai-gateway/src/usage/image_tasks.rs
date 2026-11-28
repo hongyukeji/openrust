@@ -79,6 +79,7 @@ impl UsageStore {
             .table(TABLE)
             .r#where("id", "=", id)
             .r#where("status", "=", "processing")
+            .r#where("claim_deadline", ">", at)
             .r#where("expires_at", ">", at)
             .update(Record::from([
                 ("status".into(), outcome.into()),
@@ -94,6 +95,26 @@ impl UsageStore {
         Ok(())
     }
 
+    pub(crate) async fn checkpoint_image_task(
+        &self,
+        id: &str,
+        status: i64,
+        checkpoint: Value,
+    ) -> DatabaseResult<bool> {
+        Ok(self
+            .connection
+            .table(TABLE)
+            .r#where("id", "=", id)
+            .r#where("status", "=", "processing")
+            .r#where("claim_deadline", ">", now())
+            .update(Record::from([
+                ("http_status".into(), status.into()),
+                ("response".into(), checkpoint.to_string().into()),
+            ]))
+            .await?
+            == 1)
+    }
+
     pub(crate) async fn interrupted_image_tasks(
         &self,
         at: i64,
@@ -102,7 +123,7 @@ impl UsageStore {
         self.connection
             .table(TABLE)
             .use_write_pdo()
-            .select(["id"])
+            .select(["id", "http_status", "response"])
             .r#where("status", "=", "processing")
             .r#where("claim_deadline", "<=", at)
             .r#where("expires_at", ">", at)
@@ -117,9 +138,19 @@ impl UsageStore {
         &self,
         id: &str,
         at: i64,
+        result: Option<(i64, Value)>,
     ) -> DatabaseResult<bool> {
-        let error =
-            json!({"code":"image_task_interrupted","message":"图片任务执行中断，结果待核对"});
+        let (status, body) = result.unwrap_or_else(|| {
+            (
+                502,
+                json!({"code":"image_task_interrupted","message":"图片任务执行中断，结果待核对"}),
+            )
+        });
+        let outcome = if (200..300).contains(&status) {
+            "completed"
+        } else {
+            "failed"
+        };
         Ok(self
             .connection
             .table(TABLE)
@@ -128,11 +159,11 @@ impl UsageStore {
             .r#where("claim_deadline", "<=", at)
             .r#where("expires_at", ">", at)
             .update(Record::from([
-                ("status".into(), "failed".into()),
+                ("status".into(), outcome.into()),
                 ("completed_at".into(), at.into()),
                 ("expires_at".into(), at.saturating_add(86_400).into()),
-                ("http_status".into(), 502_i64.into()),
-                ("response".into(), error.to_string().into()),
+                ("http_status".into(), status.into()),
+                ("response".into(), body.to_string().into()),
             ]))
             .await?
             == 1)

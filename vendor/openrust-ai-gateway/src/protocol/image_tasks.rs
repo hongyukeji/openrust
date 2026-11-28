@@ -11,6 +11,7 @@ use openrust::{
 use openrust_ai::{ImageAttachment, TextEndpoint};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 
 const PROTOCOL: Protocol = Protocol::OpenAi;
 const MAX_RESULT: usize = 32 * 1024 * 1024;
@@ -20,6 +21,12 @@ struct Job {
     id: String,
     token: String,
     body: Value,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ResultCheckpoint {
+    body: Value,
+    sha256: Vec<String>,
 }
 
 fn directory(id: &str) -> String {
@@ -183,15 +190,31 @@ pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
         .await
         .ok()
         .flatten();
-        let (status, body) = result.unwrap_or_else(|| {
+        let (status, checkpoint) = result.unwrap_or_else(|| {
             (
                 502,
-                json!({
-                    "code":"image_task_failed","message":"图片任务未能完成"
-                }),
+                ResultCheckpoint {
+                    body: json!({
+                        "code":"image_task_failed","message":"图片任务未能完成"
+                    }),
+                    sha256: Vec::new(),
+                },
             )
         });
-        store.settle_image_task(&id, status, body).await?;
+        if (200..300).contains(&status)
+            && !store
+                .checkpoint_image_task(
+                    &id,
+                    status,
+                    serde_json::to_value(&checkpoint).map_err(|_| DatabaseError::InvalidScalar)?,
+                )
+                .await?
+        {
+            continue;
+        }
+        store
+            .settle_image_task(&id, status, checkpoint.body)
+            .await?;
         if (200..300).contains(&status) {
             let _ = disk.delete(&path).await;
         } else {
@@ -212,12 +235,59 @@ pub(crate) async fn recover(gateway: &Gateway, limit: u64) -> DatabaseResult<u64
     let mut recovered = 0;
     for row in store.interrupted_image_tasks(at, limit).await? {
         let id = crate::managed_keys::text(&row, "id")?;
-        if valid_id(&id) && store.close_interrupted_image_task(&id, at).await? {
-            let _ = disk.delete_directory(&directory(&id)).await;
+        if !valid_id(&id) {
+            continue;
+        }
+        let result = verify_checkpoint(&disk, &id, &row).await?;
+        let completed = result.is_some();
+        if store.close_interrupted_image_task(&id, at, result).await? {
+            if completed {
+                let _ = disk.delete(&format!("{}/request", directory(&id))).await;
+            } else {
+                let _ = disk.delete_directory(&directory(&id)).await;
+            }
             recovered += 1;
         }
     }
     Ok(recovered)
+}
+
+async fn verify_checkpoint(
+    disk: &FilesystemAdapter,
+    id: &str,
+    row: &openrust::database::Row,
+) -> DatabaseResult<Option<(i64, Value)>> {
+    use openrust::database::Value as SqlValue;
+    let Some(status) = crate::managed_keys::integer(row, "http_status")?
+        .filter(|status| (200..300).contains(status))
+    else {
+        return Ok(None);
+    };
+    let Some(SqlValue::Text(body)) = row.get("response") else {
+        return Ok(None);
+    };
+    let Ok(checkpoint) = serde_json::from_str::<ResultCheckpoint>(body) else {
+        return Ok(None);
+    };
+    if checkpoint.sha256.is_empty()
+        || checkpoint.body["data"].as_array().map(Vec::len) != Some(checkpoint.sha256.len())
+    {
+        return Ok(None);
+    }
+    for (index, expected) in checkpoint.sha256.iter().enumerate() {
+        let path = format!("{}/{index}", directory(id));
+        let Some(bytes) = disk
+            .get(&path)
+            .await
+            .map_err(|_| DatabaseError::InvalidQuery("无法读取图片结果"))?
+        else {
+            return Ok(None);
+        };
+        if format!("{:x}", Sha256::digest(bytes)) != *expected {
+            return Ok(None);
+        }
+    }
+    Ok(Some((status, checkpoint.body)))
 }
 
 pub(crate) async fn prune(gateway: &Gateway, limit: u64) -> DatabaseResult<(u64, u64)> {
@@ -257,7 +327,7 @@ async fn execute(
     disk: &FilesystemAdapter,
     owner: &str,
     job: Job,
-) -> Option<(i64, Value)> {
+) -> Option<(i64, ResultCheckpoint)> {
     let key = gateway.authorize(&job.token).await.ok()??;
     if key.usage_owner().invocation_scope("image-tasks") != owner {
         return None;
@@ -276,16 +346,24 @@ async fn execute(
     let mut body: Value = serde_json::from_slice(&bytes).ok()?;
     let status = i64::from(parts.status.as_u16());
     if !parts.status.is_success() {
-        return Some((status, body.get_mut("error")?.take()));
+        return Some((
+            status,
+            ResultCheckpoint {
+                body: body.get_mut("error")?.take(),
+                sha256: Vec::new(),
+            },
+        ));
     }
     let images = body["data"]
         .as_array_mut()
         .filter(|items| !items.is_empty())?;
+    let mut sha256 = Vec::with_capacity(images.len());
     for (index, image) in images.iter_mut().enumerate() {
         let fields = image.as_object_mut()?;
         let encoded = fields.remove("b64_json")?;
         let bytes = Str::from_base64(encoded.as_str()?).ok()?;
         ImageAttachment::from_bytes(bytes.clone()).ok()?;
+        sha256.push(format!("{:x}", Sha256::digest(&bytes)));
         let path = format!("{}/{index}", directory(&job.id));
         if !put(disk, &path, bytes).await {
             return None;
@@ -295,7 +373,7 @@ async fn execute(
             format!("/v1/images/tasks/{}/files/{index}", job.id).into(),
         );
     }
-    Some((status, body))
+    Some((status, ResultCheckpoint { body, sha256 }))
 }
 
 pub(super) fn file(request: &mut Request) -> HttpFuture<'_, HttpResult> {

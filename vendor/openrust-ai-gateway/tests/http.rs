@@ -694,6 +694,38 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .make::<openrust::database::DatabaseManager>()
         .await?
         .connection(None)?;
+    // 模拟工作进程在保存结果与写入终态之间退出。
+    use sha2::{Digest, Sha256};
+    let checkpoint = json!({
+        "body": result["result"],
+        "sha256": [format!("{:x}", Sha256::digest(image.body()))],
+    });
+    db.table("ai_gateway_image_tasks")
+        .r#where("id", "=", id)
+        .update(
+            [
+                ("status".into(), "processing".into()),
+                ("claim_deadline".into(), 1_i64.into()),
+                ("response".into(), checkpoint.to_string().into()),
+            ]
+            .into_iter()
+            .collect(),
+        )
+        .await?;
+    let resumed = app.artisan(["ai:gateway:images:recover"]).await;
+    resumed.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&resumed.stdout)?["recovered"],
+        1
+    );
+    let resumed = send(&mut app, &poll, Some("Bearer first-caller"), None)
+        .await?
+        .json::<Value>()?;
+    assert_eq!(resumed["status"], "completed");
+    assert_eq!(resumed["result"], result["result"]);
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let resumed_image = send(&mut app, url, Some("Bearer first-caller"), None).await?;
+    assert_eq!(resumed_image.body(), image.body());
     let prune = app.artisan(["ai:gateway:images:prune", "--limit=1"]).await;
     prune.assert_successful();
     assert_eq!(serde_json::from_str::<Value>(&prune.stdout)?["removed"], 0);
