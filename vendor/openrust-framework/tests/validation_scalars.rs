@@ -332,6 +332,20 @@ async fn same_and_different_use_strict_values_and_resolve_each_wildcard_row() {
             "{attribute} {rule}: {data}"
         );
     }
+
+    let mut validator = Factory::default()
+        .make(
+            Data::new(json!({"value": 1, "first_choice": 2, "second_choice": 1})).unwrap(),
+            RuleSet::parse([("value", "different:first_choice,second_choice")]).unwrap(),
+            Default::default(),
+            Default::default(),
+        )
+        .unwrap();
+    assert!(!validator.passes().await.unwrap());
+    assert_eq!(
+        validator.errors().first(Some("value"), None),
+        "The value field and first choice must be different."
+    );
 }
 
 #[tokio::test]
