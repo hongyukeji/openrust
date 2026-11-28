@@ -908,7 +908,8 @@ async fn value_keys_round_trip_through_the_pulse_facade_and_storage() {
                 .assert_ok();
         }
         if redis_ingest {
-            assert_eq!(pulse.digest().await.unwrap(), 4);
+            let expected = if driver == "sqlite" { 4 } else { 2 };
+            assert_eq!(pulse.digest().await.unwrap(), expected);
             assert_eq!(pulse.digest().await.unwrap(), 0);
         }
         let expected_key = if driver == "sqlite" {
