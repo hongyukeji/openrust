@@ -26,7 +26,7 @@ Artisan 命令（含帮助、列表和版本快捷入口）及队列执行尝试
 
 执行期间的出站 HTTP 和 SQL 操作以当前 Span 为父节点。HTTP 客户端 Span 覆盖每次网络尝试，直到响应正文传输完成或该次尝试出错。数据库 Span 与耗时指标覆盖预备语句、事务查询和游标，属性只使用驱动和固定的操作名称，不采集 SQL 文本或绑定值。
 
-通过队列管理器派发的任务可以携带可选链路元数据。批量派发时，每个任务使用独立的创建 Span。异步 Worker 的 Span Link 关联任务的来源。已有任务缺少该字段时可照常执行。队列和命令耗时指标可分别按 `openrust.queue.job.duration` 和 `openrust.artisan.command.duration` 查询。
+通过队列管理器派发的任务可以携带可选链路元数据。批量派发时，每个任务使用独立的创建 Span。异步 Worker 的 Span Link 关联任务的来源。已有任务缺少该字段时可照常执行。队列和命令耗时指标可分别按 `queue.job.duration` 和 `artisan.command.duration` 查询。
 
 ## 日志与异常 {#logs-and-errors}
 

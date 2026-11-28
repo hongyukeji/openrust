@@ -177,13 +177,16 @@ def request(port, path, trace_id="01234567890123456789012345678901"):
 
 
 def web(binary, env, root):
+    import signal
+
+    process_flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     with (root / "http.log").open("wb") as log:
         process = subprocess.Popen([binary], env=env | {
             "APP_HOST": "127.0.0.1", "APP_PORT": str(port), "NEW_RELIC_TEST_HTTP": "1",
-        }, stdout=log, stderr=log)
+        }, stdout=log, stderr=log, creationflags=process_flags)
         try:
             for _ in range(100):
                 assert process.poll() is None, (root / "http.log").read_text()
@@ -203,7 +206,7 @@ def web(binary, env, root):
             assert request(port, "/api/probe/flush") == 204
             assert request(port, "/private-url-id") == 404
         finally:
-            process.terminate()
+            process.send_signal(signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM)
             try:
                 assert process.wait(timeout=15) == 0, (root / "http.log").read_text()
             except subprocess.TimeoutExpired:
@@ -371,11 +374,11 @@ def main(binary, driver, queue):
         assert any(name == "acceptance-artisan" and span.name == "artisan telemetry:probe"
                    and span.status.code == 2 for name, span in spans)
         assert any(name == "acceptance-worker" and span.kind == 5
-                   and attrs(span.attributes)["openrust.queue.result"] == "success" for name, span in spans)
+                   and attrs(span.attributes)["queue.result"] == "success" for name, span in spans)
         assert any(name == "acceptance-worker" and span.kind == 5
                    and span.status.code == 2
-                   and attrs(span.attributes)["openrust.queue.result"] == "error" for name, span in spans)
-        assert any(name == "acceptance-worker" and metric.name == "openrust.queue.job.duration"
+                   and attrs(span.attributes)["queue.result"] == "error" for name, span in spans)
+        assert any(name == "acceptance-worker" and metric.name == "queue.job.duration"
                    for name, metric in metrics)
         worker_spans = [span for name, span in spans if name == "acceptance-worker"]
         job_ids = {span.span_id for span in worker_spans if span.name.startswith("queue ")}
@@ -408,15 +411,15 @@ def main(binary, driver, queue):
             lifecycle_spans, lifecycle_metrics, _ = decode(collector.requests[start:])
             consumers = [span for name, span in lifecycle_spans
                          if name == "acceptance-lifecycle-worker" and span.kind == 5]
-            outcomes = [(span, attrs(span.attributes)["openrust.queue.outcome"]) for span in consumers]
+            outcomes = [(span, attrs(span.attributes)["queue.outcome"]) for span in consumers]
             assert sorted(result for _, result in outcomes) == [
                 "processed", "processed", "released", "timed_out",
             ], [(span.name, attrs(span.attributes)) for span, _ in outcomes]
             released = next(span for span, result in outcomes if result == "released")
             assert released.links and any(list(span.links) == list(released.links)
                                           for span, result in outcomes if result == "processed")
-            assert any(attrs(point.attributes).get("openrust.queue.outcome") == "timed_out"
-                       for _, metric in lifecycle_metrics if metric.name == "openrust.queue.job.duration"
+            assert any(attrs(point.attributes).get("queue.outcome") == "timed_out"
+                       for _, metric in lifecycle_metrics if metric.name == "queue.job.duration"
                        for point in metric.histogram.data_points)
             assert not any(span.name == "queue execute telemetry.batch.item" for _, span in lifecycle_spans)
             print("真实任务释放与重领、隔离任务强杀、Worker 退出与重启通过", flush=True)

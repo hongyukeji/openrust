@@ -145,9 +145,9 @@ def main(binary, certificate, key, ca, unrelated_ca):
         assert any(span.kind == 2 and attrs(span.attributes)["http.response.status_code"] == 500
                    for _, span in spans)
         assert any(span.name == "artisan telemetry:probe" for _, span in spans)
-        assert any(span.kind == 5 and attrs(span.attributes)["openrust.queue.result"] == "success"
+        assert any(span.kind == 5 and attrs(span.attributes)["queue.result"] == "success"
                    for _, span in spans)
-        assert any(metric.name == "openrust.queue.job.duration" for _, metric in metrics)
+        assert any(metric.name == "queue.job.duration" for _, metric in metrics)
         assert any(log.body.string_value == "linked fixture record" and log.trace_id for _, log in logs)
         assert all(matched for _, _, matched in collector.observed)
         cli(binary, env, "config:clear")

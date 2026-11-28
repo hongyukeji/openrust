@@ -194,8 +194,8 @@ impl Recorder {
                     0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0,
                 ])
                 .build(),
-            command_duration: duration("openrust.artisan.command.duration"),
-            job_duration: duration("openrust.queue.job.duration"),
+            command_duration: duration("artisan.command.duration"),
+            job_duration: duration("queue.job.duration"),
             stopped: AtomicBool::new(false),
             owner: Arc::new(()),
             propagate_origins: settings.propagate_origins,
@@ -479,7 +479,7 @@ impl Observer for Recorder {
             }
             Operation::Command { name } => (
                 SpanBuilder::from_name(format!("artisan {name}"))
-                    .with_attributes([KeyValue::new("openrust.artisan.command", name.to_owned())]),
+                    .with_attributes([KeyValue::new("artisan.command", name.to_owned())]),
                 local(),
                 OperationKind::Command,
                 Some((name.to_owned(), self.command_duration.clone())),
@@ -493,8 +493,8 @@ impl Observer for Recorder {
                     SpanBuilder::from_name("queue send")
                         .with_kind(SpanKind::Producer)
                         .with_attributes([
-                            KeyValue::new("messaging.system", "openrust.queue"),
-                            KeyValue::new("messaging.system.name", "openrust.queue"),
+                            KeyValue::new("messaging.system", "queue"),
+                            KeyValue::new("messaging.system.name", "queue"),
                             KeyValue::new("messaging.operation.name", "send"),
                             KeyValue::new("messaging.operation.type", "send"),
                             KeyValue::new("messaging.destination.name", destination.to_owned()),
@@ -513,8 +513,8 @@ impl Observer for Recorder {
                     SpanBuilder::from_name("queue create")
                         .with_kind(SpanKind::Producer)
                         .with_attributes([
-                            KeyValue::new("messaging.system", "openrust.queue"),
-                            KeyValue::new("messaging.system.name", "openrust.queue"),
+                            KeyValue::new("messaging.system", "queue"),
+                            KeyValue::new("messaging.system.name", "queue"),
                             KeyValue::new("messaging.operation.name", "create"),
                             KeyValue::new("messaging.operation.type", "create"),
                             KeyValue::new("messaging.destination.name", destination.to_owned()),
@@ -529,7 +529,7 @@ impl Observer for Recorder {
                 attempt,
                 trace,
             } => {
-                let job = KeyValue::new("openrust.queue.job", name.to_owned());
+                let job = KeyValue::new("queue.job", name.to_owned());
                 measured = Some((vec![job.clone()], self.job_duration.clone()));
                 let parent = local();
                 let link = trace.and_then(|trace| {
@@ -545,9 +545,9 @@ impl Observer for Recorder {
                         .with_links(link.into_iter().collect())
                         .with_attributes([
                             job,
-                            KeyValue::new("openrust.queue.attempt", i64::from(attempt)),
-                            KeyValue::new("messaging.system", "openrust.queue"),
-                            KeyValue::new("messaging.system.name", "openrust.queue"),
+                            KeyValue::new("queue.attempt", i64::from(attempt)),
+                            KeyValue::new("messaging.system", "queue"),
+                            KeyValue::new("messaging.system.name", "queue"),
                             KeyValue::new("messaging.operation.name", "process"),
                             KeyValue::new("messaging.operation.type", "process"),
                         ]),
@@ -741,7 +741,7 @@ impl Observation for SpanObservation {
                     histogram.record(
                         self.started.elapsed().as_secs_f64(),
                         &[
-                            KeyValue::new("openrust.artisan.command", name.clone()),
+                            KeyValue::new("artisan.command", name.clone()),
                             KeyValue::new("process.exit.code", i64::from(code)),
                         ],
                     );
@@ -757,13 +757,13 @@ impl Observation for SpanObservation {
                     JobOutcome::Idle => ("idle", false),
                     _ => ("unknown", false),
                 };
-                span.set_attribute(KeyValue::new("openrust.queue.outcome", label));
+                span.set_attribute(KeyValue::new("queue.outcome", label));
                 if let Some((attributes, histogram)) = &self.measured {
                     let result = if failed { "error" } else { "success" };
-                    span.set_attribute(KeyValue::new("openrust.queue.result", result));
+                    span.set_attribute(KeyValue::new("queue.result", result));
                     let mut attributes = attributes.clone();
-                    attributes.push(KeyValue::new("openrust.queue.result", result));
-                    attributes.push(KeyValue::new("openrust.queue.outcome", label));
+                    attributes.push(KeyValue::new("queue.result", result));
+                    attributes.push(KeyValue::new("queue.outcome", label));
                     histogram.record(self.started.elapsed().as_secs_f64(), &attributes);
                 }
                 failed
@@ -774,7 +774,7 @@ impl Observation for SpanObservation {
                     histogram.record(
                         self.started.elapsed().as_secs_f64(),
                         &[
-                            KeyValue::new("openrust.artisan.command", name.clone()),
+                            KeyValue::new("artisan.command", name.clone()),
                             KeyValue::new("error.type", "command"),
                         ],
                     );

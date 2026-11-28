@@ -26,7 +26,7 @@ Artisan 命令（包含說明、清單及版本快速入口）與佇列執行嘗
 
 執行期間的外送 HTTP 與 SQL 操作以目前的 Span 為父節點。HTTP 用戶端 Span 涵蓋每次網路嘗試，直到回應本文傳輸完成或該次嘗試出錯。資料庫 Span 與耗時指標涵蓋預備陳述式、交易查詢與游標，屬性只採用驅動程式和固定的操作名稱，不收集 SQL 本文或繫結值。
 
-透過佇列管理器派發的工作可以攜帶選用追蹤中繼資料。批次派發時，每個工作使用獨立的建立 Span。非同步 Worker 的 Span Link 會關聯工作的來源。既有工作缺少此欄位時仍可照常執行。佇列與命令耗時指標可分別使用 `openrust.queue.job.duration` 和 `openrust.artisan.command.duration` 查詢。
+透過佇列管理器派發的工作可以攜帶選用追蹤中繼資料。批次派發時，每個工作使用獨立的建立 Span。非同步 Worker 的 Span Link 會關聯工作的來源。既有工作缺少此欄位時仍可照常執行。佇列與命令耗時指標可分別使用 `queue.job.duration` 和 `artisan.command.duration` 查詢。
 
 ## 日誌與例外 {#logs-and-errors}
 

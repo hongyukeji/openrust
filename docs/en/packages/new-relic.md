@@ -26,7 +26,7 @@ Artisan commands including help, list, and version shortcuts, and queue attempts
 
 Outgoing HTTP calls and SQL operations recorded during an execution use its active Span as their parent. HTTP client spans cover a transport attempt through response body transfer or the attempt’s final error. Database spans and duration metrics cover prepared statements, transactions, and cursors. Database attributes use the driver and a fixed vocabulary of operations. SQL text and bindings are excluded.
 
-Queue dispatches through the manager can carry optional trace metadata to a Worker. Batch jobs each get their own creation Span. The consumer's Span Link identifies the origin of an asynchronous task. Older payloads without these fields continue to run. Queue and command duration metrics can be queried by their `openrust.queue.job.duration` and `openrust.artisan.command.duration` names.
+Queue dispatches through the manager can carry optional trace metadata to a Worker. Batch jobs each get their own creation Span. The consumer's Span Link identifies the origin of an asynchronous task. Older payloads without these fields continue to run. Queue and command duration metrics can be queried by their `queue.job.duration` and `artisan.command.duration` names.
 
 ## Logs and errors {#logs-and-errors}
 
