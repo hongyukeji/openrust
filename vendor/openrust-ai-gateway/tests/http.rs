@@ -1065,6 +1065,43 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     );
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
+    let request_id = id.strip_prefix("imgtask_").unwrap();
+    assert_eq!(
+        db.table("ai_gateway_usage")
+            .r#where("request_id", "=", request_id)
+            .where_not_null("dispatch_started_at")
+            .where_null("finished_at")
+            .update([("started_at".into(), 1_i64.into())].into_iter().collect())
+            .await?,
+        1
+    );
+    let lookup = format!("--request-id={request_id}");
+    let usage = app.artisan(["ai:gateway:usage:list", &lookup]).await;
+    usage.assert_successful();
+    let usage: Value = serde_json::from_str(&usage.stdout)?;
+    assert_eq!(usage["usage"].as_array().unwrap().len(), 1);
+    assert_eq!(usage["usage"][0]["request_id"], request_id);
+    for (name, flag, reserved) in [
+        ("images", None, "0.04"),
+        ("openai", Some("--account"), "0.02"),
+    ] {
+        let args = ["ai:gateway:budget:recover", name, "--after=1"]
+            .into_iter()
+            .chain(flag);
+        let recovered = app.artisan(args).await;
+        recovered.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&recovered.stdout)?["released"],
+            0
+        );
+        let args = ["ai:gateway:budget:show", name].into_iter().chain(flag);
+        let budget = app.artisan(args).await;
+        budget.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&budget.stdout)?["reserved"],
+            reserved
+        );
+    }
     if db.get_driver_name() == "pgsql" {
         recover_after_checkpoint_process_exit(&mut app, &db, &env_file, &database, &hits).await?;
     }

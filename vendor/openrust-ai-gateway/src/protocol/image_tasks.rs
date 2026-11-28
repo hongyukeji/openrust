@@ -1,6 +1,6 @@
 use super::{
     Facade as _, Gateway, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, Str,
-    authorize, image_upload, images_edits, images_generations, resources,
+    authorize, image_upload, relay_request, resources,
 };
 use openrust::{
     database::{DatabaseError, DatabaseResult},
@@ -415,10 +415,10 @@ async fn execute(
     if key.usage_owner().invocation_scope("image-tasks") != owner {
         return None;
     }
-    let path = if job.edit {
-        "/v1/images/edits"
+    let (path, endpoint) = if job.edit {
+        ("/v1/images/edits", TextEndpoint::ImagesEdits)
     } else {
-        "/v1/images/generations"
+        ("/v1/images/generations", TextEndpoint::ImagesGenerations)
     };
     let (content_type, body) = match job.multipart {
         Some(multipart) if job.edit => (
@@ -438,11 +438,8 @@ async fn execute(
         .ok()?;
     let (parts, body) = raw.into_parts();
     let mut request = Request::from_parts(parts, body);
-    let response = if job.edit {
-        images_edits(&mut request).await
-    } else {
-        images_generations(&mut request).await
-    };
+    let request_id = job.id.strip_prefix("imgtask_")?;
+    let response = relay_request(&mut request, endpoint, None, None, Some(request_id)).await;
     let (parts, body) = response.ok()?.into_parts();
     let bytes = axum::body::to_bytes(body, MAX_RESULT).await.ok()?;
     let mut body: Value = serde_json::from_slice(&bytes).ok()?;
