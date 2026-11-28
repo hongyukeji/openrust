@@ -193,6 +193,8 @@ Windows x64 MSVC 使用 Rust 1.95.0 和隔离源码 `02f9871d9`，通过 `cargo 
 
 SQLite 下继续通过四家点播、Sightengine 短视频语音及 Hive 无签名查单提示共六组。使用同一 Windows 制品、FFmpeg 9.1 和 SeaweedFS 4.53，覆盖实际 HTTP、Artisan、独立 Worker、私有视频版本、时间证据和覆盖判定。六个夹具显式关闭 SQLite 连接后可清理临时库。日志为 `target/tmp/moderation-win-02f9871d9/supplier-*-sqlite-native-video-retry.log`。
 
+PostgreSQL 18.7 和 MySQL 8.4.13 随后复验同样六组，12 次执行均退出 0。每组通过数据库验收脚本使用独立容器，经构建守卫运行。日志位于同一目录，文件名为 `supplier-*-postgres-native-video.log` 和 `supplier-*-mysql-native-video.log`。
+
 ## CM-03K 关联 Sightengine 回调并确认原任务 {#sightengine-callback-association}
 
 `SightengineCallbackProcessor` 复用 Webhook Client 的已验证接收记录和延期预算。按接收范围、路由配置及修订核对可信入口，再按审核应用／租户、驱动、账户别名和供应商任务 ID 匹配原检查。确认字段只保留一份接收记录 ID。终态通知使一次原任务查单到期，仍由审核 Scheduler 和原凭据进行带认证确认；查单预算与完整覆盖门禁保持生效。收到通知时回执尚未写入则由通用接收记录延期，已知接收 ID 时可主动唤醒。跨配置、任务号歧义和非法载荷走确定失败。
