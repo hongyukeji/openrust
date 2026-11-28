@@ -18,20 +18,49 @@ type TestError = Box<dyn Error + Send + Sync>;
 
 #[tokio::test]
 async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<(), TestError> {
+    exercise_oauth(false, false).await
+}
+
+#[tokio::test]
+async fn oauth_refresh_rotation_survives_application_restart() -> Result<(), TestError> {
+    exercise_oauth(true, false).await
+}
+
+#[tokio::test]
+async fn oauth_rejected_refresh_is_not_retried_after_restart() -> Result<(), TestError> {
+    exercise_oauth(true, true).await
+}
+
+async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
+    let state = TestApp::create(|builder| builder)?;
+    let state_directory = state.root().join("oauth-state");
+    std::fs::create_dir(&state_directory)?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let upstream = tokio::spawn(async move {
-        let mint =
-            |token, ttl| json!({"access_token":token,"token_type":"Bearer","expires_in":ttl});
+        let mint = |token, ttl, next| {
+            let mut response = json!({"access_token":token,"token_type":"Bearer","expires_in":ttl});
+            if refresh {
+                response["refresh_token"] = json!(next);
+            }
+            response
+        };
         let token_path = "POST /oauth/token HTTP/1.1";
         let resource_path = "GET /api/v3/contents/generations/tasks/cgt-fixture HTTP/1.1";
+        let refresh_inputs = [
+            "initial-a",
+            "initial-b",
+            "rotated-a1",
+            "rotated-a2",
+            "rotated-a2",
+        ];
+        let mut token_requests = 0;
         for (path, authorization, status, json) in [
-            (token_path, "Basic YTphMQ==", 200, mint("token-a", 1)),
             (
-                resource_path,
-                "Bearer token-a",
+                token_path,
+                "Basic YTphMQ==",
                 200,
-                json!({"id":"cgt-fixture"}),
+                mint("token-a", 1, "rotated-a1"),
             ),
             (
                 resource_path,
@@ -39,26 +68,42 @@ async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<()
                 200,
                 json!({"id":"cgt-fixture"}),
             ),
-            (token_path, "Basic YjpiMQ==", 200, mint("token-b", 60)),
+            (
+                resource_path,
+                "Bearer token-a",
+                200,
+                json!({"id":"cgt-fixture"}),
+            ),
+            (
+                token_path,
+                "Basic YjpiMQ==",
+                200,
+                mint("token-b", 60, "rotated-b1"),
+            ),
             (
                 resource_path,
                 "Bearer token-b",
                 200,
                 json!({"id":"cgt-fixture"}),
             ),
-            (token_path, "Basic YTphMQ==", 200, mint("token-renewed", 60)),
+            (
+                token_path,
+                "Basic YTphMQ==",
+                200,
+                mint("token-renewed", 60, "rotated-a2"),
+            ),
             (resource_path, "Bearer token-renewed", 401, json!({})),
             (
                 token_path,
                 "Basic YTphMQ==",
-                401,
-                json!({"error":"invalid_client"}),
+                if revoked { 400 } else { 401 },
+                json!({"error":if revoked {"invalid_grant"} else {"invalid_client"}}),
             ),
             (
                 token_path,
                 "Basic YTphMQ==",
                 200,
-                mint("token-restarted", 60),
+                mint("token-restarted", 60, "rotated-a3"),
             ),
             (
                 resource_path,
@@ -66,7 +111,10 @@ async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<()
                 200,
                 json!({"id":"cgt-fixture"}),
             ),
-        ] {
+        ]
+        .into_iter()
+        .take(if revoked { 8 } else { 10 })
+        {
             let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
@@ -94,7 +142,13 @@ async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<()
             if path == token_path {
                 let form: std::collections::BTreeMap<_, _> =
                     url::form_urlencoded::parse(&body).into_owned().collect();
-                assert_eq!(form["grant_type"], "client_credentials");
+                if refresh {
+                    assert_eq!(form["grant_type"], "refresh_token");
+                    assert_eq!(form["refresh_token"], refresh_inputs[token_requests]);
+                } else {
+                    assert_eq!(form["grant_type"], "client_credentials");
+                }
+                token_requests += 1;
                 assert_eq!(form["scope"], "video:read");
             }
             let body = json.to_string();
@@ -112,19 +166,30 @@ async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<()
                 .with_config(|_, env| {
                     let url = env.get_utf8("UPSTREAM_URL")?;
                     let token_url = env.get_utf8("TOKEN_URL")?;
-                    let connection = |client_id, client_secret_env| {
-                        json!({
+                    let mode = env.get("OAUTH_REFRESH").as_deref() == Some("true");
+                    let configured_directory = env.get_utf8("OAUTH_STATE_DIRECTORY")?;
+                    let connection = |client_id, client_secret_env, initial_token_env| {
+                        let mut settings = json!({
+                            "token_url":token_url,
+                            "client_id":client_id,"client_secret_env":client_secret_env,"scope":"video:read"
+                        });
+                        if mode {
+                            settings["refresh"] = json!({"initial_token_env":initial_token_env,"state_directory":configured_directory});
+                        }
+                        let mut connection = json!({
                             "driver":"openai-compatible","ark_video_tasks":true,
                             "url":url,
-                            "oauth_client_credentials":{
-                                "token_url":token_url,
-                                "client_id":client_id,"client_secret_env":client_secret_env,"scope":"video:read"
-                            }
-                        })
+                        });
+                        connection[if mode { "oauth_refresh_token" } else { "oauth_client_credentials" }] = settings;
+                        connection
                     };
-                    Ok([("ai".into(), json!({"providers":{
-                        "a":connection("a","OAUTH_SECRET_A"), "b":connection("b","OAUTH_SECRET_B")
-                    }}))].into())
+                    Ok([
+                        ("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
+                        ("ai".into(), json!({"providers":{
+                            "a":connection("a","OAUTH_SECRET_A","OAUTH_INITIAL_A"),
+                            "b":connection("b","OAUTH_SECRET_B","OAUTH_INITIAL_B")
+                        }})),
+                    ].into())
                 })
                 .with_routing(Routing::default().web(|| {
                     Route::get("/oauth-test", || async {
@@ -149,22 +214,57 @@ async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<()
                         assert!(provider.get_ark_video("cgt-fixture").await.unwrap().successful());
                         Response::json(StatusCode::OK, json!({"namespace":provider.ark_video_scope().unwrap()}))
                     })?;
+                    Route::get("/oauth-revoked", || async {
+                        let provider = Ai::text_provider(Some("a")).unwrap();
+                        let provider = provider.ark_video_gateway().unwrap();
+                        assert!(provider.get_ark_video("cgt-fixture").await.is_err());
+                        Response::json(StatusCode::OK, json!({"namespace":provider.ark_video_scope().unwrap()}))
+                    })?;
                     Ok(())
                 }))
         })?;
+        let directory = state_directory
+            .to_str()
+            .unwrap()
+            .trim_start_matches(r"\\?\")
+            .replace('\\', "/");
         std::fs::write(
             app.root().join(".env.testing"),
             format!(
-                "UPSTREAM_URL=http://{address}/api/v3\nTOKEN_URL=http://{address}/oauth/token\nOAUTH_SECRET_A=a1\nOAUTH_SECRET_B=b1\n"
+                "UPSTREAM_URL=http://{address}/api/v3\nTOKEN_URL=http://{address}/oauth/token\nOAUTH_SECRET_A=a1\nOAUTH_SECRET_B=b1\nOAUTH_REFRESH={refresh}\nOAUTH_INITIAL_A=initial-a\nOAUTH_INITIAL_B=initial-b\nOAUTH_STATE_DIRECTORY='{directory}'\n"
             ),
         )?;
         Ok(app)
     };
     let first = app()?.get("/oauth-test").await?;
     first.assert_ok();
-    let restarted = app()?.get("/oauth-restarted").await?;
+    let restarted = app()?
+        .get(if revoked {
+            "/oauth-revoked"
+        } else {
+            "/oauth-restarted"
+        })
+        .await?;
     restarted.assert_ok();
     assert_eq!(first.json::<Value>()?, restarted.json::<Value>()?);
+    if refresh {
+        let files = std::fs::read_dir(&state_directory)?.collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(
+            files
+                .iter()
+                .filter(|file| file
+                    .path()
+                    .extension()
+                    .is_some_and(|extension| extension == "oauth"))
+                .count(),
+            2
+        );
+        for file in files {
+            let contents = std::fs::read_to_string(file.path())?;
+            assert!(!contents.contains("rotated-"));
+            assert!(!contents.contains("initial-"));
+        }
+    }
     upstream.await??;
     Ok(())
 }

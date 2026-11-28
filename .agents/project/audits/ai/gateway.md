@@ -50,6 +50,12 @@
 
 Windows SDK 原生 HTTP 回环通过一项测试，验证 Basic 客户端认证、表单授权、两连接隔离、缓存命中、过期续取、上游 401、授权服务器拒绝和应用重建后的重新取令牌。方舟和 xAI 静态 Bearer 各一项回归通过。日志为 `upstream-oauth-client-credentials.log` 与 `upstream-oauth-static-regression.log`。供应商原生用户授权、刷新令牌轮换及撤销继续按 B01 核对。 [OAuth 2.0 客户端凭据规范](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.4)
 
+## GW-04 上游 OAuth 刷新令牌
+
+具名 Bearer 连接可通过 `oauth_refresh_token` 使用已授权的初始刷新令牌。配置 `token_url`、`client_id`、`client_secret_env`、可选 `scope`，以及 `refresh.initial_token_env` 和 `refresh.state_directory`。状态目录由应用部署方创建并提供一个绝对路径，应用加密密钥在重启时保持可用。轮换状态由应用加密后按连接写入该目录，刷新期间持有文件锁。明确收到 `invalid_grant` 或无法判断刷新是否提交时，保留失效状态，等待新的授权。客户端收到 401 时仍沿用原先的行为，令牌失效后由下一次调用触发刷新。
+
+Windows 原生回环三项通过，覆盖原客户端凭据回归、两个连接分别轮换、应用重建后复用已轮换的刷新令牌，以及 `invalid_grant` 在重建后继续阻止请求。日志为 `upstream-oauth-refresh.log`。配置采用已获授权的刷新令牌作为启动凭据。供应商原生授权交互、主动撤销和真实服务重启继续按 B01 验收。 [OAuth 2.0 刷新授权](https://www.rfc-editor.org/rfc/rfc6749.html#section-6)
+
 ## GW-04 上游账号冷却
 
 `accounts.<provider>.cooldown_seconds` 以命名连接标识账号。收到 429、503 或 529 后，优先使用标准 `Retry-After`，缺少有效值时按配置冷却。所有引用该连接的模型共用状态。复用项目 Cache 和所有者锁，多个并发失败保留更晚的截止时间。冷却账号在发送前退出候选，依序选可用目标。无可用且有冷却候选时返回协议 HTTP 503 和最早重试时间。没有配置冷却的连接沿用原行为。
