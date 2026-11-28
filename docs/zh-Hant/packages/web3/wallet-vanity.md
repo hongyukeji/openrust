@@ -5,7 +5,7 @@
 ## Windows 按兩下啟動
 
 1. 在檔案總管中以滑鼠右鍵點選 Windows x64 ZIP，選擇「全部解壓縮」，開啟解壓縮後的資料夾。
-2. 按兩下 `web3-wallet-vanity.exe`。分享包的範例會產生一個以 `0x8` 開頭、以 `88` 結尾且中間沒有 `4` 的錢包。匯出完成後按 Enter 關閉視窗。
+2. 按兩下 `web3-wallet-vanity.exe`，程式會持續搜尋以 `0x8` 開頭、以 `88` 結尾且中間沒有 `4` 的地址。想停止時按 Ctrl+C，程式會儲存斷點並匯出已有結果。匯出完成後按 Enter 關閉視窗。
 3. 開啟視窗所提示的 CSV，檔案位於同目錄的 `wallets` 資料夾。用記事本複製 `private_key` 欄中帶有 `0x` 的完整私鑰，在錢包中選擇「匯入私鑰」，再核對 `address` 欄。請妥善保管 CSV。
 
 ### 修改規則
@@ -16,7 +16,7 @@
 WEB3_VANITY_PREFIX=8
 WEB3_VANITY_SUFFIX=88
 WEB3_VANITY_EXCLUDE=4
-WEB3_VANITY_COUNT=1
+WEB3_VANITY_COUNT=
 WEB3_VANITY_RESUME=
 ```
 

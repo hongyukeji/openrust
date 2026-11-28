@@ -5,7 +5,7 @@ Search for custom EVM addresses offline. Each match has its own private key, whi
 ## Launch by double-clicking on Windows
 
 1. In File Explorer, right-click the Windows x64 ZIP, select **Extract All**, and open the extracted folder.
-2. Double-click `web3-wallet-vanity.exe`. The sample generates one wallet whose address starts with `0x8`, ends with `88`, and has no `4` in between. Press Enter after the export completes.
+2. Double-click `web3-wallet-vanity.exe` to search continuously for addresses that start with `0x8`, end with `88`, and have no `4` in between. Press Ctrl+C to save a checkpoint and export any matches. Press Enter to close the window after the export.
 3. Open the CSV shown in the window. It is in the `wallets` folder beside the executable. In Notepad, copy the full `private_key` value including `0x`. Select **Import private key** in your wallet, then check the resulting address against the `address` column. Keep the CSV private.
 
 ### Change the rules
@@ -16,7 +16,7 @@ Edit `.env` beside the executable in Notepad, save it as UTF-8, and launch the t
 WEB3_VANITY_PREFIX=8
 WEB3_VANITY_SUFFIX=88
 WEB3_VANITY_EXCLUDE=4
-WEB3_VANITY_COUNT=1
+WEB3_VANITY_COUNT=
 WEB3_VANITY_RESUME=
 ```
 
