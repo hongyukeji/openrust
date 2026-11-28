@@ -671,6 +671,8 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .assert_session_missing_where("errors", serde_json::Value::is_null)
         .assert_session_missing_where("missing", serde_json::Value::is_object)
         .assert_session_missing_input("nullable")
+        .assert_session_missing_inputs(&["nullable", "missing"])
+        .assert_session_missing_keys(&["_old_input.nullable", "missing"])
         .assert_session_has_errors_in("login", &serde_json::json!(["email"]), None)
         .assert_invalid(
             Some(&serde_json::json!({"email":"Invalid"})),
@@ -689,6 +691,12 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     });
     fails(&first, |response| {
         response.assert_session_has_input_where("email", serde_json::Value::is_null);
+    });
+    fails(&first, |response| {
+        response.assert_session_missing_keys(&["missing", "_old_input.email"]);
+    });
+    fails(&first, |response| {
+        response.assert_session_missing_inputs(&["nullable", "email"]);
     });
     let cookie = first
         .headers()

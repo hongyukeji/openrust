@@ -44,6 +44,14 @@ impl TestResponse {
         self
     }
 
+    #[track_caller]
+    pub fn assert_session_missing_keys(&self, keys: &[&str]) -> &Self {
+        for key in keys {
+            self.assert_session_missing(key, None);
+        }
+        self
+    }
+
     /// 断言 Session 字段的值不满足给定条件，缺失字段以 JSON 空值传入。
     #[track_caller]
     pub fn assert_session_missing_where(
@@ -93,6 +101,14 @@ impl TestResponse {
             Arr::get(input, key).is_none_or(Value::is_null),
             "Session 包含闪存输入 {key}"
         );
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_session_missing_inputs(&self, keys: &[&str]) -> &Self {
+        for key in keys {
+            self.assert_session_missing_input(key);
+        }
         self
     }
 
