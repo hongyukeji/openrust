@@ -831,21 +831,12 @@ async fn relay(
             }
         }
     };
-    if state.as_ref().is_some_and(|state| state.background) {
-        if stream_format.is_some() {
-            return protocol.error(
-                StatusCode::BAD_REQUEST,
-                "unsupported_state",
-                "后台响应目前使用 JSON 创建和查询",
-            );
-        }
-        if gateway.usage_store.is_none() {
-            return protocol.error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "usage_unavailable",
-                "后台响应需要启用持久化用量",
-            );
-        }
+    if state.as_ref().is_some_and(|state| state.background) && gateway.usage_store.is_none() {
+        return protocol.error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "usage_unavailable",
+            "后台响应需要启用持久化用量",
+        );
     }
     let response_options = ResponseOptions {
         stream: stream_format,
@@ -1420,6 +1411,16 @@ async fn relay(
                     return xai_speech::respond(upstream, format, call).await;
                 }
                 if state.as_ref().is_some_and(|state| state.background) {
+                    if response_options.stream.is_some() {
+                        return response_state::stream_background_create(
+                            upstream,
+                            target,
+                            state_context.expect("后台响应需要归属上下文"),
+                            compact_context,
+                            call,
+                            gateway.usage_store.as_ref().expect("后台响应需要用量存储"),
+                        );
+                    }
                     return response_state::respond_background(
                         upstream,
                         target,

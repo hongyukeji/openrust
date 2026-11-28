@@ -266,6 +266,8 @@ Schedule::configure(|schedule| {
 
 ### Responses 背景執行 {#responses-background}
 
+同時設定 `"background": true` 和 `"stream": true` 可接收 SSE。保存 `response.created` 傳回的閘道回應 ID 和最後一筆已儲存事件的 `sequence_number`。中斷後使用同一 Key 請求 `GET /v1/responses/{response_id}?stream=true&starting_after=<sequence_number>`。串流請求使用預設完成時限，續讀沿用原用量嘗試及費率快照。
+
 開啟閘道用量持久化。對已啟用 `responses_state` 的模型，在 Responses JSON 請求中傳入 `"background": true`。上游狀態為 `queued` 或 `in_progress` 時，使用同一 Key 透過 `GET /v1/responses/{response_id}` 繼續查詢。透過 `POST /v1/responses/{response_id}/cancel` 取消。使用同一資料庫、應用程式加密金鑰及上游憑證的閘道執行個體可以接續查詢和取消。
 
 閘道在讀到終態後結算原生成嘗試，查詢和取消不會另記生成嘗試。觀察到終態後可以刪除回應。上游決定保留期限，包括 `store: false` 時的暫時可用期限。背景串流、完成時間視窗選項及自動輪詢另行處理。

@@ -1,7 +1,12 @@
-use std::sync::Arc;
+use std::{convert::Infallible, sync::Arc};
 
+use eventsource_stream::Eventsource as _;
+use futures_util::StreamExt as _;
 use hmac_sha256::HMAC;
-use openrust::{encryption::Encrypter, http::client, log::LogContext, support::facades::Crypt};
+use openrust::{
+    cache::limiters::ConcurrencyLease, encryption::Encrypter, http::client, log::LogContext,
+    support::facades::Crypt,
+};
 use openrust_ai::TextProvider;
 use serde_json::json;
 
@@ -16,8 +21,8 @@ use subtle::ConstantTimeEq;
 
 use super::{
     Admission, AiError, Facade as _, Gateway, HttpFuture, HttpResult, Key, Protocol, Request,
-    Response, StatusCode, Target, TextEndpoint, Value, account_state_unavailable, admit, authorize,
-    compact, downstream_headers, rename_model,
+    Response, StatusCode, StreamFormat, Target, TextEndpoint, Value, account_state_unavailable,
+    admit, authorize, compact, downstream_headers, rename_model,
 };
 
 const PREFIX: &str = "resp_or_";
@@ -31,6 +36,8 @@ struct Binding {
     scope: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     attempt: Option<String>,
+    #[serde(default)]
+    streaming: bool,
 }
 
 pub(super) struct State {
@@ -47,6 +54,7 @@ pub(super) struct Context {
     previous: Option<String>,
     issued: Option<(String, String)>,
     attempt: Option<String>,
+    streaming: bool,
 }
 
 pub(super) fn prepare(
@@ -106,6 +114,7 @@ impl State {
             previous: self.previous.clone(),
             issued: None,
             attempt: None,
+            streaming: false,
         })
     }
 }
@@ -165,6 +174,7 @@ impl Context {
             upstream: id.into(),
             scope: self.scope.clone(),
             attempt: self.attempt.clone(),
+            streaming: self.streaming,
         };
         let raw = self
             .crypt
@@ -250,21 +260,55 @@ enum Resource {
     InputItems,
 }
 
+fn stream_cursor(query: &str) -> Result<Option<Option<u64>>, &'static str> {
+    let mut streaming = None;
+    let mut cursor = None;
+    for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
+        match key.as_ref() {
+            "stream" if streaming.is_none() => {
+                streaming = Some(match value.as_ref() {
+                    "true" => true,
+                    "false" => false,
+                    _ => return Err("stream 须为布尔值"),
+                });
+            }
+            "starting_after" if cursor.is_none() => {
+                cursor = Some(value.parse().map_err(|_| "starting_after 须为非负整数")?);
+            }
+            _ => return Err("响应查询参数无效或重复"),
+        }
+    }
+    match (streaming, cursor) {
+        (Some(true), cursor) => Ok(Some(cursor)),
+        (_, None) => Ok(None),
+        _ => Err("starting_after 需要流式续读"),
+    }
+}
+
 async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
         Err(response) => return response,
     };
-    if resource != Resource::InputItems
-        && request.uri().query().is_some_and(|query| !query.is_empty())
-    {
-        return PROTOCOL.error(
-            StatusCode::BAD_REQUEST,
-            "unsupported_parameter",
-            "持久响应读取仅支持 JSON",
-        );
-    }
+    let query_string = request.uri().query().unwrap_or_default();
+    let resume = match resource {
+        Resource::Get => match stream_cursor(query_string) {
+            Ok(resume) => resume,
+            Err(message) => {
+                return PROTOCOL.error(StatusCode::BAD_REQUEST, "unsupported_parameter", message);
+            }
+        },
+        Resource::InputItems => None,
+        _ if query_string.is_empty() => None,
+        _ => {
+            return PROTOCOL.error(
+                StatusCode::BAD_REQUEST,
+                "unsupported_parameter",
+                "此响应操作不支持查询参数",
+            );
+        }
+    };
     let Some((id, binding, crypt)) = request.route("response_id").and_then(|id| {
         let crypt = Crypt::get_facade_root().ok()?;
         Some((id, read(&crypt, id)?, crypt))
@@ -304,6 +348,13 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
     } else {
         None
     };
+    if resume.is_some() && (!binding.streaming || binding.attempt.is_none()) {
+        return PROTOCOL.error(
+            StatusCode::BAD_REQUEST,
+            "unsupported_state",
+            "只有流式创建的后台响应可续读",
+        );
+    }
     if resource == Resource::Delete
         && let Some((store, attempt)) = background_store.zip(binding.attempt.as_deref())
     {
@@ -335,7 +386,7 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
     if let Some(response) = admit(&key, PROTOCOL).await? {
         return Ok(response);
     }
-    let lease = if let Some(account) = &target.account {
+    let mut lease = if let Some(account) = &target.account {
         match account
             .acquire(gateway.account_cache_store.as_deref())
             .await
@@ -354,6 +405,12 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
         None
     };
     let result = match resource {
+        Resource::Get if resume.is_some() => {
+            target
+                .provider
+                .stream_response_resource(&binding.upstream, resume.flatten())
+                .await
+        }
         Resource::Get | Resource::Delete => {
             target
                 .provider
@@ -368,7 +425,9 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
                 .await
         }
     };
-    if let Some(lease) = lease {
+    if resume.is_none()
+        && let Some(lease) = lease.take()
+    {
         let _ = lease.release().await;
     }
     let reply = match result {
@@ -396,6 +455,34 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
             );
         }
         _ => {}
+    }
+    if let Some(cursor) = resume {
+        let context = Context {
+            crypt,
+            model: binding.model.clone(),
+            scope: binding.scope,
+            store: true,
+            previous: None,
+            issued: Some((binding.upstream.clone(), id.into())),
+            attempt: binding.attempt,
+            streaming: true,
+        };
+        let compact_context = model
+            .supports_for(TextEndpoint::CompactResponses, &key)
+            .then(|| compact::Context::new(&key, &context.model, target))
+            .flatten();
+        return stream_background(
+            reply,
+            target.provider.clone(),
+            context,
+            compact_context,
+            background_store.expect("后台响应需要用量存储").clone(),
+            BackgroundStream::Resume {
+                id: binding.upstream,
+                cursor,
+                lease,
+            },
+        );
     }
     let mut data = reply.json::<Value>().unwrap_or(Value::Null);
     let mut context = model
@@ -434,6 +521,131 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
     }
     Response::json(reply.status(), data)
         .map(|response| response.with_headers(downstream_headers(reply.headers())))
+}
+
+enum BackgroundStream {
+    Create(Box<Call>),
+    Resume {
+        id: String,
+        cursor: Option<u64>,
+        lease: Option<ConcurrencyLease>,
+    },
+}
+
+pub(super) fn stream_background_create(
+    upstream: client::Response,
+    target: &Target,
+    mut context: Context,
+    compact_context: Option<compact::Context>,
+    call: Call,
+    store: &UsageStore,
+) -> HttpResult {
+    context.attempt = call.attempt_id().map(str::to_owned);
+    context.streaming = true;
+    stream_background(
+        upstream,
+        target.provider.clone(),
+        context,
+        compact_context,
+        store.clone(),
+        BackgroundStream::Create(Box::new(call)),
+    )
+}
+
+fn stream_background(
+    upstream: client::Response,
+    provider: Arc<dyn TextProvider>,
+    mut context: Context,
+    mut compact_context: Option<compact::Context>,
+    store: UsageStore,
+    mode: BackgroundStream,
+) -> HttpResult {
+    let status = upstream.status();
+    let mut headers = downstream_headers(upstream.headers());
+    let is_sse = upstream
+        .headers()
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("text/event-stream"));
+    let (true, Ok(body), Some(attempt)) = (is_sse, upstream.into_stream(), context.attempt.clone())
+    else {
+        return malformed();
+    };
+    headers.insert(
+        http::header::CONTENT_TYPE,
+        http::HeaderValue::from_static("text/event-stream"),
+    );
+    let error = PROTOCOL.stream_error_body();
+    let stream = async_stream::stream! {
+        let (mut call, mut id, mut cursor, _lease) = match mode {
+            BackgroundStream::Create(call) => (Some(call), None, None, None),
+            BackgroundStream::Resume { id, cursor, lease } => (None, Some(id), cursor, lease),
+        };
+        let mut format = StreamFormat::EventSource;
+        let mut events = body.eventsource();
+        while let Some(event) = events.next().await {
+            let Ok(event) = event else { break };
+            let Ok(mut data) = serde_json::from_str::<Value>(&event.data) else { break };
+            if data["type"] == "keepalive" {
+                yield Ok::<_, Infallible>(format.event(event, &data));
+                continue;
+            }
+            let Some(sequence) = data["sequence_number"].as_u64() else { break };
+            if cursor.is_some_and(|cursor| sequence <= cursor) {
+                continue;
+            }
+            cursor = Some(sequence);
+            let terminal = match data["type"].as_str() {
+                Some("response.completed") => Some("completed"),
+                Some("response.failed") => Some("failed"),
+                Some("response.incomplete") => Some("incomplete"),
+                Some("response.cancelled") => Some("cancelled"),
+                Some(kind) if kind.starts_with("response.") && event.event != "error" => None,
+                _ => break,
+            };
+            if id.is_none() {
+                if data["type"] != "response.created" || data["response"]["object"] != "response" {
+                    break;
+                }
+                let Some(original) = data["response"]["id"].as_str().filter(|id| valid_upstream(id)) else { break };
+                let Some(call) = call.as_mut() else { break };
+                if !call.park_background(&background_resource(original)).await {
+                    break;
+                }
+                id = Some(original.to_owned());
+            }
+            let original = id.as_deref().expect("后台响应已获得上游标识");
+            if let Some(expected) = terminal {
+                let response = &data["response"];
+                if response["id"] != original || response["status"] != expected
+                    || finish_background(&store, &attempt, original, response, provider.as_ref()).await.is_err()
+                {
+                    break;
+                }
+            }
+            if !compact::protect_event(&mut data, compact_context.as_mut())
+                || !context.rewrite_event(&mut data, terminal.is_some())
+            {
+                break;
+            }
+            if let Some(response) = data.get_mut("response") {
+                rename_model(response, &context.model);
+            }
+            rename_model(&mut data, &context.model);
+            yield Ok(format.event(event, &data));
+            if terminal.is_some() {
+                return;
+            }
+        }
+        // 已登记的后台请求等待续读或 JSON 查询观察其终态。
+        if let Some(call) = call.as_mut() && id.is_none() {
+            call.outcome("incomplete_stream");
+            call.settle().await;
+        }
+        yield Ok(format.error(&error));
+    };
+    Ok(Response::stream(status, stream).with_headers(headers))
 }
 
 pub(super) async fn respond_background(

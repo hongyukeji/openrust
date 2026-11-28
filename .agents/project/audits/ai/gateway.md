@@ -571,6 +571,12 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 - [OpenAI Python SDK 分页入口](https://github.com/openai/openai-python/blob/main/src/openai/resources/responses/input_items.py)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)
 
+### Responses 后台流式提交与续读
+
+启用持久状态和用量存储的原生 OpenAI 模型支持后台 SSE 创建及 `GET /v1/responses/{response_id}?stream=true&starting_after=…`。网关在公开 `response.created` 前登记上游资源，续读绑定原 Key、上游账号和用量尝试。业务事件沿用上游序号，游标过滤跳过已读事件，保活事件独立转发。已登记的流中断后继续保留待结算状态，原生终态复用 JSON 路径的事务结算。旧响应标识仍可用于 JSON 读取，只有流式创建的后台响应可续读。 [OpenAI 后台流式指南](https://developers.openai.com/api/docs/guides/background#streaming-a-background-response)
+
+Windows x64 MSVC、Rust 1.95.0。SQLite 的 `--test http --test chat_responses` 共 11 项通过。PostgreSQL 18.7 和 MySQL 8.4.13 在各自独立数据库重复执行新增 SSE 用例和原 JSON 结算用例，四项均通过。回环上游从创建流断开后，续读透传游标、跳过重复事件，响应 ID 保持一致，重复终态只保留一条用量记录。跨 Key、无效游标和 JSON 创建后要求续读均被拒绝。两个 AI 包库级严格 Clippy 与三语站点构建通过。日志位于 `target/tmp/moderation-win-02f9871d9/`，文件名匹配 `gateway-background-stream-*-verified.log`、`gateway-*-background_response*-verified.log` 和 `gateway-stream-docs.log`。跨进程重启续读、无人查询及到期恢复、生产上游与完成时间窗费率仍待验。
+
 ### Responses 后台执行与终态结算
 
 在启用用量持久化的原生 OpenAI 模型上，`responses_state` 允许 JSON 请求传入 `background: true`。使用同一网关 Key 查询 `GET /v1/responses/{response_id}` 或通过 `POST /v1/responses/{response_id}/cancel` 取消。响应标识将原用量尝试和上游归属一起加密保存。网关在返回标识前登记上游资源，保留创建时的请求 ID、费用快照及预算预占。出站后不换账号重试。删除前需通过查询或取消观察终态。固定 Sub2API 基线未开放对应取消子路径。

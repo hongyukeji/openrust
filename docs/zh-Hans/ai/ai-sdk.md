@@ -266,6 +266,8 @@ Schedule::configure(|schedule| {
 
 ### Responses 后台执行 {#responses-background}
 
+同时设置 `"background": true` 和 `"stream": true` 可接收 SSE。保存 `response.created` 返回的网关响应 ID 和最后一条已存储事件的 `sequence_number`。断流后用同一 Key 请求 `GET /v1/responses/{response_id}?stream=true&starting_after=<sequence_number>`。流式请求使用默认完成时间窗，续读沿用原用量尝试及费率快照。
+
 开启网关用量持久化。对已启用 `responses_state` 的模型，在 Responses JSON 请求中传入 `"background": true`。上游状态为 `queued` 或 `in_progress` 时，使用同一 Key 通过 `GET /v1/responses/{response_id}` 继续查询。通过 `POST /v1/responses/{response_id}/cancel` 取消。使用同一数据库、应用加密密钥和上游凭证的网关实例可以接续查询和取消。
 
 网关在读到终态后结算原生成尝试，查询和取消不会另记生成尝试。观察到终态后可以删除响应。上游决定保留期限，包括 `store: false` 时的临时可用期限。后台流式传输、完成时间窗口选项及自动轮询另行处理。

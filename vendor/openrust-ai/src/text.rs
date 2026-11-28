@@ -283,6 +283,14 @@ pub trait TextProvider: Send + Sync {
         Box::pin(async { Err(AiError::EndpointNotSupported) })
     }
 
+    fn stream_response_resource<'a>(
+        &'a self,
+        _id: &'a str,
+        _starting_after: Option<u64>,
+    ) -> HttpFuture<'a, AiResult<Response>> {
+        Box::pin(async { Err(AiError::EndpointNotSupported) })
+    }
+
     fn response_input_items<'a>(
         &'a self,
         _id: &'a str,
@@ -1035,6 +1043,28 @@ impl TextProvider for OpenAiTextProvider {
             self.connection
                 .request(None)?
                 .send(http::Method::POST, &path)
+                .await
+                .map_err(transport_error)
+        })
+    }
+
+    fn stream_response_resource<'a>(
+        &'a self,
+        id: &'a str,
+        starting_after: Option<u64>,
+    ) -> HttpFuture<'a, AiResult<Response>> {
+        Box::pin(async move {
+            if !self.supports_response_state() {
+                return Err(AiError::EndpointNotSupported);
+            }
+            let mut path = format!("{}?stream=true", response_path(id)?);
+            if let Some(cursor) = starting_after {
+                path.push_str(&format!("&starting_after={cursor}"));
+            }
+            self.connection
+                .request(None)?
+                .stream()
+                .get(&path)
                 .await
                 .map_err(transport_error)
         })

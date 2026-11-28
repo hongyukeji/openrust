@@ -121,10 +121,19 @@ async fn disabled_routes_are_unavailable() -> TestResult {
 
 #[tokio::test]
 async fn background_response_keeps_one_usage_attempt_across_status_reads() -> TestResult {
+    background_response(false).await
+}
+
+#[tokio::test]
+async fn background_response_resumes_an_interrupted_stream_and_settles_once() -> TestResult {
+    background_response(true).await
+}
+
+async fn background_response(streaming: bool) -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let upstream = tokio::spawn(async move {
-        for (request, status) in [
+        let json_requests = [
             ("POST /private/v1/responses HTTP/1.1", "queued"),
             (
                 "GET /private/v1/responses/resp_fixture HTTP/1.1",
@@ -138,7 +147,24 @@ async fn background_response_keeps_one_usage_attempt_across_status_reads() -> Te
                 "GET /private/v1/responses/resp_fixture HTTP/1.1",
                 "completed",
             ),
-        ] {
+        ];
+        let stream_requests = [
+            ("POST /private/v1/responses HTTP/1.1", "in_progress"),
+            (
+                "GET /private/v1/responses/resp_fixture?stream=true&starting_after=1 HTTP/1.1",
+                "completed",
+            ),
+            (
+                "GET /private/v1/responses/resp_fixture?stream=true&starting_after=1 HTTP/1.1",
+                "completed",
+            ),
+        ];
+        let requests = if streaming {
+            &stream_requests[..]
+        } else {
+            &json_requests[..]
+        };
+        for &(request, status) in requests {
             let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
                 .await
                 .unwrap()
@@ -165,17 +191,33 @@ async fn background_response_keeps_one_usage_attempt_across_status_reads() -> Te
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(body["background"], true);
                 assert_eq!(body["store"], true);
+                assert_eq!(body["stream"].as_bool().unwrap_or(false), streaming);
             }
             let usage = if status == "completed" {
                 json!({"input_tokens":14,"output_tokens":2,"total_tokens":16})
             } else {
                 Value::Null
             };
-            let reply = json!({"id":"resp_fixture","object":"response","model":"private-responses",
-                               "status":status,"usage":usage,"output":[]})
-            .to_string();
+            let response = json!({"id":"resp_fixture","object":"response","model":"private-responses",
+                                 "status":status,"usage":usage,"output":[]});
+            let (content_type, reply) = if streaming {
+                let delta = json!({"type":"response.output_text.delta","sequence_number":1,"delta":"fixture"});
+                let event = if status == "completed" {
+                    json!({"type":"response.completed","sequence_number":2,"response":response})
+                } else {
+                    json!({"type":"response.created","sequence_number":0,"response":response})
+                };
+                let reply = if status == "completed" {
+                    format!("data: {delta}\n\ndata: {event}\n\n")
+                } else {
+                    format!("data: {event}\n\ndata: {delta}\n\n")
+                };
+                ("text/event-stream", reply)
+            } else {
+                ("application/json", response.to_string())
+            };
             let head = format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 reply.len()
             );
             socket.get_mut().write_all(head.as_bytes()).await.unwrap();
@@ -188,9 +230,16 @@ async fn background_response_keeps_one_usage_attempt_across_status_reads() -> Te
         builder.with_providers(providers).with_config(|base, env| {
             let mut values = config(base, env)?;
             values.insert("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}));
-            values.insert("database".into(), json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":base.join("background.sqlite")}}}));
+            let external_database = env.get("OPENRUST_TEST_POSTGRES_URL").map(|url| ("pgsql", url))
+                .or_else(|| env.get("OPENRUST_TEST_MYSQL_URL").map(|url| ("mysql", url)));
+            let connection = match external_database {
+                Some((driver, url)) => json!({"driver":driver,"url":url,
+                    "prefix":env.get("BACKGROUND_TEST_PREFIX"), "prefix_indexes": driver == "pgsql"}),
+                None => json!({"driver":"sqlite","database":base.join("background.sqlite")}),
+            };
+            values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
             let gateway = values.get_mut("ai_gateway").unwrap();
-            gateway["usage"] = json!({"enabled":true,"connection":"sqlite"});
+            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["models"]["public-responses"]["responses_state"] = true.into();
             gateway["keys"]["other"] = json!({"key_env":"CALLER_OTHER","models":["public-responses"]});
             Ok(values)
@@ -200,7 +249,8 @@ async fn background_response_keeps_one_usage_attempt_across_status_reads() -> Te
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\n"
+            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX={}\n",
+            if streaming { "bgs_" } else { "bgj_" },
         ),
     )?;
     app.artisan(["migrate", "--force"])
@@ -211,15 +261,54 @@ async fn background_response_keeps_one_usage_attempt_across_status_reads() -> Te
         &mut app,
         "/v1/responses",
         token,
-        Some(json!({"model":"public-responses","input":"fixture","background":true})),
+        Some(json!({"model":"public-responses","input":"fixture","background":true,"stream":streaming})),
     )
     .await?;
     response.assert_ok();
-    let created = response.json::<Value>()?;
-    assert_eq!(created["status"], "queued");
+    let read_stream = |response: &TestResponse| -> Vec<Value> {
+        std::str::from_utf8(response.body())
+            .unwrap()
+            .lines()
+            .filter_map(|line| line.strip_prefix("data: "))
+            .map(|data| serde_json::from_str(data).unwrap())
+            .collect()
+    };
+    let created = if streaming {
+        let events = read_stream(&response);
+        assert_eq!(events[0]["type"], "response.created");
+        assert_eq!(events[1]["sequence_number"], 1);
+        assert_eq!(events.len(), 3, "上游中断应结束下游流");
+        events[0]["response"].clone()
+    } else {
+        let response = response.json::<Value>()?;
+        assert_eq!(response["status"], "queued");
+        response
+    };
     let id = created["id"].as_str().unwrap();
     assert_ne!(id, "resp_fixture");
-    let path = format!("/v1/responses/{id}");
+    for query in [
+        "starting_after=1",
+        "stream=true&starting_after=-1",
+        "stream=true&stream=false",
+    ] {
+        let invalid = format!("/v1/responses/{id}?{query}");
+        assert_eq!(
+            send(&mut app, &invalid, token, None).await?.status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    if !streaming {
+        let unsupported = format!("/v1/responses/{id}?stream=true");
+        assert_eq!(
+            send(&mut app, &unsupported, token, None).await?.status(),
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let path = if streaming {
+        format!("/v1/responses/{id}?stream=true&starting_after=1")
+    } else {
+        format!("/v1/responses/{id}")
+    };
     assert_eq!(
         send(&mut app, &path, Some("Bearer other-caller"), None)
             .await?
@@ -239,10 +328,23 @@ async fn background_response_keeps_one_usage_attempt_across_status_reads() -> Te
             .await?,
         1
     );
-    for status in ["in_progress", "completed", "completed"] {
+    let statuses = if streaming {
+        &["completed", "completed"][..]
+    } else {
+        &["in_progress", "completed", "completed"][..]
+    };
+    for &status in statuses {
         let response = send(&mut app, &path, token, None).await?;
         response.assert_ok();
-        let response = response.json::<Value>()?;
+        let response = if streaming {
+            let events = read_stream(&response);
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0]["type"], "response.completed");
+            assert_eq!(events[0]["sequence_number"], 2);
+            events[0]["response"].clone()
+        } else {
+            response.json::<Value>()?
+        };
         assert_eq!(response["id"], id);
         assert_eq!(response["status"], status);
         assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
