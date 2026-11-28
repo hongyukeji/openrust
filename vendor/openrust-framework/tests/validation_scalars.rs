@@ -385,6 +385,51 @@ async fn in_array_distinguishes_escaped_literal_keys_from_nested_paths() {
 }
 
 #[tokio::test]
+async fn in_array_uses_the_current_rows_index_and_requires_enough_wildcard_indices() {
+    let data = Data::new(json!({
+        "rows": [
+            {"value": "first", "allowed": "first"},
+            {"value": "first", "allowed": "second"}
+        ]
+    }))
+    .unwrap();
+    let mut validator = Factory::default()
+        .make(
+            data.clone(),
+            RuleSet::parse([("rows.*.value", "in_array:rows.*.allowed")]).unwrap(),
+            Default::default(),
+            Default::default(),
+        )
+        .unwrap();
+    assert!(!validator.passes().await.unwrap());
+    assert!(
+        validator
+            .errors()
+            .first(Some("rows.0.value"), None)
+            .is_empty()
+    );
+    assert!(
+        !validator
+            .errors()
+            .first(Some("rows.1.value"), None)
+            .is_empty()
+    );
+
+    let mut validator = Factory::default()
+        .make(
+            data,
+            RuleSet::parse([("rows.*.value", "in_array:rows.*.allowed.*")]).unwrap(),
+            Default::default(),
+            Default::default(),
+        )
+        .unwrap();
+    assert!(matches!(
+        validator.passes().await,
+        Err(openrust::validation::ValidationError::InvalidPath)
+    ));
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),
