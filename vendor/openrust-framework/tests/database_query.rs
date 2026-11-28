@@ -608,6 +608,24 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             .unwrap(),
         "|second|third"
     );
+    let keyed = table()
+        .select(["label", "id"])
+        .select_raw(
+            "case when id < 3 then '1' else null end as grouping_key",
+            vec![],
+        )
+        .order_by("id", "asc")
+        .pluck_keyed("query_sole_items.label", "grouping_key")
+        .await
+        .unwrap();
+    assert_eq!(keyed.count(), 2);
+    assert_eq!(keyed.get(1), Some(&Value::from("second")));
+    assert_eq!(keyed.get(""), Some(&Value::from("third")));
+    let same_column = table()
+        .pluck_keyed("id AS SelectedId", "id AS SelectedId")
+        .await
+        .unwrap();
+    assert_eq!(same_column.get(3), Some(&Value::Integer(3)));
     assert!(table().select(["label"]).pluck("id").await.is_err());
     assert_eq!(
         table()

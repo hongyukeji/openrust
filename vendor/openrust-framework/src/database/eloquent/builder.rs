@@ -16,7 +16,7 @@ use crate::{
     pagination::{
         CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions, Paginator,
     },
-    support::{ArrayKey, Collection as ValueCollection},
+    support::Collection as ValueCollection,
 };
 
 use super::concerns::queries_relationships::cast_existence;
@@ -3455,7 +3455,7 @@ impl<M: Model> Builder<'static, M> {
                 let mut columns = row.into_columns().into_iter();
                 let value = columns.next().ok_or(DatabaseError::RecordNotFound)?;
                 let (_, key) = columns.next().ok_or(DatabaseError::RecordNotFound)?;
-                raw.put(pluck_array_key(key)?, value);
+                raw.put(crate::database::value::pluck_array_key(key)?, value);
             }
             let mut values = ValueCollection::new();
             for (key, (name, value)) in raw {
@@ -3819,21 +3819,6 @@ fn run_after_query<M: Model>(
         models = callback(models)?;
     }
     Ok(models)
-}
-
-fn pluck_array_key(value: Value) -> DatabaseResult<ArrayKey> {
-    match value {
-        Value::Integer(value) => Ok(value.into()),
-        Value::Unsigned(value) => Ok(value.to_string().into()),
-        Value::Real(value) if value.is_finite() => Ok(integer_key(Value::Real(value)).into()),
-        Value::Bool(value) => Ok(value.into()),
-        Value::Text(value) => Ok(value.into()),
-        Value::Null => Ok("".into()),
-        Value::Bytes(value) => String::from_utf8(value)
-            .map(Into::into)
-            .map_err(|_| DatabaseError::InvalidQuery("列值集合的键必须是有效 UTF-8")),
-        _ => Err(DatabaseError::InvalidQuery("列值集合须使用标量作为键")),
-    }
 }
 
 struct Hydration<M: Model> {

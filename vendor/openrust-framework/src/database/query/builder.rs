@@ -5,6 +5,7 @@ use futures_util::TryStreamExt as _;
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseResult, Row, Transaction, Value,
 };
+use crate::support::Collection;
 
 use super::{
     Conditions, Expression, QueryLock,
@@ -1104,15 +1105,7 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn pluck(self, column: &str) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let output = if let Some(alias) = column
-                .as_bytes()
-                .windows(4)
-                .rposition(|part| part.eq_ignore_ascii_case(b" as "))
-            {
-                &column[alias + 4..]
-            } else {
-                column.rsplit('.').next().unwrap_or(column)
-            };
+            let output = pluck_output(column);
             let query = if self.has_columns() {
                 self
             } else {
@@ -1122,14 +1115,34 @@ impl<'connection> Builder<'connection> {
                 .get()
                 .await?
                 .into_iter()
-                .map(|row| {
-                    row.into_columns()
-                        .into_iter()
-                        .rfind(|(name, _)| name == output)
-                        .map(|(_, value)| value)
-                        .ok_or(DatabaseError::InvalidQuery("查询结果缺少 pluck 指定的列"))
-                })
+                .map(|row| pluck_column(&row, output).cloned())
                 .collect()
+        })
+    }
+
+    /// 以指定列为键取值，重复键使用最后一行的值。
+    #[track_caller]
+    pub fn pluck_keyed(
+        self,
+        column: &str,
+        key: &str,
+    ) -> impl Future<Output = DatabaseResult<Collection<Value>>> {
+        crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
+            let query = if self.has_columns() {
+                self
+            } else if key == column {
+                self.select([column])
+            } else {
+                self.select([column, key])
+            };
+            let (output, key_output) = (pluck_output(column), pluck_output(key));
+            let mut values = Collection::new();
+            for row in query.get().await? {
+                let key = pluck_column(&row, key_output)?.clone();
+                let value = pluck_column(&row, output)?.clone();
+                values.put(crate::database::value::pluck_array_key(key)?, value);
+            }
+            Ok(values)
         })
     }
 
@@ -1624,6 +1637,26 @@ impl<'connection> Builder<'connection> {
 
 fn first_value(rows: Vec<Row>) -> DatabaseResult<Value> {
     rows.into_iter().next().map_or(Ok(Value::Null), Row::scalar)
+}
+
+fn pluck_output(column: &str) -> &str {
+    if let Some(alias) = column
+        .as_bytes()
+        .windows(4)
+        .rposition(|part| part.eq_ignore_ascii_case(b" as "))
+    {
+        &column[alias + 4..]
+    } else {
+        column.rsplit('.').next().unwrap_or(column)
+    }
+}
+
+fn pluck_column<'a>(row: &'a Row, output: &str) -> DatabaseResult<&'a Value> {
+    row.columns()
+        .iter()
+        .rfind(|(name, _)| name == output)
+        .map(|(_, value)| value)
+        .ok_or(DatabaseError::InvalidQuery("查询结果缺少 pluck 指定的列"))
 }
 
 fn aggregate_value(rows: Vec<Row>) -> DatabaseResult<Option<Value>> {

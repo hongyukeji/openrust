@@ -7,6 +7,7 @@ use sqlx::{
 };
 
 use super::{DatabaseError, DatabaseResult};
+use crate::support::{ArrayKey, php_integer_cast};
 
 /// An SQL parameter or result value. Exact decimals are represented as text.
 #[derive(Clone, Debug, PartialEq)]
@@ -20,6 +21,23 @@ pub enum Value {
     Text(String),
     Bytes(Vec<u8>),
     Json(serde_json::Value),
+}
+
+pub(super) fn pluck_array_key(value: Value) -> DatabaseResult<ArrayKey> {
+    match value {
+        Value::Integer(value) => Ok(value.into()),
+        Value::Unsigned(value) => Ok(value.to_string().into()),
+        Value::Real(value) if value.is_finite() => {
+            Ok(php_integer_cast(&serde_json::Value::from(value)).into())
+        }
+        Value::Bool(value) => Ok(value.into()),
+        Value::Text(value) => Ok(value.into()),
+        Value::Null => Ok("".into()),
+        Value::Bytes(value) => String::from_utf8(value)
+            .map(Into::into)
+            .map_err(|_| DatabaseError::InvalidQuery("列值集合的键必须是有效 UTF-8")),
+        _ => Err(DatabaseError::InvalidQuery("列值集合须使用标量作为键")),
+    }
 }
 
 impl From<&str> for Value {
