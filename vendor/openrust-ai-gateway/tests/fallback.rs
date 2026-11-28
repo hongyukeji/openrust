@@ -108,19 +108,49 @@ async fn send(
 
 #[tokio::test]
 async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
+    use openrust::database::Value as SqlValue;
+
     let unavailable = ("503 Service Unavailable", "application/json", "{}");
-    let (primary, first) = fixture("primary-key", "primary", vec![unavailable]).await;
+    let success = (
+        "200 OK",
+        "application/json",
+        r#"{"model":"backup","choices":[{"message":{"content":"backup"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#,
+    );
+    let (primary, first) = fixture("primary-key", "primary", vec![unavailable, unavailable]).await;
     let (backup, second) = fixture_with_headers(
         "backup-key",
         "backup",
-        vec![unavailable],
+        vec![unavailable, success],
         "Retry-After: 0\r\n",
     )
     .await;
-    let gateway = TestApp::create(|builder| {
+    let mut gateway = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();
         providers.extend(openrust_ai_gateway::package_providers());
-        builder.with_providers(providers).with_config(config)
+        builder.with_providers(providers).with_config(|path, env| {
+            let mut values = config(path, env)?;
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["billing"] = json!({"enabled":true,"version":"fixture",
+                "upstream":{
+                    "deepseek":{"primary":{"currency":"USD","input":"1","output":"2"}},
+                    "openai":{"backup":{"currency":"USD","input":"1","output":"2"}}
+                },
+                "downstream":{"public":{"currency":"USD","input":"2","output":"3"}}
+            });
+            let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
+                (Some(url), _) => {
+                    json!({"driver":"pgsql","url":url,"prefix":"srf_","prefix_indexes":true})
+                }
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"srf_"}),
+                _ => json!({"driver":"sqlite","database":path.join("sdk-retry.sqlite")}),
+            };
+            values.insert(
+                "database".into(),
+                json!({"default":"fixture","connections":{"fixture":database}}),
+            );
+            Ok(values)
+        })
     })?;
     fs::write(
         gateway.root().join(".env.testing"),
@@ -128,6 +158,10 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
             "AI_GATEWAY_ENABLED=true\nDEEPSEEK_URL={primary}\nDEEPSEEK_API_KEY=primary-key\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\n"
         ),
     )?;
+    gateway
+        .artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let mut kernel = gateway.http_kernel();
@@ -161,9 +195,13 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
                             timeout: Some(Duration::from_secs(15)),
                         })
                         .await;
-                    assert!(result.is_err());
+                    let status = if result.is_ok() {
+                        StatusCode::OK
+                    } else {
+                        StatusCode::BAD_GATEWAY
+                    };
                     Ok::<_, openrust::http::HttpError>(openrust::http::Response::new(
-                        StatusCode::OK,
+                        status,
                         Body::empty(),
                     ))
                 })?;
@@ -174,6 +212,7 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
         sdk.root().join(".env.testing"),
         format!("SDK_GATEWAY_URL=http://{address}/v1\nSDK_GATEWAY_KEY=caller-fixture\n"),
     )?;
+    assert_eq!(sdk.get("/run").await?.status(), StatusCode::BAD_GATEWAY);
     sdk.get("/run").await?.assert_ok();
     server.abort();
     first.await?;
@@ -183,13 +222,49 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
-    assert_eq!(rows.len(), 2);
-    assert_eq!(
+    assert_eq!(rows.len(), 4);
+    let db = gateway
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    assert_ne!(
         rows[0]["context"]["request_id"],
-        rows[1]["context"]["request_id"]
+        rows[2]["context"]["request_id"]
     );
-    assert_eq!(rows[0]["context"]["provider"], "deepseek");
-    assert_eq!(rows[1]["context"]["provider"], "openai");
+    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 4);
+    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 8);
+    for (pair, backup_outcome) in rows.chunks_exact(2).zip(["upstream_error", "completed"]) {
+        let request_id = pair[0]["context"]["request_id"].as_str().unwrap();
+        assert_eq!(pair[1]["context"]["request_id"], request_id);
+        for (provider, outcome) in [("deepseek", "upstream_error"), ("openai", backup_outcome)] {
+            let attempt = db
+                .table("ai_gateway_usage")
+                .r#where("request_id", "=", request_id)
+                .r#where("provider", "=", provider)
+                .first()
+                .await?
+                .unwrap();
+            assert_eq!(attempt.get("outcome"), Some(&outcome.into()));
+            let Some(SqlValue::Text(id)) = attempt.get("id") else {
+                panic!("用量记录缺少尝试 ID");
+            };
+            let receivable = db
+                .table("ai_gateway_charges")
+                .r#where("attempt_id", "=", id.as_str())
+                .r#where("direction", "=", "receivable")
+                .first()
+                .await?
+                .unwrap();
+            let (state, amount) = if outcome == "completed" {
+                ("priced", "0.000016")
+            } else {
+                ("not_billable", "0")
+            };
+            assert_eq!(receivable.get("state"), Some(&state.into()));
+            assert_eq!(receivable.get("amount"), Some(&amount.into()));
+        }
+    }
     Ok(())
 }
 

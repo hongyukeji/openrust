@@ -1059,6 +1059,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 通过独立 HTTP、Artisan 和本地�
 
 Windows 使用真实 HTTP 内核运行网关，让 SDK 经网关调用两个均返回 503 的连接，备用连接同时返回 `Retry-After: 0`。调用返回错误，日志记录同一请求的两次尝试，分别归属主账号和备用账号。网关回退测试共六项通过，日志为 `gateway-sdk-retry-e2e.log`。
 
+Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 复验两种 SDK 调用。第一笔在主备均返回 503 后结束，第二笔在主连接失败后由备用连接完成。账本按请求 ID 找到每笔一主一备的两次尝试。三次失败均为零应收，备用成功一笔应收 0.000016 USD。SQLite 完整回退套件六项通过，另外两库各通过定向用例。日志为 `target/tmp/moderation-win-02f9871d9/b03-sdk-ledger-*.log`。
+
 在具名 SDK 连接上启用 `forward_usage_context`。网关按通过鉴权的 Key 范围保存 SDK 调用 ID 和回合编号。每个回合有独立的网关请求 ID，每次出站有独立的尝试 ID。调用 ID 仅用于查询与归集，回退沿用同一回合的网关请求 ID。
 
 SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 均以实际 Artisan 缓冲调用与 HTTP 流完成两回合工具调用，并核对 ID、两种 Key 隔离、默认关闭、异常头忽略及成本 0.20、应收 0.25。两包测试及严格 Clippy 通过。
