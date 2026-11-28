@@ -873,6 +873,7 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
 
 
 if __name__ == "__main__":
+    (ROOT / "target/tmp").mkdir(parents=True, exist_ok=True)
     database, database_url = helpers["database_settings"]()
     use_redis = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_REDIS") == "1"
     interruption = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_OUTAGE") == "1"
