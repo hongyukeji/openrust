@@ -108,6 +108,7 @@ fn app() -> TestApp {
 ].into())).with_routing(Routing::default().api(||Route::group(RouteGroup::new(),|router| {
     router.post("/encoding/{mode}",encoding)?;
     router.get("/file",file_response)?;
+    router.get("/download/{mode}",download_response)?;
     router.get("/target/{id}",target)?.name("target").set_action("TargetController@show")?;
     router.get("/redirect/{mode}",redirect)?;
     router.get("/stream/{mode}",stream)?;
@@ -367,6 +368,43 @@ fn encoding(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         }
     })
 }
+fn download_response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let header = match request.route("mode").unwrap() {
+            "quoted" => "attachment; filename = 'report.csv' ; size=6",
+            "later" => "attachment; size=6; filename=report.csv",
+            "encoded" => "attachment; filename*=UTF-8''report.csv",
+            "inline" => "inline; filename=report.csv",
+            _ => "attachment",
+        };
+        Ok(Response::from("report")
+            .header(http::header::CONTENT_DISPOSITION, header.parse().unwrap()))
+    })
+}
+
+#[tokio::test]
+async fn download_assertions_require_the_fixed_first_filename_parameter() {
+    let mut app = app();
+    let response = app.get("/api/download/quoted").await.unwrap();
+    response
+        .assert_download(None)
+        .assert_download(Some("report.csv"));
+    fails(&response, |response| {
+        response.assert_download(Some("other.csv"));
+    });
+    for mode in ["later", "encoded", "missing"] {
+        let response = app.get(&format!("/api/download/{mode}")).await.unwrap();
+        response.assert_download(None);
+        fails(&response, |response| {
+            response.assert_download(Some("report.csv"));
+        });
+    }
+    let inline = app.get("/api/download/inline").await.unwrap();
+    fails(&inline, |response| {
+        response.assert_download(None);
+    });
+}
+
 fn file_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
         Response::file(

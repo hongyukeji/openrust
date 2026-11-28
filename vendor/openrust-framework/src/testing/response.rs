@@ -204,17 +204,24 @@ impl TestResponse {
             .get("content-disposition")
             .and_then(|value| value.to_str().ok())
             .expect("响应缺少下载头");
+        let mut parts = disposition.split(';');
         assert_eq!(
-            disposition.split(';').next().map(str::trim),
+            parts.next().map(str::trim),
             Some("attachment"),
             "响应不是附件下载"
         );
         if let Some(filename) = filename {
-            let actual = disposition
-                .split(';')
-                .find_map(|part| part.trim().strip_prefix("filename="))
-                .map(|value| value.trim_matches('"'));
-            assert_eq!(actual, Some(filename), "下载文件名不匹配");
+            let mut parameter = parts.next().expect("响应缺少下载文件名").split('=');
+            assert_eq!(
+                parameter.next().map(str::trim),
+                Some("filename"),
+                "不支持的下载文件名参数"
+            );
+            let actual = parameter
+                .next()
+                .unwrap_or("")
+                .trim_matches([' ', '"', '\'']);
+            assert_eq!(actual, filename, "下载文件名不匹配");
         }
         self
     }
