@@ -152,8 +152,12 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
                 "b":{"key_env":"KEY_B","models":["image"]}});
             gateway["groups"]["team"] = json!({"models":["image"],
                 "budget":{"currency":"USD","daily_limit":"0.16","max_output_tokens":32}});
+            gateway["accounts"]["vertex"]["budget"] =
+                json!({"currency":"USD","daily_limit":"0.08","max_output_tokens":32});
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["billing"] = json!({"enabled":true,"version":"fixture",
+                "upstream":{"vertex":{"gemini-3.1-flash-image":{"currency":"USD",
+                    "input":"1","output":"2","batch_image":"0.02","batch_image_max_outputs":2}}},
                 "downstream":{"image":{"currency":"USD","input":"1","output":"2","batch_image":"0.04","batch_image_max_outputs":2}}});
             let endpoint = env.get_utf8("VERTEX_URL")?;
             let connection = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
@@ -320,6 +324,13 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
     let budget: Value = serde_json::from_str(&budget.stdout)?;
     assert_eq!(budget["reserved"], "0");
     assert_eq!(budget["booked_within_limit"], "0.04");
+    let account = app
+        .artisan(["ai:gateway:budget:show", "vertex", "--account"])
+        .await;
+    account.assert_successful();
+    let account: Value = serde_json::from_str(&account.stdout)?;
+    assert_eq!(account["reserved"], "0.08");
+    assert_eq!(account["booked_within_limit"], "0");
     let repeated = app.call(cleanup("gateway-a")?).await?;
     repeated.assert_ok();
     assert_eq!(repeated.json::<Value>()?, cleaned);
