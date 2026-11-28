@@ -121,7 +121,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             let gateway = values.get_mut("ai_gateway").unwrap();
             gateway["models"]["public-responses"] = json!({
                 "provider":"xai","model":"grok-fixture",
-                "endpoints":["web_search","x_search"],
+                "endpoints":["web_search","x_search","responses"],
                 "server_tools":["web_search","x_search"]
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
@@ -151,6 +151,17 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
     factory.fake(move |request| {
         assert_eq!(request.url().path(), "/v1/responses");
         let attempt = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if attempt == 3 {
+            let event = json!({"type":"response.completed","response":{
+                "id":"resp_search","object":"response","status":"completed","model":"grok-fixture","output":[],
+                "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":200000000,
+                    "num_server_side_tools_used":2}
+            }});
+            let frame = format!("event: response.completed\ndata: {event}\n\n");
+            let mut headers = http::HeaderMap::new();
+            headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
+            return Some(Ok(openrust::http::client::Response::new(StatusCode::OK, headers, frame.repeat(2))));
+        }
         let (status, payload) = match attempt {
             0 => (
                 StatusCode::OK,
@@ -189,14 +200,19 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         .await?;
         assert_eq!(response.status(), expected);
     }
-    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 3);
+    let streamed = send(&mut app, "/v1/responses", Some("Bearer first-caller"), Some(json!({
+        "model":"public-responses","input":"fixture","stream":true,"tools":[{"type":"web_search"}]
+    }))).await?;
+    streamed.assert_ok();
+    assert!(!streamed.streamed_content().is_empty());
+    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 4);
     let output = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     output.assert_successful();
     let report: Value = serde_json::from_str(&output.stdout)?;
     let usages = report["usage"].as_array().unwrap();
     let charges = report["charges"].as_array().unwrap();
-    assert_eq!(usages.len(), 3);
-    assert_eq!(charges.len(), 6);
+    assert_eq!(usages.len(), 4);
+    assert_eq!(charges.len(), 8);
     for usage in usages {
         let charge = |direction| {
             charges
@@ -206,7 +222,14 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 })
                 .unwrap()
         };
-        if usage["outcome"] == "completed" {
+        if usage["endpoint"] == "responses" {
+            assert_eq!(usage["outcome"], "completed");
+            assert_eq!(charge("cost")["reported_cost_usd"], "0.02");
+            assert_eq!(
+                usage["resource_usage"],
+                json!({"num_server_side_tools_used":2})
+            );
+        } else if usage["outcome"] == "completed" {
             assert_eq!(charge("receivable")["amount"], "0.03");
             if usage["endpoint"] == "web_search" {
                 assert_eq!(charge("cost")["amount"], "0.02");
