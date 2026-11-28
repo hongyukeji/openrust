@@ -51,6 +51,19 @@ impl VertexBatchJobs {
         input: &str,
         output_prefix: &str,
     ) -> AiResult<Value> {
+        self.create_job(request, model, display_name, input, output_prefix, false)
+            .await
+    }
+
+    pub(crate) async fn create_job(
+        &self,
+        request: PendingRequest,
+        model: &str,
+        display_name: &str,
+        input: &str,
+        output_prefix: &str,
+        keyed: bool,
+    ) -> AiResult<Value> {
         let model = model
             .strip_prefix("publishers/google/models/")
             .unwrap_or(model);
@@ -59,12 +72,15 @@ impl VertexBatchJobs {
             return Err(AiError::InvalidPrompt);
         }
         let url = self.url(&self.collection);
-        let body = json!({
+        let mut body = json!({
             "displayName": display_name,
             "model": format!("publishers/google/models/{model}"),
             "inputConfig": {"instancesFormat":"jsonl", "gcsSource":{"uris":[input]}},
             "outputConfig": {"predictionsFormat":"jsonl", "gcsDestination":{"outputUriPrefix":output_prefix}}
         });
+        if keyed {
+            body["instanceConfig"] = json!({"keyField":"key"});
+        }
         let response = validate(
             request
                 .without_redirecting()

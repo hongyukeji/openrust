@@ -700,7 +700,9 @@ Vertex 图片批次使用项目与区域下的 `batchPredictionJobs`。提交引
 
 AI Manager 可解析 `driver: vertex` 的具名连接，从环境变量读取 Bearer 凭据并绑定项目、区域和存储前缀。Windows HTTP 回环通过应用内的具名连接上传 JSONL、创建任务并查询状态，核对输入对象、输出目录及两种服务收到的凭据。Vertex 两项测试通过，日志为 `vertex-image-batch-named-submit.log`。网关路由待验收。
 
-Vertex 已接入网关图片批次生命周期。公开模型显式启用图片批次，提交指定 `provider: vertex`，网关保存创建 Key、上游任务名与具名连接范围。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验证目录、上传、提交、幂等重放、列表、跨 Key 拒绝、取消和终态记录删除。SQLite 另通过 Gemini HTTP 回归。日志为 `gateway-vertex-batch*.log`。Vertex 结果读取、导出和清理待接入。
+Vertex 已接入网关图片批次生命周期。公开模型显式启用图片批次，提交指定 `provider: vertex`，网关保存创建 Key、上游任务名与具名连接范围。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验证目录、上传、提交、幂等重放、列表、跨 Key 拒绝、取消和终态记录删除。SQLite 另通过 Gemini HTTP 回归。日志为 `gateway-vertex-batch*.log`。
+
+Vertex 提交以 `instanceConfig.keyField` 关联结果。网关从已绑定批次的 Cloud Storage 输出目录发现 JSONL，核对行数并复用图片结果解析和用量归集。Windows 三库回环验证按原始任务项读取 PNG 字节。日志为 `gateway-vertex-batch-results*.log`。Vertex ZIP 导出与清理仍待专项验收。
 
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 

@@ -665,6 +665,45 @@ pub(super) async fn read_image_results(
     target: &Target,
 ) -> Result<Value, HttpResult> {
     let job = fetch(batch, target).await?;
+    if let Some(vertex) = target.provider.vertex_batch_provider()
+        && matches!(
+            job["metadata"]["state"].as_str(),
+            Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED")
+        )
+    {
+        let mut job = job;
+        let mut rows = Vec::new();
+        let mut size = 0_usize;
+        for file in vertex.result_files(&batch.id).await.map_err(driver_error)? {
+            let mut stream = vertex.download_result(&file).await.map_err(driver_error)?;
+            let mut line = Vec::new();
+            while let Some(chunk) = stream.next().await {
+                let chunk = chunk.map_err(|_| malformed())?;
+                size = size.saturating_add(chunk.len());
+                if size > 128 * 1024 * 1024 {
+                    return Err(super::request_too_large(Protocol::OpenAi));
+                }
+                for part in chunk.split_inclusive(|byte| *byte == b'\n') {
+                    line.extend_from_slice(part);
+                    if part.ends_with(b"\n") {
+                        rows.push(normalize_image_row(&line)?);
+                        line.clear();
+                    }
+                    if rows.len() > batch.item_count as usize {
+                        return Err(malformed());
+                    }
+                }
+            }
+            if !line.is_empty() {
+                rows.push(normalize_image_row(&line)?);
+            }
+        }
+        if rows.len() != batch.item_count as usize {
+            return Err(malformed());
+        }
+        job["response"] = json!({"inlinedResponses":rows});
+        return present(store, batch, job).await;
+    }
     let Some(file) = download::upstream_file(&job) else {
         return present(store, batch, job).await;
     };
@@ -678,24 +717,30 @@ pub(super) async fn read_image_results(
         if size > 128 * 1024 * 1024 {
             return Err(super::request_too_large(Protocol::OpenAi));
         }
-        let mut row: Value = serde_json::from_slice(&chunk).map_err(|_| malformed())?;
-        let metadata = if row["metadata"]["key"].is_string() {
-            row["metadata"].take()
-        } else {
-            json!({"key":row["key"].take()})
-        };
-        let normalized = if row["response"].is_object() {
-            json!({"metadata":metadata,"response":row["response"].take()})
-        } else if row["candidates"].is_array() {
-            json!({"metadata":metadata,"response":row})
-        } else {
-            json!({"metadata":metadata,"error":{"message":"上游批任务处理失败"}})
-        };
-        rows.push(normalized);
+        rows.push(normalize_image_row(&chunk)?);
     }
     let mut job = present(store, batch, job).await?;
     job["response"] = json!({"inlinedResponses":rows});
     Ok(job)
+}
+
+fn normalize_image_row(line: &[u8]) -> Result<Value, HttpResult> {
+    let mut row: Value = serde_json::from_slice(line).map_err(|_| malformed())?;
+    let metadata = if row["metadata"]["key"].is_string() {
+        row["metadata"].take()
+    } else {
+        json!({"key":row["key"].take()})
+    };
+    if !metadata["key"].is_string() {
+        return Err(malformed());
+    }
+    Ok(if row["response"].is_object() {
+        json!({"metadata":metadata,"response":row["response"].take()})
+    } else if row["candidates"].is_array() {
+        json!({"metadata":metadata,"response":row})
+    } else {
+        json!({"metadata":metadata,"error":{"message":"上游批任务处理失败"}})
+    })
 }
 
 pub(super) async fn delete_image_results(

@@ -15,9 +15,11 @@ use tokio::{
 async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
 -> Result<(), Box<dyn Error + Send + Sync>> {
     const JOB: &str = "projects/fixture-project/locations/us-central1/batchPredictionJobs/42";
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}", listener.local_addr()?);
     let service = tokio::spawn(async move {
+        let mut output = String::new();
         for (step, (method, prefix)) in [
             (
                 "POST",
@@ -33,6 +35,9 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             ("GET", &format!("/v1/{JOB}")),
             ("POST", &format!("/v1/{JOB}:cancel")),
             ("GET", &format!("/v1/{JOB}")),
+            ("GET", &format!("/v1/{JOB}")),
+            ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
+            ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
             ("GET", &format!("/v1/{JOB}")),
         ]
         .into_iter()
@@ -66,6 +71,13 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
                 if prefix.starts_with("/upload") {
                     assert_eq!(request["key"], "image.square.square");
                 } else if !prefix.ends_with(":cancel") {
+                    assert_eq!(request["instanceConfig"]["keyField"], "key");
+                    output = request["outputConfig"]["gcsDestination"]["outputUriPrefix"]
+                        .as_str()
+                        .unwrap()
+                        .strip_prefix("gs://fixture-bucket/")
+                        .unwrap()
+                        .to_owned();
                     assert_eq!(
                         request["model"],
                         "publishers/google/models/gemini-3.1-flash-image"
@@ -79,11 +91,20 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
                 }
             }
             let state = if step >= 7 {
-                "JOB_STATE_CANCELLED"
+                "JOB_STATE_SUCCEEDED"
             } else {
                 "JOB_STATE_PENDING"
             };
-            let body = json!({"name":JOB,"displayName":"Square","state":state}).to_string();
+            let body = if prefix.contains("?prefix=") {
+                json!({"items":[{"name":format!("{output}predictions.jsonl")}]}).to_string()
+            } else if prefix.contains("/o/images") {
+                json!({"key":"image.square.square","response":{"candidates":[{"content":{"parts":[
+                    {"inlineData":{"mimeType":"image/png","data":PNG}}
+                ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1}}})
+                .to_string()
+            } else {
+                json!({"name":JOB,"displayName":"Square","state":state}).to_string()
+            };
             socket.get_mut().write_all(format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
@@ -185,7 +206,16 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
         )
         .await?;
     cancelled.assert_ok();
-    assert_eq!(cancelled.json::<Value>()?["status"], "cancelled");
+    assert_eq!(cancelled.json::<Value>()?["status"], "completed");
+    let result = app
+        .call(
+            http::Request::get(format!("{path}/items/square/content"))
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    result.assert_ok();
+    assert_eq!(result.body(), &openrust::support::Str::from_base64(PNG)?);
     let deleted = app
         .call(
             http::Request::delete(&path)

@@ -103,12 +103,13 @@ impl VertexBatchProvider {
         }
         let destination = self.objects.object_uri(&format!("{batch_id}/output"))? + "/";
         self.jobs
-            .create(
+            .create_job(
                 self.connection.request(None)?,
                 model,
                 display_name,
                 source,
                 &destination,
+                true,
             )
             .await
     }
@@ -128,6 +129,43 @@ impl VertexBatchProvider {
 
     pub async fn get(&self, name: &str) -> AiResult<Value> {
         self.jobs.get(self.connection.request(None)?, name).await
+    }
+
+    pub async fn result_files(&self, batch_id: &str) -> AiResult<Vec<String>> {
+        if !openrust::support::Str::is_ulid(batch_id) {
+            return Err(AiError::InvalidFile);
+        }
+        let directory = self.objects.object_uri(&format!("{batch_id}/output"))? + "/";
+        let mut cursor = None;
+        let mut files = std::collections::BTreeSet::new();
+        for _ in 0..8 {
+            let (items, next) = self
+                .objects
+                .list(
+                    self.connection.request(None)?,
+                    &directory,
+                    cursor.as_deref(),
+                )
+                .await?;
+            files.extend(items.into_iter().filter(|uri| uri.ends_with(".jsonl")));
+            if next.is_none() {
+                return Ok(files.into_iter().collect());
+            }
+            if next == cursor {
+                break;
+            }
+            cursor = next;
+        }
+        Err(AiError::InvalidResponse)
+    }
+
+    pub async fn download_result(
+        &self,
+        uri: &str,
+    ) -> AiResult<openrust::http::client::ResponseStream> {
+        self.objects
+            .download(self.connection.request(None)?, uri)
+            .await
     }
 
     pub async fn cancel(&self, name: &str) -> AiResult<()> {

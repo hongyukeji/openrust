@@ -176,15 +176,16 @@ async fn vertex_jobs_use_the_configured_project_and_location()
             if path == COLLECTION {
                 let input = if step == 5 { format!("gs://input-bucket/batch/{BATCH_ID}/input.jsonl") } else { "gs://input-bucket/batch/input.jsonl".into() };
                 let output = if step == 5 { format!("gs://input-bucket/batch/{BATCH_ID}/output/") } else { "gs://output-bucket/batch/".into() };
-                assert_eq!(
-                    serde_json::from_slice::<Value>(&body)?,
-                    json!({
+                let mut expected = json!({
                         "displayName":"Image batch",
                         "model":"publishers/google/models/gemini-3.1-flash-image",
                         "inputConfig":{"instancesFormat":"jsonl","gcsSource":{"uris":[input]}},
                         "outputConfig":{"predictionsFormat":"jsonl","gcsDestination":{"outputUriPrefix":output}}
-                    })
-                );
+                    });
+                if step == 5 {
+                    expected["instanceConfig"] = json!({"keyField":"key"});
+                }
+                assert_eq!(serde_json::from_slice::<Value>(&body)?, expected);
             }
             let body = if path == COLLECTION || method == "GET" {
                 json!({"name":JOB,"state":"JOB_STATE_PENDING"}).to_string()

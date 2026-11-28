@@ -567,7 +567,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         return Ok(response);
     }
     let reads_output = matches!(action, Action::Content | Action::Items | Action::Download);
-    if is_vertex(&batch) && (reads_output || matches!(action, Action::DeleteOutputs)) {
+    if is_vertex(&batch) && matches!(action, Action::DeleteOutputs) {
         return PROTOCOL.error(
             StatusCode::NOT_IMPLEMENTED,
             "unsupported_endpoint",
