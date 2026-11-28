@@ -1364,6 +1364,32 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             png.as_slice()
         );
     }
+    let over_budget = send(
+        &mut app,
+        path,
+        token,
+        Some(json!({
+            "model":"fixture-image","prompt":"over budget","image":image,"mask":image
+        })),
+    )
+    .await?;
+    assert_eq!(over_budget.status(), StatusCode::ACCEPTED);
+    let worker = app.artisan(["ai:gateway:images:run"]).await;
+    worker.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&worker.stdout)?["processed"],
+        1
+    );
+    let rejected = send(
+        &mut app,
+        over_budget.headers()["location"].to_str()?,
+        token,
+        None,
+    )
+    .await?
+    .json::<Value>()?;
+    assert_eq!(rejected["status"], "failed");
+    assert_eq!(rejected["error"]["code"], "budget_exceeded");
     let repeated = app.artisan(["ai:gateway:images:run"]).await;
     repeated.assert_successful();
     assert_eq!(
@@ -2086,8 +2112,9 @@ fn background_app(
                 gateway["billing"]["downstream"]["fixture-image"] =
                     json!({"currency":"USD","input":"0","output":"0","image":"0.04"});
             }
-            if background_prefix.as_deref() == Some("igs_") {
-                let budget = json!({"currency":"USD","daily_limit":"1","max_output_tokens":5});
+            if matches!(background_prefix.as_deref(), Some("igs_" | "ige_")) {
+                let daily_limit = if background_prefix.as_deref() == Some("igs_") { "1" } else { "0.12" };
+                let budget = json!({"currency":"USD","daily_limit":daily_limit,"max_output_tokens":5});
                 gateway["groups"]["images"] = json!({"models":["fixture-image"],"budget":budget});
                 gateway["keys"]["general"]["group"] = "images".into();
                 gateway["accounts"]["openai"]["budget"] = budget;
