@@ -25,7 +25,7 @@ let response = agent("用简体中文简要回答。").prompt("如何申请退�
 let answer = response.text;
 ```
 
-在启用 SDK 的应用发行版中，可运行 `./artisan vendor:publish --tag=ai-config` 发布配置模板。在应用测试中，使用 `Ai::fake::<YourAgent>(responses)` 安装应用级替身，可校验提示内容和调用次数。
+SDK 的服务 Provider 会加载包内默认配置。需要自定义时，运行 `./artisan vendor:publish --tag=ai-config`，在 `config/mod.rs` 声明 `mod ai;`，并在 `load` 的配置映射中加入 `("ai".to_owned(), ai::load(env)?),`。编辑 `config/ai.rs` 后重新构建应用。在应用测试中，使用 `Ai::fake::<YourAgent>(responses)` 安装应用级替身，可校验提示内容和调用次数。
 
 运行 `./artisan ai:models deepseek` 查看模型，或加 `--json` 区分上游发现和本地配置。手填模型放在连接的 `models.text.ids`，列表会按原始 ID 合并并保留手填项。用 `./artisan ai:prompt "请简单回答" --provider=deepseek --model=deepseek-flash` 试调用所选模型。
 
@@ -147,7 +147,7 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 ## 模型网关 {#model-gateway}
 
-在应用 `Cargo.toml` 的 `[features].default` 中加入 `ai-gateway`，并设置 `AI_GATEWAY_ENABLED=true`。运行 `./artisan vendor:publish --tag=ai-gateway-config` 后，在 `config/ai_gateway.rs` 的 `models` 和 `keys` 中填写发布关系及下游 Key 的权限，再重新构建应用：
+在应用 `Cargo.toml` 的 `[features].default` 中加入 `ai-gateway`，并设置 `AI_GATEWAY_ENABLED=true`。网关的服务 Provider 会加载包内默认配置。运行 `./artisan vendor:publish --tag=ai-gateway-config`，在 `config/mod.rs` 声明 `mod ai_gateway;`，并在 `load` 的配置映射中加入 `("ai_gateway".to_owned(), ai_gateway::load(env)?),`。在 `config/ai_gateway.rs` 的 `models` 和 `keys` 中填写发布关系及下游 Key 的权限，再重新构建应用：
 
 ```json
 {

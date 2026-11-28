@@ -25,7 +25,7 @@ let response = agent("Answer briefly.").prompt("How do I request a refund?").awa
 let answer = response.text;
 ```
 
-With the SDK enabled, run `./artisan vendor:publish --tag=ai-config` to publish the configuration template. In application tests, use `Ai::fake::<YourAgent>(responses)` to replace an agent's responses and assert prompt content and counts.
+The SDK service provider loads the package defaults. To customize them, run `./artisan vendor:publish --tag=ai-config`, add `mod ai;` to `config/mod.rs`, and add `("ai".to_owned(), ai::load(env)?),` to the configuration map in `load`. Rebuild after editing `config/ai.rs`. In application tests, use `Ai::fake::<YourAgent>(responses)` to replace an agent's responses and assert prompt content and counts.
 
 Run `./artisan ai:models deepseek` to list models, or add `--json` to distinguish discovered and configured entries. Add manual model IDs under the connection’s `models.text.ids`. The listing merges IDs and keeps manual entries when discovery fails. Run `./artisan ai:prompt "Reply briefly" --provider=deepseek --model=deepseek-flash` to test the selected model.
 
@@ -147,7 +147,7 @@ For text, `Usage` exposes the total prompt and completion tokens and any cache-r
 
 ## Model gateway {#model-gateway}
 
-Add `ai-gateway` to `[features].default` in your application’s `Cargo.toml` and set `AI_GATEWAY_ENABLED=true`. Run `./artisan vendor:publish --tag=ai-gateway-config`. Update `models` and `keys` in `config/ai_gateway.rs` with your public model mappings and client permissions, then rebuild the application.
+Add `ai-gateway` to `[features].default` in your application’s `Cargo.toml` and set `AI_GATEWAY_ENABLED=true`. The gateway service provider loads the package defaults. To configure public models and client permissions, run `./artisan vendor:publish --tag=ai-gateway-config`. Add `mod ai_gateway;` to `config/mod.rs` and add `("ai_gateway".to_owned(), ai_gateway::load(env)?),` to the configuration map in `load`. Update `models` and `keys` in `config/ai_gateway.rs` with your public model mappings and client permissions, then rebuild the application.
 
 ```json
 {
