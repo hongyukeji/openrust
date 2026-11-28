@@ -336,3 +336,5 @@ Rust 提供两个公开事件，监听器通过共享的 `SupervisorProcess` 查
 `windows_process_acceptance.ps1` 使用隔离 Redis 8.12.0，经构建守卫执行并以状态 0 退出。空闲结束、等待排空、快速终止、快速重启、Master 丢失、自定义处理器、Redis 命令队列和文件命令队列八组通过。另核对回调替换、Worker 双输出流、冷却、监督器命令和独立 monitor 的两种退出策略。日志为 `target/tmp/telescope-release-win-97c136144/horizon-release-build.log` 和 `horizon-release-process.log`。该制品的服务管理器与目标 Redis 拓扑仍待验收。
 
 同一制品通过 `metadata_recovery_acceptance.py` 的四个 Redis 8.12.0 主从场景。短时中断并提升副本后，原 Master 恢复并处理待办任务，两个任务各完成一次。所有权记录缺失或已被替换时，原 Master 退出并保留未领取的任务。持续中断时，快速终止的 Master 和原 Worker 均退出，待办任务由独立 Worker 恢复。Windows 夹具在中断前保留原 Worker 的进程句柄，用系统等待确认退出。日志为同目录的 `horizon-release-promotion.log`。
+
+Windows x64 的 SCM 验收尚缺管理员令牌。当前进程通过 `WindowsPrincipal.IsInRole(Administrator)` 核对为 `False`。临时服务的注册、故障恢复和停止排空仍需在具备服务管理权限的隔离环境复验。
