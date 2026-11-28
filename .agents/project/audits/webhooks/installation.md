@@ -32,4 +32,6 @@
 
 WH-V15 的 Windows 正常关停在同一源码及 Rust 1.95.0 上复验。三库各运行一次安装后的健康检查和两次收发服务，每次向 `main.exe` 自己的进程组发送 `CTRL_BREAK_EVENT` 并要求进程在 15 秒内以状态 0 退出。三次启动共用端口，验证停止后同端口可重启，双协议 HTTP 和独立 Worker 回归均通过。日志为 `install-graceful-sqlite-native.log`、`install-graceful-postgres-native.log` 和 `install-graceful-mysql-native.log`。
 
-三库随后以 `--profile both --roundtrip` 复验在途回调。签名通过并持久入队后，隔离应用的中间件暂缓发送响应。向进程组发出关停信号后，已建立的空闲健康检查连接收到 EOF，而应用仍为在途回调服务。释放响应后，客户端收到 HTTP 200，应用以状态 0 退出。独立 Worker 在应用退出后处理该记录，原始正文一致，两张队列表均为空。日志为 `install-drain-sqlite-idle-native.log`、`install-drain-postgres-idle-native.log` 和 `install-drain-mysql-idle-native.log`。同批 Linux 与 macOS 的在途关停仍待复验。
+三库随后以 `--profile both --roundtrip` 复验在途回调。签名通过并持久入队后，隔离应用的中间件暂缓发送响应。向进程组发出关停信号后，已建立的空闲健康检查连接收到 EOF，而应用仍为在途回调服务。释放响应后，客户端收到 HTTP 200，应用以状态 0 退出。独立 Worker 在应用退出后处理该记录，原始正文一致，两张队列表均为空。日志为 `install-drain-sqlite-idle-native.log`、`install-drain-postgres-idle-native.log` 和 `install-drain-mysql-idle-native.log`。
+
+Linux x86_64 的 SQLite 同批复验通过。使用提交 `02f9871d9` 的 Git 归档、Docker `rust:1.95.0-bookworm` 和项目构建守卫，从未启用包的制品运行 `--profile both --roundtrip`。首轮在双包初始化后发现镜像缺少 `rustfmt`，补装同工具链组件并恢复隔离源码后全程通过。Unix 关停走 `SIGTERM`。日志为 `target/tmp/webhook-drain-linux-amd64-02f9871d9/linux-amd64-drain-rustfmt.log`。Linux PostgreSQL／MySQL 与 macOS 的在途关停仍待复验。
