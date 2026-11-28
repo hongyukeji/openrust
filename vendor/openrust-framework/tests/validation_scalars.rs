@@ -246,6 +246,30 @@ async fn ulid_rule_accepts_only_the_fixed_alphabet_and_timestamp_prefix() {
 }
 
 #[tokio::test]
+async fn array_rules_distinguish_key_presence_and_strict_value_exclusion() {
+    for (value, rule, expected) in [
+        (json!([null, false]), "array_keys:0,1", true),
+        (json!([null, false]), "array_keys:0", false),
+        (json!({"01": null}), "array_keys:1", false),
+        (json!({"a.b": null}), "required_array_keys:a.b", true),
+        (json!({"a":{"b":null}}), "required_array_keys:a.b", false),
+        (json!({"01": null}), "in_array_keys:1,01", true),
+        (json!({"01": null}), "in_array_keys:1", false),
+        (json!({"01": null}), "in_array_keys", false),
+        (json!([1]), "contains:01", true),
+        (json!([1]), "doesnt_contain:1", true),
+        (json!(["1", 2]), "doesnt_contain:1,2", false),
+        (json!({"item": "1"}), "contains:1,2", false),
+    ] {
+        assert_eq!(
+            validate(value.clone(), rule).await,
+            expected,
+            "{rule}: {value}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),
