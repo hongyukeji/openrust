@@ -1021,6 +1021,75 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
 }
 
 #[tokio::test]
+#[ignore = "需要可访问公共 HTTPS 图片夹具"]
+async fn async_image_task_downloads_over_https() -> TestResult {
+    const SOURCE: &str = "https://httpbin.org/image/png";
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/images/generations",
+        axum::routing::post(|| async {
+            (
+                [(http::header::CONTENT_TYPE, "application/json")],
+                json!({"created":1,"data":[{"url":SOURCE}]}).to_string(),
+            )
+        }),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("background.sqlite");
+    fs::File::create(&database)?;
+    let env_file = files.path().join("gateway.env");
+    fs::write(
+        &env_file,
+        format!(
+            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nIMAGE_TASK_FIXTURE=true\nIMAGE_TASK_HTTPS_FIXTURE=true\nBACKGROUND_TEST_PREFIX=igh_\n"
+        ),
+    )?;
+    let mut app = background_app(&env_file, &database)?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let token = Some("Bearer first-caller");
+    let accepted = send(
+        &mut app,
+        "/v1/images/generations/async",
+        token,
+        Some(json!({
+            "model":"fixture-image","prompt":"HTTPS fixture","response_format":"url"
+        })),
+    )
+    .await?;
+    assert_eq!(accepted.status(), StatusCode::ACCEPTED);
+    app.artisan(["ai:gateway:images:run"])
+        .await
+        .assert_successful();
+    let task = send(
+        &mut app,
+        accepted.headers()["location"].to_str()?,
+        token,
+        None,
+    )
+    .await?
+    .json::<Value>()?;
+    assert_eq!(task["status"], "completed", "{task}");
+    let path = task["result"]["data"][0]["url"].as_str().unwrap();
+    assert!(path.starts_with("/v1/images/tasks/"));
+    let image = send(&mut app, path, token, None).await?;
+    image.assert_ok();
+    assert_eq!(image.headers()["content-type"], "image/png");
+    assert!(image.body().starts_with(b"\x89PNG\r\n\x1a\n"));
+    let independent = openrust::http::client::Factory::new()?
+        .pending_request()
+        .without_redirecting()
+        .get(SOURCE)
+        .await?;
+    assert_eq!(image.body(), independent.body()?.as_ref());
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn disabled_routes_are_unavailable() -> TestResult {
     let mut app = fixture()?;
     let response = app.get("/v1/models").await?;
@@ -1586,6 +1655,9 @@ fn background_app(
             if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
                 gateway["image_tasks_disk"] = "local".into();
                 gateway["image_task_result_origins"] = json!(["https://assets.fixture.invalid"]);
+                if env.get("IMAGE_TASK_HTTPS_FIXTURE").as_deref() == Some("true") {
+                    gateway["image_task_result_origins"] = json!(["https://httpbin.org"]);
+                }
                 gateway["models"]["fixture-image"] = json!({"provider":"openai","model":"private-image",
                     "endpoints":["images/generations","images/edits"]});
                 gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("fixture-image".into());
