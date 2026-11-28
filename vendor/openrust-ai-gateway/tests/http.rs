@@ -2079,6 +2079,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                 "invalid_output",
             ),
         );
+        cancel_requests.insert(2, (cancel_path, "invalid_output"));
         let requests = if streaming {
             &stream_requests[..]
         } else if recovery && !expiry {
@@ -2360,17 +2361,21 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         );
     }
     if !streaming && !recovery {
-        assert_eq!(
-            send(&mut app, &path, token, None).await?.status(),
-            StatusCode::BAD_GATEWAY
-        );
-        assert_eq!(
-            db.table("ai_gateway_usage")
-                .where_null("finished_at")
-                .count("*")
-                .await?,
-            1
-        );
+        let cancel = format!("/v1/responses/{id}/cancel");
+        for (endpoint, payload) in [(path.as_str(), None), (cancel.as_str(), Some(json!({})))] {
+            assert_eq!(
+                send(&mut app, endpoint, token, payload).await?.status(),
+                StatusCode::BAD_GATEWAY
+            );
+            assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+            assert_eq!(
+                db.table("ai_gateway_usage")
+                    .where_null("finished_at")
+                    .count("*")
+                    .await?,
+                1
+            );
+        }
     }
     let statuses = if recovery {
         let terminal = if expiry { (0, 0, 1) } else { (0, 1, 0) };

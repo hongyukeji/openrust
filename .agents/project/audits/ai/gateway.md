@@ -1183,3 +1183,5 @@ G05 与 G06 在 Windows x64、Rust 1.95.0 上复用 G04 游标批次的固定制
 G04 后台流式续读在校验终态事件及完成标识改写后才结算，原始上游响应仍用于用量解析。回环 HTTP 夹具验证终态事件的两个响应标识不一致时返回流错误，原尝试保持待结算。后续独立进程收到有效终态后完成结算，重复续读仍只有一条尝试。Windows x64、Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-terminal-validation*.log。
 
 G04 后台 JSON 创建、查询及取消在输出保护后才结算，保留原始上游数据供用量解析。回环 HTTP 夹具验证无法封装的压缩输出返回 502，原尝试保持待结算，有效终态到达后仍可正常结算。Windows x64、Rust 1.95.0 在 SQLite 通过四项后台响应测试，隔离 PostgreSQL 18.7 和 MySQL 8.4.13 各通过一项 JSON 专项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-json-settlement*.log。
+
+G04 的回环 HTTP 回归在终态结算前分别调用查询和取消入口，确认两者收到无法封装的压缩输出时都返回 502，数据库仍只有一条待结算尝试。后续有效终态仍可完成原尝试。Windows x64、Rust 1.95.0 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过一项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-cancel-validation-*.log。
