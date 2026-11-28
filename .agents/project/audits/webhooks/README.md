@@ -73,3 +73,5 @@ WH-V01至WH-V27仍按计划逐项完成；本批只有部分基础证据。真�
 Windows x64 MSVC 使用 Rust 1.95.0 和固定源码 `21d3ada5516467d7a8d4e538ef7f0fd630b93ae6`，通过构建守卫运行 `cargo +1.95.0 test --locked -p openrust-webhook-client -p openrust-webhook-server --tests`。9 个目标共 46 项通过，覆盖两个包的签名、验签、退避、独立 trait 消费者及 Provider。此证据对应 WH-V01、WH-V02 与 WH-V16 的本次包级复验。最终交付组合及目标环境验收继续开放。日志为 `target/tmp/webhook-recovery-win/contracts-21d3ada55-windows.log`。
 
 同一固定源码上，从项目根运行 `tests/webhooks_docs.py --source <隔离源码>`，生成英文、简体中文、繁体中文的 Client 和 Server 示例。使用 Windows x64 MSVC 与 Rust 1.95.0 执行 `cargo +1.95.0 test --locked --features webhook-client,webhook-server --test webhooks_docs_generated`，六组编译消费者全部通过。日志为 `target/tmp/webhook-recovery-win/docs-contracts-21d3ada55-windows.log`。
+
+Windows x64、Rust 1.95.0 补验 WC-03。具名配置的路由读取方持有旧快照期间，另一线程替换同名登记。当前路由读取返回新修订，旧快照仍可读取，另一个账户未受影响，名称仍区分大小写。provider 2 项、factories 16 项、contracts 6 项通过。日志为 target/tmp/moderation-win-02f9871d9/webhook-config-repository-windows.log。[固定配置仓库](https://github.com/spatie/laravel-webhook-client/blob/ff886d1bae33d35ad98b6c91403f280df158129d/src/WebhookConfigRepository.php)

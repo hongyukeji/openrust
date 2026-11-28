@@ -6,6 +6,42 @@ use openrust_webhook_client::{
     WebhookClientServiceProvider, WebhookConfig, WebhookConfigRepository,
 };
 use serde_json::json;
+
+#[test]
+fn replacing_a_named_config_preserves_a_concurrent_reader_snapshot() {
+    let repository = WebhookConfigRepository::new();
+    let revision = |name| {
+        WebhookConfig::new("account", "test-only")
+            .unwrap()
+            .with_revision(name)
+            .unwrap()
+    };
+    repository.add_config(revision("original"));
+    repository.add_config(WebhookConfig::new("another", "test-only").unwrap());
+
+    let (snapshot_taken, reader_ready) = std::sync::mpsc::channel();
+    let (replacement_ready, replacement_done) = std::sync::mpsc::channel();
+    let route_config = || {
+        repository
+            .get_config_for_route(Some("webhook-client-account.token"), true)
+            .unwrap()
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(move || {
+            let snapshot = route_config();
+            snapshot_taken.send(()).unwrap();
+            replacement_done.recv().unwrap();
+            assert_eq!(snapshot.revision(), "original");
+            assert_eq!(route_config().revision(), "replacement");
+        });
+        reader_ready.recv().unwrap();
+        repository.add_config(revision("replacement"));
+        replacement_ready.send(()).unwrap();
+    });
+    assert!(repository.get_config("another").unwrap().is_some());
+    assert!(repository.get_config("Account").unwrap().is_none());
+}
+
 #[tokio::test]
 async fn provider_is_lazy_scoped_and_keeps_credential_references_out_of_configuration() {
     let a = tempfile::tempdir().unwrap();
