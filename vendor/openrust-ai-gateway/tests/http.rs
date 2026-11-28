@@ -97,6 +97,42 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         let event: Value = serde_json::from_str(message.to_text()?)?;
         assert_eq!(event["response"]["model"], "voice");
     }
+    let budget = app.artisan(["ai:gateway:budget:show", "voice"]).await;
+    budget.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&budget.stdout)?["reserved"],
+        "36.008"
+    );
+    let concurrent = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .connect_websocket(
+            &format!("ws://{address}/v1/realtime?model=voice"),
+            WebSocketConfig::default(),
+        )
+        .await;
+    match concurrent {
+        Err(openrust::http::client::Error::RequestFailed(response)) => {
+            assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+            assert_eq!(
+                response.json::<Value>()?["error"]["code"],
+                "budget_exceeded"
+            );
+        }
+        _ => panic!("并发实时会话应因预算不足而被拒绝"),
+    }
+    let extra = json!({"type":"conversation.item.create","item":{
+        "type":"message","content":[{"type":"input_text","text":"over limit"}]}});
+    client
+        .send(WebSocketMessage::Text(extra.to_string().into()))
+        .await?;
+    let message = timeout(Duration::from_secs(5), client.next())
+        .await?
+        .unwrap()?;
+    assert_eq!(
+        serde_json::from_str::<Value>(message.to_text()?)?["error"]["code"],
+        "realtime_text_limit"
+    );
     let usage = app.artisan(["ai:gateway:usage:list"]).await;
     usage.assert_successful();
     let evidence = json!({"forwarded_text_input_events":2,"billable_audio_duration_ms":2000});
@@ -144,6 +180,11 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         );
     }
     assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
+    let budget = app.artisan(["ai:gateway:budget:show", "voice"]).await;
+    budget.assert_successful();
+    let budget: Value = serde_json::from_str(&budget.stdout)?;
+    assert_eq!(budget["reserved"], "0");
+    assert_eq!(budget["booked_within_limit"], "0.028");
     server.abort();
     upstream.abort();
     Ok(())
@@ -2293,7 +2334,10 @@ fn background_app(
                     json!({"currency":"USD","input":"0","output":"0"});
                 gateway["billing"]["downstream"]["voice"] =
                     json!({"currency":"USD","input":"0","output":"0","audio_per_hour":"36",
-                        "realtime_text_per_event":"0.004"});
+                        "realtime_text_per_event":"0.004","realtime_max_text_events":2});
+                gateway["groups"]["voice"] = json!({"models":["voice"],
+                    "budget":{"currency":"USD","daily_limit":"37","max_output_tokens":5}});
+                gateway["keys"]["general"]["group"] = "voice".into();
             }
             if matches!(background_prefix.as_deref(), Some("igs_" | "ige_")) {
                 gateway["billing"]["upstream"]["openai"]["private-image"] =

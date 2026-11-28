@@ -479,7 +479,7 @@ SQLite、PostgreSQL 18.7、MySQL 8.4.13 验证两进程抢占、观察者让权�
 
 固定基线的 `GET /v1/realtime` 及可选无版本 `GET /realtime` 对接 Grok 语音对话。OpenRust 通过 `endpoints: ["realtime"]` 发布 xAI 模型，复用现有出站 WebSocket 和 Key、模型、账号并发授权。一次连接固定授权模型和目标。握手收到明确拒绝时可尝试获准备援，已经升级的连接保留原账号。JSON 控制、文本与音频事件、原始二进制音频和取消帧按原生方向转发。调用方收到公开模型名。服务端工具按已有允许配置，网关拦截未授权音色、MCP 地址、供应商会话恢复及外部呼叫 ID。单连接上限为一小时。
 
-`response.done` 的 `billable_audio_seconds` 是会话累计值，换算为毫秒后存入 `resource_usage.billable_audio_duration_ms`。新的累计值先保存再交付终帧，重复值与回退值不重复累计。网关保留握手和断开证据。实时费用和硬预算的预占仍在 B07，当前要求这些策略的连接会被拦截。xAI 另有专用文本转语音 WebSocket，固定基线的 `/tts` 路由使用 HTTP POST。
+`response.done` 的 `billable_audio_seconds` 是会话累计值，换算为毫秒后存入 `resource_usage.billable_audio_duration_ms`。新的累计值先保存再交付终帧，重复值与回退值不重复累计。网关保留握手和断开证据。xAI 另有专用文本转语音 WebSocket，固定基线的 `/tts` 路由使用 HTTP POST。
 
 xAI 的现行计价将音频和文本输入分开。默认服务端 VAD 按会话时长计费，按键通话按收发音频时长计费。文本按 `conversation.item.create` 事件计费，音频内容和 `function_call_output` 除外。终帧累计音频只覆盖已经报告的时长。当前实时握手登记用量时未保存计费快照，硬预算也没有覆盖两项费用上限。 [xAI 实时语音计价](https://docs.x.ai/developers/models/speech-to-speech)
 
@@ -488,6 +488,8 @@ Windows 三库通过真实回环 WebSocket 验证同一会话同时保存 `forwa
 已出站会话有音频或文本证据而缺少最终用量时，账本状态为 `partial`。Windows 三库验证客户端断开后仍保留该状态，日志为 `gateway-xai-realtime-partial-state*.log`。
 
 配置下游模型的 `audio_per_hour` 和 `realtime_text_per_event` 后，每个 Realtime 握手保存费率快照。会话结束时按已报告音频和已转发文本计价，供应商成本等待账单。Windows 三库验证客户端断开后，2 秒音频和 2 个文本事件按夹具费率合计应收 0.028 USD，上游金额为空，重复与回退终帧未增加应收。日志为 `gateway-xai-realtime-receivable*.log`。
+
+下游费率配置 `realtime_max_text_events` 后，网关限制每个会话转发的计费文本事件数，并将应收音频上限设为一小时。账本保留原始音频报告值。分组硬预算按上述两个上限在握手前预占。Windows 三库验证会话预占 36.008 USD、并发握手因预算不足收到 429、第三个文本事件在转发前被拦截、断线后预占归零并应收 0.028 USD。上游账户硬预算和输出 Token 配额仍缺少 Realtime 上限证据。日志为 `gateway-xai-realtime-group-budget*.log`。
 
 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用本地供应商夹具实测 SDK 直连、SDK 经网关和独立客户端。覆盖路由缓存、Key 和模型授权、配额拒绝、双向文本和二进制、允许的搜索工具、音色校验、多轮取消与完成、上游错误脱敏、429 备援和握手关联。Artisan 在第一轮终帧后已读到 1,234 毫秒，第二轮及其重复帧后只记录 2,345 毫秒。14 项 Rust 回归、两 AI 包库级严格 Clippy、SQLite Live 和自定义音色 HTTP 回归及三语文档通过。真实 xAI 账号、模型和正式对账见 E09。
 

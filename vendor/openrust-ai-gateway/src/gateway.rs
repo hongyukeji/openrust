@@ -1273,6 +1273,38 @@ impl Gateway {
         Ok(BudgetReservations { group, account })
     }
 
+    pub(crate) fn realtime_budget(
+        &self,
+        key: &Key,
+        target: &Target,
+        charges: Option<&ChargePlan>,
+    ) -> Result<BudgetReservations, &'static str> {
+        if key
+            .group
+            .as_ref()
+            .is_some_and(|group| group.quota.is_some())
+            || target
+                .account
+                .as_ref()
+                .is_some_and(|account| account.budget.is_some())
+        {
+            return Err("实时会话暂无法预占输出 Token 配额或上游账户预算");
+        }
+        let group = if let Some(group) = &key.group
+            && let Some(budget) = &group.budget
+        {
+            let ceiling =
+                charges.and_then(|plan| plan.realtime_receivable_ceiling(&budget.currency));
+            budget.reserve_amount(BudgetScope::Group(&group.name), ceiling)?
+        } else {
+            None
+        };
+        Ok(BudgetReservations {
+            group,
+            account: None,
+        })
+    }
+
     pub(crate) fn charge_plan(
         &self,
         key: &Key,
