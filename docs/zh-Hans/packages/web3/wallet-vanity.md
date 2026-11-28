@@ -37,7 +37,7 @@ Unix 使用 `./main`。把 `TASK_ID` 替换为命令输出的任务 ID。打包�
 cargo +1.95.0 build --locked --release --features standalone,web3 --bin main --target x86_64-pc-windows-msvc
 ```
 
-建立一个干净的 `web3-package/`，放入 `main.exe`（Windows）或 `main`（Linux、macOS），保留应用所需的 `resources/views/` 和 `public/` 相对路径，并带上 `.env.example` 和许可证。实际 `.env`、钱包数据库和导出的 Keystore 由部署者分别配置和保管。
+建立一个干净的 `web3-package/`，放入 `main.exe`（Windows）或 `main`（Linux、macOS），保留应用所需的 `resources/views/` 和 `public/` 相对路径，并带上 `.env.example` 和许可证。实际 `.env`、钱包数据库和导出的 CSV 由部署者分别配置和保管。
 
 Windows 在 PowerShell 中打 ZIP。Linux 和 macOS 使用 `tar.gz`。
 
@@ -63,7 +63,7 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
 ```
 
-解压 Windows 包后，在程序所在目录运行。新建和续跑任务默认使用空密码，可直接运行。创建带密码的任务或续跑这类任务时，加上 `--password`，再按提示隐藏输入。拿到数据库或导出的 Keystore 的人也可以用空密码解锁钱包。下面的试算和生成命令匹配 `0x88` 开头的地址。
+解压 Windows 包后，在程序所在目录运行。新建和续跑任务默认使用空密码，可直接运行。创建带密码的任务或续跑这类任务时，加上 `--password`，再按提示隐藏输入。拿到数据库 的人也可以用空密码解锁钱包。下面的试算和生成命令匹配 `0x88` 开头的地址。
 
 ```powershell
 .\web3-wallet-vanity.exe --prefix=88 --estimate
@@ -72,7 +72,7 @@ cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets
 ```
 
-持续搜索时省略 `--count`，可用 Ctrl+C 保存断点后退出。把 `TASK_ID` 换成搜索输出的任务 ID，续跑带密码的任务时，加上 `--password` 并输入原密码。导出后，`wallets/` 里会有按地址命名的加密 JSON 文件，用同一密码解锁。
+持续搜索时省略 `--count`，可用 Ctrl+C 保存断点后退出。把 `TASK_ID` 换成搜索输出的任务 ID，续跑带密码的任务时，加上 `--password` 并输入原密码。导出会生成 `wallets/TASK_ID.csv`，包含 `address` 和 `private_key` 两列。导出带密码的任务时加 `--password`。CSV 中的私钥是明文。
 
 本次 Windows x64 发布构建中，Mini 版二进制为 5.06 MiB，ZIP 为 2.47 MiB。完整版二进制为 85.50 MiB，ZIP 为 29.85 MiB。
 
@@ -103,4 +103,4 @@ cargo run --features web3 -- artisan web3:wallet:vanity --count=1
 
 快速调试时，在 `.env` 中设置 `WEB3_VANITY_PREFIX=88`，并将后缀和禁用字符留空。
 
-任务及加密结果保存在 `storage/app/web3/vanity.sqlite`。默认每小时保存断点，命中后立即保存。可用 `--checkpoint-interval=5m` 修改间隔，用 `--max-runtime=30m` 限制本次运行。Ctrl+C 保存断点后退出。强制中断后从最近一次成功提交的位置恢复，恢复需要原任务密码。该密码也用于解锁导出的 Web3 V3 Keystore。备份任务时使用一致的 SQLite 快照，并妥善保管密码。
+任务及加密结果保存在 `storage/app/web3/vanity.sqlite`。默认每小时保存断点，命中后立即保存。可用 `--checkpoint-interval=5m` 修改间隔，用 `--max-runtime=30m` 限制本次运行。Ctrl+C 保存断点后退出。强制中断后从最近一次成功提交的位置恢复，恢复需要原任务密码。备份任务时使用一致的 SQLite 快照，并妥善保管密码。

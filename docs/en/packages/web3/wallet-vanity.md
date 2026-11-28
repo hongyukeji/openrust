@@ -37,7 +37,7 @@ Replace the example target with the matching value from the table. With `--targe
 cargo +1.95.0 build --locked --release --features standalone,web3 --bin main --target x86_64-pc-windows-msvc
 ```
 
-Create a clean `web3-package/` directory with `main.exe` on Windows or `main` on Linux and macOS. Preserve the relative paths of any `resources/views/` and `public/` assets the application uses, and include `.env.example` and the license. Configure the deployment `.env` separately and store wallet databases and exported keystores outside the archive.
+Create a clean `web3-package/` directory with `main.exe` on Windows or `main` on Linux and macOS. Preserve the relative paths of any `resources/views/` and `public/` assets the application uses, and include `.env.example` and the license. Configure the deployment `.env` separately and store wallet databases and exported CSV files outside the archive.
 
 Use PowerShell to create a ZIP on Windows. Use `tar.gz` on Linux and macOS.
 
@@ -63,7 +63,7 @@ For offline vanity search, build `web3-wallet-vanity` with the same matching, ch
 cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
 ```
 
-Extract the Windows package and run the commands from the executable’s directory. By default, creating and resuming a task uses an empty password without prompting. Add `--password` when creating a password-protected task or resuming one to enter its password privately. Anyone with the task database or exported Keystore can unlock an empty-password wallet. The estimate and generation commands below match addresses starting with `0x88`.
+Extract the Windows package and run the commands from the executable’s directory. By default, creating and resuming a task uses an empty password without prompting. Add `--password` when creating a password-protected task or resuming one to enter its password privately. Anyone with the task database can unlock an empty-password wallet. The estimate and generation commands below match addresses starting with `0x88`.
 
 ```powershell
 .\web3-wallet-vanity.exe --prefix=88 --estimate
@@ -72,7 +72,7 @@ Extract the Windows package and run the commands from the executable’s directo
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets
 ```
 
-Omit `--count` for a continuous search. Press Ctrl+C to save a checkpoint and exit. Replace `TASK_ID` with the ID printed by the search and add `--password` when resuming a password-protected task. The export writes encrypted JSON files named by address into `wallets/`. Unlock them with the same password.
+Omit `--count` for a continuous search. Press Ctrl+C to save a checkpoint and exit. Replace `TASK_ID` with the ID printed by the search and add `--password` when resuming a password-protected task. The export writes `wallets/TASK_ID.csv` with `address` and `private_key` columns. Add `--password` to export a password-protected task. The CSV contains plaintext private keys.
 
 The measured Windows x64 release sizes were 5.06 MiB for the Mini executable and 2.47 MiB for its ZIP. The full executable was 85.50 MiB and its ZIP was 29.85 MiB.
 
@@ -103,4 +103,4 @@ Use `--prefix`, `--suffix`, and `--exclude` to override individual `.env` values
 
 For a quick run, set `WEB3_VANITY_PREFIX=88` in `.env` and leave the suffix and exclusion empty.
 
-Tasks and encrypted results are stored in `storage/app/web3/vanity.sqlite`. The search checkpoints hourly by default and saves matches immediately. Set `--checkpoint-interval=5m` to change the interval or `--max-runtime=30m` to limit a run. Ctrl+C saves a checkpoint before exit. After a forced stop, resume from the last committed position with the original task password. The same password opens exported Web3 V3 keystores. Use a consistent SQLite snapshot to back up tasks and store the password securely.
+Tasks and encrypted results are stored in `storage/app/web3/vanity.sqlite`. The search checkpoints hourly by default and saves matches immediately. Set `--checkpoint-interval=5m` to change the interval or `--max-runtime=30m` to limit a run. Ctrl+C saves a checkpoint before exit. After a forced stop, resume from the last committed position with the original task password.  Use a consistent SQLite snapshot to back up tasks and store the password securely.

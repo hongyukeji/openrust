@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
-    io::{ErrorKind, Write},
+    io::Write,
     num::NonZeroU32,
     path::{Path, PathBuf},
 };
@@ -285,37 +285,42 @@ impl Store {
         Ok((address.to_checksum(None), serde_json::to_string(&json)?))
     }
 
-    pub async fn export(&mut self, id: Uuid, output: &Path) -> Result<usize, Error> {
-        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM tasks WHERE id = ?)")
-            .bind(id.to_string())
-            .fetch_one(&mut self.db)
-            .await?;
-        if !exists {
-            return Err(invalid("找不到靓号任务"));
-        }
+    pub async fn export(
+        &mut self,
+        id: Uuid,
+        output: &Path,
+        password: &str,
+    ) -> Result<usize, Error> {
+        let _lock = self.lock(id)?;
+        self.load(id, password).await?;
         let wallets = sqlx::query_as::<_, (String, String)>(
             "SELECT address, keystore FROM wallets WHERE task = ? ORDER BY address",
         )
         .bind(id.to_string())
         .fetch_all(&mut self.db)
         .await?;
+
         fs::create_dir_all(output)?;
-        for (address, keystore) in &wallets {
+        let keystore = tempfile::NamedTempFile::new_in(&self.path)?;
+        let mut csv = tempfile::NamedTempFile::new_in(output)?;
+        writeln!(csv, "address,private_key")?;
+        for (address, encoded) in &wallets {
             let address: alloy::primitives::Address = address
                 .parse()
                 .map_err(|_| invalid("数据库中的钱包地址无效"))?;
-            let path = output.join(format!("{}.json", address.to_checksum(None)));
-            let mut tempfile = tempfile::NamedTempFile::new_in(output)?;
-            tempfile.write_all(keystore.as_bytes())?;
-            tempfile.as_file().sync_all()?;
-            if let Err(error) = tempfile.persist_noclobber(&path) {
-                if error.error.kind() != ErrorKind::AlreadyExists
-                    || fs::read(&path)? != keystore.as_bytes()
-                {
-                    return Err(error.error.into());
-                }
+            fs::write(keystore.path(), encoded)?;
+            let signer = PrivateKeySigner::decrypt_keystore(keystore.path(), password)
+                .map_err(|_| Error::Crypto)?;
+            if signer.address() != address {
+                return Err(invalid("钱包地址与私钥不匹配"));
             }
+            let key = Zeroizing::new(signer.to_bytes().0);
+            let hex = Zeroizing::new(alloy::primitives::hex::encode(key.as_ref()));
+            writeln!(csv, "{},0x{}", address.to_checksum(None), hex.as_str())?;
         }
+        csv.as_file().sync_all()?;
+        csv.persist(output.join(format!("{id}.csv")))
+            .map_err(|error| error.error)?;
         Ok(wallets.len())
     }
 }

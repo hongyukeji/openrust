@@ -15,7 +15,7 @@ use crate::{
 
 pub(crate) fn syntax(name: &'static str) -> Syntax {
     Syntax::new(name)
-        .about("离线试算、搜索和恢复 EVM 靓号任务，或导出加密钱包")
+        .about("离线试算、搜索和恢复 EVM 靓号任务，或导出钱包地址和私钥")
         .arg(Arg::new("prefix").long("prefix").help("固定前缀"))
         .arg(Arg::new("suffix").long("suffix").help("固定后缀"))
         .arg(Arg::new("exclude").long("exclude").help("中间禁用字符"))
@@ -23,7 +23,7 @@ pub(crate) fn syntax(name: &'static str) -> Syntax {
             Arg::new("password")
                 .long("password")
                 .action(ArgAction::SetTrue)
-                .conflicts_with_all(["estimate", "export"])
+                .conflicts_with("estimate")
                 .help("隐藏输入任务密码，省略时使用空密码"),
         )
         .arg(
@@ -59,7 +59,7 @@ pub(crate) fn syntax(name: &'static str) -> Syntax {
                     "max-runtime",
                     "checkpoint-interval",
                 ])
-                .help("按任务 ID 导出加密 Keystore"),
+                .help("按任务 ID 导出钱包地址和原始私钥 CSV"),
         )
         .arg(
             Arg::new("output")
@@ -190,7 +190,7 @@ impl Request {
     pub fn password_confirmation(&self) -> Option<bool> {
         match self {
             Self::Start { .. } => Some(true),
-            Self::Resume { .. } => Some(false),
+            Self::Resume { .. } | Self::Export { .. } => Some(false),
             _ => None,
         }
     }
@@ -217,11 +217,11 @@ impl Request {
             Self::Export { id, destination } => {
                 let count = Store::open(dir, false)
                     .await?
-                    .export(id, &destination)
+                    .export(id, &destination, password)
                     .await?;
                 report(format!(
-                    "已导出 {count} 个加密钱包至 {}",
-                    destination.display()
+                    "已导出 {count} 个钱包至 {}",
+                    destination.join(format!("{id}.csv")).display()
                 ));
                 return Ok(0);
             }

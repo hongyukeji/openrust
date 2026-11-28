@@ -1,9 +1,9 @@
 
-"""验证启用 Web3 的应用二进制、任务恢复和独立 Keystore 导入。"""
+"""验证启用 Web3 的应用二进制、任务恢复和原始私钥 CSV 导出。"""
 
 import argparse
 from contextlib import closing
-import json
+import csv
 import os
 from pathlib import Path
 import re
@@ -86,19 +86,27 @@ def main():
         assert address.startswith("0x88")
         export = work / "export"
         options = (f"--export={id}", f"--output={export}")
-        run(*options)
-        run(*options)
-        wallet = export / f"{address}.json"
-        data = json.loads(wallet.read_bytes())
-        assert data["version"] == 3 and data["address"] == address[2:].lower()
-        password_file = work / "fixture-password"
-        password_file.write_text(PASSWORD, encoding="utf-8")
-        decrypted = subprocess.run(
-            [str(args.cast.resolve()), "wallet", "address", "--keystore", str(wallet),
-             "--password-file", str(password_file)],
-            capture_output=True, text=True, check=True, timeout=30,
-        )
-        assert address.lower() == decrypted.stdout.strip().lower()
+        run(*options, status=1)
+        run(*options, password="incorrect\n", status=1)
+        assert not export.exists()
+        run(*options, password=f"{PASSWORD}\n")
+        run(*options, password=f"{PASSWORD}\n")
+
+        def verify_csv(folder, task_id, expected_address):
+            assert [path.name for path in folder.iterdir()] == [f"{task_id}.csv"]
+            with (folder / f"{task_id}.csv").open(encoding="utf-8", newline="") as file:
+                rows = list(csv.DictReader(file))
+            assert [row["address"] for row in rows] == [expected_address]
+            private_key = rows[0]["private_key"]
+            assert re.fullmatch(r"0x[0-9a-f]{64}", private_key)
+            derived = subprocess.run(
+                [str(args.cast.resolve()), "wallet", "address", private_key],
+                capture_output=True, text=True, timeout=30,
+            )
+            assert derived.returncode == 0, "独立地址推导失败"
+            assert expected_address.lower() == derived.stdout.strip().lower()
+
+        verify_csv(export, id, address)
         run(f"--resume={id}", status=1)
         run(f"--resume={id}", password="incorrect\n", status=1)
         assert "任务已完成" in run(f"--resume={id}", password=f"{PASSWORD}\n")
@@ -194,16 +202,8 @@ def main():
         assert "任务已完成" in run(f"--resume={blank_id}")
         blank_export = work / "blank-export"
         run(f"--export={blank_id}", f"--output={blank_export}")
-        password_file.write_text("", encoding="utf-8")
-        decrypted = subprocess.run(
-            [str(args.cast.resolve()), "wallet", "address", "--keystore",
-             str(blank_export / f"{blank_address}.json"), "--password-file",
-             str(password_file)],
-            capture_output=True, text=True, check=True, timeout=30,
-        )
-        assert blank_address.lower() == decrypted.stdout.strip().lower()
-
-        print(f"CLI and independent Keystore validation passed. Single-thread candidates in a one-second run: {first}")
+        verify_csv(blank_export, blank_id, blank_address)
+        print(f"CLI and independent private key validation passed. Single-thread candidates in a one-second run: {first}")
 
 
 if __name__ == "__main__":
