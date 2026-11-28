@@ -1,4 +1,4 @@
-use std::time::SystemTime;
+use std::{collections::HashSet, time::SystemTime};
 
 use http::{HeaderMap, header};
 use openrust::{
@@ -18,6 +18,8 @@ pub(crate) struct Account {
     pub(crate) budget: Option<Budget>,
     pub(crate) antigravity: bool,
     pub(crate) mixed_scheduling: bool,
+    pub(crate) models: Option<HashSet<String>>,
+    pub(crate) fallback_on_unauthorized: bool,
     concurrency: Option<(String, usize)>,
 }
 
@@ -41,9 +43,17 @@ impl Account {
             budget,
             antigravity,
             mixed_scheduling,
+            models: None,
+            fallback_on_unauthorized: false,
             concurrency: concurrency
                 .map(|maximum| (format!("ai-gateway:account:concurrency:{digest}:"), maximum)),
         }
+    }
+
+    pub(crate) fn allows_model(&self, model: &str) -> bool {
+        self.models
+            .as_ref()
+            .is_none_or(|models| models.contains(model))
     }
 
     pub(crate) async fn acquire(&self, store: Option<&str>) -> CacheResult<Admission> {

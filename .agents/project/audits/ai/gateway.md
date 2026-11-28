@@ -64,6 +64,10 @@ Windows 原生回环三项通过，覆盖原客户端凭据回归、两个连接
 
 包测试与本地上游验证跨模型别名、原有限流及重放边界。独立 Artisan 验证配置，两个独立 HTTP 网关进程使用同一隔离 Redis 8，验证从一个进程触发到另一个进程路由、过期自动恢复、标准 HTTP 日期、并发更新时间及凭证脱敏。账号容量、粘性、分组和持久化管理归后续批次。
 
+账号可通过 `accounts.<provider>.models` 限制允许派发的上游模型 ID。网关建立目标集时应用此清单。同一个公开模型仍可使用获准的备用目标。启用 `fallback_on_unauthorized` 后，401 可在现有回退条件内切换账号，并应用该账号配置的冷却期。
+
+Windows SQLite、PostgreSQL 和 MySQL 验证未授权的上游模型从候选排除、401 后切换和冷却，以及账本按实际连接登记一条失败和三条成功。SQLite 另外运行黏性、分组授权及不可重放边界等四项回归。日志为 `gateway-account-model-grants*.log`。真实订阅权限的变化见 B02。
+
 ## GW-04 上游账号并发容量
 
 在同一个账号配置中增加 `max_concurrent_requests`。参考固定 Sub2API 的 [ConcurrencyService](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/concurrency_service.go) 保留独占账号槽位和所有者语义。OpenRust 复用 Cache 的并发限流器，当前按候选顺序探测有空位的连接。响应流持有槽位，完成或断开时释放。进程异常退出由缓存租约到期恢复，内置协议请求的超时短于租约。全部候选无可用槽位时返回协议 503。

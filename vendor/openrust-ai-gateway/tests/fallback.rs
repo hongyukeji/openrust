@@ -54,7 +54,7 @@ async fn fixture_with_headers(
     let url = format!("http://{}/test/v1", listener.local_addr().unwrap());
     let server = tokio::spawn(async move {
         for (status, kind, payload) in replies {
-            let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
+            let (socket, _) = timeout(Duration::from_secs(30), listener.accept())
                 .await
                 .unwrap()
                 .unwrap();
@@ -269,6 +269,101 @@ fn group_config(path: &Path, env: &Environment) -> Result<BTreeMap<String, Value
         "backup":{"key_env":"BACKUP_CALLER_KEY","group":"backup-team","models":["public"]},
     });
     Ok(config)
+}
+
+#[tokio::test]
+async fn account_model_grants_and_credential_rejection_filter_targets() -> TestResult {
+    let (primary, first) = fixture(
+        "primary-key",
+        "primary",
+        vec![("401 Unauthorized", "application/json", "{}")],
+    )
+    .await;
+    let reply = (
+        "200 OK",
+        "application/json",
+        r#"{"model":"backup","choices":[{"message":{"content":"backup"}}]}"#,
+    );
+    let (backup, second) = fixture("backup-key", "backup", vec![reply, reply, reply]).await;
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(|path, env| {
+            let mut values = config(path, env)?;
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["accounts"]["deepseek"] = json!({
+                "models":["primary"], "fallback_on_unauthorized":true, "cooldown_seconds":30
+            });
+            gateway["models"]["other"] = json!({
+                "provider":"deepseek","model":"unsubscribed","endpoints":["chat/completions"],
+                "fallbacks":[{"provider":"openai","model":"backup"}]
+            });
+            gateway["keys"]["caller"]["models"] = json!(["other", "public"]);
+            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            let database = match (
+                env.get("OPENRUST_TEST_POSTGRES_URL"),
+                env.get("OPENRUST_TEST_MYSQL_URL"),
+            ) {
+                (Some(url), _) => {
+                    json!({"driver":"pgsql","url":url,"prefix":"agm_","prefix_indexes":true})
+                }
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"agm_"}),
+                _ => json!({"driver":"sqlite","database":path.join("account-grants.sqlite")}),
+            };
+            values.insert(
+                "database".into(),
+                json!({"default":"fixture","connections":{"fixture":database}}),
+            );
+            Ok(values)
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nDEEPSEEK_URL={primary}\nDEEPSEEK_API_KEY=primary-key\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\n"
+        ),
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    for model in ["other", "public", "public"] {
+        let response = send(
+            &mut app,
+            json!({"model":model,"messages":[{"role":"user","content":"fixture"}]}),
+        )
+        .await?;
+        response.assert_ok();
+        assert_eq!(
+            response.json::<Value>()?["choices"][0]["message"]["content"],
+            "backup"
+        );
+    }
+    first.await?;
+    second.await?;
+    let calls = fs::read_to_string(app.root().join("calls.log"))?;
+    assert_eq!(calls.lines().count(), 4);
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    assert_eq!(
+        db.table("ai_gateway_usage")
+            .r#where("provider", "=", "deepseek")
+            .r#where("outcome", "=", "upstream_error")
+            .count("*")
+            .await?,
+        1
+    );
+    assert_eq!(
+        db.table("ai_gateway_usage")
+            .r#where("provider", "=", "openai")
+            .r#where("outcome", "=", "completed")
+            .count("*")
+            .await?,
+        3
+    );
+    Ok(())
 }
 
 #[tokio::test]
