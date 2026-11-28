@@ -504,6 +504,32 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     .await
     .unwrap();
     let table = || db.table("query_sole_items");
+    for (minimum, expected_total) in [(0, 3), (3, 0)] {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let calls = Arc::new(AtomicUsize::new(0));
+        let observed = calls.clone();
+        let page = table()
+            .r#where("id", ">", minimum)
+            .order_by("id", "asc")
+            .after_query(move |rows| {
+                observed.fetch_add(1, Ordering::SeqCst);
+                assert!(rows.is_empty());
+                Ok(rows)
+            })
+            .paginate_with(openrust::pagination::PageOptions {
+                per_page: Some(2),
+                page: Some(3),
+                ..Default::default()
+            })
+            .await
+            .unwrap();
+        assert_eq!(page.total(), expected_total);
+        assert!(page.items().is_empty());
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            usize::from(expected_total > 0)
+        );
+    }
     let query = table().where_raw("id = ?", vec![99.into()]);
     let bindings = query.clean_bindings([
         ValueOperand::from(Expression::new("id + ?").with_bindings(vec![10.into()])),

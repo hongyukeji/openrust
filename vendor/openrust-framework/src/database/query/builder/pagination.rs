@@ -54,7 +54,7 @@ impl Builder<'_> {
                     offset_page(&options)?
                 }
             };
-            let items = if total == 0 || (supplied_total.is_none() && offset >= total) {
+            let items = if total == 0 {
                 Vec::new()
             } else {
                 self.limit(size).offset(offset).get().await?
