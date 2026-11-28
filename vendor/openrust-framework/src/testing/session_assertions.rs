@@ -21,7 +21,8 @@ impl TestResponse {
                 let actual = Arr::get(&self.session, &key).unwrap_or(&Value::Null);
                 assert!(
                     super::json_assertions::phpunit_equal(actual, &value),
-                    "Session 字段 {key} 不匹配，实际 {actual}，预期 {value}"
+                    "Session 字段 {key} 不匹配，实际 {actual}，预期 {value}{}",
+                    self.response_diagnostic()
                 );
             } else {
                 self.assert_session_has(value.as_str().expect("Session 字段名必须为字符串"), None);
@@ -36,10 +37,15 @@ impl TestResponse {
         if let Some(unexpected) = unexpected.filter(|value| !value.is_null()) {
             assert!(
                 !super::json_assertions::phpunit_equal(actual, unexpected),
-                "Session 字段 {key} 不应等于 {unexpected}"
+                "Session 字段 {key} 不应等于 {unexpected}{}",
+                self.response_diagnostic()
             );
         } else {
-            assert!(actual.is_null(), "Session 包含字段 {key}");
+            assert!(
+                actual.is_null(),
+                "Session 包含字段 {key}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
@@ -62,7 +68,8 @@ impl TestResponse {
         let actual = Arr::get(&self.session, key).unwrap_or(&Value::Null);
         assert!(
             !unexpected(actual),
-            "Session 字段 {key} 满足了不应匹配的条件"
+            "Session 字段 {key} 满足了不应匹配的条件{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -74,10 +81,15 @@ impl TestResponse {
         if let Some(expected) = expected.filter(|value| !value.is_null()) {
             assert!(
                 super::json_assertions::phpunit_equal(actual, expected),
-                "闪存输入 {key} 不匹配，实际 {actual}，预期 {expected}"
+                "闪存输入 {key} 不匹配，实际 {actual}，预期 {expected}{}",
+                self.response_diagnostic()
             );
         } else {
-            assert!(!actual.is_null(), "Session 缺少闪存输入 {key}");
+            assert!(
+                !actual.is_null(),
+                "Session 缺少闪存输入 {key}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
@@ -90,7 +102,11 @@ impl TestResponse {
     ) -> &Self {
         let input = Arr::get(&self.session, "_old_input").unwrap_or(&Value::Null);
         let actual = Arr::get(input, key).unwrap_or(&Value::Null);
-        assert!(predicate(actual), "闪存输入 {key} 未满足断言条件");
+        assert!(
+            predicate(actual),
+            "闪存输入 {key} 未满足断言条件{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -99,7 +115,8 @@ impl TestResponse {
         let input = Arr::get(&self.session, "_old_input").unwrap_or(&Value::Null);
         assert!(
             Arr::get(input, key).is_none_or(Value::is_null),
-            "Session 包含闪存输入 {key}"
+            "Session 包含闪存输入 {key}{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -127,11 +144,16 @@ impl TestResponse {
                 let expected = crate::support::input_scalars::string(value);
                 assert!(
                     bag.get(&key, format).into_messages().contains(&expected),
-                    "Session 缺少错误 {key}: {expected}"
+                    "Session 缺少错误 {key}: {expected}{}",
+                    self.response_diagnostic()
                 );
             } else {
                 let key = value.as_str().expect("错误字段名必须为字符串");
-                assert!(bag.has(key), "Session 缺少错误 {key}");
+                assert!(
+                    bag.has(key),
+                    "Session 缺少错误 {key}{}",
+                    self.response_diagnostic()
+                );
             }
         }
         self
@@ -166,11 +188,16 @@ impl TestResponse {
                         .into_messages()
                         .iter()
                         .any(|message| value.as_str() == Some(message.as_str())),
-                    "Session 包含不应出现的错误 {key}: {value}"
+                    "Session 包含不应出现的错误 {key}: {value}{}",
+                    self.response_diagnostic()
                 );
             } else {
                 let key = value.as_str().expect("错误字段名必须为字符串");
-                assert!(!bag.has(key), "Session 包含不应出现的错误 {key}");
+                assert!(
+                    !bag.has(key),
+                    "Session 包含不应出现的错误 {key}{}",
+                    self.response_diagnostic()
+                );
             }
         }
         self
@@ -291,11 +318,16 @@ impl TestResponse {
             for key in keys {
                 assert!(
                     !messages.contains_key(*key),
-                    "Session 包含不应出现的错误 {key}"
+                    "Session 包含不应出现的错误 {key}{}",
+                    self.response_diagnostic()
                 );
             }
         } else {
-            assert!(messages.is_empty(), "Session 包含验证错误 {messages:?}");
+            assert!(
+                messages.is_empty(),
+                "Session 包含验证错误 {messages:?}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
@@ -331,7 +363,8 @@ impl TestResponse {
                     assert!(
                         !expected.is_empty()
                             && actual.iter().any(|message| message.contains(expected)),
-                        "Session 缺少错误消息 {field}: {expected}"
+                        "Session 缺少错误消息 {field}: {expected}{}",
+                        self.response_diagnostic()
                     );
                 }
             }

@@ -150,10 +150,15 @@ impl TestResponse {
         if let Some(expected) = expected.filter(|value| !value.is_null()) {
             assert!(
                 super::json_assertions::phpunit_equal(actual, expected),
-                "Session 字段 {key} 不匹配，实际 {actual}，预期 {expected}"
+                "Session 字段 {key} 不匹配，实际 {actual}，预期 {expected}{}",
+                self.response_diagnostic()
             );
         } else {
-            assert!(!actual.is_null(), "Session 缺少 {key}");
+            assert!(
+                !actual.is_null(),
+                "Session 缺少 {key}{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
@@ -165,7 +170,11 @@ impl TestResponse {
     ) -> &Self {
         let actual =
             crate::support::Arr::get(&self.session, key).unwrap_or(&serde_json::Value::Null);
-        assert!(predicate(actual), "Session 字段 {key} 未满足断言条件");
+        assert!(
+            predicate(actual),
+            "Session 字段 {key} 未满足断言条件{}",
+            self.response_diagnostic()
+        );
         self
     }
 

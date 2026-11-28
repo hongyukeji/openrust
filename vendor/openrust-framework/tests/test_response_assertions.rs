@@ -680,6 +680,27 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
             "errors",
         )
         .assert_valid(None, "default", "errors");
+    let first = first.with_exceptions([openrust::contracts::debug::SharedException::new(
+        std::io::Error::other("session-diagnostic"),
+    )]);
+    let checks: [fn(&TestResponse) -> &TestResponse; 4] = [
+        |response| response.assert_session_has("absent", None),
+        |response| response.assert_session_missing_keys(&["_old_input.email"]),
+        |response| response.assert_session_has_input("email", Some(&serde_json::json!("wrong"))),
+        |response| {
+            response.assert_session_has_errors_in("login", &serde_json::json!(["absent"]), None)
+        },
+    ];
+    for check in checks {
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&first)));
+        assert!(
+            failure
+                .unwrap_err()
+                .downcast::<String>()
+                .unwrap()
+                .contains("session-diagnostic")
+        );
+    }
     fails(&first, |response| {
         response.assert_session_has_where("errors", serde_json::Value::is_null);
     });
