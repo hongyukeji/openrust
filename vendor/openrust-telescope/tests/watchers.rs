@@ -966,6 +966,12 @@ fn schema_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         let mut calls = vec![create, exists, alter, condition, absent, foreign, column];
         let connection = Db::connection(None).unwrap();
         let mut foreign_toggle = None;
+        if connection.get_driver_name() == "pgsql" {
+            let extension = line!() + 1;
+            let ensured = schema.ensure_extension_exists("plpgsql", None);
+            ensured.await.unwrap();
+            calls.push(extension);
+        }
         if connection.get_driver_name() == "sqlite" {
             let rebuild = line!() + 1;
             Schema::table(table, |blueprint| {
@@ -1027,6 +1033,7 @@ async fn query_watcher_attributes_schema_queries_to_the_public_entry() {
         let sql = entry.content["sql"].as_str().unwrap();
         if sql.contains("query_schema_probe")
             || sql.contains("schema_callback_probe")
+            || sql.starts_with("create extension if not exists ")
             || sql.starts_with("pragma foreign_keys =")
             || sql.starts_with("set session foreign_key_checks =")
             || sql.starts_with("set constraints all ")
