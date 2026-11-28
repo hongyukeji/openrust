@@ -194,6 +194,104 @@ pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(manage(request, Action::Get))
 }
 
+pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(async move {
+        let gateway = Gateway::get_facade_root()?;
+        let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
+            Ok(key) => key,
+            Err(error) => return error,
+        };
+        let Some(store) = &gateway.usage_store else {
+            return storage_error();
+        };
+        let limit = match request.query(Some("limit")) {
+            Ok(None) => 20,
+            Ok(Some(Value::String(limit))) => match limit.parse::<u64>() {
+                Ok(limit @ 1..=100) => limit,
+                _ => return invalid("limit 须为 1 至 100"),
+            },
+            _ => return invalid("limit 无效"),
+        };
+        let mut cursor = match request.query(Some("cursor")) {
+            Ok(None) => None,
+            Ok(Some(Value::String(cursor))) if gemini_batches::valid_id(&cursor) => Some(cursor),
+            _ => return invalid("cursor 无效"),
+        };
+        let status_filter = match request.query(Some("status")) {
+            Ok(None) => None,
+            Ok(Some(Value::String(value))) => match value.trim() {
+                "" | "all" => None,
+                "queued" | "submitted" => Some("submitted"),
+                "running" => Some("running"),
+                "completed" => Some("completed"),
+                "cancelled" => Some("cancelled"),
+                "failed" => Some("failed"),
+                _ => return invalid("status 无效"),
+            },
+            _ => return invalid("status 无效"),
+        };
+        let task_name = match request.query(Some("task_name")) {
+            Ok(None) => String::new(),
+            Ok(Some(Value::String(value))) => value.trim().to_lowercase(),
+            _ => return invalid("task_name 无效"),
+        };
+        for field in ["from", "to", "downloaded"] {
+            if !matches!(request.query(Some(field)), Ok(None)) {
+                return invalid("该图片批次列表筛选条件暂不可用");
+            }
+        }
+        if let Some(response) = admit(&key, PROTOCOL).await? {
+            return Ok(response);
+        }
+        let mut batches = match store
+            .gemini_batch_page(
+                &gemini_batches::image_owner(&key),
+                cursor.as_deref(),
+                limit + 1,
+            )
+            .await
+        {
+            Ok(batches) => batches,
+            Err(_) => return storage_error(),
+        };
+        let has_more = batches.len() as u64 > limit;
+        cursor = None;
+        if has_more {
+            batches.pop();
+            cursor = batches.last().map(|batch| batch.id.clone());
+        }
+        let mut data = Vec::new();
+        for batch in batches {
+            if !gateway
+                .models
+                .get(&batch.model)
+                .is_some_and(|model| model.supports_gemini_image_batches(&key))
+            {
+                continue;
+            }
+            let Some(target) = gemini_batches::target_for(&gateway, &key, &batch) else {
+                continue;
+            };
+            let job = match gemini_batches::read(store, &batch, target).await {
+                Ok(job) => job,
+                Err(error) => return error,
+            };
+            let name = job["metadata"]["displayName"].as_str().unwrap_or_default();
+            if status_filter.is_none_or(|filter| status(&job) == filter)
+                && name.to_lowercase().contains(&task_name)
+            {
+                data.push(batch_view(&batch, &job, name));
+            }
+        }
+        Response::json(
+            StatusCode::OK,
+            json!({
+                "object":"list","data":data,"has_more":has_more,"next_cursor":cursor
+            }),
+        )
+    })
+}
+
 pub(super) fn cancel(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(manage(request, Action::Cancel))
 }
@@ -293,13 +391,14 @@ fn is_active(job: &Value) -> bool {
 }
 
 pub(super) fn respond(batch: &Batch, job: &Value, task_name: &str) -> HttpResult {
-    Response::json(
-        StatusCode::OK,
-        json!({
-            "id":batch.id,"object":"image.batch","task_name":task_name,"status":status(job),
-            "model":batch.model,"provider":"gemini_api","item_count":batch.item_count
-        }),
-    )
+    Response::json(StatusCode::OK, batch_view(batch, job, task_name))
+}
+
+fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
+    json!({
+        "id":batch.id,"object":"image.batch","task_name":task_name,"status":status(job),
+        "model":batch.model,"provider":"gemini_api","item_count":batch.item_count
+    })
 }
 
 fn status(job: &Value) -> &'static str {

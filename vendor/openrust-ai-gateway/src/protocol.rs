@@ -54,6 +54,7 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
         shared_routes(router)?;
         router.get("/images/batches/models", image_batches::models)?;
         router.post("/images/batches", image_batches::create)?;
+        router.get("/images/batches", image_batches::list)?;
         router.get("/images/batches/{id}", image_batches::get)?;
         router.delete("/images/batches/{id}", image_batches::delete)?;
         router.post("/images/batches/{id}/cancel", image_batches::cancel)?;

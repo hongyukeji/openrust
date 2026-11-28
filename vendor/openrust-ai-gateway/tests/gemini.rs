@@ -111,6 +111,9 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         for operation in [
             "native",
             "public",
+            "public-second",
+            "get-second",
+            "get",
             "get",
             "get",
             "get",
@@ -125,6 +128,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             socket.read_line(&mut line).await?;
             let expected = match operation {
                 "get" | "cancelled" => "GET /v1beta/batches/private-public HTTP/1.1",
+                "get-second" => "GET /v1beta/batches/private-second HTTP/1.1",
                 "cancel" => "POST /v1beta/batches/private-public:cancel HTTP/1.1",
                 _ => "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1",
             };
@@ -140,7 +144,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
             assert_eq!(headers["x-goog-api-key"], "server-only");
-            if matches!(operation, "native" | "public") {
+            if matches!(operation, "native" | "public" | "public-second") {
                 let mut body = vec![0; headers["content-length"].parse()?];
                 socket.read_exact(&mut body).await?;
                 let data: Value = serde_json::from_slice(&body)?;
@@ -157,7 +161,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                     item["request"]["contents"][0]["parts"][0]["text"],
                     "A blue square"
                 );
-                if operation == "public" {
+                if operation.starts_with("public") {
                     let requests = &data["batch"]["inputConfig"]["requests"]["requests"];
                     assert_eq!(requests.as_array().unwrap().len(), 2);
                     assert_eq!(requests[0]["metadata"]["key"], "square_01");
@@ -170,10 +174,10 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                     assert_eq!(item["metadata"]["key"], "square");
                 }
             }
-            let id = if operation == "native" {
-                "batches/private-batch"
-            } else {
-                "batches/private-public"
+            let id = match operation {
+                "native" => "batches/private-batch",
+                "public-second" | "get-second" => "batches/private-second",
+                _ => "batches/private-public",
             };
             let state = match operation {
                 "get" => "JOB_STATE_RUNNING",
@@ -229,6 +233,49 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(submitted["model"], "public-image");
     let id = submitted["id"].as_str().unwrap();
     assert_eq!(id.len(), 26);
+    tokio::time::sleep(Duration::from_millis(20)).await;
+    let second = app.call(
+        http::Request::post("/v1/images/batches")
+            .header("authorization", "Bearer image-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(json!({"model":"public-image","task_name":"Square","provider":"gemini_api",
+                "aspect_ratio":"1:1","items":[{"custom_id":"square","prompt":"A blue square","output_count":2}]}).to_string()))?,
+    ).await?;
+    second.assert_ok();
+    let second = second.json::<Value>()?;
+    let second_id = second["id"].as_str().unwrap();
+    let page = app
+        .call(
+            http::Request::get("/v1/images/batches?limit=1&status=queued&task_name=squ")
+                .header("authorization", "Bearer image-caller")
+                .body(Body::empty())?,
+        )
+        .await?
+        .json::<Value>()?;
+    assert_eq!(page["has_more"], true);
+    assert_eq!(page["data"][0]["id"], second_id);
+    assert_eq!(page["next_cursor"], second_id);
+    let page = app
+        .call(
+            http::Request::get(format!(
+                "/v1/images/batches?limit=1&cursor={second_id}&status=running"
+            ))
+            .header("authorization", "Bearer image-caller")
+            .body(Body::empty())?,
+        )
+        .await?
+        .json::<Value>()?;
+    assert_eq!(page["has_more"], false);
+    assert_eq!(page["data"][0]["id"], id);
+    let denied = app
+        .call(
+            http::Request::get("/v1/images/batches")
+                .header("authorization", "Bearer text-caller")
+                .body(Body::empty())?,
+        )
+        .await?
+        .json::<Value>()?;
+    assert_eq!(denied["data"], json!([]));
     let path = format!("/v1/images/batches/{id}");
     assert_eq!(
         send(
