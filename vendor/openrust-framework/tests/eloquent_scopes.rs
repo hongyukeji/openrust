@@ -1329,6 +1329,43 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         with_scope_hydration().pluck("visible").await.unwrap(),
         [true.into()]
     );
+    let with_scope_callbacks = || {
+        let connection = db.clone();
+        q().with_global_scope("pluck_callbacks", move |builder: &mut Builder<'_, Item>| {
+            *builder = Item::query_on(&connection)
+                .without_global_scopes()
+                .set_query(connection.table("parity_scope_items").r#where("id", "=", 1))
+                .with_casts([(
+                    "visible",
+                    openrust::database::eloquent::casts::AttributeCast::Boolean,
+                )])
+                .after_pluck(|mut values| {
+                    assert_eq!(values, [true.into()]);
+                    values.push(false.into());
+                    Ok(values)
+                })
+                .after_pluck(|values| {
+                    assert_eq!(values, [true.into(), false.into()]);
+                    Ok(vec![false.into()])
+                })
+                .after_keyed_pluck(|mut values| {
+                    assert_eq!(values.get(1), Some(&true.into()));
+                    values.put(1, false.into());
+                    Ok(values)
+                });
+            Ok(())
+        })
+        .unwrap()
+    };
+    assert_eq!(
+        with_scope_callbacks().pluck("visible").await.unwrap(),
+        [false.into()]
+    );
+    let keyed = with_scope_callbacks()
+        .pluck_keyed("visible", "tenant")
+        .await
+        .unwrap();
+    assert_eq!(keyed.get(1), Some(&false.into()));
     let observed = q()
         .set_eager_loads(saved.clone())
         .after_query(|models| {

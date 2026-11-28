@@ -3363,15 +3363,21 @@ impl<M: Model> Builder<'static, M> {
     }
 
     fn hydration_query(self) -> DatabaseResult<(query::Builder<'static>, Hydration<M>)> {
-        let mut query = self.apply_default_counts()?.apply_scopes()?;
-        let eager = query.take_eager_load();
-        let existence = query.take_existence_attributes();
-        let casts = mem::take(&mut query.casts);
-        let pivot = query.pivot;
-        let table = query.model_table;
-        let connection = query.connection.clone();
-        Ok((
-            query.get_query(),
+        Ok(self
+            .apply_default_counts()?
+            .apply_scopes()?
+            .into_hydration_query())
+    }
+
+    fn into_hydration_query(mut self) -> (query::Builder<'static>, Hydration<M>) {
+        let eager = self.take_eager_load();
+        let existence = self.take_existence_attributes();
+        let casts = mem::take(&mut self.casts);
+        let pivot = self.pivot;
+        let table = self.model_table;
+        let connection = self.connection.clone();
+        (
+            self.get_query(),
             Hydration {
                 connection,
                 casts,
@@ -3380,7 +3386,7 @@ impl<M: Model> Builder<'static, M> {
                 pivot,
                 table,
             },
-        ))
+        )
     }
 
     /// 通过模型取值，保留访问器、类型转换、检索事件及全局作用域。
@@ -3409,13 +3415,14 @@ impl<M: Model> Builder<'static, M> {
     /// 按查询顺序读取单列，应用该列的模型访问器或转换。
     #[track_caller]
     pub fn pluck(
-        mut self,
+        self,
         column: impl Into<query::Column>,
     ) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
         let column = column.into();
         with_query_caller(std::panic::Location::caller(), async move {
-            let callbacks = mem::take(&mut self.after_pluck);
-            let (query, hydration) = self.hydration_query()?;
+            let mut scoped = self.apply_default_counts()?.apply_scopes()?;
+            let callbacks = mem::take(&mut scoped.after_pluck);
+            let (query, hydration) = scoped.into_hydration_query();
             let projected = query.has_columns();
             let mut query = if projected {
                 query
@@ -3460,14 +3467,15 @@ impl<M: Model> Builder<'static, M> {
     /// 以指定列为键读取值，同键使用查询顺序中的最后一个值。
     #[track_caller]
     pub fn pluck_keyed(
-        mut self,
+        self,
         column: impl Into<query::Column>,
         key: impl Into<query::Column>,
     ) -> impl Future<Output = DatabaseResult<ValueCollection<Value>>> {
         let columns = [column.into(), key.into()];
         with_query_caller(std::panic::Location::caller(), async move {
-            let callbacks = mem::take(&mut self.after_keyed_pluck);
-            let (query, hydration) = self.hydration_query()?;
+            let mut scoped = self.apply_default_counts()?.apply_scopes()?;
+            let callbacks = mem::take(&mut scoped.after_keyed_pluck);
+            let (query, hydration) = scoped.into_hydration_query();
             let projected = query.has_columns();
             let mut query = if projected {
                 query

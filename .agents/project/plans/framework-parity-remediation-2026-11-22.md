@@ -1299,3 +1299,5 @@ Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白�
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。
 
 Eloquent 的 pluck 与 pluck_keyed 应用作用域后，底层查询取列回调先处理原始结果，随后执行模型转换及 Eloquent 结果回调。测试覆盖回调替换原始值、带表限定的列、键控结果，以及底层回调出错时终止后续处理。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项与 eloquent_scopes 2 项，真实 PostgreSQL 和 MySQL 各通过 1 项作用域取列用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-pluck-base-callbacks-*.log。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php#L1049)
+
+Eloquent 的 pluck 和 pluck_keyed 在作用域生效后取得模型层回调，使作用域注册的回调接收模型转换结果并按注册顺序运行。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项及 eloquent_scopes 2 项。真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-pluck-scope-callbacks-*.log。
