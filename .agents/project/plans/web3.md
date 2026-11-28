@@ -68,6 +68,7 @@
 - 用独立工具解密导出的 Keystore 并核对派生地址。验证任务备份可恢复，终端、日志和数据库中的搜索状态不暴露明文秘密。
 - 在目标硬件上记录 CPU 吞吐、线程数和断点耗时。功能验收使用短规则，正式示例的搜索周期根据实测另行估算。功能验收后同步英文、简体中文和繁體中文 Web3 教程。
 - 教程说明扩展默认关闭，覆盖应用根目录执行的 Cargo 启用示例（`cargo run --features web3 -- artisan …`），以及发布构建（`cargo build --release --features web3`）和部署后直接执行二进制的示例（Windows 使用 `.\main.exe artisan …`，Unix 使用 `./main artisan …`）。说明目标机器如何在无需 Cargo 的情况下运行已启用扩展的制品。
+- 教程给出派生应用长期启用 Web3 的示例。在应用分支的 `Cargo.toml` 现有 `[features]` 中添加 `default = ["web3"]`，若已有默认列表则追加 `"web3"`，并提交应用清单。验收该分支用普通 `cargo run`、`cargo test` 和 `cargo build --release` 启用扩展，同时核对上游默认构建仍关闭 Web3。
 - 两种运行方式均验证 `debug` 规则的试算和生成，并给出发布配置、自定义规则、按任务 ID 恢复及导出加密 Keystore 的示例。链上能力交付后补充连接配置。教程命令以实际构建和执行结果为准。
 
 ## 参考依据
