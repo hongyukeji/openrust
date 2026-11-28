@@ -2616,7 +2616,6 @@ async fn select_count(connection: &mut Transaction) -> DatabaseResult<u64> {
 }
 
 async fn verify(config: Json) -> DatabaseResult<()> {
-    let mysql = config.get("url").is_some();
     let base = tempfile::tempdir().unwrap();
     let lang = base.path().join("lang/zh-Hant");
     std::fs::create_dir_all(&lang).unwrap();
@@ -2676,7 +2675,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         connection.statement(sql, &[]).await?;
     }
     let table = || connection.table("pagination_articles");
-    if mysql {
+    if connection.get_driver_name() == "mysql" {
         let mut session = connection.begin_transaction().await?;
         let before = select_count(&mut session).await?;
         session
@@ -3373,6 +3372,15 @@ async fn pagination_on_sqlite_and_http() {
 async fn pagination_on_mysql_and_http() {
     let url = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL").ok();
     assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    if let Some(url) = url {
+        verify(json!({"url":url})).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn pagination_on_postgres_and_http() {
+    let url = std::env::var("OPENRUST_TEST_POSTGRES_URL").ok();
+    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
     if let Some(url) = url {
         verify(json!({"url":url})).await.unwrap();
     }
