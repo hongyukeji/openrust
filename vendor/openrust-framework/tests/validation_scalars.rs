@@ -216,6 +216,18 @@ async fn ascii_and_scalar_rule_absence_nullable_and_required_follow_validation_l
 }
 
 #[tokio::test]
+async fn alphabetic_rules_parse_the_ascii_option_from_the_first_csv_field() {
+    for name in ["alpha", "alpha_dash", "alpha_num"] {
+        for option in ["ascii", r#""ascii""#, r#""ascii","unused,option""#] {
+            let rule = format!("{name}:{option}");
+            assert!(validate(json!("abc"), &rule).await, "{rule}");
+            assert!(!validate(json!("é"), &rule).await, "{rule}");
+        }
+        assert!(validate(json!("é"), &format!(r#"{name}:other,"ascii""#)).await);
+    }
+}
+
+#[tokio::test]
 async fn ulid_rule_accepts_only_the_fixed_alphabet_and_timestamp_prefix() {
     let alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZabcdefghjkmnpqrstvwxyz";
     for byte in b'0'..=b'z' {

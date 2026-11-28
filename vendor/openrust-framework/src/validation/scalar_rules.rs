@@ -178,7 +178,11 @@ impl ScalarRule {
         }
         let pattern = match (
             name,
-            parameter.is_some_and(|value| value.split(',').next() == Some("ascii")),
+            parameter.is_some_and(|value| {
+                super::rule_parameters::csv(value)
+                    .first()
+                    .is_some_and(|option| option == "ascii")
+            }),
         ) {
             ("ascii", _) => return Ok(Some(Self::Ascii)),
             ("ulid", _) => return Ok(Some(Self::Ulid)),
