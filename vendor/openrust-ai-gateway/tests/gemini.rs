@@ -159,7 +159,8 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "get",
             "public-second",
             "get-second",
-            "content",
+            "file-job",
+            "file-body",
             "content",
             "get",
             "content",
@@ -182,7 +183,12 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             socket.read_line(&mut line).await?;
             let expected = match operation {
                 "get" | "cancelled" => "GET /v1beta/batches/private-public HTTP/1.1",
-                "get-second" | "content" => "GET /v1beta/batches/private-second HTTP/1.1",
+                "get-second" | "content" | "file-job" => {
+                    "GET /v1beta/batches/private-second HTTP/1.1"
+                }
+                "file-body" => {
+                    "GET /download/v1beta/files/image-results:download?alt=media HTTP/1.1"
+                }
                 "cancel" => "POST /v1beta/batches/private-public:cancel HTTP/1.1",
                 _ => "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1",
             };
@@ -198,6 +204,21 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
             assert_eq!(headers["x-goog-api-key"], "server-only");
+            if operation == "file-body" {
+                let content = json!({"candidates":[{"content":{"parts":[
+                    {"inlineData":{"mimeType":"image/png","data":BATCH_PNG}}
+                ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1}});
+                let body = [
+                    json!({"metadata":{"key":"square_01","original_custom_id":"square"},"response":content}),
+                    json!({"metadata":{"key":"square_02","original_custom_id":"square"},"response":content}),
+                    json!({"key":"triangle","status":{"code":13,"message":"private failure"}}),
+                ].map(|row| row.to_string()).join("\n");
+                socket.get_mut().write_all(format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/jsonl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                ).as_bytes()).await?;
+                continue;
+            }
             if matches!(operation, "native" | "public" | "public-second") {
                 let mut body = vec![0; headers["content-length"].parse()?];
                 socket.read_exact(&mut body).await?;
@@ -235,13 +256,13 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             }
             let id = match operation {
                 "native" => "batches/private-batch",
-                "public-second" | "get-second" | "content" => "batches/private-second",
+                "public-second" | "get-second" | "content" | "file-job" => "batches/private-second",
                 _ => "batches/private-public",
             };
             let state = match operation {
                 "get" => "JOB_STATE_RUNNING",
                 "cancelled" => "JOB_STATE_CANCELLED",
-                "content" => "JOB_STATE_SUCCEEDED",
+                "content" | "file-job" => "JOB_STATE_SUCCEEDED",
                 _ => "JOB_STATE_PENDING",
             };
             let mut result = json!({"name":id,
@@ -259,6 +280,9 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                     ]}}]}},
                     {"metadata":{"key":"triangle","original_custom_id":"triangle"},"error":{"code":13,"message":"private failure"}}
                 ]}});
+            }
+            if operation == "file-job" {
+                result["response"] = json!({"responsesFile":"files/image-results"});
             }
             let result = result.to_string();
             socket.get_mut().write_all(format!(

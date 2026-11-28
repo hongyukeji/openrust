@@ -588,6 +588,45 @@ pub(super) async fn read(
     present(store, batch, fetch(batch, target).await?).await
 }
 
+pub(super) async fn read_image_results(
+    store: &UsageStore,
+    batch: &Batch,
+    target: &Target,
+) -> Result<Value, HttpResult> {
+    let job = fetch(batch, target).await?;
+    let Some(file) = download::upstream_file(&job) else {
+        return present(store, batch, job).await;
+    };
+    let stream = download::result_stream(store, batch, target, file).await?;
+    futures_util::pin_mut!(stream);
+    let mut rows = Vec::new();
+    let mut size = 0_usize;
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| malformed())?;
+        size = size.saturating_add(chunk.len());
+        if size > 128 * 1024 * 1024 {
+            return Err(super::request_too_large(Protocol::OpenAi));
+        }
+        let mut row: Value = serde_json::from_slice(&chunk).map_err(|_| malformed())?;
+        let metadata = if row["metadata"]["key"].is_string() {
+            row["metadata"].take()
+        } else {
+            json!({"key":row["key"].take()})
+        };
+        let normalized = if row["response"].is_object() {
+            json!({"metadata":metadata,"response":row["response"].take()})
+        } else if row["candidates"].is_array() {
+            json!({"metadata":metadata,"response":row})
+        } else {
+            json!({"metadata":metadata,"error":{"message":"上游批任务处理失败"}})
+        };
+        rows.push(normalized);
+    }
+    let mut job = present(store, batch, job).await?;
+    job["response"] = json!({"inlinedResponses":rows});
+    Ok(job)
+}
+
 async fn fetch(batch: &Batch, target: &Target) -> Result<Value, HttpResult> {
     let name = batch
         .upstream_name

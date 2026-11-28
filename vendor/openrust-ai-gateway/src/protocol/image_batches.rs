@@ -517,7 +517,12 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     if let Some(response) = admit(&key, PROTOCOL).await? {
         return Ok(response);
     }
-    let mut job = match gemini_batches::read(store, &batch, target).await {
+    let result = if matches!(action, Action::Content | Action::Items | Action::Download) {
+        gemini_batches::read_image_results(store, &batch, target).await
+    } else {
+        gemini_batches::read(store, &batch, target).await
+    };
+    let mut job = match result {
         Ok(job) => job,
         Err(error) => return error,
     };

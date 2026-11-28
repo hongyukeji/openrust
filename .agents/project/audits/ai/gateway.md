@@ -676,6 +676,8 @@ Gemini 图片批次将供应商创建时间映射为 `submitted_at`，将批次�
 
 网关生成 ZIP 后、发送响应前记录首次 `downloaded_at`。列表在数据库分页前应用 `downloaded` 筛选。Windows 三库验证导出后的批次和未导出的批次分开筛选，返回相应时间，并核对单项页的 `has_more`。日志为 `gateway-image-batch-downloaded*.log`。
 
+图片批次结果入口可使用 Gemini 终态返回的同源 JSONL 文件，复用原生下载的行数核查和用量归集。Windows 三库通过 HTTP 读取三行结果并导出 ZIP，验证两张图片的字节、失败项和跨 Key 拒绝。合并结果限制为 128 MiB。日志为 `gateway-image-batch-jsonl*.log`。公开图片批次的文件型提交及文件清理待验收。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
