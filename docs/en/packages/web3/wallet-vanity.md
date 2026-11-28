@@ -1,88 +1,35 @@
 # Wallet Vanity Address Generation
 
-[Web3](../web3.md)
+Search for custom EVM addresses offline. Each match has its own private key, which you can use to restore the wallet. Use the task ID to resume the search or export its results. [Web3](../web3.md)
 
-## Enable and build
+## Quick start
 
-From the application root, estimate a search, generate a wallet, or build the release. Run the deployed executable from the application directory. Cargo is optional on the target machine.
+### Extract the package and open a terminal
 
-```sh
-cargo run --features web3 -- artisan web3:wallet:vanity --estimate
-cargo run --features web3 -- artisan web3:wallet:vanity --count=1
-```
+Extract the standalone package and open PowerShell in the directory containing `web3-wallet-vanity.exe`. On Linux and macOS, use `./web3-wallet-vanity`.
 
-Omit `--count` to keep searching and saving matches. Set `--count=1` to stop after saving one match. A resumed task uses its original limit.
+### Estimate the odds and generate one wallet
 
-```powershell
-.\main.exe artisan web3:wallet:vanity --count=1
-.\main.exe artisan web3:wallet:vanity --resume=TASK_ID --threads=4
-.\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
-```
-
-Use `./main` on Unix. Replace `TASK_ID` with the ID printed by the search. A binary built with the extension registers `web3:wallet:vanity`.
-
-## Package for each operating system
-
-Build on the deployment operating system and CPU architecture, or use a matching build machine. `standalone` loads `.env` and runtime resources from the executable's directory. `web3` enables the wallet command.
-
-| Operating system | Intel / AMD 64-bit | ARM64 |
-| --- | --- | --- |
-| Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` |
-| Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
-| macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
-
-Replace the example target with the matching value from the table. With `--target`, Cargo writes the executable under `target/<target>/release/`. To build for the host default, omit `--target` and use `target/release/`.
-
-```sh
-cargo +1.95.0 build --locked --release --features standalone,web3 --bin main --target x86_64-pc-windows-msvc
-```
-
-Create a clean `web3-package/` directory with `main.exe` on Windows or `main` on Linux and macOS. Preserve the relative paths of any `resources/views/` and `public/` assets the application uses, and include `.env.example` and the license. Configure the deployment `.env` separately and store wallet databases and exported CSV files outside the archive.
-
-Use PowerShell to create a ZIP on Windows. Use `tar.gz` on Linux and macOS.
+Run the two commands below. The first estimates the odds of finding an address starting with `0x88`. The second saves one wallet and exits.
 
 ```powershell
-Compress-Archive -Path web3-package -DestinationPath web3-windows-x86_64.zip
+.\web3-wallet-vanity.exe --prefix=88 --suffix= --exclude= --estimate
+.\web3-wallet-vanity.exe --prefix=88 --suffix= --exclude= --count=1
 ```
 
-```sh
-tar -czf web3-linux-x86_64.tar.gz web3-package
-```
+### Export the address and private key
 
-Extract the archive on the target system, create `.env` next to the executable, and verify the extension with the command below. Use `./main` on Linux and macOS. See the [deployment guide](../../getting-started/deployment.md) for native build tools and runtime dependencies.
+Copy the task ID from the `任务 ID` line. The `已保存` line shows the wallet address. Replace `TASK_ID` in the following command with the ID you copied.
 
 ```powershell
-.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
-```
-
-## Mini executable
-
-For offline vanity search, build `web3-wallet-vanity` with the same matching, checkpoint and encryption code as the Artisan command. Place `.env` next to the executable. The default database is `storage/app/web3/vanity.sqlite` under that directory. It stores encrypted private keys and task checkpoints. To reuse an existing task, point `APP_STORAGE_PATH` to its storage directory.
-
-```sh
-cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
-```
-
-Extract the Windows package and run the commands from the executable’s directory. By default, creating and resuming a task uses an empty password without prompting. Add `--password` when creating a password-protected task or resuming one to enter its password privately. Anyone with the task database can unlock an empty-password wallet. The estimate and generation commands below match addresses starting with `0x88`.
-
-```powershell
-.\web3-wallet-vanity.exe --prefix=88 --estimate
-.\web3-wallet-vanity.exe --prefix=88 --count=1
-.\web3-wallet-vanity.exe --resume=TASK_ID
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets
 ```
 
-Omit `--count` for a continuous search. Press Ctrl+C to save a checkpoint and exit. Replace `TASK_ID` with the ID printed by the search and add `--password` when resuming a password-protected task. The export writes `wallets/TASK_ID.csv` with `address` and `private_key` columns. Add `--password` to export a password-protected task. The CSV contains plaintext private keys.
+Open `wallets/TASK_ID.csv` in a text editor. The `address` column is public. The `private_key` column contains `0x` followed by 64 hexadecimal digits. Choose the private-key import option in your wallet, paste the entire value and check the displayed address. This tool generates no recovery phrase. Keep the CSV private because it contains plaintext private keys.
 
-The measured Windows x64 release sizes were 5.06 MiB for the Mini executable and 2.47 MiB for its ZIP. The full executable was 85.50 MiB and its ZIP was 29.85 MiB.
+## Matching rules
 
-Create a Windows ZIP containing `web3-wallet-vanity.exe`, the license and an example `.env` file. Use `./web3-wallet-vanity` on Unix.
-
-## Configure the rule in `.env`
-
-Add these variables to `.env` in the application root. Omit a variable or leave it empty to allow any value for that part. Write prefixes and suffixes as hexadecimal digits, for example `88`.
-
-All three rules default to empty. Supply only the rules you need. With all three empty, every address matches. Separate excluded hexadecimal characters with ASCII commas, for example `4,7,a`.
+Rules apply to the 40 hexadecimal characters after `0x`, with lowercase and uppercase letters treated alike. Put `.env` beside the standalone executable or in the framework application root. This example requires six `8` digits at each end and excludes `4` in the middle.
 
 ```dotenv
 WEB3_VANITY_PREFIX=888888
@@ -90,17 +37,90 @@ WEB3_VANITY_SUFFIX=888888
 WEB3_VANITY_EXCLUDE=4
 ```
 
-```sh
-cargo run --features web3 -- artisan web3:wallet:vanity --estimate
-cargo run --features web3 -- artisan web3:wallet:vanity --count=1
+| Command-line option | Environment variable | Purpose |
+| --- | --- | --- |
+| `--prefix` | `WEB3_VANITY_PREFIX` | Fixed characters at the start, such as `88`. |
+| `--suffix` | `WEB3_VANITY_SUFFIX` | Fixed characters at the end, such as `88`. |
+| `--exclude` | `WEB3_VANITY_EXCLUDE` | Characters excluded from the middle. Use ASCII commas for a list such as `4,7,a`. |
+
+All three default to empty. Omit a command-line option to use the configured value, or pass `--suffix=` to clear the suffix. Command-line options take precedence over process environment variables, followed by `.env`. Every address matches when all three options are empty.
+
+Six `8` digits at both ends with `4` excluded from the middle takes about 1.715 × 10¹⁵ candidates on average. The estimate reports the probability without starting a search.
+
+## Continuous search and checkpoints
+
+Omit `--count` for a continuous search. The following command runs for about 30 minutes. Press Ctrl+C to save a checkpoint and exit earlier.
+
+```powershell
+.\web3-wallet-vanity.exe --prefix=88 --max-runtime=30m
+.\web3-wallet-vanity.exe --resume=TASK_ID --threads=4 --max-runtime=30m
 ```
 
-With a packaged Windows binary, use `./main.exe artisan web3:wallet:vanity --estimate`. The next command reads your `.env` changes without rebuilding. If configuration caching is enabled, run `artisan config:clear` or regenerate the cache with `artisan config:cache` first.
+The tool checkpoints every hour by default and saves matches immediately. After a forced exit it resumes at the last saved position. Resuming uses the original rules and match limit. You can change the thread count, runtime and checkpoint interval.
 
-Use `--prefix`, `--suffix`, and `--exclude` to override individual `.env` values. `--resume` uses the rule saved when the task was created.
+## Passwords and files
 
-## Search, resume, and export
+Tasks use an empty password by default, so generation, resume and export run without a prompt. Add `--password` and enter it twice to create a protected task. Add `--password` and enter the original password to resume or export it.
 
-For a quick run, set `WEB3_VANITY_PREFIX=88` in `.env` and leave the suffix and exclusion empty.
+```powershell
+.\web3-wallet-vanity.exe --prefix=88 --count=1 --password
+.\web3-wallet-vanity.exe --export=TASK_ID --output=wallets --password
+```
 
-Tasks and encrypted results are stored in `storage/app/web3/vanity.sqlite`. The search checkpoints hourly by default and saves matches immediately. Set `--checkpoint-interval=5m` to change the interval or `--max-runtime=30m` to limit a run. Ctrl+C saves a checkpoint before exit. After a forced stop, resume from the last committed position with the original task password.  Use a consistent SQLite snapshot to back up tasks and store the password securely.
+The standalone tool saves encrypted keys and checkpoints at `storage/app/web3/vanity.sqlite` beside the executable. The framework edition uses the application's `storage/app/web3/vanity.sqlite`. Set `APP_STORAGE_PATH` to choose a storage root. Keep the database, task ID and original password when moving tasks. `--output` selects the export directory. Anyone who has a database for an empty-password task can export it with an empty password. Store the database and CSV securely.
+
+## Troubleshooting
+
+- **The estimate differs from the configuration.** Check for process environment variables that override `.env`. If application configuration is cached, run `artisan config:clear` or regenerate the cache.
+- **Export reports that the task is running.** Wait for the search to finish or press Ctrl+C before exporting. Repeating the export refreshes that task’s CSV with the current results.
+- **Resume cannot find the task.** Check the task ID and `APP_STORAGE_PATH`. If you moved the program, point it to the original storage directory or move the database.
+- **You forgot the task password.** If you already exported a CSV, use the private key in that file to import the wallet directly.
+
+## Command reference
+
+| Option | Purpose |
+| --- | --- |
+| `--estimate` | Validate the rules and estimate the match probability. |
+| `--count=N` | Stop after saving N matches. N must be positive. The default is unlimited. |
+| `--resume=TASK_ID` | Resume the specified task. |
+| `--export=TASK_ID` | Export the specified task as CSV. |
+| `--output=wallets` | Export directory. Use with `--export`. |
+| `--password` | Prompt for the task password using hidden input. |
+| `--threads=N` | Search thread count. Defaults to the available parallelism. |
+| `--max-runtime=30m` | Limit the current run, for example `30m`. |
+| `--checkpoint-interval=1h` | Checkpoint interval. Defaults to `1h`. Duration units are `s`, `m` and `h`. |
+
+## Run from source and package
+
+Use a build machine with the same operating system and CPU architecture as the deployment target. These commands build the standalone tool and the full Web3-enabled application.
+
+```sh
+cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
+cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,web3
+cargo run --features web3 -- artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+```
+
+| Operating system | x86_64 | ARM64 |
+| --- | --- | --- |
+| Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` |
+| Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
+| macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
+
+The default output is in `target/release/`. With `--target`, use `target/<target>/release/`. Include the executable, license and `.env.example` in the standalone package. For the full application, also preserve the paths to any `resources/views/` and `public/` resources it uses. Configure `.env` beside the executable after deployment.
+
+```powershell
+.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --count=1
+.\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
+```
+
+Run the following commands from the project root. To package the full application, substitute `main.exe` or `main` in the archive command and include the resources your application uses.
+
+```powershell
+Compress-Archive -Path target/release/web3-wallet-vanity.exe, LICENSE, .env.example -DestinationPath web3-wallet-vanity-windows.zip
+```
+
+```sh
+tar -czf web3-wallet-vanity.tar.gz -C target/release web3-wallet-vanity -C ../.. LICENSE .env.example
+```
+
+See the [deployment guide](../../getting-started/deployment.md) and [Web3 setup guide](../web3.md) for dependencies and setup.

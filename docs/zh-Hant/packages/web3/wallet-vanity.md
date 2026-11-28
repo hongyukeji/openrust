@@ -1,88 +1,35 @@
 # 錢包靚號生成
 
-[Web3](../web3.md)
+離線搜尋自訂 EVM 地址。每個命中地址對應一把獨立私鑰，使用該私鑰還原錢包。工作 ID 用於繼續搜尋和匯出。 [Web3](../web3.md)
 
-## 啟用與打包
+## 快速上手
 
-在應用根目錄試算、產生或建置發行版本。部署後在應用目錄執行打包好的二進位檔，目標電腦無需 Cargo。
+### 解壓縮並開啟終端機
 
-```sh
-cargo run --features web3 -- artisan web3:wallet:vanity --estimate
-cargo run --features web3 -- artisan web3:wallet:vanity --count=1
-```
+解壓縮獨立版，在 `web3-wallet-vanity.exe` 所在目錄開啟 PowerShell。Linux 和 macOS 使用 `./web3-wallet-vanity`。
 
-省略 `--count` 時，程式會持續搜尋並儲存命中結果。指定 `--count=1` 時，儲存一個後結束。續跑沿用建立工作時的數量設定。
+### 試算並產生一個錢包
 
-```powershell
-.\main.exe artisan web3:wallet:vanity --count=1
-.\main.exe artisan web3:wallet:vanity --resume=TASK_ID --threads=4
-.\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
-```
-
-Unix 使用 `./main`。將 `TASK_ID` 換成搜尋命令輸出的工作 ID。建置時啟用擴充的二進位檔會註冊 `web3:wallet:vanity`。
-
-## 按作業系統打包
-
-在與部署目標相同的作業系統和 CPU 架構上建置，或在相應的建置機上執行。`standalone` 讓執行檔從自身所在目錄讀取 `.env` 和執行資源，`web3` 啟用錢包命令。
-
-| 作業系統 | Intel／AMD 64 位元 | ARM64 |
-| --- | --- | --- |
-| Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` |
-| Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
-| macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
-
-明確指定目標時，將下列命令中的目標換成表中的對應值。產物位於 `target/<目標>/release/`。省略 `--target` 時依建置機的預設目標編譯，產物位於 `target/release/`。
-
-```sh
-cargo +1.95.0 build --locked --release --features standalone,web3 --bin main --target x86_64-pc-windows-msvc
-```
-
-建立乾淨的 `web3-package/`，放入 `main.exe`（Windows）或 `main`（Linux、macOS）。保留應用所需的 `resources/views/` 與 `public/` 相對路徑，並附上 `.env.example` 和授權條款。實際 `.env`、錢包資料庫與匯出的 CSV 由部署者分別設定和保管。
-
-Windows 在 PowerShell 打包為 ZIP。Linux 和 macOS 使用 `tar.gz`。
+執行下列兩條命令。第一條試算以 `0x88` 開頭的命中機率，第二條產生一個錢包後自動結束。
 
 ```powershell
-Compress-Archive -Path web3-package -DestinationPath web3-windows-x86_64.zip
+.\web3-wallet-vanity.exe --prefix=88 --suffix= --exclude= --estimate
+.\web3-wallet-vanity.exe --prefix=88 --suffix= --exclude= --count=1
 ```
 
-```sh
-tar -czf web3-linux-x86_64.tar.gz web3-package
-```
+### 匯出地址和私鑰
 
-在目標系統解壓縮，在執行檔旁建立 `.env`，再用下列命令驗證擴充。Linux 和 macOS 使用 `./main`。原生建置工具與執行期相依需求請見[部署指南](../../getting-started/deployment.md)。
+記下輸出的 `任务 ID`。`已保存` 後方是錢包地址。將下列命令的 `TASK_ID` 換成實際工作 ID。
 
 ```powershell
-.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
-```
-
-## 靚號 Mini 版
-
-只需離線靚號時，可建置 `web3-wallet-vanity`。它與 Artisan 命令共用比對、中斷點和加密邏輯。將 `.env` 放在執行檔旁。預設資料庫位於同目錄下的 `storage/app/web3/vanity.sqlite`，儲存加密私鑰和工作中斷點。若要繼續既有工作，可透過 `APP_STORAGE_PATH` 指向其儲存目錄。
-
-```sh
-cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
-```
-
-解壓縮 Windows 套件後，在程式所在目錄執行。建立和繼續工作預設使用空密碼，可直接執行。建立有密碼的工作或繼續這類工作時，加上 `--password`，再依提示隱藏輸入。拿到資料庫 的人也可以用空密碼解鎖錢包。以下試算與產生命令會比對以 `0x88` 開頭的地址。
-
-```powershell
-.\web3-wallet-vanity.exe --prefix=88 --estimate
-.\web3-wallet-vanity.exe --prefix=88 --count=1
-.\web3-wallet-vanity.exe --resume=TASK_ID
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets
 ```
 
-持續搜尋時省略 `--count`，可按 Ctrl+C 儲存中斷點後結束。將 `TASK_ID` 換成搜尋輸出的工作 ID，繼續有密碼的工作時，加上 `--password` 並輸入原密碼。匯出會建立 `wallets/TASK_ID.csv`，包含 `address` 和 `private_key` 兩欄。匯出有密碼的工作時加 `--password`。CSV 中的私鑰為明文。
+用記事本開啟目前目錄下的 `wallets/TASK_ID.csv`。`address` 欄是公開地址，`private_key` 欄是帶 `0x` 的 64 位十六進位私鑰字串。在錢包中選擇「匯入私鑰」，貼上完整字串，再核對顯示的地址。此工具不會產生助記詞。CSV 含明文私鑰，請私下保管。
 
-本次 Windows x64 發行建置中，Mini 版執行檔為 5.06 MiB，ZIP 為 2.47 MiB。完整版執行檔為 85.50 MiB，ZIP 為 29.85 MiB。
+## 比對規則
 
-Windows ZIP 可包含 `web3-wallet-vanity.exe`、授權條款和 `.env` 設定範例。Unix 使用 `./web3-wallet-vanity`。
-
-## 用 `.env` 設定規則
-
-在應用根目錄的 `.env` 加入以下變數。省略某項或留空表示該項不限。首尾填寫十六進位字元，例如 `88`。
-
-前綴、後綴與排除項目預設皆為空，可按需設定。全部留空時，每個地址皆算命中。排除多個十六進位字元時，可用半形逗號分隔，例如 `4,7,a`。
+規則套用於 `0x` 後的 40 個十六進位字元，英文字母大小寫等價。把 `.env` 放在獨立程式旁，或放在框架應用根目錄。以下設定要求首尾各 6 個 `8`，中間不含 `4`。
 
 ```dotenv
 WEB3_VANITY_PREFIX=888888
@@ -90,17 +37,90 @@ WEB3_VANITY_SUFFIX=888888
 WEB3_VANITY_EXCLUDE=4
 ```
 
-```sh
-cargo run --features web3 -- artisan web3:wallet:vanity --estimate
-cargo run --features web3 -- artisan web3:wallet:vanity --count=1
+| 命令列 | 環境變數 | 用途 |
+| --- | --- | --- |
+| `--prefix` | `WEB3_VANITY_PREFIX` | 地址開頭的固定字元，如 `88`。 |
+| `--suffix` | `WEB3_VANITY_SUFFIX` | 地址結尾的固定字元，如 `88`。 |
+| `--exclude` | `WEB3_VANITY_EXCLUDE` | 中間禁用的字元，可用半形逗號分隔多個值，如 `4,7,a`。 |
+
+三項預設皆為空。省略命令列選項時沿用設定值，明確傳入 `--suffix=` 可清除後綴。優先順序由高至低為命令列、處理程序環境變數、`.env`。三項皆空時，每個地址都算命中。
+
+首尾各 6 個 `8` 且中間不含 `4` 時，平均約需 1.715 × 10¹⁵ 個候選。試算只顯示機率，無需開始搜尋。
+
+## 持續搜尋及中斷後繼續
+
+省略 `--count` 會持續搜尋。以下命令將本次執行限制在約 30 分鐘。也可按 Ctrl+C 儲存中斷點後結束。
+
+```powershell
+.\web3-wallet-vanity.exe --prefix=88 --max-runtime=30m
+.\web3-wallet-vanity.exe --resume=TASK_ID --threads=4 --max-runtime=30m
 ```
 
-打包後的 Windows 執行檔可使用 `./main.exe artisan web3:wallet:vanity --estimate`。修改 `.env` 後，下次執行即讀取新規則，無需重新建置。啟用設定快取時，先執行 `artisan config:clear` 或重新執行 `artisan config:cache`。
+預設每小時儲存中斷點，命中即儲存。強制結束後從最近成功提交的位置繼續。繼續時沿用原規則與命中數量上限，執行緒數、時間上限和儲存間隔可以調整。
 
-`--prefix`、`--suffix` 與 `--exclude` 可逐項覆寫 `.env` 的值。`--resume` 使用建立工作時儲存的規則快照。
+## 密碼與檔案位置
 
-## 搜尋、恢復與匯出
+預設使用空密碼，產生、繼續與匯出均無需輸入。建立有密碼的工作時加上 `--password`，依提示輸入兩次。繼續或匯出這類工作時加上 `--password` 並輸入原密碼。
 
-快速測試時，在 `.env` 設定 `WEB3_VANITY_PREFIX=88`，並將後綴與禁用字元留空。
+```powershell
+.\web3-wallet-vanity.exe --prefix=88 --count=1 --password
+.\web3-wallet-vanity.exe --export=TASK_ID --output=wallets --password
+```
 
-工作與加密結果儲存在 `storage/app/web3/vanity.sqlite`。預設每小時儲存中斷點，命中即儲存。用 `--checkpoint-interval=5m` 調整間隔，或用 `--max-runtime=30m` 限制本次執行時間。Ctrl+C 會先儲存中斷點。強制中斷後從最近成功提交的位置繼續，並使用原工作密碼解鎖。備份工作時請使用一致的 SQLite 快照並保管密碼。
+獨立版預設將加密私鑰與中斷點儲存於執行檔旁的 `storage/app/web3/vanity.sqlite`。框架版使用應用的 `storage/app/web3/vanity.sqlite`。`APP_STORAGE_PATH` 可指定儲存根目錄，搬移工作時請保留資料庫、工作 ID 和原密碼。匯出位置由 `--output` 指定。 空密碼工作的資料庫也可用空密碼匯出，請與 CSV 一起妥善保管。
+
+## 常見問題
+
+- **試算結果與預期不同。** 檢查處理程序環境變數是否覆蓋 `.env`。應用啟用設定快取時，執行 `artisan config:clear` 或重新產生快取。
+- **匯出時提示工作正在執行。** 等搜尋結束，或按 Ctrl+C 儲存後再匯出。重複匯出會用目前結果更新該工作的 CSV。
+- **繼續時提示找不到工作。** 核對工作 ID 和 `APP_STORAGE_PATH`。複製程式到新目錄後，指定原儲存目錄或搬移資料庫。
+- **忘記工作密碼。** 若已匯出 CSV，可直接用其中的私鑰匯入錢包。
+
+## 命令選項速查
+
+| 選項 | 作用 |
+| --- | --- |
+| `--estimate` | 僅校驗規則並試算命中機率。 |
+| `--count=N` | 儲存 N 個命中後停止。N 須為正整數，預設不限。 |
+| `--resume=TASK_ID` | 繼續指定工作。 |
+| `--export=TASK_ID` | 匯出指定工作的 CSV。 |
+| `--output=wallets` | 匯出目錄，與 `--export` 一起使用。 |
+| `--password` | 隱藏輸入工作密碼。 |
+| `--threads=N` | 搜尋執行緒數，預設使用可用並行度。 |
+| `--max-runtime=30m` | 限制本次執行時間，例如 `30m`。 |
+| `--checkpoint-interval=1h` | 自動儲存間隔，預設 `1h`。時間單位為 `s`、`m` 或 `h`。 |
+
+## 從原始碼執行和打包
+
+在與部署目標相同的系統及 CPU 架構上建置最直接。以下命令分別建置獨立工具和啟用 Web3 的完整應用。
+
+```sh
+cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
+cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,web3
+cargo run --features web3 -- artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+```
+
+| 作業系統 | x86_64 | ARM64 |
+| --- | --- | --- |
+| Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` |
+| Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
+| macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
+
+預設產物在 `target/release/`。指定 `--target` 時則在 `target/<目標>/release/`。獨立套件包含程式、授權條款和 `.env.example`。完整應用套件也需保留用到的 `resources/views/` 和 `public/` 路徑。部署後在執行檔旁設定 `.env`。
+
+```powershell
+.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --count=1
+.\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
+```
+
+請在專案根目錄執行下列命令。封裝完整應用時，將封裝命令中的檔名換成 `main.exe` 或 `main`，並加入應用所需的資源。
+
+```powershell
+Compress-Archive -Path target/release/web3-wallet-vanity.exe, LICENSE, .env.example -DestinationPath web3-wallet-vanity-windows.zip
+```
+
+```sh
+tar -czf web3-wallet-vanity.tar.gz -C target/release web3-wallet-vanity -C ../.. LICENSE .env.example
+```
+
+相依需求與部署約定請見 [部署指南](../../getting-started/deployment.md) 與 [Web3 擴充啟用說明](../web3.md)。
