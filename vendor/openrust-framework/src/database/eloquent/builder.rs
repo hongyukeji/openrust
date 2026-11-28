@@ -88,6 +88,11 @@ fn string_key(value: Value) -> Value {
 }
 
 type AfterQuery<M> = dyn Fn(Collection<M>) -> DatabaseResult<Collection<M>> + Send + Sync;
+type HydratedQuery<M> = (
+    query::Builder<'static>,
+    Hydration<M>,
+    Vec<Arc<AfterQuery<M>>>,
+);
 type OnClone<M> = dyn Fn(&mut Builder<'static, M>) -> DatabaseResult<()> + Send + Sync;
 type AfterPluck = dyn Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync;
 type AfterKeyedPluck =
@@ -2939,14 +2944,13 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) async fn paginate_hydrated(
-        mut self,
+        self,
         mut options: PageOptions<'_>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<LengthAwarePaginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
         let key = self.qualify_column(M::metadata().primary_key);
-        let callbacks = mem::take(&mut self.after_query);
-        let (query, hydration) = self.hydration_query()?;
+        let (query, hydration, callbacks) = self.hydration_query()?;
         let name = options.page_name;
         let (rows, total, page, size) = query
             .order_for_pagination(&key)
@@ -2989,14 +2993,13 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) async fn simple_paginate_hydrated(
-        mut self,
+        self,
         mut options: PageOptions<'_>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<Paginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
         let key = self.qualify_column(M::metadata().primary_key);
-        let callbacks = mem::take(&mut self.after_query);
-        let (query, hydration) = self.hydration_query()?;
+        let (query, hydration, callbacks) = self.hydration_query()?;
         let page_name = options.page_name;
         let (rows, page, size) = query
             .order_for_pagination(&key)
@@ -3230,15 +3233,14 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) fn chunk_collections<'a>(
-        mut self,
+        self,
         count: u64,
         key: Option<query::ChunkKey>,
         mut hydrate: impl FnMut(&mut [M], &Connection) -> DatabaseResult<()> + Send + 'a,
     ) -> DatabaseCursor<'a, Collection<M>> {
         Box::pin(async_stream::try_stream! {
-            let callbacks = mem::take(&mut self.after_query);
             let primary_key = self.qualify_column(M::metadata().primary_key);
-            let (mut query, hydration) = self.hydration_query()?;
+            let (mut query, hydration, callbacks) = self.hydration_query()?;
             let mut pages = if let Some(key) = key {
                 query.chunk_id_pages(count, key)
             } else {
@@ -3265,12 +3267,11 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) fn cursor_hydrated<'a>(
-        mut self,
+        self,
         mut hydrate: impl FnMut(&mut M, &Connection) -> DatabaseResult<()> + Send + 'a,
     ) -> DatabaseCursor<'a, M> {
         Box::pin(async_stream::try_stream! {
-            let callbacks = mem::take(&mut self.after_query);
-            let (query, hydration) = self.hydration_query()?;
+            let (query, hydration, callbacks) = self.hydration_query()?;
             let mut rows = query.cursor();
             while let Some(row) = rows.try_next().await? {
                 let mut model = hydration.row(row);
@@ -3309,14 +3310,13 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub(super) async fn cursor_paginate_hydrated(
-        mut self,
+        self,
         mut options: CursorOptions<'_>,
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<CursorPaginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
         let key = self.qualify_column(M::metadata().primary_key);
-        let callbacks = mem::take(&mut self.after_query);
-        let (query, hydration) = self.hydration_query()?;
+        let (query, hydration, callbacks) = self.hydration_query()?;
         let cursor_name = options.cursor_name;
         let page = query
             .order_for_pagination(&key)
@@ -3368,11 +3368,11 @@ impl<M: Model> Builder<'static, M> {
         )?)
     }
 
-    fn hydration_query(self) -> DatabaseResult<(query::Builder<'static>, Hydration<M>)> {
-        Ok(self
-            .apply_default_counts()?
-            .apply_scopes()?
-            .into_hydration_query())
+    fn hydration_query(self) -> DatabaseResult<HydratedQuery<M>> {
+        let mut scoped = self.apply_default_counts()?.apply_scopes()?;
+        let callbacks = mem::take(&mut scoped.after_query);
+        let (query, hydration) = scoped.into_hydration_query();
+        Ok((query, hydration, callbacks))
     }
 
     fn into_hydration_query(mut self) -> (query::Builder<'static>, Hydration<M>) {

@@ -1303,3 +1303,5 @@ Eloquent 的 pluck 与 pluck_keyed 应用作用域后，底层查询取列回调
 Eloquent 的 pluck 和 pluck_keyed 在作用域生效后取得模型层回调，使作用域注册的回调接收模型转换结果并按注册顺序运行。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项及 eloquent_scopes 2 项。真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-pluck-scope-callbacks-*.log。
 
 Eloquent 常规查询与显式事务从应用作用域后的构造器取得模型集合回调，在检索事件和关联加载后执行。测试覆盖 get、first、value 和 get_in_transaction，并继续验证 get_models 可单独读取原始水合结果。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项及 eloquent_scopes 2 项，真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-model-scope-callbacks-*.log。分页与游标的作用域注册行为另有入口，待复验。
+
+Eloquent 三种分页、流式游标和分批惰性读取均在作用域生效后获取模型集合回调。回归验证总数保持、简单分页预读行参与回调、游标分页采用重排后边界，以及流式过滤和批内重排。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项及 eloquent_scopes 2 项，真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-page-scope-callbacks-*.log。

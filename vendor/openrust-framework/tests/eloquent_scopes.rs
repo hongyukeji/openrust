@@ -1427,6 +1427,42 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .is_empty()
     );
     scoped_transaction.roll_back(None).await.unwrap();
+    let scoped_pages = || {
+        let connection = db.clone();
+        q().without_global_scopes()
+            .with_global_scope("page_callback", move |builder: &mut Builder<'_, Item>| {
+                *builder = Item::query_on(&connection)
+                    .without_global_scopes()
+                    .order_by("id", "asc")
+                    .after_query(|models| {
+                        let skip = usize::from(
+                            models.len() == 3
+                                || (models.len() == 1 && models[0].get_key() == Some(&1.into())),
+                        );
+                        Ok(Collection::new(
+                            models.into_iter().skip(skip).rev().collect(),
+                        ))
+                    });
+                Ok(())
+            })
+            .unwrap()
+    };
+    let page = scoped_pages().paginate(2).await.unwrap();
+    assert_eq!(page.total(), 4);
+    assert_eq!(page.items()[0].get_key(), Some(&2.into()));
+    let page = scoped_pages().simple_paginate(2).await.unwrap();
+    assert_eq!(page.items()[0].get_key(), Some(&3.into()));
+    assert!(!page.has_more_pages());
+    let page = scoped_pages().cursor_paginate(1).await.unwrap();
+    assert_eq!(page.items()[0].get_key(), Some(&2.into()));
+    assert_eq!(
+        page.next_cursor().unwrap().parameter("id").unwrap(),
+        2.into()
+    );
+    let streamed = scoped_pages().cursor().try_collect().await.unwrap();
+    assert_eq!(ids(Collection::new(streamed)), [2, 3, 4]);
+    let batched = scoped_pages().lazy(2).try_collect().await.unwrap();
+    assert_eq!(ids(Collection::new(batched)), [2, 1, 4, 3]);
     let page = q()
         .without_global_scopes()
         .order_by("id", "asc")
