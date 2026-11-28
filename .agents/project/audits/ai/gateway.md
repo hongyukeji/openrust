@@ -775,6 +775,8 @@ Windows 三库核对异步编辑用完 0.12 USD 分组预算后，下一项已�
 
 异步图片在私有文件写入成功后，将结果检查点与用量、应收和预算结算写入同一事务。来源拒绝等交付失败保留已确认的上游产图成本，下游应收为零。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证三笔上游成本各为 0.02 USD、两笔成功应收各为 0.04 USD、一笔交付失败零应收，以及追加两张图时超预算拒绝。生成进程中断回归同时通过，PostgreSQL 和 MySQL 复验检查点提交后的进程终止与结果恢复。日志为 `target/tmp/moderation-win-02f9871d9/b06-image-delivery-*.log`。
 
+Windows 三库复验异步编辑的 32 MiB 上游响应上限。夹具返回有效图片但正文超限时，任务失败，文件入口返回 404，已确认的产图成本为 0.02 USD，下游应收为零。日志为 `target/tmp/moderation-win-02f9871d9/b06-image-size-*.log`。
+
 异步工作进程将图片任务 ID 去掉 `imgtask_` 前缀后得到的 ULID 用作账本请求 ID。Windows 三库终止已出站的工作进程并恢复任务后，通过 `ai:gateway:usage:list --request-id=<ULID>` 查到原尝试。分组和账户执行预算恢复均释放零笔，保留 0.04 USD 下游与 0.02 USD 上游预占等待证据。日志为 `gateway-async-image-worker-interruption*.log`。
 
 Vertex 取消可能发生在部分请求完成之后，供应商会返回并计费已完成的工作。网关用终态计数和结果行核对用量。计数或结果尚未确认时保留预占并保护待结算记录和结果。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验证两项任务取消时完成一张图片，结果延迟期间下游保留 0.16 USD 预占且删除记录返回 409，结果可读后下游应收 0.04 USD、上游成本入账 0.02 USD，返还剩余预占并保持重复取消幂等。日志为 `gateway-image-batch-cancel*.log`。实机取消和正式账单仍需隔离 Vertex 项目、批处理模型、存储桶权限及可核对账单。 [Google Cloud 批次取消计费](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference?hl=en)

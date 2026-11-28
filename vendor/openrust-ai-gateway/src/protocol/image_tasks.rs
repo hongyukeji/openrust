@@ -464,9 +464,14 @@ impl Delivery<'_> {
         self,
         status: StatusCode,
         body: Value,
+        response_bytes: usize,
         mut call: super::Call,
     ) -> HttpResult {
-        let checkpoint = match self.store(body).await {
+        let checkpoint = match if response_bytes <= MAX_RESULT {
+            self.store(body).await
+        } else {
+            None
+        } {
             Some(checkpoint) => checkpoint,
             None => {
                 call.outcome("image_delivery_failed");

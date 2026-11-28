@@ -1922,7 +1922,11 @@ async fn respond(
     let status = upstream.status();
     let headers = downstream_headers(upstream.headers());
     call.release().await;
-    let Ok(mut data) = upstream.json::<Value>() else {
+    let parsed = upstream
+        .body()
+        .ok()
+        .and_then(|bytes| Some((serde_json::from_slice::<Value>(&bytes).ok()?, bytes.len())));
+    let Some((mut data, response_bytes)) = parsed else {
         call.outcome("invalid_upstream_response");
         call.settle().await;
         return protocol.error(
@@ -2026,7 +2030,7 @@ async fn respond(
         rename_model(&mut data, &name);
     }
     if let Some(delivery) = options.image_task {
-        return delivery.respond(status, data, call).await;
+        return delivery.respond(status, data, response_bytes, call).await;
     }
     if !call.complete().await {
         return protocol.error(

@@ -1702,6 +1702,14 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
                     assert_eq!(body["image"], format!("data:image/png;base64,{PNG}"));
                     assert_eq!(body["mask"], body["image"]);
                     assert_eq!(body["response_format"], "url");
+                    if body["prompt"] == "oversized response" {
+                        return (
+                            [(http::header::CONTENT_TYPE, "application/json")],
+                            json!({"created":1,"data":[{"b64_json":PNG}],
+                                "padding":"x".repeat(32 * 1024 * 1024)})
+                            .to_string(),
+                        );
+                    }
                     let url = if body["prompt"] == "json fixture" {
                         "https://assets.fixture.invalid/image.png?signature=fixture"
                     } else {
@@ -1779,6 +1787,10 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         "model":"fixture-image","prompt":"unapproved","image":image,"mask":image,"response_format":"url"
     }))).await?;
     assert_eq!(denied.status(), StatusCode::ACCEPTED);
+    let oversized = send(&mut app, path, token, Some(json!({
+        "model":"fixture-image","prompt":"oversized response","image":image,"mask":image,"response_format":"url"
+    }))).await?;
+    assert_eq!(oversized.status(), StatusCode::ACCEPTED);
     let boundary = "image-edit-fixture";
     let mut multipart = format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture-image\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n  edit fixture  \r\n"
@@ -1815,18 +1827,23 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
     worker.assert_successful();
     assert_eq!(
         serde_json::from_str::<Value>(&worker.stdout)?["processed"],
-        3
+        4
     );
     assert_eq!(downloads.load(std::sync::atomic::Ordering::SeqCst), 1);
-    let denied = send(
-        &mut app,
-        denied.headers()["location"].to_str()?,
-        token,
-        None,
-    )
-    .await?
-    .json::<Value>()?;
-    assert_eq!(denied["status"], "failed");
+    for rejected in [denied, oversized] {
+        let location = rejected.headers()["location"].to_str()?;
+        let task = send(&mut app, location, token, None)
+            .await?
+            .json::<Value>()?;
+        assert_eq!(task["status"], "failed");
+        assert_eq!(task["error"]["code"], "image_task_failed");
+        assert_eq!(
+            send(&mut app, &format!("{location}/files/0"), token, None)
+                .await?
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+    }
     for submitted in [json, multipart] {
         let location = submitted.headers()["location"].to_str()?;
         let result = send(&mut app, location, token, None)
@@ -1882,8 +1899,8 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         .make::<openrust::database::DatabaseManager>()
         .await?
         .connection(None)?;
-    // 上游三次产图，只有两次成功交付。
-    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 6);
+    // 上游四次产图，只有两次成功交付。
+    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 8);
     for (direction, amount) in [("cost", "0.02"), ("receivable", "0.04")] {
         assert_eq!(
             db.table("ai_gateway_charges")
@@ -1892,7 +1909,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
                 .r#where("amount", "=", amount)
                 .count("*")
                 .await?,
-            if direction == "cost" { 3 } else { 2 }
+            if direction == "cost" { 4 } else { 2 }
         );
     }
     assert_eq!(
@@ -1902,7 +1919,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             .r#where("amount", "=", "0")
             .count("*")
             .await?,
-        1
+        2
     );
     upstream.abort();
     Ok(())
