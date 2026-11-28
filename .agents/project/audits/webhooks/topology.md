@@ -89,4 +89,4 @@
 
 使用 f5935e555e7c3a2e151ccecc2638ad4e6511d1fd 归档及 618e142f8 的 Windows 私有存储修改构建的双特性夹具，运行 Windows x64 原生应用进程。SQLite 的数据库队列及文件调度锁通过，两个 Artisan 进程仅执行一次扫描和入队。PostgreSQL 18.7 和 MySQL 8.4.13 各以数据库与 Redis 8.12.0 通过双节点及同制品 2→3→1 扩缩容。Redis 两组另实测主写库及 Redis 失联和恢复，核对连接恢复后原进程继续工作及任务各领取一次。日志位于 target/tmp/webhook-recovery-win/topology-win-*.log。
 
-Windows 的 curl 无法打开仍持有删除句柄的临时正文，回环 HTTP 复现返回码 26。夹具改为在临时目录写入并关闭正文后再交给 curl，回环复验收到原始二进制字节及 SigV4 Authorization 头。实际 S3 复验仍需固定 SeaweedFS 镜像或隔离兼容端点。本机 Docker 数据盘 C: 可用约 30.1 GB，固定镜像缺失。物理跨主机仍待隔离主机验收。
+Windows 的 curl 无法打开仍持有删除句柄的临时正文，回环 HTTP 复现返回码 26。夹具改为在临时目录写入并关闭正文后再交给 curl，回环复验收到原始二进制字节及 SigV4 Authorization 头。后续已使用官方 Windows 原生 SeaweedFS 4.53 完成四组共享对象复验。物理跨主机仍待隔离主机验收。 [Windows 共享对象复验](shared-object-storage.md#windows-x64-原生-seaweedfs-复验)
