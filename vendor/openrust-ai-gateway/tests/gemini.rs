@@ -18,11 +18,11 @@ use tokio::{
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
-#[tokio::test]
-async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -> TestResult {
-    let upstream = TcpListener::bind("127.0.0.1:0").await?;
-    let url = format!("http://{}/v1beta", upstream.local_addr()?);
-    let mut app = TestApp::create(|builder| {
+fn image_batch_app(
+    url: &str,
+    database: Option<&std::path::Path>,
+) -> Result<TestApp, Box<dyn Error + Send + Sync>> {
+    let app = TestApp::create(|builder| {
         let mut providers = openrust_ai::openrust_providers();
         providers.extend(openrust_ai_gateway::openrust_providers());
         builder.with_providers(providers).with_config(|base, env| {
@@ -46,17 +46,52 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 (
                     "database".into(),
                     json!({"default":"fixture", "connections":{"fixture":{
-                        "driver":"sqlite","database":base.join("image-batches.sqlite")}}}),
+                        "driver":"sqlite","database":env.get("IMAGE_BATCH_DATABASE")
+                            .map_or_else(|| base.join("image-batches.sqlite"), std::path::PathBuf::from)}}}),
                 ),
             ]))
         })
     })?;
-    fs::write(
-        app.root().join(".env.testing"),
-        format!(
-            "AI_GATEWAY_ENABLED=true\nGEMINI_URL={url}\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nRESTRICTED_KEY=text-caller\n"
-        ),
-    )?;
+    let mut environment = format!(
+        "AI_GATEWAY_ENABLED=true\nGEMINI_URL={url}\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nRESTRICTED_KEY=text-caller\n"
+    );
+    if let Some(database) = database {
+        environment.push_str(&format!(
+            "IMAGE_BATCH_DATABASE=\"{}\"\n",
+            database.display().to_string().replace('\\', "/")
+        ));
+    }
+    fs::write(app.root().join(".env.testing"), environment)?;
+    Ok(app)
+}
+
+#[tokio::test]
+#[ignore = "由图片批次验收启动新的测试进程"]
+async fn image_batch_read_process_fixture() -> TestResult {
+    let url = std::env::var("IMAGE_BATCH_TEST_UPSTREAM")?;
+    let database = std::path::PathBuf::from(std::env::var_os("IMAGE_BATCH_TEST_DATABASE").unwrap());
+    let id = std::env::var("IMAGE_BATCH_TEST_ID")?;
+    let mut app = image_batch_app(&url, Some(&database))?;
+    let response = app
+        .call(
+            http::Request::get(format!("/v1/images/batches/{id}"))
+                .header("authorization", "Bearer image-caller")
+                .body(Body::empty())?,
+        )
+        .await?;
+    response.assert_ok();
+    let job = response.json::<Value>()?;
+    assert_eq!(job["id"], id);
+    assert_eq!(job["status"], "running");
+    assert_eq!(job["task_name"], "Square");
+    Ok(())
+}
+
+#[tokio::test]
+async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -> TestResult {
+    let upstream = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/v1beta", upstream.local_addr()?);
+    let mut app = image_batch_app(&url, None)?;
     let path = "/v1/images/batches/models";
     assert_eq!(app.get(path).await?.status(), StatusCode::UNAUTHORIZED);
     for (token, expected) in [
@@ -288,25 +323,29 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         .status(),
         StatusCode::NOT_FOUND
     );
-    for (token, status) in [
-        ("text-caller", StatusCode::NOT_FOUND),
-        ("image-caller", StatusCode::OK),
-    ] {
-        let response = app
-            .call(
-                http::Request::get(&path)
-                    .header("authorization", format!("Bearer {token}"))
-                    .body(Body::empty())?,
-            )
-            .await?;
-        assert_eq!(response.status(), status);
-        if status == StatusCode::OK {
-            let job = response.json::<Value>()?;
-            assert_eq!(job["id"], id);
-            assert_eq!(job["status"], "running");
-            assert_eq!(job["task_name"], "Square");
-        }
-    }
+    let denied = app
+        .call(
+            http::Request::get(&path)
+                .header("authorization", "Bearer text-caller")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+    let mut reader = tokio::process::Command::new(std::env::current_exe()?)
+        .kill_on_drop(true)
+        .args(["--ignored", "--exact", "image_batch_read_process_fixture"])
+        .env("IMAGE_BATCH_TEST_UPSTREAM", &url)
+        .env(
+            "IMAGE_BATCH_TEST_DATABASE",
+            app.root().join("image-batches.sqlite"),
+        )
+        .env("IMAGE_BATCH_TEST_ID", id)
+        .spawn()?;
+    assert!(
+        timeout(Duration::from_secs(12), reader.wait())
+            .await??
+            .success()
+    );
     for (token, expected) in [
         ("text-caller", StatusCode::NOT_FOUND),
         ("image-caller", StatusCode::CONFLICT),
