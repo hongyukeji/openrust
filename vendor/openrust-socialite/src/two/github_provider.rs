@@ -50,7 +50,7 @@ impl ProviderDefinition for GithubProvider {
             let mut headers = HeaderMap::new();
             headers.insert(
                 "user-agent",
-                HeaderValue::from_static(concat!("OpenRust-Socialite/", env!("CARGO_PKG_VERSION"))),
+                HeaderValue::from_static(concat!("Socialite/", env!("CARGO_PKG_VERSION"))),
             );
             headers.insert(
                 "accept",

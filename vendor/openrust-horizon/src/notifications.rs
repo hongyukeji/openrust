@@ -113,7 +113,7 @@ impl Notification for LongWaitDetected {
     fn to_legacy_slack(&self, _: &dyn Notifiable) -> NotificationResult<Option<SlackMessage>> {
         Ok(Some(
             SlackMessage::new()
-                .from("OpenRust Horizon", None)
+                .from("Horizon", None)
                 .error()
                 .content(WAIT_GREETING)
                 .attachment(|attachment| {
@@ -126,7 +126,7 @@ impl Notification for LongWaitDetected {
     fn to_slack(&self, _: &dyn Notifiable) -> NotificationResult<Option<BlockKitMessage>> {
         Ok(Some(
             BlockKitMessage::new()
-                .username("OpenRust Horizon")
+                .username("Horizon")
                 .text(WAIT_GREETING)
                 .header_block(WAIT_TITLE)
                 .section_block(|section| {

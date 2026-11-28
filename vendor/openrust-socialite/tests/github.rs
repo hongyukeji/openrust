@@ -53,7 +53,7 @@ async fn profile(
     assert_eq!(headers["authorization"], "token secret-access");
     assert_eq!(
         headers["user-agent"],
-        format!("OpenRust-Socialite/{}", env!("CARGO_PKG_VERSION"))
+        format!("Socialite/{}", env!("CARGO_PKG_VERSION"))
     );
     assert_eq!(headers["accept"], "application/vnd.github.v3+json");
     remote

@@ -168,7 +168,7 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 兩種計數入口也可使用 Bedrock 連線，前提是所選模型和區域支援執行階段的 `CountTokens` 操作。若要同時發佈兩條路徑，在閘道模型的 `endpoints` 中加入 `responses/input_tokens` 和 `messages/count_tokens`。兩種入口都接受文字、系統指令和用戶端函式歷史。Messages 計數亦接受 Bedrock Converse 支援的內嵌 Base64 附件，含文件的訊息必須同時包含文字區塊。閘道記錄對上游的請求，生成用量、計費金額和貨幣預算餘額維持原值。發佈前可確認 AWS 的模型支援情況。[Amazon Bedrock Token 計數](https://docs.aws.amazon.com/bedrock/latest/userguide/count-tokens.html)
 
-兩條計數路徑也支援 Mistral 原生 Responses 計數與 Gemini 原生 `countTokens`。Gemini 轉換接受文字、系統指令、內嵌圖片和 PDF 以及用戶端函式定義與歷史。xAI 須在公開模型將 `allow_text_token_count` 設為 `true`。請求只接受單條使用者文字，系統指令、工具與附件會被拒絕。回應標頭 `X-OpenRust-Token-Count: text-only` 表示計數範圍為提交的文字。xAI 生成端點還會加入協定 Token。[xAI 用量說明](https://docs.x.ai/developers/faq/billing)
+兩條計數路徑也支援 Mistral 原生 Responses 計數與 Gemini 原生 `countTokens`。Gemini 轉換接受文字、系統指令、內嵌圖片和 PDF 以及用戶端函式定義與歷史。xAI 須在公開模型將 `allow_text_token_count` 設為 `true`。請求只接受單條使用者文字，系統指令、工具與附件會被拒絕。回應標頭 `Token-Count-Scope: text-only` 表示計數範圍為提交的文字。xAI 生成端點還會加入協定 Token。[xAI 用量說明](https://docs.x.ai/developers/faq/billing)
 
 在 `config/ai_gateway.rs` 將 `unversioned_paths` 設為 `true` 即可啟用下列別名。別名與對應的 `/v1` 路由共用授權、限流、模型別名和用量記錄。修改後請重新產生路由快取。
 
@@ -1097,7 +1097,7 @@ Cohere 讀取原生浮點向量和計費輸入 Token，Jina 使用 `retrieval.pa
 
 此入口支援文字和用戶端函式工具。提交 `tools` 與選用的 `tool_choice`，下一輪保留工具定義，並用帶原始 `tool_call_id` 的 `tool` 訊息送回每個結果。平行結果會合併為一則 Bedrock 訊息。若 `parallel_tool_calls` 為 `false`，閘道會拒絕上游一次傳回多個呼叫的回應。串流工具呼叫在 Bedrock 送出完整參數及最終用量後交付。
 
-Bedrock 已完成的回合含簽名推理時，Chat Completions 會在助理訊息或一筆 SSE 增量裡傳回 `openrust_reasoning_replay`。下一輪將該欄位保留在重建的助理訊息中，原樣提交先前訊息，再附加工具結果或新的使用者訊息。OpenRust SDK 在工具執行中自動處理該欄位。重播使用相同的閘道 Key、公開模型和 Bedrock 連線。明確設定的 Bearer 或 SigV4 憑證沿用原有繫結。使用 AWS 預設憑證鏈時，閘道透過 STS `GetCallerIdentity` 核對呼叫者。同一 IAM 角色更新臨時憑證並切換角色工作階段後，可以繼續原交談。加密狀態有效期一小時，可由共用應用程式密鑰的程序恢復。
+Bedrock 已完成的回合含簽名推理時，Chat Completions 會在助理訊息或一筆 SSE 增量裡傳回 `reasoning_replay`。下一輪將該欄位保留在重建的助理訊息中，原樣提交先前訊息，再附加工具結果或新的使用者訊息。OpenRust SDK 在工具執行中自動處理該欄位。重播使用相同的閘道 Key、公開模型和 Bedrock 連線。明確設定的 Bearer 或 SigV4 憑證沿用原有繫結。使用 AWS 預設憑證鏈時，閘道透過 STS `GetCallerIdentity` 核對呼叫者。同一 IAM 角色更新臨時憑證並切換角色工作階段後，可以繼續原交談。加密狀態有效期一小時，可由共用應用程式密鑰的程序恢復。
 
 使用 Responses 時，設定 `store: false`，依序提交原始輸入和上一回合的全部輸出項目，再附加新的使用者訊息或 `function_call_output`。原樣保留推理項目中的 `reasoning.encrypted_content`。一般 JSON 和 SSE 均傳回該推理項目，也可透過 `include: ["reasoning.encrypted_content"]` 明確請求。
 

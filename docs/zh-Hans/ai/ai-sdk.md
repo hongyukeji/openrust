@@ -168,7 +168,7 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 两种计数入口也可使用 Bedrock 连接，前提是所选模型和区域支持运行时的 `CountTokens` 操作。要同时发布两条路径，在网关模型的 `endpoints` 中加入 `responses/input_tokens` 和 `messages/count_tokens`。两种入口均接收文本、系统指令和客户端函数历史。Messages 计数还接收 Bedrock Converse 支持的内联 Base64 附件，含文档的消息须同时包含文本块。网关记录出站尝试，生成用量、计费金额和货币预算余额保持原值。发布前可核对 AWS 的模型支持情况。[Amazon Bedrock Token 计数](https://docs.aws.amazon.com/bedrock/latest/userguide/count-tokens.html)
 
-两条计数入口也支持 Mistral 原生 Responses 计数与 Gemini 原生 `countTokens`。Gemini 转换接收文本、系统指令、内联图片和 PDF 以及客户端函数定义与历史。xAI 需要在公开模型上将 `allow_text_token_count` 设为 `true`。请求只接收单条用户文本，系统指令、工具和附件会被拒绝。响应头 `X-OpenRust-Token-Count: text-only` 表示计数范围为所提交的文本。xAI 生成端点还会加入协议 Token。[xAI 用量说明](https://docs.x.ai/developers/faq/billing)
+两条计数入口也支持 Mistral 原生 Responses 计数与 Gemini 原生 `countTokens`。Gemini 转换接收文本、系统指令、内联图片和 PDF 以及客户端函数定义与历史。xAI 需要在公开模型上将 `allow_text_token_count` 设为 `true`。请求只接收单条用户文本，系统指令、工具和附件会被拒绝。响应头 `Token-Count-Scope: text-only` 表示计数范围为所提交的文本。xAI 生成端点还会加入协议 Token。[xAI 用量说明](https://docs.x.ai/developers/faq/billing)
 
 在 `config/ai_gateway.rs` 将 `unversioned_paths` 设为 `true` 即可启用下列别名。别名与对应的 `/v1` 路由共用授权、限流、模型别名和用量记录。修改后请重新生成路由缓存。
 
@@ -1097,7 +1097,7 @@ Cohere 读取原生浮点向量和计费输入 Token，Jina 使用 `retrieval.pa
 
 此入口支持文本和客户端函数工具。提交 `tools` 与可选的 `tool_choice`，下一轮保留工具定义，并用带原始 `tool_call_id` 的 `tool` 消息回送每个结果。并行结果会合并为一条 Bedrock 消息。若 `parallel_tool_calls` 为 `false`，网关会拒绝上游一次返回多个调用的响应。流式工具调用在 Bedrock 发出完整参数和最终用量后交付。
 
-Bedrock 的已完成轮次含签名推理时，Chat Completions 会在助手消息或一条 SSE 增量里返回 `openrust_reasoning_replay`。续轮将该字段保留在重建的助手消息中，原样提交此前消息，再追加工具结果或新的用户消息。OpenRust SDK 在工具运行中自动处理该字段。回放使用同一网关 Key、公开模型和 Bedrock 连接。显式 Bearer 或 SigV4 凭证沿用原有绑定。使用 AWS 默认凭证链时，网关通过 STS `GetCallerIdentity` 核对调用者。同一 IAM 角色刷新临时凭证并切换角色会话后，可以继续原会话。加密状态有效期一小时，可由共享应用密钥的进程恢复。
+Bedrock 的已完成轮次含签名推理时，Chat Completions 会在助手消息或一条 SSE 增量里返回 `reasoning_replay`。续轮将该字段保留在重建的助手消息中，原样提交此前消息，再追加工具结果或新的用户消息。OpenRust SDK 在工具运行中自动处理该字段。回放使用同一网关 Key、公开模型和 Bedrock 连接。显式 Bearer 或 SigV4 凭证沿用原有绑定。使用 AWS 默认凭证链时，网关通过 STS `GetCallerIdentity` 核对调用者。同一 IAM 角色刷新临时凭证并切换角色会话后，可以继续原会话。加密状态有效期一小时，可由共享应用密钥的进程恢复。
 
 使用 Responses 时，设置 `store: false`，按顺序提交原始输入和上轮的全部输出项，再追加新的用户消息或 `function_call_output`。原样保留推理项中的 `reasoning.encrypted_content`。普通 JSON 和 SSE 均返回该推理项，也可通过 `include: ["reasoning.encrypted_content"]` 明确请求。
 

@@ -2,8 +2,8 @@ use std::future::Future;
 
 use http::{HeaderMap, HeaderValue};
 
-pub const INVOCATION_HEADER: &str = "x-openrust-ai-invocation";
-pub const MODEL_TURN_HEADER: &str = "x-openrust-ai-model-turn";
+pub const INVOCATION_HEADER: &str = "ai-invocation-id";
+pub const MODEL_TURN_HEADER: &str = "ai-model-turn";
 
 struct Context {
     invocation: String,

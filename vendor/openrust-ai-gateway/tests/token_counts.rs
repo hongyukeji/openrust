@@ -616,7 +616,7 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
         let reply = app.call(req).await?;
         assert_eq!(reply.status(), status, "{path}");
         if status == StatusCode::OK {
-            assert_eq!(reply.headers()["x-openrust-token-count"], "text-only");
+            assert_eq!(reply.headers()["token-count-scope"], "text-only");
             assert_eq!(reply.json::<Value>()?["input_tokens"], 2);
         }
     }

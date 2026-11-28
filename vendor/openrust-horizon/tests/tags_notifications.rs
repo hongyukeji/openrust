@@ -214,7 +214,7 @@ fn long_wait_notification_selects_explicit_routes_and_builds_channel_messages() 
         .unwrap()
         .unwrap()
         .to_array();
-    assert_eq!(slack["username"], "OpenRust Horizon");
+    assert_eq!(slack["username"], "Horizon");
     assert_eq!(
         slack["attachments"][0]["text"],
         "[] The \"orders\" queue on the \"redis\" connection has a wait time of 120 seconds."
