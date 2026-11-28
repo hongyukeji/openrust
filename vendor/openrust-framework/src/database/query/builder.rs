@@ -857,6 +857,22 @@ impl<'connection> Builder<'connection> {
     }
 
     pub(in crate::database) fn chunk_pages(&mut self, count: u64) -> DatabaseCursor<'_, Vec<Row>> {
+        self.chunk_pages_with(count, false, |rows| {
+            let length = rows.len();
+            std::future::ready(Ok((rows, length)))
+        })
+    }
+
+    pub(in crate::database) fn chunk_pages_with<'a, T, Fut>(
+        &'a mut self,
+        count: u64,
+        lazy: bool,
+        mut map: impl FnMut(Vec<Row>) -> Fut + Send + 'a,
+    ) -> DatabaseCursor<'a, T>
+    where
+        T: Send + 'a,
+        Fut: Future<Output = DatabaseResult<(T, usize)>> + Send + 'a,
+    {
         Box::pin(async_stream::try_stream! {
             if count == 0 {
                 Err(DatabaseError::InvalidQuery("chunk size must be positive"))?;
@@ -883,17 +899,18 @@ impl<'connection> Builder<'connection> {
                 let mut rows = self.execute(&sql, &bindings).await?;
                 self.remove_group_rank(&mut rows);
                 let rows = self.apply_after_query_callbacks(rows)?;
-                let length = rows.len() as u64;
+                let (batch, length) = map(rows).await?;
+                let length = length as u64;
                 if length == 0 {
                     break;
                 }
-                yield rows;
-                if length < size {
+                yield batch;
+                if length < count || (!lazy && length != count) {
                     break;
                 }
-                remaining -= length;
+                remaining = remaining.saturating_sub(length);
                 if remaining != 0 {
-                    offset = offset.checked_add(length).ok_or(DatabaseError::InvalidQuery("chunk offset overflow"))?;
+                    offset = offset.checked_add(count).ok_or(DatabaseError::InvalidQuery("chunk offset overflow"))?;
                 }
             }
         })

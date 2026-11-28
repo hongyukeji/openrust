@@ -1463,6 +1463,37 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(ids(Collection::new(streamed)), [2, 3, 4]);
     let batched = scoped_pages().lazy(2).try_collect().await.unwrap();
     assert_eq!(ids(Collection::new(batched)), [2, 1, 4, 3]);
+    let shortened_pages = || {
+        q().without_global_scopes()
+            .after_query(|models| Ok(Collection::new(models.into_iter().take(1).collect())))
+    };
+    let mut short_chunks = Vec::new();
+    assert!(
+        shortened_pages()
+            .chunk(2, |models, page| {
+                short_chunks.push((page, ids(models)));
+                std::future::ready(Ok(true))
+            })
+            .await
+            .unwrap()
+    );
+    assert_eq!(short_chunks, [(1, vec![1])]);
+    let streamed = shortened_pages().lazy(2).try_collect().await.unwrap();
+    assert_eq!(ids(Collection::new(streamed)), [1]);
+    let mapped = shortened_pages()
+        .chunk_map(
+            |model| std::future::ready(Ok(model.get_key().unwrap().clone())),
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        mapped
+            .into_iter()
+            .map(|(_, value)| value)
+            .collect::<Vec<_>>(),
+        [1.into()]
+    );
     let by_id = || q().without_global_scopes();
     let mut id_chunks = Vec::new();
     assert!(

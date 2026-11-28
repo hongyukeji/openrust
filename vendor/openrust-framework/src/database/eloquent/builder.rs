@@ -3023,7 +3023,7 @@ impl<M: Model> Builder<'static, M> {
     pub fn lazy(self, chunk_size: u64) -> DatabaseCursor<'static, M> {
         let caller = std::panic::Location::caller();
         let stream = query::flatten_batches(
-            self.chunk_collections(chunk_size, None, |_, _| Ok(())),
+            self.chunk_collections_using(chunk_size, None, true, |_, _| Ok(())),
             |models| models,
         );
         Box::pin(crate::database::events::stream_with_query_caller(
@@ -3084,7 +3084,11 @@ impl<M: Model> Builder<'static, M> {
         Fut: Future<Output = DatabaseResult<T>>,
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            query::map_chunk_rows(self.lazy(count), callback).await
+            let rows = query::flatten_batches(
+                self.chunk_collections(count, None, |_, _| Ok(())),
+                |models| models,
+            );
+            query::map_chunk_rows(rows, callback).await
         })
     }
 
@@ -3236,6 +3240,16 @@ impl<M: Model> Builder<'static, M> {
         self,
         count: u64,
         key: Option<query::ChunkKey>,
+        hydrate: impl FnMut(&mut [M], &Connection) -> DatabaseResult<()> + Send + 'a,
+    ) -> DatabaseCursor<'a, Collection<M>> {
+        self.chunk_collections_using(count, key, false, hydrate)
+    }
+
+    fn chunk_collections_using<'a>(
+        self,
+        count: u64,
+        key: Option<query::ChunkKey>,
+        lazy_offset: bool,
         mut hydrate: impl FnMut(&mut [M], &Connection) -> DatabaseResult<()> + Send + 'a,
     ) -> DatabaseCursor<'a, Collection<M>> {
         Box::pin(async_stream::try_stream! {
@@ -3279,9 +3293,16 @@ impl<M: Model> Builder<'static, M> {
                 }
             } else {
                 query = query.order_for_pagination(&primary_key);
-                let mut pages = query.chunk_pages(count);
-                while let Some(rows) = pages.try_next().await? {
-                    yield hydrate_batch(rows).await?;
+                let mut pages = query.chunk_pages_with(count, lazy_offset, move |rows| {
+                    let hydrate = hydrate_batch(rows);
+                    async move {
+                        let models = hydrate.await?;
+                        let length = models.len();
+                        Ok((models, length))
+                    }
+                });
+                while let Some(models) = pages.try_next().await? {
+                    yield models;
                 }
             }
         })
