@@ -358,3 +358,5 @@ Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状
 Windows x64、Rust 1.95.0 补验 PostgreSQL 扩展 DDL 的 QueryWatcher 来源。实际 HTTP 路由经公开 Schema Builder 调用 ensure_extension_exists，验证采集的 SQL 指向应用文件与调用方法的精确行号。watchers 默认环境报告 21 项通过，PostgreSQL 18.7 专项通过。首次 PostgreSQL 专项发现测试的行号取到了格式化后的接收者行，拆开 Future 创建和等待后通过。日志位于 target/tmp/moderation-win-02f9871d9/telescope-schema-extension-*.log。
 
 Windows x64、Rust 1.95.0 在 PostgreSQL 18.7 的隔离 schema 补验类型清理归因。QueryWatcher 将目录读取和 DROP TYPE 两条 SQL 归到 drop_all_types 调用行，将随后确认类型已清空的目录读取归到 get_types 调用行。首轮漏列后续目录读取的预期行，补齐后 PostgreSQL 专项通过。Windows 默认 Watchers 套件报告 21 项通过，真实 MySQL 8.4.13 批量清理专项通过。日志位于 target/tmp/moderation-win-02f9871d9/telescope-schema-types-*.log。
+
+Windows x64、Rust 1.95.0 补验 Eloquent chunk_map 的 SQL 来源。真实 HTTP 路由读取两个模型，三条分批查询均归到公开调用行，映射回调各自执行的一条查询归到回调内的调用行。原有 each_by_id 的三条跨批 SQL 归因继续通过。Watchers 默认套件报告 21 项通过，独立 PostgreSQL 18.7 与 MySQL 8.4.13 各通过 1 项专项。日志位于 target/tmp/moderation-win-02f9871d9/telescope-chunk-map-*.log。

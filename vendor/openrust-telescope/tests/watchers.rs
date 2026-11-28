@@ -236,6 +236,32 @@ fn chunk_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
         let each = eloquent.each_by_id(|_, _| async { Ok(true) }, 1, None, None);
         assert!(each.await?);
 
+        let mut mapped_query = PageProbe::query_on(&connection);
+        mapped_query.r#where("owner_id", "=", 1);
+        let mut map_query_line = 0;
+        let map_line = line!() + 1;
+        let mapped = mapped_query.chunk_map(
+            |model| {
+                map_query_line = line!() + 4;
+                async move {
+                    Db::table("query_page_probe")?
+                        .r#where("id", "=", 1)
+                        .get()
+                        .await?;
+                    Ok(model.get_key().unwrap().clone())
+                }
+            },
+            1,
+        );
+        assert_eq!(
+            mapped
+                .await?
+                .into_iter()
+                .map(|(_, value)| value)
+                .collect::<Vec<_>>(),
+            [2.into(), 3.into()]
+        );
+
         let children = HasMany::<PageProbe, PageProbe>::new("id", "owner_id");
         let relation_line = line!() + 1;
         let batches = children.chunk_by_id(&parent, 1, |_, _| async { Ok(true) }, None, None);
@@ -265,6 +291,8 @@ fn chunk_callers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
                 [builder_line, 2],
                 [callback_line, 2],
                 [each_line, 3],
+                [map_line, 3],
+                [map_query_line, 2],
                 [relation_line, 3],
                 [lazy_line, 3],
                 [outside, 1],
