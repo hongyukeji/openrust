@@ -24,8 +24,8 @@
 |---|---|---|
 | `POST /v1/images/generations`、`POST /v1/images/edits` | 网关 Key，平台适配生成／编辑、JSON 或 multipart | GW-03 已验收 OpenAI 同协议的 JSON 生成与编辑、multipart 编辑、SSE、模型映射、分组及用量，以及 Bedrock 普通 JSON 文生图。其他原生上游及任务接口分别验收。 |
 | `POST /v1/images/{generations,edits}/async`、`GET /v1/images/tasks/{id}` | 网关 Key，异步任务写入及读取 | GW-03／04 待验证任务所有权、失效及结果读取。 |
-| `GET/POST /v1/images/batches`、`GET /v1/images/batches/models`、`GET/DELETE /v1/images/batches/{id}` | 网关 Key，批量任务增删查与模型目录 | G11 已验收 [Gemini Developer API 模型目录](#图片批次固定基线)，Vertex 目录和批次生命周期待完成。 |
-| `GET /v1/images/batches/{id}/items`、`GET /v1/images/batches/{id}/items/{custom_id}/content`、`GET /v1/images/batches/{id}/download`、`POST /v1/images/batches/{id}/cancel`、`DELETE /v1/images/batches/{id}/outputs` | 网关 Key，任务项、结果、取消与删除 | 取消归 G11，其余归 G12。待验证资源所属、二进制结果、部分失败和可重试性。 |
+| `GET/POST /v1/images/batches`、`GET /v1/images/batches/models`、`GET/DELETE /v1/images/batches/{id}` | 网关 Key，批量任务增删查与模型目录 | G11 的 Gemini Developer API 和 Vertex 生命周期已有 [Windows 三库证据](#图片批次固定基线)。提交时费用估算和供应商真实项目待验。 |
+| `GET /v1/images/batches/{id}/items`、`GET /v1/images/batches/{id}/items/{custom_id}/content`、`GET /v1/images/batches/{id}/download`、`POST /v1/images/batches/{id}/cancel`、`DELETE /v1/images/batches/{id}/outputs` | 网关 Key，任务项、结果、取消与删除 | Gemini 批次结果和重试及 Vertex 单图、导出与清理已有 [Windows 三库证据](#图片批次固定基线)。供应商真实项目待验。 |
 | `POST /v1/videos`、`POST /v1/videos/{generations,edits,extensions}`、`GET /v1/videos/{id}[/content]`、`GET /v1/videos/{generations,edits,extensions}/{id}[/content]` | 网关 Key，依平台支持创建／编辑／扩展、状态与二进制读取 | AI-06／GW-03／04 待按平台验证任务 ID、状态、取消与内容。 |
 | `POST /{api/v3,v3,v1}/contents/generations/tasks`、`GET/DELETE /{api/v3,v3,v1}/contents/generations/tasks/{id}` 及无版本同路径 | 网关 Key，Seedance 任务创建、查询和删除 | GW-03／04 待按国内视频供应商任务及资源所有权验收。 |
 | `POST /v1/tts`、`POST /v1/stt`、`GET/POST /v1/custom-voices`、`GET/PATCH/DELETE /v1/custom-voices/{id}`、`GET /v1/custom-voices/{id}/audio` | 网关 Key，固定版本依平台开放；文本、上传、下载或资源管理 | AI-06 已验收 xAI SDK [原生语音合成](README.md#xai-原生语音合成)与[原生转录](README.md#xai-原生转录)。GW-03 已验收 `POST /v1/tts` 的 HTTP 音频流和时间戳响应、multipart `POST /v1/stt` 和两条可选无版本别名。自定义音色六个操作和合成引用已通过本地三库验收。双向实时语音及供应商实机仍待验收。 |
@@ -711,6 +711,14 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 图片批次响应从网关用量账本读取 `settled_at`。Windows 三库验证活动批次返回空值，读完供应商结果并归集用量后返回实际结算时间，重复清理保留该时间。日志为 `gateway-image-batch-settlement-view*.log`。金额字段待补齐。
 
 图片批次从账本读取 `hold_amount`、`actual_cost` 和 `currency`。`actual_cost` 对应调用方实际应收，金额沿用账本十进制字符串。Windows 三库核对终态实测应收 `0.000004 USD`，并验证提交时应收为空及未启用预算时预占为空。日志为 `gateway-image-batch-billing-view*.log`。提交时费用估算待补齐。
+
+### 通用视频任务固定基线
+
+固定实现为 xAI 视频开放生成、编辑、延长、查询和内容读取。生成兼容入口 `POST /videos` 归一为供应商的 `/v1/videos/generations`。编辑与延长各自使用原生提交路径，三类任务均从同一 `GET /v1/videos/{request_id}` 查询状态。下游同时有通用路径和带操作名的状态与内容路径，并按网关配置开放无版本别名。
+
+xAI 的完成响应提供托管视频 URL，网关内容入口需要将网关任务 ID 与创建 Key、模型及原连接绑定，校验状态后再取二进制。OpenRust 的异步图片任务已具备持久化归属和受配置来源限制的无凭据下载，可复用这些机制。当前代码尚无视频供应商驱动和公开视频路由。G13 的供应商实机需具有生成、编辑和延长权限的 xAI 测试项目与支持对应操作的模型。
+
+- [固定路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go) · [xAI 视频 REST 契约](https://docs.x.ai/developers/rest-api-reference/inference/videos)
 
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
