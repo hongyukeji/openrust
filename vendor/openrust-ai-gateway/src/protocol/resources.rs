@@ -12,6 +12,13 @@ pub(super) fn openai_references(value: &Value) -> bool {
             let resource = match value["type"].as_str() {
                 Some("input_file" | "input_image") => present(&value["file_id"]),
                 Some("file") => present(&value["file"]["file_id"]),
+                Some("mcp_approval_request" | "mcp_approval_response" | "mcp_call") => true,
+                Some("code_interpreter_call") => present(&value["container_id"]),
+                Some("shell_call") => {
+                    let environment = &value["environment"];
+                    environment["type"] == "container_reference"
+                        || present(&environment["container_id"])
+                }
                 _ => false,
             };
             resource

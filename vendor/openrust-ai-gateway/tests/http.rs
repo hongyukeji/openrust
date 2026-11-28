@@ -112,6 +112,40 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
 }
 
 #[tokio::test]
+async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult {
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(config)
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=caller-fixture\nCALLER_LIMITED=caller-limited\n",
+    )?;
+    for item in [
+        json!({"type":"mcp_approval_response","approval_request_id":"mcpr_fixture","approve":true}),
+        json!({"type":"mcp_approval_request","id":"mcpr_fixture","server_label":"fixture","name":"fixture","arguments":"{}"}),
+        json!({"type":"mcp_call","id":"mcp_fixture","approval_request_id":"mcpr_fixture","server_label":"fixture","name":"fixture","arguments":"{}"}),
+        json!({"type":"code_interpreter_call","id":"ci_fixture","container_id":"cntr_fixture","code":"1 + 1","outputs":[],"status":"completed"}),
+        json!({"type":"shell_call","id":"sh_fixture","call_id":"call_fixture","action":{"commands":["echo fixture"]},"environment":{"type":"container_reference","container_id":"cntr_fixture"}}),
+    ] {
+        let response = send(
+            &mut app,
+            "/v1/responses",
+            Some("Bearer caller-fixture"),
+            Some(json!({"model":"public-responses","input":[item]})),
+        )
+        .await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{item}");
+        assert_eq!(
+            response.json::<Value>()?["error"]["code"],
+            "unsupported_state"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn openai_file_search_requires_the_public_models_collection_grant() -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
