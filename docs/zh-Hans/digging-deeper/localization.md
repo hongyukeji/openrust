@@ -9,11 +9,11 @@ Rust 应用从 `openrust::localization` 导入 `Lang`、`__` 和 `trans_choice`�
 通过 `config/app.rs` 的 `locale`、`fallback_locale` 配置默认语言及缺失分组词条的回退语言，对应根 `.env`：
 
 ```dotenv
-APP_LOCALE=en
-APP_FALLBACK_LOCALE=en
+APP_LOCALE=zh-Hans
+APP_FALLBACK_LOCALE=en-US
 ```
 
-`APP_LOCALE` 未设置或为空时，应用会选择有对应资源的系统语言。`APP_FALLBACK_LOCALE` 默认为 `zh-Hans`。显式设置的值优先。Web 请求仍可通过已保存的用户偏好或浏览器语言选择本次请求使用的语言。
+`APP_LOCALE` 未设置或留空时，应用语言使用 `APP_FALLBACK_LOCALE`。`APP_FALLBACK_LOCALE` 和 `APP_FAKER_LOCALE` 未设置时均默认使用 `en-US`。Web 请求仍可通过已保存的用户偏好或浏览器语言选择本次请求使用的语言。
 
 按框架教程，使用 `App::set_locale` 切换一次 HTTP 请求的语言，使用 `App::current_locale` 读取语言，使用 `App::is_locale("en")?` 判断语言。路由示例：
 

@@ -2,7 +2,7 @@ use std::net::IpAddr;
 
 use openrust::{
     config::{ConfigError, Environment, Value},
-    localization::{DEFAULT_FALLBACK_LOCALE, canonical_locale, system_locale},
+    localization::canonical_locale,
 };
 use serde_json::json;
 
@@ -31,6 +31,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
     let port = port
         .parse::<u16>()
         .map_or_else(|_| json!(port), |port| json!(port));
+    let fallback_locale = get(env, "APP_FALLBACK_LOCALE", "en-US")?;
     let config = json!({
         /*
         |--------------------------------------------------------------------------
@@ -84,9 +85,9 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         |
         */
         "timezone": get(env, "APP_TIMEZONE", "UTC")?,
-        "locale": configured_locale(env, "APP_LOCALE", system_locale)?,
-        "fallback_locale": configured_locale(env, "APP_FALLBACK_LOCALE", || DEFAULT_FALLBACK_LOCALE.to_owned())?,
-        "faker_locale": get_locale(env, "APP_FAKER_LOCALE", "en-US")?,
+        "locale": get_app_locale(env, &fallback_locale)?,
+        "fallback_locale": fallback_locale,
+        "faker_locale": get(env, "APP_FAKER_LOCALE", fallback_locale)?,
         // "*" 自动发现全部可用语言；数组限制候选，空数组关闭语言协商。
         "supported_locales": get_supported_locales(env, "APP_SUPPORTED_LOCALES", "*")?,
         // 保存语言偏好的表单字段名。
@@ -181,30 +182,19 @@ fn resolve_url(
     Ok((url, false))
 }
 
-/*
- * 读取语言配置，未设置时使用默认值，并规范化为 BCP 47 标签。
- * 无效标签返回包含配置键的类型错误。
- */
-fn configured_locale(
-    env: &Environment,
-    key: &str,
-    default: impl FnOnce() -> String,
-) -> Result<String, ConfigError> {
-    match env.get_utf8(key)?.filter(|value| !value.trim().is_empty()) {
-        Some(value) => parse_locale(key, value),
-        None => Ok(default()),
-    }
-}
-
-fn get_locale(env: &Environment, key: &str, default: &str) -> Result<String, ConfigError> {
-    parse_locale(key, env.get_utf8(key)?.unwrap_or(default))
-}
-
-fn parse_locale(key: &str, value: &str) -> Result<String, ConfigError> {
-    canonical_locale(value).map_err(|_| ConfigError::InvalidType {
-        key: key.into(),
-        expected: "BCP 47 语言标签（如 en、zh-Hans、zh-Hant）",
-    })
+fn get_app_locale(env: &Environment, fallback_locale: &Value) -> Result<Value, ConfigError> {
+    let Some(locale) = env
+        .get_utf8("APP_LOCALE")?
+        .filter(|locale| !locale.trim().is_empty())
+    else {
+        return Ok(fallback_locale.clone());
+    };
+    canonical_locale(locale)
+        .map(Value::from)
+        .map_err(|_| ConfigError::InvalidType {
+            key: "APP_LOCALE".into(),
+            expected: "BCP 47 语言标签（如 en、zh-Hans、zh-Hant）",
+        })
 }
 
 fn get_supported_locales(
