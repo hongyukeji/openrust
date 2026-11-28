@@ -20,7 +20,9 @@ pub(super) fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.post("/videos/edits", edit)?;
     router.post("/videos/extensions", extend)?;
     router.get("/videos/{id}", get)?;
+    router.get("/videos/{id}/content", content)?;
     router.get("/videos/{operation}/{id}", get)?;
+    router.get("/videos/{operation}/{id}/content", content)?;
     Ok(())
 }
 
@@ -37,7 +39,11 @@ fn extend(request: &mut Request) -> HttpFuture<'_, HttpResult> {
 }
 
 fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
-    Box::pin(status(request))
+    Box::pin(status(request, false))
+}
+
+fn content(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(status(request, true))
 }
 
 async fn submit(request: &mut Request, name: &str, operation: XaiVideoOperation) -> HttpResult {
@@ -135,7 +141,7 @@ async fn submit(request: &mut Request, name: &str, operation: XaiVideoOperation)
     Response::json(StatusCode::OK, json!({"request_id":task.id}))
 }
 
-async fn status(request: &mut Request) -> HttpResult {
+async fn status(request: &mut Request, download: bool) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
@@ -188,11 +194,76 @@ async fn status(request: &mut Request) -> HttpResult {
     let Some(state @ ("pending" | "done" | "expired" | "failed")) = data["status"].as_str() else {
         return upstream_error();
     };
+    let source = data["video"]["url"]
+        .as_str()
+        .filter(|_| state == "done")
+        .and_then(|source| super::trusted_media_url(&gateway.video_task_result_origins, source));
+    if download {
+        return match source {
+            Some(url) => download_video(url).await,
+            None => not_found(),
+        };
+    }
     let mut result = json!({"request_id":task.id,"status":state,"model":task.model});
     if let Some(duration) = data["video"]["duration"].as_u64() {
         result["video"] = json!({"duration":duration});
     }
+    if source.is_some() {
+        result["video"]["url"] = json!(format!("/v1/videos/{}/content", task.id));
+    }
     Response::json(StatusCode::OK, result)
+}
+
+async fn download_video(url: url::Url) -> HttpResult {
+    use openrust::http::Body;
+    use openrust::support::facades::Http;
+    const MAX_VIDEO_BYTES: usize = 128 * 1024 * 1024;
+
+    let Ok(request) = Http::pending_request() else {
+        return unavailable();
+    };
+    let response = request
+        .without_redirecting()
+        .max_response_bytes(MAX_VIDEO_BYTES)
+        .timeout(std::time::Duration::from_secs(60))
+        .get(url.as_str())
+        .await;
+    let Ok(response) = response else {
+        return upstream_error();
+    };
+    if !response.successful() {
+        return upstream_error();
+    }
+    let mime = response
+        .headers()
+        .get(http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .map(str::trim);
+    let mime = match mime {
+        Some("video/mp4") => "video/mp4",
+        Some("video/webm") => "video/webm",
+        _ => return upstream_error(),
+    };
+    let Ok(bytes) = response.body() else {
+        return upstream_error();
+    };
+    if bytes.is_empty() || bytes.len() > MAX_VIDEO_BYTES {
+        return upstream_error();
+    }
+    Ok(Response::new(StatusCode::OK, Body::from(bytes.to_vec()))
+        .header(
+            http::header::CONTENT_TYPE,
+            http::HeaderValue::from_static(mime),
+        )
+        .header(
+            http::header::CACHE_CONTROL,
+            http::HeaderValue::from_static("private, no-store"),
+        )
+        .header(
+            http::header::X_CONTENT_TYPE_OPTIONS,
+            http::HeaderValue::from_static("nosniff"),
+        ))
 }
 
 fn scope(model: &str, target: &Target) -> Option<String> {

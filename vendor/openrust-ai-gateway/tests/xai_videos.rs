@@ -20,11 +20,15 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         for (method, resource) in [
             ("POST", "generations"),
             ("GET", "provider-1"),
+            ("GET", "provider-1"),
             ("POST", "edits"),
+            ("GET", "provider-2"),
             ("GET", "provider-2"),
             ("POST", "extensions"),
             ("GET", "provider-3"),
+            ("GET", "provider-3"),
             ("POST", "generations"),
+            ("GET", "provider-4"),
             ("GET", "provider-4"),
         ] {
             let (stream, _) = timeout(Duration::from_secs(8), listener.accept()).await??;
@@ -72,7 +76,12 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             let response = if method == "POST" {
                 json!({"request_id":format!("provider-{number}")})
             } else {
-                json!({"status":"done","video":{"duration":4,"url":"https://media.example/video.mp4"}})
+                let host = if resource == "provider-4" {
+                    "untrusted.fixture.invalid"
+                } else {
+                    "media.fixture.invalid"
+                };
+                json!({"status":"done","video":{"duration":4,"url":format!("https://{host}/video.mp4?signature=fixture")}})
             }.to_string();
             socket.get_mut().write_all(format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}", response.len()
@@ -87,6 +96,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         builder.with_providers(providers).with_config(|base, env| {
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             gateway["unversioned_paths"] = true.into();
+            gateway["video_task_result_origins"] = json!(["https://media.fixture.invalid"]);
             gateway["models"] = json!({"video":{"provider":"video","model":"upstream-video","xai_video_tasks":true}});
             gateway["keys"] = json!({"a":{"key_env":"VIDEO_KEY_A","models":["video"]},
                 "b":{"key_env":"VIDEO_KEY_B","models":["video"]}});
@@ -113,6 +123,25 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
+    const VIDEO: &[u8] = b"\0\0\0\x18ftypmp42";
+    let factory = app.app().make::<openrust::http::client::Factory>().await?;
+    factory.fake(|request| {
+        let host = request.url().host_str()?;
+        if !host.ends_with(".fixture.invalid") {
+            return None;
+        }
+        assert_eq!(host, "media.fixture.invalid");
+        assert_eq!(request.url().scheme(), "https");
+        assert_eq!(request.url().query(), Some("signature=fixture"));
+        assert!(request.headers().get("authorization").is_none());
+        let mut headers = http::HeaderMap::new();
+        headers.insert("content-type", http::HeaderValue::from_static("video/mp4"));
+        Some(Ok(openrust::http::client::Response::new(
+            StatusCode::OK,
+            headers,
+            VIDEO.to_vec(),
+        )))
+    });
 
     for (index, submit, status_prefix) in [
         (1, "/v1/videos", "/v1/videos/generations"),
@@ -156,13 +185,44 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 .await?;
             assert_eq!(response.status(), expected);
             if expected == StatusCode::OK {
-                assert_eq!(
-                    response.json::<Value>()?,
-                    json!({
-                        "request_id":id,"status":"done","model":"video","video":{"duration":4}
-                    })
-                );
+                let mut payload =
+                    json!({"request_id":id,"status":"done","model":"video","video":{"duration":4}});
+                if index != 4 {
+                    payload["video"]["url"] = json!(format!("/v1/videos/{id}/content"));
+                }
+                assert_eq!(response.json::<Value>()?, payload);
             }
+        }
+        let download = format!("{status_prefix}/{id}/content");
+        let denied = app
+            .call(
+                http::Request::get(&download)
+                    .header("authorization", "Bearer video-b")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+        let download = if index == 1 {
+            format!("/v1/videos/{id}/content")
+        } else {
+            download
+        };
+        let response = app
+            .call(
+                http::Request::get(download)
+                    .header("authorization", "Bearer video-a")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        if index == 4 {
+            assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        } else {
+            response
+                .assert_ok()
+                .assert_header("content-type", "video/mp4")
+                .assert_header("cache-control", "private, no-store")
+                .assert_header("x-content-type-options", "nosniff");
+            assert_eq!(response.body(), VIDEO);
         }
     }
     upstream.await??;

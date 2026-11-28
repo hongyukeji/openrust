@@ -26,6 +26,17 @@ use crate::{
 
 type HttpResult = Result<Response, HttpError>;
 
+fn trusted_media_url(origins: &HashSet<String>, source: &str) -> Option<url::Url> {
+    let url = url::Url::parse(source).ok()?;
+    (url.scheme() == "https"
+        && matches!(url.host(), Some(url::Host::Domain(_)))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.fragment().is_none()
+        && origins.contains(&url.origin().ascii_serialization()))
+    .then_some(url)
+}
+
 mod alpha_search;
 pub(crate) mod antigravity;
 mod compact;
