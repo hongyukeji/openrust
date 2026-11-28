@@ -352,3 +352,5 @@ Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状
 同一 Windows x64 Provider 二进制在 PostgreSQL 18.7 和 MySQL 8.4.13 各通过数据库 Worker 与批量派发、同步任务与终态更新两项验收。每项使用独立数据库，核对 Worker 尝试与 Artisan 记录的隔离，以及同步任务在原批次内记录载荷和终态。首轮调用了正在修改的工作树数据库包装器，测试因缺少旧环境变量而退出。改用同一固定快照的包装器后四项通过。日志为 `target/tmp/telescope-win/job-watchers-fixed-*.log`。
 
 同一 Windows x64 Provider 二进制使用数据库缓存时，在隔离 PostgreSQL 18.7 与 MySQL 8.4.13 各通过两项暂停与恢复验收。SQLite 搭配独占 Redis 8.12.0 缓存同样通过两项。实际 Artisan 和 HTTP 核对缓存标记变化、暂停期间抑制记录及恢复后写入。Redis 临时容器已回收。日志为 `target/tmp/telescope-win/pause-*.log`。
+
+同一 Windows x64 Provider 二进制在 PostgreSQL 18.7 和 MySQL 8.4.13 各通过三项 Artisan 验收。每项使用独立数据库，验证小数小时保留期的记录清理、异常记录保留、list 与 show 的 UTC 相对时间，以及批次和游标过滤。日志为 `target/tmp/telescope-win/prune-console-*.log`。
