@@ -2080,10 +2080,18 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             ),
         );
         cancel_requests.insert(2, (cancel_path, "invalid_output"));
+        let mut recovery_requests = json_requests[..3].to_vec();
+        recovery_requests.insert(
+            2,
+            (
+                "GET /private/v1/responses/resp_fixture HTTP/1.1",
+                "invalid_object",
+            ),
+        );
         let requests = if streaming {
             &stream_requests[..]
         } else if recovery && !expiry {
-            &json_requests[..3]
+            &recovery_requests[..]
         } else if expiry {
             &json_requests[..4]
         } else {
@@ -2134,7 +2142,10 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                     assert_ne!(continuation, "fixture-workflow");
                 }
             }
-            let usage = if matches!(status, "completed" | "mismatched_event" | "invalid_output") {
+            let usage = if matches!(
+                status,
+                "completed" | "mismatched_event" | "invalid_output" | "invalid_object"
+            ) {
                 json!({"input_tokens":14,"output_tokens":2,"total_tokens":16})
             } else {
                 Value::Null
@@ -2159,6 +2170,11 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                     format!("data: {event}\n\ndata: {delta}\n\n")
                 };
                 ("text/event-stream", reply)
+            } else if status == "invalid_object" {
+                let mut response = response;
+                response["object"] = json!("invalid");
+                response["status"] = json!("completed");
+                ("application/json", response.to_string())
             } else if status == "invalid_output" {
                 let mut response = response;
                 response["status"] = json!("completed");
@@ -2378,8 +2394,12 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         }
     }
     let statuses = if recovery {
-        let terminal = if expiry { (0, 0, 1) } else { (0, 1, 0) };
-        for (missing, settled, expired) in [(1, 0, 0), terminal, (0, 0, 0)] {
+        let expected = if expiry {
+            &[(1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 0)][..]
+        } else {
+            &[(1, 0, 0, 0), (0, 0, 0, 1), (0, 1, 0, 0), (0, 0, 0, 0)][..]
+        };
+        for &(missing, settled, expired, unavailable) in expected {
             db.table("ai_gateway_usage")
                 .update(
                     [("background_poll_at".into(), 0_i64.into())]
@@ -2395,12 +2415,13 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             assert_eq!(report["missing"], missing);
             assert_eq!(report["settled"], settled);
             assert_eq!(report["expired"], expired);
+            assert_eq!(report["unavailable"], unavailable);
             assert_eq!(
                 db.table("ai_gateway_usage")
                     .where_null("finished_at")
                     .count("*")
                     .await?,
-                u64::from(missing == 1)
+                u64::from(missing == 1 || unavailable == 1)
             );
         }
         &[][..]
