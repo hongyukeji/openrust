@@ -1,5 +1,6 @@
 """用独立服务和真实Artisan Worker验证加密通知诊断边界，不连接开发数据库。"""
 import argparse
+from contextlib import ExitStack
 import importlib.util
 import json
 import os
@@ -26,7 +27,6 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     run_id = secrets.token_hex(6)
     resources = []
-    server = worker = None
     result = {'run': run_id, 'backend': args.backend, 'database': 'mysql' if args.mysql else 'sqlite'}
     def cancelled(*_):
         raise KeyboardInterrupt
@@ -40,9 +40,9 @@ def main():
         info, = json.loads(docker('image', 'inspect', image))
         volumes = set(info['Config'].get('Volumes') or {})
         assert volumes <= ({data} if data else set()), 'unexpected image volume'
-        name = f'openrust-user-auth-{run_id}-{port}'
+        name = f'sensitive-worker-{run_id}-{port}'
         resources.append(name)
-        arguments = ['run', '--rm', '-d', '--name', name, '--label', f'org.openrust.acceptance.run={run_id}', '--label', 'openrust.workflow=user-starter', '-p', f'127.0.0.1::{port}']
+        arguments = ['run', '--rm', '-d', '--name', name, '--label', f'org.openrust.acceptance.run={run_id}', '-p', f'127.0.0.1::{port}']
         if data:
             arguments += ['--mount', f'type=tmpfs,destination={data}']
         if port == 1025:
@@ -94,7 +94,7 @@ def main():
             except OSError:
                 assert time.monotonic() < until
                 time.sleep(.1)
-        with tempfile.TemporaryDirectory(prefix=f'{run_id}-', dir=work) as directory:
+        with tempfile.TemporaryDirectory(prefix=f'{run_id}-', dir=work) as directory, ExitStack() as processes:
             root = Path(directory)
             (root / 'database.sqlite').touch()
             env = dict(os.environ, APP_BASE_PATH=str(root), LOG_CHANNEL='null', TMPDIR=str(root), USER_STARTER_DIAG_DATABASE='mysql' if args.mysql else 'sqlite', USER_STARTER_DIAG_QUEUE=args.backend, USER_STARTER_DIAG_SMTP_PORT=str(smtp_port))
@@ -116,6 +116,7 @@ def main():
                 return json.loads(next(line for line in output.splitlines() if line.startswith('{')))
             with (work / f'{run_id}-server.log').open('wb') as output:
                 server = subprocess.Popen([binary, 'artisan', 'serve', '--host=127.0.0.1', f'--port={port}', '--tries=0'], env=env, stdout=output, stderr=subprocess.STDOUT)
+                processes.callback(stop, server)
                 until = time.monotonic() + 20
                 while True:
                     try:
@@ -140,7 +141,7 @@ def main():
                 summaries = []
                 for payload in payloads:
                     encrypted = 'encrypted_delivery' in payload['data']
-                    hidden = payload.get('context', {}).get('hidden', {}).get('openrust.diagnostics.sensitive') is True
+                    hidden = payload.get('context', {}).get('hidden', {}).get('diagnostics.sensitive') is True
                     assert hidden == encrypted, 'context must identify only encrypted notifications'
                     if encrypted:
                         assert 'PRIVATE-' not in json.dumps(payload), 'plaintext in encrypted payload'
@@ -150,6 +151,7 @@ def main():
                 assert before['private_entries'] == 0, 'private data captured during dispatch'
                 with (work / f'{run_id}-worker.log').open('wb') as log:
                     worker = subprocess.Popen([binary, 'artisan', 'queue:work', args.backend, '--queue=user-starter-diagnostics', '--tries=1', '--sleep=0', '--max-jobs=3', '--stop-when-empty'], env=env, stdout=log, stderr=subprocess.STDOUT)
+                    processes.callback(stop, worker)
                     assert worker.wait(timeout=90) == 0, 'Worker failed; inspect retained log'
                 after = stats()
                 until = time.monotonic() + 5
@@ -167,10 +169,7 @@ def main():
                 result['smtp_messages'] = inbox['total']
                 result['worker_exit'] = 0
                 print(f"PASS {args.backend}: real Worker, encrypted context, SMTP success/failure, no private diagnostics and next-job isolation", flush=True)
-                stop(server)
     finally:
-        stop(worker)
-        stop(server)
         cleanup_errors = []
         for name in reversed(resources):
             response = subprocess.run(['docker', 'inspect', name], capture_output=True, text=True, timeout=15)

@@ -735,6 +735,12 @@ Telescope保留被允许采集的安全请求元数据，去除原始URI参数�
 
 实现复用本记录既有Context／通知／Telescope源码调研与固定上游契约；隐藏标记是Rust诊断扩展，不声称Laravel有同名内置键。不会自动处理业务代码显式写向其他日志或供应商的内容。
 
+### 诊断标记命名调整
+
+框架 `log/context/mod.rs` 中的隐藏标记由 `openrust.diagnostics.sensitive` 改为 `diagnostics.sensitive`。加密通知派发、执行与 Telescope 采集共同使用公开常量 `SENSITIVE_DATA`，三语文档继续引用常量。真实 Worker 夹具按新键独立核对持久化载荷。本次涉及内部载荷字段，按未发布项目规则采用新键。夹具容器采用职责名称，继续用共享验收标签确认资源归属。
+
+Windows x64、Rust 1.95.0 的敏感 Context HTTP 测试通过。使用实际 Artisan Worker 和固定摘要的 Mailpit，SQLite、MySQL 8.4.13 数据库队列及 Redis 8.12.0 队列均通过。每种组合接收两封 SMTP 邮件，保留一次预期的模板失败记录，下一普通任务正常采集，私密诊断条目为零。三批容器均确认清理。首轮 Windows 夹具发生主线程栈溢出，异常退出时 SQLite 文件仍被服务进程占用。夹具对齐正式入口的 16 MiB MSVC 栈容量，并先等待子进程退出再清理目录，三批复验通过。品牌检查通过，日志位于 target/tmp/moderation-win-02f9871d9/sensitive-branding-*.log。
+
 证据均保存在target/tmp/user-starter/：
 
 - worker-privacy-fourth.log：与独立栈修复组合后，Fortify Provider 3、Telescope Provider 15、敏感Context 1及HTTP敏感记录1，共20项通过。worker-privacy-final-regression.log最终选择Telescope三个目标17项通过、既有Redis外部Provider用例1项忽略；worker-privacy-final-clippy.log对应lib／测试严格Clippy通过。两轮重复目标不累加。

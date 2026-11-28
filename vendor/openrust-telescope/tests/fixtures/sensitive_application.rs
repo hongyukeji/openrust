@@ -93,8 +93,24 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
         .create()?)
 }
 
+#[cfg(all(windows, target_env = "msvc"))]
+fn main() -> std::process::ExitCode {
+    // 验收应用使用与正式 main.exe 一致的 MSVC 主线程栈容量。
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(run)
+        .expect("启动敏感诊断验收线程失败")
+        .join()
+        .unwrap_or_else(|payload| std::panic::resume_unwind(payload))
+}
+
+#[cfg(not(all(windows, target_env = "msvc")))]
+fn main() -> std::process::ExitCode {
+    run()
+}
+
 #[tokio::main]
-async fn main() -> std::process::ExitCode {
+async fn run() -> std::process::ExitCode {
     run_application(create).await
 }
 
