@@ -118,6 +118,7 @@ pub(super) async fn create(
 pub(super) enum Presentation<'a> {
     Native(Option<&'a [Option<String>]>),
     Image {
+        vertex: bool,
         task_name: &'a str,
         idempotency: Option<&'a BatchIdempotency>,
         source_keys: &'a [Option<String>],
@@ -138,10 +139,18 @@ pub(super) async fn submit(
     let store = gateway.usage_store.as_ref().expect("已核对批任务持久化");
     let cache_store = gateway.account_cache_store.as_deref();
     for (target, _) in model_config.targets_for(endpoint, key) {
-        let Some(provider) = target.provider.gemini_batch_gateway() else {
-            continue;
+        let vertex = match presentation {
+            Presentation::Image { vertex: true, .. } => target.provider.vertex_batch_provider(),
+            _ => None,
         };
-        let Ok(scope) = provider.batch_scope() else {
+        let gemini = match presentation {
+            Presentation::Image { vertex: true, .. } => None,
+            _ => target.provider.gemini_batch_gateway(),
+        };
+        let Some(scope) = vertex
+            .and_then(|provider| provider.batch_scope().ok())
+            .or_else(|| gemini.and_then(|provider| provider.batch_scope().ok()))
+        else {
             continue;
         };
         if let Some(cooldown) = target
@@ -266,6 +275,51 @@ pub(super) async fn submit(
             }
             _ => return storage_error(),
         }
+        if let (Some(vertex), Some(upload)) = (vertex, upload.as_ref()) {
+            let source = match vertex
+                .upload_input(&batch.id, upload.content().to_vec())
+                .await
+            {
+                Ok(source) => source,
+                Err(error) => {
+                    if idempotency.is_some()
+                        && store
+                            .release_unsubmitted_gemini_batch(&batch)
+                            .await
+                            .is_err()
+                    {
+                        return storage_error();
+                    }
+                    return driver_error(error);
+                }
+            };
+            if !call.begin_dispatch().await {
+                return storage_error();
+            }
+            call.outcome("batch_submission_unknown");
+            let Presentation::Image { task_name, .. } = presentation else {
+                unreachable!("Vertex 仅处理图片批次");
+            };
+            let job = match vertex
+                .create_uploaded(&batch.id, &target.upstream_model, task_name, &source)
+                .await
+            {
+                Ok(job) => job,
+                Err(error) => return driver_error(error),
+            };
+            let name = job["name"].as_str().expect("Vertex 已验证任务名");
+            if store.attach_gemini_batch(&batch, name).await.is_err() {
+                return storage_error();
+            }
+            call.status(StatusCode::OK);
+            call.outcome("batch_submitted");
+            call.defer_settlement();
+            call.release().await;
+            let mut batch = batch;
+            batch.upstream_name = Some(name.into());
+            return super::image_batches::respond(&batch, &vertex_job(&job), task_name);
+        }
+        let provider = gemini.expect("Gemini 批次绑定原生连接");
         if let Some(upload) = upload {
             let file = match provider.upload_batch_input(upload).await {
                 Ok(file) if file.id.starts_with("files/") => file,
@@ -688,6 +742,13 @@ async fn fetch(batch: &Batch, target: &Target) -> Result<Value, HttpResult> {
         .upstream_name
         .as_deref()
         .expect("只读取已分配的批任务");
+    if let Some(vertex) = target.provider.vertex_batch_provider() {
+        return vertex
+            .get(name)
+            .await
+            .map(|job| vertex_job(&job))
+            .map_err(driver_error);
+    }
     let provider = target
         .provider
         .gemini_batch_gateway()
@@ -704,6 +765,22 @@ async fn fetch(batch: &Batch, target: &Target) -> Result<Value, HttpResult> {
         return Err(malformed());
     }
     Ok(job)
+}
+
+fn vertex_job(job: &Value) -> Value {
+    json!({
+        "name": job["name"],
+        "metadata": {
+            "state": job["state"],
+            "displayName": job["displayName"],
+            "createTime": job["createTime"],
+            "batchStats": {
+                "successfulRequestCount": job["completionStats"]["successfulCount"],
+                "failedRequestCount": job["completionStats"]["failedCount"]
+            }
+        },
+        "error": job["error"]
+    })
 }
 
 async fn present(store: &UsageStore, batch: &Batch, mut job: Value) -> Result<Value, HttpResult> {
@@ -913,14 +990,29 @@ pub(super) fn target_for<'a>(
         .find(|target| {
             target.provider_name == batch.provider
                 && target.upstream_model == batch.upstream_model
-                && target
-                    .provider
-                    .gemini_batch_gateway()
-                    .is_some_and(|provider| {
-                        provider
-                            .batch_scope()
-                            .is_ok_and(|scope| scope == batch.scope)
-                    })
+                && if batch
+                    .upstream_name
+                    .as_deref()
+                    .is_some_and(|name| name.starts_with("projects/"))
+                {
+                    target
+                        .provider
+                        .vertex_batch_provider()
+                        .is_some_and(|provider| {
+                            provider
+                                .batch_scope()
+                                .is_ok_and(|scope| scope == batch.scope)
+                        })
+                } else {
+                    target
+                        .provider
+                        .gemini_batch_gateway()
+                        .is_some_and(|provider| {
+                            provider
+                                .batch_scope()
+                                .is_ok_and(|scope| scope == batch.scope)
+                        })
+                }
         })
 }
 

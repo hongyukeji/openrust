@@ -153,6 +153,9 @@ struct ObjectName {
 }
 
 impl VertexBatchObjects {
+    pub(crate) fn endpoint(&self) -> &str {
+        self.endpoint.as_str()
+    }
     pub fn new(prefix_uri: &str) -> AiResult<Self> {
         Self::with_endpoint(prefix_uri, "https://storage.googleapis.com")
     }

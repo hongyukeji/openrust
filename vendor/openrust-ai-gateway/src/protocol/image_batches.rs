@@ -30,12 +30,16 @@ pub(super) fn models(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let data: Vec<_> = gateway
             .models
             .iter()
-            .filter(|(name, model)| {
-                key.allows_model(name) && model.supports_gemini_image_batches(&key)
+            .filter(|(name, _)| key.allows_model(name))
+            .flat_map(|(name, model)| {
+                [
+                    ("gemini_api", model.supports_gemini_image_batches(&key)),
+                    ("vertex", model.supports_vertex_image_batches(&key)),
+                ]
+                .into_iter()
+                .filter(|(_, enabled)| *enabled)
+                .map(move |(provider, _)| json!({"id":name,"object":"image.batch.model","provider":provider}))
             })
-            .map(
-                |(name, _)| json!({"id":name,"object":"image.batch.model","provider":"gemini_api"}),
-            )
             .collect();
         Response::json(StatusCode::OK, json!({"object":"list","data":data}))
     })
@@ -104,18 +108,19 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let Ok(input) = serde_json::from_slice::<ImageBatchInput>(&bytes) else {
             return invalid("图片批次格式无效");
         };
-        if input
-            .provider
-            .as_deref()
-            .is_some_and(|name| name != "gemini_api")
-        {
-            return invalid("图片批次供应商不可用");
-        }
+        let vertex = match input.provider.as_deref() {
+            None | Some("gemini_api") => false,
+            Some("vertex") => true,
+            _ => return invalid("图片批次供应商不可用"),
+        };
         if !key.allows_model(&input.model)
-            || !gateway
-                .models
-                .get(&input.model)
-                .is_some_and(|model| model.supports_gemini_image_batches(&key))
+            || !gateway.models.get(&input.model).is_some_and(|model| {
+                if vertex {
+                    model.supports_vertex_image_batches(&key)
+                } else {
+                    model.supports_gemini_image_batches(&key)
+                }
+            })
         {
             return not_found();
         }
@@ -133,9 +138,15 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             .filter(|id| !id.is_empty());
         let idempotency = idempotency_scope.map(|scope| {
             let encoded = payload.to_string();
-            let digest = match parent {
-                Some(parent) => session_affinity::key(&[&input.model, &encoded, parent]),
-                None => session_affinity::key(&[&input.model, &encoded]),
+            let digest = match (vertex, parent) {
+                (true, parent) => session_affinity::key(&[
+                    "vertex",
+                    &input.model,
+                    &encoded,
+                    parent.unwrap_or_default(),
+                ]),
+                (false, Some(parent)) => session_affinity::key(&[&input.model, &encoded, parent]),
+                (false, None) => session_affinity::key(&[&input.model, &encoded]),
             };
             BatchIdempotency { scope, digest }
         });
@@ -180,6 +191,7 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             &payload,
             count,
             gemini_batches::Presentation::Image {
+                vertex,
                 task_name: &input.task_name,
                 idempotency: idempotency.as_ref(),
                 source_keys: &source_keys,
@@ -406,7 +418,7 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             if !gateway
                 .models
                 .get(&batch.model)
-                .is_some_and(|model| model.supports_gemini_image_batches(&key))
+                .is_some_and(|model| supports_batch(model, &key, &batch))
             {
                 continue;
             }
@@ -544,7 +556,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     if !gateway
         .models
         .get(&batch.model)
-        .is_some_and(|model| model.supports_gemini_image_batches(&key))
+        .is_some_and(|model| supports_batch(model, &key, &batch))
     {
         return not_found();
     }
@@ -555,6 +567,13 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         return Ok(response);
     }
     let reads_output = matches!(action, Action::Content | Action::Items | Action::Download);
+    if is_vertex(&batch) && (reads_output || matches!(action, Action::DeleteOutputs)) {
+        return PROTOCOL.error(
+            StatusCode::NOT_IMPLEMENTED,
+            "unsupported_endpoint",
+            "Vertex 图片批次结果操作暂不可用",
+        );
+    }
     if reads_output && batch.output_deleted_at.is_some() {
         return not_found();
     }
@@ -606,15 +625,18 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         };
     }
     if matches!(action, Action::Cancel) && is_active(&job) {
-        let provider = target
-            .provider
-            .gemini_batch_gateway()
-            .expect("已验证批任务连接");
         let name = batch.upstream_name.as_deref().expect("已验证批次名称");
-        let accepted = provider
-            .send_batch(GeminiBatchRequest::Cancel { name })
-            .await
-            .is_ok_and(|response| response.status().is_success());
+        let accepted = if let Some(vertex) = target.provider.vertex_batch_provider() {
+            vertex.cancel(name).await.is_ok()
+        } else {
+            target
+                .provider
+                .gemini_batch_gateway()
+                .expect("已验证批任务连接")
+                .send_batch(GeminiBatchRequest::Cancel { name })
+                .await
+                .is_ok_and(|response| response.status().is_success())
+        };
         job = match gemini_batches::read(store, &batch, target).await {
             Ok(job) => job,
             Err(error) => return error,
@@ -952,7 +974,8 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
     let mut view = json!({
         "id":batch.id,"object":"image.batch","task_name":task_name,
         "status":public_status(batch, job),
-        "model":batch.model,"provider":"gemini_api","item_count":batch.item_count,
+        "model":batch.model,"provider":if is_vertex(batch) { "vertex" } else { "gemini_api" },
+        "item_count":batch.item_count,
         "created_at":created_at(batch),
         "downloaded_at":batch.downloaded_at,
         "output_deleted_at":batch.output_deleted_at,
@@ -964,6 +987,21 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
         view["parent_batch_id"] = json!(parent);
     }
     view
+}
+
+fn is_vertex(batch: &Batch) -> bool {
+    batch
+        .upstream_name
+        .as_deref()
+        .is_some_and(|name| name.starts_with("projects/"))
+}
+
+fn supports_batch(model: &crate::gateway::Model, key: &super::Key, batch: &Batch) -> bool {
+    if is_vertex(batch) {
+        model.supports_vertex_image_batches(key)
+    } else {
+        model.supports_gemini_image_batches(key)
+    }
 }
 
 fn public_status(batch: &Batch, job: &Value) -> &'static str {

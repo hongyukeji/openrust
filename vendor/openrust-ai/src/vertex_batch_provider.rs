@@ -28,6 +28,7 @@ pub struct VertexBatchProvider {
     connection: Connection,
     jobs: VertexBatchJobs,
     objects: VertexBatchObjects,
+    namespace: String,
 }
 
 impl VertexBatchProvider {
@@ -52,12 +53,64 @@ impl VertexBatchProvider {
             VertexBatchObjects::new(&settings.storage_prefix)?
         };
         config["url"] = jobs.endpoint().into();
+        let namespace = format!(
+            "vertex-batches/{}/{}/{}/{}",
+            settings.project,
+            settings.location,
+            settings.storage_prefix,
+            objects.endpoint()
+        );
         let connection = Connection::new(config, environment, http, Authorization::Bearer)?;
         Ok(Self {
             connection,
             jobs,
             objects,
+            namespace,
         })
+    }
+
+    pub fn batch_scope(&self) -> AiResult<String> {
+        self.connection.request_namespace(&self.namespace)
+    }
+
+    pub async fn upload_input(&self, batch_id: &str, input: Vec<u8>) -> AiResult<String> {
+        if !openrust::support::Str::is_ulid(batch_id) {
+            return Err(AiError::InvalidPrompt);
+        }
+        let source = self
+            .objects
+            .object_uri(&format!("{batch_id}/input.jsonl"))?;
+        self.objects
+            .upload(self.connection.request(None)?, &source, input)
+            .await?;
+        Ok(source)
+    }
+
+    pub async fn create_uploaded(
+        &self,
+        batch_id: &str,
+        model: &str,
+        display_name: &str,
+        source: &str,
+    ) -> AiResult<Value> {
+        if !openrust::support::Str::is_ulid(batch_id)
+            || self
+                .objects
+                .object_uri(&format!("{batch_id}/input.jsonl"))?
+                != source
+        {
+            return Err(AiError::InvalidFile);
+        }
+        let destination = self.objects.object_uri(&format!("{batch_id}/output"))? + "/";
+        self.jobs
+            .create(
+                self.connection.request(None)?,
+                model,
+                display_name,
+                source,
+                &destination,
+            )
+            .await
     }
 
     /// 上传网关生成的 JSONL，并创建引用该文件的批预测任务。
@@ -68,19 +121,8 @@ impl VertexBatchProvider {
         display_name: &str,
         input: Vec<u8>,
     ) -> AiResult<Value> {
-        if !openrust::support::Str::is_ulid(batch_id) {
-            return Err(AiError::InvalidPrompt);
-        }
-        let source = self
-            .objects
-            .object_uri(&format!("{batch_id}/input.jsonl"))?;
-        let destination = self.objects.object_uri(&format!("{batch_id}/output"))? + "/";
-        let request = self.connection.request(None)?;
-        self.objects
-            .upload(self.connection.request(None)?, &source, input)
-            .await?;
-        self.jobs
-            .create(request, model, display_name, &source, &destination)
+        let source = self.upload_input(batch_id, input).await?;
+        self.create_uploaded(batch_id, model, display_name, &source)
             .await
     }
 

@@ -317,7 +317,16 @@ pub(crate) struct Model {
 impl Model {
     pub(crate) fn supports_gemini_image_batches(&self, key: &Key) -> bool {
         self.gemini_image_batches
-            && self.supports_for(TextEndpoint::GeminiBatchGenerateContent, key)
+            && self
+                .targets_for(TextEndpoint::GeminiBatchGenerateContent, key)
+                .any(|(target, _)| target.provider.gemini_batch_gateway().is_some())
+    }
+
+    pub(crate) fn supports_vertex_image_batches(&self, key: &Key) -> bool {
+        self.gemini_image_batches
+            && self
+                .targets_for(TextEndpoint::GeminiBatchGenerateContent, key)
+                .any(|(target, _)| target.provider.vertex_batch_provider().is_some())
     }
 
     pub(crate) fn background_targets(&self) -> impl Iterator<Item = &Target> {
@@ -369,7 +378,9 @@ impl Model {
     }
 
     pub(crate) fn supports_for(&self, endpoint: TextEndpoint, key: &Key) -> bool {
-        self.targets_for(endpoint, key).next().is_some()
+        self.targets_for(endpoint, key).any(|(target, _)| {
+            !endpoint.is_gemini_batch() || target.provider.gemini_batch_gateway().is_some()
+        })
     }
 
     pub(crate) fn targets_for<'a>(
@@ -413,7 +424,10 @@ fn resolve_endpoint(provider: &dyn TextProvider, endpoint: TextEndpoint) -> Opti
         return provider.live_gateway().map(|_| endpoint);
     }
     if endpoint.is_gemini_batch() {
-        return provider.gemini_batch_gateway().map(|_| endpoint);
+        return (provider.gemini_batch_gateway().is_some()
+            || endpoint == TextEndpoint::GeminiBatchGenerateContent
+                && provider.vertex_batch_provider().is_some())
+        .then_some(endpoint);
     }
     if provider.supports_endpoint(endpoint) {
         return Some(endpoint);
@@ -556,12 +570,15 @@ impl Gateway {
                     .into_iter()
                     .filter(|endpoint| {
                         targets.iter().any(|target| {
-                            resolve_model_endpoint(
-                                target.provider.as_ref(),
-                                *endpoint,
-                                model.allow_text_token_count,
-                            )
-                            .is_some()
+                            (!endpoint.is_gemini_batch()
+                                || target.provider.vertex_batch_provider().is_none()
+                                || model.gemini_image_batches)
+                                && resolve_model_endpoint(
+                                    target.provider.as_ref(),
+                                    *endpoint,
+                                    model.allow_text_token_count,
+                                )
+                                .is_some()
                         })
                     })
                     .filter(|endpoint| {

@@ -1,0 +1,199 @@
+use std::{error::Error, time::Duration};
+
+use openrust::{
+    http::{Body, StatusCode},
+    testing::TestApp,
+};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::TcpListener,
+    time::timeout,
+};
+
+#[tokio::test]
+async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    const JOB: &str = "projects/fixture-project/locations/us-central1/batchPredictionJobs/42";
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}", listener.local_addr()?);
+    let service = tokio::spawn(async move {
+        for (step, (method, prefix)) in [
+            (
+                "POST",
+                "/upload/storage/v1/b/fixture-bucket/o?uploadType=media&name=images%2F",
+            ),
+            (
+                "POST",
+                "/v1/projects/fixture-project/locations/us-central1/batchPredictionJobs",
+            ),
+            ("GET", &format!("/v1/{JOB}")),
+            ("GET", &format!("/v1/{JOB}")),
+            ("GET", &format!("/v1/{JOB}")),
+            ("GET", &format!("/v1/{JOB}")),
+            ("POST", &format!("/v1/{JOB}:cancel")),
+            ("GET", &format!("/v1/{JOB}")),
+            ("GET", &format!("/v1/{JOB}")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let (socket, _) = timeout(Duration::from_secs(8), listener.accept()).await??;
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await?;
+            assert!(line.starts_with(&format!("{method} {prefix}")), "{line}");
+            let mut headers = std::collections::BTreeMap::new();
+            loop {
+                line.clear();
+                assert_ne!(socket.read_line(&mut line).await?, 0);
+                if line == "\r\n" {
+                    break;
+                }
+                let (name, value) = line.split_once(':').unwrap();
+                headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
+            }
+            assert_eq!(headers["authorization"], "Bearer vertex-token");
+            let length = headers
+                .get("content-length")
+                .map(|value| value.parse())
+                .transpose()?
+                .unwrap_or(0);
+            let mut body = vec![0; length];
+            socket.read_exact(&mut body).await?;
+            if method == "POST" {
+                let request: Value = serde_json::from_slice(&body)?;
+                if prefix.starts_with("/upload") {
+                    assert_eq!(request["key"], "image.square.square");
+                } else if !prefix.ends_with(":cancel") {
+                    assert_eq!(
+                        request["model"],
+                        "publishers/google/models/gemini-3.1-flash-image"
+                    );
+                    assert!(
+                        request["inputConfig"]["gcsSource"]["uris"][0]
+                            .as_str()
+                            .unwrap()
+                            .starts_with("gs://fixture-bucket/images/")
+                    );
+                }
+            }
+            let state = if step >= 7 {
+                "JOB_STATE_CANCELLED"
+            } else {
+                "JOB_STATE_PENDING"
+            };
+            let body = json!({"name":JOB,"displayName":"Square","state":state}).to_string();
+            socket.get_mut().write_all(format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            ).as_bytes()).await?;
+        }
+        Ok::<_, Box<dyn Error + Send + Sync>>(())
+    });
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut gateway = openrust_ai_gateway::default_config(env)?;
+            gateway["models"] = json!({"image":{"provider":"vertex","model":"gemini-3.1-flash-image",
+                "endpoints":["batchGenerateContent"],"gemini_image_batches":true}});
+            gateway["keys"] = json!({"a":{"key_env":"KEY_A","models":["image"]},
+                "b":{"key_env":"KEY_B","models":["image"]}});
+            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            let endpoint = env.get_utf8("VERTEX_URL")?;
+            let connection = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
+                (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"vib_","prefix_indexes":true}),
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"vib_"}),
+                _ => json!({"driver":"sqlite","database":base.join("vertex.sqlite")}),
+            };
+            Ok([
+                ("ai_gateway".into(),gateway),
+                ("ai".into(),json!({"providers":{"vertex":{"driver":"vertex","url":endpoint,
+                    "storage_url":endpoint,"project":"fixture-project","location":"us-central1",
+                    "storage_prefix":"gs://fixture-bucket/images/","key_env":"VERTEX_TOKEN"}}})),
+                ("database".into(),json!({"default":"fixture","connections":{"fixture":connection}})),
+            ].into())
+        })
+    })?;
+    std::fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nVERTEX_URL={url}\nVERTEX_TOKEN=vertex-token\nKEY_A=gateway-a\nKEY_B=gateway-b\n"
+        ),
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let models = app
+        .call(
+            http::Request::get("/v1/images/batches/models")
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(models.json::<Value>()?["data"][0]["provider"], "vertex");
+    let submit = || {
+        http::Request::post("/v1/images/batches")
+            .header("authorization", "Bearer gateway-a")
+            .header("content-type", "application/json")
+            .header("idempotency-key", "fixture-vertex-batch")
+            .body(Body::from(
+                json!({"provider":"vertex","model":"image","task_name":"Square",
+            "items":[{"custom_id":"square","prompt":"A square"}]})
+                .to_string(),
+            ))
+    };
+    let accepted = app.call(submit()?).await?;
+    accepted.assert_ok();
+    let batch = accepted.json::<Value>()?;
+    assert_eq!(batch["provider"], "vertex");
+    let path = format!("/v1/images/batches/{}", batch["id"].as_str().unwrap());
+    for (token, status) in [
+        ("gateway-b", StatusCode::NOT_FOUND),
+        ("gateway-a", StatusCode::OK),
+    ] {
+        let response = app
+            .call(
+                http::Request::get(&path)
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), status);
+        if status == StatusCode::OK {
+            assert_eq!(response.json::<Value>()?, batch);
+        }
+    }
+    let repeated = app.call(submit()?).await?;
+    repeated.assert_ok();
+    assert_eq!(repeated.json::<Value>()?, batch);
+    let list = app
+        .call(
+            http::Request::get("/v1/images/batches")
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    list.assert_ok();
+    assert_eq!(list.json::<Value>()?["data"], json!([batch]));
+    let cancelled = app
+        .call(
+            http::Request::post(format!("{path}/cancel"))
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    cancelled.assert_ok();
+    assert_eq!(cancelled.json::<Value>()?["status"], "cancelled");
+    let deleted = app
+        .call(
+            http::Request::delete(&path)
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(deleted.status(), StatusCode::NO_CONTENT);
+    service.await??;
+    Ok(())
+}
