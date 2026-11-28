@@ -920,7 +920,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         } else if last == "resume-rebuilt" {
                             assert_eq!(connection, 6);
                             assert_eq!(items.iter().map(|item| item["content"].as_str().unwrap()).collect::<Vec<_>>(),
-                                ["steer-completed", "父响应", "更新", "后继响应", "resume-rebuilt"]);
+                                ["steer-completed", "父响应", "更新", "后继响应", "再次更新", "最终响应", "resume-rebuilt"]);
                         } else {
                             assert_eq!(items.len(), 6);
                             assert_eq!(items[0]["content"], "warmup");
@@ -984,12 +984,32 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                                 terminal,
                                 json!({"type":"response.created","response":{"id":"resp_successor","object":"response","status":"in_progress","output":[]}}),
                                 duplicate,
-                                json!({"type":"response.completed","response":{"id":"resp_successor","object":"response",
-                                    "status":"completed",
-                                    "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"后继响应"}]}],
-                                    "usage":{"input_tokens":tokens + 4,"output_tokens":3}}}),
                             ] {
                                 socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                            }
+                            if input == "steer-completed" {
+                                let request = timeout(Duration::from_secs(5), socket.recv()).await
+                                    .unwrap().unwrap().unwrap();
+                                assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
+                                    json!({"type":"response.steer","previous_response_id":"resp_successor","input":"再次更新"}));
+                                let accepted = json!({"type":"response.steer.accepted","steer":{
+                                    "id":"steer_second","previous_response_id":"resp_successor"}});
+                                socket.send(Message::Text(accepted.to_string().into())).await.unwrap();
+                            }
+                            let event = json!({"type":"response.completed","response":{"id":"resp_successor","object":"response",
+                                    "status":"completed",
+                                    "output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"后继响应"}]}],
+                                    "usage":{"input_tokens":tokens + 4,"output_tokens":3}}});
+                            socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                            if input == "steer-completed" {
+                                for event in [
+                                    json!({"type":"response.created","response":{"id":"resp_final","object":"response","status":"in_progress","output":[]}}),
+                                    json!({"type":"response.completed","response":{"id":"resp_final","object":"response","status":"completed",
+                                        "output":[{"role":"assistant","content":"最终响应"}],
+                                        "usage":{"input_tokens":31,"output_tokens":5}}}),
+                                ] {
+                                    socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                                }
                             }
                             continue;
                         } else if input != "client-close" {
@@ -1150,7 +1170,6 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             "response.steer.accepted",
             parent_terminal,
             "response.created",
-            "response.completed",
         ] {
             let frame = timeout(Duration::from_secs(5), socket.next())
                 .await?
@@ -1158,13 +1177,35 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             let event: Value = serde_json::from_str(frame.to_text()?)?;
             assert_eq!(event["type"], kind, "{event}");
         }
+        if input == "steer-completed" {
+            let steer = json!({"type":"response.steer","previous_response_id":"resp_successor","input":"再次更新"});
+            socket
+                .send(WebSocketMessage::Text(steer.to_string().into()))
+                .await?;
+            for kind in [
+                "response.steer.accepted",
+                "response.completed",
+                "response.created",
+            ] {
+                let frame = timeout(Duration::from_secs(5), socket.next())
+                    .await?
+                    .unwrap()?;
+                let event: Value = serde_json::from_str(frame.to_text()?)?;
+                assert_eq!(event["type"], kind, "{event}");
+            }
+        }
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(event["type"], "response.completed", "{event}");
         let (lane, resume) = if input == "steer" {
             (input, "resume-native")
         } else {
             ("rebuild", "resume-rebuilt")
         };
         let request = json!({"type":"response.create","input":resume,"stream_id":lane,
-            "previous_response_id":"resp_successor","store":false});
+            "previous_response_id":event["response"]["id"],"store":false});
         socket
             .send(WebSocketMessage::Text(request.to_string().into()))
             .await?;
@@ -1233,9 +1274,9 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 15, "{report}");
+    assert_eq!(rows.len(), 16, "{report}");
     assert!(rows.iter().all(|row| row["input_tokens"] != 57));
-    for (input, output) in [(7, 1), (11, 3), (17, 1), (21, 3)] {
+    for (input, output) in [(7, 1), (11, 3), (17, 1), (21, 3), (31, 5)] {
         assert_eq!(
             rows.iter()
                 .filter(|row| row["input_tokens"] == input
@@ -1276,7 +1317,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        10
+        11
     );
     assert_eq!(
         rows.iter()

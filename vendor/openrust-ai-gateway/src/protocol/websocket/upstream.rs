@@ -1,5 +1,5 @@
 use std::{
-    collections::VecDeque,
+    collections::{HashSet, VecDeque},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -124,22 +124,29 @@ impl Upstream {
             let mut successor = None;
             let mut accepted_id = None::<String>;
             let mut parent_finished = false;
-            let mut steered = false;
-            let mut finished_parent = None;
+            let mut finished_parents = HashSet::new();
             // 终态通过网关校验和结算后，下游回合才会将连接移入空闲池。
             loop {
                 let frame = tokio::select! {
                     input = async { commands.as_mut().expect("转向接收器已启用").recv().await },
-                        if commands.is_some() && response_id.is_some() && successor.is_none() && !steered => {
-                        let Some(input) = input else {
+                        if commands.is_some() && response_id.is_some() && successor.is_none() => {
+                        let Some(request) = input else {
                             commands = None;
                             continue;
                         };
-                        commands.as_mut().expect("转向接收器已启用").close();
-                        let parent = response_id.as_deref().expect("活动响应已有标识");
+                        let parent = request.parent;
+                        let input = request.input;
+                        if response_id.as_deref() != Some(parent.as_str()) {
+                            steering.finish();
+                            yield Ok(sse(&json!({"type":"response.steer.failed",
+                                "steer":{"previous_response_id":parent},
+                                "error":{"code":"response_not_found","message":"活动响应已结束"}})));
+                            continue;
+                        }
                         let mut call = match admission.as_ref().expect("转向用量已配置").register(data.clone()).await {
                             Ok(call) => call,
                             Err(code) => {
+                                steering.finish();
                                 yield Ok(sse(&json!({"type":"response.steer.failed",
                                     "steer":{"previous_response_id":parent},
                                     "error":{"code":code,"message":"无法登记后继响应用量"}})));
@@ -196,7 +203,7 @@ impl Upstream {
                             let mut call = successor.take().expect("已有后继用量尝试");
                             call.outcome("steering_rejected");
                             call.settle().await;
-                            steering.set_pending(false);
+                            steering.finish();
                             accepted_id = None;
                         }
                         _ => break,
@@ -212,13 +219,18 @@ impl Upstream {
                     let Some(id) = id.filter(|id| crate::gateway::valid_reported_identifier(id)) else {
                         break;
                     };
+                    if finished_parents.contains(id) {
+                        break;
+                    }
                     if parent_finished && accepted_id.is_some()
                         && response_id.as_deref() != Some(id) && event["response"]["object"] == "response"
                     {
                         let Some(call) = successor.take() else { break };
+                        accepted_id = None;
                         steering.bind(call);
-                        finished_parent = response_id.take();
-                        steered = true;
+                        if let Some(parent) = response_id.take() {
+                            finished_parents.insert(parent);
+                        }
                         parent_finished = false;
                     } else if response_id.as_deref().is_some_and(|previous| previous != id) {
                         break;
@@ -226,7 +238,7 @@ impl Upstream {
                     response_id = Some(id.to_owned());
                 }
                 if matches!(kind, "response.completed" | "response.incomplete" | "response.failed" | "response.cancelled") {
-                    if finished_parent.as_deref().is_some_and(|parent| id == Some(parent)) {
+                    if id.is_some_and(|id| finished_parents.contains(id)) {
                         continue;
                     }
                     if response_id.as_deref().is_some_and(|expected| id != Some(expected)) {

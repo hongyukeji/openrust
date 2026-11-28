@@ -139,7 +139,7 @@ async fn serve(
                             Ok(Command::Steer { parent, input }) => {
                                 match steer_lane(&active, &parent) {
                                     Some((lane, steering)) => {
-                                        if let Err((code, message)) = steering.submit(input) {
+                                        if let Err((code, message)) = steering.submit(parent, input) {
                                             write_error(socket, StatusCode::BAD_REQUEST, code, message, lane.as_deref()).await?;
                                         }
                                     }

@@ -15,12 +15,18 @@ use crate::{
 };
 
 pub(in crate::protocol) struct Steering {
-    requests: mpsc::Sender<Value>,
-    receiver: Mutex<Option<mpsc::Receiver<Value>>>,
+    requests: mpsc::Sender<SteerRequest>,
+    receiver: Mutex<Option<mpsc::Receiver<SteerRequest>>>,
     enabled: AtomicBool,
+    claimed: AtomicBool,
     pending: AtomicBool,
     input: Mutex<Option<Value>>,
     successor: Mutex<Option<Call>>,
+}
+
+pub(super) struct SteerRequest {
+    pub(super) parent: String,
+    pub(super) input: Value,
 }
 
 impl Steering {
@@ -30,13 +36,18 @@ impl Steering {
             requests,
             receiver: Mutex::new(Some(receiver)),
             enabled: AtomicBool::new(false),
+            claimed: AtomicBool::new(false),
             pending: AtomicBool::new(false),
             input: Mutex::new(None),
             successor: Mutex::new(None),
         }
     }
 
-    pub(super) fn submit(&self, input: Value) -> Result<(), (&'static str, &'static str)> {
+    pub(super) fn submit(
+        &self,
+        parent: String,
+        input: Value,
+    ) -> Result<(), (&'static str, &'static str)> {
         if !self.enabled.load(Ordering::Relaxed) {
             return Err(("unsupported_event", "当前响应未启用实时转向"));
         }
@@ -51,25 +62,38 @@ impl Steering {
         }) {
             return Err(("invalid_input", "当前转向支持文本输入"));
         }
-        self.requests.try_send(input).map_err(|error| match error {
-            mpsc::error::TrySendError::Full(_) => ("too_many_pending_steers", "已有转向等待处理"),
-            mpsc::error::TrySendError::Closed(_) => ("response_not_found", "活动响应已结束"),
-        })
+        if self.claimed.swap(true, Ordering::Relaxed) {
+            return Err(("too_many_pending_steers", "已有转向等待处理"));
+        }
+        self.requests
+            .try_send(SteerRequest { parent, input })
+            .map_err(|error| {
+                self.claimed.store(false, Ordering::Relaxed);
+                match error {
+                    mpsc::error::TrySendError::Full(_) => {
+                        ("too_many_pending_steers", "已有转向等待处理")
+                    }
+                    mpsc::error::TrySendError::Closed(_) => {
+                        ("response_not_found", "活动响应已结束")
+                    }
+                }
+            })
     }
 
-    pub(super) fn receive(&self) -> Option<mpsc::Receiver<Value>> {
+    pub(super) fn receive(&self) -> Option<mpsc::Receiver<SteerRequest>> {
         let receiver = self.receiver.lock().ok()?.take()?;
         self.enabled.store(true, Ordering::Relaxed);
         Some(receiver)
     }
 
-    pub(super) fn set_pending(&self, pending: bool) {
-        self.pending.store(pending, Ordering::Relaxed);
+    pub(super) fn finish(&self) {
+        self.pending.store(false, Ordering::Relaxed);
+        self.claimed.store(false, Ordering::Relaxed);
     }
 
     pub(super) fn begin(&self, input: Value) {
         *self.input.lock().expect("转向输入锁可用") = Some(input);
-        self.set_pending(true);
+        self.pending.store(true, Ordering::Relaxed);
     }
 
     pub(super) fn take_input(&self) -> Option<Value> {
@@ -82,7 +106,7 @@ impl Steering {
 
     pub(super) fn bind(&self, call: Call) {
         *self.successor.lock().expect("后继响应锁可用") = Some(call);
-        self.set_pending(false);
+        self.finish();
     }
 
     pub(in crate::protocol) fn take_successor(&self) -> Option<Call> {
