@@ -10,4 +10,6 @@
 | 网关 HTTP 测试 | `openrust-fixture` 改为 `image-edit-fixture` | 仅用于 multipart 边界 |
 | 包清单、配置、迁移发布和三语文档 | 保留正式包名、Rust 导入路径、迁移发布包身份及上游协议来源 | 三语文档的事件示例引用类型或 `NAME`，自动获得更新后的标识 |
 
-品牌检查通过。Windows SDK 工具测试 12 项、网关回退测试 6 项、网关 HTTP 测试 21 项通过。HTTP 套件有 3 个按定义忽略的条目，PostgreSQL 和 MySQL 的图片任务归属各通过一项定向验收。媒体任务的载荷构造和处理器注册共用同一个常量，独立队列工作进程的收发仍待补验。日志为 `target/tmp/moderation-win-02f9871d9/ai-branding-*.log`。
+品牌检查通过。Windows SDK 工具测试 12 项、网关回退测试 6 项、网关 HTTP 测试 21 项通过。HTTP 套件有 3 个按定义忽略的条目，PostgreSQL 和 MySQL 的图片任务归属各通过一项定向验收。日志为 `target/tmp/moderation-win-02f9871d9/ai-branding-*.log`。
+
+Windows x64 和 Rust 1.95.0 通过 SQLite 队列验收。HTTP 入口调用 SDK 提交图片任务，队列行记录 `ai.media.generate`。独立测试进程运行 `queue:work database --queue=media --once`，向本地上游发出图片请求并成功退出。任务从队列删除，失败表为空。日志为 `target/tmp/moderation-win-02f9871d9/ai-branding-media-worker.log`。
