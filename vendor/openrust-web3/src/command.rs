@@ -89,7 +89,7 @@ impl Command for VanityCommand {
                 Zeroizing::default()
             };
             request
-                .execute(&app.storage_path("app/web3"), &secret, |message| {
+                .execute(&app.storage_path("app/web3"), &secret, None, |message| {
                     let _ = output.write_raw(&format!("{message}\n"));
                 })
                 .await

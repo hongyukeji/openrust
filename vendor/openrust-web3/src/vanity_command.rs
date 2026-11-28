@@ -199,6 +199,7 @@ impl Request {
         self,
         dir: &Path,
         password: &str,
+        export_after: Option<&Path>,
         mut report: impl FnMut(String),
     ) -> Result<i32, Error> {
         let (id, new, options) = match self {
@@ -238,6 +239,14 @@ impl Request {
             Some((rule, target)) => store.create(id, rule, target, password).await?,
             None => store.load(id, password).await?,
         };
-        search::run(&mut store, task, password, options, report).await
+        let code = search::run(&mut store, task, password, options, &mut report).await?;
+        if let Some(destination) = export_after {
+            let count = store.export_locked(id, destination, password).await?;
+            report(format!(
+                "已导出 {count} 个钱包至 {}",
+                destination.join(format!("{id}.csv")).display()
+            ));
+        }
+        Ok(code)
     }
 }

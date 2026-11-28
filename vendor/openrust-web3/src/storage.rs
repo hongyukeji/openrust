@@ -292,6 +292,16 @@ impl Store {
         password: &str,
     ) -> Result<usize, Error> {
         let _lock = self.lock(id)?;
+        self.export_locked(id, output, password).await
+    }
+
+    // 调用者在整个导出期间持有任务锁。
+    pub(crate) async fn export_locked(
+        &mut self,
+        id: Uuid,
+        output: &Path,
+        password: &str,
+    ) -> Result<usize, Error> {
         self.load(id, password).await?;
         let wallets = sqlx::query_as::<_, (String, String)>(
             "SELECT address, keystore FROM wallets WHERE task = ? ORDER BY address",

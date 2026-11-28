@@ -1,14 +1,22 @@
 fn main() -> std::process::ExitCode {
+    use std::io::{self, IsTerminal, Write as _};
+
+    let desktop = cfg!(windows) && std::env::args_os().nth(1).is_none();
     let result = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .map_err(openrust_web3::Error::from)
         .and_then(|runtime| runtime.block_on(openrust_web3::mini::run()));
-    match result {
+    let exit = match result {
         Ok(code) => std::process::ExitCode::from(code as u8),
         Err(error) => {
             eprintln!("{error}");
             std::process::ExitCode::FAILURE
         }
+    };
+    if desktop && io::stdin().is_terminal() {
+        let _ = writeln!(io::stdout(), "按回车键关闭窗口。");
+        let _ = io::stdin().read_line(&mut String::new());
     }
+    exit
 }

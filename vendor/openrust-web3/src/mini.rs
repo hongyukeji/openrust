@@ -13,6 +13,7 @@ use crate::{
 };
 
 pub async fn run() -> Result<i32, Error> {
+    let desktop = cfg!(windows) && std::env::args_os().nth(1).is_none();
     let args = match syntax("web3-wallet-vanity").try_get_matches() {
         Ok(args) => args,
         Err(error) => {
@@ -30,16 +31,30 @@ pub async fn run() -> Result<i32, Error> {
             .to_owned(),
     };
     let env_path = root.join(".env");
-    let values = match std::fs::File::open(&env_path) {
-        Ok(file) => dotenvy::from_read_iter(file)
-            .collect::<Result<HashMap<_, _>, _>>()
-            .map_err(|_| invalid(format!("无法解析 {}", env_path.display())))?,
+    let values = match std::fs::read_to_string(&env_path) {
+        Ok(contents) => {
+            let contents = contents.strip_prefix('\u{feff}').unwrap_or(&contents);
+            dotenvy::from_read_iter(contents.as_bytes())
+                .collect::<Result<HashMap<_, _>, _>>()
+                .map_err(|_| invalid(format!("无法解析 {}", env_path.display())))?
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => HashMap::new(),
         Err(error) => return Err(error.into()),
     };
     let setting = |key: &str| std::env::var(key).ok().or_else(|| values.get(key).cloned());
     let request = Request::parse(
-        |key| args.get_one::<String>(key).cloned(),
+        |key| {
+            if desktop {
+                match key {
+                    "resume" => setting("WEB3_VANITY_RESUME"),
+                    "count" => setting("WEB3_VANITY_COUNT"),
+                    _ => None,
+                }
+                .filter(|value| !value.is_empty())
+            } else {
+                args.get_one::<String>(key).cloned()
+            }
+        },
         args.get_flag("estimate"),
         || {
             Ok(Rule {
@@ -64,10 +79,19 @@ pub async fn run() -> Result<i32, Error> {
         .map(PathBuf::from)
         .filter(|path| path != Path::new(""))
         .map_or_else(|| root.join("storage"), |path| root.join(path));
+    let output = desktop.then(|| root.join("wallets"));
+    if desktop {
+        let _ = writeln!(io::stdout(), "钱包靓号正在搜索。按 Ctrl+C 保存并导出。");
+    }
     request
-        .execute(&storage.join("app/web3"), &secret, |message| {
-            let _ = writeln!(io::stdout(), "{message}");
-        })
+        .execute(
+            &storage.join("app/web3"),
+            &secret,
+            output.as_deref(),
+            |message| {
+                let _ = writeln!(io::stdout(), "{message}");
+            },
+        )
         .await
 }
 

@@ -2,6 +2,12 @@
 
 Search for custom EVM addresses offline. Each match has its own private key, which you can use to restore the wallet. Use the task ID to resume the search or export its results. [Web3](../web3.md)
 
+## Launch by double-clicking on Windows
+
+Keep `.env` beside the extracted standalone executable. Edit `.env` in Notepad, then double-click `web3-wallet-vanity.exe`. The shareable ZIP includes a sample configured to save one wallet starting with `88`. The program automatically exports to `wallets/TASK_ID.csv` in the same folder. Press Enter to close the window.
+
+Set `WEB3_VANITY_COUNT` in `.env` to limit the number of matches. Leave it blank to keep searching. Press Ctrl+C to save a checkpoint and export any matches. To resume, set `WEB3_VANITY_RESUME` to the task ID shown in the window and double-click again. Resuming uses the original rules and target count. Clear the setting to start a new task.
+
 ## Quick start
 
 ### Extract the package and open a terminal
