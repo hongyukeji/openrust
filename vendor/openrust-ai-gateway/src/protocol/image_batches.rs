@@ -2,7 +2,10 @@ use super::{
     Gateway, HttpError, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, Str,
     admit, authorize, gemini_batches, json,
 };
-use openrust::support::facades::Facade;
+use openrust::support::{
+    DateTimezone,
+    facades::{Date, Facade},
+};
 use openrust_ai::{GeminiBatchRequest, TextEndpoint};
 use serde::Deserialize;
 use serde_json::Value;
@@ -312,10 +315,14 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             Ok(Some(Value::String(value))) => value.trim().to_lowercase(),
             _ => return invalid("task_name 无效"),
         };
-        for field in ["from", "to", "downloaded"] {
-            if !matches!(request.query(Some(field)), Ok(None)) {
-                return invalid("该图片批次列表筛选条件暂不可用");
-            }
+        let (Ok(from), Ok(to)) = (list_time(request, "from"), list_time(request, "to")) else {
+            return invalid("图片批次列表时间需为 Unix 秒、RFC 3339 或 UTC 日期");
+        };
+        if matches!((from, to), (Some(from), Some(to)) if from > to) {
+            return invalid("图片批次列表开始时间不能晚于结束时间");
+        }
+        if !matches!(request.query(Some("downloaded")), Ok(None)) {
+            return invalid("该图片批次列表筛选条件暂不可用");
         }
         if let Some(response) = admit(&key, PROTOCOL).await? {
             return Ok(response);
@@ -339,6 +346,12 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         }
         let mut data = Vec::new();
         for batch in batches {
+            let created = created_at(&batch);
+            if from.is_some_and(|bound| created.is_none_or(|created| created < bound))
+                || to.is_some_and(|bound| created.is_none_or(|created| created > bound))
+            {
+                continue;
+            }
             if !gateway
                 .models
                 .get(&batch.model)
@@ -367,6 +380,49 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             }),
         )
     })
+}
+
+fn list_time(request: &Request, field: &str) -> Result<Option<i64>, ()> {
+    let value = match request.query(Some(field)) {
+        Ok(None) => return Ok(None),
+        Ok(Some(Value::String(value))) => value,
+        _ => return Err(()),
+    };
+    let value = value.trim();
+    if value.is_empty() {
+        return Ok(None);
+    }
+    if let Ok(seconds) = value.parse::<i64>()
+        && seconds > 0
+    {
+        return Ok(Some(seconds));
+    }
+    let format = if value.len() == 10 {
+        "!Y-m-d"
+    } else if value.contains('.') {
+        "!Y-m-d\\TH:i:s.uP"
+    } else {
+        "!Y-m-d\\TH:i:sP"
+    };
+    let normalized = value.strip_suffix('Z').map(|time| format!("{time}+00:00"));
+    let date = Date::create_from_format(
+        format,
+        normalized.as_deref().unwrap_or(value),
+        Some(DateTimezone::UTC),
+    )
+    .map_err(|_| ())?
+    .ok_or(())?;
+    Ok(Some(date.as_date_time().timestamp().as_second()))
+}
+
+fn created_at(batch: &Batch) -> Option<i64> {
+    Some(
+        Date::create_from_id(batch.id.as_str())
+            .ok()?
+            .as_date_time()
+            .timestamp()
+            .as_second(),
+    )
 }
 
 pub(super) fn cancel(request: &mut Request) -> HttpFuture<'_, HttpResult> {
@@ -474,7 +530,8 @@ pub(super) fn respond(batch: &Batch, job: &Value, task_name: &str) -> HttpResult
 fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
     json!({
         "id":batch.id,"object":"image.batch","task_name":task_name,"status":status(job),
-        "model":batch.model,"provider":"gemini_api","item_count":batch.item_count
+        "model":batch.model,"provider":"gemini_api","item_count":batch.item_count,
+        "created_at":created_at(batch)
     })
 }
 

@@ -279,6 +279,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(submitted["status"], "submitted");
     assert_eq!(submitted["item_count"], 2);
     assert_eq!(submitted["model"], "public-image");
+    let created = submitted["created_at"].as_i64().expect("返回创建时间");
     let id = submitted["id"].as_str().unwrap();
     assert_eq!(id.len(), 26);
     let replay = app.call(keyed(&image_request)?).await?;
@@ -305,9 +306,11 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     let second_id = second["id"].as_str().unwrap();
     let page = app
         .call(
-            http::Request::get("/v1/images/batches?limit=1&status=queued&task_name=squ")
-                .header("authorization", "Bearer image-caller")
-                .body(Body::empty())?,
+            http::Request::get(format!(
+                "/v1/images/batches?limit=1&status=queued&task_name=squ&from={created}"
+            ))
+            .header("authorization", "Bearer image-caller")
+            .body(Body::empty())?,
         )
         .await?
         .json::<Value>()?;
@@ -317,7 +320,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     let page = app
         .call(
             http::Request::get(format!(
-                "/v1/images/batches?limit=1&cursor={second_id}&status=running"
+                "/v1/images/batches?limit=1&cursor={second_id}&status=running&from=2020-01-01&to=2100-01-01T00:00:00Z"
             ))
             .header("authorization", "Bearer image-caller")
             .body(Body::empty())?,
@@ -326,6 +329,15 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         .json::<Value>()?;
     assert_eq!(page["has_more"], false);
     assert_eq!(page["data"][0]["id"], id);
+    let historical = app
+        .call(
+            http::Request::get("/v1/images/batches?to=2000-01-01")
+                .header("authorization", "Bearer image-caller")
+                .body(Body::empty())?,
+        )
+        .await?;
+    historical.assert_ok();
+    assert_eq!(historical.json::<Value>()?["data"], json!([]));
     let denied = app
         .call(
             http::Request::get("/v1/images/batches")

@@ -660,6 +660,8 @@ Windows SQLite 另用新启动的测试进程重新装配网关和数据库连�
 
 图片批次的 `Idempotency-Key` 按创建 Key 和规范化请求摘要持久化，数据库唯一索引控制出站前的领取。相同请求复用批次并刷新状态，不同请求返回 409。提交结果尚未确认时返回 409，原记录已删除时返回 404。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环通过，核对复用时仅查询上游，冲突和删除后的重试均未发送新创建请求。日志为 `gateway-image-batch-idempotency*.log`。
 
+图片批次从本地批次 ID 读取创建时间，在响应中返回 Unix 秒。列表支持 `from` 和 `to`，从当前页按创建时间筛选，超出范围的记录不会触发上游查询。Windows 三库回环验证 Unix 秒、RFC 3339、UTC 日期和无匹配时间区间。日志为 `gateway-image-batch-time*.log`。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
