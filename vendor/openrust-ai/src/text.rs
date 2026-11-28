@@ -172,6 +172,11 @@ pub enum TextModelTier {
 }
 
 pub trait TextProvider: Send + Sync {
+    /// 撤销当前具名连接的 OAuth 刷新授权。
+    fn revoke_oauth_refresh_token(&self) -> HttpFuture<'_, AiResult<()>> {
+        Box::pin(async { Err(AiError::EndpointNotSupported) })
+    }
+
     fn name(&self) -> &str;
     fn default_text_model(&self) -> AiResult<&str>;
 
@@ -977,6 +982,10 @@ impl OpenAiTextProvider {
 }
 
 impl TextProvider for OpenAiTextProvider {
+    fn revoke_oauth_refresh_token(&self) -> HttpFuture<'_, AiResult<()>> {
+        Box::pin(self.connection.revoke_oauth_refresh_token())
+    }
+
     fn name(&self) -> &str {
         self.connection.name()
     }

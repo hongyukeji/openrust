@@ -140,6 +140,14 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
+    pub(crate) async fn revoke_oauth_refresh_token(&self) -> AiResult<()> {
+        self.oauth
+            .as_ref()
+            .ok_or(AiError::EndpointNotSupported)?
+            .revoke()
+            .await
+    }
+
     pub(crate) fn ark_video_tasks(&self) -> bool {
         self.config.ark_video_tasks
     }

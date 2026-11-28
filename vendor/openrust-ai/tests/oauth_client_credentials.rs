@@ -18,20 +18,25 @@ type TestError = Box<dyn Error + Send + Sync>;
 
 #[tokio::test]
 async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<(), TestError> {
-    exercise_oauth(false, false).await
+    exercise_oauth(false, false, false).await
 }
 
 #[tokio::test]
 async fn oauth_refresh_rotation_survives_application_restart() -> Result<(), TestError> {
-    exercise_oauth(true, false).await
+    exercise_oauth(true, false, false).await
 }
 
 #[tokio::test]
 async fn oauth_rejected_refresh_is_not_retried_after_restart() -> Result<(), TestError> {
-    exercise_oauth(true, true).await
+    exercise_oauth(true, true, false).await
 }
 
-async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
+#[tokio::test]
+async fn oauth_revocation_uses_rotated_token_and_is_idempotent() -> Result<(), TestError> {
+    exercise_oauth(true, false, true).await
+}
+
+async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<(), TestError> {
     let state = TestApp::create(|builder| builder)?;
     let state_directory = state.root().join("oauth-state");
     std::fs::create_dir(&state_directory)?;
@@ -46,6 +51,7 @@ async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
             response
         };
         let token_path = "POST /oauth/token HTTP/1.1";
+        let revoke_path = "POST /oauth/revoke HTTP/1.1";
         let resource_path = "GET /api/v3/contents/generations/tasks/cgt-fixture HTTP/1.1";
         let refresh_inputs = [
             "initial-a",
@@ -111,10 +117,16 @@ async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
                 200,
                 json!({"id":"cgt-fixture"}),
             ),
+            (revoke_path, "Basic YTphMQ==", 200, json!({})),
         ]
         .into_iter()
-        .take(if revoked { 8 } else { 10 })
-        {
+        .take(if revoked {
+            8
+        } else if revoke {
+            11
+        } else {
+            10
+        }) {
             let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
@@ -150,6 +162,12 @@ async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
                 }
                 token_requests += 1;
                 assert_eq!(form["scope"], "video:read");
+            } else if path == revoke_path {
+                let form: std::collections::BTreeMap<_, _> =
+                    url::form_urlencoded::parse(&body).into_owned().collect();
+                assert_eq!(form["token"], "rotated-a3");
+                assert_eq!(form["token_type_hint"], "refresh_token");
+                assert_eq!(form.len(), 2);
             }
             let body = json.to_string();
             let wire = format!(
@@ -174,7 +192,8 @@ async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
                             "client_id":client_id,"client_secret_env":client_secret_env,"scope":"video:read"
                         });
                         if mode {
-                            settings["refresh"] = json!({"initial_token_env":initial_token_env,"state_directory":configured_directory});
+                            settings["refresh"] = json!({"initial_token_env":initial_token_env,
+                                "state_directory":configured_directory,"revoke_url":env.get_utf8("REVOKE_URL").unwrap()});
                         }
                         let mut connection = json!({
                             "driver":"openai-compatible","ark_video_tasks":true,
@@ -220,6 +239,15 @@ async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
                         assert!(provider.get_ark_video("cgt-fixture").await.is_err());
                         Response::json(StatusCode::OK, json!({"namespace":provider.ark_video_scope().unwrap()}))
                     })?;
+                    Route::get("/oauth-revoke", || async {
+                        let provider = Ai::text_provider(Some("a")).unwrap();
+                        let video = provider.ark_video_gateway().unwrap();
+                        assert!(video.get_ark_video("cgt-fixture").await.unwrap().successful());
+                        provider.revoke_oauth_refresh_token().await.unwrap();
+                        provider.revoke_oauth_refresh_token().await.unwrap();
+                        assert!(video.get_ark_video("cgt-fixture").await.is_err());
+                        Response::json(StatusCode::OK, json!({"namespace":video.ark_video_scope().unwrap()}))
+                    })?;
                     Ok(())
                 }))
         })?;
@@ -231,7 +259,7 @@ async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
         std::fs::write(
             app.root().join(".env.testing"),
             format!(
-                "UPSTREAM_URL=http://{address}/api/v3\nTOKEN_URL=http://{address}/oauth/token\nOAUTH_SECRET_A=a1\nOAUTH_SECRET_B=b1\nOAUTH_REFRESH={refresh}\nOAUTH_INITIAL_A=initial-a\nOAUTH_INITIAL_B=initial-b\nOAUTH_STATE_DIRECTORY='{directory}'\n"
+                "UPSTREAM_URL=http://{address}/api/v3\nTOKEN_URL=http://{address}/oauth/token\nREVOKE_URL=http://{address}/oauth/revoke\nOAUTH_SECRET_A=a1\nOAUTH_SECRET_B=b1\nOAUTH_REFRESH={refresh}\nOAUTH_INITIAL_A=initial-a\nOAUTH_INITIAL_B=initial-b\nOAUTH_STATE_DIRECTORY='{directory}'\n"
             ),
         )?;
         Ok(app)
@@ -239,7 +267,9 @@ async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
     let first = app()?.get("/oauth-test").await?;
     first.assert_ok();
     let restarted = app()?
-        .get(if revoked {
+        .get(if revoke {
+            "/oauth-revoke"
+        } else if revoked {
             "/oauth-revoked"
         } else {
             "/oauth-restarted"
@@ -247,6 +277,9 @@ async fn exercise_oauth(refresh: bool, revoked: bool) -> Result<(), TestError> {
         .await?;
     restarted.assert_ok();
     assert_eq!(first.json::<Value>()?, restarted.json::<Value>()?);
+    if revoke {
+        app()?.get("/oauth-revoked").await?.assert_ok();
+    }
     if refresh {
         let files = std::fs::read_dir(&state_directory)?.collect::<Result<Vec<_>, _>>()?;
         assert_eq!(
