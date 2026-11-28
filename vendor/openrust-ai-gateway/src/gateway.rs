@@ -1328,8 +1328,17 @@ pub(crate) struct Call {
 
 impl Call {
     pub(crate) fn observe_standalone_search(&mut self) {
-        self.context
-            .insert("resource_usage".into(), json!({"search_requests": 1}));
+        self.observe_resource_counter("search_requests", 1);
+    }
+
+    fn observe_resource_counter(&mut self, name: &str, count: u64) {
+        let evidence = self
+            .context
+            .entry("resource_usage")
+            .or_insert_with(|| json!({}));
+        if let Some(fields) = evidence.as_object_mut() {
+            fields.insert(name.into(), json!(count));
+        }
     }
 
     pub(crate) fn observe_realtime_duration(&mut self, milliseconds: i64) {
@@ -1513,11 +1522,27 @@ impl Call {
 
     pub(crate) fn observe_final_cost(&mut self, payload: &Value) {
         if self.dispatch_started && self.outcome != "completed" {
+            let usage = &payload["usage"];
             self.reported_cost_usd_ticks = self
                 .provider
-                .normalize_reported_usage(&payload["usage"])
+                .normalize_reported_usage(usage)
                 .and_then(|usage| usage.cost_in_usd_ticks)
                 .or(self.reported_cost_usd_ticks);
+            if self.provider.supports_standalone_search() {
+                let detail = &usage["server_side_tool_usage_details"];
+                for (name, value) in [
+                    (
+                        "num_server_side_tools_used",
+                        &usage["num_server_side_tools_used"],
+                    ),
+                    ("x_posts_fetched", &detail["x_posts_fetched"]),
+                    ("x_users_fetched", &detail["x_users_fetched"]),
+                ] {
+                    if let Some(count) = value.as_u64() {
+                        self.observe_resource_counter(name, count);
+                    }
+                }
+            }
         }
     }
 
