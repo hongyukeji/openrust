@@ -7,13 +7,13 @@
 这段流程适用于从开发者手中拿到 Windows x64 ZIP 的用户。用文件资源管理器将 ZIP 全部解压，再打开解压后的文件夹。
 
 1. 用记事本打开同目录的 `.env`。第一次可直接使用下方示例。修改后保存为 UTF-8，并确认文件名是 `.env`。可在资源管理器中显示文件扩展名，检查是否误存为 `.env.txt`。
-2. 双击 `web3-wallet-vanity.exe`。示例会生成一个以 `0x88` 开头的钱包，自动导出后按回车关闭窗口。工具离线运行，双击模式使用空密码。
+2. 双击 `web3-wallet-vanity.exe`。测试配置会生成一个以 `0x8` 开头、以 `8` 结尾且中间没有 `4` 的钱包，自动导出后按回车关闭窗口。工具离线运行，双击模式使用空密码。
 3. 打开同目录的 `wallets` 文件夹，找到窗口中任务 ID 对应的 CSV。用记事本查看完整值，或在 Excel 中选中两列，双击列标题的右边界以自动调整列宽。CSV 只记录数据，列宽由查看器决定。复制 `private_key` 列中带 `0x` 的完整私钥，在钱包中选择「导入私钥」，再核对 `address` 列。此工具不生成助记词。
 
 ```dotenv
-WEB3_VANITY_PREFIX=88
-WEB3_VANITY_SUFFIX=
-WEB3_VANITY_EXCLUDE=
+WEB3_VANITY_PREFIX=8
+WEB3_VANITY_SUFFIX=8
+WEB3_VANITY_EXCLUDE=4
 WEB3_VANITY_COUNT=1
 WEB3_VANITY_RESUME=
 ```
@@ -28,11 +28,11 @@ WEB3_VANITY_RESUME=
 
 ### 试算并生成一个钱包
 
-运行下面两条命令。第一条试算 `0x88` 开头的命中概率，第二条生成一个钱包并自动退出。
+运行下面两条命令。第一条试算同一测试规则的命中概率，第二条生成一个钱包并自动退出。
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=88 --suffix= --exclude= --estimate
-.\web3-wallet-vanity.exe --prefix=88 --suffix= --exclude= --count=1
+.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --estimate
+.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --count=1
 ```
 
 ### 导出地址和私钥
@@ -70,7 +70,7 @@ WEB3_VANITY_EXCLUDE=4
 省略 `--count` 会持续搜索。以下命令将本次运行限制在约 30 分钟。也可以按 Ctrl+C 保存断点后退出。
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=88 --max-runtime=30m
+.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --max-runtime=30m
 .\web3-wallet-vanity.exe --resume=TASK_ID --threads=4 --max-runtime=30m
 ```
 
@@ -81,7 +81,7 @@ WEB3_VANITY_EXCLUDE=4
 默认使用空密码，生成、续跑和导出均无需输入。创建带密码的任务时加 `--password`，按提示输入两次。续跑或导出这类任务时加 `--password` 并输入原密码。
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=88 --count=1 --password
+.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --count=1 --password
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets --password
 ```
 
@@ -115,7 +115,7 @@ WEB3_VANITY_EXCLUDE=4
 ```sh
 cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
 cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,web3
-cargo run --features web3 -- artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --prefix=8 --suffix=8 --exclude=4 --estimate
 ```
 
 | 操作系统 | x86_64 | ARM64 |
@@ -127,7 +127,7 @@ cargo run --features web3 -- artisan web3:wallet:vanity --prefix=88 --suffix= --
 默认产物在 `target/release/`。指定 `--target` 时在 `target/<目标>/release/`。独立包放入程序、许可证和 `.env.example`。完整应用包还需按原路径放入用到的 `resources/views/` 和 `public/`。部署后在可执行文件旁配置 `.env`。
 
 ```powershell
-.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --count=1
+.\main.exe artisan web3:wallet:vanity --prefix=8 --suffix=8 --exclude=4 --count=1
 .\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
 ```
 

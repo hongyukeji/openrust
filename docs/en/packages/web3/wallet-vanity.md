@@ -7,13 +7,13 @@ Search for custom EVM addresses offline. Each match has its own private key, whi
 These steps are for someone who receives a Windows x64 ZIP. Extract the entire ZIP in File Explorer and open the extracted folder.
 
 1. Open `.env` next to the executable in Notepad. You can use the sample below as is for your first run. Save edits as UTF-8. Show file extensions in File Explorer if you need to check whether Notepad saved the file as `.env.txt`.
-2. Double-click `web3-wallet-vanity.exe`. The sample generates one wallet whose address starts with `0x88` and exports it automatically. Press Enter to close the window. The tool runs offline and uses an empty password in this mode.
+2. Double-click `web3-wallet-vanity.exe`. The test configuration generates and automatically exports one wallet whose address starts with `0x8`, ends with `8`, and has no `4` in between. Press Enter to close the window. The tool runs offline and uses an empty password in this mode.
 3. Open the `wallets` folder next to the executable and find the CSV named after the task ID on screen. Read the full values in Notepad, or select both columns in Excel and double-click the right edge of a column header to fit the contents. The CSV stores the values, and the viewer sets the column widths. In your wallet, select **Import private key**, paste the complete `private_key` value including `0x`, and check the resulting address against the `address` column. The tool generates no recovery phrase.
 
 ```dotenv
-WEB3_VANITY_PREFIX=88
-WEB3_VANITY_SUFFIX=
-WEB3_VANITY_EXCLUDE=
+WEB3_VANITY_PREFIX=8
+WEB3_VANITY_SUFFIX=8
+WEB3_VANITY_EXCLUDE=4
 WEB3_VANITY_COUNT=1
 WEB3_VANITY_RESUME=
 ```
@@ -28,11 +28,11 @@ Extract the standalone package and open PowerShell in the directory containing `
 
 ### Estimate the odds and generate one wallet
 
-Run the two commands below. The first estimates the odds of finding an address starting with `0x88`. The second saves one wallet and exits.
+Run the two commands below. The first estimates the odds for the same test rule. The second saves one matching wallet and exits.
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=88 --suffix= --exclude= --estimate
-.\web3-wallet-vanity.exe --prefix=88 --suffix= --exclude= --count=1
+.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --estimate
+.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --count=1
 ```
 
 ### Export the address and private key
@@ -70,7 +70,7 @@ Six `8` digits at both ends with `4` excluded from the middle takes about 1.715 
 Omit `--count` for a continuous search. The following command runs for about 30 minutes. Press Ctrl+C to save a checkpoint and exit earlier.
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=88 --max-runtime=30m
+.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --max-runtime=30m
 .\web3-wallet-vanity.exe --resume=TASK_ID --threads=4 --max-runtime=30m
 ```
 
@@ -81,7 +81,7 @@ The tool checkpoints every hour by default and saves matches immediately. After 
 Tasks use an empty password by default, so generation, resume and export run without a prompt. Add `--password` and enter it twice to create a protected task. Add `--password` and enter the original password to resume or export it.
 
 ```powershell
-.\web3-wallet-vanity.exe --prefix=88 --count=1 --password
+.\web3-wallet-vanity.exe --prefix=8 --suffix=8 --exclude=4 --count=1 --password
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets --password
 ```
 
@@ -115,7 +115,7 @@ Use a build machine with the same operating system and CPU architecture as the d
 ```sh
 cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
 cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,web3
-cargo run --features web3 -- artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --prefix=8 --suffix=8 --exclude=4 --estimate
 ```
 
 | Operating system | x86_64 | ARM64 |
@@ -127,7 +127,7 @@ cargo run --features web3 -- artisan web3:wallet:vanity --prefix=88 --suffix= --
 The default output is in `target/release/`. With `--target`, use `target/<target>/release/`. Include the executable, license and `.env.example` in the standalone package. For the full application, also preserve the paths to any `resources/views/` and `public/` resources it uses. Configure `.env` beside the executable after deployment.
 
 ```powershell
-.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --count=1
+.\main.exe artisan web3:wallet:vanity --prefix=8 --suffix=8 --exclude=4 --count=1
 .\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
 ```
 
