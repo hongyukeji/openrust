@@ -1702,6 +1702,48 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .collect::<Vec<_>>(),
         [1.into(), 1.into(), 2.into()]
     );
+    let parent = by_id().find_or_fail(1).await.unwrap();
+    let related = HasMany::<Item, Child>::new("id", "parent_id").constrain(|query| {
+        query
+            .without_global_scopes()
+            .order_by("id", "asc")
+            .limit(4)
+            .after_query(|models| {
+                let mut models = models.into_iter().collect::<Vec<_>>();
+                if let Some(key) = models.first().and_then(|model| model.get_key()).cloned() {
+                    let mut extra = Child::new_instance(Default::default())?;
+                    extra.set_attribute("id", key);
+                    models.insert(0, extra);
+                }
+                Ok(Collection::new(models))
+            })
+    });
+    let lazy = related
+        .lazy(&parent, 1)
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(
+        lazy.iter()
+            .map(|model| model.get_key().cloned().unwrap())
+            .collect::<Vec<_>>(),
+        [10.into(), 10.into(), 11.into(), 11.into()]
+    );
+    let mapped = related
+        .chunk_map(
+            &parent,
+            |model| std::future::ready(Ok(model.get_key().cloned().unwrap())),
+            1,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        mapped
+            .into_iter()
+            .map(|(_, value)| value)
+            .collect::<Vec<_>>(),
+        [10.into(), 10.into()]
+    );
     let page = q()
         .without_global_scopes()
         .order_by("id", "asc")

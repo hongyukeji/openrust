@@ -308,14 +308,15 @@ impl<P: Model> MorphTo<P> {
 
     super::key_chunks::lazy_chunks!(MorphTarget);
 
-    fn lazy_relation<'a>(
+    fn relation_chunk_rows<'a>(
         &'a self,
         parent: &'a P,
         chunk_size: u64,
         key: Option<(Option<&'a str>, Option<&'a str>, bool)>,
+        lazy: bool,
     ) -> DatabaseCursor<'a, MorphTarget> {
         query::flatten_batches(
-            self.morph_batches(parent, chunk_size, key, true),
+            self.morph_batches(parent, chunk_size, key, lazy),
             |models| models.into_iter().map(|(_, model)| model),
         )
     }
@@ -1439,7 +1440,7 @@ impl<P: Model, R: Model> Target<P> for RelationKeys<P, R> {
                     key.lazy = lazy;
                     key
                 });
-                let mut batches = query.chunk_collections(count, key, |_, _| Ok(()));
+                let mut batches = query.chunk_collections_using(count, key, lazy, |_, _| Ok(()));
                 while let Some(models) = batches.try_next().await? {
                     let targets = models.to_base().into_iter().map(|(key, model)| {
                         (key, MorphTarget::from_model(alias, Arc::new(model)))

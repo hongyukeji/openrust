@@ -3243,7 +3243,7 @@ impl<M: Model> Builder<'static, M> {
         self.chunk_collections_using(count, key, false, hydrate)
     }
 
-    fn chunk_collections_using<'a>(
+    pub(super) fn chunk_collections_using<'a>(
         self,
         count: u64,
         key: Option<query::ChunkKey>,

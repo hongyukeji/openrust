@@ -1849,14 +1849,15 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
 
     super::key_chunks::lazy_chunks!(R);
 
-    fn lazy_relation<'a>(
+    fn relation_chunk_rows<'a>(
         &'a self,
         parent: &'a P,
         chunk_size: u64,
         key: Option<(Option<&'a str>, Option<&'a str>, bool)>,
+        lazy: bool,
     ) -> DatabaseCursor<'a, R> {
         query::flatten_batches(
-            self.pivot_batches(parent, chunk_size, key, true),
+            self.pivot_batches(parent, chunk_size, key, lazy),
             |models| models,
         )
     }
@@ -1922,7 +1923,7 @@ impl<P: Model, R: Model> BelongsToMany<P, R> {
                 descending,
                 lazy,
             });
-            let mut batches = query.chunk_collections(count, key, |models, connection| {
+            let mut batches = query.chunk_collections_using(count, key, lazy, |models, connection| {
                 self.hydrate_page_pivots(parent, models, &columns, &names, connection)
             });
             while let Some(batch) = batches.try_next().await? {

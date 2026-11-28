@@ -117,18 +117,22 @@ impl<P: Model, R: Model> HasMany<P, R> {
 
     super::key_chunks::lazy_chunks!(R);
 
-    pub(super) fn lazy_relation<'a>(
+    pub(super) fn relation_chunk_rows<'a>(
         &'a self,
         parent: &'a P,
         chunk_size: u64,
         key: Option<(Option<&'a str>, Option<&'a str>, bool)>,
+        lazy: bool,
     ) -> DatabaseCursor<'a, R> {
         Box::pin(async_stream::try_stream! {
             let query = self.0.select_one(self.pagination_query(parent)?)?;
             let mut models = if let Some((column, alias, descending)) = key {
                 query.lazy_by_key(chunk_size, column, alias, descending)
             } else {
-                query.lazy(chunk_size)
+                crate::database::query::flatten_batches(
+                    query.chunk_collections_using(chunk_size, None, lazy, |_, _| Ok(())),
+                    |models| models,
+                )
             };
             while let Some(model) = models.try_next().await? {
                 yield model;
