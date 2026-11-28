@@ -248,7 +248,7 @@ let recommendation = result.decision(&[Modality::Text]);
 
 已有確認的工作 ID 且供應商支援停止時，服務會用原設定嘗試遠端取消。透過 `provider_cancellation()` 分別查看供應商確認、拒絕、不支援或結果未確認等狀態。重複請求會傳回已儲存的狀態。工作編號未知或停止結果未確認時，應先向供應商核對再繼續處理。
 
-呼叫 `VideoReviewService::cancel_group(id)`，在同一交易凍結待處理或執行中群組內的全部未結束檢查。已結束檢查保留原有證據。本機交易提交後，服務再嘗試停止已確認的遠端工作，並在對應檢查記錄供應商結果。
+呼叫 `VideoReviewService::cancel_group(id)`，在同一交易凍結群組內的全部未結束檢查，其他檢查已失敗時也可執行。已結束檢查保留原有證據。本機交易提交後，服務再嘗試停止已確認的遠端工作，並在對應檢查記錄供應商結果。
 
 用 `ModerationStore::late_video_notices(id)` 檢視目前應用程式和租戶內的遲到結果。送審、認證查詢和驗簽回呼各保留首次觀察，記錄當時的審核狀態和資料庫時間。回呼診斷可參照 Webhook Client 接收記錄。發布繼續使用 `effective_decision`。
 

@@ -282,6 +282,24 @@ def exercise(binary, driver, database_url, root):
             assert json.loads(artisan(COMMAND, "cancel-group", "app", "tenant", stopping["id"])) == frozen
             assert post(None, group=stopping["id"]) == frozen
 
+            failed_group = post("stop-after-failure", (VISUAL, "group-partial"))
+            running, partial = failed_group["checks"]
+            assert work("submit", running)["state"] == "Running"
+            work("submit", partial)
+            assert work("query", partial)["state"] == "Failed"
+            before_cancel = post(None, group=failed_group["id"])
+            assert before_cancel["state"] == "Failed"
+            artisan(COMMAND, "queue-query", "app", "tenant", running["id"])
+            after_cancel = post(None, group=failed_group["id"], cancel=True)
+            assert after_cancel["state"] == "Failed" and after_cancel["decision"] is None
+            assert after_cancel["checks"][0]["state"] == "Cancelled"
+            assert after_cancel["checks"][0]["provider_cancellation"] == "unsupported"
+            assert after_cancel["checks"][1] == before_cancel["checks"][1]
+            artisan("queue:work", "database", "--once")
+            assert post(None, group=failed_group["id"]) == after_cancel
+            assert json.loads(artisan(COMMAND, "cancel-group", "app", "tenant",
+                                      failed_group["id"])) == after_cancel
+
             latest_old = post("withdrawal-inflight")
             old_visual, old_speech = latest_old["checks"]
             assert work("submit", old_visual)["state"] == "Running"
@@ -359,8 +377,8 @@ def exercise(binary, driver, database_url, root):
                 assert json.loads(artisan(COMMAND, "find", "app", "tenant", child["id"])) is None
             assert post("complete", expected=409)["error"] == "ReviewConflict"
             assert sql("SELECT COUNT(*) FROM moderation_revision_controls WHERE withdrawn_at IS NOT NULL") == "2"
-            assert sql("SELECT COUNT(*) FROM moderation_review_groups") == "6"
-            assert sql("SELECT COUNT(*) FROM moderation_checks") == "13"
+            assert sql("SELECT COUNT(*) FROM moderation_review_groups") == "7"
+            assert sql("SELECT COUNT(*) FROM moderation_checks") == "15"
             assert sql("SELECT COUNT(*) FROM jobs") == sql("SELECT COUNT(*) FROM failed_jobs") == "0"
         finally:
             HTTP["stop"](app)
@@ -373,7 +391,7 @@ def exercise(binary, driver, database_url, root):
     artisan("migrate:rollback", "--force",
             "--path=vendor/openrust-content-moderation/database/migrations/"
             "2026_11_26_000017_create_moderation_revision_controls_table.rs", successful=False)
-    assert sql("SELECT COUNT(*) FROM moderation_review_groups") == "6"
+    assert sql("SELECT COUNT(*) FROM moderation_review_groups") == "7"
     assert sql("SELECT COUNT(*) FROM moderation_review_decisions") == "2"
 
 
@@ -384,4 +402,4 @@ if __name__ == "__main__":
     driver, url = DATABASE["database_settings"]()
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-groups-") as root:
         exercise(args.binary.resolve(), driver, url, Path(root))
-    print(f"{driver}: 复合审核并发落单、取消及裁决、事务回滚、30 个独立 Worker、修订撤回和显式清理门禁通过")
+    print(f"{driver}: 复合审核并发落单、取消及裁决、事务回滚、独立 Worker、修订撤回和显式清理门禁通过")

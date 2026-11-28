@@ -248,7 +248,7 @@ let recommendation = result.decision(&[Modality::Text]);
 
 已有确认的任务 ID 且厂商支持停止时，服务用原配置尝试远端取消。分别通过 `provider_cancellation()` 查看供应商确认、拒绝、不支持或结果未确认等状态。重复请求返回已保存的状态。任务号未知或停止结果未确认时，应先与供应商核对再继续处理。
 
-调用 `VideoReviewService::cancel_group(id)`，在同一事务冻结待处理或进行中组内的全部未结束检查。已结束检查保留原有证据。本地事务提交后，服务再尝试停止已确认的远端任务，并在对应检查记录供应商结果。
+调用 `VideoReviewService::cancel_group(id)`，在同一事务冻结组内的全部未结束检查，其他检查已失败时也可执行。已结束检查保留原有证据。本地事务提交后，服务再尝试停止已确认的远端任务，并在对应检查记录供应商结果。
 
 用 `ModerationStore::late_video_notices(id)` 查看当前应用和租户内的迟到结果。送审、认证查单和验签回调各保留首次观察，记录当时的审核状态和数据库时间。回调诊断可引用 Webhook Client 接收记录。发布继续使用 `effective_decision`。
 

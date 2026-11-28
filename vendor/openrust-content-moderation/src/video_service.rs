@@ -153,7 +153,11 @@ impl VideoReviewService {
     pub async fn cancel_group(&self, id: &str) -> ModerationResult<VideoReviewGroup> {
         for _ in 0..4 {
             let group = self.find_group(id).await?;
-            if !matches!(group.state(), ReviewState::Pending | ReviewState::Running) {
+            if !group
+                .checks()
+                .iter()
+                .any(|check| matches!(check.state(), ReviewState::Pending | ReviewState::Running))
+            {
                 return Ok(group);
             }
             if let Some(frozen) = self.store.cancel_group_active(&group).await? {
