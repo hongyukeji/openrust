@@ -24,6 +24,8 @@ async fn integer_and_decimal_boundaries_match_php_filter_and_decimal_comparisons
         json!(true),
         json!(1.0),
         json!("+1"),
+        json!("-0"),
+        json!("+0"),
         json!("\u{c}1\u{c}"),
         json!(i64::MIN),
     ] {
@@ -32,6 +34,8 @@ async fn integer_and_decimal_boundaries_match_php_filter_and_decimal_comparisons
     for value in [
         json!(false),
         json!("01"),
+        json!("1\u{0}"),
+        json!("1e3"),
         json!("\u{2003}1\u{2003}"),
         json!(9223372036854775808u64),
         json!(1.1),
@@ -41,6 +45,10 @@ async fn integer_and_decimal_boundaries_match_php_filter_and_decimal_comparisons
     assert!(passes(json!(1), "integer:strict").await);
     assert!(!passes(json!(1.0), "integer:strict").await);
     assert!(!passes(json!(true), "integer:strict").await);
+    assert!(passes(json!(i64::MAX), "integer:strict,extra").await);
+    assert!(!passes(json!(9223372036854775808u64), "integer:strict").await);
+    assert!(!passes(json!("1"), "integer:strict,extra").await);
+    assert!(passes(json!("1"), "integer:extra,strict").await);
     assert!(passes(json!("-1.25"), "numeric|between:-1.5,-1").await);
     assert!(!passes(json!("-1.75"), "numeric|between:-1.5,-1").await);
     assert!(passes(json!("9007199254740993"), "numeric|min:9007199254740993").await);
