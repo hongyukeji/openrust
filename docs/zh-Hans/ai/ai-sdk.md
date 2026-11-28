@@ -168,6 +168,8 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 两种计数入口也可使用 Bedrock 连接，前提是所选模型和区域支持运行时的 `CountTokens` 操作。要同时发布两条路径，在网关模型的 `endpoints` 中加入 `responses/input_tokens` 和 `messages/count_tokens`。两种入口均接收文本、系统指令和客户端函数历史。Messages 计数还接收 Bedrock Converse 支持的内联 Base64 附件，含文档的消息须同时包含文本块。网关记录出站尝试，生成用量、计费金额和货币预算余额保持原值。发布前可核对 AWS 的模型支持情况。[Amazon Bedrock Token 计数](https://docs.aws.amazon.com/bedrock/latest/userguide/count-tokens.html)
 
+两条计数入口也支持 Mistral 原生 Responses 计数与 Gemini 原生 `countTokens`。Gemini 转换接收文本、系统指令、内联图片和 PDF 以及客户端函数定义与历史。xAI 需要在公开模型上将 `allow_text_token_count` 设为 `true`。请求只接收单条用户文本，系统指令、工具和附件会被拒绝。响应头 `X-OpenRust-Token-Count: text-only` 表示计数范围为所提交的文本。xAI 生成端点还会加入协议 Token。[xAI 用量说明](https://docs.x.ai/developers/faq/billing)
+
 在 `config/ai_gateway.rs` 将 `unversioned_paths` 设为 `true` 即可启用下列别名。别名与对应的 `/v1` 路由共用授权、限流、模型别名和用量记录。修改后请重新生成路由缓存。
 
 | 能力 | 无版本路径 |

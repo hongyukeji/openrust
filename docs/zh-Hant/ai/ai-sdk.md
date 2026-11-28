@@ -168,6 +168,8 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 兩種計數入口也可使用 Bedrock 連線，前提是所選模型和區域支援執行階段的 `CountTokens` 操作。若要同時發佈兩條路徑，在閘道模型的 `endpoints` 中加入 `responses/input_tokens` 和 `messages/count_tokens`。兩種入口都接受文字、系統指令和用戶端函式歷史。Messages 計數亦接受 Bedrock Converse 支援的內嵌 Base64 附件，含文件的訊息必須同時包含文字區塊。閘道記錄對上游的請求，生成用量、計費金額和貨幣預算餘額維持原值。發佈前可確認 AWS 的模型支援情況。[Amazon Bedrock Token 計數](https://docs.aws.amazon.com/bedrock/latest/userguide/count-tokens.html)
 
+兩條計數路徑也支援 Mistral 原生 Responses 計數與 Gemini 原生 `countTokens`。Gemini 轉換接受文字、系統指令、內嵌圖片和 PDF 以及用戶端函式定義與歷史。xAI 須在公開模型將 `allow_text_token_count` 設為 `true`。請求只接受單條使用者文字，系統指令、工具與附件會被拒絕。回應標頭 `X-OpenRust-Token-Count: text-only` 表示計數範圍為提交的文字。xAI 生成端點還會加入協定 Token。[xAI 用量說明](https://docs.x.ai/developers/faq/billing)
+
 在 `config/ai_gateway.rs` 將 `unversioned_paths` 設為 `true` 即可啟用下列別名。別名與對應的 `/v1` 路由共用授權、限流、模型別名和用量記錄。修改後請重新產生路由快取。
 
 | 能力 | 無版本路徑 |

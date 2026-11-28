@@ -168,6 +168,8 @@ Use `POST /v1/responses/input_tokens` to count the input for a published OpenAI 
 
 Both counting endpoints can use a Bedrock connection whose model and region support the runtime `CountTokens` operation. To publish both paths, include `responses/input_tokens` and `messages/count_tokens` in the gateway model's `endpoints`. Both accept text, system instructions and client-side function history. Messages counting also accepts inline Base64 attachments supported by Bedrock Converse. Include a text block in any message with a document. The gateway records the attempt. It leaves generation usage, charges and monetary budget balances unchanged. Check AWS model support before publishing the endpoints. [Amazon Bedrock token counting](https://docs.aws.amazon.com/bedrock/latest/userguide/count-tokens.html)
 
+Both routes also support Mistral’s native Responses counter and Gemini’s native `countTokens`. The Gemini conversion accepts text, system instructions, inline images and PDFs, and client-side function definitions and history. For xAI, set `allow_text_token_count` to `true` on the public model to enable the text tokenizer. Send a single user text without system instructions, tools, or attachments. `X-OpenRust-Token-Count: text-only` indicates that the count covers the supplied text. The xAI inference API adds protocol tokens. [xAI token usage](https://docs.x.ai/developers/faq/billing)
+
 Set `unversioned_paths` to `true` in `config/ai_gateway.rs` to enable the following aliases. They share authorization, limits, model aliases, and usage records with the corresponding `/v1` routes. Rebuild the route cache after changing the setting.
 
 | Protocol | Unversioned paths |
