@@ -360,6 +360,73 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
 }
 
 #[tokio::test]
+async fn native_anthropic_count_validates_the_reported_total() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/messages/count_tokens",
+        axum::routing::post(
+            |headers: http::HeaderMap, body: axum::body::Bytes| async move {
+                let input: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(headers["x-api-key"], "claude-fixture");
+                assert_eq!(input["model"], "claude-private");
+                let response = match input["messages"][0]["content"].as_str().unwrap() {
+                    "zero" => json!({"input_tokens":0,"fixture_metadata":true}),
+                    "missing" => json!({}),
+                    "negative" => json!({"input_tokens":-1}),
+                    _ => panic!("unexpected count fixture"),
+                };
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    response.to_string(),
+                )
+            },
+        ),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<true>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nANTHROPIC_URL=http://{address}/v1\nANTHROPIC_API_KEY=claude-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
+    )?;
+    for (input, status) in [
+        ("zero", StatusCode::OK),
+        ("missing", StatusCode::BAD_GATEWAY),
+        ("negative", StatusCode::BAD_GATEWAY),
+    ] {
+        let body = json!({"model":"claude-public","messages":[{"role":"user","content":input}]});
+        let request = http::Request::post("/v1/messages/count_tokens")
+            .header("x-api-key", "caller-fixture")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), status);
+        let data = response.json::<Value>()?;
+        if status == StatusCode::OK {
+            assert_eq!(data, json!({"input_tokens":0,"fixture_metadata":true}));
+        } else {
+            assert_eq!(data["error"]["type"], "api_error");
+            assert_eq!(data["error"]["message"], "上游未返回有效的 Token 数");
+        }
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(rows.len(), 3);
+    assert!(
+        rows.iter()
+            .all(|row| row["context"]["input_tokens"].is_null()
+                && row["context"]["output_tokens"].is_null())
+    );
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn root_aliases_are_opt_in() -> Result<(), TestError> {
     let mut app = app::<false>()?;
     fs::write(

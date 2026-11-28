@@ -126,6 +126,10 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 ### Bedrock 原生输入计数
 
+原生 Anthropic `messages/count_tokens` 校验上游的非负整数计数。明确零及上游扩展字段正常返回，缺失或负数返回 502，生成用量留空。Windows 回环 HTTP 和计数共 19 项回归通过，日志为 `gateway-anthropic-count-validation.log`。
+
+- [Anthropic 输入 Token 计数](https://platform.claude.com/docs/en/api/messages/count_tokens)
+
 SDK 复用 Bedrock Runtime 客户端，通过 `CountTokens(Converse)` 转换 Messages 的系统块、文本、函数定义与历史，以及内联图片和文档。Responses 计数复用到 Messages 的无状态文本和函数转换。网关沿用分组、模型、Key 限额和供应商选择。按固定 Sub2API 的计数入口区分计数与生成用量。OpenRust 保留出站尝试及 AWS 请求 ID。Bedrock 明确免费，跳过组和账号货币预算预占。
 
 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 经独立 HTTP 和 Artisan 读取路由、尝试及预算，核对两条协议、无版本路径、Bearer 和 SigV4 签名、原始系统和工具内容、内联文件、无权限及非法输入拒绝。协议服务返回 81、43、55 和明确 0。缺失或负数返回 502，AWS 403 与 429 保留状态并使用脱敏响应。八次实际出站均无生成 Token 和费用，双预算余额各为原有的 0.01 USD。新增回归锁定显式零和缺失区分。17 项网关回归、严格 Clippy 和三语文档通过。正式 AWS 账户及模型区域支持范围待实机验收，依赖 Mantle 的模型由相应入口另行覆盖。

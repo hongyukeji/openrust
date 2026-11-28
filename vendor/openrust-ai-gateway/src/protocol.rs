@@ -1827,9 +1827,10 @@ async fn respond(
             "上游未返回有效 JSON",
         );
     };
-    if endpoint == TextEndpoint::CountResponseTokens
-        || (endpoint == TextEndpoint::CountMessageTokens && bridge.is_some())
-    {
+    if matches!(
+        endpoint,
+        TextEndpoint::CountResponseTokens | TextEndpoint::CountMessageTokens
+    ) {
         let Some(count) = data["input_tokens"].as_u64() else {
             call.outcome("invalid_upstream_response");
             call.settle().await;
@@ -1839,11 +1840,11 @@ async fn respond(
                 "上游未返回有效的 Token 数",
             );
         };
-        data = if endpoint == TextEndpoint::CountResponseTokens {
-            json!({"object":"response.input_tokens","input_tokens":count})
-        } else {
-            json!({"input_tokens":count})
-        };
+        if endpoint == TextEndpoint::CountResponseTokens {
+            data = json!({"object":"response.input_tokens","input_tokens":count});
+        } else if bridge.is_some() {
+            data = json!({"input_tokens":count});
+        }
     } else if endpoint == TextEndpoint::GeminiCountTokens && !gemini_count::valid_response(&data) {
         call.outcome("invalid_upstream_response");
         call.settle().await;
