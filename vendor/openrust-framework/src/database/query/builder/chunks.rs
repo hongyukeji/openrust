@@ -255,10 +255,10 @@ impl<'connection> Builder<'connection> {
                         "chunkById key is missing from the result"
                     })
                 })?;
-                if length != size {
+                if !key.lazy && length != count {
                     break;
                 }
-                remaining -= length;
+                remaining = remaining.saturating_sub(length);
                 self.offset = None;
                 self.predicates = base.clone().r#where(&key.column, operator, last_id);
             }
