@@ -152,6 +152,8 @@ struct Tariff {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     video_max_cost: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    search_per_request: Option<Amount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     speech_per_million_characters: Option<Amount>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     image_tiers: BTreeMap<String, Amount>,
@@ -584,7 +586,7 @@ impl ChargePlan {
     }
 
     pub(crate) fn cost(&self, settlement: &Settlement) -> Option<Amount> {
-        if settlement.is_xai_video() {
+        if settlement.is_xai_video() || settlement.standalone_search {
             return self.charge("cost", self.upstream.as_ref(), settlement).1;
         }
         if let Some(actual) = settlement.reported_cost_usd {
@@ -718,6 +720,20 @@ impl ChargePlan {
                 Some(amount) => ("priced", Some(amount)),
                 None => ("awaiting_usage", None),
             };
+        }
+        if settlement.standalone_search {
+            let amount = if direction == "cost" {
+                if tariff.currency != "USD" {
+                    return ("missing_price", None);
+                }
+                settlement.reported_cost_usd
+            } else {
+                let Some(rate) = tariff.search_per_request else {
+                    return ("missing_price", None);
+                };
+                tariff.scaled_amount(rate.0, 1, Rounding::HalfEven)
+            };
+            return amount.map_or(("awaiting_usage", None), |amount| ("priced", Some(amount)));
         }
         let audio =
             settlement.upstream_endpoint == openrust_ai::TextEndpoint::XaiSpeechToText.path();

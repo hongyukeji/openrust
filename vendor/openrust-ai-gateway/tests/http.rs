@@ -112,6 +112,113 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
 }
 
 #[tokio::test]
+async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResult {
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(|path, env| {
+            let mut values = config(path, env)?;
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["models"]["public-responses"] = json!({
+                "provider":"xai","model":"grok-fixture",
+                "endpoints":["web_search","x_search"],
+                "server_tools":["web_search","x_search"]
+            });
+            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["billing"] = json!({"enabled":true,"version":"search-fixture",
+                "upstream":{"xai":{"grok-fixture":{"currency":"USD","input":"1","output":"1"}}},
+                "downstream":{"public-responses":{"currency":"USD","input":"1","output":"1","search_per_request":"0.03"}}
+            });
+            let database = match (env.get("OPENRUST_TEST_POSTGRES_URL"), env.get("OPENRUST_TEST_MYSQL_URL")) {
+                (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"xsb_","prefix_indexes":true}),
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"xsb_"}),
+                _ => json!({"driver":"sqlite","database":path.join("search.sqlite")}),
+            };
+            values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":database}}));
+            Ok(values)
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nXAI_API_KEY=fixture\nXAI_URL=https://xai.fixture.invalid/v1\n",
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let factory = app.app().make::<openrust::http::client::Factory>().await?;
+    let attempts = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counter = attempts.clone();
+    factory.fake(move |request| {
+        assert_eq!(request.url().path(), "/v1/responses");
+        let attempt = counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let (status, payload) = match attempt {
+            0 => (
+                StatusCode::OK,
+                json!({"status":"completed","model":"grok-fixture","output":[],
+                "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":200000000}}),
+            ),
+            1 => (
+                StatusCode::OK,
+                json!({"status":"completed","model":"grok-fixture","output":[],
+                "usage":{"input_tokens":10,"output_tokens":2}}),
+            ),
+            _ => (
+                StatusCode::BAD_REQUEST,
+                json!({"error":{"message":"fixture"}}),
+            ),
+        };
+        Some(Ok(openrust::http::client::Response::new(
+            status,
+            http::HeaderMap::new(),
+            payload.to_string(),
+        )))
+    });
+    for (endpoint, expected) in [
+        ("web_search", StatusCode::OK),
+        ("x_search", StatusCode::OK),
+        ("web_search", StatusCode::BAD_REQUEST),
+    ] {
+        let response = send(
+            &mut app,
+            &format!("/v1/{endpoint}"),
+            Some("Bearer first-caller"),
+            Some(json!({"model":"public-responses","query":"fixture"})),
+        )
+        .await?;
+        assert_eq!(response.status(), expected);
+    }
+    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 3);
+    let output = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+    output.assert_successful();
+    let report: Value = serde_json::from_str(&output.stdout)?;
+    let usages = report["usage"].as_array().unwrap();
+    let charges = report["charges"].as_array().unwrap();
+    assert_eq!(usages.len(), 3);
+    assert_eq!(charges.len(), 6);
+    for usage in usages {
+        let charge = |direction| {
+            charges
+                .iter()
+                .find(|charge| {
+                    charge["attempt_id"] == usage["id"] && charge["direction"] == direction
+                })
+                .unwrap()
+        };
+        if usage["outcome"] == "completed" {
+            assert_eq!(charge("receivable")["amount"], "0.03");
+            if usage["endpoint"] == "web_search" {
+                assert_eq!(charge("cost")["amount"], "0.02");
+            } else {
+                assert_eq!(charge("cost")["state"], "awaiting_usage");
+            }
+        } else {
+            assert_eq!(charge("receivable")["amount"], "0");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult {
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::openrust_providers();

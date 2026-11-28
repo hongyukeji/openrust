@@ -183,6 +183,7 @@ pub(crate) struct Settlement {
     pub(crate) reasoning_tokens: Option<i64>,
     pub(crate) reported_cost_usd: Option<billing::Amount>,
     pub(crate) cost_pending: bool,
+    pub(crate) standalone_search: bool,
     resource_usage: Option<serde_json::Value>,
     upstream_request_id: Option<String>,
     pub(crate) reported_model: Option<String>,
@@ -271,6 +272,10 @@ impl Settlement {
         Self {
             outcome,
             cost_pending: false,
+            standalone_search: context
+                .get("endpoint")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|endpoint| matches!(endpoint, "web_search" | "x_search")),
             resource_usage: context.get("resource_usage").cloned(),
             state,
             input_only,

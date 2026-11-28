@@ -528,6 +528,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用隔离原生搜索夹具通过�
 - [固定 Codex SearchClient](https://github.com/openai/codex/blob/rust-v0.170.0/codex-rs/codex-api/src/endpoint/search.rs)
 - [OpenAI Responses 网页搜索文档](https://developers.openai.com/api/docs/guides/tools-web-search)
 
+独立搜索可通过 `ai_gateway.billing.downstream.<model>.search_per_request` 按成功请求计下游应收。上游 USD 成本采用供应商报告的 USD ticks。缺少这一金额时，账本保留待对账状态，因为模型 Token 数无法覆盖托管工具费用。Windows SQLite、PostgreSQL 和 MySQL 均验证两次成功搜索各应收 0.03 USD、已报告的成本为 0.02 USD、缺少成本时进入待对账，以及失败请求应收为零。上游使用 HTTP 客户端桩，日志为 `gateway-standalone-search-billing*.log`。 [xAI 工具计价单位](https://docs.x.ai/developers/pricing#tool-invocation-costs)
+
 ### Codex PAT 经 Responses 执行 Alpha Search
 
 固定 Sub2API 对 Codex PAT 使用原生 Responses 托管网页搜索。OpenRust 在具名 OpenAI 连接通过 `alpha_search: "responses"` 显式选择该模式，默认继续使用原生 Alpha Search。部署方按获准连接配置 URL、凭证和身份头，客户端使用相同的三条路径、Key 和公开模型。网关将搜索命令和上下文转为 Responses 输入，传递网页搜索的上下文大小、地点、域名过滤、联网模式和输出 Token 上限。会话标识按下游 Key、模型、出站连接和原请求 ID 隔离。整个调用只派发一次。
