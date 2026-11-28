@@ -744,7 +744,9 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 
 同一 Vertex 部分成功样例启用账户预算后，Windows 三库验证下游结算后仍保留 0.08 USD 的上游预占，等待失败项成本证据。日志为 `gateway-image-batch-account-hold*.log`。
 
-OpenAI 兼容图片生成与编辑端点使用返回的图片数量计量，可配置双方的每图费率 `image`。异步工作进程复用同一计价路径。Windows 三库的异步生成回环各完成一项测试，核对一张图片的 0.02 USD 上游成本和 0.04 USD 下游应收，重复运行和恢复已保存结果后仍各只有一条入账。异步编辑在三库核对 JSON 和 Multipart 的结果计费以及重复运行。当前编辑样例中，供应商成功产图但交付因 URL 来源被拒绝的请求也入账，需继续核对下游应收。日志为 `gateway-async-image-charges*.log` 和 `gateway-async-image-edit-charges*.log`。单任务硬预算待验。
+OpenAI 兼容图片生成与编辑端点使用返回的图片数量计量，可配置双方的每图费率 `image`。异步工作进程复用同一计价路径。Windows 三库的异步生成回环各完成一项测试，核对一张图片的 0.02 USD 上游成本和 0.04 USD 下游应收，重复运行和恢复已保存结果后仍各只有一条入账。异步编辑在三库核对 JSON 和 Multipart 的结果计费以及重复运行。当前编辑样例中，供应商成功产图但交付因 URL 来源被拒绝的请求也入账，需继续核对下游应收。日志为 `gateway-async-image-charges*.log` 和 `gateway-async-image-edit-charges*.log`。
+
+Windows 三库核对异步生成的硬预算时点。任务刚排队时分组预占为零，独立工作进程出站后，等待响应期间可查到 0.04 USD 的分组预占和 0.02 USD 的账户预占。此前完成的任务在两侧仅入账一次。日志为 `gateway-async-image-worker-budget*.log`。排队阶段预占待接入。
 
 Vertex 取消可能发生在部分请求完成之后，供应商会返回并计费已完成的工作。网关用终态计数和结果行核对用量。计数或结果尚未确认时保留预占并保护待结算记录和结果。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验证两项任务取消时完成一张图片，结果延迟期间下游保留 0.16 USD 预占且删除记录返回 409，结果可读后下游应收 0.04 USD、上游成本入账 0.02 USD，返还剩余预占并保持重复取消幂等。日志为 `gateway-image-batch-cancel*.log`。实机取消和正式账单仍需隔离 Vertex 项目、批处理模型、存储桶权限及可核对账单。 [Google Cloud 批次取消计费](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference?hl=en)
 
