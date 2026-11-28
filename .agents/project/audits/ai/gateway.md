@@ -759,6 +759,8 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 
 图片批次可配置 `batch_image` 作为每图费率，按对应方向费率中声明的 `batch_image_max_outputs` 和展开后的请求数计算预算预占。供应商单个候选可能返回多张图片。超过声明上限时沿用预算超额处理。Windows SQLite、PostgreSQL、MySQL 的 Vertex 样例验证两项请求预占 0.16 USD、竞争提交返回 429、应用重建后一个成功项实扣 0.04 USD、失败项释放差额以及重复读取只结算一次。日志为 `gateway-image-batch-budget*.log`。Gemini 两个测试通过，另一个进程夹具由父测试单独运行并通过。 [Google Cloud 图片输出规格](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-1-flash-image)
 
+Vertex 的 PostgreSQL 验收在同一个数据库中为提交和取消用例分别建立 schema，应用重新装配时继续使用该用例的 schema。两个用例同批并行通过，SQLite 和 MySQL 也各通过两项。日志为 `target/tmp/moderation-win-02f9871d9/g11-vertex-schema-*.log`。
+
 同一 Vertex 部分成功样例启用账户预算后，Windows 三库验证下游结算后仍保留 0.08 USD 的上游预占，等待失败项成本证据。日志为 `gateway-image-batch-account-hold*.log`。
 
 OpenAI 兼容图片生成与编辑端点使用返回的图片数量计量，可配置双方的每图费率 `image`。异步工作进程复用同一计价路径。Windows 三库的异步生成回环各完成一项测试，核对一张图片的 0.02 USD 上游成本和 0.04 USD 下游应收，重复运行和恢复已保存结果后仍各只有一条入账。异步编辑在三库核对 JSON 和 Multipart 的结果计费以及重复运行。当前编辑样例中，供应商成功产图但交付因 URL 来源被拒绝的请求也入账，需继续核对下游应收。日志为 `gateway-async-image-charges*.log` 和 `gateway-async-image-edit-charges*.log`。

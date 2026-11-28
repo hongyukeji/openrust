@@ -173,6 +173,16 @@ async fn exercise_vertex_image_batch(
         }
         Ok::<_, Box<dyn Error + Send + Sync>>(())
     });
+    // PostgreSQL 的显式索引名在 schema 内唯一。
+    let namespace = format!(
+        "vertex_batch_{}_{}",
+        std::process::id(),
+        if cancel_with_completed_image {
+            "cancel"
+        } else {
+            "submit"
+        }
+    );
     let create_app = |token: &str,
                       identity: &str,
                       database: Option<&std::path::Path>|
@@ -198,7 +208,8 @@ async fn exercise_vertex_image_batch(
             let endpoint = env.get_utf8("VERTEX_URL")?;
             let prefix = if env.get("VERTEX_TEST_CANCEL").is_some() { "vic_" } else { "vib_" };
             let connection = match (env.get("TEST_POSTGRES_URL"),env.get("TEST_MYSQL_URL")) {
-                (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true}),
+                (Some(url), _) => json!({"driver":"pgsql","url":url,
+                    "search_path":env.get_utf8("VERTEX_TEST_SCHEMA")?}),
                 (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":prefix}),
                 _ => json!({"driver":"sqlite","database":env.get("VERTEX_TEST_DB")
                     .map_or_else(|| base.join("vertex.sqlite"), std::path::PathBuf::from)}),
@@ -214,7 +225,7 @@ async fn exercise_vertex_image_batch(
         })
         })?;
         let mut env = format!(
-            "AI_GATEWAY_ENABLED=true\nVERTEX_URL={url}\nVERTEX_TOKEN={token}\nVERTEX_TEST_IDENTITY={identity}\nKEY_A=gateway-a\nKEY_B=gateway-b\n"
+            "AI_GATEWAY_ENABLED=true\nVERTEX_URL={url}\nVERTEX_TOKEN={token}\nVERTEX_TEST_IDENTITY={identity}\nVERTEX_TEST_SCHEMA={namespace}\nKEY_A=gateway-a\nKEY_B=gateway-b\n"
         );
         if cancel_with_completed_image {
             env.push_str("VERTEX_TEST_CANCEL=true\n");
@@ -229,6 +240,15 @@ async fn exercise_vertex_image_batch(
         Ok(app)
     };
     let mut app = create_app("vertex-token", "service-account", None)?;
+    app.boot().await?;
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(Some("fixture"))?;
+    if db.get_driver_name() == "pgsql" {
+        db.unprepared(&format!("CREATE SCHEMA {namespace}")).await?;
+    }
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
