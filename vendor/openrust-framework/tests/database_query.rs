@@ -571,6 +571,39 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     }
     let mut no_count = table().after_query(|_| Ok(Vec::new()));
     assert_eq!(no_count.get_count_for_pagination("*").await.unwrap(), 0);
+    for (literal, expected) in [
+        ("' 7 '", Some(7)),
+        ("null", Some(0)),
+        ("'-1'", None),
+        ("'1.5'", None),
+    ] {
+        let replacement = db
+            .select(&format!("select {literal} as aggregate"), &[])
+            .await
+            .unwrap();
+        let normal = table()
+            .after_query({
+                let replacement = replacement.clone();
+                move |_| Ok(replacement.clone())
+            })
+            .count("*")
+            .await;
+        let mut paged = table().after_query(move |_| Ok(replacement.clone()));
+        let paged = paged.get_count_for_pagination("*").await;
+        if let Some(expected) = expected {
+            assert_eq!(normal.unwrap(), expected, "{literal}");
+            assert_eq!(paged.unwrap(), expected, "{literal}");
+        } else {
+            assert!(
+                matches!(normal, Err(DatabaseError::InvalidQuery(_))),
+                "{literal}"
+            );
+            assert!(
+                matches!(paged, Err(DatabaseError::InvalidQuery(_))),
+                "{literal}"
+            );
+        }
+    }
     let query = table().where_raw("id = ?", vec![99.into()]);
     let bindings = query.clean_bindings([
         ValueOperand::from(Expression::new("id + ?").with_bindings(vec![10.into()])),

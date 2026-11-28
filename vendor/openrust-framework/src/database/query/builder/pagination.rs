@@ -312,16 +312,8 @@ impl Builder<'_> {
         } else {
             count.apply_after_query_callbacks(rows)?
         };
-        let Some(value) = super::aggregate_value(rows)? else {
-            return Ok(0);
-        };
-        match value {
-            Value::Unsigned(value) => Ok(value),
-            Value::Integer(value) => {
-                u64::try_from(value).map_err(|_| DatabaseError::InvalidQuery("pagination count"))
-            }
-            _ => Err(DatabaseError::InvalidQuery("pagination count")),
-        }
+        super::count_value(super::aggregate_value(rows)?.unwrap_or(Value::Null))
+            .ok_or(DatabaseError::InvalidQuery("pagination count"))
     }
 
     fn cursor_order(&self) -> DatabaseResult<Vec<CursorOrder>> {

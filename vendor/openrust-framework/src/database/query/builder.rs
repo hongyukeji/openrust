@@ -1259,14 +1259,8 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn count(self, column: &str) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            match self.aggregate("count", column).await? {
-                Value::Null => Ok(0),
-                Value::Unsigned(count) => Ok(count),
-                Value::Integer(count) => {
-                    u64::try_from(count).map_err(|_| DatabaseError::InvalidQuery("count result"))
-                }
-                _ => Err(DatabaseError::InvalidQuery("count result")),
-            }
+            count_value(self.aggregate("count", column).await?)
+                .ok_or(DatabaseError::InvalidQuery("count result"))
         })
     }
 
@@ -1725,6 +1719,19 @@ fn pluck_column<'a>(row: &'a Row, output: &str) -> DatabaseResult<&'a Value> {
         .rfind(|(name, _)| name == output)
         .map(|(_, value)| value)
         .ok_or(DatabaseError::InvalidQuery("查询结果缺少 pluck 指定的列"))
+}
+
+fn count_value(value: Value) -> Option<u64> {
+    match value {
+        Value::Null => Some(0),
+        Value::Unsigned(count) => Some(count),
+        Value::Integer(count) => u64::try_from(count).ok(),
+        Value::Text(count) => count
+            .trim_matches(|ch: char| ch.is_ascii_whitespace())
+            .parse()
+            .ok(),
+        _ => None,
+    }
 }
 
 fn aggregate_value(rows: Vec<Row>) -> DatabaseResult<Option<Value>> {
