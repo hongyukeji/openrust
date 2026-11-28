@@ -10,10 +10,10 @@ use openrust::support::{
 use openrust_ai::{GeminiBatchRequest, ImageAttachment, TextEndpoint};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use crate::{
-    session_affinity,
+    gemini_batch_input, session_affinity,
     usage::gemini_batches::{Batch, BatchIdempotency, BatchReplay},
 };
 
@@ -120,7 +120,7 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         if gateway.usage_store.is_none() {
             return storage_error();
         }
-        let (payload, count) = match input.payload() {
+        let (mut payload, count) = match input.payload() {
             Ok(value) => value,
             Err(message) => return invalid(message),
         };
@@ -132,6 +132,15 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             && let Some(response) = replay(&gateway, &key, idempotency).await
         {
             return response;
+        }
+        // 保持已有请求摘要稳定。归组字段只用于关联供应商结果。
+        let original_ids = input.items.iter().flat_map(|item| {
+            std::iter::repeat_n(item.custom_id.as_str(), item.output_count.unwrap_or(1))
+        });
+        if let Some(requests) = gemini_batch_input::requests_mut(&mut payload) {
+            for (entry, original_id) in requests.iter_mut().zip(original_ids) {
+                entry["metadata"]["original_custom_id"] = json!(original_id);
+            }
         }
         gemini_batches::submit(
             &gateway,
@@ -572,21 +581,22 @@ fn inline_items(request: &Request, job: &Value) -> HttpResult {
         },
         _ => return invalid("status 无效"),
     };
-    let mut identifiers = HashSet::new();
+    let Ok(groups) = group_inline_items(job) else {
+        return invalid_results();
+    };
     let mut data = Vec::new();
-    for item in gemini_batches::batch_items(job).into_iter().flatten() {
-        let Some(id) = item["metadata"]["key"].as_str().filter(|id| !id.is_empty()) else {
-            return invalid_results();
-        };
-        if !identifiers.insert(id) {
-            return invalid_results();
-        }
-        let mut blobs = image_blobs(item);
+    for (id, items) in groups {
+        let mut blobs = items.iter().flat_map(|item| image_blobs(item));
         let first = blobs.next();
-        let status = match (item["error"].is_null(), item["response"].is_null(), first) {
-            (true, _, Some(_)) => "succeeded",
-            (true, true, None) => "pending",
-            _ => "failed",
+        let status = if first.is_some() {
+            "succeeded"
+        } else if items
+            .iter()
+            .any(|item| item["error"].is_null() && item["response"].is_null())
+        {
+            "pending"
+        } else {
+            "failed"
         };
         if filter.is_some_and(|filter| status != filter) {
             continue;
@@ -634,19 +644,22 @@ fn inline_content(request: &Request, job: &Value) -> HttpResult {
         },
         _ => return invalid("image_index 无效"),
     };
-    let Some(items) = gemini_batches::batch_items(job) else {
-        return not_found();
+    let Ok(groups) = group_inline_items(job) else {
+        return invalid_results();
     };
-    let mut matching = items
+    let items = groups
         .iter()
-        .filter(|item| item["metadata"]["key"] == custom_id);
-    let Some(item) = matching.next() else {
+        .find(|(id, _)| *id == custom_id)
+        .map(|(_, items)| items.as_slice());
+    let legacy = groups
+        .iter()
+        .flat_map(|(_, items)| items.iter().copied())
+        .find(|item| item["metadata"]["key"] == custom_id);
+    let items = items.or_else(|| legacy.as_ref().map(std::slice::from_ref));
+    let Some(items) = items else {
         return not_found();
     };
-    if matching.next().is_some() || !item["error"].is_null() {
-        return not_found();
-    }
-    let Some(blob) = image_blobs(item).nth(index) else {
+    let Some(blob) = items.iter().flat_map(|item| image_blobs(item)).nth(index) else {
         return not_found();
     };
     let image = blob["data"]
@@ -670,9 +683,36 @@ fn inline_content(request: &Request, job: &Value) -> HttpResult {
     )
 }
 
+fn group_inline_items(job: &Value) -> Result<Vec<(&str, Vec<&Value>)>, ()> {
+    let mut keys = HashSet::new();
+    let mut positions = HashMap::new();
+    let mut groups: Vec<(&str, Vec<&Value>)> = Vec::new();
+    for item in gemini_batches::batch_items(job).into_iter().flatten() {
+        let metadata = &item["metadata"];
+        let key = metadata["key"]
+            .as_str()
+            .filter(|key| !key.is_empty())
+            .ok_or(())?;
+        if !keys.insert(key) {
+            return Err(());
+        }
+        let id = match metadata.get("original_custom_id") {
+            Some(value) => value.as_str().filter(|id| !id.is_empty()).ok_or(())?,
+            None => key,
+        };
+        let index = *positions.entry(id).or_insert(groups.len());
+        if index == groups.len() {
+            groups.push((id, Vec::new()));
+        }
+        groups[index].1.push(item);
+    }
+    Ok(groups)
+}
+
 fn image_blobs(item: &Value) -> impl Iterator<Item = &Value> {
     item["response"]["candidates"]
         .as_array()
+        .filter(|_| item["error"].is_null())
         .into_iter()
         .flatten()
         .filter_map(|candidate| candidate["content"]["parts"].as_array())

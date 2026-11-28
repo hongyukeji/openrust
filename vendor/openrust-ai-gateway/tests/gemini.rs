@@ -214,9 +214,14 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 );
                 if operation.starts_with("public") {
                     let requests = &data["batch"]["inputConfig"]["requests"]["requests"];
-                    assert_eq!(requests.as_array().unwrap().len(), 2);
+                    assert_eq!(
+                        requests.as_array().unwrap().len(),
+                        if operation == "public-second" { 3 } else { 2 }
+                    );
                     assert_eq!(requests[0]["metadata"]["key"], "square_01");
                     assert_eq!(requests[1]["metadata"]["key"], "square_02");
+                    assert_eq!(requests[0]["metadata"]["original_custom_id"], "square");
+                    assert_eq!(requests[1]["metadata"]["original_custom_id"], "square");
                     assert_eq!(
                         requests[0]["request"]["generationConfig"]["imageConfig"]["aspectRatio"],
                         "1:1"
@@ -243,10 +248,13 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 "model":"models/gemini-3.1-flash-image"}});
             if operation == "content" {
                 result["response"] = json!({"inlinedResponses":{"inlinedResponses":[
-                    {"metadata":{"key":"square_01"},"response":{"candidates":[{"content":{"parts":[
+                    {"metadata":{"key":"square_01","original_custom_id":"square"},"response":{"candidates":[{"content":{"parts":[
                         {"text":"square"},{"inlineData":{"mimeType":"image/png","data":BATCH_PNG}}
                     ]}}]}},
-                    {"metadata":{"key":"square_02"},"error":{"code":13,"message":"private failure"}}
+                    {"metadata":{"key":"square_02","original_custom_id":"square"},"response":{"candidates":[{"content":{"parts":[
+                        {"inlineData":{"mimeType":"image/png","data":BATCH_PNG}}
+                    ]}}]}},
+                    {"metadata":{"key":"triangle","original_custom_id":"triangle"},"error":{"code":13,"message":"private failure"}}
                 ]}});
             }
             let result = result.to_string();
@@ -319,7 +327,8 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .header("authorization", "Bearer image-caller")
             .header("content-type", "application/json")
             .body(Body::from(json!({"model":"public-image","task_name":"Square","provider":"gemini_api",
-                "aspect_ratio":"1:1","items":[{"custom_id":"square","prompt":"A blue square","output_count":2}]}).to_string()))?,
+                "aspect_ratio":"1:1","items":[{"custom_id":"square","prompt":"A blue square","output_count":2},
+                    {"custom_id":"triangle","prompt":"A triangle"}]}).to_string()))?,
     ).await?;
     second.assert_ok();
     let second = second.json::<Value>()?;
@@ -352,8 +361,8 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(page["next_cursor"], "1");
     assert_eq!(
         page["data"],
-        json!([{"custom_id":"square_01","status":"succeeded",
-        "mime_type":"image/png","file_extension":"png","image_count":1,"error":null}])
+        json!([{"custom_id":"square","status":"succeeded",
+        "mime_type":"image/png","file_extension":"png","image_count":2,"error":null}])
     );
     let next = app
         .call(items("?limit=1&cursor=1", "image-caller")?)
@@ -361,21 +370,21 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     next.assert_ok();
     let next = next.json::<Value>()?;
     assert_eq!(next["has_more"], false);
-    assert_eq!(next["data"][0]["custom_id"], "square_02");
+    assert_eq!(next["data"][0]["custom_id"], "triangle");
     assert_eq!(next["data"][0]["status"], "failed");
     assert_eq!(next["data"][0]["error"]["code"], "image_batch_item_failed");
     let filtered = app.call(items("?status=failed", "image-caller")?).await?;
     filtered.assert_ok();
     assert_eq!(filtered.json::<Value>()?["data"], next["data"]);
     for (token, custom_id, expected) in [
-        ("text-caller", "square_01", StatusCode::NOT_FOUND),
-        ("image-caller", "square_01", StatusCode::OK),
-        ("image-caller", "square_02", StatusCode::NOT_FOUND),
+        ("text-caller", "square", StatusCode::NOT_FOUND),
+        ("image-caller", "square", StatusCode::OK),
+        ("image-caller", "triangle", StatusCode::NOT_FOUND),
     ] {
         let response = app
             .call(
                 http::Request::get(format!(
-                    "/v1/images/batches/{second_id}/items/{custom_id}/content?image_index=0"
+                    "/v1/images/batches/{second_id}/items/{custom_id}/content?image_index=1"
                 ))
                 .header("authorization", format!("Bearer {token}"))
                 .body(Body::empty())?,
