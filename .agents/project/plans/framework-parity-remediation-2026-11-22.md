@@ -1283,3 +1283,5 @@ TestResponse 的正文和可见文本包含、排除、顺序断言在失败时�
 TestResponse 的 JSON 路径、片段、结构、计数、类型与子集断言在失败时附带请求异常。真实 JSON HTTP 500 响应验证路径、片段、结构和计数的失败诊断。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项与 test_response_assertions 11 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-json-diagnostics.log。
 
 TestResponse 的视图断言及视图数据读取失败时附带响应诊断。真实 HTTP 500 验证非视图入口，实际渲染视图验证视图名、字段值与字段缺失断言保留显式附加的异常。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项与 test_response_metadata 9 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-view-diagnostics.log。
+
+TestResponse 的 Cookie 值、解密、过期和缺失断言失败时附带响应诊断。实际带 Cookie 的 HTTP 响应覆盖七种错误分支，并验证显式附加异常出现在诊断中。Windows x64 与 Rust 1.95.0 的 test_response_metadata 9 项与 test_response_assertions 11 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-cookie-diagnostics.log。

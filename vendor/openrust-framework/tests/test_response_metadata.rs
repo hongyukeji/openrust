@@ -269,6 +269,23 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
         .assert_cookie_not_expired("session")
         .assert_cookie_not_expired("short")
         .assert_cookie_missing("absent");
+    let response = response.with_exceptions([openrust::contracts::debug::SharedException::new(
+        std::io::Error::other("cookie-diagnostic"),
+    )]);
+    let checks: [fn(&TestResponse) -> &TestResponse; 7] = [
+        |response| response.assert_cookie("protected", Some("wrong")),
+        |response| response.assert_cookie("preferences", Some("wrong")),
+        |response| response.assert_plain_cookie("preferences", Some("wrong")),
+        |response| response.assert_plain_cookie("absent", None),
+        |response| response.assert_cookie_expired("future"),
+        |response| response.assert_cookie_not_expired("old"),
+        |response| response.assert_cookie_missing("session"),
+    ];
+    for check in checks {
+        let failure = catch_unwind(AssertUnwindSafe(|| check(&response)));
+        let detail = failure.unwrap_err().downcast::<String>().unwrap();
+        assert!(detail.contains("cookie-diagnostic"));
+    }
     for name in ["future", "session", "short", "absent"] {
         fails(&response, |response| {
             response.assert_cookie_expired(name);

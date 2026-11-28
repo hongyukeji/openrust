@@ -243,11 +243,12 @@ impl TestResponse {
     pub fn assert_cookie_expired(&self, name: &str) -> &Self {
         let cookie = self
             .raw_cookie(name)
-            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}"));
+            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}{}", self.response_diagnostic()));
         assert!(
             self.cookie_expiration(cookie)
                 .is_some_and(|expires| expires < self.assertion_time()),
-            "Cookie {name} 尚未过期"
+            "Cookie {name} 尚未过期{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -256,18 +257,23 @@ impl TestResponse {
     pub fn assert_cookie_not_expired(&self, name: &str) -> &Self {
         let cookie = self
             .raw_cookie(name)
-            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}"));
+            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}{}", self.response_diagnostic()));
         assert!(
             self.cookie_expiration(cookie)
                 .is_none_or(|expires| expires > self.assertion_time()),
-            "Cookie {name} 已过期"
+            "Cookie {name} 已过期{}",
+            self.response_diagnostic()
         );
         self
     }
 
     #[track_caller]
     pub fn assert_cookie_missing(&self, name: &str) -> &Self {
-        assert!(self.raw_cookie(name).is_none(), "响应包含 Cookie {name}");
+        assert!(
+            self.raw_cookie(name).is_none(),
+            "响应包含 Cookie {name}{}",
+            self.response_diagnostic()
+        );
         self
     }
 

@@ -172,26 +172,35 @@ impl TestResponse {
     fn cookie_value(&self, name: &str) -> String {
         let raw = self
             .raw_cookie(name)
-            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}"));
+            .unwrap_or_else(|| panic!("响应缺少 Cookie {name}{}", self.response_diagnostic()));
         let (_, value) = raw.split(';').next().unwrap().split_once('=').unwrap();
         percent_encoding::percent_decode_str(value)
             .decode_utf8()
-            .expect("Cookie 编码无效")
+            .unwrap_or_else(|_| panic!("Cookie {name} 编码无效{}", self.response_diagnostic()))
             .into_owned()
     }
     #[track_caller]
     pub fn assert_cookie(&self, name: &str, expected: Option<&str>) -> &Self {
         let cookie = self.cookie_value(name);
         if let Some(expected) = expected {
-            let encrypter = self.encrypter.as_ref().expect("应用没有绑定 Cookie 解密器");
-            let clear = encrypter.decrypt_string(&cookie).expect("Cookie 解密失败");
+            let encrypter = self.encrypter.as_ref().unwrap_or_else(|| {
+                panic!("应用没有绑定 Cookie 解密器{}", self.response_diagnostic())
+            });
+            let clear = encrypter
+                .decrypt_string(&cookie)
+                .unwrap_or_else(|_| panic!("Cookie {name} 解密失败{}", self.response_diagnostic()));
             let clear =
                 crate::cookie::CookieValuePrefix::validate(name, &clear, encrypter.get_all_keys())
-                    .expect("Cookie 名称前缀无效");
+                    .unwrap_or_else(|| {
+                        panic!("Cookie {name} 名称前缀无效{}", self.response_diagnostic())
+                    });
             assert_eq!(
-                std::str::from_utf8(clear).expect("Cookie 不是 UTF-8"),
+                std::str::from_utf8(clear).unwrap_or_else(|_| {
+                    panic!("Cookie {name} 不是 UTF-8{}", self.response_diagnostic())
+                }),
                 expected,
-                "Cookie {name} 不匹配"
+                "Cookie {name} 不匹配{}",
+                self.response_diagnostic()
             );
         }
         self
@@ -200,7 +209,12 @@ impl TestResponse {
     pub fn assert_plain_cookie(&self, name: &str, expected: Option<&str>) -> &Self {
         let cookie = self.cookie_value(name);
         if let Some(expected) = expected {
-            assert_eq!(cookie, expected, "Cookie {name} 不匹配");
+            assert_eq!(
+                cookie,
+                expected,
+                "Cookie {name} 不匹配{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
