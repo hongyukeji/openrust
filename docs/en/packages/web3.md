@@ -13,6 +13,8 @@ default = ["web3"]
 cargo run --features web3 -- artisan list
 ```
 
+## Tools
+
 - [Wallet Vanity Address Generation](web3/wallet-vanity.md)
 
 ## Configuration and connections

@@ -13,6 +13,8 @@ default = ["web3"]
 cargo run --features web3 -- artisan list
 ```
 
+## 工具
+
 - [錢包靚號生成](web3/wallet-vanity.md)
 
 ## 設定與連線
