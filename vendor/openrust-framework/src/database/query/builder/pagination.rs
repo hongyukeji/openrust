@@ -31,43 +31,52 @@ impl Builder<'_> {
 
     #[track_caller]
     pub fn paginate_with(
-        mut self,
+        self,
         options: PageOptions<'_>,
     ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let page = resolve_page(&options);
-            let size_and_offset = |size| {
-                let size = page_size(size)?;
-                Ok::<_, PaginationError>((size, page_offset(page, size)?))
-            };
-            let fixed = options
-                .per_page_using
-                .is_none()
-                .then(|| size_and_offset(options.per_page))
-                .transpose()?;
-            self = self.select_page_columns(options.columns);
-            let supplied_total = options.resolve_total()?;
-            let total = match supplied_total {
-                Some(total) => total,
-                None => self.pagination_count(&[Column::from("*")]).await?,
-            };
-            let (size, offset) = match fixed {
-                Some(fixed) => fixed,
-                None => size_and_offset(options.resolve_per_page(total)?)?,
-            };
-            let items = if total == 0 {
-                Vec::new()
-            } else {
-                self.limit(size).offset(offset).get().await?
-            };
+            let name = options.page_name;
+            let (items, total, page, size) = self.length_aware_page_rows(options).await?;
             Ok(LengthAwarePaginator::from_query(
                 items,
                 total,
                 page,
                 size,
-                Links::current(options.page_name),
+                Links::current(name),
             ))
         })
+    }
+
+    pub(in crate::database) async fn length_aware_page_rows(
+        mut self,
+        options: PageOptions<'_>,
+    ) -> DatabaseResult<(Vec<Row>, u64, u64, u64)> {
+        let page = resolve_page(&options);
+        let size_and_offset = |size| {
+            let size = page_size(size)?;
+            Ok::<_, PaginationError>((size, page_offset(page, size)?))
+        };
+        let fixed = options
+            .per_page_using
+            .is_none()
+            .then(|| size_and_offset(options.per_page))
+            .transpose()?;
+        self = self.select_page_columns(options.columns);
+        let supplied_total = options.resolve_total()?;
+        let total = match supplied_total {
+            Some(total) => total,
+            None => self.pagination_count(&[Column::from("*")]).await?,
+        };
+        let (size, offset) = match fixed {
+            Some(fixed) => fixed,
+            None => size_and_offset(options.resolve_per_page(total)?)?,
+        };
+        let items = if total == 0 {
+            Vec::new()
+        } else {
+            self.limit(size).offset(offset).get().await?
+        };
+        Ok((items, total, page, size))
     }
 
     #[track_caller]

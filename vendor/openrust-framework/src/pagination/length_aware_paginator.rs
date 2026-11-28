@@ -111,17 +111,6 @@ impl<T> LengthAwarePaginator<T> {
     pub fn through<U>(self, transform: impl FnMut(T) -> U) -> LengthAwarePaginator<U> {
         self.map(transform)
     }
-
-    pub(crate) fn map_items<U>(
-        self,
-        map: impl FnOnce(Vec<T>) -> Vec<U>,
-    ) -> LengthAwarePaginator<U> {
-        LengthAwarePaginator {
-            inner: self.inner.map_items(map),
-            total: self.total,
-            on_each_side: self.on_each_side,
-        }
-    }
 }
 
 impl<T> std::ops::Deref for LengthAwarePaginator<T> {
@@ -140,13 +129,17 @@ impl<T> std::ops::DerefMut for LengthAwarePaginator<T> {
 super::paginator_json!(LengthAwarePaginator);
 
 impl<M: crate::database::eloquent::Model> LengthAwarePaginator<M> {
-    pub(crate) fn apply_model_collection<E>(
-        &mut self,
-        transform: impl FnOnce(
-            crate::database::eloquent::Collection<M>,
-        ) -> Result<crate::database::eloquent::Collection<M>, E>,
-    ) -> Result<(), E> {
-        self.inner.apply_model_collection(transform)
+    pub(crate) fn from_model_query(
+        models: crate::database::eloquent::Collection<M>,
+        total: u64,
+        page: u64,
+        size: u64,
+        links: Links,
+    ) -> Self {
+        let (items, keys) = models.into_parts();
+        let mut paginator = Self::from_query(items, total, page, size, links);
+        paginator.inner.keys = keys;
+        paginator
     }
 }
 

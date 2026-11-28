@@ -2567,6 +2567,34 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 .await?;
             assert_eq!(cursor.items().len(), 2);
             assert_eq!(*steps.lock().unwrap(), ["cursor", "results", "path"]);
+            for total in [5, 0] {
+                steps.lock().unwrap().clear();
+                let on_models = steps.clone();
+                let page = IndexedArticle::query()?
+                    .after_query(move |models| {
+                        on_models.lock().unwrap().push("models");
+                        Ok(models)
+                    })
+                    .paginate_with(PageOptions {
+                        page_name: "callback-order",
+                        per_page: Some(2),
+                        total_using: Some(&|| {
+                            steps.lock().unwrap().push("total");
+                            Ok(Some(total))
+                        }),
+                        ..Default::default()
+                    })
+                    .await?;
+                assert_eq!(page.current_page(), 2);
+                assert_eq!(page.total(), total);
+                if total == 0 {
+                    assert!(page.items().is_empty());
+                    assert_eq!(*steps.lock().unwrap(), ["page", "total", "path"]);
+                } else {
+                    assert_eq!(page.items().len(), 2);
+                    assert_eq!(*steps.lock().unwrap(), ["page", "total", "models", "path"]);
+                }
+            }
             Ok(json!({
                 "calculated": calculated.map(|model| id(model.get_key())),
                 "supplied": supplied.total(),

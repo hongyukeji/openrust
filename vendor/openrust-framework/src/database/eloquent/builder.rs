@@ -2936,21 +2936,24 @@ impl<M: Model> Builder<'static, M> {
         let key = self.qualify_column(M::metadata().primary_key);
         let callbacks = mem::take(&mut self.after_query);
         let (query, hydration) = self.hydration_query()?;
-        let mut page = query
+        let name = options.page_name;
+        let (rows, total, page, size) = query
             .order_for_pagination(&key)
-            .paginate_with(options)
-            .await?
-            .map_items(|rows| hydration.rows(rows));
-        hydrate(page.items_mut(), &hydration.connection)?;
-        super::concerns::has_events::retrieved(page.items_mut(), &hydration.connection).await?;
-        load_eager(hydration.eager, page.items_mut()).await?;
-        let callbacks = if page.total() == 0 {
-            &[][..]
-        } else {
-            &callbacks
-        };
-        page.apply_model_collection(|models| run_after_query(callbacks, models))?;
-        Ok(page)
+            .length_aware_page_rows(options)
+            .await?;
+        let mut models = hydration.rows(rows);
+        hydrate(&mut models, &hydration.connection)?;
+        super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+        load_eager(hydration.eager, &mut models).await?;
+        let callbacks = if total == 0 { &[][..] } else { &callbacks };
+        let models = run_after_query(callbacks, M::new_collection(models))?;
+        Ok(LengthAwarePaginator::from_model_query(
+            models,
+            total,
+            page,
+            size,
+            Links::current(name),
+        ))
     }
 
     #[track_caller]
