@@ -26,6 +26,7 @@ pub(super) struct Continuation {
 
 pub(in crate::protocol) struct Upstream {
     idle: Arc<Mutex<VecDeque<IdleConnection>>>,
+    completed: Arc<Mutex<Option<IdleConnection>>>,
     lane: StreamId,
     continuation: Option<Continuation>,
     pub(in crate::protocol) warmup: bool,
@@ -40,9 +41,27 @@ impl Upstream {
     ) -> Self {
         Self {
             idle,
+            completed: Arc::new(Mutex::new(None)),
             lane,
             continuation,
             warmup,
+        }
+    }
+
+    pub(super) fn cache_completed(&self) {
+        let Some(connection) = self
+            .completed
+            .lock()
+            .ok()
+            .and_then(|mut entry| entry.take())
+        else {
+            return;
+        };
+        if let Ok(mut idle) = self.idle.lock() {
+            if idle.len() == MAX_STREAMS {
+                idle.pop_front();
+            }
+            idle.push_back(connection);
         }
     }
 
@@ -92,11 +111,11 @@ impl Upstream {
             header::CONTENT_TYPE,
             HeaderValue::from_static("text/event-stream"),
         );
-        let idle = self.idle.clone();
+        let completed = self.completed.clone();
         let lane = self.lane.clone();
         let stream = async_stream::stream! {
             let mut response_id = None;
-            // 只有读到完整终态的连接才允许复用。断流或下游关闭会丢弃连接。
+            // 终态通过网关校验和结算后，下游回合才会将连接移入空闲池。
             loop {
                 let Ok(Some(Ok(frame))) = tokio::time::timeout(Duration::from_secs(60), socket.next()).await else {
                     break;
@@ -135,14 +154,11 @@ impl Upstream {
                 }
                 let bytes = format!("data: {event}\n\n").into();
                 if matches!(kind, "response.completed" | "response.incomplete") {
-                    if let Ok(mut idle) = idle.lock() {
-                        if idle.len() == MAX_STREAMS {
-                            idle.pop_front();
-                        }
+                    if let Ok(mut completed) = completed.lock() {
                         let previous = (kind == "response.completed").then(|| {
                             event["response"]["id"].as_str().map(str::to_owned)
                         }).flatten();
-                        idle.push_back(IdleConnection { lane, scope, previous, socket });
+                        *completed = Some(IdleConnection { lane, scope, previous, socket });
                     }
                     yield Ok(bytes);
                     break;

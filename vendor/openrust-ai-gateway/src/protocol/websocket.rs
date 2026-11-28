@@ -438,7 +438,7 @@ async fn run(
             &mut request,
             TextEndpoint::Responses,
             None,
-            Some(upstream),
+            Some(&upstream),
             None,
         ))
         .await
@@ -498,6 +498,7 @@ async fn run(
         }
         let message = Message::Text(Value::Object(data).to_string().into());
         if let Some(terminal) = terminal {
+            upstream.cache_completed();
             return Ok((message, terminal));
         }
         let frame = match created {

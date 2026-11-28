@@ -620,7 +620,7 @@ async fn relay_request(
     request: &mut Request,
     endpoint: TextEndpoint,
     path_model: Option<String>,
-    websocket: Option<websocket::Upstream>,
+    websocket: Option<&websocket::Upstream>,
     image_task: Option<image_tasks::Delivery<'_>>,
 ) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
@@ -1484,7 +1484,7 @@ async fn relay_request(
             RelayTransport::AlphaSearch(search, session)
         } else if let Some(parts) = uploads.take() {
             RelayTransport::Multipart(parts)
-        } else if let Some(websocket) = &websocket {
+        } else if let Some(websocket) = websocket {
             RelayTransport::WebSocket(websocket, key.relay_scope(&name, target))
         } else {
             RelayTransport::Json(relay_scope)

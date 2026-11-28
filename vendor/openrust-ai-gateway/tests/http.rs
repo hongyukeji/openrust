@@ -931,16 +931,25 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         assert_eq!(connection, 0);
                         return;
                     }
-                    if matches!(input, "client-close" | "wrong-terminal") {
-                        assert_eq!(connection, if input == "wrong-terminal" { 2 } else { 3 });
+                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output") {
+                        assert_eq!(connection, match input {
+                            "wrong-terminal" => 2,
+                            "invalid-output" => 3,
+                            _ => 4,
+                        });
                         let created = json!({"type":"response.created","response":{
                             "id":format!("resp_{input}"),"object":"response","model":"private-responses",
                             "status":"in_progress","output":[]}});
                         socket.send(Message::Text(created.to_string().into())).await.unwrap();
-                        if input == "wrong-terminal" {
+                        if input != "client-close" {
+                            let (id, output) = if input == "wrong-terminal" {
+                                ("resp_other_turn", json!([]))
+                            } else {
+                                ("resp_invalid-output", json!([{"type":"compaction","encrypted_content":"fixture"}]))
+                            };
                             let terminal = json!({"type":"response.completed","response":{
-                                "id":"resp_other_turn","object":"response","model":"private-responses",
-                                "status":"completed","output":[],"usage":{"input_tokens":47}}});
+                                "id":id,"object":"response","model":"private-responses",
+                                "status":"completed","output":output,"usage":{"input_tokens":47}}});
                             socket.send(Message::Text(terminal.to_string().into())).await.unwrap();
                         }
                         let end = timeout(Duration::from_secs(5), socket.recv()).await.unwrap();
@@ -1056,17 +1065,18 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         .unwrap()?;
     let rejected: Value = serde_json::from_str(frame.to_text()?)?;
     assert_eq!(rejected["error"]["code"], "unsupported_event", "{rejected}");
-    let event =
-        json!({"type":"response.create","model":"public-responses","input":"wrong-terminal"});
-    socket
-        .send(WebSocketMessage::Text(event.to_string().into()))
-        .await?;
-    for kind in ["response.created", "error"] {
-        let frame = timeout(Duration::from_secs(5), socket.next())
-            .await?
-            .unwrap()?;
-        let event: Value = serde_json::from_str(frame.to_text()?)?;
-        assert_eq!(event["type"], kind, "{event}");
+    for input in ["wrong-terminal", "invalid-output"] {
+        let event = json!({"type":"response.create","model":"public-responses","input":input});
+        socket
+            .send(WebSocketMessage::Text(event.to_string().into()))
+            .await?;
+        for kind in ["response.created", "error"] {
+            let frame = timeout(Duration::from_secs(5), socket.next())
+                .await?
+                .unwrap()?;
+            let event: Value = serde_json::from_str(frame.to_text()?)?;
+            assert_eq!(event["type"], kind, "{event}");
+        }
     }
     let event = json!({"type":"response.create","model":"public-responses","input":"client-close"});
     socket
@@ -1107,7 +1117,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 4);
+    assert_eq!(connections.load(Ordering::SeqCst), 5);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1126,8 +1136,11 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 8, "{report}");
-    assert!(rows.iter().all(|row| row["input_tokens"] != 47));
+    assert_eq!(rows.len(), 9, "{report}");
+    assert!(
+        rows.iter()
+            .any(|row| row["outcome"] == "invalid_upstream_response")
+    );
     let warmup = rows.iter().find(|row| row["output_tokens"] == 0).unwrap();
     assert_eq!(warmup["input_tokens"], 4);
     assert_eq!(warmup["model"], "public-responses");

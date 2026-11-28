@@ -1193,3 +1193,5 @@ G04 的后台 JSON 创建在登记上游资源前检查响应对象类型。回�
 原生 Responses WebSocket 在收到 response.created 后记录当前上游响应 ID。回环夹具随后发送属于另一响应的终态，网关关闭该上游连接、报告中断并丢弃错误终态携带的用量。下一轮建立新连接。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项回归。日志位于 target/tmp/moderation-win-02f9871d9/gateway-websocket-terminal-id-*.log。G07 仍需接入转向帧及后继响应生命周期。
 
 G07 的下游入口已按官方事件参考校验转向帧字段和用户消息结构，从连接中已发布的活动响应 ID 推导通道。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 1 项回环验收，覆盖禁止提交 stream_id、拒绝非用户消息、拒绝未知父响应及识别同连接的活动父响应。同连接的有效转向当前仍返回 unsupported_event，后续接入上游发送、独立预算及后继生命周期。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-steer-validation-*.log。
+
+原生 Responses WebSocket 的上游连接在终态通过网关校验并结算后才进入空闲池。回环夹具发送归属匹配但包含无法封装的压缩输出的终态，网关返回错误、关闭上游，下一轮建立新连接。正常终态后的连接复用继续通过。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-websocket-reuse-protection-*.log。
