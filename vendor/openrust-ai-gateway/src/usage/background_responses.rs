@@ -39,6 +39,15 @@ impl UsageStore {
         at: i64,
         limit: u64,
     ) -> DatabaseResult<Vec<openrust::database::Row>> {
+        self.deferred_due(PENDING, at, limit).await
+    }
+
+    pub(super) async fn deferred_due(
+        &self,
+        outcome: &str,
+        at: i64,
+        limit: u64,
+    ) -> DatabaseResult<Vec<openrust::database::Row>> {
         self.connection
             .table(TABLE)
             .use_write_pdo()
@@ -49,7 +58,7 @@ impl UsageStore {
                 "background_target",
                 "background_poll_at",
             ])
-            .r#where("outcome", "=", PENDING)
+            .r#where("outcome", "=", outcome)
             .r#where("background_poll_at", "<=", at)
             .where_null("finished_at")
             .order_by("background_poll_at", "asc")
@@ -65,11 +74,21 @@ impl UsageStore {
         due: i64,
         next: i64,
     ) -> DatabaseResult<bool> {
+        self.claim_deferred(PENDING, id, due, next).await
+    }
+
+    pub(super) async fn claim_deferred(
+        &self,
+        outcome: &str,
+        id: &str,
+        due: i64,
+        next: i64,
+    ) -> DatabaseResult<bool> {
         Ok(self
             .connection
             .table(TABLE)
             .r#where("id", "=", id)
-            .r#where("outcome", "=", PENDING)
+            .r#where("outcome", "=", outcome)
             .r#where("background_poll_at", "=", due)
             .where_null("finished_at")
             .update(Record::from([("background_poll_at".into(), next.into())]))

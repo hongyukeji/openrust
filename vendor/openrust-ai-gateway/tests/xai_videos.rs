@@ -30,6 +30,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             ("POST", "generations"),
             ("GET", "provider-4"),
             ("GET", "provider-4"),
+            ("GET", "provider-4"),
         ] {
             let (stream, _) = timeout(Duration::from_secs(8), listener.accept()).await??;
             let mut socket = BufReader::new(stream);
@@ -175,6 +176,19 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         assert_eq!(id.len(), 26);
         let usage = || db.table("ai_gateway_usage").r#where("request_id", "=", id);
         assert_eq!(usage().where_null("finished_at").count("*").await?, 1);
+        if index == 4 {
+            for expected in [1, 0] {
+                let command = app
+                    .artisan(["ai:gateway:videos:recover", "--limit=1"])
+                    .await;
+                command.assert_successful();
+                assert_eq!(
+                    serde_json::from_str::<Value>(&command.stdout)?,
+                    json!({"claimed":expected,"terminal":expected})
+                );
+            }
+            assert_eq!(usage().where_not_null("finished_at").count("*").await?, 1);
+        }
         for (token, path, expected) in [
             (
                 "video-b",

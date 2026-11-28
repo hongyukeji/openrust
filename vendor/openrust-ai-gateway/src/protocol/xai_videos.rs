@@ -154,7 +154,10 @@ async fn submit(
         return upstream_error();
     };
     task.upstream_id = upstream_id;
-    if store.attach_xai_video(&task).await.is_err() {
+    let Some(attempt_id) = attempt.attempt_id() else {
+        return unavailable();
+    };
+    if store.attach_xai_video(&task, attempt_id).await.is_err() {
         return unavailable();
     }
     attempt.outcome("video_pending");
@@ -215,7 +218,7 @@ async fn status(request: &mut Request, download: bool) -> HttpResult {
     let Some(state @ ("pending" | "done" | "expired" | "failed")) = data["status"].as_str() else {
         return upstream_error();
     };
-    if let Some(settlement) = video_settlement(&task, state, &data)
+    if let Some(settlement) = video_settlement(&task, state, &data, response.status())
         && store.finish_xai_video(&task, settlement).await.is_err()
     {
         return unavailable();
@@ -240,7 +243,86 @@ async fn status(request: &mut Request, download: bool) -> HttpResult {
     Response::json(StatusCode::OK, result)
 }
 
-fn video_settlement(task: &VideoTask, state: &str, data: &Value) -> Option<Settlement> {
+pub(crate) async fn recover(
+    gateway: &Gateway,
+    limit: u64,
+) -> openrust::database::DatabaseResult<Value> {
+    use openrust::database::DatabaseError;
+    let store = gateway
+        .usage_store
+        .as_ref()
+        .ok_or(DatabaseError::InvalidQuery("未启用网关用量记录"))?;
+    let mut claimed = 0;
+    let mut terminal = 0;
+    for (attempt, id, due) in store.due_xai_videos(limit).await? {
+        if !store.claim_xai_video(&attempt, due).await? {
+            continue;
+        }
+        claimed += 1;
+        let Some(task) = store.xai_video_for_recovery(&id).await? else {
+            continue;
+        };
+        let Some(target) = gateway
+            .models
+            .get(&task.model)
+            .into_iter()
+            .flat_map(|model| model.video_recovery_targets())
+            .find(|target| scope(&task.model, target).as_deref() == Some(&task.scope))
+        else {
+            continue;
+        };
+        let cache = gateway.account_cache_store.as_deref();
+        let lease = if let Some(account) = &target.account {
+            if let Some(cooldown) = &account.cooldown
+                && !matches!(cooldown.remaining(cache).await, Ok(None))
+            {
+                continue;
+            }
+            match account.acquire(cache).await {
+                Ok(Admission::Allowed(lease)) => lease,
+                _ => continue,
+            }
+        } else {
+            None
+        };
+        let video = target.provider.xai_video_gateway().expect("已校验视频连接");
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            video.get_video(&task.upstream_id),
+        )
+        .await;
+        if let Some(lease) = lease {
+            let _ = lease.release().await;
+        }
+        let Ok(Ok(response)) = result else {
+            continue;
+        };
+        let data = if response.status() == StatusCode::GONE {
+            json!({"status":"expired"})
+        } else if response.successful() {
+            let Ok(data) = response.json::<Value>() else {
+                continue;
+            };
+            data
+        } else {
+            continue;
+        };
+        if let Some(state) = data["status"].as_str()
+            && let Some(settlement) = video_settlement(&task, state, &data, response.status())
+        {
+            store.finish_xai_video(&task, settlement).await?;
+            terminal += 1;
+        }
+    }
+    Ok(json!({"claimed":claimed,"terminal":terminal}))
+}
+
+fn video_settlement(
+    task: &VideoTask,
+    state: &str,
+    data: &Value,
+    status: StatusCode,
+) -> Option<Settlement> {
     let outcome = match state {
         "done" => "completed",
         "failed" => "video_failed",
@@ -250,7 +332,7 @@ fn video_settlement(task: &VideoTask, state: &str, data: &Value) -> Option<Settl
     let mut context: openrust::log::LogContext = [
         ("upstream_endpoint".into(), json!(task.operation)),
         ("upstream_request_id".into(), json!(task.upstream_id)),
-        ("status".into(), json!(200)),
+        ("status".into(), json!(status.as_u16())),
     ]
     .into_iter()
     .collect();

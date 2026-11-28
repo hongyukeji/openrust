@@ -726,7 +726,9 @@ AI SDK 的具名 xAI 连接已提供视频生成、编辑、延长和状态查�
 
 在 `ai_gateway.video_task_result_origins` 配置可信 HTTPS 来源后，完成状态返回网关内容路径，下载支持 MP4 和 WebM，单个响应上限 128 MiB。Windows 三库使用回环任务上游和媒体 HTTP 客户端桩验证通用与操作专属下载入口、无版本入口、跨 Key 拒绝、拒绝未配置来源、签名保留、无 Authorization 头及实际返回字节。日志为 `gateway-xai-video-content*.log`。SQLite 图片编辑回归通过，日志为 `gateway-xai-video-image-regression.log`。
 
-提交登记一次出站用量，状态查询或下载首次读到终态时结算。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 核对终态、任务归属、返回时长、供应商 USD ticks 和重复读取只保留一行。日志为 `gateway-xai-video-usage*.log`。SQLite 后台 Responses 三项回归通过，过期对账用例首轮回环超时后单测重跑通过，日志为 `gateway-xai-video-background-*.log`。费率、预算预占、无人轮询的终态归集及供应商实机继续验收。
+提交登记一次出站用量，状态查询或下载首次读到终态时结算。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 核对终态、任务归属、返回时长、供应商 USD ticks 和重复读取只保留一行。日志为 `gateway-xai-video-usage*.log`。SQLite 后台 Responses 三项回归通过，过期对账用例首轮回环超时后单测重跑通过，日志为 `gateway-xai-video-background-*.log`。
+
+新任务在保存上游 ID 的同一事务登记后台轮询。`ai:gateway:videos:recover --limit=50` 从原上游连接读取已到期轮询的任务，使用数据库条件更新抢占，仍未完成的任务可在 60 秒后再查。Windows 三库验证无客户端查询时由命令完成结算、重复执行不再派发及后续状态和下载仍沿用原归属，日志为 `gateway-xai-video-recovery*.log`。此前登记的旧任务继续由状态或下载入口归集，费率、预算预占及供应商实机继续验收。
 
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
