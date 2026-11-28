@@ -440,7 +440,10 @@ impl ScalarRule {
                     crate::support::Str::upper(text)
                 }
             }),
-            Self::Ascii => value.as_str().is_some_and(str::is_ascii),
+            Self::Ascii => value.as_str().is_some_and(|text| {
+                text.bytes()
+                    .all(|byte| matches!(byte, b'\t' | b'\n' | b'\r' | 0x10 | 0x13 | b' '..=b'~'))
+            }),
             Self::Pattern {
                 expression,
                 numeric,

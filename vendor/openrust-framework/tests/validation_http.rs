@@ -365,6 +365,7 @@ impl FormRequest for Upload {
             "encoding-uu" => RuleSet::parse([("attachments.*", "required|file|encoding:UUENCODE")]),
             "strict-base64" => RuleSet::new().field("value", [Rule::required(), Rule::base64()]),
             "strict-base64-string" => RuleSet::parse([("value", "required|base64")]),
+            "ascii" => RuleSet::parse([("value", "required|ascii")]),
             "encoding-utf7" => RuleSet::parse([("attachments.*", "required|file|encoding:UTF-7")]),
             "encoding-utf7-imap" => RuleSet::new().field(
                 "attachments.*",
@@ -2226,6 +2227,27 @@ async fn real_uploads_classify_file_content_and_distinguish_legacy_encodings() {
     }
     assert!(RuleSet::parse([("file", "encoding:latin1")]).is_err());
     assert!(RuleSet::parse([("file", "encoding:US-ASCII")]).is_err());
+    server.abort();
+}
+
+#[tokio::test]
+async fn ascii_rule_checks_the_fixed_printable_and_control_byte_set_over_http() {
+    let (address, server) = start(std::env::temp_dir()).await;
+    for (value, status) in [
+        ("a\t\n\r\u{10}\u{13}b", 200),
+        ("a\u{0}b", 422),
+        ("a\u{7f}b", 422),
+        ("é", 422),
+    ] {
+        send(
+            address,
+            "/api/upload/ascii",
+            json!({"value":value}),
+            false,
+            status,
+        )
+        .await;
+    }
     server.abort();
 }
 

@@ -165,7 +165,9 @@ async fn date_comparisons_use_each_fields_format_and_compare_fractional_instants
 async fn ascii_and_scalar_rule_absence_nullable_and_required_follow_validation_lifecycle() {
     for (value, expected) in [
         (json!("hello"), true),
-        (json!("a\u{0}b"), true),
+        (json!("a\u{0}b"), false),
+        (json!("a\u{7f}b"), false),
+        (json!("a\t\n\r\u{10}\u{13}b"), true),
         (json!("中文"), false),
         (json!(12), false),
         (json!(false), false),
