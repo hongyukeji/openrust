@@ -12,3 +12,10 @@
 - PostgreSQL 18.7、MySQL 8.4.13 各通过 database 与 Redis 8.10.3 双节点组合。SQLite 完成同主机迁移兼容性验证。该结果限于选定的增量迁移。较早的 ID 契约切换、已启用清理后的降级、繁忙生产数据库迁移和真实跨主机仍按各自发布门禁验收。
 
 新制品的应用及两个 Webhook 包通过定向格式检查和验收目标严格 Clippy，Python 语法检查通过。全工作区格式检查仍报告[三处既有差异](backend-interruption.md)。共享轮询夹具的 SQLite 和 PostgreSQL 基础拓扑回归通过。
+
+
+## Windows x64 滚动升级复验
+
+用 Rust 1.95.0 从 f4461a881a4d2bd8ceae065ceff90cd128fb4e9b 和 2a6a06277ffaf77dc9fc5eef5c428caec0379bfb 的独立归档构建两份 Windows 制品。隔离清单登记双 Webhook 特性的夹具 example，依赖使用 locked。默认链接的新版夹具首次在 Worker 中主线程栈溢出。用 cargo rustc 和 /STACK:16777216 重新链接两份夹具，与 Windows 正式入口的 16 MiB 栈设置一致。最终两份制品的 SHA256 分别为 6e39d74ef665043786baab250b9e98353a34338dbd70425c55034bcd275880b9 和 3e6afc3ad40668b76d16b31e7e6108129a64336fcf14352986c85aa53b12ad83。
+
+SQLite 数据库队列、PostgreSQL 18.7 和 MySQL 8.4.13 各自的数据库队列及 Redis 8.12.0 共五组退出 0。验证兼容迁移、逐节点切换、双向 Worker 交接、幂等投递 ID 和原退避历史。构建与复验均由项目构建守卫运行，日志位于 target/tmp/webhook-recovery-win/rolling-*-stack-build.log 和 rolling-stack-win-*.log。生产流量和物理跨主机仍按各自门禁验收。
