@@ -179,13 +179,11 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let token = environment.get("OPENAI_ADMIN_API_KEY")
                     .filter(|token| !token.trim().is_empty())
                     .ok_or_else(|| ConsoleError::new("请配置 OPENAI_ADMIN_API_KEY"))?;
-                let report = openai_costs::fetch(&token, project, provider, day, revision, input.has_option("complete"))
+                let result = store.pull_openai_cost_report(openai_costs::Pull {
+                    token: &token, project, provider, day, revision,
+                    complete: input.has_option("complete"),
+                }, actor.into())
                     .await?;
-                let result = store.import_cost_report(report, actor.into()).await
-                    .map_err(|error| match error {
-                        openrust::database::DatabaseError::InvalidQuery(reason) => ConsoleError::new(reason),
-                        _ => ConsoleError::new("无法导入网关账单"),
-                    })?;
                 write_json(output, json!(result))?;
                 Ok(0)
             })

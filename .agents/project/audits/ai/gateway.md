@@ -885,7 +885,7 @@ Windows 三库补验过期后的账单归属。DeepSeek 报表使用同一上游
 
 Windows 三库使用合成报表验证 Artisan 先登记第 2 页，独立命令读取断点后补齐第 1 页并生成完整报告。重复页去重，同一版本内容变化被拒绝。更正金额作为新版本导入，旧报告仍可按原 ID 查阅。日志为 `gateway-billing-paginated-correction*.log`。供应商 API 拉取和定时执行继续见 B10。
 
-`ai:gateway:billing:pull-openai <day> <project> <provider> --actor=<actor>` 使用 `OPENAI_ADMIN_API_KEY` 读取已结束的 UTC 日。项目 ID 过滤供应商账单，`provider` 指定该项目对应的网关连接。金额按原币种以十二位小数精度归集。命令在收到该日全部分页后提交一份报表。重试从当日首页开始，确认该日数据完整时使用 `--complete`，更正时递增 `--revision`。Windows 三库通过 HTTP 夹具验证第二页失败时无部分入账、重试、重复导入和更正，日志为 `gateway-openai-cost-pull*.log`。组织成本聚合报表按日核对。正式读取待验。 [OpenAI 组织用量接口](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage)
+`ai:gateway:billing:pull-openai <day> <project> <provider> --actor=<actor>` 使用 `OPENAI_ADMIN_API_KEY` 读取已结束的 UTC 日。项目 ID 过滤供应商账单，`provider` 指定该项目对应的网关连接。金额按原币种以十二位小数精度归集。命令在收到该日全部分页后提交一份报表。确认该日数据完整时使用 `--complete`，更正时递增 `--revision`。每页通过数据库条件更新保存下一游标和累计金额。Windows 三库通过 HTTP 夹具验证第二页失败时无部分入账，重试使用原游标，导入后清除断点。同一版本重复导入保持幂等。日志为 `gateway-openai-cost-checkpoint*.log`。组织成本聚合报表按日核对。正式读取待验。 [OpenAI 组织用量接口](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage)
 
 将日期参数设为 `yesterday` 可在应用的 Artisan 调度器登记日任务，命令按执行时刻选择上一 UTC 日。Windows 三库通过 `schedule:run` 和 HTTP 夹具验证窗口与报表登记。日志为 `gateway-openai-cost-schedule*.log`。
 
