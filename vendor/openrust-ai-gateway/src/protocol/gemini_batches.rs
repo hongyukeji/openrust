@@ -120,6 +120,7 @@ pub(super) enum Presentation<'a> {
     Image {
         task_name: &'a str,
         idempotency: Option<&'a BatchIdempotency>,
+        source_keys: &'a [Option<String>],
     },
 }
 
@@ -171,7 +172,7 @@ pub(super) async fn submit(
         rewrite_input_models(&mut payload, &target.upstream_model);
         let source_keys = match presentation {
             Presentation::Native(keys) => keys,
-            Presentation::Image { .. } => None,
+            Presentation::Image { source_keys, .. } => Some(source_keys),
         };
         let upload = match source_keys
             .map(|keys| upload::prepared_source(&payload, keys))

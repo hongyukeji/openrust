@@ -152,11 +152,19 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .is_err()
     );
 
+    let upload_url = format!(
+        "http://{}/upload/v1beta/files?session=batch",
+        upstream.local_addr()?
+    );
     let fixture = tokio::spawn(async move {
         for operation in [
             "native",
+            "upload-start",
+            "upload-first",
             "public",
             "get",
+            "upload-start",
+            "upload-second",
             "public-second",
             "get-second",
             "file-job",
@@ -190,6 +198,10 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                     "GET /download/v1beta/files/image-results:download?alt=media HTTP/1.1"
                 }
                 "cancel" => "POST /v1beta/batches/private-public:cancel HTTP/1.1",
+                "upload-start" => "POST /upload/v1beta/files HTTP/1.1",
+                "upload-first" | "upload-second" => {
+                    "POST /upload/v1beta/files?session=batch HTTP/1.1"
+                }
                 _ => "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1",
             };
             assert_eq!(line.trim_end(), expected);
@@ -204,14 +216,59 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
             assert_eq!(headers["x-goog-api-key"], "server-only");
+            if operation == "upload-start" {
+                assert_eq!(headers["x-goog-upload-command"], "start");
+                assert_eq!(
+                    headers["x-goog-upload-header-content-type"],
+                    "application/jsonl"
+                );
+                socket.get_mut().write_all(format!(
+                    "HTTP/1.1 200 OK\r\nX-Goog-Upload-URL: {upload_url}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                ).as_bytes()).await?;
+                continue;
+            }
+            if matches!(operation, "upload-first" | "upload-second") {
+                assert_eq!(headers["x-goog-upload-command"], "upload, finalize");
+                let mut body = vec![0; headers["content-length"].parse()?];
+                socket.read_exact(&mut body).await?;
+                let rows = std::str::from_utf8(&body)?
+                    .lines()
+                    .map(serde_json::from_str::<Value>)
+                    .collect::<Result<Vec<_>, _>>()?;
+                assert_eq!(rows.len(), if operation == "upload-second" { 3 } else { 2 });
+                assert_eq!(rows[0]["key"], "image.square.square_01");
+                assert_eq!(rows[1]["key"], "image.square.square_02");
+                assert_eq!(
+                    rows[0]["request"]["generationConfig"]["responseModalities"],
+                    json!(["TEXT", "IMAGE"])
+                );
+                assert_eq!(
+                    rows[0]["request"]["generationConfig"]["imageConfig"]["aspectRatio"],
+                    "1:1"
+                );
+                assert_eq!(
+                    rows[0]["request"]["contents"][0]["parts"][0]["text"],
+                    "A blue square"
+                );
+                let name = if operation == "upload-second" {
+                    "files/source-second"
+                } else {
+                    "files/source-first"
+                };
+                let body = json!({"file":{"name":name}}).to_string();
+                socket.get_mut().write_all(format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()
+                ).as_bytes()).await?;
+                continue;
+            }
             if operation == "file-body" {
                 let content = json!({"candidates":[{"content":{"parts":[
                     {"inlineData":{"mimeType":"image/png","data":BATCH_PNG}}
                 ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1}});
                 let body = [
-                    json!({"metadata":{"key":"square_01","original_custom_id":"square"},"response":content}),
-                    json!({"metadata":{"key":"square_02","original_custom_id":"square"},"response":content}),
-                    json!({"key":"triangle","status":{"code":13,"message":"private failure"}}),
+                    json!({"key":"image.square.square_01","response":content}),
+                    json!({"key":"image.square.square_02","response":content}),
+                    json!({"key":"image.triangle.triangle","status":{"code":13,"message":"private failure"}}),
                 ].map(|row| row.to_string()).join("\n");
                 socket.get_mut().write_all(format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/jsonl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
@@ -223,35 +280,24 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 let mut body = vec![0; headers["content-length"].parse()?];
                 socket.read_exact(&mut body).await?;
                 let data: Value = serde_json::from_slice(&body)?;
-                let item = &data["batch"]["inputConfig"]["requests"]["requests"][0];
-                assert_eq!(
-                    item["request"]["generationConfig"]["responseModalities"],
-                    if operation == "native" {
+                if operation == "native" {
+                    let item = &data["batch"]["inputConfig"]["requests"]["requests"][0];
+                    assert_eq!(
+                        item["request"]["generationConfig"]["responseModalities"],
                         json!(["IMAGE"])
-                    } else {
-                        json!(["TEXT", "IMAGE"])
-                    }
-                );
-                assert_eq!(
-                    item["request"]["contents"][0]["parts"][0]["text"],
-                    "A blue square"
-                );
-                if operation.starts_with("public") {
-                    let requests = &data["batch"]["inputConfig"]["requests"]["requests"];
-                    assert_eq!(
-                        requests.as_array().unwrap().len(),
-                        if operation == "public-second" { 3 } else { 2 }
                     );
-                    assert_eq!(requests[0]["metadata"]["key"], "square_01");
-                    assert_eq!(requests[1]["metadata"]["key"], "square_02");
-                    assert_eq!(requests[0]["metadata"]["original_custom_id"], "square");
-                    assert_eq!(requests[1]["metadata"]["original_custom_id"], "square");
                     assert_eq!(
-                        requests[0]["request"]["generationConfig"]["imageConfig"]["aspectRatio"],
-                        "1:1"
+                        item["request"]["contents"][0]["parts"][0]["text"],
+                        "A blue square"
                     );
-                } else {
                     assert_eq!(item["metadata"]["key"], "square");
+                } else {
+                    let source = if operation == "public-second" {
+                        "files/source-second"
+                    } else {
+                        "files/source-first"
+                    };
+                    assert_eq!(data["batch"]["inputConfig"], json!({"fileName":source}));
                 }
             }
             let id = match operation {

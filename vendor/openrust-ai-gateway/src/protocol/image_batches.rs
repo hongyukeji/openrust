@@ -121,7 +121,7 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         if gateway.usage_store.is_none() {
             return storage_error();
         }
-        let (mut payload, count) = match input.payload() {
+        let (payload, count) = match input.payload() {
             Ok(value) => value,
             Err(message) => return invalid(message),
         };
@@ -138,11 +138,15 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         let original_ids = input.items.iter().flat_map(|item| {
             std::iter::repeat_n(item.custom_id.as_str(), item.output_count.unwrap_or(1))
         });
-        if let Some(requests) = gemini_batch_input::requests_mut(&mut payload) {
-            for (entry, original_id) in requests.iter_mut().zip(original_ids) {
-                entry["metadata"]["original_custom_id"] = json!(original_id);
-            }
-        }
+        let requests = gemini_batch_input::requests(&payload).expect("已构造图片批次");
+        let source_keys: Vec<_> = requests
+            .iter()
+            .zip(original_ids)
+            .map(|(entry, original)| {
+                let key = entry["metadata"]["key"].as_str().expect("已构造任务项标识");
+                Some(format!("image.{original}.{key}"))
+            })
+            .collect();
         gemini_batches::submit(
             &gateway,
             &key,
@@ -153,6 +157,7 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             gemini_batches::Presentation::Image {
                 task_name: &input.task_name,
                 idempotency: idempotency.as_ref(),
+                source_keys: &source_keys,
             },
         )
         .await
@@ -837,7 +842,10 @@ fn group_inline_items(job: &Value) -> Result<Vec<(&str, Vec<&Value>)>, ()> {
         }
         let id = match metadata.get("original_custom_id") {
             Some(value) => value.as_str().filter(|id| !id.is_empty()).ok_or(())?,
-            None => key,
+            None => key
+                .strip_prefix("image.")
+                .and_then(|encoded| encoded.split_once('.'))
+                .map_or(key, |(original, _)| original),
         };
         let index = *positions.entry(id).or_insert(groups.len());
         if index == groups.len() {
