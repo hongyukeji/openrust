@@ -3,13 +3,21 @@ use openrust_ai::TextEndpoint;
 
 use super::{Settlement, TABLE as USAGE_TABLE, UsageStore, finish_usage};
 use crate::{
-    billing::{self, ChargePlan},
+    billing::{self, Amount, ChargePlan},
     budget,
     managed_keys::{integer, now, text},
     output_quota,
 };
 
 const TABLE: &str = "ai_gateway_gemini_batches";
+
+#[derive(Default)]
+pub(crate) struct BatchBilling {
+    pub(crate) settled_at: Option<i64>,
+    pub(crate) hold_amount: Option<String>,
+    pub(crate) actual_cost: Option<String>,
+    pub(crate) currency: Option<String>,
+}
 
 pub(crate) struct BatchIdempotency {
     pub(crate) scope: String,
@@ -72,6 +80,56 @@ impl Batch {
 }
 
 impl UsageStore {
+    pub(crate) async fn gemini_batch_billing(&self, batch: &Batch) -> DatabaseResult<BatchBilling> {
+        let row = self
+            .connection
+            .table(USAGE_TABLE)
+            .use_write_pdo()
+            .select(["finished_at", "reserved_receivable_atoms"])
+            .r#where("id", "=", batch.id.as_str())
+            .first()
+            .await?;
+        let Some(row) = row else {
+            return Ok(BatchBilling::default());
+        };
+        let settled_at = integer(&row, "finished_at")?;
+        let hold_amount = integer(&row, "reserved_receivable_atoms")?
+            .map(|atoms| String::from(Amount::from_atoms(atoms)));
+        let charge = self
+            .connection
+            .table(billing::TABLE)
+            .use_write_pdo()
+            .select(["state", "amount", "currency"])
+            .r#where("attempt_id", "=", batch.id.as_str())
+            .r#where("direction", "=", "receivable")
+            .first()
+            .await?;
+        let currency = charge.as_ref().and_then(|row| {
+            if let Some(Value::Text(currency)) = row.get("currency") {
+                Some(currency.clone())
+            } else {
+                None
+            }
+        });
+        let actual_cost =
+            charge
+                .as_ref()
+                .and_then(|row| match (row.get("state"), row.get("amount")) {
+                    (Some(Value::Text(state)), Some(Value::Text(amount)))
+                        if matches!(state.as_str(), "priced" | "not_billable") =>
+                    {
+                        Some(amount.clone())
+                    }
+                    _ => None,
+                });
+        Ok(BatchBilling {
+            settled_at,
+            hold_amount,
+            actual_cost,
+            currency,
+        })
+    }
+
     pub(crate) async fn gemini_batch_has_settlement(&self, batch: &Batch) -> DatabaseResult<bool> {
         Ok(self.gemini_batch_settled_at(batch).await?.is_some())
     }

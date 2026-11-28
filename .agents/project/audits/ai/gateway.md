@@ -710,6 +710,8 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 
 图片批次响应从网关用量账本读取 `settled_at`。Windows 三库验证活动批次返回空值，读完供应商结果并归集用量后返回实际结算时间，重复清理保留该时间。日志为 `gateway-image-batch-settlement-view*.log`。金额字段待补齐。
 
+图片批次从账本读取 `hold_amount`、`actual_cost` 和 `currency`。`actual_cost` 对应调用方实际应收，金额沿用账本十进制字符串。Windows 三库核对终态实测应收 `0.000004 USD`，并验证提交时应收为空及未启用预算时预占为空。日志为 `gateway-image-batch-billing-view*.log`。提交时费用估算待补齐。
+
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
 ### Responses 原生上游 WebSocket
