@@ -2710,7 +2710,15 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         .order_by("rank_number", "asc")
         .paginate(2)
         .await?;
-    assert_eq!(distinct.total(), 3);
+    assert_eq!(distinct.total(), 5);
+    assert_eq!(
+        distinct
+            .items()
+            .iter()
+            .map(|row| row.get("rank_number").unwrap().clone())
+            .collect::<Vec<_>>(),
+        [1.into(), 2.into()]
+    );
     let empty = table().r#where("id", "<", 0).paginate(2).await?;
     assert!(empty.items().is_empty());
     assert_eq!((empty.total(), empty.last_page()), (0, 1));

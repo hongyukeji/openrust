@@ -1231,3 +1231,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 ad748e012 为基线补齐 TestResponse 的会话字段和闪存输入缺失列表。Rust 分别使用 assert_session_missing_keys 和 assert_session_missing_inputs。真实会话验证显式空值、缺失字段和列表含现有字段时失败，原闪存消费时点通过回归。Windows x64 与 Rust 1.95.0 的两个集成目标共 20 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-session-missing-lists.log。[固定上游 TestResponse](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php)
 
 以 7d74d3713 为基线对齐 Query Builder 的越界页查询。固定 Laravel 在总数大于零时始终读取请求页。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 实测越界页返回空数据且执行一次结果回调，总数为零时跳过取数据。日志为 target/tmp/eloquent-hydration-win/query-out-of-range-paginate*.log。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)
+
+复验整套分页 HTTP 时修正遗留断言。普通 DISTINCT 的 COUNT(*) 总数为 5，第一页投影仍返回两个去重值。Windows x64 的 SQLite 和 MySQL 8.4.13 分页 HTTP 用例通过。日志为 target/tmp/eloquent-hydration-win/query-pagination-sqlite-http.log 和 query-pagination-mysql-http.log。
