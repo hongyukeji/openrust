@@ -90,7 +90,8 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         "fallback_locale": fallback_locale,
         "faker_locale": get(env, "APP_FAKER_LOCALE", locale)?,
         // 默认 "*" 自动发现全部可用语言。将 APP_SUPPORTED_LOCALES 留空可关闭语言协商。
-        // 在 .env 中可用英文逗号分隔候选语言，例如 APP_SUPPORTED_LOCALES=en,zh-Hans,zh-Hant。
+        // 使用英文逗号分隔候选语言。
+        // 例如在 .env 中设置 APP_SUPPORTED_LOCALES=en,zh-Hans,zh-Hant
         "supported_locales": get_supported_locales(env, "APP_SUPPORTED_LOCALES", "*")?,
         // 保存语言偏好的表单字段名。
         "locale_form_field": get(env, "APP_LOCALE_FORM_FIELD", "locale")?,
@@ -133,7 +134,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         |--------------------------------------------------------------------------
         |
         | APP_DISABLED_RUNNERS 接受逗号分隔的运行器名称，用于关闭随应用启动的对应进程内任务。
-        | 例如在 .env 中设置 APP_DISABLED_RUNNERS=queue,schedule,reverb,grpc。
+        | 例如在 .env 中设置 APP_DISABLED_RUNNERS=queue,schedule,reverb,grpc
         |
         */
         "disabled_runners": list(env.get_utf8("APP_DISABLED_RUNNERS")?.unwrap_or_default()),
