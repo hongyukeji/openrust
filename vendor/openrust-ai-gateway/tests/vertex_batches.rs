@@ -65,7 +65,12 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
                 let (name, value) = line.split_once(':').unwrap();
                 headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
-            assert_eq!(headers["authorization"], "Bearer vertex-token");
+            let token = if step < 2 {
+                "Bearer vertex-token"
+            } else {
+                "Bearer rotated-token"
+            };
+            assert_eq!(headers["authorization"], token);
             let length = headers
                 .get("content-length")
                 .map(|value| value.parse())
@@ -119,10 +124,14 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
         }
         Ok::<_, Box<dyn Error + Send + Sync>>(())
     });
-    let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
-        builder.with_providers(providers).with_config(|base, env| {
+    let create_app = |token: &str,
+                      identity: &str,
+                      database: Option<&std::path::Path>|
+     -> Result<TestApp, Box<dyn Error + Send + Sync>> {
+        let app = TestApp::create(|builder| {
+            let mut providers = openrust_ai::openrust_providers();
+            providers.extend(openrust_ai_gateway::openrust_providers());
+            builder.with_providers(providers).with_config(|base, env| {
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             gateway["models"] = json!({"image":{"provider":"vertex","model":"gemini-3.1-flash-image",
                 "endpoints":["batchGenerateContent"],"gemini_image_batches":true}});
@@ -133,23 +142,32 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             let connection = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
                 (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"vib_","prefix_indexes":true}),
                 (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"vib_"}),
-                _ => json!({"driver":"sqlite","database":base.join("vertex.sqlite")}),
+                _ => json!({"driver":"sqlite","database":env.get("VERTEX_TEST_DB")
+                    .map_or_else(|| base.join("vertex.sqlite"), std::path::PathBuf::from)}),
             };
             Ok([
                 ("ai_gateway".into(),gateway),
                 ("ai".into(),json!({"providers":{"vertex":{"driver":"vertex","url":endpoint,
                     "storage_url":endpoint,"project":"fixture-project","location":"us-central1",
-                    "storage_prefix":"gs://fixture-bucket/images/","key_env":"VERTEX_TOKEN"}}})),
+                    "storage_prefix":"gs://fixture-bucket/images/","key_env":"VERTEX_TOKEN",
+                    "credential_identity":env.get_utf8("VERTEX_TEST_IDENTITY")?}}})),
                 ("database".into(),json!({"default":"fixture","connections":{"fixture":connection}})),
             ].into())
         })
-    })?;
-    std::fs::write(
-        app.root().join(".env.testing"),
-        format!(
-            "AI_GATEWAY_ENABLED=true\nVERTEX_URL={url}\nVERTEX_TOKEN=vertex-token\nKEY_A=gateway-a\nKEY_B=gateway-b\n"
-        ),
-    )?;
+        })?;
+        let mut env = format!(
+            "AI_GATEWAY_ENABLED=true\nVERTEX_URL={url}\nVERTEX_TOKEN={token}\nVERTEX_TEST_IDENTITY={identity}\nKEY_A=gateway-a\nKEY_B=gateway-b\n"
+        );
+        if let Some(database) = database {
+            env.push_str(&format!(
+                "VERTEX_TEST_DB=\"{}\"\n",
+                database.display().to_string().replace('\\', "/")
+            ));
+        }
+        std::fs::write(app.root().join(".env.testing"), env)?;
+        Ok(app)
+    };
+    let mut app = create_app("vertex-token", "service-account", None)?;
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -177,6 +195,18 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
     let batch = accepted.json::<Value>()?;
     assert_eq!(batch["provider"], "vertex");
     let path = format!("/v1/images/batches/{}", batch["id"].as_str().unwrap());
+    let database = app.root().join("vertex.sqlite");
+    let mut wrong_principal = create_app("rotated-token", "another-account", Some(&database))?;
+    let denied = wrong_principal
+        .call(
+            http::Request::get(&path)
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+    let _initial_app = app;
+    let mut app = create_app("rotated-token", "service-account", Some(&database))?;
     for (token, status) in [
         ("gateway-b", StatusCode::NOT_FOUND),
         ("gateway-a", StatusCode::OK),

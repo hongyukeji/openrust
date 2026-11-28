@@ -299,6 +299,21 @@ impl Connection {
         let credential = self
             .credential()?
             .map(|token| format!("{:x}", Sha256::digest(token)));
+        self.namespace(protocol, credential)
+    }
+
+    pub(crate) fn request_namespace_for_principal(
+        &self,
+        protocol: &str,
+        principal: &str,
+    ) -> AiResult<String> {
+        self.credential()?.ok_or(AiError::MissingCredential)?;
+        let identity = serde_json::to_string(&(self.config.key_env.as_deref(), principal))
+            .map_err(|_| AiError::InvalidConfiguration("providers.<name>.key_env"))?;
+        self.namespace(protocol, Some(identity))
+    }
+
+    fn namespace(&self, protocol: &str, credential: Option<String>) -> AiResult<String> {
         let connection = (self.name(), &self.config.url, protocol, credential);
         let identity = if self.headers.is_empty() {
             serde_json::to_vec(&connection)
