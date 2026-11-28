@@ -1259,3 +1259,5 @@ Query Builder 的 value 保留显式投影并读取首行的第一列。未选�
 Query Builder 的 pluck 与 implode 保留显式投影并按输出列名取值，支持表限定列和 AS 别名。缺失目标列时返回查询错误。Rust 的行结果回调仍在取列前执行。键控取值和取列后回调留待后续裁决。Windows x64 与 Rust 1.95.0 下 SQLite 查询回归 28 项通过，PostgreSQL 18.7、MySQL 8.4.13 各通过投影专项用例。日志为 target/tmp/eloquent-hydration-win/query-pluck-projection*.log。[固定 Laravel Query Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)
 
 Query Builder 增加 pluck_keyed，返回有序集合并复用 Eloquent 的标量键转换。覆盖显式投影、同列用作键和值、数值字符串键、NULL 键和重复键覆盖。Windows x64 与 Rust 1.95.0 下 database_query 28 项与 eloquent_scopes 2 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过键控专项用例。取列后回调仍待裁决。日志为 target/tmp/eloquent-hydration-win/query-pluck-keyed*.log。
+
+Query Builder 对齐取列后的结果回调，提供 after_pluck 与 after_keyed_pluck 两个类型化入口。行回调先执行，非空标量列表或完成重复键覆盖的集合随后按注册顺序进入相应回调。Windows x64 与 Rust 1.95.0 下 database_query 28 项与 eloquent_scopes 2 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 均通过取列回调专项。日志为 target/tmp/eloquent-hydration-win/query-pluck-callbacks*.log。

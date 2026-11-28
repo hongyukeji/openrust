@@ -626,6 +626,43 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         .await
         .unwrap();
     assert_eq!(same_column.get(3), Some(&Value::Integer(3)));
+    assert_eq!(
+        table()
+            .before_query(|query| Ok(query.after_pluck(|mut values| {
+                assert_eq!(values, [Value::from("second"), Value::from("third")]);
+                values.reverse();
+                Ok(values)
+            })))
+            .r#where("id", ">", 1)
+            .order_by("id", "asc")
+            .implode("label", "|")
+            .await
+            .unwrap(),
+        "third|second"
+    );
+    let mapped = table()
+        .select(["id", "label"])
+        .select_raw("'same' as grouping_key", vec![])
+        .order_by("id", "asc")
+        .after_keyed_pluck(|mut values| {
+            assert_eq!(values.count(), 1);
+            assert_eq!(values.get("same"), Some(&Value::from("third")));
+            values.put("added", Value::Integer(4));
+            Ok(values)
+        })
+        .pluck_keyed("label", "grouping_key")
+        .await
+        .unwrap();
+    assert_eq!(mapped.get("added"), Some(&Value::Integer(4)));
+    assert!(
+        table()
+            .r#where("id", "=", 99)
+            .after_pluck(|_| panic!("空查询不应调用取列回调"))
+            .pluck("label")
+            .await
+            .unwrap()
+            .is_empty()
+    );
     assert!(table().select(["label"]).pluck("id").await.is_err());
     assert_eq!(
         table()

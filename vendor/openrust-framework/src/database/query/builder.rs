@@ -111,6 +111,8 @@ struct GroupLimit {
 
 type BeforeQuery = dyn for<'a> Fn(Builder<'a>) -> DatabaseResult<Builder<'a>> + Send + Sync;
 type AfterQuery = dyn Fn(Vec<Row>) -> DatabaseResult<Vec<Row>> + Send + Sync;
+type AfterPluck = dyn Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync;
+type AfterKeyedPluck = dyn Fn(Collection<Value>) -> DatabaseResult<Collection<Value>> + Send + Sync;
 
 /// Builds and executes a query using the grammar of the selected connection.
 pub struct Builder<'connection> {
@@ -136,6 +138,8 @@ pub struct Builder<'connection> {
     use_write: bool,
     before_query: Vec<Arc<BeforeQuery>>,
     after_query: Vec<Arc<AfterQuery>>,
+    after_pluck: Vec<Arc<AfterPluck>>,
+    after_keyed_pluck: Vec<Arc<AfterKeyedPluck>>,
     binding_changes: Option<Box<bindings::Changes>>,
     binary_text_column: Option<String>,
 }
@@ -196,6 +200,8 @@ impl<'connection> Builder<'connection> {
             use_write: false,
             before_query: Vec::new(),
             after_query: Vec::new(),
+            after_pluck: Vec::new(),
+            after_keyed_pluck: Vec::new(),
             binding_changes: None,
             binary_text_column: None,
         }
@@ -685,6 +691,8 @@ impl<'connection> Builder<'connection> {
             use_write: self.use_write,
             before_query: self.before_query.clone(),
             after_query: self.after_query.clone(),
+            after_pluck: self.after_pluck.clone(),
+            after_keyed_pluck: self.after_keyed_pluck.clone(),
             binding_changes: self.binding_changes.clone(),
             binary_text_column: self.binary_text_column.clone(),
         }
@@ -887,12 +895,16 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn get(mut self) -> impl Future<Output = DatabaseResult<Vec<Row>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.apply_before_query_callbacks()?;
-            let (sql, bindings) = self.compile(None)?;
-            let mut rows = self.execute(&sql, &bindings).await?;
-            self.remove_group_rank(&mut rows);
-            self.apply_after_query_callbacks(rows)
+            self.get_rows().await
         })
+    }
+
+    async fn get_rows(&mut self) -> DatabaseResult<Vec<Row>> {
+        self.apply_before_query_callbacks()?;
+        let (sql, bindings) = self.compile(None)?;
+        let mut rows = self.execute(&sql, &bindings).await?;
+        self.remove_group_rank(&mut rows);
+        self.apply_after_query_callbacks(rows)
     }
 
     /// Streams the query results without collecting them into a vector.
@@ -1102,21 +1114,50 @@ impl<'connection> Builder<'connection> {
         }
     }
 
+    /// 注册在取列完成后处理非空标量列表的回调。
+    #[must_use]
+    pub fn after_pluck(
+        mut self,
+        callback: impl Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync + 'static,
+    ) -> Self {
+        self.after_pluck.push(Arc::new(callback));
+        self
+    }
+
+    /// 注册在取列和重复键覆盖完成后处理非空集合的回调。
+    #[must_use]
+    pub fn after_keyed_pluck(
+        mut self,
+        callback: impl Fn(Collection<Value>) -> DatabaseResult<Collection<Value>>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.after_keyed_pluck.push(Arc::new(callback));
+        self
+    }
+
     #[track_caller]
     pub fn pluck(self, column: &str) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             let output = pluck_output(column);
-            let query = if self.has_columns() {
+            let mut query = if self.has_columns() {
                 self
             } else {
                 self.select([column])
             };
-            query
-                .get()
+            let mut values = query
+                .get_rows()
                 .await?
                 .into_iter()
                 .map(|row| pluck_column(&row, output).cloned())
-                .collect()
+                .collect::<DatabaseResult<Vec<_>>>()?;
+            if !values.is_empty() {
+                for callback in &query.after_pluck {
+                    values = callback(values)?;
+                }
+            }
+            Ok(values)
         })
     }
 
@@ -1128,7 +1169,7 @@ impl<'connection> Builder<'connection> {
         key: &str,
     ) -> impl Future<Output = DatabaseResult<Collection<Value>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let query = if self.has_columns() {
+            let mut query = if self.has_columns() {
                 self
             } else if key == column {
                 self.select([column])
@@ -1137,10 +1178,15 @@ impl<'connection> Builder<'connection> {
             };
             let (output, key_output) = (pluck_output(column), pluck_output(key));
             let mut values = Collection::new();
-            for row in query.get().await? {
+            for row in query.get_rows().await? {
                 let key = pluck_column(&row, key_output)?.clone();
                 let value = pluck_column(&row, output)?.clone();
                 values.put(crate::database::value::pluck_array_key(key)?, value);
+            }
+            if !values.is_empty() {
+                for callback in &query.after_keyed_pluck {
+                    values = callback(values)?;
+                }
             }
             Ok(values)
         })
