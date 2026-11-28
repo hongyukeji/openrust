@@ -19,6 +19,7 @@ use crate::{
     reconciliation,
 };
 
+pub(crate) mod ark_video_tasks;
 mod background_responses;
 mod batch_recovery;
 pub(crate) mod gemini_batch_files;

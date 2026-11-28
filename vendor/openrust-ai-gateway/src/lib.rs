@@ -19,6 +19,8 @@ mod accounts;
 mod aggregate_costs;
 #[path = "../database/migrations/2026_11_26_000011_create_ai_gateway_cost_totals_table.rs"]
 mod aggregate_costs_migration;
+#[path = "../database/migrations/2026_11_28_000036_create_ai_gateway_ark_video_tasks_table.rs"]
+mod ark_video_tasks_migration;
 #[path = "../database/migrations/2026_11_27_000023_add_audio_duration_to_ai_gateway_usage.rs"]
 mod audio_duration_migration;
 #[path = "../database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs"]
@@ -278,6 +280,10 @@ static USAGE_MIGRATIONS: &[MigrationEntry] = &[
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000035_create_ai_gateway_xai_video_tasks_table.rs",
         &xai_video_tasks_migration::MIGRATION,
     ),
+    MigrationEntry::new(
+        "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000036_create_ai_gateway_ark_video_tasks_table.rs",
+        &ark_video_tasks_migration::MIGRATION,
+    ),
 ];
 
 #[derive(Default, Deserialize)]
@@ -464,6 +470,10 @@ impl ServiceProvider for AiGatewayServiceProvider {
                     (
                         "database/migrations/2026_11_28_000035_create_ai_gateway_xai_video_tasks_table.rs",
                         include_bytes!("../database/migrations/2026_11_28_000035_create_ai_gateway_xai_video_tasks_table.rs"),
+                    ),
+                    (
+                        "database/migrations/2026_11_28_000036_create_ai_gateway_ark_video_tasks_table.rs",
+                        include_bytes!("../database/migrations/2026_11_28_000036_create_ai_gateway_ark_video_tasks_table.rs"),
                     ),
                 ],
                 "ai-gateway-migrations",

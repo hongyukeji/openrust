@@ -49,6 +49,7 @@ pub(crate) mod image_tasks;
 mod image_upload;
 mod live;
 pub(crate) use live::LiveObserver;
+mod ark_videos;
 mod resources;
 pub(crate) mod response_state;
 mod system_one;
@@ -62,6 +63,9 @@ mod xai_transcription;
 pub(crate) mod xai_videos;
 
 pub(crate) fn routes() -> Result<(), RoutingError> {
+    for prefix in ["/api/v3", "/v3"] {
+        Route::group(RouteGroup::new().prefix(prefix), ark_videos::routes)?;
+    }
     Route::group(RouteGroup::new().prefix("/v1"), |router| {
         shared_routes(router)?;
         router.get("/images/batches/models", image_batches::models)?;
@@ -144,6 +148,7 @@ fn shared_routes(router: &mut Router) -> Result<(), RoutingError> {
         .streaming_body(xai_transcription::MAX_BODY_BYTES);
     xai_custom_voices::routes(router)?;
     xai_videos::routes(router)?;
+    ark_videos::routes(router)?;
     router.post("/messages/count_tokens", count_message_tokens)?;
     responses_routes(router)
 }
