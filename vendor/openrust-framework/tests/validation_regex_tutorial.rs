@@ -78,6 +78,8 @@ async fn regex_modifiers_match_fixed_php_and_reject_unknown_flags() {
     }
     assert!(Rule::parse(r"regex:/\C/u").is_err());
     assert!(Rule::parse(r"regex:/\C/").is_ok());
+    assert!(Rule::parse(r"regex:/(*UTF)\C/").is_ok());
+    assert!(Rule::parse(r"regex:/(*UTF)\C/u").is_err());
     for pattern in ["§x§", "界x界", "/x/\0", "/x/\t"] {
         assert!(
             Rule::parse(&format!("regex:{pattern}")).is_err(),
@@ -91,6 +93,12 @@ async fn regex_modifiers_match_fixed_php_and_reject_unknown_flags() {
         ("/(*UTF)é/Ai", "xÉ", false),
         ("/(*UTF)é/i", "xÉ", true),
         ("/(*CRLF)^word/m", "other\r\nword", true),
+        ("/^cat$/SX", "cat", true),
+        ("/^cat$/SX", "xcat", false),
+        (r"/^(?<letter>a)\1$/n", "aa", true),
+        (r"/^(?-n:(a))\1$/n", "aa", true),
+        (r"/^k$/iu", "K", true),
+        (r"/^k$/iur", "K", false),
     ] {
         let mut validator = Factory::default()
             .make(
