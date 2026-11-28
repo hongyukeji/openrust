@@ -32,7 +32,7 @@ enum Unknown {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Budget {
-    currency: String,
+    pub(crate) currency: String,
     daily_limit: Amount,
     pub(crate) max_output_tokens: i64,
     #[serde(default)]
@@ -189,21 +189,32 @@ impl Budget {
             };
             if let Some(atoms) = atoms {
                 *payload = capped;
-                let (window, id) = self.window(scope);
-                let (group, account) = match scope {
-                    BudgetScope::Group(group) => (group.into(), None),
-                    BudgetScope::Account(account) => (String::new(), Some(account.into())),
-                };
-                return Ok(Some(BudgetReservation {
-                    id,
-                    group,
-                    account,
-                    currency: self.currency.clone(),
-                    window,
-                    atoms,
-                    limit: self.daily_limit.atoms().expect("已校验预算配置"),
-                }));
+                return self.reserve_amount(scope, Some(atoms));
             }
+        }
+        self.reserve_amount(scope, None)
+    }
+
+    pub(crate) fn reserve_amount(
+        &self,
+        scope: BudgetScope<'_>,
+        atoms: Option<i64>,
+    ) -> Result<Option<BudgetReservation>, &'static str> {
+        if let Some(atoms) = atoms {
+            let (window, id) = self.window(scope);
+            let (group, account) = match scope {
+                BudgetScope::Group(group) => (group.into(), None),
+                BudgetScope::Account(account) => (String::new(), Some(account.into())),
+            };
+            return Ok(Some(BudgetReservation {
+                id,
+                group,
+                account,
+                currency: self.currency.clone(),
+                window,
+                atoms,
+                limit: self.daily_limit.atoms().expect("已校验预算配置"),
+            }));
         }
         match self.unknown {
             Unknown::Reject => Err("无法确认此上游请求的货币费用上限"),

@@ -107,9 +107,14 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             gateway["keys"] = json!({"a":{"key_env":"VIDEO_KEY_A","models":["video"]},
                 "b":{"key_env":"VIDEO_KEY_B","models":["video"]}});
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["groups"]["team"] = json!({"models":["video"],
+                "budget":{"currency":"USD","daily_limit":"3","max_output_tokens":5}});
+            gateway["keys"]["a"]["group"] = json!("team");
+            gateway["accounts"]["video"]["budget"] =
+                json!({"currency":"USD","daily_limit":"0.25","max_output_tokens":5});
             gateway["billing"] = json!({
                 "enabled":true,"version":"video-fixture",
-                "upstream":{"video":{"upstream-video":{"currency":"USD","input":"0","output":"0"}}},
+                "upstream":{"video":{"upstream-video":{"currency":"USD","input":"0","output":"0","video_max_cost":"0.1"}}},
                 "downstream":{"video":{"currency":"USD","input":"0","output":"0","video_per_second":"0.075"}}
             });
             let database = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
@@ -287,6 +292,24 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             assert_eq!(charge.get("state"), Some(&DbValue::Text("priced".into())));
         }
     }
+    for (path, code) in [
+        ("/v1/videos/extensions", "budget_exceeded"),
+        ("/v1/videos", "account_budget_exceeded"),
+    ] {
+        let denied = app
+            .call(
+                http::Request::post(path)
+                    .header("authorization", "Bearer video-a")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        json!({"model":"video","prompt":"A square","duration":5}).to_string(),
+                    ))?,
+            )
+            .await?;
+        assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(denied.json::<Value>()?["error"]["code"], code);
+    }
+    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 4);
     upstream.await??;
     Ok(())
 }

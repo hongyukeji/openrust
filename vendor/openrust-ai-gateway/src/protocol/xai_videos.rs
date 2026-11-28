@@ -7,8 +7,8 @@ use openrust_ai::XaiVideoOperation;
 use serde_json::{Value, json};
 
 use super::{
-    Admission, Gateway, HttpResult, Protocol, Target, account_state_unavailable, admit, authorize,
-    request_too_large,
+    Admission, Gateway, HttpResult, Protocol, Target, UsageAdmission, account_state_unavailable,
+    admit, authorize, request_too_large,
 };
 use crate::{
     billing::Amount,
@@ -91,9 +91,18 @@ async fn submit(
     else {
         return not_found();
     };
-    if key.live_has_budget_or_quota(target) {
-        return invalid("视频任务暂无法验证当前预算或配额");
+    if key.output_quota().is_some() {
+        return invalid("视频任务不适用输出 Token 配额");
     }
+    let max_seconds = match operation {
+        XaiVideoOperation::Generate => 15,
+        XaiVideoOperation::Edit => 9,
+        XaiVideoOperation::Extend => 25,
+    };
+    let pricing = match gateway.video_charges(&key, &model, target, max_seconds) {
+        Ok(pricing) => pricing,
+        Err(message) => return invalid(message),
+    };
     if let Some(response) = admit(&key, PROTOCOL).await? {
         return Ok(response);
     }
@@ -125,8 +134,18 @@ async fn submit(
         }
         return unavailable();
     }
-    let Ok(mut attempt) = gateway.video_usage(&key, &task, target, name, lease).await else {
-        return unavailable();
+    let mut attempt = match gateway
+        .video_usage(&key, &task, target, name, lease, pricing)
+        .await
+    {
+        Ok(attempt) => attempt,
+        Err(UsageAdmission::BudgetLimited(retry)) => {
+            return budget_exceeded("budget_exceeded", "分组货币预算不足", retry);
+        }
+        Err(UsageAdmission::AccountBudgetLimited(retry)) => {
+            return budget_exceeded("account_budget_exceeded", "上游连接成本预算不足", retry);
+        }
+        Err(_) => return unavailable(),
     };
     if !attempt.begin_dispatch().await {
         attempt.release().await;
@@ -444,6 +463,12 @@ fn valid_upstream_id(id: &str) -> bool {
 
 fn invalid(message: &str) -> HttpResult {
     PROTOCOL.error(StatusCode::BAD_REQUEST, "invalid_request", message)
+}
+
+fn budget_exceeded(code: &str, message: &str, retry: u64) -> HttpResult {
+    PROTOCOL
+        .error(StatusCode::TOO_MANY_REQUESTS, code, message)
+        .map(|response| response.header(http::header::RETRY_AFTER, http::HeaderValue::from(retry)))
 }
 
 fn unavailable() -> HttpResult {

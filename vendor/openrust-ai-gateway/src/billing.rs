@@ -150,6 +150,8 @@ struct Tariff {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     video_per_second: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    video_max_cost: Option<Amount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     speech_per_million_characters: Option<Amount>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     image_tiers: BTreeMap<String, Amount>,
@@ -556,6 +558,29 @@ impl ChargePlan {
     pub(crate) fn receivable(&self, settlement: &Settlement) -> Option<Amount> {
         self.charge("receivable", self.downstream.as_ref(), settlement)
             .1
+    }
+
+    pub(crate) fn video_receivable_ceiling(&self, currency: &str, seconds: i64) -> Option<i64> {
+        let tariff = self
+            .downstream
+            .as_ref()
+            .filter(|tariff| tariff.currency == currency)?;
+        let amount = tariff
+            .video_per_second?
+            .0
+            .checked_mul(i128::from(seconds))?;
+        tariff.scaled_amount(amount, 1, Rounding::Ceiling)?.atoms()
+    }
+
+    pub(crate) fn video_cost_ceiling(&self, currency: &str) -> Option<i64> {
+        if currency != "USD" {
+            return None;
+        }
+        self.upstream
+            .as_ref()
+            .filter(|tariff| tariff.currency == currency)?
+            .video_max_cost?
+            .atoms()
     }
 
     pub(crate) fn cost(&self, settlement: &Settlement) -> Option<Amount> {

@@ -925,6 +925,48 @@ impl Gateway {
         .await
     }
 
+    pub(crate) fn video_charges(
+        &self,
+        key: &Key,
+        model: &str,
+        target: &Target,
+        max_seconds: i64,
+    ) -> Result<(Option<ChargePlan>, BudgetReservations), &'static str> {
+        let charges = self.billing.as_ref().map(|prices| {
+            prices.select(
+                &target.provider_name,
+                &target.upstream_model,
+                model,
+                key.rate_multiplier(),
+                false,
+                None,
+            )
+        });
+        let group = if let Some(group) = &key.group
+            && let Some(budget) = &group.budget
+        {
+            let atoms = charges
+                .as_ref()
+                .and_then(|plan| plan.video_receivable_ceiling(&budget.currency, max_seconds));
+            budget.reserve_amount(BudgetScope::Group(&group.name), atoms)?
+        } else {
+            None
+        };
+        let account = if let Some(budget) = target
+            .account
+            .as_ref()
+            .and_then(|account| account.budget.as_ref())
+        {
+            let atoms = charges
+                .as_ref()
+                .and_then(|plan| plan.video_cost_ceiling(&budget.currency));
+            budget.reserve_amount(BudgetScope::Account(&target.provider_name), atoms)?
+        } else {
+            None
+        };
+        Ok((charges, BudgetReservations { group, account }))
+    }
+
     pub(crate) async fn video_usage(
         &self,
         key: &Key,
@@ -932,17 +974,9 @@ impl Gateway {
         target: &Target,
         operation: &'static str,
         lease: Option<ConcurrencyLease>,
+        pricing: (Option<ChargePlan>, BudgetReservations),
     ) -> Result<Call, UsageAdmission> {
-        let charges = self.billing.as_ref().map(|prices| {
-            prices.select(
-                &target.provider_name,
-                &target.upstream_model,
-                &task.model,
-                key.rate_multiplier(),
-                false,
-                None,
-            )
-        });
+        let (charges, budget) = pricing;
         self.record_usage(
             key,
             &task.model,
@@ -960,7 +994,7 @@ impl Gateway {
                 resource_id: Some(task.id.clone()),
                 lease,
                 quota: None,
-                budget: BudgetReservations::default(),
+                budget,
                 count: 1,
                 charges,
                 operation,
