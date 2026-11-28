@@ -266,7 +266,7 @@ Schedule::configure(|schedule| {
 
 ### Responses 后台执行 {#responses-background}
 
-客户端停止查询后，可执行 `artisan ai:gateway:responses:recover --limit=50` 查询已到轮询时间的后台响应。命令使用原上游连接和凭据。上游返回 404 或 410 时，命令报告响应缺失，并保留待结算用量和预算预占供后续核对。
+客户端停止查询后，可执行 `artisan ai:gateway:responses:recover --limit=50` 查询已到轮询时间的后台响应。命令使用原上游连接和凭据。上游返回 404 时报告 `missing` 并继续轮询。查询收到 410 时，网关将尝试记为 `background_expired`，停止轮询并释放下游应收预占。未知的用量、输出 Token 配额预占和上游成本预占保留。导入匹配的供应商账单后，可用 `ai:gateway:budget:reconcile` 核销成本预占。
 
 支持延时档的 OpenAI Responses 上游可用 `background_options.completion_window` 选择 `2h` 或 `8h`。请求须开启 `background` 并省略 `stream` 或设为 `false`。网关为延时档明确发送标准服务层级 `service_tier: "default"`，并按 Key、公开模型和上游连接限定 `continuation_id` 的作用域。默认的 `soonest` 时间窗支持流式响应。
 

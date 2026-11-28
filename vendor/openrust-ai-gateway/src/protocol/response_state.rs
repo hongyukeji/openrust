@@ -493,6 +493,16 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
     };
     match reply.status() {
         StatusCode::NOT_FOUND => return not_found(),
+        StatusCode::GONE if resource == Resource::Get => {
+            if let Some((store, attempt)) = background_store.zip(binding.attempt.as_deref())
+                && expire_background(store, attempt, &binding.upstream)
+                    .await
+                    .is_err()
+            {
+                return storage_error();
+            }
+            return PROTOCOL.error(StatusCode::GONE, "response_gone", "上游响应已不可获取");
+        }
         status if !status.is_success() => {
             return PROTOCOL.error(
                 if status.is_client_error() || status.is_server_error() {
@@ -783,6 +793,7 @@ pub(crate) async fn recover_background(
     let mut settled = 0;
     let mut unavailable = 0;
     let mut missing = 0;
+    let mut expired = 0;
     let mut pending = 0;
     for row in store.background_due(now(), limit).await? {
         let attempt = text(&row, "id")?;
@@ -838,10 +849,18 @@ pub(crate) async fn recover_background(
             unavailable += 1;
             continue;
         };
-        if matches!(response.status(), StatusCode::NOT_FOUND | StatusCode::GONE) {
-            // 缺少上游响应不能证明未计费，保留原记录供后续核对。
-            missing += 1;
-            continue;
+        match response.status() {
+            StatusCode::NOT_FOUND => {
+                // 404 可能是暂时缺失，保留轮询及预占。
+                missing += 1;
+                continue;
+            }
+            StatusCode::GONE => {
+                expire_background(store, &attempt, id).await?;
+                expired += 1;
+                continue;
+            }
+            _ => {}
         }
         let Ok(data) = response.json::<Value>() else {
             unavailable += 1;
@@ -861,8 +880,25 @@ pub(crate) async fn recover_background(
         }
     }
     Ok(
-        json!({"settled": settled, "pending": pending, "missing": missing, "unavailable": unavailable}),
+        json!({"settled": settled, "pending": pending, "missing": missing,
+            "expired": expired, "unavailable": unavailable}),
     )
+}
+
+async fn expire_background(
+    store: &UsageStore,
+    attempt: &str,
+    id: &str,
+) -> openrust::database::DatabaseResult<()> {
+    // 410 结束轮询。供应商用量和费用留待账单确认。
+    let settlement = Settlement::from_context(
+        "background_expired",
+        &LogContext::from_iter([("upstream_endpoint".into(), json!("responses"))]),
+        true,
+    );
+    store
+        .finish_background(attempt, &background_resource(id), settlement)
+        .await
 }
 
 async fn finish_background(

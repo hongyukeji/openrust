@@ -266,7 +266,7 @@ Schedule::configure(|schedule| {
 
 ### Responses 背景執行 {#responses-background}
 
-用戶端停止查詢後，可執行 `artisan ai:gateway:responses:recover --limit=50` 查詢已到輪詢時間的背景回應。命令使用原上游連線和憑證。上游傳回 404 或 410 時，命令回報回應缺失，並保留待結算用量和預算預留供後續核對。
+用戶端停止查詢後，可執行 `artisan ai:gateway:responses:recover --limit=50` 查詢已到輪詢時間的背景回應。命令使用原上游連線和憑證。上游傳回 404 時回報 `missing` 並繼續輪詢。查詢收到 410 時，閘道將嘗試記為 `background_expired`，停止輪詢並釋放下游應收預留。未知的用量、輸出 Token 配額預留及上游成本預留會保留。匯入相符的供應商帳單後，可用 `ai:gateway:budget:reconcile` 核銷成本預留。
 
 支援延時級別的 OpenAI Responses 上游可用 `background_options.completion_window` 選擇 `2h` 或 `8h`。請求須開啟 `background` 並省略 `stream` 或設為 `false`。閘道為延時級別明確傳送標準服務層級 `service_tier: "default"`，並依 Key、公開模型與上游連線限定 `continuation_id` 的範圍。預設的 `soonest` 時間窗支援串流回應。
 

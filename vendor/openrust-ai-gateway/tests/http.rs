@@ -121,20 +121,25 @@ async fn disabled_routes_are_unavailable() -> TestResult {
 
 #[tokio::test]
 async fn background_response_keeps_one_usage_attempt_across_status_reads() -> TestResult {
-    background_response(false, false).await
+    background_response(false, false, false).await
 }
 
 #[tokio::test]
 async fn background_response_resumes_an_interrupted_stream_and_settles_once() -> TestResult {
-    background_response(true, false).await
+    background_response(true, false, false).await
 }
 
 #[tokio::test]
 async fn background_response_recovers_without_client_polling() -> TestResult {
-    background_response(false, true).await
+    background_response(false, true, false).await
 }
 
-async fn background_response(streaming: bool, recovery: bool) -> TestResult {
+#[tokio::test]
+async fn background_response_expiry_preserves_provider_cost_for_reconciliation() -> TestResult {
+    background_response(false, true, true).await
+}
+
+async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> TestResult {
     let window = if streaming {
         "soonest"
     } else if recovery {
@@ -173,7 +178,7 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
         ];
         let requests = if streaming {
             &stream_requests[..]
-        } else if recovery {
+        } else if recovery && !expiry {
             &json_requests[..3]
         } else {
             &json_requests[..]
@@ -223,7 +228,6 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
             };
             let response = json!({"id":"resp_fixture","object":"response","model":"private-responses",
                                  "status":status,"usage":usage,"output":[]});
-            let expired = recovery && status == "in_progress";
             let (content_type, reply) = if streaming {
                 let delta = json!({"type":"response.output_text.delta","sequence_number":1,"delta":"fixture"});
                 let event = if status == "completed" {
@@ -240,9 +244,13 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
             } else {
                 ("application/json", response.to_string())
             };
-            let http_status = if expired { "404 Not Found" } else { "200 OK" };
+            let http_status = match status {
+                "in_progress" if recovery => "404 Not Found",
+                "completed" if expiry => "410 Gone",
+                _ => "200 OK",
+            };
             let head = format!(
-                "HTTP/1.1 {http_status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 {http_status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nx-request-id: req_background_fixture\r\nConnection: close\r\n\r\n",
                 reply.len()
             );
             socket.get_mut().write_all(head.as_bytes()).await.unwrap();
@@ -256,6 +264,8 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
         "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX={}\n",
         if streaming {
             "bgs_"
+        } else if expiry {
+            "bge_"
         } else if recovery {
             "bgr_"
         } else {
@@ -344,6 +354,14 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
             "0.15"
         );
     }
+    if expiry {
+        let balance = app.artisan(["ai:gateway:budget:show", "team"]).await;
+        balance.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+            "0.15"
+        );
+    }
     for query in [
         "starting_after=1",
         "stream=true&starting_after=-1",
@@ -387,7 +405,8 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
         1
     );
     let statuses = if recovery {
-        for (missing, settled) in [(1, 0), (0, 1), (0, 0)] {
+        let terminal = if expiry { (0, 0, 1) } else { (0, 1, 0) };
+        for (missing, settled, expired) in [(1, 0, 0), terminal, (0, 0, 0)] {
             db.table("ai_gateway_usage")
                 .update(
                     [("background_poll_at".into(), 0_i64.into())]
@@ -402,6 +421,7 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
             let report: Value = serde_json::from_str(&result.stdout)?;
             assert_eq!(report["missing"], missing);
             assert_eq!(report["settled"], settled);
+            assert_eq!(report["expired"], expired);
             assert_eq!(
                 db.table("ai_gateway_usage")
                     .where_null("finished_at")
@@ -441,6 +461,89 @@ async fn background_response(streaming: bool, recovery: bool) -> TestResult {
         );
     }
     let row = db.table("ai_gateway_usage").first().await?.unwrap();
+    if expiry {
+        let gone = send(&mut app, &path, token, None).await?;
+        assert_eq!(gone.status(), StatusCode::GONE);
+        assert_eq!(gone.json::<Value>()?["error"]["code"], "response_gone");
+        upstream.await?;
+        let charges = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+        charges.assert_successful();
+        let report: Value = serde_json::from_str(&charges.stdout)?;
+        assert_eq!(report["usage"][0]["outcome"], "background_expired");
+        assert_eq!(report["usage"][0]["usage_state"], "unknown");
+        assert!(report["usage"][0]["output_tokens"].is_null());
+        let charges = report["charges"].as_array().unwrap();
+        assert_eq!(charges.len(), 2);
+        let cost = charges
+            .iter()
+            .find(|row| row["direction"] == "cost")
+            .unwrap();
+        let receivable = charges
+            .iter()
+            .find(|row| row["direction"] == "receivable")
+            .unwrap();
+        assert!(cost["amount"].is_null());
+        assert_eq!(cost["state"], "awaiting_usage");
+        assert_eq!(receivable["amount"], "0");
+        assert_eq!(receivable["state"], "not_billable");
+        let balance = app.artisan(["ai:gateway:budget:show", "team"]).await;
+        balance.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+            "0"
+        );
+        let balance = app
+            .artisan(["ai:gateway:budget:show", "openai", "--account"])
+            .await;
+        balance.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+            "0.15"
+        );
+        let dispatch = report["usage"][0]["dispatch_started_at"].as_i64().unwrap();
+        let invoice = files.path().join("invoice.json");
+        fs::write(
+            &invoice,
+            serde_json::to_vec(&json!({
+                "source":"fixture-invoice","statement_id":"expiry","revision":1,
+                "complete":true,"starts_at":dispatch,"ends_at":dispatch + 60,
+                "entries":[{"id":"fixture-line","provider":"openai",
+                    "upstream_request_id":"req_background_fixture","currency":"USD","amount":"0.07"}]
+            }))?,
+        )?;
+        let imported = app
+            .artisan([
+                "ai:gateway:billing:import",
+                invoice.to_str().unwrap(),
+                "--actor=fixture",
+            ])
+            .await;
+        imported.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&imported.stdout)?["entries"][0]["state"],
+            "matched"
+        );
+        let attempt = report["usage"][0]["id"].as_str().unwrap();
+        for _ in 0..2 {
+            app.artisan([
+                "ai:gateway:budget:reconcile",
+                attempt,
+                "--direction=cost",
+                "--reference=fixture-line",
+                "--actor=fixture",
+            ])
+            .await
+            .assert_successful();
+        }
+        let balance = app
+            .artisan(["ai:gateway:budget:show", "openai", "--account"])
+            .await;
+        balance.assert_successful();
+        let balance: Value = serde_json::from_str(&balance.stdout)?;
+        assert_eq!(balance["reserved"], "0");
+        assert_eq!(balance["booked_within_limit"], "0.07");
+        return Ok(());
+    }
     assert_eq!(
         row.get("input_tokens"),
         Some(&openrust::database::Value::Integer(14))
@@ -504,10 +607,16 @@ fn background_app(
             let mut tariff = json!({"currency":"USD","input":"10000","output":"20000","input_token_limit":20,
                 "completion_windows":{"2h":{"input":"5000","output":"10000"},
                     "8h":{"input":"2000","output":"4000"}}});
-            if env.get("BACKGROUND_TEST_PREFIX").as_deref() == Some("bgr_") {
+            let background_prefix = env.get("BACKGROUND_TEST_PREFIX");
+            if matches!(background_prefix.as_deref(), Some("bgr_" | "bge_")) {
                 tariff["completion_windows"].as_object_mut().unwrap().remove("8h");
                 gateway["accounts"]["openai"]["budget"] =
                     json!({"currency":"USD","daily_limit":"1","max_output_tokens":5});
+            }
+            if background_prefix.as_deref() == Some("bge_") {
+                gateway["groups"]["team"] = json!({"models":["public-responses"],
+                    "budget":{"currency":"USD","daily_limit":"1","max_output_tokens":5}});
+                gateway["keys"]["general"]["group"] = "team".into();
             }
             gateway["billing"] = json!({"enabled":true,"version":"fixture",
                 "upstream":{"openai":{"private-responses":tariff}},

@@ -266,7 +266,7 @@ Use `GET /v1/responses/{response_id}/input_items` to inspect the saved inputs. T
 
 ### Background Responses {#responses-background}
 
-Run `artisan ai:gateway:responses:recover --limit=50` to check due background responses when clients are no longer polling. The command uses the original upstream connection and credentials. An upstream 404 or 410 is reported as missing, and the pending usage and reservations remain available for reconciliation.
+Run `artisan ai:gateway:responses:recover --limit=50` to check due background responses when clients are no longer polling. The command uses the original upstream connection and credentials. An upstream 404 is reported as `missing` and polling continues. When retrieval returns 410, the gateway records `background_expired`, stops polling, and releases the receivable reservation. Usage remains unknown, and output token and provider cost reservations remain held. Import matching provider billing evidence and use `ai:gateway:budget:reconcile` to settle the cost reservation.
 
 On supporting OpenAI Responses upstreams, set `background_options.completion_window` to `2h` or `8h`. Enable `background` and omit `stream` or set it to `false`. The gateway sends `service_tier: "default"` for these windows and scopes `continuation_id` to the gateway key, public model, and upstream connection. The default `soonest` window supports streaming.
 

@@ -595,9 +595,13 @@ Windows x64 MSVC、Rust 1.95.0 使用隔离源码 `02f9871d9` 和本批 HTTP 回
 
 ### Responses 无人查询时的恢复
 
-`ai:gateway:responses:recover --limit=50` 按到期时间扫描新增的后台响应。创建时保存原上游连接指纹。命令只有匹配到原模型、连接及凭据时才查询，并使用原费用快照结算。每条查询前原子推迟下次查询时间 60 秒，单次上游查询最长 20 秒。上游返回 404 或 410 时报告缺失，保留原用量及预算记录供后续核对。早期记录缺少连接指纹，仍可由原响应标识查询。
+`ai:gateway:responses:recover --limit=50` 按到期时间扫描新增的后台响应。创建时保存原上游连接指纹。命令只有匹配到原模型、连接及凭据时才查询，并使用原费用快照结算。每条查询前原子推迟下次查询时间 60 秒，单次上游查询最长 20 秒。上游返回 404 时继续保留轮询及预占。早期记录缺少连接指纹，仍可由原响应标识查询。
 
 Windows x64、Rust 1.95.0，SQLite 的 HTTP 和 Responses 回归 12 项通过。PostgreSQL 和 MySQL 各通过新增命令回归。夹具先模拟上游返回 404，再返回终态，验证首次查询保留预结算记录，后续只结算一次。网关库级严格 Clippy 通过。日志位于 `target/tmp/moderation-win-02f9871d9/`。
+
+上游检索明确返回 410 时，恢复命令报告 `expired`，客户端 GET 返回 `response_gone`。网关以 `background_expired` 关闭原尝试，保留未知用量、输出配额和成本预占，释放下游应收预占。匹配的供应商账单可用于独立核销账号成本。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环 HTTP 与 Artisan 用例覆盖先 404 后 410、重复执行、下游应收预占从 0.15 USD 释放，以及导入并重复核销 0.07 USD 成本。日志文件名为 `gateway-background-expiry-*.log`。仅返回 404 的生产上游仍需确认可区分的过期信号及实际账单。
+
+- [RFC 9110 的 410 响应语义](https://www.rfc-editor.org/rfc/rfc9110.html#name-410-gone)
 
 ### Responses 后台完成时间窗
 
