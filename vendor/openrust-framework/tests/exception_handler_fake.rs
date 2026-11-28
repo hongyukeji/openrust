@@ -266,6 +266,34 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     let detail = failure.unwrap_err().downcast::<String>().unwrap();
     assert!(detail.contains("500"));
     assert!(detail.contains("fake-http"));
+    for check in [
+        (|response: &openrust::testing::TestResponse| {
+            response.assert_header("x-missing", None);
+        }) as fn(&openrust::testing::TestResponse),
+        |response| {
+            response.assert_header("content-type", "text/fixture");
+        },
+        |response| {
+            response.assert_header_contains("content-type", "text/fixture");
+        },
+        |response| {
+            response.assert_header_missing("content-type");
+        },
+        |response| {
+            response.assert_location("/fixture");
+        },
+    ] {
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            check(&second_response);
+        }));
+        assert!(
+            failure
+                .unwrap_err()
+                .downcast::<String>()
+                .unwrap()
+                .contains("fake-http")
+        );
+    }
     let invalid_body = openrust::testing::TestResponse::from_base_response(
         Response::new(
             StatusCode::INTERNAL_SERVER_ERROR,

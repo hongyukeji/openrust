@@ -30,7 +30,8 @@ impl TestResponse {
             self.urls()
                 .to(location, &[], None)
                 .expect("实际重定向地址无效"),
-            "重定向地址不匹配"
+            "重定向地址不匹配\n{}",
+            self.response_diagnostic()
         );
         self
     }

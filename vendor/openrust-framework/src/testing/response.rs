@@ -424,13 +424,14 @@ impl TestResponse {
         let actual = self
             .headers
             .get(name)
-            .unwrap_or_else(|| panic!("响应缺少头 {name}"));
+            .unwrap_or_else(|| panic!("响应缺少头 {name}\n{}", self.response_diagnostic()));
         if let Some(expected) = expected.into().0 {
             assert!(
                 actual
                     .to_str()
                     .is_ok_and(|actual| actual.eq_ignore_ascii_case(expected)),
-                "响应头 {name} 不匹配"
+                "响应头 {name} 不匹配，实际 {actual:?}，预期 {expected:?}\n{}",
+                self.response_diagnostic()
             );
         }
         self
@@ -446,7 +447,8 @@ impl TestResponse {
                     .get(name)
                     .and_then(|header| header.to_str().ok())
                     .is_some_and(|actual| actual.contains(value)),
-            "响应头 {name} 不包含 {value}"
+            "响应头 {name} 不包含 {value}\n{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -455,7 +457,8 @@ impl TestResponse {
     pub fn assert_header_missing(&self, name: &str) -> &Self {
         assert!(
             !self.headers.contains_key(name),
-            "响应包含不应出现的头 {name}"
+            "响应包含不应出现的头 {name}\n{}",
+            self.response_diagnostic()
         );
         self
     }
