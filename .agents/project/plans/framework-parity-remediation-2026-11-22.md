@@ -1305,3 +1305,5 @@ Eloquent 的 pluck 和 pluck_keyed 在作用域生效后取得模型层回调，
 Eloquent 常规查询与显式事务从应用作用域后的构造器取得模型集合回调，在检索事件和关联加载后执行。测试覆盖 get、first、value 和 get_in_transaction，并继续验证 get_models 可单独读取原始水合结果。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项及 eloquent_scopes 2 项，真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-model-scope-callbacks-*.log。分页与游标的作用域注册行为另有入口，待复验。
 
 Eloquent 三种分页、流式游标和分批惰性读取均在作用域生效后获取模型集合回调。回归验证总数保持、简单分页预读行参与回调、游标分页采用重排后边界，以及流式过滤和批内重排。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项及 eloquent_scopes 2 项，真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-page-scope-callbacks-*.log。
+
+Eloquent 偏移分批的 chunk、each 和 chunk_map 已从各自的公开入口验证作用域回调。chunk 接收重排后的首批并按返回值停止，each 保留批内索引，chunk_map 按回调后的顺序生成结果。Windows x64、Rust 1.95.0 默认环境通过 eloquent_scopes 2 项，真实 PostgreSQL 和 MySQL 各通过 1 项。日志为 target/tmp/moderation-win-02f9871d9/eloquent-chunk-consumers-*.log。另经固定上游确认，orderedChunkById 以模型结果回调后的集合长度和尾项推进，当前 Rust 入口仍使用模型转换前的查询结果推进。该差异待实现并验收回调过滤、重排和游标列缺失。[固定上游分批实现](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Concerns/BuildsQueries.php#L153)

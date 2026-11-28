@@ -1463,6 +1463,53 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(ids(Collection::new(streamed)), [2, 3, 4]);
     let batched = scoped_pages().lazy(2).try_collect().await.unwrap();
     assert_eq!(ids(Collection::new(batched)), [2, 1, 4, 3]);
+    let mut chunks = Vec::new();
+    assert!(
+        !scoped_pages()
+            .chunk(2, |models, page| {
+                chunks.push((page, ids(models)));
+                std::future::ready(Ok(false))
+            })
+            .await
+            .unwrap()
+    );
+    assert_eq!(chunks, [(1, vec![2, 1])]);
+    let mut visits = Vec::new();
+    assert!(
+        scoped_pages()
+            .each(
+                |model, key| {
+                    visits.push((key, model.get_key().unwrap().clone()));
+                    std::future::ready(Ok(true))
+                },
+                2,
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        visits,
+        [
+            (0_i64.into(), 2.into()),
+            (1_i64.into(), 1.into()),
+            (0_i64.into(), 4.into()),
+            (1_i64.into(), 3.into()),
+        ]
+    );
+    let mapped = scoped_pages()
+        .chunk_map(
+            |model| std::future::ready(Ok(model.get_key().unwrap().clone())),
+            2,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        mapped
+            .into_iter()
+            .map(|(_, value)| value)
+            .collect::<Vec<_>>(),
+        [2.into(), 1.into(), 4.into(), 3.into()]
+    );
     let page = q()
         .without_global_scopes()
         .order_by("id", "asc")
