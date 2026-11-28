@@ -207,6 +207,13 @@ impl Settlement {
             .as_number()
     }
 
+    pub(crate) fn realtime_usage(&self) -> Option<(u64, u64)> {
+        let evidence = self.resource_usage.as_ref()?;
+        let audio = evidence["billable_audio_duration_ms"].as_u64();
+        let text = evidence["forwarded_text_input_events"].as_u64();
+        (audio.is_some() || text.is_some()).then_some((audio.unwrap_or(0), text.unwrap_or(0)))
+    }
+
     pub(crate) fn from_context(
         outcome: &'static str,
         context: &LogContext,

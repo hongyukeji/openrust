@@ -122,7 +122,7 @@ async fn connect(request: &mut Request) -> HttpResult {
                     quota: None,
                     budget: Default::default(),
                     count: 1,
-                    charges: None,
+                    charges: gateway.charge_plan(&key, name, target, ENDPOINT, &Value::Null),
                     resource_id: None,
                     lease,
                     operation: "realtime",
