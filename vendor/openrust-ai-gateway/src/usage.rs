@@ -392,6 +392,14 @@ pub(crate) struct UsageRecord {
 }
 
 impl UsageStore {
+    pub(crate) async fn billing_period(
+        &self,
+        start: i64,
+        end: i64,
+    ) -> DatabaseResult<Vec<billing::period::Total>> {
+        billing::period::totals(&self.connection, start, end).await
+    }
+
     pub(crate) fn new(connection: Connection) -> Self {
         Self { connection }
     }

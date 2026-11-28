@@ -879,6 +879,10 @@ Windows x64、Rust 1.95.0，SQLite 的 HTTP 和 Responses 回归 12 项通过。
 
 Windows 三库补验过期后的账单归属。DeepSeek 报表使用同一上游请求 ID 仍标记为 `unmatched`，核销失败并保留 OpenAI 账户预占 0.15 USD。正确的 OpenAI 报表重复核销后只记成本 0.07 USD。日志为 `gateway-background-expiry-invoice-ownership*.log`。
 
+### 账期净额
+
+`ai:gateway:billing:period <start> <end>` 接收 UTC Unix 秒，包含起始秒且排除结束秒。基础费用按尝试完成时刻归集，调账按登记时刻归集，分别返回币种与费用方向对应的原额、增项、减项、净额和金额待定笔数。供应商报表和预算核销记录保留在各自账本。Windows 三库验收跨午夜调整、期初与期末边界、同一费用的多次调账、负净额、未知费用和分币种结果。日志为 `gateway-billing-period*.log`。本入口输出原币种金额，汇率折算未接入。
+
 ### Responses 后台完成时间窗
 
 原生 OpenAI Responses 接收默认流式 `soonest` 与非流式 `2h`、`8h`。延时档的出站请求指定 Standard。续轮优先级标识按下游 Key、公开模型和上游连接派生。两侧费用分别从 `completion_windows` 选档并保存快照，后台恢复读取原档位和价格。缺档时该侧金额待核对，硬预算按未知费用配置处理。

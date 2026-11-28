@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::usage::Settlement;
 
 pub(crate) mod adjustments;
+pub(crate) mod period;
 
 pub(crate) const TABLE: &str = "ai_gateway_charges";
 pub(crate) const COLUMNS: [&str; 7] = [
