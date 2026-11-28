@@ -731,6 +731,56 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     assert_eq!(values, [false.into(), true.into()]);
     assert_eq!(q().pluck("id").await.unwrap(), [1.into()]);
+    let base = q().get_query().after_pluck(|values| {
+        assert_eq!(values, [Value::Integer(1)]);
+        Ok(vec![0.into(), 1.into()])
+    });
+    let values = q()
+        .set_query(base)
+        .with_casts([(
+            "visible",
+            openrust::database::eloquent::casts::AttributeCast::Boolean,
+        )])
+        .after_pluck(|mut values| {
+            assert_eq!(values, [false.into(), true.into()]);
+            values.reverse();
+            Ok(values)
+        })
+        .pluck("parity_scope_items.visible")
+        .await
+        .unwrap();
+    assert_eq!(values, [true.into(), false.into()]);
+
+    let base = q().get_query().after_keyed_pluck(|mut values| {
+        assert_eq!(values.get(1), Some(&Value::Integer(1)));
+        values.put(1, 0.into());
+        Ok(values)
+    });
+    let values = q()
+        .set_query(base)
+        .with_casts([(
+            "visible",
+            openrust::database::eloquent::casts::AttributeCast::Boolean,
+        )])
+        .after_keyed_pluck(|values| {
+            assert_eq!(values.get(1), Some(&false.into()));
+            Ok(values)
+        })
+        .pluck_keyed("visible", "tenant")
+        .await
+        .unwrap();
+    assert_eq!(values.get(1), Some(&false.into()));
+
+    let base = q()
+        .get_query()
+        .after_pluck(|_| Err(DatabaseError::RecordNotFound));
+    assert!(matches!(
+        q().set_query(base)
+            .after_pluck(|_| panic!("查询层回调失败后不能执行模型层回调"))
+            .pluck("id")
+            .await,
+        Err(DatabaseError::RecordNotFound)
+    ));
     let projected = || {
         q().without_global_scopes()
             .select(["tenant", "id", "visible"])

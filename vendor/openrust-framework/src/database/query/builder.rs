@@ -906,7 +906,7 @@ impl<'connection> Builder<'connection> {
         })
     }
 
-    async fn get_rows(&mut self) -> DatabaseResult<Vec<Row>> {
+    pub(in crate::database) async fn get_rows(&mut self) -> DatabaseResult<Vec<Row>> {
         self.apply_before_query_callbacks()?;
         let (sql, bindings) = self.compile(None)?;
         let mut rows = self.execute(&sql, &bindings).await?;
@@ -1144,6 +1144,30 @@ impl<'connection> Builder<'connection> {
         self
     }
 
+    pub(in crate::database) fn apply_after_pluck(
+        &self,
+        mut values: Vec<Value>,
+    ) -> DatabaseResult<Vec<Value>> {
+        if !values.is_empty() {
+            for callback in &self.after_pluck {
+                values = callback(values)?;
+            }
+        }
+        Ok(values)
+    }
+
+    pub(in crate::database) fn apply_after_keyed_pluck(
+        &self,
+        mut values: Collection<Value>,
+    ) -> DatabaseResult<Collection<Value>> {
+        if !values.is_empty() {
+            for callback in &self.after_keyed_pluck {
+                values = callback(values)?;
+            }
+        }
+        Ok(values)
+    }
+
     #[track_caller]
     pub fn pluck(self, column: &str) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
@@ -1153,18 +1177,13 @@ impl<'connection> Builder<'connection> {
             } else {
                 self.select([column])
             };
-            let mut values = query
+            let values = query
                 .get_rows()
                 .await?
                 .into_iter()
                 .map(|row| pluck_column(&row, output).cloned())
                 .collect::<DatabaseResult<Vec<_>>>()?;
-            if !values.is_empty() {
-                for callback in &query.after_pluck {
-                    values = callback(values)?;
-                }
-            }
-            Ok(values)
+            query.apply_after_pluck(values)
         })
     }
 
@@ -1190,12 +1209,7 @@ impl<'connection> Builder<'connection> {
                 let value = pluck_column(&row, output)?.clone();
                 values.put(crate::database::value::pluck_array_key(key)?, value);
             }
-            if !values.is_empty() {
-                for callback in &query.after_keyed_pluck {
-                    values = callback(values)?;
-                }
-            }
-            Ok(values)
+            query.apply_after_keyed_pluck(values)
         })
     }
 

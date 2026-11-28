@@ -3417,16 +3417,25 @@ impl<M: Model> Builder<'static, M> {
             let callbacks = mem::take(&mut self.after_pluck);
             let (query, hydration) = self.hydration_query()?;
             let projected = query.has_columns();
-            let query = if projected {
+            let mut query = if projected {
                 query
             } else {
                 query.select([column.clone()])
             };
-            let rows = query.get().await?;
-            let mut values = Vec::with_capacity(rows.len());
+            let rows = query.get_rows().await?;
+            let mut raw = Vec::with_capacity(rows.len());
+            let mut name = None;
             for row in rows {
-                let (name, value) = pluck_model_column(&row, &column, projected, 0)?.clone();
-                values.push(hydration.pluck_value(name, value).await?);
+                let (output, value) = pluck_model_column(&row, &column, projected, 0)?;
+                name.get_or_insert_with(|| output.clone());
+                raw.push(value.clone());
+            }
+            let mut values = query.apply_after_pluck(raw)?;
+            if let Some(name) = name {
+                for value in &mut values {
+                    let raw = mem::replace(value, Value::Null);
+                    *value = hydration.pluck_value(name.clone(), raw).await?;
+                }
             }
             for callback in callbacks {
                 values = callback(values)?;
@@ -3460,20 +3469,29 @@ impl<M: Model> Builder<'static, M> {
             let callbacks = mem::take(&mut self.after_keyed_pluck);
             let (query, hydration) = self.hydration_query()?;
             let projected = query.has_columns();
-            let query = if projected {
+            let mut query = if projected {
                 query
             } else {
                 query.select(columns.clone())
             };
             let mut raw = ValueCollection::new();
-            for row in query.get().await? {
-                let value = pluck_model_column(&row, &columns[0], projected, 0)?.clone();
+            let rows = query.get_rows().await?;
+            let mut name = None;
+            for row in rows {
+                let (output, value) = pluck_model_column(&row, &columns[0], projected, 0)?;
                 let (_, key) = pluck_model_column(&row, &columns[1], projected, 1)?;
-                raw.put(crate::database::value::pluck_array_key(key.clone())?, value);
+                name.get_or_insert_with(|| output.clone());
+                raw.put(
+                    crate::database::value::pluck_array_key(key.clone())?,
+                    value.clone(),
+                );
             }
             let mut values = ValueCollection::new();
-            for (key, (name, value)) in raw {
-                values.put(key, hydration.pluck_value(name, value).await?);
+            let raw = query.apply_after_keyed_pluck(raw)?;
+            if let Some(name) = name {
+                for (key, value) in raw {
+                    values.put(key, hydration.pluck_value(name.clone(), value).await?);
+                }
             }
             for callback in callbacks {
                 values = callback(values)?;
