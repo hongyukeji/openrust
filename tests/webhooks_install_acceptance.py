@@ -3,6 +3,7 @@
 import argparse
 import base64
 from contextlib import contextmanager
+import hmac
 import http.client
 import json
 import os
@@ -15,6 +16,7 @@ import signal
 import socket
 import sqlite3
 import subprocess
+import tempfile
 import time
 import tomllib
 
@@ -59,7 +61,7 @@ def available_port():
 
 
 @contextmanager
-def live_application(binary, port, log_path, environment):
+def live_application(binary, port, log_path, environment, *, signal_on_exit=True):
     with log_path.open("w+") as log:
         flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
         application = subprocess.Popen([str(binary)], cwd=source, env=environment,
@@ -81,9 +83,10 @@ def live_application(binary, port, log_path, environment):
             else:
                 log.seek(0)
                 raise AssertionError(log.read())
-            yield
             shutdown_signal = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
-            application.send_signal(shutdown_signal)
+            yield application, shutdown_signal
+            if signal_on_exit:
+                application.send_signal(shutdown_signal)
             status = application.wait(timeout=15)
             if status != 0:
                 log.seek(0)
@@ -131,6 +134,11 @@ def install_roundtrip_fixture():
         "bootstrap/providers.rs", "vec![Box::new(AppServiceProvider)]",
         "vec![Box::new(AppServiceProvider), Box::new(crate::app::providers::installed_webhooks::InstalledWebhookProvider)]",
     )
+    replace_fixture_source(
+        "bootstrap/app.rs", ".with_middleware(|#[allow(unused_variables)] middleware| {\n            //",
+        ".with_middleware(|middleware| {\n"
+        "            middleware.append(std::sync::Arc::new(crate::app::providers::installed_webhooks::AwaitShutdownRelease));",
+    )
     replace_fixture_source("routes/api.rs", '    Route::get("/", ApiController::index)',
                            '    Route::get("/", ApiController::index)?;\n    crate::app::providers::installed_webhooks::routes()')
     command_entry = source / "app/console/commands/installed_webhooks.rs"
@@ -169,13 +177,47 @@ pub(crate) fn installed_fixture(env: &Environment) -> Result<Value, ConfigError>
                            '        ("app".to_owned(), app.config),\n'
                            '        ("webhook-client".to_owned(), webhook_client::installed_fixture(env)?),\n'
                            '        ("webhook-server".to_owned(), webhook_server::load(env)?),')
-    formatted = [provider, source / "bootstrap/providers.rs", source / "routes/api.rs",
+    formatted = [provider, source / "bootstrap/app.rs", source / "bootstrap/providers.rs", source / "routes/api.rs",
                  command_entry, source / "config/mod.rs",
                  source / "config/webhook_client.rs"]
     result = subprocess.run(["rustfmt", "--edition", "2024", "--config", "skip_children=true",
                              *map(str, formatted)], cwd=source, env=env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def verify_http_drain(binary, port, environment):
+    body = b'{"key":"shutdown"}'
+    signature = hmac.digest(environment["FIXTURE_INSTALLED_SPATIE_SECRET"].encode(), body, "sha256").hex()
+    with tempfile.TemporaryDirectory(dir=source, prefix="shutdown-") as directory:
+        marker = Path(directory)
+        with live_application(binary, port, source.parent / f"{driver}-installed-drain.log",
+                              environment | {"FIXTURE_INSTALLED_SHUTDOWN": directory},
+                              signal_on_exit=False) as (application, shutdown_signal):
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            idle = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            try:
+                idle.request("GET", "/up")
+                probe = idle.getresponse()
+                assert probe.status == 200
+                probe.read()
+                assert idle.sock is not None, "健康检查连接未保持"
+                connection.request("POST", "/api/installed-webhooks/spatie", body,
+                                   {"Content-Type": "application/json", "Signature": signature,
+                                    "X-Fixture-Shutdown": "1"})
+                deadline = time.monotonic() + 5
+                while not (marker / "accepted").exists():
+                    assert application.poll() is None and time.monotonic() < deadline, "回调未进入排空夹具"
+                    time.sleep(.02)
+                application.send_signal(shutdown_signal)
+                assert idle.sock.recv(1) == b"", "关停时没有结束空闲连接"
+                assert application.poll() is None, "在途回调返回前应用已退出"
+                (marker / "release").touch()
+                response = connection.getresponse()
+                assert response.status == 200 and json.loads(response.read()) == {"message": "ok"}
+            finally:
+                idle.close()
+                connection.close()
 
 
 def verify_installed_roundtrip(binary, database, port):
@@ -249,6 +291,16 @@ def verify_installed_roundtrip(binary, database, port):
                 assert scalar(f"SELECT COUNT(*) FROM webhook_calls WHERE id='{receipt}' AND processed_at IS NOT NULL") == "1"
         assert scalar("SELECT COUNT(*) FROM jobs") == "0"
         assert scalar("SELECT COUNT(*) FROM failed_jobs") == "0"
+    verify_http_drain(binary, port, env_send)
+    incoming = scalar("SELECT payload FROM jobs WHERE queue='installed-receive'")
+    receipt = json.loads(incoming)["data"]["id"]
+    assert re.fullmatch(r"[0-9a-f-]{36}", receipt), receipt
+    worker("installed-receive", no_credentials)
+    observed.append({"id": receipt, "name": "spatie", "body": list(b'{"key":"shutdown"}')})
+    assert [json.loads(line) for line in receipts.read_text().splitlines()] == observed
+    assert scalar(f"SELECT COUNT(*) FROM webhook_calls WHERE id='{receipt}' AND processed_at IS NOT NULL") == "1"
+    assert scalar("SELECT COUNT(*) FROM jobs") == scalar("SELECT COUNT(*) FROM failed_jobs") == "0"
+    print(f"{driver}: 在途回调在关停后返回，独立 Worker 处理持久记录通过", flush=True)
     print(f"{driver}: 正式安装应用双协议从 Artisan 发送、HTTP 接收到独立 Worker 完整通过", flush=True)
 
 

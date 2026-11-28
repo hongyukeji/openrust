@@ -30,4 +30,6 @@
 
 同一应用源码使用夹具提交 `67012f89d` 继续复验。SQLite 的接收包单装、发送包单装和双包安装均通过真实 HTTP、Artisan 和重复初始化。PostgreSQL 18.7 与 MySQL 8.4.13 使用各自独立的 Docker 数据库，均通过双包装配和缓存前后的双协议往返。三个数据库合计完成 12 次投递和 6 次无效签名校验。日志为 `install-sqlite-profiles-native.log`、`install-postgres-roundtrip-native.log` 和 `install-mysql-roundtrip-native.log`，均位于同一日志目录。三库的迁移发布验证见[账本记录](migration-publication.md)。
 
-WH-V15 的 Windows 正常关停在同一源码及 Rust 1.95.0 上复验。三库各运行一次安装后的健康检查和两次收发服务，每次向 `main.exe` 自己的进程组发送 `CTRL_BREAK_EVENT` 并要求进程在 15 秒内以状态 0 退出。三次启动共用端口，验证停止后同端口可重启，双协议 HTTP 和独立 Worker 回归均通过。日志为 `install-graceful-sqlite-native.log`、`install-graceful-postgres-native.log` 和 `install-graceful-mysql-native.log`。本次关停发生在请求处理完成后，未测在途请求排空。
+WH-V15 的 Windows 正常关停在同一源码及 Rust 1.95.0 上复验。三库各运行一次安装后的健康检查和两次收发服务，每次向 `main.exe` 自己的进程组发送 `CTRL_BREAK_EVENT` 并要求进程在 15 秒内以状态 0 退出。三次启动共用端口，验证停止后同端口可重启，双协议 HTTP 和独立 Worker 回归均通过。日志为 `install-graceful-sqlite-native.log`、`install-graceful-postgres-native.log` 和 `install-graceful-mysql-native.log`。
+
+三库随后以 `--profile both --roundtrip` 复验在途回调。签名通过并持久入队后，隔离应用的中间件暂缓发送响应。向进程组发出关停信号后，已建立的空闲健康检查连接收到 EOF，而应用仍为在途回调服务。释放响应后，客户端收到 HTTP 200，应用以状态 0 退出。独立 Worker 在应用退出后处理该记录，原始正文一致，两张队列表均为空。日志为 `install-drain-sqlite-idle-native.log`、`install-drain-postgres-idle-native.log` 和 `install-drain-mysql-idle-native.log`。同批 Linux 与 macOS 的在途关停仍待复验。

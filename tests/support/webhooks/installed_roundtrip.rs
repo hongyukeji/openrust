@@ -3,9 +3,10 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 use openrust::{
     console::{Application as Artisan, AsyncCommandCallback, ConsoleError},
     contracts::foundation::Application as _,
+    contracts::http::Middleware,
     database::DatabaseManager,
     foundation::Application,
-    http::HttpFuture,
+    http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
     queue::{JobContext, JobOptions, QueueManager},
     routing::RoutingError,
     support::{ProviderResult, ServiceProvider, facades::Route},
@@ -24,6 +25,35 @@ const SCOPE: &str = "installed-webhooks";
 const RECEIVE_QUEUE: &str = "installed-receive";
 const SEND_QUEUE: &str = "installed-send";
 const HANDLER: &str = "installed-handler";
+
+pub(crate) struct AwaitShutdownRelease;
+
+impl Middleware for AwaitShutdownRelease {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let response = next.run(request).await;
+            if response.status() == StatusCode::OK
+                && request.headers().contains_key("x-fixture-shutdown")
+                && let Some(path) = std::env::var_os("FIXTURE_INSTALLED_SHUTDOWN")
+            {
+                let path = std::path::PathBuf::from(path);
+                std::fs::write(path.join("accepted"), [])?;
+                tokio::time::timeout(Duration::from_secs(20), async {
+                    while !path.join("release").exists() {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                })
+                .await
+                .map_err(std::io::Error::other)?;
+            }
+            Ok(response)
+        })
+    }
+}
 
 fn credential(protocol: &str) -> Option<&'static str> {
     match protocol {
