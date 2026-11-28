@@ -33,6 +33,7 @@ mod embedding_batch;
 mod gemini_batches;
 mod gemini_caches;
 mod gemini_count;
+mod image_batches;
 pub(crate) mod image_tasks;
 mod image_upload;
 mod live;
@@ -51,6 +52,7 @@ mod xai_transcription;
 pub(crate) fn routes() -> Result<(), RoutingError> {
     Route::group(RouteGroup::new().prefix("/v1"), |router| {
         shared_routes(router)?;
+        router.get("/images/batches/models", image_batches::models)?;
         router.get("/responses/{response_id}", response_state::get)?;
         router.delete("/responses/{response_id}", response_state::delete)?;
         router.post("/responses/{response_id}/cancel", response_state::cancel)?;

@@ -18,6 +18,67 @@ use tokio::{
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
+#[tokio::test]
+async fn image_batch_catalog_only_lists_enabled_models_for_the_callers_group() -> TestResult {
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(|_, env| {
+            let mut gateway = openrust_ai_gateway::default_config(env)?;
+            let image = json!({"provider":"gemini","model":"gemini-3.1-flash-image",
+                "endpoints":["batchGenerateContent"],"gemini_image_batches":true});
+            gateway["models"] = json!({
+                "public-image": image,
+                "private-image": image,
+                "text-batch": {"provider":"gemini","model":"gemini-2.5-flash",
+                    "endpoints":["batchGenerateContent"]}
+            });
+            gateway["groups"] = json!({"team":{"models":["public-image","text-batch"]}});
+            gateway["keys"] = json!({
+                "caller":{"key_env":"CALLER_KEY","group":"team"},
+                "restricted":{"key_env":"RESTRICTED_KEY","group":"team","models":["text-batch"]}
+            });
+            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            Ok(BTreeMap::from([
+                ("ai_gateway".into(), gateway),
+                (
+                    "database".into(),
+                    json!({"default":"fixture",
+                    "connections":{"fixture":{"driver":"sqlite","database":":memory:"}}}),
+                ),
+            ]))
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "AI_GATEWAY_ENABLED=true\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nRESTRICTED_KEY=text-caller\n",
+    )?;
+    let path = "/v1/images/batches/models";
+    assert_eq!(app.get(path).await?.status(), StatusCode::UNAUTHORIZED);
+    for (token, expected) in [
+        (
+            "Bearer image-caller",
+            json!([{"id":"public-image","object":"model","provider":"gemini_api"}]),
+        ),
+        ("Bearer text-caller", json!([])),
+    ] {
+        let response = app
+            .call(
+                http::Request::builder()
+                    .uri(path)
+                    .header("authorization", token)
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.json::<Value>()?,
+            json!({"object":"list","data":expected})
+        );
+    }
+    Ok(())
+}
+
 fn config(_: &std::path::Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     let mut gateway = openrust_ai_gateway::default_config(env)?;
     gateway["models"] = json!({"public-gemini":{"provider":"gemini","model":"private.gemini"}});

@@ -24,7 +24,7 @@
 |---|---|---|
 | `POST /v1/images/generations`、`POST /v1/images/edits` | 网关 Key，平台适配生成／编辑、JSON 或 multipart | GW-03 已验收 OpenAI 同协议的 JSON 生成与编辑、multipart 编辑、SSE、模型映射、分组及用量，以及 Bedrock 普通 JSON 文生图。其他原生上游及任务接口分别验收。 |
 | `POST /v1/images/{generations,edits}/async`、`GET /v1/images/tasks/{id}` | 网关 Key，异步任务写入及读取 | GW-03／04 待验证任务所有权、失效及结果读取。 |
-| `GET/POST /v1/images/batches`、`GET /v1/images/batches/models`、`GET/DELETE /v1/images/batches/{id}` | 网关 Key，批量任务增删查与模型目录 | G11 已完成[固定基线公开契约核对](#图片批次固定基线)，实现和运行时验收待完成。 |
+| `GET/POST /v1/images/batches`、`GET /v1/images/batches/models`、`GET/DELETE /v1/images/batches/{id}` | 网关 Key，批量任务增删查与模型目录 | G11 已验收 [Gemini Developer API 模型目录](#图片批次固定基线)，Vertex 目录和批次生命周期待完成。 |
 | `GET /v1/images/batches/{id}/items`、`GET /v1/images/batches/{id}/items/{custom_id}/content`、`GET /v1/images/batches/{id}/download`、`POST /v1/images/batches/{id}/cancel`、`DELETE /v1/images/batches/{id}/outputs` | 网关 Key，任务项、结果、取消与删除 | 取消归 G11，其余归 G12。待验证资源所属、二进制结果、部分失败和可重试性。 |
 | `POST /v1/videos`、`POST /v1/videos/{generations,edits,extensions}`、`GET /v1/videos/{id}[/content]`、`GET /v1/videos/{generations,edits,extensions}/{id}[/content]` | 网关 Key，依平台支持创建／编辑／扩展、状态与二进制读取 | AI-06／GW-03／04 待按平台验证任务 ID、状态、取消与内容。 |
 | `POST /{api/v3,v3,v1}/contents/generations/tasks`、`GET/DELETE /{api/v3,v3,v1}/contents/generations/tasks/{id}` 及无版本同路径 | 网关 Key，Seedance 任务创建、查询和删除 | GW-03／04 待按国内视频供应商任务及资源所有权验收。 |
@@ -641,6 +641,8 @@ Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 另在独立验收用例中，
 OpenRust 已有 Gemini 批任务的生命周期、归属与用量，以及异步图片的私有存储。接续 G11 时先核对 Gemini 与 Vertex 的实际图片批处理能力和公开模型映射，再接入这些机制。现有 Gemini 文本生成与 Embeddings 批任务的验收未覆盖图片批次。
 
 - [固定路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go) · [HTTP handler](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/handler/batch_image_handler.go) · [公开契约与服务](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_public.go) · [供应商与结果说明](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/docs/BATCH_IMAGE_MVP.md)
+
+`GET /v1/images/batches/models` 返回经网关 Key、分组和上游连接授权筛选的公开模型别名。Gemini Developer API 图片模型通过 `gemini_image_batches: true` 和 `batchGenerateContent` 显式配置。Windows Gemini HTTP 共两项通过，验证未认证请求拒绝、分组及 Key 授权、普通文本批次排除和原生 Gemini 回归。日志为 `gateway-image-batch-catalog.log`。Vertex 目录及批次执行待验。
 
 ### Responses 原生上游 WebSocket
 

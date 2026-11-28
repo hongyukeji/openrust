@@ -68,6 +68,8 @@ struct ModelConfiguration {
     #[serde(default)]
     gemini_cached_contents: bool,
     #[serde(default)]
+    gemini_image_batches: bool,
+    #[serde(default)]
     server_tools: HashSet<ResponsesServerTool>,
     #[serde(default)]
     file_search_collections: HashSet<String>,
@@ -305,6 +307,7 @@ pub(crate) struct Model {
     pub(crate) responses_websocket: bool,
     allow_text_token_count: bool,
     pub(crate) gemini_cached_contents: bool,
+    gemini_image_batches: bool,
     server_tools: HashSet<ResponsesServerTool>,
     file_search_collections: HashSet<String>,
     targets: Vec<Target>,
@@ -312,6 +315,11 @@ pub(crate) struct Model {
 }
 
 impl Model {
+    pub(crate) fn supports_gemini_image_batches(&self, key: &Key) -> bool {
+        self.gemini_image_batches
+            && self.supports_for(TextEndpoint::GeminiBatchGenerateContent, key)
+    }
+
     pub(crate) fn background_targets(&self) -> impl Iterator<Item = &Target> {
         self.targets.iter().filter(|target| {
             self.responses_state
@@ -604,6 +612,13 @@ impl Gateway {
                 {
                     return Err(invalid("Gemini 批任务和 Live 会话需要启用持久化用量"));
                 }
+                if model.gemini_image_batches
+                    && !endpoints.contains(&TextEndpoint::GeminiBatchGenerateContent)
+                {
+                    return Err(invalid(format!(
+                        "公开模型 {name} 的图片批次需要 Gemini 批量生成端点"
+                    )));
+                }
                 if model.gemini_cached_contents
                     && (usage_store.is_none()
                         || ![
@@ -669,6 +684,7 @@ impl Gateway {
                         responses_websocket: model.responses_websocket,
                         allow_text_token_count: model.allow_text_token_count,
                         gemini_cached_contents: model.gemini_cached_contents,
+                        gemini_image_batches: model.gemini_image_batches,
                         server_tools: model.server_tools,
                         file_search_collections: model.file_search_collections,
                     },
