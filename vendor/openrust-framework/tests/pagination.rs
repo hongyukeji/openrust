@@ -2484,6 +2484,47 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 invalid,
                 Err(DatabaseError::Pagination(PaginationError::InvalidPerPage))
             ));
+            let steps = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let on_page = steps.clone();
+            Paginator::current_page_resolver(move |name| {
+                assert_eq!(name, "callback-order");
+                on_page.lock().unwrap().push("page");
+                2
+            })
+            .unwrap();
+            let on_path = steps.clone();
+            Paginator::current_path_resolver(move || {
+                on_path.lock().unwrap().push("path");
+                "/callback-order".into()
+            })
+            .unwrap();
+            let on_results = steps.clone();
+            let ordered = db
+                .table("pagination_articles")
+                .order_by("id", "asc")
+                .after_query(move |rows| {
+                    on_results.lock().unwrap().push("results");
+                    Ok(rows)
+                })
+                .paginate_with(PageOptions {
+                    page_name: "callback-order",
+                    total_using: Some(&|| {
+                        steps.lock().unwrap().push("total");
+                        Ok(Some(5))
+                    }),
+                    per_page_using: Some(&|total| {
+                        assert_eq!(total, 5);
+                        steps.lock().unwrap().push("size");
+                        Ok(Some(2))
+                    }),
+                    ..Default::default()
+                })
+                .await?;
+            assert_eq!(ordered.current_page(), 2);
+            assert_eq!(
+                *steps.lock().unwrap(),
+                ["page", "total", "size", "results", "path"]
+            );
             Ok(json!({
                 "calculated": calculated.map(|model| id(model.get_key())),
                 "supplied": supplied.total(),

@@ -33,26 +33,31 @@ impl Builder<'_> {
     #[track_caller]
     pub fn paginate_with(
         mut self,
-        mut options: PageOptions<'_>,
+        options: PageOptions<'_>,
     ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let resolved_page = if options.per_page_using.is_none() {
-                Some(offset_page(&options)?)
-            } else {
-                None
+            let page = options
+                .page
+                .unwrap_or_else(|| Paginator::resolve_current_page(options.page_name, 1))
+                .max(1);
+            let size_and_offset = |size| {
+                let size = page_size(size)?;
+                Ok::<_, PaginationError>((size, page_offset(page, size)?))
             };
+            let fixed = options
+                .per_page_using
+                .is_none()
+                .then(|| size_and_offset(options.per_page))
+                .transpose()?;
             self = self.select_page_columns(options.columns);
             let supplied_total = options.resolve_total()?;
             let total = match supplied_total {
                 Some(total) => total,
                 None => self.pagination_count(&[Column::from("*")]).await?,
             };
-            let (links, page, size, offset) = match resolved_page {
-                Some(page) => page,
-                None => {
-                    options.per_page = options.resolve_per_page(total)?;
-                    offset_page(&options)?
-                }
+            let (size, offset) = match fixed {
+                Some(fixed) => fixed,
+                None => size_and_offset(options.resolve_per_page(total)?)?,
             };
             let items = if total == 0 {
                 Vec::new()
@@ -60,7 +65,11 @@ impl Builder<'_> {
                 self.limit(size).offset(offset).get().await?
             };
             Ok(LengthAwarePaginator::from_query(
-                items, total, page, size, links,
+                items,
+                total,
+                page,
+                size,
+                Links::current(options.page_name),
             ))
         })
     }
