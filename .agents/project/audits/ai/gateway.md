@@ -481,7 +481,9 @@ SQLite、PostgreSQL 18.7、MySQL 8.4.13 验证两进程抢占、观察者让权�
 
 `response.done` 的 `billable_audio_seconds` 是会话累计值，换算为毫秒后存入 `resource_usage.billable_audio_duration_ms`。新的累计值先保存再交付终帧，重复值与回退值不重复累计。网关保留握手和断开证据。实时费用和硬预算的预占仍在 B07，当前要求这些策略的连接会被拦截。xAI 另有专用文本转语音 WebSocket，固定基线的 `/tts` 路由使用 HTTP POST。
 
-xAI 的现行计价将音频和文本输入分开。默认服务端 VAD 按会话时长计费，按键通话按收发音频时长计费。文本按 `conversation.item.create` 事件计费，音频内容和 `function_call_output` 除外。终帧累计音频只覆盖已经报告的时长。会话结算还需区分文本事件计数、终帧后的未确认用量和断线。当前实时握手登记用量时未保存计费快照，硬预算也没有覆盖两项费用上限。 [xAI 实时语音计价](https://docs.x.ai/developers/models/speech-to-speech)
+xAI 的现行计价将音频和文本输入分开。默认服务端 VAD 按会话时长计费，按键通话按收发音频时长计费。文本按 `conversation.item.create` 事件计费，音频内容和 `function_call_output` 除外。终帧累计音频只覆盖已经报告的时长。当前实时握手登记用量时未保存计费快照，硬预算也没有覆盖两项费用上限。 [xAI 实时语音计价](https://docs.x.ai/developers/models/speech-to-speech)
+
+Windows 三库通过真实回环 WebSocket 验证同一会话同时保存 `forwarded_text_input_events: 2` 和累计音频 2,000 毫秒，重复及回退终帧和客户端断开后仍为同一条记录。文本计数以网关转发成功为依据，供应商实际接受数量与末次终帧后的用量仍待正式证据。日志为 `gateway-xai-realtime-usage-evidence*.log`。
 
 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用本地供应商夹具实测 SDK 直连、SDK 经网关和独立客户端。覆盖路由缓存、Key 和模型授权、配额拒绝、双向文本和二进制、允许的搜索工具、音色校验、多轮取消与完成、上游错误脱敏、429 备援和握手关联。Artisan 在第一轮终帧后已读到 1,234 毫秒，第二轮及其重复帧后只记录 2,345 毫秒。14 项 Rust 回归、两 AI 包库级严格 Clippy、SQLite Live 和自定义音色 HTTP 回归及三语文档通过。真实 xAI 账号、模型和正式对账见 E09。
 
