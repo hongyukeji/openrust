@@ -49,6 +49,23 @@ async fn integer_and_decimal_boundaries_match_php_filter_and_decimal_comparisons
     assert!(!passes(json!(9223372036854775808u64), "integer:strict").await);
     assert!(!passes(json!("1"), "integer:strict,extra").await);
     assert!(passes(json!("1"), "integer:extra,strict").await);
+    for (input, rules, expected) in [
+        (json!("-.50"), "decimal:2", true),
+        (json!("12.30\n"), "decimal:2", true),
+        (json!("12.30\r\n"), "decimal:2", false),
+        (json!(" 12.30"), "decimal:2", false),
+        (json!("1.2e0"), "decimal:1", false),
+        (json!("12."), "decimal:0", true),
+        (json!("12"), "decimal:0", true),
+        (json!("12.300"), "decimal:1,3", true),
+        (json!(12.30), "decimal:2", false),
+    ] {
+        assert_eq!(
+            passes(input.clone(), rules).await,
+            expected,
+            "{rules}: {input}"
+        );
+    }
     assert!(passes(json!("-1.25"), "numeric|between:-1.5,-1").await);
     assert!(!passes(json!("-1.75"), "numeric|between:-1.5,-1").await);
     assert!(passes(json!("9007199254740993"), "numeric|min:9007199254740993").await);
