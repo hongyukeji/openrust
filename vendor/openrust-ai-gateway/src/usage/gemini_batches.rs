@@ -129,6 +129,24 @@ impl UsageStore {
         Ok(BatchReplay::Pending)
     }
 
+    pub(crate) async fn release_unsubmitted_gemini_batch(
+        &self,
+        batch: &Batch,
+    ) -> DatabaseResult<()> {
+        let deleted = self
+            .connection
+            .table(TABLE)
+            .r#where("id", "=", batch.id.as_str())
+            .r#where("owner", "=", batch.owner.as_str())
+            .where_null("upstream_name")
+            .delete()
+            .await?;
+        if deleted != 1 {
+            return Err(DatabaseError::InvalidQuery("无法释放未提交批次"));
+        }
+        Ok(())
+    }
+
     pub(crate) async fn attach_gemini_batch(
         &self,
         batch: &Batch,

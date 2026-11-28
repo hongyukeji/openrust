@@ -159,6 +159,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     let fixture = tokio::spawn(async move {
         for operation in [
             "native",
+            "upload-fails",
             "upload-start",
             "upload-first",
             "public",
@@ -198,7 +199,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                     "GET /download/v1beta/files/image-results:download?alt=media HTTP/1.1"
                 }
                 "cancel" => "POST /v1beta/batches/private-public:cancel HTTP/1.1",
-                "upload-start" => "POST /upload/v1beta/files HTTP/1.1",
+                "upload-start" | "upload-fails" => "POST /upload/v1beta/files HTTP/1.1",
                 "upload-first" | "upload-second" => {
                     "POST /upload/v1beta/files?session=batch HTTP/1.1"
                 }
@@ -216,6 +217,12 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
             assert_eq!(headers["x-goog-api-key"], "server-only");
+            if operation == "upload-fails" {
+                socket.get_mut().write_all(
+                    b"HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                ).await?;
+                continue;
+            }
             if operation == "upload-start" {
                 assert_eq!(headers["x-goog-upload-command"], "start");
                 assert_eq!(
@@ -371,6 +378,8 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .header("content-type", "application/json")
             .body(Body::from(input.to_string()))
     };
+    let failed = app.call(keyed(&image_request)?).await?;
+    assert_eq!(failed.status(), StatusCode::BAD_GATEWAY);
     let submitted = app.call(keyed(&image_request)?).await?;
     submitted.assert_ok();
     let submitted = submitted.json::<Value>()?;

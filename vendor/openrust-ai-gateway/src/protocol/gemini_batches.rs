@@ -262,12 +262,22 @@ pub(super) async fn submit(
         }
         if let Some(upload) = upload {
             let file = match provider.upload_batch_input(upload).await {
-                Ok(file) => file,
-                Err(error) => return driver_error(error),
+                Ok(file) if file.id.starts_with("files/") => file,
+                result => {
+                    if idempotency.is_some()
+                        && store
+                            .release_unsubmitted_gemini_batch(&batch)
+                            .await
+                            .is_err()
+                    {
+                        return storage_error();
+                    }
+                    return match result {
+                        Ok(_) => malformed(),
+                        Err(error) => driver_error(error),
+                    };
+                }
             };
-            if !file.id.starts_with("files/") {
-                return malformed();
-            }
             let fields = payload.as_object_mut().expect("已核对批次对象");
             fields.remove("input_config");
             fields.insert("inputConfig".into(), json!({"fileName":file.id}));

@@ -680,6 +680,8 @@ Gemini 图片批次将供应商创建时间映射为 `submitted_at`，将批次�
 
 公开 Gemini 图片批次现通过同源可续传上传提交 JSONL，生成请求仅引用刚上传的文件。文件行键同时关联原 `custom_id` 和展开项，结果按原任务项归组，已有幂等摘要仍可重放。Windows 三库回环核对上传命令、文件正文、文件引用、ZIP 的图片与失败项，并确认同键重放只查询批次。日志为 `gateway-image-batch-file-submit*.log`。供应商真实项目、文件清理和重试仍待验收。
 
+Windows 三库模拟文件上传返回 503，验证释放尚未提交的批次登记后，原幂等键可以重试。重试完成上传并向供应商创建一次批次。批次创建已发出而结果未知的场景仍保留原登记。日志为 `gateway-image-batch-upload-retry*.log`。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
