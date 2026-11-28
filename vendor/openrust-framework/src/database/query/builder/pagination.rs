@@ -13,7 +13,6 @@ use super::{Builder, Column, Conditions, Order};
 pub(in crate::database) struct CursorPage {
     pub rows: Vec<Row>,
     pub size: u64,
-    pub links: Links,
     pub cursor: Option<Cursor>,
     pub names: Vec<String>,
 }
@@ -132,10 +131,10 @@ impl Builder<'_> {
         options: CursorOptions<'_>,
     ) -> impl Future<Output = DatabaseResult<CursorPaginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
+            let cursor_name = options.cursor_name;
             let CursorPage {
                 rows,
                 size,
-                links,
                 cursor,
                 names,
             } = self.cursor_page_rows(options).await?;
@@ -145,7 +144,7 @@ impl Builder<'_> {
             Ok(CursorPaginator::from_ordered(
                 rows,
                 size,
-                links,
+                Links::current(cursor_name),
                 cursor,
                 |row, next| make_cursor(|name| row.get(name), &names, next),
             )?)
@@ -197,7 +196,6 @@ impl Builder<'_> {
         Ok(CursorPage {
             rows,
             size,
-            links: Links::current(options.cursor_name),
             cursor,
             names,
         })

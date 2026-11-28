@@ -1241,3 +1241,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 以 0450f3c15 为基线将分页 HTTP 全链路夹具接入 PostgreSQL，MySQL 特有的语句计数按实际驱动选择。Windows x64 与 Rust 1.95.0 的 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过一个完整用例，覆盖长度感知、简单和游标分页的回调顺序，以及模型、关系和 HTTP 链接。日志为 target/tmp/eloquent-hydration-win/query-pagination-full-*.log。
 
 以 aab64341a 为基线对齐 Eloquent 简单分页的模型读取。用于判断下一页的额外行先参加模型水合、检索事件及关联加载，再由分页器截断。模型回调完成后解析链接路径。补齐长度感知分页器遗漏的模型集合转发。Windows x64 与 Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 完整分页 HTTP 用例均通过。日志为 target/tmp/eloquent-hydration-win/eloquent-simple-pagination-lookahead*.log。[固定 Laravel Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
+
+以 cea582cdd 为基线对齐 Eloquent 游标分页。用于判断下一页的额外行在截断前参加模型水合、检索事件和关联加载。无模型结果回调时使用 SQL 返回的排序值生成游标，以保留水合时移入 Pivot 的投影。Windows x64 与 Rust 1.95.0 的 SQLite、PostgreSQL 18.7、MySQL 8.4.13 完整分页 HTTP 用例均通过，覆盖额外行检索失败和 Pivot 往返游标。日志为 target/tmp/eloquent-hydration-win/eloquent-cursor-pagination-lookahead*.log。[固定 Laravel 查询公共行为](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Concerns/BuildsQueries.php)

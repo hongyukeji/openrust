@@ -3340,6 +3340,16 @@ async fn verify(config: Json) -> DatabaseResult<()> {
             "cursor observer"
         ))
     ));
+    let cursor_lookahead = StreamedComment::query_on(&connection)
+        .order_by("id", "asc")
+        .cursor_paginate(2)
+        .await;
+    assert!(matches!(
+        cursor_lookahead,
+        Err(openrust::database::DatabaseError::InvalidQuery(
+            "cursor observer"
+        ))
+    ));
     let soft_scoped = StreamedComment::query_on(&connection)
         .order_by("id", "desc")
         .limit(2);

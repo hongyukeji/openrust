@@ -1,4 +1,9 @@
-use std::{collections::HashSet, marker::PhantomData, mem, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashSet},
+    marker::PhantomData,
+    mem,
+    sync::Arc,
+};
 
 use futures_util::TryStreamExt as _;
 use indexmap::IndexMap;
@@ -3298,36 +3303,55 @@ impl<M: Model> Builder<'static, M> {
         let key = self.qualify_column(M::metadata().primary_key);
         let callbacks = mem::take(&mut self.after_query);
         let (query, hydration) = self.hydration_query()?;
-        let query = query.order_for_pagination(&key);
-        if !callbacks.is_empty() {
-            let page = query.cursor_page_rows(options).await?;
-            let mut models = hydration.rows(page.rows);
-            hydrate(&mut models, &hydration.connection)?;
-            super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
-            load_eager(hydration.eager, &mut models).await?;
-            let models: Vec<_> = run_after_query(&callbacks, M::new_collection(models))?
-                .into_iter()
-                .collect();
-            query::validate_cursor_keys(models.iter(), page.size, &page.names, M::get_attribute)?;
-            return Ok(CursorPaginator::from_ordered(
-                models,
+        let cursor_name = options.cursor_name;
+        let page = query
+            .order_for_pagination(&key)
+            .cursor_page_rows(options)
+            .await?;
+        let raw_keys = callbacks.is_empty().then(|| {
+            page.rows
+                .iter()
+                .map(|row| {
+                    page.names
+                        .iter()
+                        .filter_map(|name| {
+                            row.get(name).cloned().map(|value| (name.as_str(), value))
+                        })
+                        .collect::<BTreeMap<_, _>>()
+                })
+                .collect::<Vec<_>>()
+        });
+        let mut models = hydration.rows(page.rows);
+        hydrate(&mut models, &hydration.connection)?;
+        super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+        load_eager(hydration.eager, &mut models).await?;
+        if let Some(raw_keys) = raw_keys {
+            // 关联水合会把 Pivot 投影移出模型，游标仍使用查询返回的排序值。
+            query::validate_cursor_keys(raw_keys.iter(), page.size, &page.names, |keys, name| {
+                keys.get(name)
+            })?;
+            let mut paginator = CursorPaginator::from_ordered(
+                models.into_iter().zip(raw_keys).collect(),
                 page.size,
-                page.links,
+                Links::current(cursor_name),
                 page.cursor,
-                |model, next| {
-                    query::make_cursor(|name| model.get_attribute(name), &page.names, next)
-                },
-            )?);
+                |(_, keys), next| query::make_cursor(|name| keys.get(name), &page.names, next),
+            )?
+            .map(|(model, _)| model);
+            paginator.apply_model_collection();
+            return Ok(paginator);
         }
-        let mut page = query
-            .cursor_paginate_with(options)
-            .await?
-            .map_items(|rows| hydration.rows(rows));
-        hydrate(page.items_mut(), &hydration.connection)?;
-        super::concerns::has_events::retrieved(page.items_mut(), &hydration.connection).await?;
-        load_eager(hydration.eager, page.items_mut()).await?;
-        page.apply_model_collection();
-        Ok(page)
+        let models: Vec<_> = run_after_query(&callbacks, M::new_collection(models))?
+            .into_iter()
+            .collect();
+        query::validate_cursor_keys(models.iter(), page.size, &page.names, M::get_attribute)?;
+        Ok(CursorPaginator::from_ordered(
+            models,
+            page.size,
+            Links::current(cursor_name),
+            page.cursor,
+            |model, next| query::make_cursor(|name| model.get_attribute(name), &page.names, next),
+        )?)
     }
 
     fn hydration_query(self) -> DatabaseResult<(query::Builder<'static>, Hydration<M>)> {
