@@ -67,3 +67,7 @@ WH-V01至WH-V27仍按计划逐项完成；本批只有部分基础证据。真�
 ## Windows 三语示例复验
 
 在 Windows x64 MSVC、Rust 1.95.0 和隔离源码 `360bfcbd9776b2d1328654322b4f85a3f65a22e3` 上，`tests/webhooks_docs.py --source <隔离源码>` 提取英文、简体中文和繁体中文的收发 Rust 示例。通过构建守卫执行 `cargo test --locked --features webhook-client,webhook-server --test webhooks_docs_generated`，六组全部通过。日志为 `target/tmp/webhook-recovery-win/docs-contracts-windows-native.log`。
+
+## Windows 双包契约复验
+
+Windows x64 MSVC 使用 Rust 1.95.0 和固定源码 `21d3ada5516467d7a8d4e538ef7f0fd630b93ae6`，通过构建守卫运行 `cargo +1.95.0 test --locked -p openrust-webhook-client -p openrust-webhook-server --tests`。9 个目标共 46 项通过，覆盖两个包的签名、验签、退避、独立 trait 消费者及 Provider。此证据对应 WH-V01、WH-V02 与 WH-V16 的本次包级复验。最终交付组合及目标环境验收继续开放。日志为 `target/tmp/webhook-recovery-win/contracts-21d3ada55-windows.log`。
