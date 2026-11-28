@@ -1,7 +1,8 @@
-use std::{collections::BTreeMap, error::Error, fs, path::Path, time::Duration};
+use std::{collections::BTreeMap, error::Error, fs, path::Path, sync::Arc, time::Duration};
 
 use openrust::{
     config::{ConfigError, Environment},
+    contracts::http::Kernel as _,
     http::{Body, StatusCode},
     testing::{TestApp, TestResponse},
 };
@@ -103,6 +104,93 @@ async fn send(
             .body(Body::from(payload.to_string()))?,
     )
     .await
+}
+
+#[tokio::test]
+async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
+    let unavailable = ("503 Service Unavailable", "application/json", "{}");
+    let (primary, first) = fixture("primary-key", "primary", vec![unavailable]).await;
+    let (backup, second) = fixture_with_headers(
+        "backup-key",
+        "backup",
+        vec![unavailable],
+        "Retry-After: 0\r\n",
+    )
+    .await;
+    let gateway = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(config)
+    })?;
+    fs::write(
+        gateway.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nDEEPSEEK_URL={primary}\nDEEPSEEK_API_KEY=primary-key\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\n"
+        ),
+    )?;
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let mut kernel = gateway.http_kernel();
+    kernel.bootstrap().await?;
+    let kernel = Arc::new(kernel);
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut sdk = TestApp::create(|builder| {
+        use openrust::{foundation::configuration::Routing, support::facades::Route};
+        builder
+            .with_providers(openrust_ai::openrust_providers())
+            .with_config(|_, env| {
+                Ok([(
+                    "ai".into(),
+                    json!({"providers":{"gateway":{
+                        "driver":"openai-compatible","url":env.get_utf8("SDK_GATEWAY_URL")?,
+                        "key_env":"SDK_GATEWAY_KEY"
+                    }}}),
+                )]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/run", || async {
+                    let provider = openrust_ai::Ai::text_provider(Some("gateway")).unwrap();
+                    let result = provider
+                        .generate_text(openrust_ai::TextPrompt {
+                            instructions: "",
+                            prompt: "fixture",
+                            model: "public",
+                            timeout: Some(Duration::from_secs(15)),
+                        })
+                        .await;
+                    assert!(result.is_err());
+                    Ok::<_, openrust::http::HttpError>(openrust::http::Response::new(
+                        StatusCode::OK,
+                        Body::empty(),
+                    ))
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        sdk.root().join(".env.testing"),
+        format!("SDK_GATEWAY_URL=http://{address}/v1\nSDK_GATEWAY_KEY=caller-fixture\n"),
+    )?;
+    sdk.get("/run").await?.assert_ok();
+    server.abort();
+    first.await?;
+    second.await?;
+    let calls = fs::read_to_string(gateway.root().join("calls.log"))?;
+    let rows: Vec<Value> = calls
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(
+        rows[0]["context"]["request_id"],
+        rows[1]["context"]["request_id"]
+    );
+    assert_eq!(rows[0]["context"]["provider"], "deepseek");
+    assert_eq!(rows[1]["context"]["provider"], "openai");
+    Ok(())
 }
 
 #[tokio::test]
