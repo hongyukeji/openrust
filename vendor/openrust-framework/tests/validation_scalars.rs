@@ -356,10 +356,12 @@ async fn in_array_distinguishes_escaped_literal_keys_from_nested_paths() {
         ("nested", "in_array:allowed.a.b", true),
         ("literal", "in_array:allowed.a.b", false),
         ("nested", "in_array:allowed.*.b", true),
+        ("star", r"in_array:allowed.\*", true),
+        ("nested", r"in_array:allowed.\*", false),
     ] {
         let mut validator = Factory::default()
             .make(
-                Data::new(json!({"value":input,"allowed":{"a.b":"literal","a":{"b":"nested"}}}))
+                Data::new(json!({"value":input,"allowed":{"a.b":"literal","a":{"b":"nested"},"*":"star"}}))
                     .unwrap(),
                 RuleSet::parse([("value", rule)]).unwrap(),
                 Default::default(),

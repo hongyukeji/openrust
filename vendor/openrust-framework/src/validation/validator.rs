@@ -1461,7 +1461,18 @@ impl Validator {
             }
             (Kind::InArray(other), Some(value)) => {
                 let other = dependent_path_for_values(pattern, attribute, other)?;
-                let matches = if other.contains('*') {
+                let mut characters = other.chars();
+                let has_wildcard = loop {
+                    match characters.next() {
+                        Some('\\') => {
+                            characters.next();
+                        }
+                        Some('*') => break true,
+                        Some(_) => {}
+                        None => break false,
+                    }
+                };
+                let matches = if has_wildcard {
                     let entries = crate::support::Arr::dot(self.data.as_value())
                         .map_err(|_| ValidationError::InvalidPath)?;
                     entries.iter().any(|(key, item)| {
