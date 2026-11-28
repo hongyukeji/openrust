@@ -11,6 +11,7 @@ import runpy
 import re
 import secrets
 import shutil
+import signal
 import socket
 import sqlite3
 import subprocess
@@ -60,7 +61,9 @@ def available_port():
 @contextmanager
 def live_application(binary, port, log_path, environment):
     with log_path.open("w+") as log:
-        application = subprocess.Popen([str(binary)], cwd=source, env=environment, stdout=log, stderr=log)
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+        application = subprocess.Popen([str(binary)], cwd=source, env=environment,
+                                       stdout=log, stderr=log, creationflags=flags)
         try:
             deadline = time.monotonic() + 20
             while application.poll() is None and time.monotonic() < deadline:
@@ -79,11 +82,14 @@ def live_application(binary, port, log_path, environment):
                 log.seek(0)
                 raise AssertionError(log.read())
             yield
+            shutdown_signal = signal.CTRL_BREAK_EVENT if os.name == "nt" else signal.SIGTERM
+            application.send_signal(shutdown_signal)
+            status = application.wait(timeout=15)
+            if status != 0:
+                log.seek(0)
+                raise AssertionError((status, log.read()))
         finally:
-            application.terminate()
-            try:
-                application.wait(timeout=5)
-            except subprocess.TimeoutExpired:
+            if application.poll() is None:
                 application.kill()
                 application.wait(timeout=5)
 

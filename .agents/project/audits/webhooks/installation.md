@@ -29,3 +29,5 @@
 此前运行分别暴露了 `.env` 的反斜杠解析、首次原生冷构建超过 240 秒，以及夹具仍依赖旧的手动命令注册入口。复验使用正斜杠序列化 SQLite 路径，直接运行安装器构建的 `main.exe`，增大初始化超时，并由应用编译清单发现夹具命令。
 
 同一应用源码使用夹具提交 `67012f89d` 继续复验。SQLite 的接收包单装、发送包单装和双包安装均通过真实 HTTP、Artisan 和重复初始化。PostgreSQL 18.7 与 MySQL 8.4.13 使用各自独立的 Docker 数据库，均通过双包装配和缓存前后的双协议往返。三个数据库合计完成 12 次投递和 6 次无效签名校验。日志为 `install-sqlite-profiles-native.log`、`install-postgres-roundtrip-native.log` 和 `install-mysql-roundtrip-native.log`，均位于同一日志目录。三库的迁移发布验证见[账本记录](migration-publication.md)。
+
+WH-V15 的 Windows 正常关停在同一源码及 Rust 1.95.0 上复验。三库各运行一次安装后的健康检查和两次收发服务，每次向 `main.exe` 自己的进程组发送 `CTRL_BREAK_EVENT` 并要求进程在 15 秒内以状态 0 退出。三次启动共用端口，验证停止后同端口可重启，双协议 HTTP 和独立 Worker 回归均通过。日志为 `install-graceful-sqlite-native.log`、`install-graceful-postgres-native.log` 和 `install-graceful-mysql-native.log`。本次关停发生在请求处理完成后，未测在途请求排空。
