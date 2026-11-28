@@ -1234,6 +1234,35 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         reference["eager_names"]
     );
     let saved = query.get_eager_loads().clone();
+    let with_scope_hydration = || {
+        let (connection, eager) = (db.clone(), saved.clone());
+        q().without_global_scopes()
+            .with_global_scope(
+                "hydrate_children",
+                move |builder: &mut Builder<'_, Item>| {
+                    *builder = Item::query_on(&connection)
+                        .without_global_scopes()
+                        .set_query(connection.table("parity_scope_items").r#where("id", "=", 1))
+                        .set_eager_loads(eager.clone())
+                        .with_casts([(
+                            "visible",
+                            openrust::database::eloquent::casts::AttributeCast::Boolean,
+                        )]);
+                    Ok(())
+                },
+            )
+            .unwrap()
+    };
+    let model = with_scope_hydration().first_or_fail().await.unwrap();
+    assert!(model.relation_loaded("children"));
+    assert_eq!(
+        model.get_attribute_value("visible").unwrap(),
+        Some(true.into())
+    );
+    assert_eq!(
+        with_scope_hydration().pluck("visible").await.unwrap(),
+        [true.into()]
+    );
     let observed = q()
         .set_eager_loads(saved.clone())
         .after_query(|models| {

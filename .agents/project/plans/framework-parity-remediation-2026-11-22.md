@@ -1267,3 +1267,5 @@ Eloquent 的 pluck 与 pluck_keyed 保留显式投影，按结果列名读取所
 Eloquent 单值入口 value、sole_value 和 value_or_fail 接受列名或带别名的绑定表达式，按输出列名读取模型属性。Windows x64 与 Rust 1.95.0 下 database_query 28 项与 eloquent_scopes 2 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 均通过限定列别名、显式投影、表达式及多模型错误专项。日志为 target/tmp/eloquent-hydration-win/eloquent-value-expressions*.log。[固定 Laravel Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
 
 Eloquent 的 value、sole_value 和 value_or_fail 在应用全局 Scope 后补充默认列。显式投影或 Scope 设置的投影优先，沿用模型水合和结果回调。Windows x64 与 Rust 1.95.0 下 database_query 28 项及 eloquent_scopes 2 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过 Scope 投影专项。日志为 target/tmp/eloquent-hydration-win/eloquent-value-scope-projection*.log。
+
+Eloquent 在应用全局作用域后读取模型水合配置。普通模型读取和取列共用该入口，保留作用域设置的类型转换，完整模型读取同时保留预加载关系。Windows x64 与 Rust 1.95.0 下 database_query 28 项及 eloquent_scopes 2 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过作用域水合专项。日志为 target/tmp/eloquent-hydration-win/eloquent-scope-hydration*.log。

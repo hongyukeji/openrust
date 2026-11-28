@@ -3363,15 +3363,15 @@ impl<M: Model> Builder<'static, M> {
     }
 
     fn hydration_query(self) -> DatabaseResult<(query::Builder<'static>, Hydration<M>)> {
-        let mut query = self.apply_default_counts()?;
+        let mut query = self.apply_default_counts()?.apply_scopes()?;
         let eager = query.take_eager_load();
         let existence = query.take_existence_attributes();
         let casts = mem::take(&mut query.casts);
         let pivot = query.pivot;
         let table = query.model_table;
-        let (query, connection) = query.scoped()?;
+        let connection = query.connection.clone();
         Ok((
-            query,
+            query.get_query(),
             Hydration {
                 connection,
                 casts,
@@ -3415,9 +3415,7 @@ impl<M: Model> Builder<'static, M> {
         let column = column.into();
         with_query_caller(std::panic::Location::caller(), async move {
             let callbacks = mem::take(&mut self.after_pluck);
-            let mut hydration = self.hydration();
-            let query = self.to_base()?;
-            hydration.connection = query.get_connection().clone();
+            let (query, hydration) = self.hydration_query()?;
             let projected = query.has_columns();
             let query = if projected {
                 query
@@ -3460,9 +3458,7 @@ impl<M: Model> Builder<'static, M> {
         let columns = [column.into(), key.into()];
         with_query_caller(std::panic::Location::caller(), async move {
             let callbacks = mem::take(&mut self.after_keyed_pluck);
-            let mut hydration = self.hydration();
-            let query = self.to_base()?;
-            hydration.connection = query.get_connection().clone();
+            let (query, hydration) = self.hydration_query()?;
             let projected = query.has_columns();
             let query = if projected {
                 query
