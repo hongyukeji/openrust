@@ -90,3 +90,7 @@
 使用 f5935e555e7c3a2e151ccecc2638ad4e6511d1fd 归档及 618e142f8 的 Windows 私有存储修改构建的双特性夹具，运行 Windows x64 原生应用进程。SQLite 的数据库队列及文件调度锁通过，两个 Artisan 进程仅执行一次扫描和入队。PostgreSQL 18.7 和 MySQL 8.4.13 各以数据库与 Redis 8.12.0 通过双节点及同制品 2→3→1 扩缩容。Redis 两组另实测主写库及 Redis 失联和恢复，核对连接恢复后原进程继续工作及任务各领取一次。日志位于 target/tmp/webhook-recovery-win/topology-win-*.log。
 
 Windows 的 curl 无法打开仍持有删除句柄的临时正文，回环 HTTP 复现返回码 26。夹具改为在临时目录写入并关闭正文后再交给 curl，回环复验收到原始二进制字节及 SigV4 Authorization 头。后续已使用官方 Windows 原生 SeaweedFS 4.53 完成四组共享对象复验。物理跨主机仍待隔离主机验收。 [Windows 共享对象复验](shared-object-storage.md#windows-x64-原生-seaweedfs-复验)
+
+### Windows x64 固定源码数据库队列复验
+
+固定 `21d3ada5516467d7a8d4e538ef7f0fd630b93ae6`，使用 Windows x64 MSVC 和 Rust 1.95.0 编译双特性 `webhooks_app` 夹具，再运行同一快照的 `webhooks_topology_acceptance.py`。SQLite 单节点与 PostgreSQL 18.7、MySQL 8.4.13 的同主机双节点均通过缓存前后 HTTP、独立 Artisan／Worker、HTTP 与 Worker 退出后恢复、共享附件、调度选举、同步／异步投递及共享限额。SQLite 另通过两个实际 Artisan 调度进程的文件锁竞争，只扫描并入队一次。首轮启动缺少隔离快照内的 `target/tmp`，建立目录后复验通过。日志为 `target/tmp/webhook-recovery-win/topology-21d3ada55-*.log`。Redis 队列及物理跨主机由对应的专项验收跟踪。
