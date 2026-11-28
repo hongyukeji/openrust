@@ -107,13 +107,13 @@ async fn send(
 
 #[tokio::test]
 async fn fallback_is_ordered_and_stops_before_replaying_tools_or_a_started_stream() -> TestResult {
-    let (primary, first) = fixture("primary-key", "primary", vec![
+    let (primary, first) = fixture_with_headers("primary-key", "primary", vec![
         ("429 Too Many Requests", "application/json", r#"{"error":{"message":"first credential"}}"#),
         ("400 Bad Request", "application/json", "{}"),
         ("200 OK", "text/event-stream", "data: {\"model\":\"primary\",\"choices\":[{\"delta\":{\"content\":\"starts\"}}]}\n\n"),
         ("429 Too Many Requests", "application/json", "{}"),
         ("503 Service Unavailable", "application/json", "{}"),
-    ]).await;
+    ], "Retry-After: 0\r\n").await;
     let (backup, second) = fixture("backup-key", "backup", vec![
         ("200 OK", "application/json", r#"{"model":"backup","choices":[{"message":{"content":"backup"}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#),
         ("200 OK", "text/event-stream", "data: {\"model\":\"backup\",\"choices\":[{\"delta\":{\"content\":\"fallback stream\"}}]}\n\ndata: [DONE]\n\n"),
@@ -147,6 +147,9 @@ async fn fallback_is_ordered_and_stops_before_replaying_tools_or_a_started_strea
     tool_request["tools"] = json!([{"type":"function","function":{"name":"example"}}]);
     let response = send(&mut app, tool_request).await?;
     assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    response
+        .assert_header("retry-after", "0")
+        .assert_header("x-should-retry", "false");
     assert_eq!(response.json::<Value>()?["error"]["code"], "upstream_error");
 
     let response = send(&mut app, payload.clone()).await?;

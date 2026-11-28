@@ -994,6 +994,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 通过独立 HTTP、Artisan 和本地�
 
 ## GW-04 SDK 调用与模型回合关联
 
+网关转发后提供 `x-should-retry: false`，SDK 收到该响应头时停止自动短重试。对于转发返回的 HTTP 错误，`Retry-After` 继续向调用方提供等待时间。Windows SDK 测试验证带此标记的 503 只出站一次。网关五项回归通过，覆盖工具请求在收到带等待时间的 429 时保留两个响应头及原回退边界。日志为 `sdk-retry-disposition.log` 和 `gateway-retry-disposition.log`。 [OpenAI SDK 的重试响应头](https://github.com/openai/openai-python/blob/main/src/openai/_base_client.py)
+
 在具名 SDK 连接上启用 `forward_usage_context`。网关按通过鉴权的 Key 范围保存 SDK 调用 ID 和回合编号。每个回合有独立的网关请求 ID，每次出站有独立的尝试 ID。调用 ID 仅用于查询与归集，回退沿用同一回合的网关请求 ID。
 
 SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 均以实际 Artisan 缓冲调用与 HTTP 流完成两回合工具调用，并核对 ID、两种 Key 隔离、默认关闭、异常头忽略及成本 0.20、应收 0.25。两包测试及严格 Clippy 通过。

@@ -1737,6 +1737,13 @@ where
 }
 
 fn retry_after_seconds(endpoint: TextEndpoint, response: &Response) -> Option<u64> {
+    if response
+        .headers()
+        .get("x-should-retry")
+        .is_some_and(|value| value == "false")
+    {
+        return None;
+    }
     let status = response.status().as_u16();
     if status != 429
         && !crate::error::provider_overloaded(status)
@@ -2051,4 +2058,35 @@ pub(crate) fn public_summary_text(summary: &Value) -> Option<String> {
         .filter_map(|part| part["text"].as_str())
         .collect();
     (!text.trim().is_empty()).then_some(text)
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+    use http::{HeaderMap, HeaderValue, StatusCode};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn explicit_no_retry_overrides_retry_after() {
+        for (disposition, expected_calls) in [(Some("false"), 1), (None, 2)] {
+            let calls = AtomicUsize::new(0);
+            let result = send_with_retry_after(TextEndpoint::ChatCompletions, || async {
+                let index = calls.fetch_add(1, Ordering::Relaxed);
+                let mut headers = HeaderMap::new();
+                headers.insert(http::header::RETRY_AFTER, HeaderValue::from_static("0"));
+                if let Some(disposition) = disposition {
+                    headers.insert("x-should-retry", HeaderValue::from_static(disposition));
+                }
+                let status = if index == 0 {
+                    StatusCode::SERVICE_UNAVAILABLE
+                } else {
+                    StatusCode::OK
+                };
+                Ok(Response::new(status, headers, "{}"))
+            })
+            .await;
+            assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
+            assert_eq!(result.is_ok(), expected_calls == 2);
+        }
+    }
 }
