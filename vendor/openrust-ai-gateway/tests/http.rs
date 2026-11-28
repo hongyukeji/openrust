@@ -112,6 +112,139 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
 }
 
 #[tokio::test]
+async fn openai_file_search_requires_the_public_models_collection_grant() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut configuration = config(base, env)?;
+            let gateway = configuration.get_mut("ai_gateway").unwrap();
+            for (model, collection) in [
+                ("public-responses", "vs_fixture_general"),
+                ("other-responses", "vs_fixture_other"),
+            ] {
+                gateway["models"][model] = json!({
+                    "provider":"openai","model":"private-responses",
+                    "server_tools":["file_search"],"file_search_collections":[collection]
+                });
+            }
+            gateway["keys"]["other"] = json!({
+                "key_env":"CALLER_OTHER","models":["other-responses"]
+            });
+            Ok(configuration)
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=fixture\nCALLER_GENERAL=first-caller\nCALLER_OTHER=other-caller\nCALLER_LIMITED=limited-caller\n"
+        ),
+    )?;
+    let request = |model, ids: &[&str]| {
+        json!({
+            "model":model,"input":"fixture",
+            "tools":[{"type":"file_search","vector_store_ids":ids,"max_num_results":2}]
+        })
+    };
+    for (caller, model, ids, status) in [
+        (
+            "first-caller",
+            "public-responses",
+            &["vs_fixture_other"][..],
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "first-caller",
+            "public-responses",
+            &["vs_fixture_general", "vs_fixture_other"][..],
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "other-caller",
+            "other-responses",
+            &["vs_fixture_general"][..],
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "other-caller",
+            "public-responses",
+            &["vs_fixture_general"][..],
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let authorization = format!("Bearer {caller}");
+        let response = timeout(
+            Duration::from_secs(3),
+            send(
+                &mut app,
+                "/v1/responses",
+                Some(&authorization),
+                Some(request(model, ids)),
+            ),
+        )
+        .await??;
+        assert_eq!(response.status(), status);
+    }
+    let upstream = tokio::spawn(async move {
+        let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
+            .await
+            .unwrap()
+            .unwrap();
+        let mut socket = BufReader::new(socket);
+        let mut line = String::new();
+        socket.read_line(&mut line).await.unwrap();
+        assert_eq!(line.trim_end(), "POST /private/v1/responses HTTP/1.1");
+        let mut length = None;
+        loop {
+            line.clear();
+            assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+            if line == "\r\n" {
+                break;
+            }
+            let (name, value) = line.split_once(':').unwrap();
+            if name.eq_ignore_ascii_case("content-length") {
+                length = Some(value.trim().parse().unwrap());
+            }
+        }
+        let mut body = vec![0; length.unwrap()];
+        socket.read_exact(&mut body).await.unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["model"], "private-responses");
+        assert_eq!(
+            body["tools"],
+            json!([{"type":"file_search",
+            "vector_store_ids":["vs_fixture_general"],"max_num_results":2}])
+        );
+        let reply = json!({"object":"response","id":"resp_fixture","model":"private-responses",
+            "status":"completed","output":[{"type":"file_search_call","id":"fs_fixture",
+                "status":"completed","queries":["fixture"]}],
+            "usage":{"input_tokens":4,"output_tokens":2}})
+        .to_string();
+        let head = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            reply.len()
+        );
+        socket.get_mut().write_all(head.as_bytes()).await.unwrap();
+        socket.get_mut().write_all(reply.as_bytes()).await.unwrap();
+    });
+    let result = send(
+        &mut app,
+        "/v1/responses",
+        Some("Bearer first-caller"),
+        Some(request("public-responses", &["vs_fixture_general"])),
+    )
+    .await?;
+    result.assert_ok();
+    let result = result.json::<Value>()?;
+    assert_eq!(result["model"], "public-responses");
+    assert_eq!(result["output"][0]["type"], "file_search_call");
+    upstream.await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn disabled_routes_are_unavailable() -> TestResult {
     let mut app = fixture()?;
     let response = app.get("/v1/models").await?;

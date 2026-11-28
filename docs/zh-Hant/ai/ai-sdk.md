@@ -324,6 +324,8 @@ Schedule::configure(|schedule| {
 
 使用 xAI 原生 Responses 時，在公開模型啟用所需工具。`code_interpreter` 使用 xAI 沙箱。`file_search` 只能搜尋 `file_search_collections` 授權的集合，請求中的每個集合 ID 必須完全相符。下游 Key 還須有權存取支援所有請求工具的原生連線。工具費用上限未知時沿用預算設定。啟用硬預算時預設拒絕這類請求，設定 `unknown: "monitor"` 可放行並保留計費觀察。
 
+原生 OpenAI Responses 也支援 `file_search`，並使用公開模型的 `file_search_collections` 授權。呼叫端需要存取不同集合時，可發佈分別授權的模型別名。
+
 ```rust
 "grok-tools": {
     "provider": "xai",

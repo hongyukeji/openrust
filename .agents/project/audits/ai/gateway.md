@@ -571,6 +571,14 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 - [OpenAI Python SDK 分页入口](https://github.com/openai/openai-python/blob/main/src/openai/resources/responses/input_items.py)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)
 
+### Responses 文件搜索集合授权
+
+原生 OpenAI Responses 复用公开模型的 `file_search_collections` 授权。网关同时检查当前 Key 的模型权限及请求中的每个集合 ID，再选择支持原生文件搜索的上游。不同集合可以授权给不同模型别名，即使这些别名使用同一上游连接。
+
+Windows 回环 HTTP 验证同连接下两套模型授权。只有实际获准的集合出站，混合已授权及未授权集合、引用其他模型的集合及越权访问该模型均在出站前拒绝。样例验证 OpenAI 原生工具参数和 `file_search_call` 回传，复验 xAI 集合及沙箱校验、计数和 Chat 桥接。供应商实机需要含隔离集合的 OpenAI 测试项目及相应凭证。日志文件名匹配 `gateway-openai-file-search-*.log`。
+
+- [OpenAI Responses 文件搜索请求](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
 ### Responses 已签名输入条目引用
 
 创建 Responses 续轮时，顶层 `input` 接受从该父响应的 `input_items` 取得的已签名 `item_reference`，请求同时携带父响应的 `previous_response_id`。网关按原响应、下游 Key、模型和上游连接验证签名，再向原生 Responses 转发供应商标识。无类型且携带原始 ID 的引用请求在准入时拒绝。

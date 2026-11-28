@@ -324,6 +324,8 @@ Set a Responses provider for Codex with the gateway base URL, such as `https://y
 
 For native xAI Responses, publish the tools needed by the public model. Use `code_interpreter` for the xAI sandbox, and `file_search` for searching collections listed in `file_search_collections`. Every requested collection ID must match an allowed ID exactly. The downstream key must also be eligible to use a native connection that supports all requested tools. Tool requests with an unknown cost ceiling follow the configured budget policy. The default rejects these requests when a hard budget applies, and `unknown: "monitor"` allows them with billing observation.
 
+Native OpenAI Responses also supports `file_search` with a public model’s `file_search_collections` allowlist. Publish separate model aliases with separate grants when callers need access to different collections.
+
 ```rust
 "grok-tools": {
     "provider": "xai",

@@ -968,11 +968,14 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn supports_responses_server_tool(&self, kind: &str) -> bool {
-        if matches!(self.protocol, OpenAiProtocol::Xai) {
-            matches!(kind, "web_search" | "code_interpreter" | "file_search")
-        } else {
-            self.supports_endpoint(TextEndpoint::Responses)
-                && matches!(kind, "web_search" | "web_search_preview")
+        match self.protocol {
+            OpenAiProtocol::Xai => {
+                matches!(kind, "web_search" | "code_interpreter" | "file_search")
+            }
+            OpenAiProtocol::Responses => {
+                matches!(kind, "web_search" | "web_search_preview" | "file_search")
+            }
+            _ => false,
         }
     }
 
