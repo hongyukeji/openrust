@@ -94,3 +94,5 @@ Windows 的 curl 无法打开仍持有删除句柄的临时正文，回环 HTTP 
 ### Windows x64 固定源码数据库队列复验
 
 固定 `21d3ada5516467d7a8d4e538ef7f0fd630b93ae6`，使用 Windows x64 MSVC 和 Rust 1.95.0 编译双特性 `webhooks_app` 夹具，再运行同一快照的 `webhooks_topology_acceptance.py`。SQLite 单节点与 PostgreSQL 18.7、MySQL 8.4.13 的同主机双节点均通过缓存前后 HTTP、独立 Artisan／Worker、HTTP 与 Worker 退出后恢复、共享附件、调度选举、同步／异步投递及共享限额。SQLite 另通过两个实际 Artisan 调度进程的文件锁竞争，只扫描并入队一次。首轮启动缺少隔离快照内的 `target/tmp`，建立目录后复验通过。日志为 `target/tmp/webhook-recovery-win/topology-21d3ada55-*.log`。Redis 队列及物理跨主机由对应的专项验收跟踪。
+
+同一固定源码与 Windows x64 制品在 PostgreSQL 18.7 和 MySQL 8.4.13 上均通过 Redis 8.12.0 队列及缓存验收。主写库失联时拒绝新接收和登记，恢复后原 HTTP 进程继续工作。Redis 失联期间保留持久收件，调度选举拒绝运行且队列无数据库回退，恢复后任务各领取一次。两组均验证同主机 2→3→1 扩缩容、投递身份和独立 Worker 交接。日志为 `target/tmp/webhook-recovery-win/topology-21d3ada55-{postgres,mysql}-redis.log`。物理跨主机仍按 WH-V27 跟踪。
