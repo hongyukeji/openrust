@@ -164,6 +164,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "content",
             "content",
             "content",
+            "content",
             "get",
             "get",
             "get",
@@ -346,6 +347,41 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(page["has_more"], true);
     assert_eq!(page["data"][0]["id"], second_id);
     assert_eq!(page["next_cursor"], second_id);
+    let export = |token: &str| {
+        http::Request::get(format!(
+            "/v1/images/batches/{second_id}/download?max_items=1"
+        ))
+        .header("authorization", format!("Bearer {token}"))
+        .body(Body::empty())
+    };
+    assert_eq!(
+        app.call(export("text-caller")?).await?.status(),
+        StatusCode::NOT_FOUND
+    );
+    let archive = app.call(export("image-caller")?).await?;
+    archive.assert_ok();
+    assert_eq!(archive.headers()["content-type"], "application/zip");
+    assert_eq!(archive.headers()["cache-control"], "private, no-store");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(archive.body()))?;
+    let manifest: Value = serde_json::from_reader(zip.by_name("manifest.json")?)?;
+    let errors: Value = serde_json::from_reader(zip.by_name("errors.json")?)?;
+    assert_eq!(manifest["batch_id"], second_id);
+    assert_eq!(manifest["item_count"], 2);
+    assert_eq!(manifest["success_count"], 1);
+    assert_eq!(manifest["fail_count"], 1);
+    assert_eq!(errors[0]["custom_id"], "triangle");
+    let files = manifest["files"].as_array().unwrap();
+    assert_eq!(files.len(), 2);
+    for (index, file) in files.iter().enumerate() {
+        assert_eq!(file["custom_id"], "square");
+        assert_eq!(file["image_index"], index);
+        let mut png = Vec::new();
+        std::io::Read::read_to_end(
+            &mut zip.by_name(file["filename"].as_str().unwrap())?,
+            &mut png,
+        )?;
+        assert_eq!(png, openrust::support::Str::from_base64(BATCH_PNG)?);
+    }
     let items_path = format!("/v1/images/batches/{second_id}/items");
     let items = |query: &str, token: &str| {
         http::Request::get(format!("{items_path}{query}"))

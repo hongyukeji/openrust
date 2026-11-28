@@ -670,7 +670,9 @@ Gemini 图片批次将供应商创建时间映射为 `submitted_at`，将批次�
 
 `GET /v1/images/batches/{id}/items` 按创建 Key 返回 Gemini 内联任务项，支持偏移游标和按状态筛选。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证成功项的 MIME 类型和图片数、失败项的公开错误、连续两页及跨 Key 拒绝。日志为 `gateway-image-batch-inline-items*.log`。
 
-新提交的 Gemini 批次携带原始任务项标识，列表按原始 `custom_id` 聚合重复输出，内容接口按组内顺序寻址。早期响应通过展开键读取。Windows 三库验证同项两张图片、第二张图片的原始字节、独立失败项和跨 Key 拒绝。日志为 `gateway-image-batch-item-grouping*.log`。文件型结果及导出仍待验收。
+新提交的 Gemini 批次携带原始任务项标识，列表按原始 `custom_id` 聚合重复输出，内容接口按组内顺序寻址。早期响应通过展开键读取。Windows 三库验证同项两张图片、第二张图片的原始字节、独立失败项和跨 Key 拒绝。日志为 `gateway-image-batch-item-grouping*.log`。
+
+`GET /v1/images/batches/{id}/download` 通过 `zip` 8.6.0 的 Stored 模式导出终态 Gemini 内联结果，包含图片、`manifest.json` 和 `errors.json`。当前导出限制为 200 个成功任务项及 128 MiB 图片内容。Windows 三库读取返回的 ZIP，核对两张 PNG 原始字节、原始任务项与图片索引、失败项记录和跨 Key 拒绝。日志为 `gateway-image-batch-zip*.log`。文件型结果、下载状态持久化和结果清理继续验收。
 
 ### Responses 原生上游 WebSocket
 

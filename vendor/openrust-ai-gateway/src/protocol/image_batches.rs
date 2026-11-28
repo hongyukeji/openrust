@@ -11,6 +11,7 @@ use openrust_ai::{GeminiBatchRequest, ImageAttachment, TextEndpoint};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
+use std::io::{Cursor, Write};
 
 use crate::{
     gemini_batch_input, session_affinity,
@@ -459,12 +460,17 @@ pub(super) fn items(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(manage(request, Action::Items))
 }
 
+pub(super) fn download(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(manage(request, Action::Download))
+}
+
 enum Action {
     Get,
     Cancel,
     Delete,
     Content,
     Items,
+    Download,
 }
 
 async fn manage(request: &mut Request, action: Action) -> HttpResult {
@@ -512,6 +518,9 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     }
     if matches!(action, Action::Items) {
         return inline_items(request, &job);
+    }
+    if matches!(action, Action::Download) {
+        return inline_download(request, &batch, &job);
     }
     if matches!(action, Action::Delete) {
         if is_active(&job) {
@@ -632,6 +641,115 @@ fn inline_items(request: &Request, job: &Value) -> HttpResult {
     )
 }
 
+fn inline_download(request: &Request, batch: &Batch, job: &Value) -> HttpResult {
+    if is_active(job) {
+        return PROTOCOL.error(
+            StatusCode::CONFLICT,
+            "batch_not_terminal",
+            "图片批次结束后才可导出",
+        );
+    }
+    let max_items = match request.query(Some("max_items")) {
+        Ok(None) => 200,
+        Ok(Some(Value::String(value))) => match value.parse::<usize>() {
+            Ok(limit @ 1..=200) => limit,
+            _ => return invalid("max_items 须为 1 至 200"),
+        },
+        _ => return invalid("max_items 无效"),
+    };
+    let Ok(groups) = group_inline_items(job) else {
+        return invalid_results();
+    };
+    if gemini_batches::batch_items(job).is_none() {
+        return not_found();
+    }
+    let item_count = groups.len();
+    let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    let mut files = Vec::new();
+    let mut errors = Vec::new();
+    let mut bytes = 0;
+    let mut successful_items = 0;
+    for (custom_id, items) in groups {
+        let mut written = 0;
+        for blob in items.iter().flat_map(|item| image_blobs(item)) {
+            let Some(image) = decode_image(blob) else {
+                continue;
+            };
+            bytes += image.content().len();
+            if bytes > 128 * 1024 * 1024 {
+                return PROTOCOL.error(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    "archive_too_large",
+                    "图片批次导出超过大小上限",
+                );
+            }
+            if written == 0 {
+                successful_items += 1;
+                if successful_items > max_items {
+                    return PROTOCOL.error(
+                        StatusCode::BAD_REQUEST,
+                        "batch_export_limit",
+                        "成功任务项数量超过导出上限",
+                    );
+                }
+            }
+            let extension = match image.mime() {
+                "image/png" => "png",
+                "image/jpeg" => "jpg",
+                _ => "webp",
+            };
+            let name = format!("images/{successful_items:03}-{written:03}.{extension}");
+            if archive.start_file(&name, options).is_err()
+                || archive.write_all(image.content()).is_err()
+            {
+                return invalid_results();
+            }
+            files.push(json!({"custom_id":custom_id, "image_index":written, "filename":name, "mime_type":image.mime()}));
+            written += 1;
+        }
+        if written == 0 {
+            errors.push(
+                json!({"custom_id":custom_id, "code":"image_batch_item_failed",
+                "message":"上游未返回可用图片"}),
+            );
+        }
+    }
+    let manifest = json!({"batch_id":batch.id, "model":batch.model, "item_count":item_count,
+        "success_count":successful_items, "fail_count":errors.len(), "files":files});
+    if archive.start_file("manifest.json", options).is_err()
+        || serde_json::to_writer(&mut archive, &manifest).is_err()
+        || archive.start_file("errors.json", options).is_err()
+        || serde_json::to_writer(&mut archive, &errors).is_err()
+    {
+        return invalid_results();
+    }
+    let Ok(archive) = archive.finish() else {
+        return invalid_results();
+    };
+    Ok(
+        Response::new(StatusCode::OK, Body::from(archive.into_inner()))
+            .header(
+                http::header::CONTENT_TYPE,
+                http::HeaderValue::from_static("application/zip"),
+            )
+            .header(
+                http::header::CACHE_CONTROL,
+                http::HeaderValue::from_static("private, no-store"),
+            )
+            .header(
+                http::header::X_CONTENT_TYPE_OPTIONS,
+                http::HeaderValue::from_static("nosniff"),
+            )
+            .header(
+                http::header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{}.zip\"", batch.id)
+                    .parse()
+                    .expect("已验证批次标识"),
+            ),
+    )
+}
+
 fn inline_content(request: &Request, job: &Value) -> HttpResult {
     let Some(custom_id) = request.route("custom_id") else {
         return not_found();
@@ -662,12 +780,7 @@ fn inline_content(request: &Request, job: &Value) -> HttpResult {
     let Some(blob) = items.iter().flat_map(|item| image_blobs(item)).nth(index) else {
         return not_found();
     };
-    let image = blob["data"]
-        .as_str()
-        .and_then(|data| Str::from_base64(data).ok())
-        .and_then(|bytes| ImageAttachment::from_bytes(bytes).ok())
-        .filter(|image| blob["mimeType"] == image.mime());
-    let Some(image) = image else {
+    let Some(image) = decode_image(blob) else {
         return invalid_results();
     };
     Ok(
@@ -681,6 +794,13 @@ fn inline_content(request: &Request, job: &Value) -> HttpResult {
                 http::HeaderValue::from_static("no-store"),
             ),
     )
+}
+
+fn decode_image(blob: &Value) -> Option<ImageAttachment> {
+    let bytes = Str::from_base64(blob["data"].as_str()?).ok()?;
+    ImageAttachment::from_bytes(bytes)
+        .ok()
+        .filter(|image| blob["mimeType"] == image.mime())
 }
 
 fn group_inline_items(job: &Value) -> Result<Vec<(&str, Vec<&Value>)>, ()> {
