@@ -590,6 +590,33 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         table().aggregate("MIN", "label").await.unwrap(),
         Value::from("second")
     );
+    assert_eq!(
+        table()
+            .select_raw("id + ? AS adjusted", vec![40.into()])
+            .add_select(["label"])
+            .r#where("id", "=", 2)
+            .value("label")
+            .await
+            .unwrap(),
+        Value::Integer(42)
+    );
+    assert_eq!(
+        table()
+            .r#where("id", "=", 2)
+            .value(Expression::new("id + ?").with_bindings(vec![40.into()]))
+            .await
+            .unwrap(),
+        Value::Integer(42)
+    );
+    assert_eq!(
+        table()
+            .r#where("id", "=", 2)
+            .after_query(|_| Ok(Vec::new()))
+            .value("label")
+            .await
+            .unwrap(),
+        Value::Null
+    );
     let replacement = db
         .select(r#"SELECT 17 AS metadata, 42 AS "AGGREGATE""#, &[])
         .await

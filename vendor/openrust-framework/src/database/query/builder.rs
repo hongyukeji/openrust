@@ -1041,12 +1041,19 @@ impl<'connection> Builder<'connection> {
     }
 
     #[track_caller]
-    pub fn value(self, column: &str) -> impl Future<Output = DatabaseResult<Value>> {
+    pub fn value(self, column: impl Into<Column>) -> impl Future<Output = DatabaseResult<Value>> {
+        let column = column.into();
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.select([column])
+            let query = if self.has_columns() {
+                self
+            } else {
+                self.select([column])
+            };
+            Ok(query
                 .first()
                 .await?
-                .map_or(Ok(Value::Null), Row::scalar)
+                .and_then(|row| row.get_at(0).cloned())
+                .unwrap_or(Value::Null))
         })
     }
 
