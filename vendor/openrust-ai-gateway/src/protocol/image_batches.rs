@@ -621,6 +621,19 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
                 "图片批次结束后才可删除记录",
             );
         }
+        if is_vertex(&batch) && status(&job) == "cancelled" {
+            match store.gemini_batch_has_settlement(&batch).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    return PROTOCOL.error(
+                        StatusCode::CONFLICT,
+                        "batch_usage_pending",
+                        "图片批次用量尚未确认",
+                    );
+                }
+                Err(_) => return storage_error(),
+            }
+        }
         return match store.hide_gemini_batch(&batch).await {
             Ok(true) => Ok(Response::empty(StatusCode::NO_CONTENT)),
             Ok(false) => not_found(),
@@ -1017,7 +1030,7 @@ async fn batch_view(
     Ok(view)
 }
 
-fn is_vertex(batch: &Batch) -> bool {
+pub(super) fn is_vertex(batch: &Batch) -> bool {
     batch
         .upstream_name
         .as_deref()

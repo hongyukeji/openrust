@@ -660,7 +660,19 @@ pub(super) async fn read(
     batch: &Batch,
     target: &Target,
 ) -> Result<Value, HttpResult> {
-    present(store, batch, fetch(batch, target).await?).await
+    let job = fetch(batch, target).await?;
+    if let Some(vertex) = target.provider.vertex_batch_provider()
+        && vertex_cancelled_counts(batch, &job)
+            .is_some_and(|(success, failed)| success + failed > 0)
+        && !store
+            .gemini_batch_has_settlement(batch)
+            .await
+            .map_err(|_| storage_error())?
+    {
+        let files = vertex.result_files(&batch.id).await.map_err(driver_error)?;
+        return present_vertex_results(store, batch, vertex, &files, job).await;
+    }
+    present(store, batch, job).await
 }
 
 pub(super) async fn read_image_results(
@@ -670,10 +682,9 @@ pub(super) async fn read_image_results(
 ) -> Result<Value, HttpResult> {
     let job = fetch(batch, target).await?;
     if let Some(vertex) = target.provider.vertex_batch_provider()
-        && matches!(
-            job["metadata"]["state"].as_str(),
-            Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED")
-        )
+        && (vertex_may_have_results(&job)
+            || vertex_cancelled_counts(batch, &job)
+                .is_some_and(|(success, failed)| success + failed > 0))
     {
         let files = vertex.result_files(&batch.id).await.map_err(driver_error)?;
         return present_vertex_results(store, batch, vertex, &files, job).await;
@@ -731,7 +742,8 @@ async fn present_vertex_results(
             rows.push(normalize_image_row(&line)?);
         }
     }
-    if rows.len() != batch.item_count as usize {
+    let cancelled = job["metadata"]["state"] == "JOB_STATE_CANCELLED";
+    if !cancelled && rows.len() != batch.item_count as usize {
         return Err(malformed());
     }
     job["response"] = json!({"inlinedResponses":rows});
@@ -773,11 +785,8 @@ pub(super) async fn delete_image_results(
     if let Some(vertex) = target.provider.vertex_batch_provider() {
         let files = vertex.result_files(&batch.id).await.map_err(driver_error)?;
         let mut job = job;
-        if !files.is_empty()
-            && matches!(
-                job["metadata"]["state"].as_str(),
-                Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED")
-            )
+        let cancelled = job["metadata"]["state"] == "JOB_STATE_CANCELLED";
+        if (cancelled || !files.is_empty() && vertex_may_have_results(&job))
             && !store
                 .gemini_batch_has_settlement(batch)
                 .await
@@ -873,6 +882,32 @@ fn vertex_job(job: &Value) -> Value {
     })
 }
 
+fn vertex_may_have_results(job: &Value) -> bool {
+    matches!(
+        job["metadata"]["state"].as_str(),
+        Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED")
+    )
+}
+
+fn vertex_cancelled_counts(batch: &Batch, job: &Value) -> Option<(usize, usize)> {
+    if job["metadata"]["state"] != "JOB_STATE_CANCELLED" {
+        return None;
+    }
+    let stats = &job["metadata"]["batchStats"];
+    let count = |field: &str| {
+        let value = &stats[field];
+        let count = value.as_u64().or_else(|| value.as_str()?.parse().ok())?;
+        usize::try_from(count)
+            .ok()
+            .filter(|count| *count <= batch.item_count as usize)
+    };
+    let (success, failed) = (
+        count("successfulRequestCount")?,
+        count("failedRequestCount")?,
+    );
+    (success + failed <= batch.item_count as usize).then_some((success, failed))
+}
+
 async fn present(store: &UsageStore, batch: &Batch, mut job: Value) -> Result<Value, HttpResult> {
     if let Some(settlement) = batch_settlement(batch, &job)
         && store
@@ -933,6 +968,31 @@ async fn present(store: &UsageStore, batch: &Batch, mut job: Value) -> Result<Va
 
 fn batch_settlement(batch: &Batch, job: &Value) -> Option<Settlement> {
     let state = job["metadata"]["state"].as_str().unwrap_or_default();
+    if state == "JOB_STATE_CANCELLED" && super::image_batches::is_vertex(batch) {
+        // Vertex 会返回取消前已完成的请求，并按已完成工作计费。
+        let (success, failed) = vertex_cancelled_counts(batch, job)?;
+        let mut usage = BatchUsage::new();
+        if success + failed == 0 {
+            return usage.settlement(batch);
+        }
+        let items = batch_items(job).filter(|items| items.len() == success + failed)?;
+        let mut keys = std::collections::BTreeSet::new();
+        let mut observed_success = 0;
+        for item in items {
+            if !keys.insert(item["metadata"]["key"].as_str()?) {
+                return None;
+            }
+            if let Some(response) = item.get("response").filter(|response| response.is_object()) {
+                observed_success += 1;
+                usage.observe(batch, response);
+            }
+        }
+        if observed_success != success {
+            return None;
+        }
+        usage.partial = failed > 0;
+        return usage.settlement(batch);
+    }
     let successful = matches!(
         state,
         "JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED" | "BATCH_STATE_SUCCEEDED"

@@ -14,13 +14,27 @@ use tokio::{
 #[tokio::test]
 async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
 -> Result<(), Box<dyn Error + Send + Sync>> {
+    exercise_vertex_image_batch(false).await
+}
+
+#[tokio::test]
+async fn vertex_image_batch_cancellation_settles_completed_images()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    exercise_vertex_image_batch(true).await
+}
+
+async fn exercise_vertex_image_batch(
+    cancel_with_completed_image: bool,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
     const JOB: &str = "projects/fixture-project/locations/us-central1/batchPredictionJobs/42";
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}", listener.local_addr()?);
     let service = tokio::spawn(async move {
         let mut output = String::new();
-        for (step, (method, prefix)) in [
+        let job_path = format!("/v1/{JOB}");
+        let cancel_path = format!("{job_path}:cancel");
+        let mut requests: Vec<(&str, &str)> = vec![
             (
                 "POST",
                 "/upload/storage/v1/b/fixture-bucket/o?uploadType=media&name=images%2F",
@@ -29,27 +43,37 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
                 "POST",
                 "/v1/projects/fixture-project/locations/us-central1/batchPredictionJobs",
             ),
-            ("GET", &format!("/v1/{JOB}")),
-            ("GET", &format!("/v1/{JOB}")),
-            ("GET", &format!("/v1/{JOB}")),
-            ("GET", &format!("/v1/{JOB}")),
-            ("POST", &format!("/v1/{JOB}:cancel")),
-            ("GET", &format!("/v1/{JOB}")),
-            ("GET", &format!("/v1/{JOB}")),
+            ("GET", &job_path),
+            ("GET", &job_path),
+            ("GET", &job_path),
+            ("GET", &job_path),
+            ("POST", &cancel_path),
+            ("GET", &job_path),
+            ("GET", &job_path),
             ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
             ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
-            ("GET", &format!("/v1/{JOB}")),
+            ("GET", &job_path),
             ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
             ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
-            ("GET", &format!("/v1/{JOB}")),
+            ("GET", &job_path),
             ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
             ("DELETE", "/storage/v1/b/fixture-bucket/o/images%2F"),
-            ("GET", &format!("/v1/{JOB}")),
-            ("GET", &format!("/v1/{JOB}")),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+            ("GET", &job_path),
+            ("GET", &job_path),
+        ];
+        if cancel_with_completed_image {
+            requests.truncate(8);
+            requests.extend([
+                ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
+                ("GET", job_path.as_str()),
+                ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
+                ("GET", job_path.as_str()),
+                ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
+                ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
+                ("GET", job_path.as_str()),
+            ]);
+        }
+        for (step, (method, prefix)) in requests.into_iter().enumerate() {
             let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
@@ -112,12 +136,16 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
                     );
                 }
             }
-            let state = if step >= 7 {
+            let state = if cancel_with_completed_image && step >= 7 {
+                "JOB_STATE_CANCELLED"
+            } else if !cancel_with_completed_image && step >= 7 {
                 "JOB_STATE_SUCCEEDED"
             } else {
                 "JOB_STATE_PENDING"
             };
-            let body = if prefix.contains("?prefix=") {
+            let body = if cancel_with_completed_image && matches!(step, 8 | 10) {
+                json!({"items":[]}).to_string()
+            } else if prefix.contains("?prefix=") {
                 json!({"items":[{"name":format!("{output}predictions.jsonl")}]}).to_string()
             } else if method == "GET" && prefix.contains("/o/images") {
                 let success = json!({"key":"image.square.square","response":{"candidates":[{"content":{"parts":[
@@ -126,7 +154,15 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
                 .to_string();
                 let failure =
                     json!({"key":"image.circle.circle","error":{"code":13,"message":"fixture"}});
-                format!("{success}\n{failure}\n")
+                if cancel_with_completed_image {
+                    format!("{success}\n")
+                } else {
+                    format!("{success}\n{failure}\n")
+                }
+            } else if state == "JOB_STATE_CANCELLED" {
+                json!({"name":JOB,"displayName":"Square","state":state,
+                    "completionStats":{"successfulCount":"1","failedCount":"0","incompleteCount":"1"}})
+                    .to_string()
             } else {
                 json!({"name":JOB,"displayName":"Square","state":state}).to_string()
             };
@@ -160,9 +196,10 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
                     "input":"1","output":"2","batch_image":"0.02","batch_image_max_outputs":2}}},
                 "downstream":{"image":{"currency":"USD","input":"1","output":"2","batch_image":"0.04","batch_image_max_outputs":2}}});
             let endpoint = env.get_utf8("VERTEX_URL")?;
+            let prefix = if env.get("VERTEX_TEST_CANCEL").is_some() { "vic_" } else { "vib_" };
             let connection = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
-                (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"vib_","prefix_indexes":true}),
-                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"vib_"}),
+                (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true}),
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":prefix}),
                 _ => json!({"driver":"sqlite","database":env.get("VERTEX_TEST_DB")
                     .map_or_else(|| base.join("vertex.sqlite"), std::path::PathBuf::from)}),
             };
@@ -179,6 +216,9 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
         let mut env = format!(
             "AI_GATEWAY_ENABLED=true\nVERTEX_URL={url}\nVERTEX_TOKEN={token}\nVERTEX_TEST_IDENTITY={identity}\nKEY_A=gateway-a\nKEY_B=gateway-b\n"
         );
+        if cancel_with_completed_image {
+            env.push_str("VERTEX_TEST_CANCEL=true\n");
+        }
         if let Some(database) = database {
             env.push_str(&format!(
                 "VERTEX_TEST_DB=\"{}\"\n",
@@ -269,15 +309,57 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
         .await?;
     list.assert_ok();
     assert_eq!(list.json::<Value>()?["data"], json!([batch]));
-    let cancelled = app
-        .call(
-            http::Request::post(format!("{path}/cancel"))
-                .header("authorization", "Bearer gateway-a")
-                .body(Body::empty())?,
-        )
-        .await?;
+    let cancel = || {
+        http::Request::post(format!("{path}/cancel"))
+            .header("authorization", "Bearer gateway-a")
+            .body(Body::empty())
+    };
+    let cancelled = app.call(cancel()?).await?;
     cancelled.assert_ok();
-    assert_eq!(cancelled.json::<Value>()?["status"], "completed");
+    let cancelled = cancelled.json::<Value>()?;
+    if cancel_with_completed_image {
+        assert_eq!(cancelled["status"], "cancelled");
+        assert!(cancelled["settled_at"].is_null());
+        assert!(cancelled["actual_cost"].is_null());
+        let delete = app
+            .call(
+                http::Request::delete(&path)
+                    .header("authorization", "Bearer gateway-a")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(delete.status(), StatusCode::CONFLICT);
+        let hold = app.artisan(["ai:gateway:budget:show", "team"]).await;
+        hold.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&hold.stdout)?["reserved"],
+            "0.16"
+        );
+        let settled = app.call(cancel()?).await?;
+        settled.assert_ok();
+        let settled = settled.json::<Value>()?;
+        assert_eq!(settled["status"], "cancelled");
+        assert_eq!(settled["success_count"], 1);
+        assert_eq!(settled["actual_cost"], "0.04");
+        assert!(settled["settled_at"].is_i64());
+        let repeated = app.call(cancel()?).await?;
+        repeated.assert_ok();
+        assert_eq!(repeated.json::<Value>()?, settled);
+        for (name, flag, expected) in [
+            ("team", None, "0.04"),
+            ("vertex", Some("--account"), "0.02"),
+        ] {
+            let arguments = ["ai:gateway:budget:show", name].into_iter().chain(flag);
+            let budget = app.artisan(arguments).await;
+            budget.assert_successful();
+            let budget: Value = serde_json::from_str(&budget.stdout)?;
+            assert_eq!(budget["reserved"], "0");
+            assert_eq!(budget["booked_within_limit"], expected);
+        }
+        service.await??;
+        return Ok(());
+    }
+    assert_eq!(cancelled["status"], "completed");
     let result = app
         .call(
             http::Request::get(format!("{path}/items/square/content"))

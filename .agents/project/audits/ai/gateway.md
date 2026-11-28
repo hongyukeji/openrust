@@ -744,6 +744,8 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 
 同一 Vertex 部分成功样例启用账户预算后，Windows 三库验证下游结算后仍保留 0.08 USD 的上游预占，等待失败项成本证据。日志为 `gateway-image-batch-account-hold*.log`。
 
+Vertex 取消可能发生在部分请求完成之后，供应商会返回并计费已完成的工作。网关用终态计数和结果行核对用量。计数或结果尚未确认时保留预占并保护待结算记录和结果。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验证两项任务取消时完成一张图片，结果延迟期间下游保留 0.16 USD 预占且删除记录返回 409，结果可读后下游应收 0.04 USD、上游成本入账 0.02 USD，返还剩余预占并保持重复取消幂等。日志为 `gateway-image-batch-cancel*.log`。实机取消和正式账单仍需隔离 Vertex 项目、批处理模型、存储桶权限及可核对账单。 [Google Cloud 批次取消计费](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference?hl=en)
+
 ### 通用视频任务固定基线
 
 固定实现为 xAI 视频开放生成、编辑、延长、查询和内容读取。生成兼容入口 `POST /videos` 归一为供应商的 `/v1/videos/generations`。编辑与延长各自使用原生提交路径，三类任务均从同一 `GET /v1/videos/{request_id}` 查询状态。下游同时有通用路径和带操作名的状态与内容路径，并按网关配置开放无版本别名。
