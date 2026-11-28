@@ -1789,7 +1789,12 @@ async fn request_upstream(
                     AiError::Timeout | AiError::Transport | AiError::MissingCredential
                 ),
                 pause_until: None,
-                response: protocol.error(status, code, message),
+                response: protocol.error(status, code, message).map(|response| {
+                    response.header(
+                        header::HeaderName::from_static("x-should-retry"),
+                        HeaderValue::from_static("false"),
+                    )
+                }),
             });
         }
     };
@@ -2357,6 +2362,10 @@ fn valid_token(token: &str) -> bool {
 fn downstream_headers(upstream: &HeaderMap) -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::HeaderName::from_static("x-should-retry"),
+        HeaderValue::from_static("false"),
+    );
     if let Some(value) = upstream.get(header::RETRY_AFTER) {
         headers.insert(header::RETRY_AFTER, value.clone());
     }
