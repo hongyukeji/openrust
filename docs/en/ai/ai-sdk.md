@@ -284,6 +284,8 @@ The gateway settles the original generation attempt when it reads a terminal sta
 
 Set `"responses_websocket": true` on a public model with a native OpenAI Responses upstream to relay foreground turns over an upstream WebSocket. Turns on the same lane reuse the connection when the gateway Key, model, and target match. After an interruption, the next request opens a new connection. Background requests use HTTP.
 
+A native WebSocket model accepts `generate: false` on `response.create` to prepare context. Use the response ID as `previous_response_id` on the same lane. The gateway records the usage reported by the upstream and discards the upstream connection if warmup fails.
+
 Connect to `wss://your-app.example/v1/responses` with the same Bearer Key as the HTTP endpoint. With `unversioned_paths` enabled you can also connect to `/responses`. Send a `response.create` JSON text frame and read the Responses events until `response.completed` or `response.incomplete`.
 
 ```json

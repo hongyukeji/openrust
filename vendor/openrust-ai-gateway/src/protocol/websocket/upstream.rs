@@ -28,6 +28,7 @@ pub(in crate::protocol) struct Upstream {
     idle: Arc<Mutex<VecDeque<IdleConnection>>>,
     lane: StreamId,
     continuation: Option<Continuation>,
+    pub(in crate::protocol) warmup: bool,
 }
 
 impl Upstream {
@@ -35,11 +36,13 @@ impl Upstream {
         idle: Arc<Mutex<VecDeque<IdleConnection>>>,
         lane: StreamId,
         continuation: Option<Continuation>,
+        warmup: bool,
     ) -> Self {
         Self {
             idle,
             lane,
             continuation,
+            warmup,
         }
     }
 
@@ -73,6 +76,9 @@ impl Upstream {
         };
         fields.remove("stream");
         fields.insert("type".into(), "response.create".into());
+        if self.warmup {
+            fields.insert("generate".into(), false.into());
+        }
         tokio::time::timeout(
             WRITE_TIMEOUT,
             socket.send(WebSocketMessage::Text(data.to_string().into())),

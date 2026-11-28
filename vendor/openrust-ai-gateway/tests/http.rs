@@ -276,15 +276,18 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         let items = data["input"].as_array().unwrap();
                         if connection == 0 {
                             assert_eq!(items.len(), 1);
-                            assert_eq!(data["previous_response_id"], "resp_one");
+                            assert!(matches!(data["previous_response_id"].as_str(), Some("resp_warmup" | "resp_one")));
                         } else {
-                            assert_eq!(items.len(), 5);
-                            assert_eq!(items[0]["content"], "one");
-                            assert_eq!(items[2]["content"], "two");
+                            assert_eq!(items.len(), 6);
+                            assert_eq!(items[0]["content"], "warmup");
+                            assert_eq!(items[1]["content"], "one");
+                            assert_eq!(items[3]["content"], "two");
                         }
                         items.last().unwrap()["content"].as_str().unwrap()
                     });
-                    if input == "two" {
+                    if input == "one" {
+                        assert_eq!(data["previous_response_id"], "resp_warmup");
+                    } else if input == "two" {
                         assert_eq!(data["previous_response_id"], "resp_one");
                     } else {
                         assert!(data["previous_response_id"].is_null());
@@ -294,7 +297,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         return;
                     }
                     if input == "client-close" {
-                        assert_eq!(connection, 1);
+                        assert_eq!(connection, 2);
                         let created = json!({"type":"response.created","response":{
                             "id":"resp_client_close","object":"response","model":"private-responses",
                             "status":"in_progress","output":[]}});
@@ -304,12 +307,27 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         observed_disconnect.notify_one();
                         return;
                     }
-                    assert_eq!(connection, usize::from(input == "four"));
+                    assert_eq!(connection, usize::from(matches!(input, "four" | "warmup-fail")));
+                    if matches!(input, "warmup" | "warmup-fail") {
+                        assert_eq!(data["generate"], false);
+                    } else {
+                        assert!(data.get("generate").is_none());
+                    }
+                    if input == "warmup-fail" {
+                        socket.send(Message::Text(json!({"type":"error",
+                            "error":{"code":"fixture_error"}}).to_string().into())).await.unwrap();
+                        assert!(matches!(timeout(Duration::from_secs(5), socket.recv()).await.unwrap(),
+                            None | Some(Err(_)) | Some(Ok(Message::Close(_)))));
+                        return;
+                    }
+                    let output = if input == "warmup" { json!([]) } else {
+                        json!([{"type":"message","role":"assistant",
+                            "content":[{"type":"output_text","text":"fixture"}]}])
+                    };
                     let event = json!({"type":"response.completed","response":{
                         "id":format!("resp_{input}"),"object":"response","model":"private-responses",
-                        "status":"completed","output":[{"type":"message","role":"assistant",
-                            "content":[{"type":"output_text","text":"fixture"}]}],
-                        "usage":{"input_tokens":4,"output_tokens":2}}});
+                        "status":"completed","output":output,
+                        "usage":{"input_tokens":4,"output_tokens":if input == "warmup" { 0 } else { 2 }}}});
                     socket.send(Message::Text(event.to_string().into())).await.unwrap();
                 }
             }) }
@@ -346,9 +364,23 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             WebSocketConfig::default(),
         )
         .await?;
-    for input in ["one", "two", "interrupt", "four"] {
+    let denied =
+        json!({"type":"response.create","model":"no-warmup","input":"fixture","generate":false});
+    socket
+        .send(WebSocketMessage::Text(denied.to_string().into()))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), socket.next())
+        .await?
+        .unwrap()?;
+    let denied: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(denied["error"]["code"], "unsupported_parameter", "{denied}");
+    for input in ["warmup", "one", "two", "interrupt", "four", "warmup-fail"] {
         let mut event = json!({"type":"response.create","model":"public-responses","input":input});
-        if input == "two" {
+        if matches!(input, "warmup" | "warmup-fail") {
+            event["generate"] = false.into();
+        } else if input == "one" {
+            event["previous_response_id"] = "resp_warmup".into();
+        } else if input == "two" {
             event["previous_response_id"] = "resp_one".into();
         } else if input == "four" {
             event["previous_response_id"] = "resp_two".into();
@@ -360,12 +392,15 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             .await?
             .unwrap()?;
         let event: Value = serde_json::from_str(frame.to_text()?)?;
-        if input == "interrupt" {
+        if matches!(input, "interrupt" | "warmup-fail") {
             assert_eq!(event["type"], "error");
         } else {
             assert_eq!(event["type"], "response.completed", "{event}");
             assert_eq!(event["response"]["model"], "public-responses");
-            assert_eq!(event["response"]["usage"]["output_tokens"], 2);
+            assert_eq!(
+                event["response"]["usage"]["output_tokens"],
+                if input == "warmup" { 0 } else { 2 }
+            );
         }
     }
     socket
@@ -389,7 +424,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     assert_eq!(created["type"], "response.created");
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 2);
+    assert_eq!(connections.load(Ordering::SeqCst), 3);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -408,7 +443,12 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 5, "{report}");
+    assert_eq!(rows.len(), 7, "{report}");
+    let warmup = rows.iter().find(|row| row["output_tokens"] == 0).unwrap();
+    assert_eq!(warmup["input_tokens"], 4);
+    assert_eq!(warmup["model"], "public-responses");
+    assert_eq!(warmup["key"], "general");
+    assert!(rows.iter().any(|row| row["outcome"] == "upstream_error"));
     let cancelled = rows
         .iter()
         .find(|row| row["outcome"] == "cancelled")
@@ -431,7 +471,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        3
+        4
     );
     assert_eq!(
         rows.iter()
@@ -1007,6 +1047,9 @@ fn background_app(
             gateway["models"]["public-responses"]["responses_state"] = true.into();
             if env.get("RESPONSES_WEBSOCKET_FIXTURE").as_deref() == Some("true") {
                 gateway["models"]["public-responses"]["responses_websocket"] = true.into();
+                gateway["models"]["no-warmup"] =
+                    json!({"provider":"openai","model":"private-responses"});
+                gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("no-warmup".into());
             }
             let mut tariff = json!({"currency":"USD","input":"10000","output":"20000","input_token_limit":20,
                 "completion_windows":{"2h":{"input":"5000","output":"10000"},

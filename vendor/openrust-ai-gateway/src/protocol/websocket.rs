@@ -161,7 +161,7 @@ async fn serve(
                         };
                         active.insert(turn.lane.clone());
                         let sender = sender.clone();
-                        let upstream = Upstream::new(upstream.clone(), turn.lane.clone(), continuation);
+                        let upstream = Upstream::new(upstream.clone(), turn.lane.clone(), continuation, turn.warmup);
                         running.push(async move {
                             let lane = turn.lane.clone();
                             let (message, history) = run(app, headers, turn, &sender, upstream).await?;
@@ -204,6 +204,7 @@ struct Turn {
     body: Map<String, Value>,
     lane: StreamId,
     previous: Option<String>,
+    warmup: bool,
 }
 
 struct InvalidTurn {
@@ -250,12 +251,11 @@ impl Turn {
                 "此 WebSocket 接收 response.create 事件",
             ));
         }
-        if body
-            .remove("generate")
-            .is_some_and(|value| value != Value::Bool(true) && !value.is_null())
-        {
-            return Err(fail("unsupported_parameter", "当前连接未启用上下文预热"));
-        }
+        let warmup = match body.remove("generate") {
+            None | Some(Value::Null | Value::Bool(true)) => false,
+            Some(Value::Bool(false)) => true,
+            _ => return Err(fail("unsupported_parameter", "generate 须为布尔值")),
+        };
         let previous = match body.remove("previous_response_id") {
             None | Some(Value::Null) => None,
             Some(Value::String(id)) if super::response_state::is_public_id(&id) => {
@@ -275,6 +275,7 @@ impl Turn {
             body,
             lane,
             previous,
+            warmup,
         })
     }
     fn resume(
@@ -384,6 +385,7 @@ async fn run(
                         data.get("response").unwrap_or(&Value::Null),
                         model,
                         input,
+                        turn.warmup,
                     )
                 },
             ))),

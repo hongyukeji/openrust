@@ -14,10 +14,11 @@ impl Checkpoint {
         response: &Value,
         model: String,
         mut input: Vec<Value>,
+        warmup: bool,
     ) -> Option<Self> {
         let id = response["id"].as_str().filter(|id| valid_id(id))?;
         let output = response["output"].as_array()?;
-        if output.is_empty() || input.len() + output.len() > MAX_ITEMS {
+        if output.is_empty() != warmup || input.len() + output.len() > MAX_ITEMS {
             return None;
         }
         input.extend(output.iter().map(replay_item).collect::<Option<Vec<_>>>()?);

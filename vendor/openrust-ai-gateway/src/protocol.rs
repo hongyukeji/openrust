@@ -1102,9 +1102,16 @@ async fn relay_with_websocket(
     } else {
         None
     };
-    let websocket = websocket.filter(|_| {
-        model.responses_websocket && !state.as_ref().is_some_and(|state| state.background)
-    });
+    let use_native_socket =
+        model.responses_websocket && !state.as_ref().is_some_and(|state| state.background);
+    if !use_native_socket && websocket.as_ref().is_some_and(|socket| socket.warmup) {
+        return protocol.error(
+            StatusCode::BAD_REQUEST,
+            "unsupported_parameter",
+            "预热需要启用原生 Responses WebSocket 的前台模型",
+        );
+    }
+    let websocket = websocket.filter(|_| use_native_socket);
     let may_replay = may_replay && websocket.is_none();
     let mut targets: Vec<_> = model
         .targets_for(endpoint, key)

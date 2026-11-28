@@ -586,6 +586,14 @@ Windows x64 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验收覆盖四�
 - [Responses WebSocket 事件](https://developers.openai.com/api/reference/resources/responses/websocket-events)
 - [后台 Responses 取消端点](https://developers.openai.com/api/reference/resources/responses/methods/cancel)
 
+### Responses WebSocket 预热
+
+启用原生上游 WebSocket 的前台公开模型接受 `generate: false`。预热返回的标识可在同通道续接，网关按实际报告的用量登记原 Key 和模型。未启用原生上游的路由在出站前拒绝预热。失败后丢弃上游连接。
+
+Windows 上 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验证预热的实际出站参数、空输出终态、四个输入及零个输出 Token、同通道续接、未启用路由拒绝及失败后的下一轮重连。SQLite 串行执行 15 项回归通过，首次并行运行有四项后台 HTTP 夹具等待上游连接超时。两包严格 Clippy 通过，日志文件名匹配 `gateway-websocket-warmup*.log`。供应商实机及账单待验。
+
+- [OpenAI WebSocket 预热协议](https://developers.openai.com/api/docs/guides/websocket-mode)
+
 ### Responses 文件搜索集合授权
 
 原生 OpenAI Responses 复用公开模型的 `file_search_collections` 授权。网关同时检查当前 Key 的模型权限及请求中的每个集合 ID，再选择支持原生文件搜索的上游。不同集合可以授权给不同模型别名，即使这些别名使用同一上游连接。
