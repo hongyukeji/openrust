@@ -194,6 +194,7 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
     accepted.assert_ok();
     let batch = accepted.json::<Value>()?;
     assert_eq!(batch["provider"], "vertex");
+    assert!(batch["settled_at"].is_null());
     let path = format!("/v1/images/batches/{}", batch["id"].as_str().unwrap());
     let database = app.root().join("vertex.sqlite");
     let mut wrong_principal = create_app("rotated-token", "another-account", Some(&database))?;
@@ -282,6 +283,7 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
     let cleaned = cleaned.json::<Value>()?;
     assert_eq!(cleaned["status"], "output_deleted");
     assert!(cleaned["output_deleted_at"].is_i64());
+    assert!(cleaned["settled_at"].is_i64());
     let repeated = app.call(cleanup("gateway-a")?).await?;
     repeated.assert_ok();
     assert_eq!(repeated.json::<Value>()?, cleaned);

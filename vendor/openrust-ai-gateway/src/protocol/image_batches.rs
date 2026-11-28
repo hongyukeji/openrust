@@ -15,7 +15,10 @@ use std::io::{Cursor, Write};
 
 use crate::{
     gemini_batch_input, session_affinity,
-    usage::gemini_batches::{Batch, BatchIdempotency, BatchReplay},
+    usage::{
+        UsageStore,
+        gemini_batches::{Batch, BatchIdempotency, BatchReplay},
+    },
 };
 
 const PROTOCOL: Protocol = Protocol::OpenAi;
@@ -240,11 +243,15 @@ pub(super) async fn replay(
         Ok(None) => {}
     }
     Some(match gemini_batches::read(store, &batch, target).await {
-        Ok(job) => respond(
-            &batch,
-            &job,
-            job["metadata"]["displayName"].as_str().unwrap_or_default(),
-        ),
+        Ok(job) => {
+            respond(
+                store,
+                &batch,
+                &job,
+                job["metadata"]["displayName"].as_str().unwrap_or_default(),
+            )
+            .await
+        }
         Err(error) => error,
     })
 }
@@ -433,7 +440,10 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             if status_filter.is_none_or(|filter| public_status(&batch, &job) == filter)
                 && name.to_lowercase().contains(&task_name)
             {
-                data.push(batch_view(&batch, &job, name));
+                match batch_view(store, &batch, &job, name).await {
+                    Ok(view) => data.push(view),
+                    Err(error) => return error,
+                }
             }
         }
         Response::json(
@@ -643,7 +653,7 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         }
     }
     let name = job["metadata"]["displayName"].as_str().unwrap_or_default();
-    respond(&batch, &job, name)
+    respond(store, &batch, &job, name).await
 }
 
 fn inline_items(request: &Request, job: &Value) -> HttpResult {
@@ -945,11 +955,32 @@ pub(super) fn is_active(job: &Value) -> bool {
     matches!(status(job), "submitted" | "running")
 }
 
-pub(super) fn respond(batch: &Batch, job: &Value, task_name: &str) -> HttpResult {
-    Response::json(StatusCode::OK, batch_view(batch, job, task_name))
+pub(super) async fn respond(
+    store: &UsageStore,
+    batch: &Batch,
+    job: &Value,
+    task_name: &str,
+) -> HttpResult {
+    match batch_view(store, batch, job, task_name).await {
+        Ok(view) => Response::json(StatusCode::OK, view),
+        Err(error) => error,
+    }
 }
 
-fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
+async fn batch_view(
+    store: &UsageStore,
+    batch: &Batch,
+    job: &Value,
+    task_name: &str,
+) -> Result<Value, HttpResult> {
+    let settled_at = if is_active(job) {
+        None
+    } else {
+        store
+            .gemini_batch_settled_at(batch)
+            .await
+            .map_err(|_| storage_error())?
+    };
     let metadata = &job["metadata"];
     let stats = &metadata["batchStats"];
     let count = |field: &str| {
@@ -971,6 +1002,7 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
         "item_count":batch.item_count,
         "created_at":created_at(batch),
         "downloaded_at":batch.downloaded_at,
+        "settled_at":settled_at,
         "output_deleted_at":batch.output_deleted_at,
         "submitted_at":metadata["createTime"].as_str().and_then(rfc3339_seconds),
         "success_count":success,
@@ -979,7 +1011,7 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
     if let Some(parent) = &batch.parent_id {
         view["parent_batch_id"] = json!(parent);
     }
-    view
+    Ok(view)
 }
 
 fn is_vertex(batch: &Batch) -> bool {

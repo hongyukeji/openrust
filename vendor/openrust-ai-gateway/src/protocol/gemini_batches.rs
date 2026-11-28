@@ -317,7 +317,8 @@ pub(super) async fn submit(
             call.release().await;
             let mut batch = batch;
             batch.upstream_name = Some(name.into());
-            return super::image_batches::respond(&batch, &vertex_job(&job), task_name);
+            return super::image_batches::respond(store, &batch, &vertex_job(&job), task_name)
+                .await;
         }
         let provider = gemini.expect("Gemini 批次绑定原生连接");
         if let Some(upload) = upload {
@@ -404,7 +405,7 @@ pub(super) async fn submit(
             Ok(job) => match presentation {
                 Presentation::Native(_) => Response::json(status, job),
                 Presentation::Image { task_name, .. } => {
-                    super::image_batches::respond(&batch, &job, task_name)
+                    super::image_batches::respond(store, &batch, &job, task_name).await
                 }
             },
             Err(error) => error,
