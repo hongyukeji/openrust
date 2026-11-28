@@ -460,11 +460,14 @@ fn download_response(request: &mut Request) -> HttpFuture<'_, Result<Response, H
             "quoted" => "attachment; filename = 'report.csv' ; size=6",
             "later" => "attachment; size=6; filename=report.csv",
             "encoded" => "attachment; filename*=UTF-8''report.csv",
+            "unicode" => "attachment; filename='报告.csv'",
             "inline" => "inline; filename=report.csv",
             _ => "attachment",
         };
-        Ok(Response::from("report")
-            .header(http::header::CONTENT_DISPOSITION, header.parse().unwrap()))
+        Ok(Response::from("report").header(
+            http::header::CONTENT_DISPOSITION,
+            http::HeaderValue::from_bytes(header.as_bytes()).unwrap(),
+        ))
     })
 }
 
@@ -475,6 +478,11 @@ async fn download_assertions_require_the_fixed_first_filename_parameter() {
     response
         .assert_download(None)
         .assert_download(Some("report.csv"));
+    app.get("/api/download/unicode")
+        .await
+        .unwrap()
+        .assert_download(None)
+        .assert_download(Some("报告.csv"));
     fails(&response, |response| {
         response.assert_download(Some("other.csv"));
     });

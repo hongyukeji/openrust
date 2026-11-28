@@ -232,26 +232,39 @@ impl TestResponse {
         let disposition = self
             .headers
             .get("content-disposition")
-            .and_then(|value| value.to_str().ok())
-            .expect("响应缺少下载头");
-        let mut parts = disposition.split(';');
+            .map_or(&[][..], |value| value.as_bytes());
+        let trim_token = |token| {
+            std::str::from_utf8(token)
+                .ok()
+                .map(|token| token.trim_matches([' ', '\t', '\n', '\r', '\0', '\u{000b}']))
+        };
+        let mut parts = disposition.split(|&byte| byte == b';');
         assert_eq!(
-            parts.next().map(str::trim),
+            parts.next().and_then(trim_token),
             Some("attachment"),
-            "响应不是附件下载"
+            "响应不是附件下载{}",
+            self.response_diagnostic()
         );
         if let Some(filename) = filename {
-            let mut parameter = parts.next().expect("响应缺少下载文件名").split('=');
-            assert_eq!(
-                parameter.next().map(str::trim),
-                Some("filename"),
-                "不支持的下载文件名参数"
-            );
-            let actual = parameter
+            let mut parameter = parts
                 .next()
-                .unwrap_or("")
-                .trim_matches([' ', '"', '\'']);
-            assert_eq!(actual, filename, "下载文件名不匹配");
+                .unwrap_or_else(|| panic!("响应缺少下载文件名{}", self.response_diagnostic()))
+                .split(|&byte| byte == b'=');
+            assert_eq!(
+                parameter.next().and_then(trim_token),
+                Some("filename"),
+                "不支持的下载文件名参数{}",
+                self.response_diagnostic()
+            );
+            let actual = std::str::from_utf8(parameter.next().unwrap_or_default())
+                .ok()
+                .map(|value| value.trim_matches([' ', '"', '\'']));
+            assert_eq!(
+                actual,
+                Some(filename),
+                "下载文件名不匹配{}",
+                self.response_diagnostic()
+            );
         }
         self
     }
