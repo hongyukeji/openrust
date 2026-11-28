@@ -268,7 +268,7 @@ route.middleware(CheckTokenForAnyScope::shared(["read", "write"]));
 
 ## SPA 认证 {#spa-authentication}
 
-将共享的 `CreateFreshApiToken::using(Some("web"))` 放入 web 栈，位于 Session 和 Cookie 中间件之后。已认证 GET 响应追加加密 HttpOnly `openrust_token` Cookie，已有同名响应 Cookie 时保留原值。内部签名 JWT 包含真实用户标识、CSRF 和期限，期限及 Cookie 属性沿用 Session 配置。`passport.cookie(Some("custom_name"))` 修改名称。
+将共享的 `CreateFreshApiToken::using(Some("web"))` 放入 web 栈，位于 Session 和 Cookie 中间件之后。已认证 GET 响应追加加密 HttpOnly `passport_token` Cookie，已有同名响应 Cookie 时保留原值。内部签名 JWT 包含真实用户标识、CSRF 和期限，期限及 Cookie 属性沿用 Session 配置。`passport.cookie(Some("custom_name"))` 修改名称。
 
 API 资源使用 Passport 守卫。API 栈通常不含 web `EncryptCookies`，由 Passport 自行解密；如果应用已经提前解密，应显式调用 `without_cookie_encryption`。`with_cookie_encryption`、`with_cookie_serialization`、`without_cookie_serialization`、`encrypt_tokens_using` 和 `token_encryption_key` 配置生产与消费一致的格式和密钥。设置归属应用实例；相同密钥和格式的应用可能互读 Cookie。
 

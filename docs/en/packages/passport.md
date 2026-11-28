@@ -268,7 +268,7 @@ These compiled middleware values replace PHP middleware strings. `CheckToken` re
 
 ## SPA authentication {#spa-authentication}
 
-Add `CreateFreshApiToken::using(Some("web"))` as shared middleware inside the web stack, after Session and cookie middleware. Authenticated GET responses receive the encrypted HttpOnly `openrust_token` cookie, unless the response already sets it. The signed internal JWT carries the actual user identifier, CSRF token and expiry. Its lifetime and cookie attributes follow Session configuration. `passport.cookie(Some("custom_name"))` changes its name.
+Add `CreateFreshApiToken::using(Some("web"))` as shared middleware inside the web stack, after Session and cookie middleware. Authenticated GET responses receive the encrypted HttpOnly `passport_token` cookie, unless the response already sets it. The signed internal JWT carries the actual user identifier, CSRF token and expiry. Its lifetime and cookie attributes follow Session configuration. `passport.cookie(Some("custom_name"))` changes its name.
 
 Use a Passport API guard for API resources. The API stack normally excludes the web `EncryptCookies` middleware: Passport decrypts its own cookie. If an application already decrypts the cookie before the guard, explicitly call `without_cookie_encryption`. `with_cookie_encryption`, `with_cookie_serialization`, `without_cookie_serialization`, `encrypt_tokens_using` and `token_encryption_key` configure the matching producer/consumer format and key. Settings belong to the application instance; applications using the same key and format may read each other's cookies.
 

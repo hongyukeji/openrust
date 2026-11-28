@@ -5,12 +5,25 @@ import re
 import subprocess
 
 root = Path(__file__).resolve().parents[3]
-audit = json.loads((root / '.agents/project/audits/branding-2026-11-23.json').read_text())
-brands = re.compile('laravel|goravel', re.I)
-# 新裁决独立保存，不能改写原验收快照。
-supplement = json.loads((root / '.agents/project/audits/brand-neutrality-2026-11-23.json').read_text())
+audits = root / '.agents/project/audits'
+records = (
+    json.loads((audits / filename).read_text(encoding='utf-8'))['retained']
+    for filename in ('branding-2026-11-23.json', 'brand-neutrality-2026-11-23.json',
+                     'brand-retentions-2026-11-28.json')
+)
 allowed = {(entry['file'].removeprefix('./'), ' '.join(entry['text'].split()))
-           for entry in audit['retained'] + supplement['retained']}
+           for record in records for entry in record}
+brands = re.compile('laravel|goravel', re.I)
+retired_names = re.compile(
+    r'\bx-openrust-(?:token-count|ai-invocation|ai-model-turn)\b'
+    r'|\bopenrust_(?:reasoning_replay|token)\b|\bAPP_NAME=OpenRust\b'
+    r'|\bOpenRust (?:Foundation|(?:gRPC )?listening on)\b|\bOpenRust-Socialite/\d'
+    r'|\bLARAVEL_(?:CLOUD|PARALLEL_TESTING)(?:_|\b)'
+    r'|\blaravel_(?:unique_job|maintenance|throttles_exceptions)\b'
+    r'|\blaravel-(?:errors|mail|notifications|pagination|sail)\b'
+    r'|\blaravel(?:-queue-overlap|:sqs-payloads):|\bset_laravel_session\b',
+    re.I,
+)
 paths = subprocess.check_output(['git', 'ls-files', '--cached', '--others', '--exclude-standard', '-z'], cwd=root).decode().split('\0')
 errors = []
 count = 0
@@ -23,10 +36,12 @@ for name in sorted(set(paths)):
     if brands.search(name):
         errors.append(f'{name}：正式文件名带有来源品牌')
     try:
-        text = path.read_text()
+        text = path.read_text(encoding='utf-8')
     except UnicodeError:
         continue
     for number, line in enumerate(text.splitlines(), 1):
+        if retired_names.search(line):
+            errors.append(f'{name}:{number}：已替换的项目标识重新出现')
         if not brands.search(line):
             continue
         if (name, ' '.join(line.split())) not in allowed:

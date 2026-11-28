@@ -1,0 +1,164 @@
+{
+  "retained": [
+    {
+      "file": "THIRD_PARTY_NOTICES.md",
+      "text": "`vendor/openrust-framework/` are adapted from Laravel Framework v13.40.0",
+      "reason": "分发许可、版权及来源"
+    },
+    {
+      "file": "vendor/openrust-fortify/stubs/starter/passkeys.NOTICE",
+      "text": "@laravel/passkeys 0.4.1",
+      "reason": "分发许可、版权及来源"
+    },
+    {
+      "file": "vendor/openrust-fortify/stubs/starter/passkeys.NOTICE",
+      "text": "Source: https://github.com/laravel/passkeys/tree/c4ee7572993aadb40c630dedc349fe74cca0c89f",
+      "reason": "分发许可、版权及来源"
+    },
+    {
+      "file": "vendor/openrust-fortify/stubs/starter/passkeys.NOTICE",
+      "text": "Package metadata: MIT; author Laravel.",
+      "reason": "分发许可、版权及来源"
+    },
+    {
+      "file": "vendor/openrust-framework/src/localization/stubs/NOTICE",
+      "text": "Copyright (c) 2013-2026 Laravel Lang Team",
+      "reason": "分发许可、版权及来源"
+    },
+    {
+      "file": "docs/en/packages/fortify.md",
+      "text": "The Passkeys API works with the `@laravel/passkeys` 0.4.1 client. `fortify:install` publishes the `passkeys` table migration, adds `PasskeyAuthenticatable` to the default User, and registers `Passkeys::use_user_model::<User>()` in the generated provider. Keep `passkeys` in `fortify.features`, rebuild and migrate. Custom User models implement `openrust_fortify::passkeys::PasskeyAuthenticatable` and require explicit registration in their application provider.",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "docs/zh-Hans/packages/fortify.md",
+      "text": "Passkeys API 配合 `@laravel/passkeys` 0.4.1 客户端使用。`fortify:install` 发布 `passkeys` 表迁移，为默认 User 添加 `PasskeyAuthenticatable`，并在生成 Provider 中注册 `Passkeys::use_user_model::<User>()`。保留 `fortify.features` 中的 `passkeys`，重新构建并执行迁移。自定义 User 实现 `openrust_fortify::passkeys::PasskeyAuthenticatable`，并在应用 Provider 中显式注册。",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "docs/zh-Hant/packages/fortify.md",
+      "text": "Passkeys API 搭配 `@laravel/passkeys` 0.4.1 用戶端使用。`fortify:install` 發佈 `passkeys` 資料表遷移，為預設 User 加入 `PasskeyAuthenticatable`，並在產生的 Provider 註冊 `Passkeys::use_user_model::<User>()`。保留 `fortify.features` 中的 `passkeys`，重新建置並執行遷移。自訂 User 實作 `openrust_fortify::passkeys::PasskeyAuthenticatable`，並在應用 Provider 明確註冊。",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "docs/tests/check_fortify.mjs",
+      "text": "for(const term of ['Fortify 1.43.0','fortify:install','FortifyResourcesServiceProvider','fortify-options.two-factor-authentication','RateLimiter::for_async','update_from_request','current_password:web','Password::default()','password.reset','/two-factor-challenge','/reset-password','/email/verify/{id}/{hash}','confirmed-password-status','@laravel/passkeys','0.4.1','PasskeyAuthenticatable','Passkeys::use_user_model','/user/passkeys/options','/passkeys/login/options','/passkeys/confirm','PASSKEYS_USER_HANDLE_SECRET','Passkeys::authorize_login_using','AAGUID','Passkeys::use_passkey_model','PasskeyRecord','PasskeyRelation','PasskeysResourcesServiceProvider','passkeys-config','passkeys-migrations','authenticator_icon_light']) assert(article.includes(term),`${lang}: missing ${term}`);",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "vendor/openrust-localization-database/README.md",
+      "text": "The schema and loading behavior follow `spatie/laravel-translation-loader` 2.8.3 (MIT). Upstream copyright and license are preserved in `LICENSE.spatie.md`. Locale fallback stays in OpenRust's localizer; missing tables fail an explicit reload.",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/fixtures/precognition/frontend-package-lock.json",
+      "text": "\"laravel-precognition\": \"^2.0.0\",",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/fixtures/precognition/frontend-package-lock.json",
+      "text": "\"node_modules/laravel-precognition\": {",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/fixtures/precognition/frontend-package-lock.json",
+      "text": "\"resolved\": \"https://registry.npmjs.org/laravel-precognition/-/laravel-precognition-2.0.0.tgz\",",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/fixtures/precognition/frontend-package.json",
+      "text": "\"laravel-precognition\": \"^2.0.0\",",
+      "reason": "第三方包坐标及其真实消费者"
+    },
+    {
+      "file": "vendor/openrust-framework/README.md",
+      "text": "框架 Cargo 包名为 `openrust-framework`，库导入名为 `openrust`。根应用通过同一个可执行文件进入 HTTP 或 Artisan。框架以固定 框架 版本为行为基线，应用装配参考固定 运行时 版本。 [上游基线](../../.agents/project/plans/laravel-rebuild-baseline.md) · [启动架构](../../.agents/project/architecture.md)",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/README.md",
+      "text": "[交付计划与依赖](../../.agents/project/plan.md) · [框架 文档对照](../../.agents/project/plans/laravel-docs-delivery-map.md)",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "tests/support/webhooks/app.rs",
+      "text": "// SQS 的 Job 队列为完整 URL，与 Laravel 的 SqsJob 一致。",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-ai/tests/text.rs",
+      "text": "async fn responses_stream_is_exposed_as_laravel_sse() -> TestResult {",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/console_error_style.rs",
+      "text": "let mut info = json!({\"new_line_aware\":aware,\"is_laravel_style\":false,\"failure\":false});",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/console_error_style.rs",
+      "text": "let mut info = json!({\"new_line_aware\":aware,\"is_laravel_style\":false,\"failure\":false});",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/fixtures/vite/README.md",
+      "text": "- 行为源：Framework v13.40.0，提交 `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 [Vite.php](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Vite.php)。",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/reference/json-schema.json",
+      "text": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\",",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/reference/test-response.json",
+      "text": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\",",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/reference/validation-lifecycle.json",
+      "text": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\",",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/reference/validation-scalars.json",
+      "text": "\"source\": \"laravel/framework@1449bf241017087fbd38c118ecaabef3f6797fdc\",",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/search.rs",
+      "text": "row(\"OpenRust framework\", \"laravel search foundation\"),",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/unit/contextual.rs",
+      "text": "assert_eq!(tagged.len(), 1); // Laravel fixes count at creation, even before the first len call.",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-framework/tests/unit/extensions.rs",
+      "text": "assert_eq!(*c.make::<u32>().unwrap(), 1); // Laravel returns its original local object.",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-pennant/tests/fixtures/scopes.json",
+      "text": "\"serialized\": \"__laravel_null\"",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-pennant/tests/fixtures/scopes.json",
+      "text": "\"global\": \"__laravel_global\"",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-socialite/tests/fixtures/oauth1.json",
+      "text": "\"error\": \"Laravel\\\\Socialite\\\\One\\\\MissingVerifierException\",",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    },
+    {
+      "file": "vendor/openrust-socialite/tests/fixtures/oauth1.json",
+      "text": "\"error\": \"Laravel\\\\Socialite\\\\One\\\\MissingTemporaryCredentialsException\",",
+      "reason": "内部对齐资料链接、测试出处和对照数据"
+    }
+  ]
+}

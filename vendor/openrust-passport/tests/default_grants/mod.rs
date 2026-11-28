@@ -624,11 +624,11 @@ impl Fixture {
             .get_all("set-cookie")
             .iter()
             .filter_map(|v| v.to_str().ok())
-            .find(|v| v.starts_with("openrust_token="))
+            .find(|v| v.starts_with("passport_token="))
             .unwrap();
         assert!(header.to_ascii_lowercase().contains("httponly"));
         assert!(header.to_ascii_lowercase().contains("path=/"));
-        cookie_pair(&response, "openrust_token").unwrap()
+        cookie_pair(&response, "passport_token").unwrap()
     }
 }
 #[tokio::test]
@@ -736,7 +736,7 @@ async fn mysql_cookie_refresh_csrf_logout_existing_cookie_and_missing_user() {
     assert!(
         cookie_pair(
             &f.wire(reqwest::Method::GET, "/fresh", "", None).await,
-            "openrust_token"
+            "passport_token"
         )
         .is_none()
     );
@@ -759,12 +759,12 @@ async fn mysql_cookie_refresh_csrf_logout_existing_cookie_and_missing_user() {
         )
         .await;
     assert_eq!(response.status(), 200);
-    assert!(cookie_pair(&response, "openrust_token").is_some());
+    assert!(cookie_pair(&response, "passport_token").is_some());
     assert_eq!(response.text().await.unwrap(), "Refreshed.");
     let explicit = f
         .wire(reqwest::Method::GET, "/fresh-explicit", &b.cookie, None)
         .await;
-    let explicit = cookie_pair(&explicit, "openrust_token").unwrap();
+    let explicit = cookie_pair(&explicit, "passport_token").unwrap();
     let response = f
         .cookie_resource("/cookie-resource", &explicit, Some(&b.csrf))
         .await;
@@ -785,7 +785,7 @@ async fn mysql_cookie_refresh_csrf_logout_existing_cookie_and_missing_user() {
             .get_all("set-cookie")
             .iter()
             .filter_map(|v| v.to_str().ok())
-            .any(|v| v.starts_with("openrust_token=")
+            .any(|v| v.starts_with("passport_token=")
                 && v.to_ascii_lowercase().contains("max-age=0"))
     );
     f.db.table("users")
@@ -819,7 +819,7 @@ async fn mysql_cookie_switches_key_callback_serialization_and_application_isolat
     let jwt =
         String::from_utf8(openrust::cookie::CookieValuePrefix::remove(&plain).to_vec()).unwrap();
     f.passport.without_cookie_encryption();
-    let raw = format!("openrust_token={jwt}");
+    let raw = format!("passport_token={jwt}");
     assert_eq!(
         f.cookie_resource("/cookie-resource", &raw, Some(&b.csrf))
             .await
@@ -859,7 +859,7 @@ async fn mysql_cookie_switches_key_callback_serialization_and_application_isolat
     assert_eq!(
         f.cookie_resource(
             "/cookie-resource",
-            &format!("openrust_token={serialized}"),
+            &format!("passport_token={serialized}"),
             Some(&b.csrf)
         )
         .await

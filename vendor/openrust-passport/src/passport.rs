@@ -88,7 +88,7 @@ impl Passport {
             ignore_csrf_token: AtomicBool::new(false),
             decrypts_cookies: AtomicBool::new(true),
             unserializes_cookies: AtomicBool::new(false),
-            cookie_name: RwLock::new("openrust_token".into()),
+            cookie_name: RwLock::new("passport_token".into()),
             token_key: RwLock::new(None),
             authorization_view: RwLock::new(None),
             device_authorization_view: RwLock::new(None),

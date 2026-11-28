@@ -331,7 +331,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
                 .await?;
             let legacy = columns.iter().any(|column| column == "user_id");
             let owner_key = if legacy { "user_id" } else { "owner_id" };
-            let mut query = M::new_query(&connection);
+            let mut query = <M as ClientModel>::new_query(&connection);
             query
                 .r#where("revoked", "=", false)
                 .r#where(owner_key, "=", user.id)
@@ -372,7 +372,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
                 .get_created_at_column()
                 .unwrap_or("created_at")
                 .to_owned();
-            let mut query = M::new_query(&connection);
+            let mut query = <M as ClientModel>::new_query(&connection);
             query
                 .r#where("revoked", "=", false)
                 .where_nested(|conditions| {
@@ -395,7 +395,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
     fn create(&self, client: NewClient) -> DatabaseFuture<'_, DatabaseResult<ClientRecord>> {
         Box::pin(async move {
             let connection = self.connection()?;
-            let mut model = M::new_query(&connection)
+            let mut model = <M as ClientModel>::new_query(&connection)
                 .make_async(Attributes::new())
                 .await?;
             let columns = connection
@@ -463,7 +463,7 @@ impl<M: ClientModel> ClientStore for EloquentClientStore<M> {
     fn find(&self, id: Value) -> DatabaseFuture<'_, DatabaseResult<Option<ClientRecord>>> {
         Box::pin(async move {
             let connection = self.connection()?;
-            M::new_query(&connection)
+            <M as ClientModel>::new_query(&connection)
                 .find(id)
                 .await
                 .map(|model| model.map(|model| ClientRecord::new(model, connection)))

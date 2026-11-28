@@ -268,7 +268,7 @@ route.middleware(CheckTokenForAnyScope::shared(["read", "write"]));
 
 ## SPA 認證 {#spa-authentication}
 
-將共用的 `CreateFreshApiToken::using(Some("web"))` 放入 web 堆疊，位於 Session 與 Cookie 中間件之後。已認證 GET 回應附加加密 HttpOnly `openrust_token` Cookie，已有同名回應 Cookie 時保留原值。內部簽名 JWT 包含真實使用者識別、CSRF 與期限，期限及 Cookie 屬性沿用 Session 設定。`passport.cookie(Some("custom_name"))` 修改名稱。
+將共用的 `CreateFreshApiToken::using(Some("web"))` 放入 web 堆疊，位於 Session 與 Cookie 中間件之後。已認證 GET 回應附加加密 HttpOnly `passport_token` Cookie，已有同名回應 Cookie 時保留原值。內部簽名 JWT 包含真實使用者識別、CSRF 與期限，期限及 Cookie 屬性沿用 Session 設定。`passport.cookie(Some("custom_name"))` 修改名稱。
 
 API 資源使用 Passport 守衛。API 堆疊通常不含 web `EncryptCookies`，由 Passport 自行解密；若應用程式已提前解密，應明確呼叫 `without_cookie_encryption`。`with_cookie_encryption`、`with_cookie_serialization`、`without_cookie_serialization`、`encrypt_tokens_using` 及 `token_encryption_key` 設定產生與消費一致的格式和金鑰。設定歸屬應用程式實例；相同金鑰與格式的應用程式可能互讀 Cookie。
 
