@@ -575,7 +575,9 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 
 启用持久状态和用量存储的原生 OpenAI 模型支持后台 SSE 创建及 `GET /v1/responses/{response_id}?stream=true&starting_after=…`。网关在公开 `response.created` 前登记上游资源，续读绑定原 Key、上游账号和用量尝试。业务事件沿用上游序号，游标过滤跳过已读事件，保活事件独立转发。已登记的流中断后继续保留待结算状态，原生终态复用 JSON 路径的事务结算。旧响应标识仍可用于 JSON 读取，只有流式创建的后台响应可续读。 [OpenAI 后台流式指南](https://developers.openai.com/api/docs/guides/background#streaming-a-background-response)
 
-Windows x64 MSVC、Rust 1.95.0。SQLite 的 `--test http --test chat_responses` 共 11 项通过。PostgreSQL 18.7 和 MySQL 8.4.13 在各自独立数据库重复执行新增 SSE 用例和原 JSON 结算用例，四项均通过。回环上游从创建流断开后，续读透传游标、跳过重复事件，响应 ID 保持一致，重复终态只保留一条用量记录。跨 Key、无效游标和 JSON 创建后要求续读均被拒绝。两个 AI 包库级严格 Clippy 与三语站点构建通过。日志位于 `target/tmp/moderation-win-02f9871d9/`，文件名匹配 `gateway-background-stream-*-verified.log`、`gateway-*-background_response*-verified.log` 和 `gateway-stream-docs.log`。跨进程重启续读、无人查询及到期恢复、生产上游与完成时间窗费率仍待验。
+Windows x64 MSVC、Rust 1.95.0。SQLite 的 `--test http --test chat_responses` 共 11 项通过。PostgreSQL 18.7 和 MySQL 8.4.13 在各自独立数据库重复执行新增 SSE 用例和原 JSON 结算用例，四项均通过。回环上游从创建流断开后，续读透传游标、跳过重复事件，响应 ID 保持一致，重复终态只保留一条用量记录。跨 Key、无效游标和 JSON 创建后要求续读均被拒绝。两个 AI 包库级严格 Clippy 与三语站点构建通过。日志位于 `target/tmp/moderation-win-02f9871d9/`，文件名匹配 `gateway-background-stream-*-verified.log`、`gateway-*-background_response*-verified.log` 和 `gateway-stream-docs.log`。无人查询及到期恢复、生产上游与完成时间窗费率仍待验。
+
+同一 Windows 三库矩阵补验了跨进程续读。测试先在一个进程创建后台流并退出，再分别启动两个新进程续读和重读终态。各进程共享数据库、应用加密密钥和上游连接配置。续读保留原 ID，跳过已读事件，仍只结算一条 14／2 Token 的用量记录。日志为同目录的 `gateway-background-stream-process.log` 和 `gateway-*-background_response*-process.log`。
 
 ### Responses 后台执行与终态结算
 
@@ -583,15 +585,13 @@ Windows x64 MSVC、Rust 1.95.0。SQLite 的 `--test http --test chat_responses` 
 
 `queued` 和 `in_progress` 保持待结算。并发观察终态时，原用量尝试只更新一次，费用及预算在同一事务结算。取消、失败和不完整响应按既有内部失败规则记录已知上游成本，无下游应收。缺失的用量不会当作零；费用和预算按既有未知证据规则处理。网关查询、取消和删除不另记生成尝试。
 
-SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 实测路由缓存、异步提交、重启后双进程并发查询、即时终态、待结算时拒绝删除、终态后删除、重复取消、跨 Key 和凭证变化拒绝。查询阶段更换费率配置后仍按创建快照结算 14／2 Token，上游成本 0.00018 USD、下游应收 0.00036 USD。仍在运行时保留预算和配额预占，终态后释放未使用部分。Artisan 用量和计费查询、16 项 Rust 回归、两个 AI 包库级严格 Clippy 和三语文档通过。后台流式创建及恢复、完成时间窗的供应商费率、无人查询时的恢复与生产上游仍待验收。
+SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 实测路由缓存、异步提交、重启后双进程并发查询、即时终态、待结算时拒绝删除、终态后删除、重复取消、跨 Key 和凭证变化拒绝。查询阶段更换费率配置后仍按创建快照结算 14／2 Token，上游成本 0.00018 USD、下游应收 0.00036 USD。仍在运行时保留预算和配额预占，终态后释放未使用部分。Artisan 用量和计费查询、16 项 Rust 回归、两个 AI 包库级严格 Clippy 和三语文档通过。后台流式案例见上一节。完成时间窗的供应商费率、无人查询时的恢复与生产上游仍待验收。
 
 Windows x64 MSVC、Rust 1.95.0 使用隔离源码 `02f9871d9` 和本批 HTTP 回归。通过构建守卫执行 `cargo test --locked -p openrust-ai-gateway --test http --test chat_responses`，10 项通过。新增 SQLite 用例经原生 OpenAI 连接访问回环 HTTP，核对创建和三次状态读取共用一条用量记录、跨 Key 拒绝、外部 ID 重写，以及重复终态后保持 14／2 Token。日志为 `target/tmp/moderation-win-02f9871d9/gateway-responses-windows-retry.log`。
 
 - [OpenAI 后台执行指南](https://developers.openai.com/api/docs/guides/background)
 - [OpenAI Responses 取消契约](https://developers.openai.com/api/reference/resources/responses/methods/cancel)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)
-
-同一 Windows 三库矩阵补验了跨进程续读。测试先在一个进程创建后台流并退出，再分别启动两个新进程续读和重读终态。各进程共享数据库、应用加密密钥和上游连接配置。续读保留原 ID，跳过已读事件，仍只结算一条 14／2 Token 的用量记录。日志为同目录的 `gateway-background-stream-process.log` 和 `gateway-*-background_response*-process.log`。
 
 ### xAI 自定义音色
 
