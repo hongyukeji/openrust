@@ -1,19 +1,10 @@
 #![forbid(unsafe_code)]
 
 #[cfg(feature = "framework")]
-mod command;
-#[cfg(feature = "framework")]
 #[path = "../config/web3.rs"]
 mod configuration;
 #[cfg(feature = "framework")]
 mod connection;
-#[cfg(feature = "mini")]
-pub mod mini;
-mod search;
-mod storage;
-pub mod vanity;
-mod vanity_command;
-
 pub use alloy;
 pub use alloy::signers::local::PrivateKeySigner;
 #[cfg(feature = "framework")]
@@ -55,7 +46,6 @@ impl ServiceProvider for Web3ServiceProvider {
                 &[("config/web3.rs", include_bytes!("../config/web3.rs"))],
                 "web3-config",
             )?;
-            self.commands(app, command::register);
             Ok(())
         })
     }
@@ -70,19 +60,14 @@ pub fn openrust_providers() -> Vec<Box<dyn ServiceProvider>> {
 pub enum Error {
     #[error("{0}")]
     Invalid(String),
-    #[error("文件操作失败：{0}")]
-    Io(#[from] std::io::Error),
-    #[error("钱包任务数据库操作失败：{0}")]
-    Database(#[from] sqlx::Error),
-    #[error("钱包任务数据格式错误：{0}")]
+    #[error("Web3 配置格式错误：{0}")]
     Json(#[from] serde_json::Error),
-    #[error("无法处理加密钱包或解锁任务")]
-    Crypto,
     #[cfg(feature = "framework")]
     #[error("链上请求失败：{0}")]
     Rpc(#[from] alloy::transports::TransportError),
 }
 
+#[cfg(feature = "framework")]
 fn invalid(message: impl Into<String>) -> Error {
     Error::Invalid(message.into())
 }
