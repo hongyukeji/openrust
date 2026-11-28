@@ -1427,6 +1427,30 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .is_empty()
     );
     scoped_transaction.roll_back(None).await.unwrap();
+    let aliased_pages = || {
+        let connection = db.clone();
+        q().without_global_scopes()
+            .with_global_scope("aliased_source", move |builder: &mut Builder<'_, Item>| {
+                *builder = Item::query_on(&connection)
+                    .without_global_scopes()
+                    .set_query(connection.table("parity_scope_items AS scoped_items"));
+                Ok(())
+            })
+            .unwrap()
+    };
+    let page = aliased_pages().paginate(2).await.unwrap();
+    assert_eq!(page.total(), 4);
+    assert_eq!(page.items()[0].get_key(), Some(&1.into()));
+    let page = aliased_pages().simple_paginate(2).await.unwrap();
+    assert_eq!(page.items()[1].get_key(), Some(&2.into()));
+    assert!(page.has_more_pages());
+    let page = aliased_pages().cursor_paginate(2).await.unwrap();
+    assert_eq!(
+        page.next_cursor().unwrap().parameter("id").unwrap(),
+        2.into()
+    );
+    let batched = aliased_pages().lazy(2).try_collect().await.unwrap();
+    assert_eq!(ids(Collection::new(batched)), [1, 2, 3, 4]);
     let scoped_pages = || {
         let connection = db.clone();
         q().without_global_scopes()

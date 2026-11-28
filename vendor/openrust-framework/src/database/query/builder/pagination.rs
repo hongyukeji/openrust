@@ -8,7 +8,7 @@ use crate::{
     },
 };
 
-use super::{Builder, Column, Conditions, Order};
+use super::{Builder, Column, Conditions, Order, Source, pluck_alias};
 
 pub(in crate::database) struct CursorPage {
     pub rows: Vec<Row>,
@@ -212,7 +212,16 @@ impl Builder<'_> {
 
     pub(in crate::database) fn order_for_pagination(self, column: &str) -> Self {
         if self.orders.is_empty() && self.union_orders.is_empty() {
-            self.order_by(column, "asc")
+            let qualified = match &self.source {
+                Source::Table(table) => {
+                    let qualifier = pluck_alias(table)
+                        .unwrap_or_else(|| table.rsplit('.').next().unwrap_or(table));
+                    format!("{qualifier}.{column}")
+                }
+                Source::Query(_, alias) => format!("{alias}.{column}"),
+                Source::Raw(_) => column.to_owned(),
+            };
+            self.order_by(&qualified, "asc")
         } else {
             self
         }

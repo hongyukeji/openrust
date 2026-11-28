@@ -2949,11 +2949,10 @@ impl<M: Model> Builder<'static, M> {
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<LengthAwarePaginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
-        let key = self.qualify_column(M::metadata().primary_key);
         let (query, hydration, callbacks) = self.hydration_query()?;
         let name = options.page_name;
         let (rows, total, page, size) = query
-            .order_for_pagination(&key)
+            .order_for_pagination(M::metadata().primary_key)
             .length_aware_page_rows(options)
             .await?;
         let mut models = hydration.rows(rows);
@@ -2998,11 +2997,10 @@ impl<M: Model> Builder<'static, M> {
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<Paginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
-        let key = self.qualify_column(M::metadata().primary_key);
         let (query, hydration, callbacks) = self.hydration_query()?;
         let page_name = options.page_name;
         let (rows, page, size) = query
-            .order_for_pagination(&key)
+            .order_for_pagination(M::metadata().primary_key)
             .simple_page_rows(options)
             .await?;
         let mut models = hydration.rows(rows);
@@ -3253,7 +3251,6 @@ impl<M: Model> Builder<'static, M> {
         mut hydrate: impl FnMut(&mut [M], &Connection) -> DatabaseResult<()> + Send + 'a,
     ) -> DatabaseCursor<'a, Collection<M>> {
         Box::pin(async_stream::try_stream! {
-            let primary_key = self.qualify_column(M::metadata().primary_key);
             let (mut query, hydration, callbacks) = self.hydration_query()?;
             let hydration = &hydration;
             let callbacks = callbacks.as_slice();
@@ -3292,7 +3289,7 @@ impl<M: Model> Builder<'static, M> {
                     yield models;
                 }
             } else {
-                query = query.order_for_pagination(&primary_key);
+                query = query.order_for_pagination(M::metadata().primary_key);
                 let mut pages = query.chunk_pages_with(count, lazy_offset, move |rows| {
                     let hydrate = hydrate_batch(rows);
                     async move {
@@ -3366,11 +3363,10 @@ impl<M: Model> Builder<'static, M> {
         hydrate: impl FnOnce(&mut [M], &Connection) -> DatabaseResult<()>,
     ) -> DatabaseResult<CursorPaginator<M>> {
         options.per_page.get_or_insert(M::metadata().per_page);
-        let key = self.qualify_column(M::metadata().primary_key);
         let (query, hydration, callbacks) = self.hydration_query()?;
         let cursor_name = options.cursor_name;
         let page = query
-            .order_for_pagination(&key)
+            .order_for_pagination(M::metadata().primary_key)
             .cursor_page_rows(options)
             .await?;
         let raw_keys = callbacks.is_empty().then(|| {

@@ -1313,3 +1313,5 @@ Eloquent 按 ID 分批使用回调处理后的集合长度，并从末项取得�
 分页 HTTP 夹具显式使用英语回退，避免系统语言默认值干扰 zh-TW 的精确标签查找断言。保留 zh-Hant 应用覆盖和 zh-TW 回退两条实际 HTTP 检查。Windows x64、Rust 1.95.0 的 pagination 默认环境 15 项通过，真实 PostgreSQL 和 MySQL 的分页 HTTP 场景各 1 项通过。日志为 target/tmp/moderation-win-02f9871d9/pagination-locale-explicit-*.log。
 
 Eloquent 偏移分批按模型结果回调后的集合长度确定是否继续读取。回归覆盖 chunk、lazy、chunk_map 收到缩短批次后停止。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项、eloquent_scopes 2 项和 pagination 15 项，真实 PostgreSQL 和 MySQL 各通过 1 项作用域分批用例。日志为 target/tmp/moderation-win-02f9871d9/eloquent-offset-callbacks-*.log。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Concerns/BuildsQueries.php#L37)
+
+Eloquent 的长度感知分页、简单分页、游标分页和偏移分批按应用作用域后的查询来源生成默认主键排序。测试用作用域改写 SQL 表别名，验证分页顺序、下一页标记、游标键和分批顺序。Windows x64、Rust 1.95.0 默认环境通过 database_query 28 项、eloquent_scopes 2 项和 pagination 15 项。真实 PostgreSQL 和 MySQL 各通过 1 项作用域用例。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-scope-pagination-alias-*.log。
