@@ -18,7 +18,7 @@ WEB3_VANITY_COUNT=1
 WEB3_VANITY_RESUME=
 ```
 
-Leave any of the first three values blank to skip that condition. Separate multiple exclusions with commas, for example `4,7,a`. Leave `WEB3_VANITY_COUNT` blank to keep searching. Press Ctrl+C to save a checkpoint and export the current results. The tool also saves a checkpoint every hour by default. To resume, enter the task ID printed in the window in `WEB3_VANITY_RESUME` and double-click the executable again. Resuming uses the original rules and target count. Clear the setting to start a new task with the current rules.
+Leave any of the first three values blank to skip that condition. Separate multiple exclusions with commas, for example `4,7,a`. Leave `WEB3_VANITY_COUNT` blank to keep searching. Press Ctrl+C to save a checkpoint and export the current results. The tool also saves a checkpoint every hour by default. Leave `WEB3_VANITY_RESUME` blank for automatic resume. Double-click again with the same rules and target count to continue the last unfinished task. Changing either starts a new task. After reaching the target and exporting, the next launch generates another batch. To pick an older task, set `WEB3_VANITY_RESUME` to its task ID. The selected task's saved rules and target count take priority.
 
 ## Quick start
 

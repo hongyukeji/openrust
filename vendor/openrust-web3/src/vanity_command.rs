@@ -202,7 +202,7 @@ impl Request {
         export_after: Option<&Path>,
         mut report: impl FnMut(String),
     ) -> Result<i32, Error> {
-        let (id, new, options) = match self {
+        let (new, resume, options) = match self {
             Self::Estimate(rule, matcher) => {
                 let probability = matcher.probability();
                 report(format!(
@@ -230,15 +230,51 @@ impl Request {
                 rule,
                 target,
                 options,
-            } => (Uuid::new_v4(), Some((rule, target)), options),
-            Self::Resume { id, options } => (id, None, options),
+            } => (Some((rule, target)), None, options),
+            Self::Resume { id, options } => (None, Some(id), options),
         };
         let mut store = Store::open(dir, new.is_some()).await?;
-        let _lock = store.lock(id)?;
-        let task = match new {
-            Some((rule, target)) => store.create(id, rule, target, password).await?,
-            None => store.load(id, password).await?,
+        let _desktop_lock = if export_after.is_some() {
+            Some(store.lock_desktop().await?)
+        } else {
+            None
         };
+        let tracked = match (&new, export_after) {
+            (Some((rule, target)), Some(_)) => store.desktop_task(rule, *target).await?,
+            _ => None,
+        };
+        let previous = if let Some(id) = resume.or(tracked) {
+            let lock = store.lock(id)?;
+            let task = store.load(id, password).await?;
+            let exported =
+                export_after.is_some_and(|path| path.join(format!("{id}.csv")).is_file());
+            if resume.is_some() || !exported || task.target.is_none_or(|target| task.saved < target)
+            {
+                if export_after.is_some() {
+                    if resume.is_some() {
+                        store.remember_desktop_task(id).await?;
+                    }
+                    report("正在从已保存的位置继续。".into());
+                }
+                Some((task, lock))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let (task, _lock) = if let Some(previous) = previous {
+            previous
+        } else {
+            let (rule, target) = new.ok_or_else(|| invalid("缺少新任务规则"))?;
+            let id = Uuid::new_v4();
+            let lock = store.lock(id)?;
+            let task = store
+                .create(id, rule, target, password, export_after.is_some())
+                .await?;
+            (task, lock)
+        };
+        let id = task.id;
         let code = search::run(&mut store, task, password, options, &mut report).await?;
         if let Some(destination) = export_after {
             let count = store.export_locked(id, destination, password).await?;

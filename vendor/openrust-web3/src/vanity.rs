@@ -11,6 +11,7 @@ pub struct Rule {
     pub exclude_middle: String,
 }
 
+#[derive(PartialEq, Eq)]
 pub struct Matcher {
     prefix: Vec<u8>,
     suffix: Vec<u8>,

@@ -97,16 +97,68 @@ impl Store {
     }
 
     pub fn lock(&self, id: Uuid) -> Result<File, Error> {
+        self.lock_file(&format!("{id}.lock"), "此任务正在另一个进程中运行")
+    }
+
+    pub async fn lock_desktop(&mut self) -> Result<File, Error> {
+        let lock = self.lock_file("desktop.lock", "钱包靓号窗口已经打开，请切换到原来的窗口")?;
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS desktop_task (
+            slot INTEGER PRIMARY KEY CHECK (slot = 1),
+            task TEXT NOT NULL REFERENCES tasks(id)
+        )",
+        )
+        .execute(&mut self.db)
+        .await?;
+        Ok(lock)
+    }
+
+    fn lock_file(&self, name: &str, busy: &str) -> Result<File, Error> {
         let file = OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
-            .open(self.path.join(format!("{id}.lock")))?;
+            .open(self.path.join(name))?;
         match file.try_lock() {
             Ok(()) => Ok(file),
-            Err(TryLockError::WouldBlock) => Err(invalid("此任务正在另一个进程中运行")),
+            Err(TryLockError::WouldBlock) => Err(invalid(busy)),
             Err(TryLockError::Error(error)) => Err(error.into()),
         }
+    }
+
+    pub async fn desktop_task(
+        &mut self,
+        rule: &Rule,
+        target: Option<i64>,
+    ) -> Result<Option<Uuid>, Error> {
+        let row = sqlx::query("SELECT id, rule, target FROM tasks JOIN desktop_task ON tasks.id = desktop_task.task WHERE slot = 1")
+            .fetch_optional(&mut self.db)
+            .await?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let previous_rule: Rule = serde_json::from_str(row.try_get("rule")?)?;
+        if row.try_get::<i64, _>("target")? != target.unwrap_or(0)
+            || previous_rule.compile()? != rule.compile()?
+        {
+            return Ok(None);
+        }
+        let id: &str = row.try_get("id")?;
+        id.parse()
+            .map(Some)
+            .map_err(|_| invalid("上一次任务的 ID 无效"))
+    }
+
+    pub async fn remember_desktop_task(&mut self, id: Uuid) -> Result<(), Error> {
+        Self::save_desktop_task(&mut self.db, id).await
+    }
+
+    async fn save_desktop_task(db: &mut SqliteConnection, id: Uuid) -> Result<(), Error> {
+        sqlx::query("INSERT INTO desktop_task (slot, task) VALUES (1, ?) ON CONFLICT(slot) DO UPDATE SET task = excluded.task")
+            .bind(id.to_string())
+            .execute(db)
+            .await?;
+        Ok(())
     }
 
     pub async fn create(
@@ -115,6 +167,7 @@ impl Store {
         rule: Rule,
         target: Option<i64>,
         password: &str,
+        desktop: bool,
     ) -> Result<Task, Error> {
         let seed = Zeroizing::new(random::<32>()?);
         let salt = random::<32>()?;
@@ -128,10 +181,15 @@ impl Store {
             )
             .map_err(|_| Error::Crypto)?;
         encrypted.extend_from_slice(tag.as_ref());
+        let mut tx = self.db.begin().await?;
         sqlx::query("INSERT INTO tasks (id, rule, version, target, salt, nonce, seed) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .bind(id.to_string()).bind(serde_json::to_string(&rule)?).bind(VERSION)
             .bind(target.unwrap_or(0)).bind(salt.as_slice()).bind(nonce.as_slice()).bind(&encrypted[..])
-            .execute(&mut self.db).await?;
+            .execute(&mut *tx).await?;
+        if desktop {
+            Self::save_desktop_task(&mut tx, id).await?;
+        }
+        tx.commit().await?;
         Ok(Task {
             id,
             rule,
