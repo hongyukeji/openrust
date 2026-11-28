@@ -921,6 +921,10 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             assert_eq!(connection, 6);
                             assert_eq!(items.iter().map(|item| item["content"].as_str().unwrap()).collect::<Vec<_>>(),
                                 ["steer-completed", "父响应", "更新", "后继响应", "再次更新", "最终响应", "resume-rebuilt"]);
+                        } else if last == "resume-rejected" {
+                            assert_eq!(connection, 8);
+                            assert_eq!(items.iter().map(|item| item["content"].as_str().unwrap()).collect::<Vec<_>>(),
+                                ["steer-rejected", "父响应", "resume-rejected"]);
                         } else {
                             assert_eq!(items.len(), 6);
                             assert_eq!(items[0]["content"], "warmup");
@@ -929,8 +933,8 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         }
                         last
                     });
-                    if matches!(input, "resume-native" | "resume-rebuilt") {
-                        if input == "resume-rebuilt" {
+                    if matches!(input, "resume-native" | "resume-rebuilt" | "resume-rejected") {
+                        if input != "resume-native" {
                             assert!(data["previous_response_id"].is_null());
                         }
                         let event = json!({"type":"response.completed","response":{
@@ -958,7 +962,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             "steer" => 4,
                             "steer-completed" => 5,
                             "steer-rejected" => 7,
-                            _ => 8,
+                            _ => 9,
                         });
                         let created = json!({"type":"response.created","response":{
                             "id":format!("resp_{input}"),"object":"response","model":"private-responses",
@@ -969,13 +973,23 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                                 .unwrap().unwrap().unwrap();
                             assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
                                 json!({"type":"response.steer","previous_response_id":"resp_steer-rejected","input":"更新"}));
-                            for event in [
-                                json!({"type":"response.steer.failed","steer":{
+                            let rejected = json!({"type":"response.steer.failed","steer":{
                                     "previous_response_id":"resp_steer-rejected","input":"更新"},
-                                    "error":{"type":"invalid_request_error","code":"steering_not_supported","message":"fixture"}}),
+                                    "error":{"type":"invalid_request_error","code":"steering_not_supported","message":"fixture"}});
+                            socket.send(Message::Text(rejected.to_string().into())).await.unwrap();
+                            let request = timeout(Duration::from_secs(5), socket.recv()).await
+                                .unwrap().unwrap().unwrap();
+                            assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
+                                json!({"type":"response.steer","previous_response_id":"resp_steer-rejected","input":"再次更新"}));
+                            for event in [
+                                json!({"type":"response.steer.accepted","steer":{
+                                    "id":"steer_late","previous_response_id":"resp_steer-rejected"}}),
                                 json!({"type":"response.completed","response":{"id":"resp_steer-rejected",
-                                    "object":"response","status":"completed","output":[],
+                                    "object":"response","status":"completed","output":[{"role":"assistant","content":"父响应"}],
                                     "usage":{"input_tokens":8,"output_tokens":2}}}),
+                                json!({"type":"response.steer.failed","steer":{
+                                    "id":"steer_late","previous_response_id":"resp_steer-rejected","input":"再次更新"},
+                                    "error":{"type":"invalid_request_error","code":"successor_creation_failed","message":"fixture"}}),
                             ] {
                                 socket.send(Message::Text(event.to_string().into())).await.unwrap();
                             }
@@ -1248,9 +1262,24 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     socket
         .send(WebSocketMessage::Text(steer.to_string().into()))
         .await?;
+    let frame = timeout(Duration::from_secs(5), socket.next())
+        .await?
+        .unwrap()?;
+    let event: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(event["type"], "response.steer.failed");
+    assert_eq!(event["error"]["code"], "steering_not_supported");
+    let steer = json!({"type":"response.steer","previous_response_id":"resp_steer-rejected","input":"再次更新"});
+    socket
+        .send(WebSocketMessage::Text(steer.to_string().into()))
+        .await?;
     for (kind, field, expected) in [
-        ("response.steer.failed", "error", "steering_not_supported"),
+        ("response.steer.accepted", "steer", "steer_late"),
         ("response.completed", "response", "resp_steer-rejected"),
+        (
+            "response.steer.failed",
+            "error",
+            "successor_creation_failed",
+        ),
     ] {
         let frame = timeout(Duration::from_secs(5), socket.next())
             .await?
@@ -1262,6 +1291,17 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             expected
         );
     }
+    let event = json!({"type":"response.create","input":"resume-rejected","stream_id":"reject",
+        "previous_response_id":"resp_steer-rejected","store":false});
+    socket
+        .send(WebSocketMessage::Text(event.to_string().into()))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), socket.next())
+        .await?
+        .unwrap()?;
+    let event: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(event["type"], "response.completed", "{event}");
+    assert_eq!(event["response"]["id"], "resp_resumed");
     let event = json!({"type":"response.create","model":"public-responses","input":"client-close","store":true});
     socket
         .send(WebSocketMessage::Text(event.to_string().into()))
@@ -1301,7 +1341,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 9);
+    assert_eq!(connections.load(Ordering::SeqCst), 10);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1320,7 +1360,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 18, "{report}");
+    assert_eq!(rows.len(), 20, "{report}");
     assert!(rows.iter().all(|row| row["input_tokens"] != 57));
     for (input, output) in [(7, 1), (11, 3), (17, 1), (21, 3), (31, 5)] {
         assert_eq!(
@@ -1350,20 +1390,23 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     let charges = report["charges"].as_array().unwrap();
     let rejected = rows
         .iter()
-        .find(|row| row["outcome"] == "steering_rejected")
-        .unwrap();
-    assert_eq!(rejected["usage_state"], "not_generated");
-    assert!(!rejected["dispatch_started_at"].is_null());
-    let rejected_charges = charges
-        .iter()
-        .filter(|row| row["attempt_id"] == rejected["id"])
+        .filter(|row| row["outcome"] == "steering_rejected")
         .collect::<Vec<_>>();
-    assert_eq!(rejected_charges.len(), 2);
-    assert!(
-        rejected_charges
+    assert_eq!(rejected.len(), 2);
+    for rejected in rejected {
+        assert_eq!(rejected["usage_state"], "not_generated");
+        assert!(!rejected["dispatch_started_at"].is_null());
+        let rejected_charges = charges
             .iter()
-            .all(|row| row["state"] == "not_billable" && row["amount"] == "0")
-    );
+            .filter(|row| row["attempt_id"] == rejected["id"])
+            .collect::<Vec<_>>();
+        assert_eq!(rejected_charges.len(), 2);
+        assert!(
+            rejected_charges
+                .iter()
+                .all(|row| row["state"] == "not_billable" && row["amount"] == "0")
+        );
+    }
     let cost = charges
         .iter()
         .find(|row| row["attempt_id"] == cancelled["id"] && row["direction"] == "cost")
@@ -1379,7 +1422,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        12
+        13
     );
     assert_eq!(
         rows.iter()

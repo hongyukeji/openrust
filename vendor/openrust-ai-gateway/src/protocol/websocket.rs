@@ -470,6 +470,7 @@ async fn run(
     }
     let mut events = body.into_data_stream().eventsource();
     let mut waiting_for_successor = false;
+    let mut parent_checkpoint = None;
     while let Some(Ok(event)) = events.next().await {
         if event.data == "[DONE]" {
             return fail("incomplete_stream", "上游缺少 Responses 终止事件");
@@ -490,6 +491,13 @@ async fn run(
         };
         let terminal = match kind {
             "response.completed" | "response.incomplete" if upstream.steering.pending() => {
+                if kind == "response.completed"
+                    && let Some((model, input)) = &history
+                    && let Some(response) = data.get("response")
+                {
+                    parent_checkpoint =
+                        Checkpoint::from_complete(response, model.clone(), input.clone(), false);
+                }
                 history = history.take().and_then(|(model, input)| {
                     let steer = upstream.steering.take_input()?;
                     replay_steering(input, data.get("response")?, &steer)
@@ -498,7 +506,9 @@ async fn run(
                 waiting_for_successor = true;
                 None
             }
-            "response.steer.failed" if waiting_for_successor => Some(History::Replace(None)),
+            "response.steer.failed" if waiting_for_successor => {
+                Some(History::Replace(parent_checkpoint.take()))
+            }
             "response.completed" => Some(History::Replace(history.take().and_then(
                 |(model, input)| {
                     Checkpoint::from_complete(
@@ -517,6 +527,7 @@ async fn run(
             .flatten();
         if created.is_some() {
             waiting_for_successor = false;
+            parent_checkpoint = None;
         }
         if let Some(lane) = lane {
             data.insert("stream_id".into(), Value::String(lane.into()));
