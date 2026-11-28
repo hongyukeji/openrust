@@ -220,7 +220,7 @@ struct Session {
 }
 
 impl Session {
-    async fn client_event(&self, text: &str) -> Option<String> {
+    async fn client_event(&self, text: &str) -> Option<(String, bool)> {
         let mut event = serde_json::from_str::<Value>(text).ok()?;
         let event_type = event["type"].as_str()?;
         if event.get("conversation_id").is_some() {
@@ -246,7 +246,8 @@ impl Session {
             | "conversation.item.truncate" => {}
             _ => return None,
         }
-        Some(event.to_string())
+        let text_input = is_text_input(&event);
+        Some((event.to_string(), text_input))
     }
 
     async fn check_settings(&self, settings: &mut Map<String, Value>) -> Option<()> {
@@ -316,12 +317,13 @@ async fn bridge(
     call: &mut Call,
 ) -> &'static str {
     let mut billed = None;
+    let mut forwarded_text_inputs = 0;
     loop {
         tokio::select! {
             incoming = client.recv() => {
-                let message = match incoming {
+                let (message, text_input) = match incoming {
                     Some(Ok(Message::Text(text))) => match session.client_event(text.as_str()).await {
-                        Some(text) => WebSocketMessage::Text(text.into()),
+                        Some((text, text_input)) => (WebSocketMessage::Text(text.into()), text_input),
                         None => {
                             if !send_client(client, error_event("invalid_realtime_event", "该实时事件或资源不可用")).await {
                                 return "client_disconnected";
@@ -329,12 +331,17 @@ async fn bridge(
                             continue;
                         }
                     },
-                    Some(Ok(Message::Binary(bytes))) => WebSocketMessage::Binary(bytes),
+                    Some(Ok(Message::Binary(bytes))) => (WebSocketMessage::Binary(bytes), false),
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                     _ => return "client_disconnected",
                 };
                 if !matches!(tokio::time::timeout(WRITE_TIMEOUT, upstream.send(message)).await, Ok(Ok(()))) {
                     return "incomplete_stream";
+                }
+                if text_input {
+                    forwarded_text_inputs += 1;
+                    call.observe_realtime_text_inputs(forwarded_text_inputs);
+                    if !call.persist_observation().await { return "usage_unavailable"; }
                 }
             }
             incoming = upstream.next() => {
@@ -367,6 +374,18 @@ async fn bridge(
             }
         }
     }
+}
+
+fn is_text_input(event: &Value) -> bool {
+    let item = &event["item"];
+    event["type"] == "conversation.item.create"
+        && item.is_object()
+        && item["type"] != "function_call_output"
+        && !item["content"].as_array().is_some_and(|content| {
+            content
+                .iter()
+                .any(|part| matches!(part["type"].as_str(), Some("input_audio" | "audio")))
+        })
 }
 
 fn event_duration(event: &Value) -> Option<i64> {
@@ -435,5 +454,28 @@ fn upstream_error(error: AiError) -> HttpResult {
             "upstream_error",
             "上游实时会话握手失败",
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_text_input, json};
+
+    #[test]
+    fn realtime_text_input_excludes_audio_and_tool_results() {
+        let item = |kind, content| json!({"type":"conversation.item.create","item":{"type":kind,"content":content}});
+        assert!(is_text_input(&item(
+            "message",
+            json!([{"type":"input_text","text":"你好"}]),
+        )));
+        for kind in ["input_audio", "audio"] {
+            assert!(!is_text_input(&item(
+                "message",
+                json!([{"type":"input_text","text":"你好"},{"type":kind}]),
+            )));
+        }
+        assert!(!is_text_input(&item("function_call_output", json!(null))));
+        assert!(!is_text_input(&json!({"type":"response.create"})));
+        assert!(!is_text_input(&json!({"type":"conversation.item.create"})));
     }
 }

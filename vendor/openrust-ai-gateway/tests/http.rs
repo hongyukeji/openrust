@@ -15,6 +15,116 @@ use tokio::{
 
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
+#[tokio::test]
+async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() -> TestResult {
+    use axum::extract::ws::{Message, WebSocketUpgrade};
+    use futures_util::{SinkExt, StreamExt};
+    use openrust::contracts::http::Kernel as _;
+    use openrust::http::client::{Factory, WebSocketConfig, WebSocketMessage};
+    use std::sync::Arc;
+
+    let upstream_listener = TcpListener::bind("127.0.0.1:0").await?;
+    let upstream_address = upstream_listener.local_addr()?;
+    let fixture = axum::Router::new().route(
+        "/v1/realtime",
+        axum::routing::get(|ws: WebSocketUpgrade| async move {
+            ws.on_upgrade(|mut socket| async move {
+                for item_type in ["message", "message", "function_call_output", "message"] {
+                    let Some(Ok(Message::Text(frame))) = socket.recv().await else {
+                        return;
+                    };
+                    let event: Value = serde_json::from_str(frame.as_str()).unwrap();
+                    assert_eq!(event["item"]["type"], item_type);
+                }
+                for seconds in [1, 2, 2, 1] {
+                    let event = json!({"type":"response.done","response":{
+                        "model":"private-voice","usage":{"billable_audio_seconds":seconds}}});
+                    socket
+                        .send(Message::Text(event.to_string().into()))
+                        .await
+                        .unwrap();
+                }
+                let _ = socket.recv().await;
+            })
+        }),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(upstream_listener, fixture).await });
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("realtime.sqlite");
+    fs::File::create(&database)?;
+    let env_file = files.path().join("gateway.env");
+    fs::write(
+        &env_file,
+        format!(
+            "AI_GATEWAY_ENABLED=true\nREALTIME_FIXTURE_URL=http://{upstream_address}/v1\nVOICE_KEY=voice-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX=xrt_\n"
+        ),
+    )?;
+    let mut app = background_app(&env_file, &database)?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await?;
+    let kernel = Arc::new(kernel);
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut client = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .connect_websocket(
+            &format!("ws://{address}/v1/realtime?model=voice"),
+            WebSocketConfig::default(),
+        )
+        .await?;
+    for item in [
+        json!({"type":"message","content":[{"type":"input_text","text":"one"}]}),
+        json!({"type":"message","content":[{"type":"input_audio","audio":"AAAA"}]}),
+        json!({"type":"function_call_output","call_id":"tool","output":"{}"}),
+        json!({"type":"message","content":[{"type":"input_text","text":"two"}]}),
+    ] {
+        let event = json!({"type":"conversation.item.create","item":item});
+        client
+            .send(WebSocketMessage::Text(event.to_string().into()))
+            .await?;
+    }
+    for _ in 0..4 {
+        let message = timeout(Duration::from_secs(5), client.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(message.to_text()?)?;
+        assert_eq!(event["response"]["model"], "voice");
+    }
+    let usage = app.artisan(["ai:gateway:usage:list"]).await;
+    usage.assert_successful();
+    let evidence = json!({"forwarded_text_input_events":2,"billable_audio_duration_ms":2000});
+    assert_eq!(
+        serde_json::from_str::<Value>(&usage.stdout)?["usage"][0]["resource_usage"],
+        evidence
+    );
+    drop(client);
+    timeout(Duration::from_secs(5), async {
+        loop {
+            let usage = app.artisan(["ai:gateway:usage:list"]).await;
+            usage.assert_successful();
+            let usage: Value = serde_json::from_str(&usage.stdout)?;
+            let row = &usage["usage"][0];
+            if row["outcome"] == "client_disconnected" {
+                assert_eq!(row["resource_usage"], evidence);
+                assert_eq!(usage["usage"].as_array().unwrap().len(), 1);
+                break Ok::<_, serde_json::Error>(());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await??;
+    server.abort();
+    upstream.abort();
+    Ok(())
+}
+
 fn config(_: &std::path::Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     let mut gateway = openrust_ai_gateway::default_config(env)?;
     gateway["models"] = json!({
@@ -2093,6 +2203,17 @@ fn background_app(
         providers.extend(openrust_ai_gateway::openrust_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut values = config(base, env)?;
+            if let Some(url) = env.get("REALTIME_FIXTURE_URL") {
+                values.insert("ai".into(), json!({"providers":{
+                    "voice":{"driver":"xai","url":url,"key_env":"VOICE_KEY"},
+                    "openai":{"driver":"openai","url":url,"key_env":"VOICE_KEY"},
+                    "deepseek":{"driver":"openai-compatible","url":url,"key_env":"VOICE_KEY"}
+                }}));
+                let gateway = values.get_mut("ai_gateway").unwrap();
+                gateway["models"]["voice"] =
+                    json!({"provider":"voice","model":"private-voice","endpoints":["realtime"]});
+                gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("voice".into());
+            }
             values.get_mut("ai_gateway").unwrap()["unversioned_paths"] = json!(true);
             values.insert("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}));
             let external_database = env.get("OPENRUST_TEST_POSTGRES_URL").map(|url| ("pgsql", url))

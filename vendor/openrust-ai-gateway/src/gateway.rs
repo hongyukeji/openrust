@@ -1374,10 +1374,13 @@ impl Call {
     }
 
     pub(crate) fn observe_realtime_duration(&mut self, milliseconds: i64) {
-        self.context.insert(
-            "resource_usage".into(),
-            json!({"billable_audio_duration_ms":milliseconds}),
-        );
+        if let Ok(milliseconds) = u64::try_from(milliseconds) {
+            self.observe_resource_counter("billable_audio_duration_ms", milliseconds);
+        }
+    }
+
+    pub(crate) fn observe_realtime_text_inputs(&mut self, count: u64) {
+        self.observe_resource_counter("forwarded_text_input_events", count);
     }
 
     pub(crate) fn observe_audio_duration(
