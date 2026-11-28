@@ -549,6 +549,30 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         table().aggregate("MIN", "label").await.unwrap(),
         Value::from("second")
     );
+    let replacement = db
+        .select(r#"SELECT 17 AS metadata, 42 AS "AGGREGATE""#, &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        table()
+            .after_query(move |rows| {
+                assert_eq!(rows[0].get("aggregate"), Some(&Value::Integer(3)));
+                assert_eq!(replacement[0].columns()[1].0, "AGGREGATE");
+                Ok(replacement.clone())
+            })
+            .aggregate("max", "id")
+            .await
+            .unwrap(),
+        Value::Integer(42)
+    );
+    assert_eq!(
+        table()
+            .after_query(|_| Ok(Vec::new()))
+            .aggregate("max", "id")
+            .await
+            .unwrap(),
+        Value::Null
+    );
     assert_eq!(
         table().numeric_aggregate("sum", "id").await.unwrap(),
         Value::Integer(6)

@@ -1302,7 +1302,15 @@ impl<'connection> Builder<'connection> {
         self.apply_before_query_callbacks()?;
         let (sql, bindings) = self.compile(Some((function, &columns)))?;
         let rows = self.execute(&sql, &bindings).await?;
-        first_value(self.apply_after_query_callbacks(rows)?)
+        let rows = self.apply_after_query_callbacks(rows)?;
+        let Some(row) = rows.into_iter().next() else {
+            return Ok(Value::Null);
+        };
+        row.into_columns()
+            .into_iter()
+            .rfind(|(name, _)| name.eq_ignore_ascii_case("aggregate"))
+            .map(|(_, value)| value)
+            .ok_or(DatabaseError::InvalidScalar)
     }
 
     async fn execute(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<Vec<Row>> {
