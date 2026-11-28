@@ -135,7 +135,11 @@ def exercise(binary, driver, url, root):
         assert all(secret not in trace for secret in SECRETS)
     revoked = env | {"MODERATION_CALLBACK_FIXTURE_RETIRED": "1"}
     artisan(revoked, "config:clear")
-    (mount / "sight-callback.r1.json").unlink()
+    retired_credential = mount / "sight-callback.r1.json"
+    if os.name == "nt":
+        # Windows 将 0400 映射为只读属性，删除夹具前需要清除该属性。
+        retired_credential.chmod(0o600)
+    retired_credential.unlink()
     artisan(revoked, "config:cache")
     with (root / "rotated.log").open("w+") as log:
         app = HTTP["serve"](binary, revoked, log)

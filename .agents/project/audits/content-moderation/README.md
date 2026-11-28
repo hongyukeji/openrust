@@ -187,6 +187,8 @@
 
 本批验证通用接收及验签工厂接线。测试 Worker 只读取回调媒体 ID。审核任务归属、提前到达的延期和唤醒、对生产回调证据的保留控制及真实 Sightengine 账户继续验收。
 
+Windows x64 MSVC 使用 Rust 1.95.0 和隔离源码 `02f9871d9`，通过 `cargo rustc --locked --features content-moderation,webhook-client --test driver_extensions_app -- -C link-arg=/STACK:16777216` 构建消费者。`tests/moderation_callback_acceptance.py` 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过 HTTP 验签、缓存、撤销旧凭据和独立 Worker。Windows 文件的只读属性仅在删除已撤销的夹具文件前清除。日志位于 `target/tmp/moderation-win-02f9871d9/callback-*.log`。
+
 ## CM-03K 关联 Sightengine 回调并确认原任务 {#sightengine-callback-association}
 
 `SightengineCallbackProcessor` 复用 Webhook Client 的已验证接收记录和延期预算。按接收范围、路由配置及修订核对可信入口，再按审核应用／租户、驱动、账户别名和供应商任务 ID 匹配原检查。确认字段只保留一份接收记录 ID。终态通知使一次原任务查单到期，仍由审核 Scheduler 和原凭据进行带认证确认；查单预算与完整覆盖门禁保持生效。收到通知时回执尚未写入则由通用接收记录延期，已知接收 ID 时可主动唤醒。跨配置、任务号歧义和非法载荷走确定失败。
