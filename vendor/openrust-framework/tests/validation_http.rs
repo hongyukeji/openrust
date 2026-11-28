@@ -366,6 +366,7 @@ impl FormRequest for Upload {
             "strict-base64" => RuleSet::new().field("value", [Rule::required(), Rule::base64()]),
             "strict-base64-string" => RuleSet::parse([("value", "required|base64")]),
             "ascii" => RuleSet::parse([("value", "required|ascii")]),
+            "json-text" => RuleSet::parse([("value", "required|json")]),
             "encoding-utf7" => RuleSet::parse([("attachments.*", "required|file|encoding:UTF-7")]),
             "encoding-utf7-imap" => RuleSet::new().field(
                 "attachments.*",
@@ -759,7 +760,14 @@ async fn form_requests_validate_and_translate_concurrent_real_http_requests() {
         r#"{"(and :count more error)":"（另有 :count 条错误）"}"#,
     )
     .unwrap();
-    let (address, server) = start(root.clone()).await;
+    let app = Application::configure(root.clone())
+        .with_config(|_, _| {
+            Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+        })
+        .with_routing(Routing::default().api(register))
+        .create()
+        .unwrap();
+    let (address, server) = serve(app).await;
 
     let (en, zh, deny) = tokio::join!(
         send(
@@ -781,13 +789,18 @@ async fn form_requests_validate_and_translate_concurrent_real_http_requests() {
     assert_eq!(
         en,
         json!({
+            "success":false,
+            "code":"validation_failed",
             "message":"The name field is required. (and 1 more error)",
             "errors":{"name":["The name field is required."],"users.0.email":["The users.0.email field is required."]}
         })
     );
     assert_eq!(zh["errors"]["name"], json!(["请填写 名称。"]));
     assert_eq!(zh["message"], "请填写 名称。 （另有 1 条错误）");
-    assert_eq!(deny, json!({"message":"Submission is forbidden."}));
+    assert_eq!(
+        deny,
+        json!({"success":false,"code":"forbidden","message":"Submission is forbidden."})
+    );
 
     let accepted = send(
         address,
@@ -2243,6 +2256,23 @@ async fn ascii_rule_checks_the_fixed_printable_and_control_byte_set_over_http() 
             address,
             "/api/upload/ascii",
             json!({"value":value}),
+            false,
+            status,
+        )
+        .await;
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn json_rule_enforces_the_documented_depth_limit_over_http() {
+    let (address, server) = start(std::env::temp_dir()).await;
+    for (depth, status) in [(127, 200), (128, 422)] {
+        let document = format!("{}0{}", "[".repeat(depth), "]".repeat(depth));
+        send(
+            address,
+            "/api/upload/json-text",
+            json!({"value": document}),
             false,
             status,
         )
