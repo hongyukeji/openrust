@@ -1104,11 +1104,31 @@ impl<'connection> Builder<'connection> {
     #[track_caller]
     pub fn pluck(self, column: &str) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            self.select([column])
+            let output = if let Some(alias) = column
+                .as_bytes()
+                .windows(4)
+                .rposition(|part| part.eq_ignore_ascii_case(b" as "))
+            {
+                &column[alias + 4..]
+            } else {
+                column.rsplit('.').next().unwrap_or(column)
+            };
+            let query = if self.has_columns() {
+                self
+            } else {
+                self.select([column])
+            };
+            query
                 .get()
                 .await?
                 .into_iter()
-                .map(Row::scalar)
+                .map(|row| {
+                    row.into_columns()
+                        .into_iter()
+                        .rfind(|(name, _)| name == output)
+                        .map(|(_, value)| value)
+                        .ok_or(DatabaseError::InvalidQuery("查询结果缺少 pluck 指定的列"))
+                })
                 .collect()
         })
     }

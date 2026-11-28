@@ -592,6 +592,25 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
     );
     assert_eq!(
         table()
+            .select(["label", "query_sole_items.id AS SelectedId"])
+            .order_by("id", "asc")
+            .pluck("query_sole_items.id aS SelectedId")
+            .await
+            .unwrap(),
+        [1.into(), 2.into(), 3.into()]
+    );
+    assert_eq!(
+        table()
+            .select(["label", "id"])
+            .order_by("id", "asc")
+            .implode("query_sole_items.label", "|")
+            .await
+            .unwrap(),
+        "|second|third"
+    );
+    assert!(table().select(["label"]).pluck("id").await.is_err());
+    assert_eq!(
+        table()
             .select_raw("id + ? AS adjusted", vec![40.into()])
             .add_select(["label"])
             .r#where("id", "=", 2)
