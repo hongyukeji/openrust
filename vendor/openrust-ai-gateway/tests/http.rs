@@ -2080,6 +2080,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             ),
         );
         cancel_requests.insert(2, (cancel_path, "invalid_output"));
+        cancel_requests.push(("POST /private/v1/responses HTTP/1.1", "invalid_object"));
         let mut recovery_requests = json_requests[..3].to_vec();
         recovery_requests.insert(
             2,
@@ -2652,6 +2653,40 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         let response = send(&mut app, "/v1/responses", token, Some(request(signed_item))).await?;
         response.assert_ok();
         assert_eq!(response.json::<Value>()?["previous_response_id"], id);
+
+        let response = send(
+            &mut app,
+            "/v1/responses",
+            token,
+            Some(json!({"model":"public-responses","input":"fixture","background":true,
+                "service_tier":"auto",
+                "background_options":{"completion_window":window,"continuation_id":"fixture-workflow"}})),
+        )
+        .await?;
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+        timeout(Duration::from_secs(3), async {
+            loop {
+                assert_eq!(
+                    db.table("ai_gateway_usage")
+                        .r#where("outcome", "=", "background_pending")
+                        .count("*")
+                        .await?,
+                    0
+                );
+                if db
+                    .table("ai_gateway_usage")
+                    .r#where("outcome", "=", "invalid_upstream_response")
+                    .where_null("resource_id")
+                    .count("*")
+                    .await?
+                    == 1
+                {
+                    return Ok::<_, openrust::database::DatabaseError>(());
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await??;
     }
     upstream.await?;
     Ok(())

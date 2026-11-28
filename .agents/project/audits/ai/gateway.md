@@ -1187,3 +1187,5 @@ G04 后台 JSON 创建、查询及取消在输出保护后才结算，保留原�
 G04 的回环 HTTP 回归在终态结算前分别调用查询和取消入口，确认两者收到无法封装的压缩输出时都返回 502，数据库仍只有一条待结算尝试。后续有效终态仍可完成原尝试。Windows x64、Rust 1.95.0 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过一项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-cancel-validation-*.log。
 
 G04 的后台恢复命令在 404 后收到 HTTP 200 但响应对象类型错误时，报告 unavailable，保留待结算尝试。随后收到有效终态，仅结算一次，下一轮无待处理项。Windows x64 与 Rust 1.95.0 在 SQLite 通过 4 项后台响应回归，在 PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项恢复专项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-recovery-invalid-json-*.log。
+
+G04 的后台 JSON 创建在登记上游资源前检查响应对象类型。回环 HTTP 夹具返回有效 ID 和错误对象类型时，修复前留下 1 条待恢复尝试，修复后返回 502、记录 invalid_upstream_response，且资源 ID 为空。Windows x64 与 Rust 1.95.0 在 SQLite 通过 4 项后台响应回归，在 PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项专项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-invalid-create-*.log。

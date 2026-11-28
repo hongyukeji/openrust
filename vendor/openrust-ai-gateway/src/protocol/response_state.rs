@@ -752,6 +752,10 @@ pub(super) async fn respond_background(
         call.outcome("invalid_upstream_response");
         return malformed();
     };
+    if data["object"] != "response" {
+        call.outcome("invalid_upstream_response");
+        return malformed();
+    }
     let Some(id) = data["id"]
         .as_str()
         .filter(|id| valid_upstream(id))
