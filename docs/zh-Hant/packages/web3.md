@@ -68,11 +68,18 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 cargo +1.95.0 build --locked --release -p openrust-web3 --bin vanity-mini --no-default-features --features mini
 ```
 
+解壓縮 Windows 套件後，在程式所在目錄執行。第一次產生時輸入並確認工作密碼。以下試算與產生命令會比對以 `0x88` 開頭的地址。
+
 ```powershell
 .\vanity-mini.exe --prefix=88 --estimate
 .\vanity-mini.exe --prefix=88 --count=1
+.\vanity-mini.exe --resume=TASK_ID
 .\vanity-mini.exe --export=TASK_ID --output=wallets
 ```
+
+持續搜尋時省略 `--count`，可按 Ctrl+C 儲存中斷點後結束。將 `TASK_ID` 換成搜尋輸出的工作 ID，繼續時輸入原工作密碼。匯出後，`wallets/` 會有依地址命名的加密 JSON 檔案，使用相同密碼解鎖。
+
+本次 Windows x64 發行建置中，Mini 版執行檔為 5.06 MiB，ZIP 為 2.47 MiB。完整版執行檔為 85.50 MiB，ZIP 為 29.85 MiB。
 
 Windows ZIP 可包含 `vanity-mini.exe`、授權條款和 `.env` 設定範例。Unix 使用 `./vanity-mini`。
 
