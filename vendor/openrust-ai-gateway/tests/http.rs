@@ -931,15 +931,23 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         assert_eq!(connection, 0);
                         return;
                     }
-                    if input == "client-close" {
-                        assert_eq!(connection, 2);
+                    if matches!(input, "client-close" | "wrong-terminal") {
+                        assert_eq!(connection, if input == "wrong-terminal" { 2 } else { 3 });
                         let created = json!({"type":"response.created","response":{
-                            "id":"resp_client_close","object":"response","model":"private-responses",
+                            "id":format!("resp_{input}"),"object":"response","model":"private-responses",
                             "status":"in_progress","output":[]}});
                         socket.send(Message::Text(created.to_string().into())).await.unwrap();
+                        if input == "wrong-terminal" {
+                            let terminal = json!({"type":"response.completed","response":{
+                                "id":"resp_other_turn","object":"response","model":"private-responses",
+                                "status":"completed","output":[],"usage":{"input_tokens":47}}});
+                            socket.send(Message::Text(terminal.to_string().into())).await.unwrap();
+                        }
                         let end = timeout(Duration::from_secs(5), socket.recv()).await.unwrap();
                         assert!(matches!(end, None | Some(Err(_)) | Some(Ok(Message::Close(_)))));
-                        observed_disconnect.notify_one();
+                        if input == "client-close" {
+                            observed_disconnect.notify_one();
+                        }
                         return;
                     }
                     assert_eq!(connection, usize::from(matches!(input, "four" | "warmup-fail")));
@@ -1048,6 +1056,18 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         .unwrap()?;
     let rejected: Value = serde_json::from_str(frame.to_text()?)?;
     assert_eq!(rejected["error"]["code"], "unsupported_event", "{rejected}");
+    let event =
+        json!({"type":"response.create","model":"public-responses","input":"wrong-terminal"});
+    socket
+        .send(WebSocketMessage::Text(event.to_string().into()))
+        .await?;
+    for kind in ["response.created", "error"] {
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(event["type"], kind, "{event}");
+    }
     let event = json!({"type":"response.create","model":"public-responses","input":"client-close"});
     socket
         .send(WebSocketMessage::Text(event.to_string().into()))
@@ -1059,7 +1079,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     assert_eq!(created["type"], "response.created");
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 3);
+    assert_eq!(connections.load(Ordering::SeqCst), 4);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1078,7 +1098,8 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 7, "{report}");
+    assert_eq!(rows.len(), 8, "{report}");
+    assert!(rows.iter().all(|row| row["input_tokens"] != 47));
     let warmup = rows.iter().find(|row| row["output_tokens"] == 0).unwrap();
     assert_eq!(warmup["input_tokens"], 4);
     assert_eq!(warmup["model"], "public-responses");
@@ -1112,7 +1133,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "incomplete_stream")
             .count(),
-        1
+        2
     );
     server.abort();
     upstream.abort();

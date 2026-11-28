@@ -95,6 +95,7 @@ impl Upstream {
         let idle = self.idle.clone();
         let lane = self.lane.clone();
         let stream = async_stream::stream! {
+            let mut response_id = None;
             // 只有读到完整终态的连接才允许复用。断流或下游关闭会丢弃连接。
             loop {
                 let Ok(Some(Ok(frame))) = tokio::time::timeout(Duration::from_secs(60), socket.next()).await else {
@@ -117,6 +118,21 @@ impl Upstream {
                 let Some(kind) = event["type"].as_str() else {
                     break;
                 };
+                let id = event["response"]["id"].as_str();
+                if kind == "response.created" {
+                    let Some(id) = id.filter(|id| crate::gateway::valid_reported_identifier(id)) else {
+                        break;
+                    };
+                    if response_id.as_deref().is_some_and(|previous| previous != id) {
+                        break;
+                    }
+                    response_id = Some(id.to_owned());
+                }
+                if matches!(kind, "response.completed" | "response.incomplete" | "response.failed" | "response.cancelled")
+                    && response_id.as_deref().is_some_and(|expected| id != Some(expected))
+                {
+                    break;
+                }
                 let bytes = format!("data: {event}\n\n").into();
                 if matches!(kind, "response.completed" | "response.incomplete") {
                     if let Ok(mut idle) = idle.lock() {

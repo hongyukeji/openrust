@@ -1189,3 +1189,5 @@ G04 的回环 HTTP 回归在终态结算前分别调用查询和取消入口，�
 G04 的后台恢复命令在 404 后收到 HTTP 200 但响应对象类型错误时，报告 unavailable，保留待结算尝试。随后收到有效终态，仅结算一次，下一轮无待处理项。Windows x64 与 Rust 1.95.0 在 SQLite 通过 4 项后台响应回归，在 PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项恢复专项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-recovery-invalid-json-*.log。
 
 G04 的后台 JSON 创建在登记上游资源前检查响应对象类型。回环 HTTP 夹具返回有效 ID 和错误对象类型时，修复前留下 1 条待恢复尝试，修复后返回 502、记录 invalid_upstream_response，且资源 ID 为空。Windows x64 与 Rust 1.95.0 在 SQLite 通过 4 项后台响应回归，在 PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项专项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g04-invalid-create-*.log。
+
+原生 Responses WebSocket 在收到 response.created 后记录当前上游响应 ID。回环夹具随后发送属于另一响应的终态，网关关闭该上游连接、报告中断并丢弃错误终态携带的用量。下一轮建立新连接。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项回归。日志位于 target/tmp/moderation-win-02f9871d9/gateway-websocket-terminal-id-*.log。G07 仍需接入转向帧及后继响应生命周期。
