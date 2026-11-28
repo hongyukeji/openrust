@@ -14,7 +14,6 @@ default = ["web3"]
 ```sh
 cargo run --features web3 -- artisan wallet:vanity --estimate
 cargo run --features web3 -- artisan wallet:vanity --count=1
-cargo build --release --features web3
 ```
 
 ```powershell
@@ -24,6 +23,40 @@ cargo build --release --features web3
 ```
 
 Unix 使用 `./main`。把 `TASK_ID` 替换为命令输出的任务 ID。打包时启用扩展的二进制会注册 `wallet:vanity`。
+
+## 按操作系统打包
+
+在与部署目标相同的操作系统和 CPU 架构上构建，或在相应的构建机上执行。`standalone` 让二进制从自身所在目录读取 `.env` 和运行资源，`web3` 启用钱包命令。
+
+| 操作系统 | Intel／AMD 64 位 | ARM64 |
+| --- | --- | --- |
+| Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` |
+| Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
+| macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
+
+显式指定目标时，将下列命令中的目标替换为表中对应的值。产物位于 `target/<目标>/release/`。省略 `--target` 时按构建机的默认目标编译，产物位于 `target/release/`。
+
+```sh
+cargo +1.95.0 build --locked --release --features standalone,web3 --bin main --target x86_64-pc-windows-msvc
+```
+
+建立一个干净的 `web3-package/`，放入 `main.exe`（Windows）或 `main`（Linux、macOS），保留应用所需的 `resources/views/` 和 `public/` 相对路径，并带上 `.env.example` 和许可证。实际 `.env`、钱包数据库和导出的 Keystore 由部署者分别配置和保管。
+
+Windows 在 PowerShell 中打 ZIP。Linux 和 macOS 使用 `tar.gz`。
+
+```powershell
+Compress-Archive -Path web3-package -DestinationPath web3-windows-x86_64.zip
+```
+
+```sh
+tar -czf web3-linux-x86_64.tar.gz web3-package
+```
+
+在目标系统解包，在二进制旁创建 `.env`，用下面的命令验证扩展。Linux 和 macOS 使用 `./main`。原生构建工具要求和运行时依赖见[部署指南](../getting-started/deployment.md)。
+
+```powershell
+.\main.exe artisan wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+```
 
 ## 用 `.env` 设置规则
 

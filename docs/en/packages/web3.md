@@ -14,7 +14,6 @@ From the application root, estimate a search, generate a wallet, or build the re
 ```sh
 cargo run --features web3 -- artisan wallet:vanity --estimate
 cargo run --features web3 -- artisan wallet:vanity --count=1
-cargo build --release --features web3
 ```
 
 ```powershell
@@ -24,6 +23,40 @@ cargo build --release --features web3
 ```
 
 Use `./main` on Unix. Replace `TASK_ID` with the ID printed by the search. A binary built with the extension registers `wallet:vanity`.
+
+## Package for each operating system
+
+Build on the deployment operating system and CPU architecture, or use a matching build machine. `standalone` loads `.env` and runtime resources from the executable's directory. `web3` enables the wallet command.
+
+| Operating system | Intel / AMD 64-bit | ARM64 |
+| --- | --- | --- |
+| Windows | `x86_64-pc-windows-msvc` | `aarch64-pc-windows-msvc` |
+| Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
+| macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
+
+Replace the example target with the matching value from the table. With `--target`, Cargo writes the executable under `target/<target>/release/`. To build for the host default, omit `--target` and use `target/release/`.
+
+```sh
+cargo +1.95.0 build --locked --release --features standalone,web3 --bin main --target x86_64-pc-windows-msvc
+```
+
+Create a clean `web3-package/` directory with `main.exe` on Windows or `main` on Linux and macOS. Preserve the relative paths of any `resources/views/` and `public/` assets the application uses, and include `.env.example` and the license. Configure the deployment `.env` separately and store wallet databases and exported keystores outside the archive.
+
+Use PowerShell to create a ZIP on Windows. Use `tar.gz` on Linux and macOS.
+
+```powershell
+Compress-Archive -Path web3-package -DestinationPath web3-windows-x86_64.zip
+```
+
+```sh
+tar -czf web3-linux-x86_64.tar.gz web3-package
+```
+
+Extract the archive on the target system, create `.env` next to the executable, and verify the extension with the command below. Use `./main` on Linux and macOS. See the [deployment guide](../getting-started/deployment.md) for native build tools and runtime dependencies.
+
+```powershell
+.\main.exe artisan wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+```
 
 ## Configure the rule in `.env`
 
