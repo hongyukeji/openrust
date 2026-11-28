@@ -696,6 +696,8 @@ Vertex 图片批次使用项目与区域下的 `batchPredictionJobs`。提交引
 
 - [Cloud Storage 对象上传](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/insert) · [对象下载](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/get) · [对象删除](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/delete)
 
+`VertexBatchObjects::list` 已支持按任务目录分页发现结果文件。Windows HTTP 回环验证分页标记编码，并拒绝供应商响应中来自同一存储桶其他任务目录的对象。日志为 `vertex-image-batch-object-list.log`。[Cloud Storage 对象列表](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/list)
+
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
 ### Responses 原生上游 WebSocket

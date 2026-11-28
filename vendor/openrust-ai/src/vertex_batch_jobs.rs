@@ -4,6 +4,7 @@ use openrust::http::{
     Method, StatusCode,
     client::{PendingRequest, ResponseStream},
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use url::Url;
 
@@ -134,6 +135,19 @@ pub struct VertexBatchObjects {
     prefix: String,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ObjectList {
+    #[serde(default)]
+    items: Vec<ObjectName>,
+    next_page_token: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ObjectName {
+    name: String,
+}
+
 impl VertexBatchObjects {
     pub fn new(prefix_uri: &str) -> AiResult<Self> {
         Self::with_endpoint(prefix_uri, "https://storage.googleapis.com")
@@ -189,6 +203,48 @@ impl VertexBatchObjects {
         )?
         .into_stream()
         .map_err(crate::text::transport_error)
+    }
+
+    /// 列出指定任务目录中的对象。返回对象 URI 和上游分页标记。
+    pub async fn list(
+        &self,
+        request: PendingRequest,
+        directory: &str,
+        cursor: Option<&str>,
+    ) -> AiResult<(Vec<String>, Option<String>)> {
+        let path = directory.strip_suffix('/').ok_or(AiError::InvalidFile)?;
+        let prefix = format!("{}/", self.object(path)?);
+        let mut url = self.object_url(false, None);
+        {
+            let mut query = url.query_pairs_mut();
+            query
+                .append_pair("prefix", &prefix)
+                .append_pair("fields", "items(name),nextPageToken")
+                .append_pair("maxResults", "200");
+            if let Some(cursor) = cursor {
+                query.append_pair("pageToken", cursor);
+            }
+        }
+        let page: ObjectList = validate(request.without_redirecting().get(url.as_str()).await)?
+            .json()
+            .map_err(|_| AiError::InvalidResponse)?;
+        if page.items.len() > 200 {
+            return Err(AiError::InvalidResponse);
+        }
+        let items = page
+            .items
+            .into_iter()
+            .map(|item| {
+                if !item.name.strip_prefix(&prefix).is_some_and(valid_object) {
+                    return Err(AiError::InvalidResponse);
+                }
+                Ok(format!("gs://{}/{}", self.bucket, item.name))
+            })
+            .collect::<AiResult<_>>()?;
+        Ok((
+            items,
+            page.next_page_token.filter(|token| !token.is_empty()),
+        ))
     }
 
     pub async fn delete(&self, request: PendingRequest, uri: &str) -> AiResult<bool> {

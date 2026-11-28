@@ -31,6 +31,18 @@ async fn vertex_objects_only_access_the_configured_storage_prefix()
                 "{}\n",
             ),
             (
+                "GET",
+                "/edge/storage/v1/b/batch-bucket/o?prefix=team%2Fjob%2F&fields=items%28name%29%2CnextPageToken&maxResults=200",
+                "200 OK",
+                r#"{"items":[{"name":"team/job/predictions.jsonl"}],"nextPageToken":"next/+"}"#,
+            ),
+            (
+                "GET",
+                "/edge/storage/v1/b/batch-bucket/o?prefix=team%2Fjob%2F&fields=items%28name%29%2CnextPageToken&maxResults=200&pageToken=next%2F%2B",
+                "200 OK",
+                r#"{"items":[{"name":"team/another-job/predictions.jsonl"}]}"#,
+            ),
+            (
                 "DELETE",
                 "/edge/storage/v1/b/batch-bucket/o/team%2Fjob%2Finput.jsonl",
                 "204 No Content",
@@ -94,6 +106,16 @@ async fn vertex_objects_only_access_the_configured_storage_prefix()
         content.extend_from_slice(&chunk?);
     }
     assert_eq!(content, b"{}\n");
+    let directory = "gs://batch-bucket/team/job/";
+    let (files, cursor) = objects.list(request(), directory, None).await?;
+    assert_eq!(files, ["gs://batch-bucket/team/job/predictions.jsonl"]);
+    assert_eq!(cursor.as_deref(), Some("next/+"));
+    assert!(
+        objects
+            .list(request(), directory, cursor.as_deref())
+            .await
+            .is_err()
+    );
     assert!(objects.delete(request(), &uri).await?);
     assert!(!objects.delete(request(), &uri).await?);
     fixture.await??;
