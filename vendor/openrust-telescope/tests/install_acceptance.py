@@ -10,13 +10,15 @@ import tempfile
 def main():
     binary = str(Path(sys.argv[1]).resolve())
     project = Path(__file__).resolve().parents[3]
-    with tempfile.TemporaryDirectory(prefix='openrust-telescope-install-') as directory:
+    work = project / 'target' / 'tmp'
+    work.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='telescope-install-', dir=work) as directory:
         root = Path(directory)
         for relative in ['Cargo.toml', 'config/mod.rs', 'bootstrap/providers.rs', 'app/providers/mod.rs']:
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(project / relative, destination)
-        env = dict(os.environ, APP_BASE_PATH=str(root), APP_ENV='testing', LOG_CHANNEL='null')
+        env = dict(os.environ, APP_BASE_PATH=directory, TMPDIR=directory, TEMP=directory, TMP=directory, APP_ENV='testing', LOG_CHANNEL='null')
         def run(*arguments):
             result = subprocess.run([binary, 'artisan', *arguments], env=env, capture_output=True, text=True, timeout=20)
             assert result.returncode == 0, (arguments, result.stdout, result.stderr)

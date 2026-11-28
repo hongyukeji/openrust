@@ -368,3 +368,9 @@ Windows x64、Rust 1.95.0 补验 Eloquent lazy_by_id_desc。实际 HTTP 路由�
 框架 `queue/worker_control.rs` 的重启通知、全局暂停和指定队列暂停分别采用 `framework/queue/restart`、`framework/queue/paused` 和 `framework/queue/paused:{connection}:{queue}`，去掉原 `openrust:queue:restart`、`openrust:queues:paused` 和 `openrust:queue:paused:…` 中的品牌段。这三项是框架内部缓存协议。运行中的命令和 Worker 使用同一套键，按未发布项目规则无需转换历史值。Telescope 的 CacheWatcher 同步使用新重启键，保留其上游互操作过滤键和必要的包路径识别。
 
 Windows x64、Rust 1.95.0 的 Telescope Provider 定向测试从 HTTP 路由写入并回读重启信号，同时核对 CacheWatcher 只记录夹具业务缓存。SQLite 队列的独立 Artisan 进程通过指定队列及全局暂停与恢复、优雅重启验收。品牌检查通过并记录 51 处必要保留项。日志位于 target/tmp/moderation-win-02f9871d9/worker-cache-branding-*.log。
+
+## 验收夹具命名
+
+HTTP 和安装脚本的临时目录名、Windows 调度夹具的用户值和上传夹具的 multipart 边界移除旧品牌段。这些值由夹具自行创建和消费。采集器识别第一方依赖时保留真实 `openrust-*` 包名，安装保留实际迁移路径和 crate 导入，容器验收保留用于确认资源归属的共享标签。
+
+Windows x64、Rust 1.95.0 的 Provider 套件通过 38 项，外部 Redis 专项按定义忽略。实际根应用的 `telescope:install` 和 `telescope:publish` 通过，重复安装保留应用自定义。Chrome 158 的桌面和手机视口通过真实服务和 Worker 的仪表板验收，禁用模式未写入 HTTP 条目。首轮浏览器报错掩盖了 Worker 栈溢出。夹具同步等待 Worker 和浏览器轮询，并按正式入口使用 16 MiB MSVC 栈后通过。两个 Python 入口在项目内创建临时目录。品牌检查通过，日志位于 target/tmp/moderation-win-02f9871d9/telescope-fixture-branding-*.log。

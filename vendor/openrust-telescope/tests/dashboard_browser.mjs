@@ -126,8 +126,8 @@ try {
    return new URL(request.url()).pathname.endsWith('/telescope-api/jobs')&&
        request.method()==='POST'&&request.postDataJSON()?.uuids?.includes(jobId)&&response.ok();
   });
-  await run(process.argv[3],['artisan','queue:work','async','--once','--sleep=0','--timeout=0','--tries=1'],{timeout:15000});
-  await changed;
+  const worker=run(process.argv[3],['artisan','queue:work','async','--once','--sleep=0','--timeout=0','--tries=1'],{timeout:15000});
+  await Promise.all([worker,changed]);
   await pendingRow.filter({hasText:'[processed]'}).waitFor();
   assert(await pendingRow.evaluate(node=>node===window.acceptancePendingRow));
   assert.equal(await pendingRow.locator('button').getAttribute('aria-label'),'Open entry '+jobId);

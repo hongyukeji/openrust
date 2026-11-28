@@ -790,7 +790,7 @@ async fn scheduled_windows_executable_runs_and_reports_the_configured_user() {
                     schedule
                         .exec(program, ["/C".into(), "echo task-ran".into()])
                         .name("Windows executable")
-                        .user("openrust-nonexistent-scheduled-user")
+                        .user("nonexistent-scheduled-user")
                         .send_output_to("windows-schedule-output.txt");
                     Ok(())
                 })
@@ -808,10 +808,7 @@ async fn scheduled_windows_executable_runs_and_reports_the_configured_user() {
         .await
         .unwrap();
     assert_eq!(entries.len(), 1);
-    assert_eq!(
-        entries[0].content["user"],
-        "openrust-nonexistent-scheduled-user"
-    );
+    assert_eq!(entries[0].content["user"], "nonexistent-scheduled-user");
     assert_eq!(entries[0].content["output"], "task-ran");
 }
 
@@ -2690,7 +2687,7 @@ async fn request_watcher_records_plain_text_and_nested_upload_metadata_without_r
         .assert_successful();
     let telescope = app.app().make::<Telescope>().await.unwrap();
     telescope.hide_request_parameters(&["form.attachments.2.name", "query_secret"]);
-    let boundary = "openrust-test";
+    let boundary = "telescope-upload-boundary";
     let multipart = [
         ("form[attachments][0]", None, "old"),
         ("form[attachments][1]", None, "placeholder"),
