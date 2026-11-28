@@ -644,6 +644,10 @@ OpenRust 已有 Gemini 批任务的生命周期、归属与用量，以及异步
 
 `GET /v1/images/batches/models` 返回经网关 Key、分组和上游连接授权筛选的公开模型别名。Gemini Developer API 图片模型通过 `gemini_image_batches: true` 和 `batchGenerateContent` 显式配置。Windows Gemini HTTP 共两项通过，验证未认证请求拒绝、分组及 Key 授权、普通文本批次排除和原生 Gemini 回归。日志为 `gateway-image-batch-catalog.log`。Vertex 目录及批次执行待验。
 
+Gemini 原生 `POST /v1beta/models/{model}:batchGenerateContent` 对显式图片输出应用相同的模型授权，复用原生批次的归属持久化。Windows SQLite 回环验证普通文本批次别名与越权 Key 在出站前拒绝，授权提交保留提示词和单项键，响应使用网关批次 ID 和公开模型。另验证跨 Key 查询拒绝。Gemini HTTP 两项通过，日志为 `gateway-image-batch-native-submit.log`。`POST /v1/images/batches` 的公开请求格式与幂等提交仍待实现。
+
+- [Gemini Developer API 图片批处理](https://ai.google.dev/gemini-api/docs/batch-api#image-generation)
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。

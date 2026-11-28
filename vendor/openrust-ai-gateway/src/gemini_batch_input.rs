@@ -24,6 +24,29 @@ pub(crate) fn requests_mut(batch: &mut Value) -> Option<&mut [Value]> {
         .map(Vec::as_mut_slice)
 }
 
+pub(crate) fn requests_image_output(batch: &Value) -> bool {
+    requests(batch).is_some_and(|items| {
+        items.iter().any(|item| {
+            ["generationConfig", "generation_config"]
+                .into_iter()
+                .filter_map(|field| item["request"].get(field))
+                .any(|config| {
+                    ["responseModalities", "response_modalities"]
+                        .into_iter()
+                        .filter_map(|field| config[field].as_array())
+                        .flatten()
+                        .any(|modality| modality == "IMAGE")
+                        || ["imageConfig", "image_config"]
+                            .into_iter()
+                            .any(|field| config.get(field).is_some())
+                        || ["responseFormat", "response_format"]
+                            .into_iter()
+                            .any(|field| config[field].get("image").is_some())
+                })
+        })
+    })
+}
+
 pub(crate) fn text_output(batch: &Value) -> bool {
     requests(batch).is_some_and(|items| {
         !items.is_empty()

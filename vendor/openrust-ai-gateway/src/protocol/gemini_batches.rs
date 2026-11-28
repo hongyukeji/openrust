@@ -94,6 +94,12 @@ pub(super) async fn create(
         Ok(count) => count,
         Err(message) => return invalid(message),
     };
+    if endpoint == TextEndpoint::GeminiBatchGenerateContent
+        && gemini_batch_input::requests_image_output(&data["batch"])
+        && !model_config.supports_gemini_image_batches(&key)
+    {
+        return not_found();
+    }
     let cache_store = gateway.account_cache_store.as_deref();
     for (target, _) in model_config.targets_for(endpoint, &key) {
         let Some(provider) = target.provider.gemini_batch_gateway() else {

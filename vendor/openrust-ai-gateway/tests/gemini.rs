@@ -19,11 +19,13 @@ use tokio::{
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
-async fn image_batch_catalog_only_lists_enabled_models_for_the_callers_group() -> TestResult {
+async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -> TestResult {
+    let upstream = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/v1beta", upstream.local_addr()?);
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::openrust_providers();
         providers.extend(openrust_ai_gateway::openrust_providers());
-        builder.with_providers(providers).with_config(|_, env| {
+        builder.with_providers(providers).with_config(|base, env| {
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             let image = json!({"provider":"gemini","model":"gemini-3.1-flash-image",
                 "endpoints":["batchGenerateContent"],"gemini_image_batches":true});
@@ -43,15 +45,17 @@ async fn image_batch_catalog_only_lists_enabled_models_for_the_callers_group() -
                 ("ai_gateway".into(), gateway),
                 (
                     "database".into(),
-                    json!({"default":"fixture",
-                    "connections":{"fixture":{"driver":"sqlite","database":":memory:"}}}),
+                    json!({"default":"fixture", "connections":{"fixture":{
+                        "driver":"sqlite","database":base.join("image-batches.sqlite")}}}),
                 ),
             ]))
         })
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        "AI_GATEWAY_ENABLED=true\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nRESTRICTED_KEY=text-caller\n",
+        format!(
+            "AI_GATEWAY_ENABLED=true\nGEMINI_URL={url}\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nRESTRICTED_KEY=text-caller\n"
+        ),
     )?;
     let path = "/v1/images/batches/models";
     assert_eq!(app.get(path).await?.status(), StatusCode::UNAUTHORIZED);
@@ -76,6 +80,101 @@ async fn image_batch_catalog_only_lists_enabled_models_for_the_callers_group() -
             json!({"object":"list","data":expected})
         );
     }
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let payload = json!({"batch":{"inputConfig":{"requests":{"requests":[{
+        "request":{"contents":[{"parts":[{"text":"A blue square"}]}],
+            "generationConfig":{"responseModalities":["IMAGE"]}},
+        "metadata":{"key":"square"}
+    }]}}}});
+    for (model, token) in [
+        ("public-image", "text-caller"),
+        ("text-batch", "image-caller"),
+    ] {
+        let rejected = send(
+            &mut app,
+            &format!("/v1beta/models/{model}:batchGenerateContent"),
+            Some(token),
+            Some(payload.clone()),
+        )
+        .await?;
+        assert_eq!(rejected.status(), StatusCode::NOT_FOUND);
+    }
+    assert!(
+        timeout(Duration::from_millis(100), upstream.accept())
+            .await
+            .is_err()
+    );
+
+    let fixture = tokio::spawn(async move {
+        let (socket, _) = timeout(Duration::from_secs(8), upstream.accept()).await??;
+        let mut socket = BufReader::new(socket);
+        let mut line = String::new();
+        socket.read_line(&mut line).await?;
+        assert_eq!(
+            line.trim_end(),
+            "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1"
+        );
+        let mut headers = BTreeMap::new();
+        loop {
+            line.clear();
+            assert_ne!(socket.read_line(&mut line).await?, 0);
+            if line == "\r\n" {
+                break;
+            }
+            let (name, value) = line.split_once(':').expect("有效 HTTP 标头");
+            headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
+        }
+        assert_eq!(headers["x-goog-api-key"], "server-only");
+        let mut body = vec![0; headers["content-length"].parse()?];
+        socket.read_exact(&mut body).await?;
+        let data: Value = serde_json::from_slice(&body)?;
+        let item = &data["batch"]["inputConfig"]["requests"]["requests"][0];
+        assert_eq!(
+            item["request"]["generationConfig"]["responseModalities"],
+            json!(["IMAGE"])
+        );
+        assert_eq!(
+            item["request"]["contents"][0]["parts"][0]["text"],
+            "A blue square"
+        );
+        assert_eq!(item["metadata"]["key"], "square");
+        let result = json!({"name":"batches/private-batch",
+            "metadata":{"state":"JOB_STATE_PENDING","name":"batches/private-batch",
+                "model":"models/gemini-3.1-flash-image"}})
+        .to_string();
+        socket.get_mut().write_all(format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{result}",
+            result.len()
+        ).as_bytes()).await?;
+        Ok::<_, Box<dyn Error + Send + Sync>>(())
+    });
+    let accepted = send(
+        &mut app,
+        "/v1beta/models/public-image:batchGenerateContent",
+        Some("image-caller"),
+        Some(payload),
+    )
+    .await?;
+    fixture.await??;
+    accepted.assert_ok();
+    let batch = accepted.json::<Value>()?;
+    let name = batch["name"].as_str().expect("返回本地批次名称");
+    assert_eq!(name.strip_prefix("batches/").map(str::len), Some(26));
+    assert_eq!(batch["metadata"]["name"], name);
+    assert_eq!(batch["metadata"]["model"], "models/public-image");
+    assert_eq!(
+        send(
+            &mut app,
+            &format!("/v1beta/{name}"),
+            Some("text-caller"),
+            None
+        )
+        .await?
+        .status(),
+        StatusCode::NOT_FOUND
+    );
     Ok(())
 }
 
