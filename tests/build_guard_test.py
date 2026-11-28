@@ -138,14 +138,30 @@ class BuildGuardTest(unittest.TestCase):
         self.assertEqual(result, 128 + signal.SIGTERM)
         self.assertTrue(self.artifact.exists())
 
-    def test_cli_inherits_project_tmp_target_and_fixed_toolchain(self):
-        target = self.workspace / 'target/tmp/build-guard-tests/cli-target'
-        temporary = self.workspace / 'target/tmp/build-guard-tests/cli-tmp'
-        script = 'import os; from pathlib import Path; assert os.environ["RUSTUP_TOOLCHAIN"]=="1.95.0"; assert Path(os.environ["TMPDIR"]).is_dir(); assert Path(os.environ["CARGO_TARGET_DIR"]).is_dir()'
-        result = subprocess.run([sys.executable, '-B', str(self.workspace / 'tests/build_guard.py'),
-                                 '--workflow', 'build-guard-tests', '--target-dir', str(target),
-                                 '--tmp-dir', str(temporary), '--', *self.command(script)], capture_output=True, text=True)
-        self.assertEqual(result.returncode, 0, result.stderr)
+    def test_cli_sets_project_tmp_and_target_and_preserves_toolchain_selection(self):
+        target = self.profile.parent
+        temporary = self.root / 'cli-tmp'
+        script = (
+            'import os, sys; from pathlib import Path; '
+            'assert os.environ.get("RUSTUP_TOOLCHAIN") == (sys.argv[1] or None); '
+            'assert Path(os.environ["TMPDIR"]) == Path(sys.argv[2]); '
+            'assert Path(os.environ["CARGO_TARGET_DIR"]) == Path(sys.argv[3])'
+        )
+        for toolchain in (None, 'stable', '1.95.0'):
+            with self.subTest(toolchain=toolchain):
+                env = os.environ.copy()
+                if toolchain is None:
+                    env.pop('RUSTUP_TOOLCHAIN', None)
+                else:
+                    env['RUSTUP_TOOLCHAIN'] = toolchain
+                result = subprocess.run(
+                    [sys.executable, '-B', str(self.workspace / 'tests/build_guard.py'),
+                     '--workflow', 'build-guard-tests', '--target-dir', str(target),
+                     '--tmp-dir', str(temporary), '--', *self.command(script),
+                     toolchain or '', str(temporary), str(target)],
+                    capture_output=True, text=True, env=env,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_cli_system_error_preserves_stop_code_and_origin(self):
         args = ['build_guard.py', '--workflow', 'build-guard-tests', '--target-dir', str(self.profile.parent), '--tmp-dir', str(self.root / 'tmp'), '--', 'ignored']

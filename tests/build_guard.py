@@ -235,7 +235,7 @@ def main():
     temporary = project.local(args.tmp_dir or base / 'tmp')
     target.mkdir(parents=True, exist_ok=True)
     temporary.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, TMPDIR=str(temporary), CARGO_TARGET_DIR=str(target), RUSTUP_TOOLCHAIN='1.95.0')
+    env = dict(os.environ, TMPDIR=str(temporary), CARGO_TARGET_DIR=str(target))
     if os.name == 'nt':
         env.update(TMP=str(temporary), TEMP=str(temporary))
     received = None
