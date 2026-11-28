@@ -46,3 +46,5 @@
 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 18 个真实 HTTP 请求和 6 个独立 Artisan Worker。覆盖缓存前后的原文、重复及非 UTF-8 头、拒绝、存储和派发失败、按范围隔离及按持久记录回读。首次 SQLite 运行缺少 OPENRUST_TEST_SMS_SQLITE，补上后重跑通过。构建和三库日志位于 target/tmp/webhook-recovery-win 的 receiver-build.log、receiver-sqlite-final.log、receiver-postgres.log 和 receiver-mysql.log。
 
 本批验收覆盖本机 HTTP 和独立 Worker。跨主机和远端附件的门禁继续按拓扑账本跟踪。
+
+Windows x64、Rust 1.95.0 补验自定义存储的双重失败路径。任务派发失败后，诊断保存也返回错误，处理器向调用方返回存储错误并保留已接收的原始字节。回归跟踪派发与诊断写入顺序，并验证成功响应处理未执行。processor 13 项、factories 16 项通过。日志为 target/tmp/moderation-win-02f9871d9/webhook-dispatch-diagnostic-double-failure.log。

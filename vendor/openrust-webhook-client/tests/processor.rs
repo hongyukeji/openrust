@@ -16,6 +16,7 @@ struct Store {
     calls: Mutex<Vec<WebhookCall>>,
     fail: bool,
     fail_clear: bool,
+    fail_save: bool,
 }
 impl WebhookStore for Store {
     fn store_webhook<'a>(
@@ -69,6 +70,9 @@ impl WebhookStore for Store {
             });
             if error.is_none() && self.fail_clear {
                 return Err(Error::InvalidConfig("clear fixture"));
+            }
+            if error.is_some() && self.fail_save {
+                return Err(Error::InvalidConfig("save fixture"));
             }
             self.calls
                 .lock()
@@ -132,6 +136,7 @@ struct Case {
     job_fails: bool,
     response_fails: bool,
     clear_fails: bool,
+    save_fails: bool,
     observe: bool,
 }
 impl Default for Case {
@@ -143,6 +148,7 @@ impl Default for Case {
             job_fails: false,
             response_fails: false,
             clear_fails: false,
+            save_fails: false,
             observe: false,
         }
     }
@@ -161,6 +167,7 @@ async fn run(
         calls: Mutex::default(),
         fail: case.store_fails,
         fail_clear: case.clear_fails,
+        fail_save: case.save_fails,
     });
     let events = Arc::new(Dispatcher::new());
     let fake = events.fake(&[]);
@@ -308,6 +315,26 @@ async fn response_failure_does_not_erase_saved_receipt_or_retract_dispatch() {
     assert!(result.is_err());
     assert_eq!(store.calls.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn dispatch_and_diagnostic_failures_return_the_storage_error_and_keep_the_receipt() {
+    let (store, _, result) = run(
+        Case {
+            job_fails: true,
+            save_fails: true,
+            ..Case::default()
+        },
+        &["validate", "profile", "store", "clear", "job", "exception"],
+    )
+    .await;
+    assert!(matches!(result, Err(Error::InvalidConfig("save fixture"))));
+    let receipt = WebhookCall::find(store.as_ref(), "fixture-record")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(receipt.exception(), None);
+    assert_eq!(receipt.raw_body(), b"original\0\xff");
+}
 #[test]
 fn header_selection_preserves_duplicate_and_opaque_values_with_explicit_wildcard() {
     let mut headers = HeaderMap::new();
@@ -356,6 +383,7 @@ async fn processor_budget_applies_even_when_a_custom_validator_always_accepts() 
         calls: Mutex::default(),
         fail: false,
         fail_clear: false,
+        fail_save: false,
     });
     let runtime = WebhookRuntime::new(
         store,
