@@ -18,6 +18,7 @@ type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 #[tokio::test]
 async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() -> TestResult {
     use axum::extract::ws::{Message, WebSocketUpgrade};
+    use axum::response::IntoResponse;
     use futures_util::{SinkExt, StreamExt};
     use openrust::contracts::http::Kernel as _;
     use openrust::http::client::{Factory, WebSocketConfig, WebSocketMessage};
@@ -25,27 +26,35 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
 
     let upstream_listener = TcpListener::bind("127.0.0.1:0").await?;
     let upstream_address = upstream_listener.local_addr()?;
+    let connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let observed = connections.clone();
     let fixture = axum::Router::new().route(
         "/v1/realtime",
-        axum::routing::get(|ws: WebSocketUpgrade| async move {
-            ws.on_upgrade(|mut socket| async move {
-                for item_type in ["message", "message", "function_call_output", "message"] {
-                    let Some(Ok(Message::Text(frame))) = socket.recv().await else {
-                        return;
-                    };
-                    let event: Value = serde_json::from_str(frame.as_str()).unwrap();
-                    assert_eq!(event["item"]["type"], item_type);
+        axum::routing::get(move |ws: WebSocketUpgrade| {
+            let connection = observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            async move {
+                if connection != 0 {
+                    return StatusCode::TOO_MANY_REQUESTS.into_response();
                 }
-                for seconds in [1, 2, 2, 1] {
-                    let event = json!({"type":"response.done","response":{
+                ws.on_upgrade(|mut socket| async move {
+                    for item_type in ["message", "message", "function_call_output", "message"] {
+                        let Some(Ok(Message::Text(frame))) = socket.recv().await else {
+                            return;
+                        };
+                        let event: Value = serde_json::from_str(frame.as_str()).unwrap();
+                        assert_eq!(event["item"]["type"], item_type);
+                    }
+                    for seconds in [1, 2, 2, 1] {
+                        let event = json!({"type":"response.done","response":{
                         "model":"private-voice","usage":{"billable_audio_seconds":seconds}}});
-                    socket
-                        .send(Message::Text(event.to_string().into()))
-                        .await
-                        .unwrap();
-                }
-                let _ = socket.recv().await;
-            })
+                        socket
+                            .send(Message::Text(event.to_string().into()))
+                            .await
+                            .unwrap();
+                    }
+                    let _ = socket.recv().await;
+                })
+            }
         }),
     );
     let upstream = tokio::spawn(async move { axum::serve(upstream_listener, fixture).await });
@@ -185,6 +194,28 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let budget: Value = serde_json::from_str(&budget.stdout)?;
     assert_eq!(budget["reserved"], "0");
     assert_eq!(budget["booked_within_limit"], "0.028");
+    let rejected = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .connect_websocket(
+            &format!("ws://{address}/v1/realtime?model=voice"),
+            WebSocketConfig::default(),
+        )
+        .await;
+    match rejected {
+        Err(openrust::http::client::Error::RequestFailed(response)) => {
+            assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+            assert_eq!(response.json::<Value>()?["error"]["code"], "upstream_error");
+        }
+        _ => panic!("第二次出站握手应由上游拒绝"),
+    }
+    assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let after_rejection = app.artisan(["ai:gateway:budget:show", "voice"]).await;
+    after_rejection.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&after_rejection.stdout)?,
+        budget
+    );
     server.abort();
     upstream.abort();
     Ok(())
