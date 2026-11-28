@@ -662,6 +662,10 @@ Windows SQLite 另用新启动的测试进程重新装配网关和数据库连�
 
 图片批次从本地批次 ID 读取创建时间，在响应中返回 Unix 秒。列表支持 `from` 和 `to`，从当前页按创建时间筛选，超出范围的记录不会触发上游查询。Windows 三库回环验证 Unix 秒、RFC 3339、UTC 日期和无匹配时间区间。日志为 `gateway-image-batch-time*.log`。
 
+Gemini 图片批次将供应商创建时间映射为 `submitted_at`，将批次请求统计映射为 `success_count` 和 `fail_count`。字段缺失或统计越界时相应值为 `null`。Windows 三库回环验证带小数秒的时间戳、字符串和整数计数以及显式零。日志为 `gateway-image-batch-public-fields*.log`。
+
+- [Gemini 批任务资源字段](https://aistudio.google.com/api-reference/batch-api#data-models)
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。

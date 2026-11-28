@@ -231,6 +231,8 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             };
             let result = json!({"name":id,
             "metadata":{"state":state,"name":id,"displayName":"Square",
+                "createTime":"2026-11-28T00:00:00.123456Z",
+                "batchStats":{"successfulRequestCount":"1","failedRequestCount":0},
                 "model":"models/gemini-3.1-flash-image"}})
             .to_string();
             socket.get_mut().write_all(format!(
@@ -279,6 +281,9 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(submitted["status"], "submitted");
     assert_eq!(submitted["item_count"], 2);
     assert_eq!(submitted["model"], "public-image");
+    assert_eq!(submitted["submitted_at"], 1_795_824_000_i64);
+    assert_eq!(submitted["success_count"], 1);
+    assert_eq!(submitted["fail_count"], 0);
     let created = submitted["created_at"].as_i64().expect("返回创建时间");
     let id = submitted["id"].as_str().unwrap();
     assert_eq!(id.len(), 26);

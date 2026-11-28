@@ -397,9 +397,18 @@ fn list_time(request: &Request, field: &str) -> Result<Option<i64>, ()> {
     {
         return Ok(Some(seconds));
     }
-    let format = if value.len() == 10 {
-        "!Y-m-d"
-    } else if value.contains('.') {
+    if value.len() == 10 {
+        return Date::create_from_format("!Y-m-d", value, Some(DateTimezone::UTC))
+            .ok()
+            .flatten()
+            .map(|date| Some(date.as_date_time().timestamp().as_second()))
+            .ok_or(());
+    }
+    rfc3339_seconds(value).map(Some).ok_or(())
+}
+
+fn rfc3339_seconds(value: &str) -> Option<i64> {
+    let format = if value.contains('.') {
         "!Y-m-d\\TH:i:s.uP"
     } else {
         "!Y-m-d\\TH:i:sP"
@@ -410,9 +419,8 @@ fn list_time(request: &Request, field: &str) -> Result<Option<i64>, ()> {
         normalized.as_deref().unwrap_or(value),
         Some(DateTimezone::UTC),
     )
-    .map_err(|_| ())?
-    .ok_or(())?;
-    Ok(Some(date.as_date_time().timestamp().as_second()))
+    .ok()??;
+    Some(date.as_date_time().timestamp().as_second())
 }
 
 fn created_at(batch: &Batch) -> Option<i64> {
@@ -528,10 +536,27 @@ pub(super) fn respond(batch: &Batch, job: &Value, task_name: &str) -> HttpResult
 }
 
 fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
+    let metadata = &job["metadata"];
+    let stats = &metadata["batchStats"];
+    let count = |field: &str| {
+        let value = &stats[field];
+        value
+            .as_u64()
+            .or_else(|| value.as_str()?.parse::<u64>().ok())
+            .filter(|count| *count <= batch.item_count as u64)
+    };
+    let (mut success, mut failed) = (count("successfulRequestCount"), count("failedRequestCount"));
+    if matches!((success, failed), (Some(success), Some(failed)) if success + failed > batch.item_count as u64)
+    {
+        (success, failed) = (None, None);
+    }
     json!({
         "id":batch.id,"object":"image.batch","task_name":task_name,"status":status(job),
         "model":batch.model,"provider":"gemini_api","item_count":batch.item_count,
-        "created_at":created_at(batch)
+        "created_at":created_at(batch),
+        "submitted_at":metadata["createTime"].as_str().and_then(rfc3339_seconds),
+        "success_count":success,
+        "fail_count":failed
     })
 }
 
