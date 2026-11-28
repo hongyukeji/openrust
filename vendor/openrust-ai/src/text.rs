@@ -359,6 +359,10 @@ pub trait TextProvider: Send + Sync {
         None
     }
 
+    fn vertex_batch_provider(&self) -> Option<&crate::VertexBatchProvider> {
+        None
+    }
+
     fn xai_custom_voice_gateway(&self) -> Option<&dyn crate::XaiCustomVoiceGateway> {
         None
     }

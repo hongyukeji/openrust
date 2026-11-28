@@ -200,6 +200,17 @@ impl AiManager {
                 )?))
             });
         }
+        {
+            let environment = environment.clone();
+            let http = http.clone();
+            manager.extend("vertex", move |config| {
+                Ok(Arc::new(crate::VertexBatchProvider::new(
+                    config,
+                    environment.clone(),
+                    http.clone(),
+                )?))
+            });
+        }
         manager.extend("gemini", move |config| {
             Ok(Arc::new(GeminiTextProvider::new(
                 config,

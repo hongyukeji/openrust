@@ -1,0 +1,119 @@
+use std::sync::Arc;
+
+use openrust::{
+    config::Environment,
+    http::{HttpFuture, client::Factory},
+};
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::{
+    AgentResponse, AiError, AiResult, TextPrompt, TextProvider, VertexBatchJobs,
+    VertexBatchObjects,
+    connection::{Authorization, Connection},
+};
+
+#[derive(Deserialize)]
+struct Configuration {
+    project: String,
+    location: String,
+    url: Option<String>,
+    storage_url: Option<String>,
+    storage_prefix: String,
+    key_env: String,
+}
+
+/// 通过 AI Manager 装配的 Vertex 批预测连接。
+pub struct VertexBatchProvider {
+    connection: Connection,
+    jobs: VertexBatchJobs,
+    objects: VertexBatchObjects,
+}
+
+impl VertexBatchProvider {
+    pub(crate) fn new(
+        mut config: Value,
+        environment: Arc<Environment>,
+        http: Arc<Factory>,
+    ) -> AiResult<Self> {
+        let settings: Configuration = Configuration::deserialize(&config)
+            .map_err(|_| AiError::InvalidConfiguration("providers.<name>.vertex"))?;
+        if settings.key_env.trim().is_empty() {
+            return Err(AiError::InvalidConfiguration("providers.<name>.key_env"));
+        }
+        let jobs = if let Some(url) = settings.url {
+            VertexBatchJobs::with_endpoint(&settings.project, &settings.location, &url)?
+        } else {
+            VertexBatchJobs::new(&settings.project, &settings.location)?
+        };
+        let objects = if let Some(url) = settings.storage_url {
+            VertexBatchObjects::with_endpoint(&settings.storage_prefix, &url)?
+        } else {
+            VertexBatchObjects::new(&settings.storage_prefix)?
+        };
+        config["url"] = jobs.endpoint().into();
+        let connection = Connection::new(config, environment, http, Authorization::Bearer)?;
+        Ok(Self {
+            connection,
+            jobs,
+            objects,
+        })
+    }
+
+    /// 上传网关生成的 JSONL，并创建引用该文件的批预测任务。
+    pub async fn submit(
+        &self,
+        batch_id: &str,
+        model: &str,
+        display_name: &str,
+        input: Vec<u8>,
+    ) -> AiResult<Value> {
+        if !openrust::support::Str::is_ulid(batch_id) {
+            return Err(AiError::InvalidPrompt);
+        }
+        let source = self
+            .objects
+            .object_uri(&format!("{batch_id}/input.jsonl"))?;
+        let destination = self.objects.object_uri(&format!("{batch_id}/output"))? + "/";
+        let request = self.connection.request(None)?;
+        self.objects
+            .upload(self.connection.request(None)?, &source, input)
+            .await?;
+        self.jobs
+            .create(request, model, display_name, &source, &destination)
+            .await
+    }
+
+    pub async fn get(&self, name: &str) -> AiResult<Value> {
+        self.jobs.get(self.connection.request(None)?, name).await
+    }
+
+    pub async fn cancel(&self, name: &str) -> AiResult<()> {
+        self.jobs.cancel(self.connection.request(None)?, name).await
+    }
+
+    pub async fn delete(&self, name: &str) -> AiResult<()> {
+        self.jobs.delete(self.connection.request(None)?, name).await
+    }
+}
+
+impl TextProvider for VertexBatchProvider {
+    fn name(&self) -> &str {
+        self.connection.name()
+    }
+
+    fn default_text_model(&self) -> AiResult<&str> {
+        Err(AiError::EndpointNotSupported)
+    }
+
+    fn generate_text<'a>(
+        &'a self,
+        _prompt: TextPrompt<'a>,
+    ) -> HttpFuture<'a, AiResult<AgentResponse>> {
+        Box::pin(async { Err(AiError::EndpointNotSupported) })
+    }
+
+    fn vertex_batch_provider(&self) -> Option<&VertexBatchProvider> {
+        Some(self)
+    }
+}

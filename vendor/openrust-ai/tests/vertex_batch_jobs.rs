@@ -2,7 +2,8 @@ use std::{error::Error, time::Duration};
 
 use futures_util::StreamExt;
 use openrust::http::client::Factory;
-use openrust_ai::{VertexBatchJobs, VertexBatchObjects};
+use openrust::{foundation::configuration::Routing, support::facades::Route, testing::TestApp};
+use openrust_ai::{Ai, VertexBatchJobs, VertexBatchObjects};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -136,6 +137,7 @@ async fn vertex_jobs_use_the_configured_project_and_location()
             ("GET", JOB.to_owned()),
             ("POST", format!("{JOB}:cancel")),
             ("DELETE", JOB.to_owned()),
+            ("GET", JOB.to_owned()),
         ] {
             let (socket, _) = timeout(Duration::from_secs(8), listener.accept()).await??;
             let mut socket = BufReader::new(socket);
@@ -207,6 +209,34 @@ async fn vertex_jobs_use_the_configured_project_and_location()
     );
     client.cancel(request(), JOB).await?;
     client.delete(request(), JOB).await?;
+    let mut app =
+        TestApp::create(|builder| {
+            builder
+                .with_providers(openrust_ai::openrust_providers())
+                .with_config(|_, env| {
+                    Ok([("ai".into(), json!({"providers":{"images":{
+                    "driver":"vertex", "project":"image-project","location":"us-central1",
+                    "url":env.get_utf8("VERTEX_TEST_URL")?,
+                    "storage_prefix":"gs://input-bucket/batch/","key_env":"VERTEX_TEST_TOKEN"
+                }}}))].into())
+                })
+                .with_routing(Routing::default().web(|| {
+                    Route::get("/vertex", || async {
+                        let provider = Ai::text_provider(Some("images")).unwrap();
+                        assert_eq!(provider.name(), "images");
+                        let vertex = provider.vertex_batch_provider().unwrap();
+                        let job = vertex.get(JOB).await.unwrap();
+                        assert_eq!(job["name"], JOB);
+                        openrust::http::Response::json(openrust::http::StatusCode::OK, job)
+                    })?;
+                    Ok(())
+                }))
+        })?;
+    std::fs::write(
+        app.root().join(".env.testing"),
+        format!("VERTEX_TEST_URL={endpoint}\nVERTEX_TEST_TOKEN=fixture\n"),
+    )?;
+    app.get("/vertex").await?.assert_ok();
     fixture.await??;
     Ok(())
 }

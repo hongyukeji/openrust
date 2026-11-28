@@ -17,6 +17,10 @@ pub struct VertexBatchJobs {
 }
 
 impl VertexBatchJobs {
+    pub(crate) fn endpoint(&self) -> &str {
+        self.endpoint.as_str()
+    }
+
     pub fn new(project: &str, location: &str) -> AiResult<Self> {
         if !resource_segment(location) {
             return Err(AiError::InvalidConfiguration("vertex.location"));

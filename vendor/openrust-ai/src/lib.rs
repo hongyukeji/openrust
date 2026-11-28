@@ -1,4 +1,4 @@
-//! Laravel 风格的 AI SDK。
+//! AI SDK。
 #![forbid(unsafe_code)]
 
 use std::sync::Arc;
@@ -83,6 +83,7 @@ mod tools;
 mod transcription;
 mod usage;
 mod vertex_batch_jobs;
+mod vertex_batch_provider;
 mod xai;
 mod xai_custom_voices;
 mod xai_realtime;
@@ -179,6 +180,7 @@ pub use structured::{
 pub use summarize::{SummarizeAgent, Summarizes, SummarizesText};
 pub use text::{AgentResponse, Meta, TextEndpoint, TextModelTier, TextPrompt, TextProvider};
 pub use vertex_batch_jobs::{VertexBatchJobs, VertexBatchObjects};
+pub use vertex_batch_provider::VertexBatchProvider;
 
 /// Chat Completions 中供支持签名推理的连接续轮使用的字段。
 pub const CHAT_REASONING_REPLAY: &str = "reasoning_replay";
