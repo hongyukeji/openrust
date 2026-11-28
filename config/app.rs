@@ -32,6 +32,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         .parse::<u16>()
         .map_or_else(|_| json!(port), |port| json!(port));
     let fallback_locale = get(env, "APP_FALLBACK_LOCALE", "en-US")?;
+    let locale = get_app_locale(env, "APP_LOCALE", &fallback_locale)?;
     let config = json!({
         /*
         |--------------------------------------------------------------------------
@@ -85,10 +86,10 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         |
         */
         "timezone": get(env, "APP_TIMEZONE", "UTC")?,
-        "locale": get_app_locale(env, &fallback_locale)?,
+        "locale": locale,
         "fallback_locale": fallback_locale,
-        "faker_locale": get(env, "APP_FAKER_LOCALE", fallback_locale)?,
-        // "*" 自动发现全部可用语言；数组限制候选，空数组关闭语言协商。
+        "faker_locale": get(env, "APP_FAKER_LOCALE", locale)?,
+        // "*" 自动发现全部可用语言；数组限制候选，空数组关闭语言协商。配置值示例：en,zh-Hans,zh-Hant
         "supported_locales": get_supported_locales(env, "APP_SUPPORTED_LOCALES", "*")?,
         // 保存语言偏好的表单字段名。
         "locale_form_field": get(env, "APP_LOCALE_FORM_FIELD", "locale")?,
@@ -182,9 +183,13 @@ fn resolve_url(
     Ok((url, false))
 }
 
-fn get_app_locale(env: &Environment, fallback_locale: &Value) -> Result<Value, ConfigError> {
+fn get_app_locale(
+    env: &Environment,
+    key: &str,
+    fallback_locale: &Value,
+) -> Result<Value, ConfigError> {
     let Some(locale) = env
-        .get_utf8("APP_LOCALE")?
+        .get_utf8(key)?
         .filter(|locale| !locale.trim().is_empty())
     else {
         return Ok(fallback_locale.clone());
@@ -192,7 +197,7 @@ fn get_app_locale(env: &Environment, fallback_locale: &Value) -> Result<Value, C
     canonical_locale(locale)
         .map(Value::from)
         .map_err(|_| ConfigError::InvalidType {
-            key: "APP_LOCALE".into(),
+            key: key.into(),
             expected: "BCP 47 语言标签（如 en、zh-Hans、zh-Hant）",
         })
 }

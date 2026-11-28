@@ -13,7 +13,7 @@ APP_LOCALE=zh-Hans
 APP_FALLBACK_LOCALE=en-US
 ```
 
-The application uses `APP_FALLBACK_LOCALE` when `APP_LOCALE` is unset or empty. Both `APP_FALLBACK_LOCALE` and `APP_FAKER_LOCALE` default to `en-US` when unset. For web requests, a saved user preference or the browser language can still select the request language.
+The application uses `APP_FALLBACK_LOCALE` when `APP_LOCALE` is unset or empty. `APP_FALLBACK_LOCALE` defaults to `en-US`, and `APP_FAKER_LOCALE` defaults to the application language. For web requests, a saved user preference or the browser language can still select the request language.
 
 Following the framework tutorial, use `App::set_locale` to change the locale for an HTTP request, `App::current_locale` to read it, and `App::is_locale("en")?` to check it. For example:
 
