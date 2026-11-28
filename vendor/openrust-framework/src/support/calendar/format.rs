@@ -265,9 +265,26 @@ pub(super) fn parse(
                 mask = ALL;
             }
             'e' | 'T' | 'P' | 'p' | 'O' => {
+                if cursor
+                    .rest()
+                    .strip_prefix("GMT")
+                    .is_some_and(|rest| rest.starts_with(['+', '-']))
+                {
+                    cursor.position += 3;
+                }
                 let start = cursor.position;
+                let signed = matches!(cursor.peek(), Some('+' | '-'));
+                if signed {
+                    cursor.pop();
+                }
+                // 数字偏移后的字面量留给下一个格式符。
                 while cursor.peek().is_some_and(|value| {
-                    value.is_ascii_alphanumeric() || matches!(value, '_' | '/' | '+' | '-' | ':')
+                    if signed {
+                        value.is_ascii_digit() || value == ':'
+                    } else {
+                        value.is_ascii_alphanumeric()
+                            || matches!(value, '_' | '/' | '+' | '-' | ':')
+                    }
                 }) {
                     cursor.pop();
                 }

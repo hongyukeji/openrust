@@ -52,6 +52,34 @@ async fn date_format_rejects_a_null_byte_even_when_the_format_contains_it() {
 }
 
 #[tokio::test]
+async fn date_format_reads_literals_after_numeric_timezone_offsets() {
+    for (value, format, passes) in [
+        (
+            "2026-11-27T12:00:00+00:00LOCAL",
+            r"Y-m-d\TH:i:sP\L\O\C\A\L",
+            true,
+        ),
+        (
+            "2026-11-27T12:00:00+00:00OTHER",
+            r"Y-m-d\TH:i:sP\L\O\C\A\L",
+            false,
+        ),
+        (
+            "2026-11-27T12:00:00+00:00-12:00",
+            r"Y-m-d\TH:i:sP-H:i",
+            true,
+        ),
+        ("2026-11-27T12:00:00-0330T", r"Y-m-d\TH:i:sO\T", true),
+    ] {
+        assert_eq!(
+            validate(json!(value), &format!("date_format:{format}")).await,
+            passes,
+            "{value}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn date_rule_checks_parsed_calendar_components_before_relative_normalization() {
     for (text, passes) in [
         ("2024-W01-3", true),
