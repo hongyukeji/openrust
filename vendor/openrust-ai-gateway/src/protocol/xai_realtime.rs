@@ -20,11 +20,15 @@ use super::{
     authorize, implicit_model, live::close_upstream, xai_custom_voices, xai_speech,
     xai_transcription::duration_ms,
 };
-use crate::{gateway::AttemptAdmission, invocation::CallIdentity};
+use crate::{
+    billing::REALTIME_MAX_SECONDS,
+    gateway::{AttemptAdmission, UsageAdmission},
+    invocation::CallIdentity,
+};
 
 const HTTP: Protocol = Protocol::OpenAi;
 const ENDPOINT: TextEndpoint = TextEndpoint::XaiRealtime;
-const DEADLINE: Duration = Duration::from_secs(60 * 60);
+const DEADLINE: Duration = Duration::from_secs(REALTIME_MAX_SECONDS);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(8);
 const MAX_BYTES: usize = 2 * 1024 * 1024;
 
@@ -86,10 +90,15 @@ async fn connect(request: &mut Request) -> HttpResult {
         let Some(adapter) = target.provider.xai_realtime_gateway() else {
             continue;
         };
-        if key.live_has_budget_or_quota(target) {
-            budget_blocked = true;
-            continue;
-        }
+        let charges = gateway.charge_plan(&key, name, target, ENDPOINT, &Value::Null);
+        let text_limit = charges.as_ref().and_then(|plan| plan.realtime_text_limit());
+        let budget = match gateway.realtime_budget(&key, target, charges.as_ref()) {
+            Ok(budget) => budget,
+            Err(_) => {
+                budget_blocked = true;
+                continue;
+            }
+        };
         let lease = if let Some(account) = &target.account {
             let cache = gateway.account_cache_store.as_deref();
             if let Some(cooldown) = &account.cooldown {
@@ -107,7 +116,7 @@ async fn connect(request: &mut Request) -> HttpResult {
         } else {
             None
         };
-        let Ok(mut calls) = gateway
+        let mut calls = match gateway
             .usage(
                 &key,
                 name,
@@ -120,9 +129,9 @@ async fn connect(request: &mut Request) -> HttpResult {
                 AttemptAdmission {
                     input_characters: None,
                     quota: None,
-                    budget: Default::default(),
+                    budget,
                     count: 1,
-                    charges: gateway.charge_plan(&key, name, target, ENDPOINT, &Value::Null),
+                    charges,
                     resource_id: None,
                     lease,
                     operation: "realtime",
@@ -130,8 +139,23 @@ async fn connect(request: &mut Request) -> HttpResult {
                 },
             )
             .await
-        else {
-            return usage_unavailable();
+        {
+            Ok(calls) => calls,
+            Err(UsageAdmission::BudgetLimited(retry_after)) => {
+                return HTTP
+                    .error(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        "budget_exceeded",
+                        "分组货币预算不足",
+                    )
+                    .map(|response| {
+                        response.header(
+                            http::header::RETRY_AFTER,
+                            http::HeaderValue::from(retry_after),
+                        )
+                    });
+            }
+            Err(_) => return usage_unavailable(),
         };
         let mut call = calls.pop().expect("Realtime 只登记一次握手");
         if !call.begin_dispatch().await {
@@ -171,6 +195,7 @@ async fn connect(request: &mut Request) -> HttpResult {
             provider: target.provider_name.clone(),
             gateway: gateway.clone(),
             key: key.clone(),
+            text_limit,
         };
         return Ok(Response::from(
             upgrade
@@ -217,6 +242,7 @@ struct Session {
     provider: String,
     gateway: Arc<Gateway>,
     key: Arc<Key>,
+    text_limit: Option<u64>,
 }
 
 impl Session {
@@ -335,6 +361,12 @@ async fn bridge(
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
                     _ => return "client_disconnected",
                 };
+                if text_input && session.text_limit.is_some_and(|limit| forwarded_text_inputs >= limit) {
+                    if !send_client(client, error_event("realtime_text_limit", "实时会话文本事件已达上限")).await {
+                        return "client_disconnected";
+                    }
+                    continue;
+                }
                 if !matches!(tokio::time::timeout(WRITE_TIMEOUT, upstream.send(message)).await, Ok(Ok(()))) {
                     return "incomplete_stream";
                 }

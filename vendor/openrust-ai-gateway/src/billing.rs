@@ -19,6 +19,7 @@ pub(crate) const COLUMNS: [&str; 7] = [
 ];
 const SCALE: i128 = 1_000_000_000_000;
 const PER_MILLION: i128 = 1_000_000;
+pub(crate) const REALTIME_MAX_SECONDS: u64 = 3600;
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(try_from = "String", into = "String")]
@@ -151,6 +152,8 @@ struct Tariff {
     audio_per_hour: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     realtime_text_per_event: Option<Amount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    realtime_max_text_events: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     audio_redaction_per_hour: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -600,6 +603,27 @@ impl ChargePlan {
         tariff.scaled_amount(amount, 1, Rounding::Ceiling)?.atoms()
     }
 
+    pub(crate) fn realtime_text_limit(&self) -> Option<u64> {
+        self.downstream
+            .as_ref()?
+            .realtime_max_text_events
+            .map(u64::from)
+    }
+
+    pub(crate) fn realtime_receivable_ceiling(&self, currency: &str) -> Option<i64> {
+        let tariff = self
+            .downstream
+            .as_ref()
+            .filter(|tariff| tariff.currency == currency)?;
+        tariff
+            .realtime_amount(
+                REALTIME_MAX_SECONDS * 1000,
+                self.realtime_text_limit()?,
+                Rounding::Ceiling,
+            )?
+            .atoms()
+    }
+
     pub(crate) fn video_cost_ceiling(&self, currency: &str) -> Option<i64> {
         if currency != "USD" {
             return None;
@@ -713,12 +737,21 @@ impl ChargePlan {
             if direction == "cost" {
                 return ("awaiting_usage", None);
             }
+            if settlement.outcome == "upstream_error" {
+                return ("not_billable", Some(Amount(0)));
+            }
+            if settlement.outcome == "usage_unavailable" {
+                return ("awaiting_usage", None);
+            }
             if tariff.audio_per_hour.is_none() || tariff.realtime_text_per_event.is_none() {
                 return ("missing_price", None);
             }
-            return settlement
-                .realtime_usage()
-                .and_then(|(audio, text)| tariff.realtime_amount(audio, text, Rounding::HalfEven))
+            let (mut audio, text) = settlement.realtime_usage().unwrap_or_default();
+            if tariff.realtime_max_text_events.is_some() {
+                audio = audio.min(REALTIME_MAX_SECONDS * 1000);
+            }
+            return tariff
+                .realtime_amount(audio, text, Rounding::HalfEven)
                 .map_or(("awaiting_usage", None), |amount| ("priced", Some(amount)));
         }
         let cache_lifecycle = crate::usage::gemini_caches::OPERATIONS
