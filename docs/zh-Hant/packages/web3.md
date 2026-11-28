@@ -1,6 +1,6 @@
 # Web3（擴充）
 
-`openrust-web3` 提供 EVM 本機錢包及鏈上連線。預設建置關閉擴充。長期需要 Web3 的應用可在現有的 `[features]` 加入下列設定，或將 `"web3"` 加到現有的 `default` 清單，再提交應用的 Cargo 清單。一般建置與測試會自動啟用擴充。
+`openrust-web3` 提供 EVM 本機錢包、離線靚號搜尋及鏈上連線。預設建置關閉擴充。長期需要 Web3 的應用可在現有的 `[features]` 加入下列設定，或將 `"web3"` 加到現有的 `default` 清單，再提交應用的 Cargo 清單。一般建置與測試會自動啟用擴充。
 
 ```toml
 [features]
@@ -12,6 +12,10 @@ default = ["web3"]
 ```sh
 cargo run --features web3 -- artisan list
 ```
+
+## 工具
+
+- [錢包靚號生成](web3/wallet-vanity.md)
 
 ## 設定與連線
 
@@ -31,4 +35,4 @@ let chain = web3.connection(None).await?;
 let height = chain.get_block_number().await?;
 ```
 
-使用 `wallet_connection(Some("local"), signer)` 取得附帶簽署器的連線，再用 Alloy Provider 查詢餘額、傳送交易或呼叫合約。使用 `PrivateKeySigner::decrypt_keystore` 載入匯出的錢包。
+使用 `wallet_connection(Some("local"), signer)` 取得附帶簽署器的連線，再用 Alloy Provider 查詢餘額、傳送交易或呼叫合約。使用 `PrivateKeySigner::decrypt_keystore` 載入匯出的錢包。離線靚號命令無需 RPC。

@@ -17,7 +17,7 @@ let canonical;
 for(const language of languages){
  const base=path.join(root,language);
  const navigation=readFileSync(path.join(base,'README.md'),'utf8');
- const files=[...navigation.matchAll(/^(?:- )?\[[^\]]+\]\(([^)]+\.md)\)$/gm)].map(m=>m[1]);
+ const files=[...navigation.matchAll(/^(?:  )?(?:- )?\[[^\]]+\]\(([^)]+\.md)\)$/gm)].map(m=>m[1]);
  assert(files.length>100,`${language}: incomplete navigation`);
  if(canonical)assert.deepEqual(files,canonical,`${language}: navigation order differs`);else canonical=files;
  for(const file of new Set(files)){

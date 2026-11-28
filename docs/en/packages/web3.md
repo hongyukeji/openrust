@@ -1,6 +1,6 @@
 # Web3 (Extension)
 
-`openrust-web3` provides local EVM wallets, and chain connections. The extension is disabled in default builds. To enable it permanently in a derived application, add the following to the existing `[features]` section, or append `"web3"` to its existing default list. Commit the application manifest so ordinary builds and tests enable the extension.
+`openrust-web3` provides local EVM wallets, offline vanity address search, and chain connections. The extension is disabled in default builds. To enable it permanently in a derived application, add the following to the existing `[features]` section, or append `"web3"` to its existing default list. Commit the application manifest so ordinary builds and tests enable the extension.
 
 ```toml
 [features]
@@ -12,6 +12,10 @@ default = ["web3"]
 ```sh
 cargo run --features web3 -- artisan list
 ```
+
+## Tools
+
+- [Wallet Vanity Address Generation](web3/wallet-vanity.md)
 
 ## Configuration and connections
 
@@ -31,4 +35,4 @@ let chain = web3.connection(None).await?;
 let height = chain.get_block_number().await?;
 ```
 
-Use `wallet_connection(Some("local"), signer)` for a signing provider, then use Alloy's Provider API to check balances, send transactions, or call contracts. Load an exported wallet with `PrivateKeySigner::decrypt_keystore`.
+Use `wallet_connection(Some("local"), signer)` for a signing provider, then use Alloy's Provider API to check balances, send transactions, or call contracts. Load an exported wallet with `PrivateKeySigner::decrypt_keystore`. Offline vanity search requires no RPC endpoint.

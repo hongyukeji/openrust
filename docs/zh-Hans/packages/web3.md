@@ -1,6 +1,6 @@
 # Web3（扩展）
 
-`openrust-web3` 提供 EVM 本地钱包和链上连接。默认构建关闭扩展。需要长期使用的应用在现有 `[features]` 中增加下列配置，已有 `default` 列表时追加 `"web3"`。提交应用的 Cargo 清单后，普通构建和测试会自动启用扩展。
+`openrust-web3` 提供 EVM 本地钱包、离线靓号搜索和链上连接。默认构建关闭扩展。需要长期使用的应用在现有 `[features]` 中增加下列配置，已有 `default` 列表时追加 `"web3"`。提交应用的 Cargo 清单后，普通构建和测试会自动启用扩展。
 
 ```toml
 [features]
@@ -12,6 +12,10 @@ default = ["web3"]
 ```sh
 cargo run --features web3 -- artisan list
 ```
+
+## 工具
+
+- [钱包靓号生成](web3/wallet-vanity.md)
 
 ## 配置和连接
 
@@ -31,4 +35,4 @@ let chain = web3.connection(None).await?;
 let height = chain.get_block_number().await?;
 ```
 
-用 `wallet_connection(Some("local"), signer)` 获取带签名器的连接，然后使用 Alloy Provider 查询余额、发送交易或调用合约。可以用 `PrivateKeySigner::decrypt_keystore` 加载导出的钱包。
+用 `wallet_connection(Some("local"), signer)` 获取带签名器的连接，然后使用 Alloy Provider 查询余额、发送交易或调用合约。可以用 `PrivateKeySigner::decrypt_keystore` 加载导出的钱包。离线靓号命令无需 RPC 连接。

@@ -60,15 +60,22 @@ function localeConfig(language) {
             sidebar.push({ text: group[1], collapsed: true, items });
             continue;
         }
-        const chapter = /^(?:- )?\[([^\]]+)\]\(([^)]+\.md)\)$/.exec(line);
+        const chapter = /^(  )?(?:- )?\[([^\]]+)\]\(([^)]+\.md)\)$/.exec(line);
         if (!chapter) continue;
-        const [, title, file] = chapter;
+        const [, indent, title, file] = chapter;
         const source = `${language}/${file}`;
         const target = `${prefix}/${file}`;
         if (source !== target) rewrites[source] = target;
         chapterTitles.set(source, title);
         chapterTitles.set(target, title);
-        items.push({ text: title, link: file === "index.md" ? `/${prefix}/` : `/${target.slice(0, -3)}` });
+        const item = { text: title, link: file === "index.md" ? `/${prefix}/` : `/${target.slice(0, -3)}` };
+        if (indent) {
+            const parent = items.at(-1);
+            if (!parent) throw new Error(`Missing parent chapter for ${source}`);
+            (parent.items ??= []).push(item);
+        } else {
+            items.push(item);
+        }
     }
     // Rustdoc owns these pages; use a full navigation rather than the guide's SPA router.
     const apiSource = `${language}/reference/api.md`;
