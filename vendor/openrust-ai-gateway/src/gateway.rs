@@ -1295,6 +1295,7 @@ impl Gateway {
                     | TextEndpoint::GeminiGenerateContent
                     | TextEndpoint::GeminiStreamGenerateContent
                     | TextEndpoint::GeminiBatchGenerateContent
+                    | TextEndpoint::XaiRealtime
             );
         self.billing.as_ref().filter(|_| billable).map(|prices| {
             let image_tier = by_image

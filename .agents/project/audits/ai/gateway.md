@@ -487,6 +487,8 @@ Windows 三库通过真实回环 WebSocket 验证同一会话同时保存 `forwa
 
 已出站会话有音频或文本证据而缺少最终用量时，账本状态为 `partial`。Windows 三库验证客户端断开后仍保留该状态，日志为 `gateway-xai-realtime-partial-state*.log`。
 
+配置下游模型的 `audio_per_hour` 和 `realtime_text_per_event` 后，每个 Realtime 握手保存费率快照。会话结束时按已报告音频和已转发文本计价，供应商成本等待账单。Windows 三库验证客户端断开后，2 秒音频和 2 个文本事件按夹具费率合计应收 0.028 USD，上游金额为空，重复与回退终帧未增加应收。日志为 `gateway-xai-realtime-receivable*.log`。
+
 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用本地供应商夹具实测 SDK 直连、SDK 经网关和独立客户端。覆盖路由缓存、Key 和模型授权、配额拒绝、双向文本和二进制、允许的搜索工具、音色校验、多轮取消与完成、上游错误脱敏、429 备援和握手关联。Artisan 在第一轮终帧后已读到 1,234 毫秒，第二轮及其重复帧后只记录 2,345 毫秒。14 项 Rust 回归、两 AI 包库级严格 Clippy、SQLite Live 和自定义音色 HTTP 回归及三语文档通过。真实 xAI 账号、模型和正式对账见 E09。
 
 - [Sub2API 固定版 Realtime 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L331)

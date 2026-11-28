@@ -121,6 +121,29 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         }
     })
     .await??;
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    for (direction, state, amount) in [
+        ("receivable", "priced", Some("0.028")),
+        ("cost", "awaiting_usage", None),
+    ] {
+        use openrust::database::Value as DbValue;
+        let row = db
+            .table("ai_gateway_charges")
+            .r#where("direction", "=", direction)
+            .first()
+            .await?
+            .expect("缺少实时会话费用记录");
+        assert_eq!(row.get("state"), Some(&DbValue::Text(state.into())));
+        assert_eq!(
+            row.get("amount"),
+            Some(&amount.map_or(DbValue::Null, |amount| DbValue::Text(amount.into())))
+        );
+    }
+    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
     server.abort();
     upstream.abort();
     Ok(())
@@ -2265,6 +2288,13 @@ fn background_app(
             gateway["billing"] = json!({"enabled":true,"version":"fixture",
                 "upstream":{"openai":{"private-responses":tariff}},
                 "downstream":{"public-responses":tariff}});
+            if background_prefix.as_deref() == Some("xrt_") {
+                gateway["billing"]["upstream"]["voice"]["private-voice"] =
+                    json!({"currency":"USD","input":"0","output":"0"});
+                gateway["billing"]["downstream"]["voice"] =
+                    json!({"currency":"USD","input":"0","output":"0","audio_per_hour":"36",
+                        "realtime_text_per_event":"0.004"});
+            }
             if matches!(background_prefix.as_deref(), Some("igs_" | "ige_")) {
                 gateway["billing"]["upstream"]["openai"]["private-image"] =
                     json!({"currency":"USD","input":"0","output":"0","image":"0.02"});

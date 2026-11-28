@@ -150,6 +150,8 @@ struct Tariff {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     audio_per_hour: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    realtime_text_per_event: Option<Amount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     audio_redaction_per_hour: Option<Amount>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     video_per_second: Option<Amount>,
@@ -700,6 +702,25 @@ impl ChargePlan {
         tariff: Option<&Tariff>,
         settlement: &Settlement,
     ) -> (&'static str, Option<Amount>) {
+        if settlement.upstream_endpoint == openrust_ai::TextEndpoint::XaiRealtime.path() {
+            let Some(tariff) = tariff else {
+                return ("missing_price", None);
+            };
+            if settlement.state == "not_dispatched" {
+                return ("not_billable", Some(Amount(0)));
+            }
+            // 已转发文本和上游累计音频是下游计量依据。上游成本继续等待账单。
+            if direction == "cost" {
+                return ("awaiting_usage", None);
+            }
+            if tariff.audio_per_hour.is_none() || tariff.realtime_text_per_event.is_none() {
+                return ("missing_price", None);
+            }
+            return settlement
+                .realtime_usage()
+                .and_then(|(audio, text)| tariff.realtime_amount(audio, text, Rounding::HalfEven))
+                .map_or(("awaiting_usage", None), |amount| ("priced", Some(amount)));
+        }
         let cache_lifecycle = crate::usage::gemini_caches::OPERATIONS
             .contains(&settlement.upstream_endpoint.as_str());
         if settlement.state == "not_dispatched"
@@ -823,6 +844,25 @@ impl Tariff {
             .checked_add(self.audio_redaction_per_hour.map_or(0, |rate| rate.0))?;
         let numerator = rate.checked_mul(i128::from(milliseconds))?;
         self.scaled_amount(numerator, 3_600_000, Rounding::HalfEven)
+    }
+
+    fn realtime_amount(
+        &self,
+        milliseconds: u64,
+        text_events: u64,
+        rounding: Rounding,
+    ) -> Option<Amount> {
+        const MILLIS_PER_HOUR: i128 = 3_600_000;
+        let audio = self
+            .audio_per_hour?
+            .0
+            .checked_mul(i128::from(milliseconds))?;
+        let text = self
+            .realtime_text_per_event?
+            .0
+            .checked_mul(i128::from(text_events))?
+            .checked_mul(MILLIS_PER_HOUR)?;
+        self.scaled_amount(audio.checked_add(text)?, MILLIS_PER_HOUR, rounding)
     }
 
     fn image_amount(&self, count: i64, rounding: Rounding) -> Option<Amount> {
