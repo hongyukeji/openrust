@@ -1146,3 +1146,11 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 实测 HTTP 入账后经 Artisan 重�
 `ai:gateway:budget:reconcile` 按尝试与费用方向核对当前证据和追加调整，留存操作者、凭据编号及预算变更。确认的净额应用到原预算窗口。同一凭据只生效一次，更正用独立凭据记录。费用超出声明的原上界时，保持原预算贡献并停止该账期新增准入，费用实值继续对账。已出站且未结束的上游流若先收到完整费用证明，可先结算成本，实际终帧仍持久化用量及费率计算值。
 
 SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 实测晚到账单将 0.12 预占降为 0.03 已扣，后续更正为 0.02，分别验证并发凭据重送、注入数据库故障后的事务回滚、证据冲突、下游贷项及供应商证明与流式终值竞态。两包测试、严格 Clippy 和三语文档通过。
+
+## Responses WebSocket 实时转向审计
+
+G04 的本地后台流式提交、游标续读、独立进程恢复和结算已有三库证据。此处核对 G07 的前台活动响应。官方事件参考规定，转向帧以当前连接内的父响应 ID 定位通道，帧字段仅含 type、previous_response_id 和 input。accepted 表示已排队，后继 response.created 才确认应用。父响应可正常完成或以 steered 原因进入 incomplete。等客户端工具结果或审批时，pending 提供所需输入，后续显式 response.create 继续引用同一父响应。 [官方事件参考](https://developers.openai.com/api/reference/resources/responses/websocket-events) [官方转向指南](https://developers.openai.com/api/docs/guides/steering)
+
+当前 Turn 解析只接收 response.create。run 经 relay_request 为每个显式创建执行鉴权、路由和账务，在读到终态后回收活动通道。Upstream::send 在首个 completed 或 incomplete 帧后将 Socket 放回空闲池，因此无法接收同一轮的 pending 或自动后继。实施时需让同一活动通道继续持有二者之间的连接，父响应和后继各自拥有独立终态。父响应 ID 由当前 Key、连接和通道的状态解析，保持现有上游路由归属。向上游发送 steer 前锁定后继预算和尝试，在 created 时绑定后继 ID。等待工具或审批期间维持关联，显式创建应消费同一个后继尝试。拒绝、未生成后继、断开和重复终态分别核对预占释放或已发送的未知成本。
+
+验收需复用 WebSocket 回环夹具，覆盖 accepted 后自动后继、父响应正常完成及 steered 两条路径、pending 后提交工具结果或审批、跨连接或通道拒绝、重复终态及客户端断开。SQLite、PostgreSQL 与 MySQL 各核对父轮和后继的预算、尝试与结算。此批完成协议和源码核对，G07 的实现、回环和实机验收仍开放。
