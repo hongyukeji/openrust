@@ -395,8 +395,14 @@ fn resolve_endpoint(provider: &dyn TextProvider, endpoint: TextEndpoint) -> Opti
         TextEndpoint::Responses => &[TextEndpoint::Messages, TextEndpoint::ChatCompletions],
         TextEndpoint::ChatCompletions => &[TextEndpoint::Messages],
         TextEndpoint::Messages => &[TextEndpoint::Responses, TextEndpoint::ChatCompletions],
-        TextEndpoint::CountResponseTokens => &[TextEndpoint::CountMessageTokens],
-        TextEndpoint::CountMessageTokens => &[TextEndpoint::CountResponseTokens],
+        TextEndpoint::CountResponseTokens => &[
+            TextEndpoint::CountMessageTokens,
+            TextEndpoint::GeminiCountTokens,
+        ],
+        TextEndpoint::CountMessageTokens => &[
+            TextEndpoint::CountResponseTokens,
+            TextEndpoint::GeminiCountTokens,
+        ],
         _ => &[],
     };
     translated

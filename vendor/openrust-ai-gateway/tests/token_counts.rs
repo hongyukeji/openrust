@@ -56,6 +56,14 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 "caller":{"key_env":"CALLER_KEY","models":["openai-public","claude-public"],"requests_per_minute":3},
                 "bedrock":{"key_env":"BEDROCK_CALLER_KEY","models":["bedrock-public"]},
             });
+            if env.get("GEMINI_CALLER_KEY").is_some() {
+                gateway["models"]["gemini-public"] = json!({
+                    "provider":"gemini","model":"gemini-private",
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                });
+                gateway["keys"]["gemini"] =
+                    json!({"key_env":"GEMINI_CALLER_KEY","models":["gemini-public"]});
+            }
             Ok([
                 ("ai_gateway".into(),gateway),
                 ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
@@ -356,6 +364,98 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
                 && row["context"]["output_tokens"].is_null())
     );
     provider.await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1beta/models/gemini-private:countTokens",
+        axum::routing::post(
+            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                assert_eq!(headers["x-goog-api-key"], "gemini-fixture");
+                let request: Value = serde_json::from_slice(&bytes).unwrap();
+                let config = &request["generateContentRequest"];
+                assert_eq!(config["model"], "models/gemini-private");
+                let input = config["contents"][0]["parts"][0]["text"].as_str().unwrap();
+                let result = match input {
+                    "responses" => {
+                        assert_eq!(
+                            config["systemInstruction"]["parts"],
+                            json!([{"text":"system"}])
+                        );
+                        json!({"totalTokens":13})
+                    }
+                    "messages" => {
+                        assert_eq!(
+                            config["contents"][1],
+                            json!({"role":"model","parts":[{"text":"answer"}]})
+                        );
+                        json!({"totalTokens":0})
+                    }
+                    "invalid" => json!({"totalTokens":2,"cachedContentTokenCount":3}),
+                    _ => panic!("unexpected Gemini request"),
+                };
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    result.to_string(),
+                )
+            },
+        ),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<true>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nGEMINI_URL=http://{address}/v1beta\nGEMINI_API_KEY=gemini-fixture\nGEMINI_CALLER_KEY=gemini-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
+    )?;
+    for (path, body, status, count) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":"responses","instructions":"system"}),
+            StatusCode::OK,
+            Some(13),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"messages":[{"role":"user","content":"messages"},{"role":"assistant","content":"answer"}]}),
+            StatusCode::OK,
+            Some(0),
+        ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":"invalid"}),
+            StatusCode::BAD_GATEWAY,
+            None,
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"messages":[{"role":"user","content":"never"}],"tools":[{"name":"test","input_schema":{"type":"object"}}]}),
+            StatusCode::BAD_REQUEST,
+            None,
+        ),
+    ] {
+        let mut body = body;
+        body["model"] = "gemini-public".into();
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer gemini-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), status, "{path}");
+        if let Some(count) = count {
+            let body = response.json::<Value>()?;
+            assert_eq!(body["input_tokens"], count);
+            if path.contains("responses") {
+                assert_eq!(body["object"], "response.input_tokens");
+            }
+        }
+    }
+    upstream.abort();
     Ok(())
 }
 

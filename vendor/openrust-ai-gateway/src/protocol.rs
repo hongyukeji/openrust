@@ -1831,7 +1831,14 @@ async fn respond(
         endpoint,
         TextEndpoint::CountResponseTokens | TextEndpoint::CountMessageTokens
     ) {
-        let Some(count) = data["input_tokens"].as_u64() else {
+        let count = if bridge.as_ref().is_some_and(Translation::counts_with_gemini) {
+            gemini_count::valid_response(&data)
+                .then(|| data["totalTokens"].as_u64())
+                .flatten()
+        } else {
+            data["input_tokens"].as_u64()
+        };
+        let Some(count) = count else {
             call.outcome("invalid_upstream_response");
             call.settle().await;
             return protocol.error(

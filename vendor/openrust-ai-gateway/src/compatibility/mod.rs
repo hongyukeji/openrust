@@ -1,6 +1,7 @@
 mod chat;
 mod chat_messages;
 mod chat_tools;
+mod gemini_count;
 mod messages;
 mod messages_chat;
 mod responses;
@@ -20,6 +21,7 @@ pub(super) enum Bridge {
     MessagesToChat,
     ResponsesCountToMessages,
     MessagesCountToResponses,
+    CountToGemini(TextEndpoint),
 }
 
 impl Bridge {
@@ -36,6 +38,10 @@ impl Bridge {
             (TextEndpoint::CountMessageTokens, TextEndpoint::CountResponseTokens) => {
                 Some(Self::MessagesCountToResponses)
             }
+            (
+                TextEndpoint::CountResponseTokens | TextEndpoint::CountMessageTokens,
+                TextEndpoint::GeminiCountTokens,
+            ) => Some(Self::CountToGemini(inbound)),
             _ => None,
         }
     }
@@ -106,6 +112,7 @@ impl Bridge {
                 }
                 payload
             }
+            Self::CountToGemini(inbound) => gemini_count::request(data, inbound)?,
         };
         Ok((
             request,
@@ -129,6 +136,10 @@ pub(super) struct Translation {
 }
 
 impl Translation {
+    pub(super) fn counts_with_gemini(&self) -> bool {
+        matches!(self.bridge, Bridge::CountToGemini(_))
+    }
+
     pub(super) fn response(self, name: String, data: &Value) -> Option<Value> {
         match self.bridge {
             Bridge::ResponsesToMessages => {
@@ -147,9 +158,9 @@ impl Translation {
                 messages::Message::new(name, self.allows_tools).buffered(data)
             }
             Bridge::MessagesToChat => messages_chat::response(name, self.allows_tools, data),
-            Bridge::ResponsesCountToMessages | Bridge::MessagesCountToResponses => {
-                Some(data.clone())
-            }
+            Bridge::ResponsesCountToMessages
+            | Bridge::MessagesCountToResponses
+            | Bridge::CountToGemini(_) => Some(data.clone()),
         }
     }
 
@@ -175,7 +186,9 @@ impl Translation {
             Bridge::MessagesToChat => Stream::MessagesClient(Box::new(
                 messages_chat::StreamState::new(name, self.allows_tools),
             )),
-            Bridge::ResponsesCountToMessages | Bridge::MessagesCountToResponses => Stream::Counting,
+            Bridge::ResponsesCountToMessages
+            | Bridge::MessagesCountToResponses
+            | Bridge::CountToGemini(_) => Stream::Counting,
         }
     }
 }
