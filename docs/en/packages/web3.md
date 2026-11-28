@@ -25,6 +25,25 @@ cargo build --release --features web3
 
 Use `./main` on Unix. Replace `TASK_ID` with the ID printed by the search. A binary built with the extension registers `wallet:vanity`.
 
+## Configure the rule in `.env`
+
+Add these variables to `.env` in the application root. Omit a variable or leave it empty to allow any value for that part. Write prefixes and suffixes as hexadecimal digits, for example `88`.
+
+```dotenv
+WEB3_VANITY_PREFIX=888888
+WEB3_VANITY_SUFFIX=888888
+WEB3_VANITY_EXCLUDE_MIDDLE=4
+```
+
+```sh
+cargo run --features web3 -- artisan wallet:vanity --estimate
+cargo run --features web3 -- artisan wallet:vanity --count=1
+```
+
+With a packaged Windows binary, use `./main.exe artisan wallet:vanity --estimate`. The next command reads your `.env` changes without rebuilding. If configuration caching is enabled, run `artisan config:clear` or regenerate the cache with `artisan config:cache` first.
+
+Use `--rule=debug` or `--rule=lucky` to select a named rule explicitly. Use `--prefix`, `--suffix`, and `--exclude-middle` to override individual fields. `--resume` uses the rule saved when the task was created.
+
 ## Search, resume, and export
 
 The `debug` rule matches addresses beginning with `0x88` and takes an average of 256 attempts. The built-in `lucky` rule requires six `8` digits at each end and excludes `4` in the middle. It takes about 1.715 × 10¹⁵ attempts on average. Override named rules with `--prefix`, `--suffix`, and `--exclude-middle`. Use `--estimate` to calculate the probability.

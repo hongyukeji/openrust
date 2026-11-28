@@ -43,6 +43,27 @@ def main():
             assert PASSWORD not in output, "密码出现在输出中"
             return output
 
+        # 每次启动读取当前 .env，显式规则和临时覆盖可继续使用。
+        dotenv_app = work / "dotenv-app"
+        dotenv_app.mkdir()
+        dotenv = dotenv_app / ".env"
+        env["APP_BASE_PATH"] = str(dotenv_app)
+        for name in ("PREFIX", "SUFFIX", "EXCLUDE_MIDDLE"):
+            env.pop(f"WEB3_VANITY_{name}", None)
+        dotenv.write_text("WEB3_VANITY_PREFIX=88\n", encoding="utf-8")
+        assert "2.560000e2" in run("--estimate")
+        dotenv.write_text(
+            "WEB3_VANITY_PREFIX=888888\nWEB3_VANITY_SUFFIX=888888\n"
+            "WEB3_VANITY_EXCLUDE_MIDDLE=4\n",
+            encoding="utf-8",
+        )
+        assert '前缀 "888888"，后缀 "888888"，中间禁用 "4"' in run("--estimate")
+        assert '前缀 "88"，后缀 ""，中间禁用 ""' in run(
+            "--estimate", "--prefix=88", "--suffix=", "--exclude-middle=",
+        )
+        assert "2.560000e2" in run("--rule=debug", "--estimate")
+        env["APP_BASE_PATH"] = str(args.app.resolve())
+
         assert "2.560000e2" in run("--rule=debug", "--estimate")
         assert not database.exists()
         run("--rule=debug", "--estimate", "--count=1", status=1)

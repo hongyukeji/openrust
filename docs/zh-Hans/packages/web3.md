@@ -25,6 +25,25 @@ cargo build --release --features web3
 
 Unix 使用 `./main`。把 `TASK_ID` 替换为命令输出的任务 ID。打包时启用扩展的二进制会注册 `wallet:vanity`。
 
+## 用 `.env` 设置规则
+
+在应用根目录的 `.env` 中添加以下变量。省略某项或将其留空表示该项不限。前后缀填写十六进制字符，例如 `88`。
+
+```dotenv
+WEB3_VANITY_PREFIX=888888
+WEB3_VANITY_SUFFIX=888888
+WEB3_VANITY_EXCLUDE_MIDDLE=4
+```
+
+```sh
+cargo run --features web3 -- artisan wallet:vanity --estimate
+cargo run --features web3 -- artisan wallet:vanity --count=1
+```
+
+打包后的 Windows 二进制可运行 `./main.exe artisan wallet:vanity --estimate`。修改 `.env` 后，下一次命令会读取新规则，无需重新构建。启用配置缓存时，先运行 `artisan config:clear` 或重新执行 `artisan config:cache`。
+
+`--rule=debug` 或 `--rule=lucky` 显式选择命名规则。`--prefix`、`--suffix` 和 `--exclude-middle` 可逐项覆盖所选规则。`--resume` 使用创建任务时保存的规则快照。
+
 ## 搜索、恢复和导出
 
 `debug` 只匹配 `0x88` 开头，平均约 256 次尝试。内置 `lucky` 规则要求首尾各 6 个 `8`，中间不含 `4`，平均约需 1.715 × 10¹⁵ 次尝试。可用 `--prefix`、`--suffix` 和 `--exclude-middle` 覆盖命名规则，`--estimate` 只计算概率。

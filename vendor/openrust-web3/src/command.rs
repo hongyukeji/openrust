@@ -134,19 +134,24 @@ fn task_id(value: &str) -> Result<Uuid, Error> {
 }
 
 fn rule(app: &Application, input: &Input) -> Result<Rule, ConsoleError> {
-    let mut rule = if let Some(name) = option(input, "rule") {
-        let config = app
-            .container()
-            .get::<dyn Repository>("config")
-            .map_err(ConsoleError::from_source)?;
-        let value = config
-            .get("web3.vanity.rules")
-            .and_then(|rules| rules.get(&name).cloned())
-            .ok_or_else(|| ConsoleError::new(format!("找不到靓号规则：{name}")))?;
-        serde_json::from_value(value).map_err(ConsoleError::from_source)?
-    } else {
-        Rule::default()
+    let config = app
+        .container()
+        .get::<dyn Repository>("config")
+        .map_err(ConsoleError::from_source)?;
+    let configured = match option(input, "rule") {
+        Some(name) => Some(
+            config
+                .get("web3.vanity.rules")
+                .and_then(|rules| rules.get(&name).cloned())
+                .ok_or_else(|| ConsoleError::new(format!("找不到靓号规则：{name}")))?,
+        ),
+        None => config.get("web3.vanity_environment"),
     };
+    let mut rule = configured
+        .map(serde_json::from_value::<Rule>)
+        .transpose()
+        .map_err(ConsoleError::from_source)?
+        .unwrap_or_default();
     for (key, field) in [
         ("prefix", &mut rule.prefix),
         ("suffix", &mut rule.suffix),
