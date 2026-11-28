@@ -690,6 +690,31 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
         ),
         (
             "/v1/responses/input_tokens",
+            json!({"model":"xai-literal","input":[{"role":"user","content":[{"type":"input_text","text":"  原文 "}]}]}),
+            StatusCode::OK,
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"xai-literal","messages":[{"role":"user","content":[{"type":"text","text":"  原文 "}]}]}),
+            StatusCode::OK,
+        ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"xai-literal","input":[{"role":"user","content":[{"type":"input_text","text":"  "},{"type":"input_text","text":"原文 "}]}]}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"xai-literal","messages":[{"role":"user","content":[{"type":"text","text":"  "},{"type":"text","text":"原文 "}]}]}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"xai-literal","input":[{"type":17,"role":"user","content":"  原文 "}]}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/v1/responses/input_tokens",
             json!({"model":"xai-default","input":"  原文 "}),
             StatusCode::BAD_REQUEST,
         ),
@@ -715,7 +740,7 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 4);
     assert!(
         rows.iter()
             .all(|row| row["context"]["upstream_endpoint"] == "tokenize-text"

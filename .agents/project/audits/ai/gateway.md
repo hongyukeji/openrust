@@ -144,10 +144,11 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 ### xAI 裸文本计数
 
-公开模型设置 `allow_text_token_count` 后，两条计数入口可调用 xAI `tokenize-text`。请求只接收单条用户文本，成功时返回 `X-OpenRust-Token-Count: text-only`。供应商生成请求还包含协议包装和额外 Token。Windows 回环验证两条入口的原始文本、范围头、默认拒绝、系统指令拒绝及生成用量隔离。实机与实际生成用量差额待核对。
+公开模型设置 `allow_text_token_count` 后，两条计数入口可调用 xAI `tokenize-text`。单条用户消息可用字符串或单个纯文本块表达，成功时返回 `Token-Count-Scope: text-only`。供应商生成请求还包含协议包装和额外 Token。Windows 回环核对两条入口的原始文本及其首尾空白、范围头、模型启用开关、系统指令和多块输入拒绝、生成用量隔离。Messages 在协议转换合并文本块前拒绝多块输入。Windows x64 验收日志为 `target/tmp/moderation-win-02f9871d9/g08-xai-literal-final.log`。实际供应商验收需要启用 `tokenize-text` 的账号凭证和模型，还需用同一模型对照生成用量。
 
 - [xAI 文本分词](https://docs.x.ai/developers/rest-api-reference/inference/other)
 - [xAI 生成用量说明](https://docs.x.ai/developers/faq/billing)
+- [Responses 计数请求格式](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count) · [Messages 计数请求格式](https://platform.claude.com/docs/en/api/http/messages/count_tokens)
 
 已安装的 Chat Completions 兼容驱动走能力判定。当前 DeepSeek、OpenRouter 和 Groq 预设没有接入专用计数路径。DeepSeek 提供离线分词样例，实际用量依赖对应模型和返回的生成计数。后续接入离线分词时须核对版本、模型与序列化范围，并在响应标明估算口径。
 

@@ -1842,7 +1842,7 @@ fn xai_count_text(body: &Value) -> Option<&str> {
         return None;
     };
     if message["role"] != "user"
-        || !matches!(message["type"].as_str(), None | Some("message"))
+        || message.get("type").is_some_and(|kind| kind != "message")
         || message
             .as_object()?
             .keys()
@@ -1850,7 +1850,22 @@ fn xai_count_text(body: &Value) -> Option<&str> {
     {
         return None;
     }
-    message["content"].as_str()
+    let content = &message["content"];
+    if let Some(text) = content.as_str() {
+        return Some(text);
+    }
+    let [part] = content.as_array()?.as_slice() else {
+        return None;
+    };
+    if part["type"] != "input_text"
+        || part
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "type" | "text"))
+    {
+        return None;
+    }
+    part["text"].as_str()
 }
 
 pub(crate) fn transport_error(error: client::Error) -> AiError {

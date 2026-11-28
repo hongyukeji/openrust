@@ -1273,6 +1273,26 @@ async fn relay_request(
         let signed_reasoning = endpoint == TextEndpoint::Responses
             && upstream_endpoint == TextEndpoint::ChatCompletions
             && target.provider.supports_chat_reasoning_replay();
+        // Messages 转换会合并相邻文本块，裸文本计数必须在转换前校验。
+        if endpoint == TextEndpoint::CountMessageTokens
+            && target.provider.relay_count_is_text_only(upstream_endpoint)
+        {
+            let Some([message]) = payload
+                .get("messages")
+                .and_then(Value::as_array)
+                .map(Vec::as_slice)
+            else {
+                conversion_error = Some("文本计数仅接收单条用户消息");
+                continue;
+            };
+            if message["content"]
+                .as_array()
+                .is_some_and(|blocks| blocks.len() != 1)
+            {
+                conversion_error = Some("文本计数仅接收单个文本块");
+                continue;
+            }
+        }
         let (mut payload, bridge) =
             if let Some(bridge) = Bridge::between(endpoint, upstream_endpoint) {
                 match bridge.request(payload, signed_reasoning) {
