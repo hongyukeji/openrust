@@ -1461,11 +1461,21 @@ impl Validator {
             }
             (Kind::InArray(other), Some(value)) => {
                 let other = dependent_path_for_values(pattern, attribute, other)?;
-                let entries = crate::support::Arr::dot(self.data.as_value())
-                    .map_err(|_| ValidationError::InvalidPath)?;
-                let matches = entries.iter().any(|(key, item)| {
-                    crate::support::Str::is(&[&other], key, false) && strict_same(value, item)
-                });
+                let matches = if other.contains('*') {
+                    let entries = crate::support::Arr::dot(self.data.as_value())
+                        .map_err(|_| ValidationError::InvalidPath)?;
+                    entries.iter().any(|(key, item)| {
+                        crate::support::Str::is(&[&other], key, false) && strict_same(value, item)
+                    })
+                } else {
+                    self.data.attributes(&other)?.into_iter().any(|(_, item)| {
+                        item.is_some_and(|item| {
+                            !item.as_array().is_some_and(|items| !items.is_empty())
+                                && !item.as_object().is_some_and(|items| !items.is_empty())
+                                && strict_same(value, item)
+                        })
+                    })
+                };
                 return Ok(if matches {
                     Vec::new()
                 } else {

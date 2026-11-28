@@ -349,6 +349,32 @@ async fn same_and_different_use_strict_values_and_resolve_each_wildcard_row() {
 }
 
 #[tokio::test]
+async fn in_array_distinguishes_escaped_literal_keys_from_nested_paths() {
+    for (input, rule, expected) in [
+        ("literal", r"in_array:allowed.a\.b", true),
+        ("nested", r"in_array:allowed.a\.b", false),
+        ("nested", "in_array:allowed.a.b", true),
+        ("literal", "in_array:allowed.a.b", false),
+        ("nested", "in_array:allowed.*.b", true),
+    ] {
+        let mut validator = Factory::default()
+            .make(
+                Data::new(json!({"value":input,"allowed":{"a.b":"literal","a":{"b":"nested"}}}))
+                    .unwrap(),
+                RuleSet::parse([("value", rule)]).unwrap(),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(
+            validator.passes().await.unwrap(),
+            expected,
+            "{rule}: {input}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),
