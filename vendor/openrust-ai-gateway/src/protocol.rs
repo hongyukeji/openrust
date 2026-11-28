@@ -1811,7 +1811,13 @@ async fn request_upstream(
         call.observe_final_cost(&data);
     }
     call.outcome("upstream_error");
-    let retryable = status.is_server_error()
+    let credential_rejected = status == StatusCode::UNAUTHORIZED
+        && target
+            .account
+            .as_ref()
+            .is_some_and(|account| account.fallback_on_unauthorized);
+    let retryable = credential_rejected
+        || status.is_server_error()
         || matches!(
             status,
             StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS
@@ -1826,11 +1832,13 @@ async fn request_upstream(
         .error(status, "upstream_error", "上游拒绝或未能处理该请求")
         .map(|response| response.with_headers(headers));
     let pause_until = match status.as_u16() {
-        429 | 503 | 529 => target
-            .account
-            .as_ref()
-            .and_then(|account| account.cooldown.as_ref())
-            .and_then(|policy| policy.deadline(upstream.headers())),
+        401 | 429 | 503 | 529 if status != StatusCode::UNAUTHORIZED || credential_rejected => {
+            target
+                .account
+                .as_ref()
+                .and_then(|account| account.cooldown.as_ref())
+                .and_then(|policy| policy.deadline(upstream.headers()))
+        }
         _ => None,
     };
     Err(UpstreamFailure {

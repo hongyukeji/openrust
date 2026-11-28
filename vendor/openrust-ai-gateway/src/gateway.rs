@@ -115,8 +115,11 @@ struct AccountConfiguration {
     max_concurrent_requests: Option<usize>,
     budget: Option<Budget>,
     platform: Option<AccountPlatform>,
+    models: Option<HashSet<String>>,
     #[serde(default)]
     mixed_scheduling: bool,
+    #[serde(default)]
+    fallback_on_unauthorized: bool,
 }
 
 #[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
@@ -542,6 +545,9 @@ impl Gateway {
                 .is_some_and(|seconds| !(1..=MAX_SECONDS).contains(&seconds))
                 || policy.max_concurrent_requests == Some(0)
                 || (policy.mixed_scheduling && !antigravity)
+                || policy.models.as_ref().is_some_and(|models| {
+                    models.is_empty() || models.iter().any(|model| model.trim().is_empty())
+                })
                 || policy
                     .budget
                     .as_ref()
@@ -550,17 +556,17 @@ impl Gateway {
             {
                 return Err(invalid(format!("上游账号 {name} 的连接或冷却配置无效")));
             }
-            accounts.insert(
-                name.clone(),
-                Arc::new(Account::new(
-                    &name,
-                    policy.cooldown_seconds,
-                    policy.max_concurrent_requests,
-                    policy.budget,
-                    antigravity,
-                    policy.mixed_scheduling,
-                )),
+            let mut account = Account::new(
+                &name,
+                policy.cooldown_seconds,
+                policy.max_concurrent_requests,
+                policy.budget,
+                antigravity,
+                policy.mixed_scheduling,
             );
+            account.models = policy.models;
+            account.fallback_on_unauthorized = policy.fallback_on_unauthorized;
+            accounts.insert(name, Arc::new(account));
         }
         let models = config
             .models
@@ -585,6 +591,10 @@ impl Gateway {
                     if !seen.insert((target.provider.clone(), target.model.clone())) {
                         return Err(invalid(format!("公开模型 {name} 的上游目标重复")));
                     }
+                    let account = accounts.get(&target.provider);
+                    if account.is_some_and(|account| !account.allows_model(&target.model)) {
+                        continue;
+                    }
                     let provider = ai
                         .text_provider(Some(&target.provider))
                         .map_err(|_| invalid(format!("公开模型 {name} 的上游连接无效")))?;
@@ -592,7 +602,7 @@ impl Gateway {
                         affinity_key: session_affinity::key(&[&target.provider, &target.model]),
                         provider,
                         upstream_model: target.model,
-                        account: accounts.get(&target.provider).cloned(),
+                        account: account.cloned(),
                         provider_name: target.provider,
                     });
                 }
