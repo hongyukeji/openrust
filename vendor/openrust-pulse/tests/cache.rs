@@ -661,16 +661,27 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
             .assert_ok();
     }
     if redis_ingest {
-        assert_eq!(
-            app.app()
-                .make::<Pulse>()
-                .await
-                .unwrap()
-                .digest()
-                .await
-                .unwrap(),
-            3
-        );
+        let pulse = app.app().make::<Pulse>().await.unwrap();
+        if matches!(driver, "pgsql" | "mysql") && !non_strict {
+            let state = if driver == "pgsql" { "22021" } else { "HY000" };
+            // 首批不可写入时须保留在流中，后续批次也不能越过它。
+            for _ in 0..2 {
+                let Err(openrust_pulse::Error::Database(
+                    openrust::database::DatabaseError::Driver { source, .. },
+                )) = pulse.digest().await
+                else {
+                    panic!("严格数据库应拒绝首批非 UTF-8 分组键");
+                };
+                assert_eq!(
+                    source.as_database_error().unwrap().code().as_deref(),
+                    Some(state)
+                );
+                assert_eq!(db.table("pulse_entries").count("*").await.unwrap(), 0);
+                assert_eq!(db.table("pulse_aggregates").count("*").await.unwrap(), 0);
+            }
+            return;
+        }
+        assert_eq!(pulse.digest().await.unwrap(), 3);
     }
     let rows = db
         .table("pulse_entries")

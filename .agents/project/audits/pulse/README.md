@@ -291,3 +291,5 @@ Windows x64 MSVC、Rust 1.95.0 以 `97c136144` 隔离源码叠加本批测试，
 SQLite 的两项 Telescope 联动用例通过。写入应用自己的 `.env.testing` 后，`pulse:check` 无需 `--once` 即成功退出，仅发出一次 `vapor` 心跳，并在退出前写入 Telescope 仓储。常驻检查依旧通过共享缓存重启信号退出。日志位于 `target/tmp/telescope-release-win-97c136144/pulse-release-final-*.log`。Linux 优化构建仍待复验。 [固定 CheckCommand](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Commands/CheckCommand.php)
 
 同一 Windows Release 快照的 `--test cache` 通过六项默认 SQLite 测试。使用 `PULSE_TEST_CACHE=database` 时，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过六项，覆盖心跳节律、共享重启、缓存事件和字节键持久化。夹具为每个应用独立建表，并在数据库缓存场景建 `cache` 和 `cache_locks`。复验日志为同目录的 `pulse-cache-release-final-*.log`。
+
+同一快照使用独占 Redis 容器，设置 `PULSE_TEST_CACHE=redis` 和 `PULSE_TEST_INGEST_REDIS=1`，三库各通过六项。严格 PostgreSQL 和 MySQL 的首批非 UTF-8 分组键在连续两次消费中均被数据库拒绝，明细和聚合表保持为空。SQLite 继续验证字节键的消费、展示和流清空。日志为同目录的 `pulse-cache-release-strict-*.log`。
