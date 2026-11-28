@@ -575,21 +575,24 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
         if data["id"].as_str() != Some(binding.upstream.as_str()) {
             return malformed();
         }
-        if matches!(resource, Resource::Get | Resource::Cancel)
-            && let Some((store, attempt)) = background_store.zip(binding.attempt.as_deref())
+        let settlement = background_store
+            .zip(binding.attempt.as_deref())
+            .filter(|_| matches!(resource, Resource::Get | Resource::Cancel))
+            .map(|(store, attempt)| (store, attempt, data.clone()));
+        if !compact::protect_output(&mut data, context.as_mut(), true) {
+            return malformed();
+        }
+        if let Some((store, attempt, original)) = settlement
             && let Err(error) = finish_background(
                 store,
                 attempt,
                 &binding.upstream,
-                &data,
+                &original,
                 target.provider.as_ref(),
             )
             .await
         {
             return error;
-        }
-        if !compact::protect_output(&mut data, context.as_mut(), true) {
-            return malformed();
         }
         data["id"] = id.into();
         if let Some(previous) = data.get_mut("previous_response_id") {
@@ -771,15 +774,16 @@ pub(super) async fn respond_background(
     }
     call.release().await;
     context.attempt = Some(attempt.clone());
-    if let Err(error) =
-        finish_background(store, &attempt, &id, &data, target.provider.as_ref()).await
-    {
-        return error;
-    }
+    let original = data.clone();
     if !compact::protect_output(&mut data, compact_context.as_mut(), true)
         || !context.rewrite(&mut data, true)
     {
         return malformed();
+    }
+    if let Err(error) =
+        finish_background(store, &attempt, &id, &original, target.provider.as_ref()).await
+    {
+        return error;
     }
     rename_model(&mut data, &context.model);
     Response::json(status, data).map(|response| response.with_headers(headers))

@@ -2072,6 +2072,13 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             3..4,
             [(cancel_path, "completed"), (cancel_path, "completed")],
         );
+        cancel_requests.insert(
+            1,
+            (
+                "GET /private/v1/responses/resp_fixture HTTP/1.1",
+                "invalid_output",
+            ),
+        );
         let requests = if streaming {
             &stream_requests[..]
         } else if recovery && !expiry {
@@ -2126,7 +2133,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                     assert_ne!(continuation, "fixture-workflow");
                 }
             }
-            let usage = if matches!(status, "completed" | "mismatched_event") {
+            let usage = if matches!(status, "completed" | "mismatched_event" | "invalid_output") {
                 json!({"input_tokens":14,"output_tokens":2,"total_tokens":16})
             } else {
                 Value::Null
@@ -2151,6 +2158,11 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
                     format!("data: {event}\n\ndata: {delta}\n\n")
                 };
                 ("text/event-stream", reply)
+            } else if status == "invalid_output" {
+                let mut response = response;
+                response["status"] = json!("completed");
+                response["output"] = json!([{"type":"compaction","encrypted_content":"fixture"}]);
+                ("application/json", response.to_string())
             } else if status == "items" {
                 (
                     "application/json",
@@ -2339,6 +2351,19 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         let events = read_stream(&body);
         assert_eq!(events.len(), 1);
         assert!(events[0].get("error").is_some());
+        assert_eq!(
+            db.table("ai_gateway_usage")
+                .where_null("finished_at")
+                .count("*")
+                .await?,
+            1
+        );
+    }
+    if !streaming && !recovery {
+        assert_eq!(
+            send(&mut app, &path, token, None).await?.status(),
+            StatusCode::BAD_GATEWAY
+        );
         assert_eq!(
             db.table("ai_gateway_usage")
                 .where_null("finished_at")
