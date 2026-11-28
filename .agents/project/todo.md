@@ -25,7 +25,7 @@ Windows 原生验收入口已在基线 `4140038ae8402813d2e28b069480fbf51a7cc57e
 
 | 顺序 | 验收任务 | 输入和通过条件 |
 | --- | --- | --- |
-| 1 | 优先复验已有固定提交的跨后端缺口。 | [Webhook 恢复事件](#webhook-recovery-handoff) `cb8151df1` 补 PostgreSQL／MySQL、Redis 队列和双 Scheduler。[Telescope 调度诊断](#observability-handoff) `5f0b2a769` 已补 Windows 原生 PostgreSQL／MySQL。SQLite 按各自记录保留已通过证据。Docker／Lima 或对应目标环境就绪后，可并行续验已冻结的 Linux ARM64 制品和 Linux 调度用户矩阵。 |
+| 1 | 核对固定提交的跨后端证据，接续目标环境验收。 | Windows x64 已补验 Webhook 恢复事件的 PostgreSQL／MySQL、数据库／Redis 队列及双 Scheduler，见[恢复事件记录](#webhook-recovery-handoff)。Telescope 调度诊断已补验 Windows 原生 PostgreSQL／MySQL，Linux AMD64 Debian 容器已实测前后台调度身份、Redis 锁和环境切换，见[调度验收](audits/telescope/README.md#linux-后台调度用户与-redis-锁)。冻结的较新 Linux ARM64 镜像已在 Docker 仿真中完成组合回归，见[发行验收记录](audits/extension-release-licenses.md#较新-linux-arm64-镜像完整复验)。接续各项记录中的目标环境缺口和最终快照验收。 |
 | 2 | 每完成一批开发，在固定提交上执行相关验收。 | 记录提交 SHA、改动范围、feature、测试命令、工具链、实际平台和服务版本。Tinker 及 Controllers 沿用各自交接的 PTY、独立命令、真实 HTTP、`route:list` 和三语验收。其余按专项账本从实际消费者验收。失败回原批次修正，并用新 SHA 复验。 |
 | 3 | 固定最终交付组合，执行 [REL-V01 与平台矩阵](#平台与发布条件)。 | 核对源码、依赖、feature、平台和制品。按目标环境运行组合回归、迁移、启动关停及许可核对，旧制品证据只适用于当时的快照。 |
 | 4 | 跟进[真实供应商与部署验收](#external-acceptance)及[语言标识部署迁移](#语言标识统一迁移)。 | 在授权账号、实际端点、目标平台或应用映射齐备后按项执行，可与本地批次并行。目标环境部署者按备份和冲突审阅流程落实 BCP 47 迁移，Windows 跟进并收录结果。最终分发按用户授权办理。 |
