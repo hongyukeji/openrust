@@ -98,7 +98,7 @@ impl TestResponse {
             .headers
             .get("location")
             .and_then(|header| header.to_str().ok())
-            .expect("响应缺少重定向地址");
+            .unwrap_or_else(|| panic!("响应缺少有效的重定向地址\n{}", self.response_diagnostic()));
         let (parts, _) = ::http::Request::get(location)
             .body(())
             .expect("签名重定向地址无效")
@@ -118,7 +118,8 @@ impl TestResponse {
                     self.assertion_time()
                 )
                 .expect("无法验证重定向签名"),
-            "重定向签名无效或已过期"
+            "重定向签名无效或已过期\n{}",
+            self.response_diagnostic()
         );
         if let Some(name) = name {
             let expected = self
@@ -137,7 +138,8 @@ impl TestResponse {
             assert_eq!(
                 self.urls().to(&expected, &[], None).unwrap(),
                 actual,
-                "签名重定向路由不匹配"
+                "签名重定向路由不匹配\n{}",
+                self.response_diagnostic()
             );
         }
         self

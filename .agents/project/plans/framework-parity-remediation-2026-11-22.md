@@ -1291,3 +1291,5 @@ TestResponse 的会话字段、闪存输入和命名错误包断言在匹配失�
 以 `580b31564` 的数值时区修复为准，Windows x64 与 Rust 1.95.0 通过 16 项回归。标量校验通过 9 项，涵盖偏移后固定文本和紧邻时间字段。正则通过 2 项，覆盖 480 条固定样例和实际 HTTP 路径。日期创建和格式匹配通过 5 项，包括 Facade、Factory 和实际 Artisan Worker。日志为 `target/tmp/moderation-win-02f9871d9/validation-offset-regex-regression.log` 与 `validation-offset-date-consumers.log`。
 
 Windows x64 与 Rust 1.95.0 在 `fafd55a25` 隔离快照上复验 `test_response_assertions`，11 项通过。该快照的 TestResponse 断言实现和测试目标与复验时的工作区一致。实际请求覆盖响应体、JSON、状态、头、重定向、会话闪存和命名验证错误包。首次构建触及磁盘停线，守卫持锁清理后从同一快照重新编译。通过日志为 `target/tmp/moderation-win-02f9871d9/test-response-followup-rebuild.log`。
+
+签名重定向断言在地址缺失或无效、签名不通过及路由不匹配时附带响应诊断。真实 HTTP 测试分别篡改签名 URL 和检查不同的路由参数，确认两种失败都显示附加的请求异常。Windows x64 与 Rust 1.95.0 的 `test_response_assertions` 11 项和 `test_response_metadata` 9 项通过。日志为 `target/tmp/moderation-win-02f9871d9/test-response-signed-redirect.log`。

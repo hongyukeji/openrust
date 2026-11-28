@@ -150,10 +150,31 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
         .await
         .unwrap()
         .assert_redirect_to_signed_route(Some("target"), &params, false);
-    let response = app.get("/api/redirect/tampered").await.unwrap();
-    fails(&response, |response| {
-        response.assert_redirect_to_signed_route(None, &[], true);
-    });
+    for (mode, name, parameters, expected) in [
+        ("tampered", None, &[][..], "重定向签名无效或已过期"),
+        (
+            "signed",
+            Some("target"),
+            &[RouteParameter::named("id", "wrong")][..],
+            "签名重定向路由不匹配",
+        ),
+    ] {
+        let response = app
+            .get(&format!("/api/redirect/{mode}"))
+            .await
+            .unwrap()
+            .with_exceptions([openrust::contracts::debug::SharedException::new(
+                std::io::Error::other("signed-redirect-diagnostic"),
+            )]);
+        let failure = catch_unwind(AssertUnwindSafe(|| {
+            response.assert_redirect_to_signed_route(name, parameters, true)
+        }))
+        .unwrap_err()
+        .downcast::<String>()
+        .unwrap();
+        assert!(failure.contains(expected));
+        assert!(failure.contains("signed-redirect-diagnostic"));
+    }
     let response = app.get("/api/target/1").await.unwrap();
     fails(&response, |response| {
         response.assert_redirect_to_route("target", &params);
