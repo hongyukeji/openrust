@@ -1235,3 +1235,5 @@ Windows 工作区格式复验基于 `88e7cf323`，修正残留的两处格式差
 复验整套分页 HTTP 时修正遗留断言。普通 DISTINCT 的 COUNT(*) 总数为 5，第一页投影仍返回两个去重值。Windows x64 的 SQLite 和 MySQL 8.4.13 分页 HTTP 用例通过。日志为 target/tmp/eloquent-hydration-win/query-pagination-sqlite-http.log 和 query-pagination-mysql-http.log。
 
 以 d59c08f9f 为基线对齐长度感知分页的回调顺序。先解析页码，再取得总数、解析页大小、读取数据，最后解析链接路径。Windows x64 与 Rust 1.95.0 的 SQLite 和 MySQL 8.4.13 分页 HTTP 用例验证实际回调次序及原有 Eloquent 分页。日志为 target/tmp/eloquent-hydration-win/query-pagination-resolver-order*.log。[固定 Laravel Query Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)
+
+以 6f7dbbbc3 为基线对齐简单及游标分页回调顺序。先解析页码或游标，随后读取数据，最后解析链接路径。Windows x64 与 Rust 1.95.0 的 SQLite 和 MySQL 8.4.13 分页 HTTP 用例验证两个入口的回调顺序及原有 Eloquent 分页。日志为 target/tmp/eloquent-hydration-win/query-simple-cursor-resolver-order*.log。[固定 Query Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php) · [固定 BuildsQueries](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Concerns/BuildsQueries.php)

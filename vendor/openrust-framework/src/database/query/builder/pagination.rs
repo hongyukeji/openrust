@@ -36,10 +36,7 @@ impl Builder<'_> {
         options: PageOptions<'_>,
     ) -> impl Future<Output = DatabaseResult<LengthAwarePaginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let page = options
-                .page
-                .unwrap_or_else(|| Paginator::resolve_current_page(options.page_name, 1))
-                .max(1);
+            let page = resolve_page(&options);
             let size_and_offset = |size| {
                 let size = page_size(size)?;
                 Ok::<_, PaginationError>((size, page_offset(page, size)?))
@@ -100,14 +97,16 @@ impl Builder<'_> {
         self,
         options: PageOptions<'_>,
     ) -> DatabaseResult<(Vec<Row>, u64, u64, Links)> {
-        let (links, page, size, offset) = offset_page(&options)?;
+        let page = resolve_page(&options);
+        let size = page_size(options.per_page)?;
+        let offset = page_offset(page, size)?;
         let items = self
             .select_page_columns(options.columns)
             .limit(size + 1)
             .offset(offset)
             .get()
             .await?;
-        Ok((items, page, size, links))
+        Ok((items, page, size, Links::current(options.page_name)))
     }
 
     #[track_caller]
@@ -152,9 +151,10 @@ impl Builder<'_> {
         options: CursorOptions<'_>,
     ) -> DatabaseResult<CursorPage> {
         let size = page_size(options.per_page)?;
-        let links = Links::current(options.cursor_name);
-        // the framework starts at the first page when an incoming token cannot be decoded.
-        let cursor = links.current_cursor(options.cursor);
+        let cursor = options
+            .cursor
+            .cloned()
+            .or_else(|| CursorPaginator::resolve_current_cursor(options.cursor_name, None));
         if !self.unions.is_empty()
             || !self.groups.is_empty()
             || !self.havings.is_empty()
@@ -191,7 +191,7 @@ impl Builder<'_> {
         Ok(CursorPage {
             rows,
             size,
-            links,
+            links: Links::current(options.cursor_name),
             cursor,
             names,
         })
@@ -359,12 +359,11 @@ impl Builder<'_> {
     }
 }
 
-fn offset_page(options: &PageOptions<'_>) -> DatabaseResult<(Links, u64, u64, u64)> {
-    let links = Links::current(options.page_name);
-    let page = links.current_page(options.page);
-    let size = page_size(options.per_page)?;
-    let offset = page_offset(page, size)?;
-    Ok((links, page, size, offset))
+fn resolve_page(options: &PageOptions<'_>) -> u64 {
+    options
+        .page
+        .unwrap_or_else(|| Paginator::resolve_current_page(options.page_name, 1))
+        .max(1)
 }
 
 struct CursorOrder {

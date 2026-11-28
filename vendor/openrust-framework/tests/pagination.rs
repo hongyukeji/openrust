@@ -2525,6 +2525,48 @@ fn page_resolvers(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 *steps.lock().unwrap(),
                 ["page", "total", "size", "results", "path"]
             );
+            steps.lock().unwrap().clear();
+            let on_results = steps.clone();
+            let simple = db
+                .table("pagination_articles")
+                .order_by("id", "asc")
+                .after_query(move |rows| {
+                    on_results.lock().unwrap().push("results");
+                    Ok(rows)
+                })
+                .simple_paginate_with(PageOptions {
+                    page_name: "callback-order",
+                    per_page: Some(2),
+                    ..Default::default()
+                })
+                .await?;
+            assert_eq!(simple.current_page(), 2);
+            assert_eq!(*steps.lock().unwrap(), ["page", "results", "path"]);
+
+            steps.lock().unwrap().clear();
+            let on_cursor = steps.clone();
+            CursorPaginator::current_cursor_resolver(move |name| {
+                assert_eq!(name, "callback-order");
+                on_cursor.lock().unwrap().push("cursor");
+                None
+            })
+            .unwrap();
+            let on_results = steps.clone();
+            let cursor = db
+                .table("pagination_articles")
+                .order_by("id", "asc")
+                .after_query(move |rows| {
+                    on_results.lock().unwrap().push("results");
+                    Ok(rows)
+                })
+                .cursor_paginate_with(CursorOptions {
+                    cursor_name: "callback-order",
+                    per_page: Some(2),
+                    ..Default::default()
+                })
+                .await?;
+            assert_eq!(cursor.items().len(), 2);
+            assert_eq!(*steps.lock().unwrap(), ["cursor", "results", "path"]);
             Ok(json!({
                 "calculated": calculated.map(|model| id(model.get_key())),
                 "supplied": supplied.total(),
