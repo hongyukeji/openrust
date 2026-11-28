@@ -168,6 +168,12 @@ impl VertexBatchProvider {
             .await
     }
 
+    pub async fn delete_result(&self, uri: &str) -> AiResult<bool> {
+        self.objects
+            .delete(self.connection.request(None)?, uri)
+            .await
+    }
+
     pub async fn cancel(&self, name: &str) -> AiResult<()> {
         self.jobs.cancel(self.connection.request(None)?, name).await
     }

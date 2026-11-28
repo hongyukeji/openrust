@@ -671,38 +671,8 @@ pub(super) async fn read_image_results(
             Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED")
         )
     {
-        let mut job = job;
-        let mut rows = Vec::new();
-        let mut size = 0_usize;
-        for file in vertex.result_files(&batch.id).await.map_err(driver_error)? {
-            let mut stream = vertex.download_result(&file).await.map_err(driver_error)?;
-            let mut line = Vec::new();
-            while let Some(chunk) = stream.next().await {
-                let chunk = chunk.map_err(|_| malformed())?;
-                size = size.saturating_add(chunk.len());
-                if size > 128 * 1024 * 1024 {
-                    return Err(super::request_too_large(Protocol::OpenAi));
-                }
-                for part in chunk.split_inclusive(|byte| *byte == b'\n') {
-                    line.extend_from_slice(part);
-                    if part.ends_with(b"\n") {
-                        rows.push(normalize_image_row(&line)?);
-                        line.clear();
-                    }
-                    if rows.len() > batch.item_count as usize {
-                        return Err(malformed());
-                    }
-                }
-            }
-            if !line.is_empty() {
-                rows.push(normalize_image_row(&line)?);
-            }
-        }
-        if rows.len() != batch.item_count as usize {
-            return Err(malformed());
-        }
-        job["response"] = json!({"inlinedResponses":rows});
-        return present(store, batch, job).await;
+        let files = vertex.result_files(&batch.id).await.map_err(driver_error)?;
+        return present_vertex_results(store, batch, vertex, &files, job).await;
     }
     let Some(file) = download::upstream_file(&job) else {
         return present(store, batch, job).await;
@@ -722,6 +692,46 @@ pub(super) async fn read_image_results(
     let mut job = present(store, batch, job).await?;
     job["response"] = json!({"inlinedResponses":rows});
     Ok(job)
+}
+
+async fn present_vertex_results(
+    store: &UsageStore,
+    batch: &Batch,
+    vertex: &openrust_ai::VertexBatchProvider,
+    files: &[String],
+    mut job: Value,
+) -> Result<Value, HttpResult> {
+    let mut rows = Vec::new();
+    let mut size = 0_usize;
+    for file in files {
+        let mut stream = vertex.download_result(file).await.map_err(driver_error)?;
+        let mut line = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| malformed())?;
+            size = size.saturating_add(chunk.len());
+            if size > 128 * 1024 * 1024 {
+                return Err(super::request_too_large(Protocol::OpenAi));
+            }
+            for part in chunk.split_inclusive(|byte| *byte == b'\n') {
+                line.extend_from_slice(part);
+                if part.ends_with(b"\n") {
+                    rows.push(normalize_image_row(&line)?);
+                    line.clear();
+                }
+                if rows.len() > batch.item_count as usize {
+                    return Err(malformed());
+                }
+            }
+        }
+        if !line.is_empty() {
+            rows.push(normalize_image_row(&line)?);
+        }
+    }
+    if rows.len() != batch.item_count as usize {
+        return Err(malformed());
+    }
+    job["response"] = json!({"inlinedResponses":rows});
+    present(store, batch, job).await
 }
 
 fn normalize_image_row(line: &[u8]) -> Result<Value, HttpResult> {
@@ -755,6 +765,37 @@ pub(super) async fn delete_image_results(
             "batch_not_terminal",
             "图片批次结束后才可清理结果",
         ));
+    }
+    if let Some(vertex) = target.provider.vertex_batch_provider() {
+        let files = vertex.result_files(&batch.id).await.map_err(driver_error)?;
+        let mut job = job;
+        if !files.is_empty()
+            && matches!(
+                job["metadata"]["state"].as_str(),
+                Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED")
+            )
+            && !store
+                .gemini_batch_has_settlement(batch)
+                .await
+                .map_err(|_| storage_error())?
+        {
+            job = present_vertex_results(store, batch, vertex, &files, job).await?;
+            if !store
+                .gemini_batch_has_settlement(batch)
+                .await
+                .map_err(|_| storage_error())?
+            {
+                return Err(Protocol::OpenAi.error(
+                    StatusCode::CONFLICT,
+                    "batch_usage_pending",
+                    "图片批次用量尚未确认",
+                ));
+            }
+        }
+        for file in files {
+            vertex.delete_result(&file).await.map_err(driver_error)?;
+        }
+        return Ok(job);
     }
     if let Some(file) = download::upstream_file(&job) {
         match download::result_stream(store, batch, target, file).await {

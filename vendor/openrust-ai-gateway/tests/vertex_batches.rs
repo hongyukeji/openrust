@@ -39,6 +39,13 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
             ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
             ("GET", &format!("/v1/{JOB}")),
+            ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
+            ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
+            ("GET", &format!("/v1/{JOB}")),
+            ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
+            ("DELETE", "/storage/v1/b/fixture-bucket/o/images%2F"),
+            ("GET", &format!("/v1/{JOB}")),
+            ("GET", &format!("/v1/{JOB}")),
         ]
         .into_iter()
         .enumerate()
@@ -97,7 +104,7 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             };
             let body = if prefix.contains("?prefix=") {
                 json!({"items":[{"name":format!("{output}predictions.jsonl")}]}).to_string()
-            } else if prefix.contains("/o/images") {
+            } else if method == "GET" && prefix.contains("/o/images") {
                 json!({"key":"image.square.square","response":{"candidates":[{"content":{"parts":[
                     {"inlineData":{"mimeType":"image/png","data":PNG}}
                 ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1}}})
@@ -216,6 +223,48 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
         .await?;
     result.assert_ok();
     assert_eq!(result.body(), &openrust::support::Str::from_base64(PNG)?);
+    let export = app
+        .call(
+            http::Request::get(format!("{path}/download"))
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    export.assert_ok();
+    let mut archive = zip::ZipArchive::new(std::io::Cursor::new(export.body()))?;
+    let manifest: Value = serde_json::from_reader(archive.by_name("manifest.json")?)?;
+    assert_eq!(manifest["files"][0]["custom_id"], "square");
+    let mut file = archive.by_name(manifest["files"][0]["filename"].as_str().unwrap())?;
+    let mut png = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut png)?;
+    assert_eq!(png, openrust::support::Str::from_base64(PNG)?);
+    let cleanup = |key: &str| {
+        http::Request::delete(format!("{path}/outputs"))
+            .header("authorization", format!("Bearer {key}"))
+            .body(Body::empty())
+    };
+    assert_eq!(
+        app.call(cleanup("gateway-b")?).await?.status(),
+        StatusCode::NOT_FOUND
+    );
+    let cleaned = app.call(cleanup("gateway-a")?).await?;
+    cleaned.assert_ok();
+    let cleaned = cleaned.json::<Value>()?;
+    assert_eq!(cleaned["status"], "output_deleted");
+    assert!(cleaned["output_deleted_at"].is_i64());
+    let repeated = app.call(cleanup("gateway-a")?).await?;
+    repeated.assert_ok();
+    assert_eq!(repeated.json::<Value>()?, cleaned);
+    assert_eq!(
+        app.call(
+            http::Request::get(format!("{path}/download"))
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?
+        )
+        .await?
+        .status(),
+        StatusCode::NOT_FOUND
+    );
     let deleted = app
         .call(
             http::Request::delete(&path)

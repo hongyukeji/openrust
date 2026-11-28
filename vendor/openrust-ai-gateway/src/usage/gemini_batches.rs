@@ -72,6 +72,22 @@ impl Batch {
 }
 
 impl UsageStore {
+    pub(crate) async fn gemini_batch_has_settlement(&self, batch: &Batch) -> DatabaseResult<bool> {
+        let row = self
+            .connection
+            .table(USAGE_TABLE)
+            .use_write_pdo()
+            .r#where("id", "=", batch.id.as_str())
+            .first()
+            .await?;
+        Ok(row
+            .as_ref()
+            .map(|row| integer(row, "finished_at"))
+            .transpose()?
+            .flatten()
+            .is_some())
+    }
+
     pub(crate) async fn reserve_gemini_batch(
         &self,
         batch: &Batch,

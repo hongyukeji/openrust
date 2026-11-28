@@ -567,13 +567,6 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         return Ok(response);
     }
     let reads_output = matches!(action, Action::Content | Action::Items | Action::Download);
-    if is_vertex(&batch) && matches!(action, Action::DeleteOutputs) {
-        return PROTOCOL.error(
-            StatusCode::NOT_IMPLEMENTED,
-            "unsupported_endpoint",
-            "Vertex 图片批次结果操作暂不可用",
-        );
-    }
     if reads_output && batch.output_deleted_at.is_some() {
         return not_found();
     }
