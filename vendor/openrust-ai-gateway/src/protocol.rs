@@ -102,6 +102,7 @@ fn shared_routes(router: &mut Router) -> Result<(), RoutingError> {
     router.post("/images/generations", images_generations)?;
     router.post("/images/generations/async", image_tasks::submit)?;
     router.post("/images/edits", images_edits)?;
+    router.post("/images/edits/async", image_tasks::submit_edit)?;
     router.get("/images/tasks/{id}", image_tasks::get)?;
     router.get("/images/tasks/{id}/files/{index}", image_tasks::file)?;
     router.post("/tts", xai_speech)?;

@@ -1,6 +1,6 @@
 use super::{
     Facade as _, Gateway, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, Str,
-    authorize, images_generations, resources,
+    authorize, image_upload, images_edits, images_generations, resources,
 };
 use openrust::{
     database::{DatabaseError, DatabaseResult},
@@ -21,6 +21,16 @@ struct Job {
     id: String,
     token: String,
     body: Value,
+    #[serde(default)]
+    edit: bool,
+    #[serde(default)]
+    multipart: Option<Multipart>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Multipart {
+    content_type: String,
+    bytes: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -72,86 +82,156 @@ fn unavailable() -> HttpResult {
 }
 
 pub(super) fn submit(request: &mut Request) -> HttpFuture<'_, HttpResult> {
-    Box::pin(async move {
-        let gateway = Gateway::get_facade_root()?;
-        let (Some(store), Some(disk)) = (&gateway.usage_store, disk(&gateway)) else {
-            return not_found();
-        };
-        let token = PROTOCOL.token(request).map(str::to_owned);
-        let key = match authorize(&gateway, token.as_deref(), PROTOCOL).await {
-            Ok(key) => key,
-            Err(error) => return error,
-        };
-        let Ok(bytes) = request.body_bytes().await else {
-            return PROTOCOL.error(StatusCode::BAD_REQUEST, "invalid_json", "无法读取任务正文");
-        };
-        let body = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
-        let valid = body.as_object().is_some_and(|fields| {
-            [Value::Null, Value::Bool(false)].contains(&body["stream"])
-                && (body["response_format"].is_null() || body["response_format"] == "b64_json")
-                && body["file_id"].is_null()
-                && !fields.values().any(resources::image_file_references)
-        });
-        if !valid
-            || body["prompt"]
-                .as_str()
-                .is_none_or(|prompt| prompt.trim().is_empty())
-        {
+    Box::pin(submit_task(request, false))
+}
+
+pub(super) fn submit_edit(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(submit_task(request, true))
+}
+
+async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
+    let gateway = Gateway::get_facade_root()?;
+    let (Some(store), Some(disk)) = (&gateway.usage_store, disk(&gateway)) else {
+        return not_found();
+    };
+    let token = PROTOCOL.token(request).map(str::to_owned);
+    let key = match authorize(&gateway, token.as_deref(), PROTOCOL).await {
+        Ok(key) => key,
+        Err(error) => return error,
+    };
+    let content_type = (edit && image_upload::is_multipart(request)).then(|| {
+        request.headers()[http::header::CONTENT_TYPE]
+            .to_str()
+            .expect("已识别的媒体类型")
+            .to_owned()
+    });
+    let bytes = match request.body_bytes().await {
+        Ok(bytes) => bytes,
+        Err(super::HttpError::PayloadTooLarge) => return super::request_too_large(PROTOCOL),
+        Err(_) => {
             return PROTOCOL.error(
                 StatusCode::BAD_REQUEST,
                 "invalid_request",
-                "图片任务需要提示词和非流式 JSON 输入",
+                "无法读取任务正文",
             );
         }
-        if !body["model"]
-            .as_str()
-            .and_then(|name| gateway.models.get(name))
-            .is_some_and(|model| model.supports_for(TextEndpoint::ImagesGenerations, &key))
-        {
-            return PROTOCOL.error(StatusCode::NOT_FOUND, "model_not_found", "模型不可用");
-        }
-        let id = format!("imgtask_{}", Str::ulid());
-        let job = Job {
-            id: id.clone(),
-            token: token.expect("已鉴权"),
-            body,
-        };
-        let crypt = Crypt::get_facade_root()?;
-        let Ok(sealed) = crypt.encrypt_string(&serde_json::to_vec(&job).expect("任务可序列化"))
+    };
+    let (body, multipart) = if let Some(content_type) = content_type {
+        let raw = http::Request::post("/v1/images/edits")
+            .header(http::header::CONTENT_TYPE, &content_type)
+            .body(Body::from(bytes.clone()))
+            .expect("已校验的编辑头");
+        let (parts, body) = raw.into_parts();
+        let Ok((fields, _)) = image_upload::parse(&mut Request::from_parts(parts, body)).await
         else {
-            return unavailable();
+            return PROTOCOL.error(
+                StatusCode::BAD_REQUEST,
+                "invalid_multipart",
+                "图片编辑需要有效的原图和遮罩字段",
+            );
         };
-        let path = format!("{}/request", directory(&id));
-        if !put(&disk, &path, sealed).await {
-            return unavailable();
-        }
-        let at = crate::managed_keys::now();
-        let owner = key.usage_owner().invocation_scope("image-tasks");
-        if !matches!(store.queue_image_task(&id, &owner, at).await, Ok(true)) {
-            let _ = disk.delete(&path).await;
-            return unavailable();
-        }
-        let location = format!("/v1/images/tasks/{id}");
-        Ok(Response::json(
-            StatusCode::ACCEPTED,
-            json!({
-                "id":id,"task_id":id,"object":"image.generation.task","status":"processing",
-                "created_at":at,"expires_at":at.saturating_add(86_400),"poll_url":location
+        (
+            Value::Object(fields),
+            Some(Multipart {
+                content_type,
+                bytes: Str::to_base64(&bytes),
             }),
-        )?
-        .header(
-            http::header::LOCATION,
-            location.parse().expect("固定任务路径"),
         )
-        .header(
-            http::header::RETRY_AFTER,
-            http::HeaderValue::from_static("3"),
+    } else {
+        (
+            serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null),
+            None,
         )
-        .header(
-            http::header::CACHE_CONTROL,
-            http::HeaderValue::from_static("no-store"),
-        ))
-    })
+    };
+    let valid = body.as_object().is_some_and(|fields| {
+        (body["stream"].is_null()
+            || if multipart.is_some() {
+                body["stream"] == "false"
+            } else {
+                body["stream"] == false
+            })
+            && (body["response_format"].is_null() || body["response_format"] == "b64_json")
+            && body["file_id"].is_null()
+            && !fields.values().any(resources::image_file_references)
+            && (!edit
+                || multipart.is_some()
+                || !body["image"].is_null()
+                || !body["images"].is_null())
+    });
+    if !valid
+        || body["prompt"]
+            .as_str()
+            .is_none_or(|prompt| prompt.trim().is_empty())
+    {
+        return PROTOCOL.error(
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "图片任务需要提示词和有效的非流式输入",
+        );
+    }
+    if !body["model"]
+        .as_str()
+        .and_then(|name| gateway.models.get(name))
+        .is_some_and(|model| {
+            model.supports_for(
+                if edit {
+                    TextEndpoint::ImagesEdits
+                } else {
+                    TextEndpoint::ImagesGenerations
+                },
+                &key,
+            )
+        })
+    {
+        return PROTOCOL.error(StatusCode::NOT_FOUND, "model_not_found", "模型不可用");
+    }
+    let id = format!("imgtask_{}", Str::ulid());
+    let job = Job {
+        id: id.clone(),
+        token: token.expect("已鉴权"),
+        body: if multipart.is_some() {
+            Value::Null
+        } else {
+            body
+        },
+        edit,
+        multipart,
+    };
+    let crypt = Crypt::get_facade_root()?;
+    let Ok(sealed) = crypt.encrypt_string(&serde_json::to_vec(&job).expect("任务可序列化"))
+    else {
+        return unavailable();
+    };
+    let path = format!("{}/request", directory(&id));
+    if !put(&disk, &path, sealed).await {
+        return unavailable();
+    }
+    let at = crate::managed_keys::now();
+    let owner = key.usage_owner().invocation_scope("image-tasks");
+    if !matches!(store.queue_image_task(&id, &owner, at).await, Ok(true)) {
+        let _ = disk.delete(&path).await;
+        return unavailable();
+    }
+    let location = format!("/v1/images/tasks/{id}");
+    Ok(Response::json(
+        StatusCode::ACCEPTED,
+        json!({
+            "id":id,"task_id":id,"object":"image.generation.task","status":"processing",
+            "created_at":at,"expires_at":at.saturating_add(86_400),"poll_url":location
+        }),
+    )?
+    .header(
+        http::header::LOCATION,
+        location.parse().expect("固定任务路径"),
+    )
+    .header(
+        http::header::RETRY_AFTER,
+        http::HeaderValue::from_static("3"),
+    )
+    .header(
+        http::header::CACHE_CONTROL,
+        http::HeaderValue::from_static("no-store"),
+    ))
 }
 
 pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
@@ -332,16 +412,35 @@ async fn execute(
     if key.usage_owner().invocation_scope("image-tasks") != owner {
         return None;
     }
-    let raw = http::Request::post("/v1/images/generations")
+    let path = if job.edit {
+        "/v1/images/edits"
+    } else {
+        "/v1/images/generations"
+    };
+    let (content_type, body) = match job.multipart {
+        Some(multipart) if job.edit => (
+            multipart.content_type,
+            Str::from_base64(&multipart.bytes).ok()?,
+        ),
+        Some(_) => return None,
+        None => (
+            "application/json".into(),
+            serde_json::to_vec(&job.body).ok()?,
+        ),
+    };
+    let raw = http::Request::post(path)
         .header(http::header::AUTHORIZATION, format!("Bearer {}", job.token))
-        .header(http::header::CONTENT_TYPE, "application/json")
-        .body(Body::from(job.body.to_string()))
+        .header(http::header::CONTENT_TYPE, content_type)
+        .body(Body::from(body))
         .ok()?;
     let (parts, body) = raw.into_parts();
-    let (parts, body) = images_generations(&mut Request::from_parts(parts, body))
-        .await
-        .ok()?
-        .into_parts();
+    let mut request = Request::from_parts(parts, body);
+    let response = if job.edit {
+        images_edits(&mut request).await
+    } else {
+        images_generations(&mut request).await
+    };
+    let (parts, body) = response.ok()?.into_parts();
     let bytes = axum::body::to_bytes(body, MAX_RESULT).await.ok()?;
     let mut body: Value = serde_json::from_slice(&bytes).ok()?;
     let status = i64::from(parts.status.as_u16());

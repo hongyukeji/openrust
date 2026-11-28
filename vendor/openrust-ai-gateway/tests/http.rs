@@ -831,6 +831,139 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
 }
 
 #[tokio::test]
+async fn async_image_edit_preserves_original_and_mask() -> TestResult {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/images/edits",
+        axum::routing::post(
+            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                assert_eq!(headers["authorization"], "Bearer upstream-fixture");
+                let content_type = headers["content-type"].to_str().unwrap();
+                if content_type.starts_with("multipart/form-data") {
+                    let boundary = multer::parse_boundary(content_type).unwrap();
+                    let mut parts = multer::Multipart::new(
+                        futures_util::stream::once(async move { Ok::<_, std::io::Error>(bytes) }),
+                        boundary,
+                    );
+                    let mut seen = std::collections::BTreeMap::new();
+                    while let Some(field) = parts.next_field().await.unwrap() {
+                        let name = field.name().unwrap().to_owned();
+                        assert!(seen.insert(name, field.bytes().await.unwrap()).is_none());
+                    }
+                    let png = openrust::support::Str::from_base64(PNG).unwrap();
+                    assert_eq!(seen["image"].as_ref(), png);
+                    assert_eq!(seen["mask"].as_ref(), png);
+                    assert_eq!(seen["model"].as_ref(), b"private-image");
+                    assert_eq!(seen["prompt"].as_ref(), b"  edit fixture  ");
+                } else {
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(body["model"], "private-image");
+                    assert_eq!(body["image"], format!("data:image/png;base64,{PNG}"));
+                    assert_eq!(body["mask"], body["image"]);
+                }
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    json!({"created":1,"data":[{"b64_json":PNG}]}).to_string(),
+                )
+            },
+        ),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("background.sqlite");
+    fs::File::create(&database)?;
+    let env_file = files.path().join("gateway.env");
+    fs::write(
+        &env_file,
+        format!(
+            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nIMAGE_TASK_FIXTURE=true\nBACKGROUND_TEST_PREFIX=ige_\n"
+        ),
+    )?;
+    let mut app = background_app(&env_file, &database)?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let path = "/v1/images/edits/async";
+    let token = Some("Bearer first-caller");
+    let invalid = send(
+        &mut app,
+        path,
+        token,
+        Some(json!({
+            "model":"fixture-image","prompt":"fixture","image":{"file_id":"other"}
+        })),
+    )
+    .await?;
+    assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+    let image = format!("data:image/png;base64,{PNG}");
+    let json = send(
+        &mut app,
+        path,
+        token,
+        Some(json!({
+            "model":"fixture-image","prompt":"json fixture","image":image,"mask":image
+        })),
+    )
+    .await?;
+    assert_eq!(json.status(), StatusCode::ACCEPTED);
+    let boundary = "openrust-fixture";
+    let mut multipart = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture-image\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n  edit fixture  \r\n"
+    ).into_bytes();
+    let png = openrust::support::Str::from_base64(PNG)?;
+    for name in ["image", "mask"] {
+        multipart.extend(format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"; filename=\"fixture.png\"\r\nContent-Type: image/png\r\n\r\n"
+        ).as_bytes());
+        multipart.extend_from_slice(&png);
+        multipart.extend_from_slice(b"\r\n");
+    }
+    multipart.extend(format!("--{boundary}--\r\n").as_bytes());
+    let raw = http::Request::post(path)
+        .header("authorization", token.unwrap())
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(Body::from(multipart))?;
+    let multipart = app.call(raw).await?;
+    assert_eq!(
+        multipart.status(),
+        StatusCode::ACCEPTED,
+        "{}",
+        String::from_utf8_lossy(multipart.body())
+    );
+    let worker = app.artisan(["ai:gateway:images:run"]).await;
+    worker.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&worker.stdout)?["processed"],
+        2
+    );
+    for submitted in [json, multipart] {
+        let location = submitted.headers()["location"].to_str()?;
+        let result = send(&mut app, location, token, None)
+            .await?
+            .json::<Value>()?;
+        assert_eq!(result["status"], "completed", "{result}");
+        let file = result["result"]["data"][0]["url"].as_str().unwrap();
+        assert_eq!(
+            send(&mut app, file, Some("Bearer other-caller"), None)
+                .await?
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            send(&mut app, file, token, None).await?.body(),
+            png.as_slice()
+        );
+    }
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn disabled_routes_are_unavailable() -> TestResult {
     let mut app = fixture()?;
     let response = app.get("/v1/models").await?;
@@ -1396,7 +1529,7 @@ fn background_app(
             if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
                 gateway["image_tasks_disk"] = "local".into();
                 gateway["models"]["fixture-image"] = json!({"provider":"openai","model":"private-image",
-                    "endpoints":["images/generations"]});
+                    "endpoints":["images/generations","images/edits"]});
                 gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("fixture-image".into());
             }
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
