@@ -1347,6 +1347,30 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             png.as_slice()
         );
     }
+    let repeated = app.artisan(["ai:gateway:images:run"]).await;
+    repeated.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&repeated.stdout)?["processed"],
+        0
+    );
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    // 三个出站请求均生成了图片，其中一个结果在异步交付阶段被拒绝。
+    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 6);
+    for (direction, amount) in [("cost", "0.02"), ("receivable", "0.04")] {
+        assert_eq!(
+            db.table("ai_gateway_charges")
+                .r#where("direction", "=", direction)
+                .r#where("state", "=", "priced")
+                .r#where("amount", "=", amount)
+                .count("*")
+                .await?,
+            3
+        );
+    }
     upstream.abort();
     Ok(())
 }
@@ -2039,7 +2063,7 @@ fn background_app(
             gateway["billing"] = json!({"enabled":true,"version":"fixture",
                 "upstream":{"openai":{"private-responses":tariff}},
                 "downstream":{"public-responses":tariff}});
-            if background_prefix.as_deref() == Some("igs_") {
+            if matches!(background_prefix.as_deref(), Some("igs_" | "ige_")) {
                 gateway["billing"]["upstream"]["openai"]["private-image"] =
                     json!({"currency":"USD","input":"0","output":"0","image":"0.02"});
                 gateway["billing"]["downstream"]["fixture-image"] =
