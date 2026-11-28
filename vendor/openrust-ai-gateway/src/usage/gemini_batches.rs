@@ -35,6 +35,7 @@ pub(crate) struct Batch {
     pub(crate) upstream_name: Option<String>,
     pub(crate) endpoint: TextEndpoint,
     pub(crate) item_count: i32,
+    pub(crate) downloaded_at: Option<i64>,
 }
 
 impl Batch {
@@ -54,6 +55,7 @@ impl Batch {
             upstream_model: field("upstream_model")?,
             upstream_name: Some(field("upstream_name")?),
             endpoint,
+            downloaded_at: integer(row, "downloaded_at")?,
             item_count: integer(row, "item_count")?
                 .and_then(|count| i32::try_from(count).ok())
                 .filter(|count| *count > 0)
@@ -185,11 +187,24 @@ impl UsageStore {
         Ok(changed == 1)
     }
 
+    pub(crate) async fn mark_gemini_batch_downloaded(&self, batch: &Batch) -> DatabaseResult<()> {
+        self.connection
+            .table(TABLE)
+            .r#where("id", "=", batch.id.as_str())
+            .r#where("owner", "=", batch.owner.as_str())
+            .where_null("deleted_at")
+            .where_null("downloaded_at")
+            .update(Record::from([("downloaded_at".into(), now().into())]))
+            .await?;
+        Ok(())
+    }
+
     pub(crate) async fn gemini_batch_page(
         &self,
         owner: &str,
         cursor: Option<&str>,
         limit: u64,
+        downloaded: Option<bool>,
     ) -> DatabaseResult<Vec<Batch>> {
         let mut query = self
             .connection
@@ -201,6 +216,11 @@ impl UsageStore {
         if let Some(cursor) = cursor {
             query = query.r#where("id", "<", cursor);
         }
+        query = match downloaded {
+            Some(true) => query.where_not_null("downloaded_at"),
+            Some(false) => query.where_null("downloaded_at"),
+            None => query,
+        };
         query
             .order_by("id", "desc")
             .limit(limit)

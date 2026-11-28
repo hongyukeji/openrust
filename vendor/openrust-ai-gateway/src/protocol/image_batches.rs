@@ -332,9 +332,16 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         if matches!((from, to), (Some(from), Some(to)) if from > to) {
             return invalid("图片批次列表开始时间不能晚于结束时间");
         }
-        if !matches!(request.query(Some("downloaded")), Ok(None)) {
-            return invalid("该图片批次列表筛选条件暂不可用");
-        }
+        let downloaded = match request.query(Some("downloaded")) {
+            Ok(None) => None,
+            Ok(Some(Value::String(value))) => match value.trim().to_ascii_lowercase().as_str() {
+                "" | "all" => None,
+                "true" | "1" | "yes" | "downloaded" => Some(true),
+                "false" | "0" | "no" | "not_downloaded" => Some(false),
+                _ => return invalid("downloaded 无效"),
+            },
+            _ => return invalid("downloaded 无效"),
+        };
         if let Some(response) = admit(&key, PROTOCOL).await? {
             return Ok(response);
         }
@@ -343,6 +350,7 @@ pub(super) fn list(request: &mut Request) -> HttpFuture<'_, HttpResult> {
                 &gemini_batches::image_owner(&key),
                 cursor.as_deref(),
                 limit + 1,
+                downloaded,
             )
             .await
         {
@@ -520,7 +528,13 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         return inline_items(request, &job);
     }
     if matches!(action, Action::Download) {
-        return inline_download(request, &batch, &job);
+        let response = inline_download(request, &batch, &job)?;
+        if response.status().is_success()
+            && store.mark_gemini_batch_downloaded(&batch).await.is_err()
+        {
+            return storage_error();
+        }
+        return Ok(response);
     }
     if matches!(action, Action::Delete) {
         if is_active(&job) {
@@ -881,6 +895,7 @@ fn batch_view(batch: &Batch, job: &Value, task_name: &str) -> Value {
         "id":batch.id,"object":"image.batch","task_name":task_name,"status":status(job),
         "model":batch.model,"provider":"gemini_api","item_count":batch.item_count,
         "created_at":created_at(batch),
+        "downloaded_at":batch.downloaded_at,
         "submitted_at":metadata["createTime"].as_str().and_then(rfc3339_seconds),
         "success_count":success,
         "fail_count":failed

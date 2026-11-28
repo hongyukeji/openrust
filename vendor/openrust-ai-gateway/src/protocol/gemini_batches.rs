@@ -243,6 +243,7 @@ pub(super) async fn submit(
             upstream_name: None,
             endpoint,
             item_count: count,
+            downloaded_at: None,
         };
         let idempotency = match presentation {
             Presentation::Native(_) => None,
@@ -551,7 +552,7 @@ async fn list(request: &mut Request) -> HttpResult {
         return Ok(response);
     }
     let mut batches = match store
-        .gemini_batch_page(&owner(&key), cursor.as_deref(), limit + 1)
+        .gemini_batch_page(&owner(&key), cursor.as_deref(), limit + 1, None)
         .await
     {
         Ok(batches) => batches,

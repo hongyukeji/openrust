@@ -161,6 +161,8 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "get-second",
             "content",
             "content",
+            "get",
+            "content",
             "content",
             "content",
             "content",
@@ -381,6 +383,23 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             &mut png,
         )?;
         assert_eq!(png, openrust::support::Str::from_base64(BATCH_PNG)?);
+    }
+    for (filter, expected) in [("true", second_id), ("false", id)] {
+        let filtered = app
+            .call(
+                http::Request::get(format!("/v1/images/batches?downloaded={filter}&limit=1"))
+                    .header("authorization", "Bearer image-caller")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        filtered.assert_ok();
+        let page = filtered.json::<Value>()?;
+        assert_eq!(page["has_more"], false);
+        assert_eq!(page["data"][0]["id"], expected);
+        assert_eq!(
+            page["data"][0]["downloaded_at"].as_i64().is_some(),
+            filter == "true"
+        );
     }
     let items_path = format!("/v1/images/batches/{second_id}/items");
     let items = |query: &str, token: &str| {
