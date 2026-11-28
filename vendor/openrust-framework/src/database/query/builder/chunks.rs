@@ -187,6 +187,24 @@ impl<'connection> Builder<'connection> {
         count: u64,
         key: ChunkKey,
     ) -> DatabaseCursor<'_, Vec<Row>> {
+        let alias = key.alias.clone();
+        self.chunk_id_pages_with(count, key, move |rows| {
+            let length = rows.len();
+            let last_id = rows.last().and_then(|last| last.get(&alias)).cloned();
+            std::future::ready(Ok((rows, length, last_id)))
+        })
+    }
+
+    pub(in crate::database) fn chunk_id_pages_with<'a, T, Fut>(
+        &'a mut self,
+        count: u64,
+        key: ChunkKey,
+        mut map: impl FnMut(Vec<Row>) -> Fut + Send + 'a,
+    ) -> DatabaseCursor<'a, T>
+    where
+        T: Send + 'a,
+        Fut: Future<Output = DatabaseResult<(T, usize, Option<Value>)>> + Send + 'a,
+    {
         Box::pin(async_stream::try_stream! {
             if count == 0 {
                 Err(DatabaseError::InvalidQuery("chunk size must be positive"))?;
@@ -216,22 +234,24 @@ impl<'connection> Builder<'connection> {
                 let (sql, bindings) = self.compile(None)?;
                 let rows = self.execute(&sql, &bindings).await?;
                 let rows = self.apply_after_query_callbacks(rows)?;
-                let length = rows.len() as u64;
-                let Some(last) = rows.last() else { break };
-                let last_id = last.get(&key.alias).filter(|value| !matches!(value, Value::Null)).cloned();
-                yield rows;
+                let (batch, length, last_id) = map(rows).await?;
+                let length = length as u64;
+                if length == 0 {
+                    break;
+                }
+                yield batch;
                 if key.lazy && length < count {
                     break;
                 }
                 // The callback can stop before the missing-key check, including on the last page.
-                let last_id = last_id.ok_or_else(|| {
+                let last_id = last_id.filter(|value| !matches!(value, Value::Null)).ok_or_else(|| {
                     DatabaseError::InvalidQuery(if key.lazy {
                         "lazyById key is missing from the result"
                     } else {
                         "chunkById key is missing from the result"
                     })
                 })?;
-                if length < size {
+                if length != size {
                     break;
                 }
                 remaining -= length;

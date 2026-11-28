@@ -1463,6 +1463,58 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(ids(Collection::new(streamed)), [2, 3, 4]);
     let batched = scoped_pages().lazy(2).try_collect().await.unwrap();
     assert_eq!(ids(Collection::new(batched)), [2, 1, 4, 3]);
+    let by_id = || q().without_global_scopes();
+    let mut id_chunks = Vec::new();
+    assert!(
+        !by_id()
+            .after_query(|models| Ok(Collection::new(models.into_iter().rev().collect())))
+            .chunk_by_id(
+                2,
+                |models, _| {
+                    id_chunks.push(ids(models));
+                    std::future::ready(Ok(id_chunks.len() < 4))
+                },
+                None,
+                None,
+            )
+            .await
+            .unwrap()
+    );
+    assert_eq!(id_chunks, [vec![2, 1], vec![3, 2], vec![4, 3], vec![4]]);
+    let filtered = by_id()
+        .after_query(|models| Ok(Collection::new(models.into_iter().skip(1).collect())))
+        .lazy_by_id(2, None, None)
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert_eq!(ids(Collection::new(filtered)), [2]);
+    let missing_key = || {
+        by_id().after_query(|models| {
+            Ok(Collection::new(
+                models
+                    .into_iter()
+                    .map(|mut model| {
+                        model.set_attribute("id", Value::Null);
+                        model
+                    })
+                    .collect(),
+            ))
+        })
+    };
+    assert!(
+        !missing_key()
+            .chunk_by_id(2, |_, _| std::future::ready(Ok(false)), None, None)
+            .await
+            .unwrap()
+    );
+    assert!(matches!(
+        missing_key()
+            .chunk_by_id(2, |_, _| std::future::ready(Ok(true)), None, None)
+            .await,
+        Err(DatabaseError::InvalidQuery(
+            "chunkById key is missing from the result"
+        ))
+    ));
     let mut chunks = Vec::new();
     assert!(
         !scoped_pages()

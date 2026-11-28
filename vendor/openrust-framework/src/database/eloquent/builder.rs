@@ -3241,18 +3241,48 @@ impl<M: Model> Builder<'static, M> {
         Box::pin(async_stream::try_stream! {
             let primary_key = self.qualify_column(M::metadata().primary_key);
             let (mut query, hydration, callbacks) = self.hydration_query()?;
-            let mut pages = if let Some(key) = key {
-                query.chunk_id_pages(count, key)
+            let hydration = &hydration;
+            let callbacks = callbacks.as_slice();
+            let mut hydrate_batch = |rows| {
+                let mut models = hydration.rows(rows);
+                let prepared = hydrate(&mut models, &hydration.connection);
+                async move {
+                    prepared?;
+                    super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+                    load_eager(hydration.eager.clone(), &mut models).await?;
+                    run_after_query(callbacks, M::new_collection(models))
+                }
+            };
+            if let Some(key) = key {
+                let alias = key.alias.clone();
+                let mut pages = query.chunk_id_pages_with(count, key, move |rows| {
+                    let raw_last_id = if callbacks.is_empty() {
+                        rows.last().and_then(|row| row.get(&alias)).cloned()
+                    } else {
+                        None
+                    };
+                    let hydrate = hydrate_batch(rows);
+                    let alias = alias.clone();
+                    async move {
+                        let models = hydrate.await?;
+                        let last_id = if callbacks.is_empty() {
+                            raw_last_id
+                        } else {
+                            models.iter().last().and_then(|model| model.get_attribute(&alias)).cloned()
+                        };
+                        let length = models.len();
+                        Ok((models, length, last_id))
+                    }
+                });
+                while let Some(models) = pages.try_next().await? {
+                    yield models;
+                }
             } else {
                 query = query.order_for_pagination(&primary_key);
-                query.chunk_pages(count)
-            };
-            while let Some(rows) = pages.try_next().await? {
-                let mut models = hydration.rows(rows);
-                hydrate(&mut models, &hydration.connection)?;
-                super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
-                load_eager(hydration.eager.clone(), &mut models).await?;
-                yield run_after_query(&callbacks, M::new_collection(models))?;
+                let mut pages = query.chunk_pages(count);
+                while let Some(rows) = pages.try_next().await? {
+                    yield hydrate_batch(rows).await?;
+                }
             }
         })
     }
