@@ -7,7 +7,10 @@ use crate::{
     view::ViewValue,
 };
 use serde_json::Value;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::{
+    borrow::Cow,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 impl TestResponse {
     fn assertion_time(&self) -> SystemTime {
@@ -199,19 +202,28 @@ impl TestResponse {
         expires.filter(|time| *time != UNIX_EPOCH)
     }
 
+    pub(super) fn decode_cookie_value(header: &str) -> Result<Cow<'_, str>, CookieError> {
+        let (_, raw_value) = header
+            .split(';')
+            .next()
+            .and_then(|pair| pair.split_once('='))
+            .ok_or(CookieError)?;
+        let raw_value = raw_value.trim();
+        let raw_value = raw_value
+            .strip_prefix('"')
+            .and_then(|value| value.strip_suffix('"'))
+            .unwrap_or(raw_value);
+        percent_encoding::percent_decode_str(raw_value)
+            .decode_utf8()
+            .map_err(|_| CookieError)
+    }
+
     /// 读取第一个同名响应 Cookie，可解析框架加密的值。
     pub fn get_cookie(&self, name: &str, decrypt: bool) -> Result<Option<Cookie>, CookieError> {
         let Some(header) = self.raw_cookie(name) else {
             return Ok(None);
         };
-        let mut attributes = header.split(';');
-        let (_, raw_value) = attributes
-            .next()
-            .and_then(|pair| pair.split_once('='))
-            .ok_or(CookieError)?;
-        let value = percent_encoding::percent_decode_str(raw_value)
-            .decode_utf8()
-            .map_err(|_| CookieError)?;
+        let value = Self::decode_cookie_value(header)?;
         let clear;
         let value = if decrypt {
             let encrypter = self.encrypter.as_ref().ok_or(CookieError)?;
@@ -227,7 +239,7 @@ impl TestResponse {
             http_only: false,
             ..CookieOptions::default()
         };
-        for attribute in attributes {
+        for attribute in header.split(';').skip(1) {
             let attribute = attribute.trim();
             let (key, value) = attribute.split_once('=').unwrap_or((attribute, ""));
             match key.to_ascii_lowercase().as_str() {

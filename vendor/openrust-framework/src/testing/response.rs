@@ -182,9 +182,7 @@ impl TestResponse {
         let raw = self
             .raw_cookie(name)
             .unwrap_or_else(|| panic!("响应缺少 Cookie {name}{}", self.response_diagnostic()));
-        let (_, value) = raw.split(';').next().unwrap().split_once('=').unwrap();
-        percent_encoding::percent_decode_str(value)
-            .decode_utf8()
+        Self::decode_cookie_value(raw)
             .unwrap_or_else(|_| panic!("Cookie {name} 编码无效{}", self.response_diagnostic()))
             .into_owned()
     }

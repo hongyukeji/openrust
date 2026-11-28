@@ -1327,3 +1327,5 @@ TestResponse 的响应头值断言按 PHPUnit 标量比较器对 UTF-8 文本执
 TestResponse 的下载断言按原始头字节拆分 Content-Disposition，支持首个 filename 参数携带 UTF-8 文件名，失败信息包含已捕获的响应异常。实际 HTTP 响应覆盖中文文件名和既有参数顺序。Windows x64、Rust 1.95.0 的 test_response_metadata 和 test_response_assertions 共 20 项通过。日志位于 target/tmp/moderation-win-02f9871d9/test-response-download-utf8.log。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L422)
 
 TestResponse 的 Cookie 过期属性解析接受等号两侧空白和带双引号的 Expires。真实 HTTP 验证 get_cookie 返回带引号日期的正确过期时间，带空白的 Max-Age 随测试时钟推进由有效变为过期。Windows x64、Rust 1.95.0 的 test_response_metadata 和 test_response_assertions 共通过 20 项。日志位于 target/tmp/moderation-win-02f9871d9/test-response-cookie-attribute.log。[固定上游 Cookie 解析](https://github.com/symfony/http-foundation/blob/v7.4.0/Cookie.php#L34)
+
+TestResponse 的 Cookie 值断言与 get_cookie 共用解码，先移除值外侧空白和成对引号，再执行百分号解码。真实 HTTP 用带引号的 Ada%20Lovelace 验证两处均读取 Ada Lovelace，既有加密 Cookie 和过期断言继续通过。Windows x64 与 Rust 1.95.0 的两个响应集成目标共通过 20 项。日志位于 target/tmp/moderation-win-02f9871d9/test-response-cookie-value.log。[固定上游解析](https://github.com/symfony/http-foundation/blob/v7.4.0/Cookie.php#L46)

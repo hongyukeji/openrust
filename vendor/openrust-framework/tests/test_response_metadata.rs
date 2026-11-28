@@ -84,6 +84,7 @@ fn cookie_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             "quoted=x; Expires = \"Sat, 01 Jan 2000 00:00:00 GMT\"; Path=/",
             "spaced=x; Max-Age = 120; Path=/",
             "preferences=Ada%20Lovelace; Path=/team; Domain=example.test; Secure; HttpOnly; SameSite=Strict; Partitioned",
+            "quoted-name = \"Ada%20Lovelace\" ; Path=/team",
         ] {
             response
                 .parts_mut()
@@ -303,12 +304,21 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
         protected.value()
     );
     response
+        .assert_plain_cookie("quoted-name", Some("Ada Lovelace"))
         .assert_cookie_expired("old")
         .assert_cookie_expired("gone")
         .assert_cookie_not_expired("future")
         .assert_cookie_not_expired("session")
         .assert_cookie_not_expired("short")
         .assert_cookie_missing("absent");
+    assert_eq!(
+        response
+            .get_cookie("quoted-name", false)
+            .unwrap()
+            .unwrap()
+            .value(),
+        Some("Ada Lovelace")
+    );
     let response = response.with_exceptions([openrust::contracts::debug::SharedException::new(
         std::io::Error::other("cookie-diagnostic"),
     )]);
