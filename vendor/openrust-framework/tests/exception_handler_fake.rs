@@ -383,7 +383,16 @@ async fn custom_handler_logs_original_exceptions_into_each_test_response() {
         panic!("响应只应包含当次请求的异常");
     };
     assert_eq!(exception.to_string(), "terminal-report");
-    assert_eq!(observed.0.load(Ordering::SeqCst), 2);
+
+    let response = app.get("/stream-report").await.unwrap();
+    response.assert_ok().assert_streamed_content("body");
+    let [exception] = response.exceptions() else {
+        panic!("流式响应应包含正文消费期间记录的异常");
+    };
+    let exception = Exception::Error(exception);
+    let error = exception.downcast_ref::<std::io::Error>().unwrap();
+    assert_eq!(error.to_string(), "stream-report");
+    assert_eq!(observed.0.load(Ordering::SeqCst), 3);
 }
 
 #[tokio::test]

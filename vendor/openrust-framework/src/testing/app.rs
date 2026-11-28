@@ -158,7 +158,10 @@ impl TestApp {
                     .container()
                     .get::<crate::routing::UrlGenerator>("url")?
                     .for_request(&request);
-                let body = TestResponse::capture_body(body, self.response_capture).await;
+                let body = self
+                    .app
+                    .scope(TestResponse::capture_body(body, self.response_capture))
+                    .await;
                 use crate::contracts::session::Session as _;
                 let session = request
                     .session()

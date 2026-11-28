@@ -1271,3 +1271,5 @@ Eloquent 的 value、sole_value 和 value_or_fail 在应用全局 Scope 后补�
 Eloquent 在应用全局作用域后读取模型水合配置。普通模型读取和取列共用该入口，保留作用域设置的类型转换，完整模型读取同时保留预加载关系。Windows x64 与 Rust 1.95.0 下 database_query 28 项及 eloquent_scopes 2 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过作用域水合专项。日志为 target/tmp/eloquent-hydration-win/eloquent-scope-hydration*.log。
 
 扩展全局作用域水合验收至流式游标与长度感知分页。流式游标逐行水合，模型结果回调可读到新转换的属性。分页项应用相同转换并加载作用域声明的关系。Windows x64 与 Rust 1.95.0 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过 eloquent_scopes 专项。日志为 target/tmp/eloquent-hydration-win/eloquent-scope-hydration-consumers*.log。
+
+TestApp 在应用作用域内消费响应正文。修复前，自定义异常报告器在流式正文中调用日志 Facade 返回 FacadeNotSet。修复后，Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项及 test_response_capture 3 项通过，确认流内容与原始异常一并保留。日志为 target/tmp/eloquent-hydration-win/test-response-custom-stream-report.log。
