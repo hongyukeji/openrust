@@ -255,6 +255,8 @@ impl Settlement {
         });
         let state = if !dispatch_started {
             "not_dispatched"
+        } else if outcome == "steering_rejected" {
+            "not_generated"
         } else if (outcome == "completed"
             && (images.is_some() || duration.is_some() || characters.is_some()))
             || (outcome == "image_delivery_failed" && images.is_some())
@@ -1039,7 +1041,7 @@ impl UsageAttempt {
                 }
             }
             if let Some(quota) = &self.quota {
-                if settlement.state == "not_dispatched" {
+                if matches!(settlement.state, "not_dispatched" | "not_generated") {
                     quota.settle(transaction, Some(0)).await?;
                 } else if settlement.outcome == "completed" {
                     quota.settle(transaction, settlement.output_tokens).await?;

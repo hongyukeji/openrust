@@ -1203,3 +1203,5 @@ G07 已补验父响应正常完成后触发自动后继。父响应正常完成�
 G07 的文本自动后继通过终态校验和结算后可续接。同通道在已有连接上发送后继原生 ID 和新增输入。另一通道无可复用连接时调用原检查点规则重建文本历史，顺序为父输入、父输出、转向输入、后继输出及新增输入。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项回环验收，覆盖上述两种路径。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-successor-replay-*.log。检查点仍受支持的输入输出类型与体积约束。
 
 G07 的自动后继进入活动状态后可在原连接上再次转向。转向命令携带提交时绑定的父 ID，上游发送前再次核对。回环夹具验证原响应和两次后继分别结算，并从最终响应重建包含两次转向输入的文本历史。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-sequential-steers-*.log。同一活动响应同时有多条转向待处理的能力仍待接入。
+
+G07 收到与活动父响应关联的上游转向拒绝时保留后继尝试的出站时间，记录 not_generated，按零用量释放输出预占，并对已配置的上下游费率结算零费用。回环夹具验证上游在签发转向 ID 前拒绝，父响应随后正常完成。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-steer-rejected-*.log。上游连接中断与接受后失败的完整矩阵仍待补验。

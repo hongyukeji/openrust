@@ -200,9 +200,14 @@ impl Upstream {
                             accepted_id = Some(id.to_owned());
                         }
                         "response.steer.failed" => {
+                            if !event["error"]["code"].is_string() || !event["steer"].as_object().is_some_and(|steer| steer.contains_key("input")) {
+                                break;
+                            }
                             let mut call = successor.take().expect("已有后继用量尝试");
                             call.outcome("steering_rejected");
-                            call.settle().await;
+                            if !call.settle().await {
+                                break;
+                            }
                             steering.finish();
                             accepted_id = None;
                         }

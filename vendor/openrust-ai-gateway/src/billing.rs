@@ -748,7 +748,7 @@ impl ChargePlan {
         }
         let cache_lifecycle = crate::usage::gemini_caches::OPERATIONS
             .contains(&settlement.upstream_endpoint.as_str());
-        if settlement.state == "not_dispatched"
+        if matches!(settlement.state, "not_dispatched" | "not_generated")
             || settlement.upstream_endpoint == crate::usage::gemini_caches::DELETE
             || (direction == "receivable" && (cache_lifecycle || settlement.outcome != "completed"))
         {
