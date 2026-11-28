@@ -1560,6 +1560,27 @@ impl Call {
         true
     }
 
+    pub(crate) async fn complete_image_task(
+        &mut self,
+        task_id: &str,
+        status: i64,
+        checkpoint: Value,
+    ) -> bool {
+        self.outcome("completed");
+        let Some(attempt) = &self.attempt else {
+            return false;
+        };
+        if attempt
+            .finish_image_task(self.settlement(), task_id, status, checkpoint)
+            .await
+            .is_err()
+        {
+            return false;
+        }
+        self.attempt = None;
+        true
+    }
+
     pub(crate) async fn release(&mut self) {
         if let Some(lease) = self.lease.take()
             && lease.release().await.is_err()

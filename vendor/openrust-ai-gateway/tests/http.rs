@@ -1850,7 +1850,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         path,
         token,
         Some(json!({
-            "model":"fixture-image","prompt":"over budget","image":image,"mask":image
+            "model":"fixture-image","prompt":"over budget","image":image,"mask":image,"n":2
         })),
     )
     .await?;
@@ -1882,7 +1882,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         .make::<openrust::database::DatabaseManager>()
         .await?
         .connection(None)?;
-    // 三个出站请求均生成了图片，其中一个结果在异步交付阶段被拒绝。
+    // 上游三次产图，只有两次成功交付。
     assert_eq!(db.table("ai_gateway_charges").count("*").await?, 6);
     for (direction, amount) in [("cost", "0.02"), ("receivable", "0.04")] {
         assert_eq!(
@@ -1892,9 +1892,18 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
                 .r#where("amount", "=", amount)
                 .count("*")
                 .await?,
-            3
+            if direction == "cost" { 3 } else { 2 }
         );
     }
+    assert_eq!(
+        db.table("ai_gateway_charges")
+            .r#where("direction", "=", "receivable")
+            .r#where("state", "=", "not_billable")
+            .r#where("amount", "=", "0")
+            .count("*")
+            .await?,
+        1
+    );
     upstream.abort();
     Ok(())
 }

@@ -273,31 +273,17 @@ pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
         .await
         .ok()
         .flatten();
-        let (status, checkpoint) = result.unwrap_or_else(|| {
-            (
+        let (status, body) = match result {
+            Some(Ok(result)) => result,
+            Some(Err(_)) => return Err(DatabaseError::InvalidQuery("图片任务结算失败")),
+            None => (
                 502,
-                ResultCheckpoint {
-                    body: json!({
-                        "code":"image_task_failed","message":"图片任务未能完成"
-                    }),
-                    sha256: Vec::new(),
-                },
-            )
-        });
-        if (200..300).contains(&status)
-            && !store
-                .checkpoint_image_task(
-                    &id,
-                    status,
-                    serde_json::to_value(&checkpoint).map_err(|_| DatabaseError::InvalidScalar)?,
-                )
-                .await?
-        {
-            continue;
-        }
-        store
-            .settle_image_task(&id, status, checkpoint.body)
-            .await?;
+                json!({
+                    "code":"image_task_failed","message":"图片任务未能完成"
+                }),
+            ),
+        };
+        store.settle_image_task(&id, status, body).await?;
         if (200..300).contains(&status) {
             let _ = disk.delete(&path).await;
         } else {
@@ -410,7 +396,7 @@ async fn execute(
     disk: &FilesystemAdapter,
     owner: &str,
     job: Job,
-) -> Option<(i64, ResultCheckpoint)> {
+) -> Option<Result<(i64, Value), openrust::http::HttpError>> {
     let key = gateway.authorize(&job.token).await.ok()??;
     if key.usage_owner().invocation_scope("image-tasks") != owner {
         return None;
@@ -438,45 +424,101 @@ async fn execute(
         .ok()?;
     let (parts, body) = raw.into_parts();
     let mut request = Request::from_parts(parts, body);
-    let request_id = job.id.strip_prefix("imgtask_")?;
-    let response = relay_request(&mut request, endpoint, None, None, Some(request_id)).await;
-    let (parts, body) = response.ok()?.into_parts();
+    let delivery = Delivery {
+        gateway,
+        disk,
+        id: &job.id,
+        request_id: job.id.strip_prefix("imgtask_")?,
+    };
+    let response = relay_request(&mut request, endpoint, None, None, Some(delivery)).await;
+    let response = match response {
+        Ok(response) => response,
+        Err(error) => return Some(Err(error)),
+    };
+    let (parts, body) = response.into_parts();
     let bytes = axum::body::to_bytes(body, MAX_RESULT).await.ok()?;
     let mut body: Value = serde_json::from_slice(&bytes).ok()?;
     let status = i64::from(parts.status.as_u16());
-    if !parts.status.is_success() {
-        return Some((
-            status,
-            ResultCheckpoint {
-                body: body.get_mut("error")?.take(),
-                sha256: Vec::new(),
-            },
-        ));
+    let result = if parts.status.is_success() {
+        body
+    } else {
+        body.get_mut("error")?.take()
+    };
+    Some(Ok((status, result)))
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Delivery<'a> {
+    gateway: &'a Gateway,
+    disk: &'a FilesystemAdapter,
+    id: &'a str,
+    request_id: &'a str,
+}
+
+impl Delivery<'_> {
+    pub(super) fn request_id(&self) -> &str {
+        self.request_id
     }
-    let images = body["data"]
-        .as_array_mut()
-        .filter(|items| !items.is_empty())?;
-    let mut sha256 = Vec::with_capacity(images.len());
-    for (index, image) in images.iter_mut().enumerate() {
-        let fields = image.as_object_mut()?;
-        let encoded = fields.remove("b64_json").filter(|value| !value.is_null());
-        let url = fields.remove("url");
-        let bytes = match encoded {
-            Some(encoded) => Str::from_base64(encoded.as_str()?).ok()?,
-            None => download_result(gateway, url.as_ref()?.as_str()?).await?,
+
+    pub(super) async fn respond(
+        self,
+        status: StatusCode,
+        body: Value,
+        mut call: super::Call,
+    ) -> HttpResult {
+        let checkpoint = match self.store(body).await {
+            Some(checkpoint) => checkpoint,
+            None => {
+                call.outcome("image_delivery_failed");
+                if !call.settle().await {
+                    return super::usage_storage_failure(Protocol::OpenAi, &mut call).response;
+                }
+                return Protocol::OpenAi.error(
+                    StatusCode::BAD_GATEWAY,
+                    "image_task_failed",
+                    "图片任务未能完成",
+                );
+            }
         };
-        ImageAttachment::from_bytes(bytes.clone()).ok()?;
-        sha256.push(format!("{:x}", Sha256::digest(&bytes)));
-        let path = format!("{}/{index}", directory(&job.id));
-        if !put(disk, &path, bytes).await {
-            return None;
+        let snapshot = serde_json::to_value(&checkpoint).expect("图片检查点可序列化");
+        if !call
+            .complete_image_task(self.id, i64::from(status.as_u16()), snapshot)
+            .await
+        {
+            // 保留任务处理状态，交由恢复流程判断检查点是否已经提交。
+            return Err(openrust::http::HttpError::Internal {
+                source: Box::new(DatabaseError::InvalidQuery("图片任务检查点结算失败")),
+            });
         }
-        fields.insert(
-            "url".into(),
-            format!("/v1/images/tasks/{}/files/{index}", job.id).into(),
-        );
+        Response::json(status, checkpoint.body)
     }
-    Some((status, ResultCheckpoint { body, sha256 }))
+
+    async fn store(self, mut body: Value) -> Option<ResultCheckpoint> {
+        let images = body["data"]
+            .as_array_mut()
+            .filter(|items| !items.is_empty())?;
+        let mut sha256 = Vec::with_capacity(images.len());
+        for (index, image) in images.iter_mut().enumerate() {
+            let fields = image.as_object_mut()?;
+            let encoded = fields.remove("b64_json").filter(|value| !value.is_null());
+            let url = fields.remove("url");
+            let bytes = match encoded {
+                Some(encoded) => Str::from_base64(encoded.as_str()?).ok()?,
+                None => download_result(self.gateway, url.as_ref()?.as_str()?).await?,
+            };
+            ImageAttachment::from_bytes(bytes.clone()).ok()?;
+            sha256.push(format!("{:x}", Sha256::digest(&bytes)));
+            let path = format!("{}/{index}", directory(self.id));
+            if !put(self.disk, &path, bytes).await {
+                return None;
+            }
+            fields.insert(
+                "url".into(),
+                format!("/v1/images/tasks/{}/files/{index}", self.id).into(),
+            );
+        }
+        Some(ResultCheckpoint { body, sha256 })
+    }
 }
 
 async fn download_result(gateway: &Gateway, source: &str) -> Option<Vec<u8>> {

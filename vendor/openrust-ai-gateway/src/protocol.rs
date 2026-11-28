@@ -621,7 +621,7 @@ async fn relay_request(
     endpoint: TextEndpoint,
     path_model: Option<String>,
     websocket: Option<websocket::Upstream>,
-    request_id: Option<&str>,
+    image_task: Option<image_tasks::Delivery<'_>>,
 ) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let protocol = match endpoint {
@@ -904,6 +904,7 @@ async fn relay_request(
         }),
         compaction: None,
         state: None,
+        image_task,
     };
     let mut native_responses_only = false;
     let mut server_tools = Vec::new();
@@ -1122,7 +1123,10 @@ async fn relay_request(
             .is_none_or(|tools| tools.is_null() || tools.as_array().is_some_and(Vec::is_empty))
         && !includes_tool_history(&data)
         && data.get("store") != Some(&Value::Bool(true));
-    let request_id = request_id.map_or_else(|| Str::ulid().to_string(), str::to_owned);
+    let request_id = image_task.map_or_else(
+        || Str::ulid().to_string(),
+        |task| task.request_id().to_owned(),
+    );
     let invocation = ClientInvocation::from_headers(request.headers());
     let mut admitted = false;
     let mut failure = None;
@@ -1907,7 +1911,7 @@ async fn respond(
     upstream: client::Response,
     name: String,
     endpoint: TextEndpoint,
-    mut options: ResponseOptions,
+    mut options: ResponseOptions<'_>,
     protocol: Protocol,
     bridge: Option<Translation>,
     mut call: Call,
@@ -2014,13 +2018,6 @@ async fn respond(
         };
         data = response;
     }
-    if !call.complete().await {
-        return protocol.error(
-            StatusCode::SERVICE_UNAVAILABLE,
-            "usage_unavailable",
-            "AI 网关无法持久化本次上游用量",
-        );
-    }
     if endpoint == TextEndpoint::Embeddings
         && let Some(object) = data.as_object_mut()
     {
@@ -2028,14 +2025,25 @@ async fn respond(
     } else {
         rename_model(&mut data, &name);
     }
+    if let Some(delivery) = options.image_task {
+        return delivery.respond(status, data, call).await;
+    }
+    if !call.complete().await {
+        return protocol.error(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "usage_unavailable",
+            "AI 网关无法持久化本次上游用量",
+        );
+    }
     Response::json(status, data).map(|response| response.with_headers(headers))
 }
 
-struct ResponseOptions {
+struct ResponseOptions<'a> {
     stream: Option<StreamFormat>,
     gemini_candidates: Option<u64>,
     compaction: Option<compact::Context>,
     state: Option<response_state::Context>,
+    image_task: Option<image_tasks::Delivery<'a>>,
 }
 
 fn gemini_finished(data: &Value, candidates: u64, finished: &mut HashSet<u64>) -> bool {
@@ -2126,7 +2134,7 @@ async fn stream(
     protocol: Protocol,
     bridge: Option<Translation>,
     endpoint: TextEndpoint,
-    mut options: ResponseOptions,
+    mut options: ResponseOptions<'_>,
 ) -> HttpResult {
     let mut format = options.stream.take().expect("已选择响应流格式");
     let status = upstream.status();

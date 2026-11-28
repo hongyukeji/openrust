@@ -255,8 +255,9 @@ impl Settlement {
         });
         let state = if !dispatch_started {
             "not_dispatched"
-        } else if outcome == "completed"
-            && (images.is_some() || duration.is_some() || characters.is_some())
+        } else if (outcome == "completed"
+            && (images.is_some() || duration.is_some() || characters.is_some()))
+            || (outcome == "image_delivery_failed" && images.is_some())
             || (outcome == "completed"
                 || confirmed_error
                 || input_only && outcome == "batch_aborted")
@@ -966,6 +967,43 @@ impl UsageAttempt {
                             if attempt.finish_in(transaction, &settlement).await? != 1 {
                                 return Err(DatabaseError::InvalidQuery("AI 网关批量结算状态无效"));
                             }
+                        }
+                        Ok(())
+                    })
+                },
+                3,
+            )
+            .await
+    }
+
+    pub(crate) async fn finish_image_task(
+        &self,
+        settlement: Settlement,
+        task_id: &str,
+        status: i64,
+        checkpoint: serde_json::Value,
+    ) -> DatabaseResult<()> {
+        let attempt = self.clone();
+        let task_id = task_id.to_owned();
+        self.store
+            .connection
+            .transaction(
+                move |transaction| {
+                    let attempt = attempt.clone();
+                    let settlement = settlement.clone();
+                    let task_id = task_id.clone();
+                    let checkpoint = checkpoint.clone();
+                    Box::pin(async move {
+                        if !UsageStore::checkpoint_image_task(
+                            transaction,
+                            &task_id,
+                            status,
+                            checkpoint,
+                        )
+                        .await?
+                            || attempt.finish_in(transaction, &settlement).await? != 1
+                        {
+                            return Err(DatabaseError::InvalidQuery("图片任务检查点结算状态无效"));
                         }
                         Ok(())
                     })

@@ -74,13 +74,17 @@ impl UsageStore {
         } else {
             "failed"
         };
-        let changed = self
+        let mut query = self
             .connection
             .table(TABLE)
             .r#where("id", "=", id)
             .r#where("status", "=", "processing")
             .r#where("claim_deadline", ">", at)
-            .r#where("expires_at", ">", at)
+            .r#where("expires_at", ">", at);
+        if outcome == "failed" {
+            query = query.where_null("response");
+        }
+        let changed = query
             .update(Record::from([
                 ("status".into(), outcome.into()),
                 ("completed_at".into(), at.into()),
@@ -95,18 +99,19 @@ impl UsageStore {
         Ok(())
     }
 
-    pub(crate) async fn checkpoint_image_task(
-        &self,
+    pub(super) async fn checkpoint_image_task(
+        transaction: &mut openrust::database::Transaction,
         id: &str,
         status: i64,
         checkpoint: Value,
     ) -> DatabaseResult<bool> {
-        Ok(self
-            .connection
+        let at = now();
+        Ok(transaction
             .table(TABLE)
             .r#where("id", "=", id)
             .r#where("status", "=", "processing")
-            .r#where("claim_deadline", ">", now())
+            .r#where("claim_deadline", ">", at)
+            .r#where("expires_at", ">", at)
             .update(Record::from([
                 ("http_status".into(), status.into()),
                 ("response".into(), checkpoint.to_string().into()),
