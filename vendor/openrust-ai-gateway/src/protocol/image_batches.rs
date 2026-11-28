@@ -973,14 +973,11 @@ async fn batch_view(
     job: &Value,
     task_name: &str,
 ) -> Result<Value, HttpResult> {
-    let settled_at = if is_active(job) {
-        None
-    } else {
-        store
-            .gemini_batch_settled_at(batch)
-            .await
-            .map_err(|_| storage_error())?
-    };
+    let billing = store
+        .gemini_batch_billing(batch)
+        .await
+        .map_err(|_| storage_error())?;
+    let settled_at = billing.settled_at.filter(|_| !is_active(job));
     let metadata = &job["metadata"];
     let stats = &metadata["batchStats"];
     let count = |field: &str| {
@@ -1003,6 +1000,9 @@ async fn batch_view(
         "created_at":created_at(batch),
         "downloaded_at":batch.downloaded_at,
         "settled_at":settled_at,
+        "hold_amount":billing.hold_amount,
+        "actual_cost":billing.actual_cost,
+        "currency":billing.currency,
         "output_deleted_at":batch.output_deleted_at,
         "submitted_at":metadata["createTime"].as_str().and_then(rfc3339_seconds),
         "success_count":success,

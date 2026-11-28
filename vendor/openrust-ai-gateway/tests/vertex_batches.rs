@@ -112,7 +112,7 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             } else if method == "GET" && prefix.contains("/o/images") {
                 json!({"key":"image.square.square","response":{"candidates":[{"content":{"parts":[
                     {"inlineData":{"mimeType":"image/png","data":PNG}}
-                ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1}}})
+                ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1,"totalTokenCount":3}}})
                 .to_string()
             } else {
                 json!({"name":JOB,"displayName":"Square","state":state}).to_string()
@@ -138,6 +138,8 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
             gateway["keys"] = json!({"a":{"key_env":"KEY_A","models":["image"]},
                 "b":{"key_env":"KEY_B","models":["image"]}});
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["billing"] = json!({"enabled":true,"version":"fixture",
+                "downstream":{"image":{"currency":"USD","input":"1","output":"2"}}});
             let endpoint = env.get_utf8("VERTEX_URL")?;
             let connection = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
                 (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"vib_","prefix_indexes":true}),
@@ -195,6 +197,8 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
     let batch = accepted.json::<Value>()?;
     assert_eq!(batch["provider"], "vertex");
     assert!(batch["settled_at"].is_null());
+    assert!(batch["actual_cost"].is_null());
+    assert_eq!(batch["currency"], "USD");
     let path = format!("/v1/images/batches/{}", batch["id"].as_str().unwrap());
     let database = app.root().join("vertex.sqlite");
     let mut wrong_principal = create_app("rotated-token", "another-account", Some(&database))?;
@@ -284,6 +288,8 @@ async fn vertex_image_batch_submission_is_owned_by_its_gateway_key()
     assert_eq!(cleaned["status"], "output_deleted");
     assert!(cleaned["output_deleted_at"].is_i64());
     assert!(cleaned["settled_at"].is_i64());
+    assert_eq!(cleaned["actual_cost"], "0.000004");
+    assert!(cleaned["hold_amount"].is_null());
     let repeated = app.call(cleanup("gateway-a")?).await?;
     repeated.assert_ok();
     assert_eq!(repeated.json::<Value>()?, cleaned);
