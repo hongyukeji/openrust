@@ -10,3 +10,7 @@
 - 重建正式应用并运行迁移，原账本完全一致，已执行的建表没有再次运行。通过原包目录 `--path` 回滚两包，随后从应用目录重新迁移，原有账本身份恢复，自定义列真实生效。生成配置缓存与路由缓存后，实际 HTTP `/up` 返回 200。
 - 验收入口为 `tests/webhooks_install_acceptance.py --profile both --publish-migrations`。源码和验收数据库均隔离，回滚只用于该验收环境。
 - 使用发布文件重新构建的应用在三库分别运行独立 Artisan Worker，Spatie 和 Standard Webhooks 两种签名均通过。框架迁移测试目标报告 8 项通过。定向格式、Python 语法和框架及两个 Webhook 库的严格 Clippy 均通过。全工作区格式检查仍报告[三个文件的既有差异](backend-interruption.md)。
+
+## Windows 原生复验
+
+Windows x64 MSVC、Rust 1.95.0 使用隔离源码 `360bfcbd9776b2d1328654322b4f85a3f65a22e3` 和夹具 `67012f89d`，经构建守卫执行 `tests/webhooks_install_acceptance.py --profile both --publish-migrations`。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各发布当前版本的 33 条迁移，验证定制保留、重建前后账本稳定、按包路径回滚、按应用路径迁移和自定义列生效。三个数据库的 HTTP `/up` 均在配置和路由缓存后返回 200。日志位于 `target/tmp/webhook-recovery-win/`，文件名分别为 `install-sqlite-publish-native.log`、`install-postgres-publish-native.log` 和 `install-mysql-publish-native.log`。
