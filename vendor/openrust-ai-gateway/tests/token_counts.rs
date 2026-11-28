@@ -369,6 +369,8 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
 
 #[tokio::test]
 async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestError> {
+    const PDF: &str = "JVBERi0xLjQKJSVFT0Y=";
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let router = axum::Router::new().route(
@@ -396,6 +398,18 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
                         json!({"totalTokens":0})
                     }
                     "invalid" => json!({"totalTokens":2,"cachedContentTokenCount":3}),
+                    "attachment" => {
+                        assert_eq!(
+                            config["contents"][0]["parts"][1],
+                            json!({"inlineData":{"mimeType":"application/pdf","data":PDF}})
+                        );
+                        assert_eq!(
+                            config["contents"][0]["parts"][2],
+                            json!({"inlineData":{"mimeType":"image/png","data":PNG}})
+                        );
+                        assert_eq!(config["contents"][0]["parts"][3], json!({"text":"last"}));
+                        json!({"totalTokens":23})
+                    }
                     _ => panic!("unexpected Gemini request"),
                 };
                 (
@@ -414,6 +428,30 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
         ),
     )?;
     for (path, body, status, count) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":[{"role":"user","content":[{"type":"input_text","text":"attachment"},
+                {"type":"input_file","filename":"test.pdf","file_data":format!("data:application/pdf;base64,{PDF}")},
+                {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}")},
+                {"type":"input_text","text":"last"}]}]}),
+            StatusCode::OK,
+            Some(23),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"messages":[{"role":"user","content":[{"type":"text","text":"attachment"},
+                {"type":"document","source":{"type":"base64","media_type":"application/pdf","data":PDF}},
+                {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}},
+                {"type":"text","text":"last"}]}]}),
+            StatusCode::OK,
+            Some(23),
+        ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":[{"role":"user","content":[{"type":"input_image","image_url":"https://example.invalid/image.png"}]}]}),
+            StatusCode::BAD_REQUEST,
+            None,
+        ),
         (
             "/v1/responses/input_tokens",
             json!({"input":"responses","instructions":"system"}),

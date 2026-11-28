@@ -1,7 +1,8 @@
-use openrust_ai::TextEndpoint;
+use openrust::support::Str;
+use openrust_ai::{DocumentAttachment, ImageAttachment, TextEndpoint};
 use serde_json::{Map, Value, json};
 
-const UNSUPPORTED: &str = "Gemini 跨协议计数仅支持内联文本消息和系统指令";
+const UNSUPPORTED: &str = "Gemini 跨协议计数仅支持内联文本、图片、PDF 和系统指令";
 
 pub(super) fn request(
     data: Map<String, Value>,
@@ -41,18 +42,18 @@ pub(super) fn request(
                     Some("assistant") => "model",
                     _ => return Err(UNSUPPORTED),
                 };
-                Ok(json!({"role":role,"parts":parts(&message["content"])?}))
+                Ok(json!({"role":role,"parts":parts(&message["content"], (role == "user").then_some(inbound))?}))
             })
             .collect::<Result<Vec<_>, _>>()?
     };
     let mut config = json!({"contents":contents});
     if let Some(instructions) = data.get(system).filter(|value| !value.is_null()) {
-        config["systemInstruction"] = json!({"parts":parts(instructions)?});
+        config["systemInstruction"] = json!({"parts":parts(instructions, None)?});
     }
     Ok(json!({"model":data["model"],"generateContentRequest":config}))
 }
 
-fn parts(content: &Value) -> Result<Vec<Value>, &'static str> {
+fn parts(content: &Value, media: Option<TextEndpoint>) -> Result<Vec<Value>, &'static str> {
     if content.is_string() {
         return Ok(vec![json!({"text":content})]);
     }
@@ -62,6 +63,11 @@ fn parts(content: &Value) -> Result<Vec<Value>, &'static str> {
         .ok_or(UNSUPPORTED)?
         .iter()
         .map(|part| {
+            if let Some(inbound) = media
+                && let Some(media) = inline_media(part, inbound)?
+            {
+                return Ok(media);
+            }
             if !matches!(
                 part["type"].as_str(),
                 Some("text" | "input_text" | "output_text")
@@ -73,4 +79,66 @@ fn parts(content: &Value) -> Result<Vec<Value>, &'static str> {
             Ok(json!({"text":text}))
         })
         .collect()
+}
+
+fn inline_media(part: &Value, inbound: TextEndpoint) -> Result<Option<Value>, &'static str> {
+    let (mime, encoded, image, fields): (_, _, _, &[&str]) = match (inbound, part["type"].as_str())
+    {
+        (TextEndpoint::CountResponseTokens, Some("input_image")) => {
+            let (mime, data) = data_uri(&part["image_url"])?;
+            (mime, data, true, &["type", "image_url"])
+        }
+        (TextEndpoint::CountResponseTokens, Some("input_file")) => {
+            let (mime, data) = data_uri(&part["file_data"])?;
+            (mime, data, false, &["type", "file_data", "filename"])
+        }
+        (TextEndpoint::CountMessageTokens, Some("image" | "document")) => {
+            let source = &part["source"];
+            if source["type"] != "base64"
+                || source.as_object().is_none_or(|fields| fields.len() != 3)
+            {
+                return Err(UNSUPPORTED);
+            }
+            (
+                source["media_type"].as_str().ok_or(UNSUPPORTED)?,
+                source["data"].as_str().ok_or(UNSUPPORTED)?,
+                part["type"] == "image",
+                &["type", "source"],
+            )
+        }
+        _ => return Ok(None),
+    };
+    if part.as_object().is_none_or(|object| {
+        object
+            .iter()
+            .any(|(name, value)| !value.is_null() && !fields.contains(&name.as_str()))
+    }) {
+        return Err(UNSUPPORTED);
+    }
+    let bytes = Str::from_base64(encoded).map_err(|_| UNSUPPORTED)?;
+    if image {
+        let attachment = ImageAttachment::from_bytes(bytes).map_err(|_| UNSUPPORTED)?;
+        if attachment.mime() != mime {
+            return Err(UNSUPPORTED);
+        }
+    } else {
+        if mime != "application/pdf" {
+            return Err(UNSUPPORTED);
+        }
+        let filename = part["filename"].as_str().unwrap_or("attachment.pdf");
+        let attachment =
+            DocumentAttachment::from_bytes(filename, bytes).map_err(|_| UNSUPPORTED)?;
+        if attachment.mime() != mime {
+            return Err(UNSUPPORTED);
+        }
+    }
+    Ok(Some(json!({"inlineData":{"mimeType":mime,"data":encoded}})))
+}
+
+fn data_uri(value: &Value) -> Result<(&str, &str), &'static str> {
+    value
+        .as_str()
+        .and_then(|data| data.strip_prefix("data:"))
+        .and_then(|data| data.split_once(";base64,"))
+        .ok_or(UNSUPPORTED)
 }

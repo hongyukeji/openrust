@@ -126,9 +126,9 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 ### Gemini 跨协议输入计数
 
-公开 Gemini 模型可在 `endpoints` 发布 `responses/input_tokens` 和 `messages/count_tokens`。两条入口将内联文本与系统指令转换为原生 `countTokens`，保留上游返回的总数和明确零。无法转换的工具及附件在出站前拒绝。
+公开 Gemini 模型可在 `endpoints` 发布 `responses/input_tokens` 和 `messages/count_tokens`。两条入口将内联文本、图片、PDF 与系统指令转换为原生 `countTokens`，保留上游返回的总数和明确零。附件沿用 SDK 的类型校验。远程附件、供应商文件 ID 和无法转换的工具在出站前拒绝。
 
-Windows 回环验证了两种出站格式、上游鉴权、系统指令、助手消息、明确零和无效缓存计数。计数与 Gemini 原生路由共七项回归通过，网关库级严格 Clippy 通过。日志文件名匹配 `gateway-gemini-count-bridge*.log`。函数历史、附件和供应商实机待验。
+Windows 回环验证了两种出站格式、上游鉴权、系统指令、助手消息、明确零和无效缓存计数。两条计数入口另核对 PDF 和 PNG 的原始编码及文本间顺序，并拒绝远程图片地址。计数与 Gemini 原生路由共七项回归通过，网关库级严格 Clippy 通过。日志文件名匹配 `gateway-gemini-count-bridge*.log` 和 `gateway-gemini-count-media*.log`。函数历史和供应商实机待验。
 
 - [Gemini Token 计数](https://ai.google.dev/api/tokens)
 
