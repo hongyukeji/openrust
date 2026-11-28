@@ -289,3 +289,5 @@ Rust 将时间戳清理挂到所属 Worker 尝试已有的延迟回调集合。�
 Windows x64 MSVC、Rust 1.95.0 以 `97c136144` 隔离源码叠加本批测试，使用 `cargo test --locked --release -p openrust-pulse --features telescope --test provider --test telescope -- --test-threads=1`。编译保留 vendor 和 Cargo 缓存路径重映射。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的 Provider 各通过 33 项，包含慢查询调用位置及关闭位置选项。跨库夹具为每个应用分配独立表前缀，PostgreSQL 同时隔离索引名。首次合跑暴露的共享表数据污染已在独立容器中复验通过。
 
 SQLite 的两项 Telescope 联动用例通过。写入应用自己的 `.env.testing` 后，`pulse:check` 无需 `--once` 即成功退出，仅发出一次 `vapor` 心跳，并在退出前写入 Telescope 仓储。常驻检查依旧通过共享缓存重启信号退出。日志位于 `target/tmp/telescope-release-win-97c136144/pulse-release-final-*.log`。Linux 优化构建仍待复验。 [固定 CheckCommand](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Commands/CheckCommand.php)
+
+同一 Windows Release 快照的 `--test cache` 通过六项默认 SQLite 测试。使用 `PULSE_TEST_CACHE=database` 时，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过六项，覆盖心跳节律、共享重启、缓存事件和字节键持久化。夹具为每个应用独立建表，并在数据库缓存场景建 `cache` 和 `cache_locks`。复验日志为同目录的 `pulse-cache-release-final-*.log`。

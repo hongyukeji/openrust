@@ -24,7 +24,7 @@ fn config(
 ) -> Result<BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
     std::fs::write(root.join("test.sqlite"), []).unwrap();
     let driver = std::env::var("PULSE_TEST_DRIVER").unwrap_or("sqlite".into());
-    let connection = match driver.as_str() {
+    let mut connection = match driver.as_str() {
         "sqlite" => {
             json!({"driver":"sqlite","database":root.join("test.sqlite"),"max_connections":1})
         }
@@ -41,6 +41,16 @@ fn config(
         }
         _ => panic!("unsupported isolated driver"),
     };
+    if driver != "sqlite" {
+        let suffix = root
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix("openrust-test-"))
+            .expect("TestApp 临时目录应带有独立后缀")
+            .to_ascii_lowercase();
+        connection["prefix"] = json!(format!("pc_{suffix}_"));
+        connection["prefix_indexes"] = json!(driver == "pgsql");
+    }
     let cache = std::env::var("PULSE_TEST_CACHE").unwrap_or("file".into());
     let prefix = format!("pulse-cache-{:032x}:", fastrand::u128(..));
     let mut database = json!({"default":"test","connections":{"test":connection}});
@@ -62,7 +72,7 @@ fn config(
     ]))
 }
 
-async fn create_cache_table(connection: &openrust::database::Connection) {
+async fn create_cache_tables(connection: &openrust::database::Connection) {
     connection
         .get_schema_builder()
         .create("cache", |table| {
@@ -72,6 +82,28 @@ async fn create_cache_table(connection: &openrust::database::Connection) {
         })
         .await
         .unwrap();
+    connection
+        .get_schema_builder()
+        .create("cache_locks", |table| {
+            table.string("key", None).primary();
+            table.string("owner", None);
+            table.big_integer("expiration");
+        })
+        .await
+        .unwrap();
+}
+
+async fn prepare_database_cache(app: &TestApp) {
+    if std::env::var("PULSE_TEST_CACHE").as_deref() == Ok("database") {
+        let db = app
+            .app()
+            .make::<openrust::database::DatabaseManager>()
+            .await
+            .unwrap()
+            .connection(None)
+            .unwrap();
+        create_cache_tables(&db).await;
+    }
 }
 
 fn cache_interactions(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -133,9 +165,7 @@ async fn cache_interactions_preserve_source_time_and_count_on_native_driver() {
         .await
         .assert_successful();
     let storage = app.app().make::<DatabaseStorage>().await.unwrap();
-    if std::env::var("PULSE_TEST_CACHE").as_deref() == Ok("database") {
-        create_cache_table(storage.connection()).await;
-    }
+    prepare_database_cache(&app).await;
 
     let response = app.get("/api/cache-interactions").await.unwrap();
     response.assert_ok();
@@ -219,15 +249,7 @@ async fn native_cache_driver_throttles_by_instance_and_shares_restart_signal() {
         .unwrap()
         .connection(None)
         .unwrap();
-    create_cache_table(&db).await;
-    db.get_schema_builder()
-        .create("cache_locks", |t| {
-            t.string("key", None).primary();
-            t.string("owner", None);
-            t.big_integer("expiration");
-        })
-        .await
-        .unwrap();
+    create_cache_tables(&db).await;
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -485,6 +507,7 @@ async fn pulse_check_uses_the_public_beat_instance_and_vapor_defaults() {
         )
         .unwrap();
         app.boot().await.unwrap();
+        prepare_database_cache(&app).await;
         let listener = Arc::new(BeatInstances::default());
         app.app()
             .make::<openrust::events::Dispatcher>()
@@ -595,6 +618,7 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
         .assert_successful();
     let storage = app.app().make::<DatabaseStorage>().await.unwrap();
     let db = storage.connection();
+    prepare_database_cache(&app).await;
     let driver = db.get_driver_name();
     let non_strict = driver == "mysql" && std::env::var_os("PULSE_TEST_MYSQL_NON_STRICT").is_some();
     if driver == "mysql" {
