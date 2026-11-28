@@ -7,19 +7,19 @@
 在應用根目錄試算、產生或建置發行版本。部署後在應用目錄執行打包好的二進位檔，目標電腦無需 Cargo。
 
 ```sh
-cargo run --features web3 -- artisan wallet:vanity --estimate
-cargo run --features web3 -- artisan wallet:vanity --count=1
+cargo run --features web3 -- artisan web3:wallet:vanity --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --count=1
 ```
 
 省略 `--count` 時，程式會持續搜尋並儲存命中結果。指定 `--count=1` 時，儲存一個後結束。續跑沿用建立工作時的數量設定。
 
 ```powershell
-.\main.exe artisan wallet:vanity --count=1
-.\main.exe artisan wallet:vanity --resume=TASK_ID --threads=4
-.\main.exe artisan wallet:vanity --export=TASK_ID --output=wallets
+.\main.exe artisan web3:wallet:vanity --count=1
+.\main.exe artisan web3:wallet:vanity --resume=TASK_ID --threads=4
+.\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
 ```
 
-Unix 使用 `./main`。將 `TASK_ID` 換成搜尋命令輸出的工作 ID。建置時啟用擴充的二進位檔會註冊 `wallet:vanity`。
+Unix 使用 `./main`。將 `TASK_ID` 換成搜尋命令輸出的工作 ID。建置時啟用擴充的二進位檔會註冊 `web3:wallet:vanity`。
 
 ## 按作業系統打包
 
@@ -52,7 +52,7 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 在目標系統解壓縮，在執行檔旁建立 `.env`，再用下列命令驗證擴充。Linux 和 macOS 使用 `./main`。原生建置工具與執行期相依需求請見[部署指南](../../getting-started/deployment.md)。
 
 ```powershell
-.\main.exe artisan wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
 ```
 
 ## 靚號 Mini 版
@@ -89,11 +89,11 @@ WEB3_VANITY_EXCLUDE=4
 ```
 
 ```sh
-cargo run --features web3 -- artisan wallet:vanity --estimate
-cargo run --features web3 -- artisan wallet:vanity --count=1
+cargo run --features web3 -- artisan web3:wallet:vanity --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --count=1
 ```
 
-打包後的 Windows 執行檔可使用 `./main.exe artisan wallet:vanity --estimate`。修改 `.env` 後，下次執行即讀取新規則，無需重新建置。啟用設定快取時，先執行 `artisan config:clear` 或重新執行 `artisan config:cache`。
+打包後的 Windows 執行檔可使用 `./main.exe artisan web3:wallet:vanity --estimate`。修改 `.env` 後，下次執行即讀取新規則，無需重新建置。啟用設定快取時，先執行 `artisan config:clear` 或重新執行 `artisan config:cache`。
 
 `--prefix`、`--suffix` 與 `--exclude` 可逐項覆寫 `.env` 的值。`--resume` 使用建立工作時儲存的規則快照。
 

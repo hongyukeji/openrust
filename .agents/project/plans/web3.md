@@ -1,6 +1,6 @@
 # Web3 SDK 扩展与 EVM 靓号钱包开发计划
 
-首版已实现并完成 Windows 验收，见[验收记录](../audits/web3/README.md)。计划范围包括可选的 `openrust-web3` 扩展及首个离线钱包用例 `wallet:vanity`。扩展默认关闭，由需要 Web3 的应用显式启用。
+首版已实现并完成 Windows 验收，见[验收记录](../audits/web3/README.md)。计划范围包括可选的 `openrust-web3` 扩展及首个离线钱包用例 `web3:wallet:vanity`。扩展默认关闭，由需要 Web3 的应用显式启用。
 
 ## 方案调研与复用
 
@@ -19,7 +19,7 @@
 
 - 应用骨架沿用现有扩展的 Cargo 装配方式，通过默认关闭的 `web3` feature 启用可选依赖 `openrust-web3`。Web3 SDK 依赖由扩展包管理。应用显式启用后通过现有包发现加载 Provider，配置模板按需发布。
 - 包级 Provider 负责服务绑定、配置合并与发布、命令注册。配置沿用 `config/web3.rs`，发布标签沿用同类扩展的命名习惯，使用 `web3-config`。靓号从 `.env` 读取匹配规则，链上连接使用 `web3.connections`。
-- `wallet:vanity` 沿用 Artisan 的“命名空间:动作”命名。命令负责解析选项、读取密码、调用搜索和输出状态。首版用一个命令完成试算、运行和恢复，内部服务各自处理规则匹配、搜索和 SQLite 持久化。钱包操作直接复用 Alloy 类型及 API，链上阶段按实际调用场景提供容器注入。
+- `web3:wallet:vanity` 沿用 Artisan 的“命名空间:动作”命名。命令负责解析选项、读取密码、调用搜索和输出状态。首版用一个命令完成试算、运行和恢复，内部服务各自处理规则匹配、搜索和 SQLite 持久化。钱包操作直接复用 Alloy 类型及 API，链上阶段按实际调用场景提供容器注入。
 - 任务级单写者是恢复正确性的约束。框架的 `--isolated` 是调用方可选的命令隔离开关，任务存储需要自动保护同一任务的写入。每小时保存由搜索进程内部计时，命中及优雅退出触发立即保存。 [Laravel Artisan 命令隔离](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/artisan.md#isolatable-commands) · [当前命令定义](../../../vendor/openrust-framework/src/console/command.rs)
 
 ## 交付顺序
@@ -44,10 +44,10 @@
 
 | 调用 | 行为 |
 | --- | --- |
-| `wallet:vanity --estimate` | 校验并显示最终规则、命中概率和平均尝试数。无需密码，调用结束后无任务或钱包文件。 |
-| `wallet:vanity --count=1` | 创建离线任务，提示解锁凭据，输出任务 ID，保存一个命中后结束。 |
-| `wallet:vanity --resume=<任务ID>` | 加载已有规则、目标数量和进度。已达到目标时报告已完成并成功返回。 |
-| `wallet:vanity --export=<任务ID> --output=<目录>` | 导出已保存的加密 Keystore。重复导出同一内容视为成功，目标名称已有不同内容时报错。 |
+| `web3:wallet:vanity --estimate` | 校验并显示最终规则、命中概率和平均尝试数。无需密码，调用结束后无任务或钱包文件。 |
+| `web3:wallet:vanity --count=1` | 创建离线任务，提示解锁凭据，输出任务 ID，保存一个命中后结束。 |
+| `web3:wallet:vanity --resume=<任务ID>` | 加载已有规则、目标数量和进度。已达到目标时报告已完成并成功返回。 |
+| `web3:wallet:vanity --export=<任务ID> --output=<目录>` | 导出已保存的加密 Keystore。重复导出同一内容视为成功，目标名称已有不同内容时报错。 |
 
 - 新任务须指定至少一个非空规则条件。可用 `--prefix`、`--suffix`、`--exclude` 逐项覆盖环境变量，显式空值表示清除该项。最终没有任何有效匹配条件时报错。
 - `--count` 接受正整数，省略时不限。`--threads` 接受正整数，默认使用进程可用并行度。`--max-runtime` 默认无限时。`--checkpoint-interval` 默认 `1h`，时长选项接受带 `s`、`m` 或 `h` 单位的正整数。恢复时可指定线程数、时限和保存间隔，规则和目标数量以任务快照为准。

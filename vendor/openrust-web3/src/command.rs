@@ -11,9 +11,8 @@ use crate::vanity_command::{Request, syntax};
 struct VanityCommand(CommandDefinition);
 
 pub(crate) fn register() -> Result<(), ConsoleError> {
-    Artisan::add(Box::new(VanityCommand(CommandDefinition::new(syntax(
-        "wallet:vanity",
-    )))))?;
+    let command = syntax("web3:wallet:vanity").alias("wallet:vanity");
+    Artisan::add(Box::new(VanityCommand(CommandDefinition::new(command))))?;
     Ok(())
 }
 

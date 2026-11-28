@@ -34,7 +34,7 @@ def main():
         env = dict(os.environ, APP_BASE_PATH=str(args.app.resolve()), APP_STORAGE_PATH=str(storage))
         command = [str(args.binary.resolve())]
         if not args.mini:
-            command.extend(("artisan", "wallet:vanity"))
+            command.extend(("artisan", "web3:wallet:vanity"))
 
         def run(*options, password="", status=0):
             process = subprocess.run(

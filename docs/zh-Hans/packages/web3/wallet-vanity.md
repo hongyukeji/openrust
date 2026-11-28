@@ -7,19 +7,19 @@
 在应用根目录试算、生成或构建发行版。部署时在应用目录运行发行版二进制，目标机器无需 Cargo。
 
 ```sh
-cargo run --features web3 -- artisan wallet:vanity --estimate
-cargo run --features web3 -- artisan wallet:vanity --count=1
+cargo run --features web3 -- artisan web3:wallet:vanity --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --count=1
 ```
 
 省略 `--count` 时，程序会持续搜索并保存命中。指定 `--count=1` 时，保存一个后退出。续跑沿用任务创建时的数量设置。
 
 ```powershell
-.\main.exe artisan wallet:vanity --count=1
-.\main.exe artisan wallet:vanity --resume=TASK_ID --threads=4
-.\main.exe artisan wallet:vanity --export=TASK_ID --output=wallets
+.\main.exe artisan web3:wallet:vanity --count=1
+.\main.exe artisan web3:wallet:vanity --resume=TASK_ID --threads=4
+.\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
 ```
 
-Unix 使用 `./main`。把 `TASK_ID` 替换为命令输出的任务 ID。打包时启用扩展的二进制会注册 `wallet:vanity`。
+Unix 使用 `./main`。把 `TASK_ID` 替换为命令输出的任务 ID。打包时启用扩展的二进制会注册 `web3:wallet:vanity`。
 
 ## 按操作系统打包
 
@@ -52,7 +52,7 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 在目标系统解包，在二进制旁创建 `.env`，用下面的命令验证扩展。Linux 和 macOS 使用 `./main`。原生构建工具要求和运行时依赖见[部署指南](../../getting-started/deployment.md)。
 
 ```powershell
-.\main.exe artisan wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
 ```
 
 ## 靓号 Mini 版
@@ -89,11 +89,11 @@ WEB3_VANITY_EXCLUDE=4
 ```
 
 ```sh
-cargo run --features web3 -- artisan wallet:vanity --estimate
-cargo run --features web3 -- artisan wallet:vanity --count=1
+cargo run --features web3 -- artisan web3:wallet:vanity --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --count=1
 ```
 
-打包后的 Windows 二进制可运行 `./main.exe artisan wallet:vanity --estimate`。修改 `.env` 后，下一次命令会读取新规则，无需重新构建。启用配置缓存时，先运行 `artisan config:clear` 或重新执行 `artisan config:cache`。
+打包后的 Windows 二进制可运行 `./main.exe artisan web3:wallet:vanity --estimate`。修改 `.env` 后，下一次命令会读取新规则，无需重新构建。启用配置缓存时，先运行 `artisan config:clear` 或重新执行 `artisan config:cache`。
 
 `--prefix`、`--suffix` 和 `--exclude` 可逐项覆盖 `.env` 的值。`--resume` 使用创建任务时保存的规则快照。
 

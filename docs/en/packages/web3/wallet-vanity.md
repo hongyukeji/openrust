@@ -7,19 +7,19 @@
 From the application root, estimate a search, generate a wallet, or build the release. Run the deployed executable from the application directory. Cargo is optional on the target machine.
 
 ```sh
-cargo run --features web3 -- artisan wallet:vanity --estimate
-cargo run --features web3 -- artisan wallet:vanity --count=1
+cargo run --features web3 -- artisan web3:wallet:vanity --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --count=1
 ```
 
 Omit `--count` to keep searching and saving matches. Set `--count=1` to stop after saving one match. A resumed task uses its original limit.
 
 ```powershell
-.\main.exe artisan wallet:vanity --count=1
-.\main.exe artisan wallet:vanity --resume=TASK_ID --threads=4
-.\main.exe artisan wallet:vanity --export=TASK_ID --output=wallets
+.\main.exe artisan web3:wallet:vanity --count=1
+.\main.exe artisan web3:wallet:vanity --resume=TASK_ID --threads=4
+.\main.exe artisan web3:wallet:vanity --export=TASK_ID --output=wallets
 ```
 
-Use `./main` on Unix. Replace `TASK_ID` with the ID printed by the search. A binary built with the extension registers `wallet:vanity`.
+Use `./main` on Unix. Replace `TASK_ID` with the ID printed by the search. A binary built with the extension registers `web3:wallet:vanity`.
 
 ## Package for each operating system
 
@@ -52,7 +52,7 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 Extract the archive on the target system, create `.env` next to the executable, and verify the extension with the command below. Use `./main` on Linux and macOS. See the [deployment guide](../../getting-started/deployment.md) for native build tools and runtime dependencies.
 
 ```powershell
-.\main.exe artisan wallet:vanity --prefix=88 --suffix= --exclude= --estimate
+.\main.exe artisan web3:wallet:vanity --prefix=88 --suffix= --exclude= --estimate
 ```
 
 ## Mini executable
@@ -89,11 +89,11 @@ WEB3_VANITY_EXCLUDE=4
 ```
 
 ```sh
-cargo run --features web3 -- artisan wallet:vanity --estimate
-cargo run --features web3 -- artisan wallet:vanity --count=1
+cargo run --features web3 -- artisan web3:wallet:vanity --estimate
+cargo run --features web3 -- artisan web3:wallet:vanity --count=1
 ```
 
-With a packaged Windows binary, use `./main.exe artisan wallet:vanity --estimate`. The next command reads your `.env` changes without rebuilding. If configuration caching is enabled, run `artisan config:clear` or regenerate the cache with `artisan config:cache` first.
+With a packaged Windows binary, use `./main.exe artisan web3:wallet:vanity --estimate`. The next command reads your `.env` changes without rebuilding. If configuration caching is enabled, run `artisan config:clear` or regenerate the cache with `artisan config:cache` first.
 
 Use `--prefix`, `--suffix`, and `--exclude` to override individual `.env` values. `--resume` uses the rule saved when the task was created.
 
