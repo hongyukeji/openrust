@@ -162,28 +162,27 @@ pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
             continue;
         }
         let path = format!("{}/request", directory(&id));
-        let job = disk
-            .get(&path)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|bytes| {
-                std::str::from_utf8(&bytes)
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(crate::usage::image_tasks::EXECUTION_SECONDS),
+            async {
+                let job = disk
+                    .get(&path)
+                    .await
                     .ok()
-                    .and_then(|sealed| crypt.decrypt_string(sealed).ok())
-            })
-            .and_then(|bytes| serde_json::from_slice::<Job>(&bytes).ok())
-            .filter(|job| job.id == id);
-        let result = match job {
-            Some(job) => tokio::time::timeout(
-                std::time::Duration::from_secs(300),
-                execute(gateway, &disk, &owner, job),
-            )
-            .await
-            .ok()
-            .flatten(),
-            None => None,
-        };
+                    .flatten()
+                    .and_then(|bytes| {
+                        std::str::from_utf8(&bytes)
+                            .ok()
+                            .and_then(|sealed| crypt.decrypt_string(sealed).ok())
+                    })
+                    .and_then(|bytes| serde_json::from_slice::<Job>(&bytes).ok())
+                    .filter(|job| job.id == id);
+                execute(gateway, &disk, &owner, job?).await
+            },
+        )
+        .await
+        .ok()
+        .flatten();
         let (status, body) = result.unwrap_or_else(|| {
             (
                 502,
@@ -201,6 +200,24 @@ pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
         processed += 1;
     }
     Ok(processed)
+}
+
+pub(crate) async fn recover(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
+    let store = gateway
+        .usage_store
+        .as_ref()
+        .ok_or(DatabaseError::InvalidScalar)?;
+    let disk = disk(gateway).ok_or(DatabaseError::InvalidScalar)?;
+    let at = crate::managed_keys::now();
+    let mut recovered = 0;
+    for row in store.interrupted_image_tasks(at, limit).await? {
+        let id = crate::managed_keys::text(&row, "id")?;
+        if valid_id(&id) && store.close_interrupted_image_task(&id, at).await? {
+            let _ = disk.delete_directory(&directory(&id)).await;
+            recovered += 1;
+        }
+    }
+    Ok(recovered)
 }
 
 pub(crate) async fn prune(gateway: &Gateway, limit: u64) -> DatabaseResult<(u64, u64)> {

@@ -6,6 +6,8 @@ use crate::managed_keys::{integer, now, text};
 use super::UsageStore;
 
 const TABLE: &str = "ai_gateway_image_tasks";
+pub(crate) const EXECUTION_SECONDS: u64 = 300;
+const CLAIM_SECONDS: i64 = EXECUTION_SECONDS as i64 + 60;
 
 impl UsageStore {
     pub(crate) async fn queue_image_task(
@@ -51,6 +53,10 @@ impl UsageStore {
             .update(Record::from([
                 ("status".into(), "processing".into()),
                 ("expires_at".into(), at.saturating_add(86_400).into()),
+                (
+                    "claim_deadline".into(),
+                    at.saturating_add(CLAIM_SECONDS).into(),
+                ),
             ]))
             .await?
             == 1)
@@ -86,6 +92,50 @@ impl UsageStore {
             return Err(DatabaseError::InvalidScalar);
         }
         Ok(())
+    }
+
+    pub(crate) async fn interrupted_image_tasks(
+        &self,
+        at: i64,
+        limit: u64,
+    ) -> DatabaseResult<Vec<Row>> {
+        self.connection
+            .table(TABLE)
+            .use_write_pdo()
+            .select(["id"])
+            .r#where("status", "=", "processing")
+            .r#where("claim_deadline", "<=", at)
+            .r#where("expires_at", ">", at)
+            .order_by("claim_deadline", "asc")
+            .order_by("id", "asc")
+            .limit(limit)
+            .get()
+            .await
+    }
+
+    pub(crate) async fn close_interrupted_image_task(
+        &self,
+        id: &str,
+        at: i64,
+    ) -> DatabaseResult<bool> {
+        let error =
+            json!({"code":"image_task_interrupted","message":"图片任务执行中断，结果待核对"});
+        Ok(self
+            .connection
+            .table(TABLE)
+            .r#where("id", "=", id)
+            .r#where("status", "=", "processing")
+            .r#where("claim_deadline", "<=", at)
+            .r#where("expires_at", ">", at)
+            .update(Record::from([
+                ("status".into(), "failed".into()),
+                ("completed_at".into(), at.into()),
+                ("expires_at".into(), at.saturating_add(86_400).into()),
+                ("http_status".into(), 502_i64.into()),
+                ("response".into(), error.to_string().into()),
+            ]))
+            .await?
+            == 1)
     }
 
     pub(crate) async fn expired_image_tasks(
