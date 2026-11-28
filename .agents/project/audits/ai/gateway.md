@@ -1197,3 +1197,5 @@ G07 的下游入口已按官方事件参考校验转向帧字段和用户消息�
 原生 Responses WebSocket 的上游连接在终态通过网关校验并结算后才进入空闲池。回环夹具发送归属匹配但包含无法封装的压缩输出的终态，网关返回错误、关闭上游，下一轮建立新连接。正常终态后的连接复用继续通过。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-websocket-reuse-protection-*.log。
 
 G07 已接入单次文本转向的自动后继。显式 store=false、无工具且启用持久用量的原生通道，在发帧前按原模型和账号登记后继用量尝试，复用限流、输出配额和预算规则。回环夹具核对上游转向帧使用当前父响应 ID，并在同连接上发送 accepted、父响应以 steered 原因结束、后继创建及完成。账本分别记录两次尝试的不同输入及输出 Token。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-auto-steer-*.log。父响应正常完成、工具结果或审批续接、后继回放、多次转向、非文本输入及真实供应商仍待补验或实现。
+
+G07 已补验父响应正常完成后触发自动后继。父响应正常完成和因 steered 结束两条路径均在后继创建后注入带不同用量的重复父终态，网关丢弃重复帧，父响应及后继各只结算一次。Windows x64 与 Rust 1.95.0 在 SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-normal-parent-*.log。

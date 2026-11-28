@@ -931,30 +931,40 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         assert_eq!(connection, 0);
                         return;
                     }
-                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output" | "steer") {
+                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output" | "steer" | "steer-completed") {
                         assert_eq!(connection, match input {
                             "wrong-terminal" => 2,
                             "invalid-output" => 3,
                             "steer" => 4,
-                            _ => 5,
+                            "steer-completed" => 5,
+                            _ => 6,
                         });
                         let created = json!({"type":"response.created","response":{
                             "id":format!("resp_{input}"),"object":"response","model":"private-responses",
                             "status":"in_progress","output":[]}});
                         socket.send(Message::Text(created.to_string().into())).await.unwrap();
-                        if input == "steer" {
+                        if matches!(input, "steer" | "steer-completed") {
+                            let parent = format!("resp_{input}");
+                            let (status, tokens) = if input == "steer" { ("incomplete", 7) } else { ("completed", 17) };
+                            let mut terminal = json!({"type":format!("response.{status}"),"response":{
+                                "id":parent,"object":"response","status":status,"output":[],
+                                "usage":{"input_tokens":tokens,"output_tokens":1}}});
+                            if status == "incomplete" {
+                                terminal["response"]["incomplete_details"] = json!({"reason":"steered"});
+                            }
                             let request = timeout(Duration::from_secs(5), socket.recv()).await
                                 .unwrap().unwrap().unwrap();
                             assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
-                                json!({"type":"response.steer","previous_response_id":"resp_steer","input":"更新"}));
+                                json!({"type":"response.steer","previous_response_id":parent,"input":"更新"}));
+                            let mut duplicate = terminal.clone();
+                            duplicate["response"]["usage"]["input_tokens"] = 57.into();
                             for event in [
-                                json!({"type":"response.steer.accepted","steer":{"id":"steer_fixture","previous_response_id":"resp_steer"}}),
-                                json!({"type":"response.incomplete","response":{"id":"resp_steer","object":"response",
-                                    "status":"incomplete","incomplete_details":{"reason":"steered"},"output":[],
-                                    "usage":{"input_tokens":7,"output_tokens":1}}}),
+                                json!({"type":"response.steer.accepted","steer":{"id":"steer_fixture","previous_response_id":parent}}),
+                                terminal,
                                 json!({"type":"response.created","response":{"id":"resp_successor","object":"response","status":"in_progress","output":[]}}),
+                                duplicate,
                                 json!({"type":"response.completed","response":{"id":"resp_successor","object":"response",
-                                    "status":"completed","output":[],"usage":{"input_tokens":11,"output_tokens":3}}}),
+                                    "status":"completed","output":[],"usage":{"input_tokens":tokens + 4,"output_tokens":3}}}),
                             ] {
                                 socket.send(Message::Text(event.to_string().into())).await.unwrap();
                             }
@@ -1095,31 +1105,35 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             assert_eq!(event["type"], kind, "{event}");
         }
     }
-    let request =
-        json!({"type":"response.create","model":"public-responses","input":"steer","store":false});
-    socket
-        .send(WebSocketMessage::Text(request.to_string().into()))
-        .await?;
-    let frame = timeout(Duration::from_secs(5), socket.next())
-        .await?
-        .unwrap()?;
-    let event: Value = serde_json::from_str(frame.to_text()?)?;
-    assert_eq!(event["type"], "response.created");
-    let steer = json!({"type":"response.steer","previous_response_id":event["response"]["id"],"input":"更新"});
-    socket
-        .send(WebSocketMessage::Text(steer.to_string().into()))
-        .await?;
-    for kind in [
-        "response.steer.accepted",
-        "response.incomplete",
-        "response.created",
-        "response.completed",
+    for (input, parent_terminal) in [
+        ("steer", "response.incomplete"),
+        ("steer-completed", "response.completed"),
     ] {
+        let request = json!({"type":"response.create","model":"public-responses","input":input,"store":false});
+        socket
+            .send(WebSocketMessage::Text(request.to_string().into()))
+            .await?;
         let frame = timeout(Duration::from_secs(5), socket.next())
             .await?
             .unwrap()?;
         let event: Value = serde_json::from_str(frame.to_text()?)?;
-        assert_eq!(event["type"], kind, "{event}");
+        assert_eq!(event["type"], "response.created");
+        let steer = json!({"type":"response.steer","previous_response_id":event["response"]["id"],"input":"更新"});
+        socket
+            .send(WebSocketMessage::Text(steer.to_string().into()))
+            .await?;
+        for kind in [
+            "response.steer.accepted",
+            parent_terminal,
+            "response.created",
+            "response.completed",
+        ] {
+            let frame = timeout(Duration::from_secs(5), socket.next())
+                .await?
+                .unwrap()?;
+            let event: Value = serde_json::from_str(frame.to_text()?)?;
+            assert_eq!(event["type"], kind, "{event}");
+        }
     }
     let event = json!({"type":"response.create","model":"public-responses","input":"client-close","store":true});
     socket
@@ -1160,7 +1174,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 6);
+    assert_eq!(connections.load(Ordering::SeqCst), 7);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1179,8 +1193,9 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 11, "{report}");
-    for (input, output) in [(7, 1), (11, 3)] {
+    assert_eq!(rows.len(), 13, "{report}");
+    assert!(rows.iter().all(|row| row["input_tokens"] != 57));
+    for (input, output) in [(7, 1), (11, 3), (17, 1), (21, 3)] {
         assert_eq!(
             rows.iter()
                 .filter(|row| row["input_tokens"] == input
@@ -1221,7 +1236,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        6
+        8
     );
     assert_eq!(
         rows.iter()
