@@ -37,6 +37,10 @@ impl Amount {
         Self(i128::from(atoms))
     }
 
+    pub(crate) fn from_wide_atoms(atoms: i128) -> Self {
+        Self(atoms)
+    }
+
     pub(crate) fn atoms(self) -> Option<i64> {
         self.0.try_into().ok()
     }

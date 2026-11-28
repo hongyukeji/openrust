@@ -16,6 +16,90 @@ use tokio::{
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult {
+    use openrust::http::client::{Factory, Response};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("costs.sqlite");
+    fs::File::create(&database)?;
+    let env_file = files.path().join("gateway.env");
+    fs::write(
+        &env_file,
+        "AI_GATEWAY_ENABLED=true\nOPENAI_ADMIN_API_KEY=cost-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX=ocp_\n",
+    )?;
+    let mut app = background_app(&env_file, &database)?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let factory = app.app().make::<Factory>().await?;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    factory.fake(move |request| {
+        assert_eq!(request.url().host_str(), Some("api.openai.com"));
+        assert_eq!(request.url().path(), "/v1/organization/costs");
+        assert_eq!(request.headers()["authorization"], "Bearer cost-fixture");
+        let parameters: BTreeMap<_, _> = request.url().query_pairs().collect();
+        assert_eq!(parameters["start_time"], "86400");
+        assert_eq!(parameters["end_time"], "172800");
+        assert_eq!(parameters["bucket_width"], "1d");
+        assert_eq!(parameters["project_ids[]"], "proj_fixture");
+        assert_eq!(parameters["group_by[]"], "project_id");
+        let call = observed.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(parameters.get("page").map(|value| value.as_ref()), (call % 2 == 1).then_some("next"));
+        let (status, amount, currency, next) = match call {
+            1 => (StatusCode::SERVICE_UNAVAILABLE, "0", "usd", false),
+            n if n % 2 == 0 => (StatusCode::OK, "1.25001e-1", "usd", true),
+            3 | 5 => (StatusCode::OK, "0.02", "eur", false),
+            7 => (StatusCode::OK, "0.012", "usd", false),
+            _ => panic!("意外的组织成本请求"),
+        };
+        let cursor = if next { r#""next""# } else { "null" };
+        let body = format!(r#"{{"data":[{{"start_time":86400,"end_time":172800,"results":[{{"project_id":"proj_fixture","amount":{{"currency":"{currency}","value":{amount}}}}}]}}],"has_more":{next},"next_page":{cursor}}}"#);
+        Some(Ok(Response::new(status, http::HeaderMap::new(), body)))
+    });
+    let run = [
+        "ai:gateway:billing:pull-openai",
+        "86400",
+        "proj_fixture",
+        "openai",
+        "--actor=fixture",
+        "--complete",
+    ];
+    let failed = app.artisan(run).await;
+    assert_ne!(failed.status, 0);
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    let imported = app.artisan(run).await;
+    imported.assert_successful();
+    let imported: Value = serde_json::from_str(&imported.stdout)?;
+    assert_eq!(imported["complete"], true);
+    assert_eq!(imported["totals"].as_array().unwrap().len(), 2);
+    assert_eq!(imported["totals"][1]["reported"], "0.125001");
+    let replay = app.artisan(run).await;
+    replay.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&replay.stdout)?["duplicate"],
+        true
+    );
+    let corrected = app.artisan(run.into_iter().chain(["--revision=2"])).await;
+    corrected.assert_successful();
+    let corrected: Value = serde_json::from_str(&corrected.stdout)?;
+    assert_ne!(corrected["report_id"], imported["report_id"]);
+    assert_eq!(corrected["totals"][0]["reported"], "0.137001");
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 8);
+    Ok(())
+}
+
+#[tokio::test]
 async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() -> TestResult {
     use axum::extract::ws::{Message, WebSocketUpgrade};
     use axum::response::IntoResponse;

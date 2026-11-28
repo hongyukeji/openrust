@@ -150,6 +150,44 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
     )?
     .with_help_namespace(NAMESPACE)?;
     Artisan::command_with(
+        "ai:gateway:billing:pull-openai {day : UTC 午夜 Unix 秒} {project : OpenAI 项目 ID} {provider : 网关具名上游连接} {--revision= : 报表版本} {--complete : 已确认账期数据完整} {--actor= : 审计操作者}",
+        AsyncCommandCallback::new(|app, input, output| {
+            Box::pin(async move {
+                use crate::reconciliation::{openai_costs, valid};
+                let day = required(input, "day")?.parse::<i64>().ok()
+                    .filter(|day| *day >= 0 && day % openai_costs::DAY == 0)
+                    .ok_or_else(|| ConsoleError::new("账期日期须为 UTC 午夜 Unix 秒"))?;
+                if day.checked_add(openai_costs::DAY).is_none_or(|end| end > now()) {
+                    return Err(ConsoleError::new("组织报表拉取需要已结束的 UTC 日期"));
+                }
+                let project = required(input, "project")?;
+                let provider = required(input, "provider")?;
+                let actor = required(input, "actor")?;
+                if !valid(project, 128) || !valid(provider, 255) || !valid(actor, 128) {
+                    return Err(ConsoleError::new("无效的项目、上游连接或审计操作者"));
+                }
+                let revision = positive(input, "revision")?.unwrap_or(1);
+                let gateway = Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let store = gateway.usage_store.as_ref().ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let environment = app.make::<openrust::config::Environment>().await
+                    .map_err(|_| ConsoleError::new("无法读取组织成本凭据配置"))?;
+                let token = environment.get("OPENAI_ADMIN_API_KEY")
+                    .filter(|token| !token.trim().is_empty())
+                    .ok_or_else(|| ConsoleError::new("请配置 OPENAI_ADMIN_API_KEY"))?;
+                let report = openai_costs::fetch(&token, project, provider, day, revision, input.has_option("complete"))
+                    .await?;
+                let result = store.import_cost_report(report, actor.into()).await
+                    .map_err(|error| match error {
+                        openrust::database::DatabaseError::InvalidQuery(reason) => ConsoleError::new(reason),
+                        _ => ConsoleError::new("无法导入网关账单"),
+                    })?;
+                write_json(output, json!(result))?;
+                Ok(0)
+            })
+        }),
+    )?
+    .with_help_namespace(NAMESPACE)?;
+    Artisan::command_with(
         "ai:gateway:billing:adjust {file : 费用调整 JSON 文件} {--actor= : 审计操作者}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
