@@ -196,12 +196,13 @@ impl Request {
         dir: &Path,
         password: &str,
         export_after: Option<&Path>,
-        mut report: impl FnMut(String),
+        mut report: impl FnMut(search::Report),
     ) -> Result<i32, Error> {
+        let mut line = |message| report(search::Report::Line(message));
         let (new, resume, options) = match self {
             Self::Estimate(rule, matcher) => {
                 let probability = matcher.probability();
-                report(format!(
+                line(format!(
                     "{} {:?}，{} {:?}，{} {:?}",
                     text("prefix"),
                     rule.prefix,
@@ -210,7 +211,7 @@ impl Request {
                     text("exclude"),
                     rule.exclude_middle
                 ));
-                report(format!(
+                line(format!(
                     "{} {probability:e}，{} {:.6e}",
                     text("probability"),
                     text("attempts"),
@@ -223,7 +224,7 @@ impl Request {
                     .await?
                     .export(id, &destination, password)
                     .await?;
-                report(format!(
+                line(format!(
                     "{} {count}\n{} {}",
                     text("exported"),
                     text("csv"),
@@ -295,7 +296,7 @@ impl Request {
             } else {
                 text("new_task")
             };
-            report(format!(
+            line(format!(
                 "{mode}\n{}  {}\n{}  {}\n{}  {}\n{}  {target}    {}  {}",
                 text("prefix"),
                 rule_value(&task.rule.prefix),
@@ -311,17 +312,12 @@ impl Request {
         let code = search::run(&mut store, task, password, options, desktop, &mut report).await?;
         if let Some(destination) = export_after {
             let count = store.export_locked(id, destination, password).await?;
-            let status = if code == 130 {
-                text("paused")
-            } else {
-                text("completed")
-            };
-            report(format!(
-                "\n{status}\n{}  {count}\n{}\n  {}",
+            report(search::Report::Line(format!(
+                "{}  {count}\n{}\n  {}",
                 text("exported"),
                 text("csv"),
                 destination.join(format!("{id}.csv")).display()
-            ));
+            )));
         }
         Ok(code)
     }

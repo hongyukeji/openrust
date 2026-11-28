@@ -2,7 +2,7 @@ use crate::localization::text;
 
 use std::{
     sync::Arc,
-    time::{Duration, Instant, SystemTime},
+    time::{Duration, Instant},
 };
 
 use aws_lc_rs::hmac;
@@ -18,6 +18,12 @@ pub(crate) struct Options {
     pub threads: usize,
     pub interval: Duration,
     pub limit: Option<Duration>,
+}
+
+pub(crate) enum Report {
+    Line(String),
+    Hits(String),
+    Progress(String),
 }
 
 fn candidate(seed: &hmac::Key, index: i64) -> Option<PrivateKeySigner> {
@@ -44,17 +50,15 @@ pub(crate) async fn run(
     password: &str,
     options: Options,
     desktop: bool,
-    mut report: impl FnMut(String),
+    mut report: impl FnMut(Report),
 ) -> Result<i32, Error> {
-    report(format!("{} {}", text("task_id"), task.id));
+    report(Report::Line(format!("{} {}", text("task_id"), task.id)));
     if task.target.is_some_and(|target| task.saved >= target) {
-        if !desktop {
-            report(text("completed").into());
-        }
+        report(Report::Line(text("completed")));
         return Ok(0);
     }
     if desktop {
-        report(format!("\n{}", text("searching")));
+        report(Report::Line(format!("\n{}", text("searching"))));
     }
 
     let matcher = Arc::new(task.rule.compile()?);
@@ -67,10 +71,9 @@ pub(crate) async fn run(
     let signal = interrupt();
     tokio::pin!(signal);
     let start = Instant::now();
-    let mut progress = start;
     let mut last_save = start;
-    let mut saved_at = SystemTime::now();
     let initial = task.cursor;
+    let mut last_sample = (start, initial);
     let mut durable = initial;
     let mut exit = None;
     let mut cached = None;
@@ -150,48 +153,50 @@ pub(crate) async fn run(
             })?;
             durable = task.cursor;
             last_save = Instant::now();
-            saved_at = SystemTime::now();
-            for address in saved {
-                report(format!("{} {address}", text("saved")));
-            }
-            if !desktop {
-                report(format!("{} {durable}", text("checkpoint")));
+            if !saved.is_empty() {
+                let label = text("saved");
+                let lines = saved
+                    .iter()
+                    .map(|address| format!("{label} {address}"))
+                    .collect::<Vec<_>>();
+                report(Report::Hits(lines.join("\n")));
             }
         }
-        if progress.elapsed() >= Duration::from_secs(5)
-            || exit.is_some()
-            || task.target.is_some_and(|target| task.saved >= target)
-        {
-            let speed = (task.cursor - initial) as f64 / start.elapsed().as_secs_f64();
-            if desktop {
-                report(format!(
-                    "{} {}  |  {} {}  |  {:.0} {}  |  {} {durable}",
-                    text("checked"),
-                    task.cursor,
-                    text("matches"),
-                    task.saved,
-                    speed,
-                    text("per_second"),
-                    text("checkpoint")
-                ));
+        let completed = task.target.is_some_and(|target| task.saved >= target);
+        let stopping = exit.is_some() || completed;
+        let now = Instant::now();
+        let sample_elapsed = now.duration_since(last_sample.0);
+        if stopping || sample_elapsed >= Duration::from_secs(5) {
+            let elapsed = now.duration_since(start);
+            let seconds = elapsed.as_secs();
+            let (speed_label, candidates, duration) = if stopping {
+                (text("average_speed"), task.cursor - initial, elapsed)
             } else {
-                let last = saved_at
-                    .duration_since(SystemTime::UNIX_EPOCH)
-                    .unwrap_or_default()
-                    .as_secs();
-                report(format!(
-                    "{} {}, {} {:.0}, {} {}, {} {durable}, {} {last} (Unix s)",
-                    text("checked"),
-                    task.cursor,
-                    text("rate"),
-                    speed,
-                    text("matches"),
-                    task.saved,
-                    text("checkpoint"),
-                    text("timestamp")
-                ));
+                (text("speed"), task.cursor - last_sample.1, sample_elapsed)
+            };
+            let speed = candidates as f64 / duration.as_secs_f64().max(f64::EPSILON);
+            let summary = format!(
+                "{speed_label} {speed:.0} {}  |  {} {}  |  {} {}  |  {} {:02}:{:02}:{:02}",
+                text("per_second"),
+                text("checked"),
+                task.cursor,
+                text("saved"),
+                task.saved,
+                text("elapsed"),
+                seconds / 3600,
+                seconds / 60 % 60,
+                seconds % 60,
+            );
+            if stopping {
+                let status = text(if completed { "completed" } else { "paused" });
+                report(Report::Line(format!("{status}\n{summary}")));
+            } else {
+                report(Report::Progress(format!(
+                    "{}  |  {summary}",
+                    text("search_status")
+                )));
+                last_sample = (now, task.cursor);
             }
-            progress = Instant::now();
         }
     }
     Ok(exit.unwrap_or(0))

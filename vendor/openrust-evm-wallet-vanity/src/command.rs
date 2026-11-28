@@ -1,5 +1,7 @@
 use crate::localization::text;
 
+use std::io::{self, IsTerminal as _};
+
 use openrust::{
     config::{Environment, Value},
     console::{
@@ -11,7 +13,10 @@ use openrust::{
 };
 use zeroize::Zeroizing;
 
-use crate::vanity_command::{Request, syntax};
+use crate::{
+    search::Report,
+    vanity_command::{Request, syntax},
+};
 
 struct VanityCommand(CommandDefinition);
 
@@ -140,17 +145,51 @@ impl Command for VanityCommand {
                 Zeroizing::default()
             };
             let destination = desktop.then(|| app.base_path().join("wallets"));
-            request
+            let progress = (output.streams_to_terminal()
+                && output.is_decorated()
+                && io::stdout().is_terminal())
+            .then(|| output.section().handle());
+            let result = request
                 .execute(
                     &app.storage_path("app/evm-wallet-vanity"),
                     &secret,
                     destination.as_deref(),
-                    |message| {
-                        let _ = output.write_raw(&format!("{message}\n"));
+                    |report| {
+                        let restore_progress = matches!(&report, Report::Hits(_));
+                        match report {
+                            Report::Line(message) | Report::Hits(message) => {
+                                let mut previous = String::new();
+                                if let Some(handle) = &progress
+                                    && let Ok(mut section) = output.section_output(handle)
+                                {
+                                    if restore_progress {
+                                        previous = section.get_content();
+                                    }
+                                    let _ = section.clear(None);
+                                }
+                                let _ = output.write_raw(&format!("{message}\n"));
+                                if !previous.is_empty()
+                                    && let Some(handle) = &progress
+                                    && let Ok(mut section) = output.section_output(handle)
+                                {
+                                    let _ = section.overwrite(previous.trim_end_matches('\n'));
+                                }
+                            }
+                            Report::Progress(message) => {
+                                if let Some(handle) = &progress
+                                    && let Ok(mut section) = output.section_output(handle)
+                                {
+                                    let _ = section.overwrite(message.as_str());
+                                }
+                            }
+                        }
                     },
                 )
-                .await
-                .map_err(ConsoleError::from_source)
+                .await;
+            if let Some(handle) = &progress {
+                output.section_output(handle)?.clear(None)?;
+            }
+            result.map_err(ConsoleError::from_source)
         })
     }
 }
