@@ -241,6 +241,11 @@ impl Settlement {
             .get("confirmed_error_usage")
             .and_then(serde_json::Value::as_bool)
             == Some(true);
+        let resource_usage = context.get("resource_usage");
+        let partial_realtime = resource_usage.is_some_and(|evidence| {
+            evidence["billable_audio_duration_ms"].is_u64()
+                || evidence["forwarded_text_input_events"].is_u64()
+        });
         let state = if !dispatch_started {
             "not_dispatched"
         } else if outcome == "completed"
@@ -252,18 +257,19 @@ impl Settlement {
                 && (input_only || output.is_some())
         {
             "final"
-        } else if [
-            input,
-            output,
-            images,
-            duration,
-            characters,
-            cache_read,
-            cache_written,
-            reasoning,
-        ]
-        .into_iter()
-        .any(|counter| counter.is_some())
+        } else if partial_realtime
+            || [
+                input,
+                output,
+                images,
+                duration,
+                characters,
+                cache_read,
+                cache_written,
+                reasoning,
+            ]
+            .into_iter()
+            .any(|counter| counter.is_some())
         {
             "partial"
         } else {
@@ -276,7 +282,7 @@ impl Settlement {
                 .get("endpoint")
                 .and_then(serde_json::Value::as_str)
                 .is_some_and(|endpoint| matches!(endpoint, "web_search" | "x_search")),
-            resource_usage: context.get("resource_usage").cloned(),
+            resource_usage: resource_usage.cloned(),
             state,
             input_only,
             status: count("status"),

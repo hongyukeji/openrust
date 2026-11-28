@@ -113,6 +113,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
             let row = &usage["usage"][0];
             if row["outcome"] == "client_disconnected" {
                 assert_eq!(row["resource_usage"], evidence);
+                assert_eq!(row["usage_state"], "partial");
                 assert_eq!(usage["usage"].as_array().unwrap().len(), 1);
                 break Ok::<_, serde_json::Error>(());
             }
