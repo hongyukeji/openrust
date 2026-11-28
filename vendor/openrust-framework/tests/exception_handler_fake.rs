@@ -310,6 +310,34 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     let detail = failure.unwrap_err().downcast::<String>().unwrap();
     assert!(detail.contains("响应不是有效 JSON"));
     assert!(detail.contains("fake-http"));
+    let json_response = second
+        .call(
+            http::Request::get("/failure")
+                .header("accept", "application/json")
+                .body(openrust::http::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        json_response
+            .json::<serde_json::Value>()
+            .unwrap()
+            .is_object()
+    );
+    let json_checks: [fn(&openrust::testing::TestResponse) -> &openrust::testing::TestResponse; 4] = [
+        |response| response.assert_json_path("absent", &serde_json::json!(true)),
+        |response| response.assert_json_fragment(&serde_json::json!({"absent": true})),
+        |response| response.assert_json_structure(&serde_json::json!({"absent": ["child"]})),
+        |response| response.assert_json_count(3, Some("absent")),
+    ];
+    for check in json_checks {
+        let failure =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&json_response)));
+        let detail = failure.unwrap_err().downcast::<String>().unwrap();
+        assert!(detail.contains("absent"));
+        assert!(detail.contains("fake-http"));
+    }
     let checks: [fn(&openrust::testing::TestResponse) -> &openrust::testing::TestResponse; 6] = [
         openrust::testing::TestResponse::assert_successful,
         openrust::testing::TestResponse::assert_client_error,

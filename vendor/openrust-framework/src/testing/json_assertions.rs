@@ -16,11 +16,13 @@ impl TestResponse {
         let actual = self.json_value();
         assert!(
             actual.is_array() || actual.is_object(),
-            "JSON 子集要求数组或对象"
+            "JSON 子集要求数组或对象{}",
+            self.response_diagnostic()
         );
         assert!(
             expected.is_array() || expected.is_object(),
-            "JSON 子集必须为数组或对象"
+            "JSON 子集必须为数组或对象{}",
+            self.response_diagnostic()
         );
         let replaced = replace_recursive(&actual, expected);
         assert!(
@@ -29,7 +31,8 @@ impl TestResponse {
             } else {
                 php_loose_value_equal(&actual, &replaced)
             },
-            "JSON 不包含预期子集 {expected}，实际为 {actual}"
+            "JSON 不包含预期子集 {expected}，实际为 {actual}{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -40,9 +43,17 @@ impl TestResponse {
         let actual = match &value {
             Value::Array(items) => items.len(),
             Value::Object(items) => items.len(),
-            _ => panic!("JSON 路径 {key:?} 不是可计数的数组或对象"),
+            _ => panic!(
+                "JSON 路径 {key:?} 不是可计数的数组或对象{}",
+                self.response_diagnostic()
+            ),
         };
-        assert_eq!(actual, count, "JSON 项目数量不匹配");
+        assert_eq!(
+            actual,
+            count,
+            "JSON 项目数量不匹配{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -59,7 +70,8 @@ impl TestResponse {
         let actual = data_get(&self.json_value(), Some(path)).unwrap_or(Value::Null);
         assert!(
             canonical_equal(&actual, expected),
-            "JSON 路径 {path} 的内容不匹配，实际 {actual}，预期 {expected}"
+            "JSON 路径 {path} 的内容不匹配，实际 {actual}，预期 {expected}{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -75,7 +87,11 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_json_fragment(&self, expected: &Value) -> &Self {
         let found = self.fragment_matches(expected);
-        assert!(found.iter().all(|found| *found), "JSON 缺少片段 {expected}");
+        assert!(
+            found.iter().all(|found| *found),
+            "JSON 缺少片段 {expected}{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -96,7 +112,8 @@ impl TestResponse {
             } else {
                 found.iter().all(|found| !found)
             },
-            "JSON 包含不应出现的片段 {unexpected}"
+            "JSON 包含不应出现的片段 {unexpected}{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -144,13 +161,22 @@ impl TestResponse {
             let pattern =
                 regex::Regex::new(&format!("^{pattern}(\\.|$)")).expect("JSON 路径正则表达式");
             Arr::dot(&actual)
-                .expect("JSON 深度超过支持范围")
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "JSON 深度超过支持范围，{error}{}",
+                        self.response_diagnostic()
+                    )
+                })
                 .keys()
                 .any(|key| pattern.is_match(key))
         } else {
             Arr::has(&actual, path)
         };
-        assert!(!exists, "JSON 包含不应出现的路径 {path}");
+        assert!(
+            !exists,
+            "JSON 包含不应出现的路径 {path}{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -190,11 +216,12 @@ impl TestResponse {
         if structure.is_null() {
             assert!(
                 response.is_array() || response.is_object(),
-                "响应 JSON 必须为数组或对象"
+                "响应 JSON 必须为数组或对象{}",
+                self.response_diagnostic()
             );
         } else {
             let data = if data.is_null() { &response } else { data };
-            check_structure(data, structure, exact);
+            check_structure(self, data, structure, exact);
         }
         self
     }
@@ -204,7 +231,8 @@ impl TestResponse {
         assert_eq!(
             encode(&sorted(&self.json_value())),
             encode(&sorted(expected)),
-            "JSON 内容不相似"
+            "JSON 内容不相似{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -212,7 +240,11 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_json_is_array(&self, key: Option<&str>) -> &Self {
         let value = data_get(&self.json_value(), key).unwrap_or(Value::Null);
-        assert!(is_php_list(&value), "JSON 路径 {key:?} 不是列表");
+        assert!(
+            is_php_list(&value),
+            "JSON 路径 {key:?} 不是列表{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -221,7 +253,8 @@ impl TestResponse {
         let value = data_get(&self.json_value(), key).unwrap_or(Value::Null);
         assert!(
             value.is_object() && !is_php_list(&value),
-            "JSON 路径 {key:?} 不是关联对象"
+            "JSON 路径 {key:?} 不是关联对象{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -417,11 +450,13 @@ pub(super) fn encode(value: &Value) -> String {
     }
 }
 
-fn check_structure(data: &Value, shape: &Value, exact: bool) {
+#[track_caller]
+fn check_structure(response: &TestResponse, data: &Value, shape: &Value, exact: bool) {
     let fields = entries(shape);
     assert!(
         shape.is_array() || shape.is_object(),
-        "JSON 结构必须为字段列表或嵌套对象"
+        "JSON 结构必须为字段列表或嵌套对象{}",
+        response.response_diagnostic()
     );
     let keys: Vec<_> = fields
         .iter()
@@ -438,14 +473,20 @@ fn check_structure(data: &Value, shape: &Value, exact: bool) {
     if exact {
         assert!(
             data.is_array() || data.is_object(),
-            "严格 JSON 结构要求数组或对象"
+            "严格 JSON 结构要求数组或对象{}",
+            response.response_diagnostic()
         );
         if keys != ["*"] {
             let mut actual: Vec<_> = entries(data).into_iter().map(|(key, _)| key).collect();
             let mut keys = keys.clone();
             actual.sort();
             keys.sort();
-            assert_eq!(actual, keys, "JSON 结构字段不匹配");
+            assert_eq!(
+                actual,
+                keys,
+                "JSON 结构字段不匹配{}",
+                response.response_diagnostic()
+            );
         }
     }
     for (key, value) in fields {
@@ -453,21 +494,33 @@ fn check_structure(data: &Value, shape: &Value, exact: bool) {
             if key == "*" {
                 assert!(
                     data.is_array() || data.is_object(),
-                    "JSON 通配结构要求数组或对象"
+                    "JSON 通配结构要求数组或对象{}",
+                    response.response_diagnostic()
                 );
                 for (_, item) in entries(data) {
-                    check_structure(&item, &value, exact);
+                    check_structure(response, &item, &value, exact);
                 }
             } else {
-                let child = direct(data, &key).unwrap_or_else(|| panic!("JSON 缺少字段 {key}"));
+                let child = direct(data, &key).unwrap_or_else(|| {
+                    panic!("JSON 缺少字段 {key}{}", response.response_diagnostic())
+                });
                 // PHP 的 responseData=null 参数会回到当前响应，而不是构造新节点。
-                check_structure(if child.is_null() { data } else { child }, &value, exact);
+                check_structure(
+                    response,
+                    if child.is_null() { data } else { child },
+                    &value,
+                    exact,
+                );
             }
         } else {
             let key = value
                 .as_str()
                 .map_or_else(|| value.to_string(), str::to_owned);
-            assert!(direct(data, &key).is_some(), "JSON 缺少字段 {key}");
+            assert!(
+                direct(data, &key).is_some(),
+                "JSON 缺少字段 {key}{}",
+                response.response_diagnostic()
+            );
         }
     }
 }

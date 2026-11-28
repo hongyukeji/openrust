@@ -104,7 +104,8 @@ impl TestResponse {
             .unwrap_or(serde_json::Value::Null);
         assert!(
             super::json_assertions::strict_equal(&actual, expected),
-            "JSON 路径 {path} 不匹配，实际 {actual}，预期 {expected}"
+            "JSON 路径 {path} 不匹配，实际 {actual}，预期 {expected}{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -117,7 +118,11 @@ impl TestResponse {
     ) -> &Self {
         let actual = crate::support::data_get(&self.json_value(), Some(path))
             .unwrap_or(serde_json::Value::Null);
-        assert!(predicate(&actual), "JSON 路径 {path} 未满足断言条件");
+        assert!(
+            predicate(&actual),
+            "JSON 路径 {path} 未满足断言条件{}",
+            self.response_diagnostic()
+        );
         self
     }
 
