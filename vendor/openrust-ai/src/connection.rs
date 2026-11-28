@@ -80,6 +80,7 @@ struct Configuration {
     url: String,
     #[serde(default)]
     key_env: Option<String>,
+    oauth_client_credentials: Option<crate::oauth::ClientCredentialsConfig>,
     #[serde(default)]
     headers: BTreeMap<String, String>,
     #[serde(default)]
@@ -134,6 +135,7 @@ pub(crate) struct Connection {
     authorization: Authorization,
     headers: HeaderMap,
     resource_scope: Arc<()>,
+    oauth: Option<Arc<crate::oauth::ClientCredentials>>,
 }
 
 impl Connection {
@@ -166,6 +168,20 @@ impl Connection {
             })?;
         }
         validate_base_url(&config.url, "providers.<name>.url")?;
+        let oauth = config
+            .oauth_client_credentials
+            .as_ref()
+            .map(|oauth| {
+                if !matches!(authorization, Authorization::Bearer) || config.key_env.is_some() {
+                    return Err(AiError::InvalidConfiguration(
+                        "providers.<name>.oauth_client_credentials",
+                    ));
+                }
+                oauth
+                    .build(&config.url, environment.clone(), http.clone())
+                    .map(Arc::new)
+            })
+            .transpose()?;
         let headers = configured_headers(&config.headers)?;
         Ok(Self {
             authorization,
@@ -174,6 +190,7 @@ impl Connection {
             config,
             environment,
             http,
+            oauth,
         })
     }
 
@@ -208,7 +225,9 @@ impl Connection {
                     .map_err(|_| AiError::InvalidConfiguration("providers.<name>.version"))?,
             );
         }
-        if let Some(token) = self.credential()? {
+        if let Some(oauth) = &self.oauth {
+            request = oauth.authorize(request);
+        } else if let Some(token) = self.credential()? {
             let api_key_header = match self.authorization {
                 Authorization::Bearer => None,
                 Authorization::ApiKey => Some("api-key"),
@@ -302,6 +321,9 @@ impl Connection {
     }
 
     pub(crate) fn request_namespace(&self, protocol: &str) -> AiResult<String> {
+        if let Some(oauth) = &self.oauth {
+            return self.namespace(protocol, Some(oauth.namespace()?));
+        }
         let credential = self
             .credential()?
             .map(|token| format!("{:x}", Sha256::digest(token)));
