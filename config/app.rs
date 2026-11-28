@@ -32,7 +32,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         .parse::<u16>()
         .map_or_else(|_| json!(port), |port| json!(port));
     let fallback_locale = get(env, "APP_FALLBACK_LOCALE", "en-US")?;
-    let locale = get_app_locale(env, "APP_LOCALE", &fallback_locale)?;
+    let locale = get_locale(env, "APP_LOCALE", &fallback_locale)?;
     let config = json!({
         /*
         |--------------------------------------------------------------------------
@@ -185,11 +185,7 @@ fn resolve_url(
     Ok((url, false))
 }
 
-fn get_app_locale(
-    env: &Environment,
-    key: &str,
-    fallback_locale: &Value,
-) -> Result<Value, ConfigError> {
+fn get_locale(env: &Environment, key: &str, fallback_locale: &Value) -> Result<Value, ConfigError> {
     let Some(locale) = env
         .get_utf8(key)?
         .filter(|locale| !locale.trim().is_empty())
