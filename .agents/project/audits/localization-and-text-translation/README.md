@@ -4,6 +4,8 @@
 
 ## L10N-01 核心迁移
 
+应用语言参照固定 Laravel 版本的装配方式。Laravel 骨架从环境变量读取应用语言和回退语言，两项均预设 `en`，翻译服务从应用配置读取。OpenRust 骨架的 `APP_LOCALE` 未设置或留空时，先匹配系统语言，匹配不到再使用 `APP_FALLBACK_LOCALE`，后者默认是 `en-US`。Faker 未单独配置语言时使用解析后的应用语言。[Laravel 应用骨架配置](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/config/app.php#L75-L77) · [Laravel 翻译服务提供者](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Translation/TranslationServiceProvider.php#L23-L29)
+
 | 原入口 | 新入口及核对 |
 | --- | --- |
 | `openrust::translation` 和 `openrust::contracts::translation` | `openrust::localization` 和 `openrust::contracts::localization`。Rust、生成模板、应用、各包、测试与三语导入均已迁移。 |

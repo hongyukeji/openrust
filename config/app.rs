@@ -31,7 +31,8 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
     let port = port
         .parse::<u16>()
         .map_or_else(|_| json!(port), |port| json!(port));
-    let locale = get_locale(env, "APP_LOCALE", "")?;
+    let fallback_locale = get(env, "APP_FALLBACK_LOCALE", "en-US")?;
+    let locale = get_locale(env, "APP_LOCALE", "", &fallback_locale)?;
     let config = json!({
         /*
         |--------------------------------------------------------------------------
@@ -86,7 +87,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         */
         "timezone": get(env, "APP_TIMEZONE", "UTC")?,
         "locale": locale,
-        "fallback_locale": get(env, "APP_FALLBACK_LOCALE", "en-US")?,
+        "fallback_locale": fallback_locale,
         "faker_locale": get(env, "APP_FAKER_LOCALE", locale)?,
         // APP_SUPPORTED_LOCALES 默认为 "*"，自动发现全部可用语言。可用英文逗号指定候选语言，留空则关闭语言协商。
         // 例如在 .env 中设置 APP_SUPPORTED_LOCALES=en,zh-Hans,zh-Hant
@@ -184,7 +185,12 @@ fn resolve_url(
     Ok((url, false))
 }
 
-fn get_locale(env: &Environment, key: &str, default: &str) -> Result<Value, ConfigError> {
+fn get_locale(
+    env: &Environment,
+    key: &str,
+    default: &str,
+    fallback_locale: &Value,
+) -> Result<Value, ConfigError> {
     let configured = get(env, key, default)?;
     let Some(locale) = configured
         .as_str()
@@ -192,7 +198,7 @@ fn get_locale(env: &Environment, key: &str, default: &str) -> Result<Value, Conf
     else {
         let locale = openrust::localization::system_locale("");
         return if locale.is_empty() {
-            get(env, "APP_FALLBACK_LOCALE", "en-US")
+            Ok(fallback_locale.clone())
         } else {
             Ok(Value::from(locale))
         };
