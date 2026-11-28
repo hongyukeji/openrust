@@ -779,6 +779,10 @@ Windows 回环 HTTP 验证同连接下两套模型授权。只有实际获准的
 
 创建 Responses 续轮时，顶层 `input` 接受从该父响应的 `input_items` 取得的已签名 `item_reference`，请求同时携带父响应的 `previous_response_id`。网关按原响应、下游 Key、模型和上游连接验证签名，再向原生 Responses 转发供应商标识。无类型且携带原始 ID 的引用请求在准入时拒绝。
 
+原生 Responses 的输入准入同时拒绝外部 MCP 审批与调用条目，以及带容器引用的代码解释器和 Shell 历史。Windows HTTP 回归验证这些条目返回 `unsupported_state`，已授权的文件搜索集合可继续使用。SQLite、PostgreSQL 和 MySQL 验收环境各通过两项，日志为 `gateway-responses-shared-resources*.log`。这些用例验证请求准入及上游转发边界。
+
+- [OpenAI Responses 输入条目契约](https://developers.openai.com/api/reference/resources/responses/methods/create)
+
 Windows x64 上的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环 HTTP 验证授权续轮、缺少父响应、原始及篡改标识与跨 Key 拒绝。SQLite 另外复验计数和 Chat 桥接，库级严格 Clippy 通过。日志文件名匹配 `gateway-responses-item-reference-*.log`。供应商实机及其他共享资源的准入仍待核对。
 
 - [OpenAI Responses 创建契约](https://developers.openai.com/api/reference/resources/responses/methods/create)
