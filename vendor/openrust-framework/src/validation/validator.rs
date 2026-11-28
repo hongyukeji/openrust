@@ -2414,7 +2414,7 @@ fn uuid_version(value: &str, parameters: &str) -> bool {
         return crate::support::Str::is_uuid(value, None);
     }
     if parameters[0] == "max" {
-        return value.len() == 36 && uuid::Uuid::parse_str(value).is_ok_and(|uuid| uuid.is_max());
+        return crate::support::Str::parse_versioned_uuid(value).is_some_and(|uuid| uuid.is_max());
     }
     let version = crate::support::input_scalars::integer_string(&parameters[0]);
     u8::try_from(version).is_ok_and(|version| crate::support::Str::is_uuid(value, Some(version)))

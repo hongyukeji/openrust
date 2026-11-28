@@ -476,6 +476,32 @@ async fn distinct_ignore_case_uses_string_matching_only_for_string_inputs() {
 }
 
 #[tokio::test]
+async fn uuid_versions_use_the_fixed_uuid_codec_and_check_variant() {
+    for (value, rule, expected) in [
+        ("550e8400e29b41d4a716446655440000", "uuid", false),
+        ("550e8400e29b41d4a716446655440000", "uuid:4", true),
+        ("{550e8400-e29b-41d4-a716-446655440000}", "uuid:4", true),
+        (
+            "URN:UUID:550E8400-E29B-41D4-A716-446655440000",
+            "uuid:4",
+            true,
+        ),
+        ("550e8400e29b41d4a716446655440000", "uuid:7", false),
+        ("550e8400e29b41d4c716446655440000", "uuid:4", false),
+        ("00000000000000000000000000000000", "uuid:nil", true),
+        ("{ffffffff-ffff-ffff-ffff-ffffffffffff}", "uuid:max", true),
+        ("ffffffffffffffffffffffffffffffff", "uuid:0", false),
+        ("550e8400-e29b-91d4-a716-446655440000", "uuid:9", false),
+    ] {
+        assert_eq!(
+            validate(json!(value), rule).await,
+            expected,
+            "{rule}: {value}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),

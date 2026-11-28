@@ -530,20 +530,37 @@ impl Str {
     }
 
     pub fn is_uuid(value: &str, version: Option<u8>) -> bool {
-        if value.len() != 36 {
-            return false;
-        }
-        let Ok(value) = uuid::Uuid::parse_str(value) else {
+        let Some(version) = version else {
+            return value.len() == 36 && uuid::Uuid::parse_str(value).is_ok();
+        };
+        let Some(value) = Self::parse_versioned_uuid(value) else {
             return false;
         };
         match version {
-            None => true,
-            Some(0) => value.is_nil(),
-            Some(version) => {
+            0 => value.is_nil(),
+            1..=8 => {
                 value.get_variant() == uuid::Variant::RFC4122
                     && value.get_version_num() == usize::from(version)
             }
+            _ => false,
         }
+    }
+
+    pub(crate) fn parse_versioned_uuid(value: &str) -> Option<uuid::Uuid> {
+        if value.len() == 36
+            && let Ok(uuid) = uuid::Uuid::parse_str(value)
+        {
+            return Some(uuid);
+        }
+        let normalized = value.to_ascii_lowercase();
+        let digits = normalized
+            .replace("urn:", "")
+            .replace("uuid:", "")
+            .replace(['{', '}', '-'], "");
+        if digits.len() != 32 {
+            return None;
+        }
+        uuid::Uuid::parse_str(&digits).ok()
     }
 
     pub fn is_ulid(value: &str) -> bool {
