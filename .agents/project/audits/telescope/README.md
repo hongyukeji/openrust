@@ -360,3 +360,5 @@ Windows x64、Rust 1.95.0 补验 PostgreSQL 扩展 DDL 的 QueryWatcher 来源�
 Windows x64、Rust 1.95.0 在 PostgreSQL 18.7 的隔离 schema 补验类型清理归因。QueryWatcher 将目录读取和 DROP TYPE 两条 SQL 归到 drop_all_types 调用行，将随后确认类型已清空的目录读取归到 get_types 调用行。首轮漏列后续目录读取的预期行，补齐后 PostgreSQL 专项通过。Windows 默认 Watchers 套件报告 21 项通过，真实 MySQL 8.4.13 批量清理专项通过。日志位于 target/tmp/moderation-win-02f9871d9/telescope-schema-types-*.log。
 
 Windows x64、Rust 1.95.0 补验 Eloquent chunk_map 的 SQL 来源。真实 HTTP 路由读取两个模型，三条分批查询均归到公开调用行，映射回调各自执行的一条查询归到回调内的调用行。原有 each_by_id 的三条跨批 SQL 归因继续通过。Watchers 默认套件报告 21 项通过，独立 PostgreSQL 18.7 与 MySQL 8.4.13 各通过 1 项专项。日志位于 target/tmp/moderation-win-02f9871d9/telescope-chunk-map-*.log。
+
+Windows x64、Rust 1.95.0 补验 Eloquent lazy_by_id_desc。实际 HTTP 路由按主键降序逐页读取两条记录，两次读取和结束探测共三条 SQL 均归到游标创建行。穿插在两次轮询之间的独立查询归到自身调用行。Watchers 默认套件报告 21 项通过，真实 PostgreSQL 18.7 与 MySQL 8.4.13 各通过 1 项专项。日志位于 target/tmp/moderation-win-02f9871d9/telescope-descending-*.log。
