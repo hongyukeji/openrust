@@ -81,6 +81,8 @@ fn cookie_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             "session=x; Path=/",
             "short=x; Max-Age=120; Path=/",
             "gone=x; Max-Age=-10; Path=/",
+            "quoted=x; Expires = \"Sat, 01 Jan 2000 00:00:00 GMT\"; Path=/",
+            "spaced=x; Max-Age = 120; Path=/",
             "preferences=Ada%20Lovelace; Path=/team; Domain=example.test; Secure; HttpOnly; SameSite=Strict; Partitioned",
         ] {
             response
@@ -564,8 +566,25 @@ async fn cookie_max_age_is_anchored_to_response_time_and_assertions_follow_the_l
     app.travel_to(instant("2026-11-22T01:00:00Z"));
     let response = app.get("/api/cookies").await.unwrap();
     response.assert_cookie_not_expired("short");
+    response
+        .assert_cookie_expired("quoted")
+        .assert_cookie_not_expired("spaced");
+    assert_eq!(
+        response
+            .get_cookie("quoted", false)
+            .unwrap()
+            .unwrap()
+            .expires(),
+        response
+            .get_cookie("old", false)
+            .unwrap()
+            .unwrap()
+            .expires()
+    );
     app.travel_to(instant("2026-11-22T01:03:00Z"));
-    response.assert_cookie_expired("short");
+    response
+        .assert_cookie_expired("short")
+        .assert_cookie_expired("spaced");
     app.travel_to(instant("2099-12-31T23:59:00Z"));
     response.assert_cookie_not_expired("future");
     app.travel_to(instant("2100-01-01T00:01:00Z"));

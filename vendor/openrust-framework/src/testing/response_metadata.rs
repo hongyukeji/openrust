@@ -174,6 +174,8 @@ impl TestResponse {
         let mut expires = None;
         for attribute in cookie.split(';').skip(1) {
             if let Some((key, value)) = attribute.trim().split_once('=') {
+                let key = key.trim();
+                let value = value.trim().trim_matches('"');
                 if key.eq_ignore_ascii_case("max-age")
                     && let Ok(seconds) = value.parse::<i64>()
                 {
