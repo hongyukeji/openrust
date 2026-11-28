@@ -8,7 +8,10 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
 
-use crate::usage::gemini_batches::Batch;
+use crate::{
+    session_affinity,
+    usage::gemini_batches::{Batch, BatchIdempotency, BatchReplay},
+};
 
 const PROTOCOL: Protocol = Protocol::OpenAi;
 
@@ -69,9 +72,24 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             Ok(key) => key,
             Err(error) => return error,
         };
-        if request.has_header("Idempotency-Key") {
-            return invalid("图片批次暂不支持 Idempotency-Key");
-        }
+        let mut headers = request.headers().get_all("idempotency-key").iter();
+        let idempotency_scope = match headers.next() {
+            None => None,
+            Some(value) => match value.to_str() {
+                Ok(value)
+                    if !value.is_empty()
+                        && value.len() <= 255
+                        && value.bytes().all(|byte| byte.is_ascii_graphic())
+                        && headers.next().is_none() =>
+                {
+                    Some(session_affinity::key(&[
+                        &gemini_batches::image_owner(&key),
+                        value,
+                    ]))
+                }
+                _ => return invalid("Idempotency-Key 格式无效"),
+            },
+        };
         let bytes = match request.body_bytes().await {
             Ok(bytes) => bytes,
             Err(HttpError::PayloadTooLarge) => return super::request_too_large(PROTOCOL),
@@ -102,6 +120,15 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             Ok(value) => value,
             Err(message) => return invalid(message),
         };
+        let idempotency = idempotency_scope.map(|scope| BatchIdempotency {
+            scope,
+            digest: session_affinity::key(&[&input.model, &payload.to_string()]),
+        });
+        if let Some(idempotency) = &idempotency
+            && let Some(response) = replay(&gateway, &key, idempotency).await
+        {
+            return response;
+        }
         gemini_batches::submit(
             &gateway,
             &key,
@@ -109,9 +136,59 @@ pub(super) fn create(request: &mut Request) -> HttpFuture<'_, HttpResult> {
             TextEndpoint::GeminiBatchGenerateContent,
             &payload,
             count,
-            gemini_batches::Presentation::Image(&input.task_name),
+            gemini_batches::Presentation::Image {
+                task_name: &input.task_name,
+                idempotency: idempotency.as_ref(),
+            },
         )
         .await
+    })
+}
+
+pub(super) async fn replay(
+    gateway: &Gateway,
+    key: &super::Key,
+    idempotency: &BatchIdempotency,
+) -> Option<HttpResult> {
+    let store = gateway.usage_store.as_ref()?;
+    let batch = match store
+        .gemini_batch_replay(&gemini_batches::image_owner(key), idempotency)
+        .await
+    {
+        Ok(BatchReplay::New) => return None,
+        Ok(BatchReplay::Deleted) => return Some(not_found()),
+        Ok(BatchReplay::Conflict) => {
+            return Some(PROTOCOL.error(
+                StatusCode::CONFLICT,
+                "idempotency_conflict",
+                "该幂等键已用于其他图片批次请求",
+            ));
+        }
+        Ok(BatchReplay::Pending) => {
+            return Some(PROTOCOL.error(
+                StatusCode::CONFLICT,
+                "batch_submission_pending",
+                "原图片批次的提交结果尚未确认",
+            ));
+        }
+        Ok(BatchReplay::Existing(batch)) => batch,
+        Err(_) => return Some(storage_error()),
+    };
+    let Some(target) = gemini_batches::target_for(gateway, key, &batch) else {
+        return Some(not_found());
+    };
+    match admit(key, PROTOCOL).await {
+        Ok(Some(response)) => return Some(Ok(response)),
+        Err(error) => return Some(Err(error)),
+        Ok(None) => {}
+    }
+    Some(match gemini_batches::read(store, &batch, target).await {
+        Ok(job) => respond(
+            &batch,
+            &job,
+            job["metadata"]["displayName"].as_str().unwrap_or_default(),
+        ),
+        Err(error) => error,
     })
 }
 

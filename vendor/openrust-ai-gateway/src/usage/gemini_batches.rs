@@ -11,6 +11,19 @@ use crate::{
 
 const TABLE: &str = "ai_gateway_gemini_batches";
 
+pub(crate) struct BatchIdempotency {
+    pub(crate) scope: String,
+    pub(crate) digest: String,
+}
+
+pub(crate) enum BatchReplay {
+    New,
+    Conflict,
+    Pending,
+    Deleted,
+    Existing(Box<Batch>),
+}
+
 #[derive(Clone)]
 pub(crate) struct Batch {
     pub(crate) id: String,
@@ -50,8 +63,12 @@ impl Batch {
 }
 
 impl UsageStore {
-    pub(crate) async fn reserve_gemini_batch(&self, batch: &Batch) -> DatabaseResult<()> {
-        let record = Record::from([
+    pub(crate) async fn reserve_gemini_batch(
+        &self,
+        batch: &Batch,
+        idempotency: Option<&BatchIdempotency>,
+    ) -> DatabaseResult<bool> {
+        let mut record = Record::from([
             ("id".into(), batch.id.as_str().into()),
             ("owner".into(), batch.owner.as_str().into()),
             ("scope".into(), batch.scope.as_str().into()),
@@ -64,10 +81,50 @@ impl UsageStore {
             ("endpoint".into(), batch.endpoint.path().into()),
             ("item_count".into(), i64::from(batch.item_count).into()),
         ]);
+        if let Some(idempotency) = idempotency {
+            record.insert(
+                "idempotency_scope".into(),
+                idempotency.scope.as_str().into(),
+            );
+            record.insert("request_digest".into(), idempotency.digest.as_str().into());
+            return self
+                .connection
+                .table(TABLE)
+                .insert_or_ignore(&[record])
+                .await
+                .map(|inserted| inserted == 1);
+        }
         if !self.connection.table(TABLE).insert(&[record]).await? {
             return Err(DatabaseError::InvalidQuery("批任务登记失败"));
         }
-        Ok(())
+        Ok(true)
+    }
+
+    pub(crate) async fn gemini_batch_replay(
+        &self,
+        owner: &str,
+        idempotency: &BatchIdempotency,
+    ) -> DatabaseResult<BatchReplay> {
+        let row = self
+            .connection
+            .table(TABLE)
+            .use_write_pdo()
+            .r#where("idempotency_scope", "=", idempotency.scope.as_str())
+            .first()
+            .await?;
+        let Some(row) = row else {
+            return Ok(BatchReplay::New);
+        };
+        if text(&row, "owner")? != owner || text(&row, "request_digest")? != idempotency.digest {
+            return Ok(BatchReplay::Conflict);
+        }
+        if integer(&row, "deleted_at")?.is_some() {
+            return Ok(BatchReplay::Deleted);
+        }
+        if matches!(row.get("upstream_name"), Some(Value::Text(_))) {
+            return Ok(BatchReplay::Existing(Box::new(Batch::decode(&row)?)));
+        }
+        Ok(BatchReplay::Pending)
     }
 
     pub(crate) async fn attach_gemini_batch(

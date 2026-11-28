@@ -41,13 +41,22 @@ fn image_batch_app(
                 "restricted":{"key_env":"RESTRICTED_KEY","group":"team","models":["text-batch"]}
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            let connection = match (
+                env.get("OPENRUST_TEST_POSTGRES_URL"),
+                env.get("OPENRUST_TEST_MYSQL_URL"),
+            ) {
+                (Some(url), _) => {
+                    json!({"driver":"pgsql","url":url,"prefix":"gib_","prefix_indexes":true})
+                }
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"gib_"}),
+                _ => json!({"driver":"sqlite","database":env.get("IMAGE_BATCH_DATABASE")
+                    .map_or_else(|| base.join("image-batches.sqlite"), std::path::PathBuf::from)}),
+            };
             Ok(BTreeMap::from([
                 ("ai_gateway".into(), gateway),
                 (
                     "database".into(),
-                    json!({"default":"fixture", "connections":{"fixture":{
-                        "driver":"sqlite","database":env.get("IMAGE_BATCH_DATABASE")
-                            .map_or_else(|| base.join("image-batches.sqlite"), std::path::PathBuf::from)}}}),
+                    json!({"default":"fixture", "connections":{"fixture":connection}}),
                 ),
             ]))
         })
@@ -146,6 +155,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         for operation in [
             "native",
             "public",
+            "get",
             "public-second",
             "get-second",
             "get",
@@ -254,13 +264,16 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         .status(),
         StatusCode::NOT_FOUND
     );
-    let submitted = app.call(
+    let image_request = json!({"model":"public-image","task_name":"Square","provider":"gemini_api",
+        "aspect_ratio":"1:1","items":[{"custom_id":"square","prompt":"A blue square","output_count":2}]});
+    let keyed = |input: &Value| {
         http::Request::post("/v1/images/batches")
             .header("authorization", "Bearer image-caller")
+            .header("idempotency-key", "square-batch")
             .header("content-type", "application/json")
-            .body(Body::from(json!({"model":"public-image","task_name":"Square","provider":"gemini_api",
-                "aspect_ratio":"1:1","items":[{"custom_id":"square","prompt":"A blue square","output_count":2}]}).to_string()))?,
-    ).await?;
+            .body(Body::from(input.to_string()))
+    };
+    let submitted = app.call(keyed(&image_request)?).await?;
     submitted.assert_ok();
     let submitted = submitted.json::<Value>()?;
     assert_eq!(submitted["status"], "submitted");
@@ -268,6 +281,17 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(submitted["model"], "public-image");
     let id = submitted["id"].as_str().unwrap();
     assert_eq!(id.len(), 26);
+    let replay = app.call(keyed(&image_request)?).await?;
+    replay.assert_ok();
+    assert_eq!(replay.json::<Value>()?["id"], id);
+    let mut changed = image_request.clone();
+    changed["items"][0]["prompt"] = "A green square".into();
+    let conflict = app.call(keyed(&changed)?).await?;
+    assert_eq!(conflict.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        conflict.json::<Value>()?["error"]["code"],
+        "idempotency_conflict"
+    );
     tokio::time::sleep(Duration::from_millis(20)).await;
     let second = app.call(
         http::Request::post("/v1/images/batches")
@@ -392,6 +416,10 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .await?;
         assert_eq!(response.status(), expected);
     }
+    assert_eq!(
+        app.call(keyed(&image_request)?).await?.status(),
+        StatusCode::NOT_FOUND
+    );
     fixture.await??;
     Ok(())
 }

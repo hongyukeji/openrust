@@ -658,6 +658,8 @@ Gemini 原生 `POST /v1beta/models/{model}:batchGenerateContent` 对显式图片
 
 Windows SQLite 另用新启动的测试进程重新装配网关和数据库连接，通过 HTTP 读取原进程提交的批次，验证原 ID、任务名及供应商运行状态。独立进程用例及 Gemini HTTP 两项通过，日志为 `gateway-image-batch-process-read.log`。
 
+图片批次的 `Idempotency-Key` 按创建 Key 和规范化请求摘要持久化，数据库唯一索引控制出站前的领取。相同请求复用批次并刷新状态，不同请求返回 409。提交结果尚未确认时返回 409，原记录已删除时返回 404。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环通过，核对复用时仅查询上游，冲突和删除后的重试均未发送新创建请求。日志为 `gateway-image-batch-idempotency*.log`。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。

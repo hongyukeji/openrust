@@ -17,7 +17,10 @@ use super::{
 };
 use crate::{
     gemini_batch_input,
-    usage::{Settlement, UsageStore, gemini_batches::Batch},
+    usage::{
+        Settlement, UsageStore,
+        gemini_batches::{Batch, BatchIdempotency},
+    },
 };
 
 const PROTOCOL: Protocol = Protocol::Gemini;
@@ -114,7 +117,10 @@ pub(super) async fn create(
 
 pub(super) enum Presentation<'a> {
     Native(Option<&'a [Option<String>]>),
-    Image(&'a str),
+    Image {
+        task_name: &'a str,
+        idempotency: Option<&'a BatchIdempotency>,
+    },
 }
 
 pub(super) async fn submit(
@@ -165,7 +171,7 @@ pub(super) async fn submit(
         rewrite_input_models(&mut payload, &target.upstream_model);
         let source_keys = match presentation {
             Presentation::Native(keys) => keys,
-            Presentation::Image(_) => None,
+            Presentation::Image { .. } => None,
         };
         let upload = match source_keys
             .map(|keys| upload::prepared_source(&payload, keys))
@@ -228,7 +234,7 @@ pub(super) async fn submit(
             id: call.attempt_id().expect("批任务需要持久化用量").into(),
             owner: match presentation {
                 Presentation::Native(_) => owner(key),
-                Presentation::Image(_) => image_owner(key),
+                Presentation::Image { .. } => image_owner(key),
             },
             scope,
             provider: target.provider_name.clone(),
@@ -238,8 +244,19 @@ pub(super) async fn submit(
             endpoint,
             item_count: count,
         };
-        if store.reserve_gemini_batch(&batch).await.is_err() {
-            return storage_error();
+        let idempotency = match presentation {
+            Presentation::Native(_) => None,
+            Presentation::Image { idempotency, .. } => idempotency,
+        };
+        match store.reserve_gemini_batch(&batch, idempotency).await {
+            Ok(true) => {}
+            Ok(false) if let Some(idempotency) = idempotency => {
+                call.release().await;
+                return super::image_batches::replay(gateway, key, idempotency)
+                    .await
+                    .unwrap_or_else(storage_error);
+            }
+            _ => return storage_error(),
         }
         if let Some(upload) = upload {
             let file = match provider.upload_batch_input(upload).await {
@@ -314,7 +331,7 @@ pub(super) async fn submit(
         return match present(store, &batch, job).await {
             Ok(job) => match presentation {
                 Presentation::Native(_) => Response::json(status, job),
-                Presentation::Image(task_name) => {
+                Presentation::Image { task_name, .. } => {
                     super::image_batches::respond(&batch, &job, task_name)
                 }
             },
