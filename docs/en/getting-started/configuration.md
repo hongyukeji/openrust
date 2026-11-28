@@ -1,6 +1,6 @@
 # Configuration
 
-The application name and version default to the application package’s `name` and `version` in `Cargo.toml`, embedded at compile time. Set `APP_NAME` or `APP_VERSION` in `.env` to override them. The example leaves APP_NAME commented out so the application uses its Cargo package name by default.
+The application name and version default to the application package’s `name` and `version` in `Cargo.toml`, embedded at compile time. Set `APP_NAME` or `APP_VERSION` in `.env` to override them. The skeleton sets `APP_NAME=OpenRust` in `.env.example`. You can set your own application name in `.env`.
 
 Copy `.env.example` to `.env` in the application root to customize local settings. `APP_HOST` and `APP_PORT` configure the HTTP listener and default to `127.0.0.1:8000`. The template follows local development defaults. The application loads the sections in `config/` into one repository. Use `application.config()?.get("app.url")` to read the effective value. Application, authentication, database and Redis, cache, session, logging, mail, queue, filesystems, broadcasting, CORS, concurrency, hashing, images, services, Reverb, gRPC, and view settings each have a dedicated section. Loading settings performs no external connections.
 
