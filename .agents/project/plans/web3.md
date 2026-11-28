@@ -2,6 +2,25 @@
 
 状态为待实施。计划范围包括可选的 `openrust-web3` 扩展及首个离线钱包用例 `wallet:vanity`。
 
+## 方案调研与复用
+
+2026-11-28 核对了 GitHub 上的 Rust 工具、Laravel 生态包及项目固定基线。在本次核对的候选中，尚未发现同时覆盖中段排除字符、按任务恢复和加密结果原子保存的现成组件。
+
+| 对象与版本 | 采用方式与依据 |
+| --- | --- |
+| Laravel 固定文档与 Goravel v1.18.0 | 沿用包发现、服务提供者、可发布配置、容器注入和 Artisan 命令签名。Goravel 的 `Signature`、`Artisan.Register` 和 `Register`／`Boot` 提供编译型语言的装配参考。 [Laravel packages.md](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/packages.md) · [Laravel artisan.md](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/artisan.md) · [Goravel 命令契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/console/command.go) |
+| Alloy `f67ec62` 与 Foundry Cast `5f86124` | 直接依赖 Alloy 的本地签名及 Keystore 能力，链上阶段再启用 RPC。Foundry 源码的并行搜索和首尾字节匹配可用于设计对照。其命令把私钥写入终端和普通 JSON，搜索循环缺少本需求的任务断点。因此首版用包内的小型搜索循环和现有 SQLite 连接与事务能力。 [Alloy 源码](https://github.com/alloy-rs/alloy/tree/f67ec62bb97eb302422a5df76048831590c4b853) · [Foundry 搜索和保存源码](https://github.com/foundry-rs/foundry/blob/5f86124b03b15c4f6c16e06a22b5a6b73a249edb/crates/cast/src/cmd/wallet/vanity.rs) |
+| 1inch profanity2 `623adf9` 与 1miner `cd6b6df` | 作为 GPU 候选。公开起始公钥和偏移的设计让私钥保留在本地。已查阅的匹配格式支持固定位和通配位，中间禁用字符、稳定的批次进度和持久化仍需验收。1miner 的 CPU 对照自检可用于后续验证 GPU 结果。 [profanity2](https://github.com/1inch/profanity2/tree/623adf9e6b9789820df5a4feadbffb9e1fb41a94) · [1miner 搜索文档](https://github.com/1inch/1miner/blob/cd6b6df5c038e5abf85f075a78c2ae21a44952a2/docs/modes/profanity.md) |
+| Laravel EVM `2f510e4` 与 web3.php `716082d` | Laravel EVM 的钱包与网络职责分离可作为链上阶段参考。命名连接沿用框架数据库配置的 `default` 与 `connections` 组织方式。其充值监控和业务迁移属于产品层。web3.php 可作 JSON-RPC、ABI 和合约 API 的生态对照，运行时由 Alloy 提供。 [Laravel EVM](https://github.com/it-healer/laravel-evm/tree/2f510e4428a455987d846964ce08dd59420cc333) · [web3.php](https://github.com/web3p/web3.php/tree/716082dd45709e3950c9dddfd4e39d2fe1fb300b) |
+
+当前仓库可复用 `openrust-pay` 的包发现、配置合并和发布方式，以及框架的 Artisan 定义、隐藏输入和数据库事务。旧版 `origin/v0.x` 的 `6d1a81924` 中，按 EVM、Web3、靓号和 secp256k1 相关路径检索，当前未找到可复用模块。 [现有支付扩展装配](../../../vendor/openrust-pay/src/lib.rs) · [扩展装配规范](../conventions.md#默认应用与扩展装配)
+
+### 首版结构与使用方式
+
+- 包级 Provider 负责服务绑定、配置合并与发布、命令注册。配置沿用 `config/web3.rs`，发布标签沿用同类扩展的命名习惯，使用 `web3-config`。靓号使用 `web3.vanity.rules` 下的命名规则，链上阶段再加入 `web3.connections`。
+- `wallet:vanity` 沿用 Artisan 的“命名空间:动作”命名。命令负责解析选项、读取密码、调用搜索和输出状态。首版用一个命令完成试算、运行和恢复，内部服务各自处理规则匹配、搜索和 SQLite 持久化。钱包操作直接复用 Alloy 类型及 API，链上阶段按实际调用场景提供容器注入。
+- 任务级单写者是恢复正确性的约束。框架的 `--isolated` 是调用方可选的命令隔离开关，任务存储需要自动保护同一任务的写入。每小时保存由搜索进程内部计时，命中及优雅退出触发立即保存。 [Laravel Artisan 命令隔离](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/artisan.md#isolatable-commands) · [当前命令定义](../../../vendor/openrust-framework/src/console/command.rs)
+
 ## 交付顺序
 
 | 阶段 | 范围 | 验收 |
