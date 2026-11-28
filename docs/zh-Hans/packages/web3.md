@@ -16,6 +16,8 @@ cargo run --features web3 -- artisan wallet:vanity --estimate
 cargo run --features web3 -- artisan wallet:vanity --count=1
 ```
 
+省略 `--count` 时，程序会持续搜索并保存命中。指定 `--count=1` 时，保存一个后退出。续跑沿用任务创建时的数量设置。
+
 ```powershell
 .\main.exe artisan wallet:vanity --count=1
 .\main.exe artisan wallet:vanity --resume=TASK_ID --threads=4

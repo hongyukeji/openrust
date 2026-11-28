@@ -67,7 +67,11 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 .requires("export")
                 .help("导出目录"),
         )
-        .arg(Arg::new("count").long("count").help("目标命中数，默认 1"))
+        .arg(
+            Arg::new("count")
+                .long("count")
+                .help("命中数量上限，省略时不限"),
+        )
         .arg(
             Arg::new("threads")
                 .long("threads")
@@ -238,8 +242,7 @@ impl Command for VanityCommand {
             let target = option(input, "count")
                 .map(|value| positive(&value))
                 .transpose()
-                .map_err(fail)?
-                .unwrap_or(1);
+                .map_err(fail)?;
             let password = password(input, output, resume.is_none()).await?;
             let id = resume.unwrap_or_else(Uuid::new_v4);
             let mut store = Store::open(&dir, resume.is_none()).await.map_err(fail)?;

@@ -18,7 +18,8 @@ pub(crate) const BATCH_SIZE: i64 = 1 << 24;
 pub(crate) struct Task {
     pub id: Uuid,
     pub rule: Rule,
-    pub target: i64,
+    // SQLite 用 0 表示不限，保持既有任务表兼容。
+    pub target: Option<i64>,
     pub cursor: i64,
     pub saved: i64,
     pub wrapping_key: Zeroizing<[u8; 32]>,
@@ -112,7 +113,7 @@ impl Store {
         &mut self,
         id: Uuid,
         rule: Rule,
-        target: i64,
+        target: Option<i64>,
         password: &str,
     ) -> Result<Task, Error> {
         let seed = Zeroizing::new(random::<32>()?);
@@ -129,7 +130,7 @@ impl Store {
         encrypted.extend_from_slice(tag.as_ref());
         sqlx::query("INSERT INTO tasks (id, rule, version, target, salt, nonce, seed) VALUES (?, ?, ?, ?, ?, ?, ?)")
             .bind(id.to_string()).bind(serde_json::to_string(&rule)?).bind(VERSION)
-            .bind(target).bind(salt.as_slice()).bind(nonce.as_slice()).bind(&encrypted[..])
+            .bind(target.unwrap_or(0)).bind(salt.as_slice()).bind(nonce.as_slice()).bind(&encrypted[..])
             .execute(&mut self.db).await?;
         Ok(Task {
             id,
@@ -164,7 +165,8 @@ impl Store {
         Ok(Task {
             id,
             rule: serde_json::from_str(row.try_get("rule")?)?,
-            target: row.try_get("target")?,
+            target: std::num::NonZeroI64::new(row.try_get("target")?)
+                .map(std::num::NonZeroI64::get),
             cursor: row.try_get("cursor")?,
             saved: row.try_get("saved")?,
             wrapping_key: seed,
@@ -232,7 +234,10 @@ impl Store {
         let mut tx = self.db.begin().await?;
         let mut saved = Vec::new();
         for (address, keystore) in hits {
-            if task.saved + saved.len() as i64 >= task.target {
+            if task
+                .target
+                .is_some_and(|target| task.saved + saved.len() as i64 >= target)
+            {
                 break;
             }
             let added = sqlx::query("INSERT INTO wallets (task, address, keystore) VALUES (?, ?, ?) ON CONFLICT(task,address) DO NOTHING")

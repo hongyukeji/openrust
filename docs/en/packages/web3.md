@@ -16,6 +16,8 @@ cargo run --features web3 -- artisan wallet:vanity --estimate
 cargo run --features web3 -- artisan wallet:vanity --count=1
 ```
 
+Omit `--count` to keep searching and saving matches. Set `--count=1` to stop after saving one match. A resumed task uses its original limit.
+
 ```powershell
 .\main.exe artisan wallet:vanity --count=1
 .\main.exe artisan wallet:vanity --resume=TASK_ID --threads=4

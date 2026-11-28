@@ -165,6 +165,18 @@ def main():
         before = read_task(id)
         assert "算法版本" in run(f"--resume={id}", password=f"{PASSWORD}\n", status=1)
         assert read_task(id) == before
+        # 省略数量上限时，可以在同一任务中持续保存，并在复跑时保留不限语义。
+        run("--prefix=8", "--count=0", status=1)
+        unlimited = run(
+            "--prefix=8", "--suffix=", "--exclude=", "--max-runtime=2s",
+            password=f"{PASSWORD}\n{PASSWORD}\n",
+        )
+        unlimited_id = TASK_ID.search(unlimited)[1]
+        cursor, saved = read_task(unlimited_id)
+        assert cursor > 0 and saved > 1
+        run(f"--resume={unlimited_id}", "--max-runtime=2s", password=f"{PASSWORD}\n")
+        assert read_task(unlimited_id)[1] > saved
+
         print(f"CLI and independent Keystore validation passed. Single-thread candidates in a one-second run: {first}")
 
 

@@ -44,7 +44,7 @@ pub(crate) async fn run(
     mut report: impl FnMut(String),
 ) -> Result<i32, Error> {
     report(format!("任务 ID {}", task.id));
-    if task.saved >= task.target {
+    if task.target.is_some_and(|target| task.saved >= target) {
         report("任务已完成".into());
         return Ok(0);
     }
@@ -68,7 +68,7 @@ pub(crate) async fn run(
     let mut cached = None;
 
     // 批号与候选号独立于线程数，恢复时可精确重放。
-    while exit.is_none() && task.saved < task.target {
+    while exit.is_none() && task.target.is_none_or(|target| task.saved < target) {
         let cursor = task.cursor;
         let batch = cursor / BATCH_SIZE;
         let end = cursor
@@ -112,12 +112,14 @@ pub(crate) async fn run(
         };
         let mut matches = result.map_err(|_| invalid("搜索线程异常退出"))?;
         matches.sort_unstable_by_key(|(index, _)| *index);
+        let remaining = task.target.map(|target| target - task.saved);
         let mut hits = Vec::new();
         task.cursor = end;
-        for (index, signer) in matches
-            .into_iter()
-            .take((task.target - task.saved).try_into().unwrap_or(usize::MAX))
-        {
+        for (index, signer) in matches.into_iter().take(
+            remaining
+                .and_then(|count| usize::try_from(count).ok())
+                .unwrap_or(usize::MAX),
+        ) {
             // 保存前从私钥重新派生地址，验证匹配结果。
             let secret = Zeroizing::new(signer.to_bytes().0);
             let verified =
@@ -126,7 +128,7 @@ pub(crate) async fn run(
                 return Err(Error::Crypto);
             }
             hits.push(store.keystore(&verified, password)?);
-            if hits.len() as i64 == task.target - task.saved {
+            if remaining == Some(hits.len() as i64) {
                 task.cursor = index + 1;
             }
         }
@@ -148,7 +150,7 @@ pub(crate) async fn run(
         }
         if progress.elapsed() >= Duration::from_secs(5)
             || exit.is_some()
-            || task.saved >= task.target
+            || task.target.is_some_and(|target| task.saved >= target)
         {
             let speed = (task.cursor - initial) as f64 / start.elapsed().as_secs_f64();
             let last = saved_at
