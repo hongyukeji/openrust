@@ -80,7 +80,10 @@ impl Command for VanityCommand {
                 },
             )
             .map_err(ConsoleError::from_source)?;
-            let secret = if let Some(new) = request.password_confirmation() {
+            let secret = if let (true, Some(new)) = (
+                input.option("password").and_then(|value| value.as_bool()) == Some(true),
+                request.password_confirmation(),
+            ) {
                 password(input, output, new).await?
             } else {
                 Zeroizing::default()

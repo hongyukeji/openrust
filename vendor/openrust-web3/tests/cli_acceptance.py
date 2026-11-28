@@ -36,9 +36,10 @@ def main():
         if not args.mini:
             command.extend(("artisan", "web3:wallet:vanity"))
 
-        def run(*options, password="", status=0):
+        def run(*options, password=None, status=0):
+            password_flag = ["--password"] if password is not None else []
             process = subprocess.run(
-                [*command, *options], env=env, input=password.encode(),
+                [*command, *options, *password_flag], env=env, input=(password or "").encode(),
                 capture_output=True, timeout=45,
             )
             output = (process.stdout + process.stderr).decode("utf-8", errors="replace")
@@ -98,6 +99,7 @@ def main():
             capture_output=True, text=True, check=True, timeout=30,
         )
         assert address.lower() == decrypted.stdout.strip().lower()
+        run(f"--resume={id}", status=1)
         run(f"--resume={id}", password="incorrect\n", status=1)
         assert "任务已完成" in run(f"--resume={id}", password=f"{PASSWORD}\n")
 
@@ -116,7 +118,7 @@ def main():
         log = work / "aborted.log"
         with log.open("wb") as trace:
             process = subprocess.Popen(
-                [*command, f"--resume={id}", "--threads=2", "--checkpoint-interval=1s"],
+                [*command, f"--resume={id}", "--threads=2", "--checkpoint-interval=1s", "--password"],
                 env=env, stdin=subprocess.PIPE, stdout=trace, stderr=subprocess.STDOUT,
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
             )
@@ -183,13 +185,13 @@ def main():
         assert read_task(unlimited_id)[1] > saved
 
         # Explicit empty input differs from a closed input stream.
-        run("--prefix=88", "--count=1", status=1)
+        run("--prefix=88", "--count=1", password="", status=1)
         run("--prefix=88", "--count=1", password="\n", status=1)
         run("--prefix=88", "--count=1", password="\nnot-empty\n", status=1)
-        blank = run("--prefix=88", "--count=1", password="\n\n")
+        blank = run("--prefix=88", "--count=1")
         blank_id = TASK_ID.search(blank)[1]
         blank_address = ADDRESS.search(blank)[1]
-        assert "任务已完成" in run(f"--resume={blank_id}", password="\n")
+        assert "任务已完成" in run(f"--resume={blank_id}")
         blank_export = work / "blank-export"
         run(f"--export={blank_id}", f"--output={blank_export}")
         password_file.write_text("", encoding="utf-8")

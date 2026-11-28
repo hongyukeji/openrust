@@ -49,16 +49,17 @@ pub async fn run() -> Result<i32, Error> {
             })
         },
     )?;
-    let secret = if let Some(new) = request.password_confirmation() {
-        let password = read_password("钱包任务密码（可留空）")?;
-        if new && password != read_password("再次输入钱包任务密码（空密码再次回车）")?
-        {
-            return Err(invalid("两次输入的密码不一致"));
-        }
-        password
-    } else {
-        Zeroizing::default()
-    };
+    let secret =
+        if let (true, Some(new)) = (args.get_flag("password"), request.password_confirmation()) {
+            let password = read_password("钱包任务密码（可留空）")?;
+            if new && password != read_password("再次输入钱包任务密码（空密码再次回车）")?
+            {
+                return Err(invalid("两次输入的密码不一致"));
+            }
+            password
+        } else {
+            Zeroizing::default()
+        };
     let storage = setting("APP_STORAGE_PATH")
         .map(PathBuf::from)
         .filter(|path| path != Path::new(""))

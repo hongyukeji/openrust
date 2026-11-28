@@ -63,7 +63,7 @@ For offline vanity search, build `web3-wallet-vanity` with the same matching, ch
 cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
 ```
 
-Extract the Windows package and run the commands from the executable’s directory. To use an empty password, press Enter at both prompts when creating a task. Press Enter once when resuming that task. Anyone with the task database or exported Keystore can unlock an empty-password wallet. The estimate and generation commands below match addresses starting with `0x88`.
+Extract the Windows package and run the commands from the executable’s directory. By default, creating and resuming a task uses an empty password without prompting. Add `--password` when creating a password-protected task or resuming one to enter its password privately. Anyone with the task database or exported Keystore can unlock an empty-password wallet. The estimate and generation commands below match addresses starting with `0x88`.
 
 ```powershell
 .\web3-wallet-vanity.exe --prefix=88 --estimate
@@ -72,7 +72,7 @@ Extract the Windows package and run the commands from the executable’s directo
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets
 ```
 
-Omit `--count` for a continuous search. Press Ctrl+C to save a checkpoint and exit. Replace `TASK_ID` with the ID printed by the search and enter the original task password when resuming. The export writes encrypted JSON files named by address into `wallets/`. Unlock them with the same password.
+Omit `--count` for a continuous search. Press Ctrl+C to save a checkpoint and exit. Replace `TASK_ID` with the ID printed by the search and add `--password` when resuming a password-protected task. The export writes encrypted JSON files named by address into `wallets/`. Unlock them with the same password.
 
 The measured Windows x64 release sizes were 5.06 MiB for the Mini executable and 2.47 MiB for its ZIP. The full executable was 85.50 MiB and its ZIP was 29.85 MiB.
 

@@ -63,7 +63,7 @@ tar -czf web3-linux-x86_64.tar.gz web3-package
 cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity --no-default-features --features mini
 ```
 
-解壓縮 Windows 套件後，在程式所在目錄執行。建立工作時，兩次直接按 Enter 即可使用空密碼。繼續該工作時按一次 Enter。拿到資料庫或匯出的 Keystore 的人也可以用空密碼解鎖錢包。以下試算與產生命令會比對以 `0x88` 開頭的地址。
+解壓縮 Windows 套件後，在程式所在目錄執行。建立和繼續工作預設使用空密碼，可直接執行。建立有密碼的工作或繼續這類工作時，加上 `--password`，再依提示隱藏輸入。拿到資料庫或匯出的 Keystore 的人也可以用空密碼解鎖錢包。以下試算與產生命令會比對以 `0x88` 開頭的地址。
 
 ```powershell
 .\web3-wallet-vanity.exe --prefix=88 --estimate
@@ -72,7 +72,7 @@ cargo +1.95.0 build --locked --release -p openrust-web3 --bin web3-wallet-vanity
 .\web3-wallet-vanity.exe --export=TASK_ID --output=wallets
 ```
 
-持續搜尋時省略 `--count`，可按 Ctrl+C 儲存中斷點後結束。將 `TASK_ID` 換成搜尋輸出的工作 ID，繼續時輸入原工作密碼。匯出後，`wallets/` 會有依地址命名的加密 JSON 檔案，使用相同密碼解鎖。
+持續搜尋時省略 `--count`，可按 Ctrl+C 儲存中斷點後結束。將 `TASK_ID` 換成搜尋輸出的工作 ID，繼續有密碼的工作時，加上 `--password` 並輸入原密碼。匯出後，`wallets/` 會有依地址命名的加密 JSON 檔案，使用相同密碼解鎖。
 
 本次 Windows x64 發行建置中，Mini 版執行檔為 5.06 MiB，ZIP 為 2.47 MiB。完整版執行檔為 85.50 MiB，ZIP 為 29.85 MiB。
 

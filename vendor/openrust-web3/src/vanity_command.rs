@@ -20,6 +20,13 @@ pub(crate) fn syntax(name: &'static str) -> Syntax {
         .arg(Arg::new("suffix").long("suffix").help("固定后缀"))
         .arg(Arg::new("exclude").long("exclude").help("中间禁用字符"))
         .arg(
+            Arg::new("password")
+                .long("password")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["estimate", "export"])
+                .help("隐藏输入任务密码，省略时使用空密码"),
+        )
+        .arg(
             Arg::new("estimate")
                 .long("estimate")
                 .action(ArgAction::SetTrue)
