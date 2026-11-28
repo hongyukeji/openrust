@@ -20,7 +20,7 @@ use crate::{
     RecordedAudio, Transcription, TranscriptionResponse,
 };
 
-const GENERATE_MEDIA: &str = "openrust.ai.generate-media";
+const GENERATE_MEDIA: &str = "ai.media.generate";
 
 pub type MediaQueueThen<T> = for<'a> fn(&'a T) -> QueueFuture<'a, QueueResult<()>>;
 pub type MediaQueueCatch = for<'a> fn(&'a QueueError) -> QueueFuture<'a, QueueResult<()>>;

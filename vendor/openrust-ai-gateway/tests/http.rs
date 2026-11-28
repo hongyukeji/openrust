@@ -1145,7 +1145,7 @@ async fn async_image_task_reads_are_scoped_to_the_creating_key_and_expiry() -> T
     let scope = format!(
         "{:x}",
         Sha256::new()
-            .chain_update(b"openrust.ai-gateway.usage")
+            .chain_update(b"ai-gateway.usage")
             .chain_update(digest)
             .chain_update(b"general")
             .finalize()
@@ -1153,7 +1153,7 @@ async fn async_image_task_reads_are_scoped_to_the_creating_key_and_expiry() -> T
     let owner = format!(
         "{:x}",
         Sha256::new()
-            .chain_update(b"openrust.ai-gateway.invocation\0static\0")
+            .chain_update(b"ai-gateway.invocation\0static\0")
             .chain_update(scope)
             .chain_update(b"\0image-tasks")
             .finalize()
@@ -1779,7 +1779,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         "model":"fixture-image","prompt":"unapproved","image":image,"mask":image,"response_format":"url"
     }))).await?;
     assert_eq!(denied.status(), StatusCode::ACCEPTED);
-    let boundary = "openrust-fixture";
+    let boundary = "image-edit-fixture";
     let mut multipart = format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture-image\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n  edit fixture  \r\n"
     ).into_bytes();

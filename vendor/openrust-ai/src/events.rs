@@ -38,7 +38,7 @@ pub struct PromptingAgent {
 }
 
 impl PromptingAgent {
-    pub const NAME: &str = "openrust_ai::events::PromptingAgent";
+    pub const NAME: &str = "ai.agent.prompting";
 }
 
 impl Event for PromptingAgent {
@@ -54,7 +54,7 @@ pub struct AgentPrompted {
 }
 
 impl AgentPrompted {
-    pub const NAME: &str = "openrust_ai::events::AgentPrompted";
+    pub const NAME: &str = "ai.agent.prompted";
 }
 
 impl Event for AgentPrompted {
@@ -70,7 +70,7 @@ pub struct AgentFailed {
 }
 
 impl AgentFailed {
-    pub const NAME: &str = "openrust_ai::events::AgentFailed";
+    pub const NAME: &str = "ai.agent.failed";
 }
 
 impl Event for AgentFailed {
@@ -85,7 +85,7 @@ pub struct StreamingAgent {
 }
 
 impl StreamingAgent {
-    pub const NAME: &str = "openrust_ai::events::StreamingAgent";
+    pub const NAME: &str = "ai.agent.streaming";
 }
 
 impl Event for StreamingAgent {
@@ -101,7 +101,7 @@ pub struct AgentStreamed {
 }
 
 impl AgentStreamed {
-    pub const NAME: &str = "openrust_ai::events::AgentStreamed";
+    pub const NAME: &str = "ai.agent.streamed";
 }
 
 impl Event for AgentStreamed {
@@ -237,7 +237,7 @@ pub struct AgentFailedOver {
 }
 
 impl AgentFailedOver {
-    pub const NAME: &str = "openrust_ai::events::AgentFailedOver";
+    pub const NAME: &str = "ai.agent.failed-over";
 }
 
 impl Event for AgentFailedOver {
@@ -262,7 +262,7 @@ pub struct ToolApprovalRequested {
 }
 
 impl ToolApprovalRequested {
-    pub const NAME: &str = "openrust_ai::events::ToolApprovalRequested";
+    pub const NAME: &str = "ai.tool.approval-requested";
 }
 
 impl Event for ToolApprovalRequested {
@@ -282,7 +282,7 @@ pub struct ToolApprovalResolved {
 }
 
 impl ToolApprovalResolved {
-    pub const NAME: &str = "openrust_ai::events::ToolApprovalResolved";
+    pub const NAME: &str = "ai.tool.approval-resolved";
 }
 
 impl Event for ToolApprovalResolved {

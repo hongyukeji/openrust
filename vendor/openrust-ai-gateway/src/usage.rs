@@ -93,7 +93,7 @@ impl UsageOwner<'_> {
             Self::Static(scope) => ("static", scope.as_str()),
         };
         let digest = Sha256::new()
-            .chain_update(b"openrust.ai-gateway.invocation\0")
+            .chain_update(b"ai-gateway.invocation\0")
             .chain_update(kind)
             .chain_update([0])
             .chain_update(owner)

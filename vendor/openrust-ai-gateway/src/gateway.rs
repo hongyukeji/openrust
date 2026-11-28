@@ -190,7 +190,7 @@ impl Key {
             (_, Some(digest)) => UsageOwner::Static(format!(
                 "{:x}",
                 Sha256::new()
-                    .chain_update(b"openrust.ai-gateway.usage")
+                    .chain_update(b"ai-gateway.usage")
                     .chain_update(digest)
                     .chain_update(self.name.as_bytes())
                     .finalize(),
@@ -202,7 +202,7 @@ impl Key {
     pub(crate) fn relay_scope(&self, model: &str, target: &Target) -> String {
         let digest = self.digest.as_ref().expect("authorized key has a digest");
         let mut hash = Sha256::new();
-        hash.update(b"openrust.ai-gateway.relay-state");
+        hash.update(b"ai-gateway.relay-state");
         hash.update(digest);
         hash.update(session_affinity::key(&[
             &self.name,

@@ -23,7 +23,7 @@ pub struct InvokingTool {
 }
 
 impl InvokingTool {
-    pub const NAME: &str = "openrust_ai::events::InvokingTool";
+    pub const NAME: &str = "ai.tool.invoking";
 }
 
 impl Event for InvokingTool {
@@ -39,7 +39,7 @@ pub struct ToolInvoked {
 }
 
 impl ToolInvoked {
-    pub const NAME: &str = "openrust_ai::events::ToolInvoked";
+    pub const NAME: &str = "ai.tool.invoked";
 }
 
 impl Event for ToolInvoked {
@@ -55,7 +55,7 @@ pub struct ToolFailed {
 }
 
 impl ToolFailed {
-    pub const NAME: &str = "openrust_ai::events::ToolFailed";
+    pub const NAME: &str = "ai.tool.failed";
 }
 
 impl Event for ToolFailed {

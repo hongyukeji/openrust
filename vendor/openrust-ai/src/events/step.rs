@@ -23,7 +23,7 @@ pub struct StartingStep {
 }
 
 impl StartingStep {
-    pub const NAME: &str = "openrust_ai::events::StartingStep";
+    pub const NAME: &str = "ai.step.starting";
 }
 
 impl Event for StartingStep {
@@ -39,7 +39,7 @@ pub struct StepCompleted {
 }
 
 impl StepCompleted {
-    pub const NAME: &str = "openrust_ai::events::StepCompleted";
+    pub const NAME: &str = "ai.step.completed";
 }
 
 impl Event for StepCompleted {
@@ -55,7 +55,7 @@ pub struct StepFailed {
 }
 
 impl StepFailed {
-    pub const NAME: &str = "openrust_ai::events::StepFailed";
+    pub const NAME: &str = "ai.step.failed";
 }
 
 impl Event for StepFailed {
