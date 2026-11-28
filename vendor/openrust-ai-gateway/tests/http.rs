@@ -2744,6 +2744,27 @@ async fn verify_billing_period(
             {"currency":"USD","direction":"cost","base":"0","debits":"0.07","credits":"0","net":"0.07","pending":0}
         ])
     );
+    let combined = app
+        .artisan(["ai:gateway:billing:period", "0", "172800"])
+        .await;
+    combined.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&combined.stdout)?["totals"],
+        json!([
+            {"currency":"EUR","direction":"receivable","base":"2","debits":"0.5","credits":"0.25","net":"2.25","pending":0},
+            {"currency":"USD","direction":"cost","base":"0","debits":"0.07","credits":"0","net":"0.07","pending":1}
+        ])
+    );
+    let next = app
+        .artisan(["ai:gateway:billing:period", "172800", "172801"])
+        .await;
+    next.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&next.stdout)?["totals"],
+        json!([
+            {"currency":"EUR","direction":"receivable","base":"0","debits":"0.4","credits":"0","net":"0.4","pending":0}
+        ])
+    );
     Ok(())
 }
 

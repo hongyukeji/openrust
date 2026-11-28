@@ -896,6 +896,8 @@ Windows 三库补验过期后的账单归属。DeepSeek 报表使用同一上游
 
 ### 账期净额
 
+Windows SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 补验 UTC 两天合并窗口及期末秒归属。两个单日窗口合并后，同一费用的基数仍为 2 EUR，计入两笔调账后净应收为 2.25 EUR，另有 0.07 USD 净成本和一笔待定成本。结束秒的 0.4 EUR 调账完整归入下一窗口。日志为 `target/tmp/moderation-win-02f9871d9/b09-period-window-*.log`。
+
 `ai:gateway:billing:period <start> <end>` 接收 UTC Unix 秒，包含起始秒且排除结束秒。基础费用按尝试完成时刻归集，调账按登记时刻归集，分别返回币种与费用方向对应的原额、增项、减项、净额和金额待定笔数。供应商报表和预算核销记录保留在各自账本。Windows 三库验收跨午夜调整、期初与期末边界、同一费用的多次调账、负净额、未知费用和分币种结果。日志为 `gateway-billing-period*.log`。本入口输出原币种金额，汇率折算未接入。
 
 Windows 三库使用合成报表验证 Artisan 先登记第 2 页，独立命令读取断点后补齐第 1 页并生成完整报告。重复页去重，同一版本内容变化被拒绝。更正金额作为新版本导入，旧报告仍可按原 ID 查阅。日志为 `gateway-billing-paginated-correction*.log`。供应商 API 拉取和定时执行继续见 B10。
