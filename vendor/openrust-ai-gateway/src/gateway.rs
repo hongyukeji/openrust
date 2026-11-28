@@ -44,6 +44,8 @@ struct Configuration {
     account_session_ttl: Option<i64>,
     image_tasks_disk: Option<String>,
     #[serde(default)]
+    image_task_result_origins: HashSet<String>,
+    #[serde(default)]
     groups: BTreeMap<String, GroupConfiguration>,
     #[serde(default)]
     keys: BTreeMap<String, KeyConfiguration>,
@@ -439,6 +441,7 @@ pub(crate) struct Gateway {
     pub(crate) managed_keys: Option<KeyStore>,
     pub(crate) usage_store: Option<UsageStore>,
     pub(crate) image_tasks_disk: Option<String>,
+    pub(crate) image_task_result_origins: HashSet<String>,
     pub(crate) upload_directory: std::path::PathBuf,
     billing: Option<PriceBook>,
     logger: Arc<Logger>,
@@ -780,6 +783,7 @@ impl Gateway {
             billing,
             usage_store,
             image_tasks_disk: config.image_tasks_disk,
+            image_task_result_origins: config.image_task_result_origins,
             upload_directory,
             logger,
         }))

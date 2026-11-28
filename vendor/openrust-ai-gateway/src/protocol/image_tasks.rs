@@ -6,7 +6,7 @@ use openrust::{
     database::{DatabaseError, DatabaseResult},
     filesystem::{FilesystemAdapter, Visibility, WriteOptions},
     http::Body,
-    support::facades::{Crypt, Storage},
+    support::facades::{Crypt, Http, Storage},
 };
 use openrust_ai::{ImageAttachment, TextEndpoint};
 use serde::{Deserialize, Serialize};
@@ -150,7 +150,10 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
             } else {
                 body["stream"] == false
             })
-            && (body["response_format"].is_null() || body["response_format"] == "b64_json")
+            && (body["response_format"].is_null()
+                || body["response_format"] == "b64_json"
+                || (body["response_format"] == "url"
+                    && !gateway.image_task_result_origins.is_empty()))
             && body["file_id"].is_null()
             && !fields.values().any(resources::image_file_references)
             && (!edit
@@ -459,8 +462,12 @@ async fn execute(
     let mut sha256 = Vec::with_capacity(images.len());
     for (index, image) in images.iter_mut().enumerate() {
         let fields = image.as_object_mut()?;
-        let encoded = fields.remove("b64_json")?;
-        let bytes = Str::from_base64(encoded.as_str()?).ok()?;
+        let encoded = fields.remove("b64_json").filter(|value| !value.is_null());
+        let url = fields.remove("url");
+        let bytes = match encoded {
+            Some(encoded) => Str::from_base64(encoded.as_str()?).ok()?,
+            None => download_result(gateway, url.as_ref()?.as_str()?).await?,
+        };
         ImageAttachment::from_bytes(bytes.clone()).ok()?;
         sha256.push(format!("{:x}", Sha256::digest(&bytes)));
         let path = format!("{}/{index}", directory(&job.id));
@@ -473,6 +480,33 @@ async fn execute(
         );
     }
     Some((status, ResultCheckpoint { body, sha256 }))
+}
+
+async fn download_result(gateway: &Gateway, source: &str) -> Option<Vec<u8>> {
+    let url = url::Url::parse(source).ok()?;
+    if url.scheme() != "https"
+        || !matches!(url.host(), Some(url::Host::Domain(_)))
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || !gateway
+            .image_task_result_origins
+            .contains(&url.origin().ascii_serialization())
+    {
+        return None;
+    }
+    let response = Http::pending_request()
+        .ok()?
+        .without_redirecting()
+        .max_response_bytes(MAX_RESULT)
+        .timeout(std::time::Duration::from_secs(30))
+        .get(url.as_str())
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    Some(response.body().ok()?.to_vec())
 }
 
 pub(super) fn file(request: &mut Request) -> HttpFuture<'_, HttpResult> {

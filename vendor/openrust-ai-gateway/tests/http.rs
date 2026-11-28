@@ -872,6 +872,16 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
                     assert_eq!(body["model"], "private-image");
                     assert_eq!(body["image"], format!("data:image/png;base64,{PNG}"));
                     assert_eq!(body["mask"], body["image"]);
+                    assert_eq!(body["response_format"], "url");
+                    let url = if body["prompt"] == "json fixture" {
+                        "https://assets.fixture.invalid/image.png?signature=fixture"
+                    } else {
+                        "https://unapproved.fixture.invalid/image.png"
+                    };
+                    return (
+                        [(http::header::CONTENT_TYPE, "application/json")],
+                        json!({"created":1,"data":[{"url":url}]}).to_string(),
+                    );
                 }
                 (
                     [(http::header::CONTENT_TYPE, "application/json")],
@@ -896,6 +906,24 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         .await
         .assert_successful();
     let path = "/v1/images/edits/async";
+    let factory = app.app().make::<openrust::http::client::Factory>().await?;
+    let downloads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let observed_downloads = downloads.clone();
+    factory.fake(move |request| {
+        let host = request.url().host_str()?;
+        if !host.ends_with(".fixture.invalid") {
+            return None;
+        }
+        assert_eq!(host, "assets.fixture.invalid");
+        assert_eq!(request.url().query(), Some("signature=fixture"));
+        assert!(request.headers().get("authorization").is_none());
+        observed_downloads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Some(Ok(openrust::http::client::Response::new(
+            StatusCode::OK,
+            http::HeaderMap::new(),
+            openrust::support::Str::from_base64(PNG).unwrap(),
+        )))
+    });
     let token = Some("Bearer first-caller");
     let invalid = send(
         &mut app,
@@ -913,11 +941,15 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         path,
         token,
         Some(json!({
-            "model":"fixture-image","prompt":"json fixture","image":image,"mask":image
+            "model":"fixture-image","prompt":"json fixture","image":image,"mask":image,"response_format":"url"
         })),
     )
     .await?;
     assert_eq!(json.status(), StatusCode::ACCEPTED);
+    let denied = send(&mut app, path, token, Some(json!({
+        "model":"fixture-image","prompt":"unapproved","image":image,"mask":image,"response_format":"url"
+    }))).await?;
+    assert_eq!(denied.status(), StatusCode::ACCEPTED);
     let boundary = "openrust-fixture";
     let mut multipart = format!(
         "--{boundary}\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture-image\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\n  edit fixture  \r\n"
@@ -954,8 +986,18 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
     worker.assert_successful();
     assert_eq!(
         serde_json::from_str::<Value>(&worker.stdout)?["processed"],
-        2
+        3
     );
+    assert_eq!(downloads.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let denied = send(
+        &mut app,
+        denied.headers()["location"].to_str()?,
+        token,
+        None,
+    )
+    .await?
+    .json::<Value>()?;
+    assert_eq!(denied["status"], "failed");
     for submitted in [json, multipart] {
         let location = submitted.headers()["location"].to_str()?;
         let result = send(&mut app, location, token, None)
@@ -1543,6 +1585,7 @@ fn background_app(
             let gateway = values.get_mut("ai_gateway").unwrap();
             if env.get("IMAGE_TASK_FIXTURE").as_deref() == Some("true") {
                 gateway["image_tasks_disk"] = "local".into();
+                gateway["image_task_result_origins"] = json!(["https://assets.fixture.invalid"]);
                 gateway["models"]["fixture-image"] = json!({"provider":"openai","model":"private-image",
                     "endpoints":["images/generations","images/edits"]});
                 gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("fixture-image".into());

@@ -626,6 +626,8 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过实际网关 HTTP 与 OpenAI 协
 
 异步 multipart 多图编辑另用两张不同的 PNG 验证 `image[]` 的发送顺序、原图与遮罩字节及结果下载。Windows 三库回环通过，SQLite 共 17 项 HTTP 回归通过。日志为 `gateway-image-task-multi-edit*.log`。
 
+异步图片任务可通过 `image_task_result_origins` 配置可信 HTTPS 来源。网关以完整源精确匹配，直接下载时保留签名查询参数，并沿用图片校验及私有文件存储。Windows 三库用回环编辑请求和 HTTP 客户端桩验证允许来源、拒绝未配置来源、下载请求无 Authorization 头及原始图片字节。SQLite 17 项 HTTP 回归和严格 Clippy 通过，日志为 `gateway-image-task-url*.log`。真实 HTTPS 与供应商实机继续验收。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。
