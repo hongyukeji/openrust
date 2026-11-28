@@ -326,6 +326,13 @@ def exercise(binary, driver, database_url, root):
             assert not permit(first["id"], "content-v1", 0, 403)
             assert not permit(first["id"], "content-v1", 1, 403)
 
+            in_flight = post(None, group=latest_old["id"])
+            assert [check["state"] for check in in_flight["checks"]] == ["Running", "Pending"]
+            tombstones_before = sql("SELECT COUNT(*) FROM moderation_video_tombstones")
+            assert purge(latest_old["id"], expected=409)["error"] == "ReviewConflict"
+            assert post(None, group=latest_old["id"]) == in_flight
+            assert sql("SELECT COUNT(*) FROM moderation_video_tombstones") == tombstones_before
+
             assert work("query", old_visual)["decision"] == "allow"
             work("submit", old_speech)
             assert work("query", old_speech)["decision"] == "allow"
