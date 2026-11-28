@@ -646,7 +646,10 @@ async fn native_event_gate_notification_model_view_and_dump_sources_are_observed
         .await
         .unwrap();
     assert_eq!(views.len(), 1);
-    assert_eq!(views[0].content["path"], "resources/views/observed.html");
+    let expected_view = std::path::Path::new("resources")
+        .join("views")
+        .join("observed.html");
+    assert_eq!(views[0].content["path"], expected_view.to_str().unwrap());
     let dumps = repository
         .get(Some(EntryType::Dump), EntryQueryOptions::default())
         .await

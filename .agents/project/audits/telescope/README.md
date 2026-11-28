@@ -336,3 +336,7 @@ Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状
 ### Linux 后台调度用户与 Redis 锁
 
 以 27e4bb00c 隔离源码构建独立应用探针，Rust 1.95.0、Linux AMD64 Debian、sudo 1.9.13p3 与 Redis 8.12.0。真实 schedule:run 派生 schedule:finish。外部命令与完成钩子均以 nobody 执行，两个输出文件的 UID 都与该账户一致。钩子从显式 --env=matrix 加载 .env.matrix，读到区分于默认环境的值。命令在门闩等待时 Redis 中存在互斥键，第二个调度进程跳过任务。解除门闩后钩子执行，Redis 键归零。探针、复跑脚本及日志位于 target/tmp/scheduler-linux-user，验收容器退出。
+
+### Windows 视图路径回归
+
+固定源码 `ddf6b905cd64d063ada5339a3b2df9b1e4427f93` 的 Windows x64 原生 Provider 回归发现，测试把视图路径限定为 Unix 分隔符。固定 Telescope 的 ViewWatcher 保留原路径分隔符，夹具改为使用平台原生路径核对实际入库值。Rust 1.95.0 复验通过 38 项，独占 Redis 观察用例仍需专用环境，本次跳过 1 项。首次复跑因磁盘停线退出，随后复用原验收工作流完成。日志为 `target/tmp/telescope-win/provider-windows-native-path-retry.log`。
