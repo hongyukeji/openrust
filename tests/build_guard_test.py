@@ -70,6 +70,17 @@ class BuildGuardTest(unittest.TestCase):
             self.project.cleanup()
         self.assertTrue(self.artifact.exists())
 
+    def test_stays_stopped_when_cleanup_cannot_restore_space(self):
+        self.project.free = lambda: STOP_BYTES
+        marker = self.root / 'workload-started'
+        command = self.command('from pathlib import Path; Path("workload-started").touch()')
+        with self.assertRaisesRegex(RuntimeError, '清理后空间仍未高于32 GB停线'):
+            run(self.project, command, self.env)
+        self.assertFalse(marker.exists())
+        self.assertFalse(self.artifact.exists())
+        self.assertTrue(self.lock.exists())
+        self.assertTrue(self.source.exists())
+
     @unittest.skipIf(os.name == 'nt', '验证 POSIX 进程行为')
     def test_process_scan_tolerates_non_utf8_arguments(self):
         check_output = subprocess.check_output
