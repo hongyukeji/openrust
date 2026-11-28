@@ -1,5 +1,5 @@
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -102,6 +102,11 @@ enum History {
 
 enum Frame {
     Event(Message),
+    Created {
+        lane: StreamId,
+        id: String,
+        message: Message,
+    },
     Finished {
         lane: StreamId,
         message: Message,
@@ -116,7 +121,7 @@ async fn serve(
 ) -> Result<(), ()> {
     let (sender, mut receiver) = mpsc::channel(MAX_STREAMS);
     let mut running = FuturesUnordered::new();
-    let mut active = HashSet::new();
+    let mut active = HashMap::new();
     let mut checkpoints = VecDeque::new();
     let upstream = Arc::new(Mutex::new(VecDeque::new()));
     let app = app.as_ref();
@@ -127,15 +132,25 @@ async fn serve(
                 let Some(incoming) = incoming else { return Ok(()); };
                 match incoming.map_err(|_| ())? {
                     Message::Text(text) => {
-                        let mut turn = match Turn::parse(text.as_str()) {
-                            Ok(turn) => turn,
+                        let mut turn = match Command::parse(text.as_str()) {
+                            Ok(Command::Create(turn)) => turn,
+                            Ok(Command::Steer { parent }) => {
+                                let result = steer_lane(&active, &parent);
+                                match result {
+                                    Some(lane) => write_error(socket, StatusCode::BAD_REQUEST,
+                                        "unsupported_event", "当前连接尚未启用实时转向", lane.as_deref()).await?,
+                                    None => write_error(socket, StatusCode::BAD_REQUEST,
+                                        "response_not_found", "未找到此连接上的活动响应", None).await?,
+                                }
+                                continue;
+                            }
                             Err(error) => {
                                 write_error(socket, StatusCode::BAD_REQUEST, error.code,
                                     error.message, error.lane.as_deref()).await?;
                                 continue;
                             }
                         };
-                        if active.contains(&turn.lane) {
+                        if active.contains_key(&turn.lane) {
                             write_error(socket, StatusCode::CONFLICT, "response_in_progress",
                                 "请等待当前通道的响应结束后再发送", turn.lane.as_deref()).await?;
                             continue;
@@ -157,7 +172,7 @@ async fn serve(
                                 continue;
                             }
                         };
-                        active.insert(turn.lane.clone());
+                        active.insert(turn.lane.clone(), None);
                         let sender = sender.clone();
                         let upstream = Upstream::new(upstream.clone(), turn.lane.clone(), continuation, turn.warmup);
                         running.push(async move {
@@ -178,6 +193,12 @@ async fn serve(
                 let Some(outbound) = outbound else { return Ok(()); };
                 let message = match outbound {
                     Frame::Event(message) => message,
+                    Frame::Created { lane, id, message } => {
+                        if let Some(parent) = active.get_mut(&lane) {
+                            *parent = Some(id);
+                        }
+                        message
+                    }
                     Frame::Finished { lane, message, history } => {
                         active.remove(&lane);
                         if let History::Replace(checkpoint) = history {
@@ -211,7 +232,12 @@ struct InvalidTurn {
     lane: Option<String>,
 }
 
-impl Turn {
+enum Command {
+    Create(Turn),
+    Steer { parent: String },
+}
+
+impl Command {
     fn parse(text: &str) -> Result<Self, InvalidTurn> {
         let mut body =
             serde_json::from_str::<Map<String, Value>>(text).map_err(|_| InvalidTurn {
@@ -219,6 +245,77 @@ impl Turn {
                 message: "WebSocket 请求必须是 JSON 对象",
                 lane: None,
             })?;
+        if body.get("type").and_then(Value::as_str) == Some("response.steer") {
+            if body.len() != 3 || !body.get("input").is_some_and(valid_steering_input) {
+                return Err(InvalidTurn {
+                    code: "invalid_input",
+                    message: "实时转向仅接收前一响应 ID 和用户输入",
+                    lane: None,
+                });
+            }
+            let parent = body
+                .remove("previous_response_id")
+                .and_then(|id| match id {
+                    Value::String(id)
+                        if super::response_state::is_public_id(&id)
+                            || crate::gateway::valid_reported_identifier(&id) =>
+                    {
+                        Some(id)
+                    }
+                    _ => None,
+                })
+                .ok_or(InvalidTurn {
+                    code: "invalid_previous_response_id",
+                    message: "previous_response_id 无效",
+                    lane: None,
+                })?;
+            return Ok(Self::Steer { parent });
+        }
+        Turn::parse(body).map(Self::Create)
+    }
+}
+
+fn steer_lane<'a>(
+    active: &'a HashMap<StreamId, Option<String>>,
+    parent: &str,
+) -> Option<&'a StreamId> {
+    let mut matches = active
+        .iter()
+        .filter(|(_, id)| id.as_deref() == Some(parent));
+    let (lane, _) = matches.next()?;
+    matches.next().is_none().then_some(lane)
+}
+
+fn valid_steering_input(input: &Value) -> bool {
+    match input {
+        Value::String(_) => true,
+        Value::Array(messages) => {
+            !messages.is_empty()
+                && messages.iter().all(|message| {
+                    message.as_object().is_some_and(|fields| {
+                        fields
+                            .keys()
+                            .all(|field| matches!(field.as_str(), "type" | "role" | "content"))
+                    }) && message["role"] == "user"
+                        && message.get("type").is_none_or(|kind| kind == "message")
+                        && match &message["content"] {
+                            Value::String(_) => true,
+                            Value::Array(parts) => parts.iter().all(|part| {
+                                matches!(
+                                    part["type"].as_str(),
+                                    Some("input_text" | "input_image" | "input_file")
+                                )
+                            }),
+                            _ => false,
+                        }
+                })
+        }
+        _ => false,
+    }
+}
+
+impl Turn {
+    fn parse(mut body: Map<String, Value>) -> Result<Self, InvalidTurn> {
         let lane = match body.remove("stream_id") {
             None => None,
             Some(Value::String(lane))
@@ -391,6 +488,9 @@ async fn run(
             "response.incomplete" | "response.failed" => Some(History::Keep),
             _ => None,
         };
+        let created = (kind == "response.created")
+            .then(|| data.get("response")?.get("id")?.as_str().map(str::to_owned))
+            .flatten();
         if let Some(lane) = lane {
             data.insert("stream_id".into(), Value::String(lane.into()));
         } else {
@@ -400,7 +500,15 @@ async fn run(
         if let Some(terminal) = terminal {
             return Ok((message, terminal));
         }
-        sender.send(Frame::Event(message)).await.map_err(|_| ())?;
+        let frame = match created {
+            Some(id) => Frame::Created {
+                lane: turn.lane.clone(),
+                id,
+                message,
+            },
+            None => Frame::Event(message),
+        };
+        sender.send(frame).await.map_err(|_| ())?;
     }
     fail("incomplete_stream", "上游未完成 Responses 流")
 }

@@ -1077,6 +1077,34 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         .unwrap()?;
     let created: Value = serde_json::from_str(frame.to_text()?)?;
     assert_eq!(created["type"], "response.created");
+    let parent = &created["response"]["id"];
+    for (steer, code) in [
+        (
+            json!({"type":"response.steer","previous_response_id":parent,"input":"fixture","stream_id":"other"}),
+            "invalid_input",
+        ),
+        (
+            json!({"type":"response.steer","previous_response_id":parent,"input":[{"role":"developer","content":"fixture"}]}),
+            "invalid_input",
+        ),
+        (
+            json!({"type":"response.steer","previous_response_id":"resp_other_turn","input":"fixture"}),
+            "response_not_found",
+        ),
+        (
+            json!({"type":"response.steer","previous_response_id":parent,"input":[{"role":"user","content":[{"type":"input_text","text":"fixture"}]}]}),
+            "unsupported_event",
+        ),
+    ] {
+        socket
+            .send(WebSocketMessage::Text(steer.to_string().into()))
+            .await?;
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await?
+            .unwrap()?;
+        let error: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(error["error"]["code"], code, "{error}");
+    }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
     assert_eq!(connections.load(Ordering::SeqCst), 4);
