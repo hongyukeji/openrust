@@ -32,7 +32,12 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         .parse::<u16>()
         .map_or_else(|_| json!(port), |port| json!(port));
     let fallback_locale = get(env, "APP_FALLBACK_LOCALE", "en-US")?;
-    let locale = get_locale(env, "APP_LOCALE", &fallback_locale)?;
+    let locale = get_locale(env, "APP_LOCALE", "")?;
+    let locale = if locale.is_empty() {
+        fallback_locale.clone()
+    } else {
+        Value::from(locale)
+    };
     let config = json!({
         /*
         |--------------------------------------------------------------------------
@@ -185,22 +190,17 @@ fn resolve_url(
     Ok((url, false))
 }
 
-fn get_locale(env: &Environment, key: &str, fallback_locale: &Value) -> Result<Value, ConfigError> {
+fn get_locale(env: &Environment, key: &str, default: &str) -> Result<String, ConfigError> {
     let Some(locale) = env
         .get_utf8(key)?
         .filter(|locale| !locale.trim().is_empty())
     else {
-        return Ok(match fallback_locale.as_str() {
-            Some(fallback) => Value::from(openrust::localization::system_locale(fallback)),
-            None => fallback_locale.clone(),
-        });
+        return Ok(openrust::localization::system_locale(default));
     };
-    canonical_locale(locale)
-        .map(Value::from)
-        .map_err(|_| ConfigError::InvalidType {
-            key: key.into(),
-            expected: "BCP 47 语言标签（如 en、zh-Hans、zh-Hant）",
-        })
+    canonical_locale(locale).map_err(|_| ConfigError::InvalidType {
+        key: key.into(),
+        expected: "BCP 47 语言标签（如 en、zh-Hans、zh-Hant）",
+    })
 }
 
 fn get_supported_locales(
