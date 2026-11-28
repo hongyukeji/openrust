@@ -1302,20 +1302,21 @@ impl<'connection> Builder<'connection> {
         self.apply_before_query_callbacks()?;
         let (sql, bindings) = self.compile(Some((function, &columns)))?;
         let rows = self.execute(&sql, &bindings).await?;
-        let rows = self.apply_after_query_callbacks(rows)?;
-        let Some(row) = rows.into_iter().next() else {
-            return Ok(Value::Null);
-        };
-        row.into_columns()
-            .into_iter()
-            .rfind(|(name, _)| name.eq_ignore_ascii_case("aggregate"))
-            .map(|(_, value)| value)
-            .ok_or(DatabaseError::InvalidScalar)
+        Ok(aggregate_value(self.apply_after_query_callbacks(rows)?)?.unwrap_or(Value::Null))
     }
 
     async fn execute(&mut self, sql: &str, bindings: &[Value]) -> DatabaseResult<Vec<Row>> {
+        self.execute_select(sql, bindings, self.use_write).await
+    }
+
+    async fn execute_select(
+        &mut self,
+        sql: &str,
+        bindings: &[Value],
+        use_write: bool,
+    ) -> DatabaseResult<Vec<Row>> {
         match &mut self.executor {
-            Executor::Connection(connection) if self.use_write => {
+            Executor::Connection(connection) if use_write => {
                 connection.select_from_write_connection(sql, bindings).await
             }
             Executor::Connection(connection) => connection.select(sql, bindings).await,
@@ -1597,4 +1598,17 @@ impl<'connection> Builder<'connection> {
 
 fn first_value(rows: Vec<Row>) -> DatabaseResult<Value> {
     rows.into_iter().next().map_or(Ok(Value::Null), Row::scalar)
+}
+
+fn aggregate_value(rows: Vec<Row>) -> DatabaseResult<Option<Value>> {
+    rows.into_iter()
+        .next()
+        .map(|row| {
+            row.into_columns()
+                .into_iter()
+                .rfind(|(name, _)| name.eq_ignore_ascii_case("aggregate"))
+                .map(|(_, value)| value)
+                .ok_or(DatabaseError::InvalidScalar)
+        })
+        .transpose()
 }

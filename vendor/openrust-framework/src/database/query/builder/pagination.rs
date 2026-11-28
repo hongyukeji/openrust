@@ -258,79 +258,64 @@ impl Builder<'_> {
         if columns.is_empty() {
             return Err(DatabaseError::InvalidQuery("分页计数列不能为空"));
         }
-        self.apply_before_query_callbacks()?;
-        let keep_inner_pagination =
-            !self.unions.is_empty() && self.groups.is_empty() && self.havings.is_empty();
-        let inner = (!keep_inner_pagination).then(|| {
-            (
-                mem::take(&mut self.orders),
-                self.limit.take(),
-                self.offset.take(),
-            )
-        });
-        let union_orders = mem::take(&mut self.union_orders);
-        let union_limits = (self.union_limit.take(), self.union_offset.take());
-        let lock = self.lock.take();
-        let order_changes = self.binding_changes.as_mut().map(|changes| {
-            (
-                (!keep_inner_pagination).then(|| changes[6].take()),
-                changes[8].take(),
-            )
-        });
-        let group_join_projection = (!self.groups.is_empty() || !self.havings.is_empty())
-            && !self.joins.is_empty()
-            && self.columns.is_empty()
-            && !matches!(self.source, super::subqueries::Source::Raw(_));
-        if group_join_projection {
-            self.columns = vec![Column::Identifier(format!(
+        let mut count = self.snapshot();
+        let grouped = !count.groups.is_empty() || !count.havings.is_empty();
+        let keep_inner_pagination = !count.unions.is_empty() && !grouped;
+        if !keep_inner_pagination {
+            count.orders.clear();
+            count.limit = None;
+            count.offset = None;
+            count.clear_binding_changes(6);
+        }
+        count.union_orders.clear();
+        count.union_limit = None;
+        count.union_offset = None;
+        count.clear_binding_changes(8);
+        count.lock = None;
+        if grouped
+            && !count.joins.is_empty()
+            && count.columns.is_empty()
+            && !matches!(count.source, super::subqueries::Source::Raw(_))
+        {
+            count.columns = vec![Column::Identifier(format!(
                 "{}.*",
-                self.relation_qualifier()
+                count.relation_qualifier()
             ))];
         }
-        let compiled =
-            if self.groups.is_empty() && self.havings.is_empty() && self.unions.is_empty() {
-                self.compile(Some(("count", columns)))
-            } else {
-                (|| {
-                    let (inner, inner_bindings) = self.compile(None)?;
-                    let mut sql = String::from("select ");
-                    let mut bindings = Vec::new();
-                    self.compile_aggregate(
-                        "count",
-                        columns,
-                        if keep_inner_pagination {
-                            &self.distinct
-                        } else {
-                            &super::Distinct::None
-                        },
-                        &mut sql,
-                        &mut bindings,
-                    )?;
-                    sql.push_str(&format!(" from ({inner}) as aggregate_table"));
-                    bindings.extend(inner_bindings);
-                    Ok((sql, bindings))
-                })()
-            };
-        if group_join_projection {
-            self.columns.clear();
-        }
-        if let Some((orders, limit, offset)) = inner {
-            self.orders = orders;
-            self.limit = limit;
-            self.offset = offset;
-        }
-        self.union_orders = union_orders;
-        (self.union_limit, self.union_offset) = union_limits;
-        self.lock = lock;
-        if let Some((order, union_order)) = order_changes {
-            let changes = self.binding_changes.as_mut().expect("绑定更改仍存在");
-            if let Some(order) = order {
-                changes[6] = order;
-            }
-            changes[8] = union_order;
-        }
-        let (sql, bindings) = compiled?;
-        match super::first_value(self.execute(&sql, &bindings).await?)? {
+        count.apply_before_query_callbacks()?;
+        let (sql, bindings) = if !grouped && !keep_inner_pagination {
+            count.compile(Some(("count", columns)))?
+        } else {
+            let (inner, inner_bindings) = count.compile(None)?;
+            let mut sql = String::from("select ");
+            let mut bindings = Vec::new();
+            count.compile_aggregate(
+                "count",
+                columns,
+                if keep_inner_pagination {
+                    &count.distinct
+                } else {
+                    &super::Distinct::None
+                },
+                &mut sql,
+                &mut bindings,
+            )?;
+            sql.push_str(&format!(" from ({inner}) as aggregate_table"));
+            bindings.extend(inner_bindings);
+            (sql, bindings)
+        };
+        let rows = self
+            .execute_select(&sql, &bindings, count.use_write)
+            .await?;
+        let rows = if grouped {
+            rows
+        } else {
+            count.apply_after_query_callbacks(rows)?
+        };
+        let Some(value) = super::aggregate_value(rows)? else {
+            return Ok(0);
+        };
+        match value {
             Value::Unsigned(value) => Ok(value),
             Value::Integer(value) => {
                 u64::try_from(value).map_err(|_| DatabaseError::InvalidQuery("pagination count"))

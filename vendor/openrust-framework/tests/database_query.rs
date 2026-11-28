@@ -513,7 +513,12 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
             .order_by("id", "asc")
             .after_query(move |rows| {
                 observed.fetch_add(1, Ordering::SeqCst);
-                assert!(rows.is_empty());
+                if let Some(row) = rows.first() {
+                    assert_eq!(
+                        row.get("aggregate"),
+                        Some(&Value::Integer(expected_total as i64))
+                    );
+                }
                 Ok(rows)
             })
             .paginate_with(openrust::pagination::PageOptions {
@@ -527,9 +532,45 @@ async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
         assert!(page.items().is_empty());
         assert_eq!(
             calls.load(Ordering::SeqCst),
-            usize::from(expected_total > 0)
+            1 + usize::from(expected_total > 0)
         );
     }
+    let count_replacement = db
+        .select(r#"SELECT 17 AS metadata, 1 AS "AGGREGATE""#, &[])
+        .await
+        .unwrap();
+    for grouped in [false, true] {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let begins = Arc::new(AtomicUsize::new(0));
+        let observed = begins.clone();
+        let count_replacement = count_replacement.clone();
+        let query = table()
+            .before_query(move |query| {
+                observed.fetch_add(1, Ordering::SeqCst);
+                Ok(query.r#where("id", ">", 1))
+            })
+            .after_query(move |rows| {
+                if rows
+                    .first()
+                    .is_some_and(|row| row.get("aggregate").is_some())
+                {
+                    return Ok(count_replacement.clone());
+                }
+                Ok(rows)
+            });
+        let query = if grouped {
+            query.group_by(&["id"])
+        } else {
+            query
+        };
+        let page = query.order_by("id", "asc").paginate(2).await.unwrap();
+        assert_eq!(page.total(), if grouped { 2 } else { 1 });
+        assert_eq!(page.items().len(), 2);
+        assert_eq!(page.items()[0].get("id"), Some(&Value::Integer(2)));
+        assert_eq!(begins.load(Ordering::SeqCst), 2);
+    }
+    let mut no_count = table().after_query(|_| Ok(Vec::new()));
+    assert_eq!(no_count.get_count_for_pagination("*").await.unwrap(), 0);
     let query = table().where_raw("id = ?", vec![99.into()]);
     let bindings = query.clean_bindings([
         ValueOperand::from(Expression::new("id + ?").with_bindings(vec![10.into()])),
