@@ -452,6 +452,30 @@ async fn distinct_keeps_literal_dot_keys_separate_from_nested_paths() {
 }
 
 #[tokio::test]
+async fn distinct_ignore_case_uses_string_matching_only_for_string_inputs() {
+    let mut validator = Factory::default()
+        .make(
+            Data::new(json!({"rows": ["1", 1, "TRUE", true, "CAFÉ", "café", "a", "a\n"]})).unwrap(),
+            RuleSet::parse([("rows.*", "distinct:strict,ignore_case")]).unwrap(),
+            Default::default(),
+            Default::default(),
+        )
+        .unwrap();
+
+    assert!(!validator.passes().await.unwrap());
+    for (index, duplicate) in [true, false, false, false, true, true, true, false]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(
+            validator.errors().has(format!("rows.{index}").as_str()),
+            duplicate,
+            "rows.{index}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),
