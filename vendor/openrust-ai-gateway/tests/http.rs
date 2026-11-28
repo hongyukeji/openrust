@@ -2235,6 +2235,7 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         let balance: Value = serde_json::from_str(&balance.stdout)?;
         assert_eq!(balance["reserved"], "0");
         assert_eq!(balance["booked_within_limit"], "0.07");
+        verify_paginated_invoice(&mut app, &invoice, dispatch).await?;
         verify_billing_period(&mut app, &db, attempt).await?;
         return Ok(());
     }
@@ -2313,6 +2314,82 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         assert_eq!(response.json::<Value>()?["previous_response_id"], id);
     }
     upstream.await?;
+    Ok(())
+}
+
+async fn verify_paginated_invoice(
+    app: &mut TestApp,
+    invoice: &std::path::Path,
+    start: i64,
+) -> TestResult {
+    let mut report = json!({
+        "source":"fixture-invoice","statement_id":"paged-correction","revision":1,
+        "complete":true,"starts_at":start,"ends_at":start + 86_400,
+        "page":{"number":2,"total":2},
+        "totals":[{"id":"eur","provider":"openai","currency":"EUR","amount":"0.02"}]
+    });
+    let import = [
+        "ai:gateway:billing:import",
+        invoice.to_str().unwrap(),
+        "--actor=fixture",
+    ];
+    fs::write(invoice, serde_json::to_vec(&report)?)?;
+    let received = app.artisan(import).await;
+    received.assert_successful();
+    let received: Value = serde_json::from_str(&received.stdout)?;
+    let id = received["report_id"].as_str().unwrap();
+    assert_eq!(received["complete"], false);
+    assert_eq!(received["pagination"]["received_pages"], json!([2]));
+    let pending = app.artisan(["ai:gateway:billing:report", id]).await;
+    pending.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&pending.stdout)?["pagination"]["received_pages"],
+        json!([2])
+    );
+    let replay = app.artisan(import).await;
+    replay.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&replay.stdout)?["duplicate"],
+        true
+    );
+    report["page"]["number"] = 1.into();
+    report["totals"] = json!([{"id":"usd","provider":"openai","currency":"USD","amount":"0.07"}]);
+    fs::write(invoice, serde_json::to_vec(&report)?)?;
+    let completed = app.artisan(import).await;
+    completed.assert_successful();
+    let completed: Value = serde_json::from_str(&completed.stdout)?;
+    assert_eq!(completed["report_id"], id);
+    assert_eq!(completed["complete"], true);
+    assert_eq!(completed["pagination"]["received_pages"], json!([1, 2]));
+    assert_eq!(completed["totals"].as_array().unwrap().len(), 2);
+
+    report["totals"][0]["amount"] = "0.08".into();
+    fs::write(invoice, serde_json::to_vec(&report)?)?;
+    assert_ne!(app.artisan(import).await.status, 0);
+    report.as_object_mut().unwrap().remove("page");
+    report["revision"] = 2.into();
+    report["totals"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"id":"eur","provider":"openai","currency":"EUR","amount":"0.02"}));
+    fs::write(invoice, serde_json::to_vec(&report)?)?;
+    let corrected = app.artisan(import).await;
+    corrected.assert_successful();
+    let corrected: Value = serde_json::from_str(&corrected.stdout)?;
+    assert_ne!(corrected["report_id"], id);
+    let totals = corrected["totals"].as_array().unwrap();
+    assert_eq!(
+        totals.iter().find(|row| row["currency"] == "USD").unwrap()["reported"],
+        "0.08"
+    );
+    let original = app.artisan(["ai:gateway:billing:report", id]).await;
+    original.assert_successful();
+    let original: Value = serde_json::from_str(&original.stdout)?;
+    let totals = original["totals"].as_array().unwrap();
+    assert_eq!(
+        totals.iter().find(|row| row["currency"] == "USD").unwrap()["reported"],
+        "0.07"
+    );
     Ok(())
 }
 
