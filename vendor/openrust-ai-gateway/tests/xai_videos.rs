@@ -107,6 +107,11 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             gateway["keys"] = json!({"a":{"key_env":"VIDEO_KEY_A","models":["video"]},
                 "b":{"key_env":"VIDEO_KEY_B","models":["video"]}});
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["billing"] = json!({
+                "enabled":true,"version":"video-fixture",
+                "upstream":{"video":{"upstream-video":{"currency":"USD","input":"0","output":"0"}}},
+                "downstream":{"video":{"currency":"USD","input":"0","output":"0","video_per_second":"0.075"}}
+            });
             let database = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
                 (Some(url),_) => json!({"driver":"pgsql","url":url,"prefix":"xvt_","prefix_indexes":true}),
                 (_,Some(url)) => json!({"driver":"mysql","url":url,"prefix":"xvt_"}),
@@ -267,6 +272,20 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             serde_json::from_str::<Value>(evidence)?,
             json!({"video_duration_seconds":4,"cost_in_usd_ticks":500000000})
         );
+        let Some(DbValue::Text(attempt)) = row.get("id") else {
+            panic!("缺少视频用量编号");
+        };
+        for (direction, amount) in [("cost", "0.05"), ("receivable", "0.3")] {
+            let charge = db
+                .table("ai_gateway_charges")
+                .r#where("attempt_id", "=", attempt.as_str())
+                .r#where("direction", "=", direction)
+                .first()
+                .await?
+                .expect("缺少视频计费记录");
+            assert_eq!(charge.get("amount"), Some(&DbValue::Text(amount.into())));
+            assert_eq!(charge.get("state"), Some(&DbValue::Text("priced".into())));
+        }
     }
     upstream.await??;
     Ok(())

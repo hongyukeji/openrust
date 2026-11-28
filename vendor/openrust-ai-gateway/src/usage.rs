@@ -191,6 +191,20 @@ pub(crate) struct Settlement {
 }
 
 impl Settlement {
+    pub(crate) fn is_xai_video(&self) -> bool {
+        matches!(
+            self.upstream_endpoint.as_str(),
+            "generations" | "edits" | "extensions"
+        )
+    }
+
+    pub(crate) fn video_duration(&self) -> Option<&serde_json::Number> {
+        self.resource_usage
+            .as_ref()?
+            .get("video_duration_seconds")?
+            .as_number()
+    }
+
     pub(crate) fn from_context(
         outcome: &'static str,
         context: &LogContext,
