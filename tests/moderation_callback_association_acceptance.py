@@ -68,7 +68,7 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
     db_path = root / "association.sqlite"
     if driver == "sqlite":
         db_path.touch()
-        os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(db_path)
+        os.environ["SMS_SQLITE_PATH"] = str(db_path)
     mount = root / "credentials"
     mount.mkdir(mode=0o700)
     credentials = [
@@ -105,7 +105,7 @@ def exercise(binary, driver, url, root, storage_env, storage, mode, *, test_late
         "APP_CONFIG_CACHE": str(root / "config.json"), "APP_ROUTES_CACHE": str(root / "routes.json"),
         "CACHE_STORE": "file", "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
         "DRIVER_HTTP": "1", "DB_CONNECTION": driver, "QUEUE_CONNECTION": "database",
-        "DB_DATABASE": str(db_path) if driver == "sqlite" else "openrust_acceptance",
+        "DB_DATABASE": str(db_path) if driver == "sqlite" else "acceptance_fixture",
         "MODERATION_CREDENTIAL_DIRECTORY": str(mount),
         "MODERATION_FIXTURE_SIGHTENGINE_VIDEO": endpoint, "MODERATION_FIXTURE_PIN_ENDPOINT": endpoint,
         "MODERATION_FIXTURE_SIGHTENGINE_VIDEO_TIMEOUT": "18000",

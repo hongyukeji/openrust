@@ -102,8 +102,8 @@ async fn sdk_and_gateway_embeddings_validate_and_preserve_input_order() -> TestR
         }
     });
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder
             .with_providers(providers)
             .with_config(config)

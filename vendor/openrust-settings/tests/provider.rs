@@ -35,7 +35,7 @@ static PACKAGES: &[DiscoveredPackage] = &[DiscoveredPackage::new(
     env!("CARGO_PKG_VERSION"),
     "openrust_settings",
     &[],
-    openrust_settings::openrust_providers,
+    openrust_settings::package_providers,
 )];
 
 #[tokio::test]

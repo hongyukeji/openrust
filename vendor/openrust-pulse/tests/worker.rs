@@ -91,7 +91,7 @@ async fn worker_application(
             database["redis"] = json!({
                 "client":"redis",
                 "options":{"prefix":format!("pulse_worker_{:x}:", fastrand::u64(..))},
-                "default":{"url":std::env::var("OPENRUST_TEST_REDIS_URL").expect("独占 Redis 连接")}
+                "default":{"url":std::env::var("TEST_REDIS_URL").expect("独占 Redis 连接")}
             });
         }
         Ok([
@@ -141,7 +141,7 @@ async fn worker_application(
 
 fn worker_queue_driver() -> &'static str {
     if std::env::var("PULSE_TEST_WORKER_QUEUE").as_deref() == Ok("redis") {
-        assert_eq!(std::env::var("OPENRUST_REQUIRE_REDIS").as_deref(), Ok("1"));
+        assert_eq!(std::env::var("REQUIRE_REDIS").as_deref(), Ok("1"));
         "redis"
     } else {
         "database"
@@ -154,8 +154,8 @@ fn worker_database(root: &std::path::Path) -> Value {
         "sqlite" => {
             return json!({"driver":"sqlite","database":root.join("worker.sqlite"),"max_connections":1});
         }
-        "pgsql" => ("OPENRUST_REQUIRE_POSTGRES", "OPENRUST_TEST_POSTGRES_URL"),
-        "mysql" => ("OPENRUST_REQUIRE_MYSQL", "OPENRUST_TEST_MYSQL_URL"),
+        "pgsql" => ("REQUIRE_POSTGRES", "TEST_POSTGRES_URL"),
+        "mysql" => ("REQUIRE_MYSQL", "TEST_MYSQL_URL"),
         driver => panic!("无对应的独占工作进程验收驱动：{driver}"),
     };
     assert_eq!(std::env::var(required).as_deref(), Ok("1"));

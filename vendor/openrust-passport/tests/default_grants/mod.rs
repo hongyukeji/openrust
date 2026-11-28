@@ -1008,9 +1008,9 @@ async fn mysql_default_grants_real_chromium_first_party_cookie_and_personal() {
     let output = tokio::task::spawn_blocking(move || {
         std::process::Command::new("node")
             .arg(script)
-            .env("OPENRUST_BROWSER_BASE", base)
-            .env("OPENRUST_BROWSER_MACHINE_ID", machine.id)
-            .env("OPENRUST_BROWSER_MACHINE_SECRET", machine.secret)
+            .env("BROWSER_BASE", base)
+            .env("BROWSER_MACHINE_ID", machine.id)
+            .env("BROWSER_MACHINE_SECRET", machine.secret)
             .output()
             .unwrap()
     })

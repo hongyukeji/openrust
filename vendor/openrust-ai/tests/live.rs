@@ -58,7 +58,7 @@ async fn native_responses_websocket_uses_the_named_connection()
     });
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
                 Ok([(
                     "responses_fixture_address".into(),
@@ -173,7 +173,7 @@ async fn native_live_connections_use_their_own_create_and_sideband_wire_contract
 
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
                 Ok([(
                     "live_fixture_address".into(),

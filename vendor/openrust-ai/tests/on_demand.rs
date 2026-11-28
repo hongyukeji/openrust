@@ -61,7 +61,7 @@ async fn on_demand_providers_rebuild_and_expire_with_the_application_scope()
 
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/build", || async {
                     let manager = Ai::manager().unwrap();

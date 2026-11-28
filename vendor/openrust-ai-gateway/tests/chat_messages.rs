@@ -110,8 +110,8 @@ async fn chat_clients_use_messages_with_tools_and_streaming_usage()
         }
     });
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|_, env| {
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             gateway["models"] = json!({"public":{

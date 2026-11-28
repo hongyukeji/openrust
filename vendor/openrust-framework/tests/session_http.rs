@@ -324,7 +324,7 @@ async fn start(
             }),
         );
         if driver == "database" {
-            let url = std::env::var("OPENRUST_TEST_SESSION_MYSQL_URL").unwrap();
+            let url = std::env::var("TEST_SESSION_MYSQL_URL").unwrap();
             config.insert("database".into(), json!({
                 "default":"session_test","connections":{"session_test":{"url":url,"use_upsert_alias":true}}
             }));
@@ -716,8 +716,8 @@ async fn null_sessions_discard_changes_and_rotate_tokens_between_requests() {
 async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
     use openrust::redis::{RedisManager, Value as RedisValue};
 
-    let Ok(port) = std::env::var("OPENRUST_TEST_SESSION_REDIS_PORT") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SESSION_REDIS").is_none());
+    let Ok(port) = std::env::var("TEST_SESSION_REDIS_PORT") else {
+        assert!(std::env::var_os("REQUIRE_SESSION_REDIS").is_none());
         return;
     };
     let port: u16 = port.parse().unwrap();
@@ -851,8 +851,8 @@ async fn redis_sessions_override_the_named_cache_connection_and_prefix() {
 
 #[tokio::test]
 async fn session_data_operations_persist_on_mysql() {
-    let configured = std::env::var_os("OPENRUST_TEST_SESSION_MYSQL_URL").is_some();
-    assert!(configured || std::env::var_os("OPENRUST_REQUIRE_SESSION_MYSQL").is_none());
+    let configured = std::env::var_os("TEST_SESSION_MYSQL_URL").is_some();
+    assert!(configured || std::env::var_os("REQUIRE_SESSION_MYSQL").is_none());
     if !configured {
         return;
     }
@@ -881,8 +881,8 @@ async fn session_data_operations_persist_on_mysql() {
 
 #[tokio::test]
 async fn request_sessions_round_trip_through_mysql() {
-    let configured = std::env::var_os("OPENRUST_TEST_SESSION_MYSQL_URL").is_some();
-    assert!(configured || std::env::var_os("OPENRUST_REQUIRE_SESSION_MYSQL").is_none());
+    let configured = std::env::var_os("TEST_SESSION_MYSQL_URL").is_some();
+    assert!(configured || std::env::var_os("REQUIRE_SESSION_MYSQL").is_none());
     if configured {
         verify("database").await;
         verify_request_flashing("database").await;
@@ -950,8 +950,8 @@ async fn session_cache_is_isolated_per_cookie() {
 
 #[tokio::test]
 async fn session_cache_persists_in_mysql() {
-    let configured = std::env::var_os("OPENRUST_TEST_SESSION_MYSQL_URL").is_some();
-    assert!(configured || std::env::var_os("OPENRUST_REQUIRE_SESSION_MYSQL").is_none());
+    let configured = std::env::var_os("TEST_SESSION_MYSQL_URL").is_some();
+    assert!(configured || std::env::var_os("REQUIRE_SESSION_MYSQL").is_none());
     if configured {
         verify_session_cache("database").await;
     }
@@ -985,8 +985,8 @@ async fn verify_blocking(mysql_redis: bool, global: bool) {
             ),
         ]);
         if mysql_redis {
-            let url = std::env::var("OPENRUST_TEST_SESSION_MYSQL_URL").unwrap();
-            let port = std::env::var("OPENRUST_TEST_REDIS_PORT").unwrap();
+            let url = std::env::var("TEST_SESSION_MYSQL_URL").unwrap();
+            let port = std::env::var("TEST_REDIS_PORT").unwrap();
             config.insert("database".into(), json!({
                 "default":"session_test","connections":{"session_test":{"url":url,"use_upsert_alias":true}},
                 "redis":{"options":{"prefix":""},"default":{"url":format!("redis://127.0.0.1:{port}/")}}
@@ -1089,9 +1089,9 @@ async fn blocked_requests_wait_per_session_and_release_the_lock_on_errors() {
 
 #[tokio::test]
 async fn mysql_sessions_use_redis_for_request_locks() {
-    let configured = std::env::var_os("OPENRUST_TEST_SESSION_MYSQL_URL").is_some()
-        && std::env::var_os("OPENRUST_TEST_REDIS_PORT").is_some();
-    assert!(configured || std::env::var_os("OPENRUST_REQUIRE_SESSION_MYSQL_REDIS").is_none());
+    let configured = std::env::var_os("TEST_SESSION_MYSQL_URL").is_some()
+        && std::env::var_os("TEST_REDIS_PORT").is_some();
+    assert!(configured || std::env::var_os("REQUIRE_SESSION_MYSQL_REDIS").is_none());
     if configured {
         verify_blocking(true, false).await;
     }

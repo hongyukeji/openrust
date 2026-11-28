@@ -212,7 +212,7 @@ async fn start_configured(
     let mut app = Application::configure(std::env::temp_dir()).with_config(|_,_| {
         Ok([
             ("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","url":"http://localhost","name":"OpenRust Test"})),
-            ("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()}}})),
+            ("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}})),
             ("session".into(),json!({"driver":"database","table":"fortify_challenge_sessions","cookie":"fortify_session","lottery":[0,100]})),
             ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
             ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
@@ -307,8 +307,8 @@ async fn start_configured(
     }
 }
 fn mysql() -> bool {
-    if std::env::var_os("OPENRUST_TEST_MYSQL_URL").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    if std::env::var_os("TEST_MYSQL_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return false;
     }
     true
@@ -421,7 +421,7 @@ async fn official_two_factor_routes_manage_encrypted_account_and_complete_native
     let svg = qr["svg"].as_str().unwrap();
     assert!(svg.contains("width=\"192\" height=\"192\""));
     assert!(!svg.contains(SECRET));
-    if let Some(dir) = std::env::var_os("OPENRUST_TEST_ARTIFACT_DIR") {
+    if let Some(dir) = std::env::var_os("TEST_ARTIFACT_DIR") {
         let dir = std::path::PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("challenge.svg"), svg).unwrap();

@@ -15,12 +15,12 @@ HOST = "callback.example.test"
 
 @contextmanager
 def callback_ingress(root, port):
-    nginx = os.environ.get("OPENRUST_TEST_MODERATION_CALLBACK_NGINX")
+    nginx = os.environ.get("TEST_MODERATION_CALLBACK_NGINX")
     if not nginx:
         yield lambda: http.client.HTTPConnection("127.0.0.1", port, timeout=12)
         return
 
-    certs = Path(os.environ["OPENRUST_TEST_MODERATION_CALLBACK_CERTS"]).resolve(strict=True)
+    certs = Path(os.environ["TEST_MODERATION_CALLBACK_CERTS"]).resolve(strict=True)
     trusted = ssl.create_default_context(cafile=str(certs / "ca.pem"))
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

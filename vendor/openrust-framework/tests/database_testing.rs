@@ -177,8 +177,8 @@ impl ServiceProvider for InventoryProvider {
 #[tokio::test]
 async fn mysql_refresh_mutes_only_selected_connection_events_during_preparation()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut app = TestApp::mysql_connections(&[("mysql", &url), ("reports", &url)], |builder| {
@@ -350,14 +350,14 @@ async fn migrations_and_seeders_only_change_their_own_sqlite_fixture()
 #[tokio::test]
 async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    if std::env::var_os("OPENRUST_TEST_MYSQL_URL").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    if std::env::var_os("TEST_MYSQL_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     }
     let configure = |builder: ApplicationBuilder| {
         builder
             .with_config(|_, _| {
-                let url = std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap();
+                let url = std::env::var("TEST_MYSQL_URL").unwrap();
                 Ok([(
                     "database".into(),
                     json!({
@@ -477,8 +477,8 @@ fn write_item(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 #[tokio::test]
 async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let configure =
@@ -531,7 +531,7 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
     let connection = changed.database().await?;
     let name = connection.get_database_name().to_owned();
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "DROP PROCEDURE `{name}`.`openrust_fixture_owner`"
+        "DROP PROCEDURE `{name}`.`fixture_owner`"
     )))
     .execute(&mut server)
     .await?;
@@ -550,13 +550,13 @@ async fn managed_mysql_test_schemas_keep_ownership_and_close_their_pools()
 async fn mysql_recovers_a_fixture_after_process_kill() -> Result<(), Box<dyn Error + Send + Sync>> {
     use std::{fs, path::Path, time::Duration};
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let configure =
         |builder: ApplicationBuilder| builder.with_providers(vec![Box::new(InventoryProvider)]);
-    const CHILD_DIRECTORY: &str = "OPENRUST_TEST_MYSQL_RECOVERY_CHILD";
+    const CHILD_DIRECTORY: &str = "TEST_MYSQL_RECOVERY_CHILD";
     if let Some(directory) = std::env::var_os(CHILD_DIRECTORY) {
         let directory = Path::new(&directory);
         let mut fixture = TestApp::mysql_with_recovery(&url, directory, configure).await?;
@@ -716,8 +716,8 @@ async fn mysql_database_truncation_preserves_schema_filters_and_reseeds()
         }
     }
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut test = TestApp::mysql_connections(&[("mysql", &url), ("reports", &url)], |builder| {
@@ -864,8 +864,8 @@ async fn mysql_database_truncation_preserves_schema_filters_and_reseeds()
 #[tokio::test]
 async fn mysql_database_migrations_rebuilds_and_rolls_back_the_owned_schema()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut test = TestApp::mysql_connections(&[("mysql", &url), ("reports", &url)], |builder| {
@@ -982,8 +982,8 @@ async fn mysql_database_migrations_closes_an_interrupted_test_after_rollback()
 -> Result<(), Box<dyn Error + Send + Sync>> {
     use openrust::database::events::{MigrationMethod, MigrationsEnded};
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut test = TestApp::mysql(&url, |builder| {
@@ -1024,8 +1024,8 @@ async fn mysql_database_migrations_closes_an_interrupted_test_after_rollback()
 #[tokio::test]
 async fn mysql_test_seeders_follow_artisan_order_and_rollback_boundaries()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut app = TestApp::mysql_connections(&[("primary", &url), ("reports", &url)], |builder| {
@@ -1111,8 +1111,8 @@ async fn mysql_test_seeders_follow_artisan_order_and_rollback_boundaries()
 #[tokio::test]
 async fn mysql_counts_queries_through_teardown_on_the_selected_connections()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
 
@@ -1179,8 +1179,8 @@ async fn mysql_counts_queries_through_teardown_on_the_selected_connections()
 #[tokio::test]
 async fn mysql_query_count_mismatch_still_cleans_up_the_fixture()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut fixture = TestApp::mysql(&url, |builder| builder).await?;
@@ -1236,8 +1236,8 @@ async fn mysql_database_assertions_select_connections_and_include_soft_deleted_m
         }
     }
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut app = TestApp::mysql_connections(&[("primary", &url), ("reports", &url)], |builder| {
@@ -1331,8 +1331,8 @@ async fn mysql_database_assertions_select_connections_and_include_soft_deleted_m
 #[tokio::test]
 async fn mysql_refresh_rolls_back_every_selected_connection()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut app = TestApp::mysql_connections(&[("primary", &url), ("reports", &url)], |builder| {
@@ -1426,8 +1426,8 @@ async fn mysql_refresh_rolls_back_every_selected_connection()
 #[tokio::test]
 async fn mysql_multi_connection_setup_failure_unwinds_opened_sessions()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut app =
@@ -1443,7 +1443,7 @@ async fn mysql_multi_connection_setup_failure_unwinds_opened_sessions()
         .to_owned();
     let mut server = MySqlConnection::connect(&url).await?;
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "DROP PROCEDURE `{name}`.`openrust_fixture_owner`"
+        "DROP PROCEDURE `{name}`.`fixture_owner`"
     )))
     .execute(&mut server)
     .await?;
@@ -1472,8 +1472,8 @@ async fn mysql_multi_connection_setup_failure_unwinds_opened_sessions()
 #[tokio::test]
 async fn mysql_refresh_database_prepares_once_and_retries_after_interruption()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return Ok(());
     };
     let mut test = TestApp::mysql(&url, |builder| {

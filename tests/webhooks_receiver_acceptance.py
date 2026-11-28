@@ -29,10 +29,10 @@ def main():
     driver,url=helpers["database_settings"]();binary=args.binary.resolve()
     with tempfile.TemporaryDirectory(dir=ROOT/"target/tmp",prefix="webhook-receiver-") as tmp:
         root=Path(tmp)
-        if driver=="sqlite":os.environ["OPENRUST_SMS_SQLITE_PATH"]=str(root/"database.sqlite")
+        if driver=="sqlite":os.environ["SMS_SQLITE_PATH"]=str(root/"database.sqlite")
         with socket.socket() as sock:sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
         env=os.environ|{"APP_BASE_PATH":tmp,"APP_HOST":"127.0.0.1","APP_PORT":str(port),"APP_URL":f"http://127.0.0.1:{port}","APP_ENV":"testing","APP_DEBUG":"false","DB_CONNECTION":driver,
-            "DB_DATABASE":os.environ.get("OPENRUST_SMS_SQLITE_PATH","openrust_acceptance"),"CACHE_STORE":"file","SESSION_DRIVER":"array","APP_DISABLED_RUNNERS":"queue,schedule",
+            "DB_DATABASE":os.environ.get("SMS_SQLITE_PATH","acceptance_fixture"),"CACHE_STORE":"file","SESSION_DRIVER":"array","APP_DISABLED_RUNNERS":"queue,schedule",
             "APP_CONFIG_CACHE":str(root/"configuration.json"),"QUEUE_CONNECTION":"database","FIXTURE_SPATIE_SECRET":SECRET,"FIXTURE_STANDARD_SECRET":STANDARD}
         if url:env["DB_URL"]=url
         else:env.pop("DB_URL",None)

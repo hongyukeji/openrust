@@ -206,8 +206,8 @@ async fn custom_auth_models_on_sqlite() {
 
 #[tokio::test]
 async fn custom_auth_models_on_mysql() {
-    let url = std::env::var("OPENRUST_TEST_AUTH_MODELS_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_AUTH_MODELS_MYSQL").is_none());
+    let url = std::env::var("TEST_AUTH_MODELS_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_AUTH_MODELS_MYSQL").is_none());
     if let Some(url) = url {
         custom_models(json!({"url":url})).await;
     }
@@ -215,8 +215,8 @@ async fn custom_auth_models_on_mysql() {
 
 #[tokio::test]
 async fn custom_auth_models_on_postgres() {
-    let url = std::env::var("OPENRUST_TEST_POSTGRES_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let url = std::env::var("TEST_POSTGRES_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_POSTGRES").is_none());
     if let Some(url) = url {
         custom_models(json!({"url":url})).await;
     }

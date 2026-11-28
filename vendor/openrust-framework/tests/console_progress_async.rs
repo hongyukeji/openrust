@@ -173,10 +173,10 @@ async fn queried_non_clone_models_save_through_the_awaited_mutable_callback() {
             eloquent::{Collection, Model},
         },
     };
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").ok();
+    let url = std::env::var("TEST_MYSQL_URL").ok();
     let mysql = url.as_ref().is_some_and(|s| s.starts_with("mysql:"));
     assert!(
-        mysql || std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+        mysql || std::env::var_os("REQUIRE_MYSQL").is_none(),
         "MySQL验收要求独立测试URL"
     );
     let connection = if mysql {

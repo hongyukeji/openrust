@@ -3423,8 +3423,8 @@ async fn pagination_on_sqlite_and_http() {
 
 #[tokio::test]
 async fn pagination_on_mysql_and_http() {
-    let url = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
         verify(json!({"url":url})).await.unwrap();
     }
@@ -3432,8 +3432,8 @@ async fn pagination_on_mysql_and_http() {
 
 #[tokio::test]
 async fn pagination_on_postgres_and_http() {
-    let url = std::env::var("OPENRUST_TEST_POSTGRES_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let url = std::env::var("TEST_POSTGRES_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_POSTGRES").is_none());
     if let Some(url) = url {
         verify(json!({"url":url})).await.unwrap();
     }
@@ -3959,8 +3959,8 @@ async fn pagination_resolvers_drive_sqlite_queries_and_isolate_applications() {
 
 #[tokio::test]
 async fn pagination_resolvers_drive_postgres_queries() {
-    let url = std::env::var("OPENRUST_TEST_PAGINATION_POSTGRES_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_PAGINATION_POSTGRES").is_none());
+    let url = std::env::var("TEST_PAGINATION_POSTGRES_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_PAGINATION_POSTGRES").is_none());
     if let Some(url) = url {
         verify_pagination_resolvers(json!({"url":url})).await;
     }
@@ -3968,8 +3968,8 @@ async fn pagination_resolvers_drive_postgres_queries() {
 
 #[tokio::test]
 async fn pagination_resolvers_drive_mysql_queries() {
-    let url = std::env::var("OPENRUST_TEST_PAGINATION_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_PAGINATION_MYSQL").is_none());
+    let url = std::env::var("TEST_PAGINATION_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_PAGINATION_MYSQL").is_none());
     if let Some(url) = url {
         verify_pagination_resolvers(json!({"url":url})).await;
     }

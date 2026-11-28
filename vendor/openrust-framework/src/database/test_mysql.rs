@@ -15,7 +15,7 @@ use sqlx::{Connection as _, MySqlConnection, MySqlPool};
 
 use receipt::Receipt;
 
-const MARKER: &str = "openrust_fixture_owner";
+const MARKER: &str = "fixture_owner";
 const SESSION_TIMEOUT: Duration = Duration::from_secs(5);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -121,7 +121,7 @@ impl MySqlTestDatabase {
                 .map(|id| id.simple().to_string())
                 .map_err(|_| io::Error::other("could not generate a MySQL test schema identifier"))
         };
-        let name = format!("openrust_test_{}", random()?);
+        let name = format!("test_db_{}", random()?);
         let token = random()?;
         let mut admin = connect(admin_url).await?;
         let (server, session) = identity(&mut admin, &name).await?;

@@ -184,8 +184,8 @@ def terminal_mode(binary, root, env, mode):
 def main():
     if sys.platform not in {"linux", "win32"}:
         raise SystemExit("This process-tree acceptance requires Linux or Windows")
-    parsed = urllib.parse.urlsplit(os.environ["OPENRUST_TEST_MYSQL_URL"])
-    assert parsed.scheme == "mysql" and os.environ.get("OPENRUST_REQUIRE_MYSQL") == "1"
+    parsed = urllib.parse.urlsplit(os.environ["TEST_MYSQL_URL"])
+    assert parsed.scheme == "mysql" and os.environ.get("REQUIRE_MYSQL") == "1"
     default_binary = "target/debug/main.exe" if sys.platform == "win32" else "target/debug/main"
     binary = str(Path(sys.argv[1] if len(sys.argv) > 1 else default_binary).resolve())
     with tempfile.TemporaryDirectory(prefix="pail-dev-mysql-") as directory:

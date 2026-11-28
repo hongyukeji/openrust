@@ -72,7 +72,7 @@ async fn xai_video_operations_use_native_paths_and_credentials()
     });
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
                 Ok([("ai".into(), json!({"providers":{"video":{
             "driver":"xai","url":env.get_utf8("VIDEO_TEST_URL")?,"key_env":"VIDEO_TEST_TOKEN"

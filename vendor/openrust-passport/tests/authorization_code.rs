@@ -104,7 +104,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Json>, ConfigErr
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").expect("MySQL wrapper required");
+    let url = std::env::var("TEST_MYSQL_URL").expect("MySQL wrapper required");
     Ok(BTreeMap::from([
         (
             "app".into(),
@@ -583,10 +583,10 @@ async fn json_body(response: reqwest::Response) -> J {
         .unwrap_or_else(|_| panic!("Non-JSON response: {}", String::from_utf8_lossy(&bytes)))
 }
 fn required() -> bool {
-    if std::env::var_os("OPENRUST_TEST_MYSQL_URL").is_some() {
+    if std::env::var_os("TEST_MYSQL_URL").is_some() {
         true
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         eprintln!("SKIP: MySQL URL absent");
         false
     }

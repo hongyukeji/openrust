@@ -178,7 +178,7 @@ mod agent {
         }
     }
     fn server(responses: Vec<(u16, Value)>) -> Server {
-        let root = std::env::var_os("OPENRUST_CLOUD_SOCKET_DIR")
+        let root = std::env::var_os("CLOUD_SOCKET_DIR")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("TMPDIR").unwrap()));
         fs::create_dir_all(&root).unwrap();
@@ -568,7 +568,7 @@ mod agent {
     async fn two_real_workers_on_one_application_keep_their_processing_state_separate() {
         use openrust::support::facades::Artisan;
         let root = std::path::PathBuf::from(
-            std::env::var_os("OPENRUST_CLOUD_SOCKET_DIR")
+            std::env::var_os("CLOUD_SOCKET_DIR")
                 .or_else(|| std::env::var_os("TMPDIR"))
                 .unwrap(),
         );

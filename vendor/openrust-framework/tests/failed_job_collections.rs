@@ -133,7 +133,7 @@ fn application(root: &Path) -> Application {
     Application::configure(root.into())
         .with_config(|base, _| {
             let database = if base.join("mysql").is_file() {
-                json!({"url":std::env::var("OPENRUST_TEST_WORKER_MYSQL_URL").unwrap()})
+                json!({"url":std::env::var("TEST_WORKER_MYSQL_URL").unwrap()})
             } else {
                 json!({"driver":"sqlite", "database":base.join("fixture.sqlite")})
             };
@@ -297,7 +297,7 @@ async fn exercise(mysql: bool) {
 #[tokio::test]
 async fn artisan_retries_collections_lazily_by_storage_key() {
     exercise(false).await;
-    if std::env::var_os("OPENRUST_TEST_WORKER_MYSQL_URL").is_some() {
+    if std::env::var_os("TEST_WORKER_MYSQL_URL").is_some() {
         exercise(true).await;
     }
 }

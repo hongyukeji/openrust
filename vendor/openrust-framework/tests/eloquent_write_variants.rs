@@ -121,10 +121,10 @@ async fn count(db: &Connection, table: &str, label: &str) -> u64 {
 #[tokio::test]
 async fn model_write_variants_preserve_transactions_cancellation_events_and_ignore_conflicts() {
     use ModelEvent::*;
-    let config = match std::env::var("OPENRUST_TEST_MODEL_WRITE_URL") {
+    let config = match std::env::var("TEST_MODEL_WRITE_URL") {
         Ok(url) => json!({"url":url}),
         Err(_) => {
-            assert!(std::env::var_os("OPENRUST_REQUIRE_MODEL_WRITE").is_none());
+            assert!(std::env::var_os("REQUIRE_MODEL_WRITE").is_none());
             json!({"driver":"sqlite","database":":memory:"})
         }
     };

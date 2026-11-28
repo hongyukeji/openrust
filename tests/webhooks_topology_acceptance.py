@@ -116,7 +116,7 @@ def redis_backend(enabled):
 
 @contextmanager
 def object_storage_process(docker_env):
-    native_binary = os.environ.get("OPENRUST_TEST_WEBHOOK_SEAWEEDFS_BINARY")
+    native_binary = os.environ.get("TEST_WEBHOOK_SEAWEEDFS_BINARY")
     if native_binary:
         binary = Path(native_binary).resolve(strict=True)
         print(subprocess.check_output([str(binary), "version"], text=True, timeout=10).splitlines()[0], flush=True)
@@ -239,7 +239,7 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(
             dir=ROOT / "target/tmp", prefix="webhooks-topology-")))
         if driver == "sqlite":
-            os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(root / "database.sqlite")
+            os.environ["SMS_SQLITE_PATH"] = str(root / "database.sqlite")
         sql = lambda statement: helpers["database_rows"](helpers["database_container"](), statement).strip()
 
         lb = start_server(stack, RoundRobin)
@@ -257,7 +257,7 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
             "APP_ENV": "testing", "APP_DEBUG": "false", "APP_HOST": "127.0.0.1",
             "APP_URL": f"http://127.0.0.1:{lb.server_port}", "APP_SUPPORTED_LOCALES": "",
             "APP_KEY": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            "DB_CONNECTION": driver, "DB_DATABASE": os.environ.get("OPENRUST_SMS_SQLITE_PATH", "openrust_acceptance"),
+            "DB_CONNECTION": driver, "DB_DATABASE": os.environ.get("SMS_SQLITE_PATH", "acceptance_fixture"),
             "CACHE_STORE": cache, "CACHE_PREFIX": root.name + ":cache:",
             "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
             "QUEUE_CONNECTION": queue, "FIXTURE_RECOVERY_QUEUE": queue, "FIXTURE_SEND_QUEUE": queue,
@@ -875,12 +875,12 @@ def exercise(binary, driver, url, redis, redis_url, interruption, storage_env, o
 if __name__ == "__main__":
     (ROOT / "target/tmp").mkdir(parents=True, exist_ok=True)
     database, database_url = helpers["database_settings"]()
-    use_redis = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_REDIS") == "1"
-    interruption = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_OUTAGE") == "1"
-    use_storage = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_S3") == "1"
-    ownership = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_OWNERSHIP") == "1"
-    local_file_cache = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_FILE_CACHE") == "1"
-    scaling = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_SCALING") == "1"
+    use_redis = os.environ.get("TEST_WEBHOOK_TOPOLOGY_REDIS") == "1"
+    interruption = os.environ.get("TEST_WEBHOOK_TOPOLOGY_OUTAGE") == "1"
+    use_storage = os.environ.get("TEST_WEBHOOK_TOPOLOGY_S3") == "1"
+    ownership = os.environ.get("TEST_WEBHOOK_TOPOLOGY_OWNERSHIP") == "1"
+    local_file_cache = os.environ.get("TEST_WEBHOOK_TOPOLOGY_FILE_CACHE") == "1"
+    scaling = os.environ.get("TEST_WEBHOOK_TOPOLOGY_SCALING") == "1"
     assert database != "sqlite" or not (use_redis or interruption or use_storage or ownership or scaling)
     assert not local_file_cache or not (use_redis or interruption or use_storage or ownership or scaling)
     with redis_backend(use_redis) as (container, endpoint, version), \

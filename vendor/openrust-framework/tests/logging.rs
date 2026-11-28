@@ -175,7 +175,7 @@ fn windows_events(source: &str) -> Vec<Value> {
     const SCRIPT: &str = r#"
         $ErrorActionPreference = 'Stop'
         [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-        $filter = "*[System[Provider[@Name='$env:OPENRUST_EVENT_TEST_SOURCE']]]"
+        $filter = "*[System[Provider[@Name='$env:EVENT_TEST_SOURCE']]]"
         $events = @(Get-WinEvent -LogName Application -FilterXPath $filter -MaxEvents 16)
         $records = @($events | ForEach-Object {
             [pscustomobject]@{
@@ -189,7 +189,7 @@ fn windows_events(source: &str) -> Vec<Value> {
     "#;
     let output = std::process::Command::new("powershell.exe")
         .args(["-NoProfile", "-NonInteractive", "-Command", SCRIPT])
-        .env("OPENRUST_EVENT_TEST_SOURCE", source)
+        .env("EVENT_TEST_SOURCE", source)
         .output()
         .unwrap();
     assert!(
@@ -1036,7 +1036,7 @@ fn console_routes() -> Result<(), ConsoleError> {
 
 #[tokio::test]
 async fn artisan_logs_to_file_and_stderr() {
-    const CHILD_ROOT: &str = "OPENRUST_TEST_LOG_CHILD_ROOT";
+    const CHILD_ROOT: &str = "TEST_LOG_CHILD_ROOT";
     if let Some(root) = std::env::var_os(CHILD_ROOT) {
         let application = Application::configure(PathBuf::from(root))
             .with_config(config)

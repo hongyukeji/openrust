@@ -271,7 +271,7 @@ impl openrust::contracts::queue::JobHandler for MaintenanceJob {
 
 #[tokio::test]
 async fn artisan_worker_uses_maintenance_manager_and_force_with_real_redis_queue() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") else {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         return;
     };
     let mut app = TestApp::create(configure).unwrap();

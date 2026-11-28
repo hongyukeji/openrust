@@ -539,13 +539,13 @@ async fn rp(op: &Arc<Op>, mysql: &str, name: &str, user_id: i64) -> Rp {
 }
 #[tokio::test]
 async fn mysql_browser_two_rps_sso_reauthentication_and_logout_boundaries() {
-    let Ok(mysql) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(mysql) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let node =
         std::env::var("OIDC_TEST_NODE").expect("OIDC_TEST_NODE required for browser acceptance");
-    let mut admin=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()}}}))].into())).create().unwrap();
+    let mut admin=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}))].into())).create().unwrap();
     admin.boot().await.unwrap();
     let db = admin
         .make::<DatabaseManager>()

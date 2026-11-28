@@ -414,15 +414,15 @@ impl Client {
 #[tokio::test]
 async fn native_mysql_bound_identity_login_restores_rotates_isolates_and_rejects_unbound_or_failed_callbacks()
  {
-    let Ok(mysql) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
+    let Ok(mysql) = std::env::var("TEST_MYSQL_URL") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "MySQL required"
         );
         return;
     };
     let mut admin = Application::configure(std::env::temp_dir())
-        .with_config(|_, _| Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()}}}))].into()))
+        .with_config(|_, _| Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}))].into()))
         .create()
         .unwrap();
     admin.boot().await.unwrap();

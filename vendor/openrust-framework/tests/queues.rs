@@ -446,8 +446,8 @@ async fn database_queue_over_http_on_sqlite() {
 
 #[tokio::test]
 async fn database_queue_over_http_on_mysql() {
-    let url = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
         verify_database(json!({"url":url})).await;
     }
@@ -455,8 +455,8 @@ async fn database_queue_over_http_on_mysql() {
 
 #[tokio::test]
 async fn database_queue_over_http_on_postgres() {
-    let url = std::env::var("OPENRUST_TEST_QUEUE_POSTGRES_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_QUEUE_POSTGRES").is_none());
+    let url = std::env::var("TEST_QUEUE_POSTGRES_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_QUEUE_POSTGRES").is_none());
     if let Some(url) = url {
         verify_database(json!({"url":url})).await;
     }
@@ -464,8 +464,8 @@ async fn database_queue_over_http_on_postgres() {
 
 #[tokio::test]
 async fn database_queue_over_http_on_sql_server() {
-    let url = std::env::var("OPENRUST_TEST_SQL_SERVER_QUEUE_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let url = std::env::var("TEST_SQL_SERVER_QUEUE_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_SQL_SERVER").is_none());
     if let Some(url) = url {
         verify_database(json!({"url":url})).await;
     }
@@ -473,8 +473,8 @@ async fn database_queue_over_http_on_sql_server() {
 
 #[tokio::test]
 async fn redis_queue_over_http_and_blocking_reservation() {
-    let port = std::env::var("OPENRUST_TEST_REDIS_PORT").ok();
-    assert!(port.is_some() || std::env::var_os("OPENRUST_REQUIRE_QUEUE_REDIS").is_none());
+    let port = std::env::var("TEST_REDIS_PORT").ok();
+    assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_REDIS").is_none());
     let Some(port) = port else { return };
     let table = format!("redis_test_{:016x}", fastrand::u64(..));
     let (app, manager, db, handler) = application(
@@ -531,8 +531,8 @@ async fn redis_queue_over_http_and_blocking_reservation() {
 #[tokio::test]
 async fn redis_worker_returns_a_reservation_if_the_second_check_denies_it() {
     use openrust::{queue::console::WorkCommand, testing::TestApp};
-    let port = std::env::var("OPENRUST_TEST_REDIS_PORT").ok();
-    assert!(port.is_some() || std::env::var_os("OPENRUST_REQUIRE_QUEUE_REDIS").is_none());
+    let port = std::env::var("TEST_REDIS_PORT").ok();
+    assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_REDIS").is_none());
     let Some(port) = port else { return };
     let mut app = TestApp::create(|builder| {
         builder.with_commands(|artisan| {

@@ -46,7 +46,7 @@ Call `close().await` to wait for cleanup. It closes application pools and delete
 
 ### Recovering an abandoned MySQL test schema {#recovering-mysql-test-schemas}
 
-To recover after a test process is terminated, use `TestApp::mysql_with_recovery` or `TestApp::mysql_connections_with_recovery`. Pass an existing private directory on the local filesystem, outside the fixture’s temporary root. On Unix, use mode `0700`. Each schema gets an `openrust_test_<id>.json` receipt before creation. The receipt contains a server identifier and an ownership token. Keep it private. Connection URLs and credentials stay outside the receipt.
+To recover after a test process is terminated, use `TestApp::mysql_with_recovery` or `TestApp::mysql_connections_with_recovery`. Pass an existing private directory on the local filesystem, outside the fixture’s temporary root. On Unix, use mode `0700`. Each schema gets an `test_db_<id>.json` receipt before creation. The receipt contains a server identifier and an ownership token. Keep it private. Connection URLs and credentials stay outside the receipt.
 
 From a fresh process, pass the receipt path and the original dedicated test server’s management URL. Recovery checks the server UUID, acquires the schema lease, and verifies the ownership routine and server activity before dropping a schema. When a lease is held, the schema is busy, or ownership cannot be verified, recovery returns an error and keeps the receipt. Successful cleanup removes it. Repeating recovery after cleanup succeeds without taking any action.
 

@@ -171,7 +171,7 @@ impl JobHandler for MemoJob {
 
 #[tokio::test]
 async fn redis_memoized_cache_expires_between_http_requests_and_worker_jobs() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") else {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         return;
     };
     let mut fixture =

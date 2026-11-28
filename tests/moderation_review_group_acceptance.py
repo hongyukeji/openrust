@@ -29,7 +29,7 @@ def exercise(binary, driver, database_url, root):
     sqlite = root / "groups.sqlite"
     if driver == "sqlite":
         sqlite.touch()
-        os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(sqlite)
+        os.environ["SMS_SQLITE_PATH"] = str(sqlite)
     result_file = root / "worker.json"
     env = os.environ | {
         "APP_BASE_PATH": str(root), "APP_ENV": "testing", "APP_DEBUG": "false",
@@ -38,7 +38,7 @@ def exercise(binary, driver, database_url, root):
         "APP_CONFIG_CACHE": str(root / "config.json"), "APP_ROUTES_CACHE": str(root / "routes.json"),
         "CACHE_STORE": "file", "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
         "DRIVER_HTTP": "1", "DB_CONNECTION": driver, "QUEUE_CONNECTION": "database",
-        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "openrust_acceptance",
+        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "acceptance_fixture",
         "MODERATION_FIXTURE_GROUP": "1", "MODERATION_FIXTURE_RESULT": str(result_file),
     }
     if database_url:

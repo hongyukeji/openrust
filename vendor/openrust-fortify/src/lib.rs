@@ -43,7 +43,7 @@ pub mod console;
 mod resources;
 pub use resources::FortifyResourcesServiceProvider;
 
-pub fn openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
     vec![Box::new(FortifyResourcesServiceProvider)]
 }
 

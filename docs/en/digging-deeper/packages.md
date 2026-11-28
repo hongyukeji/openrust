@@ -8,7 +8,7 @@ In the provider's `register` hook, bind services and call `merge_config_from(app
 
 ## Package discovery {#package-discovery}
 
-A package opts in through its Cargo manifest and exports `openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`. This example also exports a typed Rust alias.
+A package opts in through its Cargo manifest and exports `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`. This example also exports a typed Rust alias.
 
 ```toml
 [package.metadata.openrust.discovery]

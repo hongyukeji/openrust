@@ -99,7 +99,7 @@ impl From<openrust::redis::RedisError> for Error {
     }
 }
 
-pub fn openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
     vec![Box::new(PulseServiceProvider)]
 }
 

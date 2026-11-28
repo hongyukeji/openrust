@@ -195,8 +195,8 @@ async fn named_prefixed_notification_store_over_real_http_and_artisan() {
         let driver=std::env::var("LAYERING_TEST_DRIVER").unwrap_or("sqlite".into());
         let mut database=match driver.as_str(){
             "sqlite"=>json!({"driver":"sqlite","database":":memory:"}),
-            "mysql"=>json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()}),
-            "pgsql"=>json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()}),
+            "mysql"=>json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+            "pgsql"=>json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
             _=>panic!("未知验收数据库"),
         };
         database["prefix"]=json!("layer_");

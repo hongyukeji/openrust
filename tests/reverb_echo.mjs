@@ -8,14 +8,14 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 
 let [http, ws, prefix, driver = "reverb"] = process.argv.slice(2);
-const modules = process.env.OPENRUST_REVERB_ECHO_MODULES;
+const modules = process.env.REVERB_ECHO_MODULES;
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.DOCS_PLAYWRIGHT_MODULE || "playwright");
 
 const proxies = [];
 const sockets = new Set();
-const certPath = process.env.OPENRUST_REVERB_TLS_CERT;
-const keyPath = process.env.OPENRUST_REVERB_TLS_KEY;
+const certPath = process.env.REVERB_TLS_CERT;
+const keyPath = process.env.REVERB_TLS_KEY;
 assert.equal(Boolean(certPath), Boolean(keyPath), "TLS certificate and key must be supplied together");
 const launchArgs = [];
 let browser;

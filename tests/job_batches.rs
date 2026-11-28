@@ -748,11 +748,10 @@ fn application(base: &Path) -> Application {
 #[tokio::test]
 #[ignore = "Spawned by the batch integration test"]
 async fn job_batches_artisan_process() {
-    let base = PathBuf::from(std::env::var_os("OPENRUST_BATCH_FIXTURE").unwrap());
-    let args: Vec<String> =
-        serde_json::from_str(&std::env::var("OPENRUST_BATCH_ARGS").unwrap()).unwrap();
+    let base = PathBuf::from(std::env::var_os("BATCH_FIXTURE").unwrap());
+    let args: Vec<String> = serde_json::from_str(&std::env::var("BATCH_ARGS").unwrap()).unwrap();
     let args = args.into_iter().map(OsString::from).collect::<Vec<_>>();
-    let status = std::env::var("OPENRUST_BATCH_STATUS")
+    let status = std::env::var("BATCH_STATUS")
         .unwrap()
         .parse::<i32>()
         .unwrap();
@@ -776,9 +775,9 @@ async fn artisan_status(base: &Path, args: &[&str], status: i32) -> String {
                 "--ignored",
                 "--nocapture",
             ])
-            .env("OPENRUST_BATCH_FIXTURE", base)
-            .env("OPENRUST_BATCH_STATUS", status.to_string())
-            .env("OPENRUST_BATCH_ARGS", serde_json::to_string(args).unwrap())
+            .env("BATCH_FIXTURE", base)
+            .env("BATCH_STATUS", status.to_string())
+            .env("BATCH_ARGS", serde_json::to_string(args).unwrap())
             .output(),
     )
     .await
@@ -835,10 +834,10 @@ async fn exercise(mysql: Option<&str>) {
         || json!({"driver":"sqlite","database":"batch.sqlite"}),
         |url| json!({"url":url}),
     );
-    let redis_port = std::env::var("OPENRUST_TEST_REDIS_PORT")
+    let redis_port = std::env::var("TEST_REDIS_PORT")
         .ok()
         .map(|port| port.parse::<u16>().unwrap());
-    assert!(redis_port.is_some() || std::env::var_os("OPENRUST_REQUIRE_REDIS").is_none());
+    assert!(redis_port.is_some() || std::env::var_os("REQUIRE_REDIS").is_none());
     let redis_prefix = format!("openrust-batch-test:{}:", uuid_suffix());
     let mut settings = json!({
         "database": {"default":"batch", "connections":{"batch":connection},
@@ -852,28 +851,28 @@ async fn exercise(mysql: Option<&str>) {
             "batching": {"database":"batch","table":"job_batches"}
         }
     });
-    let destination_url = std::env::var("OPENRUST_TEST_BATCH_DESTINATION_POSTGRES_URL")
-        .or_else(|_| std::env::var("OPENRUST_TEST_BATCH_DESTINATION_MYSQL_URL"))
+    let destination_url = std::env::var("TEST_BATCH_DESTINATION_POSTGRES_URL")
+        .or_else(|_| std::env::var("TEST_BATCH_DESTINATION_MYSQL_URL"))
         .ok();
     if let Some(url) = destination_url.as_ref().filter(|_| mysql.is_some()) {
         settings["database"]["connections"]["destination"] = json!({"url":url});
         settings["queue"]["connections"]["destination"] =
             json!({"driver":"database","connection":"destination","retry_after":90});
     }
-    let beanstalk_port = std::env::var("OPENRUST_TEST_BEANSTALKD_PORT").ok();
+    let beanstalk_port = std::env::var("TEST_BEANSTALKD_PORT").ok();
     if let Some(port) = &beanstalk_port {
         settings["queue"]["connections"]["beanstalkd"] = json!({
             "driver": "beanstalkd", "host": "127.0.0.1", "port": port.parse::<u16>().unwrap(),
             "queue": format!("batch-{}", uuid_suffix()), "block_for": 0,
         });
     }
-    let sqs_url = std::env::var("OPENRUST_TEST_SQS_URL")
+    let sqs_url = std::env::var("TEST_SQS_URL")
         .ok()
         .filter(|_| mysql.is_some());
     if let Some(url) = &sqs_url {
         settings["queue"]["connections"]["sqs"] = json!({
             "driver": "sqs", "queue": url,
-            "endpoint": std::env::var("OPENRUST_TEST_SQS_ENDPOINT").unwrap(),
+            "endpoint": std::env::var("TEST_SQS_ENDPOINT").unwrap(),
             "key": "local", "secret": "local", "region": "us-east-1", "block_for": 0,
         });
     }
@@ -1368,7 +1367,7 @@ async fn verify_external_batch(
     driver: &str,
 ) {
     let queue = manager.connection(Some(driver)).unwrap();
-    if driver == "sqs" && std::env::var_os("OPENRUST_TEST_SQS_BATCH_REJECT_SECOND").is_some() {
+    if driver == "sqs" && std::env::var_os("TEST_SQS_BATCH_REJECT_SECOND").is_some() {
         let before = db.table("job_batches").count("*").await.unwrap();
         request(address, driver, 500).await;
         assert_eq!(db.table("job_batches").count("*").await.unwrap(), before);
@@ -2263,8 +2262,8 @@ async fn dispatches_and_tracks_batches_on_sqlite() {
 
 #[tokio::test]
 async fn dispatches_and_tracks_batches_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     Box::pin(exercise(Some(&url))).await;
@@ -2272,8 +2271,8 @@ async fn dispatches_and_tracks_batches_on_mysql() {
 
 #[tokio::test]
 async fn dispatches_and_tracks_batches_on_postgres() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
     Box::pin(exercise(Some(&url))).await;

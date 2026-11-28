@@ -65,8 +65,8 @@ def main():
                 child.wait(timeout=5)
     try:
         if args.mysql:
-            assert os.environ.get('OPENRUST_REQUIRE_MYSQL') == '1'
-            container = os.environ['OPENRUST_ACCEPTANCE_MYSQL_CONTAINER']
+            assert os.environ.get('REQUIRE_MYSQL') == '1'
+            container = os.environ['ACCEPTANCE_MYSQL_CONTAINER']
             info, = json.loads(docker('inspect', container))
             assert info['Config']['Labels'].get('org.openrust.acceptance.run'), 'requires owned MySQL fixture'
         spec = importlib.util.spec_from_file_location('smtp_fixture', project / 'tests' / 'smtp_acceptance.py')

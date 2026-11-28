@@ -21,15 +21,15 @@ def main():
         if not path.is_relative_to(project / 'target' / 'tmp'):
             raise ValueError('验收源码、临时文件和构建目录必须位于项目 target/tmp/')
     work.mkdir(parents=True, exist_ok=True)
-    driver = os.environ.get('OPENRUST_FIELD_DATABASE', 'sqlite')
+    driver = os.environ.get('FIELD_DATABASE', 'sqlite')
     if driver == 'sqlite':
         (work / 'fields.sqlite').touch()
-    url = {'postgres': 'OPENRUST_TEST_POSTGRES_URL', 'mysql': 'OPENRUST_TEST_MYSQL_URL'}
+    url = {'postgres': 'TEST_POSTGRES_URL', 'mysql': 'TEST_MYSQL_URL'}
     environment = dict(os.environ, APP_BASE_PATH=str(source), APP_ENV='testing', APP_LOCALE='zh-Hans', APP_FALLBACK_LOCALE='en',
                        DB_CONNECTION={'postgres': 'pgsql'}.get(driver, driver),
                        DB_URL=os.environ[url[driver]] if driver in url else '',
                        DB_PREFIX='',
-                       DB_DATABASE=str(work / 'fields.sqlite') if driver == 'sqlite' else 'openrust_acceptance',
+                       DB_DATABASE=str(work / 'fields.sqlite') if driver == 'sqlite' else 'acceptance_fixture',
                        FIELD_DRIVER=driver, FIELD_SQLITE=str(work / 'fields.sqlite'))
     binary = target / 'debug' / ('main.exe' if os.name == 'nt' else 'main')
     quote = '`' if driver == 'mysql' else '"'

@@ -130,7 +130,7 @@ async fn selects_local_testing_environment_on_http_and_artisan_first_boot()
                     "app".into(),
                     json!({
                         "env": env.get_utf8("APP_ENV")?,
-                        "label": env.get_utf8("OPENRUST_T01_FIXTURE")?,
+                        "label": env.get_utf8("T01_FIXTURE")?,
                     }),
                 )]
                 .into())
@@ -142,17 +142,11 @@ async fn selects_local_testing_environment_on_http_and_artisan_first_boot()
     for fixture in [&first, &second, &fallback] {
         fs::write(
             fixture.root().join(".env"),
-            "APP_ENV=production\nOPENRUST_T01_FIXTURE=fallback\n",
+            "APP_ENV=production\nT01_FIXTURE=fallback\n",
         )?;
     }
-    fs::write(
-        first.root().join(".env.testing"),
-        "OPENRUST_T01_FIXTURE=first\n",
-    )?;
-    fs::write(
-        second.root().join(".env.testing"),
-        "OPENRUST_T01_FIXTURE=second\n",
-    )?;
+    fs::write(first.root().join(".env.testing"), "T01_FIXTURE=first\n")?;
+    fs::write(second.root().join(".env.testing"), "T01_FIXTURE=second\n")?;
 
     let (http, artisan) = tokio::join!(
         first.get("/fixture"),

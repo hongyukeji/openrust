@@ -253,7 +253,7 @@ fn artisan_maintenance_changes_live_http_and_isolates_application_roots() {
 
 #[test]
 fn artisan_maintenance_cache_is_shared_by_http_instances() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") else {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         return;
     };
     let first = TestApp::create(|app| app).unwrap();

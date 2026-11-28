@@ -181,7 +181,7 @@ async fn nested_vector_predicates_compile_with_the_outer_query_grammar() {
 fn fixture(driver: &str, setting: &str) -> Option<Connection> {
     match std::env::var(setting) {
         Ok(url) => Some(connection(driver, Some(&url))),
-        Err(error) if std::env::var_os("OPENRUST_REQUIRE_VECTOR_TEST").is_some() => {
+        Err(error) if std::env::var_os("REQUIRE_VECTOR_TEST").is_some() => {
             panic!("{setting}: {error}")
         }
         Err(_) => None,
@@ -298,7 +298,7 @@ async fn verify_model_queries(db: &Connection) {
 
 #[tokio::test]
 async fn vector_queries_run_on_pgvector() {
-    let Some(db) = fixture("pgsql", "OPENRUST_TEST_PGVECTOR_URL") else {
+    let Some(db) = fixture("pgsql", "TEST_PGVECTOR_URL") else {
         return;
     };
     verify_distances(&db).await;
@@ -370,7 +370,7 @@ async fn vector_queries_run_on_pgvector() {
 
 #[tokio::test]
 async fn vector_queries_run_on_mariadb() {
-    let Some(db) = fixture("mariadb", "OPENRUST_TEST_MARIADB_VECTOR_URL") else {
+    let Some(db) = fixture("mariadb", "TEST_MARIADB_VECTOR_URL") else {
         return;
     };
     verify_distances(&db).await;

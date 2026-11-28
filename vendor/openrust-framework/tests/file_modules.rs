@@ -467,20 +467,20 @@ async fn actual_worker(driver: &str, url: Option<String>, redis: Option<u16>) {
 }
 #[tokio::test]
 async fn mysql_worker_loads_registered_module_once_across_real_jobs() {
-    match std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    match std::env::var("TEST_MYSQL_URL") {
         Ok(url) => actual_worker("database", Some(url), None).await,
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "缺少MySQL验收夹具"
         ),
     }
 }
 #[tokio::test]
 async fn redis_worker_loads_registered_module_once_across_real_jobs() {
-    match std::env::var("OPENRUST_TEST_REDIS_PORT") {
+    match std::env::var("TEST_REDIS_PORT") {
         Ok(port) => actual_worker("redis", None, Some(port.parse().unwrap())).await,
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_QUEUE_REDIS").is_none(),
+            std::env::var_os("REQUIRE_QUEUE_REDIS").is_none(),
             "缺少Redis验收夹具"
         ),
     }

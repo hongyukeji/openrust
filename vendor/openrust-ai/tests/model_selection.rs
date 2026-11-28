@@ -6,7 +6,7 @@ use openrust::{config::EnvironmentFile, testing::TestApp};
 async fn selection_only_writes_when_requested_and_preserves_other_entries()
 -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut app =
-        TestApp::create(|builder| builder.with_providers(openrust_ai::openrust_providers()))?;
+        TestApp::create(|builder| builder.with_providers(openrust_ai::package_providers()))?;
     let path = app.root().join(".env.testing");
     let original = "# existing comments\nDEEPSEEK_MODEL=previous\n";
     fs::write(&path, original)?;

@@ -575,8 +575,8 @@ fn database_config(url: &str, prefix: &str) -> BTreeMap<String, Value> {
 }
 #[tokio::test]
 async fn foreach_database_rules_use_the_original_factory_and_inferred_wildcard_column() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let prefix = format!("foreach_{:016x}_", fastrand::u64(..));
@@ -602,7 +602,7 @@ async fn foreach_database_rules_use_the_original_factory_and_inferred_wildcard_c
     let app = Application::configure(base)
         .with_config(|base, _| {
             Ok(database_config(
-                &std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap(),
+                &std::env::var("TEST_MYSQL_URL").unwrap(),
                 base.file_name().unwrap().to_str().unwrap(),
             ))
         })

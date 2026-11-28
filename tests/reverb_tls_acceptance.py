@@ -15,7 +15,7 @@ def proxy(port):
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.load_cert_chain(
-        os.environ["OPENRUST_REVERB_TLS_CERT"], os.environ["OPENRUST_REVERB_TLS_KEY"]
+        os.environ["REVERB_TLS_CERT"], os.environ["REVERB_TLS_KEY"]
     )
 
     def copy(source, destination):
@@ -52,7 +52,7 @@ def proxy(port):
 
 
 def nginx_proxy(port, http_port):
-    root = Path(os.environ["OPENRUST_REVERB_TLS_CERT"]).parent
+    root = Path(os.environ["REVERB_TLS_CERT"]).parent
     template = Path(__file__).resolve().parents[1] / "docker/nginx/default.conf"
     configuration = template.read_text()
     configuration = configuration.replace(
@@ -75,11 +75,11 @@ def nginx_proxy(port, http_port):
         "--mount", f"type=bind,source={root / 'server.pem'},target=/fixture/server.pem,readonly",
         "--mount", f"type=bind,source={root / 'server.key'},target=/fixture/server.key,readonly",
         "--mount", f"type=bind,source={config},target=/etc/nginx/conf.d/default.conf,readonly",
-        os.environ["OPENRUST_REVERB_TLS_NGINX_IMAGE"],
+        os.environ["REVERB_TLS_NGINX_IMAGE"],
     ], text=True, timeout=20).strip()
     mapped = subprocess.check_output(["docker", "port", container, "443/tcp"], text=True, timeout=10)
     exposed = int(mapped.strip().rsplit(":", 1)[1])
-    context = ssl.create_default_context(cafile=os.environ["OPENRUST_REVERB_TLS_CA"])
+    context = ssl.create_default_context(cafile=os.environ["REVERB_TLS_CA"])
     for _ in range(50):
         try:
             with socket.create_connection(("127.0.0.1", exposed), timeout=1) as wire:
@@ -116,15 +116,15 @@ def run(command, nginx_image):
                 "-days", "1", "-extfile", extensions)
         environment = os.environ.copy()
         environment.update({
-            "OPENRUST_REVERB_TLS_CERT": str(root / "server.pem"),
-            "OPENRUST_REVERB_TLS_KEY": str(root / "server.key"),
-            "OPENRUST_REVERB_TLS_CA": str(root / "ca.pem"),
-            "OPENRUST_REVERB_TLS_WRONG_CA": str(root / "wrong-ca.pem"),
+            "REVERB_TLS_CERT": str(root / "server.pem"),
+            "REVERB_TLS_KEY": str(root / "server.key"),
+            "REVERB_TLS_CA": str(root / "ca.pem"),
+            "REVERB_TLS_WRONG_CA": str(root / "wrong-ca.pem"),
             "NODE_EXTRA_CA_CERTS": str(root / "ca.pem"),
         })
-        environment.pop("OPENRUST_REVERB_TLS_NGINX_IMAGE", None)
+        environment.pop("REVERB_TLS_NGINX_IMAGE", None)
         if nginx_image:
-            environment["OPENRUST_REVERB_TLS_NGINX_IMAGE"] = nginx_image
+            environment["REVERB_TLS_NGINX_IMAGE"] = nginx_image
             subprocess.run(["docker", "network", "create", root.name], check=True, timeout=20)
         try:
             return subprocess.run(command, env=environment, check=False).returncode

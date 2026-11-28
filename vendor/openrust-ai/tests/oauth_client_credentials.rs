@@ -180,7 +180,7 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
     });
     let app = || -> Result<TestApp, TestError> {
         let app = TestApp::create(|builder| {
-            builder.with_providers(openrust_ai::openrust_providers())
+            builder.with_providers(openrust_ai::package_providers())
                 .with_config(|_, env| {
                     let url = env.get_utf8("UPSTREAM_URL")?;
                     let token_url = env.get_utf8("TOKEN_URL")?;

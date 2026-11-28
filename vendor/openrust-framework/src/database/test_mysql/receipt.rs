@@ -46,7 +46,7 @@ impl Receipt {
             .and_then(|name| name.to_str())
             .ok_or_else(invalid)?;
         if path.extension().is_none_or(|extension| extension != "json")
-            || !name.strip_prefix("openrust_test_").is_some_and(valid_hex)
+            || !name.strip_prefix("test_db_").is_some_and(valid_hex)
         {
             return Err(invalid());
         }

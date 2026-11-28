@@ -25,7 +25,7 @@ pub(crate) async fn run(
     let mut environment = vec![
         ("APP_ENV".to_owned(), "testing".to_owned()),
         ("PARALLEL_TESTING".into(), "1".into()),
-        ("OPENRUST_PARALLEL_TEST_CASE_PROCESS".into(), "1".into()),
+        ("PARALLEL_TEST_CASE_PROCESS".into(), "1".into()),
     ];
     let mut after_separator = false;
     let mut take_value = false;

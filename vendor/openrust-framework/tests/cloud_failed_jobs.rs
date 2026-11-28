@@ -264,8 +264,8 @@ async fn actual_database_failures_keep_filtered_counts_transactional_retry_and_p
     };
     let app = app().await;
     App::set_facade_application(Some(app.app()), async {
-        let url = std::env::var("OPENRUST_CLOUD_TEST_DATABASE_URL").ok();
-        assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_CLOUD_DATABASE").is_none());
+        let url = std::env::var("CLOUD_TEST_DATABASE_URL").ok();
+        assert!(url.is_some() || std::env::var_os("REQUIRE_CLOUD_DATABASE").is_none());
         let connection = url.map_or_else(
             || json!({"driver":"sqlite","database":":memory:"}),
             |url| json!({"url":url}),

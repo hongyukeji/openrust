@@ -107,7 +107,7 @@ async fn decisions_classify_typed_questions_and_report_use()
     });
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/classify", || async {
                     assert!(matches!(
@@ -220,7 +220,7 @@ async fn classification_fake_and_decide_use_normal_application_entry_points()
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/fake-decisions", || async {
                     assert!(!Classification::is_faked().unwrap());

@@ -176,8 +176,8 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
         }
     });
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|_,env| {
             let mut gateway=openrust_ai_gateway::default_config(env)?;
             gateway["models"]=json!({"public":{

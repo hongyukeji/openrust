@@ -26,7 +26,7 @@ use crate::{
 
 use super::config_cache_command::ExecutableEntry;
 
-pub(in crate::foundation) const CHILD_COMMAND: &str = "__openrust_serve_http";
+pub(in crate::foundation) const CHILD_COMMAND: &str = "__serve_http";
 
 pub(super) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
     artisan.add_command(Box::new(ServeCommand(CommandDefinition::new(

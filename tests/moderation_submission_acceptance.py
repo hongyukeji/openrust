@@ -69,7 +69,7 @@ def exercise(binary, driver, url, root, storage_env, storage):
     sqlite = root / "reviews.sqlite"
     if driver == "sqlite":
         sqlite.touch()
-        os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(sqlite)
+        os.environ["SMS_SQLITE_PATH"] = str(sqlite)
     mount = root / "credentials"
     mount.mkdir(mode=0o700)
     credential = mount / "sightengine.r1.json"
@@ -84,7 +84,7 @@ def exercise(binary, driver, url, root, storage_env, storage):
         "APP_CONFIG_CACHE": str(root / "config.json"), "APP_ROUTES_CACHE": str(root / "routes.json"),
         "CACHE_STORE": "file", "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
         "DRIVER_HTTP": "1", "DB_CONNECTION": driver, "QUEUE_CONNECTION": "database",
-        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "openrust_acceptance",
+        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "acceptance_fixture",
         "MODERATION_CREDENTIAL_DIRECTORY": str(mount), "MODERATION_FIXTURE_PIN_ENDPOINT": endpoint,
         "MODERATION_FIXTURE_SIGHTENGINE_VIDEO": endpoint, "MODERATION_FIXTURE_SIGHTENGINE_VIDEO_TIMEOUT": "18000",
         "AWS_TEMPORARY_URL": VIDEO["ORIGIN"], "MODERATION_FIXTURE_IMAGE_ORIGIN": VIDEO["ORIGIN"],

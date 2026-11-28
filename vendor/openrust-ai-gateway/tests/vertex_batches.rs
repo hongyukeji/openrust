@@ -178,8 +178,8 @@ async fn exercise_vertex_image_batch(
                       database: Option<&std::path::Path>|
      -> Result<TestApp, Box<dyn Error + Send + Sync>> {
         let app = TestApp::create(|builder| {
-            let mut providers = openrust_ai::openrust_providers();
-            providers.extend(openrust_ai_gateway::openrust_providers());
+            let mut providers = openrust_ai::package_providers();
+            providers.extend(openrust_ai_gateway::package_providers());
             builder.with_providers(providers).with_config(|base, env| {
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             gateway["models"] = json!({"image":{"provider":"vertex","model":"gemini-3.1-flash-image",
@@ -197,7 +197,7 @@ async fn exercise_vertex_image_batch(
                 "downstream":{"image":{"currency":"USD","input":"1","output":"2","batch_image":"0.04","batch_image_max_outputs":2}}});
             let endpoint = env.get_utf8("VERTEX_URL")?;
             let prefix = if env.get("VERTEX_TEST_CANCEL").is_some() { "vic_" } else { "vib_" };
-            let connection = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
+            let connection = match (env.get("TEST_POSTGRES_URL"),env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true}),
                 (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":prefix}),
                 _ => json!({"driver":"sqlite","database":env.get("VERTEX_TEST_DB")

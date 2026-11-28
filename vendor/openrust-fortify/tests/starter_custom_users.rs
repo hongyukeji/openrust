@@ -522,13 +522,13 @@ async fn uuid_and_ulid_model_keys_are_preserved_and_old_factor_challenges_cannot
 }
 #[tokio::test]
 async fn mysql_custom_models_preserve_keys_and_factor_ownership() {
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").expect("独立MySQL验收URL");
+    let url = std::env::var("TEST_MYSQL_URL").expect("独立MySQL验收URL");
     verify::<0>(json!({"driver":"mysql","url":url})).await;
     verify::<1>(json!({"driver":"mysql","url":url})).await;
 }
 #[tokio::test]
 async fn postgres_custom_models_preserve_keys_and_factor_ownership() {
-    let url = std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("独立PostgreSQL验收URL");
+    let url = std::env::var("TEST_POSTGRES_URL").expect("独立PostgreSQL验收URL");
     verify::<0>(json!({"driver":"pgsql","url":url})).await;
     verify::<1>(json!({"driver":"pgsql","url":url})).await;
 }

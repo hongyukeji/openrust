@@ -152,7 +152,7 @@ async fn assert_conversation_history(
     let mut app = TestApp::create(|builder| {
         builder
             .with_migrations(MIGRATIONS)
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_config(|base, _| {
                 Ok([
                     (

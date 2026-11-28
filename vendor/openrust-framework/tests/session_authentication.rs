@@ -603,8 +603,8 @@ async fn session_authentication_on_sqlite() {
 
 #[tokio::test]
 async fn session_authentication_on_mysql() {
-    let url = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
         verify(json!({"url":url}), true).await;
     }

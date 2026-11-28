@@ -87,8 +87,8 @@ async fn database_session_storage_round_trips_in_sqlite() {
 
 #[tokio::test]
 async fn database_session_storage_round_trips_in_mysql() {
-    let url = std::env::var("OPENRUST_TEST_SESSION_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_SESSION_MYSQL").is_none());
+    let url = std::env::var("TEST_SESSION_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_SESSION_MYSQL").is_none());
     if let Some(url) = url {
         verify(connection(json!({"url":url,"use_upsert_alias":true}))).await;
     }

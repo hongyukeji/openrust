@@ -88,7 +88,7 @@ async fn request(address: SocketAddr) -> String {
 
 #[tokio::test]
 async fn redis_lock_child() {
-    let Some(path) = std::env::var_os("OPENRUST_REDIS_LOCK_TEST_ROOT") else {
+    let Some(path) = std::env::var_os("REDIS_LOCK_TEST_ROOT") else {
         return;
     };
     let mut app = application(path.into());
@@ -98,14 +98,14 @@ async fn redis_lock_child() {
         .get::<openrust::cache::CacheManager>("cache")
         .unwrap();
     let repository = cache.store(None).unwrap();
-    let owner = std::env::var("OPENRUST_REDIS_LOCK_TEST_OWNER").unwrap();
+    let owner = std::env::var("REDIS_LOCK_TEST_OWNER").unwrap();
     let mut restored = repository.restore_lock("cross-process", &owner).unwrap();
     assert!(restored.release().await.unwrap());
 }
 
 #[tokio::test]
 async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") else {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         return;
     };
     let root =
@@ -305,8 +305,8 @@ async fn named_redis_connections_cache_and_locks_work_across_entrypoints() {
     assert!(held.get().await.unwrap());
     let child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "redis_lock_child", "--nocapture"])
-        .env("OPENRUST_REDIS_LOCK_TEST_ROOT", &root.0)
-        .env("OPENRUST_REDIS_LOCK_TEST_OWNER", held.owner())
+        .env("REDIS_LOCK_TEST_ROOT", &root.0)
+        .env("REDIS_LOCK_TEST_OWNER", held.owner())
         .output()
         .unwrap();
     assert!(
@@ -367,8 +367,8 @@ async fn redis_cluster_routes_commands_and_cache_locks_across_shards() {
     use openrust::{cache::CacheManager, redis::RedisError};
     use serde_json::json;
 
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_CLUSTER_PORT") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS_CLUSTER").is_none());
+    let Ok(port) = std::env::var("TEST_REDIS_CLUSTER_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS_CLUSTER").is_none());
         return;
     };
     let root =
@@ -378,7 +378,7 @@ async fn redis_cluster_routes_commands_and_cache_locks_across_shards() {
     let app = || {
         Application::configure(root.0.clone()).with_config(|base, env| {
         let mut config = config::load(base, env)?;
-        let cluster_port: u16 = std::env::var("OPENRUST_TEST_REDIS_CLUSTER_PORT").unwrap().parse().unwrap();
+        let cluster_port: u16 = std::env::var("TEST_REDIS_CLUSTER_PORT").unwrap().parse().unwrap();
         config.get_mut("database").unwrap()["redis"]["clusters"] = json!({
             "sharded": [{"host":"127.0.0.1","port":1,"password":"cluster-fixture"},{"url":format!("redis://:cluster-fixture@127.0.0.1:{cluster_port}/0")}],
             "invalid": [{"port":cluster_port,"database":1}],
@@ -549,12 +549,12 @@ async fn redis_cluster_migrates_and_recovers_without_replaying_a_write() {
     use openrust::{cache::RedisStore, contracts::cache::Store as _};
     use serde_json::json;
 
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_CLUSTER_PORT") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS_CLUSTER").is_none());
+    let Ok(port) = std::env::var("TEST_REDIS_CLUSTER_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS_CLUSTER").is_none());
         return;
     };
-    let container = std::env::var("OPENRUST_TEST_REDIS_CLUSTER_CONTAINER").unwrap();
-    let directory = std::env::var_os("OPENRUST_TEST_REDIS_CLUSTER_FIXTURE").unwrap();
+    let container = std::env::var("TEST_REDIS_CLUSTER_CONTAINER").unwrap();
+    let directory = std::env::var_os("TEST_REDIS_CLUSTER_FIXTURE").unwrap();
     let seed = json!({"host":"127.0.0.1","port":port.parse::<u16>().unwrap(),"password":"cluster-fixture"});
     let mut without_redirects = seed.clone();
     without_redirects["max_retries"] = json!(0);
@@ -952,25 +952,25 @@ async fn redis_cluster_flushes_only_a_separate_lock_database() {
     };
     use serde_json::json;
 
-    if std::env::var_os("OPENRUST_TEST_REDIS_CLUSTER_PORT").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS_CLUSTER").is_none());
+    if std::env::var_os("TEST_REDIS_CLUSTER_PORT").is_none() {
+        assert!(std::env::var_os("REQUIRE_REDIS_CLUSTER").is_none());
         return;
     }
     let seed = |name| {
         let port = std::env::var(name).unwrap().parse::<u16>().unwrap();
         json!({"host":"127.0.0.1","port":port,"password":"cluster-fixture"})
     };
-    let second = seed("OPENRUST_TEST_REDIS_CLUSTER_SECOND_PORT");
+    let second = seed("TEST_REDIS_CLUSTER_SECOND_PORT");
     let manager = RedisManager::new(Arc::new(openrust::config::Repository::new(
         [(
             "database".into(),
             json!({"redis":{
                 "direct_cluster_alias":second,
-                "direct":seed("OPENRUST_TEST_REDIS_CLUSTER_STANDALONE_PORT"),
+                "direct":seed("TEST_REDIS_CLUSTER_STANDALONE_PORT"),
                 "clusters":{
-                    "data":[seed("OPENRUST_TEST_REDIS_CLUSTER_PORT")],
+                    "data":[seed("TEST_REDIS_CLUSTER_PORT")],
                     "alias":[second],
-                    "independent":[seed("OPENRUST_TEST_REDIS_INDEPENDENT_CLUSTER_PORT")]
+                    "independent":[seed("TEST_REDIS_INDEPENDENT_CLUSTER_PORT")]
                 },
             }}),
         )]
@@ -1026,8 +1026,8 @@ async fn redis_cluster_tags_flush_and_prune() {
     };
     use serde_json::json;
 
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_CLUSTER_PORT") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS_CLUSTER").is_none());
+    let Ok(port) = std::env::var("TEST_REDIS_CLUSTER_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS_CLUSTER").is_none());
         return;
     };
     let settings = Arc::new(openrust::config::Repository::new(
@@ -1568,13 +1568,13 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
     use openrust::redis::Value as RedisValue;
     use serde_json::json;
 
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_TLS_PORT") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS_TLS").is_none());
+    let Ok(port) = std::env::var("TEST_REDIS_TLS_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS_TLS").is_none());
         return;
     };
-    let container = std::env::var("OPENRUST_TEST_REDIS_TLS_CONTAINER").unwrap();
-    let source = std::env::var("OPENRUST_TEST_REDIS_TLS_SOURCE").unwrap();
-    let destination = std::env::var("OPENRUST_TEST_REDIS_TLS_DESTINATION").unwrap();
+    let container = std::env::var("TEST_REDIS_TLS_CONTAINER").unwrap();
+    let source = std::env::var("TEST_REDIS_TLS_SOURCE").unwrap();
+    let destination = std::env::var("TEST_REDIS_TLS_DESTINATION").unwrap();
     let seed = format!("rediss://:cluster-fixture@127.0.0.1:{port}/0");
     let manager = RedisManager::new(Arc::new(openrust::config::Repository::new(
         [(
@@ -1588,7 +1588,7 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
     )));
     let connection = manager.connection(Some("tls")).unwrap();
     let initial = connection.get("{one}:tls").await;
-    if std::env::var_os("OPENRUST_TEST_REDIS_TLS_UNTRUSTED").is_some() {
+    if std::env::var_os("TEST_REDIS_TLS_UNTRUSTED").is_some() {
         assert!(initial.is_err(), "untrusted Redis certificate was accepted");
         let error = manager
             .connection(Some("direct"))

@@ -35,8 +35,8 @@ async fn sqlite_preserves_date_text_and_fractional_timestamp_bindings() {
 
 #[tokio::test]
 async fn postgres_native_time_keeps_text_microseconds_and_extended_years() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
     for emulate in [false, true] {
@@ -100,8 +100,8 @@ async fn postgres_native_time_keeps_text_microseconds_and_extended_years() {
 
 #[tokio::test]
 async fn mysql_native_time_keeps_datetime_and_time_precision() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     for emulate in [false, true] {

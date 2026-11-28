@@ -648,9 +648,9 @@ fn browser_page(
 }
 #[tokio::test]
 async fn browser_acceptance_writes_the_page_from_the_actual_http_kernel() {
-    let Ok(output) = std::env::var("OPENRUST_VITE_HTML") else {
+    let Ok(output) = std::env::var("VITE_HTML") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_VITE_BROWSER").is_none(),
+            std::env::var_os("REQUIRE_VITE_BROWSER").is_none(),
             "缺少Vite浏览器夹具"
         );
         return;
@@ -662,8 +662,8 @@ async fn browser_acceptance_writes_the_page_from_the_actual_http_kernel() {
                 "app".into(),
                 json!({
                     "env":"testing",
-                    "url":std::env::var("OPENRUST_VITE_ORIGIN").unwrap(),
-                    "public_path":std::env::var("OPENRUST_VITE_PUBLIC").unwrap(),
+                    "url":std::env::var("VITE_ORIGIN").unwrap(),
+                    "public_path":std::env::var("VITE_PUBLIC").unwrap(),
                 }),
             )]
             .into())

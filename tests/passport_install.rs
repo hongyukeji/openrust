@@ -181,7 +181,7 @@ fn passport_install_revoke(request:&mut openrust::http::Request)->openrust::http
 #[tokio::test]
 async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_generated_application()
  {
-    assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").unwrap(), "1");
+    assert_eq!(std::env::var("REQUIRE_MYSQL").unwrap(), "1");
     let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let stage = source.parent().unwrap();
     let root = stage.join("generated");
@@ -203,7 +203,7 @@ async fn mysql_passport_default_cli_installs_rebuilds_retries_and_authenticates_
     let fixture = Generated {
         root,
         target,
-        url: std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap(),
+        url: std::env::var("TEST_MYSQL_URL").unwrap(),
         prefix: "p09_".to_owned(),
     };
     // 子项目可复用缓存，但初始CLI必须保持独立，不能被其产物覆盖。

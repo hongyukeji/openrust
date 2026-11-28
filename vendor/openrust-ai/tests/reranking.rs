@@ -117,7 +117,7 @@ async fn native_reranking_drivers_preserve_original_indexes() -> TestResult {
     });
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/rerank", || async {
                     let documents = ["Shipping", "Exchanges", "Returns"];
@@ -192,7 +192,7 @@ async fn reranking_fake_intercepts_the_sdk_and_preserves_collection_items() -> T
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/fake-rerank", || async {
                     assert!(!Reranking::is_faked().unwrap());

@@ -273,16 +273,16 @@ async fn start(redis: bool) -> (SocketAddr, tokio::task::JoinHandle<()>) {
                     json!({"defaults":{"guard":"header"},"guards":{"header":{"driver":"header"}}}),
                 ),
             ]);
-            if let Ok(port) = std::env::var("OPENRUST_THROTTLE_CLUSTER_PORT") {
-                let prefix = std::env::var("OPENRUST_THROTTLE_FIXTURE").unwrap_or_default();
+            if let Ok(port) = std::env::var("THROTTLE_CLUSTER_PORT") {
+                let prefix = std::env::var("THROTTLE_FIXTURE").unwrap_or_default();
                 config.insert(
                     "database".into(),
                     json!({"redis":{"options":{"prefix":prefix},"clusters":{
                         "default":[{"port":port.parse::<u16>().unwrap(),"password":"cluster-fixture"}]
                     }}}),
                 );
-            } else if let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") {
-                let prefix = std::env::var("OPENRUST_THROTTLE_FIXTURE").unwrap_or_default();
+            } else if let Ok(port) = std::env::var("TEST_REDIS_PORT") {
+                let prefix = std::env::var("THROTTLE_FIXTURE").unwrap_or_default();
                 let url = format!("redis://127.0.0.1:{port}/");
                 config.insert(
                     "database".into(),
@@ -386,7 +386,7 @@ async fn cache_throttling_returns_headers_retries_and_conditional_custom_respons
 
 #[tokio::test]
 async fn redis_fixture_process() {
-    if std::env::var_os("OPENRUST_THROTTLE_FIXTURE").is_some() {
+    if std::env::var_os("THROTTLE_FIXTURE").is_some() {
         let (address, server) = start(true).await;
         println!("THROTTLE LISTEN {address}");
         server.await.unwrap();
@@ -406,10 +406,10 @@ fn fixture(prefix: &str, cluster_port: Option<&str>) -> (SocketAddr, Fixture) {
     let mut command = Command::new(std::env::current_exe().unwrap());
     command
         .args(["--exact", "redis_fixture_process", "--nocapture"])
-        .env("OPENRUST_THROTTLE_FIXTURE", prefix)
+        .env("THROTTLE_FIXTURE", prefix)
         .stdout(Stdio::piped());
     if let Some(port) = cluster_port {
-        command.env("OPENRUST_THROTTLE_CLUSTER_PORT", port);
+        command.env("THROTTLE_CLUSTER_PORT", port);
     }
     let child = command.spawn().unwrap();
     let mut fixture = Fixture(child);
@@ -431,8 +431,8 @@ fn fixture(prefix: &str, cluster_port: Option<&str>) -> (SocketAddr, Fixture) {
 
 #[tokio::test]
 async fn redis_admission_is_atomic_across_two_http_processes() {
-    if std::env::var_os("OPENRUST_TEST_REDIS_PORT").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS").is_none());
+    if std::env::var_os("TEST_REDIS_PORT").is_none() {
+        assert!(std::env::var_os("REQUIRE_REDIS").is_none());
         return;
     }
     let prefix = format!("openrust-throttle-{:016x}:", fastrand::u64(..));
@@ -551,8 +551,8 @@ async fn numeric_throttling_uses_matched_domains_and_authenticated_identifiers()
 
 #[tokio::test]
 async fn numeric_throttling_shares_identity_buckets_across_redis_processes() {
-    if std::env::var_os("OPENRUST_TEST_REDIS_PORT").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS").is_none());
+    if std::env::var_os("TEST_REDIS_PORT").is_none() {
+        assert!(std::env::var_os("REQUIRE_REDIS").is_none());
         return;
     }
     let prefix = format!("openrust-throttle-{:016x}:", fastrand::u64(..));
@@ -563,8 +563,8 @@ async fn numeric_throttling_shares_identity_buckets_across_redis_processes() {
 
 #[tokio::test]
 async fn redis_cluster_admits_all_named_quotas_atomically() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_CLUSTER_PORT") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS_CLUSTER").is_none());
+    let Ok(port) = std::env::var("TEST_REDIS_CLUSTER_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS_CLUSTER").is_none());
         return;
     };
     let prefix = format!("{{}}:openrust-throttle-{:016x}:", fastrand::u64(..));
@@ -671,8 +671,8 @@ async fn synchronous_and_asynchronous_policies_replace_each_other_atomically() {
 
 #[tokio::test]
 async fn asynchronous_named_policies_share_redis_buckets_across_http_processes() {
-    if std::env::var_os("OPENRUST_TEST_REDIS_PORT").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS").is_none());
+    if std::env::var_os("TEST_REDIS_PORT").is_none() {
+        assert!(std::env::var_os("REQUIRE_REDIS").is_none());
         return;
     }
     let prefix = format!("openrust-async-throttle-{:016x}:", fastrand::u64(..));

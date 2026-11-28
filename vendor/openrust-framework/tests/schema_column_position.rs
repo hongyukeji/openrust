@@ -109,8 +109,8 @@ async fn mysql_keeps_position_clauses() {
 
 #[tokio::test]
 async fn postgres_migrates_positioned_auth_columns_without_reordering_or_data_loss() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
     let db = connection(json!({"url":url}));

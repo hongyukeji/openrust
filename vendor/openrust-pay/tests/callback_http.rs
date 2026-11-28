@@ -67,17 +67,14 @@ async fn signed_http_callbacks_acknowledge_only_committed_business_and_recover_d
             json!({"driver":"sqlite","database":sqlite,"busy_timeout":10000,"max_connections":8})
         }
         "pgsql" => {
-            assert_eq!(
-                std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(),
-                Ok("1")
-            );
-            assert!(std::env::var("OPENRUST_ACCEPTANCE_POSTGRES_CONTAINER").is_ok());
-            json!({"driver":"pgsql","url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap(),"max_connections":8})
+            assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+            assert!(std::env::var("ACCEPTANCE_POSTGRES_CONTAINER").is_ok());
+            json!({"driver":"pgsql","url":std::env::var("TEST_POSTGRES_URL").unwrap(),"max_connections":8})
         }
         "mysql" => {
-            assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-            assert!(std::env::var("OPENRUST_ACCEPTANCE_MYSQL_CONTAINER").is_ok());
-            json!({"driver":"mysql","url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap(),"max_connections":8})
+            assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+            assert!(std::env::var("ACCEPTANCE_MYSQL_CONTAINER").is_ok());
+            json!({"driver":"mysql","url":std::env::var("TEST_MYSQL_URL").unwrap(),"max_connections":8})
         }
         _ => panic!("unsupported database"),
     };

@@ -56,7 +56,7 @@ impl ServiceProvider for Web3ServiceProvider {
 }
 
 #[cfg(feature = "framework")]
-pub fn openrust_providers() -> Vec<Box<dyn ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
     vec![Box::new(Web3ServiceProvider)]
 }
 

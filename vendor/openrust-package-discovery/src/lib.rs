@@ -277,7 +277,7 @@ fn render(graph: &Value, manifest: &Path, active: &[&str]) -> io::Result<String>
         }
         let crate_name = identifier(library)?;
         let factory = if providers {
-            format!("::{crate_name}::openrust_providers")
+            format!("::{crate_name}::package_providers")
         } else {
             "::std::vec::Vec::new".into()
         };

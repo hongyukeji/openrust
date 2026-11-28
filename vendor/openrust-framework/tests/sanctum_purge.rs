@@ -89,13 +89,13 @@ impl ModelEventListener<SoftToken> for Events {
 async fn account_purge_removes_soft_deleted_tokens_and_preserves_force_events_rollback_and_other_owners()
  {
     let root = tempfile::tempdir().unwrap();
-    let settings = match std::env::var("OPENRUST_TOKEN_PURGE_DRIVER")
+    let settings = match std::env::var("TOKEN_PURGE_DRIVER")
         .as_deref()
         .unwrap_or("sqlite")
     {
         "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
         driver @ ("mysql" | "pgsql") => {
-            json!({"driver":driver,"url":std::env::var("OPENRUST_TOKEN_PURGE_URL").expect("必须提供独立令牌清理验收数据库")})
+            json!({"driver":driver,"url":std::env::var("TOKEN_PURGE_URL").expect("必须提供独立令牌清理验收数据库")})
         }
         _ => panic!("不支持的令牌清理验收数据库"),
     };

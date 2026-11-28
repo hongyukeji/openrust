@@ -97,8 +97,8 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
     });
 
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             gateway["unversioned_paths"] = true.into();
@@ -117,7 +117,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 "upstream":{"video":{"upstream-video":{"currency":"USD","input":"0","output":"0","video_max_cost":"0.1"}}},
                 "downstream":{"video":{"currency":"USD","input":"0","output":"0","video_per_second":"0.075"}}
             });
-            let database = match (env.get("OPENRUST_TEST_POSTGRES_URL"),env.get("OPENRUST_TEST_MYSQL_URL")) {
+            let database = match (env.get("TEST_POSTGRES_URL"),env.get("TEST_MYSQL_URL")) {
                 (Some(url),_) => json!({"driver":"pgsql","url":url,"prefix":"xvt_","prefix_indexes":true}),
                 (_,Some(url)) => json!({"driver":"mysql","url":url,"prefix":"xvt_"}),
                 _ => json!({"driver":"sqlite","database":base.join("video.sqlite")}),

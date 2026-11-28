@@ -110,16 +110,16 @@ def main():
                               (mode + "-wrong-hostname", "127.0.0.1", "fixture-secret", "ca", True)]
                 for label, host, password, ca, rejection in cases:
                     env = dict(os.environ)
-                    env.pop("OPENRUST_SMTP_FIXTURE_REJECT", None)
-                    env.pop("OPENRUST_SMTP_FIXTURE_ERROR", None)
+                    env.pop("SMTP_FIXTURE_REJECT", None)
+                    env.pop("SMTP_FIXTURE_ERROR", None)
                     env.update(SSL_CERT_FILE=str(root / f"{ca}.pem"), SSL_CERT_DIR=str(root / "empty-roots"),
-                               OPENRUST_SMTP_FIXTURE_URL=f"{scheme}://fixture-user:{password}@{host}:{smtp}")
+                               SMTP_FIXTURE_URL=f"{scheme}://fixture-user:{password}@{host}:{smtp}")
                     if rejection:
-                        env["OPENRUST_SMTP_FIXTURE_REJECT"] = "1"
+                        env["SMTP_FIXTURE_REJECT"] = "1"
                     if label.endswith("wrong-password"):
-                        env["OPENRUST_SMTP_FIXTURE_ERROR"] = "SMTP server rejected the message (535)"
+                        env["SMTP_FIXTURE_ERROR"] = "SMTP server rejected the message (535)"
                     elif mode == "recipient-policy":
-                        env["OPENRUST_SMTP_FIXTURE_ERROR"] = "SMTP server rejected the message (550)"
+                        env["SMTP_FIXTURE_ERROR"] = "SMTP server rejected the message (550)"
                     count = inbox(http)["total"]
                     with (root / f"{label}.log").open("w") as log:
                         subprocess.run([str(binary), "smtp_delivery_fixture", "--ignored", "--exact", "--nocapture"],

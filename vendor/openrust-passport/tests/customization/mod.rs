@@ -467,7 +467,7 @@ async fn mysql_custom_grant_storage_failure_and_cross_connection_transaction_are
         500
     );
     let app = f.kernel.get_application();
-    app.container().get::<dyn openrust::contracts::config::Repository>("config").unwrap().set("database.connections.foreign",json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap(),"prefix":format!("p09_foreign_{}_",std::process::id())})).unwrap();
+    app.container().get::<dyn openrust::contracts::config::Repository>("config").unwrap().set("database.connections.foreign",json!({"url":std::env::var("TEST_MYSQL_URL").unwrap(),"prefix":format!("p09_foreign_{}_",std::process::id())})).unwrap();
     let foreign = app
         .make::<DatabaseManager>()
         .await

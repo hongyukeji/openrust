@@ -178,7 +178,7 @@ impl Lease {
     pub(super) async fn control(&mut self, command: TransactionCommand) -> DatabaseResult<()> {
         let sql = match command {
             TransactionCommand::Begin if self.depth > 0 => {
-                format!("save transaction openrust_{}", self.depth + 1)
+                format!("save transaction transaction_savepoint_{}", self.depth + 1)
             }
             TransactionCommand::Begin => "begin transaction".into(),
             TransactionCommand::Commit if self.depth > 1 => {
@@ -218,7 +218,7 @@ impl Lease {
         let sql = format!(
             "declare @state smallint = xact_state(); \
              if @state = -1 rollback transaction; \
-             else if @state = 1 rollback transaction openrust_{}; \
+             else if @state = 1 rollback transaction transaction_savepoint_{}; \
              select @state as [state]",
             self.depth
         );

@@ -250,8 +250,7 @@ static MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
     )];
 #[tokio::test]
 async fn real_mysql_preparation_runs_database_callbacks_before_and_after_first_migration_only() {
-    let url =
-        std::env::var("OPENRUST_TEST_MYSQL_URL").expect("必须通过独立MySQL验收夹具运行本测试");
+    let url = std::env::var("TEST_MYSQL_URL").expect("必须通过独立MySQL验收夹具运行本测试");
     for mode in ["refresh", "migrations"] {
         let mut app = TestApp::mysql(&url, |b| b.with_migrations(MIGRATIONS))
             .await
@@ -405,7 +404,7 @@ async fn every_public_callback_invoker_matches_original_order_and_arguments() {
 }
 #[tokio::test]
 async fn real_mysql_failed_before_callback_does_not_reclassify_existing_database_as_new() {
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").expect("必须提供独立MySQL验收连接");
+    let url = std::env::var("TEST_MYSQL_URL").expect("必须提供独立MySQL验收连接");
     let mut case = TestApp::mysql(&url, |b| b.with_migrations(MIGRATIONS))
         .await
         .unwrap();

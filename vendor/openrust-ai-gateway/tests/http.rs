@@ -397,8 +397,8 @@ fn config(_: &std::path::Path, env: &Environment) -> Result<BTreeMap<String, Val
 
 fn fixture() -> Result<TestApp, Box<dyn Error + Send + Sync>> {
     TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(config)
     })
 }
@@ -427,8 +427,8 @@ async fn send(
 #[tokio::test]
 async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> TestResult {
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut configuration = config(base, env)?;
             let gateway = configuration.get_mut("ai_gateway").unwrap();
@@ -467,8 +467,8 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
 #[tokio::test]
 async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResult {
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|path, env| {
             let mut values = config(path, env)?;
             let gateway = values.get_mut("ai_gateway").unwrap();
@@ -482,7 +482,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 "upstream":{"xai":{"grok-fixture":{"currency":"USD","input":"1","output":"1"}}},
                 "downstream":{"public-responses":{"currency":"USD","input":"1","output":"1","search_per_request":"0.03"}}
             });
-            let database = match (env.get("OPENRUST_TEST_POSTGRES_URL"), env.get("OPENRUST_TEST_MYSQL_URL")) {
+            let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"xsb_","prefix_indexes":true}),
                 (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"xsb_"}),
                 _ => json!({"driver":"sqlite","database":path.join("search.sqlite")}),
@@ -643,8 +643,8 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
 #[tokio::test]
 async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult {
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(config)
     })?;
     fs::write(
@@ -679,8 +679,8 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut configuration = config(base, env)?;
             let gateway = configuration.get_mut("ai_gateway").unwrap();
@@ -2655,8 +2655,8 @@ fn background_app_with_schedule(
         } else {
             builder
         };
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut values = config(base, env)?;
             if let Some(url) = env.get("REALTIME_FIXTURE_URL") {
@@ -2672,8 +2672,8 @@ fn background_app_with_schedule(
             }
             values.get_mut("ai_gateway").unwrap()["unversioned_paths"] = json!(true);
             values.insert("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}));
-            let external_database = env.get("OPENRUST_TEST_POSTGRES_URL").map(|url| ("pgsql", url))
-                .or_else(|| env.get("OPENRUST_TEST_MYSQL_URL").map(|url| ("mysql", url)));
+            let external_database = env.get("TEST_POSTGRES_URL").map(|url| ("pgsql", url))
+                .or_else(|| env.get("TEST_MYSQL_URL").map(|url| ("mysql", url)));
             let connection = match external_database {
                 Some((driver, url)) => json!({"driver":driver,"url":url,
                     "prefix":env.get("BACKGROUND_TEST_PREFIX"), "prefix_indexes": driver == "pgsql"}),
@@ -2815,8 +2815,8 @@ async fn background_process(
 #[tokio::test]
 async fn antigravity_paths_keep_unmarked_accounts_and_models_out_of_the_pool() -> TestResult {
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut configuration = config(base, env)?;
             let gateway = configuration.get_mut("ai_gateway").unwrap();
@@ -3165,8 +3165,8 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
         }
     });
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder
             .with_providers(providers)
             .with_config(load)
@@ -3581,8 +3581,8 @@ async fn bridged_tools_keep_call_ids_and_arguments_in_both_directions() -> TestR
         requests
     });
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(load)
     })?;
     fs::write(
@@ -3786,8 +3786,8 @@ async fn bridged_streams_translate_tool_arguments_and_terminal_events() -> TestR
         }
     });
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(load)
     })?;
     fs::write(

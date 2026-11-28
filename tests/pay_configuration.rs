@@ -76,17 +76,14 @@ async fn native_artisan_registers_payment_migration_without_merchant_keys_and_pr
     let driver = std::env::var("PAY_TEST_DRIVER").unwrap_or("sqlite".into());
     let url = match driver.as_str() {
         "pgsql" => {
-            assert_eq!(
-                std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(),
-                Ok("1")
-            );
-            assert!(std::env::var("OPENRUST_ACCEPTANCE_POSTGRES_CONTAINER").is_ok());
-            Some(std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap())
+            assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+            assert!(std::env::var("ACCEPTANCE_POSTGRES_CONTAINER").is_ok());
+            Some(std::env::var("TEST_POSTGRES_URL").unwrap())
         }
         "mysql" => {
-            assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-            assert!(std::env::var("OPENRUST_ACCEPTANCE_MYSQL_CONTAINER").is_ok());
-            Some(std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap())
+            assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+            assert!(std::env::var("ACCEPTANCE_MYSQL_CONTAINER").is_ok());
+            Some(std::env::var("TEST_MYSQL_URL").unwrap())
         }
         "sqlite" => None,
         _ => panic!("unsupported driver"),

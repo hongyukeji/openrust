@@ -75,10 +75,10 @@ done
 redis_cli --cluster create "127.0.0.1:$first" "127.0.0.1:$second" "127.0.0.1:$third" --cluster-yes
 docker exec "$cid" redis-server --version
 
-export OPENRUST_TEST_REDIS_TLS_CONTAINER="$cid" OPENRUST_TEST_REDIS_TLS_PORT="$first"
-export OPENRUST_TEST_REDIS_TLS_SOURCE="$second" OPENRUST_TEST_REDIS_TLS_DESTINATION="$third"
-export OPENRUST_REQUIRE_REDIS_TLS=1
-SSL_CERT_FILE="$fixture/untrusted.pem" OPENRUST_TEST_REDIS_TLS_UNTRUSTED=1 \
+export TEST_REDIS_TLS_CONTAINER="$cid" TEST_REDIS_TLS_PORT="$first"
+export TEST_REDIS_TLS_SOURCE="$second" TEST_REDIS_TLS_DESTINATION="$third"
+export REQUIRE_REDIS_TLS=1
+SSL_CERT_FILE="$fixture/untrusted.pem" TEST_REDIS_TLS_UNTRUSTED=1 \
     cargo test --test redis --locked --offline redis_cluster_tls_follows_hostless_redirects -- --exact
 SSL_CERT_FILE="$fixture/ca.pem" \
     cargo test --test redis --locked --offline redis_cluster_tls_follows_hostless_redirects -- --exact

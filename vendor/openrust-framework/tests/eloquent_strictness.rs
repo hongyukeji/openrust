@@ -162,10 +162,10 @@ impl ModelEventListener<Owner> for Saved {
     }
 }
 async fn application() -> (Application, Connection) {
-    let config = match std::env::var("OPENRUST_TEST_STRICT_URL") {
+    let config = match std::env::var("TEST_STRICT_URL") {
         Ok(url) => json!({"url":url}),
         Err(_) => {
-            assert!(std::env::var_os("OPENRUST_REQUIRE_STRICT").is_none());
+            assert!(std::env::var_os("REQUIRE_STRICT").is_none());
             json!({"driver":"sqlite","database":":memory:"})
         }
     };

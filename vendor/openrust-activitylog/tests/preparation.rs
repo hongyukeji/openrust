@@ -136,20 +136,24 @@ fn application(root: &std::path::Path) -> Application {
             let connection = match driver.as_str() {
                 "sqlite" => json!({"driver":"sqlite","database":root.join("probe.sqlite")}),
                 "mysql" => {
-                    assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-                    json!({"driver":"mysql","url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})
-                },
+                    assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+                    json!({"driver":"mysql","url":std::env::var("TEST_MYSQL_URL").unwrap()})
+                }
                 "pgsql" => {
-                    assert_eq!(std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(), Ok("1"));
-                    json!({"driver":"pgsql","url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})
-                },
+                    assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+                    json!({"driver":"pgsql","url":std::env::var("TEST_POSTGRES_URL").unwrap()})
+                }
                 _ => panic!("unsupported isolated driver"),
             };
-            Ok(BTreeMap::from([("database".into(), json!({"default":"testing","connections":{"testing":connection}}))]))
+            Ok(BTreeMap::from([(
+                "database".into(),
+                json!({"default":"testing","connections":{"testing":connection}}),
+            )]))
         })
         .with_providers(vec![Box::new(ActivitylogServiceProvider)])
         .with_routing(Routing::default().api(routes).commands(commands))
-        .create().unwrap()
+        .create()
+        .unwrap()
 }
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<openrust::foundation::http::Kernel>>,

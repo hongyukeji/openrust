@@ -332,8 +332,8 @@ fn database_config(url: &str, prefix: &str) -> BTreeMap<String, Value> {
 
 #[tokio::test]
 async fn any_of_children_use_the_mysql_factory_and_write_presence_connection() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let prefix = format!("anyof_{:016x}_", fastrand::u64(..));
@@ -359,7 +359,7 @@ async fn any_of_children_use_the_mysql_factory_and_write_presence_connection() {
     let app = Application::configure(base)
         .with_config(|base, _| {
             Ok(database_config(
-                &std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap(),
+                &std::env::var("TEST_MYSQL_URL").unwrap(),
                 base.file_name().unwrap().to_str().unwrap(),
             ))
         })

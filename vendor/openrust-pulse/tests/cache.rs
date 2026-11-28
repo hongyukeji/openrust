@@ -29,15 +29,12 @@ fn config(
             json!({"driver":"sqlite","database":root.join("test.sqlite"),"max_connections":1})
         }
         "pgsql" => {
-            assert_eq!(
-                std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(),
-                Ok("1")
-            );
-            json!({"driver":"pgsql","url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})
+            assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+            json!({"driver":"pgsql","url":std::env::var("TEST_POSTGRES_URL").unwrap()})
         }
         "mysql" => {
-            assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-            json!({"driver":"mysql","url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})
+            assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+            json!({"driver":"mysql","url":std::env::var("TEST_MYSQL_URL").unwrap()})
         }
         _ => panic!("unsupported isolated driver"),
     };
@@ -55,7 +52,7 @@ fn config(
     let prefix = format!("pulse-cache-{:032x}:", fastrand::u128(..));
     let mut database = json!({"default":"test","connections":{"test":connection}});
     if cache == "redis" {
-        database["redis"] = json!({"client":"redis","options":{"prefix":prefix},"default":{"url":std::env::var("OPENRUST_TEST_REDIS_URL").expect("isolated Redis URL required")}});
+        database["redis"] = json!({"client":"redis","options":{"prefix":prefix},"default":{"url":std::env::var("TEST_REDIS_URL").expect("isolated Redis URL required")}});
     }
     Ok(BTreeMap::from([
         ("app".into(), json!({"env":"local","debug":true})),
@@ -596,7 +593,7 @@ async fn binary_cache_groups_follow_the_storage_driver_and_keep_distinct_metrics
                     values.get_mut("database").unwrap()["redis"] = json!({
                         "client": "redis",
                         "options": {"prefix": format!("pulse-ingest-binary-{:032x}:", fastrand::u128(..))},
-                        "default": {"url": std::env::var("OPENRUST_TEST_REDIS_URL").expect("isolated Redis URL required")},
+                        "default": {"url": std::env::var("TEST_REDIS_URL").expect("isolated Redis URL required")},
                     });
                     values.get_mut("pulse").unwrap()["ingest"]["driver"] = "redis".into();
                     values.get_mut("pulse").unwrap()["ingest"]["redis"] = json!({"chunk": 2});
@@ -847,7 +844,7 @@ async fn value_keys_round_trip_through_the_pulse_facade_and_storage() {
                     values.get_mut("database").unwrap()["redis"] = json!({
                         "client":"redis",
                         "options":{"prefix":format!("pulse-values-{:032x}:", fastrand::u128(..))},
-                        "default":{"url":std::env::var("OPENRUST_TEST_REDIS_URL").unwrap()},
+                        "default":{"url":std::env::var("TEST_REDIS_URL").unwrap()},
                     });
                     let ingest = &mut values.get_mut("pulse").unwrap()["ingest"];
                     ingest["driver"] = "redis".into();

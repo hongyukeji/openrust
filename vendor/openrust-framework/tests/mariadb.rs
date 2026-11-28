@@ -3,8 +3,8 @@ use serde_json::json;
 
 #[tokio::test]
 async fn schema_and_query_over_mariadb() {
-    let url = std::env::var("OPENRUST_TEST_MARIADB_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_MARIADB").is_none());
+    let url = std::env::var("TEST_MARIADB_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_MARIADB").is_none());
     let Some(url) = url else { return };
     let root = tempfile::tempdir().unwrap();
     let db = ConnectionFactory

@@ -736,11 +736,8 @@ mod acceptance {
         Box::pin(async move {
             let driver = request.route("driver").unwrap();
             let queue = match driver {
-                "sqs" => std::env::var("OPENRUST_TEST_SQS_URL").unwrap(),
-                "sqs-recovery" => format!(
-                    "{}-recovery",
-                    std::env::var("OPENRUST_TEST_SQS_URL").unwrap()
-                ),
+                "sqs" => std::env::var("TEST_SQS_URL").unwrap(),
+                "sqs-recovery" => format!("{}-recovery", std::env::var("TEST_SQS_URL").unwrap()),
                 "beanstalkd" => format!("openrust-chain-{}", std::process::id()),
                 _ => unreachable!(),
             };
@@ -851,9 +848,9 @@ mod acceptance {
                 let queue = if backend == "redis" { "redis" } else { "database" };
                 let mut connections = json!({"sqlite": {"driver": "sqlite", "database": base.join("queue.sqlite")}});
                 if backend == "mysql" {
-                    connections["mysql"] = json!({"url": std::env::var("OPENRUST_TEST_WORKER_MYSQL_URL").unwrap()});
+                    connections["mysql"] = json!({"url": std::env::var("TEST_WORKER_MYSQL_URL").unwrap()});
                 }
-                let redis_port = std::env::var("OPENRUST_TEST_REDIS_PORT")
+                let redis_port = std::env::var("TEST_REDIS_PORT")
                     .ok().and_then(|port| port.parse::<u16>().ok()).unwrap_or(6379);
                 let queue_name = env.get_utf8("RUNNER_TEST_QUEUE")?.unwrap_or("default");
                 let Value::Object(config) = json!({
@@ -880,16 +877,16 @@ mod acceptance {
                             "sync": {"driver": "sync"}, "inline": {"driver": "sync"},
                             "null": {"driver": "null"}, "deferred": {"driver": "deferred"},
                             "background": {"driver": "background"},
-                            "sqs": {"driver":"sqs", "queue": env.get_utf8("OPENRUST_TEST_SQS_URL")?.unwrap_or("http://127.0.0.1:9324/000000000000/default"),
-                                "endpoint":env.get_utf8("OPENRUST_TEST_SQS_ENDPOINT")?, "region":"us-east-1", "key":"local", "secret":"local",
+                            "sqs": {"driver":"sqs", "queue": env.get_utf8("TEST_SQS_URL")?.unwrap_or("http://127.0.0.1:9324/000000000000/default"),
+                                "endpoint":env.get_utf8("TEST_SQS_ENDPOINT")?, "region":"us-east-1", "key":"local", "secret":"local",
                                 "block_for":0, "visibility_timeout":2,
-                                "overflow":{"enabled":std::env::var_os("OPENRUST_TEST_SQS_OVERFLOW").is_some(),"store":"redis",
-                                    "always":std::env::var("OPENRUST_TEST_SQS_OVERFLOW").as_deref() == Ok("always"),
-                                    "delete_after_processing":std::env::var("OPENRUST_TEST_SQS_OVERFLOW").as_deref() != Ok("retain"),
-                                    "ttl_seconds":if std::env::var("OPENRUST_TEST_SQS_OVERFLOW").as_deref() == Ok("retain") { Some(60) } else { None },
-                                    "flush_on_clear":std::env::var_os("OPENRUST_TEST_SQS_OVERFLOW").is_some()}},
+                                "overflow":{"enabled":std::env::var_os("TEST_SQS_OVERFLOW").is_some(),"store":"redis",
+                                    "always":std::env::var("TEST_SQS_OVERFLOW").as_deref() == Ok("always"),
+                                    "delete_after_processing":std::env::var("TEST_SQS_OVERFLOW").as_deref() != Ok("retain"),
+                                    "ttl_seconds":if std::env::var("TEST_SQS_OVERFLOW").as_deref() == Ok("retain") { Some(60) } else { None },
+                                    "flush_on_clear":std::env::var_os("TEST_SQS_OVERFLOW").is_some()}},
                             "beanstalkd": {"driver":"beanstalkd","host":"127.0.0.1",
-                                "port": std::env::var("OPENRUST_TEST_BEANSTALKD_PORT").ok().and_then(|port| port.parse::<u16>().ok()).unwrap_or(11300),
+                                "port": std::env::var("TEST_BEANSTALKD_PORT").ok().and_then(|port| port.parse::<u16>().ok()).unwrap_or(11300),
                                 "retry_after":2,"block_for":1},
                             "failover": {"driver": "failover", "connections": ["database", "redis"]}
                         },
@@ -2649,10 +2646,7 @@ mod acceptance {
                 .env_remove("DB_URL")
                 .env("QUEUE_FAILED_DRIVER", "database-uuids");
             if backend == "mysql" {
-                command.env(
-                    "DB_URL",
-                    std::env::var_os("OPENRUST_TEST_WORKER_MYSQL_URL").unwrap(),
-                );
+                command.env("DB_URL", std::env::var_os("TEST_WORKER_MYSQL_URL").unwrap());
             }
             if backend == "redis" {
                 let prefix = format!("{}:", root.file_name().unwrap().to_str().unwrap());
@@ -2660,10 +2654,7 @@ mod acceptance {
                     .env("REDIS_PREFIX", prefix)
                     .env_remove("REDIS_URL")
                     .env("REDIS_HOST", "127.0.0.1")
-                    .env(
-                        "REDIS_PORT",
-                        std::env::var_os("OPENRUST_TEST_REDIS_PORT").unwrap(),
-                    )
+                    .env("REDIS_PORT", std::env::var_os("TEST_REDIS_PORT").unwrap())
                     .env("REDIS_QUEUE", "main-runtime");
             }
             if !enabled {
@@ -2796,12 +2787,9 @@ mod acceptance {
     }
 
     async fn verify_sqs_chain_recovery(root: &Path, manager: &QueueManager) {
-        let destination = format!(
-            "{}-recovery",
-            std::env::var("OPENRUST_TEST_SQS_URL").unwrap()
-        );
+        let destination = format!("{}-recovery", std::env::var("TEST_SQS_URL").unwrap());
         let queue_name = destination.rsplit('/').next().unwrap();
-        let address = std::env::var("OPENRUST_TEST_SQS_ENDPOINT").unwrap();
+        let address = std::env::var("TEST_SQS_ENDPOINT").unwrap();
         let address = address.strip_prefix("http://").unwrap();
         let tail = root.join("external-chain-tail.pid");
         std::fs::remove_file(&tail).unwrap();
@@ -2855,8 +2843,8 @@ mod acceptance {
         redis: &Connection,
     ) {
         let queue = manager.connection(Some("sqs")).unwrap();
-        let standard = std::env::var("OPENRUST_TEST_SQS_URL").unwrap();
-        let fifo = std::env::var("OPENRUST_TEST_SQS_FIFO_URL").unwrap();
+        let standard = std::env::var("TEST_SQS_URL").unwrap();
+        let fifo = std::env::var("TEST_SQS_FIFO_URL").unwrap();
         let payload = Payload::new("hard-timeout-probe", "sqs-probe").unwrap();
         queue
             .later(Delay::For(Duration::from_secs(1)), &payload, None)
@@ -2914,7 +2902,7 @@ mod acceptance {
         )
         .unwrap();
         // Overflow acceptance purges the configured Redis database. Use a dedicated instance.
-        if let Ok(mode) = std::env::var("OPENRUST_TEST_SQS_OVERFLOW") {
+        if let Ok(mode) = std::env::var("TEST_SQS_OVERFLOW") {
             let count = || async {
                 let pattern = redis.key("*queue:sqs-payloads:*");
                 let openrust::redis::Value::Array(keys) =
@@ -3118,7 +3106,7 @@ mod acceptance {
             .unwrap();
         let manager = app.container().make::<QueueManager>().unwrap();
         let queue = manager.connection(None).unwrap();
-        if std::env::var_os("OPENRUST_TEST_SQS_URL").is_some() {
+        if std::env::var_os("TEST_SQS_URL").is_some() {
             if backend == "mysql" {
                 let redis = app
                     .container()
@@ -3127,7 +3115,7 @@ mod acceptance {
                     .connection(None)
                     .unwrap();
                 verify_sqs(&root.0, &manager, &db, &redis).await;
-                let destination = std::env::var("OPENRUST_TEST_SQS_URL").unwrap();
+                let destination = std::env::var("TEST_SQS_URL").unwrap();
                 verify_external_chain(&root.0, &manager, "sqs", &destination).await;
                 verify_sqs_chain_recovery(&root.0, &manager).await;
                 assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 1);
@@ -3135,7 +3123,7 @@ mod acceptance {
             }
             return;
         }
-        if std::env::var_os("OPENRUST_TEST_BEANSTALKD_PORT").is_some() {
+        if std::env::var_os("TEST_BEANSTALKD_PORT").is_some() {
             if backend != "redis" {
                 verify_beanstalkd(&root.0, &manager, &db).await;
                 let destination = format!("openrust-chain-{}", std::process::id());
@@ -3144,25 +3132,25 @@ mod acceptance {
             }
             return;
         }
-        if std::env::var_os("OPENRUST_TEST_QUEUE_DRIVERS_ONLY").is_some() {
-            if backend != "sqlite" && std::env::var_os("OPENRUST_TEST_REDIS_PORT").is_some() {
+        if std::env::var_os("TEST_QUEUE_DRIVERS_ONLY").is_some() {
+            if backend != "sqlite" && std::env::var_os("TEST_REDIS_PORT").is_some() {
                 verify_queue_drivers(&root.0, &db).await;
                 eprintln!("Queue driver process acceptance passed on {backend}");
             }
             return;
         }
-        if std::env::var_os("OPENRUST_TEST_FAIL_EXCEPTION_ONLY").is_some() {
+        if std::env::var_os("TEST_FAIL_EXCEPTION_ONLY").is_some() {
             verify_fail_on_exception(&root.0, &manager).await;
             assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 2);
             eprintln!("FailOnException process acceptance passed on {backend}");
             return;
         }
-        if std::env::var_os("OPENRUST_TEST_BUS_ONLY").is_some() {
+        if std::env::var_os("TEST_BUS_ONLY").is_some() {
             verify_bus_dispatch(&root.0).await;
             eprintln!("Bus dispatch process acceptance passed on {backend}");
             return;
         }
-        if std::env::var_os("OPENRUST_TEST_UNIQUE_ONLY").is_some() {
+        if std::env::var_os("TEST_UNIQUE_ONLY").is_some() {
             if backend != "sqlite" {
                 verify_unique_jobs(&root.0, &manager).await;
                 assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 2);
@@ -3306,7 +3294,7 @@ mod acceptance {
         assert!(!root.0.join("continue.failed").exists());
         verify_failed_handler(&root.0, &app, &manager, &*queue).await;
         assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 6);
-        if backend != "sqlite" && std::env::var_os("OPENRUST_TEST_REDIS_PORT").is_some() {
+        if backend != "sqlite" && std::env::var_os("TEST_REDIS_PORT").is_some() {
             verify_unique_jobs(&root.0, &manager).await;
             assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 8);
             db.statement("delete from failed_jobs where queue = 'unique-probe'", &[])
@@ -3383,10 +3371,10 @@ mod acceptance {
         // This fixture drives several large async scenarios. Keep their poll state
         // off the test entry point's stack so child modes use the ordinary OS stack.
         Box::pin(exercise("sqlite")).await;
-        if std::env::var_os("OPENRUST_TEST_WORKER_MYSQL_URL").is_some() {
+        if std::env::var_os("TEST_WORKER_MYSQL_URL").is_some() {
             Box::pin(exercise("mysql")).await;
         }
-        if std::env::var_os("OPENRUST_TEST_REDIS_PORT").is_some() {
+        if std::env::var_os("TEST_REDIS_PORT").is_some() {
             Box::pin(exercise("redis")).await;
         }
         ExitCode::SUCCESS

@@ -293,13 +293,13 @@ async fn send(address: SocketAddr, body: Json, status: u16) -> Json {
 }
 #[tokio::test]
 async fn two_factor_model_actions_persist_encrypted_state_and_events_on_mysql() {
-    if std::env::var("OPENRUST_TEST_MYSQL_URL").is_err() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    if std::env::var("TEST_MYSQL_URL").is_err() {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let mut app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
-            let url = std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap();
+            let url = std::env::var("TEST_MYSQL_URL").unwrap();
             Ok([
                 (
                     "app".into(),
@@ -709,8 +709,8 @@ async fn native_artisan_recovery_replacement_keeps_string_semantics_and_failure_
                 let driver = std::env::var("RECOVERY_TEST_DRIVER").unwrap_or("sqlite".into());
                 let connection = match driver.as_str() {
                     "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
-                    "mysql" => json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()}),
-                    "pgsql" => json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()}),
+                    "mysql" => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+                    "pgsql" => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
                     _ => panic!("未知恢复码验收驱动"),
                 };
                 Ok([
@@ -735,9 +735,9 @@ async fn transactional_two_factor_actions_share_user_connection_and_rollback_can
         .join(format!("two-factor-transaction-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
     let mut app=Application::configure(root.clone()).with_config(|_,_|{
-        let settings=match std::env::var("OPENRUST_TWO_FACTOR_TRANSACTION_DRIVER").as_deref().unwrap_or("sqlite") {
+        let settings=match std::env::var("TWO_FACTOR_TRANSACTION_DRIVER").as_deref().unwrap_or("sqlite") {
             "sqlite"=>json!({"driver":"sqlite","database":":memory:"}),
-            driver @ ("mysql"|"pgsql")=>json!({"driver":driver,"url":std::env::var("OPENRUST_TWO_FACTOR_TRANSACTION_URL").expect("必须提供独立双因素验收数据库")}),
+            driver @ ("mysql"|"pgsql")=>json!({"driver":driver,"url":std::env::var("TWO_FACTOR_TRANSACTION_URL").expect("必须提供独立双因素验收数据库")}),
             _=>panic!("不支持的双因素验收数据库"),
         };
         Ok([("app".into(),json!({"key":"a".repeat(32),"timezone":"UTC","name":"Transaction test"})),("database".into(),json!({"default":"factors","connections":{"factors":settings.clone(),"other":settings}})),("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),("fortify".into(),json!({"features":["two-factor-authentication"]})),("fortify-options".into(),json!({"two-factor-authentication":{"confirm":true}}))].into())

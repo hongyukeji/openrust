@@ -163,9 +163,9 @@ def run(command, start_mode, rows=16):
             QUEUE_CONNECTION="database",
             TERM="xterm-256color", PATH=str(tools) + os.pathsep + os.environ["PATH"],
         )
-        if url := os.environ.get("OPENRUST_TEST_MYSQL_URL"):
+        if url := os.environ.get("TEST_MYSQL_URL"):
             parsed = urllib.parse.urlsplit(url)
-            assert parsed.scheme == "mysql" and os.environ.get("OPENRUST_REQUIRE_MYSQL") == "1"
+            assert parsed.scheme == "mysql" and os.environ.get("REQUIRE_MYSQL") == "1"
             env.update(DB_CONNECTION="mysql", DB_HOST=parsed.hostname, DB_PORT=str(parsed.port),
                        DB_USERNAME=urllib.parse.unquote(parsed.username),
                        DB_PASSWORD=urllib.parse.unquote(parsed.password), DB_DATABASE=parsed.path.lstrip("/"))

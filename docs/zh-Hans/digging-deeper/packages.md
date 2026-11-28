@@ -8,7 +8,7 @@
 
 ## 包自动发现 {#package-discovery}
 
-扩展包通过 Cargo 清单声明发现信息，并导出 `openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`。下例也导出了一个类型化 Rust 别名。
+扩展包通过 Cargo 清单声明发现信息，并导出 `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`。下例也导出了一个类型化 Rust 别名。
 
 ```toml
 [package.metadata.openrust.discovery]

@@ -106,7 +106,7 @@ async fn sdk_image_generation_edits_and_storage_use_the_public_entry_points()
     });
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_config(|base, _| {
                 Ok([(
                     "filesystems".into(),

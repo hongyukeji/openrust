@@ -37,5 +37,5 @@ pub(crate) struct BatchContinuation {
 }
 
 impl BatchContinuation {
-    pub(crate) const OPTION: &str = "__openrust_chain";
+    pub(crate) const OPTION: &str = "__chain";
 }

@@ -8,7 +8,7 @@
 
 ## 套件自動探索 {#package-discovery}
 
-擴充套件透過 Cargo 資訊清單宣告探索資訊，並匯出 `openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`。下例也匯出一個型別化的 Rust 別名。
+擴充套件透過 Cargo 資訊清單宣告探索資訊，並匯出 `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`。下例也匯出一個型別化的 Rust 別名。
 
 ```toml
 [package.metadata.openrust.discovery]

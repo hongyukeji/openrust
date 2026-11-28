@@ -6,7 +6,7 @@ use openrust::{
 };
 
 fn init_full_artifact(name: &str) -> Result<PathBuf, ConsoleError> {
-    let root = std::env::var_os("OPENRUST_INIT_TEST_ARTIFACTS")
+    let root = std::env::var_os("INIT_TEST_ARTIFACTS")
         .ok_or_else(|| ConsoleError::new("缺少验收产物目录"))?;
     Ok(PathBuf::from(root).join(name))
 }
@@ -78,7 +78,7 @@ fn init_full_acceptance_commands() -> Result<(), ConsoleError> {
         "init-full-test:consume",
         AsyncCommandCallback::new(|_, _, _| {
             Box::pin(async {
-                if std::env::var_os("OPENRUST_INIT_TEST_PAUSE_WORKER").is_some() {
+                if std::env::var_os("INIT_TEST_PAUSE_WORKER").is_some() {
                     std::fs::write(init_full_artifact("worker-ready")?, [])
                         .map_err(fixture_error)?;
                     tokio::time::sleep(Duration::from_secs(45)).await;

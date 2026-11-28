@@ -300,10 +300,7 @@ impl Middleware {
             return Ok(());
         }
         let name = config.get("session.cookie");
-        let name = name
-            .as_ref()
-            .and_then(Value::as_str)
-            .unwrap_or("openrust_session");
+        let name = name.as_ref().and_then(Value::as_str).unwrap_or("session");
         if self.cookie_exceptions.contains(name) || self.cookie_exceptions.contains("XSRF-TOKEN") {
             return Err(ConfigError::InvalidType {
                 key: "session.cookie".into(),
@@ -345,10 +342,7 @@ impl Middleware {
             return Ok(());
         }
         let cookie = config.get("session.cookie");
-        let name = cookie
-            .as_ref()
-            .and_then(Value::as_str)
-            .unwrap_or("openrust_session");
+        let name = cookie.as_ref().and_then(Value::as_str).unwrap_or("session");
         if matches!(config.get("session.driver"), None | Some(Value::Null))
             || self.cookie_exceptions.contains(name)
             || self.cookie_exceptions.contains("XSRF-TOKEN")

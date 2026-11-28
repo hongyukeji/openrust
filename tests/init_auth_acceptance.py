@@ -6,5 +6,5 @@ import os
 from fortify_install import run
 
 if __name__ == "__main__":
-    os.environ["OPENRUST_TEST_INIT_AUTH"] = "1"
+    os.environ["TEST_INIT_AUTH"] = "1"
     run()

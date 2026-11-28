@@ -612,12 +612,10 @@ async fn broadcast_deliveries_respect_transaction_boundaries_and_queue_retry() {
     let mut app = application(recorder.clone());
     app.boot().await.unwrap();
     let config = app.config().unwrap();
-    let database = std::env::var("OPENRUST_BROADCAST_TEST_MYSQL_URL")
-        .ok()
-        .map_or_else(
-            || json!({"driver":"sqlite","database":":memory:"}),
-            |url| json!({"driver":"mysql","url":url}),
-        );
+    let database = std::env::var("BROADCAST_TEST_MYSQL_URL").ok().map_or_else(
+        || json!({"driver":"sqlite","database":":memory:"}),
+        |url| json!({"driver":"mysql","url":url}),
+    );
     config.set("database.default", json!("broadcast")).unwrap();
     config
         .set("database.connections.broadcast", database)

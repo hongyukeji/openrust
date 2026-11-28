@@ -553,7 +553,7 @@ impl Grammar {
         match self.dialect {
             Dialect::MySql | Dialect::Postgres => format!("({sql})"),
             Dialect::Sqlite => format!("select * from ({sql})"),
-            Dialect::SqlServer => format!("select * from ({sql}) as [openrust_union]"),
+            Dialect::SqlServer => format!("select * from ({sql}) as [union_result]"),
         }
     }
 

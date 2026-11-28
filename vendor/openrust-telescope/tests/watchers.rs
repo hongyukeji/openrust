@@ -1259,9 +1259,9 @@ async fn query_watcher_observes_mysql_bulk_schema_cleanup() {
     if std::env::var("TELESCOPE_TEST_DRIVER").as_deref() != Ok("mysql") {
         return;
     }
-    assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap();
-    let server = url.strip_suffix("/openrust_acceptance").unwrap();
+    assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+    let url = std::env::var("TEST_MYSQL_URL").unwrap();
+    let server = url.strip_suffix("/acceptance_fixture").unwrap();
     let database = format!("query_cleanup_{}", uuid::Uuid::now_v7().simple());
     let mut app = application();
     app.artisan(["migrate", "--force"])
@@ -2067,15 +2067,12 @@ fn database_config(base: &std::path::Path) -> serde_json::Value {
     {
         "sqlite" => json!({"driver":"sqlite","database":base.join("watchers.sqlite")}),
         "pgsql" => {
-            assert_eq!(
-                std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(),
-                Ok("1")
-            );
-            json!({"driver":"pgsql","url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})
+            assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+            json!({"driver":"pgsql","url":std::env::var("TEST_POSTGRES_URL").unwrap()})
         }
         "mysql" => {
-            assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-            json!({"driver":"mysql","url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})
+            assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+            json!({"driver":"mysql","url":std::env::var("TEST_MYSQL_URL").unwrap()})
         }
         value => panic!("unsupported isolated driver {value}"),
     };

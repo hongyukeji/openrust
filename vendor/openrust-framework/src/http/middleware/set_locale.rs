@@ -400,7 +400,7 @@ fn locale_cookie() -> Result<Option<String>, HttpError> {
                 && Config::get("session.cookie")?
                     .and_then(|value| value.as_str().map(str::to_owned))
                     .as_deref()
-                    .unwrap_or("openrust_session")
+                    .unwrap_or("session")
                     != name.as_str() =>
         {
             Ok(Some(name))

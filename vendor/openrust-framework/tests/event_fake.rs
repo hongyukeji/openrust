@@ -371,18 +371,18 @@ async fn event_fake_records_committed_dispatches_and_discards_rolled_back_dispat
 
 #[tokio::test]
 async fn event_fake_respects_mysql_commit_and_rollback() -> TestResult {
-    if std::env::var_os("OPENRUST_TEST_ELOQUENT_MYSQL_URL").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    if std::env::var_os("TEST_ELOQUENT_MYSQL_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
         return Ok(());
     }
     let app = TestApp::create(|builder| {
         builder.with_config(|_, env| {
-            let url = env
-                .get_utf8("OPENRUST_TEST_ELOQUENT_MYSQL_URL")?
-                .ok_or_else(|| ConfigError::InvalidType {
-                    key: "OPENRUST_TEST_ELOQUENT_MYSQL_URL".into(),
+            let url = env.get_utf8("TEST_ELOQUENT_MYSQL_URL")?.ok_or_else(|| {
+                ConfigError::InvalidType {
+                    key: "TEST_ELOQUENT_MYSQL_URL".into(),
                     expected: "a MySQL URL",
-                })?;
+                }
+            })?;
             Ok([(
                 "database".into(),
                 serde_json::json!({

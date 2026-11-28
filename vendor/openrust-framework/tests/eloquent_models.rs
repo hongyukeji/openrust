@@ -1818,8 +1818,8 @@ async fn model_persistence_and_scopes_on_sqlite() {
 
 #[tokio::test]
 async fn model_persistence_and_scopes_on_mysql_8_4() {
-    let url = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
         verify(connect(json!({"url":url})), true).await;
     }

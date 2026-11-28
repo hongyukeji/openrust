@@ -95,11 +95,11 @@ HORIZON_CLUSTER_TEST_PORTS="$first,$second,$third" \
 HORIZON_CLUSTER_TEST_STANDALONE_PORT="$standalone" HORIZON_CLUSTER_TEST_PASSWORD=cluster-fixture \
     cargo test --locked --offline -p openrust-horizon --test cluster \
     redis_cluster_metadata_and_queue_transport_use_public_horizon_consumers -- --ignored --exact
-export OPENRUST_TEST_REDIS_CLUSTER_PORT="$first" OPENRUST_REQUIRE_REDIS_CLUSTER=1
-export OPENRUST_TEST_REDIS_CLUSTER_CONTAINER="$cid" OPENRUST_TEST_REDIS_CLUSTER_FIXTURE="$fixture"
+export TEST_REDIS_CLUSTER_PORT="$first" REQUIRE_REDIS_CLUSTER=1
+export TEST_REDIS_CLUSTER_CONTAINER="$cid" TEST_REDIS_CLUSTER_FIXTURE="$fixture"
 cargo test --test redis --locked --offline redis_cluster_routes_commands_and_cache_locks_across_shards -- --exact
-export OPENRUST_TEST_REDIS_CLUSTER_SECOND_PORT="$second"
-export OPENRUST_TEST_REDIS_INDEPENDENT_CLUSTER_PORT="$independent" OPENRUST_TEST_REDIS_CLUSTER_STANDALONE_PORT="$standalone"
+export TEST_REDIS_CLUSTER_SECOND_PORT="$second"
+export TEST_REDIS_INDEPENDENT_CLUSTER_PORT="$independent" TEST_REDIS_CLUSTER_STANDALONE_PORT="$standalone"
 cargo test --test redis --locked --offline redis_cluster_flushes_only_a_separate_lock_database -- --exact
 cargo test --test redis --locked --offline redis_cluster_tags_flush_and_prune -- --exact
 cargo test -p openrust-framework --test throttling --locked --offline redis_cluster_admits_all_named_quotas_atomically -- --exact

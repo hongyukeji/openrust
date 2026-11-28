@@ -137,8 +137,8 @@ def main():
             if blocking:
                 assert redis("LLEN", f"{ready}:notify") == "0", "BLPOP did not consume the wake-up"
 
-            stale = dict(env, OPENRUST_HORIZON_MASTER_NAME=name, OPENRUST_HORIZON_MASTER_OWNER=old_token)
-            current = dict(stale, OPENRUST_HORIZON_MASTER_OWNER=token)
+            stale = dict(env, HORIZON_MASTER_NAME=name, HORIZON_MASTER_OWNER=old_token)
+            current = dict(stale, HORIZON_MASTER_OWNER=token)
             args = ("horizon:work", "redis", "--once", "--force", f"--supervisor={supervisor}")
             result = artisan(*args, environment=stale)
             assert result.returncode != 0 and not completed_job(job), (result.stdout, result.stderr)

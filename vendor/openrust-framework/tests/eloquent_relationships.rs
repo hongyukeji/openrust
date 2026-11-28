@@ -9320,8 +9320,8 @@ async fn relationship_keys_and_eager_loading_on_sqlite() {
 
 #[tokio::test]
 async fn relationship_keys_and_query_counts_on_mysql() {
-    let url = std::env::var("OPENRUST_TEST_RELATION_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_RELATION_MYSQL").is_none());
+    let url = std::env::var("TEST_RELATION_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_RELATION_MYSQL").is_none());
     if let Some(url) = url {
         let create_db = connect(json!({"url":url,"max_connections":2}));
         Box::pin(verify_create_or_first(&create_db, true, false)).await;
@@ -9674,8 +9674,8 @@ async fn related_upsert_on_sqlite() {
 
 #[tokio::test]
 async fn related_upsert_on_mysql() {
-    let url = std::env::var("OPENRUST_TEST_RELATION_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_RELATION_MYSQL").is_none());
+    let url = std::env::var("TEST_RELATION_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_RELATION_MYSQL").is_none());
     if let Some(url) = url {
         verify_related_upsert(&connect(json!({"url": url, "max_connections": 1}))).await;
     }

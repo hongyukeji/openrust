@@ -2,10 +2,10 @@ import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url);
-const { chromium }=require(process.env.OPENRUST_PLAYWRIGHT_MODULE || 'playwright');
+const { chromium }=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const origin=process.argv[2],bundle=await readFile(process.argv[3],'utf8');
-const customModel=process.env.OPENRUST_TEST_PASSKEY_MODEL==='1';
-const browser=await chromium.launch({executablePath:process.env.OPENRUST_BROWSER_PATH,headless:true});
+const customModel=process.env.TEST_PASSKEY_MODEL==='1';
+const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH,headless:true});
 try {
  const context=await browser.newContext();
  const page=await context.newPage();

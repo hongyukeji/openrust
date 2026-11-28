@@ -298,9 +298,9 @@ async fn run_artisan(root: &Path, limited: bool) -> i32 {
 
 #[tokio::test]
 async fn artisan_failure_logs_and_keeps_exit_code_and_stderr() {
-    const CHILD: &str = "OPENRUST_TEST_EXCEPTION_REPORTING_ROOT";
+    const CHILD: &str = "TEST_EXCEPTION_REPORTING_ROOT";
     if let Some(root) = std::env::var_os(CHILD) {
-        let limited = std::env::var_os("OPENRUST_TEST_LIMIT_ARTISAN_REPORT").is_some();
+        let limited = std::env::var_os("TEST_LIMIT_ARTISAN_REPORT").is_some();
         std::process::exit(run_artisan(Path::new(&root), limited).await);
     }
     let root = Root::new();
@@ -329,7 +329,7 @@ async fn artisan_failure_logs_and_keeps_exit_code_and_stderr() {
             "--nocapture",
         ])
         .env(CHILD, &limited.0)
-        .env("OPENRUST_TEST_LIMIT_ARTISAN_REPORT", "1")
+        .env("TEST_LIMIT_ARTISAN_REPORT", "1")
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(1));

@@ -151,8 +151,8 @@ async fn start(configure: impl FnOnce(&mut Middleware) + Send + Sync + 'static) 
                 ("sanctum".into(), json!({"stateful":"spa.example"})),
                 ("auth".into(), json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"},"header":{"driver":"header"}},"providers":{"users":{"driver":"database","table":"users"}}})),
             ]);
-            if let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") {
-                let prefix = std::env::var("OPENRUST_API_THROTTLE_PREFIX").expect("Redis 验收必须指定隔离前缀");
+            if let Ok(port) = std::env::var("TEST_REDIS_PORT") {
+                let prefix = std::env::var("API_THROTTLE_PREFIX").expect("Redis 验收必须指定隔离前缀");
                 config.insert("database".into(), json!({"redis":{"options":{"prefix":prefix},"default":{"url":format!("redis://127.0.0.1:{port}/")}}}));
             }
             Ok(config)
@@ -305,9 +305,9 @@ async fn api_throttle_does_not_implicitly_register_a_named_policy() {
 
 #[tokio::test]
 async fn api_throttle_redis_option_shares_quota_between_applications() {
-    if std::env::var_os("OPENRUST_TEST_REDIS_PORT").is_none() {
+    if std::env::var_os("TEST_REDIS_PORT").is_none() {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_REDIS").is_none(),
+            std::env::var_os("REQUIRE_REDIS").is_none(),
             "Redis 验收缺少端口配置"
         );
         return;

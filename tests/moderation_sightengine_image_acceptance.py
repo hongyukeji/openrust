@@ -202,7 +202,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     args = parser.parse_args()
-    media_ca = os.environ.get("OPENRUST_TEST_MODERATION_MEDIA_CA")
+    media_ca = os.environ.get("TEST_MODERATION_MEDIA_CA")
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-sightengine-image-") as work, \
             IMAGES["storage_fixture"](media_ca) as (env, request):
         exercise(args.binary.resolve(), Path(work), env, request, media_ca=media_ca)

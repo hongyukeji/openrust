@@ -14,7 +14,7 @@ type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 fn application() -> Result<TestApp, Box<dyn Error + Send + Sync>> {
     TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/has-fake", || async {
                     Response::json(

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { readFile } from 'node:fs/promises';
-const root = process.env.OPENRUST_PRECOGNITION_BROWSER_ROOT;
-assert(root, 'Set OPENRUST_PRECOGNITION_BROWSER_ROOT to the pinned npm fixture');
+const root = process.env.PRECOGNITION_BROWSER_ROOT;
+assert(root, 'Set PRECOGNITION_BROWSER_ROOT to the pinned npm fixture');
 const { chromium } = await import(pathToFileURL(`${root}/node_modules/playwright/index.mjs`));
 const { build } = await import(pathToFileURL(`${root}/node_modules/esbuild/lib/main.js`));
 const pkg = JSON.parse(await readFile(`${root}/node_modules/laravel-precognition/package.json`, 'utf8'));

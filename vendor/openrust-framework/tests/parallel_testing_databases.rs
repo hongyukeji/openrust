@@ -41,7 +41,7 @@ async fn fixture(url: Option<String>) -> TestApp {
 fn service() -> Service {
     Service::new(BTreeMap::from([
         ("PARALLEL_TESTING".into(), "1".into()),
-        ("OPENRUST_PARALLEL_TEST_CASE_PROCESS".into(), "1".into()),
+        ("PARALLEL_TEST_CASE_PROCESS".into(), "1".into()),
         ("TEST_TOKEN".into(), "parallel_contract".into()),
     ]))
     .with_default_isolation()
@@ -235,21 +235,21 @@ async fn sqlite_reuses_recreates_and_drops_only_token_database() {
 }
 #[tokio::test]
 async fn mysql_reuses_recreates_and_drops_only_token_database() {
-    if std::env::var("OPENRUST_TEST_MYSQL_URL").is_err() {
+    if std::env::var("TEST_MYSQL_URL").is_err() {
         return;
     }
     reusable_database_contract(Some(
-        std::env::var("OPENRUST_TEST_MYSQL_URL").expect("需要独立MySQL验收实例"),
+        std::env::var("TEST_MYSQL_URL").expect("需要独立MySQL验收实例"),
     ))
     .await;
 }
 #[tokio::test]
 async fn postgres_reuses_recreates_and_drops_only_token_database() {
-    if std::env::var("OPENRUST_TEST_POSTGRES_URL").is_err() {
+    if std::env::var("TEST_POSTGRES_URL").is_err() {
         return;
     }
     reusable_database_contract(Some(
-        std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("需要独立PostgreSQL验收实例"),
+        std::env::var("TEST_POSTGRES_URL").expect("需要独立PostgreSQL验收实例"),
     ))
     .await;
 }

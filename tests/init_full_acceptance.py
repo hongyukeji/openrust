@@ -83,7 +83,7 @@ def wait_for_artifact(path, process):
 
 
 def verify_coordination(root, executable, env, cli):
-    artifacts = Path(env["OPENRUST_INIT_TEST_ARTIFACTS"])
+    artifacts = Path(env["INIT_TEST_ARTIFACTS"])
     with (artifacts / "coordination.log").open("w") as log:
         lock = subprocess.Popen([executable, "artisan", "init-full-test:migration-lock"], cwd=root, env=env, stdout=log, stderr=log)
         try:
@@ -98,7 +98,7 @@ def verify_coordination(root, executable, env, cli):
 
         cli("init-full-test:enqueue")
         worker = [executable, "artisan", "queue:work", "redis", "--queue=init-full-recovery", "--once", "--tries=2"]
-        first = subprocess.Popen(worker, cwd=root, env=env | {"OPENRUST_INIT_TEST_PAUSE_WORKER": "1"}, stdout=log, stderr=log)
+        first = subprocess.Popen(worker, cwd=root, env=env | {"INIT_TEST_PAUSE_WORKER": "1"}, stdout=log, stderr=log)
         try:
             wait_for_artifact(artifacts / "worker-ready", first)
         finally:
@@ -128,12 +128,12 @@ def main():
     assert not env_file.exists(), "验收需要干净的应用源码"
     web_port = port()
     signature = "initfull" + uuid.uuid4().hex[:10]
-    database_url = os.environ["OPENRUST_TEST_MYSQL_URL"]
-    assert os.environ.get("OPENRUST_REQUIRE_MYSQL") == "1"
+    database_url = os.environ["TEST_MYSQL_URL"]
+    assert os.environ.get("REQUIRE_MYSQL") == "1"
     env = dict(os.environ, APP_BASE_PATH=str(root), APP_ENV="local", APP_DEBUG="false",
                APP_HOST="127.0.0.1", APP_URL=f"http://localhost:{web_port}", DB_URL=database_url,
-               DB_PREFIX="if_", REDIS_HOST=os.environ["OPENRUST_TEST_REDIS_HOST"],
-               REDIS_PORT=os.environ["OPENRUST_TEST_REDIS_PORT"], REDIS_PREFIX=signature + ":",
+               DB_PREFIX="if_", REDIS_HOST=os.environ["TEST_REDIS_HOST"],
+               REDIS_PORT=os.environ["TEST_REDIS_PORT"], REDIS_PREFIX=signature + ":",
                CACHE_PREFIX=signature + ":cache:", USER_EMAIL_VERIFICATION="false", MAIL_MAILER="log",
                SMS_DRIVER="log", APP_DISABLED_RUNNERS="queue,schedule,reverb,grpc", REVERB_ENABLED="false",
                BCRYPT_ROUNDS="4")
@@ -144,7 +144,7 @@ def main():
 
     artifacts = root.parent / ("coordination-" + signature)
     artifacts.mkdir()
-    env.update(OPENRUST_INIT_TEST_ARTIFACTS=str(artifacts), REDIS_QUEUE_RETRY_AFTER="2")
+    env.update(INIT_TEST_ARTIFACTS=str(artifacts), REDIS_QUEUE_RETRY_AFTER="2")
     console = root / "routes/console.rs"
     original_console = console.read_text()
     register = "pub(crate) fn register() -> Result<(), ConsoleError> {\n"
@@ -159,9 +159,9 @@ def main():
         marker = traps / "invoked"
         for name in ["docker", "docker-compose"]:
             flag = traps / name
-            flag.write_text('#!/bin/sh\nprintf invoked > "$OPENRUST_INIT_COMPOSE_MARKER"\nexit 89\n')
+            flag.write_text('#!/bin/sh\nprintf invoked > "$INIT_COMPOSE_MARKER"\nexit 89\n')
             flag.chmod(0o755)
-        env["OPENRUST_INIT_COMPOSE_MARKER"] = str(marker)
+        env["INIT_COMPOSE_MARKER"] = str(marker)
         env["PATH"] = str(traps) + os.pathsep + env["PATH"]
 
     def cli(*args, status=0, changes=None, source_entry=False):

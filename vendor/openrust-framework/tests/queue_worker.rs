@@ -1950,7 +1950,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         })
         .await
         .unwrap();
-    if !cluster && std::env::var_os("OPENRUST_TEST_WORKER_CTRL_C_ONLY").is_none() {
+    if !cluster && std::env::var_os("TEST_WORKER_CTRL_C_ONLY").is_none() {
         verify_model_restoration(
             &root.0,
             &app,
@@ -1976,7 +1976,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         server.abort();
         return;
     }
-    if std::env::var_os("OPENRUST_TEST_WORKER_CTRL_C_ONLY").is_none() {
+    if std::env::var_os("TEST_WORKER_CTRL_C_ONLY").is_none() {
         request(address, "missing-sync").await;
         request(address, "missing-chain").await;
         run(&root.0, &["queue:work", "--queue=missing-chain", "--once"]).await;
@@ -1984,7 +1984,7 @@ async fn exercise_with_cluster(redis: Option<u16>, database_url: Option<&str>, c
         assert_eq!(db.table("failed_jobs").count("*").await.unwrap(), 0);
     }
     #[cfg(windows)]
-    if std::env::var_os("OPENRUST_TEST_WORKER_CTRL_C_ONLY").is_some() {
+    if std::env::var_os("TEST_WORKER_CTRL_C_ONLY").is_some() {
         verify_windows_ctrl_c(&root.0, &db, &*queue, address).await;
         server.abort();
         return;
@@ -3924,8 +3924,8 @@ async fn verify_redis_disconnect(root: &Path, port: u16, address: SocketAddr) {
 
 #[tokio::test]
 async fn artisan_worker_rate_limits_use_real_redis_cluster() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_CLUSTER_PORT") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS_CLUSTER").is_none());
+    let Ok(port) = std::env::var("TEST_REDIS_CLUSTER_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS_CLUSTER").is_none());
         return;
     };
     exercise_with_cluster(Some(port.parse().unwrap()), None, true).await;
@@ -3938,8 +3938,8 @@ async fn artisan_worker_database_retries_failures_and_hydrates_context() {
 
 #[tokio::test]
 async fn artisan_worker_redis_retries_failures_and_hydrates_context() {
-    let port = std::env::var("OPENRUST_TEST_REDIS_PORT").ok();
-    assert!(port.is_some() || std::env::var_os("OPENRUST_REQUIRE_QUEUE_REDIS").is_none());
+    let port = std::env::var("TEST_REDIS_PORT").ok();
+    assert!(port.is_some() || std::env::var_os("REQUIRE_QUEUE_REDIS").is_none());
     if let Some(port) = port {
         exercise(Some(port.parse().unwrap()), None).await;
     }
@@ -3947,8 +3947,8 @@ async fn artisan_worker_redis_retries_failures_and_hydrates_context() {
 
 #[tokio::test]
 async fn artisan_worker_mysql_retries_failures_and_hydrates_context() {
-    let url = std::env::var("OPENRUST_TEST_WORKER_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_WORKER_MYSQL").is_none());
+    let url = std::env::var("TEST_WORKER_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_WORKER_MYSQL").is_none());
     if let Some(url) = url {
         exercise(None, Some(&url)).await;
     }
@@ -3956,8 +3956,8 @@ async fn artisan_worker_mysql_retries_failures_and_hydrates_context() {
 
 #[tokio::test]
 async fn artisan_worker_sql_server_retries_failures_and_hydrates_context() {
-    let url = std::env::var("OPENRUST_TEST_SQL_SERVER_WORKER_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let url = std::env::var("TEST_SQL_SERVER_WORKER_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_SQL_SERVER").is_none());
     if let Some(url) = url {
         exercise(None, Some(&url)).await;
     }
@@ -4033,7 +4033,7 @@ fn windows_send_worker_ctrl_c() {
         ) -> i32;
         fn GenerateConsoleCtrlEvent(event: u32, process_group: u32) -> i32;
     }
-    let pid = std::env::var("OPENRUST_TEST_WORKER_CONSOLE_PID")
+    let pid = std::env::var("TEST_WORKER_CONSOLE_PID")
         .unwrap()
         .parse()
         .unwrap();
@@ -4091,10 +4091,7 @@ async fn verify_windows_ctrl_c(
             "--nocapture",
         ])
         .creation_flags(DETACHED_PROCESS)
-        .env(
-            "OPENRUST_TEST_WORKER_CONSOLE_PID",
-            worker.id().unwrap().to_string(),
-        )
+        .env("TEST_WORKER_CONSOLE_PID", worker.id().unwrap().to_string())
         .output()
         .await
         .unwrap();

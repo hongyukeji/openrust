@@ -153,7 +153,7 @@ async fn fixture() -> TestApp {
     let database = std::env::var("ISOLATION_DATABASE_KIND").unwrap_or_else(|_| "sqlite".into());
     let mut fixture = if driver == "database" && database == "mysql" {
         TestApp::mysql(
-            &std::env::var("OPENRUST_TEST_MYSQL_URL").expect("需要独占MySQL夹具"),
+            &std::env::var("TEST_MYSQL_URL").expect("需要独占MySQL夹具"),
             configure,
         )
         .await
@@ -178,7 +178,7 @@ async fn fixture() -> TestApp {
         settings.insert("database".into(),json!({"redis":{"default":{"url":std::env::var("ISOLATION_REDIS_URL").expect("需要独占Redis8 URL")}}}));
     }
     if driver == "database" && database == "postgres" {
-        settings.insert("database".into(),json!({"default":"fixture","connections":{"fixture":{"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("需要独占PostgreSQL18 URL")}}}));
+        settings.insert("database".into(),json!({"default":"fixture","connections":{"fixture":{"url":std::env::var("TEST_POSTGRES_URL").expect("需要独占PostgreSQL18 URL")}}}));
     }
     std::fs::write(
         fixture.root().join("fixture.json"),

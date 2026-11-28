@@ -69,7 +69,7 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
     });
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/vercel", || async {
                     agent("")

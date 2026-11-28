@@ -243,15 +243,15 @@ def main(binary, driver, queue):
         if driver == "sqlite":
             (root / "db.sqlite").touch()
         else:
-            env["DB_URL"] = os.environ[("OPENRUST_TEST_POSTGRES_URL" if driver == "pgsql" else "OPENRUST_TEST_MYSQL_URL")]
-            env["DB_DATABASE"] = "openrust_acceptance"
+            env["DB_URL"] = os.environ[("TEST_POSTGRES_URL" if driver == "pgsql" else "TEST_MYSQL_URL")]
+            env["DB_DATABASE"] = "acceptance_fixture"
         if queue == "redis":
-            env.update(REDIS_HOST="127.0.0.1", REDIS_PORT=os.environ["OPENRUST_TEST_REDIS_PORT"], REDIS_DB="0")
+            env.update(REDIS_HOST="127.0.0.1", REDIS_PORT=os.environ["TEST_REDIS_PORT"], REDIS_DB="0")
         if queue == "beanstalkd":
             env.update(BEANSTALKD_QUEUE_HOST="127.0.0.1",
-                       BEANSTALKD_QUEUE_PORT=os.environ["OPENRUST_TEST_BEANSTALKD_PORT"])
+                       BEANSTALKD_QUEUE_PORT=os.environ["TEST_BEANSTALKD_PORT"])
         if queue == "sqs":
-            endpoint = os.environ["OPENRUST_TEST_SQS_ENDPOINT"]
+            endpoint = os.environ["TEST_SQS_ENDPOINT"]
             env.update(AWS_ACCESS_KEY_ID="fixture", AWS_SECRET_ACCESS_KEY="fixture",
                        AWS_DEFAULT_REGION="us-east-1", AWS_EC2_METADATA_DISABLED="true",
                        SQS_ENDPOINT=endpoint, SQS_PREFIX=f"{endpoint}/000000000000")

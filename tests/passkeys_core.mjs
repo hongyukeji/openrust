@@ -4,7 +4,7 @@ import { createInterface } from 'node:readline';
 import { createServer } from 'node:http';
 import assert from 'node:assert/strict';
 const require=createRequire(import.meta.url);
-const { chromium }=require(process.env.OPENRUST_PLAYWRIGHT_MODULE || 'playwright');
+const { chromium }=require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const driver=spawn(process.argv[2],['--protocol'],{stdio:['pipe','pipe','inherit']});
 const lines=createInterface({input:driver.stdout});const pending=[];
 lines.on('line',line=>pending.shift()(JSON.parse(line)));
@@ -14,13 +14,13 @@ const bad=async value=>{const r=await call(value);assert.equal(typeof r.error,'s
 const server=createServer((req,res)=>{res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>WebAuthn acceptance</title>')});
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const port=server.address().port,origin=`http://localhost:${port}`;
-const browser=await chromium.launch({executablePath:process.env.OPENRUST_BROWSER_PATH,headless:true});
+const browser=await chromium.launch({executablePath:process.env.BROWSER_PATH,headless:true});
 try {
  const page=await browser.newPage();await page.goto(origin);
  const cdp=await page.context().newCDPSession(page);await cdp.send('WebAuthn.enable');
  let authenticator=(await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}})).authenticatorId;
  await good({op:'init',origin});
- const algorithm=process.env.OPENRUST_TEST_PASSKEY_ALGORITHM;
+ const algorithm=process.env.TEST_PASSKEY_ALGORITHM;
  const create=options=>{
   if(algorithm!==undefined){
    assert.ok(['-7','-257'].includes(algorithm),'supported test algorithm');

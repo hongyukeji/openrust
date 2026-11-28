@@ -269,7 +269,7 @@ async fn start_with_store(
             .container()
             .get::<dyn openrust::contracts::config::Repository>("config")
             .unwrap();
-        let url = std::env::var("OPENRUST_TEST_MYSQL_URL").expect("MySQL acceptance URL");
+        let url = std::env::var("TEST_MYSQL_URL").expect("MySQL acceptance URL");
         config
             .set("database.default", json!("fortify_mysql"))
             .unwrap();
@@ -686,9 +686,9 @@ fn field<'a>(user: &'a SqlUser, name: &str) -> Option<&'a str> {
 
 #[tokio::test]
 async fn mysql_session_and_database_and_eloquent_user_providers_use_fortify_http() {
-    if std::env::var("OPENRUST_TEST_MYSQL_URL").is_err() {
+    if std::env::var("TEST_MYSQL_URL").is_err() {
         assert!(
-            std::env::var("OPENRUST_REQUIRE_MYSQL").is_err(),
+            std::env::var("REQUIRE_MYSQL").is_err(),
             "required MySQL URL missing"
         );
         return;

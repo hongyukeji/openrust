@@ -1715,8 +1715,8 @@ async fn bearer_and_opt_in_spa_over_http_with_sqlite() {
 
 #[tokio::test]
 async fn bearer_and_spa_over_http_with_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_SANCTUM_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SANCTUM_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_SANCTUM_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_SANCTUM_MYSQL").is_none());
         return;
     };
     for custom_csrf in [false, true] {
@@ -2006,7 +2006,7 @@ async fn fingerprint_tracking_rejects_missing_and_unvisited_spa_sessions_after_p
 #[tokio::test]
 #[ignore = "必须通过独占PostgreSQL 18夹具提供连接"]
 async fn bearer_and_spa_over_http_with_postgres() {
-    let url = std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("必须提供独占PostgreSQL连接");
+    let url = std::env::var("TEST_POSTGRES_URL").expect("必须提供独占PostgreSQL连接");
     verify::<0>(json!({"driver":"pgsql","url":url}), true, false).await;
     verify::<1>(json!({"driver":"pgsql","url":url}), true, true).await;
     verify::<2>(json!({"driver":"pgsql","url":url}), true, true).await;

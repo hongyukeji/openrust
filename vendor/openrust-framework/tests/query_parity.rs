@@ -195,11 +195,11 @@ async fn query_sources_joins_and_havings_match_fixed_upstream_sql_and_binding_or
 
 #[tokio::test]
 async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database() {
-    let config = if let Ok(url) = std::env::var("OPENRUST_TEST_QUERY_URL") {
+    let config = if let Ok(url) = std::env::var("TEST_QUERY_URL") {
         json!({"url":url})
     } else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_QUERY").is_none(),
+            std::env::var_os("REQUIRE_QUERY").is_none(),
             "必须提供隔离数据库"
         );
         json!({"driver":"sqlite","database":":memory:"})
@@ -259,8 +259,7 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
         });
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get("id"), Some(&4.into()));
-    let postgres =
-        std::env::var("OPENRUST_TEST_QUERY_URL").is_ok_and(|url| url.starts_with("postgres"));
+    let postgres = std::env::var("TEST_QUERY_URL").is_ok_and(|url| url.starts_with("postgres"));
     assert_eq!(
         rows[0].get("marker"),
         Some(&if postgres { "9".into() } else { 9.into() })
@@ -335,10 +334,10 @@ async fn raw_sources_value_joins_and_nested_havings_execute_on_isolated_database
 
 #[tokio::test]
 async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_values() {
-    let config = if let Ok(url) = std::env::var("OPENRUST_TEST_QUERY_URL") {
+    let config = if let Ok(url) = std::env::var("TEST_QUERY_URL") {
         json!({"url":url})
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_QUERY").is_none());
+        assert!(std::env::var_os("REQUIRE_QUERY").is_none());
         json!({"driver":"sqlite","database":":memory:"})
     };
     let db = connection(config);
@@ -423,7 +422,7 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
         };
         assert!(invalid.is_err(), "非法运算符必须在配置条件时拒绝");
     }
-    let mysql = std::env::var("OPENRUST_TEST_QUERY_URL").is_ok_and(|url| url.starts_with("mysql:"));
+    let mysql = std::env::var("TEST_QUERY_URL").is_ok_and(|url| url.starts_with("mysql:"));
     if mysql {
         assert_eq!(
             db.table("parity_conditions")
@@ -465,10 +464,10 @@ async fn integer_row_and_grouped_or_conditions_execute_without_interpolating_val
 async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_lifecycle() {
     use openrust::database::query::ExistsOr;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let config = if let Ok(url) = std::env::var("OPENRUST_TEST_QUERY_URL") {
+    let config = if let Ok(url) = std::env::var("TEST_QUERY_URL") {
         json!({"url":url})
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_QUERY").is_none());
+        assert!(std::env::var_os("REQUIRE_QUERY").is_none());
         json!({"driver":"sqlite","database":":memory:"})
     };
     let db = connection(config);
@@ -647,7 +646,7 @@ async fn id_pagination_random_raw_values_and_existence_callbacks_keep_query_life
 #[tokio::test]
 #[ignore = "必须通过 PostgreSQL 隔离验收入口显式执行"]
 async fn postgres_inferred_text_parameters_encode_scalars_without_binary_numeric_bytes() {
-    let url = std::env::var("OPENRUST_TEST_QUERY_URL").expect("必须提供隔离 PostgreSQL 连接");
+    let url = std::env::var("TEST_QUERY_URL").expect("必须提供隔离 PostgreSQL 连接");
     assert!(url.starts_with("postgres"), "此专项必须使用 PostgreSQL");
     let db = connection(json!({"url":url}));
     for (value, expected) in [

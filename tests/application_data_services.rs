@@ -102,8 +102,8 @@ impl Observer<Contact> for ContactObserver {
 
 fn database_configuration() -> serde_json::Value {
     match std::env::var("LAYERING_TEST_DRIVER").as_deref() {
-        Ok("mysql") => json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()}),
-        Ok("pgsql") => json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()}),
+        Ok("mysql") => json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()}),
+        Ok("pgsql") => json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()}),
         Ok("sqlite") | Err(std::env::VarError::NotPresent) => {
             json!({"driver":"sqlite","database":":memory:"})
         }

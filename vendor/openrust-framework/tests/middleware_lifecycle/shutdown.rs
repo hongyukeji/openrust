@@ -15,7 +15,7 @@ use serde_json::json;
 use std::{net::SocketAddr, sync::Arc, time::Duration};
 use tokio::{io::AsyncWriteExt as _, net::TcpStream, time::timeout};
 
-const ROOT: &str = "OPENRUST_TEST_HTTP_SHUTDOWN_ROOT";
+const ROOT: &str = "TEST_HTTP_SHUTDOWN_ROOT";
 const POLL: Duration = Duration::from_millis(20);
 
 struct WaitForRelease(PathBuf);

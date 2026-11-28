@@ -2172,8 +2172,8 @@ async fn artisan_seeders_use_the_selected_sqlite_database() {
 
 #[tokio::test]
 async fn artisan_seeders_write_to_real_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     verify(Some(&url), false).await;
@@ -2181,8 +2181,8 @@ async fn artisan_seeders_write_to_real_mysql() {
 
 #[tokio::test]
 async fn mysql_seed_fixtures_isolate_tables_and_cleanup_owned_databases() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let first = Root::new();
@@ -2219,8 +2219,8 @@ async fn mysql_seed_fixtures_isolate_tables_and_cleanup_owned_databases() {
 
 #[tokio::test]
 async fn artisan_seeder_persists_polymorphic_factory_relationships_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let root = Root::new();
@@ -2310,10 +2310,10 @@ async fn artisan_seeder_persists_polymorphic_factory_relationships_on_mysql() {
 
 #[tokio::test]
 async fn mysql_fresh_seeds_the_selected_database() {
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_WIPE_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_WIPE_URL") {
         verify(Some(&url), true).await;
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
 }
 
@@ -3089,12 +3089,12 @@ async fn factory_trashed_state_respects_scopes_on_sqlite_and_mysql() {
     verify_trashed_factory(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_trashed_factory(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     assert!(matches!(
         Factory::<FactoryChild>::new(Attributes::new).trashed(None),
@@ -3193,12 +3193,12 @@ async fn factory_conditionals_select_only_one_branch_and_keep_batch_count() {
     verify_conditional_factory(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_conditional_factory(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -3395,12 +3395,12 @@ async fn relation_factories_supply_parent_to_states_and_create_callbacks() {
     verify_relation_parent(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_relation_parent(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -3529,12 +3529,12 @@ async fn factory_relationship_expansion_defaults_are_snapshotted() {
     verify_expansion(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_expansion(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -3637,12 +3637,12 @@ async fn factory_owner_resolution_skips_overwritten_keys() {
     verify_deferred_factory_owner(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_deferred_factory_owner(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -3775,11 +3775,11 @@ async fn factory_parent_cache_survives_calls_and_respects_connections() {
     let sqlite = root.connection(None, "database/database.sqlite");
     let other = root.connection(None, "database/alternate.sqlite");
     verify_factory_parent_cache(&sqlite, &other).await.unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         let mysql = root.connection(Some(&url), "");
         verify_factory_parent_cache(&mysql, &other).await.unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -3913,12 +3913,12 @@ async fn named_factory_shortcuts_preserve_configuration_and_model_construction()
     verify_factory_shortcuts(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_factory_shortcuts(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -3992,12 +3992,12 @@ async fn factory_raw_overrides_are_temporary_and_resolve_parents_after_state() {
     verify_factory_raw_overrides(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_factory_raw_overrides(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -4072,12 +4072,12 @@ async fn factory_raw_parent_is_state_context_without_automatic_association() {
     verify_raw_parent_context(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_raw_parent_context(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -4185,12 +4185,12 @@ async fn factory_make_and_insert_share_parent_state_without_associating_it() {
     verify_make_and_insert_parent(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_make_and_insert_parent(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -4282,12 +4282,12 @@ async fn factory_attachment_infers_count_only_for_uncounted_factories() {
     verify_attachment_pivot_count(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_attachment_pivot_count(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -4340,10 +4340,10 @@ async fn verify_seeder_events(root: &Root, mysql: Option<&str>) {
 async fn seeder_event_muting_covers_children_and_restores_after_errors() {
     let root = Root::new();
     verify_seeder_events(&root, None).await;
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_seeder_events(&root, Some(&url)).await;
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -4479,8 +4479,8 @@ async fn application_default_seeder_creates_the_verified_example_user_on_sqlite(
 
 #[tokio::test]
 async fn application_default_seeder_creates_the_verified_example_user_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_DEFAULT_SEEDER_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_DEFAULT_SEEDER_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let root = Root::new();
@@ -4683,12 +4683,12 @@ async fn factory_sequences_continue_across_operations_and_attachments() {
     verify_sequence_lifecycle(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_sequence_lifecycle(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -4760,12 +4760,12 @@ async fn factory_many_operations_consume_the_configured_count() {
     verify_factory_many_count(&root.connection(None, "database/database.sqlite"))
         .await
         .unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         verify_factory_many_count(&root.connection(Some(&url), ""))
             .await
             .unwrap();
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
     root.close().await;
 }
@@ -4780,10 +4780,10 @@ fn factory_parent_creation_runs_through_artisan_on_sqlite_and_mysql() {
         "--force",
     ];
     success(root.fixture("local", None, &args));
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         success(root.fixture("local", Some(&url), &args));
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
     }
 }
 
@@ -4900,8 +4900,8 @@ async fn verify_factory_insert_projection(connection: &Connection) -> DatabaseRe
 
 #[tokio::test]
 async fn factory_insert_projects_attributes_before_writing_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let root = Root::new();
@@ -5548,8 +5548,8 @@ async fn verify_deferred_factory_attributes(connection: &Connection) -> Database
 
 #[tokio::test]
 async fn factory_deferred_attributes_resolve_in_order_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let root = Root::new();
@@ -5560,8 +5560,8 @@ async fn factory_deferred_attributes_resolve_in_order_on_mysql() {
 
 #[tokio::test]
 async fn factory_model_keys_and_relation_cache_follow_lifecycle_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let root = Root::new();
@@ -5661,8 +5661,8 @@ async fn verify_factory_relation_cache(connection: &Connection) -> DatabaseResul
 
 #[tokio::test]
 async fn factory_named_custom_pivot_reloads_touched_members_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let root = Root::new();
@@ -7315,8 +7315,8 @@ impl Seeder for FakerApplicationScope {
 
 #[tokio::test]
 async fn artisan_faker_is_shared_by_application_and_locale_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let args = [

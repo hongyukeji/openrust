@@ -41,12 +41,12 @@ impl Model for Person {
 }
 
 fn connection() -> Connection {
-    let configuration = match std::env::var("OPENRUST_FIELD_DATABASE").as_deref() {
+    let configuration = match std::env::var("FIELD_DATABASE").as_deref() {
         Ok("postgres") => {
-            json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("需要隔离 PostgreSQL")})
+            json!({"url":std::env::var("TEST_POSTGRES_URL").expect("需要隔离 PostgreSQL")})
         }
         Ok("mysql") => {
-            json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").expect("需要隔离 MySQL")})
+            json!({"url":std::env::var("TEST_MYSQL_URL").expect("需要隔离 MySQL")})
         }
         Ok(other) => panic!("未知验收数据库：{other}"),
         Err(_) => json!({"driver":"sqlite","database":":memory:"}),

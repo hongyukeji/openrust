@@ -43,10 +43,10 @@ def main():
         requests = Queue()
         with tempfile.TemporaryDirectory(dir=root / "target/tmp", prefix="driver-worker-") as temp:
             if driver == "sqlite":
-                os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(Path(temp)/"database.sqlite")
+                os.environ["SMS_SQLITE_PATH"] = str(Path(temp)/"database.sqlite")
             env = os.environ | {"APP_BASE_PATH":temp, "APP_ENV":"testing", "DB_CONNECTION":driver,
                 "CACHE_STORE": {"sqlite":"file", "pgsql":"database", "mysql":"redis"}[driver],
-                "DB_DATABASE":os.environ.get("OPENRUST_SMS_SQLITE_PATH","openrust_acceptance"),
+                "DB_DATABASE":os.environ.get("SMS_SQLITE_PATH","acceptance_fixture"),
                 "REDIS_HOST":"127.0.0.1", "REDIS_PORT":port, "REDIS_DB":"0"}
             if url:
                 env["DB_URL"] = url

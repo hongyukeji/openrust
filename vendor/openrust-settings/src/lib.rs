@@ -27,6 +27,6 @@ pub use settings_repository::{
 pub use settings_service_provider::SettingsServiceProvider;
 
 /// Providers discovered when the consuming application enables this package.
-pub fn openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
     vec![Box::new(SettingsServiceProvider)]
 }

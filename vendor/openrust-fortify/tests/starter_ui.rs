@@ -110,7 +110,7 @@ fn database_configuration(base: &std::path::Path) -> Value {
             .to_string_lossy()
             .replace('-', "_")
     );
-    let mut configuration = match std::env::var("OPENRUST_USER_KIT_DATABASE")
+    let mut configuration = match std::env::var("USER_KIT_DATABASE")
         .as_deref()
         .unwrap_or("sqlite")
     {
@@ -118,11 +118,11 @@ fn database_configuration(base: &std::path::Path) -> Value {
             json!({"default":"acceptance","connections":{"acceptance":{"driver":"sqlite","database":":memory:","prefix":prefix}}})
         }
         driver @ ("mysql" | "pgsql") => {
-            json!({"default":"acceptance","connections":{"acceptance":{"driver":driver,"prefix":prefix,"prefix_indexes":true,"url":std::env::var("OPENRUST_USER_KIT_DATABASE_URL").expect("必须提供独立验收数据库URL")}}})
+            json!({"default":"acceptance","connections":{"acceptance":{"driver":driver,"prefix":prefix,"prefix_indexes":true,"url":std::env::var("USER_KIT_DATABASE_URL").expect("必须提供独立验收数据库URL")}}})
         }
         driver => panic!("不支持的用户套件验收数据库：{driver}"),
     };
-    if let Ok(url) = std::env::var("OPENRUST_USER_KIT_REDIS_URL") {
+    if let Ok(url) = std::env::var("USER_KIT_REDIS_URL") {
         configuration["redis"] =
             json!({"client":"redis","default":{"url":url},"cache":{"url":url}});
     }
@@ -703,7 +703,7 @@ async fn api_preset_email_pages_use_native_auth_without_a_dashboard() {
 }
 
 fn password_token_configuration() -> Value {
-    match std::env::var("OPENRUST_USER_KIT_PASSWORD_STORE")
+    match std::env::var("USER_KIT_PASSWORD_STORE")
         .as_deref()
         .unwrap_or("database")
     {
@@ -734,7 +734,7 @@ fn full_configuration(
         ("mail".into(),std::fs::read(base.join("mail-config.json")).ok().map(|bytes|serde_json::from_slice::<Value>(&bytes).unwrap()).unwrap_or_else(||json!({"default":"array","mailers":{"array":{"transport":"array"}},"from":{"address":"admin@example.test","name":"用户套件测试"}}))),
     ].into();
     if configuration["user"]["devices"]["enabled"] == true
-        && std::env::var("OPENRUST_USER_KIT_SESSION_DRIVER").is_err()
+        && std::env::var("USER_KIT_SESSION_DRIVER").is_err()
     {
         configuration.get_mut("session").unwrap()["driver"] = json!("database");
     }
@@ -1148,17 +1148,16 @@ async fn expired_captured_verification_mail_cannot_verify_the_account() {
 }
 
 fn session_configuration(base: &std::path::Path) -> Value {
-    let driver =
-        std::env::var("OPENRUST_USER_KIT_SESSION_DRIVER").unwrap_or_else(|_| "array".into());
+    let driver = std::env::var("USER_KIT_SESSION_DRIVER").unwrap_or_else(|_| "array".into());
     assert!(
         matches!(driver.as_str(), "array" | "file" | "database" | "redis"),
         "不支持的会话验收驱动：{driver}"
     );
     if driver == "redis" {
-        std::env::var("OPENRUST_USER_KIT_REDIS_URL").expect("Redis会话验收必须明确提供独占实例URL");
+        std::env::var("USER_KIT_REDIS_URL").expect("Redis会话验收必须明确提供独占实例URL");
     }
     eprintln!("用户套件实际会话驱动 {driver}");
-    let encrypt = std::env::var("OPENRUST_USER_KIT_SESSION_ENCRYPT")
+    let encrypt = std::env::var("USER_KIT_SESSION_ENCRYPT")
         .map(|value| value == "true")
         .unwrap_or(false);
     json!({"driver":driver,"encrypt":encrypt,"cookie":"user_session","lottery":[0,100],"table":"sessions","files":base.join("sessions"),"prefix":format!("{}:",base.file_name().unwrap().to_string_lossy())})
@@ -4984,7 +4983,7 @@ async fn web_sensitive_confirmation_is_bound_to_state_when_confirmed() {
 
 #[cfg(feature = "sanctum")]
 fn auth_mail_queue_settings() -> Value {
-    json!({"default":"array","mailers":{"array":{"transport":"array","username":"producer-user","password":"producer-secret"}},"from":{"address":"admin@example.test","name":"认证邮件验收"},"__user_queue":{"queue":"auth-mail","connection":std::env::var("OPENRUST_USER_KIT_MAIL_QUEUE_CONNECTION").unwrap_or_else(|_|"database".into())}})
+    json!({"default":"array","mailers":{"array":{"transport":"array","username":"producer-user","password":"producer-secret"}},"from":{"address":"admin@example.test","name":"认证邮件验收"},"__user_queue":{"queue":"auth-mail","connection":std::env::var("USER_KIT_MAIL_QUEUE_CONNECTION").unwrap_or_else(|_|"database".into())}})
 }
 #[cfg(feature = "sanctum")]
 async fn auth_mail_queue_size(server: &Server) -> u64 {

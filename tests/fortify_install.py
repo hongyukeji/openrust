@@ -117,16 +117,16 @@ def links(message):
 def run():
     source = Path(__file__).resolve().parents[1]
     assert source.parent.name.startswith(("openrust-fortify-install-", "openrust-passkeys-", "openrust-init-auth-")), "Use a dedicated archive snapshot"
-    postgres_url = os.environ.get("OPENRUST_TEST_POSTGRES_URL")
-    mysql_url = os.environ.get("OPENRUST_TEST_MYSQL_URL")
+    postgres_url = os.environ.get("TEST_POSTGRES_URL")
+    mysql_url = os.environ.get("TEST_MYSQL_URL")
     assert bool(postgres_url) != bool(mysql_url), "Provide exactly one isolated PostgreSQL or MySQL URL"
     database_url = postgres_url or mysql_url
     driver = "pgsql" if postgres_url else "mysql"
     parsed_database = urllib.parse.urlsplit(database_url)
     assert parsed_database.scheme in (("postgres", "postgresql") if postgres_url else ("mysql",)), "Database URL driver mismatch"
-    init_auth = os.environ.get("OPENRUST_TEST_INIT_AUTH") == "1"
-    passkeys = os.environ.get("OPENRUST_TEST_PASSKEYS") == "1"
-    custom_passkey = os.environ.get("OPENRUST_TEST_PASSKEY_MODEL") == "1"
+    init_auth = os.environ.get("TEST_INIT_AUTH") == "1"
+    passkeys = os.environ.get("TEST_PASSKEYS") == "1"
+    custom_passkey = os.environ.get("TEST_PASSKEY_MODEL") == "1"
     assert not custom_passkey or passkeys
     target = Path(os.environ["CARGO_TARGET_DIR"])
     binary = target / "debug/main"
@@ -370,7 +370,7 @@ def run():
             other.request("POST", "/login", {"email": "blocked@example.test", "password": "wrong"}, expected=429)
             other.request("POST", "/login", {"email": "independent@example.test", "password": "wrong"}, expected=422)
             if passkeys:
-                subprocess.run([os.environ.get("OPENRUST_NODE_PATH", "node"), str(source / "tests/passkeys_http.mjs"), origin, os.environ["OPENRUST_PASSKEYS_CLIENT_BUNDLE"]], cwd=generated, env=env, check=True, timeout=120)
+                subprocess.run([os.environ.get("NODE_PATH", "node"), str(source / "tests/passkeys_http.mjs"), origin, os.environ["PASSKEYS_CLIENT_BUNDLE"]], cwd=generated, env=env, check=True, timeout=120)
             server.send_signal(signal.SIGINT)
             assert server.wait(timeout=10) == 0
             server = None

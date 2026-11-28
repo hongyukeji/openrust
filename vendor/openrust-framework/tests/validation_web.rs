@@ -177,10 +177,10 @@ fn session_table(root: &Path) -> String {
 }
 
 async fn start(root: PathBuf) -> (SocketAddr, TestServer) {
-    let using_mysql = std::env::var("OPENRUST_TEST_SESSION_MYSQL_URL").is_ok();
+    let using_mysql = std::env::var("TEST_SESSION_MYSQL_URL").is_ok();
     let app = Application::configure(root)
         .with_config(|base, _| {
-            let mysql = std::env::var("OPENRUST_TEST_SESSION_MYSQL_URL").ok();
+            let mysql = std::env::var("TEST_SESSION_MYSQL_URL").ok();
             let driver = if mysql.is_some() { "database" } else { "array" };
             let mut config = std::collections::BTreeMap::from([
                 ("app".into(), json!({"key":"a".repeat(32)})),

@@ -179,8 +179,8 @@ async fn full_text_binds_the_search_string_and_rejects_unsupported_dialects() {
 
 #[tokio::test]
 async fn mysql_indexes_queries_pages_updates_and_deletes_searchable_rows() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_SEARCH_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SEARCH_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_SEARCH_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_SEARCH_MYSQL").is_none());
         return;
     };
     let prefix = format!("search_{:x}_", fastrand::u64(..));
@@ -445,14 +445,14 @@ async fn model_search_paginates_through_the_http_entry_point() {
 }
 
 fn postgres_search_connection() -> Option<Connection> {
-    match std::env::var("OPENRUST_TEST_SEARCH_POSTGRES_URL") {
+    match std::env::var("TEST_SEARCH_POSTGRES_URL") {
         Ok(url) => Some(connection(json!({
             "url": url,
             "prefix": format!("search_{:x}_", fastrand::u64(..)),
             "prefix_indexes": true,
         }))),
         Err(_) => {
-            assert!(std::env::var_os("OPENRUST_REQUIRE_SEARCH_POSTGRES").is_none());
+            assert!(std::env::var_os("REQUIRE_SEARCH_POSTGRES").is_none());
             None
         }
     }

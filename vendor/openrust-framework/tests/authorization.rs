@@ -409,8 +409,8 @@ async fn authorization_over_http_with_sqlite() {
 
 #[tokio::test]
 async fn authorization_over_http_with_mysql() {
-    let url = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
         verify(json!({"url":url})).await;
     }
@@ -418,8 +418,8 @@ async fn authorization_over_http_with_mysql() {
 
 #[tokio::test]
 async fn authorization_over_http_with_postgres() {
-    let url = std::env::var("OPENRUST_TEST_AUTHORIZATION_POSTGRES_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_AUTHORIZATION_POSTGRES").is_none());
+    let url = std::env::var("TEST_AUTHORIZATION_POSTGRES_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_AUTHORIZATION_POSTGRES").is_none());
     if let Some(url) = url {
         verify(json!({"url":url})).await;
     }

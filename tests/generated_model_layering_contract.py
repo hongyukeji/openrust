@@ -9,7 +9,7 @@ import subprocess
 
 @functools.lru_cache(maxsize=1)
 def parser_binary():
-    override = os.environ.get('OPENRUST_MODEL_LAYERING_PARSER')
+    override = os.environ.get('MODEL_LAYERING_PARSER')
     if override:
         path = Path(override)
         assert path.is_file(), 'Rust 解析器不存在'
@@ -38,7 +38,7 @@ def parser_binary():
 def inspect(source, parse_file=True):
     result = subprocess.run([parser_binary(), '--exact', 'parse_request', '--nocapture'],
                             input=json.dumps({'source': source, 'parse_file': parse_file}), text=True, capture_output=True,
-                            env=dict(os.environ, OPENRUST_MODEL_LAYERING_PARSE='1'))
+                            env=dict(os.environ, MODEL_LAYERING_PARSE='1'))
     assert result.returncode == 0, f'Rust 解析器执行失败：{result.stderr}'
     marker = 'MODEL_LAYERING_JSON '
     assert marker in result.stdout, 'Rust 解析器未返回结果'

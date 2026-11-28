@@ -107,9 +107,9 @@ async fn empty_imports_and_nonpositive_concurrency_keep_the_exact_requested_stra
 
 #[tokio::test]
 async fn browser_prefetch_page_is_generated_by_the_real_http_kernel() {
-    let Ok(output) = std::env::var("OPENRUST_PREFETCH_HTML") else {
+    let Ok(output) = std::env::var("PREFETCH_HTML") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_PREFETCH_BROWSER").is_none(),
+            std::env::var_os("REQUIRE_PREFETCH_BROWSER").is_none(),
             "缺少预取浏览器夹具"
         );
         return;
@@ -123,7 +123,7 @@ async fn browser_prefetch_page_is_generated_by_the_real_http_kernel() {
         Box::pin(async move {
             Vite::use_csp_nonce(Some("browser-nonce"))?;
             Vite::prefetch(
-                if std::env::var("OPENRUST_PREFETCH_MODE").unwrap() == "waterfall" {
+                if std::env::var("PREFETCH_MODE").unwrap() == "waterfall" {
                     Some(2)
                 } else {
                     None
@@ -145,7 +145,7 @@ async fn browser_prefetch_page_is_generated_by_the_real_http_kernel() {
     }
     let mut app=TestApp::create(|builder| {
         builder.with_config(|_,_| {
-            Ok([("app".into(),json!({"env":"testing","url":std::env::var("OPENRUST_PREFETCH_ORIGIN").unwrap(),"public_path":std::env::var("OPENRUST_PREFETCH_PUBLIC").unwrap()}))].into())
+            Ok([("app".into(),json!({"env":"testing","url":std::env::var("PREFETCH_ORIGIN").unwrap(),"public_path":std::env::var("PREFETCH_PUBLIC").unwrap()}))].into())
         }).with_routing(Routing::default().web(||{
             Route::get("/prefetch",page)?;
             Ok(())

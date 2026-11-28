@@ -175,7 +175,7 @@ fn analyze(source: &str, parse_file: bool) -> Result<Value, String> {
 
 #[test]
 fn parse_request() {
-    if std::env::var("OPENRUST_MODEL_LAYERING_PARSE").as_deref() != Ok("1") {
+    if std::env::var("MODEL_LAYERING_PARSE").as_deref() != Ok("1") {
         assert_eq!(
             analyze(
                 "let quote = '\"'; /* 外层 /* 内层 */ 注释 */ Db::connection(None);",

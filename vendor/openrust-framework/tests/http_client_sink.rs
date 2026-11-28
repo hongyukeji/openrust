@@ -356,7 +356,7 @@ async fn large_response_streams_without_materializing_body() {
     });
     let factory = Factory::new().unwrap();
     let mut request = factory.pending_request().max_response_bytes(SIZE);
-    let buffered = std::env::var_os("OPENRUST_ACCEPTANCE_BUFFERED").is_some();
+    let buffered = std::env::var_os("ACCEPTANCE_BUFFERED").is_some();
     if !buffered {
         request = request.sink(&path);
     }

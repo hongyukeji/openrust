@@ -222,7 +222,7 @@ async fn vertex_jobs_use_the_configured_project_and_location()
     let mut app =
         TestApp::create(|builder| {
             builder
-                .with_providers(openrust_ai::openrust_providers())
+                .with_providers(openrust_ai::package_providers())
                 .with_config(|_, env| {
                     Ok([("ai".into(), json!({"providers":{"images":{
                     "driver":"vertex", "project":"image-project","location":"us-central1",

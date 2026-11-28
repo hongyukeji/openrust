@@ -906,8 +906,8 @@ fn presence_config(url: &str, prefix: &str) -> BTreeMap<String, Value> {
 
 #[tokio::test]
 async fn database_validation_uses_mysql_write_connection_over_real_http() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let prefix = format!("validate_{:016x}_", fastrand::u64(..));
@@ -952,7 +952,7 @@ async fn database_validation_uses_mysql_write_connection_over_real_http() {
     let app = Application::configure(root.clone())
         .with_config(|base, _| {
             Ok(presence_config(
-                &std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap(),
+                &std::env::var("TEST_MYSQL_URL").unwrap(),
                 base.file_name().unwrap().to_str().unwrap(),
             ))
         })

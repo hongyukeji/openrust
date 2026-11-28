@@ -447,15 +447,12 @@ fn recorder_database_config(
     let mut values = config(root, env)?;
     let url = match std::env::var("PULSE_TEST_DRIVER").as_deref() {
         Ok("pgsql") => {
-            assert_eq!(
-                std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(),
-                Ok("1")
-            );
-            Some(std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap())
+            assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+            Some(std::env::var("TEST_POSTGRES_URL").unwrap())
         }
         Ok("mysql") => {
-            assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-            Some(std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap())
+            assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+            Some(std::env::var("TEST_MYSQL_URL").unwrap())
         }
         Ok("sqlite") | Err(std::env::VarError::NotPresent) => None,
         driver => panic!("unexpected Pulse test driver {driver:?}"),
@@ -918,7 +915,7 @@ async fn slow_queries_use_the_query_event_source_and_respect_the_location_switch
     let response = app.get("/api/query-source").await.unwrap();
     response.assert_ok();
     let mut expected = response.json::<String>().unwrap();
-    if let Some(prefix) = option_env!("OPENRUST_PULSE_TEST_INTERNAL_SOURCE") {
+    if let Some(prefix) = option_env!("PULSE_TEST_INTERNAL_SOURCE") {
         assert!(expected.starts_with(prefix), "{expected}");
         expected.clear();
     }

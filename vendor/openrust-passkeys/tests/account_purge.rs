@@ -99,13 +99,13 @@ async fn transactional_passkey_purge_respects_models_ownership_and_rollback() {
             .as_nanos()
     ));
     std::fs::create_dir_all(&root).unwrap();
-    let settings = match std::env::var("OPENRUST_PASSKEY_PURGE_DRIVER")
+    let settings = match std::env::var("PASSKEY_PURGE_DRIVER")
         .as_deref()
         .unwrap_or("sqlite")
     {
         "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
         driver @ ("mysql" | "pgsql") => {
-            json!({"driver":driver,"url":std::env::var("OPENRUST_PASSKEY_PURGE_URL").expect("必须提供独立通行密钥清理验收数据库")})
+            json!({"driver":driver,"url":std::env::var("PASSKEY_PURGE_URL").expect("必须提供独立通行密钥清理验收数据库")})
         }
         _ => panic!("不支持的令牌清理验收数据库"),
     };

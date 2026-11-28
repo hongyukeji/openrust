@@ -29,7 +29,7 @@ def exercise(previous, current, driver, url, redis, redis_url):
         root = Path(stack.enter_context(tempfile.TemporaryDirectory(
             dir=ROOT / "target/tmp", prefix="webhooks-rolling-")))
         if driver == "sqlite":
-            os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(root / "database.sqlite")
+            os.environ["SMS_SQLITE_PATH"] = str(root / "database.sqlite")
 
         def sql(statement):
             return helpers["database_rows"](helpers["database_container"](), statement).strip()
@@ -46,7 +46,7 @@ def exercise(previous, current, driver, url, redis, redis_url):
             "APP_ENV": "testing", "APP_DEBUG": "false", "APP_HOST": "127.0.0.1",
             "APP_URL": f"http://127.0.0.1:{lb.server_port}", "APP_SUPPORTED_LOCALES": "",
             "APP_KEY": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-            "DB_CONNECTION": driver, "DB_DATABASE": os.environ.get("OPENRUST_SMS_SQLITE_PATH", "openrust_acceptance"),
+            "DB_CONNECTION": driver, "DB_DATABASE": os.environ.get("SMS_SQLITE_PATH", "acceptance_fixture"),
             "CACHE_STORE": "redis" if redis else "database", "CACHE_PREFIX": root.name + ":cache:",
             "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule", "QUEUE_CONNECTION": queue,
             "FIXTURE_SEND_QUEUE": queue, "FIXTURE_RECOVERY_QUEUE": queue,
@@ -225,12 +225,12 @@ def exercise(previous, current, driver, url, redis, redis_url):
 
 if __name__ == "__main__":
     current = routes["args"].binary.resolve()
-    previous = Path(os.environ["OPENRUST_TEST_WEBHOOK_PREVIOUS_BINARY"]).resolve()
+    previous = Path(os.environ["TEST_WEBHOOK_PREVIOUS_BINARY"]).resolve()
     assert previous.is_file() and current.is_file() and not previous.samefile(current)
     with previous.open("rb") as old_file, current.open("rb") as new_file:
         assert hashlib.file_digest(old_file, "sha256").digest() != hashlib.file_digest(new_file, "sha256").digest()
     database, database_url = helpers["database_settings"]()
-    use_redis = os.environ.get("OPENRUST_TEST_WEBHOOK_TOPOLOGY_REDIS") == "1"
+    use_redis = os.environ.get("TEST_WEBHOOK_TOPOLOGY_REDIS") == "1"
     assert not use_redis or database != "sqlite"
     with topology["redis_backend"](use_redis) as (container, endpoint, version):
         if version:

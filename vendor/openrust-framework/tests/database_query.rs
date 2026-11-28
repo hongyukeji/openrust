@@ -85,11 +85,11 @@ async fn query_can_dump_bound_sql_and_then_execute() {
 
 #[tokio::test]
 async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transaction() {
-    let driver = std::env::var("OPENRUST_NESTED_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let driver = std::env::var("NESTED_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {
         "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
-        "pgsql" => connection(json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})),
-        "mysql" => connection(json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})),
+        "pgsql" => connection(json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()})),
         _ => panic!("未知验收驱动 {driver}"),
     };
     let identifier_quote = if driver == "mysql" { '`' } else { '"' };
@@ -290,8 +290,8 @@ async fn query_groups_a_nested_builders_where_bindings_inside_the_outer_transact
 
 #[tokio::test]
 async fn sql_server_scalar_subquery_null_safe_comparison_preserves_each_binding_once() {
-    let url = std::env::var("OPENRUST_TEST_SQL_SERVER_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let url = std::env::var("TEST_SQL_SERVER_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_SQL_SERVER").is_none());
     let db =
         connection(json!({"url":url.as_deref().unwrap_or("sqlsrv://sa:fixture@localhost/unused")}));
     let table = format!("scalar_subquery_{}", fastrand::u64(..));
@@ -335,11 +335,11 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
         },
         testing::TestApp,
     };
-    let driver = std::env::var("OPENRUST_NESTED_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let driver = std::env::var("NESTED_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {
         "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
-        "pgsql" => connection(json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})),
-        "mysql" => connection(json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})),
+        "pgsql" => connection(json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()})),
         _ => panic!("未知验收驱动 {driver}"),
     };
     db.statement(
@@ -484,11 +484,11 @@ async fn query_today_predicates_use_the_application_date_and_column_order() {
 
 #[tokio::test]
 async fn sole_query_requires_exactly_one_row_on_the_selected_driver() {
-    let driver = std::env::var("OPENRUST_SOLE_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let driver = std::env::var("SOLE_QUERY_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {
         "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
-        "pgsql" => connection(json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})),
-        "mysql" => connection(json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})),
+        "pgsql" => connection(json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()})),
         _ => panic!("未知验收驱动 {driver}"),
     };
     db.statement(
@@ -1128,11 +1128,11 @@ async fn exact_text_compiles_with_bound_values_for_each_database_family() {
 
 #[tokio::test]
 async fn postgres_transaction_pool_binds_without_named_statements() {
-    let Ok(pooled) = std::env::var("OPENRUST_TEST_PGBOUNCER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_PGBOUNCER").is_none());
+    let Ok(pooled) = std::env::var("TEST_PGBOUNCER_URL") else {
+        assert!(std::env::var_os("REQUIRE_PGBOUNCER").is_none());
         return;
     };
-    let direct = std::env::var("OPENRUST_TEST_POSTGRES_DIRECT_URL").unwrap();
+    let direct = std::env::var("TEST_POSTGRES_DIRECT_URL").unwrap();
     let manager = DatabaseManager::new(
         Arc::new(Repository::new(BTreeMap::from([(
             "database".into(),
@@ -1658,9 +1658,9 @@ async fn query_builder_runs_on_real_sqlite() {
 
 #[tokio::test]
 async fn query_builder_runs_on_mysql_8_4() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "MySQL acceptance requires an isolated database"
         );
         return;
@@ -1670,8 +1670,8 @@ async fn query_builder_runs_on_mysql_8_4() {
 
 #[tokio::test]
 async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let db = connection(json!({"url":url,"prefix":"app_"}));
@@ -1794,8 +1794,8 @@ async fn value_ranges_and_explicit_ordering_run_on_mysql_8_4() {
 
 #[tokio::test]
 async fn group_limits_rank_each_partition_on_mysql_8_4() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let db = connection(json!({"url":url,"prefix":"app_"}));
@@ -2186,9 +2186,9 @@ async fn json_predicates_run_on_sqlite() {
 
 #[tokio::test]
 async fn json_predicates_run_on_mysql_8_4() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "MySQL acceptance requires an isolated database"
         );
         return;
@@ -2198,8 +2198,8 @@ async fn json_predicates_run_on_mysql_8_4() {
 
 #[tokio::test]
 async fn json_predicates_run_on_sql_server() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_JSON_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER_JSON").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_JSON_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER_JSON").is_none());
         return;
     };
     let db = connection(json!({"url":url,"prefix":"app_"}));
@@ -2376,8 +2376,8 @@ async fn json_predicates_run_on_sql_server() {
 
 #[tokio::test]
 async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_JSON_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES_JSON").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_JSON_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_JSON").is_none());
         return;
     };
     for (emulate, storage) in [
@@ -2541,8 +2541,8 @@ async fn json_predicates_run_on_postgres_in_both_prepare_modes() {
 
 #[tokio::test]
 async fn json_updates_run_on_postgres_in_both_prepare_modes() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_JSON_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES_JSON").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_JSON_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_JSON").is_none());
         return;
     };
     for (emulate, storage) in [
@@ -2809,8 +2809,8 @@ async fn sqlite_cursor_delivers_rows_before_a_later_query_error() {
 
 #[tokio::test]
 async fn cursors_stream_on_mysql() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     verify_cursor(connection(json!({"url":url,"max_connections":1}))).await;
@@ -2818,19 +2818,19 @@ async fn cursors_stream_on_mysql() {
 
 #[tokio::test]
 async fn prepared_mysql_rowsets_preserve_boundaries_and_connection_selection() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "MySQL acceptance requires an isolated database"
         );
         return;
     };
     let db = connection(json!({"url":url,"max_connections":1,"read":{"max_connections":1}}));
-    db.unprepared("DROP PROCEDURE IF EXISTS openrust_query_rowsets")
+    db.unprepared("DROP PROCEDURE IF EXISTS query_rowsets")
         .await
         .unwrap();
     db.unprepared(
-        "CREATE PROCEDURE openrust_query_rowsets(IN n INT) BEGIN
+        "CREATE PROCEDURE query_rowsets(IN n INT) BEGIN
             SELECT n AS result;
             SELECT n AS result WHERE FALSE;
             SELECT n + 1 AS result;
@@ -2838,27 +2838,27 @@ async fn prepared_mysql_rowsets_preserve_boundaries_and_connection_selection() {
     )
     .await
     .unwrap();
-    db.unprepared("DROP PROCEDURE IF EXISTS openrust_query_no_rows")
+    db.unprepared("DROP PROCEDURE IF EXISTS query_no_rows")
         .await
         .unwrap();
-    db.unprepared("CREATE PROCEDURE openrust_query_no_rows() DO 1")
+    db.unprepared("CREATE PROCEDURE query_no_rows() DO 1")
         .await
         .unwrap();
 
     let sets = db
-        .select_result_sets("CALL openrust_query_rowsets(?)", &[5.into()], true)
+        .select_result_sets("CALL query_rowsets(?)", &[5.into()], true)
         .await
         .unwrap();
     assert_eq!(sets.iter().map(Vec::len).collect::<Vec<_>>(), [1, 0, 1, 0]);
     assert_eq!(sets[0][0].get("result"), Some(&5.into()));
     assert_eq!(sets[2][0].get("result"), Some(&6.into()));
-    for sql in ["CALL openrust_query_no_rows()", "SELECT 5 WHERE FALSE"] {
+    for sql in ["CALL query_no_rows()", "SELECT 5 WHERE FALSE"] {
         let sets = db.select_result_sets(sql, &[], true).await.unwrap();
         assert_eq!(sets.len(), 1);
         assert!(sets[0].is_empty());
     }
     assert!(matches!(
-        db.select_result_sets("CALL openrust_query_rowsets(?)", &[], true)
+        db.select_result_sets("CALL query_rowsets(?)", &[], true)
             .await,
         Err(DatabaseError::InvalidBindings {
             expected: 1,
@@ -2866,7 +2866,7 @@ async fn prepared_mysql_rowsets_preserve_boundaries_and_connection_selection() {
         })
     ));
     assert!(
-        db.select_result_sets("CALL openrust_nonexistent_rowsets()", &[], true)
+        db.select_result_sets("CALL nonexistent_rowsets()", &[], true)
             .await
             .is_err()
     );
@@ -2890,19 +2890,15 @@ async fn prepared_mysql_rowsets_preserve_boundaries_and_connection_selection() {
     let pinned = tx.select_result_sets(CONNECTION_ID, &[]).await.unwrap();
     assert_eq!(pinned[0][0].get("id"), write[0][0].get("id"));
     let sets = tx
-        .select_result_sets("CALL openrust_query_rowsets(?)", &[3.into()])
+        .select_result_sets("CALL query_rowsets(?)", &[3.into()])
         .await
         .unwrap();
     assert_eq!(sets[0][0].get("result"), Some(&3.into()));
     assert_eq!(sets[2][0].get("result"), Some(&4.into()));
     tx.commit().await.unwrap();
 
-    db.unprepared("DROP PROCEDURE openrust_query_rowsets")
-        .await
-        .unwrap();
-    db.unprepared("DROP PROCEDURE openrust_query_no_rows")
-        .await
-        .unwrap();
+    db.unprepared("DROP PROCEDURE query_rowsets").await.unwrap();
+    db.unprepared("DROP PROCEDURE query_no_rows").await.unwrap();
 }
 
 #[tokio::test]
@@ -2916,8 +2912,8 @@ async fn sqlite_reports_unsupported_rowset_traversal() {
 
 #[tokio::test]
 async fn integer_strings_bind_to_postgres_integer_columns_in_both_prepare_modes() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
     for emulate in [false, true] {
@@ -2989,8 +2985,8 @@ async fn integer_strings_bind_to_postgres_integer_columns_in_both_prepare_modes(
 
 #[tokio::test]
 async fn json_values_bind_to_postgres_native_and_text_columns_in_both_prepare_modes() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
     for emulate in [false, true] {
@@ -3095,8 +3091,8 @@ async fn json_values_bind_to_postgres_native_and_text_columns_in_both_prepare_mo
 
 #[tokio::test]
 async fn timestamp_bindings_run_on_postgres_in_both_prepare_modes() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
     for emulate in [false, true] {
@@ -3139,8 +3135,8 @@ async fn timestamp_bindings_run_on_postgres_in_both_prepare_modes() {
 
 #[tokio::test]
 async fn postgres_abandoned_transaction_does_not_poison_the_pool() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
     let db = connection(json!({"url":url,"max_connections":1}));

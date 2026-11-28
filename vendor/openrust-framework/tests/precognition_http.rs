@@ -491,8 +491,7 @@ async fn fixed_php_selector_oracle_matches_rust() {
 
 #[tokio::test]
 async fn precognition_does_not_persist_controller_writes_on_mysql_8_4() {
-    let url =
-        std::env::var("OPENRUST_TEST_MYSQL_URL").expect("Run through tests/mysql_acceptance.py");
+    let url = std::env::var("TEST_MYSQL_URL").expect("Run through tests/mysql_acceptance.py");
     let manager = openrust::database::DatabaseManager::new(
         Arc::new(openrust::config::Repository::new(BTreeMap::from([(
             "database".into(),
@@ -705,7 +704,7 @@ async fn confirmed_precognition_preserves_session_flash_csrf_and_previous_url() 
 async fn official_frontend_helper_works_in_chromium() {
     let c = Arc::new(Counters::default());
     let (addr, server) = start(c.clone()).await;
-    let script = std::env::var("OPENRUST_PRECOGNITION_BROWSER_SCRIPT").unwrap();
+    let script = std::env::var("PRECOGNITION_BROWSER_SCRIPT").unwrap();
     let output = tokio::process::Command::new("node")
         .arg(script)
         .arg(format!("http://{addr}"))

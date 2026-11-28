@@ -41,29 +41,29 @@ def redis_payload(container, queue_name):
 
 
 def database_container():
-    if os.environ.get("OPENRUST_TEST_SMS_SQLITE") == "1":
-        return os.environ["OPENRUST_SMS_SQLITE_PATH"]
-    name = "OPENRUST_ACCEPTANCE_POSTGRES_CONTAINER" if os.environ.get("OPENRUST_TEST_POSTGRES_URL") else "OPENRUST_ACCEPTANCE_MYSQL_CONTAINER"
+    if os.environ.get("TEST_SMS_SQLITE") == "1":
+        return os.environ["SMS_SQLITE_PATH"]
+    name = "ACCEPTANCE_POSTGRES_CONTAINER" if os.environ.get("TEST_POSTGRES_URL") else "ACCEPTANCE_MYSQL_CONTAINER"
     return os.environ[name]
 
 
 def database_settings():
-    postgres = os.environ.get("OPENRUST_TEST_POSTGRES_URL")
-    mysql = os.environ.get("OPENRUST_TEST_MYSQL_URL")
-    sqlite = os.environ.get("OPENRUST_TEST_SMS_SQLITE") == "1"
+    postgres = os.environ.get("TEST_POSTGRES_URL")
+    mysql = os.environ.get("TEST_MYSQL_URL")
+    sqlite = os.environ.get("TEST_SMS_SQLITE") == "1"
     if sum(map(bool, (postgres, mysql, sqlite))) != 1:
         raise RuntimeError("Select exactly one isolated PostgreSQL/MySQL wrapper or temporary SQLite test")
     if sqlite:
         return "sqlite", None
     if postgres:
-        assert os.environ.get("OPENRUST_REQUIRE_POSTGRES") == "1"
+        assert os.environ.get("REQUIRE_POSTGRES") == "1"
         return "pgsql", postgres
-    assert os.environ.get("OPENRUST_REQUIRE_MYSQL") == "1"
+    assert os.environ.get("REQUIRE_MYSQL") == "1"
     return "mysql", mysql
 
 
 def database_rows(container, query):
-    if os.environ.get("OPENRUST_TEST_SMS_SQLITE") == "1":
+    if os.environ.get("TEST_SMS_SQLITE") == "1":
         import sqlite3
         from contextlib import closing
         with closing(sqlite3.connect(f"file:{container}?mode=ro", uri=True)) as connection:
@@ -73,7 +73,7 @@ def database_rows(container, query):
                     rows.extend("\t".join("" if value is None else str(value) for value in row)
                                 for row in connection.execute(statement))
             return "\n".join(rows)
-    if os.environ.get("OPENRUST_TEST_POSTGRES_URL"):
+    if os.environ.get("TEST_POSTGRES_URL"):
         return run([
             "docker", "exec", container, "sh", "-ec",
             'PGPASSWORD="$POSTGRES_PASSWORD" psql -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F "\t" -c "$1"',
@@ -761,7 +761,7 @@ def main():
     requests = Queue()
     with tempfile.TemporaryDirectory(prefix="openrust-sms-app-") as root:
         if driver == "sqlite":
-            os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(Path(root) / "database.sqlite")
+            os.environ["SMS_SQLITE_PATH"] = str(Path(root) / "database.sqlite")
         aliyun_receipts = Queue()
         with MAKE_SERVER(0, lambda *receipt: requests.put(receipt)) as server, provider_server(aliyun_receipts) as aliyun:
             thread = Thread(target=server.serve_forever)
@@ -776,7 +776,7 @@ def main():
                 "CACHE_STORE": os.environ.get("CACHE_STORE", "array"),
                 "DB_CONNECTION": driver,
                 "DB_URL": database_url or "",
-                "DB_DATABASE": os.environ.get("OPENRUST_SMS_SQLITE_PATH", "openrust_acceptance"),
+                "DB_DATABASE": os.environ.get("SMS_SQLITE_PATH", "acceptance_fixture"),
                 "REDIS_HOST": "127.0.0.1",
                 "REDIS_PORT": os.environ["SMS_DEMO_REDIS_PORT"],
                 "REDIS_DB": "0",

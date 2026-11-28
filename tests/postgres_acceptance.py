@@ -11,7 +11,7 @@ import time
 
 LABEL = "org.openrust.acceptance.run"
 DATA_DIR = "/var/lib/postgresql"
-DATABASE = "openrust_acceptance"
+DATABASE = "acceptance_fixture"
 
 
 def docker(*args, timeout=20):
@@ -150,8 +150,8 @@ def main():
             if host != "127.0.0.1" or not separator or not port.isascii() or not port.isdigit():
                 raise RuntimeError("验收 PostgreSQL 未映射到独立的回环端口")
             url = f"postgresql://acceptance:{password}@{address}/{DATABASE}"
-            env = dict(os.environ, OPENRUST_ACCEPTANCE_POSTGRES_CONTAINER=container,
-                       OPENRUST_TEST_POSTGRES_URL=url, OPENRUST_REQUIRE_POSTGRES="1")
+            env = dict(os.environ, ACCEPTANCE_POSTGRES_CONTAINER=container,
+                       TEST_POSTGRES_URL=url, REQUIRE_POSTGRES="1")
             result = run_workload(command, env, lambda: received)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
         print(f"PostgreSQL 验收失败（{type(error).__name__}，批次 {run_id}）", file=sys.stderr)

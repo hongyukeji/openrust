@@ -8,19 +8,19 @@ use openrust::{
     },
     foundation::Application,
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    localization::__,
     routing::RoutingError,
     support::{
         ProviderResult, ServiceProvider,
         facades::{Artisan, Route},
     },
-    localization::__,
     view::{Component, ComponentOutput, ViewResult, view},
 };
 use serde_json::json;
 
 pub struct ProbeProvider(pub PathBuf);
 
-pub fn openrust_providers() -> Vec<Box<dyn ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
     let resources = std::env::var_os("PROBE_RESOURCES").map_or_else(
         || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("resources"),
         PathBuf::from,

@@ -231,10 +231,10 @@ async fn binding_categories_and_mutation_sequences_match_fixed_upstream() {
 
 #[tokio::test]
 async fn changed_bindings_execute_reads_aggregates_writes_and_pagination() -> DatabaseResult<()> {
-    let config = match std::env::var("OPENRUST_TEST_BINDINGS_URL") {
+    let config = match std::env::var("TEST_BINDINGS_URL") {
         Ok(url) => json!({"url":url}),
         Err(_) => {
-            assert!(std::env::var_os("OPENRUST_REQUIRE_BINDINGS").is_none());
+            assert!(std::env::var_os("REQUIRE_BINDINGS").is_none());
             json!({"driver":"sqlite","database":":memory:"})
         }
     };

@@ -479,7 +479,7 @@ impl Listener for Observe {
     }
 }
 async fn start(settings: Json, callbacks: bool, configure: impl FnOnce(&Application)) -> Server {
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap();
+    let url = std::env::var("TEST_MYSQL_URL").unwrap();
     let mut fixture = TestApp::mysql(&url, |builder| {
         builder
             .with_config(|_, _| {
@@ -603,8 +603,8 @@ async fn start(settings: Json, callbacks: bool, configure: impl FnOnce(&Applicat
     }
 }
 fn mysql() -> bool {
-    if std::env::var_os("OPENRUST_TEST_MYSQL_URL").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    if std::env::var_os("TEST_MYSQL_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return false;
     }
     true

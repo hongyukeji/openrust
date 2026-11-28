@@ -55,8 +55,8 @@ fn create() -> Result<Application, Box<dyn std::error::Error + Send + Sync>> {
             use openrust::config::ConfigError;
             let database = match env.get_utf8("USER_STARTER_DIAG_DATABASE")?.unwrap_or("sqlite") {
                 "sqlite" => json!({"driver":"sqlite","database":base.join("database.sqlite")}),
-                "mysql" if env.get_utf8("OPENRUST_REQUIRE_MYSQL")? == Some("1") => {
-                    let url=env.get_utf8("OPENRUST_TEST_MYSQL_URL")?.ok_or(ConfigError::InvalidType { key:"OPENRUST_TEST_MYSQL_URL".into(), expected:"独立MySQL夹具URL" })?;
+                "mysql" if env.get_utf8("REQUIRE_MYSQL")? == Some("1") => {
+                    let url=env.get_utf8("TEST_MYSQL_URL")?.ok_or(ConfigError::InvalidType { key:"TEST_MYSQL_URL".into(), expected:"独立MySQL夹具URL" })?;
                     json!({"driver":"mysql","url":url})
                 }
                 _ => return Err(ConfigError::InvalidType { key:"USER_STARTER_DIAG_DATABASE".into(), expected:"sqlite或独立MySQL夹具" }),

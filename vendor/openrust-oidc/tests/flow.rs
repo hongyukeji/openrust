@@ -506,11 +506,11 @@ async fn real_http_code_pkce_session_rotation_and_protocol_failures() {
 #[tokio::test]
 async fn mysql_shared_session_two_replicas_atomically_claim_callback() {
     use openrust::database::DatabaseManager;
-    let Ok(mysql) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(mysql) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
-    let mut admin=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()}}}))].into())).create().unwrap();
+    let mut admin=Application::configure(std::env::temp_dir()).with_config(|_,_|Ok([("database".into(),json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}))].into())).create().unwrap();
     admin.boot().await.unwrap();
     let db = admin
         .make::<DatabaseManager>()

@@ -155,7 +155,7 @@ impl AsyncRead for FailRead {
 
 #[tokio::test]
 async fn configured_s3_disks_stream_real_objects_and_clean_failed_uploads() {
-    let Some(service) = Service::start("OPENRUST_TEST_S3").await else {
+    let Some(service) = Service::start("TEST_S3").await else {
         return;
     };
     let manager = service.manager();
@@ -307,7 +307,7 @@ async fn wait_for_uploads(service: &Service, expected: usize) {
 
 #[tokio::test]
 async fn acl_compatible_backend_persists_public_and_private_visibility() {
-    let Some(service) = Service::start("OPENRUST_TEST_S3_ACL").await else {
+    let Some(service) = Service::start("TEST_S3_ACL").await else {
         return;
     };
     service.set_ownership(ObjectOwnership::ObjectWriter).await;
@@ -357,7 +357,7 @@ async fn acl_compatible_backend_persists_public_and_private_visibility() {
 
 #[tokio::test]
 async fn acl_disabled_backend_does_not_report_a_public_write_as_successful() {
-    let Some(service) = Service::start("OPENRUST_TEST_S3_NO_ACL").await else {
+    let Some(service) = Service::start("TEST_S3_NO_ACL").await else {
         return;
     };
     service
@@ -414,8 +414,8 @@ async fn anonymous_status(service: &Service, key: &str) -> u16 {
 
 #[tokio::test]
 async fn presigned_download_and_upload_work_without_client_credentials() {
-    let Some(service) = Service::start("OPENRUST_TEST_S3").await else {
-        assert!(env::var_os("OPENRUST_REQUIRE_S3_PRESIGN").is_none());
+    let Some(service) = Service::start("TEST_S3").await else {
+        assert!(env::var_os("REQUIRE_S3_PRESIGN").is_none());
         return;
     };
     let disk = service.manager().disk(None).unwrap();
@@ -590,8 +590,8 @@ async fn temporary_origin_preserves_signed_path_and_version() {
         primitives::ByteStream,
         types::{BucketVersioningStatus, VersioningConfiguration},
     };
-    let Some(service) = Service::start("OPENRUST_TEST_S3").await else {
-        assert!(env::var_os("OPENRUST_REQUIRE_S3_PRESIGN").is_none());
+    let Some(service) = Service::start("TEST_S3").await else {
+        assert!(env::var_os("REQUIRE_S3_PRESIGN").is_none());
         return;
     };
     let manager = service.manager();

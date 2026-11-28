@@ -356,15 +356,12 @@ fn database_config(base: &std::path::Path) -> serde_json::Value {
     {
         "sqlite" => json!({"driver":"sqlite","database":base.join("telescope.sqlite")}),
         "pgsql" => {
-            assert_eq!(
-                std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(),
-                Ok("1")
-            );
-            json!({"driver":"pgsql","url":std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap()})
+            assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+            json!({"driver":"pgsql","url":std::env::var("TEST_POSTGRES_URL").unwrap()})
         }
         "mysql" => {
-            assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-            json!({"driver":"mysql","url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()})
+            assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+            json!({"driver":"mysql","url":std::env::var("TEST_MYSQL_URL").unwrap()})
         }
         driver => panic!("unsupported isolated database {driver}"),
     }
@@ -815,7 +812,7 @@ async fn scheduled_windows_executable_runs_and_reports_the_configured_user() {
 async fn scheduled_linux_executable_persists_the_effective_user_and_output() {
     use std::os::unix::fs::PermissionsExt;
 
-    if std::env::var_os("OPENRUST_TEST_SCHEDULER_LINUX_USER").is_none() {
+    if std::env::var_os("TEST_SCHEDULER_LINUX_USER").is_none() {
         return;
     }
     let mut app = openrust::testing::TestApp::create(|builder| {

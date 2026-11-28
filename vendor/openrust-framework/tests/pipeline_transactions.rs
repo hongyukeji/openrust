@@ -16,8 +16,8 @@ async fn transactional_pipeline_defers_execution_and_commits_or_rolls_back_on_se
 -> TestResult {
     let mut app = TestApp::create(|builder| {
         builder.with_config(|_,_| {
-        let connection = if let Ok(url)=std::env::var("OPENRUST_TEST_PIPELINE_URL") { json!({"url":url}) } else {
-            assert!(std::env::var_os("OPENRUST_REQUIRE_PIPELINE").is_none(),"必须提供隔离数据库连接");
+        let connection = if let Ok(url)=std::env::var("TEST_PIPELINE_URL") { json!({"url":url}) } else {
+            assert!(std::env::var_os("REQUIRE_PIPELINE").is_none(),"必须提供隔离数据库连接");
             json!({"driver":"sqlite","database":":memory:"})
         };
         Ok([("app".into(),json!({"env":"testing","timezone":"UTC"})),("database".into(),json!({"default":"primary","connections":{"primary":connection.clone(),"audit":connection}}))].into())

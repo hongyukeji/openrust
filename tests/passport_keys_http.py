@@ -3,13 +3,13 @@ import argparse, hashlib, json, os, pathlib, signal, socket, subprocess, time, u
 parser=argparse.ArgumentParser();parser.add_argument('--isolated-source',action='store_true',required=True);parser.parse_args()
 work=pathlib.Path(__file__).resolve().parents[1]
 assert not (work/'.git').exists(), 'Run in an exported source snapshot, never the shared checkout'
-assert os.environ.get('OPENRUST_REQUIRE_MYSQL')=='1' and os.environ.get('OPENRUST_TEST_MYSQL_URL')
-container=os.environ['OPENRUST_ACCEPTANCE_MYSQL_CONTAINER']
+assert os.environ.get('REQUIRE_MYSQL')=='1' and os.environ.get('TEST_MYSQL_URL')
+container=os.environ['ACCEPTANCE_MYSQL_CONTAINER']
 inspection=subprocess.run(['docker','inspect',container],capture_output=True,text=True,check=True)
 owner=json.loads(inspection.stdout)[0]
 assert owner['Name'].startswith('/openrust-acceptance-') and owner['Config']['Labels'].get('org.openrust.acceptance.run'), 'Requires the dedicated mysql_acceptance.py instance'
 binary=pathlib.Path(os.environ.get('CARGO_TARGET_DIR',work/'target'))/'debug/main'
-env=os.environ.copy();env.update(APP_BASE_PATH=str(work),APP_ENV='production',APP_DEBUG='false',APP_DISABLED_RUNNERS='queue,schedule,reverb,grpc',APP_KEY='base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',DB_CONNECTION='mysql',DB_URL=os.environ['OPENRUST_TEST_MYSQL_URL'],DB_PREFIX='',PASSPORT_CONNECTION='mysql',SESSION_DRIVER='array',CACHE_STORE='array')
+env=os.environ.copy();env.update(APP_BASE_PATH=str(work),APP_ENV='production',APP_DEBUG='false',APP_DISABLED_RUNNERS='queue,schedule,reverb,grpc',APP_KEY='base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',DB_CONNECTION='mysql',DB_URL=os.environ['TEST_MYSQL_URL'],DB_PREFIX='',PASSPORT_CONNECTION='mysql',SESSION_DRIVER='array',CACHE_STORE='array')
 for key in ['APP_CONFIG_CACHE','APP_PACKAGES_CACHE','APP_ROUTES_CACHE','APP_EVENTS_CACHE','APP_VIEW_CACHE','APP_STORAGE_PATH','PASSPORT_PRIVATE_KEY','PASSPORT_PUBLIC_KEY']:env.pop(key,None)
 (work/'storage').mkdir(exist_ok=True)
 def run(args,expected=0,timeout=60):

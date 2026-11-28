@@ -399,7 +399,7 @@ for selected in (profiles[args.profile],) if args.profile else profiles.values()
     for path in configs.values():
         path.unlink(missing_ok=True)
     port = available_port()
-    database = source / f"{label}.sqlite" if driver == "sqlite" else "openrust_acceptance"
+    database = source / f"{label}.sqlite" if driver == "sqlite" else "acceptance_fixture"
     if driver == "sqlite":
         database.touch()
     env_path = source / ".env"

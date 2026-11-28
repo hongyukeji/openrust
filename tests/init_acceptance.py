@@ -51,7 +51,7 @@ def api_probe(source, runtime, path, token, logfile):
 
 def main():
     root = Path(__file__).resolve().parents[1]
-    stage = Path(os.environ['OPENRUST_INIT_STAGE'])
+    stage = Path(os.environ['INIT_STAGE'])
     source = stage / 'source'
     source.mkdir(parents=True, exist_ok=False)
     checkout = subprocess.run(['git', 'rev-parse', '--show-toplevel'], cwd=root, capture_output=True, text=True)
@@ -74,7 +74,7 @@ def main():
             destination = source / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, destination)
-    url = urllib.parse.urlsplit(os.environ['OPENRUST_TEST_MYSQL_URL'])
+    url = urllib.parse.urlsplit(os.environ['TEST_MYSQL_URL'])
     # This is the harness-owned ephemeral database, never the user's development database.
     env_text = (source / '.env.example').read_text()
     env_text += '\n' + '\n'.join([
@@ -83,21 +83,21 @@ def main():
         f'DB_PASSWORD={urllib.parse.unquote(url.password)}', 'APP_NAME="Init acceptance"',
         'API_PREFIX=api', 'MAIL_FROM_ADDRESS=hello@example.test',
     ]) + '\n'
-    if os.environ.get('OPENRUST_INIT_REDIS_PORT'):
-        env_text += '\n' + '\n'.join(['CACHE_STORE=redis', 'SESSION_DRIVER=redis', 'QUEUE_CONNECTION=redis', 'REDIS_HOST=127.0.0.1', f'REDIS_PORT={os.environ["OPENRUST_INIT_REDIS_PORT"]}', 'REDIS_DB=0']) + '\n'
-    if os.environ.get('OPENRUST_INIT_TEST_INTEGRATIONS'):
+    if os.environ.get('INIT_REDIS_PORT'):
+        env_text += '\n' + '\n'.join(['CACHE_STORE=redis', 'SESSION_DRIVER=redis', 'QUEUE_CONNECTION=redis', 'REDIS_HOST=127.0.0.1', f'REDIS_PORT={os.environ["INIT_REDIS_PORT"]}', 'REDIS_DB=0']) + '\n'
+    if os.environ.get('INIT_TEST_INTEGRATIONS'):
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
             reverb_port=probe.getsockname()[1]
-        env_text += '\n' + '\n'.join(['REVERB_ENABLED=true', 'REVERB_SERVER_HOST=127.0.0.1', f'REVERB_SERVER_PORT={reverb_port}', 'REVERB_HOST=127.0.0.1', f'REVERB_PORT={reverb_port}', 'REVERB_SCHEME=http', 'BROADCAST_CONNECTION=reverb', 'MAIL_MAILER=smtp', 'MAIL_HOST=127.0.0.1', f'MAIL_PORT={os.environ["OPENRUST_INIT_SMTP_PORT"]}', 'MAIL_SCHEME=smtp', 'MAIL_USERNAME=null', 'MAIL_PASSWORD=null']) + '\n'
+        env_text += '\n' + '\n'.join(['REVERB_ENABLED=true', 'REVERB_SERVER_HOST=127.0.0.1', f'REVERB_SERVER_PORT={reverb_port}', 'REVERB_HOST=127.0.0.1', f'REVERB_PORT={reverb_port}', 'REVERB_SCHEME=http', 'BROADCAST_CONNECTION=reverb', 'MAIL_MAILER=smtp', 'MAIL_HOST=127.0.0.1', f'MAIL_PORT={os.environ["INIT_SMTP_PORT"]}', 'MAIL_SCHEME=smtp', 'MAIL_USERNAME=null', 'MAIL_PASSWORD=null']) + '\n'
     (source / '.env').write_text(env_text)
     (source / '.env').chmod(0o600)
     runtime = os.environ.copy()
     runtime['APP_BASE_PATH'] = str(source)
     runtime['RUSTUP_TOOLCHAIN'] = '1.95.0'
     binary = Path(runtime['CARGO_TARGET_DIR']) / 'debug/main'
-    initial_binary = Path(os.environ['OPENRUST_INIT_BINARY'])
-    initial_extensions = ['--extensions=api,broadcasting,reverb,grpc'] if os.environ.get('OPENRUST_INIT_TEST_INTEGRATIONS') else ['--extensions=api']
+    initial_binary = Path(os.environ['INIT_BINARY'])
+    initial_extensions = ['--extensions=api,broadcasting,reverb,grpc'] if os.environ.get('INIT_TEST_INTEGRATIONS') else ['--extensions=api']
     with (stage / 'init.log').open('w') as log:
         subprocess.run([str(initial_binary), 'artisan', 'init', '--no-interaction', *initial_extensions], env=runtime, cwd=source, stdout=log, stderr=subprocess.STDOUT, check=True)
     if initial_extensions == ['--extensions=api']:
@@ -106,14 +106,14 @@ def main():
     key_lines = [line for line in (source / '.env').read_text().splitlines() if line.startswith('APP_KEY=')]
     assert len(key_lines) == 1 and key_lines[0] != 'APP_KEY='
     reverb_credentials = [line for line in (source / '.env').read_text().splitlines() if line.startswith(('REVERB_APP_ID=', 'REVERB_APP_KEY=', 'REVERB_APP_SECRET='))]
-    if os.environ.get('OPENRUST_INIT_TEST_INTEGRATIONS'):
+    if os.environ.get('INIT_TEST_INTEGRATIONS'):
         assert len(reverb_credentials) == 3
     migrations = sorted((source / 'database/migrations').glob('*.rs'))
     plain='init-acceptance-token'
     hashed=hashlib.sha256(plain.encode()).hexdigest()
     sql=("INSERT INTO users (id,name,email,password,created_at,updated_at) VALUES (9871,'API acceptance','init@example.test','not-used',NOW(),NOW());"
          "INSERT INTO personal_access_tokens (id,tokenable_type,tokenable_id,name,token,abilities,created_at,updated_at) VALUES (9871,'app::models::User',9871,'acceptance','"+hashed+"','[\"*\"]',NOW(),NOW());")
-    subprocess.run(['docker','exec',os.environ['OPENRUST_ACCEPTANCE_MYSQL_CONTAINER'],'sh','-ec','MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "$1"','sh',sql],check=True,stdout=subprocess.DEVNULL)
+    subprocess.run(['docker','exec',os.environ['ACCEPTANCE_MYSQL_CONTAINER'],'sh','-ec','MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -e "$1"','sh',sql],check=True,stdout=subprocess.DEVNULL)
     token='9871|'+plain
     api_probe(source,runtime,'/api/user',token,stage/'default-api.log')
     with (source / '.env').open('a') as changed:
@@ -126,7 +126,7 @@ def main():
     assert migrations == sorted((source / 'database/migrations').glob('*.rs'))
     assert reverb_credentials == [line for line in (source / '.env').read_text().splitlines() if line.startswith(('REVERB_APP_ID=', 'REVERB_APP_KEY=', 'REVERB_APP_SECRET='))]
     assert 'API_PREFIX=api' in (source / '.env').read_text()
-    if os.environ.get('OPENRUST_INIT_TEST_INTERACTIVE'):
+    if os.environ.get('INIT_TEST_INTERACTIVE'):
         master, slave = pty.openpty()
         interactive = subprocess.Popen([str(binary), 'artisan', 'init'], cwd=source, env=runtime, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         os.close(slave)
@@ -185,7 +185,7 @@ def main():
     selected_keys=[line for line in (source / '.env.acceptance').read_text().splitlines() if line.startswith('APP_KEY=')]
     assert len(selected_keys)==1 and selected_keys[0]!='APP_KEY='
     assert selected_keys!=key_lines
-    if os.environ.get('OPENRUST_INIT_REDIS_PORT'):
+    if os.environ.get('INIT_REDIS_PORT'):
         with (stage / 'worker.log').open('w') as log:
             subprocess.run([str(binary), 'artisan', 'queue:work', 'redis', '--stop-when-empty'], cwd=source, env=runtime, stdout=log, stderr=subprocess.STDOUT, check=True, timeout=20)
     sock = socket.socket()
@@ -236,7 +236,7 @@ def main():
             assert (source / 'vendor/openrust-framework/src/localization/lang/zh-Hant/welcome.json').is_file()
             assert not (source / 'lang/zh_CN').exists()
             assert not (source / 'lang/zh_TW').exists()
-            if os.environ.get('OPENRUST_INIT_TEST_INTEGRATIONS'):
+            if os.environ.get('INIT_TEST_INTEGRATIONS'):
                 key=next(line.split('=',1)[1] for line in reverb_credentials if line.startswith('REVERB_APP_KEY='))
                 key=json.loads(key) if key.startswith('"') else key
                 with socket.create_connection(('127.0.0.1', reverb_port), timeout=5) as ws:
@@ -260,7 +260,7 @@ def main():
 def integrations_main():
     global main
     original=main
-    if not os.environ.get('OPENRUST_INIT_TEST_INTEGRATIONS'):
+    if not os.environ.get('INIT_TEST_INTEGRATIONS'):
         return
     class Smtp(socketserver.StreamRequestHandler):
         def handle(self):
@@ -287,7 +287,7 @@ def integrations_main():
         with Server(('127.0.0.1',0),Smtp) as server:
             server.deliveries=0
             server.checks=0
-            os.environ['OPENRUST_INIT_SMTP_PORT']=str(server.server_address[1])
+            os.environ['INIT_SMTP_PORT']=str(server.server_address[1])
             thread=threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -301,13 +301,13 @@ def integrations_main():
 
 if __name__ == '__main__':
     integrations_main()
-    if os.environ.get('OPENRUST_INIT_USE_REDIS'):
+    if os.environ.get('INIT_USE_REDIS'):
         name = f'openrust-init-redis-{os.getpid()}'
         image = subprocess.check_output(['docker', 'image', 'inspect', '--format', '{{.Id}}', 'redis:8'], text=True).strip()
         try:
             subprocess.run(['docker', 'run', '--rm', '--detach', '--name', name, '--tmpfs', '/data:rw,size=128m', '--publish', '127.0.0.1::6379', image], check=True, stdout=subprocess.DEVNULL)
             port = subprocess.check_output(['docker', 'port', name, '6379/tcp'], text=True).strip().rsplit(':',1)[1]
-            os.environ['OPENRUST_INIT_REDIS_PORT'] = port
+            os.environ['INIT_REDIS_PORT'] = port
             main()
         finally:
             subprocess.run(['docker', 'container', 'rm', '--force', name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

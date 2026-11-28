@@ -84,7 +84,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigEr
         ),
         (
             "database".into(),
-            json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap_or_default()}}}),
+            json!({"default":"mysql","connections":{"mysql":{"url":std::env::var("TEST_MYSQL_URL").unwrap_or_default()}}}),
         ),
         (
             "queue".into(),
@@ -561,7 +561,7 @@ async fn run_acceptance() {
     right_server.abort();
     let _ = left_server.await;
     let _ = right_server.await;
-    if std::env::var_os("OPENRUST_TEST_MYSQL_URL").is_some() {
+    if std::env::var_os("TEST_MYSQL_URL").is_some() {
         worker_acceptance(&right).await;
         let custom = Root::new();
         let directory = custom.0.join("custom-worker-storage");
@@ -584,7 +584,7 @@ async fn run_acceptance() {
         println!("Pail MySQL Worker and isolated callbacks honor custom application storage path");
     } else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "MySQL URL required"
         );
         eprintln!("Pail MySQL Worker acceptance skipped because no URL was provided");

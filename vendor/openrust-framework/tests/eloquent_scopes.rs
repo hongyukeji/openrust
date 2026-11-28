@@ -121,10 +121,10 @@ impl Scope<Item> for Extended {
     }
 }
 fn connect() -> Connection {
-    let config = match std::env::var("OPENRUST_TEST_SCOPE_URL") {
+    let config = match std::env::var("TEST_SCOPE_URL") {
         Ok(url) => json!({"url":url}),
         Err(_) => {
-            assert!(std::env::var_os("OPENRUST_REQUIRE_SCOPE").is_none());
+            assert!(std::env::var_os("REQUIRE_SCOPE").is_none());
             json!({"driver":"sqlite","database":":memory:"})
         }
     };

@@ -31,7 +31,7 @@ def exercise(binary, driver, database_url, root):
         "APP_KEY": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "CACHE_STORE": "file", "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
         "DRIVER_HTTP": "1", "DB_CONNECTION": driver, "QUEUE_CONNECTION": "database",
-        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "openrust_acceptance",
+        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "acceptance_fixture",
         "PAY_FIXTURE_MERCHANT": "merchant-original",
     }
     if database_url:

@@ -178,7 +178,7 @@ async fn verify(database: serde_json::Value) {
         std::fs::File::create(&file).unwrap();
         database["connections"]["fixture"]["database"] = json!(file);
     }
-    if let Ok(url) = std::env::var("OPENRUST_USER_KIT_READ_URL") {
+    if let Ok(url) = std::env::var("USER_KIT_READ_URL") {
         database["connections"]["fixture"]["read"] = json!({"url":url});
     }
     std::fs::write(
@@ -1009,14 +1009,14 @@ async fn sqlite_passwordless_revocation_rejects_sessions_tokens_and_stale_issuan
 #[tokio::test]
 #[ignore = "必须提供独占MySQL 8.4连接"]
 async fn mysql_passwordless_revocation_rejects_sessions_tokens_and_stale_issuance() {
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").expect("必须提供独占MySQL");
+    let url = std::env::var("TEST_MYSQL_URL").expect("必须提供独占MySQL");
     verify(json!({"default":"fixture","connections":{"fixture":{"driver":"mysql","url":url}}}))
         .await;
 }
 #[tokio::test]
 #[ignore = "必须提供独占PostgreSQL 18连接"]
 async fn postgres_passwordless_revocation_rejects_sessions_tokens_and_stale_issuance() {
-    let url = std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("必须提供独占PostgreSQL");
+    let url = std::env::var("TEST_POSTGRES_URL").expect("必须提供独占PostgreSQL");
     verify(json!({"default":"fixture","connections":{"fixture":{"driver":"pgsql","url":url}}}))
         .await;
 }

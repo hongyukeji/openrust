@@ -87,8 +87,8 @@ async fn kernel() -> (tempfile::TempDir, Kernel) {
     std::fs::write(root.path().join("document.txt"), "download-content").unwrap();
     let app = Application::configure(root.path().to_path_buf())
         .with_config(|root, _| {
-            let database = std::env::var("OPENRUST_TEST_FACADE_MYSQL_URL").ok();
-            assert!(database.is_some() || std::env::var_os("OPENRUST_REQUIRE_FACADE_MYSQL").is_none(), "MySQL 门面验收缺少独立数据库连接");
+            let database = std::env::var("TEST_FACADE_MYSQL_URL").ok();
+            assert!(database.is_some() || std::env::var_os("REQUIRE_FACADE_MYSQL").is_none(), "MySQL 门面验收缺少独立数据库连接");
             let table = format!("facade_sessions_{}", root.file_name().unwrap().to_string_lossy().chars().filter(char::is_ascii_alphanumeric).collect::<String>());
             let mut config = BTreeMap::from([
                 ("app".into(), json!({"name":"Facade App", "env":"testing","url":"http://example.test","key":"a".repeat(32),"locale":"en","supported_locales":[]})),
@@ -156,7 +156,7 @@ async fn kernel() -> (tempfile::TempDir, Kernel) {
         .create().unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
-    if std::env::var_os("OPENRUST_TEST_FACADE_MYSQL_URL").is_some() {
+    if std::env::var_os("TEST_FACADE_MYSQL_URL").is_some() {
         let owner = kernel.get_application();
         let table = owner
             .config()

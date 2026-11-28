@@ -52,7 +52,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigEr
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap();
+    let url = std::env::var("TEST_MYSQL_URL").unwrap();
     Ok(BTreeMap::from([
         ("app".into(), json!({"env":"testing"})),
         (
@@ -87,12 +87,12 @@ fn application(registered: bool) -> TestApp {
 }
 #[tokio::test]
 async fn mysql_published_schema_matches_fixed_php_and_migration_connections_are_isolated() {
-    let Ok(_) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
+    let Ok(_) = std::env::var("TEST_MYSQL_URL") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "required MySQL URL missing"
         );
-        eprintln!("SKIP MySQL 8.4: OPENRUST_TEST_MYSQL_URL not supplied");
+        eprintln!("SKIP MySQL 8.4: TEST_MYSQL_URL not supplied");
         return;
     };
     let corpus: serde_json::Value =

@@ -38,9 +38,9 @@ def execute(args):
         env["DB_DATABASE"] = str(database)
     else:
         provider = {"pgsql": "POSTGRES", "mysql": "MYSQL"}[args.driver]
-        assert env[f"OPENRUST_REQUIRE_{provider}"] == "1"
-        assert env[f"OPENRUST_ACCEPTANCE_{provider}_CONTAINER"]
-        env["DB_URL"] = env[f"OPENRUST_TEST_{provider}_URL"]
+        assert env[f"REQUIRE_{provider}"] == "1"
+        assert env[f"ACCEPTANCE_{provider}_CONTAINER"]
+        env["DB_URL"] = env[f"TEST_{provider}_URL"]
 
     binary = args.binary.resolve()
     off = {"L10N_ENABLED": "0", "APP_CONFIG_CACHE": str(stage / "uncached.json")}

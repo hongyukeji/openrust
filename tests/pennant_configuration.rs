@@ -24,15 +24,12 @@ fn native_artisan_discovers_pennant_and_preserves_published_and_cached_configura
     let url = match driver.as_str() {
         "sqlite" => None,
         "pgsql" => {
-            assert_eq!(
-                std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(),
-                Ok("1")
-            );
-            Some(std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap())
+            assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+            Some(std::env::var("TEST_POSTGRES_URL").unwrap())
         }
         "mysql" => {
-            assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-            Some(std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap())
+            assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+            Some(std::env::var("TEST_MYSQL_URL").unwrap())
         }
         _ => panic!("unsupported isolated driver"),
     };

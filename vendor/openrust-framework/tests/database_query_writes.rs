@@ -28,18 +28,15 @@ fn record<const N: usize>(values: [(&str, Value); N]) -> Record {
 }
 
 fn mysql_url() -> Option<String> {
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let url = std::env::var("TEST_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_MYSQL").is_none());
     url
 }
 
 #[tokio::test]
 async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
-    let postgres = std::env::var("OPENRUST_TEST_POSTGRES_INSERT_RESULTS_URL").ok();
-    assert!(
-        postgres.is_some()
-            || std::env::var_os("OPENRUST_REQUIRE_POSTGRES_INSERT_RESULTS").is_none()
-    );
+    let postgres = std::env::var("TEST_POSTGRES_INSERT_RESULTS_URL").ok();
+    assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_INSERT_RESULTS").is_none());
     let sqlite = connection(json!({"driver":"sqlite","database":":memory:","prefix":"app_"}));
     let mut databases = vec![(sqlite, "integer primary key autoincrement")];
     if let Some(url) = postgres {
@@ -196,17 +193,15 @@ async fn inserted_ids_and_conflict_returning_follow_driver_contracts() {
 #[tokio::test]
 async fn update_assignments_accept_values_expressions_and_scalar_queries() {
     let sqlite = connection(json!({"driver":"sqlite","database":":memory:","prefix":"app_"}));
-    let postgres = std::env::var("OPENRUST_TEST_POSTGRES_UPDATE_VALUES_URL").ok();
-    assert!(
-        postgres.is_some() || std::env::var_os("OPENRUST_REQUIRE_POSTGRES_UPDATE_VALUES").is_none()
-    );
-    let sql_server = std::env::var("OPENRUST_TEST_SQL_SERVER_URL").ok();
-    assert!(sql_server.is_some() || std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let postgres = std::env::var("TEST_POSTGRES_UPDATE_VALUES_URL").ok();
+    assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_UPDATE_VALUES").is_none());
+    let sql_server = std::env::var("TEST_SQL_SERVER_URL").ok();
+    assert!(sql_server.is_some() || std::env::var_os("REQUIRE_SQL_SERVER").is_none());
     let mut databases = vec![(sqlite, "sqlite", "text")];
     for (url, driver, json_type) in [
         (mysql_url(), "mysql", "json"),
         (
-            std::env::var("OPENRUST_TEST_MARIADB_UPDATE_VALUES_URL").ok(),
+            std::env::var("TEST_MARIADB_UPDATE_VALUES_URL").ok(),
             "mariadb",
             "json",
         ),
@@ -373,10 +368,10 @@ async fn native_query_locks_skip_and_revisit_rows() {
             .unwrap(),
         sqlite.table("lock_rows").to_sql().unwrap()
     );
-    let postgres = std::env::var("OPENRUST_TEST_POSTGRES_LOCK_URL").ok();
-    assert!(postgres.is_some() || std::env::var_os("OPENRUST_REQUIRE_POSTGRES_LOCK").is_none());
-    let sql_server = std::env::var("OPENRUST_TEST_SQL_SERVER_URL").ok();
-    assert!(sql_server.is_some() || std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let postgres = std::env::var("TEST_POSTGRES_LOCK_URL").ok();
+    assert!(postgres.is_some() || std::env::var_os("REQUIRE_POSTGRES_LOCK").is_none());
+    let sql_server = std::env::var("TEST_SQL_SERVER_URL").ok();
+    assert!(sql_server.is_some() || std::env::var_os("REQUIRE_SQL_SERVER").is_none());
     for (url, native, before_where) in [
         (mysql_url(), "for update skip locked", false),
         (postgres, "for update skip locked", false),
@@ -546,12 +541,9 @@ async fn query_index_hints_follow_driver_rules() {
         postgres.table("index_items").to_sql().unwrap()
     );
 
-    for url in [
-        mysql_url(),
-        std::env::var("OPENRUST_TEST_MARIADB_INDEX_URL").ok(),
-    ]
-    .into_iter()
-    .flatten()
+    for url in [mysql_url(), std::env::var("TEST_MARIADB_INDEX_URL").ok()]
+        .into_iter()
+        .flatten()
     {
         let db = connection(json!({"url":url, "prefix":"app_"}));
         db.unprepared(
@@ -593,8 +585,8 @@ async fn query_index_hints_follow_driver_rules() {
 
 #[tokio::test]
 async fn sql_server_combines_index_and_lock_hints() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let db = connection(json!({"url":url, "prefix":"app_"}));
@@ -654,7 +646,7 @@ async fn cross_and_straight_join_variants() {
     if let Some(url) = mysql_url() {
         connections.push((connection(json!({"url":url, "prefix":"app_"})), true));
     }
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MARIADB_JOIN_URL") {
+    if let Ok(url) = std::env::var("TEST_MARIADB_JOIN_URL") {
         connections.push((connection(json!({"url":url, "prefix":"app_"})), true));
     }
     for (db, mysql_family) in connections {
@@ -740,8 +732,8 @@ async fn cross_and_straight_join_variants() {
 
 #[tokio::test]
 async fn postgres_bounded_update_preserves_other_partitions() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_BOUNDED_WRITES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES_BOUNDED_WRITES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_BOUNDED_WRITES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_BOUNDED_WRITES").is_none());
         return;
     };
     let db = connection(json!({"url":url, "prefix":"app_"}));
@@ -792,8 +784,8 @@ async fn postgres_update_from_sources_conditions_and_rollback() {
             .await,
         Err(DatabaseError::UnsupportedOperation("updateFrom"))
     ));
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_UPDATE_FROM_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES_UPDATE_FROM").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_UPDATE_FROM_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_UPDATE_FROM").is_none());
         return;
     };
     let db = connection(json!({"url":url, "prefix":"app_"}));
@@ -934,14 +926,14 @@ async fn postgres_update_from_sources_conditions_and_rollback() {
 async fn correlated_lateral_joins_on_postgres_and_sql_server() {
     for (url_var, required_var, inner_operator, left_operator) in [
         (
-            "OPENRUST_TEST_POSTGRES_LATERAL_URL",
-            "OPENRUST_REQUIRE_POSTGRES_LATERAL",
+            "TEST_POSTGRES_LATERAL_URL",
+            "REQUIRE_POSTGRES_LATERAL",
             "inner join lateral",
             "left join lateral",
         ),
         (
-            "OPENRUST_TEST_SQL_SERVER_URL",
-            "OPENRUST_REQUIRE_SQL_SERVER",
+            "TEST_SQL_SERVER_URL",
+            "REQUIRE_SQL_SERVER",
             "cross apply",
             "outer apply",
         ),
@@ -1045,8 +1037,8 @@ async fn correlated_lateral_joins_on_postgres_and_sql_server() {
 
 #[tokio::test]
 async fn sql_server_joined_and_bounded_writes() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let db = connection(json!({"url":url, "prefix":"app_"}));
@@ -1210,8 +1202,8 @@ async fn sql_server_joined_and_bounded_writes() {
 
 #[tokio::test]
 async fn sql_server_truncate_and_json_write_boundary() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let db = connection(json!({"url":url, "prefix":"app_"}));
@@ -1321,8 +1313,8 @@ async fn sql_server_truncate_and_json_write_boundary() {
 
 #[tokio::test]
 async fn postgres_truncate_restarts_identities_with_configured_cascade_and_rollback() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_TRUNCATE_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES_TRUNCATE").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_TRUNCATE_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES_TRUNCATE").is_none());
         return;
     };
     let db = connection(json!({"url":url, "prefix":"app_"}));
@@ -2015,10 +2007,8 @@ async fn sqlite_upsert_applies_mixed_assignments_only_on_conflict() {
 #[tokio::test]
 async fn mysql_family_reports_changed_rows_by_default() {
     let mysql = mysql_url();
-    let mariadb = std::env::var("OPENRUST_TEST_MARIADB_AFFECTED_ROWS_URL").ok();
-    assert!(
-        mariadb.is_some() || std::env::var_os("OPENRUST_REQUIRE_MARIADB_AFFECTED_ROWS").is_none()
-    );
+    let mariadb = std::env::var("TEST_MARIADB_AFFECTED_ROWS_URL").ok();
+    assert!(mariadb.is_some() || std::env::var_os("REQUIRE_MARIADB_AFFECTED_ROWS").is_none());
 
     for url in mysql.iter().chain(&mariadb) {
         let db = connection(json!({"url": url}));

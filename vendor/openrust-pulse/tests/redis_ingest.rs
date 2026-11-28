@@ -71,10 +71,10 @@ impl Storage for Sink {
     }
 }
 #[tokio::test]
-#[ignore = "requires isolated Redis 8 fixture and OPENRUST_TEST_REDIS_URL"]
+#[ignore = "requires isolated Redis 8 fixture and TEST_REDIS_URL"]
 async fn redis_stream_batches_retry_without_deleting_failed_storage_and_trim_retention() {
     let prefix = format!("pulse-test-{:032x}:", fastrand::u128(..));
-    let config=openrust::config::Repository::new([("database".into(),json!({"redis":{"options":{"prefix":prefix},"default":{"url":std::env::var("OPENRUST_TEST_REDIS_URL").expect("isolated Redis fixture URL")}}}))].into());
+    let config=openrust::config::Repository::new([("database".into(),json!({"redis":{"options":{"prefix":prefix},"default":{"url":std::env::var("TEST_REDIS_URL").expect("isolated Redis fixture URL")}}}))].into());
     let connection = openrust::redis::RedisManager::new(Arc::new(config))
         .connection(None)
         .unwrap();

@@ -15,13 +15,12 @@ use std::{collections::BTreeMap, time::Duration};
 mod user;
 
 fn settings(encrypt: bool) -> BTreeMap<String, Json> {
-    let driver =
-        std::env::var("OPENRUST_SESSION_DEVICE_DATABASE").unwrap_or_else(|_| "sqlite".into());
+    let driver = std::env::var("SESSION_DEVICE_DATABASE").unwrap_or_else(|_| "sqlite".into());
     let connection = if driver == "sqlite" {
         json!({"driver":"sqlite","database":":memory:"})
     } else {
         assert!(matches!(driver.as_str(), "mysql" | "pgsql"));
-        json!({"url":std::env::var("OPENRUST_SESSION_DEVICE_DATABASE_URL").expect("external device tests require an isolated database URL")})
+        json!({"url":std::env::var("SESSION_DEVICE_DATABASE_URL").expect("external device tests require an isolated database URL")})
     };
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let suffix = format!(

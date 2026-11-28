@@ -24,9 +24,9 @@ def main():
     binary=args.binary.resolve()
     with tempfile.TemporaryDirectory(dir=ROOT/"target/tmp",prefix="webhook-worker-") as tmp:
         root=Path(tmp)
-        if driver=="sqlite":os.environ["OPENRUST_SMS_SQLITE_PATH"]=str(root/"database.sqlite")
+        if driver=="sqlite":os.environ["SMS_SQLITE_PATH"]=str(root/"database.sqlite")
         env=os.environ|{"APP_BASE_PATH":tmp,"APP_ENV":"testing","APP_DEBUG":"false","DB_CONNECTION":driver,
-            "DB_DATABASE":os.environ.get("OPENRUST_SMS_SQLITE_PATH","openrust_acceptance"),
+            "DB_DATABASE":os.environ.get("SMS_SQLITE_PATH","acceptance_fixture"),
             "CACHE_STORE":"file","SESSION_DRIVER":"array","APP_DISABLED_RUNNERS":"queue,schedule",
             "APP_CONFIG_CACHE":str(root/"configuration.json"),"QUEUE_CONNECTION":"database","DB_QUEUE":"webhook-primitives",
             "FIXTURE_SPATIE_SECRET":"worker-private-key","FIXTURE_STANDARD_SECRET":"whsec_C2FVsBQIhrscChlQIMV+b5sSYspob7oD"}

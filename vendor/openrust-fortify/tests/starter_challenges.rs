@@ -12,7 +12,7 @@ use serde_json::json;
 
 async fn verify(mut database: serde_json::Value) {
     let root = Root::new();
-    if let Ok(url) = std::env::var("OPENRUST_USER_KIT_READ_URL") {
+    if let Ok(url) = std::env::var("USER_KIT_READ_URL") {
         database["read"] = json!({"url":url});
     }
     std::fs::write(
@@ -143,13 +143,13 @@ async fn sqlite_atomic_challenges_are_bound_expiring_and_single_use() {
 #[tokio::test]
 #[ignore = "需要独立MySQL 8.4连接"]
 async fn mysql_atomic_challenges_are_bound_expiring_and_single_use() {
-    verify(json!({"url":std::env::var("OPENRUST_TEST_MYSQL_URL").expect("必须提供独立MySQL连接")}))
-        .await;
+    verify(json!({"url":std::env::var("TEST_MYSQL_URL").expect("必须提供独立MySQL连接")})).await;
 }
 #[tokio::test]
 #[ignore = "需要独立PostgreSQL连接"]
 async fn postgres_atomic_challenges_are_bound_expiring_and_single_use() {
-    verify(json!({"url":std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("必须提供独立PostgreSQL连接")})).await;
+    verify(json!({"url":std::env::var("TEST_POSTGRES_URL").expect("必须提供独立PostgreSQL连接")}))
+        .await;
 }
 
 struct Root(std::path::PathBuf);

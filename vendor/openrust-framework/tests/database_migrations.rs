@@ -157,8 +157,8 @@ static PG_ENTRIES: &[MigrationEntry] = &[
 
 #[tokio::test]
 async fn postgres_migration_transactions_roll_back_schema_and_data_before_updating_the_ledger() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MIGRATION_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MIGRATION_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_MIGRATION_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_MIGRATION_POSTGRES").is_none());
         return;
     };
     assert_migration_transaction_rollback("pgsql", &url, PG_ENTRIES).await;
@@ -186,8 +186,8 @@ static SQL_SERVER_ENTRIES: &[MigrationEntry] = &[
 
 #[tokio::test]
 async fn sql_server_migration_transactions_roll_back_schema_and_data_before_updating_the_ledger() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     assert_migration_transaction_rollback("sqlsrv", &url, SQL_SERVER_ENTRIES).await;
@@ -277,12 +277,12 @@ async fn mysql_migration_repository_projects_history_and_selects_the_latest_batc
         migrations::{DatabaseMigrationRepository, MigrationRepositoryInterface},
     };
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let mut reader = url::Url::parse(&url).unwrap();
-    reader.set_path("/openrust_missing_ledger_replica");
+    reader.set_path("/missing_ledger_replica");
     let manager = Arc::new(DatabaseManager::new(
         Arc::new(Repository::new(BTreeMap::from([(
             "database".into(),
@@ -347,8 +347,8 @@ async fn mysql_artisan_excludes_named_pending_migrations_per_application() {
         testing::TestApp,
     };
 
-    if std::env::var_os("OPENRUST_TEST_MYSQL_URL").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    if std::env::var_os("TEST_MYSQL_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     }
     const FIRST_PATH: &str = "database/migrations/0001_create_first.rs";
@@ -360,7 +360,7 @@ async fn mysql_artisan_excludes_named_pending_migrations_per_application() {
         TestApp::create(|builder| {
             builder
                 .with_config(|_, _| {
-                    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap();
+                    let url = std::env::var("TEST_MYSQL_URL").unwrap();
                     Ok([(
                         "database".into(),
                         json!({
@@ -425,8 +425,8 @@ async fn mysql_artisan_excludes_named_pending_migrations_per_application() {
 async fn mysql_artisan_status_distinguishes_initial_skips_from_pending() {
     use openrust::testing::TestApp;
 
-    if std::env::var_os("OPENRUST_TEST_MYSQL_URL").is_none() {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    if std::env::var_os("TEST_MYSQL_URL").is_none() {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     }
     const FIRST_PATH: &str = "database/migrations/0001_initial_skip.rs";
@@ -439,7 +439,7 @@ async fn mysql_artisan_status_distinguishes_initial_skips_from_pending() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
-                let url = std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap();
+                let url = std::env::var("TEST_MYSQL_URL").unwrap();
                 Ok([(
                     "database".into(),
                     json!({
@@ -645,7 +645,7 @@ async fn mysql_artisan_dispatches_migration_and_schema_lifecycle_events() {
         },
     };
 
-    if std::env::var_os("OPENRUST_TEST_MIGRATION_EVENTS").is_none() {
+    if std::env::var_os("TEST_MIGRATION_EVENTS").is_none() {
         return;
     }
 
@@ -672,7 +672,7 @@ async fn mysql_artisan_dispatches_migration_and_schema_lifecycle_events() {
     ];
 
     fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
-        let mysql = std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap();
+        let mysql = std::env::var("TEST_MYSQL_URL").unwrap();
         Ok(BTreeMap::from([(
             "database".into(),
             json!({

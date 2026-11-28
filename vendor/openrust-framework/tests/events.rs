@@ -552,7 +552,7 @@ async fn verify_class_listeners(connection: Json) {
 #[tokio::test]
 async fn class_listeners_resolve_lazily_in_their_application() {
     verify_class_listeners(json!({"driver":"sqlite", "database":":memory:"})).await;
-    if let Ok(url) = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_ELOQUENT_MYSQL_URL") {
         verify_class_listeners(json!({"url":url})).await;
     }
 }
@@ -564,8 +564,8 @@ async fn event_delivery_over_http_on_sqlite() {
 
 #[tokio::test]
 async fn event_delivery_over_http_on_mysql() {
-    let url = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
         verify(json!({"url":url})).await;
     }

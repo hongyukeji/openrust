@@ -103,9 +103,9 @@ async fn worker_flushes_each_attempt_after_event_with_original_scope_and_failure
         .unwrap();
     app.boot().await.unwrap();
     let config = app.config().unwrap();
-    let database = match std::env::var("OPENRUST_DEFER_DATABASE_DRIVER").as_deref() {
+    let database = match std::env::var("DEFER_DATABASE_DRIVER").as_deref() {
         Ok(driver @ ("mysql" | "pgsql")) => {
-            json!({"driver":driver,"url":std::env::var("OPENRUST_DEFER_DATABASE_URL").expect("explicit database URL required")})
+            json!({"driver":driver,"url":std::env::var("DEFER_DATABASE_URL").expect("explicit database URL required")})
         }
         Ok(other) => panic!("unsupported test driver {other}"),
         Err(_) => json!({"driver":"sqlite","database":root.path().join("jobs.sqlite")}),

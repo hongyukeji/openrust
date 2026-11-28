@@ -152,9 +152,9 @@ fn builtin_registry() -> Arc<MigrationRegistry> {
 
 #[tokio::test]
 async fn all_builtin_migrations_write_localized_comments_on_postgres() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none(),
+            std::env::var_os("REQUIRE_POSTGRES").is_none(),
             "PostgreSQL required"
         );
         return;
@@ -285,11 +285,11 @@ async fn mysql_comments_select_the_app_language_in_pretend_mode() {
 async fn builtin_migrations_run_on_mysql_and_sqlite() {
     let languages = Languages::new();
     let mut connections = vec![("sqlite", json!({"driver":"sqlite","database":":memory:"}))];
-    if let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
         connections.push(("mysql", json!({"url":url})));
     } else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "MySQL required"
         );
     }

@@ -63,7 +63,7 @@ fn configuration(_: &Path, _: &Environment) -> Result<BTreeMap<String, Json>, Co
         std::process::id(),
         NEXT.fetch_add(1, Ordering::Relaxed)
     );
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL")
+    let url = std::env::var("TEST_MYSQL_URL")
         .unwrap_or_else(|_| "mysql://unused@127.0.0.1:9/unused".into());
     Ok(BTreeMap::from([
         (
@@ -82,11 +82,11 @@ fn configuration(_: &Path, _: &Environment) -> Result<BTreeMap<String, Json>, Co
     ]))
 }
 fn mysql_required() -> bool {
-    if std::env::var_os("OPENRUST_TEST_MYSQL_URL").is_some() {
+    if std::env::var_os("TEST_MYSQL_URL").is_some() {
         return true;
     }
     assert!(
-        std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+        std::env::var_os("REQUIRE_MYSQL").is_none(),
         "required MySQL URL missing"
     );
     eprintln!("SKIP MySQL client lookup: URL missing");

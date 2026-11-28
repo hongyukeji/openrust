@@ -75,7 +75,7 @@ def main():
             time.sleep(1.3)
             assert pending not in (root / 'completed.log').read_text()
             # An ordinary worker must not inherit Horizon pause from a process environment marker.
-            normal_env = dict(env, OPENRUST_HORIZON_SUPERVISOR='stale-marker')
+            normal_env = dict(env, HORIZON_SUPERVISOR='stale-marker')
             result = subprocess.run([binary, 'artisan', 'queue:work', '--once', '--force'], env=normal_env, capture_output=True, text=True, timeout=10)
             assert result.returncode == 0, result.stderr
             assert pending in (root / 'completed.log').read_text()

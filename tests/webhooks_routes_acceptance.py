@@ -1243,11 +1243,11 @@ def check_attachment_storage(binary, env, root, port, driver, sql):
                 result = subprocess.run(
                     ["powershell.exe", "-NoProfile", "-Command",
                      "$ErrorActionPreference = 'Stop'; "
-                     "$acl = [IO.FileInfo]::new($env:OPENRUST_TEST_ATTACHMENT_PATH).GetAccessControl(); "
+                     "$acl = [IO.FileInfo]::new($env:TEST_ATTACHMENT_PATH).GetAccessControl(); "
                      "if (-not $acl.AreAccessRulesProtected) { exit 1 }; "
                      "$acl.Access | ForEach-Object { "
                      "$_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value }"],
-                    env=os.environ | {"OPENRUST_TEST_ATTACHMENT_PATH": str(obj)},
+                    env=os.environ | {"TEST_ATTACHMENT_PATH": str(obj)},
                     capture_output=True, text=True, timeout=15,
                 )
                 assert result.returncode == 0, (result.stdout, result.stderr)
@@ -1362,8 +1362,8 @@ def check_dispatch_recovery(binary, env, root, port, driver, sql):
     from uuid import uuid4
 
     scope = "webhook-recovery-scope"
-    redis = os.environ.get("OPENRUST_TEST_WEBHOOK_REDIS_URL")
-    redis_container = os.environ.get("OPENRUST_TEST_WEBHOOK_REDIS_CONTAINER")
+    redis = os.environ.get("TEST_WEBHOOK_REDIS_URL")
+    redis_container = os.environ.get("TEST_WEBHOOK_REDIS_CONTAINER")
     assert not redis or redis_container, "Redis 验收需要隔离容器名称"
     connection = "redis" if redis else "foreign-database"
     current = env | {"FIXTURE_RECOVERY_QUEUE": connection}
@@ -1815,10 +1815,10 @@ def main():
  driver,url=helpers["database_settings"]();binary=args.binary.resolve();requests=workers=0
  with tempfile.TemporaryDirectory(dir=ROOT/"target/tmp",prefix="webhook-routes-") as tmp:
   root=Path(tmp)
-  if driver=="sqlite":os.environ["OPENRUST_SMS_SQLITE_PATH"]=str(root/"database.sqlite")
+  if driver=="sqlite":os.environ["SMS_SQLITE_PATH"]=str(root/"database.sqlite")
   with socket.socket() as sock:sock.bind(("127.0.0.1",0));port=sock.getsockname()[1]
   env=os.environ|{"APP_BASE_PATH":tmp,"APP_HOST":"127.0.0.1","APP_PORT":str(port),"APP_URL":f"http://127.0.0.1:{port}","APP_ENV":"testing","APP_DEBUG":"false","DB_CONNECTION":driver,
-   "DB_DATABASE":os.environ.get("OPENRUST_SMS_SQLITE_PATH","openrust_acceptance"),"CACHE_STORE":"file","SESSION_DRIVER":"array","APP_DISABLED_RUNNERS":"queue,schedule",
+   "DB_DATABASE":os.environ.get("SMS_SQLITE_PATH","acceptance_fixture"),"CACHE_STORE":"file","SESSION_DRIVER":"array","APP_DISABLED_RUNNERS":"queue,schedule",
    "APP_CONFIG_CACHE":str(root/"configuration.json"),"APP_ROUTES_CACHE":str(root/"routes.json"),"QUEUE_CONNECTION":"database","APP_KEY":"base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","APP_SUPPORTED_LOCALES":"",
    "FIXTURE_SPATIE_SECRET":SECRET,"FIXTURE_STANDARD_SECRET":STANDARD}
   if url:env["DB_URL"]=url

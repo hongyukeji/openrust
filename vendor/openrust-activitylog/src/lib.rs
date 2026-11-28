@@ -51,7 +51,7 @@ impl From<openrust::database::DatabaseError> for Error {
         Self::Database(value)
     }
 }
-pub fn openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
     vec![Box::new(ActivitylogServiceProvider)]
 }
 

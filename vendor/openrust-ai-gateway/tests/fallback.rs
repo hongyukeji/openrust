@@ -118,8 +118,8 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
     )
     .await;
     let gateway = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(config)
     })?;
     fs::write(
@@ -139,7 +139,7 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
     let mut sdk = TestApp::create(|builder| {
         use openrust::{foundation::configuration::Routing, support::facades::Route};
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
                 Ok([(
                     "ai".into(),
@@ -207,8 +207,8 @@ async fn fallback_is_ordered_and_stops_before_replaying_tools_or_a_started_strea
         ("200 OK", "text/event-stream", "data: {\"model\":\"backup\",\"choices\":[{\"delta\":{\"content\":\"fallback stream\"}}]}\n\ndata: [DONE]\n\n"),
     ]).await;
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(config)
     })?;
     fs::write(
@@ -310,8 +310,8 @@ async fn account_cooldown_is_shared_across_aliases_and_obeys_retry_after() -> Te
     );
     let (backup, second) = fixture("backup-key", "backup", vec![reply, reply]).await;
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder
             .with_providers(providers)
             .with_config(cooldown_config)
@@ -377,8 +377,8 @@ async fn account_model_grants_and_credential_rejection_filter_targets() -> TestR
     );
     let (backup, second) = fixture("backup-key", "backup", vec![reply, reply, reply]).await;
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|path, env| {
             let mut values = config(path, env)?;
             let gateway = values.get_mut("ai_gateway").unwrap();
@@ -391,10 +391,7 @@ async fn account_model_grants_and_credential_rejection_filter_targets() -> TestR
             });
             gateway["keys"]["caller"]["models"] = json!(["other", "public"]);
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
-            let database = match (
-                env.get("OPENRUST_TEST_POSTGRES_URL"),
-                env.get("OPENRUST_TEST_MYSQL_URL"),
-            ) {
+            let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => {
                     json!({"driver":"pgsql","url":url,"prefix":"agm_","prefix_indexes":true})
                 }
@@ -476,8 +473,8 @@ async fn gateway_group_filters_catalogue_targets_and_fallbacks() -> TestResult {
     )
     .await;
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(group_config)
     })?;
     fs::write(
@@ -572,8 +569,8 @@ async fn session_affinity_follows_success_and_is_scoped_to_key_and_model() -> Te
     )
     .await;
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|path, env| {
             let mut configuration = config(path, env)?;
             let gateway = configuration.get_mut("ai_gateway").unwrap();

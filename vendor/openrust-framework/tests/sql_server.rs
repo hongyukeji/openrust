@@ -3,8 +3,8 @@ use serde_json::json;
 
 #[tokio::test]
 async fn sql_server_tds_bindings_transactions_and_schema() {
-    let url = std::env::var("OPENRUST_TEST_SQL_SERVER_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let url = std::env::var("TEST_SQL_SERVER_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_SQL_SERVER").is_none());
     let Some(url) = url else { return };
     let root = tempfile::tempdir().unwrap();
     let db = ConnectionFactory
@@ -156,8 +156,8 @@ async fn sql_server_online_indexes_and_named_foreign_key_drop() {
         ]
     );
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let db = ConnectionFactory
@@ -267,8 +267,8 @@ async fn sql_server_column_changes_and_drops_handle_dependent_constraints() {
         "alter table [dbo].[test_entries] add default N'replacement' for [label]]']"
     );
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let db = ConnectionFactory
@@ -410,8 +410,8 @@ async fn sql_server_computed_columns_switch_persistence_in_place() {
         "alter table [dbo].[test_computed_totals] alter column [twice] drop persisted"
     );
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let db = ConnectionFactory
@@ -556,8 +556,8 @@ async fn sql_server_renames_tables_columns_and_indexes_without_losing_data() {
             .is_err()
     );
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let db = ConnectionFactory
@@ -657,8 +657,8 @@ async fn sql_server_creates_and_drops_named_and_discovered_primary_keys() {
             .contains("object_id(N'[dbo].[app_entries]') and type = 'PK'")
     );
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let db = ConnectionFactory
@@ -772,8 +772,8 @@ async fn sql_server_keeps_original_error_when_server_already_rolled_back() {
         atomic::{AtomicUsize, Ordering},
     };
 
-    let Ok(url) = std::env::var("OPENRUST_TEST_SQL_SERVER_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_SQL_SERVER").is_none());
+    let Ok(url) = std::env::var("TEST_SQL_SERVER_URL") else {
+        assert!(std::env::var_os("REQUIRE_SQL_SERVER").is_none());
         return;
     };
     let root = tempfile::tempdir().unwrap();

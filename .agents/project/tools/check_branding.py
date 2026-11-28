@@ -16,7 +16,11 @@ allowed = {(entry['file'].removeprefix('./'), ' '.join(entry['text'].split()))
 brands = re.compile('laravel|goravel', re.I)
 retired_names = re.compile(
     r'\bx-openrust-(?:token-count|ai-invocation|ai-model-turn)\b'
-    r'|\bopenrust_(?:reasoning_replay|token)\b'
+    r'|\bopenrust_(?:reasoning_replay|token|providers|locale_guard|acceptance|wipe|direct_probe|missing_ledger_replica|(?:query|named|nonexistent)_rowsets|query_no_rows)\b'
+    r'|(?-i:OPENRUST_)[A-Z0-9_]*'
+    r'|\bopenrust_(?:session|union|fixture_owner|parallel_test_case_process|process_shutdown_pipe)\b'
+    r'|\bopenrust_test_(?:[a-f0-9]{32}\b|<id>|\{\}|(?=\x22))|\bopenrust_(?=\{\})'
+    r'|\b__openrust_(?:chain|config_write|dev_child|serve_http)\b'
     r'|\bOpenRust (?:Foundation|(?:gRPC )?listening on)\b|\bOpenRust-Socialite/\d'
     r'|\bLARAVEL_(?:CLOUD|PARALLEL_TESTING)(?:_|\b)'
     r'|\blaravel_(?:unique_job|maintenance|throttles_exceptions)\b'

@@ -34,13 +34,10 @@ async fn assert_parent_output_closes(with_input: bool) {
         Duration::from_secs(5),
         Command::new(std::env::current_exe().unwrap())
             .args(["--ignored", "--exact", "--nocapture", "parent_fixture"])
-            .env("OPENRUST_TEST_SCHEDULE_BACKGROUND_ROOT", root.path())
+            .env("TEST_SCHEDULE_BACKGROUND_ROOT", root.path())
             .env("app_base_path", "superseded")
-            .env("OPENRUST_TEST_SCHEDULE_BACKGROUND_SENTINEL", "继承")
-            .env(
-                "OPENRUST_TEST_BACKGROUND_STDIN",
-                if with_input { "1" } else { "0" },
-            )
+            .env("TEST_SCHEDULE_BACKGROUND_SENTINEL", "继承")
+            .env("TEST_BACKGROUND_STDIN", if with_input { "1" } else { "0" })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true)
@@ -73,7 +70,7 @@ async fn assert_parent_output_closes(with_input: bool) {
 #[test]
 #[ignore = "Spawned by the Windows background process test"]
 fn parent_fixture() {
-    let root = PathBuf::from(std::env::var_os("OPENRUST_TEST_SCHEDULE_BACKGROUND_ROOT").unwrap())
+    let root = PathBuf::from(std::env::var_os("TEST_SCHEDULE_BACKGROUND_ROOT").unwrap())
         .canonicalize()
         .unwrap();
     let args = [
@@ -98,7 +95,7 @@ fn parent_fixture() {
 #[test]
 #[ignore = "Spawned by the Windows background process test"]
 fn child_fixture() {
-    let root = PathBuf::from(std::env::var_os("OPENRUST_TEST_SCHEDULE_BACKGROUND_ROOT").unwrap())
+    let root = PathBuf::from(std::env::var_os("TEST_SCHEDULE_BACKGROUND_ROOT").unwrap())
         .canonicalize()
         .unwrap();
     assert_eq!(
@@ -110,7 +107,7 @@ fn child_fixture() {
         root
     );
     assert_eq!(
-        std::env::var("OPENRUST_TEST_SCHEDULE_BACKGROUND_SENTINEL").unwrap(),
+        std::env::var("TEST_SCHEDULE_BACKGROUND_SENTINEL").unwrap(),
         "继承"
     );
     assert_eq!(std::env::args().next_back().unwrap(), ARGUMENT);
@@ -131,5 +128,5 @@ fn child_fixture() {
 }
 
 fn has_input() -> bool {
-    std::env::var("OPENRUST_TEST_BACKGROUND_STDIN").unwrap() == "1"
+    std::env::var("TEST_BACKGROUND_STDIN").unwrap() == "1"
 }

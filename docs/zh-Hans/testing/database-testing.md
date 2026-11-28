@@ -46,7 +46,7 @@ async fn run_migrations(
 
 ### 恢复遗留的 MySQL 测试库 {#recovering-mysql-test-schemas}
 
-要在测试进程被终止后恢复，使用 `TestApp::mysql_with_recovery` 或 `TestApp::mysql_connections_with_recovery`。传入夹具临时根目录之外、已存在的本地私有目录。Unix 上使用权限 `0700`。每个库在创建前写入一份 `openrust_test_<id>.json` 归属记录。记录包含服务器标识和归属令牌，需私下保存。连接 URL 和凭据另行保管。
+要在测试进程被终止后恢复，使用 `TestApp::mysql_with_recovery` 或 `TestApp::mysql_connections_with_recovery`。传入夹具临时根目录之外、已存在的本地私有目录。Unix 上使用权限 `0700`。每个库在创建前写入一份 `test_db_<id>.json` 归属记录。记录包含服务器标识和归属令牌，需私下保存。连接 URL 和凭据另行保管。
 
 在新进程中传入归属记录路径和原专用测试服务器的管理连接 URL。删除库之前，恢复流程会核验服务器 UUID、取得库租约，再检查归属例程及会话活动。租约仍被持有、库仍被占用或无法验证归属时，恢复返回错误并保留记录。清理成功后删除记录，重复恢复直接成功。
 

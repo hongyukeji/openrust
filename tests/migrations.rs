@@ -694,8 +694,8 @@ async fn artisan_migrations_use_a_real_sqlite_ledger() {
 
 #[tokio::test]
 async fn artisan_migrations_use_a_real_mysql_ledger() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     verify(Some(&url)).await;
@@ -730,7 +730,7 @@ fn artisan_generates_a_migration_without_overwriting_it() {
 
 #[tokio::test]
 async fn mysql_fresh_wipes_the_selected_schema() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_WIPE_URL") else {
+    let Ok(url) = std::env::var("TEST_MYSQL_WIPE_URL") else {
         return;
     };
     let root = Root::new();
@@ -767,11 +767,11 @@ async fn mysql_artisan_migrate_isolated_coordinates_two_real_processes() {
     use openrust::redis::RedisManager;
     use std::{process::Stdio, time::Duration};
 
-    let Ok(redis_url) = std::env::var("OPENRUST_ACCEPTANCE_REDIS_URL") else {
+    let Ok(redis_url) = std::env::var("ACCEPTANCE_REDIS_URL") else {
         return;
     };
-    let Ok(mysql) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(mysql) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
     let root = Root::new();
@@ -1083,11 +1083,11 @@ async fn sqlite_artisan_dumps_and_restores_schema_and_migration_history() {
 
 #[tokio::test]
 async fn mysql_artisan_dumps_and_restores_schema_and_migration_history() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
-    if std::env::var_os("OPENRUST_TEST_SCHEMA_DUMP").is_none() {
+    if std::env::var_os("TEST_SCHEMA_DUMP").is_none() {
         return;
     }
     artisan_dumps_and_restores_schema_and_migration_history("mysql", &url).await;
@@ -1095,8 +1095,8 @@ async fn mysql_artisan_dumps_and_restores_schema_and_migration_history() {
 
 #[tokio::test]
 async fn mariadb_artisan_dumps_and_restores_schema_and_migration_history() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MARIADB_SCHEMA_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MARIADB_SCHEMA").is_none());
+    let Ok(url) = std::env::var("TEST_MARIADB_SCHEMA_URL") else {
+        assert!(std::env::var_os("REQUIRE_MARIADB_SCHEMA").is_none());
         return;
     };
     artisan_dumps_and_restores_schema_and_migration_history("mariadb", &url).await;
@@ -1257,11 +1257,11 @@ async fn artisan_dumps_and_restores_schema_and_migration_history(driver: &str, u
 
 #[tokio::test]
 async fn mysql_artisan_creates_only_confirmed_missing_databases() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
         return;
     };
-    if std::env::var_os("OPENRUST_TEST_DATABASE_CREATION").is_none() {
+    if std::env::var_os("TEST_DATABASE_CREATION").is_none() {
         return;
     }
     let root = Root::new();
@@ -1455,8 +1455,8 @@ fn artisan_generates_cache_tables_and_rejects_duplicate_migrations() {
 
 #[tokio::test]
 async fn artisan_migrations_use_a_real_postgres_ledger() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
         return;
     };
     verify(Some(&url)).await;

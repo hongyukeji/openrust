@@ -674,7 +674,7 @@ async fn configure_tls_publishing(
         .unwrap()
         .set(
             &format!("broadcasting.connections.{driver}.client_options.verify"),
-            json!(std::env::var("OPENRUST_REVERB_TLS_CA").unwrap()),
+            json!(std::env::var("REVERB_TLS_CA").unwrap()),
         )
         .unwrap();
 }
@@ -704,10 +704,9 @@ async fn verify_framework_broadcast(driver: &'static str) {
     let reverb_port = reverb.address.port();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
-    let nginx = std::env::var_os("OPENRUST_REVERB_TLS_NGINX_IMAGE").is_some();
-    let tls = (nginx
-        || (driver == "pusher" && std::env::var_os("OPENRUST_REVERB_TLS_CERT").is_some()))
-    .then(|| TlsProxy::start(reverb_port, nginx.then_some(address.port())));
+    let nginx = std::env::var_os("REVERB_TLS_NGINX_IMAGE").is_some();
+    let tls = (nginx || (driver == "pusher" && std::env::var_os("REVERB_TLS_CERT").is_some()))
+        .then(|| TlsProxy::start(reverb_port, nginx.then_some(address.port())));
     let publish_port = tls.as_ref().map(|(_, port)| *port);
     let app = framework_application(&root, reverb_port, driver).await;
     if let Some(port) = publish_port {
@@ -850,7 +849,7 @@ async fn verify_framework_broadcast(driver: &'static str) {
                 "wrong-ca" => config
                     .set(
                         "broadcasting.connections.pusher.client_options.verify",
-                        json!(std::env::var("OPENRUST_REVERB_TLS_WRONG_CA").unwrap()),
+                        json!(std::env::var("REVERB_TLS_WRONG_CA").unwrap()),
                     )
                     .unwrap(),
                 _ => config
@@ -899,7 +898,7 @@ async fn verify_framework_broadcast(driver: &'static str) {
             json!({"sequence":1})
         );
     }
-    if std::env::var_os("OPENRUST_REVERB_ECHO_MODULES").is_some() {
+    if std::env::var_os("REVERB_ECHO_MODULES").is_some() {
         let (auth, endpoint) = if let Some(port) = publish_port.filter(|_| nginx) {
             let base = format!("https://localhost:{port}");
             (base.clone(), base)

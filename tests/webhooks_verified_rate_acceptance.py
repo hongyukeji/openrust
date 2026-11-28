@@ -105,7 +105,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="webhook-rate-") as tmp, ExitStack() as stack:
         root = Path(tmp)
         if driver == "sqlite":
-            os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(root / "database.sqlite")
+            os.environ["SMS_SQLITE_PATH"] = str(root / "database.sqlite")
         shared_cache = {}
         cache_backend = "database"
         if os.environ.get("FIXTURE_RATE_USE_REDIS") == "1":
@@ -127,7 +127,7 @@ def main():
             env = os.environ | {
                 "APP_BASE_PATH": str(folder), "APP_ENV": "testing", "APP_DEBUG": "false",
                 "APP_HOST": "127.0.0.1", "APP_PORT": str(port), "APP_URL": f"http://127.0.0.1:{port}",
-                "DB_CONNECTION": driver, "DB_DATABASE": os.environ.get("OPENRUST_SMS_SQLITE_PATH", "openrust_acceptance"),
+                "DB_CONNECTION": driver, "DB_DATABASE": os.environ.get("SMS_SQLITE_PATH", "acceptance_fixture"),
                 "CACHE_STORE": "database", "CACHE_PREFIX": "isolated-webhook-verified-rate",
                 "SESSION_DRIVER": "array", "QUEUE_CONNECTION": "database", "APP_DISABLED_RUNNERS": "queue,schedule",
                 "APP_SUPPORTED_LOCALES": "", "APP_KEY": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",

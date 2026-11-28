@@ -46,7 +46,7 @@ async fn run_migrations(
 
 ### 復原遺留的 MySQL 測試資料庫 {#recovering-mysql-test-schemas}
 
-若要在測試程序遭終止後復原，請使用 `TestApp::mysql_with_recovery` 或 `TestApp::mysql_connections_with_recovery`。傳入夾具暫存根目錄之外、已存在的本機私有目錄。Unix 上使用權限 `0700`。每個資料庫在建立前會寫入一份 `openrust_test_<id>.json` 歸屬紀錄。紀錄包含伺服器識別碼和歸屬權杖，須妥善保管。連線 URL 和憑證另行保存。
+若要在測試程序遭終止後復原，請使用 `TestApp::mysql_with_recovery` 或 `TestApp::mysql_connections_with_recovery`。傳入夾具暫存根目錄之外、已存在的本機私有目錄。Unix 上使用權限 `0700`。每個資料庫在建立前會寫入一份 `test_db_<id>.json` 歸屬紀錄。紀錄包含伺服器識別碼和歸屬權杖，須妥善保管。連線 URL 和憑證另行保存。
 
 在新程序中傳入歸屬紀錄路徑和原專用測試伺服器的管理連線 URL。刪除資料庫之前，復原流程會驗證伺服器 UUID、取得資料庫租約，再檢查歸屬預存程序與連線活動。租約仍被持有、資料庫仍在使用或無法驗證歸屬時，復原會回傳錯誤並保留紀錄。清理成功後會刪除紀錄，重複復原會直接成功。
 

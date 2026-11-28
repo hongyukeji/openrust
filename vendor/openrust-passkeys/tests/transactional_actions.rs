@@ -216,13 +216,13 @@ async fn native_transaction_actions_verify_real_signatures_and_preserve_selected
         std::path::PathBuf::from(std::env::var_os("TMPDIR").expect("必须使用项目内临时目录"))
             .join(format!("passkey-transaction-{}", std::process::id()));
     std::fs::create_dir_all(&root).unwrap();
-    let connection = match std::env::var("OPENRUST_PASSKEY_PURGE_DRIVER")
+    let connection = match std::env::var("PASSKEY_PURGE_DRIVER")
         .as_deref()
         .unwrap_or("sqlite")
     {
         "sqlite" => json!({"driver":"sqlite","database":":memory:"}),
         driver @ ("mysql" | "pgsql") => {
-            json!({"driver":driver,"url":std::env::var("OPENRUST_PASSKEY_PURGE_URL").expect("必须提供独立验收数据库")})
+            json!({"driver":driver,"url":std::env::var("PASSKEY_PURGE_URL").expect("必须提供独立验收数据库")})
         }
         _ => panic!("不支持的通行密钥事务验收数据库"),
     };

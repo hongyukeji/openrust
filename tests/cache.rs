@@ -260,8 +260,8 @@ async fn file_cache_is_shared_by_applications_and_artisan_processes() {
 #[tokio::test]
 #[ignore = "child process for the cross-process file lock test"]
 async fn file_lock_process_fixture() {
-    let root = PathBuf::from(std::env::var_os("OPENRUST_FILE_LOCK_FIXTURE").unwrap());
-    let owner = std::env::var("OPENRUST_FILE_LOCK_OWNER").unwrap();
+    let root = PathBuf::from(std::env::var_os("FILE_LOCK_FIXTURE").unwrap());
+    let owner = std::env::var("FILE_LOCK_OWNER").unwrap();
     let mut app = Application::configure(root)
         .with_config(config::load)
         .create()
@@ -273,7 +273,7 @@ async fn file_lock_process_fixture() {
         .unwrap()
         .store(Some("file"))
         .unwrap();
-    let result = if std::env::var_os("OPENRUST_FILE_LOCK_RELEASE").is_some() {
+    let result = if std::env::var_os("FILE_LOCK_RELEASE").is_some() {
         store
             .restore_lock("cross-process", &owner)
             .unwrap()
@@ -303,12 +303,12 @@ async fn file_lock_contends_and_restores_across_processes() {
                 "--ignored",
                 "--nocapture",
             ])
-            .env("OPENRUST_FILE_LOCK_FIXTURE", &root.0)
-            .env("OPENRUST_FILE_LOCK_OWNER", owner)
-            .env_remove("OPENRUST_FILE_LOCK_RELEASE")
+            .env("FILE_LOCK_FIXTURE", &root.0)
+            .env("FILE_LOCK_OWNER", owner)
+            .env_remove("FILE_LOCK_RELEASE")
             .kill_on_drop(true);
         if release {
-            command.env("OPENRUST_FILE_LOCK_RELEASE", "1");
+            command.env("FILE_LOCK_RELEASE", "1");
         }
         command
     };
@@ -380,8 +380,8 @@ async fn database_cache_uses_real_sqlite_transactions() {
 
 #[tokio::test]
 async fn database_cache_uses_real_mysql_transactions() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_CACHE_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_CACHE_MYSQL").is_none());
+    let Ok(url) = std::env::var("TEST_CACHE_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_CACHE_MYSQL").is_none());
         return;
     };
     let root = Sandbox::new(
@@ -393,8 +393,8 @@ async fn database_cache_uses_real_mysql_transactions() {
 
 #[tokio::test]
 async fn database_cache_uses_real_postgres_transactions() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_CACHE_POSTGRES_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_CACHE_POSTGRES").is_none());
+    let Ok(url) = std::env::var("TEST_CACHE_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_CACHE_POSTGRES").is_none());
         return;
     };
     let root = Sandbox::new(
@@ -406,8 +406,8 @@ async fn database_cache_uses_real_postgres_transactions() {
 
 #[tokio::test]
 async fn redis_cache_shares_values_and_owner_checked_locks() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_CACHE_REDIS").is_none());
+    let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
+        assert!(std::env::var_os("REQUIRE_CACHE_REDIS").is_none());
         return;
     };
     let root = Sandbox::new(
@@ -441,10 +441,10 @@ async fn mysql_and_redis_failover_retries_errors_and_prefers_the_recovered_prima
     }
 
     let (Ok(mysql), Ok(redis)) = (
-        std::env::var("OPENRUST_TEST_MYSQL_URL"),
-        std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL"),
+        std::env::var("TEST_MYSQL_URL"),
+        std::env::var("TEST_FAILOVER_REDIS_URL"),
     ) else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_CACHE_FAILOVER").is_none());
+        assert!(std::env::var_os("REQUIRE_CACHE_FAILOVER").is_none());
         return;
     };
     let root = Sandbox::new(
@@ -742,7 +742,7 @@ async fn cache_tags_facade_writes_reads_and_flushes_over_http() {
         kernel.handle_transport(incoming).await
     }
 
-    let env = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL").map_or_else(
+    let env = std::env::var("TEST_FAILOVER_REDIS_URL").map_or_else(
         |_| "CACHE_STORE=array\n".to_owned(),
         |url| format!("CACHE_STORE=redis\nCACHE_PREFIX=tags-http-\nREDIS_URL={url}\n"),
     );
@@ -816,8 +816,8 @@ async fn cache_tags_facade_writes_reads_and_flushes_over_http() {
 async fn redis_tags_physically_flush_values_and_prune_stale_indexes() {
     use openrust::redis::{RedisManager, Value as RedisValue};
 
-    let Ok(redis) = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_CACHE_FAILOVER").is_none());
+    let Ok(redis) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
+        assert!(std::env::var_os("REQUIRE_CACHE_FAILOVER").is_none());
         return;
     };
     let root = Sandbox::new(
@@ -1020,7 +1020,7 @@ async fn clearing_array_and_file_locks_preserves_data_and_gate() {
 
 #[tokio::test]
 async fn artisan_clears_mysql_lock_table_and_rejects_shared_table() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_CACHE_MYSQL_URL") else {
+    let Ok(url) = std::env::var("TEST_CACHE_MYSQL_URL") else {
         return;
     };
     let root = Sandbox::new(
@@ -1057,8 +1057,8 @@ async fn artisan_clears_mysql_lock_table_and_rejects_shared_table() {
 
 #[tokio::test]
 async fn artisan_redis_lock_flush_uses_selected_database_and_preserves_tagged_values() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_CACHE_FAILOVER").is_none());
+    let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
+        assert!(std::env::var_os("REQUIRE_CACHE_FAILOVER").is_none());
         return;
     };
     let settings = format!(
@@ -1118,10 +1118,10 @@ async fn redis_lock_flush_distinguishes_servers_from_aliases() {
     }
 
     let (Ok(url), Ok(lock_url)) = (
-        std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL"),
-        std::env::var("OPENRUST_TEST_LOCK_REDIS_URL"),
+        std::env::var("TEST_FAILOVER_REDIS_URL"),
+        std::env::var("TEST_LOCK_REDIS_URL"),
     ) else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS_LOCK_SERVERS").is_none());
+        assert!(std::env::var_os("REQUIRE_REDIS_LOCK_SERVERS").is_none());
         return;
     };
     let env = format!(
@@ -1433,10 +1433,10 @@ async fn storage_cache_s3_flush_keeps_adjacent_prefixes() {
     use openrust::filesystem::FilesystemManager;
 
     let (Ok(endpoint), Ok(bucket)) = (
-        std::env::var("OPENRUST_TEST_CACHE_S3_ENDPOINT"),
-        std::env::var("OPENRUST_TEST_CACHE_S3_BUCKET"),
+        std::env::var("TEST_CACHE_S3_ENDPOINT"),
+        std::env::var("TEST_CACHE_S3_BUCKET"),
     ) else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_CACHE_S3").is_none());
+        assert!(std::env::var_os("REQUIRE_CACHE_S3").is_none());
         return;
     };
     let root = Sandbox::new(
@@ -1454,7 +1454,7 @@ async fn storage_cache_s3_flush_keeps_adjacent_prefixes() {
     let disks = app.container().make::<FilesystemManager>().unwrap();
     let disk = disks.disk(Some("s3")).unwrap();
     let cache = manager.store(None).unwrap();
-    if std::env::var_os("OPENRUST_TEST_CACHE_S3_PAGED").is_some() {
+    if std::env::var_os("TEST_CACHE_S3_PAGED").is_some() {
         let objects = disk.all_files(Some("paginated")).await.unwrap();
         assert_eq!(objects.len(), 1002);
         assert_eq!(objects.first().unwrap(), "paginated/0000");
@@ -2255,7 +2255,7 @@ async fn verify_lock_callbacks(first: &Repository, second: &Repository) {
 
 #[tokio::test]
 async fn scoped_lock_callbacks_release_database_ownership() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_CACHE_MYSQL_URL") else {
+    let Ok(url) = std::env::var("TEST_CACHE_MYSQL_URL") else {
         assert!(std::env::var_os("CACHE_CALLBACK_FIXTURE_REQUIRED").is_none());
         return;
     };
@@ -2274,7 +2274,7 @@ async fn scoped_lock_callbacks_release_database_ownership() {
 
 #[tokio::test]
 async fn scoped_lock_callbacks_release_redis_ownership() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL") else {
+    let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
         assert!(std::env::var_os("CACHE_CALLBACK_FIXTURE_REQUIRED").is_none());
         return;
     };
@@ -2436,7 +2436,7 @@ async fn cache_concurrency_uses_local_lock_stores() {
 
 #[tokio::test]
 async fn cache_concurrency_shares_mysql_slots_between_applications() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_CACHE_MYSQL_URL") else {
+    let Ok(url) = std::env::var("TEST_CACHE_MYSQL_URL") else {
         assert!(std::env::var_os("CACHE_CONCURRENCY_FIXTURES_REQUIRED").is_none());
         return;
     };
@@ -2453,7 +2453,7 @@ async fn cache_concurrency_shares_mysql_slots_between_applications() {
 
 #[tokio::test]
 async fn cache_concurrency_shares_redis_slots_between_applications() {
-    let Ok(url) = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL") else {
+    let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") else {
         assert!(std::env::var_os("CACHE_CONCURRENCY_FIXTURES_REQUIRED").is_none());
         return;
     };
@@ -2698,7 +2698,7 @@ async fn flexible_refresh_respects_lifecycle_and_generation() {
     let root = Sandbox::new("flexible-array", "CACHE_STORE=array\n");
     verify_flexible(&root).await;
 
-    if let Ok(url) = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL") {
+    if let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") {
         let root = Sandbox::new(
             "flexible-redis",
             &format!("CACHE_STORE=redis\nCACHE_PREFIX=flexible:\nREDIS_URL={url}\n"),
@@ -2708,7 +2708,7 @@ async fn flexible_refresh_respects_lifecycle_and_generation() {
         assert!(std::env::var_os("CACHE_FLEXIBLE_FIXTURES_REQUIRED").is_none());
     }
 
-    if let Ok(url) = std::env::var("OPENRUST_TEST_CACHE_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_CACHE_MYSQL_URL") {
         let root = Sandbox::new(
             "flexible-mysql",
             &format!(
@@ -2784,7 +2784,7 @@ async fn cache_defaults_keep_atomic_pull_and_propagate_backend_errors() {
     )
     .await;
 
-    if let Ok(url) = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL") {
+    if let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") {
         let root = Sandbox::new(
             "defaults-redis",
             &format!("CACHE_STORE=redis\nCACHE_PREFIX=defaults:\nREDIS_URL={url}\n"),
@@ -2798,7 +2798,7 @@ async fn cache_defaults_keep_atomic_pull_and_propagate_backend_errors() {
         assert!(std::env::var_os("CACHE_DEFAULT_FIXTURES_REQUIRED").is_none());
     }
 
-    if let Ok(url) = std::env::var("OPENRUST_TEST_CACHE_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_CACHE_MYSQL_URL") {
         let root = Sandbox::new(
             "defaults-mysql",
             &format!(
@@ -3043,7 +3043,7 @@ async fn cache_typed_and_batch_methods_keep_values_defaults_and_deletion_semanti
         verify_typed_and_batch(root.cache(None).await.as_ref()).await;
     }
 
-    if let Ok(url) = std::env::var("OPENRUST_TEST_FAILOVER_REDIS_URL") {
+    if let Ok(url) = std::env::var("TEST_FAILOVER_REDIS_URL") {
         let root = Sandbox::new(
             "typed-redis",
             &format!(
@@ -3077,7 +3077,7 @@ async fn cache_typed_and_batch_methods_keep_values_defaults_and_deletion_semanti
         assert!(std::env::var_os("CACHE_TYPED_FIXTURES_REQUIRED").is_none());
     }
 
-    if let Ok(url) = std::env::var("OPENRUST_TEST_CACHE_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_CACHE_MYSQL_URL") {
         let root = Sandbox::new(
             "typed-mysql",
             &format!(

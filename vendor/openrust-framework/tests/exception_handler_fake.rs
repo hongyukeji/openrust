@@ -715,17 +715,17 @@ async fn worker_fake(
 }
 #[tokio::test]
 async fn mysql_artisan_worker_records_original_job_error() {
-    match std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    match std::env::var("TEST_MYSQL_URL") {
         Ok(url) => worker_fake("database", Some(url), None, false, false, false).await,
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "缺少 MySQL 验收夹具"
         ),
     }
 }
 #[tokio::test]
 async fn redis_artisan_worker_records_original_job_error() {
-    match std::env::var("OPENRUST_TEST_REDIS_PORT") {
+    match std::env::var("TEST_REDIS_PORT") {
         Ok(port) => {
             worker_fake(
                 "redis",
@@ -738,7 +738,7 @@ async fn redis_artisan_worker_records_original_job_error() {
             .await
         }
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_QUEUE_REDIS").is_none(),
+            std::env::var_os("REQUIRE_QUEUE_REDIS").is_none(),
             "缺少 Redis 验收夹具"
         ),
     }
@@ -865,17 +865,17 @@ async fn infallible_artisan_compatibility_path_panics_only_for_explicit_throw_mo
 
 #[tokio::test]
 async fn mysql_artisan_worker_propagates_original_job_error_in_throw_mode() {
-    match std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    match std::env::var("TEST_MYSQL_URL") {
         Ok(url) => worker_fake("database", Some(url), None, true, false, false).await,
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "缺少 MySQL 验收夹具"
         ),
     }
 }
 #[tokio::test]
 async fn redis_artisan_worker_propagates_original_job_error_in_throw_mode() {
-    match std::env::var("OPENRUST_TEST_REDIS_PORT") {
+    match std::env::var("TEST_REDIS_PORT") {
         Ok(port) => {
             worker_fake(
                 "redis",
@@ -888,7 +888,7 @@ async fn redis_artisan_worker_propagates_original_job_error_in_throw_mode() {
             .await
         }
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_QUEUE_REDIS").is_none(),
+            std::env::var_os("REQUIRE_QUEUE_REDIS").is_none(),
             "缺少 Redis 验收夹具"
         ),
     }
@@ -924,17 +924,17 @@ impl std::error::Error for WorkerMapped {
 }
 #[tokio::test]
 async fn mysql_artisan_worker_uses_mapped_reporting_rules() {
-    match std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    match std::env::var("TEST_MYSQL_URL") {
         Ok(url) => worker_fake("database", Some(url), None, false, true, false).await,
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "缺少 MySQL 验收夹具"
         ),
     }
 }
 #[tokio::test]
 async fn redis_artisan_worker_uses_mapped_reporting_rules() {
-    match std::env::var("OPENRUST_TEST_REDIS_PORT") {
+    match std::env::var("TEST_REDIS_PORT") {
         Ok(port) => {
             worker_fake(
                 "redis",
@@ -947,7 +947,7 @@ async fn redis_artisan_worker_uses_mapped_reporting_rules() {
             .await
         }
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_QUEUE_REDIS").is_none(),
+            std::env::var_os("REQUIRE_QUEUE_REDIS").is_none(),
             "缺少 Redis 验收夹具"
         ),
     }
@@ -955,17 +955,17 @@ async fn redis_artisan_worker_uses_mapped_reporting_rules() {
 
 #[tokio::test]
 async fn mysql_worker_fake_records_ignored_jobs_without_exception_handling() {
-    match std::env::var("OPENRUST_TEST_MYSQL_URL") {
+    match std::env::var("TEST_MYSQL_URL") {
         Ok(url) => worker_fake("database", Some(url), None, false, false, true).await,
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none(),
+            std::env::var_os("REQUIRE_MYSQL").is_none(),
             "缺少 MySQL 验收夹具"
         ),
     }
 }
 #[tokio::test]
 async fn redis_worker_fake_records_ignored_jobs_without_exception_handling() {
-    match std::env::var("OPENRUST_TEST_REDIS_PORT") {
+    match std::env::var("TEST_REDIS_PORT") {
         Ok(port) => {
             worker_fake(
                 "redis",
@@ -978,7 +978,7 @@ async fn redis_worker_fake_records_ignored_jobs_without_exception_handling() {
             .await
         }
         Err(_) => assert!(
-            std::env::var_os("OPENRUST_REQUIRE_QUEUE_REDIS").is_none(),
+            std::env::var_os("REQUIRE_QUEUE_REDIS").is_none(),
             "缺少 Redis 验收夹具"
         ),
     }

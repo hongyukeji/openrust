@@ -745,7 +745,7 @@ fn artisan_runs_real_cargo_tests_with_forwarded_arguments_and_exit_status() {
 #[test]
 fn probe() {
     assert_eq!(std::env::var("APP_ENV").as_deref(), Ok("testing"));
-    let binary = std::env::var_os("OPENRUST_T01_TEST_BINARY").unwrap();
+    let binary = std::env::var_os("T01_TEST_BINARY").unwrap();
     for (key, expected) in [
         ("app.name", "testing-fixture"),
         ("cache.default", "array"),
@@ -772,7 +772,7 @@ fn probe_fails() { panic!("test failure marker"); }
             .arg("artisan")
             .args(args)
             .env("APP_BASE_PATH", &root.0)
-            .env("OPENRUST_T01_TEST_BINARY", env!("CARGO_BIN_EXE_main"))
+            .env("T01_TEST_BINARY", env!("CARGO_BIN_EXE_main"))
             .env("APP_ENV", "production")
             .env_remove("APP_NAME")
             .env_remove("CACHE_STORE")
@@ -2525,12 +2525,12 @@ async fn request_urls_use_the_explicit_url_then_request_origin_then_localhost() 
 #[test]
 fn environment_file_selection_and_redaction() {
     let root = TestRoot::new("environment");
-    fs::write(root.0.join(".env"), "OPENRUST_TEST_PROBE=default\n").unwrap();
-    fs::write(root.0.join(".env.test"), "OPENRUST_TEST_PROBE=selected\n").unwrap();
+    fs::write(root.0.join(".env"), "TEST_PROBE=default\n").unwrap();
+    fs::write(root.0.join(".env.test"), "TEST_PROBE=selected\n").unwrap();
     let environment = LoadEnvironmentVariables::bootstrap(&root.0, Some("test")).unwrap();
-    assert_eq!(environment.get("OPENRUST_TEST_PROBE"), Some("selected"));
+    assert_eq!(environment.get("TEST_PROBE"), Some("selected"));
     let environment = LoadEnvironmentVariables::bootstrap(&root.0, Some("missing")).unwrap();
-    assert_eq!(environment.get("OPENRUST_TEST_PROBE"), Some("default"));
+    assert_eq!(environment.get("TEST_PROBE"), Some("default"));
     assert!(matches!(
         LoadEnvironmentVariables::bootstrap(&root.0, Some("../test")),
         Err(ConfigError::InvalidEnvironmentName)

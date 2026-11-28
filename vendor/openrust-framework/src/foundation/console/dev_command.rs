@@ -462,7 +462,7 @@ fn build_command(
 }
 
 #[cfg(windows)]
-pub(in crate::foundation) const WINDOWS_CHILD: &str = "__openrust_dev_child";
+pub(in crate::foundation) const WINDOWS_CHILD: &str = "__dev_child";
 
 #[cfg(windows)]
 fn windows_child() -> io::Result<NativeCommand> {

@@ -97,7 +97,7 @@ async fn embeddings_cache_batches_partial_hits_and_separates_rebuilt_providers()
     let (isolated, isolated_requests) = upstream(1, 2.0).await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_config(config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/embedding-cache", || async {

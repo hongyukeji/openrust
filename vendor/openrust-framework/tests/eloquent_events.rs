@@ -1412,7 +1412,7 @@ async fn verify_replication(config: Json, id: &str) {
 #[tokio::test]
 #[ignore = "请通过隔离 PostgreSQL 验收入口运行"]
 async fn model_replication_and_custom_tables_on_postgres() {
-    let url = std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("需要隔离 PostgreSQL 实例");
+    let url = std::env::var("TEST_POSTGRES_URL").expect("需要隔离 PostgreSQL 实例");
     assert!(url.starts_with("postgresql://") || url.starts_with("postgres://"));
     verify_replication(
         json!({"url": url}),
@@ -1424,7 +1424,7 @@ async fn model_replication_and_custom_tables_on_postgres() {
 #[tokio::test]
 #[ignore = "请通过隔离 PostgreSQL 验收入口运行"]
 async fn model_delete_events_on_postgres() {
-    let url = std::env::var("OPENRUST_TEST_POSTGRES_URL").expect("需要隔离 PostgreSQL 实例");
+    let url = std::env::var("TEST_POSTGRES_URL").expect("需要隔离 PostgreSQL 实例");
     assert!(url.starts_with("postgresql://") || url.starts_with("postgres://"));
     verify(
         json!({"url": url}),
@@ -1883,8 +1883,8 @@ async fn model_events_on_sqlite() {
 
 #[tokio::test]
 async fn model_events_on_mysql() {
-    let url = std::env::var("OPENRUST_TEST_ELOQUENT_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_ELOQUENT_MYSQL").is_none());
+    let url = std::env::var("TEST_ELOQUENT_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_ELOQUENT_MYSQL").is_none());
     if let Some(url) = url {
         verify_push(json!({"url":url}), "BIGINT AUTO_INCREMENT PRIMARY KEY").await;
         verify_touch_owners(json!({"url":url}), "BIGINT AUTO_INCREMENT PRIMARY KEY").await;

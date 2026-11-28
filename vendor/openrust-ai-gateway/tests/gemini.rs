@@ -24,8 +24,8 @@ fn image_batch_app(
     database: Option<&std::path::Path>,
 ) -> Result<TestApp, Box<dyn Error + Send + Sync>> {
     let app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut gateway = openrust_ai_gateway::default_config(env)?;
             let image = json!({"provider":"gemini","model":"gemini-3.1-flash-image",
@@ -43,10 +43,7 @@ fn image_batch_app(
                 "restricted":{"key_env":"RESTRICTED_KEY","group":"team","models":["text-batch"]}
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
-            let connection = match (
-                env.get("OPENRUST_TEST_POSTGRES_URL"),
-                env.get("OPENRUST_TEST_MYSQL_URL"),
-            ) {
+            let connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => {
                     json!({"driver":"pgsql","url":url,"prefix":"gib_","prefix_indexes":true})
                 }
@@ -841,8 +838,8 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
         }
     });
     let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
         builder
             .with_providers(providers)
             .with_config(config)

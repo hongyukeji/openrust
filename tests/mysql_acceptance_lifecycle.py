@@ -23,7 +23,7 @@ from pathlib import Path
 import sys
 import time
 
-Path(sys.argv[1]).write_text(os.environ["OPENRUST_ACCEPTANCE_MYSQL_CONTAINER"])
+Path(sys.argv[1]).write_text(os.environ["ACCEPTANCE_MYSQL_CONTAINER"])
 while not Path(sys.argv[1] + ".release").exists():
     time.sleep(0.05)
 sys.exit(int(sys.argv[2]))

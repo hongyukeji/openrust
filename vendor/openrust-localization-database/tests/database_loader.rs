@@ -34,8 +34,7 @@ struct Fixture {
 }
 impl Fixture {
     async fn new() -> Option<Self> {
-        let driver =
-            std::env::var("OPENRUST_TEST_TRANSLATION_DRIVER").unwrap_or_else(|_| "pgsql".into());
+        let driver = std::env::var("TEST_TRANSLATION_DRIVER").unwrap_or_else(|_| "pgsql".into());
         let (url, directory) = if driver == "sqlite" {
             let directory = tempfile::tempdir().unwrap();
             let database = directory.path().join("translations.sqlite");
@@ -45,14 +44,14 @@ impl Fixture {
         } else {
             let (url_key, required, container) = match driver.as_str() {
                 "pgsql" => (
-                    "OPENRUST_TEST_POSTGRES_URL",
-                    "OPENRUST_REQUIRE_POSTGRES",
-                    "OPENRUST_ACCEPTANCE_POSTGRES_CONTAINER",
+                    "TEST_POSTGRES_URL",
+                    "REQUIRE_POSTGRES",
+                    "ACCEPTANCE_POSTGRES_CONTAINER",
                 ),
                 "mysql" => (
-                    "OPENRUST_TEST_MYSQL_URL",
-                    "OPENRUST_REQUIRE_MYSQL",
-                    "OPENRUST_ACCEPTANCE_MYSQL_CONTAINER",
+                    "TEST_MYSQL_URL",
+                    "REQUIRE_MYSQL",
+                    "ACCEPTANCE_MYSQL_CONTAINER",
                 ),
                 _ => panic!("unsupported translation acceptance driver"),
             };
@@ -645,8 +644,7 @@ async fn database_spatie_schema_native_json_and_default_table_work() {
 
 #[tokio::test]
 async fn bcp47_upgrade_sql_is_atomic_idempotent_and_conflict_safe() {
-    let driver =
-        std::env::var("OPENRUST_TEST_TRANSLATION_DRIVER").unwrap_or_else(|_| "pgsql".into());
+    let driver = std::env::var("TEST_TRANSLATION_DRIVER").unwrap_or_else(|_| "pgsql".into());
     let script = match driver.as_str() {
         "pgsql" => include_str!("../database/upgrade-bcp47/pgsql.sql"),
         "mysql" => include_str!("../database/upgrade-bcp47/mysql.sql"),
@@ -714,7 +712,7 @@ async fn bcp47_upgrade_sql_is_atomic_idempotent_and_conflict_safe() {
             // MySQL 临时表 DDL 不随回滚恢复，在同一专属连接清理失败守卫。
             if driver == "mysql" {
                 transaction
-                    .unprepared("DROP TEMPORARY TABLE IF EXISTS openrust_locale_guard")
+                    .unprepared("DROP TEMPORARY TABLE IF EXISTS locale_upgrade_guard")
                     .await
                     .unwrap();
             }

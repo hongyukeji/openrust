@@ -71,7 +71,7 @@ fn descriptor() -> ClassDescriptor {
 }
 
 fn configuration(root: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
-    let named_db = if let Some(url) = env.get("OPENRUST_TEST_MYSQL_URL") {
+    let named_db = if let Some(url) = env.get("TEST_MYSQL_URL") {
         json!({"driver":"mysql","url":url})
     } else {
         json!({"driver":"sqlite","database":":memory:"})

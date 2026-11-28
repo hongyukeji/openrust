@@ -686,7 +686,7 @@ fn assert_success(output: &Output) {
 async fn artisan_creates_scheduled_output_as_the_configured_linux_user() {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
 
-    if std::env::var_os("OPENRUST_TEST_SCHEDULER_LINUX_USER").is_none() {
+    if std::env::var_os("TEST_SCHEDULER_LINUX_USER").is_none() {
         return;
     }
     let root = root(None);
@@ -888,9 +888,9 @@ async fn wait_for_receipts(root: &Path, count: usize) {
 
 #[tokio::test]
 async fn artisan_instances_coordinate_overlap_election_and_interrupt_on_redis() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") else {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_REDIS").is_none(),
+            std::env::var_os("REQUIRE_REDIS").is_none(),
             "Redis fixture is required"
         );
         return;
@@ -999,7 +999,7 @@ fn pause_root(port: Option<u16>) -> PathBuf {
 
 #[tokio::test]
 async fn artisan_pauses_and_resumes_scheduler_with_typed_events_and_isolation() {
-    let redis = std::env::var("OPENRUST_TEST_REDIS_PORT")
+    let redis = std::env::var("TEST_REDIS_PORT")
         .ok()
         .map(|port| port.parse().unwrap());
     for port in std::iter::once(None).chain(redis.map(Some)) {
@@ -1120,7 +1120,7 @@ fn maintenance_receipts(root: &Path, name: &str) -> usize {
 
 #[tokio::test]
 async fn artisan_maintenance_skips_ordinary_tasks_and_keeps_apps_isolated() {
-    let redis = std::env::var("OPENRUST_TEST_REDIS_PORT")
+    let redis = std::env::var("TEST_REDIS_PORT")
         .ok()
         .map(|port| port.parse().unwrap());
     for port in std::iter::once(None).chain(redis.map(Some)) {
@@ -1413,8 +1413,8 @@ async fn artisan_emails_scheduled_output_and_manually_runs_selected_commands() {
 
 #[tokio::test]
 async fn artisan_clears_redis_schedule_mutexes_for_registered_tasks() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_REDIS").is_none());
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
+        assert!(std::env::var_os("REQUIRE_REDIS").is_none());
         return;
     };
     let root = root(Some(port.parse().unwrap()));

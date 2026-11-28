@@ -1579,7 +1579,7 @@ def exercise(binary, env, log, receiver, driver, sql):
                              current=current, success=success)
             return json.loads(re.search(r"\{[^\n]+\}", result)[0])
 
-        redis_container = env.get("OPENRUST_TEST_WEBHOOK_REDIS_CONTAINER")
+        redis_container = env.get("TEST_WEBHOOK_REDIS_CONTAINER")
         redis_key = env.get("REDIS_PREFIX", "") + "queues:webhook-outgoing"
 
         def redis_cli(*tokens):
@@ -2349,12 +2349,12 @@ def main():
                 sock.bind(("127.0.0.1", 0))
                 app_port = sock.getsockname()[1]
             if driver == "sqlite":
-                os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(Path(root) / "database.sqlite")
+                os.environ["SMS_SQLITE_PATH"] = str(Path(root) / "database.sqlite")
             env = os.environ | {
                 "APP_BASE_PATH": root, "APP_ENV": "testing", "APP_DEBUG": "false",
                 "APP_HOST": "127.0.0.1", "APP_PORT": str(app_port),
                 "APP_URL": f"http://127.0.0.1:{app_port}", "DB_CONNECTION": driver,
-                "DB_DATABASE": os.environ.get("OPENRUST_SMS_SQLITE_PATH", "openrust_acceptance"),
+                "DB_DATABASE": os.environ.get("SMS_SQLITE_PATH", "acceptance_fixture"),
                 "CACHE_STORE": "file", "SESSION_DRIVER": "array", "QUEUE_CONNECTION": "database",
                 "APP_DISABLED_RUNNERS": "queue,schedule", "APP_SUPPORTED_LOCALES": "",
                 "APP_CONFIG_CACHE": str(Path(root) / "config.json"),
@@ -2379,8 +2379,8 @@ def main():
                 env["DB_URL"] = url
             else:
                 env.pop("DB_URL", None)
-            if redis_url := env.get("OPENRUST_TEST_WEBHOOK_REDIS_URL"):
-                assert env.get("FIXTURE_SEND_SCHEDULE") and env.get("OPENRUST_TEST_WEBHOOK_REDIS_CONTAINER")
+            if redis_url := env.get("TEST_WEBHOOK_REDIS_URL"):
+                assert env.get("FIXTURE_SEND_SCHEDULE") and env.get("TEST_WEBHOOK_REDIS_CONTAINER")
                 env |= {"FIXTURE_SEND_QUEUE": "redis", "REDIS_URL": redis_url,
                         "REDIS_PREFIX": Path(root).name + ":"}
                 env.pop("REDIS_USERNAME", None)

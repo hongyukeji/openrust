@@ -57,15 +57,12 @@ async fn batch_listing_paginates_on_sqlite() {
 #[tokio::test]
 #[ignore = "requires isolated PostgreSQL 18 fixture"]
 async fn batch_listing_paginates_on_postgres() {
-    assert_eq!(
-        std::env::var("OPENRUST_REQUIRE_POSTGRES").as_deref(),
-        Ok("1")
-    );
-    exercise(Some(std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap())).await;
+    assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+    exercise(Some(std::env::var("TEST_POSTGRES_URL").unwrap())).await;
 }
 #[tokio::test]
 #[ignore = "requires isolated MySQL 8 fixture"]
 async fn batch_listing_paginates_on_mysql() {
-    assert_eq!(std::env::var("OPENRUST_REQUIRE_MYSQL").as_deref(), Ok("1"));
-    exercise(Some(std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap())).await;
+    assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+    exercise(Some(std::env::var("TEST_MYSQL_URL").unwrap())).await;
 }

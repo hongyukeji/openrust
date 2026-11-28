@@ -14,8 +14,8 @@ pub(crate) struct MasterLease {
     queue: Option<Arc<dyn HorizonCommandQueue>>,
 }
 
-const MASTER_NAME_ENV: &str = "OPENRUST_HORIZON_MASTER_NAME";
-const MASTER_OWNER_ENV: &str = "OPENRUST_HORIZON_MASTER_OWNER";
+const MASTER_NAME_ENV: &str = "HORIZON_MASTER_NAME";
+const MASTER_OWNER_ENV: &str = "HORIZON_MASTER_OWNER";
 
 #[derive(Clone)]
 pub(crate) struct MasterOwnership {

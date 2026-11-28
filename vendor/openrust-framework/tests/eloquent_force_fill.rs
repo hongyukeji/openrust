@@ -274,7 +274,7 @@ fn configuration(
         ),
         (
             "database".into(),
-            serde_json::json!({"default":"test", "connections":{"test":{"url":std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap()}}}),
+            serde_json::json!({"default":"test", "connections":{"test":{"url":std::env::var("TEST_MYSQL_URL").unwrap()}}}),
         ),
         (
             "hashing".into(),
@@ -285,8 +285,8 @@ fn configuration(
 
 #[tokio::test]
 async fn mysql_http_force_fill_persists_hashes_renders_errors_and_recovers() {
-    let url = std::env::var("OPENRUST_TEST_MYSQL_URL").ok();
-    assert!(url.is_some() || std::env::var_os("OPENRUST_REQUIRE_MYSQL").is_none());
+    let url = std::env::var("TEST_MYSQL_URL").ok();
+    assert!(url.is_some() || std::env::var_os("REQUIRE_MYSQL").is_none());
     if url.is_none() {
         return;
     }

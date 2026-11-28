@@ -2024,11 +2024,11 @@ fi
 
 #[tokio::test]
 async fn artisan_sends_themed_markdown_mail_through_smtp() {
-    let ports = std::env::var("OPENRUST_TEST_SMTP_PORT")
+    let ports = std::env::var("TEST_SMTP_PORT")
         .ok()
-        .zip(std::env::var("OPENRUST_TEST_SMTP_HTTP_PORT").ok());
+        .zip(std::env::var("TEST_SMTP_HTTP_PORT").ok());
     let Some((smtp, http)) = ports else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let root = fixture(None, None, Some(smtp.parse().unwrap()));
@@ -2384,11 +2384,11 @@ async fn artisan_sends_themed_markdown_mail_through_smtp() {
 
 #[tokio::test]
 async fn artisan_mail_markdown_extensions_and_secured_echo_are_application_local() {
-    let ports = std::env::var("OPENRUST_TEST_SMTP_PORT")
+    let ports = std::env::var("TEST_SMTP_PORT")
         .ok()
-        .zip(std::env::var("OPENRUST_TEST_SMTP_HTTP_PORT").ok());
+        .zip(std::env::var("TEST_SMTP_HTTP_PORT").ok());
     let Some((smtp, http)) = ports else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let smtp = smtp.parse().unwrap();
@@ -2517,13 +2517,13 @@ async fn artisan_mail_markdown_extensions_and_secured_echo_are_application_local
 #[tokio::test]
 async fn markdown_mailable_selects_theme_for_immediate_and_queued_delivery() {
     let services = (
-        std::env::var("OPENRUST_TEST_DELIVERY_MYSQL_URL"),
-        std::env::var("OPENRUST_TEST_REDIS_PORT"),
-        std::env::var("OPENRUST_TEST_SMTP_PORT"),
-        std::env::var("OPENRUST_TEST_SMTP_HTTP_PORT"),
+        std::env::var("TEST_DELIVERY_MYSQL_URL"),
+        std::env::var("TEST_REDIS_PORT"),
+        std::env::var("TEST_SMTP_PORT"),
+        std::env::var("TEST_SMTP_HTTP_PORT"),
     );
     let (Ok(mysql), Ok(redis), Ok(smtp), Ok(http)) = services else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let root = fixture(
@@ -3016,9 +3016,9 @@ async fn mailable_preview_renders_body_over_http_without_resolving_delivery() {
 #[tokio::test]
 #[ignore = "Requires a dedicated SMTP server configured for this test"]
 async fn smtp_delivery_fixture() {
-    let url = std::env::var("OPENRUST_SMTP_FIXTURE_URL").expect("SMTP fixture URL");
-    let rejection = std::env::var_os("OPENRUST_SMTP_FIXTURE_REJECT").is_some();
-    let expected_error = std::env::var("OPENRUST_SMTP_FIXTURE_ERROR")
+    let url = std::env::var("SMTP_FIXTURE_URL").expect("SMTP fixture URL");
+    let rejection = std::env::var_os("SMTP_FIXTURE_REJECT").is_some();
+    let expected_error = std::env::var("SMTP_FIXTURE_ERROR")
         .unwrap_or_else(|_| "SMTP connection or protocol failed".into());
     let root = fixture(None, None, None);
     let path = root.0.join("config.json");
@@ -3056,9 +3056,9 @@ async fn smtp_delivery_fixture() {
 #[tokio::test]
 #[ignore = "Spawned by the notification queue tests"]
 async fn artisan_mail_fixture() {
-    let root = PathBuf::from(std::env::var_os("OPENRUST_MAIL_TEST_ROOT").unwrap());
+    let root = PathBuf::from(std::env::var_os("MAIL_TEST_ROOT").unwrap());
     let args: Vec<String> =
-        serde_json::from_str(&std::env::var("OPENRUST_MAIL_TEST_ARGS").unwrap()).unwrap();
+        serde_json::from_str(&std::env::var("MAIL_TEST_ARGS").unwrap()).unwrap();
     let markdown = args.iter().any(|arg| arg == "--markdown");
     let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
     if markdown {
@@ -3085,11 +3085,8 @@ async fn artisan(root: &Path, args: &[&str]) -> String {
                 "--ignored",
                 "--nocapture",
             ])
-            .env("OPENRUST_MAIL_TEST_ROOT", root)
-            .env(
-                "OPENRUST_MAIL_TEST_ARGS",
-                serde_json::to_string(args).unwrap(),
-            )
+            .env("MAIL_TEST_ROOT", root)
+            .env("MAIL_TEST_ARGS", serde_json::to_string(args).unwrap())
             .kill_on_drop(true)
             .output(),
     )
@@ -3123,7 +3120,7 @@ async fn drop_delivery_tables(db: &openrust::database::Connection) {
 }
 
 fn delivery_mysql() -> Option<String> {
-    std::env::var("OPENRUST_TEST_DELIVERY_MYSQL_URL").ok()
+    std::env::var("TEST_DELIVERY_MYSQL_URL").ok()
 }
 
 async fn setup(app: &Application) -> openrust::database::Connection {
@@ -3363,7 +3360,7 @@ async fn queued(redis: Option<u16>, mysql: Option<&str>, smtp: Option<u16>) {
         Value::Text("01-user".into())
     );
     if smtp.is_some()
-        && let Ok(port) = std::env::var("OPENRUST_TEST_SMTP_HTTP_PORT")
+        && let Ok(port) = std::env::var("TEST_SMTP_HTTP_PORT")
     {
         let api = format!("http://127.0.0.1:{port}/api/v1");
         let listing: Json = reqwest::get(format!("{api}/messages"))
@@ -3442,8 +3439,8 @@ async fn serve_fixture_http(
 
 #[tokio::test]
 async fn http_on_demand_notification_broadcasts_from_an_artisan_worker() {
-    let Ok(mysql) = std::env::var("OPENRUST_TEST_DELIVERY_MYSQL_URL") else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+    let Ok(mysql) = std::env::var("TEST_DELIVERY_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let root = fixture(None, Some(&mysql), None);
@@ -3574,7 +3571,7 @@ async fn mail_and_notification_fakes_are_application_local_over_http_and_artisan
 #[tokio::test]
 async fn artisan_checks_live_notification_guard_after_http_dispatch() {
     let Some(mysql) = delivery_mysql() else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let root = fixture(None, Some(&mysql), None);
@@ -3676,14 +3673,14 @@ async fn artisan_worker_delivers_mail_and_notification_after_commit() {
 
 #[tokio::test]
 async fn artisan_worker_uses_real_smtp_mysql_and_redis() {
-    let redis = std::env::var("OPENRUST_TEST_REDIS_PORT")
+    let redis = std::env::var("TEST_REDIS_PORT")
         .ok()
         .map(|value| value.parse().unwrap());
     let mysql = delivery_mysql();
-    let smtp = std::env::var("OPENRUST_TEST_SMTP_PORT")
+    let smtp = std::env::var("TEST_SMTP_PORT")
         .ok()
         .map(|value| value.parse().unwrap());
-    if std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_some() {
+    if std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_some() {
         assert!(redis.is_some() && mysql.is_some() && smtp.is_some());
     }
     if let (Some(redis), Some(mysql), Some(smtp)) = (redis, mysql, smtp) {
@@ -3696,9 +3693,8 @@ async fn slack_bot_api_delivers_blocks_and_keeps_workspace_tokens_out_of_queue_p
     use axum::response::IntoResponse as _;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    let (Some(mysql), Ok(redis)) = (delivery_mysql(), std::env::var("OPENRUST_TEST_REDIS_PORT"))
-    else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+    let (Some(mysql), Ok(redis)) = (delivery_mysql(), std::env::var("TEST_REDIS_PORT")) else {
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let records = Arc::new(Mutex::new(Vec::new()));
@@ -4049,9 +4045,8 @@ async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_
     use axum::response::IntoResponse as _;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    let (Some(mysql), Ok(redis)) = (delivery_mysql(), std::env::var("OPENRUST_TEST_REDIS_PORT"))
-    else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+    let (Some(mysql), Ok(redis)) = (delivery_mysql(), std::env::var("TEST_REDIS_PORT")) else {
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let records = Arc::new(Mutex::new(Vec::new()));
@@ -4267,11 +4262,11 @@ async fn slack_webhook_routes_send_blocks_and_legacy_attachments_with_encrypted_
 async fn notification_envelope_and_attachment_sources_survive_queue_delivery() {
     let (Some(mysql), Ok(redis), Ok(smtp), Ok(mailpit)) = (
         delivery_mysql(),
-        std::env::var("OPENRUST_TEST_REDIS_PORT"),
-        std::env::var("OPENRUST_TEST_SMTP_PORT"),
-        std::env::var("OPENRUST_TEST_SMTP_HTTP_PORT"),
+        std::env::var("TEST_REDIS_PORT"),
+        std::env::var("TEST_SMTP_PORT"),
+        std::env::var("TEST_SMTP_HTTP_PORT"),
     ) else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let root = fixture(
@@ -4451,11 +4446,11 @@ async fn attachment_sources_resolve_over_http_and_in_artisan_workers() {
 
     let (Some(mysql), Ok(redis), Ok(smtp), Ok(mailpit)) = (
         delivery_mysql(),
-        std::env::var("OPENRUST_TEST_REDIS_PORT"),
-        std::env::var("OPENRUST_TEST_SMTP_PORT"),
-        std::env::var("OPENRUST_TEST_SMTP_HTTP_PORT"),
+        std::env::var("TEST_REDIS_PORT"),
+        std::env::var("TEST_SMTP_PORT"),
+        std::env::var("TEST_SMTP_HTTP_PORT"),
     ) else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_DELIVERY_SERVICES").is_none());
+        assert!(std::env::var_os("REQUIRE_DELIVERY_SERVICES").is_none());
         return;
     };
     let root = fixture(

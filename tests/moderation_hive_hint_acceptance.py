@@ -32,7 +32,7 @@ def exercise(binary, driver, url, root, storage_env, storage):
     vendor.summary_calls, vendor.query_mode = [], "finished"
     vendor.project, vendor.token, vendor.video_model = HIVE["PROJECT"], HIVE["TOKEN"], "CATEGORIZATION"
     vendor.expected_callback = (f"https://{INGRESS['HOST']}{PATH}"
-                                if os.environ.get("OPENRUST_TEST_MODERATION_CALLBACK_NGINX") else HIVE["CALLBACK"])
+                                if os.environ.get("TEST_MODERATION_CALLBACK_NGINX") else HIVE["CALLBACK"])
     thread = threading.Thread(target=vendor.serve_forever, daemon=True)
     thread.start()
     with socket.socket() as listener:
@@ -41,7 +41,7 @@ def exercise(binary, driver, url, root, storage_env, storage):
     db = root / "hints.sqlite"
     if driver == "sqlite":
         db.touch()
-        os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(db)
+        os.environ["SMS_SQLITE_PATH"] = str(db)
     mount = root / "credentials"
     mount.mkdir(mode=0o700)
     descriptor = os.open(mount / "hive-video.r1.json", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o400)
@@ -55,7 +55,7 @@ def exercise(binary, driver, url, root, storage_env, storage):
         "APP_CONFIG_CACHE": str(root / "config.json"), "APP_ROUTES_CACHE": str(root / "routes.json"),
         "CACHE_STORE": "file", "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
         "DRIVER_HTTP": "1", "DB_CONNECTION": driver, "QUEUE_CONNECTION": "database",
-        "DB_DATABASE": str(db) if driver == "sqlite" else "openrust_acceptance",
+        "DB_DATABASE": str(db) if driver == "sqlite" else "acceptance_fixture",
         "MODERATION_CREDENTIAL_DIRECTORY": str(mount),
         "MODERATION_FIXTURE_HIVE_VIDEO": f"http://127.0.0.1:{vendor.server_port}",
         "MODERATION_FIXTURE_HIVE_CALLBACK": vendor.expected_callback,

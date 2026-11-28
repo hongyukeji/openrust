@@ -108,6 +108,6 @@ pub(crate) fn label(value: &str) -> bool {
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"-_.:".contains(&c))
 }
-pub fn openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
     vec![Box::new(HorizonServiceProvider)]
 }

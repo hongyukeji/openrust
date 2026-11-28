@@ -82,7 +82,7 @@ from_error!(
 from_error!(openrust::queue::QueueError, Queue);
 from_error!(openrust::pagination::PaginationError, Pagination);
 from_error!(serde_json::Error, InvalidPayload);
-pub fn openrust_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>> {
     vec![Box::new(ScoutServiceProvider)]
 }
 

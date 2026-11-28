@@ -162,18 +162,18 @@ async fn sqlite_reset_tokens_are_hashed_replaced_throttled_and_expired() {
 
 #[tokio::test]
 async fn mysql_reset_tokens_are_hashed_replaced_throttled_and_expired() {
-    if let Ok(url) = std::env::var("OPENRUST_TEST_RESET_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_RESET_MYSQL_URL") {
         database_reset_tokens(json!({"url":url})).await;
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_RESET_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_RESET_MYSQL").is_none());
     }
 }
 
 #[tokio::test]
 async fn cache_reset_tokens_obey_redis_ttl_and_user_scope() {
-    let Ok(port) = std::env::var("OPENRUST_TEST_REDIS_PORT") else {
+    let Ok(port) = std::env::var("TEST_REDIS_PORT") else {
         assert!(
-            std::env::var_os("OPENRUST_REQUIRE_REDIS").is_none(),
+            std::env::var_os("REQUIRE_REDIS").is_none(),
             "Redis fixture is required"
         );
         return;

@@ -28,7 +28,7 @@ def exercise(binary, driver, database_url, root):
     sqlite = root / "reviews.sqlite"
     if driver == "sqlite":
         sqlite.touch()
-        os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(sqlite)
+        os.environ["SMS_SQLITE_PATH"] = str(sqlite)
     env = os.environ | {
         "APP_BASE_PATH": str(root), "APP_ENV": "testing", "APP_DEBUG": "false",
         "APP_HOST": "127.0.0.1", "APP_PORT": str(port), "APP_SUPPORTED_LOCALES": "",
@@ -36,7 +36,7 @@ def exercise(binary, driver, database_url, root):
         "APP_CONFIG_CACHE": str(root / "config.json"), "APP_ROUTES_CACHE": str(root / "routes.json"),
         "CACHE_STORE": "file", "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
         "DRIVER_HTTP": "1", "DB_CONNECTION": driver, "QUEUE_CONNECTION": "database",
-        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "openrust_acceptance",
+        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "acceptance_fixture",
         "MODERATION_CREDENTIAL_DIRECTORY": str(root / "missing-credentials"),
         "MODERATION_FIXTURE_SIGHTENGINE_VIDEO": "http://127.0.0.1:1",
         "MODERATION_FIXTURE_PIN_ENDPOINT": "http://127.0.0.1:1",

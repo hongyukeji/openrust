@@ -121,7 +121,7 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
     });
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_config(|base, _| {
                 Ok([(
                     "filesystems".into(),
@@ -230,7 +230,7 @@ async fn audio_and_transcription_fakes_record_requests_with_no_provider_credenti
     let create_app = || {
         TestApp::create(|builder| {
             builder
-                .with_providers(openrust_ai::openrust_providers())
+                .with_providers(openrust_ai::package_providers())
                 .with_routing(Routing::default().web(|| {
                     Route::get("/fake-audio", || async {
                         assert!(!Audio::is_faked().unwrap());

@@ -6,7 +6,7 @@ use windows_sys::Win32::{
     System::Pipes::PeekNamedPipe,
 };
 
-const SHUTDOWN_PIPE: &str = "OPENRUST_PROCESS_SHUTDOWN_PIPE";
+const SHUTDOWN_PIPE: &str = "PROCESS_SHUTDOWN_PIPE";
 
 pub(super) struct ShutdownSender(Option<io::PipeWriter>);
 

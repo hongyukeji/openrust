@@ -29,8 +29,8 @@ def run():
                    CACHE_STORE="array", LOG_CHANNEL="single", NO_COLOR="1")
         for key in ["APP_CONFIG_CACHE", "APP_PACKAGES_CACHE", "APP_ROUTES_CACHE", "APP_EVENTS_CACHE", "APP_VIEW_CACHE", "VAPOR_SSM_PATH", "PAIL_TESTS"]:
             env.pop(key, None)
-        if "OPENRUST_TEST_MYSQL_URL" in env:
-            mysql = urllib.parse.urlsplit(env["OPENRUST_TEST_MYSQL_URL"])
+        if "TEST_MYSQL_URL" in env:
+            mysql = urllib.parse.urlsplit(env["TEST_MYSQL_URL"])
             env.update(DB_CONNECTION="mysql", DB_HOST=mysql.hostname, DB_PORT=str(mysql.port),
                        DB_USERNAME=urllib.parse.unquote(mysql.username), DB_PASSWORD=urllib.parse.unquote(mysql.password),
                        DB_DATABASE=mysql.path.lstrip("/"))

@@ -53,7 +53,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             driver: None,
-            cookie: "openrust_session".into(),
+            cookie: "session".into(),
             lifetime: 120,
             expire_on_close: false,
             connection: None,

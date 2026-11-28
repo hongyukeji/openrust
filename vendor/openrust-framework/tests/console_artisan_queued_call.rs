@@ -50,8 +50,8 @@ fn commands() -> Result<(), ConsoleError> {
 fn config(root: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     let backend = std::fs::read_to_string(root.join("backend")).unwrap();
     let database = match backend.as_str() {
-        "mysql" => std::env::var("OPENRUST_TEST_MYSQL_URL").unwrap(),
-        "postgres" => std::env::var("OPENRUST_TEST_POSTGRES_URL").unwrap(),
+        "mysql" => std::env::var("TEST_MYSQL_URL").unwrap(),
+        "postgres" => std::env::var("TEST_POSTGRES_URL").unwrap(),
         _ => format!("sqlite://{}?mode=rwc", root.join("jobs.sqlite").display()),
     };
     let redis = (backend == "redis").then(|| std::env::var("HORIZON_TEST_REDIS_URL").unwrap());
@@ -214,8 +214,8 @@ async fn actual_http_dispatch_and_independent_worker_keep_queue_arguments_and_de
         && row["worker_return"].is_null()));
     let mut backends = vec!["sqlite"];
     for (backend, variable) in [
-        ("mysql", "OPENRUST_TEST_MYSQL_URL"),
-        ("postgres", "OPENRUST_TEST_POSTGRES_URL"),
+        ("mysql", "TEST_MYSQL_URL"),
+        ("postgres", "TEST_POSTGRES_URL"),
         ("redis", "HORIZON_TEST_REDIS_URL"),
     ] {
         if std::env::var_os(variable).is_some() {

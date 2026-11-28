@@ -337,7 +337,7 @@ impl TestApp {
             };
             if parallel
                 .server
-                .get("OPENRUST_PARALLEL_TEST_CASE_PROCESS")
+                .get("PARALLEL_TEST_CASE_PROCESS")
                 .is_some_and(|v| v == "1")
             {
                 parallel.run_process(&app, operation).await

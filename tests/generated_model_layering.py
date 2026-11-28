@@ -80,7 +80,7 @@ def run():
     assert base.parent.name == 'tmp' and base.parent.parent.name == 'target', '必须在项目 target/tmp/ 隔离源码中运行'
     target = Path(os.environ['CARGO_TARGET_DIR']).resolve()
     assert target.is_relative_to(base), '必须使用本工作流独占 Cargo 缓存'
-    assert os.environ.get('OPENRUST_REQUIRE_MYSQL') == '1' and os.environ.get('OPENRUST_ACCEPTANCE_MYSQL_CONTAINER'), '必须提供独占 MySQL 验收入口'
+    assert os.environ.get('REQUIRE_MYSQL') == '1' and os.environ.get('ACCEPTANCE_MYSQL_CONTAINER'), '必须提供独占 MySQL 验收入口'
     generated = base / 'generated'
     assert not generated.exists(), '已有生成应用须先核对归属，不能覆盖'
     def ignore(directory, names):
@@ -94,7 +94,7 @@ def run():
     origin = f'http://127.0.0.1:{port}'
     env = dict(os.environ, APP_BASE_PATH=str(generated), APP_ENV='testing', APP_DEBUG='false', APP_LOCALE='en',
                APP_KEY='base64:' + base64.b64encode(b'a' * 32).decode(), APP_URL=origin, APP_HOST='127.0.0.1', APP_PORT=str(port), SERVER_PORT=str(port),
-               DB_CONNECTION='mysql', DB_URL=os.environ['OPENRUST_TEST_MYSQL_URL'], DB_PREFIX='ml_',
+               DB_CONNECTION='mysql', DB_URL=os.environ['TEST_MYSQL_URL'], DB_PREFIX='ml_',
                CACHE_STORE='array', SESSION_DRIVER='array', QUEUE_CONNECTION='sync', MAIL_MAILER='array', BCRYPT_ROUNDS='4',
                APP_DISABLED_RUNNERS='queue,schedule,reverb,grpc', NO_COLOR='1', CARGO_PROFILE_DEV_DEBUG='0', CARGO_PROFILE_TEST_DEBUG='0')
     for key in ['APP_CONFIG_CACHE', 'APP_PACKAGES_CACHE', 'APP_ROUTES_CACHE', 'APP_EVENTS_CACHE', 'APP_VIEW_CACHE', 'APP_STORAGE_PATH']:

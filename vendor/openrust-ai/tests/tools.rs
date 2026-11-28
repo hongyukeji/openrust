@@ -124,7 +124,7 @@ async fn ollama_native_tools_use_named_results_and_preserve_provider_id() -> Tes
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/ollama", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -180,7 +180,7 @@ async fn ollama_truncated_stream_never_executes_tools() -> TestResult {
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/ollama-truncated", || async {
                     use futures_util::StreamExt;
@@ -254,7 +254,7 @@ async fn mistral_stream_separates_nested_reasoning_from_answer_text() -> TestRes
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/mistral", || async {
                     Ok::<_, HttpError>(agent("").stream("Check demo.").await.unwrap().to_response())
@@ -385,7 +385,7 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
     ]).await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/chat", || async {
                     check_tools("deepseek").await;
@@ -473,7 +473,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/xai", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -601,7 +601,7 @@ async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/claude", || async {
                     check_tools("anthropic").await;
@@ -717,7 +717,7 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
     ]).await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/middleware", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -808,7 +808,7 @@ async fn stop_middleware_preserves_completed_steps_and_usage() -> TestResult {
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/stop", || async {
                     let stopped = agent("")
@@ -943,7 +943,7 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/chat-stream-tools", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -1080,7 +1080,7 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
     ).await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/gemini-stream-tools", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -1176,7 +1176,7 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_ai::openrust_providers())
+            .with_providers(openrust_ai::package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/buffered-tool-failover", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));

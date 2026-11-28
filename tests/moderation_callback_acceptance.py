@@ -37,7 +37,7 @@ def exercise(binary, driver, url, root):
     sqlite = root / "callbacks.sqlite"
     if driver == "sqlite":
         sqlite.touch()
-        os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(sqlite)
+        os.environ["SMS_SQLITE_PATH"] = str(sqlite)
     mount = root / "credentials"
     mount.mkdir(mode=0o700)
     for file, credential in [("sight-callback.r1.json", OLD), ("sight-callback.r2.json", CURRENT),
@@ -52,7 +52,7 @@ def exercise(binary, driver, url, root):
         "APP_CONFIG_CACHE": str(root / "config.json"), "APP_ROUTES_CACHE": str(root / "routes.json"),
         "CACHE_STORE": "file", "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
         "DRIVER_HTTP": "1", "DB_CONNECTION": driver, "QUEUE_CONNECTION": "database",
-        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "openrust_acceptance",
+        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "acceptance_fixture",
         "MODERATION_CREDENTIAL_DIRECTORY": str(mount),
         "MODERATION_FIXTURE_SIGHTENGINE_VIDEO": "http://127.0.0.1:1",
     }

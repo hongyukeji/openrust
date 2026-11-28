@@ -800,10 +800,10 @@ async fn sqlite_verification_requires_current_email_and_emits_once() {
 
 #[tokio::test]
 async fn mysql_verification_requires_current_email_and_emits_once() {
-    if let Ok(url) = std::env::var("OPENRUST_TEST_VERIFY_MYSQL_URL") {
+    if let Ok(url) = std::env::var("TEST_VERIFY_MYSQL_URL") {
         exercise_email_change(json!({"url":url})).await;
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_VERIFY_MYSQL").is_none());
+        assert!(std::env::var_os("REQUIRE_VERIFY_MYSQL").is_none());
     }
 }
 
@@ -815,14 +815,14 @@ async fn password_reset_and_email_verification_over_real_http() {
 
 #[tokio::test]
 async fn http_authentication_links_from_real_smtp() {
-    let ports = std::env::var("OPENRUST_TEST_SMTP_PORT")
+    let ports = std::env::var("TEST_SMTP_PORT")
         .ok()
-        .zip(std::env::var("OPENRUST_TEST_MAILPIT_HTTP_PORT").ok());
+        .zip(std::env::var("TEST_MAILPIT_HTTP_PORT").ok());
     if let Some((smtp, http)) = ports {
         let mailpit = Some((smtp.parse().unwrap(), http.parse().unwrap()));
         exercise(mailpit).await;
         exercise_custom_mail(mailpit).await;
     } else {
-        assert!(std::env::var_os("OPENRUST_REQUIRE_MAILPIT").is_none());
+        assert!(std::env::var_os("REQUIRE_MAILPIT").is_none());
     }
 }

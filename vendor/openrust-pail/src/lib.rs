@@ -137,6 +137,6 @@ fn truthy(value: Option<&str>) -> bool {
     value.is_some_and(|value| !value.is_empty() && value != "0")
 }
 
-pub fn openrust_providers() -> Vec<Box<dyn ServiceProvider>> {
+pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
     vec![Box::new(PailServiceProvider)]
 }

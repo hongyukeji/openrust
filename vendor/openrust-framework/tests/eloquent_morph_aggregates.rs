@@ -67,10 +67,10 @@ fn morph() -> MorphTo<Activity> {
         .target::<Other>("other", "id")
 }
 fn connection() -> Connection {
-    let config = match std::env::var("OPENRUST_TEST_MORPH_PARITY_URL") {
+    let config = match std::env::var("TEST_MORPH_PARITY_URL") {
         Ok(url) => json!({"url":url}),
         Err(_) => {
-            assert!(std::env::var_os("OPENRUST_REQUIRE_MORPH_PARITY").is_none());
+            assert!(std::env::var_os("REQUIRE_MORPH_PARITY").is_none());
             json!({"driver":"sqlite","database":":memory:"})
         }
     };

@@ -133,7 +133,7 @@ fn fold_keeps_the_existing_offset_and_local_gap_moves_forward() -> Result<(), Da
 
 #[test]
 fn framework_timezone_uses_fixed_2025b_even_when_tzdir_differs() {
-    const MARKER: &str = "OPENRUST_TEST_FIXED_TZDB_CHILD";
+    const MARKER: &str = "TEST_FIXED_TZDB_CHILD";
     if std::env::var_os(MARKER).is_some() {
         let instant: jiff::Timestamp = "2026-01-15T12:00:00Z".parse().unwrap();
         let configured = Date::timezone("America/New_York").unwrap();

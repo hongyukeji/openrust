@@ -184,7 +184,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
     sqlite = root / "queue.sqlite"
     if driver == "sqlite":
         sqlite.touch()
-        os.environ["OPENRUST_SMS_SQLITE_PATH"] = str(sqlite)
+        os.environ["SMS_SQLITE_PATH"] = str(sqlite)
     mount = root / "credentials"
     mount.mkdir(mode=0o700)
     for name, token in [("hive-video", TOKEN), ("hive-video-ocr", OCR_TOKEN), ("hive-video-speech", SPEECH_TOKEN)]:
@@ -198,7 +198,7 @@ def exercise(binary, driver, url, root, storage_env, storage, *, media_ca=None):
         "APP_CONFIG_CACHE": str(root / "config.json"), "APP_ROUTES_CACHE": str(root / "routes.json"),
         "CACHE_STORE": "file", "SESSION_DRIVER": "array", "APP_DISABLED_RUNNERS": "queue,schedule",
         "DRIVER_HTTP": "1", "DB_CONNECTION": driver, "QUEUE_CONNECTION": "database",
-        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "openrust_acceptance",
+        "DB_DATABASE": str(sqlite) if driver == "sqlite" else "acceptance_fixture",
         "MODERATION_CREDENTIAL_DIRECTORY": str(mount),
         "MODERATION_FIXTURE_HIVE_VIDEO": f"http://127.0.0.1:{server.server_port}",
         "MODERATION_FIXTURE_HIVE_CALLBACK": CALLBACK,
@@ -403,7 +403,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     args = parser.parse_args()
-    media_ca = os.environ.get("OPENRUST_TEST_MODERATION_MEDIA_CA")
+    media_ca = os.environ.get("TEST_MODERATION_MEDIA_CA")
     driver, url = DATABASE["database_settings"]()
     with tempfile.TemporaryDirectory(dir=ROOT / "target/tmp", prefix="moderation-hive-video-") as root, \
             MEDIA["storage_fixture"](media_ca) as (env, storage):

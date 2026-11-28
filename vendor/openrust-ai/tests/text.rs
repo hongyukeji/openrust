@@ -10,7 +10,7 @@ use openrust::{
 };
 use openrust_ai::{
     Agent, Ai, AiError, AiManager, DocumentAttachment, Message, PromptOptions, StreamEventData,
-    agent, openrust_providers,
+    agent, package_providers,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -129,7 +129,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_providers())
+            .with_providers(package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/chat", || async {
                     let result = agent("请使用中文")
@@ -249,7 +249,7 @@ impl Agent for Support {
 async fn fake_and_manager_are_application_local() -> TestResult {
     let configure = |builder: openrust::foundation::configuration::ApplicationBuilder| {
         builder
-            .with_providers(openrust_providers())
+            .with_providers(package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/probe", || async {
                     let faked = Support::is_faked().unwrap();
@@ -320,7 +320,7 @@ async fn artisan_catalog_merges_config_and_survives_missing_upstream_listing() -
     .await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_providers())
+            .with_providers(package_providers())
             .with_config(|_, env| {
                 Ok([(
                     "ai".into(),
@@ -328,8 +328,8 @@ async fn artisan_catalog_merges_config_and_survives_missing_upstream_listing() -
                         "default": "test",
                         "providers": {"test": {
                             "driver": "openai-compatible",
-                            "url": env.get_utf8("OPENRUST_AI_FIXTURE_URL")?,
-                            "key_env": "OPENRUST_AI_FIXTURE_KEY",
+                            "url": env.get_utf8("AI_FIXTURE_URL")?,
+                            "key_env": "AI_FIXTURE_KEY",
                             "models": {"text": {"default": "Local", "ids": ["manual"]}}
                         }}
                     }),
@@ -339,7 +339,7 @@ async fn artisan_catalog_merges_config_and_survives_missing_upstream_listing() -
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        format!("OPENRUST_AI_FIXTURE_KEY=local-fixture-key\nOPENRUST_AI_FIXTURE_URL={url}\n"),
+        format!("AI_FIXTURE_KEY=local-fixture-key\nAI_FIXTURE_URL={url}\n"),
     )?;
     let first = app.artisan(["ai:models", "test", "--json"]).await;
     first.assert_successful();
@@ -405,7 +405,7 @@ async fn sdk_text_stream_reads_before_eof_and_keeps_upstream_usage() -> TestResu
         finish.await.unwrap();
         socket.get_mut().write_all(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n").await.unwrap();
     });
-    let mut app = TestApp::create(|builder| builder.with_providers(openrust_providers()))?;
+    let mut app = TestApp::create(|builder| builder.with_providers(package_providers()))?;
     fs::write(
         app.root().join(".env.testing"),
         format!(
@@ -451,7 +451,7 @@ async fn sdk_text_stream_reads_before_eof_and_keeps_upstream_usage() -> TestResu
 }
 
 #[tokio::test]
-async fn responses_stream_is_exposed_as_laravel_sse() -> TestResult {
+async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
     use openrust::json_schema::JsonSchema;
 
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -481,7 +481,7 @@ async fn responses_stream_is_exposed_as_laravel_sse() -> TestResult {
     });
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_providers())
+            .with_providers(package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/stream", || async {
                     let schema = JsonSchema::object([("ok", JsonSchema::boolean().into())]);
@@ -552,7 +552,7 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
     ]).await;
     let mut app = TestApp::create(|builder| {
         builder
-            .with_providers(openrust_providers())
+            .with_providers(package_providers())
             .with_routing(Routing::default().web(|| {
                 Route::get("/structured", || async {
                     let nested =

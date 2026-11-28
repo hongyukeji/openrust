@@ -17,7 +17,7 @@ use crate::{
 
 use super::Kernel;
 
-pub(in crate::foundation) const WRITE_COMMAND: &str = "__openrust_config_write";
+pub(in crate::foundation) const WRITE_COMMAND: &str = "__config_write";
 
 /// Marks applications constructed by the executable entry point.
 pub(in crate::foundation) struct ExecutableEntry;

@@ -5,7 +5,7 @@ use openrust::{
 };
 use std::{io::Write, path::PathBuf};
 fn record(event: &str) {
-    let Ok(root) = std::env::var("OPENRUST_PARALLEL_FIXTURE_LOG") else {
+    let Ok(root) = std::env::var("PARALLEL_FIXTURE_LOG") else {
         return;
     };
     let token = ParallelTesting::token().unwrap();
@@ -22,7 +22,7 @@ fn record(event: &str) {
 async fn scenario(fail: bool) {
     let mut app = TestApp::create(|b| b).unwrap();
     app.boot().await.unwrap();
-    if let Ok(url) = std::env::var("OPENRUST_PARALLEL_DB_FIXTURE_URL") {
+    if let Ok(url) = std::env::var("PARALLEL_DB_FIXTURE_URL") {
         app.app()
             .config()
             .unwrap()
@@ -69,13 +69,13 @@ async fn scenario(fail: bool) {
     app.run_parallel_test(move |case| {
         Box::pin(async move {
             record("body");
-            if std::env::var_os("OPENRUST_PARALLEL_DB_FIXTURE_URL").is_some() {
+            if std::env::var_os("PARALLEL_DB_FIXTURE_URL").is_some() {
                 let existed = Schema::has_table("parallel_cli_marker").await?;
                 if !existed {
                     Db::unprepared("create table parallel_cli_marker (id integer)").await?;
                     Db::unprepared("insert into parallel_cli_marker values (1)").await?;
                 }
-                let root = std::env::var("OPENRUST_PARALLEL_FIXTURE_LOG")?;
+                let root = std::env::var("PARALLEL_FIXTURE_LOG")?;
                 let token = ParallelTesting::token()?;
                 let token = token.as_str().unwrap();
                 let row = serde_json::json!({"event":"database", "token":token,
@@ -87,8 +87,8 @@ async fn scenario(fail: bool) {
             }
             case.get("/missing").await?.assert_not_found();
             if let (Ok(root), Ok(count)) = (
-                std::env::var("OPENRUST_PARALLEL_FIXTURE_LOG"),
-                std::env::var("OPENRUST_PARALLEL_FIXTURE_BARRIER"),
+                std::env::var("PARALLEL_FIXTURE_LOG"),
+                std::env::var("PARALLEL_FIXTURE_BARRIER"),
             ) {
                 let count: usize = count.parse()?;
                 let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
@@ -118,5 +118,5 @@ async fn success_second() {
 }
 #[tokio::test]
 async fn controlled_failure() {
-    scenario(std::env::var("OPENRUST_PARALLEL_FIXTURE_FAIL").is_ok_and(|v| v == "1")).await;
+    scenario(std::env::var("PARALLEL_FIXTURE_FAIL").is_ok_and(|v| v == "1")).await;
 }
