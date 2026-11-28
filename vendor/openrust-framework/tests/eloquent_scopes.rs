@@ -731,6 +731,31 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     assert_eq!(values, [false.into(), true.into()]);
     assert_eq!(q().pluck("id").await.unwrap(), [1.into()]);
+    let projected = || {
+        q().without_global_scopes()
+            .select(["tenant", "id", "visible"])
+            .order_by("id", "asc")
+            .with_casts([(
+                "visible",
+                openrust::database::eloquent::casts::AttributeCast::Boolean,
+            )])
+    };
+    assert_eq!(
+        projected()
+            .pluck("parity_scope_items.visible")
+            .await
+            .unwrap(),
+        [true.into(), true.into(), false.into(), true.into()]
+    );
+    let projected_keys = projected().pluck_keyed("visible", "tenant").await.unwrap();
+    assert_eq!(projected_keys.get(1), Some(&true.into()));
+    assert_eq!(projected_keys.get(2), Some(&true.into()));
+    let aliases = q()
+        .select(["tenant", "id AS selected_id"])
+        .pluck_keyed("selected_id", "tenant")
+        .await
+        .unwrap();
+    assert_eq!(aliases.get(1), Some(&1.into()));
     let keyed = q()
         .without_global_scopes()
         .order_by("id", "asc")

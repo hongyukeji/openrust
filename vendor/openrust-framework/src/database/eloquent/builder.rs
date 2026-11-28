@@ -3410,11 +3410,16 @@ impl<M: Model> Builder<'static, M> {
             let mut hydration = self.hydration();
             let query = self.to_base()?;
             hydration.connection = query.get_connection().clone();
-            let rows = query.select([column]).get().await?;
+            let projected = query.has_columns();
+            let query = if projected {
+                query
+            } else {
+                query.select([column.clone()])
+            };
+            let rows = query.get().await?;
             let mut values = Vec::with_capacity(rows.len());
             for row in rows {
-                let mut columns = row.into_columns().into_iter();
-                let (name, value) = columns.next().ok_or(DatabaseError::RecordNotFound)?;
+                let (name, value) = pluck_model_column(&row, &column, projected, 0)?.clone();
                 values.push(hydration.pluck_value(name, value).await?);
             }
             for callback in callbacks {
@@ -3450,12 +3455,17 @@ impl<M: Model> Builder<'static, M> {
             let mut hydration = self.hydration();
             let query = self.to_base()?;
             hydration.connection = query.get_connection().clone();
+            let projected = query.has_columns();
+            let query = if projected {
+                query
+            } else {
+                query.select(columns.clone())
+            };
             let mut raw = ValueCollection::new();
-            for row in query.select(columns).get().await? {
-                let mut columns = row.into_columns().into_iter();
-                let value = columns.next().ok_or(DatabaseError::RecordNotFound)?;
-                let (_, key) = columns.next().ok_or(DatabaseError::RecordNotFound)?;
-                raw.put(crate::database::value::pluck_array_key(key)?, value);
+            for row in query.get().await? {
+                let value = pluck_model_column(&row, &columns[0], projected, 0)?.clone();
+                let (_, key) = pluck_model_column(&row, &columns[1], projected, 1)?;
+                raw.put(crate::database::value::pluck_array_key(key.clone())?, value);
             }
             let mut values = ValueCollection::new();
             for (key, (name, value)) in raw {
@@ -3819,6 +3829,22 @@ fn run_after_query<M: Model>(
         models = callback(models)?;
     }
     Ok(models)
+}
+
+fn pluck_model_column<'a>(
+    row: &'a Row,
+    column: &query::Column,
+    projected: bool,
+    index: usize,
+) -> DatabaseResult<&'a (String, Value)> {
+    if !projected {
+        return row.columns().get(index).ok_or(DatabaseError::InvalidScalar);
+    }
+    let output = column.pluck_output();
+    row.columns()
+        .iter()
+        .rfind(|(name, _)| Some(name.as_str()) == output)
+        .ok_or(DatabaseError::InvalidQuery("查询结果缺少 pluck 指定的列"))
 }
 
 struct Hydration<M: Model> {

@@ -62,6 +62,13 @@ impl From<Expression> for Column {
 }
 
 impl Column {
+    pub(in crate::database) fn pluck_output(&self) -> Option<&str> {
+        match self {
+            Self::Identifier(column) => Some(pluck_output(column)),
+            Self::Raw(expression) => pluck_alias(&expression.sql),
+        }
+    }
+
     pub(super) fn compile(
         &self,
         grammar: &Grammar,
@@ -1686,15 +1693,15 @@ fn first_value(rows: Vec<Row>) -> DatabaseResult<Value> {
 }
 
 fn pluck_output(column: &str) -> &str {
-    if let Some(alias) = column
+    pluck_alias(column).unwrap_or_else(|| column.rsplit('.').next().unwrap_or(column))
+}
+
+fn pluck_alias(column: &str) -> Option<&str> {
+    column
         .as_bytes()
         .windows(4)
         .rposition(|part| part.eq_ignore_ascii_case(b" as "))
-    {
-        &column[alias + 4..]
-    } else {
-        column.rsplit('.').next().unwrap_or(column)
-    }
+        .map(|alias| &column[alias + 4..])
 }
 
 fn pluck_column<'a>(row: &'a Row, output: &str) -> DatabaseResult<&'a Value> {

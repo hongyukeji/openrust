@@ -1261,3 +1261,5 @@ Query Builder 的 pluck 与 implode 保留显式投影并按输出列名取值�
 Query Builder 增加 pluck_keyed，返回有序集合并复用 Eloquent 的标量键转换。覆盖显式投影、同列用作键和值、数值字符串键、NULL 键和重复键覆盖。Windows x64 与 Rust 1.95.0 下 database_query 28 项与 eloquent_scopes 2 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过键控专项用例。取列后回调仍待裁决。日志为 target/tmp/eloquent-hydration-win/query-pluck-keyed*.log。
 
 Query Builder 对齐取列后的结果回调，提供 after_pluck 与 after_keyed_pluck 两个类型化入口。行回调先执行，非空标量列表或完成重复键覆盖的集合随后按注册顺序进入相应回调。Windows x64 与 Rust 1.95.0 下 database_query 28 项与 eloquent_scopes 2 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 均通过取列回调专项。日志为 target/tmp/eloquent-hydration-win/query-pluck-callbacks*.log。
+
+Eloquent 的 pluck 与 pluck_keyed 保留显式投影，按结果列名读取所选列和键，包含限定列及别名。取值继续进入模型访问器或转换，重复键在模型转换前覆盖。Windows x64 与 Rust 1.95.0 下 database_query 28 项及 eloquent_scopes 2 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过 Eloquent 作用域、取列和转换用例。日志为 target/tmp/eloquent-hydration-win/eloquent-pluck-projection*.log。[固定 Laravel Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
