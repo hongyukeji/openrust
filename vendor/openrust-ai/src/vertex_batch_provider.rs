@@ -21,6 +21,7 @@ struct Configuration {
     storage_url: Option<String>,
     storage_prefix: String,
     key_env: String,
+    credential_identity: Option<String>,
 }
 
 /// 通过 AI Manager 装配的 Vertex 批预测连接。
@@ -29,6 +30,7 @@ pub struct VertexBatchProvider {
     jobs: VertexBatchJobs,
     objects: VertexBatchObjects,
     namespace: String,
+    credential_identity: Option<String>,
 }
 
 impl VertexBatchProvider {
@@ -41,6 +43,19 @@ impl VertexBatchProvider {
             .map_err(|_| AiError::InvalidConfiguration("providers.<name>.vertex"))?;
         if settings.key_env.trim().is_empty() {
             return Err(AiError::InvalidConfiguration("providers.<name>.key_env"));
+        }
+        if settings
+            .credential_identity
+            .as_ref()
+            .is_some_and(|identity| {
+                identity.is_empty()
+                    || identity.len() > 255
+                    || !identity.bytes().all(|byte| byte.is_ascii_graphic())
+            })
+        {
+            return Err(AiError::InvalidConfiguration(
+                "providers.<name>.credential_identity",
+            ));
         }
         let jobs = if let Some(url) = settings.url {
             VertexBatchJobs::with_endpoint(&settings.project, &settings.location, &url)?
@@ -66,11 +81,17 @@ impl VertexBatchProvider {
             jobs,
             objects,
             namespace,
+            credential_identity: settings.credential_identity,
         })
     }
 
     pub fn batch_scope(&self) -> AiResult<String> {
-        self.connection.request_namespace(&self.namespace)
+        match &self.credential_identity {
+            Some(identity) => self
+                .connection
+                .request_namespace_for_principal(&self.namespace, identity),
+            None => self.connection.request_namespace(&self.namespace),
+        }
     }
 
     pub async fn upload_input(&self, batch_id: &str, input: Vec<u8>) -> AiResult<String> {
