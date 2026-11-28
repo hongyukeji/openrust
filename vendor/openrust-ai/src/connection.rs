@@ -81,6 +81,7 @@ struct Configuration {
     #[serde(default)]
     key_env: Option<String>,
     oauth_client_credentials: Option<crate::oauth::ClientCredentialsConfig>,
+    oauth_refresh_token: Option<crate::oauth::ClientCredentialsConfig>,
     #[serde(default)]
     headers: BTreeMap<String, String>,
     #[serde(default)]
@@ -168,20 +169,27 @@ impl Connection {
             })?;
         }
         validate_base_url(&config.url, "providers.<name>.url")?;
-        let oauth = config
-            .oauth_client_credentials
-            .as_ref()
-            .map(|oauth| {
+        let oauth = match (
+            &config.oauth_client_credentials,
+            &config.oauth_refresh_token,
+        ) {
+            (Some(_), Some(_)) => {
+                return Err(AiError::InvalidConfiguration("providers.<name>.oauth"));
+            }
+            (None, None) => None,
+            (Some(oauth), None) | (None, Some(oauth)) => {
                 if !matches!(authorization, Authorization::Bearer) || config.key_env.is_some() {
-                    return Err(AiError::InvalidConfiguration(
-                        "providers.<name>.oauth_client_credentials",
-                    ));
+                    return Err(AiError::InvalidConfiguration("providers.<name>.oauth"));
                 }
-                oauth
-                    .build(&config.url, environment.clone(), http.clone())
-                    .map(Arc::new)
-            })
-            .transpose()?;
+                Some(Arc::new(oauth.build(
+                    &config.name,
+                    &config.url,
+                    config.oauth_refresh_token.is_some(),
+                    environment.clone(),
+                    http.clone(),
+                )?))
+            }
+        };
         let headers = configured_headers(&config.headers)?;
         Ok(Self {
             authorization,
