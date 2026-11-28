@@ -31,13 +31,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
     let port = port
         .parse::<u16>()
         .map_or_else(|_| json!(port), |port| json!(port));
-    let fallback_locale = get(env, "APP_FALLBACK_LOCALE", "en-US")?;
     let locale = get_locale(env, "APP_LOCALE", "")?;
-    let locale = if locale.is_empty() {
-        fallback_locale.clone()
-    } else {
-        Value::from(locale)
-    };
     let config = json!({
         /*
         |--------------------------------------------------------------------------
@@ -92,7 +86,7 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         */
         "timezone": get(env, "APP_TIMEZONE", "UTC")?,
         "locale": locale,
-        "fallback_locale": fallback_locale,
+        "fallback_locale": get(env, "APP_FALLBACK_LOCALE", "en-US")?,
         "faker_locale": get(env, "APP_FAKER_LOCALE", locale)?,
         // APP_SUPPORTED_LOCALES 默认为 "*"，自动发现全部可用语言。可用英文逗号指定候选语言，留空则关闭语言协商。
         // 例如在 .env 中设置 APP_SUPPORTED_LOCALES=en,zh-Hans,zh-Hant
@@ -190,17 +184,25 @@ fn resolve_url(
     Ok((url, false))
 }
 
-fn get_locale(env: &Environment, key: &str, default: &str) -> Result<String, ConfigError> {
-    let Some(locale) = env
-        .get_utf8(key)?
+fn get_locale(env: &Environment, key: &str, default: &str) -> Result<Value, ConfigError> {
+    let configured = get(env, key, default)?;
+    let Some(locale) = configured
+        .as_str()
         .filter(|locale| !locale.trim().is_empty())
     else {
-        return Ok(openrust::localization::system_locale(default));
+        let locale = openrust::localization::system_locale("");
+        return if locale.is_empty() {
+            get(env, "APP_FALLBACK_LOCALE", "en-US")
+        } else {
+            Ok(Value::from(locale))
+        };
     };
-    canonical_locale(locale).map_err(|_| ConfigError::InvalidType {
-        key: key.into(),
-        expected: "BCP 47 语言标签（如 en、zh-Hans、zh-Hant）",
-    })
+    canonical_locale(locale)
+        .map(Value::from)
+        .map_err(|_| ConfigError::InvalidType {
+            key: key.into(),
+            expected: "BCP 47 语言标签（如 en、zh-Hans、zh-Hant）",
+        })
 }
 
 fn get_supported_locales(
