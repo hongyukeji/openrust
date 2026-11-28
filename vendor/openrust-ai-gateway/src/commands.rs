@@ -330,6 +330,25 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         }),
     )?
     .with_help_namespace(NAMESPACE)?;
+    Artisan::command_with(
+        "ai:gateway:images:prune {--limit= : 最多清理任务数，默认 50}",
+        AsyncCommandCallback::new(|_, input, output| {
+            Box::pin(async move {
+                let gateway =
+                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let limit = positive(input, "limit")?.unwrap_or(50);
+                if limit > 100 {
+                    return Err(ConsoleError::new("每次最多清理 100 个图片任务"));
+                }
+                let (removed, failed) = crate::protocol::image_tasks::prune(&gateway, limit as u64)
+                    .await
+                    .map_err(|_| ConsoleError::new("无法清理过期图片任务"))?;
+                write_json(output, json!({"removed":removed, "failed":failed}))?;
+                Ok(i32::from(failed != 0))
+            })
+        }),
+    )?
+    .with_help_namespace(NAMESPACE)?;
     Ok(())
 }
 

@@ -676,6 +676,42 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             .len(),
         1
     );
+    let id = result["id"].as_str().unwrap();
+    let directory = app
+        .root()
+        .join("task-storage/ai-gateway/image-tasks")
+        .join(id);
+    assert!(directory.join("0").is_file());
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    let prune = app.artisan(["ai:gateway:images:prune", "--limit=1"]).await;
+    prune.assert_successful();
+    assert_eq!(serde_json::from_str::<Value>(&prune.stdout)?["removed"], 0);
+    assert!(directory.join("0").is_file());
+    db.table("ai_gateway_image_tasks")
+        .r#where("id", "=", id)
+        .update([("expires_at".into(), 1_i64.into())].into_iter().collect())
+        .await?;
+    assert_eq!(
+        send(&mut app, url, Some("Bearer first-caller"), None)
+            .await?
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    for removed in [1, 0] {
+        let prune = app.artisan(["ai:gateway:images:prune", "--limit=1"]).await;
+        prune.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&prune.stdout)?,
+            json!({"removed":removed,"failed":0})
+        );
+    }
+    assert!(!directory.exists());
+    assert_eq!(db.table("ai_gateway_image_tasks").count("*").await?, 0);
+    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
     upstream.abort();
     Ok(())
 }

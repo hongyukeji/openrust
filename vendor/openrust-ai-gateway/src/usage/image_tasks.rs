@@ -41,13 +41,17 @@ impl UsageStore {
     }
 
     pub(crate) async fn claim_image_task(&self, id: &str) -> DatabaseResult<bool> {
+        let at = now();
         Ok(self
             .connection
             .table(TABLE)
             .r#where("id", "=", id)
             .r#where("status", "=", "queued")
-            .r#where("expires_at", ">", now())
-            .update(Record::from([("status".into(), "processing".into())]))
+            .r#where("expires_at", ">", at)
+            .update(Record::from([
+                ("status".into(), "processing".into()),
+                ("expires_at".into(), at.saturating_add(86_400).into()),
+            ]))
             .await?
             == 1)
     }
@@ -69,6 +73,7 @@ impl UsageStore {
             .table(TABLE)
             .r#where("id", "=", id)
             .r#where("status", "=", "processing")
+            .r#where("expires_at", ">", at)
             .update(Record::from([
                 ("status".into(), outcome.into()),
                 ("completed_at".into(), at.into()),
@@ -81,6 +86,44 @@ impl UsageStore {
             return Err(DatabaseError::InvalidScalar);
         }
         Ok(())
+    }
+
+    pub(crate) async fn expired_image_tasks(
+        &self,
+        at: i64,
+        limit: u64,
+    ) -> DatabaseResult<Vec<Row>> {
+        self.connection
+            .table(TABLE)
+            .use_write_pdo()
+            .select(["id", "status"])
+            .r#where("expires_at", "<=", at)
+            .order_by("expires_at", "asc")
+            .order_by("id", "asc")
+            .limit(limit)
+            .get()
+            .await
+    }
+
+    pub(crate) async fn retire_image_task(&self, id: &str, at: i64) -> DatabaseResult<bool> {
+        Ok(self
+            .connection
+            .table(TABLE)
+            .r#where("id", "=", id)
+            .r#where("expires_at", "<=", at)
+            .r#where("status", "!=", "expired")
+            .update(Record::from([("status".into(), "expired".into())]))
+            .await?
+            == 1)
+    }
+
+    pub(crate) async fn remove_expired_image_task(&self, id: &str) -> DatabaseResult<u64> {
+        self.connection
+            .table(TABLE)
+            .r#where("id", "=", id)
+            .r#where("status", "=", "expired")
+            .delete()
+            .await
     }
 
     pub(crate) async fn image_task(&self, id: &str, owner: &str) -> DatabaseResult<Option<Value>> {

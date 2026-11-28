@@ -175,7 +175,13 @@ pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
             .and_then(|bytes| serde_json::from_slice::<Job>(&bytes).ok())
             .filter(|job| job.id == id);
         let result = match job {
-            Some(job) => execute(gateway, &disk, &owner, job).await,
+            Some(job) => tokio::time::timeout(
+                std::time::Duration::from_secs(300),
+                execute(gateway, &disk, &owner, job),
+            )
+            .await
+            .ok()
+            .flatten(),
             None => None,
         };
         let (status, body) = result.unwrap_or_else(|| {
@@ -195,6 +201,38 @@ pub(crate) async fn run(gateway: &Gateway, limit: u64) -> DatabaseResult<u64> {
         processed += 1;
     }
     Ok(processed)
+}
+
+pub(crate) async fn prune(gateway: &Gateway, limit: u64) -> DatabaseResult<(u64, u64)> {
+    let store = gateway
+        .usage_store
+        .as_ref()
+        .ok_or(DatabaseError::InvalidScalar)?;
+    let disk = disk(gateway).ok_or(DatabaseError::InvalidScalar)?;
+    let at = crate::managed_keys::now();
+    let mut removed = 0;
+    let mut failed = 0;
+    for row in store.expired_image_tasks(at, limit).await? {
+        let id = crate::managed_keys::text(&row, "id")?;
+        if !valid_id(&id) {
+            failed += 1;
+            continue;
+        }
+        if crate::managed_keys::text(&row, "status")? != "expired"
+            && !store.retire_image_task(&id, at).await?
+        {
+            continue;
+        }
+        let path = directory(&id);
+        if !matches!(disk.delete_directory(&path).await, Ok(true))
+            && !matches!(disk.directory_exists(&path).await, Ok(false))
+        {
+            failed += 1;
+            continue;
+        }
+        removed += store.remove_expired_image_task(&id).await?;
+    }
+    Ok((removed, failed))
 }
 
 async fn execute(
