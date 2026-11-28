@@ -16,6 +16,7 @@ pub(crate) struct BatchBilling {
     pub(crate) settled_at: Option<i64>,
     pub(crate) hold_amount: Option<String>,
     pub(crate) actual_cost: Option<String>,
+    pub(crate) estimated_cost: Option<String>,
     pub(crate) currency: Option<String>,
 }
 
@@ -99,7 +100,7 @@ impl UsageStore {
             .connection
             .table(billing::TABLE)
             .use_write_pdo()
-            .select(["state", "amount", "currency"])
+            .select(["state", "amount", "currency", "tariff"])
             .r#where("attempt_id", "=", batch.id.as_str())
             .r#where("direction", "=", "receivable")
             .first()
@@ -122,10 +123,17 @@ impl UsageStore {
                     }
                     _ => None,
                 });
+        let estimated_cost = match &charge {
+            Some(row) => {
+                billing::batch_image_estimated_amount(row, batch.item_count)?.map(String::from)
+            }
+            None => None,
+        };
         Ok(BatchBilling {
             settled_at,
             hold_amount,
             actual_cost,
+            estimated_cost,
             currency,
         })
     }

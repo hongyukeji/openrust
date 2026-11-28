@@ -412,6 +412,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     let submitted = submitted.json::<Value>()?;
     assert_eq!(submitted["status"], "submitted");
     assert_eq!(submitted["item_count"], 2);
+    assert_eq!(submitted.get("estimated_cost"), Some(&Value::Null));
     assert_eq!(submitted["model"], "public-image");
     assert_eq!(submitted["submitted_at"], 1_795_824_000_i64);
     assert_eq!(submitted["success_count"], 1);

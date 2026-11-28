@@ -1017,6 +1017,7 @@ async fn batch_view(
         "downloaded_at":batch.downloaded_at,
         "settled_at":settled_at,
         "hold_amount":billing.hold_amount,
+        "estimated_cost":billing.estimated_cost,
         "actual_cost":billing.actual_cost,
         "currency":billing.currency,
         "output_deleted_at":batch.output_deleted_at,

@@ -24,7 +24,7 @@
 |---|---|---|
 | `POST /v1/images/generations`、`POST /v1/images/edits` | 网关 Key，平台适配生成／编辑、JSON 或 multipart | GW-03 已验收 OpenAI 同协议的 JSON 生成与编辑、multipart 编辑、SSE、模型映射、分组及用量，以及 Bedrock 普通 JSON 文生图。其他原生上游及任务接口分别验收。 |
 | `POST /v1/images/{generations,edits}/async`、`GET /v1/images/tasks/{id}` | 网关 Key，异步任务写入及读取 | GW-03／04 待验证任务所有权、失效及结果读取。 |
-| `GET/POST /v1/images/batches`、`GET /v1/images/batches/models`、`GET/DELETE /v1/images/batches/{id}` | 网关 Key，批量任务增删查与模型目录 | G11 的 Gemini Developer API 和 Vertex 生命周期已有 [Windows 三库证据](#图片批次固定基线)。提交时费用估算和供应商真实项目待验。 |
+| `GET/POST /v1/images/batches`、`GET /v1/images/batches/models`、`GET/DELETE /v1/images/batches/{id}` | 网关 Key，批量任务增删查与模型目录 | G11 的 Gemini Developer API 和 Vertex 生命周期及费用估算已有 [Windows 三库证据](#图片批次固定基线)。供应商真实项目待验。 |
 | `GET /v1/images/batches/{id}/items`、`GET /v1/images/batches/{id}/items/{custom_id}/content`、`GET /v1/images/batches/{id}/download`、`POST /v1/images/batches/{id}/cancel`、`DELETE /v1/images/batches/{id}/outputs` | 网关 Key，任务项、结果、取消与删除 | Gemini 批次结果和重试及 Vertex 单图、导出与清理已有 [Windows 三库证据](#图片批次固定基线)。供应商真实项目待验。 |
 | `POST /v1/videos`、`POST /v1/videos/{generations,edits,extensions}`、`GET /v1/videos/{id}[/content]`、`GET /v1/videos/{generations,edits,extensions}/{id}[/content]` | 网关 Key，依平台支持创建／编辑／扩展、状态与二进制读取 | AI-06／GW-03／04 待按平台验证任务 ID、状态、取消与内容。 |
 | `POST /{api/v3,v3,v1}/contents/generations/tasks`、`GET/DELETE /{api/v3,v3,v1}/contents/generations/tasks/{id}` 及无版本同路径 | 网关 Key，Seedance 任务创建、查询和删除 | GW-03／04 待按国内视频供应商任务及资源所有权验收。 |
@@ -754,6 +754,8 @@ Vertex 具名连接可用 `credential_identity` 绑定稳定服务身份。变�
 图片批次响应从网关用量账本读取 `settled_at`。Windows 三库验证活动批次返回空值，读完供应商结果并归集用量后返回实际结算时间，重复清理保留该时间。日志为 `gateway-image-batch-settlement-view*.log`。金额字段待补齐。
 
 图片批次从账本读取 `hold_amount`、`actual_cost` 和 `currency`。`actual_cost` 对应调用方实际应收，金额沿用账本十进制字符串。Windows 三库曾按 Token 费率核对终态应收 `0.000004 USD`，并验证提交时应收为空及未启用预算时预占为空。日志为 `gateway-image-batch-billing-view*.log`。
+
+`estimated_cost` 按展开后每个请求预期生成一张图计算，使用提交时的应收费率快照和分组倍率，金额沿用十进制字符串。缺少单图应收费率时返回空值。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证 Vertex 两张图估算 `0.08 USD`、预占 `0.16 USD`、一张图结算 `0.04 USD`，并核对重新装配和幂等重放保留估算。Gemini Developer API 夹具验证未配置费率时返回空值。PostgreSQL 两个 Vertex 用例各用独立数据库夹具复跑通过。同库运行两用例时，第二套迁移会在创建用量作用域索引时失败。日志为 `target/tmp/moderation-win-02f9871d9/g11-estimate-*.log`。 [固定公开金额字段](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_public.go)
 
 图片批次可配置 `batch_image` 作为每图费率，按对应方向费率中声明的 `batch_image_max_outputs` 和展开后的请求数计算预算预占。供应商单个候选可能返回多张图片。超过声明上限时沿用预算超额处理。Windows SQLite、PostgreSQL、MySQL 的 Vertex 样例验证两项请求预占 0.16 USD、竞争提交返回 429、应用重建后一个成功项实扣 0.04 USD、失败项释放差额以及重复读取只结算一次。日志为 `gateway-image-batch-budget*.log`。Gemini 两个测试通过，另一个进程夹具由父测试单独运行并通过。 [Google Cloud 图片输出规格](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-1-flash-image)
 

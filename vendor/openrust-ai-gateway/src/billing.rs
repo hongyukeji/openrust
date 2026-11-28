@@ -494,24 +494,7 @@ impl ChargePlan {
             let tariff = charge
                 .tariff
                 .take()
-                .map(|mut tariff| {
-                    let object = tariff.as_object_mut().ok_or_else(invalid)?;
-                    let multiplier = object
-                        .remove("rate_multiplier")
-                        .map(serde_json::from_value)
-                        .transpose()
-                        .map_err(|_| invalid())?;
-                    let completion_window = object
-                        .remove("completion_window")
-                        .map(serde_json::from_value)
-                        .transpose()
-                        .map_err(|_| invalid())?;
-                    let mut tariff: Tariff =
-                        serde_json::from_value(tariff).map_err(|_| invalid())?;
-                    tariff.multiplier = multiplier;
-                    tariff.completion_window = completion_window;
-                    Ok::<_, openrust::database::DatabaseError>(tariff)
-                })
+                .map(Tariff::from_snapshot)
                 .transpose()?;
             match charge.direction.as_str() {
                 "cost" if cost.is_none() => cost = Some((charge.version, tariff)),
@@ -866,6 +849,27 @@ impl ChargePlan {
 }
 
 impl Tariff {
+    fn from_snapshot(mut snapshot: serde_json::Value) -> DatabaseResult<Self> {
+        let invalid = |_| openrust::database::DatabaseError::InvalidScalar;
+        let object = snapshot
+            .as_object_mut()
+            .ok_or(openrust::database::DatabaseError::InvalidScalar)?;
+        let multiplier = object
+            .remove("rate_multiplier")
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(invalid)?;
+        let completion_window = object
+            .remove("completion_window")
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(invalid)?;
+        let mut tariff: Self = serde_json::from_value(snapshot).map_err(invalid)?;
+        tariff.multiplier = multiplier;
+        tariff.completion_window = completion_window;
+        Ok(tariff)
+    }
+
     fn batch_image_amount(&self, count: i64, rounding: Rounding) -> Option<Amount> {
         let amount = self.batch_image?.0.checked_mul(i128::from(count))?;
         self.scaled_amount(amount, 1, rounding)
@@ -965,6 +969,18 @@ impl Tariff {
         };
         round_amount(quotient, remainder, divisor, rounding)
     }
+}
+
+pub(crate) fn batch_image_estimated_amount(
+    row: &Row,
+    count: i32,
+) -> DatabaseResult<Option<Amount>> {
+    let Some(Value::Text(snapshot)) = row.get("tariff") else {
+        return Ok(None);
+    };
+    let snapshot = serde_json::from_str(snapshot)
+        .map_err(|_| openrust::database::DatabaseError::InvalidScalar)?;
+    Ok(Tariff::from_snapshot(snapshot)?.batch_image_amount(i64::from(count), Rounding::HalfEven))
 }
 
 fn round_amount(

@@ -257,6 +257,7 @@ async fn exercise_vertex_image_batch(
     assert_eq!(batch["provider"], "vertex");
     assert!(batch["settled_at"].is_null());
     assert!(batch["actual_cost"].is_null());
+    assert_eq!(batch["estimated_cost"], "0.08");
     assert_eq!(batch["hold_amount"], "0.16");
     assert_eq!(batch["currency"], "USD");
     let mut competing = submit()?;
@@ -401,6 +402,7 @@ async fn exercise_vertex_image_batch(
     assert!(cleaned["settled_at"].is_i64());
     assert_eq!(cleaned["actual_cost"], "0.04");
     assert_eq!(cleaned["hold_amount"], "0.16");
+    assert_eq!(cleaned["estimated_cost"], "0.08");
     let budget = app.artisan(["ai:gateway:budget:show", "team"]).await;
     budget.assert_successful();
     let budget: Value = serde_json::from_str(&budget.stdout)?;
