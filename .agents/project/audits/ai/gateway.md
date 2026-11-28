@@ -750,6 +750,8 @@ Windows 三库核对异步生成的硬预算时点。任务刚排队时分组预
 
 Windows 三库核对异步编辑用完 0.12 USD 分组预算后，下一项已排队任务由工作进程在出站前拒绝，任务返回 `budget_exceeded`，原有费用记录数量保持不变。日志为 `gateway-async-image-edit-budget*.log`。
 
+异步工作进程将图片任务 ID 去掉 `imgtask_` 前缀后得到的 ULID 用作账本请求 ID。Windows 三库终止已出站的工作进程并恢复任务后，通过 `ai:gateway:usage:list --request-id=<ULID>` 查到原尝试。分组和账户执行预算恢复均释放零笔，保留 0.04 USD 下游与 0.02 USD 上游预占等待证据。日志为 `gateway-async-image-worker-interruption*.log`。
+
 Vertex 取消可能发生在部分请求完成之后，供应商会返回并计费已完成的工作。网关用终态计数和结果行核对用量。计数或结果尚未确认时保留预占并保护待结算记录和结果。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 回环验证两项任务取消时完成一张图片，结果延迟期间下游保留 0.16 USD 预占且删除记录返回 409，结果可读后下游应收 0.04 USD、上游成本入账 0.02 USD，返还剩余预占并保持重复取消幂等。日志为 `gateway-image-batch-cancel*.log`。实机取消和正式账单仍需隔离 Vertex 项目、批处理模型、存储桶权限及可核对账单。 [Google Cloud 批次取消计费](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference?hl=en)
 
 ### 通用视频任务固定基线

@@ -613,14 +613,15 @@ async fn relay(
     endpoint: TextEndpoint,
     path_model: Option<String>,
 ) -> HttpResult {
-    relay_with_websocket(request, endpoint, path_model, None).await
+    relay_request(request, endpoint, path_model, None, None).await
 }
 
-async fn relay_with_websocket(
+async fn relay_request(
     request: &mut Request,
     endpoint: TextEndpoint,
     path_model: Option<String>,
     websocket: Option<websocket::Upstream>,
+    request_id: Option<&str>,
 ) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let protocol = match endpoint {
@@ -1121,7 +1122,7 @@ async fn relay_with_websocket(
             .is_none_or(|tools| tools.is_null() || tools.as_array().is_some_and(Vec::is_empty))
         && !includes_tool_history(&data)
         && data.get("store") != Some(&Value::Bool(true));
-    let request_id = Str::ulid().to_string();
+    let request_id = request_id.map_or_else(|| Str::ulid().to_string(), str::to_owned);
     let invocation = ClientInvocation::from_headers(request.headers());
     let mut admitted = false;
     let mut failure = None;

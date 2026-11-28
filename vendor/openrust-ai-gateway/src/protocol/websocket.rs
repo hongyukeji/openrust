@@ -22,9 +22,7 @@ use openrust::{
 use serde_json::{Map, Value};
 use tokio::sync::mpsc;
 
-use super::{
-    Gateway, HttpResult, Protocol, TextEndpoint, authorize, error_body, relay_with_websocket,
-};
+use super::{Gateway, HttpResult, Protocol, TextEndpoint, authorize, error_body, relay_request};
 
 mod replay;
 mod upstream;
@@ -339,11 +337,12 @@ async fn run(
     let (parts, body) = raw.into_parts();
     let mut request = Request::from_parts(parts, body);
     let Ok(response) = app
-        .scope(relay_with_websocket(
+        .scope(relay_request(
             &mut request,
             TextEndpoint::Responses,
             None,
             Some(upstream),
+            None,
         ))
         .await
     else {
