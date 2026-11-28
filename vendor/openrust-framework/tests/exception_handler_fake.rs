@@ -381,6 +381,25 @@ async fn custom_handler_logs_original_exceptions_into_each_test_response() {
     let error = exception.downcast_ref::<HttpError>().unwrap();
     assert_eq!(error.source().unwrap().to_string(), "fake-http");
 
+    let checks: [fn(&openrust::testing::TestResponse) -> &openrust::testing::TestResponse; 6] = [
+        |response| response.assert_see("absent", false),
+        |response| response.assert_dont_see("underlying", false),
+        |response| response.assert_see_in_order(&["lying", "under"], false),
+        |response| response.assert_see_text("absent", false),
+        |response| response.assert_dont_see_text("underlying", false),
+        |response| response.assert_see_text_in_order(&["lying", "under"], false),
+    ];
+    for check in checks {
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&response)));
+        assert!(
+            failure
+                .unwrap_err()
+                .downcast::<String>()
+                .unwrap()
+                .contains("fake-http")
+        );
+    }
+
     let response = app.get("/terminal-report").await.unwrap();
     response.assert_ok();
     let [exception] = response.exceptions() else {

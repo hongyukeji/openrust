@@ -1277,3 +1277,5 @@ TestApp 在应用作用域内消费响应正文。修复前，自定义异常报
 TestResponse 的无正文断言、正文精确断言及 JSON 精确断言在值不匹配时附带响应诊断。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项和 test_response_assertions 11 项通过，实际 HTTP 500 验证三种失败均显示原始请求异常。日志为 target/tmp/eloquent-hydration-win/test-response-body-diagnostics.log。
 
 TestResponse 的流式正文和流式 JSON 内容断言在不匹配时附带响应诊断。通过自定义异常报告器验证诊断包含正文消费期间报告的原始异常。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项及 test_response_metadata 9 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-stream-diagnostics.log。
+
+TestResponse 的正文和可见文本包含、排除、顺序断言在失败时附带请求异常，UTF-8 解码错误也包含该诊断。通过真实 HTTP 响应验证六种匹配失败都保留原异常。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项和 test_response_assertions 11 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-text-diagnostics.log。

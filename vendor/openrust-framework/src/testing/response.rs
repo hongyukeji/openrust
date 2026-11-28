@@ -691,8 +691,9 @@ impl TestResponse {
             assert_ne!(
                 found,
                 negate,
-                "响应正文{}包含 {value:?}",
-                if negate { "不应" } else { "应" }
+                "响应正文{}包含 {value:?}{}",
+                if negate { "不应" } else { "应" },
+                self.response_diagnostic()
             );
         }
         self
@@ -700,7 +701,12 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_see_in_order(&self, values: &[&str], escape: bool) -> &Self {
-        let content = std::str::from_utf8(&self.body).expect("顺序断言要求 UTF-8 响应正文");
+        let content = std::str::from_utf8(&self.body).unwrap_or_else(|error| {
+            panic!(
+                "顺序断言要求 UTF-8 响应正文，{error}{}",
+                self.response_diagnostic()
+            )
+        });
         let decoded = crate::support::decode_html_entities(content);
         let mut remaining = decoded.as_ref();
         for value in values {
@@ -709,9 +715,12 @@ impl TestResponse {
                 continue;
             }
             let needle = crate::support::decode_html_entities(&value);
-            let offset = remaining
-                .find(needle.as_ref())
-                .unwrap_or_else(|| panic!("响应正文未按顺序包含 {value:?}"));
+            let offset = remaining.find(needle.as_ref()).unwrap_or_else(|| {
+                panic!(
+                    "响应正文未按顺序包含 {value:?}{}",
+                    self.response_diagnostic()
+                )
+            });
             remaining = &remaining[offset + needle.len()..];
         }
         self
@@ -742,7 +751,12 @@ impl TestResponse {
         ordered: bool,
         negate: bool,
     ) -> &Self {
-        let content = std::str::from_utf8(&self.body).expect("文本断言要求 UTF-8 响应正文");
+        let content = std::str::from_utf8(&self.body).unwrap_or_else(|error| {
+            panic!(
+                "文本断言要求 UTF-8 响应正文，{error}{}",
+                self.response_diagnostic()
+            )
+        });
         let content = normalized_text(content);
         let mut remaining = content.as_str();
         for value in values.0 {
@@ -758,8 +772,9 @@ impl TestResponse {
             assert_ne!(
                 offset.is_some(),
                 negate,
-                "响应文本{}包含 {value:?}",
-                if negate { "不应" } else { "应" }
+                "响应文本{}包含 {value:?}{}",
+                if negate { "不应" } else { "应" },
+                self.response_diagnostic()
             );
             if ordered {
                 remaining = &remaining[offset.expect("已检查文本存在") + needle.len()..];
