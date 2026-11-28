@@ -61,6 +61,8 @@ struct ModelConfiguration {
     #[serde(default)]
     responses_websocket: bool,
     #[serde(default)]
+    allow_text_token_count: bool,
+    #[serde(default)]
     gemini_cached_contents: bool,
     #[serde(default)]
     server_tools: HashSet<ResponsesServerTool>,
@@ -298,6 +300,7 @@ pub(crate) struct Model {
     pub(crate) codex: Option<CodexMetadata>,
     pub(crate) responses_state: bool,
     pub(crate) responses_websocket: bool,
+    allow_text_token_count: bool,
     pub(crate) gemini_cached_contents: bool,
     server_tools: HashSet<ResponsesServerTool>,
     file_search_collections: HashSet<String>,
@@ -367,10 +370,23 @@ impl Model {
             .iter()
             .filter(move |target| self.endpoints.contains(&endpoint) && key.allows_target(target))
             .filter_map(move |target| {
-                resolve_endpoint(target.provider.as_ref(), endpoint)
-                    .map(|upstream| (target, upstream))
+                resolve_model_endpoint(
+                    target.provider.as_ref(),
+                    endpoint,
+                    self.allow_text_token_count,
+                )
+                .map(|upstream| (target, upstream))
             })
     }
+}
+
+fn resolve_model_endpoint(
+    provider: &dyn TextProvider,
+    endpoint: TextEndpoint,
+    allow_text_token_count: bool,
+) -> Option<TextEndpoint> {
+    resolve_endpoint(provider, endpoint)
+        .filter(|upstream| allow_text_token_count || !provider.relay_count_is_text_only(*upstream))
 }
 
 fn resolve_endpoint(provider: &dyn TextProvider, endpoint: TextEndpoint) -> Option<TextEndpoint> {
@@ -527,7 +543,12 @@ impl Gateway {
                     .into_iter()
                     .filter(|endpoint| {
                         targets.iter().any(|target| {
-                            resolve_endpoint(target.provider.as_ref(), *endpoint).is_some()
+                            resolve_model_endpoint(
+                                target.provider.as_ref(),
+                                *endpoint,
+                                model.allow_text_token_count,
+                            )
+                            .is_some()
                         })
                     })
                     .filter(|endpoint| {
@@ -641,6 +662,7 @@ impl Gateway {
                         codex: model.codex,
                         responses_state: model.responses_state,
                         responses_websocket: model.responses_websocket,
+                        allow_text_token_count: model.allow_text_token_count,
                         gemini_cached_contents: model.gemini_cached_contents,
                         server_tools: model.server_tools,
                         file_search_collections: model.file_search_collections,

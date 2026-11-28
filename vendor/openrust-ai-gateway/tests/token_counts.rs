@@ -72,6 +72,14 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["mistral"] =
                     json!({"key_env":"MISTRAL_CALLER_KEY","models":["mistral-public"]});
             }
+            if env.get("XAI_COUNT_KEY").is_some() {
+                gateway["models"]["xai-literal"] = json!({
+                    "provider":"xai","model":"grok-fixture","allow_text_token_count":true,
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                });
+                gateway["models"]["xai-default"] = json!({"provider":"xai","model":"grok-fixture"});
+                gateway["keys"]["xai"] = json!({"key_env":"XAI_COUNT_KEY","models":["xai-literal","xai-default"]});
+            }
             Ok([
                 ("ai_gateway".into(),gateway),
                 ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
@@ -549,6 +557,80 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
             }
         }
     }
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/tokenize-text",
+        axum::routing::post(
+            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(headers["authorization"], "Bearer xai-upstream");
+                assert_eq!(body, json!({"model":"grok-fixture","text":"  原文 "}));
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    json!({"token_ids":[{"token_id":7},{"token_id":8}]}).to_string(),
+                )
+            },
+        ),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<true>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nXAI_URL=http://{address}/v1\nXAI_API_KEY=xai-upstream\nXAI_COUNT_KEY=xai-count-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
+    )?;
+    for (path, body, status) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"xai-literal","input":"  原文 "}),
+            StatusCode::OK,
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"xai-literal","messages":[{"role":"user","content":"  原文 "}]}),
+            StatusCode::OK,
+        ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"xai-default","input":"  原文 "}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"xai-literal","input":"  原文 ","instructions":"system"}),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let req = http::Request::post(path)
+            .header("authorization", "Bearer xai-count-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let reply = app.call(req).await?;
+        assert_eq!(reply.status(), status, "{path}");
+        if status == StatusCode::OK {
+            assert_eq!(reply.headers()["x-openrust-token-count"], "text-only");
+            assert_eq!(reply.json::<Value>()?["input_tokens"], 2);
+        }
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(rows.len(), 2);
+    assert!(
+        rows.iter()
+            .all(|row| row["context"]["upstream_endpoint"] == "tokenize-text"
+                && row["context"]["input_tokens"].is_null())
+    );
     upstream.abort();
     Ok(())
 }

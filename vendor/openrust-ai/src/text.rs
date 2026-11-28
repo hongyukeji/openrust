@@ -388,6 +388,11 @@ pub trait TextProvider: Send + Sync {
         false
     }
 
+    /// 此计数仅覆盖裸文本，不含生成请求的协议包装。
+    fn relay_count_is_text_only(&self, _endpoint: TextEndpoint) -> bool {
+        false
+    }
+
     /// 返回网关是否应隐藏驱动为内部计量生成的 Chat 用量帧。
     fn hide_chat_relay_usage(&self, _body: &Value) -> bool {
         false
@@ -1243,7 +1248,10 @@ impl TextProvider for OpenAiTextProvider {
 
     fn supports_endpoint(&self, endpoint: TextEndpoint) -> bool {
         if matches!(self.protocol, OpenAiProtocol::Xai) {
-            return endpoint == TextEndpoint::Responses || endpoint.is_xai_voice();
+            return matches!(
+                endpoint,
+                TextEndpoint::Responses | TextEndpoint::CountResponseTokens
+            ) || endpoint.is_xai_voice();
         }
         match endpoint {
             TextEndpoint::Embeddings => {
@@ -1269,6 +1277,24 @@ impl TextProvider for OpenAiTextProvider {
         }
     }
 
+    fn relay_count_is_text_only(&self, endpoint: TextEndpoint) -> bool {
+        matches!(self.protocol, OpenAiProtocol::Xai)
+            && endpoint == TextEndpoint::CountResponseTokens
+    }
+
+    fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {
+        if self.relay_count_is_text_only(endpoint) {
+            "tokenize-text"
+        } else {
+            endpoint.path()
+        }
+    }
+
+    fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
+        (self.relay_count_is_text_only(endpoint) && xai_count_text(body).is_none())
+            .then_some("xAI 文本计数仅接收单条用户文本")
+    }
+
     fn relay(&self, endpoint: TextEndpoint, mut body: Value) -> HttpFuture<'_, AiResult<Response>> {
         Box::pin(async move {
             if !self.supports_endpoint(endpoint) {
@@ -1276,6 +1302,34 @@ impl TextProvider for OpenAiTextProvider {
             }
             if endpoint == TextEndpoint::AlphaSearch {
                 return self.relay_alpha_search(body, None, None, None).await;
+            }
+            if self.relay_count_is_text_only(endpoint) {
+                let text = xai_count_text(&body).ok_or(AiError::InvalidPrompt)?;
+                let response = self
+                    .connection
+                    .request(None)?
+                    .post("tokenize-text", &json!({"model":body["model"],"text":text}))
+                    .await
+                    .map_err(transport_error)?;
+                if !response.status().is_success() {
+                    return Ok(response);
+                }
+                let data = response
+                    .json::<Value>()
+                    .map_err(|_| AiError::InvalidResponse)?;
+                let tokens = data["token_ids"]
+                    .as_array()
+                    .filter(|tokens| {
+                        tokens
+                            .iter()
+                            .all(|token| token["token_id"].as_u64().is_some())
+                    })
+                    .ok_or(AiError::InvalidResponse)?;
+                return Ok(Response::new(
+                    response.status(),
+                    response.headers().clone(),
+                    json!({"input_tokens":tokens.len()}).to_string(),
+                ));
             }
             if endpoint == TextEndpoint::XaiSpeechToText {
                 return Err(AiError::InvalidPrompt);
@@ -1727,6 +1781,33 @@ pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response>
         Ok(response) => Err(AiError::ProviderStatus(response.status().as_u16())),
         Err(error) => Err(transport_error(error)),
     }
+}
+
+fn xai_count_text(body: &Value) -> Option<&str> {
+    let fields = body.as_object()?;
+    if fields
+        .iter()
+        .any(|(key, value)| !value.is_null() && !matches!(key.as_str(), "model" | "input"))
+    {
+        return None;
+    }
+    let input = &body["input"];
+    if let Some(text) = input.as_str() {
+        return Some(text);
+    }
+    let [message] = input.as_array()?.as_slice() else {
+        return None;
+    };
+    if message["role"] != "user"
+        || !matches!(message["type"].as_str(), None | Some("message"))
+        || message
+            .as_object()?
+            .keys()
+            .any(|key| !matches!(key.as_str(), "type" | "role" | "content"))
+    {
+        return None;
+    }
+    message["content"].as_str()
 }
 
 pub(crate) fn transport_error(error: client::Error) -> AiError {

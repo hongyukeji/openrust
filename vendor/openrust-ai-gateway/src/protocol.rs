@@ -1480,7 +1480,7 @@ async fn relay_with_websocket(
                     )
                     .await;
                 }
-                return respond(
+                let response = respond(
                     upstream,
                     name,
                     endpoint,
@@ -1494,6 +1494,18 @@ async fn relay_with_websocket(
                     call,
                 )
                 .await;
+                return response.map(|response| {
+                    if response.status().is_success()
+                        && target.provider.relay_count_is_text_only(upstream_endpoint)
+                    {
+                        response.header(
+                            header::HeaderName::from_static("x-openrust-token-count"),
+                            HeaderValue::from_static("text-only"),
+                        )
+                    } else {
+                        response
+                    }
+                });
             }
             Err(rejected) => {
                 call.settle().await;

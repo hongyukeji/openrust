@@ -124,6 +124,13 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 - [OpenAI Responses 输入计数](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count) · [Sub2API 固定路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go)
 
+### xAI 裸文本计数
+
+公开模型设置 `allow_text_token_count` 后，两条计数入口可调用 xAI `tokenize-text`。请求只接收单条用户文本，成功时返回 `X-OpenRust-Token-Count: text-only`。供应商生成请求还包含协议包装和额外 Token。Windows 回环验证两条入口的原始文本、范围头、默认拒绝、系统指令拒绝及生成用量隔离。实机与实际生成用量差额待核对。
+
+- [xAI 文本分词](https://docs.x.ai/developers/rest-api-reference/inference/other)
+- [xAI 生成用量说明](https://docs.x.ai/developers/faq/billing)
+
 ### Mistral 原生输入计数
 
 Responses 计数直接调用 Mistral 原生 `/v1/responses/input_tokens`。Messages 计数沿用现有的 Responses 请求转换。Windows 回环验证公开模型重写、上游鉴权、明确零、无版本入口、负数返回 502 和生成用量留空。两套计数与 Gemini 回归共八项通过，两个 AI 包库级严格 Clippy 通过。日志为 `gateway-mistral-count*.log`。实际 Mistral 账号待验。
