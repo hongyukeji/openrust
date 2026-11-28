@@ -16,6 +16,7 @@ use crate::{
 const REPORTS: &str = "ai_gateway_cost_reports";
 const EVIDENCE: &str = "ai_gateway_cost_evidence";
 
+pub(crate) mod openai_costs;
 mod pages;
 
 #[derive(Clone, Deserialize, Serialize)]

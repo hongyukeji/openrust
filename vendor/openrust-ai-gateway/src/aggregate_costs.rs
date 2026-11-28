@@ -30,6 +30,18 @@ pub(crate) struct CostTotal {
     category: Option<String>,
 }
 
+impl CostTotal {
+    pub(crate) fn organization_cost(provider: &str, currency: String, amount: Amount) -> Self {
+        Self {
+            id: currency.clone(),
+            provider: provider.into(),
+            currency,
+            amount,
+            category: None,
+        }
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 pub(crate) struct ComparedTotal {
     id: String,
