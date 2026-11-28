@@ -150,7 +150,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
     )?
     .with_help_namespace(NAMESPACE)?;
     Artisan::command_with(
-        "ai:gateway:billing:pull-openai {day : UTC 午夜 Unix 秒或 yesterday} {project : OpenAI 项目 ID} {provider : 网关具名上游连接} {--revision= : 报表版本} {--complete : 已确认账期数据完整} {--actor= : 审计操作者}",
+        "ai:gateway:billing:pull-openai {day : UTC 午夜 Unix 秒或 yesterday} {project : OpenAI 项目 ID} {provider : 网关具名上游连接} {--revision= : 报表版本} {--complete : 已确认账期数据完整} {--restart : 从首页重拉未完成的报表} {--actor= : 审计操作者}",
         AsyncCommandCallback::new(|app, input, output| {
             Box::pin(async move {
                 use crate::reconciliation::{openai_costs, valid};
@@ -181,7 +181,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     .ok_or_else(|| ConsoleError::new("请配置 OPENAI_ADMIN_API_KEY"))?;
                 let result = store.pull_openai_cost_report(openai_costs::Pull {
                     token: &token, project, provider, day, revision,
-                    complete: input.has_option("complete"),
+                    complete: input.option("complete") == Some(Value::Bool(true)),
+                    restart: input.option("restart") == Some(Value::Bool(true)),
                 }, actor.into())
                     .await?;
                 write_json(output, json!(result))?;

@@ -60,6 +60,7 @@ pub(crate) struct Pull<'a> {
     pub(crate) day: i64,
     pub(crate) revision: i64,
     pub(crate) complete: bool,
+    pub(crate) restart: bool,
 }
 
 fn invalid() -> ConsoleError {
@@ -111,6 +112,7 @@ pub(crate) async fn fetch_and_import(
         day,
         revision,
         complete,
+        restart,
     } = pull;
     let end = day.checked_add(DAY).ok_or_else(invalid)?;
     let id = super::fingerprint(&(project, provider, day, revision, complete));
@@ -121,7 +123,9 @@ pub(crate) async fn fetch_and_import(
             .use_write_pdo()
             .r#where("id", "=", id.as_str())
     };
+    let mut restart = restart;
     let (totals, version) = loop {
+        let restart_checkpoint = std::mem::take(&mut restart);
         let mut version = Str::ulid().to_string();
         let mut checkpoint = if let Some(saved) = row().first().await.map_err(storage_error)? {
             version = text(&saved, "version").map_err(storage_error)?;
@@ -145,6 +149,14 @@ pub(crate) async fn fetch_and_import(
         };
         if checkpoint.done {
             break (checkpoint.totals, version);
+        }
+        if restart_checkpoint && checkpoint.cursor.is_some() {
+            row()
+                .r#where("version", "=", version.as_str())
+                .delete()
+                .await
+                .map_err(storage_error)?;
+            continue;
         }
         let parameters = [
             ("start_time".into(), day.to_string()),
