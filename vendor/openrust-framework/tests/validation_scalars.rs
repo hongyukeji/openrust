@@ -538,6 +538,35 @@ async fn timezone_rules_distinguish_region_country_and_backward_compatible_ident
 }
 
 #[tokio::test]
+async fn address_rules_check_mac_separators_and_ip_families() {
+    for (value, rule, expected) in [
+        ("00:11:22:aa:BB:55", "mac_address", true),
+        ("00-11-22-aa-BB-55", "mac_address", true),
+        ("0011.22aa.BB55", "mac_address", true),
+        ("001122334455", "mac_address", false),
+        ("00:11-22:33:44:55", "mac_address", false),
+        ("00:11:22:33:44:55\n", "mac_address", false),
+        (" 00:11:22:33:44:55", "mac_address", false),
+        ("00:11:22:33:44:55:66:77", "mac_address", false),
+        ("192.0.2.1", "ip", true),
+        ("192.0.2.1", "ipv4", true),
+        ("192.0.2.1", "ipv6", false),
+        ("192.000.2.1", "ipv4", false),
+        ("::ffff:192.0.2.1", "ip", true),
+        ("::ffff:192.0.2.1", "ipv4", false),
+        ("::ffff:192.0.2.1", "ipv6", true),
+        ("fe80::1%3", "ip", false),
+        ("[2001:db8::1]", "ipv6", false),
+    ] {
+        assert_eq!(
+            validate(json!(value), rule).await,
+            expected,
+            "{rule}: {value:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn digit_message_parameters_and_json_recursion_limits_are_observable() {
     for (rule, message) in [
         ("digits:3", "The value field must be 3 digits."),
