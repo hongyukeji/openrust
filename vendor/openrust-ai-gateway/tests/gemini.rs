@@ -113,7 +113,9 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "public",
             "get",
             "get",
+            "get",
             "cancel",
+            "cancelled",
             "cancelled",
             "cancelled",
         ] {
@@ -260,6 +262,19 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     }
     for (token, expected) in [
         ("text-caller", StatusCode::NOT_FOUND),
+        ("image-caller", StatusCode::CONFLICT),
+    ] {
+        let response = app
+            .call(
+                http::Request::delete(&path)
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), expected);
+    }
+    for (token, expected) in [
+        ("text-caller", StatusCode::NOT_FOUND),
         ("image-caller", StatusCode::OK),
         ("image-caller", StatusCode::OK),
     ] {
@@ -274,6 +289,22 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         if expected == StatusCode::OK {
             assert_eq!(response.json::<Value>()?["status"], "cancelled");
         }
+    }
+    for (method, expected) in [
+        (http::Method::DELETE, StatusCode::NO_CONTENT),
+        (http::Method::GET, StatusCode::NOT_FOUND),
+        (http::Method::DELETE, StatusCode::NOT_FOUND),
+    ] {
+        let response = app
+            .call(
+                http::Request::builder()
+                    .method(method)
+                    .uri(&path)
+                    .header("authorization", "Bearer image-caller")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), expected);
     }
     fixture.await??;
     Ok(())

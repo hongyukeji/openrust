@@ -191,14 +191,24 @@ impl ImageBatchInput {
 }
 
 pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
-    Box::pin(manage(request, false))
+    Box::pin(manage(request, Action::Get))
 }
 
 pub(super) fn cancel(request: &mut Request) -> HttpFuture<'_, HttpResult> {
-    Box::pin(manage(request, true))
+    Box::pin(manage(request, Action::Cancel))
 }
 
-async fn manage(request: &mut Request, cancel: bool) -> HttpResult {
+pub(super) fn delete(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(manage(request, Action::Delete))
+}
+
+enum Action {
+    Get,
+    Cancel,
+    Delete,
+}
+
+async fn manage(request: &mut Request, action: Action) -> HttpResult {
     let gateway = Gateway::get_facade_root()?;
     let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
         Ok(key) => key,
@@ -238,7 +248,21 @@ async fn manage(request: &mut Request, cancel: bool) -> HttpResult {
         Ok(job) => job,
         Err(error) => return error,
     };
-    if cancel && is_active(&job) {
+    if matches!(action, Action::Delete) {
+        if is_active(&job) {
+            return PROTOCOL.error(
+                StatusCode::CONFLICT,
+                "batch_not_terminal",
+                "图片批次结束后才可删除记录",
+            );
+        }
+        return match store.hide_gemini_batch(&batch).await {
+            Ok(true) => Ok(Response::empty(StatusCode::NO_CONTENT)),
+            Ok(false) => not_found(),
+            Err(_) => storage_error(),
+        };
+    }
+    if matches!(action, Action::Cancel) && is_active(&job) {
         let provider = target
             .provider
             .gemini_batch_gateway()

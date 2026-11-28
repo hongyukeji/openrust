@@ -652,6 +652,8 @@ Gemini 原生 `POST /v1beta/models/{model}:batchGenerateContent` 对显式图片
 
 `POST /v1/images/batches/{id}/cancel` 读取原批次状态，经绑定的 Gemini 连接发送取消请求并复查上游状态。Windows SQLite 回环验证跨 Key 取消在出站前拒绝，创建 Key 收到 `cancelled`，对已取消批次重复操作只读取当前状态。Gemini HTTP 两项通过，日志为 `gateway-image-batch-cancel.log`。
 
+`DELETE /v1/images/batches/{id}` 按创建 Key 隐藏终态批次记录。Windows SQLite 回环验证跨 Key 返回 404，活动批次返回 409，终态记录删除返回 204。删除后查询和重复删除返回 404。供应商结果清理由 G12 跟踪。Gemini HTTP 两项通过，日志为 `gateway-image-batch-delete.log`。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。

@@ -116,6 +116,18 @@ impl UsageStore {
             .filter(|batch| batch.id == id && batch.owner == owner))
     }
 
+    pub(crate) async fn hide_gemini_batch(&self, batch: &Batch) -> DatabaseResult<bool> {
+        let changed = self
+            .connection
+            .table(TABLE)
+            .r#where("id", "=", batch.id.as_str())
+            .r#where("owner", "=", batch.owner.as_str())
+            .where_null("deleted_at")
+            .update(Record::from([("deleted_at".into(), now().into())]))
+            .await?;
+        Ok(changed == 1)
+    }
+
     pub(crate) async fn gemini_batch_page(
         &self,
         owner: &str,
