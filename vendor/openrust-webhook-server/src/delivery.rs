@@ -457,13 +457,11 @@ impl DeliveryService {
         match request.send(method, url).await {
             Ok(response) => {
                 let status = response.status();
-                let retry_after = snapshot.retries_status(status).then(|| {
-                    snapshot
-                        .respect_retry_after
-                        .then(|| retry_after(response.headers()))
-                        .flatten()
-                        .unwrap_or(RetryAfter::Seconds(0))
-                });
+                let retry_after = retry_after(
+                    response.headers(),
+                    snapshot.retries_status(status),
+                    snapshot.respect_retry_after,
+                );
                 let result = AttemptResult {
                     outcome: if status.is_success() {
                         "succeeded"
@@ -533,6 +531,53 @@ fn retry_delay(claim: &Claim) -> Option<u64> {
     })
 }
 
-fn retry_after(headers: &HeaderMap) -> Option<RetryAfter> {
-    RetryAfter::from_header(headers.get(RETRY_AFTER)?)
+fn retry_after(headers: &HeaderMap, retryable: bool, respect_header: bool) -> Option<RetryAfter> {
+    if !retryable {
+        return None;
+    }
+    let suggested = if respect_header {
+        headers.get(RETRY_AFTER).and_then(RetryAfter::from_header)
+    } else {
+        None
+    };
+    Some(suggested.unwrap_or(RetryAfter::Seconds(0)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn retry_after_only_affects_enabled_retryable_responses() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(
+            retry_after(&headers, true, true),
+            Some(RetryAfter::Seconds(0))
+        );
+        for malformed in ["-1", "1, 2", "9223372036854775808", "tomorrow"] {
+            headers.insert(RETRY_AFTER, HeaderValue::from_static(malformed));
+            assert_eq!(
+                retry_after(&headers, true, true),
+                Some(RetryAfter::Seconds(0))
+            );
+        }
+        headers.insert(RETRY_AFTER, HeaderValue::from_static("30"));
+        assert_eq!(
+            retry_after(&headers, true, true),
+            Some(RetryAfter::Seconds(30))
+        );
+        assert_eq!(
+            retry_after(&headers, true, false),
+            Some(RetryAfter::Seconds(0))
+        );
+        assert_eq!(retry_after(&headers, false, true), None);
+        headers.insert(
+            RETRY_AFTER,
+            HeaderValue::from_static("Sun, 06 Nov 1994 08:49:37 GMT"),
+        );
+        assert_eq!(
+            retry_after(&headers, true, true),
+            Some(RetryAfter::Timestamp(784_111_777))
+        );
+    }
 }
