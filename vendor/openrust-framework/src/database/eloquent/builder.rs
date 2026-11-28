@@ -8,7 +8,9 @@ use crate::{
         Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Row, Value,
         events::with_query_caller, query,
     },
-    pagination::{CursorOptions, CursorPaginator, LengthAwarePaginator, PageOptions, Paginator},
+    pagination::{
+        CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions, Paginator,
+    },
     support::{ArrayKey, Collection as ValueCollection},
 };
 
@@ -2976,25 +2978,22 @@ impl<M: Model> Builder<'static, M> {
         let key = self.qualify_column(M::metadata().primary_key);
         let callbacks = mem::take(&mut self.after_query);
         let (query, hydration) = self.hydration_query()?;
-        let query = query.order_for_pagination(&key);
-        if !callbacks.is_empty() {
-            let (rows, page, size, links) = query.simple_page_rows(options).await?;
-            let mut models = hydration.rows(rows);
-            hydrate(&mut models, &hydration.connection)?;
-            super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
-            load_eager(hydration.eager, &mut models).await?;
-            let models = run_after_query(&callbacks, M::new_collection(models))?;
-            return Ok(Paginator::from_model_query(models, page, size, links));
-        }
-        let mut page = query
-            .simple_paginate_with(options)
-            .await?
-            .map_items(|rows| hydration.rows(rows));
-        hydrate(page.items_mut(), &hydration.connection)?;
-        super::concerns::has_events::retrieved(page.items_mut(), &hydration.connection).await?;
-        load_eager(hydration.eager, page.items_mut()).await?;
-        page.apply_model_collection(Ok::<_, DatabaseError>)?;
-        Ok(page)
+        let page_name = options.page_name;
+        let (rows, page, size) = query
+            .order_for_pagination(&key)
+            .simple_page_rows(options)
+            .await?;
+        let mut models = hydration.rows(rows);
+        hydrate(&mut models, &hydration.connection)?;
+        super::concerns::has_events::retrieved(&mut models, &hydration.connection).await?;
+        load_eager(hydration.eager, &mut models).await?;
+        let models = run_after_query(&callbacks, M::new_collection(models))?;
+        Ok(Paginator::from_model_query(
+            models,
+            page,
+            size,
+            Links::current(page_name),
+        ))
     }
 
     /// Streams hydrated models one at a time from separately fetched offset batches.

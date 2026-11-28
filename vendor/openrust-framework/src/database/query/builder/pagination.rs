@@ -88,15 +88,21 @@ impl Builder<'_> {
         options: PageOptions<'_>,
     ) -> impl Future<Output = DatabaseResult<Paginator<Row>>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            let (items, page, size, links) = self.simple_page_rows(options).await?;
-            Ok(Paginator::from_query(items, page, size, links))
+            let page_name = options.page_name;
+            let (items, page, size) = self.simple_page_rows(options).await?;
+            Ok(Paginator::from_query(
+                items,
+                page,
+                size,
+                Links::current(page_name),
+            ))
         })
     }
 
     pub(in crate::database) async fn simple_page_rows(
         self,
         options: PageOptions<'_>,
-    ) -> DatabaseResult<(Vec<Row>, u64, u64, Links)> {
+    ) -> DatabaseResult<(Vec<Row>, u64, u64)> {
         let page = resolve_page(&options);
         let size = page_size(options.per_page)?;
         let offset = page_offset(page, size)?;
@@ -106,7 +112,7 @@ impl Builder<'_> {
             .offset(offset)
             .get()
             .await?;
-        Ok((items, page, size, Links::current(options.page_name)))
+        Ok((items, page, size))
     }
 
     #[track_caller]

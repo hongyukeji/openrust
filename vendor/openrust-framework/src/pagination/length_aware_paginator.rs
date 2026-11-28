@@ -139,6 +139,17 @@ impl<T> std::ops::DerefMut for LengthAwarePaginator<T> {
 
 super::paginator_json!(LengthAwarePaginator);
 
+impl<M: crate::database::eloquent::Model> LengthAwarePaginator<M> {
+    pub(crate) fn apply_model_collection<E>(
+        &mut self,
+        transform: impl FnOnce(
+            crate::database::eloquent::Collection<M>,
+        ) -> Result<crate::database::eloquent::Collection<M>, E>,
+    ) -> Result<(), E> {
+        self.inner.apply_model_collection(transform)
+    }
+}
+
 impl<T: Serialize> Serialize for LengthAwarePaginator<T> {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut fields = serializer.serialize_map(Some(13))?;

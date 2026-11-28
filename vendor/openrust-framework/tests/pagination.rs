@@ -3330,6 +3330,16 @@ async fn verify(config: Json) -> DatabaseResult<()> {
     assert_eq!(model["id"], "17");
     assert_eq!(model["retrieved"], true);
     assert!(model.get("article").is_none());
+    let lookahead = StreamedComment::query_on(&connection)
+        .order_by("id", "asc")
+        .simple_paginate(2)
+        .await;
+    assert!(matches!(
+        lookahead,
+        Err(openrust::database::DatabaseError::InvalidQuery(
+            "cursor observer"
+        ))
+    ));
     let soft_scoped = StreamedComment::query_on(&connection)
         .order_by("id", "desc")
         .limit(2);
