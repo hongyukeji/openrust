@@ -173,14 +173,23 @@ def exercise(binary, driver, database_url, root):
                      (post("manual", (VISUAL, "group-manual")), "Succeeded", "review")]
             for group, final_state, expected in cases:
                 first_check, second_check = group["checks"]
+                if final_state == "Failed":
+                    work("submit", second_check)
+                    assert work("query", second_check)["state"] == "Failed"
+                    failed = post(None, group=group["id"])
+                    assert failed["state"] == "Failed" and failed["decision"] is None
+                    assert failed["checks"][0]["state"] == "Pending"
+                    assert gate(group["id"]) is None
+                    assert record(group["id"], 0, "allow", expected=409)["error"] == "ReviewConflict"
                 assert work("submit", first_check)["state"] == "Running"
                 tested = work("query", first_check)
                 assert tested["decision"] == "allow", tested
-                interim = post(None, group=group["id"])
-                assert interim["state"] == "Running" and interim["decision"] is None
-                assert interim["checks"][1]["state"] == "Pending"
-                work("submit", second_check)
-                work("query", second_check)
+                if final_state != "Failed":
+                    interim = post(None, group=group["id"])
+                    assert interim["state"] == "Running" and interim["decision"] is None
+                    assert interim["checks"][1]["state"] == "Pending"
+                    work("submit", second_check)
+                    work("query", second_check)
                 final = post(None, group=group["id"])
                 assert (final["state"], final["decision"]) == (final_state, expected), final
                 assert json.loads(artisan(COMMAND, "find-group", "app", "tenant", group["id"])) == final
