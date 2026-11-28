@@ -104,7 +104,7 @@ pub(super) fn packed(values: Map<String, Value>) -> Value {
     }
 }
 
-pub(super) fn integer_key(key: &str) -> bool {
+pub(crate) fn integer_key(key: &str) -> bool {
     key.parse::<i64>()
         .is_ok_and(|number| number.to_string() == key)
 }

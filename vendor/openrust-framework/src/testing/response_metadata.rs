@@ -391,7 +391,11 @@ impl TestResponse {
             }
             ViewValue::Object(fields) => {
                 for (key, value) in fields {
-                    self.assert_view_has(key, Some(value));
+                    if crate::support::data_integer_key(key) {
+                        self.assert_view_has(value.as_str().expect("视图字段名必须为字符串"), None);
+                    } else {
+                        self.assert_view_has(key, Some(value));
+                    }
                 }
             }
             _ => panic!("视图预期必须为字段列表或对象"),

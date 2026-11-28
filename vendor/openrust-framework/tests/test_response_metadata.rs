@@ -100,6 +100,7 @@ fn cookie_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
 fn page() -> openrust::view::View {
     openrust::view::view("card")
         .with("user", json!({"name":"Ada","nil":null}))
+        .with("01", "literal")
         .with("number", f64::INFINITY)
 }
 fn app() -> TestApp {
@@ -327,7 +328,13 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     assert_eq!(response.view_data(None)["created"], "creator");
     response
         .assert_view_has_all(&ViewValue::from(json!(["created", "shared"])))
-        .assert_view_has_all(&ViewValue::from(json!({"composed":"composer"})));
+        .assert_view_has_all(&ViewValue::from(json!({"composed":"composer"})))
+        .assert_view_has_all(&ViewValue::from(
+            json!({"0":"created","composed":"composer","-2":"user.nil","01":"literal"}),
+        ));
+    fails(&response, |response| {
+        response.assert_view_has_all(&ViewValue::from(json!({"0":"user.other","01":"literal"})));
+    });
     fails(&response, |response| {
         response.assert_view_is("other");
     });
