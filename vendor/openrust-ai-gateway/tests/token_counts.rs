@@ -648,6 +648,15 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
                 assert_eq!(body["model"], "mistral-private");
                 assert!(body.get("store").is_none());
                 assert!(body.get("max_output_tokens").is_none());
+                if body["input"] == "forbidden" {
+                    return (
+                        StatusCode::FORBIDDEN,
+                        [(http::header::CONTENT_TYPE, "application/json")],
+                        json!({"error":{"message":"fixture denial"},
+                            "usage":{"input_tokens":30,"output_tokens":2}})
+                        .to_string(),
+                    );
+                }
                 let result = if body["input"] == "direct" {
                     json!({"object":"response.input_tokens","input_tokens":0})
                 } else {
@@ -663,6 +672,7 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
                     }
                 };
                 (
+                    StatusCode::OK,
                     [(http::header::CONTENT_TYPE, "application/json")],
                     result.to_string(),
                 )
@@ -678,6 +688,12 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         ),
     )?;
     for (path, body, status, expected) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":"forbidden"}),
+            StatusCode::FORBIDDEN,
+            Value::Null,
+        ),
         (
             "/v1/responses/input_tokens",
             json!({"input":"direct"}),
@@ -714,7 +730,7 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
-    assert_eq!(rows.len(), 3);
+    assert_eq!(rows.len(), 4);
     assert!(
         rows.iter()
             .all(|row| row["context"]["input_tokens"].is_null()

@@ -1762,7 +1762,8 @@ async fn request_upstream(
     if status.is_success() {
         return Ok(upstream);
     }
-    if !endpoint.is_xai_voice()
+    if !endpoint.is_counting()
+        && !endpoint.is_xai_voice()
         && let Ok(data) = upstream.json::<Value>()
     {
         call.observe_usage(&data);

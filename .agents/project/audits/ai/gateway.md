@@ -141,6 +141,8 @@ Responses 计数直接调用 Mistral 原生 `/v1/responses/input_tokens`。Messa
 
 - [Mistral Responses 计数](https://docs.mistral.ai/api/endpoint/responses)
 
+计数请求被上游拒绝时，网关保留 HTTP 状态和尝试记录。Windows 回环验证 Mistral 返回 403 且正文含 `usage` 时，账本日志仍将生成 Token 保持为空。计数和 Gemini 路由九项回归通过，日志为 `gateway-count-error-isolation.log`。
+
 ### Gemini 跨协议输入计数
 
 公开 Gemini 模型可在 `endpoints` 发布 `responses/input_tokens` 和 `messages/count_tokens`。两条入口将内联文本、图片、PDF 与系统指令转换为原生 `countTokens`，保留上游返回的总数和明确零。附件沿用 SDK 的类型校验。远程附件、供应商文件 ID 和无法转换的工具在出站前拒绝。
