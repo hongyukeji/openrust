@@ -1275,3 +1275,5 @@ Eloquent 在应用全局作用域后读取模型水合配置。普通模型读�
 TestApp 在应用作用域内消费响应正文。修复前，自定义异常报告器在流式正文中调用日志 Facade 返回 FacadeNotSet。修复后，Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项及 test_response_capture 3 项通过，确认流内容与原始异常一并保留。日志为 target/tmp/eloquent-hydration-win/test-response-custom-stream-report.log。
 
 TestResponse 的无正文断言、正文精确断言及 JSON 精确断言在值不匹配时附带响应诊断。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项和 test_response_assertions 11 项通过，实际 HTTP 500 验证三种失败均显示原始请求异常。日志为 target/tmp/eloquent-hydration-win/test-response-body-diagnostics.log。
+
+TestResponse 的流式正文和流式 JSON 内容断言在不匹配时附带响应诊断。通过自定义异常报告器验证诊断包含正文消费期间报告的原始异常。Windows x64 与 Rust 1.95.0 的 exception_handler_fake 21 项及 test_response_metadata 9 项通过。日志为 target/tmp/eloquent-hydration-win/test-response-stream-diagnostics.log。

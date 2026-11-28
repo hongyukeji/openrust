@@ -390,6 +390,19 @@ async fn custom_handler_logs_original_exceptions_into_each_test_response() {
 
     let response = app.get("/stream-report").await.unwrap();
     response.assert_ok().assert_streamed_content("body");
+    for check in [
+        (|response: &openrust::testing::TestResponse| {
+            response.assert_streamed_content("unexpected");
+        }) as fn(&openrust::testing::TestResponse),
+        |response| {
+            response.assert_streamed_json_content(&serde_json::json!({"unexpected": true}));
+        },
+    ] {
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| check(&response)));
+        let detail = failure.unwrap_err().downcast::<String>().unwrap();
+        assert!(detail.contains("流响应内容不匹配"));
+        assert!(detail.contains("stream-report"));
+    }
     let [exception] = response.exceptions() else {
         panic!("流式响应应包含正文消费期间记录的异常");
     };

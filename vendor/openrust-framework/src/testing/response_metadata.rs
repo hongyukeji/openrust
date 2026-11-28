@@ -302,7 +302,8 @@ impl TestResponse {
         assert_eq!(
             self.streamed_content(),
             expected.as_ref(),
-            "流响应内容不匹配"
+            "流响应内容不匹配{}",
+            self.response_diagnostic()
         );
         self
     }
