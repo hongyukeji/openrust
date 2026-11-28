@@ -591,6 +591,8 @@ Windows x64 MSVC、Rust 1.95.0 使用隔离源码 `02f9871d9` 和本批 HTTP 回
 - [OpenAI Responses 取消契约](https://developers.openai.com/api/reference/resources/responses/methods/cancel)
 - [固定 Sub2API Responses 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go#L241)
 
+同一 Windows 三库矩阵补验了跨进程续读。测试先在一个进程创建后台流并退出，再分别启动两个新进程续读和重读终态。各进程共享数据库、应用加密密钥和上游连接配置。续读保留原 ID，跳过已读事件，仍只结算一条 14／2 Token 的用量记录。日志为同目录的 `gateway-background-stream-process.log` 和 `gateway-*-background_response*-process.log`。
+
 ### xAI 自定义音色
 
 固定 Sub2API 基线在版本化前缀和可选无版本路径分别公开列表、上传、读取、更新、音频下载及删除。OpenRust 沿用已有 xAI 连接、语音合成别名和协议 HTTP 管道，兼用大文件转录的分段上传与私有暂存。Laravel AI 的合成契约沿用原有 SDK 源码，旧版 OpenRust 未找到音色管理实现。

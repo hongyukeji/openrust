@@ -13,7 +13,7 @@ use tokio::{
     time::timeout,
 };
 
-type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
+type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 fn config(_: &std::path::Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     let mut gateway = openrust_ai_gateway::default_config(env)?;
@@ -224,49 +224,22 @@ async fn background_response(streaming: bool) -> TestResult {
             socket.get_mut().write_all(reply.as_bytes()).await.unwrap();
         }
     });
-    let mut app = TestApp::create(|builder| {
-        let mut providers = openrust_ai::openrust_providers();
-        providers.extend(openrust_ai_gateway::openrust_providers());
-        builder.with_providers(providers).with_config(|base, env| {
-            let mut values = config(base, env)?;
-            values.insert("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}));
-            let external_database = env.get("OPENRUST_TEST_POSTGRES_URL").map(|url| ("pgsql", url))
-                .or_else(|| env.get("OPENRUST_TEST_MYSQL_URL").map(|url| ("mysql", url)));
-            let connection = match external_database {
-                Some((driver, url)) => json!({"driver":driver,"url":url,
-                    "prefix":env.get("BACKGROUND_TEST_PREFIX"), "prefix_indexes": driver == "pgsql"}),
-                None => json!({"driver":"sqlite","database":base.join("background.sqlite")}),
-            };
-            values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
-            let gateway = values.get_mut("ai_gateway").unwrap();
-            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
-            gateway["models"]["public-responses"]["responses_state"] = true.into();
-            gateway["keys"]["other"] = json!({"key_env":"CALLER_OTHER","models":["public-responses"]});
-            Ok(values)
-        })
-    })?;
-    fs::File::create(app.root().join("background.sqlite"))?;
-    fs::write(
-        app.root().join(".env.testing"),
-        format!(
-            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX={}\n",
-            if streaming { "bgs_" } else { "bgj_" },
-        ),
-    )?;
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("background.sqlite");
+    fs::File::create(&database)?;
+    let environment = format!(
+        "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX={}\n",
+        if streaming { "bgs_" } else { "bgj_" },
+    );
+    let env_file = files.path().join("gateway.env");
+    fs::write(&env_file, environment)?;
+    let mut app = background_app(&env_file, &database)?;
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
     let token = Some("Bearer first-caller");
-    let response = send(
-        &mut app,
-        "/v1/responses",
-        token,
-        Some(json!({"model":"public-responses","input":"fixture","background":true,"stream":streaming})),
-    )
-    .await?;
-    response.assert_ok();
-    let read_stream = |response: &TestResponse| -> Vec<Value> {
-        std::str::from_utf8(response.body())
+    let read_stream = |bytes: &[u8]| -> Vec<Value> {
+        std::str::from_utf8(bytes)
             .unwrap()
             .lines()
             .filter_map(|line| line.strip_prefix("data: "))
@@ -274,12 +247,21 @@ async fn background_response(streaming: bool) -> TestResult {
             .collect()
     };
     let created = if streaming {
-        let events = read_stream(&response);
+        let body = background_process("/v1/responses", &env_file, &database).await?;
+        let events = read_stream(&body);
         assert_eq!(events[0]["type"], "response.created");
         assert_eq!(events[1]["sequence_number"], 1);
         assert_eq!(events.len(), 3, "上游中断应结束下游流");
         events[0]["response"].clone()
     } else {
+        let response = send(
+            &mut app,
+            "/v1/responses",
+            token,
+            Some(json!({"model":"public-responses","input":"fixture","background":true})),
+        )
+        .await?;
+        response.assert_ok();
         let response = response.json::<Value>()?;
         assert_eq!(response["status"], "queued");
         response
@@ -334,15 +316,16 @@ async fn background_response(streaming: bool) -> TestResult {
         &["in_progress", "completed", "completed"][..]
     };
     for &status in statuses {
-        let response = send(&mut app, &path, token, None).await?;
-        response.assert_ok();
         let response = if streaming {
-            let events = read_stream(&response);
+            let body = background_process(&path, &env_file, &database).await?;
+            let events = read_stream(&body);
             assert_eq!(events.len(), 1);
             assert_eq!(events[0]["type"], "response.completed");
             assert_eq!(events[0]["sequence_number"], 2);
             events[0]["response"].clone()
         } else {
+            let response = send(&mut app, &path, token, None).await?;
+            response.assert_ok();
             response.json::<Value>()?
         };
         assert_eq!(response["id"], id);
@@ -367,6 +350,80 @@ async fn background_response(streaming: bool) -> TestResult {
     );
     upstream.await?;
     Ok(())
+}
+
+fn background_app(
+    env_file: &std::path::Path,
+    database: &std::path::Path,
+) -> Result<TestApp, Box<dyn Error + Send + Sync>> {
+    let app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::openrust_providers();
+        providers.extend(openrust_ai_gateway::openrust_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut values = config(base, env)?;
+            values.insert("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}));
+            let external_database = env.get("OPENRUST_TEST_POSTGRES_URL").map(|url| ("pgsql", url))
+                .or_else(|| env.get("OPENRUST_TEST_MYSQL_URL").map(|url| ("mysql", url)));
+            let connection = match external_database {
+                Some((driver, url)) => json!({"driver":driver,"url":url,
+                    "prefix":env.get("BACKGROUND_TEST_PREFIX"), "prefix_indexes": driver == "pgsql"}),
+                None => json!({"driver":"sqlite","database":env.get("BACKGROUND_TEST_DATABASE").map_or_else(|| base.join("background.sqlite"), std::path::PathBuf::from)}),
+            };
+            values.insert("database".into(), json!({"default":"fixture","connections":{"fixture":connection}}));
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["models"]["public-responses"]["responses_state"] = true.into();
+            gateway["keys"]["other"] = json!({"key_env":"CALLER_OTHER","models":["public-responses"]});
+            Ok(values)
+        })
+    })?;
+    let mut environment = fs::read_to_string(env_file)?;
+    environment.push_str(&format!(
+        "BACKGROUND_TEST_DATABASE=\"{}\"\n",
+        database.to_string_lossy().replace('\\', "/")
+    ));
+    fs::write(app.root().join(".env.testing"), environment)?;
+    Ok(app)
+}
+
+#[tokio::test]
+#[ignore = "由后台响应验收在独立进程执行"]
+async fn background_process_fixture() -> TestResult {
+    let env_file = std::path::PathBuf::from(std::env::var_os("BACKGROUND_FIXTURE_ENV").unwrap());
+    let database = std::path::PathBuf::from(std::env::var_os("BACKGROUND_FIXTURE_DB").unwrap());
+    let mut app = background_app(&env_file, &database)?;
+    let result = std::env::var_os("BACKGROUND_FIXTURE_RESULT").unwrap();
+    let path = std::env::var("BACKGROUND_FIXTURE_PATH")?;
+    let input = (path == "/v1/responses").then(
+        || json!({"model":"public-responses","input":"fixture","background":true,"stream":true}),
+    );
+    let response = send(&mut app, &path, Some("Bearer first-caller"), input).await?;
+    response.assert_ok();
+    fs::write(result, response.body())?;
+    Ok(())
+}
+
+async fn background_process(
+    path: &str,
+    env_file: &std::path::Path,
+    database: &std::path::Path,
+) -> TestResult<Vec<u8>> {
+    let mut child = tokio::process::Command::new(std::env::current_exe()?);
+    let result = env_file.with_extension("response");
+    child
+        .kill_on_drop(true)
+        .args(["--ignored", "--exact", "background_process_fixture"])
+        .env("BACKGROUND_FIXTURE_PATH", path)
+        .env("BACKGROUND_FIXTURE_ENV", env_file)
+        .env("BACKGROUND_FIXTURE_DB", database)
+        .env("BACKGROUND_FIXTURE_RESULT", &result);
+    let output = timeout(Duration::from_secs(15), child.output()).await??;
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+    Ok(fs::read(result)?)
 }
 
 #[tokio::test]
