@@ -64,6 +64,14 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["gemini"] =
                     json!({"key_env":"GEMINI_CALLER_KEY","models":["gemini-public"]});
             }
+            if env.get("MISTRAL_CALLER_KEY").is_some() {
+                gateway["models"]["mistral-public"] = json!({
+                    "provider":"mistral","model":"mistral-private",
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                });
+                gateway["keys"]["mistral"] =
+                    json!({"key_env":"MISTRAL_CALLER_KEY","models":["mistral-public"]});
+            }
             Ok([
                 ("ai_gateway".into(),gateway),
                 ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
@@ -541,6 +549,95 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
             }
         }
     }
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/responses/input_tokens",
+        axum::routing::post(
+            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                assert_eq!(headers["authorization"], "Bearer mistral-fixture");
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(body["model"], "mistral-private");
+                assert!(body.get("store").is_none());
+                assert!(body.get("max_output_tokens").is_none());
+                let result = if body["input"] == "direct" {
+                    json!({"object":"response.input_tokens","input_tokens":0})
+                } else {
+                    assert_eq!(body["input"][0]["role"], "user");
+                    match body["input"][0]["content"].as_str() {
+                        Some("converted") => {
+                            json!({"object":"response.input_tokens","input_tokens":11})
+                        }
+                        Some("invalid") => {
+                            json!({"object":"response.input_tokens","input_tokens":-1})
+                        }
+                        _ => panic!("unexpected request"),
+                    }
+                };
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    result.to_string(),
+                )
+            },
+        ),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<true>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nMISTRAL_URL=http://{address}/v1\nMISTRAL_API_KEY=mistral-fixture\nMISTRAL_CALLER_KEY=mistral-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
+    )?;
+    for (path, body, status, expected) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":"direct"}),
+            StatusCode::OK,
+            json!({"object":"response.input_tokens","input_tokens":0}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"messages":[{"role":"user","content":"converted"}]}),
+            StatusCode::OK,
+            json!({"input_tokens":11}),
+        ),
+        (
+            "/messages/count_tokens",
+            json!({"messages":[{"role":"user","content":"invalid"}]}),
+            StatusCode::BAD_GATEWAY,
+            Value::Null,
+        ),
+    ] {
+        let mut body = body;
+        body["model"] = "mistral-public".into();
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer mistral-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), status, "{path}");
+        if !expected.is_null() {
+            assert_eq!(response.json::<Value>()?, expected);
+        }
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(rows.len(), 3);
+    assert!(
+        rows.iter()
+            .all(|row| row["context"]["input_tokens"].is_null()
+                && row["context"]["output_tokens"].is_null())
+    );
     upstream.abort();
     Ok(())
 }

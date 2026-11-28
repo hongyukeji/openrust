@@ -124,6 +124,12 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 - [OpenAI Responses 输入计数](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count) · [Sub2API 固定路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/server/routes/gateway.go)
 
+### Mistral 原生输入计数
+
+Responses 计数直接调用 Mistral 原生 `/v1/responses/input_tokens`。Messages 计数沿用现有的 Responses 请求转换。Windows 回环验证公开模型重写、上游鉴权、明确零、无版本入口、负数返回 502 和生成用量留空。两套计数与 Gemini 回归共八项通过，两个 AI 包库级严格 Clippy 通过。日志为 `gateway-mistral-count*.log`。实际 Mistral 账号待验。
+
+- [Mistral Responses 计数](https://docs.mistral.ai/api/endpoint/responses)
+
 ### Gemini 跨协议输入计数
 
 公开 Gemini 模型可在 `endpoints` 发布 `responses/input_tokens` 和 `messages/count_tokens`。两条入口将内联文本、图片、PDF 与系统指令转换为原生 `countTokens`，保留上游返回的总数和明确零。附件沿用 SDK 的类型校验。远程附件、供应商文件 ID 和无法转换的工具在出站前拒绝。

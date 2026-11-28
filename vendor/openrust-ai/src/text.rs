@@ -1256,7 +1256,12 @@ impl TextProvider for OpenAiTextProvider {
                 matches!(self.protocol, OpenAiProtocol::Responses)
                     || self.connection.images_configured()
             }
-            TextEndpoint::CountResponseTokens => matches!(self.protocol, OpenAiProtocol::Responses),
+            TextEndpoint::CountResponseTokens => {
+                matches!(
+                    self.protocol,
+                    OpenAiProtocol::Responses | OpenAiProtocol::Mistral
+                )
+            }
             TextEndpoint::CompactResponses => matches!(self.protocol, OpenAiProtocol::Responses),
             TextEndpoint::AlphaSearch => self.alpha_search_endpoint() == Some(endpoint),
             TextEndpoint::ChatCompletions => true,
