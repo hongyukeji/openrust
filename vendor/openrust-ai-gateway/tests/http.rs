@@ -155,12 +155,14 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             0 => (
                 StatusCode::OK,
                 json!({"status":"completed","model":"grok-fixture","output":[],
-                "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":200000000}}),
+                "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":200000000,
+                    "num_server_side_tools_used":2}}),
             ),
             1 => (
                 StatusCode::OK,
                 json!({"status":"completed","model":"grok-fixture","output":[],
-                "usage":{"input_tokens":10,"output_tokens":2}}),
+                "usage":{"input_tokens":10,"output_tokens":2,"num_server_side_tools_used":1,
+                    "server_side_tool_usage_details":{"x_posts_fetched":5,"x_users_fetched":0}}}),
             ),
             _ => (
                 StatusCode::BAD_REQUEST,
@@ -208,8 +210,17 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             assert_eq!(charge("receivable")["amount"], "0.03");
             if usage["endpoint"] == "web_search" {
                 assert_eq!(charge("cost")["amount"], "0.02");
+                assert_eq!(
+                    usage["resource_usage"],
+                    json!({"search_requests":1,"num_server_side_tools_used":2})
+                );
             } else {
                 assert_eq!(charge("cost")["state"], "awaiting_usage");
+                assert_eq!(
+                    usage["resource_usage"],
+                    json!({"search_requests":1,"num_server_side_tools_used":1,
+                    "x_posts_fetched":5,"x_users_fetched":0})
+                );
             }
         } else {
             assert_eq!(charge("receivable")["amount"], "0");
