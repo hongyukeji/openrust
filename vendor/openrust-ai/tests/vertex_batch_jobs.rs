@@ -128,24 +128,28 @@ async fn vertex_jobs_use_the_configured_project_and_location()
 -> Result<(), Box<dyn Error + Send + Sync>> {
     const COLLECTION: &str = "projects/image-project/locations/us-central1/batchPredictionJobs";
     const JOB: &str = "projects/image-project/locations/us-central1/batchPredictionJobs/42";
+    const BATCH_ID: &str = "01ARZ3NDEKTSV4RRFFQ69G5FAV";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let endpoint = format!("http://{}/edge", listener.local_addr()?);
     let client = VertexBatchJobs::with_endpoint("image-project", "us-central1", &endpoint)?;
     let fixture = tokio::spawn(async move {
-        for (method, path) in [
+        for (step, (method, path)) in [
             ("POST", COLLECTION.to_owned()),
             ("GET", JOB.to_owned()),
             ("POST", format!("{JOB}:cancel")),
             ("DELETE", JOB.to_owned()),
+            ("POST", format!("upload/storage/v1/b/input-bucket/o?uploadType=media&name=batch%2F{BATCH_ID}%2Finput.jsonl&ifGenerationMatch=0")),
+            ("POST", COLLECTION.to_owned()),
             ("GET", JOB.to_owned()),
-        ] {
+        ].into_iter().enumerate() {
             let (socket, _) = timeout(Duration::from_secs(8), listener.accept()).await??;
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
             socket.read_line(&mut line).await?;
+            let path_prefix = if step == 4 { "/edge/" } else { "/edge/v1/" };
             assert_eq!(
                 line.trim_end(),
-                format!("{method} /edge/v1/{path} HTTP/1.1")
+                format!("{method} {path_prefix}{path} HTTP/1.1")
             );
             let mut length = 0;
             let mut authorized = false;
@@ -166,14 +170,19 @@ async fn vertex_jobs_use_the_configured_project_and_location()
             assert!(authorized);
             let mut body = vec![0; length];
             socket.read_exact(&mut body).await?;
+            if step == 4 {
+                assert_eq!(body, b"{}\n");
+            }
             if path == COLLECTION {
+                let input = if step == 5 { format!("gs://input-bucket/batch/{BATCH_ID}/input.jsonl") } else { "gs://input-bucket/batch/input.jsonl".into() };
+                let output = if step == 5 { format!("gs://input-bucket/batch/{BATCH_ID}/output/") } else { "gs://output-bucket/batch/".into() };
                 assert_eq!(
                     serde_json::from_slice::<Value>(&body)?,
                     json!({
                         "displayName":"Image batch",
                         "model":"publishers/google/models/gemini-3.1-flash-image",
-                        "inputConfig":{"instancesFormat":"jsonl","gcsSource":{"uris":["gs://input-bucket/batch/input.jsonl"]}},
-                        "outputConfig":{"predictionsFormat":"jsonl","gcsDestination":{"outputUriPrefix":"gs://output-bucket/batch/"}}
+                        "inputConfig":{"instancesFormat":"jsonl","gcsSource":{"uris":[input]}},
+                        "outputConfig":{"predictionsFormat":"jsonl","gcsDestination":{"outputUriPrefix":output}}
                     })
                 );
             }
@@ -217,6 +226,7 @@ async fn vertex_jobs_use_the_configured_project_and_location()
                     Ok([("ai".into(), json!({"providers":{"images":{
                     "driver":"vertex", "project":"image-project","location":"us-central1",
                     "url":env.get_utf8("VERTEX_TEST_URL")?,
+                    "storage_url":env.get_utf8("VERTEX_TEST_URL")?,
                     "storage_prefix":"gs://input-bucket/batch/","key_env":"VERTEX_TEST_TOKEN"
                 }}}))].into())
                 })
@@ -225,6 +235,16 @@ async fn vertex_jobs_use_the_configured_project_and_location()
                         let provider = Ai::text_provider(Some("images")).unwrap();
                         assert_eq!(provider.name(), "images");
                         let vertex = provider.vertex_batch_provider().unwrap();
+                        let created = vertex
+                            .submit(
+                                BATCH_ID,
+                                "gemini-3.1-flash-image",
+                                "Image batch",
+                                b"{}\n".to_vec(),
+                            )
+                            .await
+                            .unwrap();
+                        assert_eq!(created["name"], JOB);
                         let job = vertex.get(JOB).await.unwrap();
                         assert_eq!(job["name"], JOB);
                         openrust::http::Response::json(openrust::http::StatusCode::OK, job)

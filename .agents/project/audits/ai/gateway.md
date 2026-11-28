@@ -698,7 +698,7 @@ Vertex 图片批次使用项目与区域下的 `batchPredictionJobs`。提交引
 
 `VertexBatchObjects::list` 已支持按任务目录分页发现结果文件。Windows HTTP 回环验证分页标记编码，并拒绝供应商响应中来自同一存储桶其他任务目录的对象。日志为 `vertex-image-batch-object-list.log`。[Cloud Storage 对象列表](https://docs.cloud.google.com/storage/docs/json_api/v1/objects/list)
 
-AI Manager 可解析 `driver: vertex` 的具名连接，从环境变量读取 Bearer 凭据并绑定项目、区域和存储前缀。Windows HTTP 回环通过应用内的具名连接读取任务，验证正常 Provider 装配和凭据传递。Vertex 两项测试通过，日志为 `vertex-image-batch-provider.log`。具名连接的新建批次联合回归及网关路由待验收。
+AI Manager 可解析 `driver: vertex` 的具名连接，从环境变量读取 Bearer 凭据并绑定项目、区域和存储前缀。Windows HTTP 回环通过应用内的具名连接上传 JSONL、创建任务并查询状态，核对输入对象、输出目录及两种服务收到的凭据。Vertex 两项测试通过，日志为 `vertex-image-batch-named-submit.log`。网关路由待验收。
 
 - [固定 Vertex 批次实现](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/service/batch_image_provider_vertex.go) · [Google Cloud Storage 批推理契约](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage) · [批预测任务 REST 资源](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs)
 
