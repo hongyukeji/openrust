@@ -250,11 +250,8 @@ impl Request {
                 export_after.is_some_and(|path| path.join(format!("{id}.csv")).is_file());
             if resume.is_some() || !exported || task.target.is_none_or(|target| task.saved < target)
             {
-                if export_after.is_some() {
-                    if resume.is_some() {
-                        store.remember_desktop_task(id).await?;
-                    }
-                    report("正在从已保存的位置继续。".into());
+                if export_after.is_some() && resume.is_some() {
+                    store.remember_desktop_task(id).await?;
                 }
                 Some((task, lock))
             } else {
@@ -263,6 +260,7 @@ impl Request {
         } else {
             None
         };
+        let continuing = previous.is_some();
         let (task, _lock) = if let Some(previous) = previous {
             previous
         } else {
@@ -275,11 +273,41 @@ impl Request {
             (task, lock)
         };
         let id = task.id;
-        let code = search::run(&mut store, task, password, options, &mut report).await?;
+        let desktop = export_after.is_some();
+        if desktop {
+            let rule_value = |value: &str| {
+                if value.is_empty() {
+                    "不限".into()
+                } else {
+                    value.to_owned()
+                }
+            };
+            let target = task
+                .target
+                .map_or_else(|| "不限".into(), |count| count.to_string());
+            let mode = if continuing {
+                "继续任务"
+            } else {
+                "新任务"
+            };
+            report(format!(
+                "{mode}\n前缀  {}\n后缀  {}\n排除  {}\n目标  {target}    已保存  {}",
+                rule_value(&task.rule.prefix),
+                rule_value(&task.rule.suffix),
+                rule_value(&task.rule.exclude_middle),
+                task.saved,
+            ));
+        }
+        let code = search::run(&mut store, task, password, options, desktop, &mut report).await?;
         if let Some(destination) = export_after {
             let count = store.export_locked(id, destination, password).await?;
+            let status = if code == 130 {
+                "已暂停并保存断点"
+            } else {
+                "任务完成"
+            };
             report(format!(
-                "已导出 {count} 个钱包至 {}",
+                "\n{status}\n已导出  {count} 个钱包\nCSV 文件\n  {}",
                 destination.join(format!("{id}.csv")).display()
             ));
         }

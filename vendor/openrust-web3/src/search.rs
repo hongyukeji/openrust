@@ -41,12 +41,18 @@ pub(crate) async fn run(
     mut task: Task,
     password: &str,
     options: Options,
+    desktop: bool,
     mut report: impl FnMut(String),
 ) -> Result<i32, Error> {
     report(format!("任务 ID {}", task.id));
     if task.target.is_some_and(|target| task.saved >= target) {
-        report("任务已完成".into());
+        if !desktop {
+            report("任务已完成".into());
+        }
         return Ok(0);
+    }
+    if desktop {
+        report("\n搜索中。按 Ctrl+C 保存进度并导出。".into());
     }
 
     let matcher = Arc::new(task.rule.compile()?);
@@ -146,21 +152,30 @@ pub(crate) async fn run(
             for address in saved {
                 report(format!("已保存 {address}"));
             }
-            report(format!("断点 {durable}"));
+            if !desktop {
+                report(format!("断点 {durable}"));
+            }
         }
         if progress.elapsed() >= Duration::from_secs(5)
             || exit.is_some()
             || task.target.is_some_and(|target| task.saved >= target)
         {
             let speed = (task.cursor - initial) as f64 / start.elapsed().as_secs_f64();
-            let last = saved_at
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs();
-            report(format!(
-                "已检查 {}，每秒 {:.0}，命中 {}，最近断点位置 {durable}，记录时间 {last}（Unix 秒）",
-                task.cursor, speed, task.saved
-            ));
+            if desktop {
+                report(format!(
+                    "已检查 {}  |  命中 {}  |  {:.0} 个/秒  |  断点 {durable}",
+                    task.cursor, task.saved, speed
+                ));
+            } else {
+                let last = saved_at
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                report(format!(
+                    "已检查 {}，每秒 {:.0}，命中 {}，最近断点位置 {durable}，记录时间 {last}（Unix 秒）",
+                    task.cursor, speed, task.saved
+                ));
+            }
             progress = Instant::now();
         }
     }

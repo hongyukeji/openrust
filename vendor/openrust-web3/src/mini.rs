@@ -14,6 +14,9 @@ use crate::{
 
 pub async fn run() -> Result<i32, Error> {
     let desktop = cfg!(windows) && std::env::args_os().nth(1).is_none();
+    if desktop {
+        let _ = writeln!(io::stdout(), "EVM 钱包靓号\n------------------------------");
+    }
     let args = match syntax("web3-wallet-vanity").try_get_matches() {
         Ok(args) => args,
         Err(error) => {
@@ -80,9 +83,6 @@ pub async fn run() -> Result<i32, Error> {
         .filter(|path| path != Path::new(""))
         .map_or_else(|| root.join("storage"), |path| root.join(path));
     let output = desktop.then(|| root.join("wallets"));
-    if desktop {
-        let _ = writeln!(io::stdout(), "钱包靓号正在搜索。按 Ctrl+C 保存并导出。");
-    }
     request
         .execute(
             &storage.join("app/web3"),

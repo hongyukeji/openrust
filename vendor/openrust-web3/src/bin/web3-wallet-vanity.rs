@@ -10,12 +10,16 @@ fn main() -> std::process::ExitCode {
     let exit = match result {
         Ok(code) => std::process::ExitCode::from(code as u8),
         Err(error) => {
-            eprintln!("{error}");
+            if desktop {
+                eprintln!("\n运行失败\n  {error}");
+            } else {
+                eprintln!("{error}");
+            }
             std::process::ExitCode::FAILURE
         }
     };
     if desktop && io::stdin().is_terminal() {
-        let _ = writeln!(io::stdout(), "按回车键关闭窗口。");
+        let _ = writeln!(io::stdout(), "\n按回车键关闭窗口。");
         let _ = io::stdin().read_line(&mut String::new());
     }
     exit
