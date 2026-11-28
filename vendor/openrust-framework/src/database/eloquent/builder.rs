@@ -3279,7 +3279,7 @@ impl<M: Model> Builder<'static, M> {
                         let last_id = if callbacks.is_empty() {
                             raw_last_id
                         } else {
-                            models.iter().last().and_then(|model| model.get_attribute(&alias)).cloned()
+                            models.iter().last().and_then(|model| model.get_raw_original(&alias)).cloned()
                         };
                         let length = models.len();
                         Ok((models, length, last_id))

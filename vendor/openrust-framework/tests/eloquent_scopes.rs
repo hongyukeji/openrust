@@ -1568,7 +1568,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert_eq!(ids(Collection::new(filtered)), [2]);
-    let missing_key = || {
+    let mutated_key = || {
         by_id().after_query(|models| {
             Ok(Collection::new(
                 models
@@ -1579,6 +1579,32 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
                     })
                     .collect(),
             ))
+        })
+    };
+    let models = mutated_key()
+        .lazy_by_id(2, None, None)
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+    assert!(
+        models
+            .iter()
+            .all(|model| model.get_key() == Some(&Value::Null))
+    );
+    assert_eq!(
+        models
+            .iter()
+            .map(|model| model.get_raw_original("id").cloned().unwrap())
+            .collect::<Vec<_>>(),
+        [1.into(), 2.into(), 3.into(), 4.into()]
+    );
+    let missing_key = || {
+        by_id().after_query(|models| {
+            let mut models = models.into_iter().collect::<Vec<_>>();
+            if let Some(last) = models.last_mut() {
+                *last = Item::new_instance(Default::default())?;
+            }
+            Ok(Collection::new(models))
         })
     };
     assert!(
