@@ -266,6 +266,8 @@ Schedule::configure(|schedule| {
 
 ### Responses 背景執行 {#responses-background}
 
+用戶端停止查詢後，可執行 `artisan ai:gateway:responses:recover --limit=50` 查詢已到輪詢時間的背景回應。命令使用原上游連線和憑證。上游傳回 404 或 410 時，命令回報回應缺失，並保留待結算用量和預算預留供後續核對。
+
 同時設定 `"background": true` 和 `"stream": true` 可接收 SSE。保存 `response.created` 傳回的閘道回應 ID 和最後一筆已儲存事件的 `sequence_number`。中斷後使用同一 Key 請求 `GET /v1/responses/{response_id}?stream=true&starting_after=<sequence_number>`。串流請求使用預設完成時限，續讀沿用原用量嘗試及費率快照。
 
 開啟閘道用量持久化。對已啟用 `responses_state` 的模型，在 Responses JSON 請求中傳入 `"background": true`。上游狀態為 `queued` 或 `in_progress` 時，使用同一 Key 透過 `GET /v1/responses/{response_id}` 繼續查詢。透過 `POST /v1/responses/{response_id}/cancel` 取消。使用同一資料庫、應用程式加密金鑰及上游憑證的閘道執行個體可以接續查詢和取消。

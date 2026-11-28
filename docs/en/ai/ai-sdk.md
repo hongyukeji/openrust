@@ -266,6 +266,8 @@ Use `GET /v1/responses/{response_id}/input_items` to inspect the saved inputs. T
 
 ### Background Responses {#responses-background}
 
+Run `artisan ai:gateway:responses:recover --limit=50` to check due background responses when clients are no longer polling. The command uses the original upstream connection and credentials. An upstream 404 or 410 is reported as missing, and the pending usage and reservations remain available for reconciliation.
+
 Set `"stream": true` together with `"background": true` to receive an SSE stream. Save the gateway response ID from `response.created` and the last stored event’s `sequence_number`. Reconnect with the same Key using `GET /v1/responses/{response_id}?stream=true&starting_after=<sequence_number>`. Use the default completion window for streaming. A resumed stream uses the original usage attempt and its billing snapshot.
 
 Enable gateway usage storage and set `"background": true` in a JSON Responses request for a model with `responses_state` enabled. The response ID lets the same Key poll `GET /v1/responses/{response_id}` while the upstream status is `queued` or `in_progress`. Send `POST /v1/responses/{response_id}/cancel` to cancel. Polling and cancellation can run on another gateway instance using the same database, application encryption key, and upstream credentials.

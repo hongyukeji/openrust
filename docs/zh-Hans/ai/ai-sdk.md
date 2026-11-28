@@ -266,6 +266,8 @@ Schedule::configure(|schedule| {
 
 ### Responses 后台执行 {#responses-background}
 
+客户端停止查询后，可执行 `artisan ai:gateway:responses:recover --limit=50` 查询已到轮询时间的后台响应。命令使用原上游连接和凭据。上游返回 404 或 410 时，命令报告响应缺失，并保留待结算用量和预算预占供后续核对。
+
 同时设置 `"background": true` 和 `"stream": true` 可接收 SSE。保存 `response.created` 返回的网关响应 ID 和最后一条已存储事件的 `sequence_number`。断流后用同一 Key 请求 `GET /v1/responses/{response_id}?stream=true&starting_after=<sequence_number>`。流式请求使用默认完成时间窗，续读沿用原用量尝试及费率快照。
 
 开启网关用量持久化。对已启用 `responses_state` 的模型，在 Responses JSON 请求中传入 `"background": true`。上游状态为 `queued` 或 `in_progress` 时，使用同一 Key 通过 `GET /v1/responses/{response_id}` 继续查询。通过 `POST /v1/responses/{response_id}/cancel` 取消。使用同一数据库、应用加密密钥和上游凭证的网关实例可以接续查询和取消。
