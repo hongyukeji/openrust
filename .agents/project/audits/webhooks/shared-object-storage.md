@@ -43,3 +43,5 @@ Laravel 的可见性选项仍委托底层适配器。内置路径继续使用显
 Windows x64 双特性夹具使用 Rust 1.95.0 构建。验收脚本通过 OPENRUST_TEST_WEBHOOK_SEAWEEDFS_BINARY 启动官方 SeaweedFS 4.53 原生程序，所有服务绑定回环地址，数据使用项目内独立临时目录。发布包 windows_amd64.zip 的 SHA256 为 d458d60e6a4120a64244b0ad7bc02cbc0e2fca71a7f775a88edc01da3b435cd7，与官方发布元数据一致。 [SeaweedFS 4.53 发布](https://github.com/seaweedfs/seaweedfs/releases/tag/4.53)
 
 PostgreSQL 18.7 和 MySQL 8.4.13 分别搭配数据库队列和 Redis 8.12.0，共四组通过。两节点实测私有对象的匿名读取返回 403，另一节点的独立 Worker 能恢复原始 multipart 正文。对象存储断连、等长篡改拒绝、崩溃暂存补偿、到期删除和 2→3→1 节点切换同时通过。原生 SeaweedFS 进程与临时数据已回收。日志位于 target/tmp/webhook-recovery-win/topology-win-native-s3-*.log。托管对象存储和物理跨主机继续按 WH-V26、WH-V27 验收。
+
+固定源码 `21d3ada5516467d7a8d4e538ef7f0fd630b93ae6` 的 Windows x64 双特性夹具与原生 SeaweedFS 4.53 复验通过。PostgreSQL 18.7 和 MySQL 8.4.13 分别搭配数据库队列与 Redis 8.12.0，四组均验证私有对象、跨节点读取、存储断连与篡改拒绝、崩溃补偿、到期删除及同主机 2→3→1 扩缩容。日志为 `target/tmp/webhook-recovery-win/topology-21d3ada55-s3-*.log`。托管对象存储与物理跨主机仍按 WH-V26、WH-V27 跟踪。
