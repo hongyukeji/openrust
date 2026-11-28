@@ -856,6 +856,12 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     let poll = response.headers()["location"].to_str()?.to_owned();
     assert_eq!(response.json::<Value>()?["status"], "processing");
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let budget = app.artisan(["ai:gateway:budget:show", "images"]).await;
+    budget.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&budget.stdout)?["reserved"],
+        "0"
+    );
     for count in [1, 0] {
         let result = app.artisan(["ai:gateway:images:run"]).await;
         result.assert_successful();
@@ -998,6 +1004,17 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .env("BACKGROUND_FIXTURE_DB", &database)
         .spawn()?;
     timeout(Duration::from_secs(15), received.notified()).await?;
+    for (name, flag, reserved, booked) in [
+        ("images", None, "0.04", "0.04"),
+        ("openai", Some("--account"), "0.02", "0.02"),
+    ] {
+        let args = ["ai:gateway:budget:show", name].into_iter().chain(flag);
+        let budget = app.artisan(args).await;
+        budget.assert_successful();
+        let budget: Value = serde_json::from_str(&budget.stdout)?;
+        assert_eq!(budget["reserved"], reserved);
+        assert_eq!(budget["booked_within_limit"], booked);
+    }
     assert_eq!(
         db.table("ai_gateway_usage")
             .where_not_null("dispatch_started_at")
@@ -2068,6 +2085,12 @@ fn background_app(
                     json!({"currency":"USD","input":"0","output":"0","image":"0.02"});
                 gateway["billing"]["downstream"]["fixture-image"] =
                     json!({"currency":"USD","input":"0","output":"0","image":"0.04"});
+            }
+            if background_prefix.as_deref() == Some("igs_") {
+                let budget = json!({"currency":"USD","daily_limit":"1","max_output_tokens":5});
+                gateway["groups"]["images"] = json!({"models":["fixture-image"],"budget":budget});
+                gateway["keys"]["general"]["group"] = "images".into();
+                gateway["accounts"]["openai"]["budget"] = budget;
             }
             gateway["keys"]["other"] = json!({"key_env":"CALLER_OTHER","models":["public-responses"]});
             Ok(values)
