@@ -781,7 +781,7 @@ fn usage_count(usage: &Value, field: &str) -> Option<i64> {
     nonnegative(field)
 }
 
-fn batch_items(job: &Value) -> Option<&Vec<Value>> {
+pub(super) fn batch_items(job: &Value) -> Option<&Vec<Value>> {
     ["/response", "/metadata/output"]
         .into_iter()
         .filter_map(|path| job.pointer(path))

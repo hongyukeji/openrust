@@ -666,6 +666,8 @@ Gemini 图片批次将供应商创建时间映射为 `submitted_at`，将批次�
 
 - [Gemini 批任务资源字段](https://aistudio.google.com/api-reference/batch-api#data-models)
 
+`GET /v1/images/batches/{id}/items/{custom_id}/content` 支持 Gemini 内联响应，按创建 Key、供应商绑定、返回的单项键和图片索引读取。Windows 三库验证 PNG 逐字节一致、禁止缓存、跨 Key 拒绝和同批失败项不可下载。重复输出暂按供应商返回的展开键索引。原始单项聚合、任务项列表、文件型结果及导出仍待验收。日志为 `gateway-image-batch-inline-content*.log`。
+
 ### Responses 原生上游 WebSocket
 
 公开模型设置 `responses_websocket` 后，前台 WebSocket 回合使用原生 OpenAI Responses 连接派发，并沿用网关账务准入。已读完整终态的上游连接可在同一通道、Key、模型和目标范围内复用。流中断或下游断开时丢弃本轮连接，下一次请求重新建连。后台响应继续使用 HTTP。

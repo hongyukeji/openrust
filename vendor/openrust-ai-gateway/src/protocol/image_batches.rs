@@ -2,11 +2,12 @@ use super::{
     Gateway, HttpError, HttpFuture, HttpResult, Protocol, Request, Response, StatusCode, Str,
     admit, authorize, gemini_batches, json,
 };
+use openrust::http::Body;
 use openrust::support::{
     DateTimezone,
     facades::{Date, Facade},
 };
-use openrust_ai::{GeminiBatchRequest, TextEndpoint};
+use openrust_ai::{GeminiBatchRequest, ImageAttachment, TextEndpoint};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -441,10 +442,15 @@ pub(super) fn delete(request: &mut Request) -> HttpFuture<'_, HttpResult> {
     Box::pin(manage(request, Action::Delete))
 }
 
+pub(super) fn content(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(manage(request, Action::Content))
+}
+
 enum Action {
     Get,
     Cancel,
     Delete,
+    Content,
 }
 
 async fn manage(request: &mut Request, action: Action) -> HttpResult {
@@ -487,6 +493,9 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
         Ok(job) => job,
         Err(error) => return error,
     };
+    if matches!(action, Action::Content) {
+        return inline_content(request, &job);
+    }
     if matches!(action, Action::Delete) {
         if is_active(&job) {
             return PROTOCOL.error(
@@ -525,6 +534,72 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
     }
     let name = job["metadata"]["displayName"].as_str().unwrap_or_default();
     respond(&batch, &job, name)
+}
+
+fn inline_content(request: &Request, job: &Value) -> HttpResult {
+    let Some(custom_id) = request.route("custom_id") else {
+        return not_found();
+    };
+    let index = match request.query(Some("image_index")) {
+        Ok(None) => 0,
+        Ok(Some(Value::String(index))) => match index.parse::<usize>() {
+            Ok(index) => index,
+            Err(_) => return invalid("image_index 须为非负整数"),
+        },
+        _ => return invalid("image_index 无效"),
+    };
+    let Some(items) = gemini_batches::batch_items(job) else {
+        return not_found();
+    };
+    let mut matching = items
+        .iter()
+        .filter(|item| item["metadata"]["key"] == custom_id);
+    let Some(item) = matching.next() else {
+        return not_found();
+    };
+    if matching.next().is_some() || !item["error"].is_null() {
+        return not_found();
+    }
+    let blob = item["response"]["candidates"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|candidate| candidate["content"]["parts"].as_array())
+        .flatten()
+        .filter_map(|part| part.get("inlineData"))
+        .filter(|blob| {
+            matches!(
+                blob["mimeType"].as_str(),
+                Some("image/png" | "image/jpeg" | "image/webp")
+            )
+        })
+        .nth(index);
+    let Some(blob) = blob else {
+        return not_found();
+    };
+    let image = blob["data"]
+        .as_str()
+        .and_then(|data| Str::from_base64(data).ok())
+        .and_then(|bytes| ImageAttachment::from_bytes(bytes).ok())
+        .filter(|image| blob["mimeType"] == image.mime());
+    let Some(image) = image else {
+        return PROTOCOL.error(
+            StatusCode::BAD_GATEWAY,
+            "invalid_upstream_response",
+            "供应商图片内容无效",
+        );
+    };
+    Ok(
+        Response::new(StatusCode::OK, Body::from(image.content().to_vec()))
+            .header(
+                http::header::CONTENT_TYPE,
+                image.mime().parse().expect("图片媒体类型"),
+            )
+            .header(
+                http::header::CACHE_CONTROL,
+                http::HeaderValue::from_static("no-store"),
+            ),
+    )
 }
 
 fn is_active(job: &Value) -> bool {

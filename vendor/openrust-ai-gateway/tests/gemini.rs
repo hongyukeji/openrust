@@ -17,6 +17,7 @@ use tokio::{
 };
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
+const BATCH_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
 
 fn image_batch_app(
     url: &str,
@@ -158,6 +159,8 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "get",
             "public-second",
             "get-second",
+            "content",
+            "content",
             "get",
             "get",
             "get",
@@ -173,7 +176,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             socket.read_line(&mut line).await?;
             let expected = match operation {
                 "get" | "cancelled" => "GET /v1beta/batches/private-public HTTP/1.1",
-                "get-second" => "GET /v1beta/batches/private-second HTTP/1.1",
+                "get-second" | "content" => "GET /v1beta/batches/private-second HTTP/1.1",
                 "cancel" => "POST /v1beta/batches/private-public:cancel HTTP/1.1",
                 _ => "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1",
             };
@@ -221,20 +224,29 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             }
             let id = match operation {
                 "native" => "batches/private-batch",
-                "public-second" | "get-second" => "batches/private-second",
+                "public-second" | "get-second" | "content" => "batches/private-second",
                 _ => "batches/private-public",
             };
             let state = match operation {
                 "get" => "JOB_STATE_RUNNING",
                 "cancelled" => "JOB_STATE_CANCELLED",
+                "content" => "JOB_STATE_SUCCEEDED",
                 _ => "JOB_STATE_PENDING",
             };
-            let result = json!({"name":id,
+            let mut result = json!({"name":id,
             "metadata":{"state":state,"name":id,"displayName":"Square",
                 "createTime":"2026-11-28T00:00:00.123456Z",
                 "batchStats":{"successfulRequestCount":"1","failedRequestCount":0},
-                "model":"models/gemini-3.1-flash-image"}})
-            .to_string();
+                "model":"models/gemini-3.1-flash-image"}});
+            if operation == "content" {
+                result["response"] = json!({"inlinedResponses":{"inlinedResponses":[
+                    {"metadata":{"key":"square_01"},"response":{"candidates":[{"content":{"parts":[
+                        {"text":"square"},{"inlineData":{"mimeType":"image/png","data":BATCH_PNG}}
+                    ]}}]}},
+                    {"metadata":{"key":"square_02"},"error":{"code":13,"message":"private failure"}}
+                ]}});
+            }
+            let result = result.to_string();
             socket.get_mut().write_all(format!(
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{result}",
             result.len()
@@ -322,6 +334,30 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(page["has_more"], true);
     assert_eq!(page["data"][0]["id"], second_id);
     assert_eq!(page["next_cursor"], second_id);
+    for (token, custom_id, expected) in [
+        ("text-caller", "square_01", StatusCode::NOT_FOUND),
+        ("image-caller", "square_01", StatusCode::OK),
+        ("image-caller", "square_02", StatusCode::NOT_FOUND),
+    ] {
+        let response = app
+            .call(
+                http::Request::get(format!(
+                    "/v1/images/batches/{second_id}/items/{custom_id}/content?image_index=0"
+                ))
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::OK {
+            assert_eq!(response.headers()["content-type"], "image/png");
+            assert_eq!(response.headers()["cache-control"], "no-store");
+            assert_eq!(
+                response.body(),
+                &openrust::support::Str::from_base64(BATCH_PNG)?
+            );
+        }
+    }
     let page = app
         .call(
             http::Request::get(format!(
