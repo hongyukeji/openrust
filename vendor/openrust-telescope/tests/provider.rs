@@ -248,6 +248,14 @@ fn handler(
             .await
             .unwrap();
         openrust::cache::Cache::get("probe").await.unwrap();
+        let queue = openrust::queue::QueueFacade::get_facade_root().unwrap();
+        queue.restart_workers().await.unwrap();
+        assert!(
+            openrust::cache::Cache::get("framework/queue/restart")
+                .await
+                .unwrap()
+                .is_some()
+        );
         Ok(openrust::http::Response::new(
             openrust::http::StatusCode::OK,
             openrust::http::Body::from("ok"),

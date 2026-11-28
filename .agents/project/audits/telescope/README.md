@@ -362,3 +362,9 @@ Windows x64、Rust 1.95.0 在 PostgreSQL 18.7 的隔离 schema 补验类型清�
 Windows x64、Rust 1.95.0 补验 Eloquent chunk_map 的 SQL 来源。真实 HTTP 路由读取两个模型，三条分批查询均归到公开调用行，映射回调各自执行的一条查询归到回调内的调用行。原有 each_by_id 的三条跨批 SQL 归因继续通过。Watchers 默认套件报告 21 项通过，独立 PostgreSQL 18.7 与 MySQL 8.4.13 各通过 1 项专项。日志位于 target/tmp/moderation-win-02f9871d9/telescope-chunk-map-*.log。
 
 Windows x64、Rust 1.95.0 补验 Eloquent lazy_by_id_desc。实际 HTTP 路由按主键降序逐页读取两条记录，两次读取和结束探测共三条 SQL 均归到游标创建行。穿插在两次轮询之间的独立查询归到自身调用行。Watchers 默认套件报告 21 项通过，真实 PostgreSQL 18.7 与 MySQL 8.4.13 各通过 1 项专项。日志位于 target/tmp/moderation-win-02f9871d9/telescope-descending-*.log。
+
+## Worker 控制缓存键
+
+框架 `queue/worker_control.rs` 的重启通知、全局暂停和指定队列暂停分别采用 `framework/queue/restart`、`framework/queue/paused` 和 `framework/queue/paused:{connection}:{queue}`，去掉原 `openrust:queue:restart`、`openrust:queues:paused` 和 `openrust:queue:paused:…` 中的品牌段。这三项是框架内部缓存协议。运行中的命令和 Worker 使用同一套键，按未发布项目规则无需转换历史值。Telescope 的 CacheWatcher 同步使用新重启键，保留其上游互操作过滤键和必要的包路径识别。
+
+Windows x64、Rust 1.95.0 的 Telescope Provider 定向测试从 HTTP 路由写入并回读重启信号，同时核对 CacheWatcher 只记录夹具业务缓存。SQLite 队列的独立 Artisan 进程通过指定队列及全局暂停与恢复、优雅重启验收。品牌检查通过并记录 51 处必要保留项。日志位于 target/tmp/moderation-win-02f9871d9/worker-cache-branding-*.log。

@@ -7,8 +7,8 @@ use crate::{
 
 use super::{QueueError, QueueResult, backend, new_id};
 
-const RESTART: &str = "openrust:queue:restart";
-const PAUSE_ALL: &str = "openrust:queues:paused";
+const RESTART: &str = "framework/queue/restart";
+const PAUSE_ALL: &str = "framework/queue/paused";
 
 pub(super) struct WorkerControl(Arc<Repository>);
 
@@ -88,5 +88,5 @@ impl WorkerControl {
 }
 
 fn pause_key((connection, queue): (&str, &str)) -> String {
-    format!("openrust:queue:paused:{connection}:{queue}")
+    format!("{PAUSE_ALL}:{connection}:{queue}")
 }
