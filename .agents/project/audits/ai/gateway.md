@@ -889,6 +889,8 @@ Windows 三库使用合成报表验证 Artisan 先登记第 2 页，独立命令
 
 将日期参数设为 `yesterday` 可在应用的 Artisan 调度器登记日任务，命令按执行时刻选择上一 UTC 日。Windows 三库通过 `schedule:run` 和 HTTP 夹具验证窗口与报表登记。日志为 `gateway-openai-cost-schedule*.log`。
 
+供应商拒绝已保存的游标时，使用相同日期、项目、连接和版本加 `--restart` 从首页重拉。已拉齐的断点仍可直接完成导入。只有显式传入 `--complete` 才会把报表标记为完整。Windows 三库验收游标失效、重拉不计入失效页金额，以及调度默认登记未确认完整的报表。日志为 `gateway-openai-cost-restart*.log`。
+
 ### Responses 后台完成时间窗
 
 原生 OpenAI Responses 接收默认流式 `soonest` 与非流式 `2h`、`8h`。延时档的出站请求指定 Standard。续轮优先级标识按下游 Key、公开模型和上游连接派生。两侧费用分别从 `completion_windows` 选档并保存快照，后台恢复读取原档位和价格。缺档时该侧金额待核对，硬预算按未知费用配置处理。
