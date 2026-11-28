@@ -2085,6 +2085,34 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 .try_collect()
                 .await?;
             let descending: Vec<_> = rows.iter().map(|row| id(row.get("boundary"))).collect();
+            let offsets = || {
+                db.table("pagination_articles")
+                    .r#where("id", "<=", 5)
+                    .order_by("id", "asc")
+                    .offset(1)
+                    .limit(6)
+                    .after_query(|mut rows| {
+                        if let Some(first) = rows.first().cloned() {
+                            rows.insert(0, first);
+                        }
+                        Ok(rows)
+                    })
+            };
+            let lazy_rows: Vec<_> = offsets().lazy(2).try_collect().await?;
+            assert_eq!(
+                lazy_rows
+                    .iter()
+                    .map(|row| id(row.get("id")))
+                    .collect::<Vec<_>>(),
+                [2, 2, 3, 4, 4, 5]
+            );
+            let mapped = offsets()
+                .chunk_map(|row| ready(Ok(id(row.get("id")))), 2)
+                .await?;
+            assert_eq!(
+                mapped.into_iter().map(|(_, key)| key).collect::<Vec<_>>(),
+                [2, 2, 3]
+            );
             for (limit, expected) in [(6, vec![1, 1, 2, 3, 3, 4]), (2, vec![1, 1, 2])] {
                 let rows: Vec<_> = db
                     .table("pagination_articles")

@@ -21,7 +21,7 @@ impl<'connection> Builder<'connection> {
     pub fn lazy(mut self, chunk_size: u64) -> DatabaseCursor<'connection, Row> {
         let caller = std::panic::Location::caller();
         let stream = async_stream::try_stream! {
-            let mut rows = flatten_batches(self.chunk_pages(chunk_size), |rows| rows);
+            let mut rows = flatten_batches(self.chunk_pages(chunk_size, true), |rows| rows);
             while let Some(row) = rows.try_next().await? {
                 yield row;
             }
@@ -76,7 +76,7 @@ impl<'connection> Builder<'connection> {
     /// Maps every row while fetching inputs in offset batches.
     #[track_caller]
     pub fn chunk_map<T, Fut>(
-        self,
+        mut self,
         callback: impl FnMut(Row) -> Fut,
         count: u64,
     ) -> impl Future<Output = DatabaseResult<Collection<T>>>
@@ -84,7 +84,8 @@ impl<'connection> Builder<'connection> {
         Fut: Future<Output = DatabaseResult<T>>,
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            map_chunk_rows(self.lazy(count), callback).await
+            let rows = flatten_batches(self.chunk_pages(count, false), |rows| rows);
+            map_chunk_rows(rows, callback).await
         })
     }
 
@@ -99,7 +100,7 @@ impl<'connection> Builder<'connection> {
         Fut: Future<Output = DatabaseResult<bool>>,
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let batches = self.chunk_pages(count).map_ok(index_rows);
+            let batches = self.chunk_pages(count, false).map_ok(index_rows);
             visit_batches(batches, |_, key| Ok(key), callback).await
         })
     }

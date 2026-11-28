@@ -844,7 +844,7 @@ impl<'connection> Builder<'connection> {
         Fut: Future<Output = DatabaseResult<bool>>,
     {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
-            let mut pages = self.chunk_pages(count);
+            let mut pages = self.chunk_pages(count, false);
             let mut page = 1;
             while let Some(rows) = pages.try_next().await? {
                 if !callback(rows, page).await? {
@@ -856,8 +856,8 @@ impl<'connection> Builder<'connection> {
         })
     }
 
-    pub(in crate::database) fn chunk_pages(&mut self, count: u64) -> DatabaseCursor<'_, Vec<Row>> {
-        self.chunk_pages_with(count, false, |rows| {
+    fn chunk_pages(&mut self, count: u64, lazy: bool) -> DatabaseCursor<'_, Vec<Row>> {
+        self.chunk_pages_with(count, lazy, |rows| {
             let length = rows.len();
             std::future::ready(Ok((rows, length)))
         })
