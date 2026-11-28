@@ -108,15 +108,23 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     );
 
     let fixture = tokio::spawn(async move {
-        for operation in ["native", "public", "get"] {
+        for operation in [
+            "native",
+            "public",
+            "get",
+            "get",
+            "cancel",
+            "cancelled",
+            "cancelled",
+        ] {
             let (socket, _) = timeout(Duration::from_secs(8), upstream.accept()).await??;
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
             socket.read_line(&mut line).await?;
-            let expected = if operation == "get" {
-                "GET /v1beta/batches/private-public HTTP/1.1"
-            } else {
-                "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1"
+            let expected = match operation {
+                "get" | "cancelled" => "GET /v1beta/batches/private-public HTTP/1.1",
+                "cancel" => "POST /v1beta/batches/private-public:cancel HTTP/1.1",
+                _ => "POST /v1beta/models/gemini-3.1-flash-image:batchGenerateContent HTTP/1.1",
             };
             assert_eq!(line.trim_end(), expected);
             let mut headers = BTreeMap::new();
@@ -130,7 +138,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
             assert_eq!(headers["x-goog-api-key"], "server-only");
-            if operation != "get" {
+            if matches!(operation, "native" | "public") {
                 let mut body = vec![0; headers["content-length"].parse()?];
                 socket.read_exact(&mut body).await?;
                 let data: Value = serde_json::from_slice(&body)?;
@@ -165,10 +173,10 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             } else {
                 "batches/private-public"
             };
-            let state = if operation == "get" {
-                "JOB_STATE_RUNNING"
-            } else {
-                "JOB_STATE_PENDING"
+            let state = match operation {
+                "get" => "JOB_STATE_RUNNING",
+                "cancelled" => "JOB_STATE_CANCELLED",
+                _ => "JOB_STATE_PENDING",
             };
             let result = json!({"name":id,
             "metadata":{"state":state,"name":id,"displayName":"Square",
@@ -248,6 +256,23 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             assert_eq!(job["id"], id);
             assert_eq!(job["status"], "running");
             assert_eq!(job["task_name"], "Square");
+        }
+    }
+    for (token, expected) in [
+        ("text-caller", StatusCode::NOT_FOUND),
+        ("image-caller", StatusCode::OK),
+        ("image-caller", StatusCode::OK),
+    ] {
+        let response = app
+            .call(
+                http::Request::post(format!("{path}/cancel"))
+                    .header("authorization", format!("Bearer {token}"))
+                    .body(Body::empty())?,
+            )
+            .await?;
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::OK {
+            assert_eq!(response.json::<Value>()?["status"], "cancelled");
         }
     }
     fixture.await??;

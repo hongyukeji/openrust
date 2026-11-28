@@ -3,7 +3,7 @@ use super::{
     admit, authorize, gemini_batches, json,
 };
 use openrust::support::facades::Facade;
-use openrust_ai::TextEndpoint;
+use openrust_ai::{GeminiBatchRequest, TextEndpoint};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;
@@ -191,55 +191,95 @@ impl ImageBatchInput {
 }
 
 pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
-    Box::pin(async move {
-        let gateway = Gateway::get_facade_root()?;
-        let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
-            Ok(key) => key,
+    Box::pin(manage(request, false))
+}
+
+pub(super) fn cancel(request: &mut Request) -> HttpFuture<'_, HttpResult> {
+    Box::pin(manage(request, true))
+}
+
+async fn manage(request: &mut Request, cancel: bool) -> HttpResult {
+    let gateway = Gateway::get_facade_root()?;
+    let key = match authorize(&gateway, PROTOCOL.token(request), PROTOCOL).await {
+        Ok(key) => key,
+        Err(error) => return error,
+    };
+    let Some(id) = request
+        .route("id")
+        .filter(|id| gemini_batches::valid_id(id))
+    else {
+        return not_found();
+    };
+    let Some(store) = &gateway.usage_store else {
+        return storage_error();
+    };
+    let batch = match store
+        .gemini_batch(&gemini_batches::image_owner(&key), id)
+        .await
+    {
+        Ok(Some(batch)) => batch,
+        Ok(None) => return not_found(),
+        Err(_) => return storage_error(),
+    };
+    if !gateway
+        .models
+        .get(&batch.model)
+        .is_some_and(|model| model.supports_gemini_image_batches(&key))
+    {
+        return not_found();
+    }
+    let Some(target) = gemini_batches::target_for(&gateway, &key, &batch) else {
+        return not_found();
+    };
+    if let Some(response) = admit(&key, PROTOCOL).await? {
+        return Ok(response);
+    }
+    let mut job = match gemini_batches::read(store, &batch, target).await {
+        Ok(job) => job,
+        Err(error) => return error,
+    };
+    if cancel && is_active(&job) {
+        let provider = target
+            .provider
+            .gemini_batch_gateway()
+            .expect("已验证批任务连接");
+        let name = batch.upstream_name.as_deref().expect("已验证批次名称");
+        let accepted = provider
+            .send_batch(GeminiBatchRequest::Cancel { name })
+            .await
+            .is_ok_and(|response| response.status().is_success());
+        job = match gemini_batches::read(store, &batch, target).await {
+            Ok(job) => job,
             Err(error) => return error,
         };
-        let Some(id) = request
-            .route("id")
-            .filter(|id| gemini_batches::valid_id(id))
-        else {
-            return not_found();
-        };
-        let Some(store) = &gateway.usage_store else {
-            return storage_error();
-        };
-        let batch = match store
-            .gemini_batch(&gemini_batches::image_owner(&key), id)
-            .await
-        {
-            Ok(Some(batch)) => batch,
-            Ok(None) => return not_found(),
-            Err(_) => return storage_error(),
-        };
-        if !gateway
-            .models
-            .get(&batch.model)
-            .is_some_and(|model| model.supports_gemini_image_batches(&key))
-        {
-            return not_found();
+        if !accepted && is_active(&job) {
+            return PROTOCOL.error(
+                StatusCode::BAD_GATEWAY,
+                "upstream_error",
+                "上游未确认取消图片批次",
+            );
         }
-        let Some(target) = gemini_batches::target_for(&gateway, &key, &batch) else {
-            return not_found();
-        };
-        if let Some(response) = admit(&key, PROTOCOL).await? {
-            return Ok(response);
-        }
-        match gemini_batches::read(store, &batch, target).await {
-            Ok(job) => {
-                let name = job["metadata"]["displayName"].as_str().unwrap_or_default();
-                respond(&batch, &job, name)
-            }
-            Err(error) => error,
-        }
-    })
+    }
+    let name = job["metadata"]["displayName"].as_str().unwrap_or_default();
+    respond(&batch, &job, name)
+}
+
+fn is_active(job: &Value) -> bool {
+    matches!(status(job), "submitted" | "running")
 }
 
 pub(super) fn respond(batch: &Batch, job: &Value, task_name: &str) -> HttpResult {
-    let metadata = &job["metadata"];
-    let status = match metadata["state"].as_str() {
+    Response::json(
+        StatusCode::OK,
+        json!({
+            "id":batch.id,"object":"image.batch","task_name":task_name,"status":status(job),
+            "model":batch.model,"provider":"gemini_api","item_count":batch.item_count
+        }),
+    )
+}
+
+fn status(job: &Value) -> &'static str {
+    match job["metadata"]["state"].as_str() {
         Some("JOB_STATE_RUNNING" | "BATCH_STATE_RUNNING") => "running",
         Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED" | "BATCH_STATE_SUCCEEDED") => {
             "completed"
@@ -250,14 +290,7 @@ pub(super) fn respond(batch: &Batch, job: &Value, task_name: &str) -> HttpResult
         ) => "failed",
         _ if !job["error"].is_null() => "failed",
         _ => "submitted",
-    };
-    Response::json(
-        StatusCode::OK,
-        json!({
-            "id":batch.id,"object":"image.batch","task_name":task_name,"status":status,
-            "model":batch.model,"provider":"gemini_api","item_count":batch.item_count
-        }),
-    )
+    }
 }
 
 fn invalid(message: &str) -> HttpResult {
