@@ -344,3 +344,5 @@ Rust 响应诊断先按原始键脱敏，再递归保持上游 JSON 输出形状
 同一 Windows x64 Provider 二进制在独占 Redis 8.12.0 容器补验先前跳过的观察用例。定向运行 `--ignored --exact native_redis_commands_preserve_connection_parameters_and_elapsed_time`，实际 HTTP 触发 SET、GET 和 DEL，验证命令参数、连接名和耗时均写入。验收通过 1 项，临时容器已停止。日志为 `target/tmp/telescope-win/provider-windows-redis.log`。
 
 同一 Windows x64 Provider 二进制在隔离 PostgreSQL 18.7、MySQL 8.4.13 各完成三项出站 HTTP 观察复验。每个用例使用新建数据库，分别核对原始请求 JSON 的 PHP 数组形状、真实响应的形状与大小上限，以及 JSON／表单／查询参数脱敏和 SQL 观察。部分启动因磁盘停线中止，空间恢复后定向补验，六项均通过。日志为 `target/tmp/telescope-win/client-watchers-*.log`。
+
+同一 Windows x64 Provider 二进制在隔离 PostgreSQL 18.7 与 MySQL 8.4.13 各通过 `native_event_gate_notification_model_view_and_dump_sources_are_observed`。两库均验证实际渲染的视图路径使用 Windows 分隔符入库，并通过事件、授权、通知、模型与 Dump 的观察回归。日志为 `target/tmp/telescope-win/view-watcher-postgres.log` 和 `view-watcher-mysql.log`。
