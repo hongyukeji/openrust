@@ -164,11 +164,32 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         )))
     });
 
-    for (index, submit, status_prefix) in [
-        (1, "/v1/videos", "/v1/videos/generations"),
-        (2, "/v1/videos/edits", "/v1/videos/edits"),
-        (3, "/v1/videos/extensions", "/v1/videos/extensions"),
-        (4, "/videos/generations", "/videos"),
+    for (index, submit, status_prefix, hold, group_booked, account_booked) in [
+        (
+            1,
+            "/v1/videos",
+            "/v1/videos/generations",
+            "1.125",
+            "0.3",
+            "0.05",
+        ),
+        (
+            2,
+            "/v1/videos/edits",
+            "/v1/videos/edits",
+            "0.675",
+            "0.6",
+            "0.1",
+        ),
+        (
+            3,
+            "/v1/videos/extensions",
+            "/v1/videos/extensions",
+            "1.875",
+            "0.9",
+            "0.15",
+        ),
+        (4, "/videos/generations", "/videos", "1.125", "1.2", "0.2"),
     ] {
         let accepted = app
             .call(
@@ -186,6 +207,17 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         assert_eq!(id.len(), 26);
         let usage = || db.table("ai_gateway_usage").r#where("request_id", "=", id);
         assert_eq!(usage().where_null("finished_at").count("*").await?, 1);
+        for (arguments, expected) in [
+            (vec!["ai:gateway:budget:show", "team"], hold),
+            (vec!["ai:gateway:budget:show", "video", "--account"], "0.1"),
+        ] {
+            let budget = app.artisan(arguments).await;
+            budget.assert_successful();
+            assert_eq!(
+                serde_json::from_str::<Value>(&budget.stdout)?["reserved"],
+                expected
+            );
+        }
         if index == 4 {
             for expected in [1, 0] {
                 let command = app
@@ -290,6 +322,19 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 .expect("缺少视频计费记录");
             assert_eq!(charge.get("amount"), Some(&DbValue::Text(amount.into())));
             assert_eq!(charge.get("state"), Some(&DbValue::Text("priced".into())));
+        }
+        for (arguments, expected) in [
+            (vec!["ai:gateway:budget:show", "team"], group_booked),
+            (
+                vec!["ai:gateway:budget:show", "video", "--account"],
+                account_booked,
+            ),
+        ] {
+            let budget = app.artisan(arguments).await;
+            budget.assert_successful();
+            let budget: Value = serde_json::from_str(&budget.stdout)?;
+            assert_eq!(budget["reserved"], "0");
+            assert_eq!(budget["booked_within_limit"], expected);
         }
     }
     for (path, code) in [
