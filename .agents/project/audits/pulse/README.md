@@ -283,3 +283,9 @@ macOS 上真实 Artisan SQLite Worker 经过 40 毫秒的处理前监听器，�
 Rust 将时间戳清理挂到所属 Worker 尝试已有的延迟回调集合。集合执行或丢弃时清理该代标记，保留首个正常终止事件的计时。相同标识的新尝试拥有独立标记。真实 SQLite、PostgreSQL 18.7、MySQL 8.4.13 上分别验证退出型超时保留队列任务并清除时间戳，以及可重试超时正确记录释放和后续成功两次。两个 Worker 回归、默认 Provider、隔离快照格式及所涉严格 Clippy 通过。证据为 `target/tmp/observability-parity/pulse-worker-timeout-{baseline,final}.log`。 [固定 Laravel Worker](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Worker.php#L326-L368)
 
 同一原生 Artisan 入口另外使用独占 Redis 8.10.3 队列及 SQLite 指标存储，两个 Worker 用例均通过。验收通过当前驱动的队列大小确认超时保留和正常清空。三种数据库队列组合同时重跑通过。证据为 `target/tmp/observability-parity/pulse-worker-timeout-queue-matrix.log`。其他目标平台与外部队列驱动继续验收。
+
+## Windows Release 的 Recorder 与 Vapor 验收
+
+Windows x64 MSVC、Rust 1.95.0 以 `97c136144` 隔离源码叠加本批测试，使用 `cargo test --locked --release -p openrust-pulse --features telescope --test provider --test telescope -- --test-threads=1`。编译保留 vendor 和 Cargo 缓存路径重映射。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的 Provider 各通过 33 项，包含慢查询调用位置及关闭位置选项。跨库夹具为每个应用分配独立表前缀，PostgreSQL 同时隔离索引名。首次合跑暴露的共享表数据污染已在独立容器中复验通过。
+
+SQLite 的两项 Telescope 联动用例通过。写入应用自己的 `.env.testing` 后，`pulse:check` 无需 `--once` 即成功退出，仅发出一次 `vapor` 心跳，并在退出前写入 Telescope 仓储。常驻检查依旧通过共享缓存重启信号退出。日志位于 `target/tmp/telescope-release-win-97c136144/pulse-release-final-*.log`。Linux 优化构建仍待复验。 [固定 CheckCommand](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Commands/CheckCommand.php)

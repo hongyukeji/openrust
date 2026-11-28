@@ -37,14 +37,20 @@ struct BeatLog;
 impl Listener for BeatLog {
     fn handle<'a>(
         &'a self,
-        _: &'a dyn Event,
+        event: &'a dyn Event,
         _: &'a mut EventContext<'_>,
     ) -> EventFuture<'a, EventResult<Option<ListenerResponse>>> {
-        Box::pin(async {
-            openrust::support::facades::Log::error("pulse loop probe", &Default::default())
-                .map_err(|error| openrust::events::EventError::Listener {
-                    source: Box::new(error),
-                })?;
+        Box::pin(async move {
+            let beat = event
+                .downcast_ref::<openrust_pulse::events::SharedBeat>()
+                .unwrap();
+            openrust::support::facades::Log::error(
+                &format!("pulse loop probe {}", beat.instance),
+                &Default::default(),
+            )
+            .map_err(|error| openrust::events::EventError::Listener {
+                source: Box::new(error),
+            })?;
             Ok(None)
         })
     }
@@ -65,16 +71,61 @@ impl ServiceProvider for ProbeProvider {
         })
     }
 }
-#[tokio::test]
-async fn long_running_check_stores_telescope_each_iteration_and_exits_on_shared_restart() {
-    let mut app = TestApp::create(|b| {
+fn application() -> TestApp {
+    TestApp::create(|b| {
         b.with_config(config).with_providers(vec![
             Box::new(openrust_pulse::PulseServiceProvider),
             Box::new(openrust_telescope::TelescopeServiceProvider),
             Box::new(ProbeProvider),
         ])
     })
+    .unwrap()
+}
+
+#[tokio::test]
+async fn vapor_check_runs_one_beat_and_flushes_telescope_before_exit() {
+    let mut app = application();
+    std::fs::write(
+        app.root().join(".env.testing"),
+        "VAPOR_SSM_PATH=/pulse/test\n",
+    )
     .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let command = tokio::time::timeout(Duration::from_secs(5), app.artisan(["pulse:check"]))
+        .await
+        .expect("Vapor check must exit without a restart signal");
+    command.assert_successful();
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let entries = || db.table("telescope_entries").r#where("type", "=", "log");
+    assert_eq!(
+        entries()
+            .r#where("content", "like", "%pulse loop probe%")
+            .count("*")
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        entries()
+            .r#where("content", "like", "%pulse loop probe vapor%")
+            .count("*")
+            .await
+            .unwrap(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn long_running_check_stores_telescope_each_iteration_and_exits_on_shared_restart() {
+    let mut app = application();
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();

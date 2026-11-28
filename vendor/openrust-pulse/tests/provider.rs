@@ -461,7 +461,18 @@ fn recorder_database_config(
         driver => panic!("unexpected Pulse test driver {driver:?}"),
     };
     if let Some(url) = url {
-        values.get_mut("database").unwrap()["connections"]["test"] = json!({"url":url});
+        // PostgreSQL 索引名在 schema 内唯一，MySQL 索引名只需在表内唯一。
+        let suffix = root
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix("openrust-test-"))
+            .expect("TestApp 临时目录应带有独立后缀")
+            .to_ascii_lowercase();
+        values.get_mut("database").unwrap()["connections"]["test"] = json!({
+            "url":url,
+            "prefix":format!("p_{suffix}_"),
+            "prefix_indexes":std::env::var("PULSE_TEST_DRIVER").as_deref() == Ok("pgsql"),
+        });
     }
     Ok(values)
 }
