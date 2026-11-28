@@ -3,7 +3,7 @@ use std::{
     error::Error,
     ffi::OsString,
     future::Future,
-    io::{self, Write as _},
+    io,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, OnceLock, RwLock,
@@ -55,6 +55,7 @@ pub struct Application {
 
 pub(super) struct ApplicationState {
     base_path: PathBuf,
+    console_only: bool,
     pub(super) lifecycle: Mutex<[Vec<LifecycleCallback>; 3]>,
     pub(super) prefer_json: AtomicBool,
     pub(super) schedule_configurators: Mutex<Vec<ScheduleConfigurator>>,
@@ -488,18 +489,22 @@ impl Application {
         self,
         arguments: &[OsString],
     ) -> Result<i32, Box<dyn Error + Send + Sync>> {
-        let mut output = Output::for_terminal();
-        let status = self.run_console(arguments, &mut output).await;
-        io::stdout().write_all(output.stdout.as_bytes())?;
-        io::stderr().write_all(output.stderr.as_bytes())?;
-        Ok(status)
+        Ok(self.console_kernel().run_terminal(arguments).await?)
     }
 
     pub(crate) async fn run_console(self, arguments: &[OsString], output: &mut Output) -> i32 {
-        let mut kernel = Kernel::for_artisan(self);
+        let mut kernel = self.console_kernel();
         let status = kernel.handle(arguments, output).await;
         kernel.terminate(arguments, status).await;
         status
+    }
+
+    fn console_kernel(self) -> Kernel {
+        if self.shared.console_only {
+            Kernel::new(self, Artisan::new())
+        } else {
+            Kernel::for_artisan(self)
+        }
     }
 
     pub(crate) fn share(&self) -> Self {
@@ -516,6 +521,7 @@ impl Application {
         middleware_configurators: Vec<MiddlewareConfigurator>,
         commands: CommandRegistrar,
         exceptions: Option<Exceptions>,
+        console_only: bool,
     ) -> Self {
         let container = Arc::new(Container::default());
         container
@@ -547,39 +553,46 @@ impl Application {
             .expect("typed and named configuration keys are distinct");
         let command_routes = routing.as_ref().and_then(|routing| routing.command_routes);
         let mut seen = HashSet::new();
-        let base_providers: [Box<dyn ServiceProvider>; _] = [
-            Box::new(crate::support::date_factory::DateServiceProvider),
-            Box::new(crate::log::LogServiceProvider),
-            Box::new(super::console::RunnerServiceProvider),
-            Box::new(crate::events::EventServiceProvider),
-            Box::new(crate::broadcasting::BroadcastServiceProvider),
-            Box::new(crate::database::DatabaseServiceProvider),
-            Box::new(crate::database::MigrationServiceProvider),
-            Box::new(crate::filesystem::FilesystemServiceProvider),
-            Box::new(crate::encryption::EncryptionServiceProvider),
-            Box::new(crate::cookie::CookieServiceProvider),
-            Box::new(crate::session::SessionServiceProvider),
-            Box::new(crate::hashing::HashingServiceProvider),
-            Box::new(crate::http::client::HttpClientServiceProvider),
-            Box::new(crate::http::ResponseServiceProvider),
-            Box::new(crate::http::RequestServiceProvider),
-            Box::new(crate::image::ImageServiceProvider),
-            Box::new(crate::process::ProcessServiceProvider),
-            Box::new(crate::concurrency::ConcurrencyServiceProvider),
-            Box::new(crate::redis::RedisServiceProvider),
-            Box::new(crate::queue::QueueServiceProvider),
-            Box::new(super::cloud::CloudServiceProvider),
-            Box::new(crate::cache::CacheServiceProvider),
-            Box::new(super::maintenance::MaintenanceServiceProvider),
-            Box::new(crate::view::ViewServiceProvider),
-            Box::new(super::vite::ViteServiceProvider),
-            Box::new(crate::pagination::PaginationServiceProvider),
-            Box::new(crate::localization::LocalizationServiceProvider),
-            Box::new(crate::mail::MailServiceProvider),
-            Box::new(crate::notifications::NotificationServiceProvider),
-            Box::new(crate::validation::ValidationServiceProvider),
-            Box::new(crate::auth::AuthServiceProvider),
-        ];
+        let base_providers: Vec<Box<dyn ServiceProvider>> = if console_only {
+            vec![
+                Box::new(crate::events::EventServiceProvider),
+                Box::new(crate::localization::LocalizationServiceProvider),
+            ]
+        } else {
+            vec![
+                Box::new(crate::support::date_factory::DateServiceProvider),
+                Box::new(crate::log::LogServiceProvider),
+                Box::new(super::console::RunnerServiceProvider),
+                Box::new(crate::events::EventServiceProvider),
+                Box::new(crate::broadcasting::BroadcastServiceProvider),
+                Box::new(crate::database::DatabaseServiceProvider),
+                Box::new(crate::database::MigrationServiceProvider),
+                Box::new(crate::filesystem::FilesystemServiceProvider),
+                Box::new(crate::encryption::EncryptionServiceProvider),
+                Box::new(crate::cookie::CookieServiceProvider),
+                Box::new(crate::session::SessionServiceProvider),
+                Box::new(crate::hashing::HashingServiceProvider),
+                Box::new(crate::http::client::HttpClientServiceProvider),
+                Box::new(crate::http::ResponseServiceProvider),
+                Box::new(crate::http::RequestServiceProvider),
+                Box::new(crate::image::ImageServiceProvider),
+                Box::new(crate::process::ProcessServiceProvider),
+                Box::new(crate::concurrency::ConcurrencyServiceProvider),
+                Box::new(crate::redis::RedisServiceProvider),
+                Box::new(crate::queue::QueueServiceProvider),
+                Box::new(super::cloud::CloudServiceProvider),
+                Box::new(crate::cache::CacheServiceProvider),
+                Box::new(super::maintenance::MaintenanceServiceProvider),
+                Box::new(crate::view::ViewServiceProvider),
+                Box::new(super::vite::ViteServiceProvider),
+                Box::new(crate::pagination::PaginationServiceProvider),
+                Box::new(crate::localization::LocalizationServiceProvider),
+                Box::new(crate::mail::MailServiceProvider),
+                Box::new(crate::notifications::NotificationServiceProvider),
+                Box::new(crate::validation::ValidationServiceProvider),
+                Box::new(crate::auth::AuthServiceProvider),
+            ]
+        };
         let providers: Vec<_> = base_providers
             .into_iter()
             .chain(providers)
@@ -597,6 +610,7 @@ impl Application {
             prefer_json: AtomicBool::new(false),
             schedule_configurators: Mutex::new(Vec::new()),
             base_path,
+            console_only,
             public_path: RwLock::new(None),
             paths,
             load_config,
@@ -939,7 +953,7 @@ impl Application {
         } = ConfigurationCache::bootstrap(
             &self.shared.base_path,
             selected,
-            use_cache,
+            use_cache && !self.shared.console_only,
             self.shared.testing_environment.load(Ordering::Relaxed),
         )
         .map_err(configuration_failed)?;
@@ -1132,6 +1146,32 @@ impl Application {
         crate::localization::default_source::boot(&self.shared.container)
             .await
             .map_err(|source| BootstrapError::LocalizationFailed { source })?;
+        if !self.shared.console_only {
+            self.boot_routes(route_cache_path, grpc_options)?;
+        }
+
+        *self
+            .shared
+            .providers
+            .lock()
+            .expect("provider list lock poisoned") = providers;
+        self.shared
+            .deferred
+            .get()
+            .expect("provider registry initialized")
+            .boot_registered()
+            .await?;
+        self.shared.state.store(BOOTED, Ordering::Release);
+        self.run_lifecycle(2)?;
+        Ok(())
+    }
+
+    fn boot_routes(
+        &self,
+        route_cache_path: PathBuf,
+        grpc_options: Arc<grpc::GrpcServerOptions>,
+    ) -> Result<(), BootstrapError> {
+        let configuration_failed = |source| BootstrapError::ConfigurationFailed { source };
         let routing_failed = |source| BootstrapError::RoutingFailed { source };
         let routing = self
             .shared
@@ -1203,19 +1243,6 @@ impl Application {
             )));
         }
 
-        *self
-            .shared
-            .providers
-            .lock()
-            .expect("provider list lock poisoned") = providers;
-        self.shared
-            .deferred
-            .get()
-            .expect("provider registry initialized")
-            .boot_registered()
-            .await?;
-        self.shared.state.store(BOOTED, Ordering::Release);
-        self.run_lifecycle(2)?;
         Ok(())
     }
 }

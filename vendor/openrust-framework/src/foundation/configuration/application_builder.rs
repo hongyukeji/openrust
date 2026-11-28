@@ -24,6 +24,7 @@ pub struct ApplicationBuilder {
     schedule_configurators: Vec<super::super::application::ScheduleConfigurator>,
     load_config: ConfigLoader,
     providers: Vec<Box<dyn ServiceProvider>>,
+    console_only: bool,
     packages: crate::foundation::PackageManifest,
     migrations: Option<&'static [MigrationEntry]>,
     seeders: Option<&'static [SeederEntry]>,
@@ -45,6 +46,7 @@ impl ApplicationBuilder {
             schedule_configurators: Vec::new(),
             load_config: |_, _| Ok(BTreeMap::new()),
             providers: Vec::new(),
+            console_only: false,
             packages: Default::default(),
             migrations: None,
             seeders: None,
@@ -159,6 +161,12 @@ impl ApplicationBuilder {
 
     pub fn with_providers(mut self, providers: Vec<Box<dyn ServiceProvider>>) -> Self {
         self.providers.extend(providers);
+        self
+    }
+
+    /// 仅启动控制台及其基础服务，额外服务由应用显式注册。
+    pub fn with_console_only(mut self) -> Self {
+        self.console_only = true;
         self
     }
 
@@ -282,6 +290,7 @@ impl ApplicationBuilder {
             self.middleware_configurators,
             self.commands,
             self.exceptions,
+            self.console_only,
         );
         *application
             .shared

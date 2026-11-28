@@ -64,6 +64,7 @@ pub struct Application {
     commands: BTreeMap<String, Entry>,
     command_types: BTreeMap<TypeId, String>,
     helper_set: Arc<OnceLock<HelperSet>>,
+    executable: Option<&'static str>,
 }
 
 impl Default for Application {
@@ -72,6 +73,7 @@ impl Default for Application {
             commands: BTreeMap::new(),
             command_types: BTreeMap::new(),
             helper_set: Arc::default(),
+            executable: None,
         };
         for entry in [
             Entry::List(CommandDefinition::new(list_command::command())),
@@ -88,6 +90,14 @@ impl Default for Application {
 impl Application {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 用可执行文件名显示单命令工具的调用方式。
+    pub fn for_executable(name: &'static str) -> Self {
+        Self {
+            executable: Some(name),
+            ..Self::default()
+        }
     }
 
     /// 按首次查询或注册的需要建立当前应用自己的默认助手集合。
@@ -383,11 +393,13 @@ impl Application {
                     .value_name("ENV")
                     .help("The environment the command should run under"),
             )
-            .subcommands(
-                self.commands
-                    .values()
-                    .map(|entry| entry.definition().presentation()),
-            )
+            .subcommands(self.commands.values().map(|entry| {
+                let syntax = entry.definition().presentation();
+                match self.executable {
+                    Some(name) => syntax.override_usage(format!("{name} [OPTIONS]")),
+                    None => syntax,
+                }
+            }))
     }
 
     fn parsing_syntax(&self, version: &'static str) -> Syntax {
@@ -511,7 +523,10 @@ impl Application {
                     .unwrap_or(&syntax);
                 let mut target = target.clone();
                 if let Some(name) = command {
-                    target = target.bin_name(format!("artisan {name}"));
+                    target = target.bin_name(
+                        self.executable
+                            .map_or_else(|| format!("artisan {name}"), str::to_owned),
+                    );
                 }
                 let flags = || arguments.iter().take_while(|argument| *argument != "--");
                 let decorated = flags().any(|argument| argument == "--ansi")

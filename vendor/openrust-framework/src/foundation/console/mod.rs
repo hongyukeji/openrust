@@ -251,6 +251,18 @@ impl Kernel {
         }
     }
 
+    /// 执行命令、终止内核，并写出尚未发送到终端的内容。
+    pub async fn run_terminal(&mut self, arguments: &[OsString]) -> std::io::Result<i32> {
+        use crate::contracts::console::Kernel as _;
+
+        let mut output = Output::for_terminal();
+        let status = self.handle(arguments, &mut output).await;
+        self.terminate(arguments, status).await;
+        std::io::stdout().write_all(output.stdout.as_bytes())?;
+        std::io::stderr().write_all(output.stderr.as_bytes())?;
+        Ok(status)
+    }
+
     pub(super) fn for_artisan(application: Application) -> Self {
         Self {
             register_planned: true,
