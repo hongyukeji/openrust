@@ -404,7 +404,7 @@ fn customized_stacks_preserve_each_formatter_and_process_in_order() {
     assert!(!root.0.join("invalid.log").exists());
     assert!(
         root.read("emergency.log")
-            .contains("openrust.WARNING: saved")
+            .contains("emergency.WARNING: saved")
     );
     let named_default = manager
         .build(&json!({"driver":"single","path":"default.log","formatter":"default"}))
@@ -1102,8 +1102,8 @@ async fn artisan_logs_to_file_and_stderr() {
         root.read(&format!("console-{}.log", date.strftime("%Y-%m")))
             .contains(r#"monthly Artisan {} {"command":"log:probe"}"#)
     );
-    assert!(stderr.contains("openrust.EMERGENCY: Unable to create configured logger"));
-    assert!(stderr.contains("openrust.WARNING: emergency stderr probe"));
+    assert!(stderr.contains("emergency.EMERGENCY: Unable to create configured logger"));
+    assert!(stderr.contains("emergency.WARNING: emergency stderr probe"));
     assert!(
         root.read("storage/logs/app.log")
             .contains("test.WARNING: artisan wrote a file")

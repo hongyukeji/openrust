@@ -161,7 +161,7 @@ impl Runner {
 
     async fn serve(self, shutdown: impl Future<Output = ()>) -> ProviderResult {
         println!(
-            "OpenRust gRPC listening on {}://{}",
+            "gRPC server listening on {}://{}",
             if self.tls { "https" } else { "http" },
             self.listener.local_addr()?
         );

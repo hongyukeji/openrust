@@ -31,7 +31,7 @@ pub(super) struct Emergency {
 impl Emergency {
     pub fn write(&self, level: Level, message: &str, context: &LogContext) -> LogResult<()> {
         self.write_record(&LogRecord::new(
-            "openrust",
+            "emergency",
             level,
             message,
             context,
@@ -326,7 +326,12 @@ impl Logger {
         let context = &merged;
         let fallback = || {
             self.native.emergency.write_record(&LogRecord::new(
-                "openrust", level, message, context, extra, false,
+                "emergency",
+                level,
+                message,
+                context,
+                extra,
+                false,
             ))
         };
         if let Some(handlers) = &self.native.handlers {
@@ -374,7 +379,12 @@ impl Logger {
         let extra = self.extra();
         let fallback = || {
             self.native.emergency.write_record(&LogRecord::new(
-                "openrust", level, message, context, &extra, false,
+                "emergency",
+                level,
+                message,
+                context,
+                &extra,
+                false,
             ))
         };
         let Some(handlers) = &self.native.handlers else {
@@ -400,7 +410,7 @@ impl Logger {
             let message = "Unable to write configured logger. Using emergency logger.";
             let empty = LogContext::new();
             self.native.emergency.write_record(&LogRecord::new(
-                "openrust",
+                "emergency",
                 Level::Emergency,
                 message,
                 &empty,

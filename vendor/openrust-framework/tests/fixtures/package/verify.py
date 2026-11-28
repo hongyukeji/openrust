@@ -48,7 +48,7 @@ def check_http(binary, root, env, installed):
         try:
             if not select.select([server.stdout], [], [], 10)[0]:
                 raise RuntimeError("Package host did not start")
-            prefix = "OpenRust listening on "
+            prefix = "Server running on "
             line = server.stdout.readline()
             assert line.startswith(prefix), line
             base_url = line.removeprefix(prefix).strip()

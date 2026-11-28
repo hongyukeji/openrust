@@ -563,7 +563,7 @@ impl Settings<'_> {
     fn fallback(&self) -> Arc<Logger> {
         Arc::new(Logger {
             native: Arc::new(super::NativeLogger {
-                name: "openrust".to_owned(),
+                name: "emergency".to_owned(),
                 handlers: None,
                 replace_placeholders: false,
                 processors: Vec::new(),
@@ -832,7 +832,7 @@ impl Resolution<'_, '_> {
                             .map(|name| crate::support::Str::snake(name, "-"))
                     })
                     .filter(|name| !name.is_empty())
-                    .unwrap_or_else(|| "openrust".to_owned());
+                    .unwrap_or_else(|| self.settings.environment.clone());
                 let socket = socket.map(|path| self.settings.root.join(path));
                 let facility = facility.unwrap_or(syslog::Facility::Number(8)).priority()?;
                 Handler::Registered {

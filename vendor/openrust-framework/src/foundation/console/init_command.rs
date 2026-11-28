@@ -889,7 +889,7 @@ fn confirm(question: &str, default: bool) -> Result<bool, ConsoleError> {
 }
 fn configure(env: &mut BTreeMap<String, String>, reverb: bool) -> Result<(), ConsoleError> {
     for (key, default) in [
-        ("APP_NAME", "App"),
+        ("APP_NAME", "Application"),
         ("APP_URL", "http://127.0.0.1:8000"),
         ("APP_TIMEZONE", "Asia/Shanghai"),
         ("APP_LOCALE", "zh-Hans"),

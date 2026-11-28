@@ -90,7 +90,7 @@ async fn graceful_shutdown_waits_for_termination_after_closing_the_listener() {
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let address: SocketAddr = timeout(TIMEOUT, async {
         while let Some(line) = lines.next_line().await.unwrap() {
-            if let Some(address) = line.strip_prefix("OpenRust listening on http://") {
+            if let Some(address) = line.strip_prefix("Server running on http://") {
                 return address.parse().unwrap();
             }
         }

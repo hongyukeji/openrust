@@ -153,7 +153,7 @@ impl Runner for PrerenderRunner {
             let service = handle
                 .with_state(self.state.clone())
                 .into_make_service_with_connect_info::<std::net::SocketAddr>();
-            println!("OpenRust listening on http://{}", listener.local_addr()?);
+            println!("Server running on http://{}", listener.local_addr()?);
             let result = axum::serve(listener, service)
                 .with_graceful_shutdown(context.cancelled_owned())
                 .await;

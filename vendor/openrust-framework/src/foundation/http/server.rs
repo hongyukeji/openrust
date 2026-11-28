@@ -72,7 +72,7 @@ impl Runner for HttpRunner {
             let listener = listen_for(&self.0.application).await?;
             let kernel = self.0.clone();
             let run: RunningService = Box::pin(async move {
-                println!("OpenRust listening on http://{}", listener.local_addr()?);
+                println!("Server running on http://{}", listener.local_addr()?);
                 kernel.serve_on(listener, context).await
             });
             Ok(Some(run))

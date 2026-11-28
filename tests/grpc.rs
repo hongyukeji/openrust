@@ -205,12 +205,12 @@ mod process {
                 .recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
                 .unwrap();
             if let Some(addr) = line
-                .strip_prefix("OpenRust gRPC listening on http://")
-                .or_else(|| line.strip_prefix("OpenRust gRPC listening on https://"))
+                .strip_prefix("gRPC server listening on http://")
+                .or_else(|| line.strip_prefix("gRPC server listening on https://"))
             {
                 grpc = Some(addr.parse().unwrap());
             }
-            if let Some(addr) = line.strip_prefix("OpenRust listening on http://") {
+            if let Some(addr) = line.strip_prefix("Server running on http://") {
                 http = Some(addr.parse().unwrap());
             }
         }
@@ -305,7 +305,7 @@ mod process {
             .read_to_string(&mut stderr)
             .unwrap();
         assert!(stderr.contains("cannot bind gRPC listener"), "{stderr}");
-        assert!(!stdout.contains("OpenRust listening on"));
+        assert!(!stdout.contains("Server running on"));
     }
     fn register_client_route() -> Result<(), openrust::routing::RoutingError> {
         use openrust::http::{HttpError, HttpFuture, Request, Response, StatusCode};
