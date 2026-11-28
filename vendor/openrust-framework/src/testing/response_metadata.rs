@@ -274,7 +274,8 @@ impl TestResponse {
     pub fn assert_streamed(&self) -> &Self {
         assert!(
             self.response_kind == Some(ResponseKind::Stream),
-            "响应不是流响应"
+            "响应不是流响应\n{}",
+            self.response_diagnostic()
         );
         self
     }
@@ -283,7 +284,8 @@ impl TestResponse {
     pub fn assert_not_streamed(&self) -> &Self {
         assert!(
             self.response_kind != Some(ResponseKind::Stream),
-            "响应不应为流响应"
+            "响应不应为流响应\n{}",
+            self.response_diagnostic()
         );
         self
     }

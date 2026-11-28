@@ -285,6 +285,7 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     for check in [
         openrust::testing::TestResponse::assert_successful,
         openrust::testing::TestResponse::assert_client_error,
+        openrust::testing::TestResponse::assert_streamed,
     ] {
         let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             check(&second_response);
@@ -297,6 +298,12 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
                 .contains("fake-http")
         );
     }
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        second_response.assert_redirect(None);
+    }));
+    let detail = failure.unwrap_err().downcast::<String>().unwrap();
+    assert!(detail.contains("500"));
+    assert!(detail.contains("fake-http"));
     assert!(
         second_response.exceptions()[0]
             .source()
@@ -311,6 +318,16 @@ async fn actual_http_and_artisan_report_owned_errors_and_keep_rendering() {
     stream.assert_streamed_content("body");
     assert_eq!(stream.exceptions().len(), 1);
     assert_eq!(stream.exceptions()[0].to_string(), "stream-report");
+    let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        stream.assert_not_streamed();
+    }));
+    assert!(
+        failure
+            .unwrap_err()
+            .downcast::<String>()
+            .unwrap()
+            .contains("stream-report")
+    );
     fake.assert_reported_count(2);
 }
 #[tokio::test]

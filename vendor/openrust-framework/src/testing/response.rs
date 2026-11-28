@@ -129,7 +129,9 @@ impl TestResponse {
     pub fn assert_redirect(&self, target: Option<&str>) -> &Self {
         assert!(
             matches!(self.status.as_u16(), 201 | 301 | 302 | 303 | 307 | 308),
-            "响应不是重定向"
+            "响应状态 {} 不在重定向状态 201、301、302、303、307、308 中\n{}",
+            self.status,
+            self.response_diagnostic()
         );
         if let Some(target) = target {
             self.assert_location(target);
