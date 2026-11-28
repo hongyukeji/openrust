@@ -1379,3 +1379,5 @@ Eloquent 的 ID 分批从结果回调处理后的末项读取原始游标键。�
 Eloquent Builder 的偏移分批复验覆盖结果回调扩大批次。lazy 读取两批，chunk_map 在首批行数与请求批大小不符时停止。首轮夹具假定模型实现 Clone，改用公开构造入口追加模型后通过。Windows x64、Rust 1.95.0 的作用域套件 2 项通过，隔离 PostgreSQL 18.7 和 MySQL 8.4.13 的作用域场景各通过 1 项。关系入口的 chunk_map 仍需单独核对，其共用宏目前转发到 lazy。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-expanded-offset*.log。
 
 Eloquent 关系的 chunk_map 使用普通分批停止条件，lazy 保留惰性读取的停止条件。HasMany 的公开约束回调扩大批次后，chunk_map 仅映射首批，lazy 仍读取两批。共用实现同步覆盖可转发关系、多对多及多态目标的装配。Windows x64、Rust 1.95.0 的作用域套件 2 项和分页套件报告 15 项，隔离 PostgreSQL 18.7 与 MySQL 8.4.13 的 HasMany 作用域用例各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-relation-chunk-map*.log。
+
+BelongsToMany 的真实 HTTP 分批回归验证中间表标签水合。结果回调扩大每批后，lazy 读出三批且保留每个标签，chunk_map 仅映射首批且保留其标签。Windows x64、Rust 1.95.0 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的分页专项各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-pivot-expanded-*.log。

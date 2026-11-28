@@ -2209,6 +2209,45 @@ fn lazy_batch_page(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
                 pivot_keys.push(id(model.get_key()));
             }
 
+            drop(related);
+            let expanded = labels.constrain(|query| {
+                query
+                    .order_by("pagination_labels.id", "asc")
+                    .after_query(|models| {
+                        let mut models = models.into_iter().collect::<Vec<_>>();
+                        if let Some(first) = models.first() {
+                            let extra = KeyedLabel::from_state(first.state().clone());
+                            models.insert(0, extra);
+                        }
+                        Ok(Collection::new(models))
+                    })
+            });
+            let pivot_label = |model: KeyedLabel| {
+                model
+                    .get_relation::<Pivot>("pivot")
+                    .and_then(|pivot| pivot.get_attribute("label").cloned())
+                    .expect("分批结果应包含中间表标签")
+            };
+            let lazy_labels = expanded
+                .lazy(&owner, 1)
+                .map_ok(pivot_label)
+                .try_collect::<Vec<_>>()
+                .await?;
+            assert_eq!(
+                lazy_labels,
+                ["red", "red", "blue", "blue", "green", "green"].map(Value::from)
+            );
+            let mapped = expanded
+                .chunk_map(&owner, |model| ready(Ok(pivot_label(model))), 1)
+                .await?;
+            assert_eq!(
+                mapped
+                    .into_iter()
+                    .map(|(_, value)| value)
+                    .collect::<Vec<_>>(),
+                ["red", "red"].map(Value::from)
+            );
+
             let morph = MorphTo::<Activity>::new("subject_type", "subject_id")
                 .target::<KeyedLabel>("label", "id");
             let activity = Activity::query()?.find_or_fail(2).await?;
