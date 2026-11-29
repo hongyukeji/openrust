@@ -219,6 +219,13 @@ fn error_message(error: &AiError) -> String {
         AiError::ModelsNotSupported => "models_not_supported",
         AiError::Transport | AiError::ProviderConnectionFailed => "transport",
         AiError::Timeout => "timeout",
+        AiError::ProviderAuthenticationFailed => {
+            return localization::text(
+                "ai::errors.console.provider_status",
+                &[("status".into(), "401".into())].into(),
+                &error.to_string(),
+            );
+        }
         AiError::ProviderStatus(status)
         | AiError::ProviderOverloaded(status)
         | AiError::ProviderInsufficientCredits(status) => {

@@ -112,6 +112,7 @@ pub enum AiError {
     ProviderConnectionFailed,
     Timeout,
     ProviderStatus(u16),
+    ProviderAuthenticationFailed,
     ProviderOverloaded(u16),
     ProviderInsufficientCredits(u16),
     InvalidResponse,
@@ -232,6 +233,9 @@ impl fmt::Display for AiError {
                 formatter.write_str("AI 供应商请求失败")
             }
             Self::Timeout => formatter.write_str("AI 供应商请求超时"),
+            Self::ProviderAuthenticationFailed => {
+                formatter.write_str("AI 供应商拒绝了认证（HTTP 401）")
+            }
             Self::ProviderStatus(status)
             | Self::ProviderOverloaded(status)
             | Self::ProviderInsufficientCredits(status) => {

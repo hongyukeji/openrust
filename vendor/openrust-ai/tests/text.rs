@@ -11,8 +11,8 @@ use openrust::{
     testing::TestApp,
 };
 use openrust_ai::{
-    Agent, Ai, AiError, AiManager, DocumentAttachment, Message, PromptOptions, StreamEventData,
-    agent, package_providers,
+    Agent, Ai, AiError, AiManager, DocumentAttachment, Message, PromptOptions, ProviderTarget,
+    StreamEventData, agent, package_providers,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -107,6 +107,11 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                 402,
                 json!({"error":{"code":402,"message":"private OpenRouter balance"}}),
             ),
+            (
+                401,
+                json!({"error":{"message":"private credential detail"}}),
+            ),
+            (400, json!({"error":{"message":"private parameter detail"}})),
         ],
     )
     .await;
@@ -228,6 +233,24 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                     }
                     "verified"
                 })?;
+                Route::get("/terminal-error", || async {
+                    for expected in [
+                        AiError::ProviderAuthenticationFailed,
+                        AiError::ProviderStatus(400),
+                    ] {
+                        let error = agent("")
+                            .with_providers([
+                                ProviderTarget::new("deepseek"),
+                                ProviderTarget::new("unconfigured-fixture"),
+                            ])
+                            .prompt("Check error")
+                            .await
+                            .unwrap_err();
+                        assert_eq!(error, expected);
+                        assert!(!error.to_string().contains("private"));
+                    }
+                    "verified"
+                })?;
                 Ok(())
             }))
     })?;
@@ -252,6 +275,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
     );
     app.get("/quota-error").await?.assert_ok();
     app.get("/balance-error").await?.assert_ok();
+    app.get("/terminal-error").await?.assert_ok();
     let chat = chat_server.await?;
     let responses = response_server.await?;
     assert_eq!(chat[0]["model"], "shared-default");
