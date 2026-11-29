@@ -1056,7 +1056,7 @@ fn public_status(batch: &Batch, job: &Value) -> &'static str {
     }
 }
 
-fn status(job: &Value) -> &'static str {
+pub(super) fn status(job: &Value) -> &'static str {
     match job["metadata"]["state"].as_str() {
         Some("JOB_STATE_RUNNING" | "BATCH_STATE_RUNNING") => "running",
         Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED" | "BATCH_STATE_SUCCEEDED") => {

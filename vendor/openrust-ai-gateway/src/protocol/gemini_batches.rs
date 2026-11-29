@@ -833,7 +833,8 @@ pub(super) async fn delete_image_results(
         }
         return Ok(job);
     }
-    if let Some(file) = download::upstream_file(&job) {
+    let file = download::upstream_file(&job).map(str::to_owned);
+    if let Some(file) = &file {
         match download::result_stream(store, batch, target, file).await {
             Ok(stream) => {
                 futures_util::pin_mut!(stream);
@@ -844,6 +845,21 @@ pub(super) async fn delete_image_results(
             Err(Ok(error)) if error.status() == StatusCode::NOT_FOUND => {}
             Err(error) => return Err(error),
         }
+    }
+    let job = present(store, batch, job).await?;
+    if super::image_batches::status(&job) == "completed"
+        && !store
+            .gemini_batch_has_settlement(batch)
+            .await
+            .map_err(|_| storage_error())?
+    {
+        return Err(Protocol::OpenAi.error(
+            StatusCode::CONFLICT,
+            "batch_usage_pending",
+            "图片批次用量尚未确认",
+        ));
+    }
+    if let Some(file) = &file {
         let provider = target
             .provider
             .gemini_batch_gateway()
@@ -856,7 +872,7 @@ pub(super) async fn delete_image_results(
             return Err(upstream_status(response.status()));
         }
     }
-    present(store, batch, job).await
+    Ok(job)
 }
 
 async fn fetch(batch: &Batch, target: &Target) -> Result<Value, HttpResult> {

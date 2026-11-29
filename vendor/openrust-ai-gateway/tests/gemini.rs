@@ -547,6 +547,9 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "upload-second",
             "public-second",
             "get-second",
+            "file-job-pending",
+            "file-job",
+            "file-body-pending",
             "file-job",
             "file-body",
             "content",
@@ -579,10 +582,10 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             socket.read_line(&mut line).await?;
             let expected = match operation {
                 "get" | "cancelled" => "GET /v1beta/batches/private-public HTTP/1.1",
-                "get-second" | "content" | "file-job" => {
+                "get-second" | "content" | "file-job" | "file-job-pending" => {
                     "GET /v1beta/batches/private-second HTTP/1.1"
                 }
-                "file-body" => {
+                "file-body" | "file-body-pending" => {
                     "GET /download/v1beta/files/image-results:download?alt=media HTTP/1.1"
                 }
                 "delete-output" => "DELETE /v1beta/files/image-results HTTP/1.1",
@@ -605,6 +608,15 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 headers.insert(name.to_ascii_lowercase(), value.trim().to_owned());
             }
             assert_eq!(headers["x-goog-api-key"], "server-only");
+            if operation == "file-body-pending" {
+                socket
+                    .get_mut()
+                    .write_all(
+                        b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .await?;
+                continue;
+            }
             if operation == "delete-output" {
                 socket
                     .get_mut()
@@ -717,13 +729,15 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             let id = match operation {
                 "native" => "batches/private-batch",
                 "public-retry" => "batches/private-retry",
-                "public-second" | "get-second" | "content" | "file-job" => "batches/private-second",
+                "public-second" | "get-second" | "content" | "file-job" | "file-job-pending" => {
+                    "batches/private-second"
+                }
                 _ => "batches/private-public",
             };
             let state = match operation {
                 "get" => "JOB_STATE_RUNNING",
                 "cancelled" => "JOB_STATE_CANCELLED",
-                "content" | "file-job" => "JOB_STATE_SUCCEEDED",
+                "content" | "file-job" | "file-job-pending" => "JOB_STATE_SUCCEEDED",
                 _ => "JOB_STATE_PENDING",
             };
             let mut result = json!({"name":id,
@@ -845,6 +859,20 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(page["data"][0]["id"], second_id);
     assert_eq!(page["data"][0]["parent_batch_id"], id);
     assert_eq!(page["next_cursor"], second_id);
+    let output_path = format!("/v1/images/batches/{second_id}/outputs");
+    let delete = |token: &str| {
+        http::Request::delete(&output_path)
+            .header("authorization", format!("Bearer {token}"))
+            .body(Body::empty())
+    };
+    for _ in 0..2 {
+        let pending = app.call(delete("image-caller")?).await?;
+        assert_eq!(pending.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            pending.json::<Value>()?["error"]["code"],
+            "batch_usage_pending"
+        );
+    }
     let export = |token: &str| {
         http::Request::get(format!(
             "/v1/images/batches/{second_id}/download?max_items=1"
@@ -1067,12 +1095,6 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         app.call(keyed(&image_request)?).await?.status(),
         StatusCode::NOT_FOUND
     );
-    let output_path = format!("/v1/images/batches/{second_id}/outputs");
-    let delete = |token: &str| {
-        http::Request::delete(&output_path)
-            .header("authorization", format!("Bearer {token}"))
-            .body(Body::empty())
-    };
     assert_eq!(
         app.call(delete("text-caller")?).await?.status(),
         StatusCode::NOT_FOUND
