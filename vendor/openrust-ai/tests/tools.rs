@@ -726,15 +726,28 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
 
 #[tokio::test]
 async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestResult {
+    use futures_util::StreamExt;
+
     let native =
         json!({"type":"file_search_call","id":"fs_fixture","status":"completed","results":null});
     let reasoning = json!({"type":"reasoning","id":"rs_fixture","encrypted_content":"fixture",
         "status":"completed","summary":[]});
     let function = json!({"type":"function_call","call_id":"call_fixture","name":"lookup",
         "arguments":json!({"sku":"demo"}).to_string()});
-    let (url, requests) = fixture(
-        "responses",
-        vec![
+    let final_output = json!({"status":"completed","output":[
+        {"type":"web_search_call","id":"ws_fixture","status":"completed",
+            "action":{"sources":[{"url":"https://example.com/docs","type":"url"}]},
+            "encrypted_content":"private-replay-fixture"},
+        {"type":"code_interpreter_call","id":"ci_fixture","status":"completed",
+            "outputs":[{"type":"logs","logs":"4"}]},
+        {"type":"message","content":[{"type":"output_text","text":"four remaining",
+            "annotations":[{"type":"url_citation","url":"https://example.com/docs"}]}]}
+    ],"usage":{"input_tokens":10,"output_tokens":7,"num_server_side_tools_used":2,"cost_in_usd_ticks":67890}});
+    let frames = [
+        json!({"type":"response.output_text.delta","delta":"four remaining"}),
+        json!({"type":"response.completed","response":final_output}),
+    ];
+    let replies = [
             json!({"status":"completed","output":[reasoning,native,function],
                 "usage":{"input_tokens":10,"output_tokens":3,"total_tokens":17,"cost_in_usd_ticks":12345,
                     "num_server_side_tools_used":3,
@@ -744,7 +757,16 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
             ]}],"usage":{"input_tokens":10,"output_tokens":7,"total_tokens":17,"cost_in_usd_ticks":67890,
                     "num_server_side_tools_used":0,
                 "output_tokens_details":{"reasoning_tokens":4}}}),
-        ],
+            final_output,
+        ].into_iter().map(|response| ("application/json", response.to_string()))
+        .chain([("text/event-stream", frames.iter().map(|frame| format!("data: {frame}\n\n")).collect())])
+        .collect();
+    let (url, requests) = http_fixture(
+        "openai/v1",
+        "responses",
+        "authorization",
+        "Bearer fixture-key",
+        replies,
     )
     .await;
     let mut app = TestApp::create(|builder| {
@@ -775,9 +797,42 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                     assert_eq!(response.usage.server_tool_calls, Some(3));
                     assert_eq!(response.steps[0].usage.server_tool_calls, Some(3));
                     assert_eq!(response.steps[0].usage.cost_in_usd_ticks, Some(12345));
+                    assert_eq!(
+                        response.steps[0].provider_tool_results[0].id.as_deref(),
+                        Some("fs_fixture")
+                    );
                     assert_eq!(response.steps[1].usage.server_tool_calls, Some(0));
                     assert_eq!(response.steps[1].usage.cost_in_usd_ticks, Some(67890));
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                    let plain = agent("").prompt("check").await.unwrap();
+                    let results = &plain.steps[0].provider_tool_results;
+                    assert_eq!(results.len(), 2);
+                    assert_eq!(
+                        results[0].browser_results.as_ref().unwrap()[0]["url"],
+                        plain.citations[0].url
+                    );
+                    assert_eq!(results[1].code_results.as_ref().unwrap()[0]["logs"], "4");
+                    assert!(
+                        !serde_json::to_string(&plain.steps[0])
+                            .unwrap()
+                            .contains("private-replay-fixture")
+                    );
+                    let mut stream = agent("").stream("check").await.unwrap().into_stream();
+                    let mut streamed = Vec::new();
+                    let mut ended = false;
+                    while let Some(event) = stream.next().await {
+                        match event.unwrap().data {
+                            StreamEventData::ProviderToolResult { result } => streamed.push(result),
+                            StreamEventData::StreamEnd { usage, .. } => {
+                                assert_eq!(usage.server_tool_calls, Some(2));
+                                assert_eq!(usage.cost_in_usd_ticks, Some(67890));
+                                ended = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                    assert!(ended);
+                    assert_eq!(&streamed, results);
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
                 Ok(())

@@ -456,6 +456,9 @@ impl StreamableAgentResponse {
                 if let Some(update) = part.usage {
                     usage.update(update);
                 }
+                for result in part.provider_tool_results {
+                    yield event(&invocation, StreamEventData::ProviderToolResult { result });
+                }
                 if let Some(update) = part.reason {
                     reason = Some(update);
                 }
@@ -608,6 +611,7 @@ struct Part {
     delta: Option<String>,
     output_part: Option<OutputPart>,
     citations: Vec<UrlCitation>,
+    provider_tool_results: Vec<crate::ProviderToolResult>,
     reasoning: Option<ReasoningPart>,
     usage: Option<Usage>,
     reason: Option<String>,
@@ -682,6 +686,11 @@ impl TextEndpoint {
                     Some("response.failed" | "error") => Err(AiError::InvalidResponse),
                     Some("response.completed" | "response.incomplete") => Ok(Part {
                         model,
+                        provider_tool_results: if xai && value["type"] == "response.completed" {
+                            crate::xai::tool_results(&response["output"])
+                        } else {
+                            Vec::new()
+                        },
                         reason: Some(
                             response["incomplete_details"]["reason"]
                                 .as_str()

@@ -285,6 +285,13 @@ pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
             _ => {}
         }
     }
+    let mut provider_content = responses_replay(output, xai);
+    if xai {
+        let results = crate::xai::tool_results(&data["output"]);
+        if !results.is_empty() {
+            provider_content.get_or_insert_with(|| json!({}))["executed_tools"] = json!(results);
+        }
+    }
     Ok(StepResponse {
         model: data["model"].as_str().map(str::to_owned),
         text,
@@ -301,7 +308,7 @@ pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
         },
         citations,
         tool_calls,
-        provider_content: responses_replay(output, xai),
+        provider_content,
     })
 }
 

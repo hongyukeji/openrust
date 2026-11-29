@@ -1468,7 +1468,9 @@ impl TextProvider for OpenAiTextProvider {
                     parse_native_chat(response, crate::tool_protocol::groq_step)?
                 }
                 OpenAiProtocol::Responses => parse_responses(response, Usage::from)?,
-                OpenAiProtocol::Xai => parse_responses(response, OpenAiUsage::into_xai_responses)?,
+                OpenAiProtocol::Xai => parse_native_chat(response, |data| {
+                    crate::tool_protocol::responses_step(data, true)
+                })?,
             };
             let mut response = AgentResponse {
                 text: result.text,

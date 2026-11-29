@@ -177,3 +177,25 @@ pub(crate) fn is_tool_result(item: &Value) -> bool {
         Some("web_search_call" | "code_interpreter_call" | "file_search_call")
     )
 }
+
+pub(crate) fn tool_results(output: &Value) -> Vec<crate::ProviderToolResult> {
+    output
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(_, item)| is_tool_result(item))
+        .filter_map(|(index, item)| {
+            Some(crate::ProviderToolResult {
+                index: index as u64,
+                kind: item["type"].as_str()?.into(),
+                id: item["id"].as_str().map(str::to_owned),
+                status: item["status"].as_str().map(str::to_owned),
+                output: None,
+                browser_results: item["action"]["sources"].as_array().cloned(),
+                code_results: item["outputs"].as_array().cloned(),
+                search_results: item["results"].as_array().cloned().map(Value::Array),
+            })
+        })
+        .collect()
+}
