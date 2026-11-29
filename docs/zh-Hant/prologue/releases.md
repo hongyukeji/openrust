@@ -28,6 +28,8 @@
 
 ## 變更
 
+選用 feature `ai` 啟用 SDK。`ai-gateway` 同時啟用 SDK 與閘道，閘道路由由 `AI_GATEWAY_ENABLED=true` 開啟。Windows x64 Release 已驗證關閉兩項 feature、僅啟用 SDK，以及編譯閘道後關閉和開啟路由四種模式。本機 HTTP、Artisan 和 SQLite 驗收涵蓋發佈遷移、工具與媒體佇列。供應商能力取決於部署所用帳號和模型。參見 [AI SDK 與閘道指南](../ai/ai-sdk.md)。
+
 應用程式開發者可在儲存庫的[更新記錄](https://github.com/hongyukeji/openrust/blob/master/CHANGELOG.md)查看變更。遷移現有應用程式前請查閱[升級指南](upgrade.md)。
 
 ## 相依安全

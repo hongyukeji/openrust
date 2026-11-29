@@ -28,6 +28,8 @@ Terminate production TLS at a reverse proxy or load balancer and verify the depl
 
 ## Changes
 
+The optional `ai` feature enables the SDK. The `ai-gateway` feature includes the SDK and adds the gateway, whose routes require `AI_GATEWAY_ENABLED=true`. Windows x64 Release builds were exercised with both features off, SDK only, and the gateway feature with its routes off and on. Local HTTP, Artisan, and SQLite checks covered published migrations, tools, and the media queue. Provider availability depends on the deployed account and model. See the [AI SDK and gateway guide](../ai/ai-sdk.md).
+
 The repository [changelog](https://github.com/hongyukeji/openrust/blob/master/CHANGELOG.md) records application-facing changes. See the [Upgrade Guide](upgrade.md) before moving an existing application to this source line.
 
 ## Dependency security
