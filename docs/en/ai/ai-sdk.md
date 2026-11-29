@@ -1,6 +1,4 @@
 # AI SDK
-For a Gemini GenerateContent connection, enable Google Search with `ProviderTool::options([ProviderTool::WebSearch { allowed_domains: vec![] }])` and pass the options to `with_provider_options` for that connection. Choose a model that supports Google Search. The SDK rejects an explicit domain list for this tool. Read the reported queries and sources in `Step::provider_tool_results` for buffered responses or `ProviderToolResult` events for streaming responses. `server_tool_calls` counts the non-blank queries in the supplied list. Actual charges come from the provider’s billing records.
-
 
 ## Support status {#support-status}
 
@@ -1154,6 +1152,10 @@ let assistant = agent("").with_provider_options(
 );
 ```
 
+
+For a Gemini GenerateContent connection, enable Google Search with `ProviderTool::options([ProviderTool::WebSearch { allowed_domains: vec![] }])` and pass the options to `with_provider_options` for that connection. Choose a model that supports Google Search. The SDK rejects an explicit domain list for this tool. Read the reported queries and sources in `Step::provider_tool_results` for buffered responses or `ProviderToolResult` events for streaming responses. `server_tool_calls` counts the non-blank queries in the supplied list. Actual charges come from the provider’s billing records.
+
+Gemini Interactions connections also accept these options. The result ID matches the provider’s search call ID, and text citations carry the offsets supplied by Gemini. Search suggestions are available as returned HTML in `search_results`. Exact billed query counts and charges come from Gemini billing records.
 
 For Mistral’s native API, set `MISTRAL_API_KEY`, `AI_PROVIDER=mistral` and `MISTRAL_MODEL`. Override the base URL `https://api.mistral.ai/v1` with `MISTRAL_URL`. List models with `./artisan ai:models mistral`. Native chat supports buffered and SSE responses, structured output, tool rounds, images and document parts. The SDK separates reasoning chunks from answer text. For embeddings, set `AI_EMBEDDINGS_PROVIDER=mistral` and `MISTRAL_EMBEDDING_MODEL`. The SDK requests the model’s native vector size and validates any dimensions you specify.
 

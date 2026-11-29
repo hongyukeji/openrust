@@ -1976,13 +1976,24 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
             json!({"event_type":"step.stop","index":1}),
         ],
     );
+    let annotations = json!([{"type":"url_citation","url":"https://example.test/source",
+        "title":"Source","start_index":0,"end_index":4}]);
     let completed = sse(
         "completed",
         vec![
-            json!({"event_type":"step.start","index":0,"step":{"type":"model_output"}}),
-            json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"four "}}),
-            json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"remaining"}}),
+            json!({"event_type":"step.start","index":0,"step":{"type":"google_search_call","id":"search_1"}}),
+            json!({"event_type":"step.delta","index":0,"delta":{"type":"google_search_call",
+                "arguments":{"queries":["fixture query"]},"signature":"private-call-signature"}}),
             json!({"event_type":"step.stop","index":0}),
+            json!({"event_type":"step.start","index":1,"step":{"type":"google_search_result","call_id":"search_1"}}),
+            json!({"event_type":"step.delta","index":1,"delta":{"type":"google_search_result",
+                "result":[{"search_suggestions":"<span>Search suggestion</span>"}],"is_error":false}}),
+            json!({"event_type":"step.stop","index":1}),
+            json!({"event_type":"step.start","index":2,"step":{"type":"model_output"}}),
+            json!({"event_type":"step.delta","index":2,"delta":{"type":"text","text":"four "}}),
+            json!({"event_type":"step.delta","index":2,"delta":{"type":"text","text":"remaining"}}),
+            json!({"event_type":"step.delta","index":2,"delta":{"type":"text_annotation_delta","annotations":annotations}}),
+            json!({"event_type":"step.stop","index":2}),
         ],
     );
     let structured = sse(
@@ -2021,6 +2032,12 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
             structured,
             ("text/event-stream", incomplete),
             failure,
+            ("application/json", json!({"status":"completed","steps":[
+                {"type":"google_search_call","id":"search_1","arguments":{"queries":["fixture query"]}},
+                {"type":"google_search_result","call_id":"search_1","is_error":false,
+                    "result":[{"search_suggestions":"<span>Search suggestion</span>"}]},
+                {"type":"model_output","content":[{"type":"text","text":"four remaining","annotations":annotations}]}
+            ],"usage":{"total_input_tokens":4,"total_output_tokens":2}}).to_string()),
         ],
     )
     .await;
@@ -2038,20 +2055,29 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
                 Route::get("/interaction-stream", || async {
                     for with_tools in [false, true] {
                         let tool = Arc::new(Lookup(AtomicUsize::new(0)));
-                        let mut prompt = agent("");
+                        let mut prompt = agent("").with_provider_options(
+                            "gemini",
+                            ProviderTool::options([ProviderTool::WebSearch { allowed_domains: vec![] }]),
+                        );
                         if with_tools {
                             prompt = prompt.with_tools(vec![tool.clone()]);
                         }
                         let mut events = prompt.stream("Fixture").await.unwrap().into_stream();
                         let mut parts = Vec::new();
                         let mut usage = Vec::new();
+                        let mut results = Vec::new();
+                        let mut citations = Vec::new();
                         while let Some(event) = events.next().await {
                             match event.unwrap().data {
                                 StreamEventData::TextDelta { delta, .. } => parts.push(delta),
+                                StreamEventData::ProviderToolResult { result } => results.push(result),
+                                StreamEventData::Citation { citation, .. } => citations.push(citation),
                                 StreamEventData::StreamEnd {
                                     reason,
                                     usage: step,
                                 } => {
+                                    assert_eq!(step.server_tool_calls, None);
+                                    assert_eq!(step.cost_in_usd_ticks, None);
                                     usage.push((
                                         reason,
                                         step.prompt_tokens,
@@ -2062,6 +2088,15 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
                             }
                         }
                         assert_eq!(parts, ["four ", "remaining"]);
+                        assert_eq!(results.len(), 1);
+                        assert_eq!(results[0].id.as_deref(), Some("search_1"));
+                        assert_eq!(results[0].status.as_deref(), Some("completed"));
+                        assert_eq!(results[0].search_results, Some(json!({
+                            "queries":["fixture query"],"search_suggestions":["<span>Search suggestion</span>"],
+                        })));
+                        assert_eq!(citations.len(), 1);
+                        assert_eq!(citations[0].url, "https://example.test/source");
+                        assert_eq!((citations[0].start_index, citations[0].end_index), (Some(0), Some(4)));
                         let mut expected = vec![("stop".to_owned(), Some(4), Some(2))];
                         if with_tools {
                             expected.insert(0, ("tool_calls".into(), Some(4), Some(2)));
@@ -2123,6 +2158,23 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
                     }
                     "verified"
                 })?;
+                Route::get("/interaction-search", || async {
+                    let prompt = agent("").with_provider_options(
+                        "gemini",
+                        ProviderTool::options([ProviderTool::WebSearch { allowed_domains: vec![] }]),
+                    );
+                    let response = prompt.prompt("Fixture").await.unwrap();
+                    assert_eq!(response.text, "four remaining");
+                    assert_eq!(response.citations[0].end_index, Some(4));
+                    let result = &response.steps[0].provider_tool_results[0];
+                    assert_eq!(result.id.as_deref(), Some("search_1"));
+                    assert_eq!(result.search_results, Some(json!({
+                        "queries":["fixture query"],"search_suggestions":["<span>Search suggestion</span>"],
+                    })));
+                    assert_eq!(response.usage.server_tool_calls, None);
+                    assert_eq!(response.usage.cost_in_usd_ticks, None);
+                    "verified"
+                })?;
                 Ok(())
             }))
     })?;
@@ -2135,8 +2187,15 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
     app.get("/interaction-stream").await?.assert_ok();
     app.get("/interaction-stream-structured").await?.assert_ok();
     app.get("/interaction-stream-failure").await?.assert_ok();
+    app.get("/interaction-search").await?.assert_ok();
     let requests = requests.await?;
-    assert_eq!(requests.len(), 6);
+    assert_eq!(requests.len(), 7);
+    assert_eq!(requests[6]["tools"], json!([{"type":"google_search"}]));
+    assert_eq!(requests[0]["tools"], json!([{"type":"google_search"}]));
+    for request in &requests[1..3] {
+        assert_eq!(request["tools"][0], json!({"type":"google_search"}));
+        assert_eq!(request["tools"][1]["name"], "lookup");
+    }
     assert_eq!(
         requests[3]["response_format"]["mime_type"],
         "application/json"
@@ -2146,7 +2205,7 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
         json!(["name"])
     );
     assert!(
-        requests
+        requests[..6]
             .iter()
             .all(|request| request["stream"] == true && request["store"] == false)
     );

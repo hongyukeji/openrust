@@ -1,4 +1,7 @@
-use std::{collections::HashSet, time::Duration};
+use std::{
+    collections::{HashMap, HashSet},
+    time::Duration,
+};
 
 use eventsource_stream::Eventsource;
 use futures_util::StreamExt;
@@ -7,8 +10,8 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentPrompt, AgentResponse, AiError, AiResult, Attachment, FinishReason, MessageRole,
-    StepEvent, StepEventStream, StepResponse, ToolCall, ToolChoice, ToolDefinition, ToolResult,
-    ToolStep, Usage,
+    ProviderTool, ProviderToolResult, StepEvent, StepEventStream, StepResponse, ToolCall,
+    ToolChoice, ToolDefinition, ToolResult, ToolStep, UrlCitation, Usage,
     connection::Connection,
     text::{transport_error, validate},
 };
@@ -90,6 +93,9 @@ pub(super) async fn stream_step(
                     response["steps"] = steps.into();
                     let response = parse_step(&response, &model, has_tools)?;
                     let reason = response.finish_reason.as_str().to_owned();
+                    for citation in &response.citations {
+                        yield StepEvent::Citation { part: None, citation: citation.clone() };
+                    }
                     yield StepEvent::Finished { response: Box::new(response), reason };
                     return;
                 }
@@ -127,10 +133,31 @@ impl StreamStep {
                         .to_owned();
                     combined.push_str(&text);
                     last["text"] = combined.into();
+                    append_items(last, "annotations", delta["annotations"].take())?;
                 } else {
                     content.push(delta);
                 }
                 return Ok(Some(text));
+            }
+            (Some("model_output"), Some("text_annotation_delta")) => {
+                let block = self.value["content"]
+                    .as_array_mut()
+                    .and_then(|blocks| blocks.last_mut())
+                    .filter(|block| block["type"] == "text")
+                    .ok_or(AiError::InvalidResponse)?;
+                append_items(block, "annotations", delta["annotations"].take())?;
+            }
+            (Some("google_search_call"), Some("google_search_call")) => {
+                append_items(
+                    &mut self.value["arguments"],
+                    "queries",
+                    delta["arguments"]["queries"].take(),
+                )?;
+                copy_search_fields(&mut self.value, &mut delta, &["signature"]);
+            }
+            (Some("google_search_result"), Some("google_search_result")) => {
+                append_items(&mut self.value, "result", delta["result"].take())?;
+                copy_search_fields(&mut self.value, &mut delta, &["is_error", "signature"]);
             }
             (Some("function_call"), Some("arguments_delta")) => {
                 self.arguments.push_str(
@@ -165,6 +192,31 @@ impl StreamStep {
     }
 }
 
+fn append_items(value: &mut Value, key: &str, items: Value) -> AiResult<()> {
+    match items {
+        Value::Null => Ok(()),
+        Value::Array(items) => {
+            if value[key].is_null() {
+                value[key] = json!([]);
+            }
+            value[key]
+                .as_array_mut()
+                .ok_or(AiError::InvalidResponse)?
+                .extend(items);
+            Ok(())
+        }
+        _ => Err(AiError::InvalidResponse),
+    }
+}
+
+fn copy_search_fields(step: &mut Value, delta: &mut Value, keys: &[&str]) {
+    for &key in keys {
+        if let Some(value) = delta.get_mut(key) {
+            step[key] = value.take();
+        }
+    }
+}
+
 fn finish_text(connection: &Connection, response: &Value, model: &str) -> AiResult<AgentResponse> {
     if response["status"] != "completed" {
         return Err(AiError::InvalidResponse);
@@ -173,18 +225,20 @@ fn finish_text(connection: &Connection, response: &Value, model: &str) -> AiResu
     if text.is_empty() {
         return Err(AiError::InvalidResponse);
     }
-    Ok(AgentResponse {
+    let mut result = AgentResponse {
         text,
         reasoning: String::new(),
         usage: usage(response),
         provider: connection.name().into(),
         model: reported_model(response, model).into(),
-        citations: Vec::new(),
+        citations: citations(response),
         tool_calls: Vec::new(),
         tool_results: Vec::new(),
         steps: Vec::new(),
     }
-    .with_step(FinishReason::Stop))
+    .with_step(FinishReason::Stop);
+    result.steps[0].provider_tool_results = search_results(response);
+    Ok(result)
 }
 
 fn text_body(
@@ -194,11 +248,25 @@ fn text_body(
     history: &[ToolStep],
     model: &str,
 ) -> AiResult<Value> {
-    if prompt
+    let mut declarations = Vec::new();
+    if let Some(options) = prompt
         .provider_options
-        .is_some_and(|options| !options.is_empty())
+        .filter(|options| !options.is_empty())
     {
-        return Err(AiError::EndpointNotSupported);
+        let Some(definitions) = options.get("tools").filter(|_| options.len() == 1) else {
+            return Err(AiError::EndpointNotSupported);
+        };
+        let definitions: Vec<ProviderTool> = serde_json::from_value(definitions.clone())
+            .map_err(|_| AiError::InvalidProviderOptions)?;
+        match definitions.as_slice() {
+            [] => {}
+            [ProviderTool::WebSearch { allowed_domains }] if allowed_domains.is_empty() => {
+                if prompt.tool_choice != Some(&ToolChoice::None) {
+                    declarations.push(json!({"type":"google_search"}));
+                }
+            }
+            _ => return Err(AiError::InvalidProviderOptions),
+        }
     }
     let mut body = json!({"model": model, "input": text_input(connection, prompt, history, model)?, "store": false});
     if !prompt.text.instructions.is_empty() {
@@ -233,10 +301,11 @@ fn text_body(
             "type": "text", "mime_type": "application/json", "schema": output.object_schema()
         });
     }
-    if !tools.is_empty() {
-        body["tools"] = tools.iter().map(|tool| json!({
+    declarations.extend(tools.iter().map(|tool| json!({
             "type":"function","name":tool.name,"description":tool.description,"parameters":tool.schema
-        })).collect::<Vec<_>>().into();
+        })));
+    if !declarations.is_empty() {
+        body["tools"] = declarations.into();
     }
     Ok(body)
 }
@@ -303,11 +372,69 @@ fn parse_step(response: &Value, model: &str, has_tools: bool) -> AiResult<StepRe
         reasoning: String::new(),
         usage: usage(response),
         model: Some(reported_model(response, model).into()),
-        citations: Vec::new(),
+        citations: citations(response),
         tool_calls,
         finish_reason,
-        provider_content: Some(json!({"interaction_steps":steps})),
+        provider_content: Some(
+            json!({"interaction_steps":steps,"executed_tools":search_results(response)}),
+        ),
     })
+}
+
+fn search_results(response: &Value) -> Vec<ProviderToolResult> {
+    let mut calls = HashMap::new();
+    let mut results = Vec::new();
+    for (index, step) in response["steps"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+    {
+        match step["type"].as_str() {
+            Some("google_search_call") => {
+                if let Some(id) = step["id"].as_str().filter(|id| !id.is_empty()) {
+                    calls.insert(id, step["arguments"]["queries"].as_array());
+                }
+            }
+            Some("google_search_result") => {
+                let id = step["call_id"].as_str().filter(|id| !id.is_empty());
+                let queries = id.and_then(|id| calls.get(id)).copied().flatten();
+                let suggestions: Vec<_> = step["result"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|result| result["search_suggestions"].as_str())
+                    .collect();
+                results.push(ProviderToolResult {
+                    index: index as u64,
+                    kind: "google_search".into(),
+                    id: id.map(str::to_owned),
+                    status: step["is_error"].as_bool().map(|error| {
+                        if error {
+                            "failed".into()
+                        } else {
+                            "completed".into()
+                        }
+                    }),
+                    output: None,
+                    browser_results: None,
+                    code_results: None,
+                    search_results: Some(
+                        json!({"queries":queries,"search_suggestions":suggestions}),
+                    ),
+                });
+            }
+            _ => {}
+        }
+    }
+    results
+}
+
+fn citations(response: &Value) -> Vec<UrlCitation> {
+    output_blocks(response)
+        .filter(|block| block["type"] == "text")
+        .flat_map(|block| UrlCitation::from_annotations(&block["annotations"]))
+        .collect()
 }
 
 fn output_text(response: &Value) -> AiResult<String> {
