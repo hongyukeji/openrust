@@ -579,52 +579,71 @@ async fn check_tools(provider: &str) {
 }
 
 #[tokio::test]
-async fn anthropic_stream_preserves_an_overload_after_visible_output() -> TestResult {
+async fn anthropic_stream_classifies_errors_after_visible_output() -> TestResult {
     use futures_util::StreamExt;
 
-    let stream = concat!(
+    let start = concat!(
         "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[],\"model\":\"fixture\"}}\n\n",
         "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"partial\"}}\n\n",
-        "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"private upstream detail\"}}\n\n",
     );
-    let (url, server) = http_fixture(
-        "v1",
-        "messages",
-        "x-api-key",
-        "fixture-key",
-        vec![("text/event-stream", stream.into())],
-    )
-    .await;
+    const CASES: [(&str, Option<&str>, AiError); 6] = [
+        ("overloaded_error", None, AiError::ProviderOverloaded(529)),
+        ("rate_limit_error", None, AiError::ProviderRateLimited),
+        (
+            "rate_limit_error",
+            Some("enforced_spend_limit_reached"),
+            AiError::ProviderInsufficientCredits(429),
+        ),
+        (
+            "authentication_error",
+            None,
+            AiError::ProviderAuthenticationFailed,
+        ),
+        ("invalid_request_error", None, AiError::ProviderStatus(400)),
+        ("unknown_fixture_error", None, AiError::InvalidResponse),
+    ];
+    let replies = CASES.iter().flat_map(|(kind, code, _)| {
+        let frame = json!({"type":"error","error":{"type":kind,"details":{"error_code":code},"message":"private upstream detail"}});
+        let reply = ("text/event-stream", format!("{start}event: error\ndata: {frame}\n\n"));
+        [reply.clone(), reply]
+    }).collect();
+    let (url, server) = http_fixture("v1", "messages", "x-api-key", "fixture-key", replies).await;
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(support::config)
             .with_routing(Routing::default().web(|| {
-                Route::get("/claude-stream-error", || async {
-                    let mut events = agent("")
-                        .with_providers([
-                            ProviderTarget::new("anthropic"),
-                            ProviderTarget::new("unconfigured"),
-                        ])
-                        .stream("Fixture")
-                        .await
-                        .unwrap()
-                        .into_stream();
-                    let mut text = String::new();
-                    let error = loop {
-                        match events.next().await.expect("应收到流式错误") {
-                            Ok(event) => {
-                                if let StreamEventData::TextDelta { delta, .. } = event.data {
-                                    text.push_str(&delta);
-                                }
+                Route::get("/claude-stream-error", || async move {
+                    for (_, _, expected) in CASES {
+                        for with_tools in [false, true] {
+                            let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                            let mut prompt = agent("").with_providers([
+                                ProviderTarget::new("anthropic"),
+                                ProviderTarget::new("unconfigured"),
+                            ]);
+                            if with_tools {
+                                prompt = prompt.with_tools(vec![tool.clone()]);
                             }
-                            Err(error) => break error,
+                            let mut events = prompt.stream("Fixture").await.unwrap().into_stream();
+                            let mut text = String::new();
+                            let error = loop {
+                                match events.next().await.expect("应收到流式错误") {
+                                    Ok(event) => {
+                                        if let StreamEventData::TextDelta { delta, .. } = event.data
+                                        {
+                                            text.push_str(&delta);
+                                        }
+                                    }
+                                    Err(error) => break error,
+                                }
+                            };
+                            assert_eq!(text, "partial");
+                            assert_eq!(error, expected);
+                            assert!(!error.to_string().contains("private upstream detail"));
+                            assert!(events.next().await.is_none());
+                            assert_eq!(tool.0.load(Ordering::Relaxed), 0);
                         }
-                    };
-                    assert_eq!(text, "partial");
-                    assert_eq!(error, AiError::ProviderOverloaded(529));
-                    assert!(!error.to_string().contains("private upstream detail"));
-                    assert!(events.next().await.is_none());
+                    }
                     "verified"
                 })?;
                 Ok(())
@@ -636,8 +655,11 @@ async fn anthropic_stream_preserves_an_overload_after_visible_output() -> TestRe
     )?;
     app.get("/claude-stream-error").await?.assert_ok();
     let requests = server.await?;
-    assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0]["stream"], true);
+    assert_eq!(requests.len(), 12);
+    for (index, request) in requests.iter().enumerate() {
+        assert_eq!(request["stream"], true);
+        assert_eq!(request.get("tools").is_some(), index % 2 == 1);
+    }
     Ok(())
 }
 

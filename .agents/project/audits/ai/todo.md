@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] Windows x64 工具套件 14 项通过。Anthropic 普通流与工具流共 12 次回环调用，逐项覆盖过载、限流、硬配额、鉴权、参数及未知错误事件。两条入口均保留已输出文本，随后返回预期分类并结束流，错误内容均脱敏，工具执行次数为零。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-anthropic-sse-matrix-windows.log`。
   - [x] Windows x64 工具套件 14 项通过。Anthropic 工具流首次回合收到过载事件时切换到 DeepSeek，工具执行次数为零。另一请求先执行工具一次，续轮携带原调用 ID，随后过载结束流并返回脱敏的 `ProviderOverloaded(529)`。回环上游共收到三次 Anthropic 请求和一次 DeepSeek 请求。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-anthropic-tool-fallback-windows.log`。
   - [x] Anthropic Messages 的普通和工具流共用供应商错误映射。Windows x64 工具套件 13 项通过。普通流通过公开 `Agent::stream` 验证可见文本之后的 `overloaded_error` 返回 `ProviderOverloaded(529)`，隐藏上游正文并结束流，回环上游只收到一次请求。其他错误事件和工具流错误路径仍待逐项补验。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-anthropic-sse-windows.log`。[Anthropic 流式错误](https://platform.claude.com/docs/en/build-with-claude/streaming#error-events)
   - [x] Messages 的 429 在 `error.details.error_code` 为 `enforced_spend_limit_reached` 时返回 `ProviderInsufficientCredits(429)`，按硬配额规则跳过短重试。Windows x64 的 5 项单元和 8 项文本集成测试通过，回环 Anthropic 核对支出上限、普通 429 与 529，回环 Groq 核对 Flex 498，四种响应正文均脱敏。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-anthropic-groq-windows.log`。[Anthropic 支出上限](https://platform.claude.com/docs/en/api/rate-limits#reaching-your-spend-cap) · [Groq 错误码](https://console.groq.com/docs/errors)
