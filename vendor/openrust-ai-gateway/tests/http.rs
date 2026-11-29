@@ -1217,6 +1217,31 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         let event: Value = serde_json::from_str(frame.to_text()?)?;
         assert_eq!(event["type"], "response.created");
         let steer = json!({"type":"response.steer","previous_response_id":event["response"]["id"],"input":"更新"});
+        if input == "steer" {
+            for token in ["first-caller", "other-caller"] {
+                let mut another = Factory::new()?
+                    .pending_request()
+                    .with_token(token)
+                    .connect_websocket(
+                        &format!("ws://{address}/v1/responses"),
+                        WebSocketConfig::default(),
+                    )
+                    .await?;
+                another
+                    .send(WebSocketMessage::Text(steer.to_string().into()))
+                    .await?;
+                let frame = timeout(Duration::from_secs(5), another.next())
+                    .await?
+                    .unwrap()?;
+                let rejected: Value = serde_json::from_str(frame.to_text()?)?;
+                assert_eq!(
+                    rejected["error"]["code"], "response_not_found",
+                    "{rejected}"
+                );
+                assert!(rejected.get("stream_id").is_none());
+                another.close(None).await?;
+            }
+        }
         socket
             .send(WebSocketMessage::Text(steer.to_string().into()))
             .await?;

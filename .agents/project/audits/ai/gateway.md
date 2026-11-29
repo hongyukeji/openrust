@@ -1209,3 +1209,5 @@ G07 收到与活动父响应关联的上游转向拒绝时保留后继尝试的�
 G07 已补验上游接受转向并正常完成父响应后，按同一转向 ID 报告后继创建失败。网关将后继尝试结算为零费用，并保留已完成父响应的检查点。新上游连接只重放原父输入、父输出和本次新增输入。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-late-steer-rejection-*.log。
 
 G07 已补验上游接受转向、完成父响应后断线且未返回后继创建帧。网关报告 incomplete_stream，保留已完成父响应的检查点，已出站的后继尝试保留未知上游成本，下游应收为零。通过新连接续接父响应时，只重放父输入、父输出与新增输入。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-steer-disconnected-*.log。
+
+G07 的回环夹具在原连接的父响应处于活动状态时，从另两条下游连接提交同一父 ID，分别使用相同 Key 和另一授权 Key。两次请求均返回 response_not_found，且响应未暴露通道 ID。原连接随后正常转向并结算。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-connection-isolation-*.log。
