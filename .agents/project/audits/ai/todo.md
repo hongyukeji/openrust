@@ -102,6 +102,7 @@
   - Windows x64 通过 HTTP 派发带本轮及历史 PNG 的匿名任务。SQLite 载荷保存归档引用，独立 Worker 从同一私有 `local` 磁盘恢复并向回环 Responses 上游回传两份原始图片。SDK 单元、会话及 Worker 共 10 项通过，三语构建及 Chrome 12 项检查通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s14-worker-attachments-windows.log`。
   - 三项独立 Worker 验收通过。附件缺失时首次失败重新入队且无上游调用，补回文件后另一进程恢复两份图片并完成。持续缺失时终态回调收到 `MediaStorageUnavailable`。`retry_until` 到期时 Worker 在执行前返回 `MaxAttempts`，运行终态回调并保留私有归档。持续缺失与到期各写入一条失败任务，上游均未收到请求。日志见 `target/tmp/ai-f03-1d24ab7ba/s14-worker-attachment-failures-windows.log`。
 - [ ] **S15 队列与广播组合**。分别验收适用队列后端、作业间 Provider 隔离、私有频道授权、失败及大事件。
+  - Windows x64 通过 HTTP 将两个匿名 Agent 广播作业派发到本地 Redis 8。一个独立 Artisan Worker 连续消费两项，回环 Responses 上游核对各自的具名连接、路径、Bearer 凭据及模型。日志广播驱动记录同一私有频道上的两组 `stream_start` 和 `stream_end`，调用标识分别关联且 Provider 未串用。该批覆盖 Redis 消费和作业间隔离，Reverb 私有授权、失败与大事件见已有验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s15-redis-worker-windows.log`。
 - [ ] **S16 Gemini 多模态向量**。核对文本和媒体输入、批次顺序、维度及用量。
 - [ ] **S17 Azure 部署专用 Embeddings**。核对部署名、版本路径、鉴权、批量与维度。
 - [ ] **S18 Azure 部署专用图像**。分别核对生成、适用的编辑、返回类型和 Storage 回读。
