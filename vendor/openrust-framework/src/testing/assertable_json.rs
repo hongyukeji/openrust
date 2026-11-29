@@ -111,18 +111,76 @@ impl<'a> AssertableJson<'a> {
 
     #[track_caller]
     pub fn count(&mut self, length: usize) -> &mut Self {
-        let count = match self.value {
-            Value::Array(items) => items.len(),
-            Value::Object(items) => items.len(),
-            _ => unreachable!(),
-        };
-        assert_eq!(
-            count,
-            length,
-            "JSON 层 {:?} 的属性数量不符{}",
+        self.count_between(length, length)
+    }
+
+    #[track_caller]
+    pub fn count_between(&mut self, minimum: usize, maximum: usize) -> &mut Self {
+        let count = item_count(self.value).expect("当前 JSON 层可计数");
+        assert!(
+            (minimum..=maximum).contains(&count),
+            "JSON 层 {:?} 的属性数量为 {count}，预期 {minimum} 到 {maximum}{}",
             self.path,
             self.response.response_diagnostic()
         );
+        self
+    }
+
+    /// 核对指定属性的项目数量。
+    #[track_caller]
+    pub fn count_at(&mut self, key: &str, length: usize) -> &mut Self {
+        let count = Arr::get(self.value, key).and_then(item_count);
+        assert_eq!(
+            count,
+            Some(length),
+            "JSON 属性 {:?} 的项目数量不符{}",
+            self.path_to(key),
+            self.response.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
+    pub fn has_count(&mut self, key: &str, length: usize) -> &mut Self {
+        self.has(key).count_at(key, length)
+    }
+
+    #[track_caller]
+    pub fn has_all(&mut self, keys: &[&str]) -> &mut Self {
+        for key in keys {
+            self.has(key);
+        }
+        self
+    }
+
+    #[track_caller]
+    pub fn has_all_counts(&mut self, bindings: &[(&str, usize)]) -> &mut Self {
+        for (key, length) in bindings {
+            self.has_count(key, *length);
+        }
+        self
+    }
+
+    #[track_caller]
+    pub fn has_any(&mut self, keys: &[&str]) -> &mut Self {
+        assert!(
+            keys.iter().any(|key| Arr::has(self.value, key)),
+            "JSON 层 {:?} 缺少全部候选属性 {keys:?}{}",
+            self.path,
+            self.response.response_diagnostic()
+        );
+        self.checked.extend(
+            keys.iter()
+                .map(|key| key.split('.').next().unwrap_or(key).to_owned()),
+        );
+        self
+    }
+
+    #[track_caller]
+    pub fn missing_all(&mut self, keys: &[&str]) -> &mut Self {
+        for key in keys {
+            self.missing(key);
+        }
         self
     }
 
@@ -275,6 +333,22 @@ impl<'a> AssertableJson<'a> {
         self.has_scope(key, assert)
     }
 
+    /// 检查属性的首项。传入数量时同时核对属性的项目总数。
+    #[track_caller]
+    pub fn has_first(
+        &mut self,
+        key: &str,
+        length: Option<usize>,
+        assert: impl FnOnce(&mut AssertableJson<'_>),
+    ) -> &mut Self {
+        self.has_scope(key, |scope| {
+            if let Some(length) = length {
+                scope.count(length);
+            }
+            scope.first(assert).etc();
+        })
+    }
+
     #[track_caller]
     pub fn each(&mut self, mut assert: impl FnMut(&mut AssertableJson<'_>)) -> &mut Self {
         let keys = self.keys();
@@ -288,6 +362,14 @@ impl<'a> AssertableJson<'a> {
             self.has_scope(&key, &mut assert);
         }
         self
+    }
+}
+
+fn item_count(value: &Value) -> Option<usize> {
+    match value {
+        Value::Array(items) => Some(items.len()),
+        Value::Object(items) => Some(items.len()),
+        _ => None,
     }
 }
 

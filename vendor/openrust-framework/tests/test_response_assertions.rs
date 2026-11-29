@@ -1022,6 +1022,51 @@ async fn fluent_json_matches_types_values_and_containment() {
 }
 
 #[tokio::test]
+async fn fluent_json_checks_counts_and_groups_of_fields() {
+    use serde_json::json;
+
+    let mut app = app();
+    let fixture = json!({"body": r#"{"items":[{"id":1},{"id":2}],"meta":null,"tags":[]}"#});
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response.assert_ok().assert_json_with(|scope| {
+        scope
+            .count_between(2, 3)
+            .count_at("items", 2)
+            .has_count("items", 2)
+            .has_all(&["items", "meta"])
+            .has_all_counts(&[("items", 2), ("tags", 0)])
+            .has_any(&["meta", "absent"])
+            .missing_all(&["password", "absent"])
+            .has_first("items", Some(2), |item| {
+                item.r#where("id", &json!(1));
+            });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope.count_at("items", 2).has_all(&["meta", "tags"]);
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope.has_any(&["password", "absent"]);
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope.has_first("items", Some(1), |_| {});
+        });
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

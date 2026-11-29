@@ -49,6 +49,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 用 `where_all` 批次嚴格比較值，`where_type` 或 `where_all_type` 檢查 `integer`、`double` 等 PHP 型別，`where_contains` 嚴格檢查集合是否包含指定值。多個替代型別用豎線分隔。只用包含斷言檢查某個欄位時，再用 `has` 標記該欄位已檢查。
 
+用 `count_between` 檢查包含兩端的數量範圍，用 `has_all` 或 `has_any` 檢查一組欄位，也可用 `has_first` 檢查首項並指定選用的總數。
+
 使用 `assert_json_path_where` 對 JSON 路徑的值執行型別化條件斷言。缺少路徑或明確空值時，條件會收到 `Value::Null`。
 
 `json_at(Some("data.items"))` 從解碼後的回應讀取指定路徑。用 `collect(None)` 將整份回應轉為保留鍵的集合，或用 `collect(Some("data.items"))` 轉換指定路徑。JSON 格式無效或根值為 `null` 或 `false` 時，兩種方法都會回傳錯誤。有效回應中的缺少或空值路徑轉換為空集合。
