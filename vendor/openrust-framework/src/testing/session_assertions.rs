@@ -27,7 +27,7 @@ impl TestResponse {
                     self.response_diagnostic()
                 );
             } else {
-                self.assert_session_has(value.as_str().expect("Session 字段名必须为字符串"), None);
+                self.assert_session_has(&field_name(&value), None);
             }
         }
         self
@@ -103,10 +103,7 @@ impl TestResponse {
             if let Some(key) = key {
                 self.assert_session_has_input(&key, Some(&value));
             } else {
-                self.assert_session_has_input(
-                    value.as_str().expect("闪存输入字段名必须为字符串"),
-                    None,
-                );
+                self.assert_session_has_input(&field_name(&value), None);
             }
         }
         self
@@ -166,7 +163,7 @@ impl TestResponse {
                     self.response_diagnostic()
                 );
             } else {
-                let key = error_field_name(&value);
+                let key = field_name(&value);
                 assert!(
                     bag.has(key.as_ref()),
                     "Session 缺少错误 {key}{}",
@@ -211,7 +208,7 @@ impl TestResponse {
                     self.response_diagnostic()
                 );
             } else {
-                let key = error_field_name(&value);
+                let key = field_name(&value);
                 assert!(
                     !bag.has(key.as_ref()),
                     "Session 包含不应出现的错误 {key}{}",
@@ -240,7 +237,7 @@ impl TestResponse {
         for (key, value) in selected {
             let field = key
                 .as_deref()
-                .map_or_else(|| error_field_name(&value), Cow::Borrowed);
+                .map_or_else(|| field_name(&value), Cow::Borrowed);
             let messages = json_error_field(&actual, &field).unwrap_or_else(|| {
                 panic!(
                     "JSON 缺少验证错误 {field}\n实际验证错误 {actual}\n{}",
@@ -367,7 +364,7 @@ impl TestResponse {
         for (key, value) in selection(errors.unwrap_or(&Value::Null)) {
             let field = key
                 .as_deref()
-                .map_or_else(|| error_field_name(&value), Cow::Borrowed);
+                .map_or_else(|| field_name(&value), Cow::Borrowed);
             let actual = messages
                 .get(field.as_ref())
                 .unwrap_or_else(|| panic!("Session 缺少错误 {field}"));
@@ -410,14 +407,14 @@ impl TestResponse {
     }
 }
 
-fn error_field_name(value: &Value) -> Cow<'_, str> {
+fn field_name(value: &Value) -> Cow<'_, str> {
     if let Some(field) = value.as_str() {
         return Cow::Borrowed(field);
     }
     Cow::Owned(
         value
             .as_i64()
-            .expect("错误字段名必须为字符串或整数")
+            .expect("字段名必须为字符串或整数")
             .to_string(),
     )
 }
@@ -468,7 +465,7 @@ fn selection(value: &Value) -> Vec<(Option<String>, Value)> {
 fn assert_only(actual: &Value, expected: &Value) {
     let expected: Vec<_> = selection(expected)
         .into_iter()
-        .map(|(key, value)| key.unwrap_or_else(|| error_field_name(&value).into_owned()))
+        .map(|(key, value)| key.unwrap_or_else(|| field_name(&value).into_owned()))
         .collect();
     let check_key = |key: &str| {
         assert!(

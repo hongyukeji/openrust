@@ -840,6 +840,46 @@ async fn session_assertions_use_phpunit_comparison_for_mixed_scalars() {
 }
 
 #[tokio::test]
+async fn session_batch_assertions_accept_integer_field_selectors() {
+    let mut app = app();
+    let fixture = serde_json::json!({
+        "body": "{}",
+        "session": {
+            "0": "present",
+            "1": null,
+            "label": "Ada",
+            "_old_input": ["present", null],
+        },
+    });
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_ok()
+        .assert_session_has_all(&serde_json::json!([0]))
+        .assert_session_has_all(&serde_json::json!({"0": 0, "label": "Ada"}))
+        .assert_session_has_inputs(&serde_json::json!([0]));
+    for selector in [
+        serde_json::json!([1]),
+        serde_json::json!([2]),
+        serde_json::json!(["00"]),
+    ] {
+        fails(&response, |response| {
+            response.assert_session_has_all(&selector);
+        });
+        fails(&response, |response| {
+            response.assert_session_has_inputs(&selector);
+        });
+    }
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();
