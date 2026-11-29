@@ -336,11 +336,14 @@ impl Model {
         &'a self,
         key: &'a Key,
     ) -> impl Iterator<Item = &'a Target> {
-        self.targets.iter().filter(|target| {
-            self.ark_video_tasks
-                && key.allows_target(target)
-                && target.provider.ark_video_gateway().is_some()
-        })
+        self.ark_video_recovery_targets()
+            .filter(|target| key.allows_target(target))
+    }
+
+    pub(crate) fn ark_video_recovery_targets(&self) -> impl Iterator<Item = &Target> {
+        self.targets
+            .iter()
+            .filter(|target| self.ark_video_tasks && target.provider.ark_video_gateway().is_some())
     }
 
     pub(crate) fn video_targets<'a>(&'a self, key: &'a Key) -> impl Iterator<Item = &'a Target> {

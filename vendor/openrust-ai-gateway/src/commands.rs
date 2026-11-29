@@ -384,7 +384,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
     )?
     .with_help_namespace(NAMESPACE)?;
     Artisan::command_with(
-        "ai:gateway:videos:recover {--limit= : 最多查询条数，默认 50}",
+        "ai:gateway:videos:recover {--limit= : 最多查询条数，默认 50} {--ark : 恢复方舟视频任务}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway =
@@ -393,9 +393,12 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 if limit > 100 {
                     return Err(ConsoleError::new("每次最多查询 100 条视频任务"));
                 }
-                let report = crate::protocol::xai_videos::recover(&gateway, limit as u64)
-                    .await
-                    .map_err(|_| ConsoleError::new("无法恢复视频任务"))?;
+                let report = if input.option("ark") == Some(Value::Bool(true)) {
+                    crate::protocol::ark_videos::recover(&gateway, limit as u64).await
+                } else {
+                    crate::protocol::xai_videos::recover(&gateway, limit as u64).await
+                }
+                .map_err(|_| ConsoleError::new("无法恢复视频任务"))?;
                 write_json(output, report)?;
                 Ok(0)
             })

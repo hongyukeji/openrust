@@ -22,6 +22,8 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             (2, "POST", ""),
             (1, "DELETE", "/cgt-1"),
             (1, "GET", "/cgt-1"),
+            (3, "GET", "/cgt-2"),
+            (2, "GET", "/cgt-2"),
             (2, "GET", "/cgt-2"),
             (2, "GET", "/cgt-2"),
         ] {
@@ -64,6 +66,8 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
                 "GET" if index == 1 => {
                     json!({"id":"cgt-1","model":"private-ark","status":"cancelled"})
                 }
+                "GET" if index == 3 => json!({"id":"unrelated","status":"succeeded",
+                    "usage":{"completion_tokens":999}}),
                 "GET" => json!({"id":"cgt-2","model":"private-ark","status":"succeeded",
                     "usage":{"completion_tokens":250000,"total_tokens":250000}}),
                 _ => json!({}),
@@ -196,6 +200,37 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         .await?;
     status.assert_ok();
     assert_eq!(status.json::<Value>()?["id"], id);
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(Some("fixture"))?;
+    for claimed in [1, 0] {
+        let recovery = app.artisan(["ai:gateway:videos:recover", "--ark"]).await;
+        recovery.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&recovery.stdout)?,
+            json!({"claimed":claimed,"terminal":0})
+        );
+    }
+    assert_eq!(
+        db.table("ai_gateway_usage")
+            .r#where("resource_id", "=", completed_id)
+            .where_null("finished_at")
+            .update(
+                [("background_poll_at".into(), 1_i64.into())]
+                    .into_iter()
+                    .collect()
+            )
+            .await?,
+        1
+    );
+    let recovery = app.artisan(["ai:gateway:videos:recover", "--ark"]).await;
+    recovery.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&recovery.stdout)?,
+        json!({"claimed":1,"terminal":1})
+    );
     for _ in 0..2 {
         let status = app
             .call(request(
@@ -211,11 +246,6 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             250000
         );
     }
-    let db = app
-        .app()
-        .make::<openrust::database::DatabaseManager>()
-        .await?
-        .connection(Some("fixture"))?;
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
     assert_eq!(
         db.table("ai_gateway_usage")

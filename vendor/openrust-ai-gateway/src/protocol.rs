@@ -49,7 +49,7 @@ pub(crate) mod image_tasks;
 mod image_upload;
 mod live;
 pub(crate) use live::LiveObserver;
-mod ark_videos;
+pub(crate) mod ark_videos;
 mod resources;
 pub(crate) mod response_state;
 mod system_one;

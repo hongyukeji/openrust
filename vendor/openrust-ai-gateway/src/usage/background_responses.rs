@@ -119,6 +119,7 @@ impl UsageStore {
     ) -> DatabaseResult<()> {
         self.finish_deferred(attempt, resource, "responses", settlement)
             .await
+            .map(|_| ())
     }
 
     pub(super) async fn finish_deferred(
@@ -127,7 +128,7 @@ impl UsageStore {
         resource: &str,
         operation: &str,
         settlement: Settlement,
-    ) -> DatabaseResult<()> {
+    ) -> DatabaseResult<bool> {
         let attempt = attempt.to_owned();
         let resource = resource.to_owned();
         let operation = operation.to_owned();
@@ -148,7 +149,7 @@ impl UsageStore {
                             .await?
                             .ok_or(DatabaseError::InvalidScalar)?;
                         if integer(&row, "finished_at")?.is_some() {
-                            return Ok(());
+                            return Ok(false);
                         }
                         if settlement.upstream_request_id.is_none() {
                             settlement.upstream_request_id = match row.get("upstream_request_id") {
@@ -161,7 +162,7 @@ impl UsageStore {
                         }
                         if finish_usage(transaction.table(TABLE), &attempt, &settlement).await? == 0
                         {
-                            return Ok(());
+                            return Ok(false);
                         }
                         let model = crate::managed_keys::text(&row, "upstream_model")?;
                         if let Some(plan) =
@@ -211,7 +212,7 @@ impl UsageStore {
                             )
                             .await?;
                         }
-                        Ok(())
+                        Ok(true)
                     })
                 },
                 3,

@@ -1267,3 +1267,5 @@ B06 统一 multipart 图片编辑的数量校验。`n` 在解析时转成正整�
 B06 异步图片入队时在同一事务写任务并预占分组与上游账户预算。Worker 在用量尝试事务内接续预占，失败的尝试会回滚。排队到期、出站前中断恢复及任务失败会在任务状态事务内释放尚未接续的预占。回滚迁移前需处理或清理仍有预占的任务，以免丢失释放依据。Windows SQLite 异步图片筛选 3 项通过，公共 HTTPS 夹具 1 项按定义忽略。PostgreSQL 18.7 和 MySQL 8.4.13 各使用独立验收批次通过生成及编辑 2 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b06-queue-hold-*.log。供应商实机取消和正式账单待有权限的账号和账单。
 
 B07 方舟视频创建登记一次出站用量尝试，原任务 ID 与上游任务 ID 在同一事务登记。公开查询在已确认成功时使用 usage.completion_tokens 结算下游应收，重复查询仅入账一次，已取消任务无应收。上游成本保留待核对，因为实际资费取决于模型、输入素材和工具。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项方舟测试，SQLite 另通过 1 项 xAI 视频回归。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-token-*.log。硬预算、后台查账和正式上游成本仍待补齐。
+
+B07 方舟视频使用 ai:gateway:videos:recover --ark 按批查询已登记任务，沿用原模型与上游连接归属。后台认领后延迟下一次查账，响应中的任务 ID 必须与登记值一致。终态与 HTTP 查询复用同一套原子结算。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过方舟定向验收 1 项，覆盖错误任务 ID、认领后的重试窗口、终态恢复和后续重复查询。SQLite 的 xAI 视频回归也通过。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-recover-*.log。

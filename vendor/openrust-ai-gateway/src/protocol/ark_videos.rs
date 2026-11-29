@@ -1,11 +1,14 @@
 use openrust::{
+    database::{DatabaseError, DatabaseResult},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{Router, RoutingError},
     support::{Str, facades::Facade},
 };
 use serde_json::{Value, json};
 
-use super::{Gateway, HttpResult, Protocol, Target, admit, authorize, request_too_large};
+use super::{
+    Admission, Gateway, HttpResult, Protocol, Target, admit, authorize, request_too_large,
+};
 use crate::{
     session_affinity,
     usage::{
@@ -230,6 +233,73 @@ async fn resource(request: &mut Request, delete: bool) -> HttpResult {
         data["error"] = json!({"code":"upstream_error","message":"方舟视频任务执行失败"});
     }
     Response::json(StatusCode::OK, data)
+}
+
+pub(crate) async fn recover(gateway: &Gateway, limit: u64) -> DatabaseResult<Value> {
+    let store = gateway
+        .usage_store
+        .as_ref()
+        .ok_or(DatabaseError::InvalidQuery("未启用网关用量记录"))?;
+    let mut claimed = 0;
+    let mut terminal = 0;
+    for (attempt, id, due) in store.due_ark_videos(limit).await? {
+        if !store.claim_ark_video(&attempt, due).await? {
+            continue;
+        }
+        claimed += 1;
+        let Some(task) = store.find_ark_video(&id, None).await? else {
+            continue;
+        };
+        let Some(target) = gateway
+            .models
+            .get(&task.model)
+            .into_iter()
+            .flat_map(|model| model.ark_video_recovery_targets())
+            .find(|target| scope(&task.model, target).as_deref() == Some(&task.scope))
+        else {
+            continue;
+        };
+        let cache = gateway.account_cache_store.as_deref();
+        let lease = if let Some(account) = &target.account {
+            if let Some(cooldown) = &account.cooldown
+                && !matches!(cooldown.remaining(cache).await, Ok(None))
+            {
+                continue;
+            }
+            match account.acquire(cache).await {
+                Ok(Admission::Allowed(lease)) => lease,
+                _ => continue,
+            }
+        } else {
+            None
+        };
+        let adapter = target
+            .provider
+            .ark_video_gateway()
+            .expect("已校验方舟视频连接");
+        let result = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            adapter.get_ark_video(&task.upstream_id),
+        )
+        .await;
+        if let Some(lease) = lease {
+            let _ = lease.release().await;
+        }
+        let Ok(Ok(response)) = result else { continue };
+        if !response.successful() {
+            continue;
+        }
+        let Ok(data) = response.json::<Value>() else {
+            continue;
+        };
+        if data["id"].as_str() == Some(task.upstream_id.as_str())
+            && let Some(settlement) = terminal_usage(&task, &data)
+            && store.finish_ark_video(&task, settlement).await?
+        {
+            terminal += 1;
+        }
+    }
+    Ok(json!({"claimed":claimed,"terminal":terminal}))
 }
 
 fn terminal_usage(task: &ArkVideoTask, data: &Value) -> Option<Settlement> {
