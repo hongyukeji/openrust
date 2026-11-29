@@ -896,6 +896,8 @@ async fn cohere_literal_count_uses_the_native_tokenizer() -> Result<(), TestErro
                 assert_eq!(input, json!({"model":"command-fixture","text":text}));
                 let response = match text {
                     "  sample  " => r#"{"tokens":[11,7,5]}"#,
+                    "zero" => r#"{"tokens":[]}"#,
+                    "missing" => "{}",
                     "invalid" => r#"{"tokens":[-1]}"#,
                     _ => panic!("意外出站输入"),
                 };
@@ -913,19 +915,22 @@ async fn cohere_literal_count_uses_the_native_tokenizer() -> Result<(), TestErro
     )?;
     for (input, status) in [
         ("  sample  ", StatusCode::OK),
+        ("zero", StatusCode::OK),
+        ("missing", StatusCode::BAD_GATEWAY),
         ("invalid", StatusCode::BAD_GATEWAY),
         ("", StatusCode::BAD_REQUEST),
     ] {
+        let count = if input == "zero" { 0 } else { 3 };
         for (path, body, expected) in [
             (
                 "/v1/responses/input_tokens",
                 json!({"model":"cohere-count","input":input}),
-                json!({"object":"response.input_tokens","input_tokens":3}),
+                json!({"object":"response.input_tokens","input_tokens":count}),
             ),
             (
                 "/v1/messages/count_tokens",
                 json!({"model":"cohere-count","messages":[{"role":"user","content":input}]}),
-                json!({"input_tokens":3}),
+                json!({"input_tokens":count}),
             ),
         ] {
             let request = http::Request::post(path)
@@ -940,6 +945,40 @@ async fn cohere_literal_count_uses_the_native_tokenizer() -> Result<(), TestErro
             }
         }
     }
+    for (path, body) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"cohere-count","input":"  sample  ","instructions":"系统指令"}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"cohere-count","messages":[{"role":"user","content":[
+                {"type":"text","text":"  sample"},{"type":"text","text":"  "}
+            ]}]}),
+        ),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer cohere-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        assert_eq!(
+            app.call(request).await?.status(),
+            StatusCode::BAD_REQUEST,
+            "{path}"
+        );
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(rows.len(), 8);
+    assert!(
+        rows.iter()
+            .all(|row| row["context"]["upstream_endpoint"] == "tokenize"
+                && row["context"]["input_tokens"].is_null()
+                && row["context"]["output_tokens"].is_null())
+    );
     upstream.abort();
     Ok(())
 }

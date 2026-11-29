@@ -1247,3 +1247,5 @@ G08 接入 Vertex 原生 CountTokens。Responses 和 Messages 计数复用 Gemin
 G08 补验 Vertex 的 Gemini 兼容 countTokens 路由。Windows 回环验证内层公开模型与路径一致时展开生成配置并调用原生计数，内层改用上游模型 ID 时在转发前返回 400。零计数原样返回，负数返回 502。计数集成测试 9 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-vertex-native-entry.log。
 
 G08 接入 Cohere 的原生 v1 tokenize，两条公开入口均需按模型启用 allow_text_token_count。Windows 回环验证同一连接的 v2 基础地址可解析到 v1 tokenize，正确保留首尾空白，拒绝空文本和非法上游 Token ID，并在成功响应标记 text-only。计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-cohere-count.log。真实 Cohere 账号和模型待验。 [Cohere Tokenize](https://docs.cohere.com/reference/tokenize)
+
+G08 补验 Cohere 裸文本计数边界。Windows 回环确认两条入口均保留空 Token 数组对应的明确零，缺失及非法 Token ID 返回 502。Responses 系统指令和 Messages 多文本块在出站前返回 400。八次实际出站的计数日志均标记 tokenize 且生成用量字段留空。计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-cohere-count-boundaries.log。DeepSeek 官方提供离线估算示例，DashScope 公开 Qwen 生成参考给出请求完成后的用量。两者的计数适配仍需按实际供应商协议或有明确模型映射的估算范围核对。 [DeepSeek Token 用量](https://api-docs.deepseek.com/quick_start/token_usage/) · [DashScope Qwen API](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen-api-via-dashscope)
