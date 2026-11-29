@@ -26,6 +26,15 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             },
         }))
     };
+    let mut ark = provider(
+        "openai-compatible",
+        "ARK_URL",
+        "https://ark.cn-beijing.volces.com/api/v3",
+        "ARK_API_KEY",
+        "ARK_MODEL",
+    )?;
+    ark["ark_tokenization"] = true.into();
+
     let mut openai = provider(
         "openai",
         "OPENAI_URL",
@@ -219,7 +228,7 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             "qwen": provider("openai-compatible", "QWEN_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1", "DASHSCOPE_API_KEY", "QWEN_MODEL")?,
             "tencent": provider("openai-compatible", "TOKENHUB_URL", "https://tokenhub.tencentmaas.com/v1", "TOKENHUB_API_KEY", "TOKENHUB_MODEL")?,
             "qianfan": provider("openai-compatible", "QIANFAN_URL", "https://qianfan.baidubce.com/v2", "QIANFAN_API_KEY", "QIANFAN_MODEL")?,
-            "ark": provider("openai-compatible", "ARK_URL", "https://ark.cn-beijing.volces.com/api/v3", "ARK_API_KEY", "ARK_MODEL")?,
+            "ark": ark,
             "openai": openai,
             "xai": xai,
             "bedrock": bedrock,

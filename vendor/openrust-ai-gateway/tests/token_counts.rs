@@ -133,6 +133,13 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["xai"] = json!({"key_env":"XAI_COUNT_KEY",
                     "models":["xai-literal","xai-default","xai-with-native-count-fallback"]});
             }
+            if env.get("ARK_COUNT_KEY").is_some() {
+                gateway["models"]["ark-count"] = json!({"provider":"ark","model":"ark-private",
+                    "allow_text_token_count":true,"endpoints":["messages/count_tokens","responses/input_tokens"]});
+                gateway["models"]["ark-default"] = json!({"provider":"ark","model":"ark-private"});
+                gateway["keys"]["ark-count"] = json!({"key_env":"ARK_COUNT_KEY",
+                    "models":["ark-count","ark-default"]});
+            }
             if env.get("COHERE_COUNT_KEY").is_some() {
                 gateway["models"]["cohere-count"] = json!({"provider":"cohere","model":"command-fixture",
                     "allow_text_token_count":true,"endpoints":["messages/count_tokens","responses/input_tokens"]});
@@ -1135,6 +1142,91 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
         );
         assert!(entry["context"]["input_tokens"].is_null());
     }
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn ark_count_uses_native_tokenization_for_literal_text_only() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/api/v3/tokenization",
+        axum::routing::post(
+            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(headers["authorization"], "Bearer ark-fixture");
+                let [text] = body["text"].as_array().unwrap().as_slice() else {
+                    panic!("分词请求必须仅发送一条文本");
+                };
+                assert_eq!(body, json!({"model":"ark-private","text":[text]}));
+                let response = match text.as_str().unwrap() {
+                    "  原文 " => json!({"data":[{"index":0,"total_tokens":2,"token_ids":[7,8]}]}),
+                    "" => json!({"data":[{"index":0,"total_tokens":0,"token_ids":[]}]}),
+                    "mismatch" => json!({"data":[{"index":0,"total_tokens":2,"token_ids":[7]}]}),
+                    _ => panic!("意外的分词输入"),
+                };
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    response.to_string(),
+                )
+            },
+        ),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nARK_URL=http://{address}/api/v3\nARK_API_KEY=ark-fixture\nARK_COUNT_KEY=ark-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
+    )?;
+    for (path, input) in [
+        ("/v1/responses/input_tokens", "input"),
+        ("/v1/messages/count_tokens", "messages"),
+    ] {
+        for (model, text, system, status, count) in [
+            ("ark-count", "  原文 ", None, StatusCode::OK, 2),
+            ("ark-count", "", None, StatusCode::OK, 0),
+            ("ark-count", "mismatch", None, StatusCode::BAD_GATEWAY, 0),
+            (
+                "ark-count",
+                "blocked",
+                Some("system"),
+                StatusCode::BAD_REQUEST,
+                0,
+            ),
+            ("ark-default", "blocked", None, StatusCode::BAD_REQUEST, 0),
+        ] {
+            let body = if input == "input" {
+                json!({"model":model,"input":text,"instructions":system})
+            } else {
+                json!({"model":model,"messages":[{"role":"user","content":text}],"system":system})
+            };
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer ark-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), status, "{path}/{text}");
+            if status == StatusCode::OK {
+                assert_eq!(response.headers()["token-count-scope"], "text-only");
+                assert_eq!(response.json::<Value>()?["input_tokens"], count);
+            }
+        }
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows = log
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(rows.len(), 6);
+    assert!(
+        rows.iter()
+            .all(|row| row["context"]["upstream_endpoint"] == "tokenization"
+                && row["context"]["input_tokens"].is_null()
+                && row["context"]["output_tokens"].is_null())
+    );
     upstream.abort();
     Ok(())
 }

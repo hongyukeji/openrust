@@ -1374,10 +1374,11 @@ impl TextProvider for OpenAiTextProvider {
                     || self.connection.images_configured()
             }
             TextEndpoint::CountResponseTokens => {
-                matches!(
-                    self.protocol,
-                    OpenAiProtocol::Responses | OpenAiProtocol::Mistral
-                )
+                self.relay_count_is_text_only(endpoint)
+                    || matches!(
+                        self.protocol,
+                        OpenAiProtocol::Responses | OpenAiProtocol::Mistral
+                    )
             }
             TextEndpoint::CompactResponses => matches!(self.protocol, OpenAiProtocol::Responses),
             TextEndpoint::AlphaSearch => self.alpha_search_endpoint() == Some(endpoint),
@@ -1387,8 +1388,10 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_count_is_text_only(&self, endpoint: TextEndpoint) -> bool {
-        matches!(self.protocol, OpenAiProtocol::Xai)
-            && endpoint == TextEndpoint::CountResponseTokens
+        endpoint == TextEndpoint::CountResponseTokens
+            && (matches!(self.protocol, OpenAiProtocol::Xai)
+                || (matches!(self.protocol, OpenAiProtocol::ChatCompletions)
+                    && self.connection.ark_tokenization()))
     }
 
     fn supports_inline_media_count(&self, endpoint: TextEndpoint) -> bool {
@@ -1398,7 +1401,11 @@ impl TextProvider for OpenAiTextProvider {
 
     fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {
         if self.relay_count_is_text_only(endpoint) {
-            "tokenize-text"
+            if matches!(self.protocol, OpenAiProtocol::Xai) {
+                "tokenize-text"
+            } else {
+                "tokenization"
+            }
         } else {
             endpoint.path()
         }
@@ -1406,7 +1413,7 @@ impl TextProvider for OpenAiTextProvider {
 
     fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
         (self.relay_count_is_text_only(endpoint) && literal_count_text(body).is_none())
-            .then_some("xAI 文本计数仅接收单条用户文本")
+            .then_some("裸文本计数仅接收单条用户文本")
     }
 
     fn relay(&self, endpoint: TextEndpoint, mut body: Value) -> HttpFuture<'_, AiResult<Response>> {
@@ -1419,10 +1426,16 @@ impl TextProvider for OpenAiTextProvider {
             }
             if self.relay_count_is_text_only(endpoint) {
                 let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
+                let xai = matches!(self.protocol, OpenAiProtocol::Xai);
+                let payload = if xai {
+                    json!({"model":body["model"],"text":text})
+                } else {
+                    json!({"model":body["model"],"text":[text]})
+                };
                 let response = self
                     .connection
                     .request(None)?
-                    .post("tokenize-text", &json!({"model":body["model"],"text":text}))
+                    .post(self.relay_endpoint_name(endpoint), &payload)
                     .await
                     .map_err(transport_error)?;
                 if !response.status().is_success() {
@@ -1431,18 +1444,23 @@ impl TextProvider for OpenAiTextProvider {
                 let data = response
                     .json::<Value>()
                     .map_err(|_| AiError::InvalidResponse)?;
-                let tokens = data["token_ids"]
-                    .as_array()
-                    .filter(|tokens| {
-                        tokens
-                            .iter()
-                            .all(|token| token["token_id"].as_u64().is_some())
-                    })
-                    .ok_or(AiError::InvalidResponse)?;
+                let count = if xai {
+                    data["token_ids"]
+                        .as_array()
+                        .filter(|tokens| {
+                            tokens
+                                .iter()
+                                .all(|token| token["token_id"].as_u64().is_some())
+                        })
+                        .map(Vec::len)
+                } else {
+                    ark_token_count(&data)
+                }
+                .ok_or(AiError::InvalidResponse)?;
                 return Ok(Response::new(
                     response.status(),
                     response.headers().clone(),
-                    json!({"input_tokens":tokens.len()}).to_string(),
+                    json!({"input_tokens":count}).to_string(),
                 ));
             }
             if endpoint == TextEndpoint::XaiSpeechToText {
@@ -1996,6 +2014,17 @@ fn provider_status_error(status: u16) -> AiError {
         status if crate::error::provider_overloaded(status) => AiError::ProviderOverloaded(status),
         _ => AiError::ProviderStatus(status),
     }
+}
+
+fn ark_token_count(data: &Value) -> Option<usize> {
+    let [row] = data["data"].as_array()?.as_slice() else {
+        return None;
+    };
+    let tokens = row["token_ids"].as_array()?;
+    (row["index"].as_u64() == Some(0)
+        && row["total_tokens"].as_u64() == u64::try_from(tokens.len()).ok()
+        && tokens.iter().all(|token| token.as_u64().is_some()))
+    .then_some(tokens.len())
 }
 
 pub(crate) fn literal_count_text(body: &Value) -> Option<&str> {

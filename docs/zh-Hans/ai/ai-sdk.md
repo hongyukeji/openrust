@@ -172,6 +172,8 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 两条计数入口也支持 Vertex AI，按配置的项目和区域调用发布者模型的 `CountTokens`。Gemini 客户端可通过 `/v1beta/models/{model}:countTokens` 使用公开模型别名。使用 Cohere 时，在公开模型上将 `allow_text_token_count` 设为 `true`。两条入口均通过 Cohere 分词器对单条非空用户文本计数，并返回 `Token-Count-Scope: text-only`。
 
+使用火山方舟时，为绑定 `ark` 连接的公开模型设置 `allow_text_token_count: true`。两条入口均将单条用户文本交给原生 `tokenization` API，并返回 `Token-Count-Scope: text-only`。自定义 OpenAI 兼容方舟连接可在供应商配置中启用 `ark_tokenization`。[方舟分词 API](https://docs.volcengine.com/docs/ark/tokenization-api)
+
 在 `config/ai_gateway.rs` 将 `unversioned_paths` 设为 `true` 即可启用下列别名。别名与对应的 `/v1` 路由共用授权、限流、模型别名和用量记录。修改后请重新生成路由缓存。
 
 | 能力 | 无版本路径 |

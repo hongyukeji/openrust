@@ -172,6 +172,8 @@ Both routes also support Mistral’s native Responses counter and Gemini’s nat
 
 Both endpoints also support Vertex AI and send `CountTokens` requests to the publisher model in the configured project and location. Gemini clients can use `/v1beta/models/{model}:countTokens` with the public alias. For Cohere, set `allow_text_token_count` to `true` on the public model. Both endpoints count a single nonempty user text with Cohere’s tokenizer and return `Token-Count-Scope: text-only`.
 
+For Volcengine Ark, set `allow_text_token_count` to `true` on a public model using the `ark` provider. Both endpoints send a single user text to Ark’s native `tokenization` API and return `Token-Count-Scope: text-only`. A custom OpenAI-compatible Ark connection can enable `ark_tokenization` in its provider configuration. [Ark Tokenization API](https://docs.volcengine.com/docs/ark/tokenization-api)
+
 Set `unversioned_paths` to `true` in `config/ai_gateway.rs` to enable the following aliases. They share authorization, limits, model aliases, and usage records with the corresponding `/v1` routes. Rebuild the route cache after changing the setting.
 
 | Protocol | Unversioned paths |

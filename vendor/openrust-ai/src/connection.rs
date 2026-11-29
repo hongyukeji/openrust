@@ -100,6 +100,8 @@ struct Configuration {
     #[serde(default)]
     ark_video_tasks: bool,
     #[serde(default)]
+    ark_tokenization: bool,
+    #[serde(default)]
     alpha_search: AlphaSearchProtocol,
     #[serde(default)]
     models: Models,
@@ -165,6 +167,10 @@ impl Connection {
 
     pub(crate) fn ark_video_tasks(&self) -> bool {
         self.config.ark_video_tasks
+    }
+
+    pub(crate) fn ark_tokenization(&self) -> bool {
+        self.config.ark_tokenization
     }
 
     pub(crate) fn new(
