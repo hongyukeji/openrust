@@ -1325,3 +1325,5 @@ F04 Windows x64 网关 Release 制品通过 Artisan 发布网关配置及 38 份
 F04 应用编译器要求每份迁移公开 Definition。同名覆盖机制以文件名匹配包迁移，发布时重写时间戳会让消费者重复建表。修复 38 份网关迁移入口并保留其发布文件名后，在隔离 Windows x64 应用以 Rust 1.95.0 优化编译 40 份发布源码。启用网关管理与用量后，Artisan 首次在 SQLite 应用全部 40 份，账本逐文件核对一致并确认预算预占字段，第二次报告无迁移可执行。证据位于 target/tmp/ai-f03-1d24ab7ba/f04-migration-publish-fixed.log、f04-migration-fixed-run-1.log、f04-migration-fixed-run-2.log 和 f04-migration-ledger.log。
 
 F05 在 Windows x64 独立 Release 应用固定 Matrix 合成任务。普通请求注册 matrix_tool，上游回环 Responses 服务先发出 call_matrix，客户端执行工具并带同一 ID 回传 matrix tool result，第二轮返回 matrix text。结构化分项返回 value=matrix。普通链路两轮合计输入 16 和输出 4 Token，结构化分项输入 8 和输出 2 Token。三次完整协议交互与应用结果保存在 target/tmp/ai-f03-1d24ab7ba/f05-sdk-direct-evidence.json。用量来自合成上游，F06 的授权实例和费用证据仍开放。
+
+F07 固定 Windows curl 8.22.0 请求独立 Release 网关。无 Key 的发现请求返回 401，有效 Key 只发现准许的公开模型，拒绝未授权模型时上游没有收到请求。复用 F05 的 Matrix 请求、工具结果和结构化输出，公开别名转发到 matrix-private。结构化分项通过 SSE 收到文本增量及终帧，Anthropic Messages 分项转换为上游 Responses。四个成功请求分别有 8 输入和 2 输出 Token，Artisan 独立查询确认 4 条不同请求 ID。证据位于 target/tmp/ai-f03-1d24ab7ba/f07-gateway-0b95e9cb/evidence.json。
