@@ -27,7 +27,7 @@ use super::{Gateway, HttpResult, Protocol, TextEndpoint, authorize, error_body, 
 mod replay;
 mod steering;
 mod upstream;
-use replay::{Checkpoint, replay_input, replay_steering};
+use replay::{Checkpoint, replay_input, replay_parent};
 pub(super) use steering::{Steering, SteeringAdmission};
 pub(super) use upstream::Upstream;
 
@@ -508,14 +508,12 @@ async fn run(
                         Checkpoint::from_complete(response, model.clone(), input.clone(), false);
                 }
                 history = history.take().and_then(|(model, input)| {
-                    let steer = upstream.steering.take_input()?;
-                    replay_steering(input, data.get("response")?, &steer)
-                        .map(|input| (model, input))
+                    replay_parent(input, data.get("response")?).map(|input| (model, input))
                 });
                 waiting_for_successor = true;
                 None
             }
-            "response.steer.failed" if waiting_for_successor => {
+            "response.steer.failed" if waiting_for_successor && !upstream.steering.pending() => {
                 Some(History::Replace(parent_checkpoint.take()))
             }
             "response.completed" => Some(History::Replace(history.take().and_then(
@@ -535,9 +533,12 @@ async fn run(
             .then(|| data.get("response")?.get("id")?.as_str().map(str::to_owned))
             .flatten();
         if created.is_some() {
-            if waiting_for_successor && let Some(input) = upstream.steering.take_input() {
+            if waiting_for_successor {
+                let inputs = upstream.steering.take_input();
                 history = history.take().and_then(|(model, mut prior)| {
-                    prior.extend(replay_input(Some(&input))?);
+                    for input in inputs {
+                        prior.extend(replay_input(Some(&input))?);
+                    }
                     Some((model, prior))
                 });
             }

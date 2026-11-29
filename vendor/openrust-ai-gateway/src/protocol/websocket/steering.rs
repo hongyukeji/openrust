@@ -19,9 +19,8 @@ pub(in crate::protocol) struct Steering {
     requests: mpsc::Sender<SteerRequest>,
     receiver: Mutex<Option<mpsc::Receiver<SteerRequest>>>,
     enabled: AtomicBool,
-    claimed: AtomicBool,
     pending: AtomicBool,
-    input: Mutex<Option<Value>>,
+    input: Mutex<Vec<Value>>,
     tool_wait: Mutex<Option<ToolWait>>,
     successor: Mutex<Option<Call>>,
 }
@@ -64,14 +63,13 @@ impl RequiredInput {
 
 impl Steering {
     pub(super) fn new() -> Self {
-        let (requests, receiver) = mpsc::channel(1);
+        let (requests, receiver) = mpsc::channel(4);
         Self {
             requests,
             receiver: Mutex::new(Some(receiver)),
             enabled: AtomicBool::new(false),
-            claimed: AtomicBool::new(false),
             pending: AtomicBool::new(false),
-            input: Mutex::new(None),
+            input: Mutex::new(Vec::new()),
             tool_wait: Mutex::new(None),
             successor: Mutex::new(None),
         }
@@ -91,25 +89,17 @@ impl Steering {
         {
             return Err(("invalid_input", "转向输入需要文本或有效的内联图片和 PDF"));
         }
-        if self.claimed.swap(true, Ordering::Relaxed) {
-            return Err(("too_many_pending_steers", "已有转向等待处理"));
-        }
         self.requests
             .try_send(SteerRequest {
                 parent,
                 input,
                 continuation: None,
             })
-            .map_err(|error| {
-                self.claimed.store(false, Ordering::Relaxed);
-                match error {
-                    mpsc::error::TrySendError::Full(_) => {
-                        ("too_many_pending_steers", "已有转向等待处理")
-                    }
-                    mpsc::error::TrySendError::Closed(_) => {
-                        ("response_not_found", "活动响应已结束")
-                    }
+            .map_err(|error| match error {
+                mpsc::error::TrySendError::Full(_) => {
+                    ("too_many_pending_steers", "已有转向等待处理")
                 }
+                mpsc::error::TrySendError::Closed(_) => ("response_not_found", "活动响应已结束"),
             })
     }
 
@@ -122,7 +112,7 @@ impl Steering {
     pub(super) fn finish(&self) {
         self.tool_wait.lock().expect("工具结果锁可用").take();
         self.pending.store(false, Ordering::Relaxed);
-        self.claimed.store(false, Ordering::Relaxed);
+        self.input.lock().expect("转向输入锁可用").clear();
     }
 
     pub(super) fn wait_for_tools(
@@ -325,25 +315,26 @@ impl Steering {
     }
 
     pub(super) fn save_tool_input(&self, input: Value) {
-        *self.input.lock().expect("转向输入锁可用") = Some(input);
+        self.input.lock().expect("转向输入锁可用").push(input);
     }
 
-    pub(super) fn begin(&self, input: Value) {
-        *self.input.lock().expect("转向输入锁可用") = Some(input);
+    pub(super) fn begin(&self) {
         self.pending.store(true, Ordering::Relaxed);
     }
 
-    pub(super) fn take_input(&self) -> Option<Value> {
-        self.input.lock().ok()?.take()
+    pub(super) fn take_input(&self) -> Vec<Value> {
+        std::mem::take(&mut *self.input.lock().expect("转向输入锁可用"))
     }
 
     pub(super) fn pending(&self) -> bool {
         self.pending.load(Ordering::Relaxed)
     }
 
-    pub(super) fn bind(&self, call: Call) {
-        *self.successor.lock().expect("后继响应锁可用") = Some(call);
+    pub(super) fn bind(&self, call: Call, mut inputs: Vec<Value>) {
+        inputs.extend(self.take_input());
         self.finish();
+        *self.input.lock().expect("转向输入锁可用") = inputs;
+        *self.successor.lock().expect("后继响应锁可用") = Some(call);
     }
 
     pub(in crate::protocol) fn take_successor(&self) -> Option<Call> {

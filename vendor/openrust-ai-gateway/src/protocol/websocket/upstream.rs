@@ -122,10 +122,10 @@ impl Upstream {
             let mut response_id = None;
             let mut commands = admission.as_ref().and_then(|_| steering.receive());
             let mut successor = None;
-            let mut accepted_id = None::<String>;
+            let mut submissions = Vec::<(Value, Option<String>)>::new();
             let mut parent_finished = false;
             let mut waiting_for_tools = false;
-            let mut pending_announced = false;
+            let mut pending_announced = HashSet::new();
             let mut tool_continued = false;
             let mut finished_parents = HashSet::new();
             // 终态通过网关校验和结算后，下游回合才会将连接移入空闲池。
@@ -133,7 +133,7 @@ impl Upstream {
                 let frame = tokio::select! {
                     input = async { commands.as_mut().expect("转向接收器已启用").recv().await },
                         if commands.is_some() && response_id.is_some()
-                            && (successor.is_none() || waiting_for_tools && accepted_id.is_some()) => {
+                            && (!parent_finished || waiting_for_tools && submissions.iter().all(|(_, id)| id.is_some())) => {
                         let Some(request) = input else {
                             commands = None;
                             continue;
@@ -141,7 +141,6 @@ impl Upstream {
                         let parent = request.parent;
                         let input = request.input;
                         if response_id.as_deref() != Some(parent.as_str()) {
-                            steering.finish();
                             yield Ok(sse(&json!({"type":"response.steer.failed",
                                 "steer":{"previous_response_id":parent},
                                 "error":{"code":"response_not_found","message":"活动响应已结束"}})));
@@ -180,25 +179,30 @@ impl Upstream {
                             tool_continued = true;
                             continue;
                         }
-                        let mut call = match admission.as_ref().expect("转向用量已配置").register(data.clone()).await {
-                            Ok(call) => call,
-                            Err(code) => {
-                                steering.finish();
-                                yield Ok(sse(&json!({"type":"response.steer.failed",
-                                    "steer":{"previous_response_id":parent},
-                                    "error":{"code":code,"message":"无法登记后继响应用量"}})));
-                                continue;
+                        if parent_finished || submissions.len() >= 4 {
+                            yield Ok(sse(&json!({"type":"response.steer.failed",
+                                "steer":{"previous_response_id":parent,"input":input},
+                                "error":{"code":"too_many_pending_steers","message":"当前响应无法继续接收转向"}})));
+                            continue;
+                        }
+                        if successor.is_none() {
+                            match admission.as_ref().expect("转向用量已配置").register(data.clone()).await {
+                                Ok(call) => successor = Some(call),
+                                Err(code) => {
+                                    yield Ok(sse(&json!({"type":"response.steer.failed",
+                                        "steer":{"previous_response_id":parent},
+                                        "error":{"code":code,"message":"无法登记后继响应用量"}})));
+                                    continue;
+                                }
                             }
-                        };
+                        }
                         let frame = json!({"type":"response.steer","previous_response_id":parent,"input":&input});
                         if !matches!(tokio::time::timeout(WRITE_TIMEOUT,
                             socket.send(WebSocketMessage::Text(frame.to_string().into()))).await, Ok(Ok(()))) {
-                            call.outcome("upstream_error");
-                            call.settle().await;
                             break;
                         }
-                        steering.begin(input);
-                        successor = Some(call);
+                        steering.begin();
+                        submissions.push((input, None));
                         continue;
                     }
                     frame = tokio::time::timeout(Duration::from_secs(60), socket.next()) => frame,
@@ -228,37 +232,50 @@ impl Upstream {
                         break;
                     }
                     let id = event["steer"]["id"].as_str().filter(|id| crate::gateway::valid_reported_identifier(id));
-                    if let Some(accepted) = accepted_id.as_deref() && id != Some(accepted) {
-                        break;
-                    }
                     match kind {
                         "response.steer.accepted" => {
                             let Some(id) = id else { break };
-                            accepted_id = Some(id.to_owned());
+                            if submissions.iter().any(|(_, known)| known.as_deref() == Some(id)) {
+                                continue;
+                            }
+                            let Some((_, slot)) = submissions.iter_mut().find(|(_, known)| known.is_none()) else { break };
+                            *slot = Some(id.to_owned());
                         }
                         "response.steer.failed" => {
                             if !event["error"]["code"].is_string() || !event["steer"].as_object().is_some_and(|steer| steer.contains_key("input")) {
                                 break;
                             }
-                            let mut call = successor.take().expect("已有后继用量尝试");
-                            call.outcome("steering_rejected");
-                            if !call.settle().await {
-                                break;
+                            let position = submissions.iter().position(|(input, known)| {
+                                if let Some(id) = id {
+                                    if known.as_deref() == Some(id) {
+                                        return true;
+                                    }
+                                }
+                                known.is_none() && input == &event["steer"]["input"]
+                            });
+                            let Some(position) = position else { break };
+                            submissions.remove(position);
+                            if submissions.is_empty() {
+                                let mut call = successor.take().expect("已有后继用量尝试");
+                                call.outcome("steering_rejected");
+                                if !call.settle().await {
+                                    break;
+                                }
+                                steering.finish();
                             }
-                            steering.finish();
-                            accepted_id = None;
                         }
                         "response.steer.pending" => {
-                            if pending_announced || tool_continued {
+                            let Some(id) = id else { break };
+                            if pending_announced.contains(id) || tool_continued {
                                 continue;
                             }
-                            if !parent_finished || accepted_id.is_none() ||
+                            if !parent_finished || !submissions.iter().any(|(_, known)| known.as_deref() == Some(id)) ||
                                 !admission.as_ref().is_some_and(|admission| steering.wait_for_tools(
                                     &event, &admission.name, data["max_output_tokens"].as_u64())) {
                                 break;
                             }
                             waiting_for_tools = true;
-                            pending_announced = true;
+                            pending_announced.insert(id.to_owned());
                         }
                         _ => unreachable!(),
                     }
@@ -276,14 +293,15 @@ impl Upstream {
                     if finished_parents.contains(id) {
                         break;
                     }
-                    if parent_finished && accepted_id.is_some() && !waiting_for_tools
+                    if parent_finished && !submissions.is_empty()
+                        && submissions.iter().all(|(_, id)| id.is_some()) && !waiting_for_tools
                         && response_id.as_deref() != Some(id) && event["response"]["object"] == "response"
                     {
                         let Some(call) = successor.take() else { break };
-                        accepted_id = None;
+                        let inputs = submissions.drain(..).map(|(input, _)| input).collect();
                         tool_continued = false;
-                        pending_announced = false;
-                        steering.bind(call);
+                        pending_announced.clear();
+                        steering.bind(call, inputs);
                         if let Some(parent) = response_id.take() {
                             finished_parents.insert(parent);
                         }

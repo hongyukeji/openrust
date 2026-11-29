@@ -933,7 +933,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         } else if last == "resume-rebuilt" {
                             assert_eq!(connection, 6);
                             assert_eq!(items.iter().map(|item| item["content"].as_str().unwrap()).collect::<Vec<_>>(),
-                                ["steer-completed", "父响应", "更新", "后继响应", "再次更新", "最终响应", "resume-rebuilt"]);
+                                ["steer-completed", "父响应", "更新", "补充", "后继响应", "再次更新", "最终响应", "resume-rebuilt"]);
                         } else if last == "resume-rejected" {
                             assert_eq!(connection, 8);
                             assert_eq!(items.iter().map(|item| item["content"].as_str().unwrap()).collect::<Vec<_>>(),
@@ -1168,10 +1168,18 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             let steer_input = if input == "steer" { media_input() } else { json!("更新") };
                             assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
                                 json!({"type":"response.steer","previous_response_id":parent,"input":steer_input}));
+                            let accepted = json!({"type":"response.steer.accepted","steer":{"id":"steer_fixture","previous_response_id":parent}});
+                            socket.send(Message::Text(accepted.to_string().into())).await.unwrap();
+                            if input == "steer-completed" {
+                                let request = timeout(Duration::from_secs(5), socket.recv()).await.unwrap().unwrap().unwrap();
+                                assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
+                                    json!({"type":"response.steer","previous_response_id":parent,"input":"补充"}));
+                                let accepted = json!({"type":"response.steer.accepted","steer":{"id":"steer_extra","previous_response_id":parent}});
+                                socket.send(Message::Text(accepted.to_string().into())).await.unwrap();
+                            }
                             let mut duplicate = terminal.clone();
                             duplicate["response"]["usage"]["input_tokens"] = 57.into();
                             for event in [
-                                json!({"type":"response.steer.accepted","steer":{"id":"steer_fixture","previous_response_id":parent}}),
                                 terminal,
                                 json!({"type":"response.created","response":{"id":"resp_successor","object":"response","status":"in_progress","output":[]}}),
                                 duplicate,
@@ -1403,6 +1411,17 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         socket
             .send(WebSocketMessage::Text(steer.to_string().into()))
             .await?;
+        if input == "steer-completed" {
+            let extra = json!({"type":"response.steer","previous_response_id":"resp_steer-completed","input":"补充"});
+            socket
+                .send(WebSocketMessage::Text(extra.to_string().into()))
+                .await?;
+            let frame = timeout(Duration::from_secs(5), socket.next())
+                .await?
+                .unwrap()?;
+            let event: Value = serde_json::from_str(frame.to_text()?)?;
+            assert_eq!(event["steer"]["id"], "steer_fixture", "{event}");
+        }
         for kind in [
             "response.steer.accepted",
             parent_terminal,

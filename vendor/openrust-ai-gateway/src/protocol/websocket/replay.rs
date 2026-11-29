@@ -63,18 +63,9 @@ fn append_output(input: &mut Vec<Value>, output: &[Value]) -> Option<()> {
     bounded(input).then_some(())
 }
 
-pub(super) fn replay_steering(
-    mut history: Vec<Value>,
-    parent: &Value,
-    steer: &Value,
-) -> Option<Vec<Value>> {
+pub(super) fn replay_parent(mut history: Vec<Value>, parent: &Value) -> Option<Vec<Value>> {
     append_output(&mut history, parent["output"].as_array()?)?;
-    let input = input_items(Some(steer))?;
-    if history.len() + input.len() > MAX_ITEMS {
-        return None;
-    }
-    history.extend(input);
-    bounded(&history).then_some(history)
+    Some(history)
 }
 
 pub(super) fn replay_input(input: Option<&Value>) -> Option<Vec<Value>> {
