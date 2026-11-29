@@ -154,6 +154,8 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 - [DeepSeek Token 与用量](https://api-docs.deepseek.com/quick_start/token_usage/)
 
+G08 使用回环服务复验现有 DeepSeek、Groq 和 OpenRouter 生成预设。两种公开协议均返回 400，回环只收到具备计数能力的模型所发请求，拒绝分支没有生成用量。Windows x64 计数套件 10 项通过，见 target/tmp/ai-f03-1d24ab7ba/g08-count-provider-matrix.log。DeepSeek 文档给出离线估算示例，Groq 公开参考和 OpenRouter 的生成用量查询用于核对现有映射边界。[Groq API 参考](https://console.groq.com/docs/api-reference) · [OpenRouter 生成用量查询](https://openrouter.ai/docs/api/api-reference/generations/get-generation)
+
 ### Mistral 原生输入计数
 
 Responses 计数直接调用 Mistral 原生 `/v1/responses/input_tokens`。Messages 计数沿用现有的 Responses 请求转换。Windows 回环验证公开模型重写、上游鉴权、明确零、无版本入口、负数返回 502 和生成用量留空。两套计数与 Gemini 回归共八项通过，两个 AI 包库级严格 Clippy 通过。日志为 `gateway-mistral-count*.log`。实际 Mistral 账号待验。
