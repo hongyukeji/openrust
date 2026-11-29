@@ -91,6 +91,58 @@ async fn mcp_client_preserves_parameters_when_references_cannot_be_resolved() ->
     Ok(())
 }
 
+#[tokio::test]
+async fn mcp_client_merges_all_of_parameters_recursively() -> TestResult {
+    use openrust::json_schema::Serializer;
+    use openrust_ai::McpTool;
+    use rmcp::{RoleClient, service::serve_directly};
+
+    let (transport, _server) = tokio::io::duplex(4096);
+    let client = serve_directly::<RoleClient, _, _, _, _>((), transport, None);
+    let definition = serde_json::from_value(json!({
+        "name": "lookup",
+        "inputSchema": {
+            "$defs": {"base": {
+                "type": "object",
+                "properties": {"filter": {"type":"object", "properties": {
+                    "sku": {"type":"string", "minLength":1}
+                }, "required":["sku"]}},
+                "required":["filter"]
+            }},
+            "allOf": [
+                {"$ref": "#/$defs/base"},
+                {"allOf": [{"properties": {"limit": {"type":"integer", "minimum":1}},
+                    "required":["limit"]}]}
+            ],
+            "properties":{"filter":{"properties":{
+                "sku":{"description":"Stock ID"},
+                "active":{"type":"boolean"}
+            }}},
+            "required":["filter"],
+            "additionalProperties":false
+        }
+    }))?;
+    let tool = McpTool::new(client.peer().clone(), definition)?;
+    let schema = Serializer::serialize(tool.schema(JsonSchemaTypeFactory))?;
+    assert_eq!(schema["type"], "object");
+    assert_eq!(
+        schema["properties"],
+        json!({
+            "filter": {"type":"object", "properties": {
+                "sku": {"type":"string", "minLength":1, "description":"Stock ID"},
+                "active": {"type":"boolean"}
+            }, "required":["sku"]},
+            "limit": {"type":"integer", "minimum":1}
+        })
+    );
+    let required = schema["required"].as_array().unwrap();
+    assert_eq!(required.len(), 2);
+    assert!(required.contains(&json!("filter")) && required.contains(&json!("limit")));
+    assert_eq!(schema["additionalProperties"], false);
+    client.cancel().await?;
+    Ok(())
+}
+
 #[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
 mod migration;
 

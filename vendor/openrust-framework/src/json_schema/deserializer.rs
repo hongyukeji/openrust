@@ -23,7 +23,7 @@ impl Deserializer {
         Self::parse(schema, false)
     }
 
-    /// 无法展开的引用保留同级字段，无类型线索的节点按字符串处理。
+    /// 工具参数 Schema 展开 allOf，无效引用保留同级字段，无类型线索时使用字符串。
     pub fn deserialize_with_reference_fallback(schema: Value) -> Result<Type, SchemaError> {
         Self::parse(schema, true)
     }
@@ -43,14 +43,11 @@ impl Deserializer {
         refs: Vec<String>,
         depth: usize,
     ) -> Result<Type, SchemaError> {
-        self.nodes += 1;
-        if self.nodes > Self::MAX_NODES {
-            return Err(SchemaError::new("JSON Schema 展开超过 20000 个片段"));
-        }
-        if depth > Self::MAX_DEPTH {
-            return Err(SchemaError::new("JSON Schema 嵌套超过 128 层"));
-        }
+        self.visit(depth)?;
         let (mut schema, mut refs) = self.resolve(schema, refs)?;
+        if self.reference_fallback {
+            schema = self.flatten_all_of(schema, &mut refs, depth)?;
+        }
         if let Some(branches) = schema.get("anyOf").and_then(Value::as_array) {
             let (branches, nullable) = self.branches(branches, &refs, true)?;
             if !(nullable && branches.len() == 1) {
@@ -231,6 +228,78 @@ impl Deserializer {
         value
             .as_object()
             .ok_or_else(|| SchemaError::new("JSON Schema 必须是对象，布尔模式不受支持"))
+    }
+
+    fn visit(&mut self, depth: usize) -> Result<(), SchemaError> {
+        self.nodes += 1;
+        if self.nodes > Self::MAX_NODES {
+            return Err(SchemaError::new("JSON Schema 展开超过 20000 个片段"));
+        }
+        if depth > Self::MAX_DEPTH {
+            return Err(SchemaError::new("JSON Schema 嵌套超过 128 层"));
+        }
+        Ok(())
+    }
+
+    fn flatten_all_of(
+        &mut self,
+        mut schema: Map<String, Value>,
+        refs: &mut Vec<String>,
+        depth: usize,
+    ) -> Result<Map<String, Value>, SchemaError> {
+        let Some(Value::Array(branches)) = schema.remove("allOf") else {
+            return Ok(schema);
+        };
+        let mut merged = Map::new();
+        for branch in branches.into_iter().filter(Value::is_object) {
+            self.visit(depth + 1)?;
+            let (branch, branch_refs) = self.resolve(branch, refs.clone())?;
+            *refs = branch_refs;
+            let branch = self.flatten_all_of(branch, refs, depth + 1)?;
+            self.overlay_schema(&mut merged, branch, depth + 1)?;
+        }
+        self.overlay_schema(&mut merged, schema, depth)?;
+        Ok(merged)
+    }
+
+    fn overlay_schema(
+        &mut self,
+        base: &mut Map<String, Value>,
+        mut overlay: Map<String, Value>,
+        depth: usize,
+    ) -> Result<(), SchemaError> {
+        self.visit(depth)?;
+        if let Some(Value::Array(required)) = overlay.remove("required") {
+            let entry = base
+                .entry("required")
+                .or_insert_with(|| Value::Array(Vec::new()));
+            if let Value::Array(existing) = entry {
+                for name in required {
+                    if !existing.contains(&name) {
+                        existing.push(name);
+                    }
+                }
+            }
+        }
+        if let Some(Value::Object(properties)) = overlay.remove("properties") {
+            let entry = base
+                .entry("properties")
+                .or_insert_with(|| Value::Object(Map::new()));
+            if let Value::Object(existing) = entry {
+                for (name, property) in properties {
+                    match (existing.get_mut(&name), property) {
+                        (Some(Value::Object(base)), Value::Object(overlay)) => {
+                            self.overlay_schema(base, overlay, depth + 1)?;
+                        }
+                        (_, property) => {
+                            existing.insert(name, property);
+                        }
+                    }
+                }
+            }
+        }
+        base.extend(overlay);
+        Ok(())
     }
 
     fn common(&self, result: &mut Type, schema: &Map<String, Value>) -> Result<(), SchemaError> {
