@@ -82,14 +82,20 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["models"]["groq-generation"] = json!({"provider":"groq","model":"fixture"});
                 gateway["models"]["openrouter-generation"] =
                     json!({"provider":"openrouter","model":"fixture"});
+                gateway["models"]["cohere-chat-generation"] =
+                    json!({"provider":"cohere-chat","model":"fixture","allow_text_token_count":true});
                 gateway["keys"]["generation"] = json!({"key_env":"GENERATION_ONLY_KEY",
-                    "models":["hidden","groq-generation","openrouter-generation"]});
+                    "models":["hidden","groq-generation","openrouter-generation","cohere-chat-generation"]});
                 gateway["groups"]["count-generation-only"] =
                     json!({"models":["openai-public"],"providers":["deepseek"]});
                 gateway["keys"]["count-restricted"] =
                     json!({"key_env":"COUNT_RESTRICTED_KEY","group":"count-generation-only"});
                 gateway["keys"]["count-validation"] =
                     json!({"key_env":"COUNT_VALIDATION_KEY","models":["openai-public"]});
+            }
+            if env.get("OLLAMA_COUNT_FIXTURE").is_some() {
+                gateway["models"]["ollama-count"] = json!({"provider":"ollama","model":"fixture",
+                    "allow_text_token_count":true,"endpoints":["messages/count_tokens","responses/input_tokens"]});
             }
             if env.get("GEMINI_CALLER_KEY").is_some() {
                 gateway["models"]["gemini-public"] = json!({
@@ -484,7 +490,10 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
     let mut app = app::<true>()?;
     fs::write(
         app.root().join(".env.testing"),
-        fixture_env + "COUNT_VALIDATION_KEY=validation-caller\n",
+        fixture_env
+            + &format!(
+                "COUNT_VALIDATION_KEY=validation-caller\nCOHERE_CHAT_URL=http://{address}/cohere/v1\nCOHERE_API_KEY=cohere-fixture\n"
+            ),
     )?;
     assert_eq!(app.get("/models").await?.status(), StatusCode::UNAUTHORIZED);
     let headers = app
@@ -515,7 +524,12 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             json!({"model":"hidden","messages":[{"role":"user","content":"fixture"}]}),
         ),
     ] {
-        for model in ["hidden", "groq-generation", "openrouter-generation"] {
+        for model in [
+            "hidden",
+            "groq-generation",
+            "openrouter-generation",
+            "cohere-chat-generation",
+        ] {
             data["model"] = model.into();
             let response = app
                 .call(request(
@@ -1352,6 +1366,32 @@ async fn native_anthropic_count_validates_the_reported_total() -> Result<(), Tes
                 && row["context"]["output_tokens"].is_null())
     );
     upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn ollama_native_connection_cannot_publish_count_routes() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nOLLAMA_COUNT_FIXTURE=true\nOLLAMA_URL=http://{}\n",
+            listener.local_addr()?
+        ),
+    )?;
+    let error = app
+        .boot()
+        .await
+        .err()
+        .expect("原生 Ollama 连接不提供计数端点");
+    let detail = format!("{error:?}");
+    assert!(detail.contains("公开模型 ollama-count 的端点"), "{detail}");
+    assert!(
+        timeout(Duration::from_millis(100), listener.accept())
+            .await
+            .is_err()
+    );
     Ok(())
 }
 
