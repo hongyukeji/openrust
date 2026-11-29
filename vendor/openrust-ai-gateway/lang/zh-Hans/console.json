@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "账期起始 Unix 秒",
+    "end": "账期结束 Unix 秒",
+    "day": "UTC 午夜 Unix 秒或 yesterday",
+    "project": "OpenAI 项目 ID",
+    "provider": "网关具名上游连接",
+    "revision": "报表版本",
+    "complete": "确认账期数据完整",
+    "restart": "从首页重拉未完成的报表",
+    "ark": "恢复方舟视频任务",
     "name": "Key 名称",
     "group": "授权分组",
     "expires-in": "有效秒数",

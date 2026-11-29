@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "Begin van de periode in Unix-seconden",
+    "end": "Einde van de periode in Unix-seconden",
+    "day": "Middernacht UTC in Unix-seconden of yesterday",
+    "project": "OpenAI-project-ID",
+    "provider": "Naam van de verbinding met de aanbieder",
+    "revision": "Rapportversie",
+    "complete": "Bevestig dat de periodegegevens volledig zijn",
+    "restart": "Haal het onvolledige rapport opnieuw op vanaf de eerste pagina",
+    "ark": "Herstel Ark-videotaken",
     "name": "Naam van de sleutel",
     "group": "Bevoegde groep",
     "expires-in": "Geldigheidsduur in seconden",

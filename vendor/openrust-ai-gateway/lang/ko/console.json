@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "기간 시작 시각(Unix 초)",
+    "end": "기간 종료 시각(Unix 초)",
+    "day": "UTC 자정(Unix 초) 또는 yesterday",
+    "project": "OpenAI 프로젝트 ID",
+    "provider": "업스트림 연결 이름",
+    "revision": "보고서 버전",
+    "complete": "해당 기간 데이터가 완전함을 확인",
+    "restart": "미완료 보고서를 첫 페이지부터 다시 가져오기",
+    "ark": "Ark 동영상 작업 복구",
     "name": "키 이름",
     "group": "권한이 부여된 그룹",
     "expires-in": "유효 기간(초)",

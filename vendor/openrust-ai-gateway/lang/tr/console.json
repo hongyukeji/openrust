@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "Dönemin Unix saniyesi cinsinden başlangıcı",
+    "end": "Dönemin Unix saniyesi cinsinden bitişi",
+    "day": "Unix saniyesi cinsinden UTC gece yarısı veya yesterday",
+    "project": "OpenAI proje kimliği",
+    "provider": "Üst sağlayıcı bağlantısının adı",
+    "revision": "Rapor sürümü",
+    "complete": "Dönem verilerinin eksiksiz olduğunu onayla",
+    "restart": "Eksik raporu ilk sayfadan yeniden al",
+    "ark": "Ark video görevlerini kurtar",
     "name": "Anahtar adı",
     "group": "Yetkili grup",
     "expires-in": "Saniye cinsinden geçerlilik süresi",

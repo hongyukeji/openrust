@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "Beginn des Zeitraums in Unix-Sekunden",
+    "end": "Ende des Zeitraums in Unix-Sekunden",
+    "day": "UTC-Mitternacht in Unix-Sekunden oder yesterday",
+    "project": "OpenAI-Projekt-ID",
+    "provider": "Name der Upstream-Verbindung",
+    "revision": "Berichtsversion",
+    "complete": "Vollständigkeit der Daten für den Zeitraum bestätigen",
+    "restart": "Unvollständigen Bericht ab der ersten Seite erneut abrufen",
+    "ark": "Ark-Videoaufgaben wiederaufnehmen",
     "name": "Schlüsselname",
     "group": "Berechtigte Gruppe",
     "expires-in": "Gültigkeitsdauer in Sekunden",

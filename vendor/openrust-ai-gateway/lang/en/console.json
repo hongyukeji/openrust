@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "Period start in Unix seconds",
+    "end": "Period end in Unix seconds",
+    "day": "UTC midnight in Unix seconds or yesterday",
+    "project": "OpenAI project ID",
+    "provider": "Named upstream connection",
+    "revision": "Report revision",
+    "complete": "Confirm that the period data is complete",
+    "restart": "Fetch the incomplete report again from the first page",
+    "ark": "Recover Ark video tasks",
     "name": "Key name",
     "group": "Authorized group",
     "expires-in": "Lifetime in seconds",

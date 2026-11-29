@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "Awal periode dalam detik Unix",
+    "end": "Akhir periode dalam detik Unix",
+    "day": "Tengah malam UTC dalam detik Unix atau yesterday",
+    "project": "ID proyek OpenAI",
+    "provider": "Nama koneksi penyedia",
+    "revision": "Revisi laporan",
+    "complete": "Konfirmasikan bahwa data periode lengkap",
+    "restart": "Ambil ulang laporan yang belum lengkap dari halaman pertama",
+    "ark": "Pulihkan tugas video Ark",
     "name": "Nama kunci",
     "group": "Grup yang diizinkan",
     "expires-in": "Masa berlaku dalam detik",

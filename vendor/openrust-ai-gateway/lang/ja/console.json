@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "期間の開始時刻（Unix 秒）",
+    "end": "期間の終了時刻（Unix 秒）",
+    "day": "UTC の午前 0 時（Unix 秒）または yesterday",
+    "project": "OpenAI プロジェクト ID",
+    "provider": "上流接続名",
+    "revision": "レポートの版",
+    "complete": "期間のデータが揃っていることを確認する",
+    "restart": "未完了のレポートを先頭ページから再取得する",
+    "ark": "Ark の動画タスクを復旧する",
     "name": "キー名",
     "group": "認可されたグループ",
     "expires-in": "有効期間（秒）",

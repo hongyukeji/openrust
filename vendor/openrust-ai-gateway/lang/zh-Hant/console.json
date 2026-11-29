@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "帳期起始 Unix 秒",
+    "end": "帳期結束 Unix 秒",
+    "day": "UTC 午夜 Unix 秒或 yesterday",
+    "project": "OpenAI 專案 ID",
+    "provider": "閘道具名上游連線",
+    "revision": "報表版本",
+    "complete": "確認帳期資料完整",
+    "restart": "從第一頁重新擷取未完成的報表",
+    "ark": "復原方舟影片任務",
     "name": "Key 名稱",
     "group": "授權群組",
     "expires-in": "有效秒數",

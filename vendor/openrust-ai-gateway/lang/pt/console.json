@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "Início do período em segundos Unix",
+    "end": "Fim do período em segundos Unix",
+    "day": "Meia-noite UTC em segundos Unix ou yesterday",
+    "project": "ID do projeto OpenAI",
+    "provider": "Nome da ligação ao fornecedor",
+    "revision": "Versão do relatório",
+    "complete": "Confirmar que os dados do período estão completos",
+    "restart": "Voltar a obter o relatório incompleto desde a primeira página",
+    "ark": "Recuperar tarefas de vídeo do Ark",
     "name": "Nome da chave",
     "group": "Grupo autorizado",
     "expires-in": "Validade em segundos",

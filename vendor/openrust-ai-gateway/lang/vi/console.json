@@ -77,6 +77,15 @@
     }
   },
   "arguments": {
+    "start": "Thời điểm bắt đầu kỳ tính bằng giây Unix",
+    "end": "Thời điểm kết thúc kỳ tính bằng giây Unix",
+    "day": "Nửa đêm UTC tính bằng giây Unix hoặc yesterday",
+    "project": "ID dự án OpenAI",
+    "provider": "Tên kết nối tới nhà cung cấp",
+    "revision": "Phiên bản báo cáo",
+    "complete": "Xác nhận dữ liệu của kỳ đã đầy đủ",
+    "restart": "Tải lại báo cáo chưa hoàn chỉnh từ trang đầu",
+    "ark": "Khôi phục tác vụ video Ark",
     "name": "Tên khóa",
     "group": "Nhóm được cấp quyền",
     "expires-in": "Thời hạn tính bằng giây",
