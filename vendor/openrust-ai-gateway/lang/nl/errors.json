@@ -1,4 +1,5 @@
 {
+  "gemini_count_cache_requires_config": "Geef de cache op in het generatieverzoek om Gemini-tokens te tellen.",
   "invalid_api_key": "De API-inloggegevens ontbreken of zijn ongeldig.",
   "stream": "De upstreamstream is niet voltooid."
 }

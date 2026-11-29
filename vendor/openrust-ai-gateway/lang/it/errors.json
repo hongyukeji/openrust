@@ -1,4 +1,5 @@
 {
+  "gemini_count_cache_requires_config": "Per contare i token di Gemini, specifica la cache nella richiesta di generazione.",
   "invalid_api_key": "La credenziale API è mancante o non valida.",
   "stream": "Il flusso a monte non è stato completato."
 }

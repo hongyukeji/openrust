@@ -1,4 +1,5 @@
 {
+  "gemini_count_cache_requires_config": "Geben Sie für die Gemini-Tokenzählung den Cache in der Generierungskonfiguration an.",
   "invalid_api_key": "Die Zugangsdaten fehlen oder sind ungültig.",
   "stream": "Der Upstream-Stream wurde nicht abgeschlossen."
 }

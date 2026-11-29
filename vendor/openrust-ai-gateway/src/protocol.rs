@@ -1068,7 +1068,10 @@ async fn relay_request(
         return protocol.error(
             StatusCode::BAD_REQUEST,
             "invalid_request",
-            "Gemini 计数缓存须放在生成配置中",
+            &localization::error(
+                "gemini_count_cache_requires_config",
+                "Gemini 计数缓存须放在生成配置中。",
+            ),
         );
     }
     let gemini_cache = if matches!(protocol, Protocol::Gemini) {

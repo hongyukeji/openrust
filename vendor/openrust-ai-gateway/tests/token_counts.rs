@@ -173,7 +173,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"] = json!({"vertex":{"key_env":"VERTEX_COUNT_KEY","models":["vertex-count"]}});
             }
             let mut values = std::collections::BTreeMap::from([
-                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                ("app".into(), json!({"locale":env.get("TOKEN_COUNT_TEST_LOCALE").as_deref().unwrap_or("en"),"fallback_locale":"en"})),
                 ("ai_gateway".into(),gateway),
                 ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
                 ("logging".into(),json!({"default":"usage","channels":{"usage":{"driver":"single","path":base.join("usage.log"),"formatter":"json"}}})),
@@ -1027,6 +1027,43 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
         }
     }
     upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_count_localizes_the_cache_envelope_error() -> Result<(), TestError> {
+    let locales = [
+        "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
+        "vi", "zh-Hans", "zh-Hant", "sv",
+    ];
+    for locale in locales {
+        let catalog_locale = if locale == "sv" { "en" } else { locale };
+        let mut app = app::<false>()?;
+        fs::write(
+            app.root().join(".env.testing"),
+            format!(
+                "AI_GATEWAY_ENABLED=true\nGEMINI_CALLER_KEY=owner\nGEMINI_CACHE_COUNT_PEER=peer\nTOKEN_COUNT_TEST_LOCALE={catalog_locale}\n"
+            ),
+        )?;
+        let catalog_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("lang")
+            .join(catalog_locale)
+            .join("errors.json");
+        let catalog: Value = serde_json::from_slice(&fs::read(catalog_path)?)?;
+        let request = http::Request::post("/v1beta/models/gemini-public:countTokens")
+            .header("x-goog-api-key", "owner")
+            .header("accept-language", locale)
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"cachedContent":"cachedContents/fixture"}"#))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{locale}");
+        let error = response.json::<Value>()?;
+        assert_eq!(error["error"]["status"], "INVALID_ARGUMENT", "{locale}");
+        assert_eq!(
+            error["error"]["message"], catalog["gemini_count_cache_requires_config"],
+            "{locale}"
+        );
+    }
     Ok(())
 }
 

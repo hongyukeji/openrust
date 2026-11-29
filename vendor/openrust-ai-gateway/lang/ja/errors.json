@@ -1,4 +1,5 @@
 {
+  "gemini_count_cache_requires_config": "Gemini のトークンを数えるには、生成リクエスト内でキャッシュを指定してください。",
   "invalid_api_key": "API 認証情報が指定されていないか無効です。",
   "stream": "上流のストリームが完了しませんでした。"
 }

@@ -1,4 +1,5 @@
 {
+  "gemini_count_cache_requires_config": "Gemini 计数缓存须放在生成配置中。",
   "invalid_api_key": "凭证缺失或无效",
   "stream": "上游流未能完成"
 }

@@ -1,4 +1,5 @@
 {
+  "gemini_count_cache_requires_config": "Untuk menghitung token Gemini, tentukan cache dalam permintaan pembuatan.",
   "invalid_api_key": "Kredensial API tidak ada atau tidak valid.",
   "stream": "Aliran dari penyedia tidak selesai."
 }
