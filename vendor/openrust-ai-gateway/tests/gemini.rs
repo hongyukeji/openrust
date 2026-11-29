@@ -149,6 +149,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     }
     let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel_state = cancelled.clone();
+    let downloads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let router = axum::Router::new()
         .route("/upload/v1beta/files", axum::routing::post(move |headers: http::HeaderMap, bytes: axum::body::Bytes| {
             let upload_url = upload_url.clone();
@@ -184,12 +185,18 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             cancel_state.store(true, std::sync::atomic::Ordering::SeqCst);
             ([(http::header::CONTENT_TYPE, "application/json")], "{}")
         }))
-        .route("/download/v1beta/files/embed-results:download", axum::routing::get(move || async move {
+        .route("/download/v1beta/files/embed-results:download", axum::routing::get(move || {
+            let downloads = downloads.clone();
+            async move {
             assert!(file);
-            ([("content-type", "application/jsonl")], concat!(
+            if downloads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                return (StatusCode::SERVICE_UNAVAILABLE, [("content-type", "application/jsonl")], "");
+            }
+            (StatusCode::OK, [("content-type", "application/jsonl")], concat!(
                 "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n",
                 "{\"embedding\":{\"values\":[0.5]},\"usageMetadata\":{\"promptTokenCount\":7}}\n",
             ))
+            }
         }))
         .route("/v1beta/batches/embed-fixture", axum::routing::get(move || {
             let job = job.clone();
@@ -287,7 +294,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             "0.04"
         );
     }
-    for _ in 0..2 {
+    for read in 0..2 {
         let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;
         result.assert_ok();
         let job = result.json::<Value>()?;
@@ -298,6 +305,20 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             let path = format!("/download/v1beta/{local_file}:download?alt=media");
             let denied = send(&mut app, &path, Some("other-caller"), None).await?;
             assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+            if read == 0 {
+                let unavailable = send(&mut app, &path, key, None).await?;
+                assert!(unavailable.status().is_server_error());
+                for (name, flag) in [("embed", None), ("gemini", Some("--account"))] {
+                    let balance = app
+                        .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+                        .await;
+                    balance.assert_successful();
+                    assert_eq!(
+                        serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+                        "0.04"
+                    );
+                }
+            }
             let downloaded = send(&mut app, &path, key, None).await?;
             downloaded.assert_ok();
             let rows = std::str::from_utf8(downloaded.streamed_content())?
