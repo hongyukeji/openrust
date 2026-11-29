@@ -1337,3 +1337,5 @@ F02 使用包含 949ddfad6 迁移修复的 Windows x64 Release 网关，实测�
 F02 在包含合并迁移的 Windows x64 开发构建中复验网关 HTTP 套件。共享夹具显式配置应用语言后通过 22 项。覆盖模型目录按 Key 过滤、私有模型隐藏、未授权模型和端点拒绝、原生及桥接请求、图片任务归属与过期、后台 Responses 状态与单次结算，以及公开模型的上游资源许可。公共 HTTPS 图片夹具和两个子进程入口按测试定义标记为忽略。证据位于 target/tmp/ai-f03-1d24ab7ba/f02-gateway-http.log。
 
 同一 Windows x64 源码组合复验另外十个网关集成目标。夹具显式设置语言后通过 30 项，覆盖 Ark 和 xAI 视频归属、双向文本协议转换、向量和计数端点、托管 Key、回退及分组、Gemini 与 Vertex 批处理。Gemini 的独立进程夹具在主套件中标记为忽略，并由主测试调用通过。SDK 的 Ark 和 xAI 原生视频两个独立目标也通过。证据位于 target/tmp/ai-f03-1d24ab7ba/ai-gateway-rerun.log 和 ai-video-rerun.log。其余 SDK 套件首轮仍有应用语言缺失，待复验。
+
+G04 在合并迁移后的 Windows x64 开发构建复验后台 Responses。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 5 项，覆盖状态查询仅保留一次尝试、断流续读、无需客户端轮询的恢复、取消仅结算已知上游成本，以及过期保留对账依据。PostgreSQL 共享数据库首轮出现显式索引重名，复验对每个 PostgreSQL 和 MySQL 用例使用独立数据库。完整证据位于 target/tmp/ai-f03-1d24ab7ba/g04-squashed-sqlite.log、g04-isolated-summary.log 和各用例日志。
