@@ -22,6 +22,7 @@ const BATCH_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR
 fn image_batch_app(
     url: &str,
     database: Option<&std::path::Path>,
+    embedding_budget: bool,
 ) -> Result<TestApp, Box<dyn Error + Send + Sync>> {
     let app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();
@@ -48,6 +49,10 @@ fn image_batch_app(
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["keys"]["embed"] = json!({"key_env":"EMBED_BATCH_KEY","group":"embed"});
+            if env.get("EMBED_BATCH_BUDGET").as_deref() == Some("true") {
+                gateway["accounts"]["gemini"]["budget"] =
+                    json!({"currency":"USD","daily_limit":"0.04","max_output_tokens":1});
+            }
             gateway["billing"] = json!({"enabled":true,"version":"embed-fixture",
                 "upstream":{"gemini":{"gemini-embedding-001":{"currency":"USD","input":"1000","output":"0","input_token_limit":20}}},
                 "downstream":{"embed-batch":{"currency":"USD","input":"1000","output":"0","input_token_limit":20}}});
@@ -72,6 +77,9 @@ fn image_batch_app(
         "AI_GATEWAY_ENABLED=true\nGEMINI_URL={url}\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nOTHER_KEY=other-caller\nRESTRICTED_KEY=text-caller\n"
     );
     environment.push_str("EMBED_BATCH_KEY=embed-caller\n");
+    if embedding_budget {
+        environment.push_str("EMBED_BATCH_BUDGET=true\n");
+    }
     if let Some(database) = database {
         environment.push_str(&format!(
             "IMAGE_BATCH_DATABASE=\"{}\"\n",
@@ -132,7 +140,7 @@ async fn embedding_batch(cancel: bool) -> TestResult {
     let files = tempfile::tempdir()?;
     let database = files.path().join("embedding-batch.sqlite");
     fs::File::create(&database)?;
-    let mut app = image_batch_app(&url, Some(&database))?;
+    let mut app = image_batch_app(&url, Some(&database), true)?;
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -157,7 +165,7 @@ async fn embedding_batch(cancel: bool) -> TestResult {
         StatusCode::TOO_MANY_REQUESTS
     );
     drop(app);
-    let mut app = image_batch_app(&url, Some(&database))?;
+    let mut app = image_batch_app(&url, Some(&database), true)?;
     if cancel {
         let path = format!("/v1beta/{name}:cancel");
         let denied = send(&mut app, &path, Some("other-caller"), Some(json!({}))).await?;
@@ -205,6 +213,59 @@ async fn embedding_batch(cancel: bool) -> TestResult {
         balance["booked_within_limit"],
         if cancel { "0" } else { "0.012" }
     );
+    let account = app
+        .artisan(["ai:gateway:budget:show", "gemini", "--account"])
+        .await;
+    account.assert_successful();
+    let account: Value = serde_json::from_str(&account.stdout)?;
+    assert_eq!(account["reserved"], if cancel { "0.04" } else { "0" });
+    assert_eq!(
+        account["booked_within_limit"],
+        if cancel { "0" } else { "0.012" }
+    );
+    if cancel {
+        let attempt = ledger["usage"][0]["id"].as_str().unwrap();
+        let dispatched = ledger["usage"][0]["dispatch_started_at"].as_i64().unwrap();
+        let invoice = files.path().join("invoice.json");
+        fs::write(
+            &invoice,
+            serde_json::to_vec(&json!({
+                "source":"fixture-invoice","statement_id":"gemini-embedding","revision":1,
+                "complete":true,"starts_at":dispatched,"ends_at":dispatched+60,
+                "entries":[{"id":"embed-batch-cost","provider":"gemini","upstream_request_id":"embed-submit",
+                    "currency":"USD","amount":"0.006"}]
+            }))?,
+        )?;
+        let imported = app
+            .artisan([
+                "ai:gateway:billing:import",
+                invoice.to_str().unwrap(),
+                "--actor=fixture",
+            ])
+            .await;
+        imported.assert_successful();
+        let imported: Value = serde_json::from_str(&imported.stdout)?;
+        assert_eq!(imported["entries"][0]["state"], "matched");
+        assert_eq!(imported["entries"][0]["attempt_id"], attempt);
+        for _ in 0..2 {
+            app.artisan([
+                "ai:gateway:budget:reconcile",
+                attempt,
+                "--direction=cost",
+                "--reference=embed-batch-cost",
+                "--actor=fixture",
+            ])
+            .await
+            .assert_successful();
+        }
+        let account = app
+            .artisan(["ai:gateway:budget:show", "gemini", "--account"])
+            .await;
+        account.assert_successful();
+        let account: Value = serde_json::from_str(&account.stdout)?;
+        assert_eq!(account["reserved"], "0");
+        assert_eq!(account["booked_within_limit"], "0.006");
+    }
     upstream.abort();
     Ok(())
 }
@@ -215,7 +276,7 @@ async fn image_batch_read_process_fixture() -> TestResult {
     let url = std::env::var("IMAGE_BATCH_TEST_UPSTREAM")?;
     let database = std::path::PathBuf::from(std::env::var_os("IMAGE_BATCH_TEST_DATABASE").unwrap());
     let id = std::env::var("IMAGE_BATCH_TEST_ID")?;
-    let mut app = image_batch_app(&url, Some(&database))?;
+    let mut app = image_batch_app(&url, Some(&database), false)?;
     let response = app
         .call(
             http::Request::get(format!("/v1/images/batches/{id}"))
@@ -235,7 +296,7 @@ async fn image_batch_read_process_fixture() -> TestResult {
 async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -> TestResult {
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/v1beta", upstream.local_addr()?);
-    let mut app = image_batch_app(&url, None)?;
+    let mut app = image_batch_app(&url, None, false)?;
     let path = "/v1/images/batches/models";
     assert_eq!(app.get(path).await?.status(), StatusCode::UNAUTHORIZED);
     for (token, expected) in [

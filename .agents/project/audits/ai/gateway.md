@@ -1289,3 +1289,5 @@ B08 后台 Responses 过期后的账单更正验收。模拟供应商账单第�
 B08 Gemini 原生异步向量批次验收。回环夹具沿用 Gemini v1beta Discovery 的内联向量响应结构，提交两项时预占 USD 0.04 并拒绝竞争提交。结果只返回各项输入 Token，网关合计 12 Token，成本和应收各 USD 0.012，重复读取保留一条尝试并释放剩余预占。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过定向测试。SQLite Gemini 套件通过 3 项，进程夹具由调用方额外执行通过。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-embed-*.log。
 
 B08 Gemini 异步向量批次取消验收。重建应用后，其他密钥取消返回 404，原密钥可以取消。取消请求成功后继续保留 USD 0.04 分组预占，查询确认取消后释放预占，应收为零，上游成本待核对。重复查询保留原提交时的上游请求 ID 和一条用量尝试。Windows SQLite 向量批次 2 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过取消专项 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-embed-cancel-*.log。
+
+B08 Gemini 异步向量批次取消后保留 USD 0.04 账户成本预占。模拟账单使用原提交请求 ID 匹配用量尝试，重复核销后只实扣 USD 0.006，账户预占归零。Windows SQLite Gemini 套件通过 4 项，另有进程夹具经调用方执行通过。PostgreSQL 18.7、MySQL 8.4.13 各通过取消及核销专项 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-embed-cost-*.log。正式 Gemini 账单见 E10。
