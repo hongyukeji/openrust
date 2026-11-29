@@ -1824,10 +1824,13 @@ fn insufficient_credits(response: &Response) -> bool {
 pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response> {
     match response {
         Ok(response) if response.successful() => Ok(response),
-        Ok(response) if response.status().as_u16() == 429 && insufficient_credits(&response) => {
-            Err(AiError::ProviderInsufficientCredits(429))
+        Ok(response) => {
+            let status = response.status().as_u16();
+            if status == 402 || (status == 429 && insufficient_credits(&response)) {
+                return Err(AiError::ProviderInsufficientCredits(status));
+            }
+            Err(AiError::ProviderStatus(status))
         }
-        Ok(response) => Err(AiError::ProviderStatus(response.status().as_u16())),
         Err(error) => Err(transport_error(error)),
     }
 }

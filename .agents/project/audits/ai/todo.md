@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] 按固定 Laravel 错误处理将共享 SDK 的 HTTP 402 映射为 `ProviderInsufficientCredits(402)`，沿用现有的备援规则。Windows x64 的 6 项文本集成测试通过，其中 DeepSeek 和 OpenRouter 均从应用公开提示入口验证了 402 分类和响应正文脱敏。使用回环上游，日志见 `target/tmp/ai-f03-1d24ab7ba/s01-balance-windows.log`。[固定 Laravel 实现](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Concerns/HandlesFailoverErrors.php) · [DeepSeek 错误码](https://api-docs.deepseek.com/zh-cn/quick_start/error_codes/) · [OpenRouter 错误码](https://github.com/OpenRouterTeam/docs/blob/main/api_reference/errors-and-debugging.mdx)
   - [x] 共享 SDK HTTP 校验识别 OpenAI 429 余额和硬配额错误。沿用已有的 `error.code` 与 `error.type` 匹配，返回 `ProviderInsufficientCredits(429)`，跳过同连接短重试并允许切换备援。Windows x64 通过 2 项重试测试和 6 项文本集成测试，覆盖普通 429、Responses 余额错误及错误正文脱敏。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `s01-hard-quota-windows.log` 与 `s01-hard-quota-http-windows.log`。[OpenAI 错误分类](https://developers.openai.com/api/docs/guides/error-codes) · [Laravel AI 对照](https://github.com/laravel/ai/pull/1174)
 - [ ] **S02 应用提示词中间件与故障切换**。核对中间件执行次数、提示与模型覆写、短路、副作用、出站次数和调用 ID。
 - [ ] **S03 Gemini Interactions**。独立于 GenerateContent 核对结构化输出、工具续步、流、用量与终态。

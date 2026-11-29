@@ -102,6 +102,11 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                 }),
             ),
             (429, json!({"error":{"message":"secret service response"}})),
+            (402, json!({"error":{"message":"private DeepSeek balance"}})),
+            (
+                402,
+                json!({"error":{"code":402,"message":"private OpenRouter balance"}}),
+            ),
         ],
     )
     .await;
@@ -205,13 +210,31 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                     assert!(!error.to_string().contains("private billing detail"));
                     "verified"
                 })?;
+                Route::get("/balance-error", || async {
+                    for provider in ["deepseek", "openrouter"] {
+                        let error = agent("")
+                            .prompt_with(
+                                "Check balance",
+                                PromptOptions {
+                                    provider: Some(provider),
+                                    model: Some("fixture-model"),
+                                    timeout: None,
+                                },
+                            )
+                            .await
+                            .unwrap_err();
+                        assert_eq!(error, AiError::ProviderInsufficientCredits(402));
+                        assert!(!error.to_string().contains("private"));
+                    }
+                    "verified"
+                })?;
                 Ok(())
             }))
     })?;
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER=deepseek\nDEEPSEEK_URL={chat_url}\nDEEPSEEK_API_KEY=local-fixture-key\nDEEPSEEK_MODEL=shared-default\nOPENAI_URL={response_url}\nOPENAI_API_KEY=local-fixture-key\nOPENAI_MODEL=unused-default\n"
+            "AI_PROVIDER=deepseek\nDEEPSEEK_URL={chat_url}\nDEEPSEEK_API_KEY=local-fixture-key\nDEEPSEEK_MODEL=shared-default\nOPENAI_URL={response_url}\nOPENAI_API_KEY=local-fixture-key\nOPENAI_MODEL=unused-default\nOPENROUTER_URL={chat_url}\nOPENROUTER_API_KEY=local-fixture-key\n"
         ),
     )?;
     assert_eq!(
@@ -228,6 +251,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
         json!({"verified":true})
     );
     app.get("/quota-error").await?.assert_ok();
+    app.get("/balance-error").await?.assert_ok();
     let chat = chat_server.await?;
     let responses = response_server.await?;
     assert_eq!(chat[0]["model"], "shared-default");
