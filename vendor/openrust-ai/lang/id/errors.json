@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Streaming respons agen gagal.",
   "stream": "Terjadi kesalahan.",
   "approval": {
     "rejected_result": "Pemanggilan alat tidak disetujui.",

@@ -1,4 +1,5 @@
 {
+  "stream_failed": "에이전트 응답 스트리밍에 실패했습니다.",
   "stream": "오류가 발생했습니다.",
   "approval": {
     "rejected_result": "도구 호출이 승인되지 않았습니다.",

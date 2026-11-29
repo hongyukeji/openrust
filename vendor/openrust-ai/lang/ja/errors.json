@@ -1,4 +1,5 @@
 {
+  "stream_failed": "エージェントの応答ストリームが失敗しました。",
   "stream": "エラーが発生しました。",
   "approval": {
     "rejected_result": "ツールの呼び出しは承認されませんでした。",

@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Agent 流生成失败",
   "stream": "发生错误",
   "approval": {
     "rejected_result": "工具调用未获批准",

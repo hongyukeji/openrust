@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Agent 串流生成失敗",
   "stream": "發生錯誤",
   "approval": {
     "rejected_result": "工具呼叫未獲核准",

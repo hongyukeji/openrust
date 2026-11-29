@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Falló la transmisión de la respuesta del agente.",
   "stream": "Se produjo un error.",
   "approval": {
     "rejected_result": "No se aprobó la llamada a la herramienta.",

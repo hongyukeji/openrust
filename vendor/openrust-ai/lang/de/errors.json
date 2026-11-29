@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Das Streaming der Agent-Antwort ist fehlgeschlagen.",
   "stream": "Ein Fehler ist aufgetreten.",
   "approval": {
     "rejected_result": "Der Werkzeugaufruf wurde nicht genehmigt.",

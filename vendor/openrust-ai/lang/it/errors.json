@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Lo streaming della risposta dell’agente non è riuscito.",
   "stream": "Si è verificato un errore.",
   "approval": {
     "rejected_result": "La chiamata allo strumento non è stata approvata.",

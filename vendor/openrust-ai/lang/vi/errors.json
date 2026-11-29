@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Không thể truyền trực tuyến phản hồi của tác tử.",
   "stream": "Đã xảy ra lỗi.",
   "approval": {
     "rejected_result": "Lời gọi công cụ chưa được phê duyệt.",

@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
-    Agent, AgentResponse, AiError, AiResult, StreamEvent, StreamEventData,
+    Agent, AgentResponse, AiError, AiResult, StreamEvent, StreamEventData, localization,
     streaming::StreamResponse,
 };
 
@@ -163,7 +163,7 @@ impl QueuedBroadcast {
             "id": Str::ulid().to_string(),
             "invocation_id": self.invocation_id,
             "type": "stream_failed",
-            "message": "Agent 流生成失败",
+            "message": localization::text("ai::errors.stream_failed", &Default::default(), "Agent 流生成失败"),
             "recoverable": false,
             "timestamp": timestamp,
         });

@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Het streamen van het antwoord van de agent is mislukt.",
   "stream": "Er is een fout opgetreden.",
   "approval": {
     "rejected_result": "De toolaanroep is niet goedgekeurd.",

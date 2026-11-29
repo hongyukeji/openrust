@@ -1,4 +1,5 @@
 {
+  "stream_failed": "La diffusion de la réponse de l’agent a échoué.",
   "stream": "Une erreur est survenue.",
   "approval": {
     "rejected_result": "L’appel de l’outil n’a pas été approuvé.",

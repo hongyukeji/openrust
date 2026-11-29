@@ -127,6 +127,8 @@
   - [x] OpenRouter 语音合成。使用 `OPENROUTER_AUDIO_MODEL` 选择语音模型并复用现有 OpenRouter Bearer 连接。Windows x64 回环经 `Audio::generate_with` 核对 `/audio/speech`、模型、音色、WAV 格式和返回字节。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-speech-windows.log`。正式模型实测见 E11。[OpenRouter Audio API](https://openrouter.ai/blog/announcements/announcing-audio-apis/)
   - [x] OpenRouter 语音转录。使用 `OPENROUTER_TRANSCRIPTION_MODEL` 配置模型。Windows x64 回环通过公开 `Transcription` 入口复用私有 Storage 中的 WAV，验证 multipart、语言、Bearer 认证、转录文本、时长和 Token 用量。说话人区分请求在出站前拒绝。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-transcription-windows.log`。正式模型实测见 E11。[OpenRouter 转录协议](https://openrouter.ai/blog/tutorials/transcription-on-openrouter/)
 - [ ] **S20 18 语运行时验收**。核对剩余工具 Schema、运维错误、HTTP／SSE 文案、应用覆写、回退、并发和 Worker 语言作用域。
+  - [x] 后台 Agent 的 `stream_failed` 消息使用 Worker 应用语言和 `ai::errors.stream_failed`。Windows x64 `main` 经 Artisan 派发，独立子进程并发验收 18 种语言，每种发送两项作业，另验法语应用覆写和未知语言回退英语。回环上游返回带诊断的 400，私有频道终态按原调用 ID 关联，保留事件类型及不可恢复标志。日文回归先复现旧版固定中文消息。证据见 `target/tmp/ai-s01-chat/s20-worker-locale-before.log` 和 `s20-worker-locales-windows.log`。
+  - [x] 同批复验子 Agent Schema、Vercel／AG-UI 失败流和媒体独立 Worker。三项外层测试与媒体子进程夹具通过。日志见 `target/tmp/ai-s01-chat/s20-sdk-regressions-windows.log`。
 
 ## GW-03 网关协议与资源
 

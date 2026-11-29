@@ -1,4 +1,5 @@
 {
+  "stream_failed": "Ajan yanıtının akışı başarısız oldu.",
   "stream": "Bir hata oluştu.",
   "approval": {
     "rejected_result": "Araç çağrısı onaylanmadı.",

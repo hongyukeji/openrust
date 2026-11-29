@@ -1,4 +1,5 @@
 {
+  "stream_failed": "The agent response stream failed.",
   "stream": "An error occurred.",
   "approval": {
     "rejected_result": "The tool call was not approved.",
