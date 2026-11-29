@@ -301,6 +301,7 @@
   - [x] Windows x64 Release 使用两个均可调用同一 Gemini 模型的 Key 验证已创建的缓存归属。另一 Key 的列表为空，详情、TTL 更新、引用生成和删除全部返回 404，回环供应商只收到所有者的请求。所有者完成详情、列表、更新、引用生成和删除，SQLite 四条用量均关联到同一公开缓存名。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-gemini-cache-owner-81a13533/evidence.json`。
   - [x] Windows x64 Release 验证 Gemini 可续传会话、批输入文件、异步向量任务和结果文件归属。另一 Key 查询会话、完成上传、读取或删除输入文件、引用输入文件提交任务、读取或取消或删除任务及下载结果，共九次返回 404，任务列表为空。上述请求均未转发。所有者完成上传、提交和下载，SQLite 仅结算一次。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-gemini-file-owner-0aa6fb42/evidence.json`。
   - [x] Windows x64 Release 使用两个均有相同 Gemini 图片模型权限的 Key 验证图片批次归属。另一 Key 的列表为空，批次详情、条目、单图、ZIP、取消、删除批次和删除输出共七项返回 404，未触发上游请求。所有者读取详情和条目，下载的 PNG 与原图一致，ZIP 返回成功。重复清理保持同一删除时间，上游只删除一次输出。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-image-batch-owner-c740ca8e/evidence.json`。
+  - [x] Windows x64 Release 验证同组、同模型的两个 Key 之间仍隔离异步图片任务。在版本化及根路径分别提交 JSON 与 multipart 编辑任务。另一 Key 的排队状态、完成状态和文件读取在两套路径共 12 次返回 404。所有者在两套路径读取状态并下载同一 PNG。两次 Artisan Worker 运行分别处理两项和零项，回环上游仅收到两次编辑，SQLite 每项各结算一次。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-async-image-owner-245d0c74/evidence.json`。
 - [x] **F03 发布候选 feature 矩阵**。固定源码 `1d24ab7ba` 的 Windows x64 Release 构建通过配置缓存、路由装配和无凭据启动验收，覆盖关闭 AI、仅 SDK、网关运行时关闭和开启四种模式。
   - [x] Windows x64 开发构建以同一源码快照通过关闭 AI、仅 SDK、编译网关但关闭运行时开关、无凭据启用网关四种装配。发布候选仍需按正式制品复验。
 - [x] **F04 发布模板与独立消费者**。发布配置、生成器模板和迁移，编译生成产物并实测 Release HTTP、Artisan 和适用 Worker。
