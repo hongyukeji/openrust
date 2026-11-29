@@ -515,6 +515,34 @@ async fn json_missing_wildcard_path_matches_before_one_final_line_feed() {
 }
 
 #[tokio::test]
+async fn json_canonicalizing_paths_compare_associative_values_recursively() {
+    let mut app = app();
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    r#"{"body":"{\"values\":{\"a\":[3,2],\"b\":1},\"duplicates\":{\"a\":1,\"b\":1}}"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_ok()
+        .assert_json_path_canonicalizing("values", &serde_json::json!({ "x": 1, "y": [2, 3] }))
+        .assert_json_path_canonicalizing("values", &serde_json::json!([1, [2, 3]]))
+        .assert_json_paths_canonicalizing(
+            serde_json::json!({ "values": [1, [2, 3]], "duplicates": [1, 1] })
+                .as_object()
+                .unwrap(),
+        );
+    fails(&response, |response| {
+        response.assert_json_path_canonicalizing("duplicates", &serde_json::json!([1, 2]));
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

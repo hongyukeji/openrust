@@ -54020,8 +54020,8 @@
                     "y": 2
                 }
             ],
-            "passes": false,
-            "failure": "PHPUnit\\Framework\\ExpectationFailedException"
+            "passes": true,
+            "failure": null
         },
         {
             "body": {
@@ -62280,8 +62280,8 @@
                     "y": 2
                 }
             ],
-            "passes": false,
-            "failure": "PHPUnit\\Framework\\ExpectationFailedException"
+            "passes": true,
+            "failure": null
         },
         {
             "body": {

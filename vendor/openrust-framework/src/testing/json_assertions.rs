@@ -310,41 +310,42 @@ fn replace_recursive(actual: &Value, expected: &Value) -> Value {
 
 fn canonical_equal(left: &Value, right: &Value) -> bool {
     if (left.is_array() || left.is_object()) && (right.is_array() || right.is_object()) {
-        let mut left_entries = entries(left);
-        let mut right_entries = entries(right);
-        if left_entries.len() != right_entries.len() {
+        let mut left_values = match left {
+            Value::Array(items) => items.iter().collect::<Vec<_>>(),
+            Value::Object(items) => items.values().collect(),
+            _ => unreachable!(),
+        };
+        let mut right_values = match right {
+            Value::Array(items) => items.iter().collect::<Vec<_>>(),
+            Value::Object(items) => items.values().collect(),
+            _ => unreachable!(),
+        };
+        if left_values.len() != right_values.len() {
             return false;
         }
-        if is_php_list(left) && is_php_list(right) {
-            let rank = |value: &Value| match value {
-                Value::Null => 0,
-                Value::Bool(_) => 1,
-                Value::Number(_) => 2,
-                Value::String(_) => 3,
-                _ => 4,
-            };
-            let order = |(_, left): &(String, Value), (_, right): &(String, Value)| {
-                rank(left).cmp(&rank(right)).then_with(|| {
-                    if left.is_array() || left.is_object() {
-                        serialized(left).cmp(&serialized(right))
-                    } else {
-                        scalar_order(left, right)
-                    }
-                })
-            };
-            left_entries.sort_by(order);
-            right_entries.sort_by(order);
-            left_entries
-                .iter()
-                .zip(&right_entries)
-                .all(|((_, left), (_, right))| canonical_equal(left, right))
-        } else {
-            left_entries.iter().all(|(key, value)| {
-                right_entries
-                    .iter()
-                    .any(|(other, item)| key == other && canonical_equal(value, item))
+        // PHPUnit 在每一层按值排序并重建索引，关联键不参与该层比较。
+        let rank = |value: &Value| match value {
+            Value::Null => 0,
+            Value::Bool(_) => 1,
+            Value::Number(_) => 2,
+            Value::String(_) => 3,
+            _ => 4,
+        };
+        let order = |left: &&Value, right: &&Value| {
+            rank(left).cmp(&rank(right)).then_with(|| {
+                if left.is_array() || left.is_object() {
+                    serialized(left).cmp(&serialized(right))
+                } else {
+                    scalar_order(left, right)
+                }
             })
-        }
+        };
+        left_values.sort_by(order);
+        right_values.sort_by(order);
+        left_values
+            .into_iter()
+            .zip(right_values)
+            .all(|(left, right)| canonical_equal(left, right))
     } else if left.is_array() || left.is_object() || right.is_array() || right.is_object() {
         false
     } else if (left.is_string() || right.is_string()) && !left.is_boolean() && !right.is_boolean() {
