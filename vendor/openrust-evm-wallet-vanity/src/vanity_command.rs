@@ -165,7 +165,7 @@ impl Request {
         for (key, field) in [
             ("prefix", &mut rule.prefix),
             ("suffix", &mut rule.suffix),
-            ("exclude", &mut rule.exclude_middle),
+            ("exclude", &mut rule.exclude),
         ] {
             if let Some(value) = get(key) {
                 *field = value;
@@ -204,7 +204,7 @@ impl Request {
                 report(search::Report::Details(vec![
                     ("prefix", format!("{:?}", rule.prefix)),
                     ("suffix", format!("{:?}", rule.suffix)),
-                    ("exclude", format!("{:?}", rule.exclude_middle)),
+                    ("exclude", format!("{:?}", rule.exclude)),
                     ("probability", format!("{probability:e}")),
                     ("attempts", format!("{:.6e}", probability.recip())),
                 ]));
@@ -291,7 +291,7 @@ impl Request {
             report(search::Report::Details(vec![
                 ("prefix", rule_value(&task.rule.prefix)),
                 ("suffix", rule_value(&task.rule.suffix)),
-                ("exclude", rule_value(&task.rule.exclude_middle)),
+                ("exclude", rule_value(&task.rule.exclude)),
                 ("target", target),
                 ("saved", task.saved.to_string()),
             ]));

@@ -2,11 +2,22 @@ use openrust_evm_wallet_vanity::vanity::Rule;
 use openrust_web3::alloy::primitives::Address;
 
 #[test]
+fn rule_writes_exclude_and_reads_existing_checkpoints() {
+    let rule: Rule =
+        serde_json::from_value(serde_json::json!({ "exclude_middle": "4,7" })).unwrap();
+    assert_eq!(rule.exclude, "4,7");
+    assert_eq!(
+        serde_json::to_value(rule).unwrap(),
+        serde_json::json!({ "prefix": "", "suffix": "", "exclude": "4,7" })
+    );
+}
+
+#[test]
 fn matcher_checks_nibbles_and_only_excludes_middle() {
     let check = |start: &str, end: &str, exclude: &str| Rule {
         prefix: start.into(),
         suffix: end.into(),
-        exclude_middle: exclude.into(),
+        exclude: exclude.into(),
     };
     let address: Address = format!("0x4a{}b4", "0".repeat(36)).parse().unwrap();
     assert!(check("4A", "B4", "4").compile().unwrap().matches(address));

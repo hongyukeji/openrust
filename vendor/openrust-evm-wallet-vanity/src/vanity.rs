@@ -10,7 +10,8 @@ use crate::{Error, invalid};
 pub struct Rule {
     pub prefix: String,
     pub suffix: String,
-    pub exclude_middle: String,
+    #[serde(alias = "exclude_middle")]
+    pub exclude: String,
 }
 
 #[derive(PartialEq, Eq)]
@@ -25,7 +26,7 @@ impl Rule {
         let prefix = digits(&self.prefix)?;
         let suffix = digits(&self.suffix)?;
         let mut excluded = 0;
-        for item in self.exclude_middle.split(',') {
+        for item in self.exclude.split(',') {
             for digit in digits(item.trim())? {
                 excluded |= 1 << digit;
             }
