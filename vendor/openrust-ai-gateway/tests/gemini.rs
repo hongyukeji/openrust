@@ -213,7 +213,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             }))
         .route("/v1beta/batches/embed-fixture:cancel", axum::routing::post(move || async move {
             assert!(cancel);
-            cancel_state.store(true, std::sync::atomic::Ordering::SeqCst);
+            assert!(!cancel_state.swap(true, std::sync::atomic::Ordering::SeqCst));
             ([(http::header::CONTENT_TYPE, "application/json")], "{}")
         }))
         .route("/download/v1beta/files/embed-results:download", axum::routing::get(move || {
@@ -239,10 +239,12 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             }
             let cancelled = cancelled.clone();
             async move {
-                let job = if cancel {
-                    assert!(cancelled.load(std::sync::atomic::Ordering::SeqCst));
+                let job = if cancel && cancelled.load(std::sync::atomic::Ordering::SeqCst) {
                     json!({"name":"batches/embed-fixture","done":true,"metadata":{"state":"BATCH_STATE_CANCELLED"},
                         "error":{"code":1,"message":"cancelled"}})
+                } else if cancel {
+                    json!({"name":"batches/embed-fixture","done":false,
+                        "metadata":{"state":"BATCH_STATE_RUNNING"}})
                 } else { job };
                 ([(http::header::CONTENT_TYPE, "application/json")], job.to_string())
             }
@@ -328,6 +330,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             .header("x-goog-api-key", "embed-caller")
             .body(Body::empty())
     };
+    let cancel_path = format!("/v1beta/{name}:cancel");
     if file {
         for _ in 0..2 {
             let pending = app.call(delete_batch()?).await?;
@@ -337,18 +340,30 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
         assert_eq!(deletes.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
     if cancel {
-        let path = format!("/v1beta/{name}:cancel");
-        let denied = send(&mut app, &path, Some("other-caller"), Some(json!({}))).await?;
+        let denied = send(
+            &mut app,
+            &cancel_path,
+            Some("other-caller"),
+            Some(json!({})),
+        )
+        .await?;
         assert_eq!(denied.status(), StatusCode::NOT_FOUND);
-        send(&mut app, &path, key, Some(json!({})))
-            .await?
-            .assert_ok();
+        for _ in 0..2 {
+            send(&mut app, &cancel_path, key, Some(json!({})))
+                .await?
+                .assert_ok();
+        }
         let balance = app.artisan(["ai:gateway:budget:show", "embed"]).await;
         balance.assert_successful();
         assert_eq!(
             serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
             "0.04"
         );
+    }
+    if !cancel {
+        send(&mut app, &cancel_path, key, Some(json!({})))
+            .await?
+            .assert_ok();
     }
     for read in 0..2 {
         let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;

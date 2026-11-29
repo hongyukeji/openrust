@@ -553,6 +553,18 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
             Err(error) => error,
         },
         Action::Cancel => {
+            let job = match fetch(&batch, target).await {
+                Ok(job) => job,
+                Err(error) => return error,
+            };
+            if job["done"] == true
+                || matches!(
+                    super::image_batches::status(&job),
+                    "completed" | "failed" | "cancelled"
+                )
+            {
+                return Response::json(StatusCode::OK, json!({}));
+            }
             let upstream = match provider
                 .send_batch(GeminiBatchRequest::Cancel { name })
                 .await
