@@ -92,23 +92,45 @@ fn image_batch_app(
 
 #[tokio::test]
 async fn gemini_embedding_batch_bills_only_input_tokens() -> TestResult {
-    embedding_batch(false).await
+    embedding_batch(EmbeddingOutcome::Success).await
 }
 
 #[tokio::test]
 async fn gemini_embedding_batch_cancellation_releases_receivable_after_restart() -> TestResult {
-    embedding_batch(true).await
+    embedding_batch(EmbeddingOutcome::Cancelled).await
 }
 
-async fn embedding_batch(cancel: bool) -> TestResult {
+#[tokio::test]
+async fn gemini_embedding_batch_partial_success_retains_cost_hold() -> TestResult {
+    embedding_batch(EmbeddingOutcome::Partial).await
+}
+
+enum EmbeddingOutcome {
+    Success,
+    Partial,
+    Cancelled,
+}
+
+async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
+    let cancel = matches!(outcome, EmbeddingOutcome::Cancelled);
+    let partial = matches!(outcome, EmbeddingOutcome::Partial);
+    let receivable = match outcome {
+        EmbeddingOutcome::Success => "0.012",
+        EmbeddingOutcome::Partial => "0.005",
+        EmbeddingOutcome::Cancelled => "0",
+    };
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/v1beta", listener.local_addr()?);
-    let job = json!({"name":"batches/embed-fixture","done":true,
+    let mut job = json!({"name":"batches/embed-fixture","done":true,
     "metadata":{"state":"BATCH_STATE_SUCCEEDED"},
     "response":{"inlinedResponses":{"inlinedResponses":[
         {"response":{"embedding":{"values":[0.25]},"usageMetadata":{"promptTokenCount":5}}},
         {"response":{"embedding":{"values":[0.5]},"usageMetadata":{"promptTokenCount":7}}}
     ]}}});
+    if partial {
+        job["response"]["inlinedResponses"]["inlinedResponses"][1] =
+            json!({"error":{"code":13,"message":"item failed"}});
+    }
     let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel_state = cancelled.clone();
     let router = axum::Router::new()
@@ -192,16 +214,21 @@ async fn embedding_batch(cancel: bool) -> TestResult {
     assert_eq!(ledger["usage"][0]["upstream_request_id"], "embed-submit");
     assert_eq!(
         ledger["usage"][0]["input_tokens"],
-        if cancel { Value::Null } else { json!(12) }
+        match outcome {
+            EmbeddingOutcome::Success => json!(12),
+            EmbeddingOutcome::Partial => json!(5),
+            EmbeddingOutcome::Cancelled => Value::Null,
+        }
     );
     assert!(ledger["usage"][0]["output_tokens"].is_null());
     let charges = ledger["charges"].as_array().unwrap();
     assert_eq!(charges.len(), 2);
     for charge in charges {
-        let amount = match (cancel, charge["direction"].as_str()) {
-            (true, Some("cost")) => Value::Null,
-            (true, _) => json!("0"),
-            (false, _) => json!("0.012"),
+        let amount = if (cancel || partial) && charge["direction"] == "cost" {
+            assert_eq!(charge["state"], "awaiting_usage");
+            Value::Null
+        } else {
+            json!(receivable)
         };
         assert_eq!(charge["amount"], amount);
     }
@@ -209,19 +236,19 @@ async fn embedding_batch(cancel: bool) -> TestResult {
     balance.assert_successful();
     let balance: Value = serde_json::from_str(&balance.stdout)?;
     assert_eq!(balance["reserved"], "0");
-    assert_eq!(
-        balance["booked_within_limit"],
-        if cancel { "0" } else { "0.012" }
-    );
+    assert_eq!(balance["booked_within_limit"], receivable);
     let account = app
         .artisan(["ai:gateway:budget:show", "gemini", "--account"])
         .await;
     account.assert_successful();
     let account: Value = serde_json::from_str(&account.stdout)?;
-    assert_eq!(account["reserved"], if cancel { "0.04" } else { "0" });
+    assert_eq!(
+        account["reserved"],
+        if cancel || partial { "0.04" } else { "0" }
+    );
     assert_eq!(
         account["booked_within_limit"],
-        if cancel { "0" } else { "0.012" }
+        if cancel || partial { "0" } else { "0.012" }
     );
     if cancel {
         let attempt = ledger["usage"][0]["id"].as_str().unwrap();
