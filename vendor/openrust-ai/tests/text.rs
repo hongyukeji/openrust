@@ -353,6 +353,127 @@ async fn azure_responses_file_attachment_stays_on_the_file_connection() -> TestR
     check_responses_file_attachment(true).await
 }
 
+#[tokio::test]
+async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
+    const PDF: &[u8] = b"%PDF-1.7\nAzure file upload fixture\n%%EOF";
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let server = tokio::spawn(async move {
+        for endpoint in ["files", "responses"] {
+            let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await.unwrap();
+            assert_eq!(
+                line.trim_end(),
+                format!("POST /openai/v1/{endpoint} HTTP/1.1")
+            );
+            let mut headers = http::HeaderMap::new();
+            loop {
+                line.clear();
+                assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+                let (name, value) = line.split_once(':').unwrap();
+                headers.insert(
+                    http::header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                    http::HeaderValue::from_str(value.trim()).unwrap(),
+                );
+            }
+            assert_eq!(headers["api-key"], "fixture-key");
+            assert!(!headers.contains_key("authorization"));
+            let length = headers["content-length"].to_str().unwrap().parse().unwrap();
+            let mut body = vec![0; length];
+            socket.read_exact(&mut body).await.unwrap();
+            let response = if endpoint == "files" {
+                let boundary = headers["content-type"]
+                    .to_str()
+                    .unwrap()
+                    .strip_prefix("multipart/form-data; boundary=")
+                    .unwrap();
+                assert!(body.ends_with(format!("--{boundary}--\r\n").as_bytes()));
+                let fields = String::from_utf8(body).unwrap();
+                let parts: Vec<_> = fields
+                    .split(&format!("--{boundary}"))
+                    .filter_map(|part| part.split_once("\r\n\r\n"))
+                    .collect();
+                let (_, purpose) = parts
+                    .iter()
+                    .find(|(headers, _)| headers.contains("name=\"purpose\""))
+                    .unwrap();
+                assert_eq!(*purpose, "assistants\r\n");
+                let (headers, file) = parts
+                    .iter()
+                    .find(|(headers, _)| headers.contains("name=\"file\"; filename=\"report.pdf\""))
+                    .unwrap();
+                assert!(headers.contains("application/pdf"));
+                assert_eq!(file.strip_suffix("\r\n").unwrap().as_bytes(), PDF);
+                json!({"id":"file-uploaded","filename":"report.pdf","purpose":"assistants"})
+            } else {
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(body["model"], "vision-deployment");
+                assert_eq!(
+                    body["input"][0]["content"][1],
+                    json!({"type":"input_file","file_id":"file-uploaded"})
+                );
+                json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]})
+            };
+            let response = response.to_string();
+            let wire = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                response.len(),
+            );
+            socket.get_mut().write_all(wire.as_bytes()).await.unwrap();
+        }
+    });
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/azure-file-upload", || async {
+                    let upload = openrust_ai::FileUpload::from_bytes(PDF, "report.pdf")
+                        .unwrap()
+                        .with_mime_type("application/pdf")
+                        .unwrap();
+                    let file = openrust_ai::Files::put(upload, Some("azure"))
+                        .await
+                        .unwrap();
+                    let response = agent("")
+                        .with_messages([Message::user_with_attachments(
+                            "Read the report",
+                            [file.attachment().unwrap()],
+                        )])
+                        .prompt_with(
+                            "Summarize",
+                            PromptOptions {
+                                provider: Some("azure"),
+                                ..Default::default()
+                            },
+                        )
+                        .await
+                        .unwrap();
+                    assert_eq!(response.text, "ok");
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AZURE_OPENAI_URL=http://{address}\nAZURE_OPENAI_API_KEY=fixture-key\nAZURE_OPENAI_DEPLOYMENT=vision-deployment\n"
+        ),
+    )?;
+    app.get("/azure-file-upload").await?.assert_ok();
+    server.await?;
+    Ok(())
+}
+
 async fn check_responses_file_attachment(azure: bool) -> TestResult {
     use openrust::http::client::{Factory, Response as ClientResponse};
     use openrust_ai::{ConversationParticipant, RemembersConversations};
