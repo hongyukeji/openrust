@@ -42,6 +42,129 @@ impl Agent for FileConversation {
 
 impl openrust_ai::RemembersConversations for FileConversation {}
 
+#[test]
+fn responses_file_history_survives_process_restart() -> TestResult {
+    let workspace = TestApp::create(|builder| builder)?;
+    let database = workspace.root().join("file-history.sqlite");
+    let conversation = workspace.root().join("conversation-id");
+    for phase in ["create", "resume", "rotated"] {
+        let output = std::process::Command::new(std::env::current_exe()?)
+            .args([
+                "--ignored",
+                "--exact",
+                "responses_file_history_process_fixture",
+            ])
+            .env("AI_FILE_HISTORY_PHASE", phase)
+            .env("AI_FILE_HISTORY_DATABASE", &database)
+            .env("AI_FILE_HISTORY_CONVERSATION", &conversation)
+            .output()?;
+        assert!(
+            output.status.success(),
+            "{phase}: {}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "由文件历史跨进程验收启动"]
+async fn responses_file_history_process_fixture() -> TestResult {
+    use openrust::http::client::{Factory, Response as ClientResponse};
+    use openrust_ai::{ConversationParticipant, RemembersConversations};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    static MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
+        &[openrust::database::migrations::MigrationEntry::new(
+            "database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs",
+            &conversation_migration::Definition,
+        )];
+    let phase = std::env::var("AI_FILE_HISTORY_PHASE")?;
+    let mut app = TestApp::create(|builder| {
+        builder.with_migrations(MIGRATIONS).with_providers(package_providers())
+            .with_config(|path, env| {
+                let mut config = support::config(path, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["conversations"]["generate_title"] = false.into();
+                config.insert("ai".into(), ai);
+                config.insert("database".into(), json!({"default":"sqlite","connections":{
+                    "sqlite":{"driver":"sqlite","database":std::env::var("AI_FILE_HISTORY_DATABASE").unwrap()}
+                }}));
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/file-history", || async {
+                    let phase = std::env::var("AI_FILE_HISTORY_PHASE").unwrap();
+                    let path = std::env::var_os("AI_FILE_HISTORY_CONVERSATION").unwrap();
+                    let owner = ConversationParticipant::new("Reader", "owner");
+                    if phase == "create" {
+                        let file = openrust_ai::Files::get("file-fixture", Some("openai")).await.unwrap();
+                        let first = Box::pin(FileConversation(vec![file.attachment().unwrap()])
+                            .for_participant(owner).prompt("Read the report")).await.unwrap();
+                        fs::write(path, first.conversation_id).unwrap();
+                    } else {
+                        let id = fs::read_to_string(path).unwrap();
+                        let result = Box::pin(FileConversation(Vec::new())
+                            .r#continue(id, owner).prompt("Follow up")).await;
+                        if phase == "rotated" {
+                            assert!(matches!(result, Err(AiError::AttachmentsNotSupported)));
+                        } else {
+                            assert_eq!(result.unwrap().response.text, "ok");
+                        }
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    let key = if phase == "rotated" {
+        "rotated-fixture-key"
+    } else {
+        "fixture-key"
+    };
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=openai\nOPENAI_URL=https://file.fixture.invalid/v1\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\n",
+        ),
+    )?;
+    if phase == "create" {
+        app.artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+    } else {
+        app.boot().await?;
+    }
+    let factory = app.app().make::<Factory>().await?;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    factory.fake(move |request| {
+        observed.fetch_add(1, Ordering::SeqCst);
+        let body = match request.url().path() {
+            "/v1/files/file-fixture" => json!({"id":"file-fixture","filename":"report.pdf"}),
+            "/v1/responses" => {
+                let input: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(input["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
+                json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]})
+            }
+            path => panic!("意外请求路径 {path}"),
+        };
+        Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
+    });
+    app.get("/file-history").await?.assert_ok();
+    assert_eq!(
+        calls.load(Ordering::SeqCst),
+        match phase.as_str() {
+            "create" => 2,
+            "resume" => 1,
+            "rotated" => 0,
+            _ => panic!("未知验收阶段"),
+        }
+    );
+    Ok(())
+}
+
 #[tokio::test]
 async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult {
     use openrust::http::client::{Factory, Response as ClientResponse};
