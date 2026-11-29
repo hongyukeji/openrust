@@ -95,12 +95,15 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             gateway["keys"] = json!({
                 "a":{"key_env":"ARK_A","models":["public-ark"]},
                 "b":{"key_env":"ARK_B","models":["public-ark"]},
-                "c":{"key_env":"ARK_C","models":["other"]}
+                "c":{"key_env":"ARK_C","models":["other"]},
+                "quota":{"key_env":"ARK_QUOTA","group":"quota"}
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["groups"]["team"] = json!({"models":["public-ark"],
                 "budget":{"currency":"USD","daily_limit":"3","max_output_tokens":5}});
             gateway["keys"]["a"]["group"] = json!("team");
+            gateway["groups"]["quota"] = json!({"models":["public-ark"],
+                "quota":{"output_tokens_per_day":1000000,"max_output_tokens":500000}});
             gateway["accounts"]["ark"]["budget"] =
                 json!({"currency":"CNY","daily_limit":"1.6","max_output_tokens":5});
             gateway["billing"] = json!({
@@ -123,7 +126,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
     std::fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nARK_URL=http://{address}/api/v3\nARK_SECRET=video-fixture\nARK_A=ark-a\nARK_B=ark-b\nARK_C=ark-c\n"
+            "AI_GATEWAY_ENABLED=true\nARK_URL=http://{address}/api/v3\nARK_SECRET=video-fixture\nARK_A=ark-a\nARK_B=ark-b\nARK_C=ark-c\nARK_QUOTA=ark-quota\n"
         ),
     )?;
     app.artisan(["migrate", "--force"])
@@ -140,6 +143,19 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         )?)
         .await?;
     assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+    let limited = app
+        .call(request(
+            "POST",
+            format!("/api/v3{tasks}"),
+            "ark-quota",
+            &payload,
+        )?)
+        .await?;
+    assert_eq!(limited.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        limited.json::<Value>()?["error"]["message"],
+        "方舟视频任务暂无法核定输出 Token 配额"
+    );
     let created = app
         .call(request(
             "POST",

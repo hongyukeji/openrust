@@ -1275,3 +1275,5 @@ B07 方舟视频使用 ai:gateway:videos:recover --ark 按批查询已登记任�
 B07 方舟视频货币硬预算使用上下游价表的 video_max_cost 预占单任务费用。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过方舟预算定向验收 1 项，验证 USD 分组、CNY 账户各自耗尽拒绝，取消释放，成功任务应收实扣并保留待核销成本。SQLite 另通过 xAI 视频回归 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-budget-*.log。
 
 B07 方舟视频模拟账单在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 1 项定向验收。相同上游任务 ID 的其他连接账单无法释放 CNY 0.8 账户预占。正确连接的账单按任务 ID 匹配，重复导入和重复核销只扣一次 CNY 0.5，账户预占归零。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-reconcile-*.log。真实账单仍需相应项目账单权限。
+
+B07 方舟创建接口没有可执行的单任务输出 Token 上限。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 1 项定向验收，已配置输出 Token 硬配额的密钥提交方舟视频会在出站前返回 400，任务、用量及费用行数维持预期。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-quota-*.log。协议依据见[方舟创建任务](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)及[方舟查询任务](https://docs.volcengine.com/docs/ark/get-video-generation-task-api?lang=zh)。
