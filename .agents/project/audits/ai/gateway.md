@@ -1007,6 +1007,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 经独立 HTTP、Artisan 和本地 Gem
 
 - [Google API 系统参数](https://cloud.google.com/apis/docs/system-parameters) · [Gemini 流式生成与候选](https://ai.google.dev/api/generate-content#method:-models.streamgeneratecontent) · [固定 Sub2API Gemini 路由](https://github.com/Wei-Shaw/sub2api/blob/0f6671457132425d1b84f3d80536b53e02942424/backend/internal/handler/gemini_v1beta_handler.go)
 
+Gemini 原生连接通过 Google 生成入口保留函数调用 ID、思考签名、结构化 Schema 和推理用量。Windows x64 的 G03 回环验收覆盖带签名的 SSE 工具调用以及结构化续步。只发布该原生连接时，Chat Completions、Responses 和 Messages 的普通与 SSE 生成请求均在出站前返回对应协议的 400。跨协议计数使用独立的适配器。见 [G03](todo.md#gw-03-网关协议与资源)及 [Gemini 跨协议输入计数](#gemini-跨协议输入计数)。
+
 ## GW-03 Gemini 原生向量网关
 
 配置模型的 `embedContent` 和 `batchEmbedContents` 后，`/v1beta/models` 仅向获准 Key 显示当前模型支持的动作。正文可省略模型，或与路径中的公开别名一致。网关替换单条和批量项的模型为真实上游资源名，保持向量结构及 Token 用量。Gemini 同协议入口拒绝共享凭证的 `fileData` 与缓存资源，函数参数中同名的普通应用字段仍可转发。

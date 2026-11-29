@@ -131,7 +131,8 @@
   - [x] 两个方向分别通过普通和 SSE 入口提交含签名推理的历史、服务端网页搜索声明，共八次在出站前返回 400，错误体未回显签名。两项 HTTP 集成测试通过，继续覆盖双向内联附件、可见文本和用量。日志见 `target/tmp/ai-s01-chat/g02-advanced-windows.log`。
   - [x] Messages 转 Responses 的普通及 SSE 路由经 Windows x64 回环验收。文本、内联 PNG、PDF 和后续文本按原顺序发送，保持附件的 Base64 字节，PDF 标题作为文件名。远程图片返回 Anthropic 400 `invalid_request_error`。HTTP、Chat 转 Messages 及输入计数共 35 项测试通过。日志见 `target/tmp/ai-s01-chat/g02-messages-media-windows.log`。
   - [x] Responses 转 Messages 的普通及 SSE 路由经 Windows x64 回环验收。用户消息内的 PNG 与 PDF 保持顺序和原始 Base64，PDF 文件名映射为文档标题。远程图片返回 400 `unsupported_conversion`。日志见 `target/tmp/ai-s01-chat/g02-media-windows.log`。[Responses 文件输入](https://developers.openai.com/api/docs/guides/file-inputs)
-- [ ] **G03 Gemini 跨协议裁决**。按适用入站协议核对文本流、工具及签名关联、结构化输出和用量。
+- [x] **G03 Gemini 跨协议裁决**。本地已验收 Gemini 原生入口的文本流、工具签名、结构化输出和用量，以及三条跨协议生成入口的拒绝行为。跨协议计数见 G08，真实 Gemini 项目见 E10。
+  - [x] Windows x64 回环确认，仅发布 Gemini 原生连接的模型在 Chat Completions、Responses 和 Messages 的普通及 SSE 入口均于出站前返回 400。原生路由的文本流、结构化续步和用量回归通过。日志见 `target/tmp/ai-s01-chat/g03-protocol-windows.log`。
   - [x] Windows x64 回环复验原生 Gemini 网关的流式函数调用与结构化续步。客户端收到函数 ID、思考签名和推理 Token，用原样模型消息和匹配 ID 提交工具结果。回环上游核对签名、函数 ID、JSON Schema 和私有模型路由，客户端收到公开模型名和 JSON 文本。日志见 `target/tmp/ai-s01-chat/g03-native-windows.log`。
 - [ ] **G04 Responses 持久状态与子路径**。分别核对 `store`、`previous_response_id`、`background` 和外部资源引用的准入及跨租户拒绝。
   - [x] [独立 Compact 暴露、归属与回放](gateway.md#responses-独立压缩与归属校验)已通过本地三库。

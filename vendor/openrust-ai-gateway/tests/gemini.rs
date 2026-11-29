@@ -1300,6 +1300,40 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
         StatusCode::OK
     );
     let key = Some("downstream-gemini");
+    for (path, payload) in [
+        (
+            "/v1/chat/completions",
+            json!({"messages":[{"role":"user","content":"Hi."}]}),
+        ),
+        ("/v1/responses", json!({"input":"Hi."})),
+        (
+            "/v1/messages",
+            json!({"messages":[{"role":"user","content":"Hi."}],"max_tokens":8}),
+        ),
+    ] {
+        for stream in [false, true] {
+            let mut payload = payload.clone();
+            payload["model"] = "public-gemini".into();
+            payload["stream"] = stream.into();
+            let auth = if path == "/v1/messages" {
+                ("x-api-key", "downstream-gemini")
+            } else {
+                ("authorization", "Bearer downstream-gemini")
+            };
+            let request = http::Request::post(path)
+                .header(auth.0, auth.1)
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))?;
+            let rejection = app.call(request).await?;
+            assert_eq!(rejection.status(), StatusCode::BAD_REQUEST, "{path}");
+            let error = rejection.json::<Value>()?;
+            if path == "/v1/messages" {
+                assert_eq!(error["error"]["type"], "invalid_request_error");
+            } else {
+                assert_eq!(error["error"]["code"], "unsupported_endpoint");
+            }
+        }
+    }
     let denied = send(&mut app, "/v1beta/models", Some("server-gemini"), None).await?;
     assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
     assert_eq!(
