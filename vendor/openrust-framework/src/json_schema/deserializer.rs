@@ -6,6 +6,22 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value};
 
 type ResolvedBranches = (Vec<(Value, Vec<String>)>, bool);
+const TYPE_CONSTRAINTS: &[&str] = &[
+    "minLength",
+    "maxLength",
+    "pattern",
+    "format",
+    "minimum",
+    "maximum",
+    "multipleOf",
+    "items",
+    "minItems",
+    "maxItems",
+    "uniqueItems",
+    "properties",
+    "required",
+    "additionalProperties",
+];
 
 /// 解析模式子集，只展开根模式中的本地引用，不访问网络。
 pub struct Deserializer {
@@ -23,7 +39,7 @@ impl Deserializer {
         Self::parse(schema, false)
     }
 
-    /// 工具参数 Schema 展开 allOf，无效引用保留同级字段，无类型线索时使用字符串。
+    /// 工具参数 Schema 展开 allOf 和对象 oneOf，无效引用保留同级字段。
     pub fn deserialize_with_reference_fallback(schema: Value) -> Result<Type, SchemaError> {
         Self::parse(schema, true)
     }
@@ -47,6 +63,7 @@ impl Deserializer {
         let (mut schema, mut refs) = self.resolve(schema, refs)?;
         if self.reference_fallback {
             schema = self.flatten_all_of(schema, &mut refs, depth)?;
+            self.merge_object_one_of(&mut schema, &refs, depth)?;
         }
         if let Some(branches) = schema.get("anyOf").and_then(Value::as_array) {
             let (branches, nullable) = self.branches(branches, &refs, true)?;
@@ -88,23 +105,7 @@ impl Deserializer {
         }
         let (names, nullable_from_type, union) = self.names(&schema)?;
         let mut result = if union {
-            let constrained = [
-                "minLength",
-                "maxLength",
-                "pattern",
-                "format",
-                "minimum",
-                "maximum",
-                "multipleOf",
-                "items",
-                "minItems",
-                "maxItems",
-                "uniqueItems",
-                "properties",
-                "required",
-                "additionalProperties",
-            ];
-            if constrained.iter().any(|key| schema.contains_key(*key)) {
+            if TYPE_CONSTRAINTS.iter().any(|key| schema.contains_key(*key)) {
                 return Err(SchemaError::new("多类型联合模式不支持类型专有约束"));
             }
             Type::from(UnionType::new(names)?)
@@ -302,6 +303,187 @@ impl Deserializer {
         Ok(())
     }
 
+    fn merge_object_one_of(
+        &mut self,
+        schema: &mut Map<String, Value>,
+        refs: &[String],
+        depth: usize,
+    ) -> Result<(), SchemaError> {
+        let Some(branches) = schema.get("oneOf").and_then(Value::as_array) else {
+            return Ok(());
+        };
+        let mut objects = Vec::new();
+        let mut nullable = false;
+        for branch in branches.iter().filter(|branch| branch.is_object()) {
+            self.visit(depth + 1)?;
+            let (branch, branch_refs) = self.resolve(branch.clone(), refs.to_vec())?;
+            if branch
+                .get("type")
+                .is_some_and(|kind| kind == "null" || kind == &serde_json::json!(["null"]))
+            {
+                nullable = true;
+                continue;
+            }
+            if branch.is_empty() {
+                continue;
+            }
+            let branch = self.build(Value::Object(branch), branch_refs, depth + 1)?;
+            if matches!(branch.kind, Kind::Object(_)) {
+                objects.push(Self::object(&branch.to_array()?)?.clone());
+            }
+        }
+        if objects.is_empty() {
+            return Ok(());
+        }
+        schema.remove("oneOf");
+        if objects.len() == 1 {
+            self.overlay_schema(schema, objects.pop().unwrap(), depth)?;
+        } else {
+            *schema = self.merge_object_variants(objects, std::mem::take(schema), depth)?;
+        }
+        if nullable {
+            schema.insert("type".into(), serde_json::json!(["object", "null"]));
+        }
+        Ok(())
+    }
+
+    fn merge_object_variants(
+        &mut self,
+        variants: Vec<Map<String, Value>>,
+        mut outer: Map<String, Value>,
+        depth: usize,
+    ) -> Result<Map<String, Value>, SchemaError> {
+        self.visit(depth)?;
+        let nullable = variants
+            .iter()
+            .any(|variant| variant.get("type").is_some_and(Value::is_array));
+        let closed = variants
+            .iter()
+            .all(|variant| variant.get("additionalProperties") == Some(&Value::Bool(false)));
+        let description = variants
+            .iter()
+            .find_map(|variant| variant.get("description").cloned());
+        let mut required_sets = variants
+            .iter()
+            .filter_map(|variant| variant.get("required").and_then(Value::as_array));
+        let mut required = required_sets.next().cloned().unwrap_or_default();
+        if let Some(second) = required_sets.next() {
+            required.retain(|name| second.contains(name));
+            for names in required_sets {
+                required.retain(|name| names.contains(name));
+            }
+        } else {
+            required.clear();
+        }
+        for name in take_array(&mut outer, "required") {
+            if !required.contains(&name) {
+                required.push(name);
+            }
+        }
+        let mut lists = IndexMap::<String, Vec<Value>>::new();
+        for mut variant in variants {
+            for (name, property) in take_properties(&mut variant) {
+                lists.entry(name).or_default().push(property);
+            }
+        }
+        for (name, property) in take_properties(&mut outer) {
+            lists.entry(name).or_default().push(property);
+        }
+        let mut properties = Map::new();
+        for (name, list) in lists {
+            properties.insert(name, self.merge_variant_properties(list, depth + 1)?);
+        }
+        let kind = if nullable {
+            serde_json::json!(["object", "null"])
+        } else {
+            Value::from("object")
+        };
+        outer.insert("type".into(), kind);
+        outer.insert("properties".into(), properties.into());
+        if !required.is_empty() {
+            outer.insert("required".into(), required.into());
+        }
+        if let Some(description) = description {
+            outer.entry("description").or_insert(description);
+        }
+        if closed {
+            outer
+                .entry("additionalProperties")
+                .or_insert(Value::Bool(false));
+        }
+        Ok(outer)
+    }
+
+    fn merge_variant_properties(
+        &mut self,
+        values: Vec<Value>,
+        depth: usize,
+    ) -> Result<Value, SchemaError> {
+        self.visit(depth)?;
+        if values.len() == 1 {
+            return Ok(values.into_iter().next().unwrap());
+        }
+        let mut objects = Vec::new();
+        let mut merged = Map::new();
+        let mut types = Vec::new();
+        let mut enums = Vec::new();
+        for value in values {
+            let Value::Object(mut value) = value else {
+                continue;
+            };
+            if value.get("type").is_some_and(|kind| {
+                kind == "object" || kind == &serde_json::json!(["object", "null"])
+            }) {
+                objects.push(value);
+                continue;
+            }
+            if let Some(kind) = value.get("type") {
+                let names = kind
+                    .as_array()
+                    .map(Vec::as_slice)
+                    .unwrap_or_else(|| std::slice::from_ref(kind));
+                for name in names {
+                    if !types.contains(name) {
+                        types.push(name.clone());
+                    }
+                }
+            }
+            for item in take_array(&mut value, "enum") {
+                if !enums.contains(&item) {
+                    enums.push(item);
+                }
+            }
+            merged.extend(value);
+        }
+        match objects.len() {
+            0 => {}
+            1 => return Ok(objects.pop().unwrap().into()),
+            _ => {
+                return self
+                    .merge_object_variants(objects, Map::new(), depth)
+                    .map(Value::Object);
+            }
+        }
+        if !merged.contains_key("items") && !types.is_empty() {
+            let nonnull = types.iter().filter(|value| *value != "null").count();
+            if nonnull > 1 {
+                for key in TYPE_CONSTRAINTS {
+                    merged.remove(*key);
+                }
+            }
+            let kind = if types.len() == 1 {
+                types.pop().unwrap()
+            } else {
+                types.into()
+            };
+            merged.insert("type".into(), kind);
+        }
+        if !enums.is_empty() {
+            merged.insert("enum".into(), enums.into());
+        }
+        Ok(merged.into())
+    }
+
     fn common(&self, result: &mut Type, schema: &Map<String, Value>) -> Result<(), SchemaError> {
         for key in ["title", "description"] {
             if let Some(value) = schema.get(key).filter(|value| !value.is_null()) {
@@ -462,6 +644,20 @@ impl Deserializer {
             .ok_or_else(|| SchemaError::new(format!("找不到 JSON Schema 引用：{reference}")))?;
         }
         Self::object(target)
+    }
+}
+
+fn take_array(schema: &mut Map<String, Value>, key: &str) -> Vec<Value> {
+    match schema.remove(key) {
+        Some(Value::Array(values)) => values,
+        _ => Vec::new(),
+    }
+}
+
+fn take_properties(schema: &mut Map<String, Value>) -> Map<String, Value> {
+    match schema.remove("properties") {
+        Some(Value::Object(properties)) => properties,
+        _ => Map::new(),
     }
 }
 
