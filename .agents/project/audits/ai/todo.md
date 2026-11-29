@@ -325,6 +325,7 @@
   - [x] 含 Codex 路由修复 `eecea025e` 的 Windows x64 Release 重新通过四种路由开关组合。启用时仍有 89 条默认记录及 39 条可选根路径。启用及关闭路由缓存各执行 360 次缺失或无效凭据请求，全部返回 401。另用有效 Key 验证普通 GET／HEAD 在 Codex Responses 入口返回 426，在不存在的 Sideband 会话路径返回 404，两种缓存状态一致。回环供应商收到 0 次请求。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f02-route-matrix-eecea025e/evidence.json`、`f02-route-auth-eecea025e-adf7dc1d/evidence.json` 和 `f02-route-auth-eecea025e-b40f2d70/evidence.json`。
   - [x] 包含 Codex 路由回归 `7c97a2640` 的 Windows x64 开发构建通过 `token_counts` 全部 10 项。覆盖根路径开关、Codex 静态路径优先级、版本化鉴权、原生及跨协议计数，以及 Bedrock、Gemini、Vertex、Mistral、Cohere、xAI 和 Anthropic 的计数边界。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-token-counts-after-codex.log`。
   - [x] 包含 Codex 路由修复的 Windows x64 开发构建重新运行网关 `http` 套件，22 项通过。覆盖原生与桥接入口、工具参数与事件、后台 Responses、WebSocket 重连、图片任务归属和 Worker、xAI 实时用量及 OpenAI 成本导入。按测试定义跳过公共 HTTPS 图片夹具及两个由父测试按需启动的子进程入口。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-http-after-codex.log`。
+  - [x] 包含 Codex 路由修复的 Windows x64 开发构建通过 SQLite 的 Gemini、方舟及 xAI 视频套件，共 8 项。覆盖 Gemini 文件型向量批任务及图片批次权限、Seedance 路径与草稿归属、xAI 视频任务操作与 Key 的绑定。Gemini 子进程夹具由父测试启动。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f02-gemini-after-codex.log`、`f02-ark_videos-after-codex.log` 和 `f02-xai_videos-after-codex.log`。
 - [x] **F03 发布候选 feature 矩阵**。固定源码 `1d24ab7ba` 的 Windows x64 Release 构建通过配置缓存、路由装配和无凭据启动验收，覆盖关闭 AI、仅 SDK、网关运行时关闭和开启四种模式。
   - [x] Windows x64 开发构建以同一源码快照通过关闭 AI、仅 SDK、编译网关但关闭运行时开关、无凭据启用网关四种装配。发布候选仍需按正式制品复验。
 - [x] **F04 发布模板与独立消费者**。发布配置、生成器模板和迁移，编译生成产物并实测 Release HTTP、Artisan 和适用 Worker。
