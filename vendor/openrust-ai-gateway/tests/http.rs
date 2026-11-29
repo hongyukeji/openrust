@@ -4987,7 +4987,11 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
         let gateway = configuration.get_mut("ai_gateway").unwrap();
         gateway["models"] =
             json!({"claude-public":{"provider":"anthropic","model":"claude-private"}});
-        gateway["keys"] = json!({"caller":{"key_env":"CALLER_GENERAL","models":["claude-public"]}});
+        gateway["keys"] = json!({
+            "caller":{"key_env":"CALLER_GENERAL","models":["claude-public"]},
+            "restricted":{"key_env":"CALLER_RESTRICTED","models":[]}
+        });
+        gateway["unversioned_paths"] = json!(true);
         Ok(configuration)
     }
 
@@ -5018,6 +5022,8 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
             ("/anthropic/v1/models?after_id=First", false, "application/json", json!({"data":[{"id":"Second"}], "has_more":false, "last_id":"Second"}).to_string()),
             ("/anthropic/v1/messages", true, "text/event-stream", events.clone()),
             ("/anthropic/v1/messages/count_tokens", false, "application/json", json!({"input_tokens":6}).to_string()),
+            ("/anthropic/v1/messages", false, "application/json", message.to_string()),
+            ("/anthropic/v1/messages", true, "text/event-stream", events.clone()),
             ("/anthropic/v1/messages", false, "application/json", message.to_string()),
             ("/anthropic/v1/messages", true, "text/event-stream", events),
         ] {
@@ -5121,7 +5127,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nAI_PROVIDER=anthropic\nANTHROPIC_URL={url}\nANTHROPIC_MODEL=claude-private\nANTHROPIC_API_KEY=anthropic-upstream\nCALLER_GENERAL=anthropic-caller\n"
+            "AI_GATEWAY_ENABLED=true\nAI_PROVIDER=anthropic\nANTHROPIC_URL={url}\nANTHROPIC_MODEL=claude-private\nANTHROPIC_API_KEY=anthropic-upstream\nCALLER_GENERAL=anthropic-caller\nCALLER_RESTRICTED=restricted-caller\n"
         ),
     )?;
     assert_eq!(app.get("/sdk-native").await?.status(), StatusCode::OK);
@@ -5256,6 +5262,34 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     );
     assert_eq!(complete["response"]["model"], "claude-public");
     assert!(!text.contains("claude-private"));
+    for stream in [false, true] {
+        let missing_alias = app
+            .call(messages("/messages", "anthropic-caller", stream))
+            .await?;
+        assert_eq!(missing_alias.status(), StatusCode::NOT_FOUND);
+        let invalid = app
+            .call(messages("/v1/messages", "invalid-caller", stream))
+            .await?;
+        assert_eq!(invalid.status(), StatusCode::UNAUTHORIZED);
+        let restricted = app
+            .call(messages("/v1/messages", "restricted-caller", stream))
+            .await?;
+        assert_eq!(restricted.status(), StatusCode::NOT_FOUND);
+        let reply = app
+            .call(messages("/v1/messages", "anthropic-caller", stream))
+            .await?;
+        reply.assert_ok();
+        if stream {
+            let frames = std::str::from_utf8(reply.streamed_content())?;
+            assert!(frames.contains("event: message_stop"));
+            assert!(frames.contains("claude-public"));
+            assert!(!frames.contains("claude-private"));
+        } else {
+            let body = reply.json::<Value>()?;
+            assert_eq!(body["model"], "claude-public");
+            assert_eq!(body["content"][0]["text"], "こんにちは");
+        }
+    }
     task.await?;
     let log = fs::read_to_string(app.root().join("gateway.log"))?;
     let rows: Vec<Value> = log
@@ -5266,6 +5300,11 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     assert_eq!(rows[2]["context"]["upstream_endpoint"], "messages");
     assert_eq!(rows[3]["context"]["input_tokens"], 6);
     assert_eq!(rows[3]["context"]["output_tokens"], 4);
+    assert_eq!(rows.len(), 6);
+    for row in &rows[4..] {
+        assert_eq!(row["context"]["endpoint"], "messages");
+        assert_eq!(row["context"]["output_tokens"], 4);
+    }
     let rejected = send(
         &mut app,
         "/v1/responses",
