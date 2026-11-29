@@ -1213,3 +1213,5 @@ G07 已补验上游接受转向、完成父响应后断线且未返回后继创�
 G07 的回环夹具在原连接的父响应处于活动状态时，从另两条下游连接提交同一父 ID，分别使用相同 Key 和另一授权 Key。两次请求均返回 response_not_found，且响应未暴露通道 ID。原连接随后正常转向并结算。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-connection-isolation-*.log。
 
 G07 已接入等待客户端函数结果的转向续接。上游 pending 事件将所需调用 ID 绑定到当前父响应及通道。客户端提交匹配的文本函数结果后，网关在原连接发送显式创建并沿用已登记的后继用量尝试。回环夹具覆盖无效调用 ID 拒绝、正确结果出站及父响应与后继各结算一次。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-tool-continuation-*.log。当前实现处理 pending 通知后的文本函数结果，审批、通知前送达的结果和显式续接时的其他请求设置仍待接入。
+
+G07 在转向已获接受、父响应完成时从父输出登记需补结果的函数调用，允许客户端在 pending 通知前提交匹配的文本结果。后续通知须与已登记调用一致，已提交的结果只发送一次。回环夹具分别覆盖有通知和上游省略通知两条路径，均校验错误 ID 被拒绝及用量独立结算。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-early-tool-*.log。

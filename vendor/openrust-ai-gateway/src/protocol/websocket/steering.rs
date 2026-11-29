@@ -35,6 +35,7 @@ pub(super) struct SteerRequest {
 struct ToolWait {
     model: String,
     calls: HashSet<String>,
+    submitted: bool,
 }
 
 impl Steering {
@@ -109,10 +110,31 @@ impl Steering {
         let Some(items) = event["required_input"].as_array() else {
             return false;
         };
-        if event["reason"] != "waiting_for_required_input" || items.is_empty() || items.len() > 256
+        if event["reason"] != "waiting_for_required_input"
+            || items
+                .iter()
+                .any(|item| item["type"] != "function_call_output")
         {
             return false;
         }
+        self.record_required_calls(items.iter(), model)
+    }
+
+    pub(super) fn wait_from_parent(&self, response: &Value, model: &str) -> bool {
+        let Some(output) = response["output"].as_array() else {
+            return false;
+        };
+        self.record_required_calls(
+            output.iter().filter(|item| item["type"] == "function_call"),
+            model,
+        )
+    }
+
+    fn record_required_calls<'a>(
+        &self,
+        items: impl Iterator<Item = &'a Value>,
+        model: &str,
+    ) -> bool {
         let mut calls = HashSet::new();
         for item in items {
             let Some(id) = item["call_id"]
@@ -121,21 +143,32 @@ impl Steering {
             else {
                 return false;
             };
-            if item["type"] != "function_call_output" || !calls.insert(id.to_owned()) {
+            if !calls.insert(id.to_owned()) || calls.len() > 256 {
                 return false;
             }
         }
-        *self.tool_wait.lock().expect("工具结果锁可用") = Some(ToolWait {
+        if calls.is_empty() {
+            return false;
+        }
+        let mut waiting = self.tool_wait.lock().expect("工具结果锁可用");
+        if let Some(required) = waiting.as_ref() {
+            return required.calls == calls;
+        }
+        *waiting = Some(ToolWait {
             model: model.to_owned(),
             calls,
+            submitted: false,
         });
         true
     }
 
     pub(super) fn submit_tools(&self, turn: &super::Turn) -> Option<Result<(), &'static str>> {
         let mut waiting = self.tool_wait.lock().expect("工具结果锁可用");
-        let required = waiting.as_ref()?;
+        let required = waiting.as_mut()?;
         let parent = turn.previous.clone()?;
+        if required.submitted {
+            return Some(Err("response_in_progress"));
+        }
         let validate = || {
             if turn.warmup
                 || turn
@@ -180,7 +213,7 @@ impl Steering {
         };
         let result = validate();
         if result.is_ok() {
-            waiting.take();
+            required.submitted = true;
         }
         Some(result)
     }

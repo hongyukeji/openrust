@@ -125,6 +125,7 @@ impl Upstream {
             let mut accepted_id = None::<String>;
             let mut parent_finished = false;
             let mut waiting_for_tools = false;
+            let mut pending_announced = false;
             let mut tool_continued = false;
             let mut finished_parents = HashSet::new();
             // 终态通过网关校验和结算后，下游回合才会将连接移入空闲池。
@@ -234,7 +235,7 @@ impl Upstream {
                             accepted_id = None;
                         }
                         "response.steer.pending" => {
-                            if waiting_for_tools || tool_continued {
+                            if pending_announced || tool_continued {
                                 continue;
                             }
                             if !parent_finished || accepted_id.is_none() ||
@@ -242,6 +243,7 @@ impl Upstream {
                                 break;
                             }
                             waiting_for_tools = true;
+                            pending_announced = true;
                         }
                         _ => unreachable!(),
                     }
@@ -265,6 +267,7 @@ impl Upstream {
                         let Some(call) = successor.take() else { break };
                         accepted_id = None;
                         tool_continued = false;
+                        pending_announced = false;
                         steering.bind(call);
                         if let Some(parent) = response_id.take() {
                             finished_parents.insert(parent);
@@ -288,6 +291,11 @@ impl Upstream {
                     if successor.is_some() {
                         if !parent_finished {
                             parent_finished = true;
+                            if kind == "response.completed" && accepted_id.is_some()
+                                && let Some(admission) = &admission
+                            {
+                                waiting_for_tools = steering.wait_from_parent(&event["response"], &admission.name);
+                            }
                             yield Ok(bytes);
                         }
                         continue;
