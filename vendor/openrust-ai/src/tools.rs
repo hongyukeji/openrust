@@ -358,6 +358,10 @@ pub(crate) struct ResolvedApproval {
 }
 
 impl ApprovalCheckpoint {
+    pub(crate) fn is_fake(&self) -> bool {
+        self.replay_scope.starts_with("fake:")
+    }
+
     pub(crate) fn invocation_id(&self) -> &str {
         &self.run.invocation_id
     }

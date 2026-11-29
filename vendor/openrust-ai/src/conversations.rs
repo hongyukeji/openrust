@@ -452,7 +452,17 @@ impl<A: Agent> PendingConversation<'_, A> {
         {
             return Err(AiError::ApprovalNotFound);
         }
-        let provider = manager.text_provider(Some(&checkpoint.provider))?;
+        let faked = checkpoint.is_fake();
+        let provider: Arc<dyn TextProvider> = if faked {
+            let fake = manager.text_fake::<A>().ok_or(AiError::ApprovalNotFound)?;
+            Arc::new(crate::fake::FakeTextProvider::new(
+                fake,
+                Some(checkpoint.provider.clone()),
+                Some(checkpoint.prompt.as_prompt(0).text.model.to_owned()),
+            ))
+        } else {
+            manager.text_provider(Some(&checkpoint.provider))?
+        };
         checkpoint.verify_connection(provider.as_ref()).await?;
         if let Some(message) = &checkpoint.history_message_id
             && !store
@@ -478,7 +488,7 @@ impl<A: Agent> PendingConversation<'_, A> {
             participant: self.participant.clone(),
             agent_name: type_name::<A>(),
             attachments: checkpoint.prompt.attachments.clone(),
-            faked: false,
+            faked,
             store,
         };
         let mut session = turn.approval_session().ok_or(AiError::ApprovalNotFound)?;

@@ -24,6 +24,125 @@ static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
     &migration::Definition,
 )];
 
+async fn assert_fake_approvals() -> &'static str {
+    use openrust_ai::{
+        Approval, ApprovalResponse, Decision, Decisions, FakeTextResult, Tool, ToolCall,
+        ToolRequest,
+    };
+    use std::sync::Arc;
+
+    struct Approver;
+    impl Agent for Approver {
+        fn instructions(&self) -> &str {
+            "处理审批"
+        }
+        fn tools(&self) -> Vec<Arc<dyn Tool>> {
+            vec![Arc::new(Review)]
+        }
+        fn max_steps(&self) -> Option<usize> {
+            Some(4)
+        }
+    }
+    impl RemembersConversations for Approver {}
+
+    struct Review;
+    impl Tool for Review {
+        fn name(&self) -> &str {
+            "review"
+        }
+        fn description(&self) -> &str {
+            "审核输入"
+        }
+        fn schema(&self, schema: JsonSchemaTypeFactory) -> ObjectType {
+            schema.object([("value", schema.string().required(true).into())])
+        }
+        fn should_request_approval(&self, _: &ToolRequest<'_>) -> Option<Approval> {
+            Some(Approval::new(None))
+        }
+        fn handle<'a>(
+            &'a self,
+            request: ToolRequest<'a>,
+        ) -> openrust::http::HttpFuture<'a, openrust_ai::AiResult<String>> {
+            Box::pin(async move { Ok(request.get("value").unwrap().as_str().unwrap().to_owned()) })
+        }
+    }
+    let fake = Approver::fake_with(|prompt| {
+        let results: Vec<_> = prompt
+            .steps
+            .iter()
+            .flat_map(|step| &step.tool_results)
+            .collect();
+        let next = match results.as_slice() {
+            [] => "approve",
+            [approved] => {
+                assert_eq!(approved.text(), "original");
+                "edit"
+            }
+            [_, edited] => {
+                assert_eq!(edited.text(), "changed");
+                "reject"
+            }
+            [_, _, rejected] => {
+                assert!(rejected.denied);
+                assert_eq!(rejected.text(), "declined");
+                return Ok(FakeTextResult::from("complete"));
+            }
+            _ => panic!("意外的审批结果"),
+        };
+        Ok(ToolCall {
+            id: next.into(),
+            name: "review".into(),
+            result_id: None,
+            arguments: json!({"value":"original"}).as_object().unwrap().clone(),
+        }
+        .into())
+    })
+    .unwrap();
+    let owner = ConversationParticipant::new("Customer", "ApprovalFake");
+    let first = Box::pin(
+        Approver
+            .for_participant(owner.clone())
+            .prompt_with_approvals("review", PromptOptions::default()),
+    )
+    .await
+    .unwrap();
+    let ApprovalResponse::Pending(mut pending) = first.response else {
+        panic!("应暂停等待审批")
+    };
+    let resume = || Approver.r#continue(&first.conversation_id, owner.clone());
+    for (call, decision) in [
+        ("approve", Decision::approve()),
+        (
+            "edit",
+            Decision::edit(json!({"value":"changed"}).as_object().unwrap().clone()),
+        ),
+        ("reject", Decision::reject(Some("declined".into()))),
+    ] {
+        let id = pending.id.clone();
+        assert_eq!(pending.approvals[0].id, call);
+        let decision = Decisions::new([(call, decision)]).unwrap();
+        let response = Box::pin(resume().resume_approval(&id, decision.clone()))
+            .await
+            .unwrap();
+        let duplicate = Box::pin(resume().resume_approval(&id, decision)).await;
+        match response.response {
+            ApprovalResponse::Pending(next) => {
+                assert_eq!(next.id, id);
+                assert!(matches!(duplicate, Err(AiError::InvalidApprovalDecisions)));
+                pending = next;
+            }
+            ApprovalResponse::Completed(response) => {
+                assert!(matches!(duplicate, Err(AiError::ApprovalConsumed)));
+                assert_eq!(call, "reject");
+                assert_eq!(response.text, "complete");
+                fake.assert_prompted_times(1);
+                return "verified";
+            }
+        }
+    }
+    panic!("审批未完成")
+}
+
 struct Support;
 
 impl Agent for Support {
@@ -181,6 +300,7 @@ async fn assert_conversation_history(
                 .into())
             })
             .with_routing(Routing::default().web(|| {
+                Route::get("/approval-fake", assert_fake_approvals)?;
                 Route::get("/conversation-writes", assert_individual_conversation_writes)?;
                 Route::get("/conversation", || async {
                     Config::set("ai.conversations.max_messages", json!(2)).unwrap();
@@ -390,6 +510,7 @@ async fn assert_conversation_history(
         .await
         .assert_successful();
     assert_eq!(app.get("/conversation").await?.status(), StatusCode::OK);
+    app.get("/approval-fake").await?.assert_ok();
     assert_eq!(
         app.get("/conversation-writes").await?.status(),
         StatusCode::OK

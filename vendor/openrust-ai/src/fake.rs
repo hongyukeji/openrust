@@ -89,6 +89,7 @@ enum FakeTextSource {
 
 /// 应用内的文本替身及调用记录。
 pub struct FakeTextGateway {
+    replay_scope: String,
     source: FakeTextSource,
     prompts: Mutex<Vec<RecordedPrompt>>,
     queued: Mutex<Vec<RecordedQueuedPrompt>>,
@@ -110,6 +111,7 @@ impl FakeTextGateway {
 
     fn from_source(source: FakeTextSource) -> Self {
         Self {
+            replay_scope: format!("fake:{}", openrust::support::Str::ulid()),
             source,
             prompts: Mutex::default(),
             queued: Mutex::default(),
@@ -353,6 +355,10 @@ impl TextProvider for FakeTextProvider {
 }
 
 impl StepTextGateway for FakeTextProvider {
+    fn approval_replay_scope(&self) -> AiResult<Option<String>> {
+        Ok(Some(self.gateway.replay_scope.clone()))
+    }
+
     fn generate_text_step<'a>(
         &'a self,
         prompt: &'a AgentPrompt<'a>,
