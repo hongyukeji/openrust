@@ -1344,6 +1344,8 @@ TestResponse 的 Session 错误断言支持列表中的整数错误字段。真�
 
 TestResponse 的 `assert_exact_json` 保留标量根值。Laravel 将实际标量转成单元素数组，Rust 公开入口也接受标量形式的预期值。真实 HTTP 验证根值 `42` 匹配 `[42]` 和 `42`，拒绝空数组和 `43`。Windows x64、Rust 1.95.0 的两个响应集成目标共 21 项通过。日志见 `target/tmp/moderation-win-02f9871d9/test-response-exact-json-scalar.log`。[固定 AssertableJsonString](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/AssertableJsonString.php#L89)
 
+TestResponse 的相似 JSON、片段及通配缺失路径断言也将非空标量根值视作单元素数组。真实 HTTP 回归验证 `42` 匹配 `[42]`，片段缺失断言拒绝 `[42]`，路径 `*` 命中索引 `0`。Windows x64、Rust 1.95.0 的两个响应集成目标共 21 项通过。日志见 `target/tmp/moderation-win-02f9871d9/test-response-json-scalar-assertions.log`。[固定 AssertableJsonString](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/AssertableJsonString.php#L107)
+
 Validation 的 ASCII 规则按固定上游接受可打印 ASCII 以及 TAB、LF、CR、0x10 和 0x13，拒绝 NUL、DEL 和非 ASCII 字符。Windows x64、Rust 1.95.0 的标量验证通过 9 项，真实 HTTP 定向验证通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-ascii-*.log。[固定 Laravel 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L159) 和 [portable-ascii 字节范围](https://github.com/voku/portable-ascii/blob/2.0.3/src/voku/helper/ASCII.php#L177)。
 
 Validation 的 ulid 入口复用 Str::is_ulid。Windows x64、Rust 1.95.0 的标量套件通过 10 项，新增用例逐字符核对固定字母表，验证首位上界、长度和非字符串输入。日志位于 target/tmp/moderation-win-02f9871d9/validation-ulid-alphabet.log。[固定上游验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L2573) 和 [Symfony ULID](https://github.com/symfony/uid/blob/v7.4.0/Ulid.php#L44)。

@@ -441,7 +441,7 @@ async fn response_collection_preserves_order_and_path_shapes() {
 }
 
 #[tokio::test]
-async fn exact_json_preserves_scalar_root_values() {
+async fn json_assertions_preserve_scalar_root_values() {
     let mut app = app();
     let response = app
         .call(
@@ -455,12 +455,30 @@ async fn exact_json_preserves_scalar_root_values() {
     response
         .assert_ok()
         .assert_exact_json(&serde_json::json!([42]))
-        .assert_exact_json(&serde_json::json!(42));
+        .assert_exact_json(&serde_json::json!(42))
+        .assert_similar_json(&serde_json::json!([42]))
+        .assert_similar_json(&serde_json::json!(42))
+        .assert_json_fragment(&serde_json::json!([42]))
+        .assert_json_missing(&serde_json::json!([43]), false)
+        .assert_json_missing_exact(&serde_json::json!([43]))
+        .assert_json_missing_path("*.missing");
     fails(&response, |response| {
         response.assert_exact_json(&serde_json::json!([]));
     });
     fails(&response, |response| {
         response.assert_exact_json(&serde_json::json!(43));
+    });
+    fails(&response, |response| {
+        response.assert_similar_json(&serde_json::json!([]));
+    });
+    fails(&response, |response| {
+        response.assert_json_missing(&serde_json::json!([42]), false);
+    });
+    fails(&response, |response| {
+        response.assert_json_missing_exact(&serde_json::json!([42]));
+    });
+    fails(&response, |response| {
+        response.assert_json_missing_path("*");
     });
 }
 

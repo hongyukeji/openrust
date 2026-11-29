@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde_json::{Map, Value};
 
 use super::TestResponse;
@@ -124,7 +126,8 @@ impl TestResponse {
     }
 
     fn fragment_matches(&self, expected: &Value) -> Vec<bool> {
-        let actual = sorted(&self.json_value());
+        let actual = self.json_value();
+        let actual = sorted(&json_root_array(&actual));
         let actual = encode(&actual);
         entries(&sorted(expected))
             .into_iter()
@@ -160,7 +163,7 @@ impl TestResponse {
                 .join("\\.");
             let pattern =
                 regex::Regex::new(&format!("^{pattern}(\\.|$)")).expect("JSON 路径正则表达式");
-            Arr::dot(&actual)
+            Arr::dot(&json_root_array(&actual))
                 .unwrap_or_else(|error| {
                     panic!(
                         "JSON 深度超过支持范围，{error}{}",
@@ -229,8 +232,8 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_similar_json(&self, expected: &Value) -> &Self {
         assert_eq!(
-            encode(&sorted(&self.json_value())),
-            encode(&sorted(expected)),
+            encode(&sorted(&json_root_array(&self.json_value()))),
+            encode(&sorted(&json_root_array(expected))),
             "JSON 内容不相似{}",
             self.response_diagnostic()
         );
@@ -537,12 +540,17 @@ fn direct<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
     }
 }
 
+fn json_root_array(value: &Value) -> Cow<'_, Value> {
+    if value.is_array() || value.is_object() || value.is_null() {
+        Cow::Borrowed(value)
+    } else {
+        Cow::Owned(Value::Array(vec![value.clone()]))
+    }
+}
+
 pub(super) fn exact_json(actual: &Value, expected: &Value) -> bool {
     fn reorder(value: &Value) -> Value {
-        if !value.is_array() && !value.is_object() && !value.is_null() {
-            return Value::Array(vec![value.clone()]);
-        }
-        let fields = Arr::dot(value).expect("JSON 深度超过支持范围");
+        let fields = Arr::dot(&json_root_array(value)).expect("JSON 深度超过支持范围");
         let mut fields: Vec<_> = fields.into_iter().collect();
         fields.sort_by(|(left, _), (right, _)| left.cmp(right));
         let mut result = Value::Array(Vec::new());
