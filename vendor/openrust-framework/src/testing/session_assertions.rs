@@ -224,7 +224,7 @@ impl TestResponse {
             let field = key
                 .as_deref()
                 .unwrap_or_else(|| value.as_str().expect("错误字段名必须为字符串"));
-            let messages = actual.get(field).unwrap_or_else(|| {
+            let messages = json_error_field(&actual, field).unwrap_or_else(|| {
                 panic!(
                     "JSON 缺少验证错误 {field}\n实际验证错误 {actual}\n{}",
                     self.response_diagnostic()
@@ -253,7 +253,7 @@ impl TestResponse {
     pub fn assert_json_validation_error_for(&self, key: &str, response_key: &str) -> &Self {
         let errors = self.json_errors(response_key);
         assert!(
-            errors.get(key).is_some(),
+            json_error_field(&errors, key).is_some(),
             "JSON 缺少验证错误 {key}\n实际验证错误 {errors}\n{}",
             self.response_diagnostic()
         );
@@ -273,7 +273,7 @@ impl TestResponse {
         if let Some(keys) = keys {
             for key in keys {
                 assert!(
-                    errors.get(*key).is_none_or(Value::is_null),
+                    json_error_field(&errors, key).is_none_or(Value::is_null),
                     "JSON 包含不应出现的错误 {key}\n{}",
                     self.response_diagnostic()
                 );
@@ -391,6 +391,17 @@ impl TestResponse {
         assert_only(&messages, errors.unwrap_or(&Value::Null));
         self
     }
+}
+
+fn json_error_field<'a>(errors: &'a Value, key: &str) -> Option<&'a Value> {
+    if let Value::Array(fields) = errors {
+        let index = key.parse::<usize>().ok()?;
+        if index.to_string() != key {
+            return None;
+        }
+        return fields.get(index);
+    }
+    errors.get(key)
 }
 
 fn wrap(value: &Value) -> Vec<Value> {

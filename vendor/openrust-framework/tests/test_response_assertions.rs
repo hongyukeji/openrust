@@ -76,6 +76,11 @@ fn app() -> TestApp {
                     "errors": {"email": ["邮箱无效"], "0": ["索引项无效"]}
                 }))
             })?;
+            Route::get("/json-list-errors", || async {
+                Response::json(StatusCode::UNPROCESSABLE_ENTITY, serde_json::json!({
+                    "errors": [["索引项无效"], null]
+                }))
+            })?;
             Route::get("/old-input", read_old_input)?;
             Route::get("/{status}", response)?;
             Route::get("/{status}/{body}", response)?;
@@ -848,6 +853,23 @@ async fn validation_assertions_handle_empty_responses_and_report_actual_errors()
     response.assert_only_json_validation_errors(&serde_json::json!(["email", "0"]), "errors");
     fails(&response, |response| {
         response.assert_only_json_validation_errors(&serde_json::json!(["email"]), "errors");
+    });
+
+    let response = app.get("/json-list-errors").await.unwrap();
+    response
+        .assert_json_validation_error_for("0", "errors")
+        .assert_json_validation_error_for("1", "errors")
+        .assert_json_validation_errors_at(&serde_json::json!(["0", "1"]), "errors")
+        .assert_only_json_validation_errors(&serde_json::json!(["0", "1"]), "errors")
+        .assert_json_missing_validation_errors(Some(&["1", "00", "+0", "2"]), "errors");
+    fails(&response, |response| {
+        response.assert_json_missing_validation_errors(Some(&["0"]), "errors");
+    });
+    fails(&response, |response| {
+        response.assert_json_validation_error_for("00", "errors");
+    });
+    fails(&response, |response| {
+        response.assert_only_json_validation_errors(&serde_json::json!(["0"]), "errors");
     });
 }
 
