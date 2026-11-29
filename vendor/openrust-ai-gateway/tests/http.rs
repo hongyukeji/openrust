@@ -970,7 +970,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         return;
                     }
                     if input == "steer-budget" {
-                        assert_eq!(connection, 14);
+                        assert_eq!(connection, 15);
                         assert_eq!(data["max_output_tokens"], 5);
                         let created = json!({"type":"response.created","response":{
                             "id":"resp_budget","object":"response","status":"in_progress","output":[]}});
@@ -988,7 +988,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         socket.send(Message::Text(terminal.to_string().into())).await.unwrap();
                         continue;
                     }
-                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output" | "steer" | "steer-completed" | "steer-rejected" | "steer-disconnected" | "steer-tool" | "steer-tool-early" | "steer-tool-approve") {
+                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output" | "steer" | "steer-completed" | "steer-rejected" | "steer-disconnected" | "steer-tool" | "steer-tool-early" | "steer-tool-approve" | "steer-approval-lost") {
                         assert_eq!(connection, match input {
                             "wrong-terminal" => 2,
                             "invalid-output" => 3,
@@ -999,18 +999,20 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             "steer-tool" => 11,
                             "steer-tool-early" => 12,
                             "steer-tool-approve" => 13,
-                            _ => 15,
+                            "steer-approval-lost" => 14,
+                            _ => 16,
                         });
                         let created = json!({"type":"response.created","response":{
                             "id":format!("resp_{input}"),"object":"response","model":"private-responses",
                             "status":"in_progress","output":[]}});
                         socket.send(Message::Text(created.to_string().into())).await.unwrap();
-                        if matches!(input, "steer-tool" | "steer-tool-early" | "steer-tool-approve") {
+                        if matches!(input, "steer-tool" | "steer-tool-early" | "steer-tool-approve" | "steer-approval-lost") {
                             let parent = format!("resp_{input}");
                             let early = input == "steer-tool-early";
                             let approve = input == "steer-tool-approve";
-                            let tokens = if early { 22 } else if approve { 32 } else { 12 };
-                            if early || approve {
+                            let lost = input == "steer-approval-lost";
+                            let tokens = if early { 22 } else if approve { 32 } else if lost { 42 } else { 12 };
+                            if early || approve || lost {
                                 assert_eq!(data["tools"][1], json!({"type":"mcp","server_label":"fixture_mcp",
                                     "server_url":"https://mcp.example.com/service","require_approval":"always"}));
                             }
@@ -1018,7 +1020,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
                                 json!({"type":"response.steer","previous_response_id":parent,"input":"更新"}));
                             let mut output = json!([{"type":"function_call","name":"lookup","call_id":"call_one","arguments":"{}","status":"completed"}]);
-                            if early || approve {
+                            if early || approve || lost {
                                 output.as_array_mut().unwrap().push(json!({"type":"mcp_approval_request",
                                     "id":"mcpr_fixture","server_label":"fixture_mcp","name":"search","arguments":"{}"}));
                             }
@@ -1034,11 +1036,15 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                                 let mut pending = json!({"type":"response.steer.pending","reason":"waiting_for_required_input",
                                     "steer":{"id":"steer_tool","previous_response_id":parent},
                                     "required_input":[{"type":"function_call_output","call_id":"call_one","name":"lookup"}]});
-                                if approve {
+                                if approve || lost {
                                     pending["required_input"].as_array_mut().unwrap().push(
                                         json!({"type":"mcp_approval_response","approval_request_id":"mcpr_fixture"}));
                                 }
                                 socket.send(Message::Text(pending.to_string().into())).await.unwrap();
+                            }
+                            if lost {
+                                socket.close().await.unwrap();
+                                return;
                             }
                             let request = timeout(Duration::from_secs(5), socket.recv()).await.unwrap().unwrap().unwrap();
                             let mut expected = json!({"type":"response.create","model":"private-responses","previous_response_id":parent,
@@ -1519,7 +1525,12 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         let event: Value = serde_json::from_str(frame.to_text()?)?;
         assert_eq!(event["error"]["code"], "unsupported_state", "{event}");
     }
-    for input in ["steer-tool", "steer-tool-early", "steer-tool-approve"] {
+    for input in [
+        "steer-tool",
+        "steer-tool-early",
+        "steer-tool-approve",
+        "steer-approval-lost",
+    ] {
         let parent = format!("resp_{input}");
         let mut event = json!({"type":"response.create","model":"public-responses","input":input,"store":false,
         "stream_id":input,"tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}}]});
@@ -1559,6 +1570,28 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             json!({"type":"response.create","stream_id":input,"previous_response_id":parent,
         "input":[{"type":"function_call_output","call_id":call_id,"output":"结果"}]})
         };
+        if input == "steer-approval-lost" {
+            let frame = timeout(Duration::from_secs(5), socket.next())
+                .await?
+                .unwrap()?;
+            let event: Value = serde_json::from_str(frame.to_text()?)?;
+            assert_eq!(event["error"]["code"], "incomplete_stream", "{event}");
+            let mut stale = continuation("call_one");
+            stale["input"].as_array_mut().unwrap().push(
+                json!({"type":"mcp_approval_response","approval_request_id":"mcpr_fixture","approve":true}));
+            socket
+                .send(WebSocketMessage::Text(stale.to_string().into()))
+                .await?;
+            let frame = timeout(Duration::from_secs(5), socket.next())
+                .await?
+                .unwrap()?;
+            let event: Value = serde_json::from_str(frame.to_text()?)?;
+            assert_eq!(
+                event["error"]["code"], "previous_response_not_found",
+                "{event}"
+            );
+            continue;
+        }
         socket
             .send(WebSocketMessage::Text(
                 continuation("wrong").to_string().into(),
@@ -1687,7 +1720,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 16);
+    assert_eq!(connections.load(Ordering::SeqCst), 17);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1699,7 +1732,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                 .iter()
                 .filter(|row| row["outcome"] == "cancelled" && !row["finished_at"].is_null())
                 .count()
-                == 2
+                == 3
             {
                 break report;
             }
@@ -1708,7 +1741,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 30, "{report}");
+    assert_eq!(rows.len(), 32, "{report}");
     let limited = rows
         .iter()
         .filter(|row| row["key"] == "limited")
@@ -1751,7 +1784,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         .iter()
         .filter(|row| row["outcome"] == "cancelled")
         .collect::<Vec<_>>();
-    assert_eq!(cancelled.len(), 2);
+    assert_eq!(cancelled.len(), 3);
     let charges = report["charges"].as_array().unwrap();
     let rejected = rows
         .iter()
@@ -1792,7 +1825,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        22
+        23
     );
     assert_eq!(
         rows.iter()
