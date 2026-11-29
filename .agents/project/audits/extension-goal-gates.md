@@ -51,6 +51,10 @@ ZIP SHA-256 为 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d50
 
 从 `d50065ec2` 的 Windows x64 ZIP 解包，在实机以 `DB_URL` 连接两个独占回环夹具。PostgreSQL 18.7 与 MySQL 8.4.13 分别执行 58 项迁移，重跑无待迁移项。两库的独立 Artisan Worker 均成功退出。直接查询确认每库待处理与失败任务均为 0。配置和路由缓存后，两个场景的 `/up`、`/`、`/api` 均返回 200，Ctrl+C 关停状态均为 0。两个验收容器均已清理。脚本见 `target/tmp/native-win-d50065ec2/verify-server-db.py`，日志为同目录的 `verify-pg.log` 和 `verify-mysql.log`。实际部署数据库以及持久任务的升级恢复仍按 REL-V01 验收。
 
+#### Windows 候选制品恢复跨版本持久任务
+
+Linux ARM64 旧候选 `6a7874a3c` 用真实 `moderation:recover` 在 SQLite 写入一条内容审核恢复任务。夹具设置过期的队列领取时间，并将尝试次数置为 1，模拟旧 Worker 在提交确认前退出。Windows x64 候选 `d50065ec2` 的独立 Worker 接手后按任务的一次尝试上限新增一条失败记录，保留原任务 UUID。将领域派发租约置为过期后，Windows Artisan 重新派发一条不同 UUID 的任务。独立 Worker 将审核从 `Running` 推进到 `Expired`，送审状态为 `Unknown`，版本从 1 增至 2。第二次启动 Worker 后队列为空、版本为 2、失败记录仍为一条。夹具修正了超出任务自身尝试预算的预期，并使用符合实际读取契约的审核 ID 后通过。日志见 `target/tmp/native-win-d50065ec2/queue-upgrade/verify.log`。实际生产队列及发布组合仍按 REL-V01 验收。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
