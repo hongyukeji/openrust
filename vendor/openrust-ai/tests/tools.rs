@@ -951,6 +951,69 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
 }
 
 #[tokio::test]
+async fn middleware_side_effects_are_not_replayed_on_provider_failure() -> TestResult {
+    use openrust_ai::{PendingStep, Stop};
+    use std::sync::Mutex;
+
+    let (url, calls) = http_fixture_with_status(
+        "v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        vec![(503, "application/json", "{}".into()); 2],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/middleware-failure", || async {
+                    let observed = Arc::new(Mutex::new(Vec::new()));
+                    let recorded = observed.clone();
+                    let middleware = Stop::when(move |step: &PendingStep<'_>| {
+                        assert_eq!(step.provider, "deepseek");
+                        assert_eq!(step.number, 0);
+                        recorded.lock().unwrap().push(step.invocation_id.to_owned());
+                        false
+                    });
+                    let prompt = agent("")
+                        .with_middleware(vec![Arc::new(middleware)])
+                        .with_providers([
+                            ProviderTarget::new("deepseek"),
+                            ProviderTarget::new("unconfigured"),
+                        ]);
+                    assert_eq!(
+                        prompt.prompt("Buffered fixture").await.unwrap_err(),
+                        AiError::ProviderOverloaded(503)
+                    );
+                    assert!(matches!(
+                        prompt.stream("Streaming fixture").await,
+                        Err(AiError::ProviderOverloaded(503))
+                    ));
+                    let ids = observed.lock().unwrap();
+                    assert_eq!(ids.len(), 2);
+                    assert!(ids.iter().all(|id| id.len() == 26));
+                    assert_ne!(ids[0], ids[1]);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("DEEPSEEK_URL={url}\nDEEPSEEK_API_KEY=fixture-key\nDEEPSEEK_MODEL=fixture\n"),
+    )?;
+    app.get("/middleware-failure").await?.assert_ok();
+    let calls = calls.await?;
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["messages"][0]["content"], "Buffered fixture");
+    assert_eq!(calls[1]["messages"][0]["content"], "Streaming fixture");
+    assert_eq!(calls[1]["stream"], true);
+    Ok(())
+}
+
+#[tokio::test]
 async fn stop_middleware_preserves_completed_steps_and_usage() -> TestResult {
     use openrust_ai::{AgentMiddleware, NextStep, PendingStep, StepResponse, Stop};
 
