@@ -356,4 +356,5 @@
   - [x] Windows x64 Release 通过 Gemini 图片批次幂等验收。首次上传遇到回环上游 503，网关返回 502，同一幂等键重试成功。再次提交相同内容返回原批次 ID，只查询上游状态。沿用同一个键修改提示词时，网关返回 409 `idempotency_conflict`，未发起上游请求。回环上游只收到一次实际创建批次的请求。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-image-idempotency-19a465a3/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 图片批次失败项重提。原 Key 从失败项列表选中一项，新批次返回不同的 ID，并通过 `parent_batch_id` 关联原批次。回环上游收到的重提文件仅含该失败项。另一个同样获准使用图片模型的 Key 引用原批次时在出站前返回 404。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-image-retry-34fb7071/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 图片批次 ZIP 导出。压缩包保留回环上游的原始 PNG，`manifest.json` 对应公开批次及模型，`errors.json` 记录失败项。其他 Key 在出站前收到 404。下载响应带 `Cache-Control: private, no-store`，随后可通过已下载筛选找到该批次。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-image-zip-12d61c2f/evidence.json`。
+  - [x] Windows x64 Release 通过 Gemini 图片批次文件结果清理。其他 Key 删除时在出站前返回 404。原 Key 首次清理向回环上游发送一次文件删除请求，重复清理保留同一删除时间。清理后下载返回 404，批次记录仍可通过 `output_deleted` 状态筛选。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-image-cleanup-b66555b9/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
