@@ -520,10 +520,15 @@ fn json_root_array(value: &Value) -> Cow<'_, Value> {
 pub(super) fn exact_json(actual: &Value, expected: &Value) -> bool {
     fn reorder(value: &Value) -> Value {
         let fields = Arr::dot(&json_root_array(value)).expect("JSON 深度超过支持范围");
-        let mut fields: Vec<_> = fields.into_iter().collect();
-        fields.sort_by(|(left, _), (right, _)| left.cmp(right));
+        let fields = fields
+            .into_iter()
+            .map(|(key, value)| (php_array_key(&key), key, value))
+            .collect();
+        let fields = php_stable_sort_by(fields, |(left, _, _), (right, _, _)| {
+            php_regular_compare(left, right)
+        });
         let mut result = Value::Array(Vec::new());
-        for (key, value) in fields {
+        for (_, key, value) in fields {
             Arr::set(&mut result, &key, value).expect("JSON 路径超过支持范围");
         }
         result

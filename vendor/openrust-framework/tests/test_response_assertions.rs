@@ -687,6 +687,46 @@ async fn json_structure_decodes_string_children() {
 }
 
 #[tokio::test]
+async fn exact_json_sorts_numeric_dot_paths_like_php() {
+    let mut app = app();
+    let nested_first = r#"{"1.0":"nested","1":"scalar"}"#;
+    let scalar_first = r#"{"1":"scalar","1.0":"nested"}"#;
+    let scalar = r#"{"1":"scalar"}"#;
+    let nested = r#"{"1":["nested"]}"#;
+    for (body, expected, passes) in [
+        (nested_first, scalar, true),
+        (scalar_first, nested, true),
+        (nested_first, nested, false),
+        (scalar_first, scalar, false),
+        (
+            r#"{"1.0":"nested","1":"scalar","1.00":"other"}"#,
+            r#"{"1":{"00":"other"}}"#,
+            true,
+        ),
+    ] {
+        let fixture = serde_json::json!({ "body": body });
+        let response = app
+            .call(
+                ::http::Request::post("/fixture")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(fixture.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        response.assert_ok();
+        let expected = serde_json::from_str(expected).unwrap();
+        if passes {
+            response.assert_exact_json(&expected);
+        } else {
+            fails(&response, |response| {
+                response.assert_exact_json(&expected);
+            });
+        }
+    }
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();
