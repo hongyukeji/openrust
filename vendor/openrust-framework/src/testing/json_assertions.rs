@@ -539,6 +539,9 @@ fn direct<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
 
 pub(super) fn exact_json(actual: &Value, expected: &Value) -> bool {
     fn reorder(value: &Value) -> Value {
+        if !value.is_array() && !value.is_object() && !value.is_null() {
+            return Value::Array(vec![value.clone()]);
+        }
         let fields = Arr::dot(value).expect("JSON 深度超过支持范围");
         let mut fields: Vec<_> = fields.into_iter().collect();
         fields.sort_by(|(left, _), (right, _)| left.cmp(right));

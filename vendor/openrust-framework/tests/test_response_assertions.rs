@@ -441,6 +441,30 @@ async fn response_collection_preserves_order_and_path_shapes() {
 }
 
 #[tokio::test]
+async fn exact_json_preserves_scalar_root_values() {
+    let mut app = app();
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(r#"{"body":"42"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_ok()
+        .assert_exact_json(&serde_json::json!([42]))
+        .assert_exact_json(&serde_json::json!(42));
+    fails(&response, |response| {
+        response.assert_exact_json(&serde_json::json!([]));
+    });
+    fails(&response, |response| {
+        response.assert_exact_json(&serde_json::json!(43));
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();
