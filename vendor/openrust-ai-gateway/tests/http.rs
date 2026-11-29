@@ -2635,6 +2635,7 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
                     assert_eq!(seen["mask"].as_ref(), png);
                     assert_eq!(seen["model"].as_ref(), b"private-image");
                     assert_eq!(seen["prompt"].as_ref(), b"  edit fixture  ");
+                    assert_eq!(seen["n"].as_ref(), b"1");
                 } else {
                     let body: Value = serde_json::from_slice(&bytes).unwrap();
                     assert_eq!(body["model"], "private-image");
@@ -2759,15 +2760,30 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         multipart.extend_from_slice(contents);
         multipart.extend_from_slice(b"\r\n");
     }
-    multipart.extend(format!("--{boundary}--\r\n").as_bytes());
-    let raw = http::Request::post(path)
-        .header("authorization", token.unwrap())
-        .header(
-            "content-type",
-            format!("multipart/form-data; boundary={boundary}"),
-        )
-        .body(Body::from(multipart))?;
-    let multipart = app.call(raw).await?;
+    let multipart_request = |count: &str| {
+        let mut body = multipart.clone();
+        body.extend(format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"n\"\r\n\r\n{count}\r\n--{boundary}--\r\n"
+        ).as_bytes());
+        http::Request::post(path)
+            .header("authorization", token.unwrap())
+            .header(
+                "content-type",
+                format!("multipart/form-data; boundary={boundary}"),
+            )
+            .body(Body::from(body))
+    };
+    let impossible = app.call(multipart_request("5")?).await?;
+    assert_eq!(impossible.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        impossible.json::<Value>()?["error"]["code"],
+        "budget_exceeded"
+    );
+    assert_eq!(
+        app.call(multipart_request("0")?).await?.status(),
+        StatusCode::BAD_REQUEST
+    );
+    let multipart = app.call(multipart_request("1")?).await?;
     assert_eq!(
         multipart.status(),
         StatusCode::ACCEPTED,

@@ -17,7 +17,7 @@ pub(super) fn is_multipart(request: &Request) -> bool {
 pub(super) async fn parse(
     request: &mut Request,
 ) -> Result<(Map<String, Value>, Vec<(String, Part)>), HttpError> {
-    let Some(fields) = request.raw_form_fields().await?.as_object().cloned() else {
+    let Some(mut fields) = request.raw_form_fields().await?.as_object().cloned() else {
         return Err(HttpError::InvalidRequest);
     };
     let UploadedFileValue::Files(mut uploads) = request.all_files().await? else {
@@ -46,6 +46,14 @@ pub(super) async fn parse(
         || fields.values().any(|value| !value.is_string())
     {
         return Err(HttpError::InvalidRequest);
+    }
+    if let Some(count) = fields.get_mut("n") {
+        let quantity = count
+            .as_str()
+            .and_then(|value| value.parse::<i64>().ok())
+            .filter(|value| *value > 0)
+            .ok_or(HttpError::InvalidRequest)?;
+        *count = quantity.into();
     }
     let key = if images.len() == 1 {
         "image"

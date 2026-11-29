@@ -1261,3 +1261,5 @@ B06 补验异步图片在队列中到期。由公开入口创建任务后将其�
 异步图片生成和编辑入口现在在写入队列前校验密钥的模型授权。Windows 回环验证仅获准访问其他模型的密钥提交两个入口均返回 404，授权任务仍可完成。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-image-enqueue-auth-*.log。B06 排队预算预占仍待实现。
 
 B06 在异步图片入队前核对可用连接的单任务费用上限。所有可用连接的报价都超过相应的每日预算时返回 429。Windows 三库验收覆盖五张图片编辑的入队拒绝及正常编辑继续完成，SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-image-enqueue-budget-cap-*.log。排队期原子预算预占和 Worker 接续仍待实现。
+
+B06 统一 multipart 图片编辑的数量校验。`n` 在解析时转成正整数，入队前按同一个数量计算费用上限，Worker 重新解析原始请求后向上游发送该数量。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，覆盖 n=5 入队返回 429、n=0 返回 400、n=1 完成交付及费用核对。日志位于 `target/tmp/moderation-win-02f9871d9/gateway-b06-multipart-count-*.log`。
