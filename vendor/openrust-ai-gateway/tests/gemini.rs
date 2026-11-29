@@ -189,13 +189,15 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             let downloads = downloads.clone();
             async move {
             assert!(file);
-            if downloads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
-                return (StatusCode::SERVICE_UNAVAILABLE, [("content-type", "application/jsonl")], "");
-            }
-            (StatusCode::OK, [("content-type", "application/jsonl")], concat!(
-                "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n",
-                "{\"embedding\":{\"values\":[0.5]},\"usageMetadata\":{\"promptTokenCount\":7}}\n",
-            ))
+            let (status, body) = match downloads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+                0 => (StatusCode::SERVICE_UNAVAILABLE, ""),
+                1 => (StatusCode::OK, "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n"),
+                _ => (StatusCode::OK, concat!(
+                    "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n",
+                    "{\"embedding\":{\"values\":[0.5]},\"usageMetadata\":{\"promptTokenCount\":7}}\n",
+                )),
+            };
+            (status, [("content-type", "application/jsonl")], body)
             }
         }))
         .route("/v1beta/batches/embed-fixture", axum::routing::get(move || {
@@ -308,6 +310,11 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             if read == 0 {
                 let unavailable = send(&mut app, &path, key, None).await?;
                 assert!(unavailable.status().is_server_error());
+                let truncated = send(&mut app, &path, key, None).await;
+                let Err(error) = truncated else {
+                    panic!("缺少结果项时应中止下载流");
+                };
+                assert!(error.to_string().contains("批任务结果文件无效"), "{error}");
                 for (name, flag) in [("embed", None), ("gemini", Some("--account"))] {
                     let balance = app
                         .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))

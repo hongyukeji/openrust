@@ -1299,3 +1299,5 @@ B08 Gemini 异步向量批次 JSONL 结果下载验收。内联提交的回环�
 B08 Gemini 异步向量批次完整文件链路验收。两项带键的 JSONL 请求按续传协议上传，网关校验并转交原连接，上游提交使用重写的文件 ID。结果重复下载只结算一次 12 个输入 Token，两侧预算归零。Windows SQLite 的 6 项 Gemini 测试通过，另有进程夹具由调用方启动通过。PostgreSQL 18.7、MySQL 8.4.13 各通过文件链路定向测试 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-embed-upload-*.log。
 
 B08 Gemini 向量结果下载重试验收。上游首次下载返回 503 时，分组和账户各保留 USD 0.04 预占。重试得到完整 JSONL 后，重复下载仍只结算 12 个输入 Token，两侧预占归零。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项文件链路测试。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-embed-download-retry-*.log。
+
+B08 Gemini 异步向量结果文件行数验收。上游返回成功 HTTP 状态但只交付一行时，网关中止下载流，两侧仍各预占 USD 0.04。随后两行完整结果到达，重复下载仅结算一次 12 个输入 Token，两侧预占归零。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过定向测试。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-embed-truncated-*.log。
