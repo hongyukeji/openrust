@@ -549,7 +549,11 @@ async fn run(
         };
         sender.send(frame).await.map_err(|_| ())?;
     }
-    fail("incomplete_stream", "上游未完成 Responses 流")
+    let (message, history) = fail("incomplete_stream", "上游未完成 Responses 流")?;
+    if waiting_for_successor {
+        return Ok((message, History::Replace(parent_checkpoint)));
+    }
+    Ok((message, history))
 }
 
 async fn unsupported_frame(socket: &mut WebSocket) -> Result<(), ()> {

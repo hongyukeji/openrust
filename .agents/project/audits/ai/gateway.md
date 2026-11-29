@@ -1207,3 +1207,5 @@ G07 的自动后继进入活动状态后可在原连接上再次转向。转向�
 G07 收到与活动父响应关联的上游转向拒绝时保留后继尝试的出站时间，记录 not_generated，按零用量释放输出预占，并对已配置的上下游费率结算零费用。回环夹具验证上游在签发转向 ID 前拒绝，父响应随后正常完成。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-steer-rejected-*.log。上游连接中断与接受后失败的完整矩阵仍待补验。
 
 G07 已补验上游接受转向并正常完成父响应后，按同一转向 ID 报告后继创建失败。网关将后继尝试结算为零费用，并保留已完成父响应的检查点。新上游连接只重放原父输入、父输出和本次新增输入。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-late-steer-rejection-*.log。
+
+G07 已补验上游接受转向、完成父响应后断线且未返回后继创建帧。网关报告 incomplete_stream，保留已完成父响应的检查点，已出站的后继尝试保留未知上游成本，下游应收为零。通过新连接续接父响应时，只重放父输入、父输出与新增输入。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-steer-disconnected-*.log。
