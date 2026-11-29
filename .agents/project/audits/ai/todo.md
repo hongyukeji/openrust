@@ -59,7 +59,8 @@
   - [x] OpenAI Responses 与 xAI 共用原生工具结果解析。Windows x64 的单元、文本、工具和 UI 流测试共 36 项通过。OpenAI 回环验收覆盖网页搜索来源与文本引用、文件搜索命中、流式代码执行日志。回环响应缺少调用次数和费用时，SDK 将两者保留为未知。日志见 `target/tmp/ai-f03-1d24ab7ba/s06-openai-tool-results-windows.log`。[OpenAI Responses 工具输出](https://developers.openai.com/api/reference/cli/resources/responses)
   - [x] xAI 普通响应、工具续步和流式完成帧公开返回的搜索与代码工具结果。Windows x64 单元、文本和工具测试共 35 项通过。回环测试对照搜索来源与文本引用，核对代码日志、工具标识和流式终帧的 2 次调用及 67890 ticks，并确认公开结果不含工具的加密重放数据。真实 xAI 上游需授权凭据。日志见 `target/tmp/ai-f03-1d24ab7ba/s06-xai-tool-results-windows.log`。[xAI 工具输出](https://docs.x.ai/developers/tools/streaming-and-sync)
   - [x] SDK 用量保留 xAI 报告的服务端工具调用次数。Windows x64 单元、文本和工具测试 35 项通过。双轮回环验收对照上游字段，分别得到 3 次和 0 次调用及 12345 和 67890 ticks，汇总为 3 次和 80235 ticks。首轮只返回一条服务端工具结果，调用次数以供应商用量为准。日志见 `target/tmp/ai-f03-1d24ab7ba/s06-xai-tool-usage-windows.log`。[xAI 费用与次数字段](https://docs.x.ai/developers/cost-tracking)
-- [ ] **S07 子 Agent 流式活动**。验证父流观察子任务活动、成功、失败、取消及工具结果交付顺序。
+- [x] **S07 子 Agent 流式活动**。验证父流观察子任务活动、成功、失败、取消及工具结果交付顺序。
+  - [x] Windows x64 工具、子 Agent 本地化和 UI 流共 24 项通过。结构化子任务的出站请求携带 JSON Schema，完成后将同一 JSON 文本交给父模型。取消测试确认子任务已进入等待，丢弃父流即释放子任务，回环只收到父模型的初始请求。日志见 `target/tmp/ai-f03-1d24ab7ba/s07-child-structured-cancel-windows.log`。
   - [x] Windows x64 工具、子 Agent 本地化与 UI 流测试共 24 项通过。父流按工具调用 ID 交付子事件。回环测试验证子文本、子调用完成或失败均在父工具结果之前交付，子调用使用独立调用 ID，成功答案或脱敏失败结果随后回传父模型。取消及结构化子任务仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s07-child-stream-windows.log`。[Agent 工具流式回调参考](https://openai.github.io/openai-agents-python/tools/)
 - [ ] **S08 父子调用追踪**。验证父调用、子调用、模型回合和网关尝试的关联、用量及历史隔离。
 - [ ] **S09 审批 Fake**。核对暂停、批准、拒绝、编辑、再次暂停、重复决定的公开用法与验收。

@@ -735,6 +735,35 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
             "独立处理子任务"
         }
     }
+    impl openrust_ai::HasStructuredOutput for Child {
+        fn schema(&self, schema: JsonSchemaTypeFactory) -> ObjectType {
+            schema.object([("answer", schema.string().required(true).into())])
+        }
+    }
+
+    struct CancelledChild(Arc<AtomicUsize>);
+    impl Agent for CancelledChild {
+        fn instructions(&self) -> &str {
+            "等待取消"
+        }
+
+        fn stream<'a>(
+            &'a self,
+            _: &'a str,
+        ) -> HttpFuture<'a, AiResult<openrust_ai::StreamableAgentResponse>> {
+            struct Pending<'a>(&'a AtomicUsize);
+            impl Drop for Pending<'_> {
+                fn drop(&mut self) {
+                    self.0.store(2, Ordering::SeqCst);
+                }
+            }
+            Box::pin(async move {
+                self.0.store(1, Ordering::SeqCst);
+                let _pending = Pending(&self.0);
+                std::future::pending().await
+            })
+        }
+    }
 
     let frames = |delta: Value, reason| {
         format!(
@@ -762,7 +791,7 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
                 "text/event-stream",
                 frames(json!({"content":"parent answer"}), "stop"),
             ),
-            ("text/event-stream", delegate),
+            ("text/event-stream", delegate.clone()),
             (
                 "text/event-stream",
                 "data: {\"error\":{\"message\":\"private failure\"}}\n\n".into(),
@@ -770,6 +799,23 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
             (
                 "text/event-stream",
                 frames(json!({"content":"parent recovered"}), "stop"),
+            ),
+            ("text/event-stream", delegate),
+            (
+                "text/event-stream",
+                frames(json!({"content":"{\"answer\":\"four\"}"}), "stop"),
+            ),
+            (
+                "text/event-stream",
+                frames(json!({"content":"parent structured"}), "stop"),
+            ),
+            (
+                "text/event-stream",
+                frames(
+                    json!({"tool_calls":[{"index":0,"id":"cancel-call","type":"function",
+                "function":{"name":"CancelledChild","arguments":"{\"task\":\"wait\"}"}}]}),
+                    "tool_calls",
+                ),
             ),
         ],
     )
@@ -780,9 +826,20 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
             .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/child-stream", || async {
-                    for success in [true, false] {
+                    for (success, structured) in [(true, false), (false, false), (true, true)] {
+                        let child = AgentTool::new(Child);
+                        let child = if structured {
+                            child.with_structured_output()
+                        } else {
+                            child
+                        };
+                        let answer = if structured {
+                            r#"{"answer":"four"}"#
+                        } else {
+                            "child answer"
+                        };
                         let mut stream = agent("")
-                            .with_tools(vec![Arc::new(AgentTool::new(Child))])
+                            .with_tools(vec![Arc::new(child)])
                             .stream("delegate")
                             .await
                             .unwrap()
@@ -803,7 +860,7 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
                                             if let StreamEventData::TextDelta { delta, .. } =
                                                 child.data
                                             {
-                                                assert_eq!(delta, "child answer");
+                                                assert_eq!(delta, answer);
                                                 order.push("delta");
                                             }
                                         }
@@ -814,7 +871,7 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
                                 StreamEventData::ToolResult { result } => {
                                     assert_eq!(result.failed, !success);
                                     if success {
-                                        assert_eq!(result.text(), "child answer");
+                                        assert_eq!(result.text(), answer);
                                     }
                                     order.push("result");
                                 }
@@ -830,6 +887,29 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
                             }
                         );
                     }
+                    let state = Arc::new(AtomicUsize::new(0));
+                    let mut stream = agent("")
+                        .with_tools(vec![Arc::new(AgentTool::new(CancelledChild(
+                            state.clone(),
+                        )))])
+                        .stream("delegate")
+                        .await
+                        .unwrap()
+                        .into_stream();
+                    loop {
+                        let event = stream.next().await.unwrap().unwrap();
+                        if matches!(event.data, StreamEventData::ToolCall { .. }) {
+                            break;
+                        }
+                    }
+                    assert!(
+                        timeout(Duration::from_millis(50), stream.next())
+                            .await
+                            .is_err()
+                    );
+                    assert_eq!(state.load(Ordering::SeqCst), 1);
+                    drop(stream);
+                    assert_eq!(state.load(Ordering::SeqCst), 2);
                     "verified"
                 })?;
                 Ok(())
@@ -843,6 +923,12 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
     )?;
     app.get("/child-stream").await?.assert_ok();
     let requests = requests.await?;
+    assert_eq!(requests.len(), 10);
+    assert_eq!(requests[7]["response_format"]["type"], "json_schema");
+    assert_eq!(
+        requests[8]["messages"].as_array().unwrap().last().unwrap()["content"],
+        r#"{"answer":"four"}"#
+    );
     assert_eq!(
         requests[2]["messages"].as_array().unwrap().last().unwrap()["content"],
         "child answer"
