@@ -345,4 +345,5 @@
   - [x] Windows x64 Release 验证 Gemini 模型列表和详情按 Key 的模型与上游连接权限计算 `supportedGenerationMethods`。一个 Key 可发现生成与计数模型，另一个 Key 仅获准使用同一别名的 OpenAI 后备连接，在 Gemini 目录中看不到该别名，但可在 OpenAI 目录中查到。未授权、不可用和不存在的详情均返回 404，无 Key 返回 401。回环上游收到零次请求，SQLite 无用量记录。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-catalog-7f75df6d/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 普通生成、默认 JSON 数组流、显式 `alt=json` 和 `alt=sse`。三种流均按序传递两段文本、公开模型别名与最终用量。非法 `alt` 和仅获准 OpenAI 后备连接的 Key 均在出站前被拒绝。SQLite 四笔记录各包含 8 个输入和 2 个输出 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-generation-17db6c4c/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 缓存创建、列表读取、TTL 更新、带缓存生成及删除。网关返回公开缓存名并向回环上游还原原资源名。跨 Key 查询与生成和删除后查询均在出站前返回 404。SQLite 将三笔生命周期记录与一笔生成记录关联到同一公开缓存名，生成记录包含 6 个缓存输入 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-cache-966d19ed/evidence.json`。
+  - [x] Windows x64 Release 通过 Gemini 单条及同步批量嵌入。回环上游收到替换后的模型名和请求维度，响应保留向量顺序。模型不匹配、空批次及无权使用 Gemini 上游共四次请求均在出站前返回 400。SQLite 记录单条嵌入报告的 3 个输入 Token，批量嵌入未报告输入用量，两个入口的输出 Token 均为空。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-embeddings-35110163/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
