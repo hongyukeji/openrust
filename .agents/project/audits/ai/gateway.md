@@ -1365,3 +1365,5 @@ B05 追加上游 429 与客户端显式重试的回归。上游返回 Retry-Afte
 B08 在合并迁移后的 Windows x64 构建复验 Gemini 向量批次，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过四项。覆盖仅按输入 Token 计费、重启后取消、部分成功保留成本预占，以及文件下载失败后重试并只结算一次。同一构建的后台 Responses 已通过 G04 三库复验，包含取消、补报和过期后的账务恢复。向量批次证据见 target/tmp/ai-f03-1d24ab7ba/b08-isolated-summary.log 和 ai-all-regression-bounded.log。正式供应商账单按 B10 和 E10 继续验收。
 
 B10 在合并迁移后的 Windows x64 构建复验 OpenAI 组织成本报表。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过单日重试、更正版本、分页断点恢复、错误项目拒绝和上一 UTC 日调度。证据见 target/tmp/ai-f03-1d24ab7ba/b10-isolated-summary.log 和 ai-all-regression-bounded.log。正式报表仍需组织成本读取权限与可核对的项目账期。
+
+F04 在合并迁移后的 Windows x64 开发应用中通过 Artisan 发布 SDK 与网关的五份迁移。重新构建应用时由 build.rs 生成真实迁移清单。启用网关管理与用量后，SQLite 账本为每份发布文件登记一次，创建 24 张 AI 表并保留图片任务预算预占字段。第二次执行没有待迁移，回滚移除 AI 表和迁移记录，重新应用重建相同结构。证据位于 target/tmp/ai-f03-1d24ab7ba/f04-squashed-publish.log、f04-squashed-rebuild.log 和 f04-squashed-ledger.log。
