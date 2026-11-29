@@ -53,6 +53,7 @@
   - [x] Windows x64 工具套件 20 项通过。GPT-OSS 20B 的回环 SSE 验收确认流式请求携带两种内置工具，供应商执行记录未进入本地函数调用或结果事件。正常终帧保留答案、结束原因及用量。上游工具错误波及本轮时返回 `InvalidResponse`，无成功终帧。供应商明细的公开结果及真实 Groq 上游仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s05-groq-builtin-stream-windows.log`。[Groq SDK 流式响应结构](https://github.com/groq/groq-python/blob/main/src/groq/types/chat/chat_completion_chunk.py)
   - [x] SDK 的 `ProviderTool` 支持将浏览器搜索和代码执行映射为 Groq 的 `browser_search` 和 `code_interpreter`。Windows x64 文本与工具测试共 29 项通过。回环验收覆盖单独声明、与本地函数共同声明、续步保留工具和调用 ID，以及不支持的模型和域名过滤在出站前被拒绝。流式事件、工具结果和授权账户实机验收继续待办。日志见 `target/tmp/ai-f03-1d24ab7ba/s05-groq-builtins-windows.log`。[Groq 内置工具契约](https://console.groq.com/docs/tool-use/built-in-tools)
 - [ ] **S06 原生供应商工具结果与用量**。验证公开结果、引用、调用次数及费用的数据来源和关联。
+  - [x] SDK 用量保留 xAI 报告的服务端工具调用次数。Windows x64 单元、文本和工具测试 35 项通过。双轮回环验收对照上游字段，分别得到 3 次和 0 次调用及 12345 和 67890 ticks，汇总为 3 次和 80235 ticks。首轮只返回一条服务端工具结果，调用次数以供应商用量为准。日志见 `target/tmp/ai-f03-1d24ab7ba/s06-xai-tool-usage-windows.log`。[xAI 费用与次数字段](https://docs.x.ai/developers/cost-tracking)
 - [ ] **S07 子 Agent 流式活动**。验证父流观察子任务活动、成功、失败、取消及工具结果交付顺序。
 - [ ] **S08 父子调用追踪**。验证父调用、子调用、模型回合和网关尝试的关联、用量及历史隔离。
 - [ ] **S09 审批 Fake**。核对暂停、批准、拒绝、编辑、再次暂停、重复决定的公开用法与验收。

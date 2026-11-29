@@ -11,6 +11,9 @@ pub struct Usage {
     pub cache_write_input_tokens: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning_tokens: Option<u64>,
+    /// 供应商报告的服务端工具调用次数。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_tool_calls: Option<u64>,
     /// 供应商报告的实际费用。1 USD 等于 10¹⁰ ticks。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_in_usd_ticks: Option<u64>,
@@ -24,6 +27,7 @@ impl Usage {
             cache_read_input_tokens: Some(0),
             cache_write_input_tokens: Some(0),
             reasoning_tokens: Some(0),
+            server_tool_calls: None,
             cost_in_usd_ticks: None,
         }
     }
@@ -61,6 +65,10 @@ impl Usage {
                 self.cache_write_input_tokens,
             ),
             reasoning_tokens: reported_sum(previous.reasoning_tokens, self.reasoning_tokens),
+            server_tool_calls: previous
+                .server_tool_calls
+                .zip(self.server_tool_calls)
+                .and_then(|(previous, current)| previous.checked_add(current)),
             cost_in_usd_ticks: previous
                 .cost_in_usd_ticks
                 .zip(self.cost_in_usd_ticks)
@@ -79,6 +87,7 @@ impl Usage {
             .cache_write_input_tokens
             .or(self.cache_write_input_tokens);
         self.reasoning_tokens = newer.reasoning_tokens.or(self.reasoning_tokens);
+        self.server_tool_calls = newer.server_tool_calls.or(self.server_tool_calls);
         self.cost_in_usd_ticks = newer.cost_in_usd_ticks.or(self.cost_in_usd_ticks);
     }
 
@@ -148,6 +157,7 @@ pub(crate) struct OpenAiUsage {
     completion_tokens: Option<u64>,
     total_tokens: Option<Value>,
     cost_in_usd_ticks: Option<Value>,
+    num_server_side_tools_used: Option<Value>,
     #[serde(alias = "input_tokens_details")]
     prompt_tokens_details: Option<InputDetails>,
     #[serde(alias = "output_tokens_details")]
@@ -169,9 +179,14 @@ impl OpenAiUsage {
     pub(crate) fn into_xai_responses(mut self) -> Usage {
         let total = self.total_tokens.take();
         let cost = self.cost_in_usd_ticks.as_ref().and_then(Value::as_u64);
+        let server_tool_calls = self
+            .num_server_side_tools_used
+            .as_ref()
+            .and_then(Value::as_u64);
         // 输入、输出和推理分开计数。报告总数时，用它区分是否已包含推理。
         let mut usage = Usage::from(self);
         usage.cost_in_usd_ticks = cost;
+        usage.server_tool_calls = server_tool_calls;
         if let Some((output, reasoning)) = usage.completion_tokens.zip(usage.reasoning_tokens)
             && let Some(inclusive) = output.checked_add(reasoning)
             && total.is_none_or(|total| {
