@@ -1523,6 +1523,15 @@ impl TextProvider for OpenAiTextProvider {
             }
             .with_step(result.finish_reason);
             response.steps[0].provider_tool_results = result.provider_tool_results;
+            if matches!(self.protocol, OpenAiProtocol::Xai) {
+                let scope = self.approval_replay_scope().ok().flatten();
+                response.steps[0].provider_replay = crate::provider_replay::ProviderReplay::capture(
+                    scope.as_deref(),
+                    prompt.text.model,
+                    result.provider_content.as_ref(),
+                    false,
+                );
+            }
             Ok(response)
         })
     }
@@ -1559,6 +1568,9 @@ impl TextProvider for OpenAiTextProvider {
                 self.name().into(),
                 prompt.text.model.to_owned(),
                 matches!(self.protocol, OpenAiProtocol::Xai),
+                (matches!(self.protocol, OpenAiProtocol::Xai))
+                    .then(|| self.approval_replay_scope().ok().flatten())
+                    .flatten(),
             ))
         })
     }
@@ -2031,6 +2043,7 @@ struct ParsedText {
     citations: Vec<UrlCitation>,
     finish_reason: FinishReason,
     provider_tool_results: Vec<crate::ProviderToolResult>,
+    provider_content: Option<Value>,
 }
 
 #[derive(Deserialize)]
@@ -2153,6 +2166,7 @@ fn parse_native_chat(
         provider_tool_results: crate::provider_tool::provider_tool_results(
             result.provider_content.as_ref(),
         ),
+        provider_content: result.provider_content,
     })
 }
 
@@ -2180,6 +2194,7 @@ fn parse_chat(response: Response) -> AiResult<ParsedText> {
         citations: Vec::new(),
         finish_reason: FinishReason::from_wire(choice.finish_reason.as_deref()),
         provider_tool_results: Vec::new(),
+        provider_content: None,
     })
 }
 

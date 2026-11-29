@@ -78,18 +78,22 @@ impl ProviderReplay {
         } else {
             return None;
         };
-        if !has_tool_calls && !matches!(content, ReplayContent::ChatReasoning(_)) {
-            return None;
-        }
-        Some(Self {
+        let replay = Self {
             scope: scope.into(),
             model: model.into(),
             content,
-        })
+        };
+        (has_tool_calls || replay.replays_without_tool_calls()).then_some(replay)
     }
 
     pub(crate) fn replays_without_tool_calls(&self) -> bool {
-        matches!(self.content, ReplayContent::ChatReasoning(_))
+        match &self.content {
+            ReplayContent::ChatReasoning(_) => true,
+            ReplayContent::ResponsesItems(items) => {
+                !items.iter().any(|item| item["type"] == "function_call")
+            }
+            _ => false,
+        }
     }
 
     fn for_scope(&self, scope: &str, model: &str) -> Option<&ReplayContent> {

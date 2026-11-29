@@ -416,6 +416,7 @@ impl StreamableAgentResponse {
         provider: String,
         requested_model: String,
         xai: bool,
+        replay_scope: Option<String>,
     ) -> Self {
         let invocation =
             crate::request_context::invocation_id().unwrap_or_else(|| Str::ulid().to_string());
@@ -431,6 +432,7 @@ impl StreamableAgentResponse {
             let mut reason = None;
             let mut usage = Usage::default();
             let mut provider_tool_results = Vec::new();
+            let mut provider_replay = None;
             while let Some(frame) = source.next().await {
                 let data = frame.map_err(|error| match error {
                     EventStreamError::Transport(error) => transport_error(error),
@@ -471,6 +473,11 @@ impl StreamableAgentResponse {
                     usage.update(update);
                 }
                 provider_tool_results.extend(part.provider_tool_results);
+                if let Some(content) = part.provider_content {
+                    provider_replay = crate::provider_replay::ProviderReplay::capture(
+                        replay_scope.as_deref(), &requested_model, Some(&content), false,
+                    );
+                }
                 if let Some(update) = part.reason {
                     reason = Some(update);
                 }
@@ -493,7 +500,7 @@ impl StreamableAgentResponse {
                 TextEndpoint::GeminiStreamGenerateContent => usage.include_reasoning_output(),
                 _ => usage,
             };
-            observed.record(resolved_model, usage.clone(), crate::FinishReason::from_wire(Some(&reason)), None);
+            observed.record(resolved_model, usage.clone(), crate::FinishReason::from_wire(Some(&reason)), provider_replay);
             yield event(&invocation, StreamEventData::StreamEnd { reason, usage });
         };
         Self::from_events(Box::pin(events)).with_step_metadata(metadata)
@@ -627,6 +634,7 @@ struct Part {
     output_part: Option<OutputPart>,
     citations: Vec<UrlCitation>,
     provider_tool_results: Vec<crate::ProviderToolResult>,
+    provider_content: Option<Value>,
     reasoning: Option<ReasoningPart>,
     usage: Option<Usage>,
     reason: Option<String>,
@@ -706,6 +714,13 @@ impl TextEndpoint {
                             crate::tool_protocol::responses_tool_results(&response["output"])
                         } else {
                             Vec::new()
+                        },
+                        provider_content: if xai && value["type"] == "response.completed" {
+                            response["output"].as_array().and_then(|output| {
+                                crate::tool_protocol::responses_replay(output, true)
+                            })
+                        } else {
+                            None
                         },
                         reason: Some(
                             response["incomplete_details"]["reason"]

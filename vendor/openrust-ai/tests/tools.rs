@@ -1503,6 +1503,117 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
     Ok(())
 }
 
+#[tokio::test]
+async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResult {
+    use futures_util::StreamExt;
+
+    struct Catalog;
+    impl Agent for Catalog {
+        fn instructions(&self) -> &str {
+            ""
+        }
+    }
+    impl RemembersConversations for Catalog {}
+
+    let output = |token, text| {
+        json!([
+            {"type":"reasoning","id":token,"encrypted_content":token,"summary":[]},
+            {"type":"message","role":"assistant","content":[{"type":"output_text","text":text}]}
+        ])
+    };
+    let first = output("encrypted-buffered", "buffered");
+    let second = output("encrypted-streamed", "streamed");
+    let plain = json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"done"}]}]}).to_string();
+    let stream = [
+        json!({"type":"response.output_text.delta","delta":"streamed"}),
+        json!({"type":"response.completed","response":{"status":"completed","output":second}}),
+    ]
+    .iter()
+    .map(|frame| format!("data: {frame}\n\n"))
+    .collect();
+    let (url, requests) = http_fixture(
+        "openai/v1",
+        "responses",
+        "authorization",
+        "Bearer fixture-key",
+        vec![
+            (
+                "application/json",
+                json!({"status":"completed","output":first}).to_string(),
+            ),
+            ("text/event-stream", stream),
+            ("application/json", plain.clone()),
+            ("application/json", plain),
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder.with_migrations(MIGRATIONS)
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["conversations"]["generate_title"] = false.into();
+                ai["providers"]["xai"]["store"] = false.into();
+                ai["providers"]["other-xai"] = ai["providers"]["xai"].clone();
+                config.insert("ai".into(), ai);
+                config.insert("database".into(), json!({
+                    "default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":":memory:"}},
+                    "migrations":{"table":"migrations"},
+                }));
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/xai-history", || async {
+                    let owner = ConversationParticipant::new("Customer", "account-a");
+                    let first = Catalog.for_participant(owner.clone()).prompt("first").await.unwrap();
+                    assert_eq!(first.response.text, "buffered");
+                    let streamed = Catalog.r#continue(&first.conversation_id, owner.clone())
+                        .stream("second").await.unwrap();
+                    let mut events = streamed.response.into_stream();
+                    let mut completed = false;
+                    while let Some(event) = events.next().await {
+                        completed |= matches!(event.unwrap().data, StreamEventData::StreamEnd { .. });
+                    }
+                    assert!(completed);
+                    Catalog.r#continue(&first.conversation_id, owner.clone()).prompt("third").await.unwrap();
+                    Catalog.r#continue(&first.conversation_id, owner).prompt_with("fourth", PromptOptions {
+                        provider: Some("other-xai"), ..Default::default()
+                    }).await.unwrap();
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=xai\nXAI_URL={url}\nXAI_MODEL=grok-fixture\nXAI_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.get("/xai-history").await?.assert_ok();
+    let requests = requests.await?;
+    for request in &requests {
+        assert_eq!(request["store"], false);
+        assert_eq!(request["include"], json!(["reasoning.encrypted_content"]));
+    }
+    assert_eq!(
+        &requests[1]["input"].as_array().unwrap()[1..3],
+        first.as_array().unwrap()
+    );
+    let resumed = requests[2]["input"].as_array().unwrap();
+    assert_eq!(&resumed[1..3], first.as_array().unwrap());
+    assert_eq!(&resumed[4..6], second.as_array().unwrap());
+    let switched = &requests[3]["input"];
+    assert!(!switched.to_string().contains("encrypted_content"));
+    assert!(switched.to_string().contains("buffered"));
+    assert!(switched.to_string().contains("streamed"));
+    Ok(())
+}
+
 async fn check_tools(provider: &str) {
     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
     let response = agent("")

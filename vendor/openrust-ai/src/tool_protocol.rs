@@ -342,7 +342,7 @@ pub(crate) fn responses_tool_results(output: &Value) -> Vec<crate::ProviderToolR
         .collect()
 }
 
-fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
+pub(crate) fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
     let encrypted = |item: &Value| {
         item["type"] == "reasoning"
             && item["encrypted_content"]

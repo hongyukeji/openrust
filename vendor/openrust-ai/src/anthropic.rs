@@ -338,6 +338,7 @@ impl TextProvider for AnthropicTextProvider {
                 self.name().into(),
                 prompt.text.model.to_owned(),
                 false,
+                None,
             ))
         })
     }
