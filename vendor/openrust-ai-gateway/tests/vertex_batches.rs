@@ -79,6 +79,7 @@ async fn exercise_vertex_image_batch(
                 ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
             ];
             requests.splice(11..11, read_results.into_iter().cycle().take(15));
+            requests.splice(8..8, read_results.into_iter().take(2));
         }
         for (step, (method, prefix)) in requests.into_iter().enumerate() {
             let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
@@ -150,7 +151,9 @@ async fn exercise_vertex_image_batch(
             } else {
                 "JOB_STATE_PENDING"
             };
-            let body = if cancel_with_completed_image && matches!(step, 8 | 10) {
+            let body = if (cancel_with_completed_image && matches!(step, 8 | 10))
+                || (!cancel_with_completed_image && step == 9)
+            {
                 json!({"items":[]}).to_string()
             } else if prefix.contains("?prefix=") {
                 json!({"items":[{"name":format!("{output}predictions.jsonl")}]}).to_string()
@@ -163,9 +166,9 @@ async fn exercise_vertex_image_batch(
                     json!({"key":"image.circle.circle","error":{"code":13,"message":"fixture"}});
                 if cancel_with_completed_image {
                     format!("{success}\n")
-                } else if step == 10 {
+                } else if step == 12 {
                     format!("{success}\n{success}\n")
-                } else if step == 13 {
+                } else if step == 15 {
                     let mut unrelated: Value = serde_json::from_str(&success)?;
                     unrelated["key"] = "image.other.other".into();
                     format!("{unrelated}\n{failure}\n")
@@ -395,6 +398,17 @@ async fn exercise_vertex_image_batch(
         return Ok(());
     }
     assert_eq!(cancelled["status"], "completed");
+    let cleanup = |key: &str| {
+        http::Request::delete(format!("{path}/outputs"))
+            .header("authorization", format!("Bearer {key}"))
+            .body(Body::empty())
+    };
+    let pending = app.call(cleanup("gateway-a")?).await?;
+    assert_eq!(pending.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        pending.json::<Value>()?["error"]["code"],
+        "batch_usage_pending"
+    );
     for _ in 0..2 {
         let invalid = app
             .call(
@@ -480,11 +494,6 @@ async fn exercise_vertex_image_batch(
     let mut png = Vec::new();
     std::io::Read::read_to_end(&mut file, &mut png)?;
     assert_eq!(png, openrust::support::Str::from_base64(PNG)?);
-    let cleanup = |key: &str| {
-        http::Request::delete(format!("{path}/outputs"))
-            .header("authorization", format!("Bearer {key}"))
-            .body(Body::empty())
-    };
     assert_eq!(
         app.call(cleanup("gateway-b")?).await?.status(),
         StatusCode::NOT_FOUND

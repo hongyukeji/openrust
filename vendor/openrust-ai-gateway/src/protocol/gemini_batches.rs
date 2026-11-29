@@ -806,14 +806,16 @@ pub(super) async fn delete_image_results(
     if let Some(vertex) = target.provider.vertex_batch_provider() {
         let files = vertex.result_files(&batch.id).await.map_err(driver_error)?;
         let mut job = job;
-        let cancelled = job["metadata"]["state"] == "JOB_STATE_CANCELLED";
-        if (cancelled || !files.is_empty() && vertex_may_have_results(&job))
+        let may_have_results = vertex_may_have_results(&job);
+        if (job["metadata"]["state"] == "JOB_STATE_CANCELLED" || may_have_results)
             && !store
                 .gemini_batch_has_settlement(batch)
                 .await
                 .map_err(|_| storage_error())?
         {
-            job = present_vertex_results(store, batch, vertex, &files, job).await?;
+            if !files.is_empty() || !may_have_results {
+                job = present_vertex_results(store, batch, vertex, &files, job).await?;
+            }
             if !store
                 .gemini_batch_has_settlement(batch)
                 .await
