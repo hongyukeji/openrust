@@ -1231,3 +1231,5 @@ G07 转向帧的用户消息可携带经过 Base64、内容类型和附件校验
 G07 已验证转向发送前的分组预算门禁。回环夹具将专用分组的日预算设为 0.40 USD，原响应占用 0.30 USD 后，后继预占失败并返回 budget_exceeded。上游未收到转向帧，原响应继续完成，该 Key 的账本只有原尝试。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-budget-denial-*.log。
 
 G07 已补验等待 MCP 审批时上游断线。转向队列属于原上游连接。回环夹具发出 pending 后主动断线，网关报告 incomplete_stream，继续在原下游连接提交旧审批决定时返回 previous_response_not_found，没有新建上游连接或用量尝试。父响应用量正常结算，原后继成本继续等待证据，下游应收为零。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-mcp-disconnect-*.log。
+
+G07 已补验同一客户端连接的两个并行通道。夹具等两个父响应都进入活动状态，再逆序提交转向。各上游连接收到对应父 ID 与输入，下游事件带正确通道，账本分别核对两条父响应和两条后继的用量。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-parallel-lanes-*.log。

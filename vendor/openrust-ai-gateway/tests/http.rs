@@ -969,8 +969,30 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         assert_eq!(connection, 0);
                         return;
                     }
+                    if matches!(input, "parallel-a" | "parallel-b") {
+                        let tokens = if input == "parallel-a" { 51 } else { 61 };
+                        let parent = format!("resp_{input}");
+                        let child = format!("resp_{input}-successor");
+                        let created = json!({"type":"response.created","response":{
+                            "id":parent,"object":"response","status":"in_progress","output":[]}});
+                        socket.send(Message::Text(created.to_string().into())).await.unwrap();
+                        let command = timeout(Duration::from_secs(5), socket.recv()).await.unwrap().unwrap().unwrap();
+                        assert_eq!(serde_json::from_str::<Value>(command.to_text().unwrap()).unwrap(),
+                            json!({"type":"response.steer","previous_response_id":parent,"input":format!("update-{input}")}));
+                        for event in [
+                            json!({"type":"response.steer.accepted","steer":{"id":format!("steer_{input}"),"previous_response_id":parent}}),
+                            json!({"type":"response.completed","response":{"id":parent,"object":"response","status":"completed",
+                                "output":[{"role":"assistant","content":input}],"usage":{"input_tokens":tokens,"output_tokens":1}}}),
+                            json!({"type":"response.created","response":{"id":child,"object":"response","status":"in_progress","output":[]}}),
+                            json!({"type":"response.completed","response":{"id":child,"object":"response","status":"completed",
+                                "output":[{"role":"assistant","content":input}],"usage":{"input_tokens":tokens + 1,"output_tokens":2}}}),
+                        ] {
+                            socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                        }
+                        continue;
+                    }
                     if input == "steer-budget" {
-                        assert_eq!(connection, 15);
+                        assert_eq!(connection, 17);
                         assert_eq!(data["max_output_tokens"], 5);
                         let created = json!({"type":"response.created","response":{
                             "id":"resp_budget","object":"response","status":"in_progress","output":[]}});
@@ -1000,7 +1022,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             "steer-tool-early" => 12,
                             "steer-tool-approve" => 13,
                             "steer-approval-lost" => 14,
-                            _ => 16,
+                            _ => 18,
                         });
                         let created = json!({"type":"response.created","response":{
                             "id":format!("resp_{input}"),"object":"response","model":"private-responses",
@@ -1646,6 +1668,71 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             assert_eq!(event["response"]["id"], "resp_tool_successor");
         }
     }
+    let mut parallel = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .connect_websocket(
+            &format!("ws://{address}/v1/responses"),
+            WebSocketConfig::default(),
+        )
+        .await?;
+    for lane in ["parallel-a", "parallel-b"] {
+        let event = json!({"type":"response.create","model":"public-responses","input":lane,
+            "store":false,"stream_id":lane});
+        parallel
+            .send(WebSocketMessage::Text(event.to_string().into()))
+            .await?;
+        let frame = timeout(Duration::from_secs(5), parallel.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(event["type"], "response.created", "{event}");
+        assert_eq!(event["stream_id"], lane);
+        assert_eq!(event["response"]["id"], format!("resp_{lane}"));
+    }
+    for lane in ["parallel-b", "parallel-a"] {
+        let event = json!({"type":"response.steer","previous_response_id":format!("resp_{lane}"),
+            "input":format!("update-{lane}")});
+        parallel
+            .send(WebSocketMessage::Text(event.to_string().into()))
+            .await?;
+    }
+    let mut stages = [0, 0];
+    for _ in 0..8 {
+        let frame = timeout(Duration::from_secs(5), parallel.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        let lane = event["stream_id"].as_str().unwrap();
+        let index = match lane {
+            "parallel-a" => 0,
+            "parallel-b" => 1,
+            _ => panic!("未知通道：{event}"),
+        };
+        let stage = stages[index];
+        assert_eq!(
+            event["type"],
+            [
+                "response.steer.accepted",
+                "response.completed",
+                "response.created",
+                "response.completed"
+            ][stage]
+        );
+        let id = if stage < 2 {
+            format!("resp_{lane}")
+        } else {
+            format!("resp_{lane}-successor")
+        };
+        if stage == 0 {
+            assert_eq!(event["steer"]["previous_response_id"], id);
+        } else {
+            assert_eq!(event["response"]["id"], id);
+        }
+        stages[index] += 1;
+    }
+    assert_eq!(stages, [4, 4]);
+    parallel.close(None).await?;
     let mut limited = Factory::new()?
         .pending_request()
         .with_token("limited-caller")
@@ -1720,7 +1807,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 17);
+    assert_eq!(connections.load(Ordering::SeqCst), 19);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1741,7 +1828,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 32, "{report}");
+    assert_eq!(rows.len(), 36, "{report}");
     let limited = rows
         .iter()
         .filter(|row| row["key"] == "limited")
@@ -1761,6 +1848,10 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         (26, 4),
         (32, 3),
         (36, 4),
+        (51, 1),
+        (52, 2),
+        (61, 1),
+        (62, 2),
     ] {
         assert_eq!(
             rows.iter()
@@ -1825,7 +1916,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        23
+        27
     );
     assert_eq!(
         rows.iter()
