@@ -317,6 +317,83 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             .await?,
         1
     );
+    let usage = app
+        .artisan([
+            "ai:gateway:usage:list",
+            &format!("--request-id={completed_id}"),
+        ])
+        .await;
+    usage.assert_successful();
+    let usage: Value = serde_json::from_str(&usage.stdout)?;
+    let attempt = usage["usage"][0]["id"].as_str().unwrap();
+    let dispatch = usage["usage"][0]["dispatch_started_at"].as_i64().unwrap();
+    let invoice = app.root().join("ark-invoice.json");
+    let mut statement = json!({
+            "source":"fixture-invoice","statement_id":"ark-video-unmatched","revision":1,
+            "complete":true,"starts_at":dispatch,"ends_at":dispatch + 60,
+            "entries":[
+                {"id":"ark-video-wrong-provider","provider":"another-connection",
+                    "upstream_request_id":"cgt-2","currency":"CNY","amount":"0.5"}
+            ]
+    });
+    std::fs::write(&invoice, serde_json::to_vec(&statement)?)?;
+    let import = [
+        "ai:gateway:billing:import",
+        invoice.to_str().unwrap(),
+        "--actor=fixture",
+    ];
+    let imported = app.artisan(import).await;
+    imported.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&imported.stdout)?["entries"][0]["state"],
+        "unmatched"
+    );
+    let reconcile = [
+        "ai:gateway:budget:reconcile",
+        attempt,
+        "--direction=cost",
+        "--actor=fixture",
+    ];
+    let wrong = app
+        .artisan(
+            reconcile
+                .into_iter()
+                .chain(["--reference=ark-video-wrong-provider"]),
+        )
+        .await;
+    assert_ne!(wrong.status, 0);
+    let balance = app
+        .artisan(["ai:gateway:budget:show", "ark", "--account"])
+        .await;
+    balance.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+        "0.8"
+    );
+    statement["statement_id"] = "ark-video".into();
+    statement["entries"][0]["id"] = "ark-video-cost".into();
+    statement["entries"][0]["provider"] = "ark".into();
+    std::fs::write(&invoice, serde_json::to_vec(&statement)?)?;
+    for duplicate in [false, true] {
+        let imported = app.artisan(import).await;
+        imported.assert_successful();
+        let imported: Value = serde_json::from_str(&imported.stdout)?;
+        assert_eq!(imported["duplicate"], duplicate);
+        assert_eq!(imported["entries"][0]["state"], "matched");
+        assert_eq!(imported["entries"][0]["attempt_id"], attempt);
+    }
+    for _ in 0..2 {
+        app.artisan(reconcile.into_iter().chain(["--reference=ark-video-cost"]))
+            .await
+            .assert_successful();
+    }
+    let balance = app
+        .artisan(["ai:gateway:budget:show", "ark", "--account"])
+        .await;
+    balance.assert_successful();
+    let balance: Value = serde_json::from_str(&balance.stdout)?;
+    assert_eq!(balance["reserved"], "0");
+    assert_eq!(balance["booked_within_limit"], "0.5");
     upstream.await??;
     Ok(())
 }
