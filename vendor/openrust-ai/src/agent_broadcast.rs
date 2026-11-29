@@ -39,6 +39,7 @@ impl StreamBroadcast {
             StreamEventData::ToolCall { .. } => "tool_call",
             StreamEventData::ToolResult { .. } => "tool_result",
             StreamEventData::ProviderToolResult { .. } => "provider_tool_result",
+            StreamEventData::ChildAgent { .. } => "child_agent",
             StreamEventData::ToolApprovalRequest { .. } => "tool_approval_request",
             StreamEventData::StreamEnd { .. } => "stream_end",
         };

@@ -296,10 +296,25 @@ fn events(
             for call in &completed.tool_calls {
                 yield event(&invocation_id, StreamEventData::ToolCall { call: call.clone() });
             }
-            let execution = crate::request_context::in_agent_invocation(
-                &invocation_id, step - 1, agent, execution.run(),
-            );
-            let results = in_stream_scope(application.as_deref(), locale.as_deref(), execution).await?;
+            let (sender, mut children) = tokio::sync::mpsc::channel(1);
+            let results = {
+                let execution = crate::request_context::in_agent_invocation(
+                    &invocation_id, step - 1, agent,
+                    crate::agent_tool::CHILD_EVENTS.scope(sender, execution.run()),
+                );
+                let execution = in_stream_scope(application.as_deref(), locale.as_deref(), execution);
+                tokio::pin!(execution);
+                loop {
+                    tokio::select! {
+                        biased;
+                        Some(activity) = children.recv() => yield event(&invocation_id, activity),
+                        results = &mut execution => break results,
+                    }
+                }
+            }?;
+            while let Ok(activity) = children.try_recv() {
+                yield event(&invocation_id, activity);
+            }
             for result in &results {
                 yield event(&invocation_id, StreamEventData::ToolResult { result: result.clone() });
             }

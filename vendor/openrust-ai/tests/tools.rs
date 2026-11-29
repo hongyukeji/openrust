@@ -725,6 +725,136 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
 }
 
 #[tokio::test]
+async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResult {
+    use futures_util::StreamExt;
+    use openrust_ai::{AgentTool, ChildAgentActivity};
+
+    struct Child;
+    impl Agent for Child {
+        fn instructions(&self) -> &str {
+            "独立处理子任务"
+        }
+    }
+
+    let frames = |delta: Value, reason| {
+        format!(
+            "data: {}\n\ndata: [DONE]\n\n",
+            json!({"choices":[{"delta":delta,"finish_reason":reason}]})
+        )
+    };
+    let delegate = frames(
+        json!({"tool_calls":[{"index":0,"id":"child-call","type":"function",
+        "function":{"name":"Child","arguments":"{\"task\":\"check\"}"}}]}),
+        "tool_calls",
+    );
+    let (url, requests) = http_fixture(
+        "v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        vec![
+            ("text/event-stream", delegate.clone()),
+            (
+                "text/event-stream",
+                frames(json!({"content":"child answer"}), "stop"),
+            ),
+            (
+                "text/event-stream",
+                frames(json!({"content":"parent answer"}), "stop"),
+            ),
+            ("text/event-stream", delegate),
+            (
+                "text/event-stream",
+                "data: {\"error\":{\"message\":\"private failure\"}}\n\n".into(),
+            ),
+            (
+                "text/event-stream",
+                frames(json!({"content":"parent recovered"}), "stop"),
+            ),
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/child-stream", || async {
+                    for success in [true, false] {
+                        let mut stream = agent("")
+                            .with_tools(vec![Arc::new(AgentTool::new(Child))])
+                            .stream("delegate")
+                            .await
+                            .unwrap()
+                            .into_stream();
+                        let mut order = Vec::new();
+                        while let Some(event) = stream.next().await {
+                            let event = event.unwrap();
+                            match event.data {
+                                StreamEventData::ToolCall { .. } => order.push("call"),
+                                StreamEventData::ChildAgent {
+                                    tool_call_id,
+                                    activity,
+                                } => {
+                                    assert_eq!(tool_call_id, "child-call");
+                                    match activity {
+                                        ChildAgentActivity::Event { event: child } => {
+                                            assert_ne!(child.invocation_id, event.invocation_id);
+                                            if let StreamEventData::TextDelta { delta, .. } =
+                                                child.data
+                                            {
+                                                assert_eq!(delta, "child answer");
+                                                order.push("delta");
+                                            }
+                                        }
+                                        ChildAgentActivity::Finished => order.push("finished"),
+                                        ChildAgentActivity::Failed => order.push("failed"),
+                                    }
+                                }
+                                StreamEventData::ToolResult { result } => {
+                                    assert_eq!(result.failed, !success);
+                                    if success {
+                                        assert_eq!(result.text(), "child answer");
+                                    }
+                                    order.push("result");
+                                }
+                                _ => {}
+                            }
+                        }
+                        assert_eq!(
+                            order,
+                            if success {
+                                vec!["call", "delta", "finished", "result"]
+                            } else {
+                                vec!["call", "failed", "result"]
+                            }
+                        );
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=deepseek\nDEEPSEEK_URL={url}\nDEEPSEEK_MODEL=fixture\nDEEPSEEK_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.get("/child-stream").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(
+        requests[2]["messages"].as_array().unwrap().last().unwrap()["content"],
+        "child answer"
+    );
+    assert_eq!(
+        requests[5]["messages"].as_array().unwrap().last().unwrap()["tool_call_id"],
+        "child-call"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
     use futures_util::StreamExt;
 

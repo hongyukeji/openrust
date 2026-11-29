@@ -43,6 +43,15 @@ pub struct StreamEvent {
     pub data: StreamEventData,
 }
 
+/// 父工具调用中观察到的子 Agent 活动。
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ChildAgentActivity {
+    Event { event: Box<StreamEvent> },
+    Finished,
+    Failed,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum StreamEventData {
@@ -83,6 +92,10 @@ pub enum StreamEventData {
     },
     ProviderToolResult {
         result: crate::ProviderToolResult,
+    },
+    ChildAgent {
+        tool_call_id: String,
+        activity: ChildAgentActivity,
     },
     ToolApprovalRequest {
         conversation_id: String,

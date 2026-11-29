@@ -173,8 +173,8 @@ pub use stores::{
     StoreInfo, StoreOptions, StorePage, StoreProvider, Stores,
 };
 pub use streaming::{
-    AgentEventStream, AgentUserInteractionProtocol, ReasoningPart, StreamEvent, StreamEventData,
-    StreamProtocol, StreamableAgentResponse, StreamedAgentResponse, UrlCitation,
+    AgentEventStream, AgentUserInteractionProtocol, ChildAgentActivity, ReasoningPart, StreamEvent,
+    StreamEventData, StreamProtocol, StreamableAgentResponse, StreamedAgentResponse, UrlCitation,
     VercelDataProtocol,
 };
 pub use structured::{

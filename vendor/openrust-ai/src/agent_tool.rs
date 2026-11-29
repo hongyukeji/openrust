@@ -1,12 +1,22 @@
 use std::{any::type_name, borrow::Cow, sync::LazyLock};
 
+use futures_util::StreamExt;
 use openrust::{
     http::HttpFuture,
     json_schema::{JsonSchemaTypeFactory, types::ObjectType},
 };
 use serde_json::Value;
+use tokio::sync::mpsc;
 
-use crate::{Agent, AiError, AiResult, HasStructuredOutput, Tool, ToolRequest, localization};
+use crate::{
+    Agent, AiError, AiResult, HasStructuredOutput, StreamableAgentResponse, Tool, ToolRequest,
+    localization,
+    streaming::{ChildAgentActivity, StreamEventData, StreamResponse},
+};
+
+tokio::task_local! {
+    pub(crate) static CHILD_EVENTS: mpsc::Sender<StreamEventData>;
+}
 
 /// 为子 Agent 声明工具名称和用途。
 pub trait CanActAsTool: Agent + Sized {
@@ -22,11 +32,15 @@ pub trait CanActAsTool: Agent + Sized {
             name,
             description: ToolDescription::Custom(description),
             prompt: prompt_text::<Self>,
+            stream: stream_text::<Self>,
+            structured: false,
         }
     }
 }
 
 type PromptAgent<A> = for<'a> fn(&'a A, &'a str) -> HttpFuture<'a, AiResult<String>>;
+type StreamAgent<A> =
+    for<'a> fn(&'a A, &'a str) -> HttpFuture<'a, AiResult<StreamableAgentResponse>>;
 
 static TOOL_MESSAGES: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../lang/zh-Hans/tools.json"))
@@ -50,6 +64,8 @@ pub struct AgentTool<A> {
     name: String,
     description: ToolDescription,
     prompt: PromptAgent<A>,
+    stream: StreamAgent<A>,
+    structured: bool,
 }
 
 impl<A: Agent> AgentTool<A> {
@@ -63,6 +79,8 @@ impl<A: Agent> AgentTool<A> {
             name,
             description: ToolDescription::Default(description),
             prompt: prompt_text::<A>,
+            stream: stream_text::<A>,
+            structured: false,
         }
     }
 
@@ -74,6 +92,8 @@ impl<A: Agent> AgentTool<A> {
 impl<A: HasStructuredOutput> AgentTool<A> {
     pub fn with_structured_output(mut self) -> Self {
         self.prompt = prompt_structured::<A>;
+        self.stream = stream_structured::<A>;
+        self.structured = true;
         self
     }
 }
@@ -120,9 +140,91 @@ impl<A: Agent> Tool for AgentTool<A> {
                 .and_then(Value::as_str)
                 .filter(|task| !task.trim().is_empty())
                 .ok_or(AiError::InvalidToolArguments)?;
-            (self.prompt)(&self.agent, task).await
+            let Ok(sender) = CHILD_EVENTS.try_with(Clone::clone) else {
+                return (self.prompt)(&self.agent, task).await;
+            };
+            let id = request.tool_call_id();
+            let result = self.consume_child(task, id, &sender).await;
+            send_activity(
+                &sender,
+                id,
+                if result.is_ok() {
+                    ChildAgentActivity::Finished
+                } else {
+                    ChildAgentActivity::Failed
+                },
+            )
+            .await?;
+            result
         })
     }
+}
+
+impl<A: Agent> AgentTool<A> {
+    async fn consume_child(
+        &self,
+        task: &str,
+        id: &str,
+        sender: &mpsc::Sender<StreamEventData>,
+    ) -> AiResult<String> {
+        let stream = (self.stream)(&self.agent, task).await?;
+        let metadata = stream.step_metadata();
+        let mut collector = StreamResponse::with_metadata(metadata.as_ref());
+        let mut events = stream.into_stream();
+        let mut complete = false;
+        while let Some(event) = events.next().await {
+            let event = event?;
+            complete = matches!(event.data, StreamEventData::StreamEnd { .. });
+            collector.record(&event.data);
+            send_activity(
+                sender,
+                id,
+                ChildAgentActivity::Event {
+                    event: Box::new(event),
+                },
+            )
+            .await?;
+        }
+        if !complete {
+            return Err(AiError::InvalidResponse);
+        }
+        let response = collector.finish(metadata.as_ref());
+        if self.structured {
+            crate::StructuredAgentResponse::parse_with_history(response)
+                .map(|response| response.response.text)
+                .map_err(|_| AiError::InvalidStructuredResponse)
+        } else {
+            Ok(response.text)
+        }
+    }
+}
+
+async fn send_activity(
+    sender: &mpsc::Sender<StreamEventData>,
+    id: &str,
+    activity: ChildAgentActivity,
+) -> AiResult<()> {
+    sender
+        .send(StreamEventData::ChildAgent {
+            tool_call_id: id.into(),
+            activity,
+        })
+        .await
+        .map_err(|_| AiError::Unavailable)
+}
+
+fn stream_text<'a, A: Agent>(
+    agent: &'a A,
+    task: &'a str,
+) -> HttpFuture<'a, AiResult<StreamableAgentResponse>> {
+    agent.stream(task)
+}
+
+fn stream_structured<'a, A: HasStructuredOutput>(
+    agent: &'a A,
+    task: &'a str,
+) -> HttpFuture<'a, AiResult<StreamableAgentResponse>> {
+    agent.stream_structured(task, Default::default())
 }
 
 fn agent_description(name: &str, fallback: &str) -> String {

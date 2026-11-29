@@ -60,6 +60,7 @@
   - [x] xAI 普通响应、工具续步和流式完成帧公开返回的搜索与代码工具结果。Windows x64 单元、文本和工具测试共 35 项通过。回环测试对照搜索来源与文本引用，核对代码日志、工具标识和流式终帧的 2 次调用及 67890 ticks，并确认公开结果不含工具的加密重放数据。真实 xAI 上游需授权凭据。日志见 `target/tmp/ai-f03-1d24ab7ba/s06-xai-tool-results-windows.log`。[xAI 工具输出](https://docs.x.ai/developers/tools/streaming-and-sync)
   - [x] SDK 用量保留 xAI 报告的服务端工具调用次数。Windows x64 单元、文本和工具测试 35 项通过。双轮回环验收对照上游字段，分别得到 3 次和 0 次调用及 12345 和 67890 ticks，汇总为 3 次和 80235 ticks。首轮只返回一条服务端工具结果，调用次数以供应商用量为准。日志见 `target/tmp/ai-f03-1d24ab7ba/s06-xai-tool-usage-windows.log`。[xAI 费用与次数字段](https://docs.x.ai/developers/cost-tracking)
 - [ ] **S07 子 Agent 流式活动**。验证父流观察子任务活动、成功、失败、取消及工具结果交付顺序。
+  - [x] Windows x64 工具、子 Agent 本地化与 UI 流测试共 24 项通过。父流按工具调用 ID 交付子事件。回环测试验证子文本、子调用完成或失败均在父工具结果之前交付，子调用使用独立调用 ID，成功答案或脱敏失败结果随后回传父模型。取消及结构化子任务仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s07-child-stream-windows.log`。[Agent 工具流式回调参考](https://openai.github.io/openai-agents-python/tools/)
 - [ ] **S08 父子调用追踪**。验证父调用、子调用、模型回合和网关尝试的关联、用量及历史隔离。
 - [ ] **S09 审批 Fake**。核对暂停、批准、拒绝、编辑、再次暂停、重复决定的公开用法与验收。
 - [ ] **S10 远端 URL 附件**。按驱动核对支持的类型、访问约束、下载上限、普通与流式行为。
