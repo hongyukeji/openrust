@@ -1355,3 +1355,5 @@ G11 和 G12 在合并迁移后的 Windows x64 构建复验 Gemini 与 Vertex 图
 G13 与 G14 在合并迁移后的 Windows x64 构建复验 xAI 和方舟视频用例。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过两项。xAI 用例覆盖任务归属、下载、恢复原尝试、预占和终态实扣。方舟用例覆盖版本别名、查询及删除归属。服务库逐例隔离，证据位于 target/tmp/ai-f03-1d24ab7ba/g13-g14-isolated-summary.log 与 ai-all-regression-bounded.log。真实视频生成、编辑、延长及媒体下载仍需供应商测试项目。
 
 G19 和 G20 在合并迁移后的 Windows x64 构建复验两项。SQLite、PostgreSQL 18.7、MySQL 8.4.13 均通过 Realtime 断开时累计音频用量，以及 xAI 独立搜索的按次费率与回报成本用例。证据位于 target/tmp/ai-f03-1d24ab7ba/g19-g20-isolated-summary.log 与 ai-all-regression-bounded.log。
+
+B02 和 B03 在合并迁移后的 Windows x64 构建复验通过。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均验证账号模型清单、凭证失败回退与实际账号用量，以及 SDK 经网关的两种回退结果。每次 SDK 调用仅有两条关联尝试，两次调用共四条。仅备用成功的尝试收取 0.000016 USD，三笔失败尝试应收为零。结合已通过的工具和流式副作用用例，B03 的本地验收闭合。B02 的订阅授权变化仍待真实账号。证据位于 target/tmp/ai-f03-1d24ab7ba/b02-b03-isolated-summary.log 和 ai-all-regression-bounded.log。
