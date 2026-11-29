@@ -47,6 +47,7 @@ pub struct AiManager {
     factories: RwLock<HashMap<String, Arc<DriverFactory>>>,
     providers: Mutex<HashMap<String, ProviderSlot>>,
     fakes: RwLock<HashMap<TypeId, Arc<FakeTextGateway>>>,
+    anonymous_callbacks: crate::agent_queue::AnonymousQueueCallbacks,
     image_callbacks: ImageQueueCallbacks,
     image_fake: RwLock<Option<Arc<crate::FakeImageGateway>>>,
     audio_callbacks: AudioQueueCallbacks,
@@ -73,6 +74,7 @@ impl AiManager {
             factories: RwLock::default(),
             providers: Mutex::default(),
             fakes: RwLock::default(),
+            anonymous_callbacks: Default::default(),
             image_callbacks: Default::default(),
             image_fake: Default::default(),
             audio_callbacks: Default::default(),
@@ -434,6 +436,10 @@ impl AiManager {
             None | Some(Value::Null) => self.get_default_instance(),
             _ => Err(AiError::InvalidConfiguration(field)),
         }
+    }
+
+    pub(crate) fn anonymous_queue_callbacks(&self) -> &crate::agent_queue::AnonymousQueueCallbacks {
+        &self.anonymous_callbacks
     }
 
     pub(crate) fn image_queue_callbacks(&self) -> &ImageQueueCallbacks {

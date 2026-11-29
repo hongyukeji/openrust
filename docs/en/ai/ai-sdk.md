@@ -1001,6 +1001,8 @@ Listen to `openrust_ai::events::ToolApprovalRequested::NAME` for a stored approv
 
 ## Queued agents {#queued-agents}
 
+For anonymous Agents, call `agent(...).queue(...)` or `agent(...).with_schema(schema).queue(...)`. Register callback names in both the application and the worker with `AnonymousAgent::register_queue_then` and `AnonymousAgent::register_queue_catch`. A named Agent with `HasStructuredOutput` uses `queue_structured` or `queue_structured_with`. Anonymous jobs preserve serializable settings and text history. Dispatch rejects attachments, local tools, skills, and middleware.
+
 Implement `QueueableAgent` on a named Agent that derives `Serialize` and `Deserialize`. Give it a stable `QUEUE_JOB` name. Register it in the application service provider’s `boot` method with `TicketAgent::register_queue(queue.as_ref())`, where `queue` is the application’s `QueueManager`.
 
 ```rust

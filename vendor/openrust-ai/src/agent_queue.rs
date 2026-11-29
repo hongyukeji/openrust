@@ -1,4 +1,8 @@
-use std::{marker::PhantomData, sync::Arc};
+use std::{
+    collections::HashMap,
+    marker::PhantomData,
+    sync::{Arc, RwLock},
+};
 
 use openrust::{
     broadcasting::BroadcastChannel,
@@ -12,13 +16,73 @@ use openrust::{
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
-    Agent, AgentResponse, Ai, AiError, PromptOptions, RecordedQueuedPrompt,
+    Agent, AgentResponse, Ai, AiError, AnonymousAgent, PromptOptions, RecordedQueuedPrompt,
     agent_broadcast::QueuedBroadcast,
 };
 
 pub type AgentQueueThen<A> =
     for<'a> fn(&'a A, &'a AgentResponse) -> QueueFuture<'a, QueueResult<()>>;
 pub type AgentQueueCatch<A> = for<'a> fn(&'a A, &'a QueueError) -> QueueFuture<'a, QueueResult<()>>;
+
+#[derive(Default)]
+pub(crate) struct AnonymousQueueCallbacks {
+    then: RwLock<HashMap<String, AgentQueueThen<AnonymousAgent>>>,
+    catch: RwLock<HashMap<String, AgentQueueCatch<AnonymousAgent>>>,
+}
+
+impl AnonymousAgent {
+    /// 在派发应用和 Worker 中为成功回调注册同一名称。
+    pub fn register_queue_then(
+        name: impl Into<String>,
+        callback: AgentQueueThen<Self>,
+    ) -> QueueResult<()> {
+        let ai = Ai::manager().map_err(QueueError::execution)?;
+        crate::media_queue::insert_callback(
+            &ai.anonymous_queue_callbacks().then,
+            name.into(),
+            callback,
+        )
+    }
+
+    /// 在派发应用和 Worker 中为终态失败回调注册同一名称。
+    pub fn register_queue_catch(
+        name: impl Into<String>,
+        callback: AgentQueueCatch<Self>,
+    ) -> QueueResult<()> {
+        let ai = Ai::manager().map_err(QueueError::execution)?;
+        crate::media_queue::insert_callback(
+            &ai.anonymous_queue_callbacks().catch,
+            name.into(),
+            callback,
+        )
+    }
+}
+
+impl QueueableAgent for AnonymousAgent {
+    const QUEUE_JOB: &'static str = "ai.agent.invoke";
+
+    fn queued_then(name: &str) -> Option<AgentQueueThen<Self>> {
+        Ai::manager()
+            .ok()?
+            .anonymous_queue_callbacks()
+            .then
+            .read()
+            .unwrap()
+            .get(name)
+            .copied()
+    }
+
+    fn queued_catch(name: &str) -> Option<AgentQueueCatch<Self>> {
+        Ai::manager()
+            .ok()?
+            .anonymous_queue_callbacks()
+            .catch
+            .read()
+            .unwrap()
+            .get(name)
+            .copied()
+    }
+}
 
 /// 可由独立 Worker 恢复的 Agent。任务名在应用与 Worker 之间保持稳定。
 pub trait QueueableAgent: Agent + Serialize + DeserializeOwned + Sized {

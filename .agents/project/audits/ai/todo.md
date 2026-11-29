@@ -94,9 +94,10 @@
   - Windows x64 回环夹具以 Ollama NDJSON 分两帧发送 `thinking`，后续帧发送函数调用。工具续步和 SQLite 会话续轮均回传完整推理、原调用参数及具名结果。切换模型时仅回传调用和结果，工具只执行一次。单元、工具和会话套件共 32 项通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s12-ollama-stream-history-windows.log`。
   - Ollama `/api/chat` 的 Windows x64 回环验收通过。SQLite 会话续轮按原顺序回传 `thinking`、函数调用及具名工具结果。切换模型后省略原模型的 `thinking`，仍回传调用及结果，工具仅执行一次。单元、工具和会话套件共 31 项通过，真实模型服务待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s12-ollama-history-windows.log`。[Ollama 工具调用](https://docs.ollama.com/capabilities/tool-calling)
   - Windows x64 的 SDK 单元、工具和会话测试共 31 项通过。覆盖 Anthropic 原始签名推理、服务端搜索结果与本地工具的同轮回传，Gemini GenerateContent 思考签名和函数结果，Gemini Interactions 原生步骤及 SQLite 续轮，xAI 同轮加密推理与本地函数，普通历史仅回放已回答的调用，以及 Anthropic 和 Gemini 原生媒体排除。该批使用回环协议夹具。日志见 `target/tmp/ai-f03-1d24ab7ba/s12-native-replay-baseline-windows.log`。
-- [ ] **S13 匿名与结构化 Agent 排队**。通过独立 Worker 核对派发、序列化、Schema 输出、回调和失败重试。
+- [x] **S13 匿名与结构化 Agent 排队**。通过独立 Worker 核对派发、序列化、Schema 输出、回调和失败重试。
   - 具名结构化 Agent 新增 `queue_structured` 和 `queue_structured_with`。Windows x64 通过 HTTP 派发至 SQLite，独立 `queue:work` 进程还原 Agent 和严格 Schema，真实发送 Responses 请求，使用原有具名成功回调读到 `quantity=4`，完成后队列表及失败表为空。SDK 单元及媒体队列回归通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s13-structured-worker-windows.log`。[Laravel 任务基线](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Jobs/InvokeAgent.php)
-  - Windows x64 两项结构化失败回归通过。首次无效输出让 SQLite 任务重新入队，尝试次数为 1，两个回调均未执行。第二个独立 Worker 恢复同一严格 Schema。合法输出仅执行成功回调，连续无效输出仅执行终态回调并写入一条失败任务，错误为 `InvalidStructuredResponse`。日志见 `target/tmp/ai-f03-1d24ab7ba/s13-structured-worker-retry-windows.log`。匿名队列仍待验收。
+  - Windows x64 两项结构化失败回归通过。首次无效输出让 SQLite 任务重新入队，尝试次数为 1，两个回调均未执行。第二个独立 Worker 恢复同一严格 Schema。合法输出仅执行成功回调，连续无效输出仅执行终态回调并写入一条失败任务，错误为 `InvalidStructuredResponse`。日志见 `target/tmp/ai-f03-1d24ab7ba/s13-structured-worker-retry-windows.log`。
+  - Windows x64 通过 HTTP 派发匿名普通和结构化任务，分别由独立 SQLite Worker 恢复指令、具名连接、模型及文本历史。结构化任务首次无效输出重新入队，第二次合法输出触发成功回调，连续无效输出触发终态回调。未注册回调和本地工具在派发时被拒绝。匿名任务附件另见 S14。SDK 单元与队列回归、三语站点构建和 Chrome 12 项检查通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s13-anonymous-worker-windows.log` 和 `target/tmp/ai-f03-1d24ab7ba/s13-anonymous-plain-worker-windows.log`。
 - [ ] **S14 Worker 恢复附件**。跨进程从私有磁盘读回附件，核对文件缺失、过期及重试。
 - [ ] **S15 队列与广播组合**。分别验收适用队列后端、作业间 Provider 隔离、私有频道授权、失败及大事件。
 - [ ] **S16 Gemini 多模态向量**。核对文本和媒体输入、批次顺序、维度及用量。

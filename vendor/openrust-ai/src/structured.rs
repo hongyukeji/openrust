@@ -155,6 +155,24 @@ pub struct StructuredAnonymousAgent {
 }
 
 impl StructuredAnonymousAgent {
+    pub fn queue(
+        &self,
+        prompt: impl Into<String>,
+    ) -> AiResult<QueuedAgentResponse<'_, AnonymousAgent>> {
+        self.queue_with(prompt, PromptOptions::default())
+    }
+
+    pub fn queue_with(
+        &self,
+        prompt: impl Into<String>,
+        options: PromptOptions<'_>,
+    ) -> AiResult<QueuedAgentResponse<'_, AnonymousAgent>> {
+        Ok(self
+            .agent
+            .queue_with(prompt, options)
+            .structured(schema_for(self)?, self.strict))
+    }
+
     pub(crate) fn new(agent: AnonymousAgent, schema: ObjectType) -> Self {
         Self {
             agent,

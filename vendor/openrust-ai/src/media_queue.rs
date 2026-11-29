@@ -98,7 +98,7 @@ impl<T> MediaQueueCallbacks<T> {
     }
 }
 
-fn insert_callback<T>(
+pub(crate) fn insert_callback<T>(
     callbacks: &RwLock<HashMap<String, T>>,
     name: String,
     callback: T,

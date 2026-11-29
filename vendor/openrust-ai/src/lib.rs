@@ -250,6 +250,7 @@ impl ServiceProvider for AiServiceProvider {
                 .await?;
             self.commands(app, console::register);
             let queue = app.container().make::<openrust::queue::QueueManager>()?;
+            AnonymousAgent::register_queue(&queue)?;
             media_queue::register(&queue)?;
             let config = &[("config/ai.rs", include_bytes!("../config/ai.rs").as_slice())];
             self.publishes(app, config, "ai")?;

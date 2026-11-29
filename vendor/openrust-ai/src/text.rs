@@ -165,7 +165,7 @@ pub struct TextPrompt<'a> {
     pub timeout: Option<Duration>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TextModelTier {
     #[default]
     Default,

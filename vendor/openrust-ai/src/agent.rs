@@ -2,6 +2,8 @@ use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use openrust::{broadcasting::BroadcastChannel, http::HttpFuture, json_schema::types::ObjectType};
 
+use serde::{Deserialize, Serialize};
+
 use crate::{
     AgentMiddleware, AgentResponse, Ai, AiError, AiResult, Attachment, FakeTextGateway,
     FakeTextResult, Message, ProviderOptions, QueueableAgent, QueuedAgentResponse, RecordedPrompt,
@@ -23,7 +25,7 @@ pub struct PromptOptions<'a> {
 }
 
 /// Agent 按声明顺序尝试的具名连接及可选模型。
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProviderTarget {
     pub provider: String,
     pub model: Option<String>,
@@ -321,55 +323,96 @@ pub trait Agent: Send + Sync + 'static {
 }
 
 pub struct AnonymousAgent {
+    state: AnonymousAgentState,
+    attachments: Vec<Attachment>,
+    tools: Vec<Arc<dyn Tool>>,
+    skills: Vec<crate::SkillSource>,
+    middleware: Vec<Arc<dyn AgentMiddleware>>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AnonymousAgentState {
     instructions: String,
     providers: Vec<ProviderTarget>,
     model_tier: TextModelTier,
     options: TextGenerationOptions,
     provider_options: BTreeMap<String, ProviderOptions>,
     messages: Vec<Message>,
-    attachments: Vec<Attachment>,
-    tools: Vec<Arc<dyn Tool>>,
-    skills: Vec<crate::SkillSource>,
     tool_choice: Option<ToolChoice>,
-    middleware: Vec<Arc<dyn AgentMiddleware>>,
     max_steps: Option<usize>,
 }
 
 pub fn agent(instructions: impl Into<String>) -> AnonymousAgent {
-    AnonymousAgent {
+    AnonymousAgent::from_state(AnonymousAgentState {
         instructions: instructions.into(),
         providers: Vec::new(),
         model_tier: TextModelTier::Default,
         options: TextGenerationOptions::default(),
         provider_options: BTreeMap::new(),
         messages: Vec::new(),
-        attachments: Vec::new(),
-        tools: Vec::new(),
-        skills: Vec::new(),
         tool_choice: None,
-        middleware: Vec::new(),
         max_steps: None,
+    })
+}
+
+impl Serialize for AnonymousAgent {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if !self.attachments.is_empty()
+            || !self.tools.is_empty()
+            || !self.skills.is_empty()
+            || !self.middleware.is_empty()
+            || self
+                .state
+                .messages
+                .iter()
+                .any(|message| !message.attachments.is_empty() || message.provider_replay.is_some())
+        {
+            return Err(serde::ser::Error::custom(
+                "匿名 Agent 含有无法写入队列的运行时状态",
+            ));
+        }
+        self.state
+            .options
+            .validate()
+            .map_err(serde::ser::Error::custom)?;
+        self.state.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for AnonymousAgent {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        AnonymousAgentState::deserialize(deserializer).map(Self::from_state)
     }
 }
 
 impl AnonymousAgent {
+    fn from_state(state: AnonymousAgentState) -> Self {
+        Self {
+            state,
+            attachments: Vec::new(),
+            tools: Vec::new(),
+            skills: Vec::new(),
+            middleware: Vec::new(),
+        }
+    }
+
     pub fn with_providers(mut self, providers: impl IntoIterator<Item = ProviderTarget>) -> Self {
-        self.providers = providers.into_iter().collect();
+        self.state.providers = providers.into_iter().collect();
         self
     }
 
     pub fn with_model_tier(mut self, tier: TextModelTier) -> Self {
-        self.model_tier = tier;
+        self.state.model_tier = tier;
         self
     }
 
     pub fn with_generation_options(mut self, options: TextGenerationOptions) -> Self {
-        self.options = options;
+        self.state.options = options;
         self
     }
 
     pub fn with_tool_choice(mut self, choice: ToolChoice) -> Self {
-        self.tool_choice = Some(choice);
+        self.state.tool_choice = Some(choice);
         self
     }
 
@@ -378,7 +421,7 @@ impl AnonymousAgent {
         provider: impl Into<String>,
         options: ProviderOptions,
     ) -> Self {
-        self.provider_options.insert(provider.into(), options);
+        self.state.provider_options.insert(provider.into(), options);
         self
     }
 
@@ -401,7 +444,7 @@ impl AnonymousAgent {
     }
 
     pub fn with_max_steps(mut self, steps: usize) -> Self {
-        self.max_steps = Some(steps);
+        self.state.max_steps = Some(steps);
         self
     }
 
@@ -418,44 +461,45 @@ impl AnonymousAgent {
     }
 
     pub fn with_messages(mut self, messages: impl IntoIterator<Item = Message>) -> Self {
-        self.messages = messages.into_iter().collect();
+        self.state.messages = messages.into_iter().collect();
         self
     }
 }
 
 impl Agent for AnonymousAgent {
     fn instructions(&self) -> &str {
-        &self.instructions
+        &self.state.instructions
     }
 
     fn providers(&self) -> &[ProviderTarget] {
-        &self.providers
+        &self.state.providers
     }
 
     fn model_tier(&self) -> TextModelTier {
-        self.model_tier
+        self.state.model_tier
     }
 
     fn generation_options(&self) -> TextGenerationOptions {
-        self.options
+        self.state.options
     }
 
     fn provider_options(&self, provider: &str) -> ProviderOptions {
-        self.provider_options
+        self.state
+            .provider_options
             .get(provider)
             .cloned()
             .unwrap_or_default()
     }
 
     fn messages(&self) -> &[Message] {
-        &self.messages
+        &self.state.messages
     }
     fn attachments(&self) -> &[Attachment] {
         &self.attachments
     }
 
     fn tool_choice(&self) -> Option<ToolChoice> {
-        self.tool_choice.clone()
+        self.state.tool_choice.clone()
     }
 
     fn tools(&self) -> Vec<Arc<dyn Tool>> {
@@ -471,6 +515,6 @@ impl Agent for AnonymousAgent {
     }
 
     fn max_steps(&self) -> Option<usize> {
-        self.max_steps
+        self.state.max_steps
     }
 }

@@ -1001,6 +1001,8 @@ SDK 在恢復前驗證參與者、Agent 和供應商連線，同一待審批批�
 
 ## Agent 排隊 {#queued-agents}
 
+匿名 Agent 可用 `agent(...).queue(...)`，帶 Schema 時用 `agent(...).with_schema(schema).queue(...)`。在應用程式和 Worker 中透過 `AnonymousAgent::register_queue_then` 與 `AnonymousAgent::register_queue_catch` 註冊具名回呼。實作 `HasStructuredOutput` 的具名 Agent 使用 `queue_structured` 或 `queue_structured_with`。匿名工作保存可序列化設定與文字歷史，派送時會拒絕附件、本機工具、技能和中介軟體。
+
 讓具名 Agent 派生 `Serialize` 和 `Deserialize`，實作 `QueueableAgent` 並提供穩定的 `QUEUE_JOB` 名稱。在應用程式服務提供者的 `boot` 方法裡，從應用程式取得 `QueueManager`，呼叫 `TicketAgent::register_queue(queue.as_ref())` 註冊。
 
 ```rust
