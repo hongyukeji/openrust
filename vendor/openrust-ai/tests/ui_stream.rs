@@ -2,10 +2,13 @@ use std::{error::Error, fs, time::Duration};
 
 use openrust::{
     foundation::configuration::Routing,
-    support::facades::Route,
+    support::facades::{Event, Route},
     testing::{TestApp, TestResponse},
 };
-use openrust_ai::{Agent, agent};
+use openrust_ai::{
+    Agent, AiError, agent,
+    events::{AgentFailed, AgentStreamed, StreamingAgent},
+};
 use serde_json::Value;
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -70,6 +73,13 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({"locale":"en","fallback_locale":"en"}),
+                )]
+                .into())
+            })
             .with_routing(Routing::default().web(|| {
                 Route::get("/vercel", || async {
                     agent("")
@@ -99,6 +109,13 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
             "AI_PROVIDER=openai\nOPENAI_MODEL=fixture\nOPENAI_URL={url}\nOPENAI_API_KEY=fixture-only\n"
         ),
     )?;
+    app.boot().await?;
+    let lifecycle = app
+        .app()
+        .scope(async {
+            Event::fake(&[StreamingAgent::NAME, AgentStreamed::NAME, AgentFailed::NAME])
+        })
+        .await?;
 
     let ui = app.get("/vercel").await?;
     ui.assert_ok();
@@ -142,8 +159,26 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
     for (path, terminal) in [("/vercel", "error"), ("/ag-ui", "RUN_ERROR")] {
         let response = app.get(path).await?;
         let events = frames(&response)?;
+        assert_eq!(events[3]["delta"], "hello");
         assert_eq!(events.last().unwrap()["type"], terminal);
         assert!(!std::str::from_utf8(response.streamed_content())?.contains("upstream secret"));
+    }
+    lifecycle
+        .assert_dispatched_times(StreamingAgent::NAME, 4)
+        .assert_dispatched_times(AgentStreamed::NAME, 2)
+        .assert_dispatched_times(AgentFailed::NAME, 2);
+    let starts = lifecycle.dispatched(StreamingAgent::NAME);
+    let failures = lifecycle.dispatched(AgentFailed::NAME);
+    for (start, failure) in starts[2..].iter().zip(failures) {
+        let start = (start.as_ref() as &dyn std::any::Any)
+            .downcast_ref::<StreamingAgent>()
+            .unwrap();
+        let failure = (failure.as_ref() as &dyn std::any::Any)
+            .downcast_ref::<AgentFailed>()
+            .unwrap();
+        assert_eq!(failure.invocation_id, start.invocation_id);
+        assert_eq!(failure.prompt.as_prompt().text.prompt, "test");
+        assert_eq!(failure.error, AiError::InvalidResponse);
     }
     fixture.await?;
     Ok(())
