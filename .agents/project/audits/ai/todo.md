@@ -336,4 +336,5 @@
   - [x] Windows x64 Release 通过 Responses 和 Anthropic Messages 的有版本及根路径计数入口。四次调用均转发到回环 OpenAI 原生计数端点，保留上游计数并返回各协议的响应格式。缺少 Key、要求持久化或请求未授权模型均在出站前被拒绝。SQLite 登记四次尝试，生成 Token 字段为空，费用记录为零。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-token-count-b9b5be4d/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 原生 `countTokens` 及 Responses、Messages 两种转换，以及 Mistral 的 Responses 和 Messages 计数。测试核对 Gemini 系统指令和助手角色的转换、两家上游的零计数，以及 Mistral 返回负计数时网关响应 502。SQLite 登记六次尝试，生成 Token 字段为空，费用记录为零。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-mistral-count-9c82396c/evidence.json`。
   - [x] Windows x64 Release 通过 xAI 的 Responses 和 Messages 文本计数。四种合法输入均原样转发前后空白与中文文本，返回两个 Token 及 `Token-Count-Scope: text-only`。未启用 `allow_text_token_count`、带系统指令或带多个文本块的请求均在出站前返回 400。SQLite 登记四次尝试，生成 Token 字段为空，费用记录为零。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-count-5d07e775/evidence.json`。
+  - [x] Windows x64 Release 通过 Responses 和 Messages 到 Bedrock `CountTokens` 的请求转换，回环上游收到相同的系统指令和用户文本。两种入口均保留有效零计数，并对缺失或为负的计数返回 502。SQLite 登记六次尝试，生成 Token 字段为空，费用记录为零，分组的预占和入账金额均为零。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-bedrock-count-5dd6324b/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
