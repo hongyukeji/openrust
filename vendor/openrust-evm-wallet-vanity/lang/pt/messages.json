@@ -1,4 +1,6 @@
 {
+  "detail_item": "Item",
+  "detail_value": "Valor",
   "about": "Estime, procure, retome ou exporte carteiras EVM personalizadas sem ligação à rede",
   "prefix": "Prefixo",
   "suffix": "Sufixo",

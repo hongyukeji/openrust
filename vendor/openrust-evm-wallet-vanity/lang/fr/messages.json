@@ -1,4 +1,6 @@
 {
+  "detail_item": "Élément",
+  "detail_value": "Valeur",
   "about": "Estimer, rechercher, reprendre ou exporter des portefeuilles EVM personnalisés hors ligne",
   "prefix": "Préfixe",
   "suffix": "Suffixe",

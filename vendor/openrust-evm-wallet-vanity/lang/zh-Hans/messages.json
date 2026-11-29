@@ -1,4 +1,6 @@
 {
+  "detail_item": "项目",
+  "detail_value": "值",
   "about": "离线试算、搜索和恢复 EVM 靓号任务，或导出钱包地址和私钥",
   "prefix": "前缀",
   "suffix": "后缀",

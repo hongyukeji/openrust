@@ -5,7 +5,8 @@ use std::io::{self, IsTerminal as _};
 use openrust::{
     config::{Environment, Value},
     console::{
-        Command, CommandDefinition, CommandIo, ConsoleError, ConsoleFuture, Input, Output, Question,
+        Command, CommandDefinition, CommandIo, ConsoleError, ConsoleFuture, Input, Output,
+        Question, Table, Terminal,
     },
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
     foundation::Application,
@@ -84,8 +85,8 @@ impl Command for VanityCommand {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let desktop = app.container().bound::<DesktopLaunch>();
-            let decorated_terminal =
-                output.streams_to_terminal() && output.is_decorated() && io::stdout().is_terminal();
+            let terminal = output.streams_to_terminal() && io::stdout().is_terminal();
+            let decorated_terminal = terminal && output.is_decorated();
             let desktop_env = if desktop {
                 let title = text("title");
                 if decorated_terminal {
@@ -180,13 +181,8 @@ impl Command for VanityCommand {
                                         let _ = output.write_raw(&format!("{message}\n"));
                                     }
                                     Report::Details(rows) => {
-                                        if decorated_terminal {
-                                            let mut style = CommandIo::new(input, output);
-                                            let mut components = style.components();
-                                            for (label, value) in rows {
-                                                let _ = components
-                                                    .two_column_detail(&text(label), Some(&value));
-                                            }
+                                        if terminal {
+                                            let _ = render_details_table(output, rows);
                                         } else {
                                             for (label, value) in rows {
                                                 let _ = output.write_raw(&format!(
@@ -215,4 +211,20 @@ impl Command for VanityCommand {
             result.map_err(ConsoleError::from_source)
         })
     }
+}
+
+fn render_details_table(
+    output: &mut Output,
+    rows: Vec<(&'static str, String)>,
+) -> Result<(), ConsoleError> {
+    // 预留两个单元格的内边距和三条边框。
+    let content_width = Terminal::new().get_width().max(16) - 7;
+    let label_width = (content_width / 2).min(24);
+    let mut table = Table::new(output)?;
+    table
+        .set_headers([text("detail_item"), text("detail_value")])
+        .set_rows(rows.into_iter().map(|(label, value)| [text(label), value]));
+    table.set_column_max_width(0, label_width)?;
+    table.set_column_max_width(1, content_width - label_width)?;
+    table.render()
 }

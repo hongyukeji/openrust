@@ -1,4 +1,6 @@
 {
+  "detail_item": "項目",
+  "detail_value": "值",
   "about": "離線試算、搜尋和恢復 EVM 靚號工作，或匯出錢包地址和私鑰",
   "prefix": "前綴",
   "suffix": "後綴",

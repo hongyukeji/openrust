@@ -1,4 +1,6 @@
 {
+  "detail_item": "항목",
+  "detail_value": "값",
   "about": "오프라인에서 EVM 맞춤 주소의 확률을 계산하고 검색·재개·내보내기",
   "prefix": "접두사",
   "suffix": "접미사",

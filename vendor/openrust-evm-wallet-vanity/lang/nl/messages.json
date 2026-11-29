@@ -1,4 +1,6 @@
 {
+  "detail_item": "Item",
+  "detail_value": "Waarde",
   "about": "EVM-adressen offline inschatten, zoeken, hervatten of exporteren",
   "prefix": "Voorvoegsel",
   "suffix": "Achtervoegsel",

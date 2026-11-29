@@ -1,4 +1,6 @@
 {
+  "detail_item": "Item",
+  "detail_value": "Value",
   "about": "Estimate, search, resume or export EVM vanity wallets offline",
   "prefix": "Prefix",
   "suffix": "Suffix",

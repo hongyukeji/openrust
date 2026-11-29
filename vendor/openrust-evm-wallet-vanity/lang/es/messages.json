@@ -1,4 +1,6 @@
 {
+  "detail_item": "Elemento",
+  "detail_value": "Valor",
   "about": "Estimar, buscar, reanudar o exportar carteras EVM personalizadas sin conexión",
   "prefix": "Prefijo",
   "suffix": "Sufijo",

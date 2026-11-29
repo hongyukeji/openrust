@@ -1,4 +1,6 @@
 {
+  "detail_item": "Eintrag",
+  "detail_value": "Wert",
   "about": "EVM-Wunschadressen offline schätzen, suchen, fortsetzen oder exportieren",
   "prefix": "Präfix",
   "suffix": "Suffix",

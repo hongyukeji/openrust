@@ -1,4 +1,6 @@
 {
+  "detail_item": "Öğe",
+  "detail_value": "Değer",
   "about": "EVM özel cüzdan adreslerini çevrimdışı tahmin edin, arayın, sürdürün veya dışa aktarın",
   "prefix": "Önek",
   "suffix": "Sonek",

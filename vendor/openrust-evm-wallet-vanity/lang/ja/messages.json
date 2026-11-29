@@ -1,4 +1,6 @@
 {
+  "detail_item": "項目",
+  "detail_value": "値",
   "about": "EVM の希望アドレスをオフラインで試算、検索、再開、または書き出します",
   "prefix": "接頭辞",
   "suffix": "接尾辞",
