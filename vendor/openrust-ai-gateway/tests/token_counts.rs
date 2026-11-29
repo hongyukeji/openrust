@@ -91,7 +91,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["count-restricted"] =
                     json!({"key_env":"COUNT_RESTRICTED_KEY","group":"count-generation-only"});
                 gateway["keys"]["count-validation"] =
-                    json!({"key_env":"COUNT_VALIDATION_KEY","models":["openai-public"]});
+                    json!({"key_env":"COUNT_VALIDATION_KEY","models":["openai-public","claude-public"]});
             }
             if env.get("OLLAMA_COUNT_FIXTURE").is_some() {
                 gateway["models"]["ollama-count"] = json!({"provider":"ollama","model":"fixture",
@@ -403,6 +403,7 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
 #[tokio::test]
 async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result<(), TestError> {
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
+    const PDF: &str = "JVBERi0xLjQKJSVFT0Y=";
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let address = upstream.local_addr()?;
     let provider = tokio::spawn(async move {
@@ -416,6 +417,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             ("anthropic-client", Some(-1)),
             ("openai-image", Some(49)),
             ("anthropic-image", Some(50)),
+            ("claude-media", Some(61)),
         ] {
             let (socket, _) = timeout(Duration::from_secs(5), upstream.accept())
                 .await
@@ -424,7 +426,8 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
             socket.read_line(&mut line).await.unwrap();
-            if stage == "claude" {
+            let claude = matches!(stage, "claude" | "claude-media");
+            if claude {
                 assert_eq!(
                     line.trim_end(),
                     "POST /claude/v1/messages/count_tokens HTTP/1.1"
@@ -447,10 +450,10 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
                 if key.eq_ignore_ascii_case("content-length") {
                     size = value.trim().parse().unwrap();
                 }
-                if (stage == "claude"
+                if (claude
                     && key.eq_ignore_ascii_case("x-api-key")
                     && value.trim() == "claude-fixture")
-                    || (stage != "claude"
+                    || (!claude
                         && key.eq_ignore_ascii_case("authorization")
                         && value.trim() == "Bearer openai-fixture")
                 {
@@ -464,9 +467,19 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             for field in ["stream", "store", "max_tokens", "max_output_tokens"] {
                 assert!(request.get(field).is_none(), "{field}");
             }
-            let output = if stage == "claude" {
+            let output = if claude {
                 assert_eq!(request["model"], "claude-private");
-                assert_eq!(request["messages"][0]["content"], "Estimate this");
+                if stage == "claude-media" {
+                    assert_eq!(request["messages"][0]["content"], json!([
+                        {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}},
+                        {"type":"document","title":"fixture.pdf","source":{
+                            "type":"base64","media_type":"application/pdf","data":PDF
+                        }},
+                        {"type":"text","text":"Estimate this"}
+                    ]));
+                } else {
+                    assert_eq!(request["messages"][0]["content"], "Estimate this");
+                }
                 json!({"input_tokens":count})
             } else {
                 assert_eq!(request["model"], "openai-private");
@@ -703,6 +716,17 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             ]}]}),
             50,
         ),
+        (
+            "/v1/responses/input_tokens",
+            "authorization",
+            "Bearer validation-caller",
+            json!({"model":"claude-public","input":[{"role":"user","content":[
+                {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}")},
+                {"type":"input_file","filename":"fixture.pdf","file_data":format!("data:application/pdf;base64,{PDF}")},
+                {"type":"input_text","text":"Estimate this"}
+            ]}]}),
+            61,
+        ),
     ] {
         let response = app.call(request(path, header, key, body)?).await?;
         response.assert_ok();
@@ -714,12 +738,13 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         .lines()
         .map(serde_json::from_str::<Value>)
         .collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(rows.len(), 9);
-    for row in &rows[7..] {
-        assert_eq!(
-            row["context"]["upstream_endpoint"],
-            "responses/input_tokens"
-        );
+    assert_eq!(rows.len(), 10);
+    for (row, endpoint) in rows[7..].iter().zip([
+        "responses/input_tokens",
+        "responses/input_tokens",
+        "messages/count_tokens",
+    ]) {
+        assert_eq!(row["context"]["upstream_endpoint"], endpoint);
         assert!(row["context"]["input_tokens"].is_null());
         assert!(row["context"]["output_tokens"].is_null());
     }

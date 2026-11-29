@@ -203,6 +203,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] Windows HTTP 回环验证 Responses 将内联 PNG、带文件名的 PDF 和文本按原顺序转换给 Anthropic 原生计数，保持媒体字节和 PDF 标题。网关返回供应商计数，生成用量字段留空。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-anthropic-media-count-windows.log`。[Anthropic Token 计数](https://platform.claude.com/docs/en/build-with-claude/token-counting)
   - [x] Windows HTTP 回环验证 OpenAI 原生计数接收 Responses 内联 PNG，并保留 `detail: low`。Messages 的内联 PNG 转换为同一原生计数路径。两条入口均返回供应商计数，生成用量字段留空。外部文件 ID 继续在出站前拒绝。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-openai-media-count-windows.log`。[OpenAI 输入计数契约](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count)
   - [x] 同一公开模型配置 xAI 裸文本计数为首选、OpenAI 原生计数为备选。Windows 回环验证 Responses 的 `instructions` 和 Messages 的 `system` 均完整交给 OpenAI 原生计数，返回原生计数值且省略裸文本范围头。两笔日志仅记录原生计数尝试，生成用量字段留空。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-mixed-count-windows.log`。
   - [x] Windows 回环验证 `cohere-chat` 兼容连接即使启用 `allow_text_token_count`，两条计数入口仍在出站前拒绝。原生 `cohere` 计数回归通过。原生 Ollama 连接显式配置两条计数端点时，网关在启动期拒绝配置。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-ollama-cohere-chat-windows.log`。[Ollama Chat 用量](https://docs.ollama.com/api/chat)

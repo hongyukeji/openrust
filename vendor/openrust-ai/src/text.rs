@@ -420,8 +420,8 @@ pub trait TextProvider: Send + Sync {
         false
     }
 
-    /// 原生 Responses 计数可接收内联媒体输入。
-    fn supports_responses_media_count(&self) -> bool {
+    /// 原生计数可接收已转换的内联媒体输入。
+    fn supports_inline_media_count(&self, _endpoint: TextEndpoint) -> bool {
         false
     }
 
@@ -1391,8 +1391,9 @@ impl TextProvider for OpenAiTextProvider {
             && endpoint == TextEndpoint::CountResponseTokens
     }
 
-    fn supports_responses_media_count(&self) -> bool {
-        matches!(self.protocol, OpenAiProtocol::Responses)
+    fn supports_inline_media_count(&self, endpoint: TextEndpoint) -> bool {
+        endpoint == TextEndpoint::CountResponseTokens
+            && matches!(self.protocol, OpenAiProtocol::Responses)
     }
 
     fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {

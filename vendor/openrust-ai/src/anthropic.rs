@@ -366,6 +366,10 @@ impl TextProvider for AnthropicTextProvider {
         )
     }
 
+    fn supports_inline_media_count(&self, endpoint: TextEndpoint) -> bool {
+        endpoint == TextEndpoint::CountMessageTokens
+    }
+
     fn relay(&self, endpoint: TextEndpoint, body: Value) -> HttpFuture<'_, AiResult<Response>> {
         Box::pin(async move {
             if !self.supports_endpoint(endpoint) {

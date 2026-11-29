@@ -915,8 +915,7 @@ async fn relay_request(
     let mut server_tools = Vec::new();
     let supports_media_count = |target: &Target, upstream| {
         upstream == TextEndpoint::GeminiCountTokens
-            || (upstream == TextEndpoint::CountResponseTokens
-                && target.provider.supports_responses_media_count())
+            || target.provider.supports_inline_media_count(upstream)
     };
     let mut media_count = false;
     if matches!(
