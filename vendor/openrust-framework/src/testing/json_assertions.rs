@@ -448,21 +448,13 @@ fn check_structure(response: &TestResponse, data: &Value, shape: &Value, exact: 
                     response.response_diagnostic()
                 );
                 for (_, item) in entries(data) {
-                    // 通配子项的 null 同样沿用当前层的数据。
-                    let child = if item.is_null() { data } else { &item };
-                    check_structure(response, child, &value, exact);
+                    check_structure_child(response, data, &item, &value, exact);
                 }
             } else {
                 let child = direct(data, &key).unwrap_or_else(|| {
                     panic!("JSON 缺少字段 {key}{}", response.response_diagnostic())
                 });
-                // PHP 的 responseData=null 参数会回到当前响应，而不是构造新节点。
-                check_structure(
-                    response,
-                    if child.is_null() { data } else { child },
-                    &value,
-                    exact,
-                );
+                check_structure_child(response, data, child, &value, exact);
             }
         } else {
             let key = match &value {
@@ -476,6 +468,25 @@ fn check_structure(response: &TestResponse, data: &Value, shape: &Value, exact: 
                 response.response_diagnostic()
             );
         }
+    }
+}
+
+#[track_caller]
+fn check_structure_child(
+    response: &TestResponse,
+    parent: &Value,
+    child: &Value,
+    shape: &Value,
+    exact: bool,
+) {
+    match child {
+        // 递归传入的字符串会作为新的 JSON 输入解码。
+        Value::String(json) => {
+            let decoded = serde_json::from_str(json).unwrap_or(Value::Null);
+            check_structure(response, &decoded, shape, exact);
+        }
+        Value::Null => check_structure(response, parent, shape, exact),
+        _ => check_structure(response, child, shape, exact),
     }
 }
 

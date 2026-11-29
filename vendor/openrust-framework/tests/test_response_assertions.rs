@@ -646,6 +646,47 @@ async fn json_structure_uses_php_field_key_types() {
 }
 
 #[tokio::test]
+async fn json_structure_decodes_string_children() {
+    let mut app = app();
+    let body = serde_json::json!({
+        "id": 1,
+        "named": r#"{"id":1,"extra":2}"#,
+        "items": [r#"{"id":1}"#, {"id": 2}],
+        "invalid": "invalid",
+        "encoded_null": "null",
+    });
+    let fixture = serde_json::json!({ "body": body.to_string() });
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let named_shape = serde_json::json!({ "named": ["id"] });
+    response
+        .assert_ok()
+        .assert_json_structure(&named_shape)
+        .assert_exact_json_structure_with_data(
+            &serde_json::json!({ "items": { "*": ["id"] } }),
+            &serde_json::json!({ "items": body["items"] }),
+        );
+    fails(&response, |response| {
+        response.assert_exact_json_structure_with_data(
+            &named_shape,
+            &serde_json::json!({ "named": body["named"] }),
+        );
+    });
+    for field in ["invalid", "encoded_null"] {
+        fails(&response, |response| {
+            response.assert_json_structure(&serde_json::json!({ (field): ["id"] }));
+        });
+    }
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();
