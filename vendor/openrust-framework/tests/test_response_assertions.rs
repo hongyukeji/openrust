@@ -483,6 +483,38 @@ async fn json_assertions_preserve_scalar_root_values() {
 }
 
 #[tokio::test]
+async fn json_missing_wildcard_path_matches_before_one_final_line_feed() {
+    let mut app = app();
+    for (key, matches) in [
+        ("name", true),
+        ("name\n", true),
+        ("name\r\n", false),
+        ("name\n\n", false),
+        ("name.extra", true),
+    ] {
+        let body = serde_json::json!({ "items": [{ (key): true }] });
+        let fixture = serde_json::json!({ "body": body.to_string() });
+        let response = app
+            .call(
+                ::http::Request::post("/fixture")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(fixture.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        response.assert_ok();
+        if matches {
+            fails(&response, |response| {
+                response.assert_json_missing_path("items.*.name");
+            });
+        } else {
+            response.assert_json_missing_path("items.*.name");
+        }
+    }
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

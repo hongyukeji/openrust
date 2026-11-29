@@ -161,8 +161,9 @@ impl TestResponse {
                 })
                 .collect::<Vec<_>>()
                 .join("\\.");
-            let pattern =
-                regex::Regex::new(&format!("^{pattern}(\\.|$)")).expect("JSON 路径正则表达式");
+            // PHP 的 PCRE 行尾锚点也匹配末尾单个换行符之前。
+            let pattern = regex::Regex::new(&format!(r"^{pattern}(?:\.|\n?\z)"))
+                .expect("JSON 路径正则表达式");
             Arr::dot(&json_root_array(&actual))
                 .unwrap_or_else(|error| {
                     panic!(
