@@ -52,7 +52,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         assert_eq!(parameters["project_ids[]"], "proj_fixture");
         assert_eq!(parameters["group_by[]"], "project_id");
         let call = observed.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(parameters.get("page").map(|value| value.as_ref()), matches!(call, 1 | 2 | 4 | 6 | 8 | 10 | 12 | 13).then_some("next"));
+        assert_eq!(parameters.get("page").map(|value| value.as_ref()), matches!(call, 1 | 2 | 4 | 6 | 8 | 10 | 12..=14).then_some("next"));
         let (status, amount, currency, next) = match call {
             1 => (StatusCode::SERVICE_UNAVAILABLE, "0", "usd", false),
             0 | 3 | 5 => (StatusCode::OK, "1.25001e-1", "usd", true),
@@ -64,11 +64,16 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
             10 => (StatusCode::OK, "0.2", "usd", false),
             11 => (StatusCode::OK, "0.4", "usd", true),
             12 => (StatusCode::OK, "0.9", "usd", true),
-            13 => (StatusCode::OK, "0.3", "usd", false),
+            13 => (StatusCode::OK, "0.9", "usd", false),
+            14 => (StatusCode::OK, "0.35", "usd", false),
             _ => panic!("意外的组织成本请求"),
         };
         let cursor = if next { r#""next""# } else { "null" };
-        let body = format!(r#"{{"data":[{{"start_time":86400,"end_time":172800,"results":[{{"project_id":"proj_fixture","amount":{{"currency":"{currency}","value":{amount}}}}}]}}],"has_more":{next},"next_page":{cursor}}}"#);
+        let project = if call == 13 { "proj_unrelated" } else { "proj_fixture" };
+        let credit = if call == 14 {
+            r#",{"project_id":"proj_fixture","amount":{"currency":"usd","value":-5e-2}}"#
+        } else { "" };
+        let body = format!(r#"{{"data":[{{"start_time":86400,"end_time":172800,"results":[{{"project_id":"{project}","amount":{{"currency":"{currency}","value":{amount}}}}}{credit}]}}],"has_more":{next},"next_page":{cursor}}}"#);
         Some(Ok(Response::new(status, http::HeaderMap::new(), body)))
     });
     let run = [
@@ -143,6 +148,20 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
             .await?,
         1
     );
+    let foreign = app.artisan(run.into_iter().chain(["--revision=4"])).await;
+    assert_ne!(foreign.status, 0);
+    assert!(
+        foreign.stderr.contains("无效时间桶、项目或金额"),
+        "{}",
+        foreign.stderr
+    );
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 3);
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
+        1
+    );
     let recovered = app.artisan(run.into_iter().chain(["--revision=4"])).await;
     recovered.assert_successful();
     assert_eq!(
@@ -156,7 +175,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
             .await?,
         0
     );
-    assert_eq!(calls.load(Ordering::SeqCst), 14);
+    assert_eq!(calls.load(Ordering::SeqCst), 15);
     let expected = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs()
