@@ -28,16 +28,25 @@ type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 #[tokio::test]
 async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
     use openrust::http::client::{Factory, Response as ClientResponse};
+    use openrust_ai::{ConversationParticipant, RemembersConversations};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     let mut app = TestApp::create(|builder| {
         builder
+            .with_migrations(FILE_CONVERSATION_MIGRATIONS)
             .with_providers(package_providers())
             .with_config(|path, env| {
                 let mut config = support::config(path, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
                 ai["providers"]["other-gemini"] = ai["providers"]["gemini"].clone();
+                ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);
+                config.insert(
+                    "database".into(),
+                    json!({"default":"sqlite","connections":{
+                        "sqlite":{"driver":"sqlite","database":":memory:"}
+                    }}),
+                );
                 Ok(config)
             })
             .with_routing(Routing::default().web(|| {
@@ -84,6 +93,29 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
                             ));
                         }
                     }
+                    let owner = ConversationParticipant::new("Reader", "owner");
+                    let first = Box::pin(
+                        FileConversation(vec![file.attachment().unwrap()])
+                            .for_participant(owner.clone())
+                            .prompt_with("Read the report", file_options("gemini")),
+                    )
+                    .await
+                    .unwrap();
+                    let agent = FileConversation(Vec::new());
+                    let resume = || agent.r#continue(&first.conversation_id, owner.clone());
+                    assert!(matches!(
+                        Box::pin(resume().prompt_with("Follow up", file_options("other-gemini")))
+                            .await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    assert_eq!(
+                        Box::pin(resume().prompt_with("Follow up", file_options("gemini")))
+                            .await
+                            .unwrap()
+                            .response
+                            .text,
+                        "ok"
+                    );
                     "verified"
                 })?;
                 Ok(())
@@ -93,7 +125,9 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
         app.root().join(".env.testing"),
         "GEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY=fixture-key\n",
     )?;
-    app.boot().await?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     let factory = app.app().make::<Factory>().await?;
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
@@ -120,12 +154,26 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
         Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
     });
     app.get("/gemini-file").await?.assert_ok();
-    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
     Ok(())
 }
 
 #[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
 mod conversation_migration;
+
+static FILE_CONVERSATION_MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
+    &[openrust::database::migrations::MigrationEntry::new(
+        "database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs",
+        &conversation_migration::Definition,
+    )];
+
+fn file_options(provider: &str) -> PromptOptions<'_> {
+    PromptOptions {
+        provider: Some(provider),
+        model: Some("fixture"),
+        ..Default::default()
+    }
+}
 
 struct FileConversation(Vec<openrust_ai::Attachment>);
 
