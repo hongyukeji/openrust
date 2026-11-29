@@ -88,6 +88,8 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                     json!({"models":["openai-public"],"providers":["deepseek"]});
                 gateway["keys"]["count-restricted"] =
                     json!({"key_env":"COUNT_RESTRICTED_KEY","group":"count-generation-only"});
+                gateway["keys"]["count-validation"] =
+                    json!({"key_env":"COUNT_VALIDATION_KEY","models":["openai-public"]});
             }
             if env.get("GEMINI_CALLER_KEY").is_some() {
                 gateway["models"]["gemini-public"] = json!({
@@ -385,7 +387,15 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let address = upstream.local_addr()?;
     let provider = tokio::spawn(async move {
-        for (stage, count) in [("openai", 41), ("claude", 37), ("anthropic-client", 42)] {
+        for (stage, count) in [
+            ("openai", Some(41)),
+            ("claude", Some(37)),
+            ("anthropic-client", Some(42)),
+            ("openai", Some(0)),
+            ("openai", None),
+            ("anthropic-client", Some(0)),
+            ("anthropic-client", Some(-1)),
+        ] {
             let (socket, _) = timeout(Duration::from_secs(5), upstream.accept())
                 .await
                 .unwrap()
@@ -444,7 +454,10 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
                 } else {
                     assert_eq!(request["input"], "Estimate this");
                 }
-                json!({"object":"response.input_tokens","input_tokens":count})
+                match count {
+                    Some(count) => json!({"object":"response.input_tokens","input_tokens":count}),
+                    None => json!({"object":"response.input_tokens"}),
+                }
             }
             .to_string();
             let headers = format!(
@@ -463,7 +476,10 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/openai/v1\nOPENAI_API_KEY=openai-fixture\nANTHROPIC_URL=http://{address}/claude/v1\nANTHROPIC_API_KEY=claude-fixture\nDEEPSEEK_URL=http://{address}/deepseek/v1\nDEEPSEEK_API_KEY=deepseek-fixture\nGROQ_URL=http://{address}/groq/v1\nGROQ_API_KEY=groq-fixture\nOPENROUTER_URL=http://{address}/openrouter/v1\nOPENROUTER_API_KEY=openrouter-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCOUNT_FALLBACK_FIXTURE=true\nGENERATION_ONLY_KEY=generation-caller\nCOUNT_RESTRICTED_KEY=restricted-caller\n"
     );
     let mut app = app::<true>()?;
-    fs::write(app.root().join(".env.testing"), fixture_env)?;
+    fs::write(
+        app.root().join(".env.testing"),
+        fixture_env + "COUNT_VALIDATION_KEY=validation-caller\n",
+    )?;
     assert_eq!(app.get("/models").await?.status(), StatusCode::UNAUTHORIZED);
     let headers = app
         .call(
@@ -606,6 +622,32 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             .all(|row| row["context"]["input_tokens"].is_null()
                 && row["context"]["output_tokens"].is_null())
     );
+    for (path, header, key, body) in [
+        (
+            "/v1/responses/input_tokens",
+            "authorization",
+            "Bearer validation-caller",
+            json!({"model":"openai-public","input":"Estimate this"}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            "x-api-key",
+            "validation-caller",
+            json!({"model":"openai-public","messages":[{"role":"user","content":"Estimate this"}]}),
+        ),
+    ] {
+        let zero = app.call(request(path, header, key, body.clone())?).await?;
+        assert_eq!(zero.status(), StatusCode::OK, "{path}");
+        assert_eq!(zero.json::<Value>()?["input_tokens"], 0);
+        let invalid = app.call(request(path, header, key, body)?).await?;
+        assert_eq!(invalid.status(), StatusCode::BAD_GATEWAY, "{path}");
+        let error = invalid.json::<Value>()?;
+        if header == "authorization" {
+            assert_eq!(error["error"]["code"], "invalid_upstream_response");
+        } else {
+            assert_eq!(error["error"]["type"], "api_error");
+        }
+    }
     provider.await?;
     Ok(())
 }
