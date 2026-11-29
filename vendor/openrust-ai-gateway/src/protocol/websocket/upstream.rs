@@ -163,6 +163,11 @@ impl Upstream {
                             if let Some(limit) = settings.max_output_tokens {
                                 frame["max_output_tokens"] = limit.into();
                             }
+                            if input.as_array().is_some_and(|items| items.iter().any(|item| item["type"] == "mcp_approval_response"))
+                                && let Some(tools) = data["tools"].as_array()
+                            {
+                                frame["tools"] = Value::Array(tools.iter().filter(|tool| tool["type"] == "mcp").cloned().collect());
+                            }
                             if !matches!(tokio::time::timeout(WRITE_TIMEOUT,
                                 socket.send(WebSocketMessage::Text(frame.to_string().into()))).await, Ok(Ok(()))) {
                                 break;
@@ -304,7 +309,7 @@ impl Upstream {
                                 && let Some(admission) = &admission
                             {
                                 waiting_for_tools = steering.wait_from_parent(
-                                    &event["response"], &admission.name, data["max_output_tokens"].as_u64());
+                                    &event["response"], &admission.name, data["max_output_tokens"].as_u64(), &data["tools"]);
                             }
                             yield Ok(bytes);
                         }

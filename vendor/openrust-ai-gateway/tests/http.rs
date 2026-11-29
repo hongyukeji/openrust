@@ -986,10 +986,15 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             let request = timeout(Duration::from_secs(5), socket.recv()).await.unwrap().unwrap().unwrap();
                             assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
                                 json!({"type":"response.steer","previous_response_id":parent,"input":"更新"}));
+                            let mut output = json!([{"type":"function_call","name":"lookup","call_id":"call_one","arguments":"{}","status":"completed"}]);
+                            if early {
+                                output.as_array_mut().unwrap().push(json!({"type":"mcp_approval_request",
+                                    "id":"mcpr_fixture","server_label":"fixture_mcp","name":"search","arguments":"{}"}));
+                            }
                             for event in [
                                 json!({"type":"response.steer.accepted","steer":{"id":"steer_tool","previous_response_id":parent}}),
                                 json!({"type":"response.completed","response":{"id":parent,"object":"response","status":"completed",
-                                    "output":[{"type":"function_call","name":"lookup","call_id":"call_one","arguments":"{}","status":"completed"}],
+                                    "output":output,
                                     "usage":{"input_tokens":tokens,"output_tokens":3}}}),
                             ] {
                                 socket.send(Message::Text(event.to_string().into())).await.unwrap();
@@ -1006,6 +1011,9 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             if early {
                                 expected["max_output_tokens"] = 64.into();
                                 expected["instructions"] = "请总结函数结果".into();
+                                expected["tools"] = json!([data["tools"][1]]);
+                                expected["input"].as_array_mut().unwrap().push(
+                                    json!({"type":"mcp_approval_response","approval_request_id":"mcpr_fixture","approve":false,"reason":"本次不执行"}));
                                 expected["input"].as_array_mut().unwrap().push(
                                     json!({"role":"user","content":[{"type":"input_text","text":"请用两句总结"}]}));
                             }
@@ -1509,8 +1517,10 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                 .unwrap()?;
             let event: Value = serde_json::from_str(frame.to_text()?)?;
             assert_eq!(event["error"]["code"], "invalid_input", "{event}");
-            *request["input"].as_array_mut().unwrap().last_mut().unwrap() =
-                json!({"role":"user","content":[{"type":"input_text","text":"请用两句总结"}]});
+            *request["input"].as_array_mut().unwrap().last_mut().unwrap() = json!({"type":"mcp_approval_response","approval_request_id":"mcpr_fixture","approve":false,"reason":"本次不执行"});
+            request["input"].as_array_mut().unwrap().push(
+                json!({"role":"user","content":[{"type":"input_text","text":"请用两句总结"}]}),
+            );
             request["instructions"] = "请总结函数结果".into();
             request["max_output_tokens"] = 128.into();
             socket

@@ -39,9 +39,27 @@ pub(super) struct ToolSettings {
 
 struct ToolWait {
     model: String,
-    calls: HashSet<String>,
+    calls: HashSet<(RequiredInput, String)>,
     submitted: bool,
     max_output_tokens: Option<u64>,
+}
+
+#[derive(Clone, Copy, Eq, Hash, PartialEq)]
+enum RequiredInput {
+    Function,
+    McpApproval,
+}
+
+impl RequiredInput {
+    fn from_result(item: &Value) -> Option<(Self, &str)> {
+        match item["type"].as_str()? {
+            "function_call_output" => Some((Self::Function, item["call_id"].as_str()?)),
+            "mcp_approval_response" => {
+                Some((Self::McpApproval, item["approval_request_id"].as_str()?))
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Steering {
@@ -116,14 +134,17 @@ impl Steering {
         let Some(items) = event["required_input"].as_array() else {
             return false;
         };
-        if event["reason"] != "waiting_for_required_input"
-            || items
-                .iter()
-                .any(|item| item["type"] != "function_call_output")
-        {
+        if event["reason"] != "waiting_for_required_input" {
             return false;
         }
-        self.record_required_calls(items.iter(), model, max_output_tokens)
+        let Some(calls) = items
+            .iter()
+            .map(RequiredInput::from_result)
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        self.record_required_calls(calls, model, max_output_tokens, false)
     }
 
     pub(super) fn wait_from_parent(
@@ -131,32 +152,48 @@ impl Steering {
         response: &Value,
         model: &str,
         max_output_tokens: Option<u64>,
+        tools: &Value,
     ) -> bool {
         let Some(output) = response["output"].as_array() else {
             return false;
         };
-        self.record_required_calls(
-            output.iter().filter(|item| item["type"] == "function_call"),
-            model,
-            max_output_tokens,
-        )
+        let mut calls = Vec::new();
+        for item in output {
+            let (kind, id) = match item["type"].as_str() {
+                Some("function_call") => (RequiredInput::Function, &item["call_id"]),
+                Some("mcp_approval_request")
+                    if item["server_label"].is_string()
+                        && tools.as_array().is_some_and(|tools| {
+                            tools.iter().any(|tool| {
+                                tool["type"] == "mcp"
+                                    && tool["server_label"] == item["server_label"]
+                            })
+                        }) =>
+                {
+                    (RequiredInput::McpApproval, &item["id"])
+                }
+                Some("mcp_approval_request") => return false,
+                _ => continue,
+            };
+            let Some(id) = id.as_str() else { return false };
+            calls.push((kind, id));
+        }
+        self.record_required_calls(calls, model, max_output_tokens, true)
     }
 
     fn record_required_calls<'a>(
         &self,
-        items: impl Iterator<Item = &'a Value>,
+        items: Vec<(RequiredInput, &'a str)>,
         model: &str,
         max_output_tokens: Option<u64>,
+        from_parent: bool,
     ) -> bool {
         let mut calls = HashSet::new();
-        for item in items {
-            let Some(id) = item["call_id"]
-                .as_str()
-                .filter(|id| crate::gateway::valid_reported_identifier(id))
-            else {
-                return false;
-            };
-            if !calls.insert(id.to_owned()) || calls.len() > 256 {
+        for (kind, id) in items {
+            if !crate::gateway::valid_reported_identifier(id)
+                || !calls.insert((kind, id.to_owned()))
+                || calls.len() > 256
+            {
                 return false;
             }
         }
@@ -166,6 +203,13 @@ impl Steering {
         let mut waiting = self.tool_wait.lock().expect("工具结果锁可用");
         if let Some(required) = waiting.as_ref() {
             return required.calls == calls;
+        }
+        if !from_parent
+            && calls
+                .iter()
+                .any(|(kind, _)| *kind == RequiredInput::McpApproval)
+        {
+            return false;
         }
         *waiting = Some(ToolWait {
             model: model.to_owned(),
@@ -235,13 +279,27 @@ impl Steering {
                 if text_user_message(item) {
                     continue;
                 }
-                let id = item["call_id"].as_str().ok_or("invalid_input")?;
-                if item["type"] != "function_call_output"
-                    || !item["output"].is_string()
-                    || item.as_object().is_none_or(|fields| fields.len() != 3)
-                    || !required.calls.contains(id)
-                    || !submitted.insert(id)
-                {
+                let (kind, id) = RequiredInput::from_result(item).ok_or("invalid_input")?;
+                let valid = match kind {
+                    RequiredInput::Function => {
+                        item["output"].is_string()
+                            && item.as_object().is_some_and(|fields| fields.len() == 3)
+                    }
+                    RequiredInput::McpApproval => {
+                        item["approve"].is_boolean()
+                            && item.as_object().is_some_and(|fields| {
+                                fields.keys().all(|key| {
+                                    matches!(
+                                        key.as_str(),
+                                        "type" | "approval_request_id" | "approve" | "reason"
+                                    )
+                                })
+                            })
+                            && item.get("reason").is_none_or(Value::is_string)
+                    }
+                };
+                let result = (kind, id.to_owned());
+                if !valid || !required.calls.contains(&result) || !submitted.insert(result) {
                     return Err("invalid_input");
                 }
             }
