@@ -57,6 +57,8 @@ Linux ARM64 旧候选 `6a7874a3c` 用真实 `moderation:recover` 在 SQLite 写�
 
 同一组制品另外用 SQLite 数据库缓存及队列验证 Windows Worker 的运维命令。独立 Artisan 暂停指定队列后，Worker 报告 `paused`，待办任务保留且领取次数为 0。恢复队列后，同一个 Worker 完成唯一任务，审核版本从 1 推进到 2，队列与失败表均为空。独立 `queue:restart` 使该 Worker 以状态 0 退出，结构化原因是 `restart_signal`，处理计数为 1。首轮夹具预期使用了简写原因，按正式输出修正后复验通过。证据见 `target/tmp/native-win-d50065ec2/worker-control/`。
 
+Windows x64 候选 `d50065ec2` 使用独占 Redis 8.12.0 作为队列和缓存后端，应用记录保存在隔离 SQLite。暂停后，直接查询 Redis 确认待领取任务原样保留，尝试次数为 0，预留集合为空。恢复后，同一个 Worker 完成任务，审核版本升至 2，待领取和预留集合均为空，SQLite 失败表无记录。独立 `queue:restart` 使 Worker 以状态 0 退出，报告 `restart_signal` 及处理计数 1。首轮夹具按数据库队列格式读取 Redis 记录，改为解析 Redis 封装中的任务载荷后复验通过。Redis 容器已回收。证据见 `target/tmp/native-win-d50065ec2/worker-redis/verify.log`。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
