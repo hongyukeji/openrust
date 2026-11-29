@@ -221,6 +221,7 @@ pub enum EmbeddingPart<'a> {
     Image(&'a crate::ImageAttachment),
     Document(&'a crate::DocumentAttachment),
     Audio(&'a crate::TranscriptionAudio),
+    Video(&'a openrust::http::UploadedFile),
 }
 
 #[derive(Clone, Copy)]

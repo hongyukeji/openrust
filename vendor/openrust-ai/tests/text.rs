@@ -674,6 +674,8 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
     };
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     const WAV: &[u8] = b"RIFF\x28\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x04\x00\x00\x00\x00\x00\x05\x00";
+    const MP4: &[u8] = b"\x00\x00\x00\x14ftypisom\x00\x00\x00\x00isom";
+    const MOV: &[u8] = b"\x00\x00\x00\x14ftypqt  \x00\x00\x00\x00qt  ";
     let (url, requests) = upstream(
         "POST",
         "/private/v1/models/gemini-embedding-2:batchEmbedContents",
@@ -696,12 +698,27 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
                     let image =
                         ImageAttachment::from_bytes(Str::from_base64(PNG).unwrap()).unwrap();
                     let audio = TranscriptionAudio::from_bytes(WAV).unwrap();
+                    let mp4 = openrust::http::UploadedFile::from_bytes(
+                        "sample.bin".into(),
+                        None,
+                        MP4.into(),
+                    );
+                    let mov = openrust::http::UploadedFile::from_bytes(
+                        "sample.bin".into(),
+                        None,
+                        MOV.into(),
+                    );
                     let first = [
                         EmbeddingPart::Text("caption"),
                         EmbeddingPart::Document(&document),
                         EmbeddingPart::Image(&image),
+                        EmbeddingPart::Video(&mp4),
                     ];
-                    let second = [EmbeddingPart::Text("query"), EmbeddingPart::Audio(&audio)];
+                    let second = [
+                        EmbeddingPart::Text("query"),
+                        EmbeddingPart::Audio(&audio),
+                        EmbeddingPart::Video(&mov),
+                    ];
                     let prompt = MultimodalEmbeddingsPrompt {
                         inputs: &[&first, &second],
                         model: "models/gemini-embedding-2",
@@ -730,6 +747,23 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
                             .unwrap_err(),
                         AiError::InvalidPrompt
                     );
+                    let fake = openrust::http::UploadedFile::from_bytes(
+                        "fake.mp4".into(),
+                        Some("video/mp4".into()),
+                        WAV.into(),
+                    );
+                    assert_eq!(
+                        Embeddings::generate_multimodal(
+                            Some("gemini"),
+                            MultimodalEmbeddingsPrompt {
+                                inputs: &[&[EmbeddingPart::Video(&fake)]],
+                                ..prompt
+                            }
+                        )
+                        .await
+                        .unwrap_err(),
+                        AiError::InvalidPrompt
+                    );
                     "verified"
                 })?;
                 Ok(())
@@ -746,10 +780,12 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
         [json!({"requests":[
             {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[
                 {"text":"caption"},{"inlineData":{"mimeType":"application/pdf","data":"JVBERi0xLjQ="}},
-                {"inlineData":{"mimeType":"image/png","data":PNG}}
+                {"inlineData":{"mimeType":"image/png","data":PNG}},
+                {"inlineData":{"mimeType":"video/mp4","data":Str::to_base64(MP4)}}
             ]}},
             {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[
-                {"text":"query"},{"inlineData":{"mimeType":"audio/wav","data":Str::to_base64(WAV)}}
+                {"text":"query"},{"inlineData":{"mimeType":"audio/wav","data":Str::to_base64(WAV)}},
+                {"inlineData":{"mimeType":"video/quicktime","data":Str::to_base64(MOV)}}
             ]}}
         ]})]
     );

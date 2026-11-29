@@ -77,6 +77,7 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
                     parts
                         .iter()
                         .map(|part| {
+                            let video_content;
                             let (mime, bytes) = match part {
                                 EmbeddingPart::Text(text) if !text.trim().is_empty() => {
                                     return Ok(json!({"text":text}));
@@ -95,6 +96,15 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
                                     if matches!(audio.mime_type(), "audio/wav" | "audio/mpeg") =>
                                 {
                                     (audio.mime_type(), audio.content())
+                                }
+                                EmbeddingPart::Video(video) => {
+                                    let mime = match video.extension() {
+                                        Some("mp4") => "video/mp4",
+                                        Some("mov") => "video/quicktime",
+                                        _ => return Err(AiError::InvalidPrompt),
+                                    };
+                                    video_content = video.get();
+                                    (mime, video_content.as_ref())
                                 }
                                 _ => return Err(AiError::InvalidPrompt),
                             };
