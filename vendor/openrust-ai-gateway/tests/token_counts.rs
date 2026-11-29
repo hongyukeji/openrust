@@ -319,6 +319,8 @@ async fn versionless_paths_follow_the_switch_and_keep_versioned_authentication()
 
 #[tokio::test]
 async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), TestError> {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
+    const PDF: &str = "JVBERi0xLjQKJSVFT0Y=";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let upstream = tokio::spawn(async move {
@@ -338,6 +340,21 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
                         "zero" => r#"{"inputTokens":0}"#,
                         "missing" => "{}",
                         "negative" => r#"{"inputTokens":-1}"#,
+                        "media" => {
+                            assert_eq!(
+                                messages[0]["content"][1]["image"],
+                                json!({
+                                    "format":"png","source":{"bytes":PNG}
+                                })
+                            );
+                            assert_eq!(
+                                messages[0]["content"][2]["document"],
+                                json!({
+                                    "format":"pdf","name":"fixture","source":{"bytes":PDF}
+                                })
+                            );
+                            r#"{"inputTokens":51}"#
+                        }
                         _ => panic!("unexpected count input"),
                     };
                     ([(http::header::CONTENT_TYPE, "application/json")], response)
@@ -385,11 +402,39 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
             }
         }
     }
+    for (path, body) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"bedrock-public","instructions":"fixture instructions","input":[
+                {"role":"user","content":[{"type":"input_text","text":"media"},
+                    {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}")},
+                    {"type":"input_file","filename":"fixture.pdf","file_data":format!("data:application/pdf;base64,{PDF}")}
+                ]}
+            ]}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"bedrock-public","system":"fixture instructions","messages":[
+                {"role":"user","content":[{"type":"text","text":"media"},
+                    {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}},
+                    {"type":"document","title":"fixture","source":{"type":"base64","media_type":"application/pdf","data":PDF}}
+                ]}
+            ]}),
+        ),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer bedrock-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        response.assert_ok();
+        assert_eq!(response.json::<Value>()?["input_tokens"], 51);
+    }
     let report = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     report.assert_successful();
     let report: Value = serde_json::from_str(&report.stdout)?;
     let attempts = report["usage"].as_array().unwrap();
-    assert_eq!(attempts.len(), 6);
+    assert_eq!(attempts.len(), 8);
     assert!(
         attempts
             .iter()

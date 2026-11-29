@@ -22,7 +22,12 @@ impl ChatMedia {
         part: &Value,
     ) -> Result<ContentBlock, &'static str> {
         let source = &part["source"];
-        if !has_only(part, &["type", "source"])
+        let fields: &[_] = if kind == "document" {
+            &["type", "source", "title"]
+        } else {
+            &["type", "source"]
+        };
+        if !has_only(part, fields)
             || !has_only(source, &["type", "media_type", "data"])
             || source["type"] != "base64"
         {
@@ -37,11 +42,22 @@ impl ChatMedia {
         if self.documents > MAX_DOCUMENTS {
             return Err("Bedrock 每次最多接收五份文档");
         }
-        let filename = match mime {
-            "application/pdf" => "document.pdf",
-            "text/plain" => "document.txt",
-            "text/markdown" => "document.md",
+        let extension = match mime {
+            "application/pdf" => ".pdf",
+            "text/plain" => ".txt",
+            "text/markdown" => ".md",
             _ => return Err("Bedrock 计数文档须为 PDF、UTF-8 文本或 Markdown"),
+        };
+        let filename = match &part["title"] {
+            Value::Null => format!("document{extension}"),
+            Value::String(title) if !title.trim().is_empty() => {
+                if title.to_ascii_lowercase().ends_with(extension) {
+                    title.clone()
+                } else {
+                    format!("{title}{extension}")
+                }
+            }
+            _ => return Err("Bedrock 计数文档标题无效"),
         };
         let document =
             DocumentAttachment::from_bytes(filename, decode(encoded, MAX_DOCUMENT_BYTES)?)

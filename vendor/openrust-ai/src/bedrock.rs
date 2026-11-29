@@ -289,6 +289,10 @@ impl TextProvider for BedrockProvider {
         endpoint == crate::TextEndpoint::CountMessageTokens
     }
 
+    fn supports_inline_media_count(&self, endpoint: crate::TextEndpoint) -> bool {
+        endpoint == crate::TextEndpoint::CountMessageTokens
+    }
+
     fn hide_chat_relay_usage(&self, body: &Value) -> bool {
         body["stream_options"]["include_usage"] != true
     }
