@@ -337,6 +337,11 @@ impl fmt::Debug for ImageAttachment {
 }
 
 impl ImageAttachment {
+    /// 从公开 HTTPS 地址下载图片，并按内容验证格式。
+    pub async fn from_url(url: &str) -> AiResult<Self> {
+        Self::from_bytes(crate::attachments::download(url).await?)
+    }
+
     pub fn from_bytes(content: impl Into<Bytes>) -> AiResult<Self> {
         let content = content.into();
         if content.len() >= MAX_ATTACHMENT_BYTES {

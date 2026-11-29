@@ -6,6 +6,8 @@ use serde::Deserialize;
 
 use crate::{AiError, AiResult, ImageAttachment, Message, MessageRole, media_storage};
 
+mod remote;
+pub(crate) use remote::download;
 pub(crate) const MAX_ATTACHMENTS: usize = 16;
 pub(crate) const MAX_ATTACHMENT_BYTES: usize = 50_000_000;
 
@@ -159,6 +161,11 @@ impl fmt::Debug for DocumentAttachment {
 }
 
 impl DocumentAttachment {
+    /// 从公开 HTTPS 地址下载文档，并按给定文件名验证格式。
+    pub async fn from_url(filename: impl Into<String>, url: &str) -> AiResult<Self> {
+        Self::from_bytes(filename, download(url).await?)
+    }
+
     pub fn from_bytes(filename: impl Into<String>, content: impl Into<Bytes>) -> AiResult<Self> {
         let filename = filename.into();
         let content = content.into();
