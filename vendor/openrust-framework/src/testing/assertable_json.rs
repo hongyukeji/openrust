@@ -376,12 +376,38 @@ impl<'a> AssertableJson<'a> {
         self
     }
 
+    /// 检查集合是否包含同时满足值和键条件的元素。数组索引以十进制字符串传入。
+    #[track_caller]
+    pub fn where_contains_entry_matching(
+        &mut self,
+        key: &str,
+        mut predicate: impl FnMut(&Value, &str) -> bool,
+    ) -> &mut Self {
+        let matched = match self.containing_value(key) {
+            Value::Array(items) => items
+                .iter()
+                .enumerate()
+                .any(|(index, value)| predicate(value, &index.to_string())),
+            Value::Object(items) => items.iter().any(|(key, value)| predicate(value, key)),
+            value => predicate(value, "0"),
+        };
+        assert!(
+            matched,
+            "JSON 属性 {:?} 不包含满足键和值条件的元素{}",
+            self.path_to(key),
+            self.diagnostic()
+        );
+        self
+    }
+
     fn containing_values(&self, key: &str) -> Vec<&Value> {
-        collection_values(
-            Arr::get(self.value, key)
-                .filter(|value| !value.is_null())
-                .unwrap_or(self.value),
-        )
+        collection_values(self.containing_value(key))
+    }
+
+    fn containing_value(&self, key: &str) -> &Value {
+        Arr::get(self.value, key)
+            .filter(|value| !value.is_null())
+            .unwrap_or(self.value)
     }
 
     /// 用闭包核对字段值。数组和对象以原始 JSON 值传入。

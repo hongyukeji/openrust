@@ -51,6 +51,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 已有替代型別清單時，用 `where_all_type_any` 為每個欄位傳入型別名稱切片。
 
+包含斷言的述詞需要同時讀取值和鍵時，使用 `where_contains_entry_matching`。陣列索引以十進位字串傳入。
+
 用 `count_between` 檢查包含兩端的數量範圍，用 `has_all` 或 `has_any` 檢查一組欄位，也可用 `has_first` 檢查首項並指定選用的總數。
 
 在閉包式斷言中，用 `dump(Some("field"))` 查看指定欄位，用 `dump(None)` 查看目前層級。`dd()` 回傳包含目前層級 JSON 的診斷錯誤。

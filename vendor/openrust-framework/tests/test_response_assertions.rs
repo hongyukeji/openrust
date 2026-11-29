@@ -1001,6 +1001,10 @@ async fn fluent_json_matches_types_values_and_containment() {
             .where_contains("tags", &json!(["rust", "web"]))
             .where_contains("id", &json!(1))
             .where_contains_matching("items", |item| item["id"] == 2)
+            .where_contains_entry_matching("tags", |value, key| key == "1" && value == "web")
+            .where_contains_entry_matching("items.0", |value, key| key == "id" && value == 2)
+            .where_contains_entry_matching("id", |value, key| key == "0" && value == 1)
+            .where_contains_entry_matching("meta", |value, key| key == "active" && value == true)
             .where_contains("meta", &json!(1))
             .where_contains("absent", &json!(true));
     });
@@ -1019,6 +1023,13 @@ async fn fluent_json_matches_types_values_and_containment() {
     fails(&response, |response| {
         response.assert_json_with(|scope| {
             scope.etc().where_contains("items", &json!([{"id":"2"}]));
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope
+                .etc()
+                .where_contains_entry_matching("tags", |value, key| key == "0" && value == "web");
         });
     });
     fails(&response, |response| {

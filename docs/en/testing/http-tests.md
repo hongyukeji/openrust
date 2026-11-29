@@ -51,6 +51,8 @@ Use `where_all` for several strict value checks, `where_type` or `where_all_type
 
 Pass a slice of type names per field to `where_all_type_any` when your alternatives are already in a list.
 
+Use `where_contains_entry_matching` when the predicate needs both the value and the key. Array indices are passed as decimal strings.
+
 Use `count_between` for an inclusive range, `has_all` or `has_any` for groups of fields, and `has_first` to check the first item with an optional total count.
 
 Within a fluent assertion, use `dump(Some("field"))` to inspect a field or `dump(None)` to inspect the current scope. Use `dd()` to return a diagnostic error containing the current scope.

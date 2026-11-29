@@ -51,6 +51,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 备选类型已有列表时，用 `where_all_type_any` 为每个字段传入类型名切片。
 
+包含断言的谓词需要同时读取值和键时，使用 `where_contains_entry_matching`。数组索引按十进制字符串传入。
+
 用 `count_between` 检查包含两端的数量范围，用 `has_all` 或 `has_any` 检查一组字段，也可用 `has_first` 检查首项并指定可选的总数。
 
 在闭包式断言中，用 `dump(Some("field"))` 查看指定字段，用 `dump(None)` 查看当前层。`dd()` 返回包含当前层 JSON 的诊断错误。
