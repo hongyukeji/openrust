@@ -32,9 +32,10 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentPrompt, AiError, AiResult, Attachment, EmbeddingProvider, FinishReason, MessageRole,
-    ModelCatalog, RerankingProvider, Step, StepEventStream, StepResponse, StepTextGateway,
-    StreamableAgentResponse, StructuredOutput, TextGenerationOptions, ToolCall, ToolChoice,
-    ToolDefinition, ToolResult, ToolStep, UrlCitation, Usage,
+    ModelCatalog, ProviderOptions, ProviderTool, RerankingProvider, Step, StepEventStream,
+    StepResponse, StepTextGateway, StreamableAgentResponse, StructuredOutput,
+    TextGenerationOptions, ToolCall, ToolChoice, ToolDefinition, ToolResult, ToolStep, UrlCitation,
+    Usage,
     audio::{AudioProvider, MistralAudioProvider, OpenAiAudioProvider},
     classification::{
         ClassificationProvider, DecisionsProtocol, HttpDecisionsProvider,
@@ -932,6 +933,11 @@ impl OpenAiTextProvider {
                 } else {
                     "auto".into()
                 };
+            }
+        } else if matches!(self.protocol, OpenAiProtocol::Groq) {
+            apply_groq_options(&mut body, prompt.provider_options, prompt.text.model)?;
+            if body.get("tools").is_some() && prompt.tool_choice == Some(&ToolChoice::None) {
+                body["tool_choice"] = "none".into();
             }
         } else {
             apply_provider_options(&mut body, prompt.provider_options, false)?;
@@ -1990,6 +1996,47 @@ fn mistral_document_parts(body: &mut Value) {
             }
         }
     }
+}
+
+fn apply_groq_options(
+    body: &mut Value,
+    options: Option<&ProviderOptions>,
+    model: &str,
+) -> AiResult<()> {
+    let Some(options) = options.filter(|options| options.contains_key("tools")) else {
+        return apply_provider_options(body, options, false);
+    };
+    let mut options = options.clone();
+    let definitions = options
+        .remove("tools")
+        .ok_or(AiError::InvalidProviderOptions)?;
+    let definitions: Vec<ProviderTool> =
+        serde_json::from_value(definitions).map_err(|_| AiError::InvalidProviderOptions)?;
+    let mut tools = Vec::new();
+    for definition in definitions {
+        let kind = match definition {
+            ProviderTool::WebSearch { allowed_domains } if allowed_domains.is_empty() => {
+                "browser_search"
+            }
+            ProviderTool::CodeExecution => "code_interpreter",
+            _ => return Err(AiError::InvalidProviderOptions),
+        };
+        if !tools.contains(&kind) {
+            tools.push(kind);
+        }
+    }
+    if !tools.is_empty() && !matches!(model, "openai/gpt-oss-120b" | "openai/gpt-oss-20b") {
+        return Err(AiError::EndpointNotSupported);
+    }
+    apply_provider_options(body, Some(&options), false)?;
+    if !tools.is_empty() {
+        body["tools"] = tools
+            .into_iter()
+            .map(|kind| json!({"type":kind}))
+            .collect::<Vec<_>>()
+            .into();
+    }
+    Ok(())
 }
 
 fn inline_groq_schema(body: &mut Value) -> AiResult<()> {

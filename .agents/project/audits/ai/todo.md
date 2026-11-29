@@ -48,6 +48,7 @@
 - [ ] **S04 xAI Responses 响应 ID 续接**。覆盖原生有状态续接、关闭存储、无权引用和本地历史回放回归。
   - [x] Windows x64 网关通过原生 HTTP 续接测试。显式存储时为上游 UUID 签发与 Key、模型和连接绑定的公开 ID，并支持查询。续接仅转发本轮输入并恢复原 UUID。跨 Key、原始 UUID 和未存储响应的引用均在出站前被拒绝。网关 HTTP 与 SDK 工具套件共 41 项通过，覆盖 OpenAI 原有后台与 WebSocket 行为及 xAI 本地加密推理回放。公共 HTTPS 图片用例未运行。真实 xAI 上游仍缺授权凭据。日志见 `target/tmp/ai-f03-1d24ab7ba/s04-xai-regression-windows.log`。[xAI Responses 接口](https://docs.x.ai/developers/rest-api-reference/inference/responses) · [xAI 续接与本地回放](https://docs.x.ai/developers/model-capabilities/text/best-practices)
 - [ ] **S05 Groq 内置工具**。分别核对浏览器搜索和代码执行的声明、事件、结果、能力门控及错误。
+  - [x] SDK 的 `ProviderTool` 支持将浏览器搜索和代码执行映射为 Groq 的 `browser_search` 和 `code_interpreter`。Windows x64 文本与工具测试共 29 项通过。回环验收覆盖单独声明、与本地函数共同声明、续步保留工具和调用 ID，以及不支持的模型和域名过滤在出站前被拒绝。流式事件、工具结果和授权账户实机验收继续待办。日志见 `target/tmp/ai-f03-1d24ab7ba/s05-groq-builtins-windows.log`。[Groq 内置工具契约](https://console.groq.com/docs/tool-use/built-in-tools)
 - [ ] **S06 原生供应商工具结果与用量**。验证公开结果、引用、调用次数及费用的数据来源和关联。
 - [ ] **S07 子 Agent 流式活动**。验证父流观察子任务活动、成功、失败、取消及工具结果交付顺序。
 - [ ] **S08 父子调用追踪**。验证父调用、子调用、模型回合和网关尝试的关联、用量及历史隔离。

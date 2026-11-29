@@ -33,9 +33,15 @@ pub(crate) fn chat_request(
             })
         }));
     }
-    body["tools"] = tools.iter().map(|tool| json!({
+    let mut definitions = match body["tools"].take() {
+        Value::Null => Vec::new(),
+        Value::Array(tools) => tools,
+        _ => return Err(AiError::InvalidTools),
+    };
+    definitions.extend(tools.iter().map(|tool| json!({
         "type":"function", "function":{"name":tool.name,"description":tool.description,"parameters":tool.schema},
-    })).collect::<Vec<_>>().into();
+    })));
+    body["tools"] = definitions.into();
     Ok(body)
 }
 

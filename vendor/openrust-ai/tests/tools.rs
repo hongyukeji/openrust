@@ -479,6 +479,96 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
 }
 
 #[tokio::test]
+async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() -> TestResult {
+    let completed = json!({"model":"openai/gpt-oss-120b","choices":[{"index":0,"finish_reason":"stop",
+        "message":{"role":"assistant","content":"four remaining"}}]});
+    let local_call = json!({"model":"openai/gpt-oss-120b","choices":[{"index":0,"finish_reason":"tool_calls",
+        "message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_fixture","type":"function",
+            "function":{"name":"lookup","arguments":"{\"sku\":\"demo\"}"}}]}}]});
+    let (url, requests) = fixture(
+        "chat/completions",
+        vec![completed.clone(), local_call, completed],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/groq-builtins", || async {
+                    let builtin = || {
+                        agent("").with_provider_options(
+                            "groq",
+                            ProviderTool::options([
+                                ProviderTool::WebSearch {
+                                    allowed_domains: Vec::new(),
+                                },
+                                ProviderTool::CodeExecution,
+                            ]),
+                        )
+                    };
+                    let bad_model = builtin()
+                        .prompt_with(
+                            "check",
+                            PromptOptions {
+                                model: Some("llama-3.3-70b-versatile"),
+                                ..PromptOptions::default()
+                            },
+                        )
+                        .await;
+                    assert!(matches!(bad_model, Err(AiError::EndpointNotSupported)));
+                    let domains = agent("")
+                        .with_provider_options(
+                            "groq",
+                            ProviderTool::options([ProviderTool::WebSearch {
+                                allowed_domains: vec!["example.com".into()],
+                            }]),
+                        )
+                        .prompt("check")
+                        .await;
+                    assert!(matches!(domains, Err(AiError::InvalidProviderOptions)));
+                    assert_eq!(
+                        builtin().prompt("check").await.unwrap().text,
+                        "four remaining"
+                    );
+                    let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                    let mixed = builtin()
+                        .with_tools(vec![tool.clone()])
+                        .prompt("check")
+                        .await
+                        .unwrap();
+                    assert_eq!(mixed.text, "four remaining");
+                    assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=groq\nGROQ_URL={url}\nGROQ_MODEL=openai/gpt-oss-120b\nGROQ_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.get("/groq-builtins").await?.assert_ok();
+    let requests = requests.await?;
+    let builtins = json!([{"type":"browser_search"},{"type":"code_interpreter"}]);
+    assert_eq!(requests[0]["tools"], builtins);
+    for request in &requests[1..] {
+        assert_eq!(
+            &request["tools"].as_array().unwrap()[..2],
+            builtins.as_array().unwrap()
+        );
+        assert_eq!(request["tools"][2]["function"]["name"], "lookup");
+    }
+    assert_eq!(
+        requests[2]["messages"].as_array().unwrap().last().unwrap()["tool_call_id"],
+        "call_fixture"
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestResult {
     let native =
         json!({"type":"file_search_call","id":"fs_fixture","status":"completed","results":null});
