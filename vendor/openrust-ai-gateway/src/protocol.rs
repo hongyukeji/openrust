@@ -968,7 +968,14 @@ async fn relay_request(
             .filter_map(|item| item.get("tools"));
         for tools in data.get("tools").into_iter().chain(inline_tool_lists) {
             let Some((native, declared)) = responses_tools(Some(tools), |kind, tool| {
-                endpoint == TextEndpoint::Responses && model.allows_server_tool(kind, tool)
+                endpoint == TextEndpoint::Responses
+                    && (kind != "mcp"
+                        || (websocket.is_some()
+                            && model.responses_websocket
+                            && !state
+                                .as_ref()
+                                .is_some_and(|state| state.store || state.background)))
+                    && model.allows_server_tool(kind, tool)
             }) else {
                 return protocol.error(
                     StatusCode::BAD_REQUEST,
@@ -1493,9 +1500,11 @@ async fn relay_request(
                 && payload["store"] == false
                 && payload["conversation"].is_null()
                 && payload["context_management"].is_null()
-                && payload["tools"]
-                    .as_array()
-                    .is_none_or(|tools| tools.iter().all(|tool| tool["type"] == "function")))
+                && payload["tools"].as_array().is_none_or(|tools| {
+                    tools
+                        .iter()
+                        .all(|tool| matches!(tool["type"].as_str(), Some("function" | "mcp")))
+                }))
             .then(|| -> Result<_, HttpError> {
                 Ok(websocket::SteeringAdmission {
                     gateway: gateway.clone(),

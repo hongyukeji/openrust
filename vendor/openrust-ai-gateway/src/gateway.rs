@@ -80,6 +80,8 @@ struct ModelConfiguration {
     #[serde(default)]
     file_search_collections: HashSet<String>,
     #[serde(default)]
+    mcp_servers: BTreeMap<String, String>,
+    #[serde(default)]
     fallbacks: Vec<TargetConfiguration>,
 }
 
@@ -90,6 +92,7 @@ enum ResponsesServerTool {
     XSearch,
     CodeInterpreter,
     FileSearch,
+    Mcp,
 }
 
 impl ResponsesServerTool {
@@ -99,6 +102,7 @@ impl ResponsesServerTool {
             Self::XSearch => "x_search",
             Self::CodeInterpreter => "code_interpreter",
             Self::FileSearch => "file_search",
+            Self::Mcp => "mcp",
         }
     }
 }
@@ -322,6 +326,7 @@ pub(crate) struct Model {
     ark_video_tasks: bool,
     server_tools: HashSet<ResponsesServerTool>,
     file_search_collections: HashSet<String>,
+    mcp_servers: BTreeMap<String, String>,
     targets: Vec<Target>,
     endpoints: Vec<TextEndpoint>,
 }
@@ -382,6 +387,7 @@ impl Model {
             "x_search" => ResponsesServerTool::XSearch,
             "code_interpreter" => ResponsesServerTool::CodeInterpreter,
             "file_search" => ResponsesServerTool::FileSearch,
+            "mcp" => ResponsesServerTool::Mcp,
             _ => return false,
         };
         if !self.server_tools.contains(&allowed) {
@@ -400,6 +406,14 @@ impl Model {
                 tool.is_valid()
                     && matches!(tool, openrust_ai::ProviderTool::FileSearch { vector_store_ids, .. }
                         if vector_store_ids.iter().all(|id| self.file_search_collections.contains(id)))
+            }
+            ResponsesServerTool::Mcp => {
+                tool.as_object().is_some_and(|fields| fields.len() == 4)
+                    && tool["require_approval"] == "always"
+                    && tool["server_label"]
+                        .as_str()
+                        .and_then(|label| self.mcp_servers.get(label))
+                        .is_some_and(|url| tool["server_url"] == url.as_str())
             }
         }
     }
@@ -717,7 +731,10 @@ impl Gateway {
                             target.provider.supports_responses_server_tool(tool.kind())
                         });
                     let realtime = endpoints.contains(&TextEndpoint::XaiRealtime)
-                        && !matches!(tool, ResponsesServerTool::CodeInterpreter)
+                        && !matches!(
+                            tool,
+                            ResponsesServerTool::CodeInterpreter | ResponsesServerTool::Mcp
+                        )
                         && targets
                             .iter()
                             .any(|target| target.provider.xai_realtime_gateway().is_some());
@@ -748,6 +765,30 @@ impl Gateway {
                 {
                     return Err(invalid(format!("公开模型 {name} 的文件搜索集合授权无效")));
                 }
+                if model.server_tools.contains(&ResponsesServerTool::Mcp)
+                    == model.mcp_servers.is_empty()
+                    || (!model.mcp_servers.is_empty() && !model.responses_websocket)
+                    || model.mcp_servers.iter().any(|(label, url)| {
+                        !label
+                            .as_bytes()
+                            .first()
+                            .is_some_and(u8::is_ascii_alphabetic)
+                            || label.len() > 128
+                            || !label.bytes().all(|byte| {
+                                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
+                            })
+                            || !url::Url::parse(url).is_ok_and(|url| {
+                                url.scheme() == "https"
+                                    && matches!(url.host(), Some(url::Host::Domain(_)))
+                                    && url.username().is_empty()
+                                    && url.password().is_none()
+                                    && url.query().is_none()
+                                    && url.fragment().is_none()
+                            })
+                    })
+                {
+                    return Err(invalid(format!("公开模型 {name} 的 MCP 服务授权无效")));
+                }
                 Ok((
                     name,
                     Model {
@@ -762,6 +803,7 @@ impl Gateway {
                         xai_video_tasks: model.xai_video_tasks,
                         ark_video_tasks: model.ark_video_tasks,
                         server_tools: model.server_tools,
+                        mcp_servers: model.mcp_servers,
                         file_search_collections: model.file_search_collections,
                     },
                 ))

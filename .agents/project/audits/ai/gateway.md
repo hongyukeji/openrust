@@ -1219,3 +1219,5 @@ G07 在转向已获接受、父响应完成时从父输出登记需补结果的�
 G07 函数结果续接可提交显式 instructions 和 max_output_tokens。已登记输出上限时，显式续接可降低上限，超出原上限的请求在出站前拒绝。回环夹具验证父请求上限 96、续接尝试提高到 128 被拒绝、随后指令和上限 64 原样出站，并沿用已登记的后继尝试。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-tool-settings-*.log。
 
 G07 函数结果续接可同时提交附加的用户文本消息，按客户端原顺序发送。回环确认未绑定的 MCP 审批决定在出站前被拒绝。原生 Responses 尚无 MCP 服务端工具配置和授权入口，审批续接仍缺经模型明确授权的 MCP 上游以及按父响应绑定的审批 ID。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-tool-user-message-*.log。
+
+G07 原生 WebSocket 已接入模型级 MCP 工具授权。公开模型的 server_tools 启用 mcp，mcp_servers 配置服务标签到 HTTPS 地址的映射。请求必须精确匹配标签和地址并使用 require_approval=always。回环夹具验证授权声明出站，并拒绝替换标签、地址、审批模式及客户端附加请求头。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-mcp-model-grant-*.log。审批决定与父响应绑定、恢复及真实上游仍待验收。

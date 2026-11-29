@@ -979,6 +979,10 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             let parent = format!("resp_{input}");
                             let early = input == "steer-tool-early";
                             let tokens = if early { 22 } else { 12 };
+                            if early {
+                                assert_eq!(data["tools"][1], json!({"type":"mcp","server_label":"fixture_mcp",
+                                    "server_url":"https://mcp.example.com/service","require_approval":"always"}));
+                            }
                             let request = timeout(Duration::from_secs(5), socket.recv()).await.unwrap().unwrap().unwrap();
                             assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
                                 json!({"type":"response.steer","previous_response_id":parent,"input":"更新"}));
@@ -1425,12 +1429,33 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         .unwrap()?;
     let event: Value = serde_json::from_str(frame.to_text()?)?;
     assert_eq!(event["type"], "response.completed", "{event}");
+    let tool = json!({"type":"mcp","server_label":"fixture_mcp",
+        "server_url":"https://mcp.example.com/service","require_approval":"always"});
+    for (field, value) in [
+        ("server_url", json!("https://other.example.com/service")),
+        ("server_label", json!("other")),
+        ("require_approval", json!("never")),
+        ("headers", json!({"X-Fixture":"unexpected"})),
+    ] {
+        let mut invalid = tool.clone();
+        invalid[field] = value;
+        let event = json!({"type":"response.create","model":"public-responses","input":"fixture","tools":[invalid]});
+        socket
+            .send(WebSocketMessage::Text(event.to_string().into()))
+            .await?;
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(event["error"]["code"], "unsupported_state", "{event}");
+    }
     for input in ["steer-tool", "steer-tool-early"] {
         let parent = format!("resp_{input}");
         let mut event = json!({"type":"response.create","model":"public-responses","input":input,"store":false,
         "stream_id":input,"tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}}]});
         if input == "steer-tool-early" {
             event["max_output_tokens"] = 96.into();
+            event["tools"].as_array_mut().unwrap().push(tool.clone());
         }
         socket
             .send(WebSocketMessage::Text(event.to_string().into()))
@@ -3488,6 +3513,9 @@ fn background_app_with_schedule(
             gateway["models"]["public-responses"]["responses_state"] = true.into();
             if env.get("RESPONSES_WEBSOCKET_FIXTURE").as_deref() == Some("true") {
                 gateway["models"]["public-responses"]["responses_websocket"] = true.into();
+                gateway["models"]["public-responses"]["server_tools"] = json!(["mcp"]);
+                gateway["models"]["public-responses"]["mcp_servers"] =
+                    json!({"fixture_mcp":"https://mcp.example.com/service"});
                 gateway["models"]["no-warmup"] =
                     json!({"provider":"openai","model":"private-responses"});
                 gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("no-warmup".into());

@@ -1008,7 +1008,10 @@ impl TextProvider for OpenAiTextProvider {
                 matches!(kind, "web_search" | "code_interpreter" | "file_search")
             }
             OpenAiProtocol::Responses => {
-                matches!(kind, "web_search" | "web_search_preview" | "file_search")
+                matches!(
+                    kind,
+                    "web_search" | "web_search_preview" | "file_search" | "mcp"
+                )
             }
             _ => false,
         }
