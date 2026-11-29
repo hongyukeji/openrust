@@ -281,6 +281,8 @@ pub struct FileInfo {
     pub id: String,
     pub filename: Option<String>,
     pub mime_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uri: Option<String>,
     pub downloadable: Option<bool>,
     pub bytes: Option<u64>,
     pub purpose: Option<String>,
@@ -328,6 +330,7 @@ impl FileResponse {
                 id: self.file.id.clone(),
                 scope,
                 mime: self.file.mime_type.clone(),
+                uri: self.file.uri.clone(),
             },
         ))
     }

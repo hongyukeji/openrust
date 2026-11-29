@@ -206,6 +206,7 @@ struct Metadata {
     name: String,
     display_name: Option<String>,
     mime_type: Option<String>,
+    uri: Option<String>,
     size_bytes: Option<String>,
     create_time: Option<String>,
     expiration_time: Option<String>,
@@ -226,6 +227,7 @@ impl TryFrom<Metadata> for FileInfo {
             id: file.name,
             filename: file.display_name,
             mime_type: file.mime_type,
+            uri: file.uri,
             bytes: file
                 .size_bytes
                 .map(|value| value.parse().map_err(|_| AiError::InvalidResponse))

@@ -301,6 +301,7 @@ impl FakeFile {
             id: id.into(),
             filename,
             mime_type: Some(mime_type.into()),
+            uri: None,
             downloadable: Some(true),
             bytes: Some(content.len() as u64),
             purpose,

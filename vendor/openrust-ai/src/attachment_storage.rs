@@ -36,6 +36,8 @@ enum StoredAttachment {
         scope: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         mime: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        uri: Option<String>,
     },
 }
 
@@ -90,6 +92,7 @@ pub(crate) async fn write(
                     file_id: file.id.clone(),
                     scope: file.scope.clone(),
                     mime: file.mime.clone(),
+                    uri: file.uri.clone(),
                 });
                 continue;
             }
@@ -168,6 +171,7 @@ impl StoredFiles {
                     file_id,
                     scope,
                     mime,
+                    uri,
                 } => {
                     file_id
                         .strip_prefix("files/")
@@ -183,6 +187,7 @@ impl StoredFiles {
                         id: file_id.clone(),
                         scope: scope.clone(),
                         mime: mime.clone(),
+                        uri: uri.clone(),
                     }));
                     continue;
                 }

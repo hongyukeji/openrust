@@ -149,6 +149,7 @@ impl TryFrom<Metadata> for FileInfo {
             id: file.id,
             filename: file.filename,
             mime_type: file.mime_type,
+            uri: None,
             bytes: file.size_bytes,
             purpose: None,
             created_at: parse_timestamp(file.created_at)?,

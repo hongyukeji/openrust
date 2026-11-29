@@ -114,6 +114,21 @@ impl GeminiTextProvider {
                         .map_err(|_| AiError::InvalidFile)?
                         .pop_if_empty()
                         .extend(["files", name]);
+                    if let Some(native) = &file.uri {
+                        let native = url::Url::parse(native).map_err(|_| AiError::InvalidFile)?;
+                        if native.scheme() != "https"
+                            || (native.origin() != uri.origin()
+                                && native.host_str() != Some("generativelanguage.googleapis.com"))
+                            || !native.username().is_empty()
+                            || native.password().is_some()
+                            || native.query().is_some()
+                            || native.fragment().is_some()
+                            || !native.path().ends_with(&format!("/files/{name}"))
+                        {
+                            return Err(AiError::InvalidFile);
+                        }
+                        uri = native;
+                    }
                     parts.push(json!({"fileData":{"mimeType":mime,"fileUri":uri.as_str()}}));
                     continue;
                 }

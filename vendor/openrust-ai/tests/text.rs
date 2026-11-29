@@ -58,8 +58,30 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
                         let reply = agent.prompt_with("Continue", options).await;
                         if allowed {
                             assert_eq!(reply.unwrap().text, "ok");
+                            let mut stream = agent
+                                .stream_with("Continue", options)
+                                .await
+                                .unwrap()
+                                .into_stream();
+                            let mut text = String::new();
+                            let mut completed = false;
+                            while let Some(event) = stream.next().await {
+                                match event.unwrap().data {
+                                    StreamEventData::TextDelta { delta, .. } => {
+                                        text.push_str(&delta)
+                                    }
+                                    StreamEventData::StreamEnd { .. } => completed = true,
+                                    _ => {}
+                                }
+                            }
+                            assert_eq!(text, "ok");
+                            assert!(completed);
                         } else {
                             assert!(matches!(reply, Err(AiError::AttachmentsNotSupported)));
+                            assert!(matches!(
+                                agent.stream_with("Continue", options).await,
+                                Err(AiError::AttachmentsNotSupported)
+                            ));
                         }
                     }
                     "verified"
@@ -78,20 +100,27 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
     factory.fake(move |request| {
         observed.fetch_add(1, Ordering::SeqCst);
         let body = match request.url().path() {
-            "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE"}),
-            "/v1beta/models/fixture:generateContent" => {
+            "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE",
+                "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"}),
+            endpoint @ ("/v1beta/models/fixture:generateContent" | "/v1beta/models/fixture:streamGenerateContent") => {
                 let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
                 assert_eq!(body["contents"][0]["parts"][1], json!({"fileData":{
-                    "mimeType":"application/pdf","fileUri":"https://gemini.fixture.invalid/v1beta/files/report"
+                    "mimeType":"application/pdf","fileUri":"https://generativelanguage.googleapis.com/v1beta/files/report"
                 }}));
-                json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]})
+                let response = json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]});
+                if endpoint.ends_with(":streamGenerateContent") {
+                    let mut headers = http::HeaderMap::new();
+                    headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
+                    return Some(Ok(ClientResponse::new(StatusCode::OK, headers, format!("data: {response}\n\n"))));
+                }
+                response
             }
             path => panic!("意外请求路径 {path}"),
         };
         Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
     });
     app.get("/gemini-file").await?.assert_ok();
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
     Ok(())
 }
 

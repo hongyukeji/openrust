@@ -26,6 +26,7 @@ pub struct ProviderFileAttachment {
     pub(crate) id: String,
     pub(crate) scope: String,
     pub(crate) mime: Option<String>,
+    pub(crate) uri: Option<String>,
 }
 
 impl fmt::Debug for ProviderFileAttachment {
