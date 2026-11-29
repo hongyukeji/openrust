@@ -602,6 +602,50 @@ async fn json_structure_wildcard_null_children_use_current_data() {
 }
 
 #[tokio::test]
+async fn json_structure_uses_php_field_key_types() {
+    let mut app = app();
+    for (body, key, ordinary, exact) in [
+        (r#"{"1":null}"#, serde_json::json!(true), true, true),
+        (r#"{"0":null}"#, serde_json::json!(false), true, true),
+        (r#"{"":null}"#, serde_json::Value::Null, true, true),
+        (r#"{"1":null}"#, serde_json::json!(1.0), true, true),
+        (r#"{"1":null}"#, serde_json::json!(1.5), true, false),
+        (r#"{"true":null}"#, serde_json::json!(true), false, false),
+        (r#"{"1":null}"#, serde_json::json!("01"), false, false),
+        (r#"{"01":null}"#, serde_json::json!("01"), true, true),
+    ] {
+        let fixture = serde_json::json!({ "body": body });
+        let response = app
+            .call(
+                ::http::Request::post("/fixture")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(fixture.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        response.assert_ok();
+        let shape = serde_json::Value::Array(vec![key]);
+        assert_eq!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                response.assert_json_structure(&shape);
+            }))
+            .is_ok(),
+            ordinary,
+            "{body} {shape}"
+        );
+        assert_eq!(
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                response.assert_exact_json_structure(&shape);
+            }))
+            .is_ok(),
+            exact,
+            "{body} {shape}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

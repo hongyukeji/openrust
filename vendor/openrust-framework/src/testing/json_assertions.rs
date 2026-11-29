@@ -334,7 +334,13 @@ fn canonical_equal(left: &Value, right: &Value) -> bool {
             .all(|(left, right)| canonical_equal(left, right))
     } else if left.is_array() || left.is_object() || right.is_array() || right.is_object() {
         false
-    } else if left.is_string() && right.is_string() {
+    } else {
+        phpunit_scalar_equal(left, right)
+    }
+}
+
+fn phpunit_scalar_equal(left: &Value, right: &Value) -> bool {
+    if left.is_string() && right.is_string() {
         left == right
     } else if (left.is_string() || right.is_string()) && !left.is_boolean() && !right.is_boolean() {
         php_loose_string_equal(
@@ -399,33 +405,36 @@ fn check_structure(response: &TestResponse, data: &Value, shape: &Value, exact: 
         "JSON 结构必须为字段列表或嵌套对象{}",
         response.response_diagnostic()
     );
-    let keys: Vec<_> = fields
-        .iter()
-        .map(|(key, value)| {
-            if value.is_array() || value.is_object() {
-                key.clone()
-            } else {
-                value
-                    .as_str()
-                    .map_or_else(|| value.to_string(), str::to_owned)
-            }
-        })
-        .collect();
     if exact {
         assert!(
             data.is_array() || data.is_object(),
             "严格 JSON 结构要求数组或对象{}",
             response.response_diagnostic()
         );
-        if keys != ["*"] {
-            let mut actual: Vec<_> = entries(data).into_iter().map(|(key, _)| key).collect();
-            let mut keys = keys.clone();
-            actual.sort();
-            keys.sort();
-            assert_eq!(
-                actual,
-                keys,
-                "JSON 结构字段不匹配{}",
+        let keys: Vec<_> = fields
+            .iter()
+            .map(|(key, value)| {
+                if value.is_array() || value.is_object() {
+                    php_array_key(key)
+                } else {
+                    value.clone()
+                }
+            })
+            .collect();
+        if keys != [Value::from("*")] {
+            let actual = entries(data)
+                .into_iter()
+                .map(|(key, _)| php_array_key(&key))
+                .collect();
+            let actual = php_stable_sort_by(actual, php_regular_compare);
+            let expected = php_stable_sort_by(keys, php_regular_compare);
+            assert!(
+                actual.len() == expected.len()
+                    && actual
+                        .iter()
+                        .zip(&expected)
+                        .all(|(a, b)| phpunit_scalar_equal(a, b)),
+                "JSON 结构字段不匹配，实际 {actual:?}，预期 {expected:?}{}",
                 response.response_diagnostic()
             );
         }
@@ -456,15 +465,24 @@ fn check_structure(response: &TestResponse, data: &Value, shape: &Value, exact: 
                 );
             }
         } else {
-            let key = value
-                .as_str()
-                .map_or_else(|| value.to_string(), str::to_owned);
+            let key = match &value {
+                Value::String(key) => Cow::Borrowed(key.as_str()),
+                Value::Null => Cow::Borrowed(""),
+                _ => Cow::Owned(crate::support::input_scalars::integer(&value).to_string()),
+            };
             assert!(
                 direct(data, &key).is_some(),
                 "JSON 缺少字段 {key}{}",
                 response.response_diagnostic()
             );
         }
+    }
+}
+
+fn php_array_key(key: &str) -> Value {
+    match key.parse::<i64>() {
+        Ok(number) if number.to_string() == key => Value::from(number),
+        _ => Value::from(key),
     }
 }
 
