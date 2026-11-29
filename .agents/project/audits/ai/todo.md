@@ -359,4 +359,5 @@
   - [x] Windows x64 Release 通过 Gemini 图片批次文件结果清理。其他 Key 删除时在出站前返回 404。原 Key 首次清理向回环上游发送一次文件删除请求，重复清理保留同一删除时间。清理后下载返回 404，批次记录仍可通过 `output_deleted` 状态筛选。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-image-cleanup-b66555b9/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 图片批次取消和记录删除验收。活动批次删除返回 409 `batch_not_terminal`。其他 Key 取消或删除均在出站前返回 404。原 Key 两次取消均返回 `cancelled`，回环上游只收到一次取消请求。终态记录删除返回 204，随后读取和再次删除均返回 404。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-image-cancel-a65643ce/evidence.json`。
   - [x] Windows x64 Release 通过 Vertex 图片批次的存储上传、区域任务提交和结果读取。回环夹具返回一个成功项和一个失败项，成功项 PNG 重复读取时字节一致，其他 Key 的列表请求在出站前返回 404。分组预占从 0.16 USD 释放，SQLite 只登记一次 0.04 USD 应收。上游账户保留 0.08 USD 预占，等待供应商成本证据。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-vertex-image-a322efd8/evidence.json`。
+  - [x] Windows x64 Release 通过 Vertex 图片批次取消后的结算验收。跨 Key 取消在出站前返回 404。任务已取消但结果尚未可读时，删除记录返回 409 `batch_usage_pending`，分组保留 0.16 USD 预占。回环存储返回一张已完成图片后，SQLite 仅登记一笔尝试，成本 0.02 USD、应收 0.04 USD，双方预占均释放。重复取消返回同一结算结果，上游只收到一次取消请求。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-vertex-image-cancel-e0448a39/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
