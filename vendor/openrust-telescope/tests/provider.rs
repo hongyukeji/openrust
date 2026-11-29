@@ -272,7 +272,7 @@ fn provider_config(base: &std::path::Path, env: &openrust::config::Environment) 
     Ok(std::collections::BTreeMap::from([
         (
             "app".into(),
-            json!({"env":"testing","url":"http://localhost","debug":true,"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}),
+            json!({"env":"testing","url":"http://localhost","locale":"en","debug":true,"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}),
         ),
         (
             "database".into(),

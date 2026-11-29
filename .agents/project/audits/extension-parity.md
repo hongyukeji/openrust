@@ -823,3 +823,7 @@ Pulse 的 [PCRE2 起始偏移边界](pulse/README.md#缓存分组字节键进入
 ### Horizon Windows x64 Redis 运行时复验
 
 以 `2279795e5` 隔离源码及本批夹具修订，Windows x64 MSVC、Rust 1.95.0 配独立 Redis 8.12.0 执行 Horizon 的 `runtime` 测试目标，22 项全部通过。覆盖真实 Artisan 监督器状态、管理面授权、任务迁移、保留与失败事件、重试、任务链及主进程所有权。验收脚本按平台注册可用信号，并在 Windows 使用项目内的临时目录。HTTP 夹具显式设置应用语言。日志见 `target/tmp/moderation-win-02f9871d9/horizon-runtime-win-redis-fixed.log`。目标服务管理器和正式故障转移端点继续按发布矩阵验收。
+
+### Pulse 与 Telescope Windows x64 Provider 复验
+
+在 `2279795e5` 隔离源码上为两个扩展的测试应用显式设置 `app.locale`，以满足当前框架启动配置。Windows x64 MSVC、Rust 1.95.0 下运行两个包的 `provider` 测试目标，SQLite 路径通过 Pulse 33 项和 Telescope 38 项。Telescope 的 Redis 专项使用独占 Redis 8.12.0 单独通过，验证真实 `SET`、`GET`、`DEL` 的连接名、参数记录及耗时。日志见 `target/tmp/moderation-win-02f9871d9/observability-provider-win-fixed.log` 和 `target/tmp/moderation-win-02f9871d9/telescope-provider-win-redis.log`。目标部署的优化构建和升级继续按发布矩阵验收。

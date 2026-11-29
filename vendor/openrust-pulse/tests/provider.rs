@@ -16,7 +16,7 @@ fn config(
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":"local","url":"http://localhost","debug":true,"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}),
+            json!({"env":"local","url":"http://localhost","locale":"en","debug":true,"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}),
         ),
         (
             "cache".into(),
