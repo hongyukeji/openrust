@@ -1,9 +1,10 @@
 use std::{error::Error, time::Duration};
 
 use openrust::{
+    contracts::{container::Container as _, foundation::Application as _},
     foundation::configuration::Routing,
     http::{Response, StatusCode},
-    support::facades::Route,
+    support::facades::{App, Route},
     testing::TestApp,
 };
 use openrust_ai::{Ai, AiError};
@@ -15,6 +16,7 @@ use tokio::{
 };
 
 type TestError = Box<dyn Error + Send + Sync>;
+type OldRequest = tokio::sync::Mutex<Option<tokio::sync::oneshot::Receiver<()>>>;
 
 #[tokio::test]
 async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<(), TestError> {
@@ -42,6 +44,9 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
     std::fs::create_dir(&state_directory)?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
+    let (old_request_arrived, wait_for_old_request) = tokio::sync::oneshot::channel();
+    let wait_for_old_request =
+        std::sync::Arc::new(tokio::sync::Mutex::new(Some(wait_for_old_request)));
     let upstream = tokio::spawn(async move {
         let mint = |token, ttl, next| {
             let mut response = json!({"access_token":token,"token_type":"Bearer","expires_in":ttl});
@@ -61,7 +66,9 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
             "rotated-a2",
         ];
         let mut token_requests = 0;
-        for (path, authorization, status, json) in [
+        let mut delayed_response = None;
+        let mut old_request_arrived = Some(old_request_arrived);
+        for (index, (path, authorization, status, json)) in [
             (
                 token_path,
                 "Basic YTphMQ==",
@@ -98,6 +105,12 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                 200,
                 mint("token-renewed", 60, "rotated-a2"),
             ),
+            (
+                resource_path,
+                "Bearer token-renewed",
+                200,
+                json!({"id":"cgt-fixture"}),
+            ),
             (resource_path, "Bearer token-renewed", 401, json!({})),
             (
                 token_path,
@@ -128,12 +141,14 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
         ]
         .into_iter()
         .take(if revoked {
-            8
+            9
         } else if revoke {
-            13
+            14
         } else {
-            10
-        }) {
+            11
+        })
+        .enumerate()
+        {
             let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
@@ -176,18 +191,34 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                 assert_eq!(form["token_type_hint"], "refresh_token");
                 assert_eq!(form.len(), 2);
             }
+            if index == 1 {
+                delayed_response = Some(socket.into_inner());
+                old_request_arrived.take().unwrap().send(()).unwrap();
+                continue;
+            }
             let body = json.to_string();
             let wire = format!(
                 "HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             );
             socket.get_mut().write_all(wire.as_bytes()).await?;
+            if index == 6 {
+                delayed_response
+                    .take()
+                    .unwrap()
+                    .write_all(
+                        b"HTTP/1.1 401 Fixture\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .await?;
+            }
         }
         Ok::<_, TestError>(())
     });
     let app = || -> Result<TestApp, TestError> {
-        let app = TestApp::create(|builder| {
+        let wait_for_old_request = wait_for_old_request.clone();
+        let app = TestApp::create(move |builder| {
             builder.with_providers(openrust_ai::package_providers())
+                .with_singletons::<OldRequest, _>(move |_| Ok(wait_for_old_request.clone()))
                 .with_config(|_, env| {
                     let url = env.get_utf8("UPSTREAM_URL")?;
                     let token_url = env.get_utf8("TOKEN_URL")?;
@@ -219,20 +250,27 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                 })
                 .with_routing(Routing::default().web(|| {
                     Route::get("/oauth-test", || async {
+                        let wait_for_old_request = App::get_instance().unwrap()
+                            .container().make::<OldRequest>().unwrap();
                         let a = Ai::text_provider(Some("a")).unwrap();
                         let b = Ai::text_provider(Some("b")).unwrap();
                         let a = a.ark_video_gateway().unwrap();
                         let b = b.ark_video_gateway().unwrap();
                         let namespace = a.ark_video_scope().unwrap();
                         assert_ne!(namespace, b.ark_video_scope().unwrap());
-                        let (first, second) = tokio::join!(
+                        let (old, renewed) = tokio::join!(
                             a.get_ark_video("cgt-fixture"),
-                            a.get_ark_video("cgt-fixture"),
+                            async {
+                                let signal = wait_for_old_request.lock().await.take().unwrap();
+                                signal.await.unwrap();
+                                assert!(a.get_ark_video("cgt-fixture").await.unwrap().successful());
+                                assert!(b.get_ark_video("cgt-fixture").await.unwrap().successful());
+                                tokio::time::sleep(Duration::from_millis(1100)).await;
+                                a.get_ark_video("cgt-fixture").await
+                            }
                         );
-                        assert!(first.unwrap().successful());
-                        assert!(second.unwrap().successful());
-                        assert!(b.get_ark_video("cgt-fixture").await.unwrap().successful());
-                        tokio::time::sleep(Duration::from_millis(1100)).await;
+                        assert_eq!(old.unwrap().status(), StatusCode::UNAUTHORIZED);
+                        assert!(renewed.unwrap().successful());
                         assert_eq!(a.get_ark_video("cgt-fixture").await.unwrap().status(), StatusCode::UNAUTHORIZED);
                         assert!(a.get_ark_video("cgt-fixture").await.is_err());
                         assert_eq!(a.ark_video_scope().unwrap(), namespace);
