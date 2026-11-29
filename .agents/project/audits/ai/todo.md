@@ -70,7 +70,8 @@
   - [x] 会话测试夹具自行配置调试线程栈，标准测试命令通过全部 24 项。日志见 `target/tmp/ai-f03-1d24ab7ba/s09-approval-fake-stack-windows.log`。
   - [x] Windows x64 的 SQLite 会话与工具套件共 24 项通过。流式 Fake 暂停后，恢复流先交付获批的工具结果，再发送同一批次的下一条审批。替换 Fake 后，旧快照恢复返回 `ApprovalNotFound`，替换实例收到零次提示。组合调试用例使用 `RUST_MIN_STACK=8388608`。日志见 `target/tmp/ai-f03-1d24ab7ba/s09-approval-fake-stream-windows.log`。
   - [x] Windows x64 的 SQLite 会话和工具套件共 24 项通过。持久化快照绑定同一应用内安装的 Fake 实例。通过公开会话 API 验证暂停、批准原参数、编辑后执行、拒绝并将原因交给模型、再次暂停。对下一批提交上一批的决定会被拒绝，完成后重复提交返回已消费。流式审批 Fake 待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s09-approval-fake-windows.log`。
-- [ ] **S10 远端 URL 附件**。按驱动核对支持的类型、访问约束、下载上限、普通与流式行为。
+- [x] **S10 远端 URL 附件**。按驱动核对支持的类型、访问约束、下载上限、普通与流式行为。
+  - [x] Windows x64 使用实际下载的 PDF 和 PNG 验证 xAI 与 Azure OpenAI Responses 的四条普通和 SSE 回环路径。每个连接的两种入口发送完全一致的 `input_file` 和 `input_image`，并收到完成事件。Azure 使用 `api-key` 和 `/openai/v1`，其余 OpenAI 兼容连接共用已验收的 Chat 附件编码。Vertex 批处理、ElevenLabs、决策和检索专用驱动无同步文本附件入口。供应商模型本身的视觉能力由各供应商实机验收条目跟踪。探针及日志见 `target/tmp/ai-f03-1d24ab7ba/s10-xai-azure-probe.rs` 和 `target/tmp/ai-f03-1d24ab7ba/s10-xai-azure-windows.log`。
   - [x] Windows x64 实际下载公开 PNG 和 PDF 后验证八条回环路径。Mistral 与 OpenAI 兼容 Chat 普通及 SSE 请求分别发送 `document_url` 和 `file`，Groq 两种入口均发送 PNG 并在出站前拒绝 PDF。Bedrock Converse 普通及 AWS EventStream 请求的附件块完全一致，核对 PNG 和 PDF 的格式、编码及完成事件。日志见 `target/tmp/ai-f03-1d24ab7ba/s10-bedrock-eventstream-windows.log`。
   - [x] Windows x64 使用实际下载的 PDF 和 PNG，验证 Gemini Interactions 的普通与 SSE 请求分别携带 `document` 和 `image`，核对 MIME、编码及完成事件。Ollama 普通与 NDJSON 请求均发送 PNG，PDF 在两种入口均于出站前被拒绝。探针及日志见 `target/tmp/ai-f03-1d24ab7ba/s10-interactions-ollama-probe.rs` 和 `target/tmp/ai-f03-1d24ab7ba/s10-interactions-ollama-windows.log`。
   - [x] Windows x64 实际下载公开 PDF 和 PNG 后，通过五条回环路径核对历史用户消息中的媒体类型、编码和完成结果。OpenAI Responses 普通请求、Anthropic Messages 普通与 SSE、Gemini GenerateContent 普通与 SSE 均通过。探针及日志分别见 `target/tmp/ai-f03-1d24ab7ba/s10-remote-matrix-probe.rs` 和 `target/tmp/ai-f03-1d24ab7ba/s10-remote-driver-matrix-windows.log`。
