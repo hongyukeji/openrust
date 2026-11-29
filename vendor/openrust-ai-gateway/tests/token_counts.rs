@@ -131,6 +131,19 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                     "local":{"driver":"local","root":base.join("media")}
                 }}));
             }
+            if env.get("BEDROCK_COUNT_BUDGET").is_some() {
+                let gateway = values.get_mut("ai_gateway").unwrap();
+                let budget = json!({"currency":"USD","daily_limit":"0.01","max_output_tokens":1});
+                gateway["groups"]["count"] = json!({"models":["bedrock-public"],
+                    "budget":budget,"quota":{"output_tokens_per_day":1,"max_output_tokens":1}});
+                gateway["keys"]["bedrock"]["group"] = "count".into();
+                gateway["accounts"]["bedrock"]["budget"] = budget;
+                gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+                gateway["billing"] = json!({"enabled":true,"version":"fixture"});
+                values.insert("database".into(),json!({"default":"fixture","connections":{
+                    "fixture":{"driver":"sqlite","database":base.join("count.sqlite")}
+                }}));
+            }
             Ok(values)
         })
     })
@@ -275,9 +288,13 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nBEDROCK_URL=http://{address}\nAWS_BEARER_TOKEN_BEDROCK=bedrock-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCALLER_KEY=caller-fixture\n"
+            "AI_GATEWAY_ENABLED=true\nBEDROCK_URL=http://{address}\nAWS_BEARER_TOKEN_BEDROCK=bedrock-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCALLER_KEY=caller-fixture\nBEDROCK_COUNT_BUDGET=true\n"
         ),
     )?;
+    fs::File::create(app.root().join("count.sqlite"))?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     for (prompt, status) in [
         ("zero", StatusCode::OK),
         ("missing", StatusCode::BAD_GATEWAY),
@@ -306,6 +323,17 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
             }
         }
     }
+    let report = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+    report.assert_successful();
+    let report: Value = serde_json::from_str(&report.stdout)?;
+    let attempts = report["usage"].as_array().unwrap();
+    assert_eq!(attempts.len(), 6);
+    assert!(
+        attempts
+            .iter()
+            .all(|row| row["input_tokens"].is_null() && row["output_tokens"].is_null())
+    );
+    assert_eq!(report["charges"], json!([]));
     upstream.abort();
     Ok(())
 }
