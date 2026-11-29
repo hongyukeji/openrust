@@ -272,7 +272,7 @@ pub(super) fn validated_inline_media(
             let (mime, data) = data_uri(&part["file_data"])?;
             (mime, data, false, &["type", "file_data", "filename"])
         }
-        (TextEndpoint::CountMessageTokens, Some("image" | "document")) => {
+        (TextEndpoint::CountMessageTokens | TextEndpoint::Messages, Some("image" | "document")) => {
             let source = &part["source"];
             if source["type"] != "base64"
                 || source.as_object().is_none_or(|fields| fields.len() != 3)
@@ -283,7 +283,11 @@ pub(super) fn validated_inline_media(
                 source["media_type"].as_str().ok_or(UNSUPPORTED)?,
                 source["data"].as_str().ok_or(UNSUPPORTED)?,
                 part["type"] == "image",
-                &["type", "source"],
+                if inbound == TextEndpoint::Messages && part["type"] == "document" {
+                    &["type", "source", "title"]
+                } else {
+                    &["type", "source"]
+                },
             )
         }
         _ => return Ok(None),

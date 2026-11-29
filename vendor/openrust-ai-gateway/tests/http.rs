@@ -5282,6 +5282,8 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
 
 #[tokio::test]
 async fn anthropic_clients_bridge_to_responses_with_text_and_usage() -> TestResult {
+    const PDF: &str = "JVBERi0xLjQKJSVFT0Y=";
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/private/v1", listener.local_addr()?);
     let upstream_task = tokio::spawn(async move {
@@ -5333,7 +5335,15 @@ async fn anthropic_clients_bridge_to_responses_with_text_and_usage() -> TestResu
             assert_eq!(body["stream"], stream);
             assert_eq!(body["max_output_tokens"], 128);
             assert_eq!(body["instructions"], "Reply briefly.");
-            assert_eq!(body["input"][0]["content"], "  text  ");
+            assert_eq!(
+                body["input"][0]["content"],
+                json!([
+                    {"type":"input_text","text":"  text  "},
+                    {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}")},
+                    {"type":"input_file","filename":"fixture.pdf","file_data":format!("data:application/pdf;base64,{PDF}")},
+                    {"type":"input_text","text":"after attachments"},
+                ])
+            );
             let header = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 payload.len()
@@ -5361,10 +5371,24 @@ async fn anthropic_clients_bridge_to_responses_with_text_and_usage() -> TestResu
     };
     let mut query = json!({
         "model":"public-responses","system":[{"type":"text","text":"Reply briefly."}],
-        "messages":[{"role":"user","content":[{"type":"text","text":"  text  "}]}],
+        "messages":[{"role":"user","content":[
+            {"type":"text","text":"  text  "},
+            {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}},
+            {"type":"document","title":"fixture","source":{"type":"base64","media_type":"application/pdf","data":PDF}},
+            {"type":"text","text":"after attachments"},
+        ]}],
         "max_tokens":128,"stream":false,
     });
     let mut unsupported = query.clone();
+    let mut remote = query.clone();
+    remote["messages"][0]["content"][1]["source"] =
+        json!({"type":"url","url":"https://example.invalid/image.png"});
+    let rejected = app.call(request(remote)?).await?;
+    assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        rejected.json::<Value>()?["error"]["type"],
+        "invalid_request_error"
+    );
     unsupported["tools"] = json!([{"name":"unknown"}]);
     let invalid = app.call(request(unsupported)?).await?;
     assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);

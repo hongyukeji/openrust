@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashSet};
 
 use openrust::support::Str;
+use openrust_ai::TextEndpoint;
 use serde_json::{Map, Value, json};
 
 use super::tools::{
@@ -73,16 +74,21 @@ pub(crate) fn to_responses(request: Map<String, Value>) -> Result<Value, &'stati
             continue;
         }
         let blocks = content.as_array().ok_or("消息内容必须是文本或文本块")?;
-        let mut texts = Vec::new();
+        let mut parts_buffer = Vec::new();
         for block in blocks {
             if block["type"] == "text" {
                 if !allowed_fields(block, &["type", "text"]) {
                     return Err("文本块包含暂未支持的字段");
                 }
-                texts.push(block["text"].as_str().ok_or("文本块缺少 text")?);
+                let text = block["text"].as_str().ok_or("文本块缺少 text")?;
+                parts_buffer.push(json!({"type":"input_text","text":text}));
                 continue;
             }
-            push_text(&mut input, role, &mut texts);
+            if role == "user" && matches!(block["type"].as_str(), Some("image" | "document")) {
+                parts_buffer.push(responses_media(block)?);
+                continue;
+            }
+            push_content(&mut input, role, &mut parts_buffer);
             match block["type"].as_str() {
                 Some("tool_use")
                     if role == "assistant"
@@ -123,7 +129,7 @@ pub(crate) fn to_responses(request: Map<String, Value>) -> Result<Value, &'stati
                 _ => return Err("当前转换只接收文本及客户端函数工具块"),
             }
         }
-        push_text(&mut input, role, &mut texts);
+        push_content(&mut input, role, &mut parts_buffer);
     }
     tools.finish()?;
     if input.is_empty() {
@@ -133,11 +139,51 @@ pub(crate) fn to_responses(request: Map<String, Value>) -> Result<Value, &'stati
     Ok(Value::Object(target))
 }
 
-fn push_text(input: &mut Vec<Value>, role: &str, texts: &mut Vec<&str>) {
-    if !texts.is_empty() {
-        input.push(json!({"type":"message","role":role,"content":texts.join("\n")}));
-        texts.clear();
+fn push_content(input: &mut Vec<Value>, role: &str, content: &mut Vec<Value>) {
+    if content.is_empty() {
+        return;
     }
+    let content = std::mem::take(content);
+    let content = if content.iter().all(|part| part["type"] == "input_text") {
+        Value::String(
+            content
+                .iter()
+                .filter_map(|part| part["text"].as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+    } else {
+        Value::Array(content)
+    };
+    input.push(json!({"type":"message","role":role,"content":content}));
+}
+
+fn responses_media(block: &Value) -> Result<Value, &'static str> {
+    let (mime, data) = super::gemini_count::validated_inline_media(block, TextEndpoint::Messages)
+        .ok()
+        .flatten()
+        .ok_or("Responses 转换仅支持内联图片和 PDF")?;
+    let data_url = format!("data:{mime};base64,{data}");
+    if block["type"] == "image" {
+        return Ok(json!({"type":"input_image","image_url":data_url}));
+    }
+    let filename = match &block["title"] {
+        Value::Null => "attachment.pdf".into(),
+        Value::String(title)
+            if !title.trim().is_empty()
+                && title.len() <= 251
+                && !title.contains(['/', '\\'])
+                && !title.chars().any(char::is_control) =>
+        {
+            if title.to_ascii_lowercase().ends_with(".pdf") {
+                title.clone()
+            } else {
+                format!("{title}.pdf")
+            }
+        }
+        _ => return Err("PDF 文档标题无法转换为文件名"),
+    };
+    Ok(json!({"type":"input_file","filename":filename,"file_data":data_url}))
 }
 
 fn parts(content: &Value) -> Result<Vec<&str>, &'static str> {
