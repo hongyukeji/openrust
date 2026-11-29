@@ -289,6 +289,7 @@ fn responses_file_history_survives_process_restart() -> TestResult {
         &[
             "create",
             "resume",
+            "resume-stream",
             "rotated",
             "changed-url",
             "changed-header",
@@ -298,13 +299,22 @@ fn responses_file_history_survives_process_restart() -> TestResult {
 
 #[test]
 fn azure_file_history_survives_process_restart() -> TestResult {
-    verify_file_history_restart("azure", &["create", "resume", "rotated", "changed-url"])
+    verify_file_history_restart(
+        "azure",
+        &[
+            "create",
+            "resume",
+            "resume-stream",
+            "rotated",
+            "changed-url",
+        ],
+    )
 }
 
 #[test]
 fn gemini_file_history_survives_process_restart() -> TestResult {
     for protocol in ["gemini", "interactions"] {
-        verify_file_history_restart(protocol, &["create", "resume", "rotated"])?;
+        verify_file_history_restart(protocol, &["create", "resume", "resume-stream", "rotated"])?;
     }
     Ok(())
 }
@@ -390,6 +400,23 @@ async fn responses_file_history_process_fixture() -> TestResult {
                         let first = Box::pin(FileConversation(vec![file.attachment().unwrap()])
                             .for_participant(owner).prompt("Read the report")).await.unwrap();
                         fs::write(path, first.conversation_id).unwrap();
+                    } else if phase == "resume-stream" {
+                        let id = fs::read_to_string(path).unwrap();
+                        let resumed = Box::pin(FileConversation(Vec::new())
+                            .r#continue(&id, owner).stream("Stream follow up")).await.unwrap();
+                        assert_eq!(resumed.conversation_id, id);
+                        let mut stream = resumed.response.into_stream();
+                        let mut text = String::new();
+                        let mut ended = false;
+                        while let Some(event) = stream.next().await {
+                            match event.unwrap().data {
+                                StreamEventData::TextDelta { delta, .. } => text.push_str(&delta),
+                                StreamEventData::StreamEnd { .. } => ended = true,
+                                _ => {}
+                            }
+                        }
+                        assert_eq!(text, "ok");
+                        assert!(ended);
                     } else {
                         let id = fs::read_to_string(path).unwrap();
                         let result = Box::pin(FileConversation(Vec::new())
@@ -432,7 +459,14 @@ async fn responses_file_history_process_fixture() -> TestResult {
     let factory = app.app().make::<Factory>().await?;
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
+    let streaming = phase == "resume-stream";
     factory.fake(move |request| {
+        let sse = |frames: &[Value]| {
+            let mut headers = http::HeaderMap::new();
+            headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
+            let body: String = frames.iter().map(|frame| format!("data: {frame}\n\n")).collect();
+            Some(Ok(ClientResponse::new(StatusCode::OK, headers, body)))
+        };
         observed.fetch_add(1, Ordering::SeqCst);
         match protocol.as_str() {
             "gemini" | "interactions" => assert_eq!(request.headers()["x-goog-api-key"], "fixture-key"),
@@ -444,12 +478,17 @@ async fn responses_file_history_process_fixture() -> TestResult {
                 json!({"id":"file-fixture","filename":"report.pdf"}),
             "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE",
                 "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"}),
-            "/v1beta/models/fixture:generateContent" if protocol == "gemini" => {
+            path @ ("/v1beta/models/fixture:generateContent" | "/v1beta/models/fixture:streamGenerateContent") if protocol == "gemini" => {
+                assert_eq!(path.ends_with(":streamGenerateContent"), streaming);
                 let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
                 assert_eq!(body["contents"][0]["parts"][1], json!({"fileData":{
                     "mimeType":"application/pdf","fileUri":"https://generativelanguage.googleapis.com/v1beta/files/report"
                 }}));
-                json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]})
+                let response = json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]});
+                if streaming {
+                    return sse(&[response]);
+                }
+                response
             }
             "/v1beta/interactions" if protocol == "interactions" => {
                 let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
@@ -458,6 +497,16 @@ async fn responses_file_history_process_fixture() -> TestResult {
                     "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"
                 }));
                 assert_eq!(body["store"], false);
+                assert_eq!(body["stream"] == true, streaming);
+                if streaming {
+                    return sse(&[
+                        json!({"event_type":"interaction.created","interaction":{"id":"fixture"}}),
+                        json!({"event_type":"step.start","index":0,"step":{"type":"model_output"}}),
+                        json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"ok"}}),
+                        json!({"event_type":"step.stop","index":0}),
+                        json!({"event_type":"interaction.completed","interaction":{"id":"fixture","status":"completed"}}),
+                    ]);
+                }
                 json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"ok"}]}]})
             }
             path @ ("/v1/responses" | "/openai/v1/responses") => {
@@ -467,6 +516,13 @@ async fn responses_file_history_process_fixture() -> TestResult {
                     assert_eq!(input["model"], "vision-deployment");
                 }
                 assert_eq!(input["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
+                assert_eq!(input["stream"] == true, streaming);
+                if streaming {
+                    return sse(&[
+                        json!({"type":"response.output_text.delta","delta":"ok"}),
+                        json!({"type":"response.completed","response":{"status":"completed"}}),
+                    ]);
+                }
                 json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]})
             }
             path => panic!("意外请求路径 {path}"),
@@ -478,7 +534,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
         calls.load(Ordering::SeqCst),
         match phase.as_str() {
             "create" => 2,
-            "resume" => 1,
+            "resume" | "resume-stream" => 1,
             "rotated" | "changed-url" | "changed-header" => 0,
             _ => panic!("未知验收阶段"),
         }
