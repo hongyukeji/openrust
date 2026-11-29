@@ -117,7 +117,7 @@ fn page() -> openrust::view::View {
 }
 fn app() -> TestApp {
     TestApp::create(|builder|builder.with_config(|_,_|Ok([
-    ("app".into(),json!({"env":"testing","url":"http://example.test","key":"12345678901234567890123456789012"}))
+    ("app".into(),json!({"env":"testing","locale":"en","fallback_locale":"en","url":"http://example.test","key":"12345678901234567890123456789012"}))
 ].into())).with_routing(Routing::default().api(||Route::group(RouteGroup::new(),|router| {
     router.post("/encoding/{mode}",encoding)?;
     router.get("/file",file_response)?;

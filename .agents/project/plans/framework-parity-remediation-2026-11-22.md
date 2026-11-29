@@ -1330,6 +1330,8 @@ TestResponse 的 Cookie 过期属性解析接受等号两侧空白和带双引�
 
 TestResponse 的 Cookie 值断言与 get_cookie 共用解码，先移除值外侧空白和成对引号，再执行百分号解码。真实 HTTP 用带引号的 Ada%20Lovelace 验证两处均读取 Ada Lovelace，既有加密 Cookie 和过期断言继续通过。Windows x64 与 Rust 1.95.0 的两个响应集成目标共通过 20 项。日志位于 target/tmp/moderation-win-02f9871d9/test-response-cookie-value.log。[固定上游解析](https://github.com/symfony/http-foundation/blob/v7.4.0/Cookie.php#L46)
 
+TestResponse 的 JSON 验证错误存在性断言接受值为 `null` 的已声明字段。真实 HTTP 覆盖自定义错误包路径、带点字段名、缺失字段和消息断言。指定字段的缺失断言仍按 `isset` 判定，整袋缺失断言仍检查字段数量。基于 `2279795e5` 的锁定源码快照在 Windows x64 与 Rust 1.95.0 下通过 `test_response_assertions` 和 `test_response_metadata` 共 20 项。日志见 `target/tmp/moderation-win-02f9871d9/test-response-json-validation-null-verified.log`。[固定 TestResponse](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L1080)
+
 Validation 的 ASCII 规则按固定上游接受可打印 ASCII 以及 TAB、LF、CR、0x10 和 0x13，拒绝 NUL、DEL 和非 ASCII 字符。Windows x64、Rust 1.95.0 的标量验证通过 9 项，真实 HTTP 定向验证通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-ascii-*.log。[固定 Laravel 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L159) 和 [portable-ascii 字节范围](https://github.com/voku/portable-ascii/blob/2.0.3/src/voku/helper/ASCII.php#L177)。
 
 Validation 的 ulid 入口复用 Str::is_ulid。Windows x64、Rust 1.95.0 的标量套件通过 10 项，新增用例逐字符核对固定字母表，验证首位上界、长度和非字符串输入。日志位于 target/tmp/moderation-win-02f9871d9/validation-ulid-alphabet.log。[固定上游验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L2573) 和 [Symfony ULID](https://github.com/symfony/uid/blob/v7.4.0/Ulid.php#L44)。

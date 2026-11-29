@@ -224,15 +224,12 @@ impl TestResponse {
             let field = key
                 .as_deref()
                 .unwrap_or_else(|| value.as_str().expect("错误字段名必须为字符串"));
-            let messages = actual
-                .get(field)
-                .filter(|value| !value.is_null())
-                .unwrap_or_else(|| {
-                    panic!(
-                        "JSON 缺少验证错误 {field}\n实际验证错误 {actual}\n{}",
-                        self.response_diagnostic()
-                    )
-                });
+            let messages = actual.get(field).unwrap_or_else(|| {
+                panic!(
+                    "JSON 缺少验证错误 {field}\n实际验证错误 {actual}\n{}",
+                    self.response_diagnostic()
+                )
+            });
             if key.is_some() {
                 let expected = wrap(&value);
                 let messages = wrap(messages);
@@ -256,7 +253,7 @@ impl TestResponse {
     pub fn assert_json_validation_error_for(&self, key: &str, response_key: &str) -> &Self {
         let errors = self.json_errors(response_key);
         assert!(
-            errors.get(key).is_some_and(|value| !value.is_null()),
+            errors.get(key).is_some(),
             "JSON 缺少验证错误 {key}\n实际验证错误 {errors}\n{}",
             self.response_diagnostic()
         );

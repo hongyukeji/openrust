@@ -49,7 +49,7 @@ fn response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 fn app() -> TestApp {
     TestApp::create(|builder| {
         builder.with_config(|_,_|Ok([
-            ("app".into(),serde_json::json!({"env":"testing","debug":true,"key":"12345678901234567890123456789012","cipher":"AES-256-CBC"})),
+            ("app".into(),serde_json::json!({"env":"testing","locale":"en","fallback_locale":"en","debug":true,"key":"12345678901234567890123456789012","cipher":"AES-256-CBC"})),
             ("session".into(),serde_json::json!({"driver":"array","cookie":"assertion-session","lifetime":120}))
         ].into())).with_middleware(|middleware| { middleware.prevent_request_forgery(["fixture"], false, false); }).with_routing(Routing::default().web(|| {
             Route::post("/fixture",
@@ -65,6 +65,11 @@ fn app() -> TestApp {
             Route::get("/empty-json", || async {
                 Ok::<_, HttpError>(Response::new(StatusCode::NO_CONTENT, axum::body::Body::empty())
                     .header(http::header::CONTENT_TYPE, http::HeaderValue::from_static("application/json")))
+            })?;
+            Route::get("/json-null-error", || async {
+                Response::json(StatusCode::UNPROCESSABLE_ENTITY, serde_json::json!({
+                    "validation": {"errors": {"contact.email": null}}
+                }))
             })?;
             Route::get("/old-input", read_old_input)?;
             Route::get("/{status}", response)?;
@@ -812,6 +817,27 @@ async fn validation_assertions_handle_empty_responses_and_report_actual_errors()
     let detail = failure.downcast::<String>().unwrap();
     assert!(detail.contains("错误预期"));
     assert!(detail.contains("邮箱无效"));
+
+    let response = app.get("/json-null-error").await.unwrap();
+    let bag = "validation.errors";
+    let selected = serde_json::json!(["contact.email"]);
+    response
+        .assert_json_validation_error_for("contact.email", bag)
+        .assert_json_validation_errors_at(&selected, bag)
+        .assert_only_json_validation_errors(&selected, bag)
+        .assert_json_missing_validation_errors(Some(&["contact.email"]), bag);
+    fails(&response, |response| {
+        response.assert_json_validation_error_for("contact.phone", bag);
+    });
+    fails(&response, |response| {
+        response.assert_json_validation_errors_at(
+            &serde_json::json!({"contact.email": "required"}),
+            bag,
+        );
+    });
+    fails(&response, |response| {
+        response.assert_json_missing_validation_errors(None, bag);
+    });
 }
 
 #[tokio::test]
