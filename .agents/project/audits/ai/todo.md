@@ -254,6 +254,7 @@
   - [x] OpenAI 组织成本报表按项目和 UTC 日分页拉取，Windows 三库验证单日重试、重复导入和更正版本。
   - [x] Windows 三库验证 Artisan 调度器执行 `yesterday` 拉取并写入上一 UTC 日的报表。
   - [x] Windows 三库验证 OpenAI 组织成本分页断点在数据库保存，后续页失败后从原游标继续并只导入一次。
+  - [x] Windows 三库验证 OpenAI 组织成本接口重复返回分页游标时拒绝该页，保留最后有效断点，在供应商修正后恢复并只导入有效金额。
   - [ ] OpenAI 实机需要具备读取组织成本权限的凭据及可核对的项目账期。 [OpenAI 组织用量接口](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage)
 
 ## 供应商实机与外部条件

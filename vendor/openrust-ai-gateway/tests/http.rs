@@ -52,7 +52,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         assert_eq!(parameters["project_ids[]"], "proj_fixture");
         assert_eq!(parameters["group_by[]"], "project_id");
         let call = observed.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(parameters.get("page").map(|value| value.as_ref()), matches!(call, 1 | 2 | 4 | 6 | 8 | 10).then_some("next"));
+        assert_eq!(parameters.get("page").map(|value| value.as_ref()), matches!(call, 1 | 2 | 4 | 6 | 8 | 10 | 12 | 13).then_some("next"));
         let (status, amount, currency, next) = match call {
             1 => (StatusCode::SERVICE_UNAVAILABLE, "0", "usd", false),
             0 | 3 | 5 => (StatusCode::OK, "1.25001e-1", "usd", true),
@@ -62,6 +62,9 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
             8 => (StatusCode::BAD_REQUEST, "0", "usd", false),
             9 => (StatusCode::OK, "0.1", "usd", true),
             10 => (StatusCode::OK, "0.2", "usd", false),
+            11 => (StatusCode::OK, "0.4", "usd", true),
+            12 => (StatusCode::OK, "0.9", "usd", true),
+            13 => (StatusCode::OK, "0.3", "usd", false),
             _ => panic!("意外的组织成本请求"),
         };
         let cursor = if next { r#""next""# } else { "null" };
@@ -130,6 +133,30 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     assert_eq!(restarted["totals"][0]["reported"], "0.3");
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 3);
     assert_eq!(calls.load(Ordering::SeqCst), 11);
+    let cycle = app.artisan(run.into_iter().chain(["--revision=4"])).await;
+    assert_ne!(cycle.status, 0);
+    assert!(cycle.stderr.contains("分页游标无效"), "{}", cycle.stderr);
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 3);
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
+        1
+    );
+    let recovered = app.artisan(run.into_iter().chain(["--revision=4"])).await;
+    recovered.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&recovered.stdout)?["totals"][0]["reported"],
+        "0.7"
+    );
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 4);
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints")
+            .count("*")
+            .await?,
+        0
+    );
+    assert_eq!(calls.load(Ordering::SeqCst), 14);
     let expected = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs()

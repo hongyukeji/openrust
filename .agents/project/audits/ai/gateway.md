@@ -1301,3 +1301,5 @@ B08 Gemini 异步向量批次完整文件链路验收。两项带键的 JSONL �
 B08 Gemini 向量结果下载重试验收。上游首次下载返回 503 时，分组和账户各保留 USD 0.04 预占。重试得到完整 JSONL 后，重复下载仍只结算 12 个输入 Token，两侧预占归零。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项文件链路测试。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-embed-download-retry-*.log。
 
 B08 Gemini 异步向量结果文件行数验收。上游返回成功 HTTP 状态但只交付一行时，网关中止下载流，两侧仍各预占 USD 0.04。随后两行完整结果到达，重复下载仅结算一次 12 个输入 Token，两侧预占归零。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过定向测试。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-embed-truncated-*.log。
+
+B10 OpenAI 组织成本报表分页循环验收。夹具在两页之间重复返回同一个游标，命令拒绝该页并保留上一页汇总和断点。上游修正后原游标续拉，仅导入有效页的合计 USD 0.7，并清除断点。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过定向测试。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b10-cost-cycle-*.log。正式报表仍需组织成本读取凭据及可核对项目账期。
