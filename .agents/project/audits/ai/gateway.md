@@ -1307,3 +1307,5 @@ B10 OpenAI 组织成本报表分页循环验收。夹具在两页之间重复返
 B10 OpenAI 组织成本报表项目归属与负数验收。续页混入其他项目时，命令拒绝并保留最后有效断点。修正后从原游标继续，将 USD 0.35 和科学计数法表示的 USD -0.05 与上一页合并，导入准确净额 USD 0.70。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过定向测试。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b10-cost-project-*.log。
 
 F03 Windows x64 原生开发构建矩阵以 1d24ab7ba 固定源码和 Rust 1.95.0 验收。三个构建分别使用 --no-default-features、追加 --features ai、追加 --features ai-gateway。四种运行配置均在无供应商凭据时创建并加载配置和路由缓存，HTTP /up 返回 200，/v1/models 依次返回 404、404、404、401。网关关闭时路由不装配，网关包的 Artisan 命令仍可发现。探测禁用了 queue、schedule、reverb、grpc 运行器以隔离 HTTP 装配。构建及探测日志位于 target/tmp/ai-f03-1d24ab7ba/。正式发布候选仍需复验。
+
+F04 Windows x64 开发构建的发布与生成验收使用 1d24ab7ba 固定源码。隔离应用根通过 Artisan 发布 SDK 和网关的 2 份配置、4 份生成模板及 40 份迁移，包含图片任务预算预占迁移。普通 Agent、结构化 Agent、工具和 Agent 中间件均生成源码。实测文件和计数位于 target/tmp/ai-f03-1d24ab7ba/publish-probe 和 publish-probe.log。生成产物的 Release 编译、HTTP、Artisan 和 Worker 验收仍待执行。
