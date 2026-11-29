@@ -261,7 +261,7 @@ fn events(
             });
             let replay = crate::provider_replay::ProviderReplay::capture(
                 replay_scope.as_deref(), &model,
-                completed.provider_content.as_ref().filter(|_| !completed.tool_calls.is_empty()),
+                completed.provider_content.as_ref(), !completed.tool_calls.is_empty(),
             );
             observed.record(completed.model.clone(), completed.usage.clone(), completed.finish_reason, replay);
             let plan = || tools::plan_execution(

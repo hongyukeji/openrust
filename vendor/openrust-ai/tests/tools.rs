@@ -520,6 +520,20 @@ async fn http_fixture_with_status(
 
 #[tokio::test]
 async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
+    struct ChatCatalog(Arc<Lookup>);
+
+    impl Agent for ChatCatalog {
+        fn instructions(&self) -> &str {
+            ""
+        }
+
+        fn tools(&self) -> Vec<Arc<dyn Tool>> {
+            vec![self.0.clone()]
+        }
+    }
+
+    impl RemembersConversations for ChatCatalog {}
+
     let arguments = json!({"sku":"demo"}).to_string();
     let call = json!({
         "model":"chat-fixture","choices":[{"message":{"content":null,"reasoning_content":"private fixture round","tool_calls":[
@@ -527,7 +541,10 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
         ]}}],"usage":{"prompt_tokens":5,"completion_tokens":1}
     });
     let (chat, chat_calls) = fixture("chat/completions", vec![
-        call.clone(), json!({"choices":[{"message":{"content":"four remaining"}}],"usage":{"prompt_tokens":6,"completion_tokens":2}}),
+        call.clone(),
+        json!({"choices":[{"message":{"content":"four remaining","reasoning_content":"Read the quantity from the result."}}],"usage":{"prompt_tokens":6,"completion_tokens":2}}),
+        json!({"choices":[{"message":{"content":"confirmed","reasoning_content":"The quantity has not changed."}}]}),
+        json!({"choices":[{"message":{"content":"still confirmed"}}]}),
         call,
     ]).await;
     let (responses, response_calls) = fixture("responses", vec![
@@ -543,10 +560,47 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
-            .with_config(support::config)
+            .with_migrations(MIGRATIONS)
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["conversations"]["generate_title"] = false.into();
+                config.insert("ai".into(), ai);
+                config.insert(
+                    "database".into(),
+                    json!({
+                        "default":"sqlite",
+                        "connections":{"sqlite":{"driver":"sqlite","database":":memory:"}},
+                        "migrations":{"table":"migrations"},
+                    }),
+                );
+                Ok(config)
+            })
             .with_routing(Routing::default().web(|| {
                 Route::get("/chat", || async {
-                    check_tools("deepseek").await;
+                    let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                    let catalog = ChatCatalog(tool.clone());
+                    let owner = ConversationParticipant::new("Customer", "account-a");
+                    let first = catalog
+                        .for_participant(owner.clone())
+                        .prompt("Check demo.")
+                        .await
+                        .unwrap();
+                    assert_eq!(first.response.text, "four remaining");
+                    assert_eq!(first.response.tool_results.len(), 1);
+                    let next = catalog
+                        .r#continue(&first.conversation_id, owner.clone())
+                        .prompt("Confirm demo.")
+                        .await
+                        .unwrap();
+                    assert_eq!(next.response.text, "confirmed");
+                    let last = catalog
+                        .r#continue(&first.conversation_id, owner)
+                        .prompt("Confirm again.")
+                        .await
+                        .unwrap();
+                    assert_eq!(last.response.text, "still confirmed");
+                    assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
                 Route::get("/responses", || async {
@@ -574,6 +628,9 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
             "AI_PROVIDER=deepseek\nDEEPSEEK_URL={chat}\nDEEPSEEK_MODEL=chat-fixture\nDEEPSEEK_API_KEY=fixture-key\nOPENAI_URL={responses}\nOPENAI_API_KEY=fixture-key\nOPENAI_MODEL=response-fixture\n"
         ),
     )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     assert_eq!(app.get("/chat").await?.status(), StatusCode::OK);
     assert_eq!(app.get("/responses").await?.status(), StatusCode::OK);
     assert_eq!(app.get("/step-limit").await?.status(), StatusCode::OK);
@@ -597,6 +654,19 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
     assert_eq!(
         serde_json::from_str::<Value>(result["content"].as_str().unwrap())?["quantity"],
         4
+    );
+    for key in ["role", "tool_calls", "reasoning_content"] {
+        assert_eq!(chat[2]["messages"][1][key], chat[1]["messages"][1][key]);
+    }
+    assert_eq!(chat[2]["messages"][2], *result);
+    assert_eq!(
+        chat[2]["messages"][3]["reasoning_content"],
+        "Read the quantity from the result."
+    );
+    assert_eq!(chat[3]["messages"][3], chat[2]["messages"][3]);
+    assert_eq!(
+        chat[3]["messages"][5]["reasoning_content"],
+        "The quantity has not changed."
     );
     let responses = response_calls.await?;
     assert_eq!(responses[0]["tools"][0]["name"], "lookup");

@@ -780,9 +780,8 @@ impl ToolRun {
                         crate::provider_replay::ProviderReplay::capture(
                             replay_scope.as_deref(),
                             requested_model,
-                            step.provider_content
-                                .as_ref()
-                                .filter(|_| !step.calls.is_empty()),
+                            step.provider_content.as_ref(),
+                            !step.calls.is_empty(),
                         )
                     });
                 Step {

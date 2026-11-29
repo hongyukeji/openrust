@@ -1126,7 +1126,13 @@ fn replay_steps(fallback: Message, steps: &str, paused: bool) -> DatabaseResult<
 
     let steps: Vec<StoredStep> =
         serde_json::from_str(steps).map_err(|_| DatabaseError::InvalidScalar)?;
-    if steps.iter().all(|step| step.tool_calls.is_empty()) {
+    if steps.iter().all(|step| {
+        step.tool_calls.is_empty()
+            && !step
+                .provider_replay
+                .as_ref()
+                .is_some_and(ProviderReplay::replays_without_tool_calls)
+    }) {
         return Ok(vec![fallback]);
     }
     let has_step_text = steps.iter().any(|step| !step.text.is_empty());
@@ -1157,12 +1163,11 @@ fn replay_steps(fallback: Message, steps: &str, paused: bool) -> DatabaseResult<
                 calls.push(call);
             }
         }
-        if !step.text.is_empty() || !calls.is_empty() {
-            let replay = if !calls.is_empty() && calls.len() == expected_calls {
-                step.provider_replay
-            } else {
-                None
-            };
+        let replay = step.provider_replay.filter(|replay| {
+            calls.len() == expected_calls
+                && (expected_calls != 0 || replay.replays_without_tool_calls())
+        });
+        if !step.text.is_empty() || !calls.is_empty() || replay.is_some() {
             let mut assistant = Message::assistant_with_tool_calls(step.text, calls);
             assistant.provider_replay = replay;
             messages.push(assistant);

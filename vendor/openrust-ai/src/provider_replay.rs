@@ -39,6 +39,7 @@ impl ProviderReplay {
         scope: Option<&str>,
         model: &str,
         content: Option<&Value>,
+        has_tool_calls: bool,
     ) -> Option<Self> {
         let scope = scope?;
         if model.is_empty() {
@@ -77,11 +78,18 @@ impl ProviderReplay {
         } else {
             return None;
         };
+        if !has_tool_calls && !matches!(content, ReplayContent::ChatReasoning(_)) {
+            return None;
+        }
         Some(Self {
             scope: scope.into(),
             model: model.into(),
             content,
         })
+    }
+
+    pub(crate) fn replays_without_tool_calls(&self) -> bool {
+        matches!(self.content, ReplayContent::ChatReasoning(_))
     }
 
     fn for_scope(&self, scope: &str, model: &str) -> Option<&ReplayContent> {
@@ -188,7 +196,7 @@ mod tests {
             {"inlineData":{"mimeType":"image/png","data":"AA=="}}
         ]});
         for content in [&anthropic, &gemini] {
-            assert!(ProviderReplay::capture(Some("scope"), "model", Some(content)).is_none());
+            assert!(ProviderReplay::capture(Some("scope"), "model", Some(content), true).is_none());
         }
     }
 }
