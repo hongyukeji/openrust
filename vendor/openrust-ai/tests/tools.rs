@@ -768,6 +768,109 @@ async fn anthropic_tool_stream_only_fails_over_before_execution() -> TestResult 
 }
 
 #[tokio::test]
+async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> TestResult {
+    use futures_util::StreamExt;
+
+    let sse = |status, steps: Vec<Value>| {
+        let frames = [json!({"event_type":"interaction.created","interaction":{"id":"fixture"}})]
+            .into_iter()
+            .chain(steps)
+            .chain([json!({"event_type":"interaction.completed","interaction":{
+                "id":"fixture","status":status,"usage":{"total_input_tokens":4,"total_output_tokens":2}
+            }})]);
+        (
+            "text/event-stream",
+            frames
+                .map(|frame| format!("data: {frame}\n\n"))
+                .collect::<String>(),
+        )
+    };
+    let tool = sse(
+        "requires_action",
+        vec![
+            json!({"event_type":"step.start","index":0,"step":{"type":"thought"}}),
+            json!({"event_type":"step.delta","index":0,"delta":{"type":"thought_signature","signature":"opaque-fixture"}}),
+            json!({"event_type":"step.stop","index":0}),
+            json!({"event_type":"step.start","index":1,"step":{"type":"function_call","name":"lookup","id":"call_fixture","arguments":{}}}),
+            json!({"event_type":"step.delta","index":1,"delta":{"type":"arguments_delta","arguments":"{\"sku\":"}}),
+            json!({"event_type":"step.delta","index":1,"delta":{"type":"arguments_delta","arguments":"\"demo\"}"}}),
+            json!({"event_type":"step.stop","index":1}),
+        ],
+    );
+    let completed = sse(
+        "completed",
+        vec![
+            json!({"event_type":"step.start","index":0,"step":{"type":"model_output"}}),
+            json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"four "}}),
+            json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"remaining"}}),
+            json!({"event_type":"step.stop","index":0}),
+        ],
+    );
+    let (url, requests) = http_fixture(
+        "v1beta",
+        "interactions",
+        "x-goog-api-key",
+        "fixture-key",
+        vec![completed.clone(), tool, completed],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["gemini"]["gemini_interactions"] = true.into();
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/interaction-stream", || async {
+                    for with_tools in [false, true] {
+                        let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                        let mut prompt = agent("");
+                        if with_tools {
+                            prompt = prompt.with_tools(vec![tool.clone()]);
+                        }
+                        let mut events = prompt.stream("Fixture").await.unwrap().into_stream();
+                        let mut parts = Vec::new();
+                        while let Some(event) = events.next().await {
+                            if let StreamEventData::TextDelta { delta, .. } = event.unwrap().data {
+                                parts.push(delta);
+                            }
+                        }
+                        assert_eq!(parts, ["four ", "remaining"]);
+                        assert_eq!(tool.0.load(Ordering::Relaxed), usize::from(with_tools));
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_MODEL=fixture\nGEMINI_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.get("/interaction-stream").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 3);
+    assert!(
+        requests
+            .iter()
+            .all(|request| request["stream"] == true && request["store"] == false)
+    );
+    assert_eq!(
+        requests[2]["input"][1],
+        json!({"type":"thought","signature":"opaque-fixture"})
+    );
+    assert_eq!(requests[2]["input"][2]["arguments"], json!({"sku":"demo"}));
+    assert_eq!(requests[2]["input"][3]["call_id"], "call_fixture");
+    Ok(())
+}
+
+#[tokio::test]
 async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> TestResult {
     let native = json!([
         {"type":"thought","signature":"opaque-fixture-signature"},

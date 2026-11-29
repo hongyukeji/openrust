@@ -1,12 +1,16 @@
 use std::{collections::HashSet, time::Duration};
 
+use eventsource_stream::Eventsource;
+use futures_util::StreamExt;
 use openrust::support::Str;
 use serde_json::{Value, json};
 
 use crate::{
     AgentPrompt, AgentResponse, AiError, AiResult, Attachment, FinishReason, MessageRole,
-    StepResponse, ToolCall, ToolChoice, ToolDefinition, ToolStep, Usage, connection::Connection,
-    text::validate,
+    StepEvent, StepEventStream, StepResponse, ToolCall, ToolChoice, ToolDefinition, ToolStep,
+    Usage,
+    connection::Connection,
+    text::{transport_error, validate},
 };
 
 pub(super) async fn generate_text(
@@ -21,19 +25,158 @@ pub(super) async fn generate_text(
         body,
     )
     .await?;
+    finish_text(connection, &response, model)
+}
+
+pub(super) async fn stream_step(
+    connection: &Connection,
+    prompt: &AgentPrompt<'_>,
+    tools: &[ToolDefinition],
+    history: &[ToolStep],
+) -> AiResult<StepEventStream> {
+    let model = super::validated_model_id(prompt.text.model)?.to_owned();
+    let mut body = text_body(prompt, tools, history, &model)?;
+    body["stream"] = true.into();
+    let timeout = prompt.text.timeout.unwrap_or(Duration::from_secs(60));
+    let response = validate(
+        connection
+            .request(Some(timeout))?
+            .stream()
+            .post("interactions", &body)
+            .await,
+    )?;
+    if !crate::streaming::is_event_stream(&response) {
+        return Err(AiError::InvalidResponse);
+    }
+    let mut source = response
+        .into_stream()
+        .map_err(transport_error)?
+        .eventsource();
+    let has_tools = !tools.is_empty();
+    Ok(Box::pin(async_stream::try_stream! {
+        let mut id: Option<String> = None;
+        let mut steps = Vec::new();
+        let mut active: Option<StreamStep> = None;
+        while let Some(frame) = source.next().await {
+            let frame = frame.map_err(|error| match error {
+                eventsource_stream::EventStreamError::Transport(error) => transport_error(error),
+                _ => AiError::InvalidResponse,
+            })?;
+            if frame.data == "[DONE]" {
+                break;
+            }
+            let mut event: Value = serde_json::from_str(&frame.data).map_err(|_| AiError::InvalidResponse)?;
+            match event["event_type"].as_str().unwrap_or(&frame.event) {
+                "interaction.created" if id.is_none() => {
+                    id = Some(event["interaction"]["id"].as_str().filter(|id| !id.is_empty()).ok_or(AiError::InvalidResponse)?.into());
+                }
+                "interaction.status_update" if id.as_deref().is_some_and(|id| event["interaction_id"] == id) => {}
+                "step.start" if id.is_some() && active.is_none() && event["index"].as_u64() == Some(steps.len() as u64) => {
+                    active = Some(StreamStep { value: event["step"].take(), arguments: String::new() });
+                }
+                "step.delta" if event["index"].as_u64() == Some(steps.len() as u64) => {
+                    let step = active.as_mut().ok_or(AiError::InvalidResponse)?;
+                    if let Some(text) = step.delta(event["delta"].take())? {
+                        yield StepEvent::TextDelta(text);
+                    }
+                }
+                "step.stop" if event["index"].as_u64() == Some(steps.len() as u64) => {
+                    steps.push(active.take().ok_or(AiError::InvalidResponse)?.finish()?);
+                }
+                "interaction.completed" if active.is_none() && id.as_deref().is_some_and(|id| event["interaction"]["id"] == id) => {
+                    let mut response = event["interaction"].take();
+                    response["steps"] = steps.into();
+                    let response = parse_step(&response, &model, has_tools)?;
+                    let reason = response.finish_reason.as_str().to_owned();
+                    yield StepEvent::Finished { response: Box::new(response), reason };
+                    return;
+                }
+                "error" => Err(super::stream_error(&event["error"]))?,
+                _ => Err(AiError::InvalidResponse)?,
+            }
+        }
+        Err(AiError::InvalidResponse)?;
+    }))
+}
+
+struct StreamStep {
+    value: Value,
+    arguments: String,
+}
+
+impl StreamStep {
+    fn delta(&mut self, mut delta: Value) -> AiResult<Option<String>> {
+        match (self.value["type"].as_str(), delta["type"].as_str()) {
+            (Some("model_output"), Some("text")) => {
+                let text = delta["text"]
+                    .as_str()
+                    .ok_or(AiError::InvalidResponse)?
+                    .to_owned();
+                if self.value["content"].is_null() {
+                    self.value["content"] = json!([]);
+                }
+                let content = self.value["content"]
+                    .as_array_mut()
+                    .ok_or(AiError::InvalidResponse)?;
+                if let Some(last) = content.last_mut().filter(|last| last["type"] == "text") {
+                    let mut combined = last["text"]
+                        .as_str()
+                        .ok_or(AiError::InvalidResponse)?
+                        .to_owned();
+                    combined.push_str(&text);
+                    last["text"] = combined.into();
+                } else {
+                    content.push(delta);
+                }
+                return Ok(Some(text));
+            }
+            (Some("function_call"), Some("arguments_delta")) => {
+                self.arguments.push_str(
+                    delta["arguments"]
+                        .as_str()
+                        .ok_or(AiError::InvalidToolArguments)?,
+                );
+            }
+            (Some("thought"), Some("thought_signature")) => {
+                self.value["signature"] = delta["signature"].take();
+            }
+            (Some("thought"), Some("thought_summary")) => {
+                if self.value["summary"].is_null() {
+                    self.value["summary"] = json!([]);
+                }
+                self.value["summary"]
+                    .as_array_mut()
+                    .ok_or(AiError::InvalidResponse)?
+                    .push(delta["content"].take());
+            }
+            _ => return Err(AiError::InvalidResponse),
+        }
+        Ok(None)
+    }
+
+    fn finish(mut self) -> AiResult<Value> {
+        if !self.arguments.is_empty() {
+            self.value["arguments"] =
+                serde_json::from_str(&self.arguments).map_err(|_| AiError::InvalidToolArguments)?;
+        }
+        Ok(self.value)
+    }
+}
+
+fn finish_text(connection: &Connection, response: &Value, model: &str) -> AiResult<AgentResponse> {
     if response["status"] != "completed" {
         return Err(AiError::InvalidResponse);
     }
-    let text = output_text(&response)?;
+    let text = output_text(response)?;
     if text.is_empty() {
         return Err(AiError::InvalidResponse);
     }
     Ok(AgentResponse {
         text,
         reasoning: String::new(),
-        usage: usage(&response),
+        usage: usage(response),
         provider: connection.name().into(),
-        model: reported_model(&response, model).into(),
+        model: reported_model(response, model).into(),
         citations: Vec::new(),
         tool_calls: Vec::new(),
         tool_results: Vec::new(),
@@ -109,6 +252,10 @@ pub(super) async fn generate_step(
         body,
     )
     .await?;
+    parse_step(&response, model, !tools.is_empty())
+}
+
+fn parse_step(response: &Value, model: &str, has_tools: bool) -> AiResult<StepResponse> {
     if !response["error"].is_null() {
         return Err(AiError::InvalidResponse);
     }
@@ -144,17 +291,15 @@ pub(super) async fn generate_step(
         .collect::<AiResult<Vec<_>>>()?;
     let text = output_text(&response)?;
     let finish_reason = match response["status"].as_str() {
-        Some("requires_action") if !tool_calls.is_empty() && !tools.is_empty() => {
-            FinishReason::ToolCalls
-        }
+        Some("requires_action") if !tool_calls.is_empty() && has_tools => FinishReason::ToolCalls,
         Some("completed") if tool_calls.is_empty() && !text.is_empty() => FinishReason::Stop,
         _ => return Err(AiError::InvalidResponse),
     };
     Ok(StepResponse {
         text: (!text.is_empty()).then_some(text),
         reasoning: String::new(),
-        usage: usage(&response),
-        model: Some(reported_model(&response, model).into()),
+        usage: usage(response),
+        model: Some(reported_model(response, model).into()),
         citations: Vec::new(),
         tool_calls,
         finish_reason,

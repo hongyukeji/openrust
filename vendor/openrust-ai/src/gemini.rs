@@ -365,7 +365,12 @@ impl TextProvider for GeminiTextProvider {
     ) -> HttpFuture<'a, AiResult<StreamableAgentResponse>> {
         Box::pin(async move {
             if self.0.gemini_interactions() {
-                return Err(AiError::EndpointNotSupported);
+                let stream = interactions::stream_step(&self.0, &prompt, &[], &[]).await?;
+                return Ok(crate::tool_stream::single_step_response(
+                    Arc::new(Self(self.0.clone())),
+                    prompt,
+                    stream,
+                ));
             }
             let response = self
                 .send_sdk_text(
@@ -584,7 +589,7 @@ impl StepTextGateway for GeminiTextProvider {
     ) -> HttpFuture<'a, AiResult<StepEventStream>> {
         Box::pin(async move {
             if self.0.gemini_interactions() {
-                return Err(AiError::EndpointNotSupported);
+                return interactions::stream_step(&self.0, prompt, tools, history).await;
             }
             let body = self.tool_payload(prompt, tools, history)?;
             let response = self
