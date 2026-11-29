@@ -89,6 +89,9 @@ impl ProviderReplay {
     pub(crate) fn replays_without_tool_calls(&self) -> bool {
         match &self.content {
             ReplayContent::ChatReasoning(_) => true,
+            ReplayContent::AnthropicBlocks(blocks) => {
+                !blocks.iter().any(|block| block["type"] == "tool_use")
+            }
             ReplayContent::ResponsesItems(items) => {
                 !items.iter().any(|item| item["type"] == "function_call")
             }
@@ -159,14 +162,21 @@ impl ProviderReplay {
 }
 
 fn anthropic_replayable(blocks: &[Value]) -> bool {
-    let kinds = || blocks.iter().map(|block| block["type"].as_str());
-    kinds().any(|kind| matches!(kind, Some("thinking" | "redacted_thinking")))
-        && kinds().all(|kind| {
-            matches!(
-                kind,
-                Some("text" | "tool_use" | "thinking" | "redacted_thinking")
-            )
-        })
+    blocks.iter().any(|block| match block["type"].as_str() {
+        Some("thinking") => block["signature"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty()),
+        Some("redacted_thinking") => block["data"]
+            .as_str()
+            .is_some_and(|value| !value.is_empty()),
+        _ => false,
+    }) && blocks.iter().all(|block| match block["type"].as_str() {
+        Some("text" | "tool_use" | "thinking" | "redacted_thinking" | "web_search_tool_result") => {
+            true
+        }
+        Some("server_tool_use") => block["name"] == "web_search",
+        _ => false,
+    })
 }
 
 fn gemini_replayable(parts: &[Value]) -> bool {

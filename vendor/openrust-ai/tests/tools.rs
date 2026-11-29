@@ -1760,6 +1760,85 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
     Ok(())
 }
 
+#[tokio::test]
+async fn anthropic_replays_signed_search_blocks_from_conversation_history() -> TestResult {
+    struct Catalog;
+    impl Agent for Catalog {
+        fn instructions(&self) -> &str {
+            ""
+        }
+    }
+    impl RemembersConversations for Catalog {}
+
+    let signed = json!([
+        {"type":"thinking","thinking":"fixture","signature":"opaque-signature"},
+        {"type":"server_tool_use","id":"search_fixture","name":"web_search","input":{"query":"fixture"}},
+        {"type":"web_search_tool_result","tool_use_id":"search_fixture","content":[
+            {"type":"web_search_result","url":"https://example.test","title":"Source","encrypted_content":"opaque-search"}
+        ]},
+        {"type":"text","text":"grounded"}
+    ]);
+    let plain = json!({"stop_reason":"end_turn","content":[{"type":"text","text":"done"}]});
+    let (url, requests) = native_fixture(
+        "v1",
+        "messages",
+        "x-api-key",
+        "fixture-key",
+        vec![
+            json!({"stop_reason":"end_turn","content":signed}),
+            plain.clone(),
+            plain,
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder.with_migrations(MIGRATIONS)
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["conversations"]["generate_title"] = false.into();
+                ai["providers"]["other-anthropic"] = ai["providers"]["anthropic"].clone();
+                config.insert("ai".into(), ai);
+                config.insert("database".into(), json!({
+                    "default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":":memory:"}},
+                    "migrations":{"table":"migrations"},
+                }));
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/anthropic-history", || async {
+                    let owner = ConversationParticipant::new("Customer", "account-a");
+                    let response = Catalog.for_participant(owner.clone()).prompt("first").await.unwrap();
+                    assert_eq!(response.response.text, "grounded");
+                    Catalog.r#continue(&response.conversation_id, owner.clone()).prompt("second").await.unwrap();
+                    Catalog.r#continue(&response.conversation_id, owner).prompt_with("third", PromptOptions {
+                        provider: Some("other-anthropic"), ..Default::default()
+                    }).await.unwrap();
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=anthropic\nANTHROPIC_URL={url}\nANTHROPIC_MODEL=claude-fixture\nANTHROPIC_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.get("/anthropic-history").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 3);
+    assert_eq!(requests[1]["messages"][1]["content"], signed);
+    let switched = requests[2]["messages"][1]["content"].to_string();
+    assert!(switched.contains("grounded"));
+    assert!(!switched.contains("opaque-"));
+    Ok(())
+}
+
 async fn check_tools(provider: &str) {
     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
     let response = agent("")

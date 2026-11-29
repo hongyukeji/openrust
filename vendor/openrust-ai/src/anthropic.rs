@@ -297,6 +297,13 @@ impl TextProvider for AnthropicTextProvider {
             if text.is_empty() {
                 return Err(AiError::InvalidResponse);
             }
+            let scope = self.approval_replay_scope().ok().flatten();
+            let provider_replay = crate::provider_replay::ProviderReplay::capture(
+                scope.as_deref(),
+                prompt.text.model,
+                Some(&response["content"]),
+                false,
+            );
             let mut response = AgentResponse {
                 text,
                 reasoning: String::new(),
@@ -319,6 +326,7 @@ impl TextProvider for AnthropicTextProvider {
                 .enumerate()
                 .filter_map(|(index, block)| web_search_result(index as u64, block))
                 .collect();
+            response.steps[0].provider_replay = provider_replay;
             Ok(response)
         })
     }
