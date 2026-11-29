@@ -1,49 +1,20 @@
-use std::time::Duration;
+use std::{collections::HashSet, time::Duration};
 
 use openrust::support::Str;
 use serde_json::{Value, json};
 
 use crate::{
-    AgentPrompt, AgentResponse, AiError, AiResult, Attachment, FinishReason, MessageRole, Usage,
-    connection::Connection, text::validate,
+    AgentPrompt, AgentResponse, AiError, AiResult, Attachment, FinishReason, MessageRole,
+    StepResponse, ToolCall, ToolChoice, ToolDefinition, ToolStep, Usage, connection::Connection,
+    text::validate,
 };
 
 pub(super) async fn generate_text(
     connection: &Connection,
     prompt: &AgentPrompt<'_>,
 ) -> AiResult<AgentResponse> {
-    if prompt.tool_choice.is_some()
-        || prompt
-            .provider_options
-            .is_some_and(|options| !options.is_empty())
-    {
-        return Err(AiError::EndpointNotSupported);
-    }
     let model = super::validated_model_id(prompt.text.model)?;
-    let mut body = json!({"model": model, "input": text_input(prompt)?, "store": false});
-    if !prompt.text.instructions.is_empty() {
-        body["system_instruction"] = prompt.text.instructions.into();
-    }
-    let mut generation = serde_json::Map::new();
-    let options = prompt.options;
-    options.validate()?;
-    for (name, value) in [
-        ("max_output_tokens", json!(options.max_tokens)),
-        ("temperature", json!(options.temperature)),
-        ("top_p", json!(options.top_p)),
-    ] {
-        if !value.is_null() {
-            generation.insert(name.into(), value);
-        }
-    }
-    if !generation.is_empty() {
-        body["generation_config"] = generation.into();
-    }
-    if let Some(output) = &prompt.structured_output {
-        body["response_format"] = json!({
-            "type": "text", "mime_type": "application/json", "schema": output.object_schema()
-        });
-    }
+    let body = text_body(prompt, &[], &[], model)?;
     let response = interact(
         connection,
         prompt.text.timeout.unwrap_or(Duration::from_secs(60)),
@@ -53,10 +24,7 @@ pub(super) async fn generate_text(
     if response["status"] != "completed" {
         return Err(AiError::InvalidResponse);
     }
-    let mut text = String::new();
-    for block in output_blocks(&response).filter(|block| block["type"] == "text") {
-        text.push_str(block["text"].as_str().ok_or(AiError::InvalidResponse)?);
-    }
+    let text = output_text(&response)?;
     if text.is_empty() {
         return Err(AiError::InvalidResponse);
     }
@@ -74,8 +42,136 @@ pub(super) async fn generate_text(
     .with_step(FinishReason::Stop))
 }
 
-fn text_input(prompt: &AgentPrompt<'_>) -> AiResult<Value> {
-    if prompt.messages.is_empty() && prompt.attachments.is_empty() {
+fn text_body(
+    prompt: &AgentPrompt<'_>,
+    tools: &[ToolDefinition],
+    history: &[ToolStep],
+    model: &str,
+) -> AiResult<Value> {
+    if prompt
+        .provider_options
+        .is_some_and(|options| !options.is_empty())
+    {
+        return Err(AiError::EndpointNotSupported);
+    }
+    let mut body = json!({"model": model, "input": text_input(prompt, history)?, "store": false});
+    if !prompt.text.instructions.is_empty() {
+        body["system_instruction"] = prompt.text.instructions.into();
+    }
+    let mut generation = serde_json::Map::new();
+    let options = prompt.options;
+    options.validate()?;
+    for (name, value) in [
+        ("max_output_tokens", json!(options.max_tokens)),
+        ("temperature", json!(options.temperature)),
+        ("top_p", json!(options.top_p)),
+    ] {
+        if !value.is_null() {
+            generation.insert(name.into(), value);
+        }
+    }
+    if let Some(choice) = prompt.tool_choice.filter(|_| !tools.is_empty()) {
+        let mode = match choice {
+            ToolChoice::Auto => "auto",
+            ToolChoice::None => "none",
+            ToolChoice::Required => "any",
+            ToolChoice::Tool(_) => return Err(AiError::EndpointNotSupported),
+        };
+        generation.insert("tool_choice".into(), mode.into());
+    }
+    if !generation.is_empty() {
+        body["generation_config"] = generation.into();
+    }
+    if let Some(output) = &prompt.structured_output {
+        body["response_format"] = json!({
+            "type": "text", "mime_type": "application/json", "schema": output.object_schema()
+        });
+    }
+    if !tools.is_empty() {
+        body["tools"] = tools.iter().map(|tool| json!({
+            "type":"function","name":tool.name,"description":tool.description,"parameters":tool.schema
+        })).collect::<Vec<_>>().into();
+    }
+    Ok(body)
+}
+
+pub(super) async fn generate_step(
+    connection: &Connection,
+    prompt: &AgentPrompt<'_>,
+    tools: &[ToolDefinition],
+    history: &[ToolStep],
+) -> AiResult<StepResponse> {
+    let model = super::validated_model_id(prompt.text.model)?;
+    let body = text_body(prompt, tools, history, model)?;
+    let response = post_interaction(
+        connection,
+        prompt.text.timeout.unwrap_or(Duration::from_secs(60)),
+        body,
+    )
+    .await?;
+    if !response["error"].is_null() {
+        return Err(AiError::InvalidResponse);
+    }
+    let steps = response["steps"]
+        .as_array()
+        .ok_or(AiError::InvalidResponse)?;
+    let mut ids = HashSet::new();
+    let tool_calls = steps
+        .iter()
+        .filter(|step| step["type"] == "function_call")
+        .map(|step| {
+            let id = step["id"]
+                .as_str()
+                .filter(|id| !id.is_empty())
+                .ok_or(AiError::InvalidResponse)?;
+            let name = step["name"]
+                .as_str()
+                .filter(|name| !name.is_empty())
+                .ok_or(AiError::InvalidResponse)?;
+            if !ids.insert(id) {
+                return Err(AiError::InvalidResponse);
+            }
+            Ok(ToolCall {
+                id: id.into(),
+                name: name.into(),
+                arguments: step["arguments"]
+                    .as_object()
+                    .ok_or(AiError::InvalidToolArguments)?
+                    .clone(),
+                result_id: None,
+            })
+        })
+        .collect::<AiResult<Vec<_>>>()?;
+    let text = output_text(&response)?;
+    let finish_reason = match response["status"].as_str() {
+        Some("requires_action") if !tool_calls.is_empty() && !tools.is_empty() => {
+            FinishReason::ToolCalls
+        }
+        Some("completed") if tool_calls.is_empty() && !text.is_empty() => FinishReason::Stop,
+        _ => return Err(AiError::InvalidResponse),
+    };
+    Ok(StepResponse {
+        text: (!text.is_empty()).then_some(text),
+        reasoning: String::new(),
+        usage: usage(&response),
+        model: Some(reported_model(&response, model).into()),
+        citations: Vec::new(),
+        tool_calls,
+        finish_reason,
+        provider_content: Some(json!({"interaction_steps":steps})),
+    })
+}
+
+fn output_text(response: &Value) -> AiResult<String> {
+    let mut text = String::new();
+    for block in output_blocks(response).filter(|block| block["type"] == "text") {
+        text.push_str(block["text"].as_str().ok_or(AiError::InvalidResponse)?);
+    }
+    Ok(text)
+}
+
+fn text_input(prompt: &AgentPrompt<'_>, history: &[ToolStep]) -> AiResult<Value> {
+    if prompt.messages.is_empty() && prompt.attachments.is_empty() && history.is_empty() {
         return Ok(prompt.text.prompt.into());
     }
     let mut steps = Vec::with_capacity(prompt.messages.len() + 1);
@@ -98,6 +194,20 @@ fn text_input(prompt: &AgentPrompt<'_>) -> AiResult<Value> {
         prompt.text.prompt,
         prompt.attachments,
     )?);
+    for round in history {
+        let native = round
+            .provider_content
+            .as_ref()
+            .and_then(|content| content["interaction_steps"].as_array())
+            .ok_or(AiError::InvalidResponse)?;
+        steps.extend(native.iter().cloned());
+        for result in &round.results {
+            steps.push(json!({
+                "type":"function_result","name":result.name,"call_id":result.id,
+                "result":[{"type":"text","text":result.text()}],
+            }));
+        }
+    }
     Ok(steps.into())
 }
 
@@ -124,14 +234,7 @@ pub(super) async fn interact(
     timeout: Duration,
     body: Value,
 ) -> AiResult<Value> {
-    let result: Value = validate(
-        connection
-            .request(Some(timeout))?
-            .post("interactions", &body)
-            .await,
-    )?
-    .json()
-    .map_err(|_| AiError::InvalidResponse)?;
+    let result = post_interaction(connection, timeout, body).await?;
     if !result["error"].is_null()
         || result["status"]
             .as_str()
@@ -140,6 +243,21 @@ pub(super) async fn interact(
         return Err(AiError::InvalidResponse);
     }
     Ok(result)
+}
+
+async fn post_interaction(
+    connection: &Connection,
+    timeout: Duration,
+    body: Value,
+) -> AiResult<Value> {
+    validate(
+        connection
+            .request(Some(timeout))?
+            .post("interactions", &body)
+            .await,
+    )?
+    .json()
+    .map_err(|_| AiError::InvalidResponse)
 }
 
 pub(super) fn output_blocks(data: &Value) -> impl Iterator<Item = &Value> {

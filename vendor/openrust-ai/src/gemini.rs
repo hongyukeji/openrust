@@ -542,7 +542,12 @@ pub(crate) fn usage(value: &Value) -> Usage {
 
 impl StepTextGateway for GeminiTextProvider {
     fn approval_replay_scope(&self) -> AiResult<Option<String>> {
-        self.0.request_namespace("gemini-tool-replay").map(Some)
+        let protocol = if self.0.gemini_interactions() {
+            "gemini-interactions-tool-replay"
+        } else {
+            "gemini-tool-replay"
+        };
+        self.0.request_namespace(protocol).map(Some)
     }
 
     fn generate_text_step<'a>(
@@ -553,7 +558,7 @@ impl StepTextGateway for GeminiTextProvider {
     ) -> HttpFuture<'a, AiResult<StepResponse>> {
         Box::pin(async move {
             if self.0.gemini_interactions() {
-                return Err(AiError::EndpointNotSupported);
+                return interactions::generate_step(&self.0, prompt, tools, history).await;
             }
             let body = self.tool_payload(prompt, tools, history)?;
 

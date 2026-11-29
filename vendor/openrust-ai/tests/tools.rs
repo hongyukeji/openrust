@@ -768,6 +768,72 @@ async fn anthropic_tool_stream_only_fails_over_before_execution() -> TestResult 
 }
 
 #[tokio::test]
+async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> TestResult {
+    let native = json!([
+        {"type":"thought","signature":"opaque-fixture-signature"},
+        {"type":"function_call","id":"call_fixture","name":"lookup","arguments":{"sku":"demo"}}
+    ]);
+    let (url, calls) = native_fixture("v1beta", "interactions", "x-goog-api-key", "fixture-key", vec![
+        json!({"status":"requires_action","steps":native,"usage":{"total_input_tokens":3,"total_output_tokens":2}}),
+        json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"four remaining"}]}],"usage":{"total_input_tokens":6,"total_output_tokens":4}}),
+    ]).await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["gemini"]["gemini_interactions"] = true.into();
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/interaction-tool", || async {
+                    let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                    let response = agent("")
+                        .with_tools(vec![tool.clone()])
+                        .prompt("Check demo.")
+                        .await
+                        .unwrap();
+                    assert_eq!(response.text, "four remaining");
+                    assert_eq!(response.usage.prompt_tokens, Some(9));
+                    assert_eq!(response.usage.completion_tokens, Some(6));
+                    assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_MODEL=fixture\nGEMINI_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.get("/interaction-tool").await?.assert_ok();
+    let calls = calls.await?;
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0]["tools"][0]["type"], "function");
+    assert_eq!(
+        calls[0]["tools"][0]["parameters"]["required"],
+        json!(["sku"])
+    );
+    assert_eq!(calls[1]["input"][0]["content"][0]["text"], "Check demo.");
+    assert_eq!(calls[1]["input"][1], native[0]);
+    assert_eq!(calls[1]["input"][2], native[1]);
+    let result = &calls[1]["input"][3];
+    assert_eq!(result["type"], "function_result");
+    assert_eq!(result["call_id"], "call_fixture");
+    assert_eq!(result["name"], "lookup");
+    assert_eq!(
+        serde_json::from_str::<Value>(result["result"][0]["text"].as_str().unwrap())?,
+        json!({"sku":"demo","quantity":4})
+    );
+    assert!(calls.iter().all(|call| call["store"] == false));
+    Ok(())
+}
+
+#[tokio::test]
 async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
     let thinking =
         json!({"type":"thinking","thinking":"fixture","signature":"opaque-claude-signature"});
