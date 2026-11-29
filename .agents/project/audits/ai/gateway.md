@@ -1341,3 +1341,5 @@ F02 在包含合并迁移的 Windows x64 开发构建中复验网关 HTTP 套件
 G04 在合并迁移后的 Windows x64 开发构建复验后台 Responses。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 5 项，覆盖状态查询仅保留一次尝试、断流续读、无需客户端轮询的恢复、取消仅结算已知上游成本，以及过期保留对账依据。PostgreSQL 共享数据库首轮出现显式索引重名，复验对每个 PostgreSQL 和 MySQL 用例使用独立数据库。完整证据位于 target/tmp/ai-f03-1d24ab7ba/g04-squashed-sqlite.log、g04-isolated-summary.log 和各用例日志。
 
 G05 与 G06 在合并迁移后的 Windows x64 开发构建复验原生 Responses WebSocket。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过一次完整回环用例，核对同通道复用、断流后的完整输入重建、预热用量归属与预热失败后重连。证据位于 target/tmp/ai-f03-1d24ab7ba/g05-g06-squashed-sqlite.log、g05-g06-isolated-summary.log 及各数据库用例日志。供应商项目和账务证据仍待授权环境验证。
+
+同一三库 WebSocket 用例也覆盖 G07。入口在当前连接的活动通道中定位父响应，协议层先登记后继尝试和预算，再发送首条转向。用例验证预算不足时上游未收到转向，父响应仍完成且只保留原尝试。工具结果和 MCP 审批分项沿用已登记的后继尝试，父响应和后继各自结算。代码入口为 `protocol/websocket.rs` 的 `steer_lane`、`protocol/websocket/steering.rs` 的 `SteeringAdmission::register` 与 `protocol/websocket/upstream.rs` 的发送循环。仍需授权 OpenAI 项目确认真实转向终态、续接和账务。
