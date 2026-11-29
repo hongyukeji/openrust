@@ -35,7 +35,7 @@ use tokio::{
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
-async fn mcp_client_falls_back_to_empty_parameters_for_unsupported_schema() -> TestResult {
+async fn mcp_client_preserves_parameters_when_references_cannot_be_resolved() -> TestResult {
     use openrust::json_schema::Serializer;
     use openrust_ai::{McpServerTool, McpTool};
     use rmcp::{RoleClient, service::serve_directly};
@@ -46,13 +46,35 @@ async fn mcp_client_falls_back_to_empty_parameters_for_unsupported_schema() -> T
         "name": "lookup",
         "inputSchema": {
             "type": "object",
-            "properties": {"sku": {"$ref": "#/$defs/missing"}}
+            "properties": {
+                "sku": {"$ref": "#/$defs/missing"},
+                "quantity": {"$ref": "https://example.invalid/schema", "type": "integer", "minimum": 1},
+                "note": {"$ref": "#/$defs/cycle", "description": "Optional note"},
+                "active": {"$ref": "#/$defs/%61ctive~1flag", "description": "Override"}
+            },
+            "$defs": {
+                "cycle": {"$ref": "#/$defs/cycle"},
+                "active/flag": {"type": "boolean", "description": "Original"}
+            },
+            "required": ["sku", "active"]
         }
     }))?;
     let tool = McpTool::new(client.peer().clone(), definition.clone())?;
     assert_eq!(tool.name(), "mcp_tools_lookup");
     let schema = Serializer::serialize(tool.schema(JsonSchemaTypeFactory))?;
-    assert_eq!(schema, json!({"type": "object"}));
+    assert_eq!(
+        schema["properties"],
+        json!({
+            "active": {"type": "boolean", "description": "Override"},
+            "note": {"type": "string", "description": "Optional note"},
+            "quantity": {"type": "integer", "minimum": 1},
+            "sku": {"type": "string"}
+        })
+    );
+    assert_eq!(schema["type"], "object");
+    let required = schema["required"].as_array().unwrap();
+    assert_eq!(required.len(), 2);
+    assert!(required.contains(&json!("active")) && required.contains(&json!("sku")));
     assert!(matches!(
         McpServerTool::new(definition, |_| async { unreachable!() }),
         Err(AiError::InvalidSchema)
@@ -60,17 +82,11 @@ async fn mcp_client_falls_back_to_empty_parameters_for_unsupported_schema() -> T
 
     let definition = serde_json::from_value(json!({
         "name": "lookup",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"sku": {"$ref": "#/$defs/sku"}},
-            "$defs": {"sku": {"type": "string"}},
-            "required": ["sku"]
-        }
+        "inputSchema": {"type": "array", "items": {"type": "string"}}
     }))?;
     let tool = McpTool::new(client.peer().clone(), definition)?;
     let schema = Serializer::serialize(tool.schema(JsonSchemaTypeFactory))?;
-    assert_eq!(schema["properties"]["sku"]["type"], "string");
-    assert_eq!(schema["required"], json!(["sku"]));
+    assert_eq!(schema, json!({"type": "object"}));
     client.cancel().await?;
     Ok(())
 }

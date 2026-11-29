@@ -2,7 +2,7 @@ use std::future::Future;
 
 use openrust::{
     http::HttpFuture,
-    json_schema::{JsonSchema, JsonSchemaTypeFactory, Type, types::ObjectType},
+    json_schema::{Deserializer, JsonSchema, JsonSchemaTypeFactory, Type, types::ObjectType},
 };
 use rmcp::{
     Peer,
@@ -30,8 +30,11 @@ pub struct McpTool {
 impl McpTool {
     pub fn new(client: Peer<RoleClient>, definition: rmcp::model::Tool) -> AiResult<Self> {
         let name = format!("mcp_tools_{}", definition.name);
-        let schema = input_schema(&definition)
-            .unwrap_or_else(|_| JsonSchema::object(std::iter::empty::<(String, Type)>()));
+        let schema = Deserializer::deserialize_with_reference_fallback(Value::Object(
+            (*definition.input_schema).clone(),
+        ))
+        .and_then(ObjectType::try_from)
+        .unwrap_or_else(|_| JsonSchema::object(std::iter::empty::<(String, Type)>()));
         Ok(Self::from_definition(
             name,
             definition,
@@ -120,7 +123,9 @@ impl McpServerTool {
         F: Fn(CallToolRequestParams) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = AiResult<CallToolResult>> + Send + 'static,
     {
-        let schema = input_schema(&definition)?;
+        let schema = JsonSchema::from_array(Value::Object((*definition.input_schema).clone()))
+            .and_then(ObjectType::try_from)
+            .map_err(|_| AiError::InvalidSchema)?;
         Ok(Self(McpTool::from_definition(
             definition.name.to_string(),
             definition,
@@ -161,12 +166,6 @@ impl Tool for McpServerTool {
     fn handle<'a>(&'a self, request: ToolRequest<'a>) -> HttpFuture<'a, AiResult<String>> {
         self.0.handle(request)
     }
-}
-
-fn input_schema(definition: &rmcp::model::Tool) -> AiResult<ObjectType> {
-    JsonSchema::from_array(Value::Object((*definition.input_schema).clone()))
-        .and_then(ObjectType::try_from)
-        .map_err(|_| AiError::InvalidSchema)
 }
 
 fn normalize_result(result: CallToolResult) -> String {

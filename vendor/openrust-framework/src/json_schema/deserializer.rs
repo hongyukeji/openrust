@@ -11,6 +11,7 @@ type ResolvedBranches = (Vec<(Value, Vec<String>)>, bool);
 pub struct Deserializer {
     root: Value,
     nodes: usize,
+    reference_fallback: bool,
 }
 
 impl Deserializer {
@@ -19,9 +20,19 @@ impl Deserializer {
     pub const MAX_DEPTH: usize = 128;
 
     pub fn deserialize(schema: Value) -> Result<Type, SchemaError> {
+        Self::parse(schema, false)
+    }
+
+    /// 无法展开的引用保留同级字段，无类型线索的节点按字符串处理。
+    pub fn deserialize_with_reference_fallback(schema: Value) -> Result<Type, SchemaError> {
+        Self::parse(schema, true)
+    }
+
+    fn parse(schema: Value, reference_fallback: bool) -> Result<Type, SchemaError> {
         let mut parser = Self {
             root: schema.clone(),
             nodes: 0,
+            reference_fallback,
         };
         parser.build(schema, Vec::new(), 0)
     }
@@ -285,6 +296,7 @@ impl Deserializer {
             };
             names.push(
                 inferred
+                    .or(self.reference_fallback.then_some("string"))
                     .ok_or_else(|| SchemaError::new("无法确定 JSON Schema 类型"))?
                     .into(),
             );
@@ -329,38 +341,26 @@ impl Deserializer {
             let Some(reference) = schema.get("$ref").and_then(Value::as_str) else {
                 return Ok((schema.clone(), refs));
             };
-            if refs.iter().any(|item| item == reference) {
-                return Err(SchemaError::new(format!(
-                    "JSON Schema 存在循环引用：{reference}"
-                )));
-            }
             if refs.len() > Self::MAX_DEPTH {
                 return Err(SchemaError::new("JSON Schema 引用链超过 128 层"));
             }
-            refs.push(reference.into());
-            let mut target = &self.root;
-            if reference != "#" {
-                let path = reference
-                    .strip_prefix("#/")
-                    .ok_or_else(|| SchemaError::new("不支持非本地 JSON Schema 引用"))?;
-                for segment in path.split('/') {
-                    let decoded = percent_encoding::percent_decode_str(segment)
-                        .decode_utf8()
-                        .map_err(|_| SchemaError::new("引用路径不是有效 UTF-8"))?;
-                    let segment = decoded.replace("~1", "/").replace("~0", "~");
-                    target = match target {
-                        Value::Array(values) => segment
-                            .parse::<usize>()
-                            .ok()
-                            .and_then(|index| values.get(index)),
-                        _ => target.get(&segment),
-                    }
-                    .ok_or_else(|| {
-                        SchemaError::new(format!("找不到 JSON Schema 引用：{reference}"))
-                    })?;
+            let target = if refs.iter().any(|item| item == reference) {
+                Err(SchemaError::new(format!(
+                    "JSON Schema 存在循环引用：{reference}"
+                )))
+            } else {
+                self.reference_target(reference)
+            };
+            let mut merged = match target {
+                Ok(target) => target.clone(),
+                Err(_) if self.reference_fallback => {
+                    let mut siblings = schema.clone();
+                    siblings.remove("$ref");
+                    return Ok((siblings, refs));
                 }
-            }
-            let mut merged = Self::object(target)?.clone();
+                Err(error) => return Err(error),
+            };
+            refs.push(reference.into());
             for (key, value) in schema {
                 if key != "$ref" {
                     merged.insert(key.clone(), value.clone());
@@ -368,6 +368,31 @@ impl Deserializer {
             }
             value = merged.into();
         }
+    }
+
+    fn reference_target(&self, reference: &str) -> Result<&Map<String, Value>, SchemaError> {
+        let mut target = &self.root;
+        if reference == "#" && !self.reference_fallback {
+            return Self::object(target);
+        }
+        let path = reference
+            .strip_prefix("#/")
+            .ok_or_else(|| SchemaError::new("不支持非本地 JSON Schema 引用"))?;
+        for segment in path.split('/') {
+            let decoded = percent_encoding::percent_decode_str(segment)
+                .decode_utf8()
+                .map_err(|_| SchemaError::new("引用路径不是有效 UTF-8"))?;
+            let segment = decoded.replace("~1", "/").replace("~0", "~");
+            target = match target {
+                Value::Array(values) => segment
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|index| values.get(index)),
+                _ => target.get(&segment),
+            }
+            .ok_or_else(|| SchemaError::new(format!("找不到 JSON Schema 引用：{reference}")))?;
+        }
+        Self::object(target)
     }
 }
 
