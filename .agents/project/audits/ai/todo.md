@@ -313,6 +313,7 @@
   - [x] Windows x64 Release 验证 Alpha Search 的 `/v1`、根路径和 Codex 三个入口。无模型权限返回 404，缺少网页搜索授权或携带前序响应引用返回 400，九次均未转发。三个合法请求均保留重复查询参数，出站移除持久化与提示缓存字段，SQLite 各登记 14／5 输入与输出 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-alpha-search-40912649/evidence.json`。
   - [x] Windows x64 Release 验证 `POST /v1/systemone`。无模型权限返回 404。流式请求、空问题、评分条件为空、未知字段分别返回 400，五次均未转发。合法请求向回环上游发送原生模型名，响应顶层与路由中的模型名均转换为公开别名，保留类型化答案。SQLite 只登记一次用量，输入为上游以字符串报告的 14 Token，输出为 5 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-system-one-7d3e5b99/evidence.json`。
   - [x] Windows x64 Release 验证 xAI `/v1/stt` 和 `/stt` 的 multipart 转录。无模型权限返回 404，缺少音频返回 400，四次均未转发。两个合法请求向回环上游传递原始 WAV 字节及原生模型名。客户端收到公开模型名、正文及词级时间戳，SQLite 为每次转录登记 100 毫秒。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-xai-stt-7fdbfebd/evidence.json`。
+  - [x] Windows x64 Release 验证 xAI 独立网页搜索和 X 搜索的版本化及根路径。无模型权限返回 404，缺少工具权限或查询为空返回 400，十二次均未转发。四个合法请求各转为一次同步 Responses 调用，保留 X 账号筛选，并将结果上限限定为 20。响应合并重复来源并排除未获引用支持的结果，SQLite 每次登记 14／5 输入与输出 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-xai-search-5cfe4744/evidence.json`。
 - [x] **F03 发布候选 feature 矩阵**。固定源码 `1d24ab7ba` 的 Windows x64 Release 构建通过配置缓存、路由装配和无凭据启动验收，覆盖关闭 AI、仅 SDK、网关运行时关闭和开启四种模式。
   - [x] Windows x64 开发构建以同一源码快照通过关闭 AI、仅 SDK、编译网关但关闭运行时开关、无凭据启用网关四种装配。发布候选仍需按正式制品复验。
 - [x] **F04 发布模板与独立消费者**。发布配置、生成器模板和迁移，编译生成产物并实测 Release HTTP、Artisan 和适用 Worker。
