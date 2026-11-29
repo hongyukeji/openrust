@@ -51,3 +51,9 @@ PHP 依赖不能直接链接 Rust；本包只增加对现有 framework、serde_j
 
 - 目录、Cargo package／feature、Rust crate 导入、完整初始化预设、验收脚本及三语文档统一使用 `localization-database` 对应的新名称；`language_lines` 和既有迁移 SQL 原样保留。
 - Rust 1.94 格式及严格 Clippy 通过。SQLite、MySQL 8.4、PostgreSQL 18 各 9 项通过，三语站点构建及两挂载点共 6 项浏览器检查通过。证据见 `target/tmp/localization-rename-master/verify.log` 与 `docs.log`。
+
+## Windows 全新安装端到端复验
+
+Windows x64 MSVC、Rust 1.95.0 下，隔离 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过 `tests/localization_database_acceptance.py`。该流程核对迁移发布内容和重复发布、Artisan 建表和迁移状态、启用数据库源前的缺表错误、HTTP 刷新及失败后的词条保留、配置缓存和独立队列 Worker。
+
+验收脚本显式设置测试语言和回退语言为 `en`，按 UTF-8 读取 Artisan 输出。默认测试栈曾在执行队列作业时溢出，重新链接消费者时使用正式主程序相同的 16 MiB PE 栈。隔离源码基线为 `2279795e5`，其中本地化扩展生产代码及迁移模板与当前提交一致。命令为 `cargo rustc --locked --features localization-database --test localization_database_app -- -C link-arg=/STACK:16777216`，日志见 `target/tmp/moderation-win-02f9871d9/localization-publish-*-msvc.log`。最终发行快照的组合验收见 REL-V01。

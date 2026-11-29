@@ -26,6 +26,7 @@ def execute(args):
     env = os.environ | {
         "APP_BASE_PATH": str(stage), "APP_ENV": "production", "APP_DEBUG": "false",
         "APP_KEY": "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "APP_LOCALE": "en", "APP_FALLBACK_LOCALE": "en",
         "DB_CONNECTION": args.driver, "DB_PREFIX": "", "DB_MASK_BINDINGS": "true",
         "CACHE_STORE": "array", "SESSION_DRIVER": "array", "QUEUE_CONNECTION": "database",
         "APP_DISABLED_RUNNERS": "queue,schedule,reverb,grpc", "LOG_CHANNEL": "null",
@@ -49,7 +50,7 @@ def execute(args):
     def artisan(*command, extra=None, status=0):
         result = subprocess.run(
             [str(binary), "artisan", "--no-ansi", *command], cwd=stage,
-            env=env | (extra or off), capture_output=True, text=True, timeout=45,
+            env=env | (extra or off), capture_output=True, encoding="utf-8", timeout=45,
         )
         assert result.returncode == status, (command, result.stdout, result.stderr)
         return result.stdout, result.stderr
