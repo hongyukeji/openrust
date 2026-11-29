@@ -276,6 +276,14 @@ pub trait TextProvider: Send + Sync {
         false
     }
 
+    fn supports_background_responses(&self) -> bool {
+        self.supports_response_state()
+    }
+
+    fn supports_responses_websocket(&self) -> bool {
+        self.supports_response_state()
+    }
+
     /// 经当前具名连接建立原生 Responses WebSocket。
     fn connect_responses_websocket(&self) -> HttpFuture<'_, AiResult<WebSocket>> {
         Box::pin(async { Err(AiError::EndpointNotSupported) })
@@ -1052,12 +1060,23 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn supports_response_state(&self) -> bool {
+        matches!(
+            self.protocol,
+            OpenAiProtocol::Responses | OpenAiProtocol::Xai
+        )
+    }
+
+    fn supports_background_responses(&self) -> bool {
+        matches!(self.protocol, OpenAiProtocol::Responses)
+    }
+
+    fn supports_responses_websocket(&self) -> bool {
         matches!(self.protocol, OpenAiProtocol::Responses)
     }
 
     fn connect_responses_websocket(&self) -> HttpFuture<'_, AiResult<WebSocket>> {
         Box::pin(async move {
-            if !matches!(self.protocol, OpenAiProtocol::Responses) {
+            if !self.supports_responses_websocket() {
                 return Err(AiError::EndpointNotSupported);
             }
             let limit = 8 * 1024 * 1024;
@@ -1098,7 +1117,7 @@ impl TextProvider for OpenAiTextProvider {
 
     fn cancel_response<'a>(&'a self, id: &'a str) -> HttpFuture<'a, AiResult<Response>> {
         Box::pin(async move {
-            if !self.supports_response_state() {
+            if !self.supports_background_responses() {
                 return Err(AiError::EndpointNotSupported);
             }
             let path = format!("{}/cancel", response_path(id)?);
@@ -1116,7 +1135,7 @@ impl TextProvider for OpenAiTextProvider {
         starting_after: Option<u64>,
     ) -> HttpFuture<'a, AiResult<Response>> {
         Box::pin(async move {
-            if !self.supports_response_state() {
+            if !self.supports_background_responses() {
                 return Err(AiError::EndpointNotSupported);
             }
             let mut path = format!("{}?stream=true", response_path(id)?);
@@ -1138,7 +1157,7 @@ impl TextProvider for OpenAiTextProvider {
         query: &'a [(String, String)],
     ) -> HttpFuture<'a, AiResult<Response>> {
         Box::pin(async move {
-            if !self.supports_response_state() {
+            if !matches!(self.protocol, OpenAiProtocol::Responses) {
                 return Err(AiError::EndpointNotSupported);
             }
             let mut path = format!("{}/input_items", response_path(id)?);
@@ -1563,12 +1582,12 @@ impl OpenAiTextProvider {
 }
 
 fn response_path(id: &str) -> AiResult<String> {
-    if !id.starts_with("resp_")
-        || !(6..=128).contains(&id.len())
-        || !id
+    let prefixed = id.starts_with("resp_")
+        && (6..=128).contains(&id.len())
+        && id
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-    {
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'));
+    if !prefixed && !openrust::support::Str::is_uuid(id, None) {
         return Err(AiError::InvalidPrompt);
     }
     Ok(format!("responses/{id}"))

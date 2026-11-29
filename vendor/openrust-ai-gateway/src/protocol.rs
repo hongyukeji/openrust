@@ -1195,7 +1195,10 @@ async fn relay_request(
                 && (!gemini_media_count || *upstream == TextEndpoint::GeminiCountTokens)
                 && (websocket.is_none()
                     || (*upstream == TextEndpoint::Responses
-                        && target.provider.supports_response_state()))
+                        && target.provider.supports_responses_websocket()))
+                && (state.as_ref().is_none_or(|state| {
+                    !state.background || target.provider.supports_background_responses()
+                }))
                 && (state.is_none()
                     || (*upstream == TextEndpoint::Responses
                         && target.provider.supports_response_state()))
@@ -1227,6 +1230,13 @@ async fn relay_request(
             StatusCode::BAD_REQUEST,
             "unsupported_endpoint",
             "当前凭证无法访问原生 Responses WebSocket",
+        );
+    }
+    if state.as_ref().is_some_and(|state| state.background) && targets.is_empty() {
+        return protocol.error(
+            StatusCode::BAD_REQUEST,
+            "unsupported_state",
+            "当前连接不支持 Responses 后台请求",
         );
     }
     if sealed_responses && targets.is_empty() {

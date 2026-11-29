@@ -512,6 +512,142 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
 }
 
 #[tokio::test]
+async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult {
+    use openrust::http::client::{Factory, Response};
+    use std::sync::{Arc, Mutex};
+
+    const ROOT: &str = "6622e6fd-731d-9e8d-a8f1-9d721316e2a5";
+    const FOLLOWUP: &str = "ad5663da-63e6-86c6-e0be-ff15effa8357";
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(|path, env| {
+            let mut values = config(path, env)?;
+            values.get_mut("app").unwrap()["key"] = "01234567890123456789012345678901".into();
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["models"]["public-responses"] = json!({
+                "provider":"xai","model":"grok-fixture","endpoints":["responses"],
+                "responses_state":true
+            });
+            gateway["keys"]["other"] = json!({
+                "key_env":"CALLER_OTHER","models":["public-responses"]
+            });
+            Ok(values)
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nXAI_API_KEY=fixture\nXAI_URL=https://xai.fixture.invalid/v1\n",
+    )?;
+    app.boot().await?;
+    let factory = app.app().make::<Factory>().await?;
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let observed = requests.clone();
+    factory.fake(move |request| {
+        assert_eq!(request.headers()["authorization"], "Bearer fixture");
+        let path = request.url().path();
+        let payload = if request.method() == http::Method::GET {
+            assert_eq!(path, format!("/v1/responses/{ROOT}"));
+            json!({"id":ROOT,"model":"grok-fixture","status":"completed","output":[]})
+        } else {
+            assert_eq!(path, "/v1/responses");
+            let body: Value =
+                serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+            let previous = body["previous_response_id"].clone();
+            let id = if body["input"] == "start" {
+                ROOT
+            } else {
+                FOLLOWUP
+            };
+            let response = json!({"id":id,"model":"grok-fixture","status":"completed",
+                "store":body["store"],"previous_response_id":previous,"output":[],
+                "usage":{"input_tokens":4,"output_tokens":2}});
+            observed.lock().unwrap().push(body);
+            response
+        };
+        Some(Ok(Response::new(
+            StatusCode::OK,
+            http::HeaderMap::new(),
+            payload.to_string(),
+        )))
+    });
+
+    let caller = Some("Bearer first-caller");
+    let first = send(
+        &mut app,
+        "/v1/responses",
+        caller,
+        Some(json!({
+            "model":"public-responses","input":"start","store":true
+        })),
+    )
+    .await?;
+    assert_eq!(
+        first.status(),
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(first.body())
+    );
+    let first = first.json::<Value>()?;
+    let id = first["id"].as_str().unwrap();
+    assert_ne!(id, ROOT);
+    let resource = send(&mut app, &format!("/v1/responses/{id}"), caller, None).await?;
+    resource.assert_ok();
+    assert_eq!(resource.json::<Value>()?["id"], id);
+
+    let continuation = |parent: &str, store| {
+        json!({
+            "model":"public-responses","input":"more","previous_response_id":parent,"store":store
+        })
+    };
+    let forbidden = send(
+        &mut app,
+        "/v1/responses",
+        Some("Bearer other-caller"),
+        Some(continuation(id, true)),
+    )
+    .await?;
+    assert_eq!(forbidden.status(), StatusCode::BAD_REQUEST);
+    let raw = send(
+        &mut app,
+        "/v1/responses",
+        caller,
+        Some(continuation(ROOT, true)),
+    )
+    .await?;
+    assert_eq!(raw.status(), StatusCode::BAD_REQUEST);
+
+    let next = send(
+        &mut app,
+        "/v1/responses",
+        caller,
+        Some(continuation(id, false)),
+    )
+    .await?;
+    next.assert_ok();
+    let next = next.json::<Value>()?;
+    assert_eq!(next["previous_response_id"], id);
+    assert_eq!(next["store"], false);
+    assert_eq!(next["id"], FOLLOWUP);
+    let unavailable = send(
+        &mut app,
+        "/v1/responses",
+        caller,
+        Some(continuation(next["id"].as_str().unwrap(), true)),
+    )
+    .await?;
+    assert_eq!(unavailable.status(), StatusCode::BAD_REQUEST);
+
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0]["store"], true);
+    assert_eq!(requests[1]["store"], false);
+    assert_eq!(requests[1]["previous_response_id"], ROOT);
+    assert_eq!(requests[1]["input"], "more");
+    Ok(())
+}
+
+#[tokio::test]
 async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResult {
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();

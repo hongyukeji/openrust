@@ -46,6 +46,7 @@
   - [x] Gemini 具名连接可设置 `gemini_interactions: true`，通过 `Agent::prompt` 和结构化 Agent 调用无状态文本 Interactions。Windows x64 的文本和图像套件共 12 项通过。回环测试核对请求路径、API Key、系统指令、JSON Schema、返回模型和用量，验证非法 JSON 及 `requires_action` 的拒绝行为。文本历史、附件、工具续步及流式入口仍待实现。日志见 `target/tmp/ai-f03-1d24ab7ba/s03-gemini-interactions-text-windows.log`。[Google 结构化输出](https://ai.google.dev/gemini-api/docs/structured-output)
   - [x] Windows x64 图像套件两项通过。Gemini `Image::generate` 实际发送三次回环 `/v1beta/interactions` 请求，核对 `store: false`、图像输出规格和凭据。已完成响应按 `model_output` 返回原 PNG 并保留上游模型、图像 Token 与推理用量。`requires_action` 和 `failed` 即使包含图像也返回错误。Agent 文本当前使用 GenerateContent，Interactions 的结构化文本、工具续步与流仍待实现和验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s03-gemini-interactions-image-windows.log`。
 - [ ] **S04 xAI Responses 响应 ID 续接**。覆盖原生有状态续接、关闭存储、无权引用和本地历史回放回归。
+  - [x] Windows x64 网关通过原生 HTTP 续接测试。显式存储时为上游 UUID 签发与 Key、模型和连接绑定的公开 ID，并支持查询。续接仅转发本轮输入并恢复原 UUID。跨 Key、原始 UUID 和未存储响应的引用均在出站前被拒绝。网关 HTTP 与 SDK 工具套件共 41 项通过，覆盖 OpenAI 原有后台与 WebSocket 行为及 xAI 本地加密推理回放。公共 HTTPS 图片用例未运行。真实 xAI 上游仍缺授权凭据。日志见 `target/tmp/ai-f03-1d24ab7ba/s04-xai-regression-windows.log`。[xAI Responses 接口](https://docs.x.ai/developers/rest-api-reference/inference/responses) · [xAI 续接与本地回放](https://docs.x.ai/developers/model-capabilities/text/best-practices)
 - [ ] **S05 Groq 内置工具**。分别核对浏览器搜索和代码执行的声明、事件、结果、能力门控及错误。
 - [ ] **S06 原生供应商工具结果与用量**。验证公开结果、引用、调用次数及费用的数据来源和关联。
 - [ ] **S07 子 Agent 流式活动**。验证父流观察子任务活动、成功、失败、取消及工具结果交付顺序。

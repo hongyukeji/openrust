@@ -288,12 +288,13 @@ pub(super) fn is_public_id(id: &str) -> bool {
 }
 
 fn valid_upstream(id: &str) -> bool {
-    id.starts_with("resp_")
+    (id.starts_with("resp_")
         && id.len() <= 128
         && id.len() > 5
         && id
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')))
+        || openrust::support::Str::is_uuid(id, None)
 }
 
 fn read(crypt: &Encrypter, id: &str) -> Option<Binding> {

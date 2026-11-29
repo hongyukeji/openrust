@@ -374,7 +374,7 @@ impl Model {
         self.targets.iter().filter(|target| {
             self.responses_state
                 && self.endpoints.contains(&TextEndpoint::Responses)
-                && target.provider.supports_response_state()
+                && target.provider.supports_background_responses()
         })
     }
 
@@ -676,7 +676,7 @@ impl Gateway {
                     && (!endpoints.contains(&TextEndpoint::Responses)
                         || !targets
                             .iter()
-                            .any(|target| target.provider.supports_response_state()))
+                            .any(|target| target.provider.supports_responses_websocket()))
                 {
                     return Err(invalid("Responses WebSocket 需要原生 Responses 连接"));
                 }
