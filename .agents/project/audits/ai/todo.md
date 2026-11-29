@@ -334,4 +334,5 @@
   - [x] Windows x64 Release 的后台 Responses SSE 在回环上游提前结束后发出 `upstream_error`，客户端保留公开响应 ID 和最后的序号 `1`。同一 Key 两次按游标续读均收到序号 `2`、`3` 和原公开 ID，其他 Key 在出站前收到 404。SQLite 只登记一笔最终用量，记录 14 个输入和 2 个输出 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-background-sse-c6cb1683/evidence.json`。
   - [x] Windows x64 Release 通过独立 Responses Compact、普通 Responses 的服务端压缩阈值及两种压缩结果的内联续接。回环上游只在合法续接时收到原压缩内容。独立 Compact 的持久化、前序响应 ID、后台执行选项，以及跨 Key 或跨公开模型别名的压缩结果续接，共五项在出站前返回 400。SQLite 登记四笔成功调用用量。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-compact-release-63d66894/evidence.json`。
   - [x] Windows x64 Release 通过 Responses 和 Anthropic Messages 的有版本及根路径计数入口。四次调用均转发到回环 OpenAI 原生计数端点，保留上游计数并返回各协议的响应格式。缺少 Key、要求持久化或请求未授权模型均在出站前被拒绝。SQLite 登记四次尝试，生成 Token 字段为空，费用记录为零。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-token-count-b9b5be4d/evidence.json`。
+  - [x] Windows x64 Release 通过 Gemini 原生 `countTokens` 及 Responses、Messages 两种转换，以及 Mistral 的 Responses 和 Messages 计数。测试核对 Gemini 系统指令和助手角色的转换、两家上游的零计数，以及 Mistral 返回负计数时网关响应 502。SQLite 登记六次尝试，生成 Token 字段为空，费用记录为零。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-mistral-count-9c82396c/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
