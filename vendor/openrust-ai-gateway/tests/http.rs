@@ -697,13 +697,15 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
     let mut turns = Vec::new();
     for usage in usages {
         let charge = |direction| {
-            charges
-                .iter()
-                .find(|charge| {
-                    charge["attempt_id"] == usage["id"] && charge["direction"] == direction
-                })
-                .unwrap()
+            let mut matching = charges.iter().filter(|charge| {
+                charge["attempt_id"] == usage["id"] && charge["direction"] == direction
+            });
+            let first = matching.next().expect("该尝试缺少费用记录");
+            assert!(matching.next().is_none(), "同一尝试出现重复费用记录");
+            first
         };
+        let cost = charge("cost");
+        let receivable = charge("receivable");
         if usage["endpoint"] == "alpha/search" {
             assert_eq!(
                 usage["upstream_endpoint"],
@@ -713,13 +715,13 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                     "alpha/search"
                 }
             );
-            assert_eq!(charge("cost")["state"], "awaiting_usage");
+            assert_eq!(cost["state"], "awaiting_usage");
             if usage["outcome"] == "completed" {
                 assert_eq!(usage["resource_usage"], json!({"search_requests":1}));
-                assert_eq!(charge("receivable")["amount"], "0.05");
+                assert_eq!(receivable["amount"], "0.05");
             } else {
                 assert_eq!(usage["outcome"], "invalid_upstream_response");
-                assert_eq!(charge("receivable")["amount"], "0");
+                assert_eq!(receivable["amount"], "0");
             }
         } else if usage["endpoint"] == "responses" {
             assert_eq!(usage["outcome"], "completed");
@@ -727,7 +729,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             let turn = usage["model_turn"].as_u64().unwrap();
             turns.push(turn);
             assert_eq!(
-                charge("cost")["reported_cost_usd"],
+                cost["reported_cost_usd"],
                 if turn == 0 { "0.02" } else { "0.03" }
             );
             assert_eq!(
@@ -735,15 +737,15 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 json!({"num_server_side_tools_used":turn+2})
             );
         } else if usage["outcome"] == "completed" {
-            assert_eq!(charge("receivable")["amount"], "0.03");
+            assert_eq!(receivable["amount"], "0.03");
             if usage["endpoint"] == "web_search" {
-                assert_eq!(charge("cost")["amount"], "0.02");
+                assert_eq!(cost["amount"], "0.02");
                 assert_eq!(
                     usage["resource_usage"],
                     json!({"search_requests":1,"num_server_side_tools_used":2})
                 );
             } else {
-                assert_eq!(charge("cost")["state"], "awaiting_usage");
+                assert_eq!(cost["state"], "awaiting_usage");
                 assert_eq!(
                     usage["resource_usage"],
                     json!({"search_requests":1,"num_server_side_tools_used":1,
@@ -751,7 +753,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 );
             }
         } else {
-            assert_eq!(charge("receivable")["amount"], "0");
+            assert_eq!(receivable["amount"], "0");
         }
     }
     turns.sort_unstable();
