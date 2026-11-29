@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Geben Sie nur ein Feld für die Generierungskonfiguration an.",
+  "gemini_count_mixed_config": "Kombinieren Sie die Generierungskonfiguration nicht mit Feldern auf der äußeren Ebene.",
+  "gemini_count_config_object": "Die Generierungskonfiguration muss ein Objekt sein.",
+  "gemini_count_config_fields": "Die Tokenzählung akzeptiert nur Inline-Inhalte, Clientfunktionen und autorisierte Caches.",
+  "gemini_count_model_mismatch": "Das Modell muss mit dem veröffentlichten Modell im Pfad übereinstimmen.",
   "gemini_count_cache_requires_config": "Geben Sie für die Gemini-Tokenzählung den Cache in der Generierungskonfiguration an.",
   "invalid_api_key": "Die Zugangsdaten fehlen oder sind ungültig.",
   "stream": "Der Upstream-Stream wurde nicht abgeschlossen."

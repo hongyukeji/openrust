@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "생성 설정 필드는 하나만 지정하세요.",
+  "gemini_count_mixed_config": "생성 설정과 바깥쪽 요청 필드를 함께 지정할 수 없습니다.",
+  "gemini_count_config_object": "생성 설정은 객체여야 합니다.",
+  "gemini_count_config_fields": "토큰 수 계산에는 인라인 콘텐츠, 클라이언트 함수 및 승인된 캐시만 사용할 수 있습니다.",
+  "gemini_count_model_mismatch": "모델은 경로에 지정된 공개 모델과 일치해야 합니다.",
   "gemini_count_cache_requires_config": "Gemini 토큰 수를 계산하려면 생성 요청에 캐시를 지정하세요.",
   "invalid_api_key": "API 인증 정보가 없거나 유효하지 않습니다.",
   "stream": "업스트림 스트림이 완료되지 않았습니다."

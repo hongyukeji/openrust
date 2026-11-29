@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Indiquez un seul champ de configuration de génération.",
+  "gemini_count_mixed_config": "Envoyez la configuration de génération sans champs externes.",
+  "gemini_count_config_object": "La configuration de génération doit être un objet.",
+  "gemini_count_config_fields": "Le comptage accepte uniquement le contenu intégré, les fonctions clientes et les caches autorisés.",
+  "gemini_count_model_mismatch": "Le modèle doit correspondre au modèle publié dans le chemin.",
   "gemini_count_cache_requires_config": "Pour compter les jetons Gemini, indiquez le cache dans la requête de génération.",
   "invalid_api_key": "L’identifiant d’API est manquant ou invalide.",
   "stream": "Le flux du fournisseur ne s’est pas terminé."

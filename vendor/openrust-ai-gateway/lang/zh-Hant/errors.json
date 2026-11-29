@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Gemini 計數只能提供一種生成設定欄位。",
+  "gemini_count_mixed_config": "Gemini 計數的生成設定與外層內容不能同時提供。",
+  "gemini_count_config_object": "Gemini 計數的生成設定必須是物件。",
+  "gemini_count_config_fields": "Gemini 計數僅接受內嵌內容、用戶端函式及已授權的快取。",
+  "gemini_count_model_mismatch": "Gemini 計數的模型須與路徑中的公開模型一致。",
   "gemini_count_cache_requires_config": "Gemini 計數快取須放在生成設定中。",
   "invalid_api_key": "憑證缺失或無效",
   "stream": "上游串流未能完成"

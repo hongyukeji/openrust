@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Chỉ chỉ định một trường cấu hình tạo nội dung.",
+  "gemini_count_mixed_config": "Gửi cấu hình tạo nội dung mà không kèm các trường yêu cầu bên ngoài.",
+  "gemini_count_config_object": "Cấu hình tạo nội dung phải là một đối tượng.",
+  "gemini_count_config_fields": "Tính năng đếm token chỉ chấp nhận nội dung nội tuyến, hàm phía máy khách và bộ nhớ đệm được cấp quyền.",
+  "gemini_count_model_mismatch": "Mô hình phải khớp với mô hình đã công bố trong đường dẫn.",
   "gemini_count_cache_requires_config": "Để đếm token Gemini, hãy chỉ định bộ nhớ đệm trong yêu cầu tạo nội dung.",
   "invalid_api_key": "Thông tin xác thực API bị thiếu hoặc không hợp lệ.",
   "stream": "Luồng từ nhà cung cấp chưa hoàn tất."

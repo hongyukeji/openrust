@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Specifica un solo campo di configurazione della generazione.",
+  "gemini_count_mixed_config": "Invia la configurazione della generazione senza campi esterni.",
+  "gemini_count_config_object": "La configurazione della generazione deve essere un oggetto.",
+  "gemini_count_config_fields": "Il conteggio accetta solo contenuti inline, funzioni client e cache autorizzate.",
+  "gemini_count_model_mismatch": "Il modello deve corrispondere al modello pubblicato nel percorso.",
   "gemini_count_cache_requires_config": "Per contare i token di Gemini, specifica la cache nella richiesta di generazione.",
   "invalid_api_key": "La credenziale API è mancante o non valida.",
   "stream": "Il flusso a monte non è stato completato."

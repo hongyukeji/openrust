@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "استخدم حقل إعدادات توليد واحدًا فقط.",
+  "gemini_count_mixed_config": "لا تجمع إعدادات التوليد مع حقول الطلب الخارجية.",
+  "gemini_count_config_object": "يجب أن تكون إعدادات التوليد كائنًا.",
+  "gemini_count_config_fields": "يدعم عدّ الرموز المحتوى المضمّن ودوال العميل وذاكرة التخزين المؤقت المصرّح بها فقط.",
+  "gemini_count_model_mismatch": "يجب أن يطابق النموذج النموذج المنشور في المسار.",
   "gemini_count_cache_requires_config": "ضع ذاكرة التخزين المؤقت ضمن إعدادات التوليد عند عدّ الرموز في Gemini.",
   "invalid_api_key": "بيانات الاعتماد مفقودة أو غير صالحة.",
   "stream": "لم يكتمل البث من المزوّد."

@@ -1052,8 +1052,12 @@ async fn relay_request(
     let gemini_count_envelope = if endpoint == TextEndpoint::GeminiCountTokens {
         match gemini_count::unwrap(&mut data, &name) {
             Ok(wrapped) => wrapped,
-            Err(message) => {
-                return protocol.error(StatusCode::BAD_REQUEST, "invalid_request", message);
+            Err((key, fallback)) => {
+                return protocol.error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    &localization::error(key, fallback),
+                );
             }
         }
     } else {

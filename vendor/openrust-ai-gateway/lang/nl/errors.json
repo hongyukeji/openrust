@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Geef slechts één veld met generatieconfiguratie op.",
+  "gemini_count_mixed_config": "Verstuur de generatieconfiguratie zonder velden op het buitenste niveau.",
+  "gemini_count_config_object": "De generatieconfiguratie moet een object zijn.",
+  "gemini_count_config_fields": "Tokentelling accepteert alleen inline-inhoud, clientfuncties en geautoriseerde caches.",
+  "gemini_count_model_mismatch": "Het model moet overeenkomen met het gepubliceerde model in het pad.",
   "gemini_count_cache_requires_config": "Geef de cache op in het generatieverzoek om Gemini-tokens te tellen.",
   "invalid_api_key": "De API-inloggegevens ontbreken of zijn ongeldig.",
   "stream": "De upstreamstream is niet voltooid."

@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Gemini 计数只能提供一种生成配置字段。",
+  "gemini_count_mixed_config": "Gemini 计数的生成配置与外层正文不能同时提供。",
+  "gemini_count_config_object": "Gemini 计数的生成配置须为对象。",
+  "gemini_count_config_fields": "Gemini 计数仅接收内联内容、客户端函数及已授权的缓存。",
+  "gemini_count_model_mismatch": "Gemini 计数模型须与路径中的公开模型一致。",
   "gemini_count_cache_requires_config": "Gemini 计数缓存须放在生成配置中。",
   "invalid_api_key": "凭证缺失或无效",
   "stream": "上游流未能完成"

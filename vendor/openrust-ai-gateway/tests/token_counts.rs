@@ -1031,7 +1031,7 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
 }
 
 #[tokio::test]
-async fn gemini_count_localizes_the_cache_envelope_error() -> Result<(), TestError> {
+async fn gemini_count_localizes_request_validation_errors() -> Result<(), TestError> {
     let locales = [
         "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
         "vi", "zh-Hans", "zh-Hant", "sv",
@@ -1050,19 +1050,46 @@ async fn gemini_count_localizes_the_cache_envelope_error() -> Result<(), TestErr
             .join(catalog_locale)
             .join("errors.json");
         let catalog: Value = serde_json::from_slice(&fs::read(catalog_path)?)?;
-        let request = http::Request::post("/v1beta/models/gemini-public:countTokens")
-            .header("x-goog-api-key", "owner")
-            .header("accept-language", locale)
-            .header("content-type", "application/json")
-            .body(Body::from(r#"{"cachedContent":"cachedContents/fixture"}"#))?;
-        let response = app.call(request).await?;
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{locale}");
-        let error = response.json::<Value>()?;
-        assert_eq!(error["error"]["status"], "INVALID_ARGUMENT", "{locale}");
-        assert_eq!(
-            error["error"]["message"], catalog["gemini_count_cache_requires_config"],
-            "{locale}"
-        );
+        for (key, body) in [
+            (
+                "gemini_count_cache_requires_config",
+                json!({"cachedContent":"cachedContents/fixture"}),
+            ),
+            (
+                "gemini_count_duplicate_config",
+                json!({"generateContentRequest":{},"generate_content_request":{}}),
+            ),
+            (
+                "gemini_count_mixed_config",
+                json!({"generateContentRequest":{},"contents":[]}),
+            ),
+            (
+                "gemini_count_config_object",
+                json!({"generateContentRequest":42}),
+            ),
+            (
+                "gemini_count_config_fields",
+                json!({"generateContentRequest":{"tools":[{"googleSearch":{}}]}}),
+            ),
+            (
+                "gemini_count_model_mismatch",
+                json!({"generateContentRequest":{"model":"models/gemini-other"}}),
+            ),
+        ] {
+            let request = http::Request::post("/v1beta/models/gemini-public:countTokens")
+                .header("x-goog-api-key", "owner")
+                .header("accept-language", locale)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{locale} {key}");
+            let error = response.json::<Value>()?;
+            assert_eq!(
+                error["error"]["status"], "INVALID_ARGUMENT",
+                "{locale} {key}"
+            );
+            assert_eq!(error["error"]["message"], catalog[key], "{locale} {key}");
+        }
     }
     Ok(())
 }

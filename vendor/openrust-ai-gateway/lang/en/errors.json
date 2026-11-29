@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Specify only one generation configuration field.",
+  "gemini_count_mixed_config": "Submit the generation configuration without outer request fields.",
+  "gemini_count_config_object": "The generation configuration must be an object.",
+  "gemini_count_config_fields": "Token counting accepts only inline content, client functions, and authorized caches.",
+  "gemini_count_model_mismatch": "The model must match the published model in the path.",
   "gemini_count_cache_requires_config": "For Gemini token counting, specify the cache in the generation request.",
   "invalid_api_key": "The API credential is missing or invalid.",
   "stream": "The upstream stream did not complete."

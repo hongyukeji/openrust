@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "生成設定フィールドは一つだけ指定してください。",
+  "gemini_count_mixed_config": "生成設定は外側のリクエストフィールドと同時に指定できません。",
+  "gemini_count_config_object": "生成設定はオブジェクトで指定してください。",
+  "gemini_count_config_fields": "トークン数の計算では、インラインコンテンツ、クライアント関数、許可されたキャッシュのみ使用できます。",
+  "gemini_count_model_mismatch": "パスで指定された公開モデルと同じモデルを指定してください。",
   "gemini_count_cache_requires_config": "Gemini のトークンを数えるには、生成リクエスト内でキャッシュを指定してください。",
   "invalid_api_key": "API 認証情報が指定されていないか無効です。",
   "stream": "上流のストリームが完了しませんでした。"

@@ -1,4 +1,9 @@
 {
+  "gemini_count_duplicate_config": "Yalnızca bir oluşturma yapılandırması alanı belirtin.",
+  "gemini_count_mixed_config": "Oluşturma yapılandırmasını dış istek alanları olmadan gönderin.",
+  "gemini_count_config_object": "Oluşturma yapılandırması bir nesne olmalıdır.",
+  "gemini_count_config_fields": "Belirteç sayımı yalnızca satır içi içeriği, istemci işlevlerini ve yetkilendirilmiş önbellekleri kabul eder.",
+  "gemini_count_model_mismatch": "Model, yoldaki yayımlanmış modelle eşleşmelidir.",
   "gemini_count_cache_requires_config": "Gemini belirteçlerini saymak için önbelleği oluşturma isteğinde belirtin.",
   "invalid_api_key": "API kimlik bilgisi eksik veya geçersiz.",
   "stream": "Sağlayıcıdan gelen akış tamamlanmadı."
