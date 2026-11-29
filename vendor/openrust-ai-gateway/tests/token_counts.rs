@@ -76,6 +76,11 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 "caller":{"key_env":"CALLER_KEY","models":["openai-public","claude-public"],"requests_per_minute":3},
                 "bedrock":{"key_env":"BEDROCK_CALLER_KEY","models":["bedrock-public"]},
             });
+            if env.get("COUNT_FALLBACK_FIXTURE").is_some() {
+                gateway["models"]["openai-public"] = json!({"provider":"deepseek","model":"generation-only",
+                    "fallbacks":[{"provider":"openai","model":"openai-private"}]});
+                gateway["keys"]["generation"] = json!({"key_env":"GENERATION_ONLY_KEY","models":["hidden"]});
+            }
             if env.get("GEMINI_CALLER_KEY").is_some() {
                 gateway["models"]["gemini-public"] = json!({
                     "provider":"gemini","model":"gemini-private",
@@ -418,7 +423,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         }
     });
     let fixture_env = format!(
-        "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/openai/v1\nOPENAI_API_KEY=openai-fixture\nANTHROPIC_URL=http://{address}/claude/v1\nANTHROPIC_API_KEY=claude-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/openai/v1\nOPENAI_API_KEY=openai-fixture\nANTHROPIC_URL=http://{address}/claude/v1\nANTHROPIC_API_KEY=claude-fixture\nDEEPSEEK_URL=http://{address}/deepseek/v1\nDEEPSEEK_API_KEY=deepseek-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCOUNT_FALLBACK_FIXTURE=true\nGENERATION_ONLY_KEY=generation-caller\n"
     );
     let mut app = app::<true>()?;
     fs::write(app.root().join(".env.testing"), fixture_env)?;
@@ -440,6 +445,33 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             .header("content-type", "application/json")
             .body(Body::from(data.to_string()))
     };
+
+    for (path, data) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"hidden","input":"fixture"}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"hidden","messages":[{"role":"user","content":"fixture"}]}),
+        ),
+    ] {
+        let response = app
+            .call(request(
+                path,
+                "authorization",
+                "Bearer generation-caller",
+                data,
+            )?)
+            .await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
+        let error = response.json::<Value>()?;
+        if path == "/v1/responses/input_tokens" {
+            assert_eq!(error["error"]["code"], "unsupported_endpoint");
+        } else {
+            assert_eq!(error["error"]["type"], "invalid_request_error");
+        }
+    }
 
     for (data, code) in [
         (

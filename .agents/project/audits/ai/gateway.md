@@ -1251,3 +1251,5 @@ G08 接入 Cohere 的原生 v1 tokenize，两条公开入口均需按模型启�
 G08 补验 Cohere 裸文本计数边界。Windows 回环确认两条入口均保留空 Token 数组对应的明确零，缺失及非法 Token ID 返回 502。Responses 系统指令和 Messages 多文本块在出站前返回 400。八次实际出站的计数日志均标记 tokenize 且生成用量字段留空。计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-cohere-count-boundaries.log。DeepSeek 官方提供离线估算示例，DashScope 公开 Qwen 生成参考给出请求完成后的用量。两者的计数适配仍需按实际供应商协议或有明确模型映射的估算范围核对。 [DeepSeek Token 用量](https://api-docs.deepseek.com/quick_start/token_usage/) · [DashScope Qwen API](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen-api-via-dashscope)
 
 G08 补验 Bedrock 免费 CountTokens 的账本和预算边界。Windows SQLite 回环同时启用分组和账号货币预算及分组输出配额，两条公开入口均能调用原生计数。Artisan 验证六次出站均登记用量尝试，生成输入和输出字段留空且费用记录为空。计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-bedrock-count-budget.log。
+
+G08 补验计数能力参与上游选择。Windows 回环夹具将仅配置生成协议的 DeepSeek 设为首选，OpenAI 作为备选。Responses 与 Messages 两条计数入口均发往 OpenAI 原生计数路径，配置只有生成连接的模型时，两条入口在出站前返回协议对应的 400。计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-count-fallback.log。
