@@ -146,7 +146,7 @@ impl Upstream {
                                 "error":{"code":"response_not_found","message":"活动响应已结束"}})));
                             continue;
                         }
-                        if request.continuation {
+                        if let Some(settings) = request.continuation {
                             if !waiting_for_tools {
                                 break;
                             }
@@ -157,11 +157,19 @@ impl Upstream {
                                     frame[key] = value.clone();
                                 }
                             }
+                            if let Some(instructions) = settings.instructions {
+                                frame["instructions"] = instructions;
+                            }
+                            if let Some(limit) = settings.max_output_tokens {
+                                frame["max_output_tokens"] = limit.into();
+                            }
                             if !matches!(tokio::time::timeout(WRITE_TIMEOUT,
                                 socket.send(WebSocketMessage::Text(frame.to_string().into()))).await, Ok(Ok(()))) {
                                 break;
                             }
                             steering.save_tool_input(input);
+                            frame.as_object_mut().expect("续接帧为 JSON 对象").remove("previous_response_id");
+                            data = frame;
                             waiting_for_tools = false;
                             tool_continued = true;
                             continue;
@@ -239,7 +247,8 @@ impl Upstream {
                                 continue;
                             }
                             if !parent_finished || accepted_id.is_none() ||
-                                !admission.as_ref().is_some_and(|admission| steering.wait_for_tools(&event, &admission.name)) {
+                                !admission.as_ref().is_some_and(|admission| steering.wait_for_tools(
+                                    &event, &admission.name, data["max_output_tokens"].as_u64())) {
                                 break;
                             }
                             waiting_for_tools = true;
@@ -294,7 +303,8 @@ impl Upstream {
                             if kind == "response.completed" && accepted_id.is_some()
                                 && let Some(admission) = &admission
                             {
-                                waiting_for_tools = steering.wait_from_parent(&event["response"], &admission.name);
+                                waiting_for_tools = steering.wait_from_parent(
+                                    &event["response"], &admission.name, data["max_output_tokens"].as_u64());
                             }
                             yield Ok(bytes);
                         }

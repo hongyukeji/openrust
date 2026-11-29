@@ -997,9 +997,13 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                                 socket.send(Message::Text(pending.to_string().into())).await.unwrap();
                             }
                             let request = timeout(Duration::from_secs(5), socket.recv()).await.unwrap().unwrap().unwrap();
-                            assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
-                                json!({"type":"response.create","model":"private-responses","previous_response_id":parent,
-                                    "store":false,"input":[{"type":"function_call_output","call_id":"call_one","output":"结果"}]}));
+                            let mut expected = json!({"type":"response.create","model":"private-responses","previous_response_id":parent,
+                                "store":false,"input":[{"type":"function_call_output","call_id":"call_one","output":"结果"}]});
+                            if early {
+                                expected["max_output_tokens"] = 64.into();
+                                expected["instructions"] = "请总结函数结果".into();
+                            }
+                            assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(), expected);
                             for event in [
                                 json!({"type":"response.created","response":{"id":"resp_tool_successor","object":"response","status":"in_progress","output":[]}}),
                                 json!({"type":"response.completed","response":{"id":"resp_tool_successor","object":"response","status":"completed",
@@ -1421,8 +1425,11 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     assert_eq!(event["type"], "response.completed", "{event}");
     for input in ["steer-tool", "steer-tool-early"] {
         let parent = format!("resp_{input}");
-        let event = json!({"type":"response.create","model":"public-responses","input":input,"store":false,
+        let mut event = json!({"type":"response.create","model":"public-responses","input":input,"store":false,
         "stream_id":input,"tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}}]});
+        if input == "steer-tool-early" {
+            event["max_output_tokens"] = 96.into();
+        }
         socket
             .send(WebSocketMessage::Text(event.to_string().into()))
             .await?;
@@ -1463,10 +1470,22 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             .unwrap()?;
         let event: Value = serde_json::from_str(frame.to_text()?)?;
         assert_eq!(event["error"]["code"], "invalid_input", "{event}");
+        let mut request = continuation("call_one");
+        if input == "steer-tool-early" {
+            request["instructions"] = "请总结函数结果".into();
+            request["max_output_tokens"] = 128.into();
+            socket
+                .send(WebSocketMessage::Text(request.to_string().into()))
+                .await?;
+            let frame = timeout(Duration::from_secs(5), socket.next())
+                .await?
+                .unwrap()?;
+            let event: Value = serde_json::from_str(frame.to_text()?)?;
+            assert_eq!(event["error"]["code"], "unsupported_parameter", "{event}");
+            request["max_output_tokens"] = 64.into();
+        }
         socket
-            .send(WebSocketMessage::Text(
-                continuation("call_one").to_string().into(),
-            ))
+            .send(WebSocketMessage::Text(request.to_string().into()))
             .await?;
         for kind in ["response.created", "response.completed"] {
             let frame = timeout(Duration::from_secs(5), socket.next())

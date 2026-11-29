@@ -29,13 +29,19 @@ pub(in crate::protocol) struct Steering {
 pub(super) struct SteerRequest {
     pub(super) parent: String,
     pub(super) input: Value,
-    pub(super) continuation: bool,
+    pub(super) continuation: Option<ToolSettings>,
+}
+
+pub(super) struct ToolSettings {
+    pub(super) instructions: Option<Value>,
+    pub(super) max_output_tokens: Option<u64>,
 }
 
 struct ToolWait {
     model: String,
     calls: HashSet<String>,
     submitted: bool,
+    max_output_tokens: Option<u64>,
 }
 
 impl Steering {
@@ -79,7 +85,7 @@ impl Steering {
             .try_send(SteerRequest {
                 parent,
                 input,
-                continuation: false,
+                continuation: None,
             })
             .map_err(|error| {
                 self.claimed.store(false, Ordering::Relaxed);
@@ -106,7 +112,12 @@ impl Steering {
         self.claimed.store(false, Ordering::Relaxed);
     }
 
-    pub(super) fn wait_for_tools(&self, event: &Value, model: &str) -> bool {
+    pub(super) fn wait_for_tools(
+        &self,
+        event: &Value,
+        model: &str,
+        max_output_tokens: Option<u64>,
+    ) -> bool {
         let Some(items) = event["required_input"].as_array() else {
             return false;
         };
@@ -117,16 +128,22 @@ impl Steering {
         {
             return false;
         }
-        self.record_required_calls(items.iter(), model)
+        self.record_required_calls(items.iter(), model, max_output_tokens)
     }
 
-    pub(super) fn wait_from_parent(&self, response: &Value, model: &str) -> bool {
+    pub(super) fn wait_from_parent(
+        &self,
+        response: &Value,
+        model: &str,
+        max_output_tokens: Option<u64>,
+    ) -> bool {
         let Some(output) = response["output"].as_array() else {
             return false;
         };
         self.record_required_calls(
             output.iter().filter(|item| item["type"] == "function_call"),
             model,
+            max_output_tokens,
         )
     }
 
@@ -134,6 +151,7 @@ impl Steering {
         &self,
         items: impl Iterator<Item = &'a Value>,
         model: &str,
+        max_output_tokens: Option<u64>,
     ) -> bool {
         let mut calls = HashSet::new();
         for item in items {
@@ -158,6 +176,7 @@ impl Steering {
             model: model.to_owned(),
             calls,
             submitted: false,
+            max_output_tokens,
         });
         true
     }
@@ -171,10 +190,17 @@ impl Steering {
         }
         let validate = || {
             if turn.warmup
-                || turn
-                    .body
-                    .keys()
-                    .any(|key| !matches!(key.as_str(), "model" | "input" | "store" | "stream"))
+                || turn.body.keys().any(|key| {
+                    !matches!(
+                        key.as_str(),
+                        "model"
+                            | "input"
+                            | "store"
+                            | "stream"
+                            | "instructions"
+                            | "max_output_tokens"
+                    )
+                })
                 || turn
                     .body
                     .get("model")
@@ -183,6 +209,27 @@ impl Steering {
             {
                 return Err("unsupported_parameter");
             }
+            let instructions = turn.body.get("instructions").cloned();
+            if instructions
+                .as_ref()
+                .is_some_and(|value| !value.is_null() && !value.is_string())
+            {
+                return Err("unsupported_parameter");
+            }
+            let limit = match turn.body.get("max_output_tokens") {
+                None | Some(Value::Null) => None,
+                Some(value) => Some(
+                    value
+                        .as_u64()
+                        .filter(|limit| {
+                            *limit > 0
+                                && required
+                                    .max_output_tokens
+                                    .is_none_or(|parent| *limit <= parent)
+                        })
+                        .ok_or("unsupported_parameter")?,
+                ),
+            };
             let input = turn
                 .body
                 .get("input")
@@ -207,7 +254,10 @@ impl Steering {
                 .try_send(SteerRequest {
                     parent,
                     input: Value::Array(input.clone()),
-                    continuation: true,
+                    continuation: Some(ToolSettings {
+                        instructions,
+                        max_output_tokens: limit,
+                    }),
                 })
                 .map_err(|_| "response_not_found")
         };

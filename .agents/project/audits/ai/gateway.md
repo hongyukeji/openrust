@@ -1215,3 +1215,5 @@ G07 的回环夹具在原连接的父响应处于活动状态时，从另两条�
 G07 已接入等待客户端函数结果的转向续接。上游 pending 事件将所需调用 ID 绑定到当前父响应及通道。客户端提交匹配的文本函数结果后，网关在原连接发送显式创建并沿用已登记的后继用量尝试。回环夹具覆盖无效调用 ID 拒绝、正确结果出站及父响应与后继各结算一次。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-tool-continuation-*.log。当前实现处理 pending 通知后的文本函数结果，审批、通知前送达的结果和显式续接时的其他请求设置仍待接入。
 
 G07 在转向已获接受、父响应完成时从父输出登记需补结果的函数调用，允许客户端在 pending 通知前提交匹配的文本结果。后续通知须与已登记调用一致，已提交的结果只发送一次。回环夹具分别覆盖有通知和上游省略通知两条路径，均校验错误 ID 被拒绝及用量独立结算。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-early-tool-*.log。
+
+G07 函数结果续接可提交显式 instructions 和 max_output_tokens。已登记输出上限时，显式续接可降低上限，超出原上限的请求在出站前拒绝。回环夹具验证父请求上限 96、续接尝试提高到 128 被拒绝、随后指令和上限 64 原样出站，并沿用已登记的后继尝试。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-tool-settings-*.log。
