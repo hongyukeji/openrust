@@ -11,3 +11,9 @@
 三库各完成 136 次公开路由 HTTP、83 次独立 Worker 及其余接收回归。Webhook Client 包测试、双特性 workspace/all-targets 严格 Clippy、全仓格式、三语公开示例、文档站浏览器和已有包发现、签名、接收与许可回归已通过。日志保留于 `target/tmp/webhooks-processing-recovery`。
 
 跨后端持久业务延期见[后续批次](durable-deferred-recovery.md)。耗尽后的运维重放和诊断见[后续批次](manual-replay.md)。实际多主机及托管队列仍待验收。WH-03 继续开放。
+
+## Windows 三库复验
+
+Windows x64 MSVC、Rust 1.95.0 下，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过 `tests/webhooks_routes_acceptance.py`。每库的公开路由批次记录 139 次真实 HTTP 和 86 个独立 Worker，另覆盖跨连接数据库队列的提交后补派、入列后丢失恢复、延期唤醒和受控重放。通过隔离队列和独立进程复验领取竞争、崩溃租约、补派预算及旧队列消息隔离。
+
+隔离源码基线为 `2279795e57e26e9a58555ffc14fd5c690eaacb27`，被测 Webhook 两包和路由夹具与工作区已提交内容一致。验收程序以 `cargo rustc --locked --features webhook-client,webhook-server --test webhooks_app -- -C link-arg=/STACK:16777216` 构建，采用正式 Windows 主程序的栈预留。日志见 `target/tmp/moderation-win-02f9871d9/webhook-route-recovery-*.log`。本批验收覆盖本机跨连接数据库队列，Redis 与跨主机证据按各自批次记录。
