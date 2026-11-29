@@ -181,6 +181,7 @@ impl BedrockProvider {
 
 pub(super) fn error_response(failure: InvokeFailure) -> AiResult<Response> {
     let status = match failure.error {
+        AiError::ProviderRateLimited => StatusCode::TOO_MANY_REQUESTS,
         AiError::ProviderStatus(status)
         | AiError::ProviderOverloaded(status)
         | AiError::ProviderInsufficientCredits(status) => {

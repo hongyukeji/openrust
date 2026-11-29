@@ -1023,6 +1023,7 @@ fn converse_error<E: ProvideErrorMetadata>(error: SdkError<E>) -> AiError {
                 | "InternalServerException",
             ) => AiError::ProviderOverloaded(status),
             Some("ServiceQuotaExceededException") => AiError::ProviderInsufficientCredits(status),
+            Some("ThrottlingException") => AiError::ProviderRateLimited,
             _ => AiError::ProviderStatus(status),
         };
     }
@@ -1039,7 +1040,7 @@ fn stream_error<R>(error: SdkError<ConverseStreamOutputError, R>) -> AiError {
         return AiError::Timeout;
     }
     match error.as_service_error() {
-        Some(ConverseStreamOutputError::ThrottlingException(_)) => AiError::ProviderStatus(429),
+        Some(ConverseStreamOutputError::ThrottlingException(_)) => AiError::ProviderRateLimited,
         Some(ConverseStreamOutputError::ServiceUnavailableException(_)) => {
             AiError::ProviderOverloaded(503)
         }
@@ -1051,5 +1052,34 @@ fn stream_error<R>(error: SdkError<ConverseStreamOutputError, R>) -> AiError {
         }
         Some(ConverseStreamOutputError::ValidationException(_)) => AiError::ProviderStatus(400),
         _ => AiError::InvalidResponse,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use aws_sdk_bedrockruntime::types::error::ThrottlingException;
+
+    #[test]
+    fn stream_throttling_keeps_its_class_and_relay_status() {
+        let error = SdkError::service_error(
+            ConverseStreamOutputError::ThrottlingException(
+                ThrottlingException::builder()
+                    .message("private AWS detail")
+                    .build(),
+            ),
+            (),
+        );
+        let error = stream_error(error);
+        assert_eq!(error, AiError::ProviderRateLimited);
+        assert!(error.allows_provider_failover());
+        assert!(!error.to_string().contains("private AWS detail"));
+        let response = relay::error_response(invoke::InvokeFailure {
+            error,
+            request_id: Some("fixture-request".into()),
+        })
+        .unwrap();
+        assert_eq!(response.status(), http::StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.headers()["x-request-id"], "fixture-request");
     }
 }

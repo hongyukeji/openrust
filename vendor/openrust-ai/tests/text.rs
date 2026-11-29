@@ -25,6 +25,66 @@ use tokio::{
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
+#[tokio::test]
+async fn bedrock_converse_distinguishes_throttling_and_terminal_errors() -> TestResult {
+    let (url, server) = upstream(
+        "POST",
+        "/private/v1/model/fixture-model/converse",
+        vec![
+            (
+                429,
+                json!({"__type":"ThrottlingException","message":"private AWS detail"}),
+            ),
+            (
+                403,
+                json!({"__type":"AccessDeniedException","message":"private AWS detail"}),
+            ),
+            (
+                400,
+                json!({"__type":"ValidationException","message":"private AWS detail"}),
+            ),
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/bedrock-errors", || async {
+                    for expected in [
+                        AiError::ProviderRateLimited,
+                        AiError::ProviderStatus(403),
+                        AiError::ProviderStatus(400),
+                    ] {
+                        let error = agent("")
+                            .prompt_with(
+                                "Fixture",
+                                PromptOptions {
+                                    provider: Some("bedrock"),
+                                    model: Some("fixture-model"),
+                                    timeout: None,
+                                },
+                            )
+                            .await
+                            .unwrap_err();
+                        assert_eq!(error, expected);
+                        assert!(!error.to_string().contains("private AWS detail"));
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("BEDROCK_URL={url}\nAWS_BEARER_TOKEN_BEDROCK=local-fixture-key\n"),
+    )?;
+    app.get("/bedrock-errors").await?.assert_ok();
+    assert_eq!(server.await?.len(), 3);
+    Ok(())
+}
+
 async fn upstream(
     method: &'static str,
     path: &'static str,
