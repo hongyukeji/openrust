@@ -737,7 +737,7 @@ pub(super) async fn read_image_results(
         if size > 128 * 1024 * 1024 {
             return Err(super::request_too_large(Protocol::OpenAi));
         }
-        rows.push(normalize_image_row(&chunk)?);
+        rows.push(normalize_image_row(&chunk, false)?);
     }
     let mut job = present(store, batch, job).await?;
     job["response"] = json!({"inlinedResponses":rows});
@@ -765,7 +765,7 @@ async fn present_vertex_results(
             for part in chunk.split_inclusive(|byte| *byte == b'\n') {
                 line.extend_from_slice(part);
                 if part.ends_with(b"\n") {
-                    rows.push(normalize_image_row(&line)?);
+                    rows.push(normalize_image_row(&line, true)?);
                     line.clear();
                 }
                 if rows.len() > batch.item_count as usize {
@@ -774,7 +774,7 @@ async fn present_vertex_results(
             }
         }
         if !line.is_empty() {
-            rows.push(normalize_image_row(&line)?);
+            rows.push(normalize_image_row(&line, true)?);
         }
     }
     let cancelled = job["metadata"]["state"] == "JOB_STATE_CANCELLED";
@@ -802,9 +802,16 @@ async fn present_vertex_results(
     present(store, batch, job).await
 }
 
-fn normalize_image_row(line: &[u8]) -> Result<Value, HttpResult> {
+fn normalize_image_row(line: &[u8], vertex: bool) -> Result<Value, HttpResult> {
     let mut row: Value = serde_json::from_slice(line).map_err(|_| malformed())?;
-    let metadata = if row["metadata"]["key"].is_string() {
+    let metadata = if vertex {
+        // Cloud Storage 在结果行顶层返回 instanceConfig.keyField 指定的值。
+        let key = row["key"].as_str().ok_or_else(malformed)?;
+        if !row["metadata"]["key"].is_null() && row["metadata"]["key"].as_str() != Some(key) {
+            return Err(malformed());
+        }
+        json!({"key":key})
+    } else if row["metadata"]["key"].is_string() {
         row["metadata"].take()
     } else {
         json!({"key":row["key"].take()})

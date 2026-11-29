@@ -260,6 +260,7 @@
   - [x] Vertex 应用重新装配后使用同一服务身份的新令牌继续查询、导出和清理原批次，Windows 三库验证不同服务身份不可读取。
   - [ ] Vertex 真实项目待验。
 - [ ] **G12 图片批次任务项和结果**。验证单项内容、批量导出、结果清理、部分失败和可重试性。
+  - [x] Vertex 按 `instanceConfig.keyField` 契约从 JSONL 顶层 `key` 关联提交项。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证顶层键与嵌套键互换时返回 502，双方预占保留。合法结果以乱序行返回时仍按键取得正确图片。日志见 `target/tmp/ai-s01-chat/g12-vertex-key-origin-*.log`。[Vertex InstanceConfig](https://docs.cloud.google.com/gemini-enterprise-agent-platform/reference/rest/v1/projects.locations.batchPredictionJobs#InstanceConfig)
   - [x] Vertex Cloud Storage 结果按供应商文档区分空字符串成功状态和带错误内容的失败状态。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证仅含合法键的损坏行返回 502，双方预算预占保留。有效文件含成功图片和失败行时可读取和结算，并保留客户端可筛选的失败项。日志见 `target/tmp/ai-s01-chat/g12-vertex-result-status-*.log`。[Vertex Cloud Storage 输出示例](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/batch-inference/new-job-from-cloud-storage#output-examples)
   - [x] 新建 Gemini 文件型图片批次保存提交项键。结算前校验 JSONL 结果键非空、唯一并属于当前批次，历史任务缺少提交项键时仍校验非空和唯一。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证重复键清理和陌生键导出返回 502，随后清理仍报告用量待确认，供应商更正后可导出并清理。日志见 `target/tmp/ai-s01-chat/g12-gemini-result-keys-*.log`。
   - [x] Gemini 文件型图片批次已报成功但尚未给出结果文件，或结果文件下载仍返回 404 时，清理入口返回 409 `batch_usage_pending`，保留读取和重试入口。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 复验结果到达后导出和重复清理，上游只收到一次删除。日志见 `target/tmp/ai-s01-chat/g12-gemini-cleanup-*.log`。

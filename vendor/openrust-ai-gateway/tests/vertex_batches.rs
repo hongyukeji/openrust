@@ -78,7 +78,7 @@ async fn exercise_vertex_image_batch(
                 ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
                 ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
             ];
-            requests.splice(11..11, read_results.into_iter().cycle().take(18));
+            requests.splice(11..11, read_results.into_iter().cycle().take(21));
             requests.splice(8..8, read_results.into_iter().take(2));
             requests.insert(8, ("GET", job_path.as_str()));
         }
@@ -175,6 +175,14 @@ async fn exercise_vertex_image_batch(
                 } else if step == 19 {
                     let missing = json!({"key":"image.circle.circle"});
                     format!("{success}\n{missing}\n")
+                } else if step == 22 {
+                    let mut success: Value = serde_json::from_str(&success)?;
+                    let mut failure = failure;
+                    success["metadata"] = json!({"key":"image.circle.circle"});
+                    failure["metadata"] = json!({"key":"image.square.square"});
+                    format!("{success}\n{failure}\n")
+                } else if step == 25 {
+                    format!("{failure}\n{success}\n")
                 } else {
                     format!("{success}\n{failure}\n")
                 }
@@ -424,7 +432,7 @@ async fn exercise_vertex_image_batch(
         pending.json::<Value>()?["error"]["code"],
         "batch_usage_pending"
     );
-    for _ in 0..3 {
+    for _ in 0..4 {
         let invalid = app
             .call(
                 http::Request::get(format!("{path}/items/square/content"))
