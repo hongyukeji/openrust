@@ -96,39 +96,7 @@ impl GeminiTextProvider {
                 Attachment::Image(image) => (image.mime(), image.content()),
                 Attachment::Document(document) => (document.mime(), document.content()),
                 Attachment::ProviderFile(file) => {
-                    if self.0.request_namespace(crate::files::GEMINI_FILE_SCOPE)? != file.scope {
-                        return Err(AiError::AttachmentsNotSupported);
-                    }
-                    let name = file.id.strip_prefix("files/").ok_or(AiError::InvalidFile)?;
-                    crate::files::validate_gemini_id(name)?;
-                    let mime = file
-                        .mime
-                        .as_deref()
-                        .filter(|mime| {
-                            mime.contains('/') && mime.parse::<http::HeaderValue>().is_ok()
-                        })
-                        .ok_or(AiError::InvalidFile)?;
-                    let mut uri =
-                        url::Url::parse(self.0.base_url()).map_err(|_| AiError::InvalidFile)?;
-                    uri.path_segments_mut()
-                        .map_err(|_| AiError::InvalidFile)?
-                        .pop_if_empty()
-                        .extend(["files", name]);
-                    if let Some(native) = &file.uri {
-                        let native = url::Url::parse(native).map_err(|_| AiError::InvalidFile)?;
-                        if native.scheme() != "https"
-                            || (native.origin() != uri.origin()
-                                && native.host_str() != Some("generativelanguage.googleapis.com"))
-                            || !native.username().is_empty()
-                            || native.password().is_some()
-                            || native.query().is_some()
-                            || native.fragment().is_some()
-                            || !native.path().ends_with(&format!("/files/{name}"))
-                        {
-                            return Err(AiError::InvalidFile);
-                        }
-                        uri = native;
-                    }
+                    let (mime, uri) = file_reference(&self.0, file)?;
                     parts.push(json!({"fileData":{"mimeType":mime,"fileUri":uri.as_str()}}));
                     continue;
                 }
@@ -567,6 +535,43 @@ pub(crate) fn finish_reason(value: &Value, candidate: &Value) -> AiResult<Option
         }
         Some(_) => return Err(AiError::InvalidResponse),
     })
+}
+
+fn file_reference<'a>(
+    connection: &Connection,
+    file: &'a crate::ProviderFileAttachment,
+) -> AiResult<(&'a str, url::Url)> {
+    if connection.request_namespace(crate::files::GEMINI_FILE_SCOPE)? != file.scope {
+        return Err(AiError::AttachmentsNotSupported);
+    }
+    let name = file.id.strip_prefix("files/").ok_or(AiError::InvalidFile)?;
+    crate::files::validate_gemini_id(name)?;
+    let mime = file
+        .mime
+        .as_deref()
+        .filter(|mime| mime.contains('/') && mime.parse::<http::HeaderValue>().is_ok())
+        .ok_or(AiError::InvalidFile)?;
+    let mut uri = url::Url::parse(connection.base_url()).map_err(|_| AiError::InvalidFile)?;
+    uri.path_segments_mut()
+        .map_err(|_| AiError::InvalidFile)?
+        .pop_if_empty()
+        .extend(["files", name]);
+    if let Some(native) = &file.uri {
+        let native = url::Url::parse(native).map_err(|_| AiError::InvalidFile)?;
+        if native.scheme() != "https"
+            || (native.origin() != uri.origin()
+                && native.host_str() != Some("generativelanguage.googleapis.com"))
+            || !native.username().is_empty()
+            || native.password().is_some()
+            || native.query().is_some()
+            || native.fragment().is_some()
+            || !native.path().ends_with(&format!("/files/{name}"))
+        {
+            return Err(AiError::InvalidFile);
+        }
+        uri = native;
+    }
+    Ok((mime, uri))
 }
 
 pub(crate) fn text_parts(candidate: &Value) -> impl Iterator<Item = &str> {

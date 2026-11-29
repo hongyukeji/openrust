@@ -361,9 +361,15 @@ fn text_input(
             MessageRole::Assistant if message.attachments.is_empty() => "model_output",
             _ => return Err(AiError::EndpointNotSupported),
         };
-        steps.push(text_step(kind, &message.content, &message.attachments)?);
+        steps.push(text_step(
+            connection,
+            kind,
+            &message.content,
+            &message.attachments,
+        )?);
     }
     steps.push(text_step(
+        connection,
         "user_input",
         prompt.text.prompt,
         prompt.attachments,
@@ -395,7 +401,12 @@ fn function_result(result: &ToolResult) -> Value {
     })
 }
 
-fn text_step(kind: &str, text: &str, attachments: &[Attachment]) -> AiResult<Value> {
+fn text_step(
+    connection: &Connection,
+    kind: &str,
+    text: &str,
+    attachments: &[Attachment],
+) -> AiResult<Value> {
     let mut content = Vec::with_capacity(attachments.len() + 1);
     if !text.trim().is_empty() || attachments.is_empty() {
         content.push(json!({"type":"text","text":text}));
@@ -407,7 +418,18 @@ fn text_step(kind: &str, text: &str, attachments: &[Attachment]) -> AiResult<Val
                 ("document", document.mime(), document.content())
             }
             Attachment::Document(_) => return Err(AiError::EndpointNotSupported),
-            Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
+            Attachment::ProviderFile(file) => {
+                let (mime, uri) = super::file_reference(connection, file)?;
+                let kind = match mime {
+                    "application/pdf" => "document",
+                    "image/png" | "image/jpeg" | "image/webp" | "image/heic" | "image/heif" => {
+                        "image"
+                    }
+                    _ => return Err(AiError::EndpointNotSupported),
+                };
+                content.push(json!({"type":kind,"mime_type":mime,"uri":uri.as_str()}));
+                continue;
+            }
         };
         content.push(json!({"type":kind,"mime_type":mime,"data":Str::to_base64(bytes)}));
     }

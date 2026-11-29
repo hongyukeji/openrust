@@ -27,6 +27,11 @@ type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
 async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
+    assert_gemini_file_attachment(false).await?;
+    assert_gemini_file_attachment(true).await
+}
+
+async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
     use openrust::http::client::{Factory, Response as ClientResponse};
     use openrust_ai::{ConversationParticipant, RemembersConversations};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -38,6 +43,8 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
             .with_config(|path, env| {
                 let mut config = support::config(path, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["gemini"]["gemini_interactions"] =
+                    (env.get("GEMINI_FILE_TEST_INTERACTIONS").as_deref() == Some("true")).into();
                 ai["providers"]["other-gemini"] = ai["providers"]["gemini"].clone();
                 ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);
@@ -123,7 +130,9 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        "GEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY=fixture-key\n",
+        format!(
+            "GEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY=fixture-key\nGEMINI_FILE_TEST_INTERACTIONS={interactions}\n"
+        ),
     )?;
     app.artisan(["migrate", "--force"])
         .await
@@ -136,6 +145,28 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
         let body = match request.url().path() {
             "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE",
                 "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"}),
+            "/v1beta/interactions" if interactions => {
+                let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(body["input"][0]["content"][1], json!({
+                    "type":"document","mime_type":"application/pdf",
+                    "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"
+                }));
+                assert_eq!(body["store"], false);
+                if body["stream"] == true {
+                    let mut headers = http::HeaderMap::new();
+                    headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
+                    let frames = [
+                        json!({"event_type":"interaction.created","interaction":{"id":"fixture"}}),
+                        json!({"event_type":"step.start","index":0,"step":{"type":"model_output"}}),
+                        json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"ok"}}),
+                        json!({"event_type":"step.stop","index":0}),
+                        json!({"event_type":"interaction.completed","interaction":{"id":"fixture","status":"completed"}}),
+                    ];
+                    let stream: String = frames.iter().map(|frame| format!("data: {frame}\n\n")).collect();
+                    return Some(Ok(ClientResponse::new(StatusCode::OK, headers, stream)));
+                }
+                json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"ok"}]}]})
+            }
             endpoint @ ("/v1beta/models/fixture:generateContent" | "/v1beta/models/fixture:streamGenerateContent") => {
                 let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
                 assert_eq!(body["contents"][0]["parts"][1], json!({"fileData":{
