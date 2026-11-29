@@ -806,12 +806,43 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
             json!({"event_type":"step.stop","index":0}),
         ],
     );
+    let structured = sse(
+        "completed",
+        vec![
+            json!({"event_type":"step.start","index":0,"step":{"type":"model_output"}}),
+            json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"{\"name\":"}}),
+            json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"\"pear\"}"}}),
+            json!({"event_type":"step.stop","index":0}),
+        ],
+    );
+    let incomplete = tool
+        .1
+        .lines()
+        .filter(|line| !line.contains("\"event_type\":\"interaction.completed\""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let failure = (
+        "text/event-stream",
+        format!(
+            "data: {}\n\n",
+            json!({
+                "event_type":"error","error":{"status":"UNAVAILABLE","message":"private Gemini detail"}
+            })
+        ),
+    );
     let (url, requests) = http_fixture(
         "v1beta",
         "interactions",
         "x-goog-api-key",
         "fixture-key",
-        vec![completed.clone(), tool, completed],
+        vec![
+            completed.clone(),
+            tool,
+            completed,
+            structured,
+            ("text/event-stream", incomplete),
+            failure,
+        ],
     )
     .await;
     let mut app = TestApp::create(|builder| {
@@ -834,13 +865,82 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
                         }
                         let mut events = prompt.stream("Fixture").await.unwrap().into_stream();
                         let mut parts = Vec::new();
+                        let mut usage = Vec::new();
                         while let Some(event) = events.next().await {
-                            if let StreamEventData::TextDelta { delta, .. } = event.unwrap().data {
-                                parts.push(delta);
+                            match event.unwrap().data {
+                                StreamEventData::TextDelta { delta, .. } => parts.push(delta),
+                                StreamEventData::StreamEnd {
+                                    reason,
+                                    usage: step,
+                                } => {
+                                    usage.push((
+                                        reason,
+                                        step.prompt_tokens,
+                                        step.completion_tokens,
+                                    ));
+                                }
+                                _ => {}
                             }
                         }
                         assert_eq!(parts, ["four ", "remaining"]);
+                        let mut expected = vec![("stop".to_owned(), Some(4), Some(2))];
+                        if with_tools {
+                            expected.insert(0, ("tool_calls".into(), Some(4), Some(2)));
+                        }
+                        assert_eq!(usage, expected);
                         assert_eq!(tool.0.load(Ordering::Relaxed), usize::from(with_tools));
+                    }
+                    "verified"
+                })?;
+                Route::get("/interaction-stream-structured", || async {
+                    use openrust::json_schema::JsonSchema;
+                    let schema =
+                        JsonSchema::object([("name", JsonSchema::string().required(true).into())]);
+                    let prompt = agent("").with_schema(schema);
+                    let mut stream = prompt.stream("Extract").await.unwrap().into_stream();
+                    let mut text = String::new();
+                    let mut completed = false;
+                    while let Some(event) = stream.next().await {
+                        match event.unwrap().data {
+                            StreamEventData::TextDelta { delta, .. } => text.push_str(&delta),
+                            StreamEventData::StreamEnd { reason, usage } => {
+                                assert_eq!(reason, "stop");
+                                assert_eq!(usage.prompt_tokens, Some(4));
+                                completed = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                    assert_eq!(
+                        serde_json::from_str::<Value>(&text).unwrap(),
+                        json!({"name":"pear"})
+                    );
+                    assert!(completed);
+                    "verified"
+                })?;
+                Route::get("/interaction-stream-failure", || async {
+                    for expected in [AiError::InvalidResponse, AiError::ProviderOverloaded(503)] {
+                        let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                        let mut stream = agent("")
+                            .with_tools(vec![tool.clone()])
+                            .stream("Fixture")
+                            .await
+                            .unwrap()
+                            .into_stream();
+                        let error = loop {
+                            match stream.next().await.expect("应收到流式错误") {
+                                Ok(event) => assert!(!matches!(
+                                    event.data,
+                                    StreamEventData::ToolCall { .. }
+                                        | StreamEventData::StreamEnd { .. }
+                                )),
+                                Err(error) => break error,
+                            }
+                        };
+                        assert_eq!(error, expected);
+                        assert!(!error.to_string().contains("private Gemini detail"));
+                        assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                        assert!(stream.next().await.is_none());
                     }
                     "verified"
                 })?;
@@ -854,8 +954,18 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
         ),
     )?;
     app.get("/interaction-stream").await?.assert_ok();
+    app.get("/interaction-stream-structured").await?.assert_ok();
+    app.get("/interaction-stream-failure").await?.assert_ok();
     let requests = requests.await?;
-    assert_eq!(requests.len(), 3);
+    assert_eq!(requests.len(), 6);
+    assert_eq!(
+        requests[3]["response_format"]["mime_type"],
+        "application/json"
+    );
+    assert_eq!(
+        requests[3]["response_format"]["schema"]["required"],
+        json!(["name"])
+    );
     assert!(
         requests
             .iter()
