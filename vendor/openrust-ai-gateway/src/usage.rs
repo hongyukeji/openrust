@@ -1109,7 +1109,15 @@ async fn finish_usage(
     id: &str,
     settlement: &Settlement,
 ) -> DatabaseResult<u64> {
-    let mut fields = settlement.observation();
+    finish_usage_fields(query, id, settlement, settlement.observation()).await
+}
+
+async fn finish_usage_fields(
+    query: Builder<'_>,
+    id: &str,
+    settlement: &Settlement,
+    mut fields: Record,
+) -> DatabaseResult<u64> {
     fields.insert("outcome".into(), settlement.outcome.into());
     fields.insert("finished_at".into(), settlement.finished_at.into());
     query

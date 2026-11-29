@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use openrust::database::{DatabaseError, DatabaseResult, Row, Value, query::Record};
 use openrust_ai::TextEndpoint;
 
-use super::{Settlement, TABLE as USAGE_TABLE, UsageStore, finish_usage};
+use super::{Settlement, TABLE as USAGE_TABLE, UsageStore, finish_usage_fields};
 use crate::{
     billing::{self, Amount, ChargePlan},
     budget,
@@ -407,23 +407,25 @@ impl UsageStore {
             .transaction(
                 move |transaction| {
                     let batch = batch.clone();
-                    let mut settlement = settlement.clone();
+                    let settlement = settlement.clone();
                     Box::pin(async move {
+                        // 保留提交时的请求 ID 和状态。先竞争结算写入，避免 SQLite 升级读事务。
+                        let mut fields = settlement.observation();
+                        fields.remove("upstream_request_id");
+                        fields.remove("status");
+                        let changed = finish_usage_fields(
+                            transaction.table(USAGE_TABLE),
+                            &batch.id,
+                            &settlement,
+                            fields,
+                        )
+                        .await?;
                         let row = transaction
                             .table(USAGE_TABLE)
                             .r#where("id", "=", batch.id.as_str())
                             .first()
                             .await?
                             .ok_or(DatabaseError::InvalidScalar)?;
-                        // 请求 ID 与状态来自创建操作，查询不另记生成尝试。
-                        settlement.upstream_request_id = match row.get("upstream_request_id") {
-                            Some(Value::Text(id)) => Some(id.clone()),
-                            _ => None,
-                        };
-                        settlement.status = integer(&row, "status")?;
-                        let changed =
-                            finish_usage(transaction.table(USAGE_TABLE), &batch.id, &settlement)
-                                .await?;
                         if changed == 1
                             && let Some(plan) =
                                 ChargePlan::recover(transaction, &batch.id, batch.upstream_model)

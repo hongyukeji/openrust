@@ -178,6 +178,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel_state = cancelled.clone();
     let downloads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let full_downloads = std::sync::Arc::new(tokio::sync::Barrier::new(2));
     let job_reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let deletes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
     let deleted = deletes.clone();
@@ -218,15 +219,19 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
         }))
         .route("/download/v1beta/files/embed-results:download", axum::routing::get(move || {
             let downloads = downloads.clone();
+            let full_downloads = full_downloads.clone();
             async move {
             assert!(file);
             let (status, body) = match downloads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
                 1 => (StatusCode::SERVICE_UNAVAILABLE, ""),
                 2 => (StatusCode::OK, "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n"),
-                3 | 4 => (StatusCode::OK, concat!(
-                    "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n",
-                    "{\"embedding\":{\"values\":[0.5]},\"usageMetadata\":{\"promptTokenCount\":7}}\n",
-                )),
+                3 | 4 => {
+                    timeout(Duration::from_secs(8), full_downloads.wait()).await.unwrap();
+                    (StatusCode::OK, concat!(
+                        "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n",
+                        "{\"embedding\":{\"values\":[0.5]},\"usageMetadata\":{\"promptTokenCount\":7}}\n",
+                    ))
+                }
                 _ => (StatusCode::NOT_FOUND, ""),
             };
             (status, [("content-type", "application/jsonl")], body)
@@ -365,37 +370,39 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             .await?
             .assert_ok();
     }
-    for read in 0..2 {
+    if file {
         let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;
         result.assert_ok();
         let job = result.json::<Value>()?;
         assert_eq!(job["done"], true);
-        if file {
-            let local_file = job["response"]["responsesFile"].as_str().unwrap();
-            assert_ne!(local_file, "files/embed-results");
-            let path = format!("/download/v1beta/{local_file}:download?alt=media");
-            let denied = send(&mut app, &path, Some("other-caller"), None).await?;
-            assert_eq!(denied.status(), StatusCode::NOT_FOUND);
-            if read == 0 {
-                let unavailable = send(&mut app, &path, key, None).await?;
-                assert!(unavailable.status().is_server_error());
-                let truncated = send(&mut app, &path, key, None).await;
-                let Err(error) = truncated else {
-                    panic!("缺少结果项时应中止下载流");
-                };
-                assert!(error.to_string().contains("批任务结果文件无效"), "{error}");
-                for (name, flag) in [("embed", None), ("gemini", Some("--account"))] {
-                    let balance = app
-                        .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
-                        .await;
-                    balance.assert_successful();
-                    assert_eq!(
-                        serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
-                        "0.04"
-                    );
-                }
-            }
-            let downloaded = send(&mut app, &path, key, None).await?;
+        let local_file = job["response"]["responsesFile"].as_str().unwrap();
+        assert_ne!(local_file, "files/embed-results");
+        let path = format!("/download/v1beta/{local_file}:download?alt=media");
+        let denied = send(&mut app, &path, Some("other-caller"), None).await?;
+        assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+        let unavailable = send(&mut app, &path, key, None).await?;
+        assert!(unavailable.status().is_server_error());
+        let truncated = send(&mut app, &path, key, None).await;
+        let Err(error) = truncated else {
+            panic!("缺少结果项时应中止下载流");
+        };
+        assert!(error.to_string().contains("批任务结果文件无效"), "{error}");
+        for (name, flag) in [("embed", None), ("gemini", Some("--account"))] {
+            let balance = app
+                .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+                .await;
+            balance.assert_successful();
+            assert_eq!(
+                serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+                "0.04"
+            );
+        }
+        let mut peer = image_batch_app(&url, Some(&database), true, &table_prefix)?;
+        let (first, second) = tokio::join!(
+            send(&mut app, &path, key, None),
+            send(&mut peer, &path, key, None)
+        );
+        for downloaded in [first?, second?] {
             downloaded.assert_ok();
             let rows = std::str::from_utf8(downloaded.streamed_content())?
                 .lines()
@@ -404,6 +411,12 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             assert_eq!(rows.len(), 2);
             assert_eq!(rows[0]["usageMetadata"]["promptTokenCount"], 5);
             assert_eq!(rows[1]["usageMetadata"]["promptTokenCount"], 7);
+        }
+    } else {
+        for _ in 0..2 {
+            let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;
+            result.assert_ok();
+            assert_eq!(result.json::<Value>()?["done"], true);
         }
     }
     if file {

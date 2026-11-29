@@ -363,6 +363,7 @@
   - [ ] 正式上游账单验收需要对应方舟项目的账单读取权限。
 - [x] **B08 其他异步端点账务**。Gemini 向量批次和后台 Responses 的本地预占、完成、取消、复原及账单归属通过三库验收。真实账单见 B10 和 E10。
   - [x] Windows 三库验证 Gemini 原生异步向量批次按输入上限预占，拒绝超预算提交，并按逐项返回的输入 Token 结算一次。
+  - [x] 修复 Gemini 批次并发下载在 SQLite 结算时导致结果流中断的问题。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证两个网关实例同时下载，同一向量批次的两份结果完整，账本保留原上游请求 ID，只登记一次 12 个输入 Token，成本和应收各 0.012 USD，两侧预占归零。日志见 `target/tmp/ai-s01-chat/b06-gemini-concurrent-results-*.log`。
   - [x] 原生 Gemini 批次取消先查询上游状态。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证运行中任务仅出站取消一次，终态后的再次取消返回 200，成功终态的内联或文件结果仍可读取和结算。覆盖部分失败、两侧预算和跨 Key 拒绝。日志见 `target/tmp/ai-s01-chat/b06-gemini-native-cancel-*.log`。
   - [x] Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 复验原生 Gemini 文件型向量批次删除。成功终态缺少文件或文件下载返回 404 时，删除返回 409 `ABORTED`，未向供应商发送删除请求，双方继续各预占 0.04 USD。完整结果到达后结算 12 个输入 Token、成本和应收各 0.012 USD。随后即使文件返回 404，仍可删除批次，上游只收到一次删除。日志见 `target/tmp/ai-s01-chat/b06-gemini-native-delete-*.log`。
   - [x] Windows 三库验证 Gemini 异步向量批次在应用重建后按原密钥归属取消和读取。取消确认前保留应收预占，终态释放预占，保留原提交请求 ID 供成本对账。
