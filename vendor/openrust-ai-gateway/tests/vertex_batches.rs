@@ -80,6 +80,7 @@ async fn exercise_vertex_image_batch(
             ];
             requests.splice(11..11, read_results.into_iter().cycle().take(15));
             requests.splice(8..8, read_results.into_iter().take(2));
+            requests.insert(8, ("GET", job_path.as_str()));
         }
         for (step, (method, prefix)) in requests.into_iter().enumerate() {
             let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
@@ -152,7 +153,7 @@ async fn exercise_vertex_image_batch(
                 "JOB_STATE_PENDING"
             };
             let body = if (cancel_with_completed_image && matches!(step, 8 | 10))
-                || (!cancel_with_completed_image && step == 9)
+                || (!cancel_with_completed_image && step == 10)
             {
                 json!({"items":[]}).to_string()
             } else if prefix.contains("?prefix=") {
@@ -166,9 +167,9 @@ async fn exercise_vertex_image_batch(
                     json!({"key":"image.circle.circle","error":{"code":13,"message":"fixture"}});
                 if cancel_with_completed_image {
                     format!("{success}\n")
-                } else if step == 12 {
+                } else if step == 13 {
                     format!("{success}\n{success}\n")
-                } else if step == 15 {
+                } else if step == 16 {
                     let mut unrelated: Value = serde_json::from_str(&success)?;
                     unrelated["key"] = "image.other.other".into();
                     format!("{unrelated}\n{failure}\n")
@@ -398,6 +399,18 @@ async fn exercise_vertex_image_batch(
         return Ok(());
     }
     assert_eq!(cancelled["status"], "completed");
+    let pending_delete = app
+        .call(
+            http::Request::delete(&path)
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(pending_delete.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        pending_delete.json::<Value>()?["error"]["code"],
+        "batch_usage_pending"
+    );
     let cleanup = |key: &str| {
         http::Request::delete(format!("{path}/outputs"))
             .header("authorization", format!("Bearer {key}"))

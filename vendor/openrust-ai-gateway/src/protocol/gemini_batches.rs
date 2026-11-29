@@ -905,7 +905,7 @@ fn vertex_job(job: &Value) -> Value {
     })
 }
 
-fn vertex_may_have_results(job: &Value) -> bool {
+pub(super) fn vertex_may_have_results(job: &Value) -> bool {
     matches!(
         job["metadata"]["state"].as_str(),
         Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED")

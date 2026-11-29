@@ -621,7 +621,9 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
                 "图片批次结束后才可删除记录",
             );
         }
-        if is_vertex(&batch) && status(&job) == "cancelled" {
+        if is_vertex(&batch)
+            && (status(&job) == "cancelled" || gemini_batches::vertex_may_have_results(&job))
+        {
             match store.gemini_batch_has_settlement(&batch).await {
                 Ok(true) => {}
                 Ok(false) => {
