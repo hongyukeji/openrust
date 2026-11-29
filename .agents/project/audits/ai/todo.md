@@ -326,4 +326,5 @@
   - [x] 同一 Windows x64 Release 制品通过原生 Responses HTTP JSON 持久化与续接测试。启用 `responses_state` 后，网关为两次成功调用分别签发不透明 ID，续接时向回环上游还原原响应 ID。另一个 Key 和指向同一上游模型的另一个公开模型别名均在出站前被拒绝。仅两次成功调用登记用量。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-native-state-dba5d0ad/evidence.json`。
   - [x] 同一 Windows x64 Release 制品通过持久响应的读取、两页输入条目和删除验收。读取返回公开响应 ID 和模型别名，并清除上游父响应 ID。跨 Key 读取、列举和删除均在出站前返回 404，原始条目 ID 和其他响应的签名游标返回 400。合法游标在出站时还原为上游条目 ID。删除后的读取返回 404，账本仍仅有两笔初始生成用量。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-stored-resources-2444d5d4/evidence.json`。
   - [x] 同一 Windows x64 Release 制品通过 `item_reference` 续接验收。请求携带 `input_items` 签发的条目和对应父响应时，网关向回环上游还原两个 ID，并在返回时恢复公开父响应 ID。缺少父响应、改用另一父响应或直接使用原始条目 ID 均在出站前返回 400。SQLite 账本共登记三次成功生成。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-item-reference-db131f84/evidence.json`。
+  - [x] 同一 Windows x64 Release 制品通过原生 Responses SSE 持久化和 HTTP JSON 续接。`response.created` 与 `response.completed` 返回同一个不透明 ID 和公开模型名，文本增量正常送达。续接时向回环上游还原父响应 ID，跨 Key 和跨公开模型别名的请求在出站前被拒绝。SQLite 账本共登记两次成功生成。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-native-sse-175c9519/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
