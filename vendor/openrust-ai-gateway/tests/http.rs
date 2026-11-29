@@ -5785,6 +5785,133 @@ async fn bridged_tools_keep_call_ids_and_arguments_in_both_directions() -> TestR
 }
 
 #[tokio::test]
+async fn gateway_localizes_native_and_bridged_sse_errors() -> TestResult {
+    use openrust::contracts::http::Kernel as _;
+    use std::sync::Arc;
+
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let fail = || async {
+        (
+            [(http::header::CONTENT_TYPE, "text/event-stream")],
+            "event: error\ndata: {\"type\":\"error\",\"error\":{\"message\":\"private upstream diagnostic\"}}\n\n",
+        )
+    };
+    let router = axum::Router::new()
+        .route("/v1/responses", axum::routing::post(fail))
+        .route(
+            "/v1beta/models/private-gemini:streamGenerateContent",
+            axum::routing::post(fail),
+        );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+
+    let app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut values = config(base, env)?;
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["models"] = json!({
+                "public-openai":{"provider":"openai","model":"private-openai"},
+                "public-gemini":{"provider":"gemini","model":"private-gemini",
+                    "endpoints":["streamGenerateContent"]}
+            });
+            gateway["keys"] = json!({
+                "caller":{"key_env":"CALLER_GENERAL","models":["public-openai","public-gemini"]}
+            });
+            Ok(values)
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=fixture-caller\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=fixture-openai\nGEMINI_URL=http://{address}/v1beta\nGEMINI_API_KEY=fixture-gemini\n"
+        ),
+    )?;
+    let overrides = app.app().lang_path("vendor/ai-gateway/fr");
+    fs::create_dir_all(&overrides)?;
+    let override_message = "Le flux de test est interrompu.";
+    fs::write(
+        overrides.join("errors.json"),
+        json!({"stream":override_message}).to_string(),
+    )?;
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await?;
+    let kernel = Arc::new(kernel);
+    let mut requests = Vec::new();
+    for locale in [
+        "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
+        "vi", "zh-Hans", "zh-Hant", "sv",
+    ] {
+        let catalog_locale = if locale == "sv" { "en" } else { locale };
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("lang")
+            .join(catalog_locale)
+            .join("errors.json");
+        let catalog: Value = serde_json::from_slice(&fs::read(path)?)?;
+        let message = if locale == "fr" {
+            Value::from(override_message)
+        } else {
+            catalog["stream"].clone()
+        };
+        for (path, body, error_field, kind) in [
+            (
+                "/v1/responses",
+                json!({"model":"public-openai","input":"fixture","stream":true}),
+                "code",
+                "upstream_error",
+            ),
+            (
+                "/v1/messages",
+                json!({"model":"public-openai","messages":[{"role":"user","content":"fixture"}],"max_tokens":8,"stream":true}),
+                "type",
+                "api_error",
+            ),
+            (
+                "/v1beta/models/public-gemini:streamGenerateContent?alt=sse",
+                json!({"contents":[{"role":"user","parts":[{"text":"fixture"}]}]}),
+                "status",
+                "UNAVAILABLE",
+            ),
+        ] {
+            let request = match error_field {
+                "type" => http::Request::post(path)
+                    .header("x-api-key", "fixture-caller")
+                    .header("anthropic-version", "2023-06-01"),
+                "status" => http::Request::post(path).header("x-goog-api-key", "fixture-caller"),
+                _ => http::Request::post(path).header("authorization", "Bearer fixture-caller"),
+            };
+            let request = request
+                .header("accept-language", locale)
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(body.to_string()))?;
+            let kernel = Arc::clone(&kernel);
+            let message = message.clone();
+            requests.push(async move {
+                let response = kernel.handle_transport(request).await;
+                assert_eq!(response.status(), StatusCode::OK, "{locale} {path}");
+                let body = axum::body::to_bytes(response.into_body(), 8192).await?;
+                let body = std::str::from_utf8(&body)?;
+                assert!(
+                    !body.contains("private upstream diagnostic"),
+                    "{locale} {path}"
+                );
+                let (frame, _) = body.rsplit_once("\n\n").unwrap();
+                let error = frame.rsplit("event: error\ndata: ").next().unwrap();
+                assert_ne!(error, frame, "{locale} {path}: {body}");
+                let error: Value = serde_json::from_str(error)?;
+                assert_eq!(error["error"][error_field], kind, "{locale} {path}");
+                assert_eq!(error["error"]["message"], message, "{locale} {path}");
+                Ok::<_, Box<dyn Error + Send + Sync>>(())
+            });
+        }
+    }
+    futures_util::future::try_join_all(requests).await?;
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn bridged_streams_translate_tool_arguments_and_terminal_events() -> TestResult {
     fn load(
         base: &std::path::Path,
