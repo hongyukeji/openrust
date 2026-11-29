@@ -345,6 +345,15 @@ async fn responses_file_history_process_fixture() -> TestResult {
 
 #[tokio::test]
 async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult {
+    check_responses_file_attachment(false).await
+}
+
+#[tokio::test]
+async fn azure_responses_file_attachment_stays_on_the_file_connection() -> TestResult {
+    check_responses_file_attachment(true).await
+}
+
+async fn check_responses_file_attachment(azure: bool) -> TestResult {
     use openrust::http::client::{Factory, Response as ClientResponse};
     use openrust_ai::{ConversationParticipant, RemembersConversations};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -360,7 +369,10 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
             .with_config(|path, env| {
                 let mut config = support::config(path, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
-                ai["providers"]["other"] = ai["providers"]["openai"].clone();
+                let provider = env.get_utf8("FILE_TEST_PROVIDER")?.unwrap();
+                let connection = ai["providers"][provider].clone();
+                ai["providers"]["file-test"] = connection.clone();
+                ai["providers"]["other"] = connection;
                 ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);
                 config.insert(
@@ -373,7 +385,7 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/file-attachment", || async {
-                    let file = openrust_ai::Files::get("file-fixture", Some("openai"))
+                    let file = openrust_ai::Files::get("file-fixture", Some("file-test"))
                         .await
                         .unwrap();
                     let agent = agent("").with_messages([Message::user_with_attachments(
@@ -395,14 +407,14 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
                     ));
                     assert_eq!(
                         agent
-                            .prompt_with("continue", options("openai"))
+                            .prompt_with("continue", options("file-test"))
                             .await
                             .unwrap()
                             .text,
                         "ok"
                     );
                     let mut stream = agent
-                        .stream_with("continue", options("openai"))
+                        .stream_with("continue", options("file-test"))
                         .await
                         .unwrap()
                         .into_stream();
@@ -421,7 +433,7 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
                     let first = Box::pin(
                         FileConversation(vec![file.attachment().unwrap()])
                             .for_participant(owner.clone())
-                            .prompt_with("Read the report", options("openai")),
+                            .prompt_with("Read the report", options("file-test")),
                     )
                     .await
                     .unwrap();
@@ -432,7 +444,7 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
                         Err(AiError::AttachmentsNotSupported)
                     ));
                     assert_eq!(
-                        Box::pin(continued().prompt_with("Follow up", options("openai")))
+                        Box::pin(continued().prompt_with("Follow up", options("file-test")))
                             .await
                             .unwrap()
                             .response
@@ -446,7 +458,11 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        "OPENAI_URL=https://file.fixture.invalid/v1\nOPENAI_API_KEY=fixture-key\n",
+        if azure {
+            "FILE_TEST_PROVIDER=azure\nAZURE_OPENAI_URL=https://file.fixture.invalid\nAZURE_OPENAI_API_KEY=fixture-key\n"
+        } else {
+            "FILE_TEST_PROVIDER=openai\nOPENAI_URL=https://file.fixture.invalid/v1\nOPENAI_API_KEY=fixture-key\n"
+        },
     )?;
     app.artisan(["migrate", "--force"])
         .await
@@ -454,14 +470,21 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
     let factory = app.app().make::<Factory>().await?;
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
+    let prefix = if azure { "/openai/v1" } else { "/v1" };
     factory.fake(move |request| {
+        if azure {
+            assert_eq!(request.headers()["api-key"], "fixture-key");
+            assert!(!request.headers().contains_key("authorization"));
+        } else {
+            assert_eq!(request.headers()["authorization"], "Bearer fixture-key");
+        }
         let body = match observed.fetch_add(1, Ordering::SeqCst) {
             0 => {
-                assert_eq!(request.url().path(), "/v1/files/file-fixture");
+                assert_eq!(request.url().path(), format!("{prefix}/files/file-fixture"));
                 json!({"id":"file-fixture","filename":"report.pdf"})
             }
             call @ (1..=4) => {
-                assert_eq!(request.url().path(), "/v1/responses");
+                assert_eq!(request.url().path(), format!("{prefix}/responses"));
                 let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
                 assert_eq!(body["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
                 if call == 2 {
