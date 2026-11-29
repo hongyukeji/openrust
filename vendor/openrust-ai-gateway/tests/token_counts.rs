@@ -121,6 +121,11 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                     "gemini-peer":{"key_env":"GEMINI_CACHE_COUNT_PEER","models":["gemini-public"]}
                 });
                 gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+                let rates = json!({"currency":"USD","input":"1000","output":"2000"});
+                gateway["billing"] = json!({"enabled":true,"version":"cache-count-fixture",
+                    "upstream":{"gemini":{"gemini-private":rates}},
+                    "downstream":{"gemini-public":rates,"gemini-other":rates}
+                });
             }
             if env.get("AZURE_COUNT_KEY").is_some() {
                 gateway["models"]["azure-count"] =
@@ -179,8 +184,13 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                     "storage_prefix":"gs://fixture-bucket/count/","key_env":"VERTEX_COUNT_TOKEN"}}}));
             }
             if env.get("GEMINI_CACHE_COUNT_PEER").is_some() {
+                let connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
+                    (Some(url), _) => json!({"driver":"pgsql","url":url}),
+                    (_, Some(url)) => json!({"driver":"mysql","url":url}),
+                    _ => json!({"driver":"sqlite","database":base.join("gemini-count.sqlite")}),
+                };
                 values.insert("database".into(),json!({"default":"fixture","connections":{
-                    "fixture":{"driver":"sqlite","database":base.join("gemini-count.sqlite")}
+                    "fixture":connection
                 }}));
             }
             if env.get("MEDIA_ALIAS_FIXTURE").as_deref() == Some("true") {
@@ -1090,6 +1100,10 @@ async fn gemini_count_binds_cached_content_to_key_and_model() -> Result<(), Test
         .unwrap()
         .to_owned();
     assert_ne!(cache, "cachedContents/private-cache");
+    let report = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+    report.assert_successful();
+    let before: Value = serde_json::from_str(&report.stdout)?;
+    assert!(before["charges"].is_array());
 
     let count_body = json!({"generateContentRequest":{"contents":contents,"cachedContent":cache}});
     for (model, key, body, expected) in [
@@ -1140,6 +1154,8 @@ async fn gemini_count_binds_cached_content_to_key_and_model() -> Result<(), Test
         .unwrap();
     assert_eq!(count["resource_id"], cache);
     assert!(count["input_tokens"].is_null() && count["cached_input_tokens"].is_null());
+    assert!(count["output_tokens"].is_null());
+    assert_eq!(ledger["charges"], before["charges"]);
     upstream.abort();
     Ok(())
 }
