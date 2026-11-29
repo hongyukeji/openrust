@@ -3026,28 +3026,46 @@ async fn disabled_routes_are_unavailable() -> TestResult {
 
 #[tokio::test]
 async fn background_response_keeps_one_usage_attempt_across_status_reads() -> TestResult {
-    background_response(false, false, false).await
+    background_response(BackgroundResponseCase::Poll).await
 }
 
 #[tokio::test]
 async fn background_response_resumes_an_interrupted_stream_and_settles_once() -> TestResult {
-    background_response(true, false, false).await
+    background_response(BackgroundResponseCase::Stream).await
 }
 
 #[tokio::test]
 async fn background_response_recovers_without_client_polling() -> TestResult {
-    background_response(false, true, false).await
+    background_response(BackgroundResponseCase::Recover).await
 }
 
 #[tokio::test]
 async fn background_response_expiry_preserves_provider_cost_for_reconciliation() -> TestResult {
-    background_response(false, true, true).await
+    background_response(BackgroundResponseCase::Expire).await
 }
 
-async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> TestResult {
+#[tokio::test]
+async fn background_response_cancellation_settles_only_provider_cost() -> TestResult {
+    background_response(BackgroundResponseCase::Cancel).await
+}
+
+enum BackgroundResponseCase {
+    Poll,
+    Stream,
+    Recover,
+    Expire,
+    Cancel,
+}
+
+async fn background_response(case: BackgroundResponseCase) -> TestResult {
+    use BackgroundResponseCase::*;
+    let streaming = matches!(case, Stream);
+    let recovery = matches!(case, Recover | Expire);
+    let expiry = matches!(case, Expire);
+    let cancellation = matches!(case, Cancel);
     let window = if streaming {
         "soonest"
-    } else if recovery {
+    } else if recovery || cancellation {
         "2h"
     } else {
         "8h"
@@ -3090,6 +3108,11 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         ];
         let mut cancel_requests = json_requests.to_vec();
         let cancel_path = "POST /private/v1/responses/resp_fixture/cancel HTTP/1.1";
+        let cancellation_requests = [
+            json_requests[0],
+            (cancel_path, "cancelled"),
+            (cancel_path, "cancelled"),
+        ];
         cancel_requests.splice(
             3..4,
             [(cancel_path, "completed"), (cancel_path, "completed")],
@@ -3113,6 +3136,8 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         );
         let requests = if streaming {
             &stream_requests[..]
+        } else if cancellation {
+            &cancellation_requests[..]
         } else if recovery && !expiry {
             &recovery_requests[..]
         } else if expiry {
@@ -3167,7 +3192,11 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
             }
             let usage = if matches!(
                 status,
-                "completed" | "mismatched_event" | "invalid_output" | "invalid_object"
+                "completed"
+                    | "cancelled"
+                    | "mismatched_event"
+                    | "invalid_output"
+                    | "invalid_object"
             ) {
                 json!({"input_tokens":14,"output_tokens":2,"total_tokens":16})
             } else {
@@ -3243,6 +3272,8 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
         "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=upstream-fixture\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_OTHER=other-caller\nBACKGROUND_TEST_PREFIX={}\n",
         if streaming {
             "bgs_"
+        } else if cancellation {
+            "bgc_"
         } else if expiry {
             "bge_"
         } else if recovery {
@@ -3323,6 +3354,54 @@ async fn background_response(streaming: bool, recovery: bool, expiry: bool) -> T
     };
     let id = created["id"].as_str().unwrap();
     assert_ne!(id, "resp_fixture");
+    if cancellation {
+        for (name, flag) in [("team", None), ("openai", Some("--account"))] {
+            let balance = app
+                .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+                .await;
+            balance.assert_successful();
+            assert_eq!(
+                serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+                "0.15"
+            );
+        }
+        let cancel = format!("/v1/responses/{id}/cancel");
+        for _ in 0..2 {
+            let response = send(&mut app, &cancel, token, Some(json!({}))).await?;
+            response.assert_ok();
+            assert_eq!(response.json::<Value>()?["status"], "cancelled");
+        }
+        let result = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+        result.assert_successful();
+        let report: Value = serde_json::from_str(&result.stdout)?;
+        assert_eq!(report["usage"].as_array().unwrap().len(), 1);
+        assert_eq!(report["usage"][0]["outcome"], "background_cancelled");
+        assert_eq!(report["usage"][0]["output_tokens"], 2);
+        let charges = report["charges"].as_array().unwrap();
+        assert_eq!(charges.len(), 2);
+        for (direction, state, amount) in [
+            ("cost", "priced", "0.09"),
+            ("receivable", "not_billable", "0"),
+        ] {
+            let charge = charges
+                .iter()
+                .find(|charge| charge["direction"] == direction)
+                .unwrap();
+            assert_eq!(charge["state"], state);
+            assert_eq!(charge["amount"], amount);
+        }
+        for (name, flag, booked) in [("team", None, "0"), ("openai", Some("--account"), "0.09")] {
+            let balance = app
+                .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+                .await;
+            balance.assert_successful();
+            let balance: Value = serde_json::from_str(&balance.stdout)?;
+            assert_eq!(balance["reserved"], "0");
+            assert_eq!(balance["booked_within_limit"], booked);
+        }
+        upstream.await?;
+        return Ok(());
+    }
     if recovery {
         let balance = app
             .artisan(["ai:gateway:budget:show", "openai", "--account"])
@@ -3985,12 +4064,12 @@ fn background_app_with_schedule(
                 "completion_windows":{"2h":{"input":"5000","output":"10000"},
                     "8h":{"input":"2000","output":"4000"}}});
             let background_prefix = env.get("BACKGROUND_TEST_PREFIX");
-            if matches!(background_prefix.as_deref(), Some("bgr_" | "bge_")) {
+            if matches!(background_prefix.as_deref(), Some("bgr_" | "bge_" | "bgc_")) {
                 tariff["completion_windows"].as_object_mut().unwrap().remove("8h");
                 gateway["accounts"]["openai"]["budget"] =
                     json!({"currency":"USD","daily_limit":"1","max_output_tokens":5});
             }
-            if background_prefix.as_deref() == Some("bge_") {
+            if matches!(background_prefix.as_deref(), Some("bge_" | "bgc_")) {
                 gateway["groups"]["team"] = json!({"models":["public-responses"],
                     "budget":{"currency":"USD","daily_limit":"1","max_output_tokens":5}});
                 gateway["keys"]["general"]["group"] = "team".into();
