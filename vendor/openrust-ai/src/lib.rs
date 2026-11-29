@@ -159,7 +159,10 @@ pub use middleware::{
 pub use models::{ModelCatalog, ModelInfo};
 pub use provider_options::ProviderOptions;
 pub use provider_tool::{ProviderTool, ProviderToolResult};
-pub use request_context::{INVOCATION_HEADER, MODEL_TURN_HEADER};
+pub use request_context::{
+    INVOCATION_HEADER, MODEL_TURN_HEADER, PARENT_INVOCATION_HEADER, PARENT_MODEL_TURN_HEADER,
+    PARENT_TOOL_INVOCATION_HEADER,
+};
 pub use reranking::{
     PendingReranking, RankedDocument, Reranking, RerankingOptions, RerankingPrompt,
     RerankingProvider, RerankingResponse, Reranks,

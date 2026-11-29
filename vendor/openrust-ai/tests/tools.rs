@@ -358,6 +358,9 @@ async fn http_fixture_with_status(
                 for name in [
                     openrust_ai::INVOCATION_HEADER,
                     openrust_ai::MODEL_TURN_HEADER,
+                    openrust_ai::PARENT_INVOCATION_HEADER,
+                    openrust_ai::PARENT_MODEL_TURN_HEADER,
+                    openrust_ai::PARENT_TOOL_INVOCATION_HEADER,
                 ] {
                     if key.eq_ignore_ascii_case(name) {
                         usage_context.insert(name.into(), value.trim().into());
@@ -823,7 +826,13 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
-            .with_config(support::config)
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["deepseek"]["forward_usage_context"] = true.into();
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
             .with_routing(Routing::default().web(|| {
                 Route::get("/child-stream", || async {
                     for (success, structured) in [(true, false), (false, false), (true, true)] {
@@ -924,6 +933,26 @@ async fn parent_stream_delivers_child_activity_before_tool_result() -> TestResul
     app.get("/child-stream").await?.assert_ok();
     let requests = requests.await?;
     assert_eq!(requests.len(), 10);
+    for requests in requests[..9].chunks_exact(3) {
+        use openrust_ai::{
+            INVOCATION_HEADER, MODEL_TURN_HEADER, PARENT_INVOCATION_HEADER,
+            PARENT_MODEL_TURN_HEADER, PARENT_TOOL_INVOCATION_HEADER,
+        };
+        let parent = &requests[0]["fixture_usage_context"];
+        let child = &requests[1]["fixture_usage_context"];
+        let resumed = &requests[2]["fixture_usage_context"];
+        assert_eq!(parent[MODEL_TURN_HEADER], "0");
+        assert_eq!(child[MODEL_TURN_HEADER], "0");
+        assert_eq!(child[PARENT_INVOCATION_HEADER], parent[INVOCATION_HEADER]);
+        assert_eq!(child[PARENT_MODEL_TURN_HEADER], parent[MODEL_TURN_HEADER]);
+        assert_ne!(child[INVOCATION_HEADER], parent[INVOCATION_HEADER]);
+        assert!(openrust::support::Str::is_ulid(
+            child[PARENT_TOOL_INVOCATION_HEADER].as_str().unwrap()
+        ));
+        assert_eq!(resumed[INVOCATION_HEADER], parent[INVOCATION_HEADER]);
+        assert_eq!(resumed[MODEL_TURN_HEADER], "1");
+        assert!(resumed.get(PARENT_INVOCATION_HEADER).is_none());
+    }
     assert_eq!(requests[7]["response_format"]["type"], "json_schema");
     assert_eq!(
         requests[8]["messages"].as_array().unwrap().last().unwrap()["content"],

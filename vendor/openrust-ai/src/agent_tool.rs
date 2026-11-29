@@ -141,10 +141,18 @@ impl<A: Agent> Tool for AgentTool<A> {
                 .filter(|task| !task.trim().is_empty())
                 .ok_or(AiError::InvalidToolArguments)?;
             let Ok(sender) = CHILD_EVENTS.try_with(Clone::clone) else {
-                return (self.prompt)(&self.agent, task).await;
+                return crate::request_context::in_child(
+                    request.tool_invocation_id(),
+                    (self.prompt)(&self.agent, task),
+                )
+                .await;
             };
             let id = request.tool_call_id();
-            let result = self.consume_child(task, id, &sender).await;
+            let result = crate::request_context::in_child(
+                request.tool_invocation_id(),
+                self.consume_child(task, id, &sender),
+            )
+            .await;
             send_activity(
                 &sender,
                 id,

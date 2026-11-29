@@ -661,6 +661,9 @@ fn configured_headers(headers: &BTreeMap<String, String>) -> AiResult<HeaderMap>
             name.as_str(),
             crate::request_context::INVOCATION_HEADER
                 | crate::request_context::MODEL_TURN_HEADER
+                | crate::request_context::PARENT_INVOCATION_HEADER
+                | crate::request_context::PARENT_MODEL_TURN_HEADER
+                | crate::request_context::PARENT_TOOL_INVOCATION_HEADER
                 | "authorization"
                 | "proxy-authorization"
                 | "api-key"
