@@ -991,6 +991,8 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
 
 #[tokio::test]
 async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> TestResult {
+    use futures_util::StreamExt;
+
     struct Catalog(Arc<Lookup>);
 
     impl Agent for Catalog {
@@ -1009,11 +1011,37 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
         {"type":"thought","signature":"opaque-fixture-signature"},
         {"type":"function_call","id":"call_fixture","name":"lookup","arguments":{"sku":"demo"}}
     ]);
-    let (url, calls) = native_fixture("v1beta", "interactions", "x-goog-api-key", "fixture-key", vec![
+    let replies = [
         json!({"status":"requires_action","steps":native,"usage":{"total_input_tokens":3,"total_output_tokens":2}}),
         json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"four remaining"}]}],"usage":{"total_input_tokens":6,"total_output_tokens":4}}),
         json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"still four"}]}]}),
-    ]).await;
+    ];
+    let frames = [
+        json!({"event_type":"interaction.created","interaction":{"id":"fixture"}}),
+        json!({"event_type":"step.start","index":0,"step":{"type":"model_output"}}),
+        json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"confirmed"}}),
+        json!({"event_type":"step.stop","index":0}),
+        json!({"event_type":"interaction.completed","interaction":{"id":"fixture","status":"completed"}}),
+    ];
+    let replies = replies
+        .into_iter()
+        .map(|response| ("application/json", response.to_string()))
+        .chain([(
+            "text/event-stream",
+            frames
+                .iter()
+                .map(|frame| format!("data: {frame}\n\n"))
+                .collect(),
+        )])
+        .collect();
+    let (url, calls) = http_fixture(
+        "v1beta",
+        "interactions",
+        "x-goog-api-key",
+        "fixture-key",
+        replies,
+    )
+    .await;
     let mut app = TestApp::create(|builder| {
         builder
             .with_migrations(MIGRATIONS)
@@ -1061,7 +1089,7 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
                         .unwrap();
                     assert_eq!(next.response.text, "still four");
                     let different_model = catalog
-                        .r#continue(&first.conversation_id, owner)
+                        .r#continue(&first.conversation_id, owner.clone())
                         .prompt_with(
                             "Confirm demo again.",
                             PromptOptions {
@@ -1074,6 +1102,19 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
                         different_model,
                         Err(AiError::EndpointNotSupported)
                     ));
+                    let streamed = catalog
+                        .r#continue(&first.conversation_id, owner)
+                        .stream("Check once more.")
+                        .await
+                        .unwrap();
+                    let mut events = streamed.response.into_stream();
+                    let mut completed = false;
+                    while let Some(event) = events.next().await {
+                        if matches!(event.unwrap().data, StreamEventData::StreamEnd { .. }) {
+                            completed = true;
+                        }
+                    }
+                    assert!(completed);
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     "verified"
                 })?;
@@ -1091,7 +1132,7 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
         .assert_successful();
     app.get("/interaction-tool").await?.assert_ok();
     let calls = calls.await?;
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 4);
     assert_eq!(calls[0]["tools"][0]["type"], "function");
     assert_eq!(
         calls[0]["tools"][0]["parameters"]["required"],
@@ -1115,6 +1156,14 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
     assert_eq!(calls[2]["input"][3], *result);
     assert_eq!(calls[2]["input"][4]["content"][0]["text"], "four remaining");
     assert_eq!(calls[2]["input"][5]["content"][0]["text"], "Confirm demo.");
+    assert_eq!(calls[3]["stream"], true);
+    assert_eq!(calls[3]["input"][1], native[0]);
+    assert_eq!(calls[3]["input"][2], native[1]);
+    assert_eq!(calls[3]["input"][3], *result);
+    assert_eq!(
+        calls[3]["input"].as_array().unwrap().last().unwrap()["content"][0]["text"],
+        "Check once more."
+    );
     Ok(())
 }
 
