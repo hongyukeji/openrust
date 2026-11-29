@@ -114,8 +114,22 @@ async fn gemini_interactions_images_require_a_successful_terminal_response()
 #[tokio::test]
 async fn sdk_image_generation_edits_and_storage_use_the_public_entry_points()
 -> Result<(), Box<dyn Error + Send + Sync>> {
+    image_generation_edits_and_storage("openai").await
+}
+
+#[tokio::test]
+async fn azure_images_use_the_configured_deployment_and_v1_path()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    image_generation_edits_and_storage("azure").await
+}
+
+async fn image_generation_edits_and_storage(
+    provider_name: &'static str,
+) -> Result<(), Box<dyn Error + Send + Sync>> {
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let address = upstream.local_addr()?;
+    let azure = provider_name == "azure";
+    let version_path = if azure { "/openai/v1" } else { "/v1" };
     let provider = tokio::spawn(async move {
         for (path, valid) in [
             ("generations", true),
@@ -129,7 +143,10 @@ async fn sdk_image_generation_edits_and_storage_use_the_public_entry_points()
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
             socket.read_line(&mut line).await.unwrap();
-            assert_eq!(line.trim_end(), format!("POST /v1/images/{path} HTTP/1.1"));
+            assert_eq!(
+                line.trim_end(),
+                format!("POST {version_path}/images/{path} HTTP/1.1")
+            );
             let mut size = 0;
             let mut kind = String::new();
             let mut authorized = false;
@@ -143,7 +160,9 @@ async fn sdk_image_generation_edits_and_storage_use_the_public_entry_points()
                 let value = value.trim();
                 match key.to_ascii_lowercase().as_str() {
                     "content-length" => size = value.parse().unwrap(),
-                    "authorization" => authorized = value == "Bearer image-fixture",
+                    "authorization" if !azure => authorized = value == "Bearer image-fixture",
+                    "api-key" if azure => authorized = value == "image-fixture",
+                    "authorization" => panic!("Azure 请求应使用 api-key"),
                     "content-type" => kind = value.into(),
                     _ => (),
                 }
@@ -263,7 +282,7 @@ async fn sdk_image_generation_edits_and_storage_use_the_public_entry_points()
                         .unwrap()
                         .landscape()
                         .attachments([first, second])
-                        .generate_with(Some("openai"), Some("image-override"))
+                        .generate_with(None, Some("image-override"))
                         .await
                         .unwrap();
                     assert_eq!(response.first_image().unwrap().content(), image.content());
@@ -281,9 +300,15 @@ async fn sdk_image_generation_edits_and_storage_use_the_public_entry_points()
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        format!(
-            "AI_IMAGE_PROVIDER=openai\nOPENAI_IMAGE_MODEL=image-default\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=image-fixture\n"
-        ),
+        if azure {
+            format!(
+                "AI_IMAGE_PROVIDER=azure\nAZURE_OPENAI_IMAGE_DEPLOYMENT=image-default\nAZURE_OPENAI_DEPLOYMENT=text-deployment\nAZURE_OPENAI_URL=http://{address}\nAZURE_OPENAI_API_KEY=image-fixture\n"
+            )
+        } else {
+            format!(
+                "AI_IMAGE_PROVIDER=openai\nOPENAI_IMAGE_MODEL=image-default\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=image-fixture\n"
+            )
+        },
     )?;
     assert_eq!(app.get("/images").await?.status(), StatusCode::OK);
     provider.await?;

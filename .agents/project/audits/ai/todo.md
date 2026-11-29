@@ -114,7 +114,7 @@
   - Windows x64 通过 HTTP 将两个匿名 Agent 广播作业派发到本地 Redis 8。一个独立 Artisan Worker 连续消费两项，回环 Responses 上游核对各自的具名连接、路径、Bearer 凭据及模型。日志广播驱动记录同一私有频道上的两组 `stream_start` 和 `stream_end`，调用标识分别关联且 Provider 未串用。该批覆盖 Redis 消费和作业间隔离，Reverb 私有授权、失败与大事件见已有验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s15-redis-worker-windows.log`。
 - [ ] **S16 Gemini 多模态向量**。核对文本和媒体输入、批次顺序、维度及用量。
 - [x] **S17 Azure 部署专用 Embeddings**。Windows x64 本地回环经公开 `Embeddings::for` 和 `generate_with` 验证资源根地址使用 `/openai/v1/embeddings`、`api-key` 和独立的向量部署名。双输入请求指定维度，客户端按输入顺序恢复上游倒序向量并保留用量。缓存与 Fake 共 3 项测试通过。日志见 `target/tmp/ai-s01-chat/s17-azure-embeddings-windows.log`。真实 Azure 部署见 E11。[Azure OpenAI v1 Embeddings](https://learn.microsoft.com/en-us/rest/api/microsoft-foundry/azureopenai/embeddings)
-- [ ] **S18 Azure 部署专用图像**。分别核对生成、适用的编辑、返回类型和 Storage 回读。
+- [x] **S18 Azure 部署专用图像**。Windows x64 回环通过公开 `Image` 入口验收 `/openai/v1/images/generations`、`/openai/v1/images/edits`、`api-key`、独立图像部署和逐次覆盖。生成返回 PNG 和图像 Token，私有 Storage 回读原字节并作为编辑素材上传。图像套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s18-azure-image-windows.log`。正式 Azure 部署及版本可用性见 E11。[Azure OpenAI 图像 REST 参考](https://learn.microsoft.com/en-us/azure/ai-foundry/openai/reference-preview-latest)
 - [ ] **S19 其余供应商能力组合**。按矩阵核对下列项目及其余证据空缺，每个组合记录模型、驱动和支持结论。
   - [ ] Cohere 文本。
   - [ ] OpenRouter 图像。
