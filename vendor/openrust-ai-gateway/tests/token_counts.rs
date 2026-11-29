@@ -173,7 +173,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"] = json!({"vertex":{"key_env":"VERTEX_COUNT_KEY","models":["vertex-count"]}});
             }
             let mut values = std::collections::BTreeMap::from([
-                ("app".into(), json!({"locale":env.get("TOKEN_COUNT_TEST_LOCALE").as_deref().unwrap_or("en"),"fallback_locale":"en"})),
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                 ("ai_gateway".into(),gateway),
                 ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
                 ("logging".into(),json!({"default":"usage","channels":{"usage":{"driver":"single","path":base.join("usage.log"),"formatter":"json"}}})),
@@ -1032,19 +1032,32 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
 
 #[tokio::test]
 async fn gemini_count_localizes_request_validation_errors() -> Result<(), TestError> {
+    use openrust::contracts::http::Kernel as _;
+    use std::sync::Arc;
+
+    let app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "AI_GATEWAY_ENABLED=true\nGEMINI_CALLER_KEY=owner\nGEMINI_CACHE_COUNT_PEER=peer\n",
+    )?;
+    let override_key = "gemini_count_cache_requires_config";
+    let override_message = "Placez le cache dans generateContentRequest.";
+    let overrides = app.app().lang_path("vendor/ai-gateway/fr");
+    fs::create_dir_all(&overrides)?;
+    fs::write(
+        overrides.join("errors.json"),
+        json!({(override_key):override_message}).to_string(),
+    )?;
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await?;
+    let kernel = Arc::new(kernel);
     let locales = [
         "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
         "vi", "zh-Hans", "zh-Hant", "sv",
     ];
+    let mut requests = Vec::new();
     for locale in locales {
         let catalog_locale = if locale == "sv" { "en" } else { locale };
-        let mut app = app::<false>()?;
-        fs::write(
-            app.root().join(".env.testing"),
-            format!(
-                "AI_GATEWAY_ENABLED=true\nGEMINI_CALLER_KEY=owner\nGEMINI_CACHE_COUNT_PEER=peer\nTOKEN_COUNT_TEST_LOCALE={catalog_locale}\n"
-            ),
-        )?;
         let catalog_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("lang")
             .join(catalog_locale)
@@ -1080,17 +1093,28 @@ async fn gemini_count_localizes_request_validation_errors() -> Result<(), TestEr
                 .header("x-goog-api-key", "owner")
                 .header("accept-language", locale)
                 .header("content-type", "application/json")
-                .body(Body::from(body.to_string()))?;
-            let response = app.call(request).await?;
-            assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{locale} {key}");
-            let error = response.json::<Value>()?;
-            assert_eq!(
-                error["error"]["status"], "INVALID_ARGUMENT",
-                "{locale} {key}"
-            );
-            assert_eq!(error["error"]["message"], catalog[key], "{locale} {key}");
+                .body(axum::body::Body::from(body.to_string()))?;
+            let expected = if locale == "fr" && key == override_key {
+                Value::from(override_message)
+            } else {
+                catalog[key].clone()
+            };
+            let kernel = Arc::clone(&kernel);
+            requests.push(async move {
+                let response = kernel.handle_transport(request).await;
+                assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{locale} {key}");
+                let body = axum::body::to_bytes(response.into_body(), 8192).await?;
+                let error: Value = serde_json::from_slice(&body)?;
+                assert_eq!(
+                    error["error"]["status"], "INVALID_ARGUMENT",
+                    "{locale} {key}"
+                );
+                assert_eq!(error["error"]["message"], expected, "{locale} {key}");
+                Ok::<_, TestError>(())
+            });
         }
     }
+    futures_util::future::try_join_all(requests).await?;
     Ok(())
 }
 
