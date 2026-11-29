@@ -89,6 +89,7 @@
   - [x] Windows x64 文本套件 11 项通过。OpenAI Responses 的普通请求和 SSE 均从手动历史发送相同的 `input_file.file_id`，SSE 返回文本和完成事件。另一具名连接的两种入口均在调用供应商之前拒绝引用。日志见 `target/tmp/ai-f03-1d24ab7ba/s11-file-attachment-sse-windows.log`。
   - [x] `Files::get` 或 `Files::put` 返回的文件可通过 `FileResponse::attachment` 绑定到原连接。Windows x64 单元、会话与文本测试 20 项通过。公开请求入口验证手动历史发送 `input_file.file_id`，同一地址及凭据上的另一具名连接被拒绝且未出站。当前支持 OpenAI Responses 的进程内引用，流式与持久会话恢复仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s11-file-attachment-windows.log`。
 - [ ] **S12 剩余原生协议状态回放**。逐家核对文件、原生签名或推理块及工具结果，保留已验收的 Bedrock 和普通工具历史证据。
+  - Windows x64 的 SDK 单元、工具和会话测试共 31 项通过。覆盖 Anthropic 原始签名推理、服务端搜索结果与本地工具的同轮回传，Gemini GenerateContent 思考签名和函数结果，Gemini Interactions 原生步骤及 SQLite 续轮，xAI 同轮加密推理与本地函数，普通历史仅回放已回答的调用，以及 Anthropic 和 Gemini 原生媒体排除。该批使用回环协议夹具。日志见 `target/tmp/ai-f03-1d24ab7ba/s12-native-replay-baseline-windows.log`。
 - [ ] **S13 匿名与结构化 Agent 排队**。通过独立 Worker 核对派发、序列化、Schema 输出、回调和失败重试。
 - [ ] **S14 Worker 恢复附件**。跨进程从私有磁盘读回附件，核对文件缺失、过期及重试。
 - [ ] **S15 队列与广播组合**。分别验收适用队列后端、作业间 Provider 隔离、私有频道授权、失败及大事件。
