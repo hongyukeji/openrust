@@ -7,7 +7,7 @@ use openrust::{
     support::facades::{Lang, Route},
     testing::TestApp,
 };
-use openrust_ai::{Agent, AgentTool, CanActAsTool, Tool};
+use openrust_ai::{Agent, AgentTool, CanActAsTool, LoadSkill, SimilaritySearch, Skill, Tool};
 use serde_json::Value;
 
 struct ChildAgent;
@@ -29,7 +29,7 @@ impl CanActAsTool for ChildAgent {
 }
 
 #[tokio::test]
-async fn child_agent_metadata_uses_the_request_locale_and_keeps_tool_contracts()
+async fn built_in_tool_metadata_uses_the_request_locale_and_keeps_tool_contracts()
 -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let default = AgentTool::new(ChildAgent);
     assert!(default.description().contains("ChildAgent"));
@@ -41,6 +41,15 @@ async fn child_agent_metadata_uses_the_request_locale_and_keeps_tool_contracts()
                 Route::get("/tools", || async {
                     let default = AgentTool::new(ChildAgent);
                     let custom = ChildAgent.into_tool();
+                    let search = SimilaritySearch::using(|_| Box::pin(async { Ok(Vec::new()) }));
+                    let custom_search =
+                        SimilaritySearch::using(|_| Box::pin(async { Ok(Vec::new()) }))
+                            .with_description("Search the catalog.");
+                    let skill = LoadSkill::new([Skill::new(
+                        "fixture",
+                        "Catalog instructions",
+                        "Keep this body private.",
+                    )]);
                     assert_eq!(default.name(), "ChildAgent");
                     assert_eq!(custom.name(), "custom_agent");
                     for locale in [
@@ -72,6 +81,38 @@ async fn child_agent_metadata_uses_the_request_locale_and_keeps_tool_contracts()
                                 );
                                 assert_eq!(schema["required"], serde_json::json!(["task"]));
                             }
+                            let text = &catalog["similarity_search"];
+                            assert_eq!(
+                                search.localized_description(),
+                                text["description"].as_str().unwrap()
+                            );
+                            assert_eq!(
+                                custom_search.localized_description(),
+                                "Search the catalog."
+                            );
+                            let schema = Type::from(search.schema(JsonSchemaTypeFactory))
+                                .to_array()
+                                .unwrap();
+                            assert_eq!(schema["properties"]["query"]["description"], text["query"]);
+                            assert_eq!(schema["required"], serde_json::json!(["query"]));
+
+                            let text = &catalog["load_skill"];
+                            let description = format!(
+                                "{}\n\n{}\n- fixture: Catalog instructions",
+                                text["description"].as_str().unwrap(),
+                                text["available"].as_str().unwrap()
+                            );
+                            assert_eq!(skill.localized_description(), description);
+                            let schema = Type::from(skill.schema(JsonSchemaTypeFactory))
+                                .to_array()
+                                .unwrap();
+                            assert_eq!(schema["properties"]["name"]["description"], text["name"]);
+                            assert_eq!(schema["properties"]["path"]["description"], text["path"]);
+                            assert_eq!(
+                                schema["properties"]["name"]["enum"],
+                                serde_json::json!(["fixture"])
+                            );
+                            assert_eq!(schema["required"], serde_json::json!(["name"]));
                         })
                         .await
                         .unwrap();
