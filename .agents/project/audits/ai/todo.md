@@ -307,6 +307,7 @@
   - [x] Windows x64 Release 验证 `/v1/usage` 按当前 Key 汇总。两个 Key 调用同一模型，各自只看到自己的 14／2 和 8／5 输入与输出 Token，与 Artisan 账本一致。附加 `key` 和 `key_id` 参数未改变归属，历史日期窗口清空模型统计并保留累计用量，无效 `days` 返回 400。汇总响应带 `no-store`，查询未出站。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-usage-owner-d276e4fb/evidence.json`。
   - [x] Windows x64 Release 使用同一语音模型的两个 Key 验证 xAI 自定义音色归属。另一 Key 在版本化和根路径得到空列表，详情、更新、下载和删除共八次返回 404，均未转发。所有者上传 WAV 后，两套路径均使用同一个公开 ID 并逐字节返回原样本。更新和删除成功，删除后详情在出站前返回 404。管理操作未产生合成用量。正式 Enterprise 环境见 E09。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-xai-voice-owner-db7bb28a/evidence.json`。
   - [x] Windows x64 Release 验证 `/v1/tts` 和 `/tts` 的自定义音色绑定。另一把有同模型权限的 Key 使用公开音色 ID，或所有者直接使用原生 ID，均在出站前返回 404。所有者通过两个入口合成时，回环上游收到还原后的原生音色 ID，返回的 WAV 字节一致，SQLite 仅登记所有者的两笔合成用量。删除音色后再合成返回 404。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-xai-tts-owner-133cd4f0/evidence.json`。
+  - [x] Windows x64 Release 用 OpenAI Live 回环夹具验证 `POST /v1/live` 和 Sideband 归属。创建返回 SDP 与公开控制路径。同模型的另一把 Key 发起 WebSocket 升级得到 404，所有者直接使用普通 GET 得到 426，二者均未触发上游连接。所有者升级后收到会话事件。此轮在隔离应用停用后台观察器以单独追踪前台连接，SQLite 仅有所有者的创建用量记录。真实媒体和 Codex 见 E11／G21。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-live-owner-bd056b80/evidence.json`。
 - [x] **F03 发布候选 feature 矩阵**。固定源码 `1d24ab7ba` 的 Windows x64 Release 构建通过配置缓存、路由装配和无凭据启动验收，覆盖关闭 AI、仅 SDK、网关运行时关闭和开启四种模式。
   - [x] Windows x64 开发构建以同一源码快照通过关闭 AI、仅 SDK、编译网关但关闭运行时开关、无凭据启用网关四种装配。发布候选仍需按正式制品复验。
 - [x] **F04 发布模板与独立消费者**。发布配置、生成器模板和迁移，编译生成产物并实测 Release HTTP、Artisan 和适用 Worker。
