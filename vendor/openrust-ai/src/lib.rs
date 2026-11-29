@@ -96,7 +96,7 @@ pub use agent_queue::{AgentQueueCatch, AgentQueueThen, QueueableAgent, QueuedAge
 pub use agent_tool::{AgentTool, CanActAsTool};
 pub use approval_turn::{ApprovalResponse, PendingToolApprovals};
 pub use approvals::{Approval, Decision, Decisions, PendingApproval};
-pub use attachments::{Attachment, DocumentAttachment};
+pub use attachments::{Attachment, DocumentAttachment, ProviderFileAttachment};
 pub use audio::{
     Audio, AudioFormat, AudioPrompt, AudioProvider, AudioResponse, AudioVoice,
     PendingAudioGeneration, ToAudio,

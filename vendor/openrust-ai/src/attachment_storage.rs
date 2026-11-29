@@ -55,6 +55,12 @@ pub(crate) async fn write(
     attachments: &[Attachment],
 ) -> AiResult<StoredFiles> {
     validate_prompt_attachments(attachments, &[])?;
+    if attachments
+        .iter()
+        .any(|attachment| matches!(attachment, Attachment::ProviderFile(_)))
+    {
+        return Err(AiError::AttachmentsNotSupported);
+    }
     let mut files = StoredFiles(Vec::with_capacity(attachments.len()));
     if attachments.is_empty() {
         return Ok(files);
@@ -72,6 +78,7 @@ pub(crate) async fn write(
                 Some(document.filename().to_owned()),
                 document.mime(),
             ),
+            Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
         };
         let path = format!("{directory}/{}", Str::ulid());
         let reference = AttachmentReference {

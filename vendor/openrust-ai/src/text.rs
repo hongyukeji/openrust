@@ -697,7 +697,9 @@ impl OpenAiTextProvider {
                             ..Default::default()
                         })
                     }
-                    Attachment::Document(_) => return Err(AiError::AttachmentsNotSupported),
+                    Attachment::Document(_) | Attachment::ProviderFile(_) => {
+                        return Err(AiError::AttachmentsNotSupported);
+                    }
                 });
             }
             ChatCompletionRequestUserMessageContent::Array(parts)
@@ -821,6 +823,10 @@ impl OpenAiTextProvider {
                 file_data: Some(document.data_url()),
                 ..Default::default()
             }),
+            Attachment::ProviderFile(file) => InputContent::InputFile(InputFileContent {
+                file_id: Some(file.id.clone()),
+                ..Default::default()
+            }),
         }));
         EasyInputContent::ContentList(parts)
     }
@@ -903,6 +909,19 @@ impl OpenAiTextProvider {
     }
 
     fn request_body(&self, prompt: &AgentPrompt<'_>, stream: bool) -> AiResult<Value> {
+        for attachment in prompt.attachments.iter().chain(
+            prompt
+                .messages
+                .iter()
+                .flat_map(|message| &message.attachments),
+        ) {
+            if let Attachment::ProviderFile(file) = attachment
+                && (!matches!(self.protocol, OpenAiProtocol::Responses)
+                    || !Arc::ptr_eq(&file.scope, self.connection.resource_scope()))
+            {
+                return Err(AiError::AttachmentsNotSupported);
+            }
+        }
         let mut body = match self.protocol {
             OpenAiProtocol::ChatCompletions | OpenAiProtocol::Mistral | OpenAiProtocol::Groq => {
                 serde_json::to_value(self.chat_body(prompt, stream)?)

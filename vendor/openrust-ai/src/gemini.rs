@@ -86,19 +86,20 @@ impl GeminiTextProvider {
         .await
     }
 
-    fn message_parts(text: &str, attachments: &[Attachment]) -> Vec<Value> {
+    fn message_parts(text: &str, attachments: &[Attachment]) -> AiResult<Vec<Value>> {
         let mut parts = Vec::new();
         if attachments.is_empty() || !text.trim().is_empty() {
             parts.push(json!({"text":text}));
         }
-        parts.extend(attachments.iter().map(|attachment| {
+        for attachment in attachments {
             let (mime, content) = match attachment {
                 Attachment::Image(image) => (image.mime(), image.content()),
                 Attachment::Document(document) => (document.mime(), document.content()),
+                Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
             };
-            json!({"inlineData":{"mimeType":mime,"data":Str::to_base64(content)}})
-        }));
-        parts
+            parts.push(json!({"inlineData":{"mimeType":mime,"data":Str::to_base64(content)}}));
+        }
+        Ok(parts)
     }
 
     fn function_result(result: &ToolResult, id: Option<Value>) -> Value {
@@ -148,7 +149,7 @@ impl GeminiTextProvider {
             let (role, parts) = match message.role {
                 MessageRole::User => (
                     "user",
-                    Self::message_parts(&message.content, &message.attachments),
+                    Self::message_parts(&message.content, &message.attachments)?,
                 ),
                 MessageRole::Assistant => {
                     let mut parts = Vec::new();
@@ -181,7 +182,7 @@ impl GeminiTextProvider {
             };
             contents.push(json!({"role":role,"parts":parts}));
         }
-        let parts = Self::message_parts(prompt.text.prompt, prompt.attachments);
+        let parts = Self::message_parts(prompt.text.prompt, prompt.attachments)?;
         contents.push(json!({"role":"user","parts":parts}));
         let mut body = json!({"contents":contents});
         if !prompt.text.instructions.is_empty() {

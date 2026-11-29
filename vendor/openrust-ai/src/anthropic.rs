@@ -61,6 +61,7 @@ impl AnthropicTextProvider {
                     "type":"document","title":document.filename(),
                     "source":{"type":"text","media_type":"text/plain","data":document.text()?}
                 }),
+                Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
             });
         }
         Ok(Value::Array(blocks))

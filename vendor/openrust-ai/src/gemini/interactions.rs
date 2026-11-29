@@ -407,6 +407,7 @@ fn text_step(kind: &str, text: &str, attachments: &[Attachment]) -> AiResult<Val
                 ("document", document.mime(), document.content())
             }
             Attachment::Document(_) => return Err(AiError::EndpointNotSupported),
+            Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
         };
         content.push(json!({"type":kind,"mime_type":mime,"data":Str::to_base64(bytes)}));
     }

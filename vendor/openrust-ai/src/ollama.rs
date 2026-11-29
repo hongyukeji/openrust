@@ -345,7 +345,9 @@ fn user_message(text: &str, attachments: &[Attachment]) -> AiResult<Value> {
             .iter()
             .map(|attachment| match attachment {
                 Attachment::Image(image) => Ok(Str::to_base64(image.content())),
-                Attachment::Document(_) => Err(AiError::AttachmentsNotSupported),
+                Attachment::Document(_) | Attachment::ProviderFile(_) => {
+                    Err(AiError::AttachmentsNotSupported)
+                }
             })
             .collect::<AiResult<Vec<_>>>()?;
         message["images"] = json!(images);

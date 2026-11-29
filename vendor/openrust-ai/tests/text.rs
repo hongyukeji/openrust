@@ -26,6 +26,80 @@ use tokio::{
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult {
+    use openrust::http::client::{Factory, Response as ClientResponse};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(|path, env| {
+                let mut config = support::config(path, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["other"] = ai["providers"]["openai"].clone();
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/file-attachment", || async {
+                    let file = openrust_ai::Files::get("file-fixture", Some("openai"))
+                        .await
+                        .unwrap();
+                    let agent = agent("").with_messages([Message::user_with_attachments(
+                        "Read the report",
+                        [file.attachment().unwrap()],
+                    )]);
+                    let options = |provider| PromptOptions {
+                        provider: Some(provider),
+                        model: Some("fixture"),
+                        ..Default::default()
+                    };
+                    assert!(matches!(
+                        agent.prompt_with("continue", options("other")).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    assert_eq!(
+                        agent
+                            .prompt_with("continue", options("openai"))
+                            .await
+                            .unwrap()
+                            .text,
+                        "ok"
+                    );
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "OPENAI_URL=https://file.fixture.invalid/v1\nOPENAI_API_KEY=fixture-key\n",
+    )?;
+    app.boot().await?;
+    let factory = app.app().make::<Factory>().await?;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    factory.fake(move |request| {
+        let body = match observed.fetch_add(1, Ordering::SeqCst) {
+            0 => {
+                assert_eq!(request.url().path(), "/v1/files/file-fixture");
+                json!({"id":"file-fixture","filename":"report.pdf"})
+            }
+            1 => {
+                assert_eq!(request.url().path(), "/v1/responses");
+                let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(body["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
+                json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]})
+            }
+            _ => panic!("出现了意外的供应商请求"),
+        };
+        Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
+    });
+    app.get("/file-attachment").await?.assert_ok();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    Ok(())
+}
+
+#[tokio::test]
 async fn openai_resource_errors_keep_their_classification() -> TestResult {
     let (url, server) = upstream(
         "GET",

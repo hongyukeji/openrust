@@ -954,6 +954,7 @@ fn attachment_block(attachment: &Attachment) -> AiResult<ContentBlock> {
                     .map_err(|_| AiError::InvalidDocument)?,
             )
         }
+        Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
     })
 }
 

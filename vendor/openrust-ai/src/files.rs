@@ -317,6 +317,20 @@ impl FileResponse {
         self.provider.name()
     }
 
+    /// 将供应商确认的文件绑定到取得它的连接，作为文本请求附件。
+    pub fn attachment(&self) -> AiResult<crate::Attachment> {
+        let scope = self
+            .provider
+            .resource_scope()
+            .ok_or(AiError::AttachmentsNotSupported)?;
+        Ok(crate::Attachment::ProviderFile(
+            crate::ProviderFileAttachment {
+                id: self.file.id.clone(),
+                scope: scope.clone(),
+            },
+        ))
+    }
+
     pub(crate) fn uses_provider(&self, provider: &dyn FileProvider) -> bool {
         same_resource_scope(self.provider.as_ref(), provider)
     }

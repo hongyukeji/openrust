@@ -1,4 +1,4 @@
-use std::{fmt, path::Path};
+use std::{fmt, path::Path, sync::Arc};
 
 use bytes::Bytes;
 use openrust::{http::UploadedFile, support::Str};
@@ -17,7 +17,31 @@ pub(crate) const MAX_ATTACHMENT_BYTES: usize = 50_000_000;
 pub enum Attachment {
     Image(ImageAttachment),
     Document(DocumentAttachment),
+    ProviderFile(ProviderFileAttachment),
 }
+
+/// 绑定到取得此文件的连接的供应商文件引用。
+#[derive(Clone)]
+pub struct ProviderFileAttachment {
+    pub(crate) id: String,
+    pub(crate) scope: Arc<()>,
+}
+
+impl fmt::Debug for ProviderFileAttachment {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ProviderFileAttachment")
+            .finish_non_exhaustive()
+    }
+}
+
+impl PartialEq for ProviderFileAttachment {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && Arc::ptr_eq(&self.scope, &other.scope)
+    }
+}
+
+impl Eq for ProviderFileAttachment {}
 
 impl From<ImageAttachment> for Attachment {
     fn from(image: ImageAttachment) -> Self {
@@ -36,6 +60,7 @@ impl Attachment {
         match self {
             Self::Image(image) => image.content().len(),
             Self::Document(document) => document.content().len(),
+            Self::ProviderFile(_) => 0,
         }
     }
 }
