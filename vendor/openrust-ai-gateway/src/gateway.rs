@@ -1008,16 +1008,7 @@ impl Gateway {
         target: &Target,
         max_seconds: i64,
     ) -> Result<(Option<ChargePlan>, BudgetReservations), &'static str> {
-        let charges = self.billing.as_ref().map(|prices| {
-            prices.select(
-                &target.provider_name,
-                &target.upstream_model,
-                model,
-                key.rate_multiplier(),
-                false,
-                None,
-            )
-        });
+        let charges = self.video_charge_plan(key, model, target);
         let group = if let Some(group) = &key.group
             && let Some(budget) = &group.budget
         {
@@ -1043,31 +1034,50 @@ impl Gateway {
         Ok((charges, BudgetReservations { group, account }))
     }
 
+    pub(crate) fn video_charge_plan(
+        &self,
+        key: &Key,
+        model: &str,
+        target: &Target,
+    ) -> Option<ChargePlan> {
+        self.billing.as_ref().map(|prices| {
+            prices.select(
+                &target.provider_name,
+                &target.upstream_model,
+                model,
+                key.rate_multiplier(),
+                false,
+                None,
+            )
+        })
+    }
+
     pub(crate) async fn video_usage(
         &self,
         key: &Key,
-        task: &crate::usage::xai_video_tasks::VideoTask,
+        task: (&str, &str, &'static str),
         target: &Target,
         operation: &'static str,
         lease: Option<ConcurrencyLease>,
         pricing: (Option<ChargePlan>, BudgetReservations),
     ) -> Result<Call, UsageAdmission> {
         let (charges, budget) = pricing;
+        let (id, model, endpoint) = task;
         self.record_usage(
             key,
-            &task.model,
+            model,
             target,
             UsageRoute {
-                endpoint: "videos",
+                endpoint,
                 image_metered: false,
             },
             CallIdentity {
-                request_id: &task.id,
+                request_id: id,
                 invocation: None,
             },
             AttemptAdmission {
                 input_characters: None,
-                resource_id: Some(task.id.clone()),
+                resource_id: Some(id.into()),
                 image_task_id: None,
                 lease,
                 quota: None,

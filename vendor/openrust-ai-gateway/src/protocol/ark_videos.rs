@@ -6,7 +6,13 @@ use openrust::{
 use serde_json::{Value, json};
 
 use super::{Gateway, HttpResult, Protocol, Target, admit, authorize, request_too_large};
-use crate::{session_affinity, usage::ark_video_tasks::ArkVideoTask};
+use crate::{
+    session_affinity,
+    usage::{
+        Settlement,
+        ark_video_tasks::{ArkVideoTask, ENDPOINT, PENDING},
+    },
+};
 
 const PROTOCOL: Protocol = Protocol::OpenAi;
 const TASKS: &str = "/contents/generations/tasks";
@@ -105,6 +111,24 @@ async fn create(request: &mut Request) -> HttpResult {
     if store.reserve_ark_video(&task, &owner).await.is_err() {
         return unavailable();
     }
+    let charges = gateway.video_charge_plan(&key, &task.model, target);
+    let Ok(mut attempt) = gateway
+        .video_usage(
+            &key,
+            (&task.id, &task.model, ENDPOINT),
+            target,
+            ENDPOINT,
+            None,
+            (charges, Default::default()),
+        )
+        .await
+    else {
+        return unavailable();
+    };
+    if !attempt.begin_dispatch().await {
+        return unavailable();
+    }
+    attempt.outcome("upstream_error");
     payload["model"] = json!(target.upstream_model);
     let adapter = target
         .provider
@@ -113,6 +137,7 @@ async fn create(request: &mut Request) -> HttpResult {
     let Ok(response) = adapter.create_ark_video(&payload).await else {
         return upstream_error();
     };
+    attempt.status(response.status());
     if !response.successful() {
         return provider_error(response.status());
     }
@@ -128,9 +153,14 @@ async fn create(request: &mut Request) -> HttpResult {
         return upstream_error();
     };
     task.upstream_id = id.to_owned();
-    if store.attach_ark_video(&task).await.is_err() {
+    let Some(attempt_id) = attempt.attempt_id() else {
+        return unavailable();
+    };
+    if store.attach_ark_video(&task, attempt_id).await.is_err() {
         return unavailable();
     }
+    attempt.outcome(PENDING);
+    attempt.defer_settlement();
     Response::json(StatusCode::OK, json!({"id":task.id}))
 }
 
@@ -189,12 +219,52 @@ async fn resource(request: &mut Request, delete: bool) -> HttpResult {
     if data["id"].as_str() != Some(task.upstream_id.as_str()) {
         return upstream_error();
     }
+    if let Some(settlement) = terminal_usage(&task, &data)
+        && store.finish_ark_video(&task, settlement).await.is_err()
+    {
+        return unavailable();
+    }
     data["id"] = json!(task.id);
     data["model"] = json!(task.model);
     if data["error"].is_object() {
         data["error"] = json!({"code":"upstream_error","message":"方舟视频任务执行失败"});
     }
     Response::json(StatusCode::OK, data)
+}
+
+fn terminal_usage(task: &ArkVideoTask, data: &Value) -> Option<Settlement> {
+    let outcome = match data["status"].as_str()? {
+        "succeeded" => "completed",
+        "failed" => "video_failed",
+        "expired" => "video_expired",
+        "cancelled" => "video_cancelled",
+        _ => return None,
+    };
+    let output = data["usage"]["completion_tokens"]
+        .as_i64()
+        .filter(|count| *count >= 0);
+    if outcome == "completed" && output.is_none() {
+        return None;
+    }
+    let mut context: openrust::log::LogContext = [
+        ("upstream_endpoint".into(), json!(ENDPOINT)),
+        ("upstream_request_id".into(), json!(task.upstream_id)),
+        ("status".into(), json!(StatusCode::OK.as_u16())),
+    ]
+    .into_iter()
+    .collect();
+    if let Some(output) = output {
+        context.insert("input_tokens".into(), json!(0));
+        context.insert("output_tokens".into(), json!(output));
+        context.insert("confirmed_error_usage".into(), json!(true));
+    }
+    let mut settlement = Settlement::from_context(outcome, &context, true);
+    // 上游资费随输入素材、模型版本和工具而变，按正式账单核销。
+    settlement.cost_pending = true;
+    if outcome == "video_cancelled" && output.is_none() {
+        settlement.state = "not_generated";
+    }
+    Some(settlement)
 }
 
 fn scope(model: &str, target: &Target) -> Option<String> {

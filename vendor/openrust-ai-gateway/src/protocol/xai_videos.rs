@@ -135,7 +135,14 @@ async fn submit(
         return unavailable();
     }
     let mut attempt = match gateway
-        .video_usage(&key, &task, target, name, lease, pricing)
+        .video_usage(
+            &key,
+            (&task.id, &task.model, "videos"),
+            target,
+            name,
+            lease,
+            pricing,
+        )
         .await
     {
         Ok(attempt) => attempt,

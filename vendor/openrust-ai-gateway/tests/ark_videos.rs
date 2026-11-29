@@ -22,6 +22,8 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             (2, "POST", ""),
             (1, "DELETE", "/cgt-1"),
             (1, "GET", "/cgt-1"),
+            (2, "GET", "/cgt-2"),
+            (2, "GET", "/cgt-2"),
         ] {
             let (stream, _) = timeout(Duration::from_secs(45), listener.accept()).await??;
             let mut socket = BufReader::new(stream);
@@ -59,7 +61,11 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             }
             let body = match method {
                 "POST" => json!({"id":format!("cgt-{index}")}),
-                "GET" => json!({"id":"cgt-1","model":"private-ark","status":"cancelled"}),
+                "GET" if index == 1 => {
+                    json!({"id":"cgt-1","model":"private-ark","status":"cancelled"})
+                }
+                "GET" => json!({"id":"cgt-2","model":"private-ark","status":"succeeded",
+                    "usage":{"completion_tokens":250000,"total_tokens":250000}}),
                 _ => json!({}),
             }
             .to_string();
@@ -85,6 +91,11 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
                 "c":{"key_env":"ARK_C","models":["other"]}
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["billing"] = json!({
+                "enabled":true,"version":"ark-fixture",
+                "upstream":{"ark":{"private-ark":{"currency":"USD","input":"0","output":"2"}}},
+                "downstream":{"public-ark":{"currency":"USD","input":"0","output":"4"}}
+            });
             let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"ark_","prefix_indexes":true}),
                 (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"ark_"}),
@@ -159,9 +170,12 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         .call(request("POST", tasks.into(), "ark-b", &draft)?)
         .await?;
     assert_eq!(denied.status(), StatusCode::NOT_FOUND);
-    app.call(request("POST", tasks.into(), "ark-a", &draft)?)
-        .await?
-        .assert_ok();
+    let completion = app
+        .call(request("POST", tasks.into(), "ark-a", &draft)?)
+        .await?;
+    completion.assert_ok();
+    let completion = completion.json::<Value>()?;
+    let completed_id = completion["id"].as_str().unwrap();
     let deleted = app
         .call(request(
             "DELETE",
@@ -182,6 +196,56 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         .await?;
     status.assert_ok();
     assert_eq!(status.json::<Value>()?["id"], id);
+    for _ in 0..2 {
+        let status = app
+            .call(request(
+                "GET",
+                format!("/v3{tasks}/{completed_id}"),
+                "ark-a",
+                &Value::Null,
+            )?)
+            .await?;
+        status.assert_ok();
+        assert_eq!(
+            status.json::<Value>()?["usage"]["completion_tokens"],
+            250000
+        );
+    }
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(Some("fixture"))?;
+    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
+    assert_eq!(
+        db.table("ai_gateway_usage")
+            .r#where("resource_id", "=", completed_id)
+            .r#where("upstream_request_id", "=", "cgt-2")
+            .r#where("outcome", "=", "completed")
+            .r#where("input_tokens", "=", 0_i64)
+            .r#where("output_tokens", "=", 250000_i64)
+            .count("*")
+            .await?,
+        1
+    );
+    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 4);
+    assert_eq!(
+        db.table("ai_gateway_charges")
+            .r#where("direction", "=", "receivable")
+            .r#where("state", "=", "priced")
+            .r#where("amount", "=", "1")
+            .count("*")
+            .await?,
+        1
+    );
+    assert_eq!(
+        db.table("ai_gateway_charges")
+            .r#where("direction", "=", "cost")
+            .r#where("state", "=", "awaiting_usage")
+            .count("*")
+            .await?,
+        1
+    );
     upstream.await??;
     Ok(())
 }

@@ -1,9 +1,11 @@
 use openrust::database::{DatabaseError, DatabaseResult, query::Record};
 
-use super::UsageStore;
+use super::{Settlement, UsageStore};
 use crate::managed_keys::text;
 
 const TABLE: &str = "ai_gateway_ark_video_tasks";
+pub(crate) const ENDPOINT: &str = "contents/generations/tasks";
+pub(crate) const PENDING: &str = "ark_video_pending";
 
 pub(crate) struct ArkVideoTask {
     pub(crate) id: String,
@@ -34,19 +36,72 @@ impl UsageStore {
         Ok(())
     }
 
-    pub(crate) async fn attach_ark_video(&self, task: &ArkVideoTask) -> DatabaseResult<()> {
-        let changed = self
+    pub(crate) async fn attach_ark_video(
+        &self,
+        task: &ArkVideoTask,
+        attempt: &str,
+    ) -> DatabaseResult<()> {
+        let (id, upstream, attempt) = (
+            task.id.clone(),
+            task.upstream_id.clone(),
+            attempt.to_owned(),
+        );
+        self.connection
+            .transaction(
+                move |tx| {
+                    let (id, upstream, attempt) = (id.clone(), upstream.clone(), attempt.clone());
+                    Box::pin(async move {
+                        let attached = tx
+                            .table(TABLE)
+                            .r#where("id", "=", id.as_str())
+                            .where_null("upstream_id")
+                            .update(Record::from([(
+                                "upstream_id".into(),
+                                upstream.as_str().into(),
+                            )]))
+                            .await?;
+                        let queued = tx
+                            .table(super::TABLE)
+                            .r#where("id", "=", attempt.as_str())
+                            .r#where("resource_id", "=", id.as_str())
+                            .where_not_null("dispatch_started_at")
+                            .where_null("finished_at")
+                            .update(Record::from([
+                                ("outcome".into(), PENDING.into()),
+                                ("upstream_request_id".into(), upstream.into()),
+                            ]))
+                            .await?;
+                        if attached != 1 || queued != 1 {
+                            return Err(DatabaseError::InvalidQuery("方舟视频任务登记状态已改变"));
+                        }
+                        Ok(())
+                    })
+                },
+                3,
+            )
+            .await
+    }
+
+    pub(crate) async fn finish_ark_video(
+        &self,
+        task: &ArkVideoTask,
+        settlement: Settlement,
+    ) -> DatabaseResult<()> {
+        let row = self
             .connection
-            .table(TABLE)
-            .r#where("id", "=", task.id.as_str())
-            .where_null("upstream_id")
-            .update(Record::from([(
-                "upstream_id".into(),
-                task.upstream_id.as_str().into(),
-            )]))
+            .table(super::TABLE)
+            .use_write_pdo()
+            .select(["id"])
+            .r#where("request_id", "=", task.id.as_str())
+            .r#where("resource_id", "=", task.id.as_str())
+            .r#where("upstream_endpoint", "=", ENDPOINT)
+            .r#where("outcome", "=", PENDING)
+            .where_null("finished_at")
+            .first()
             .await?;
-        if changed != 1 {
-            return Err(DatabaseError::InvalidQuery("方舟视频任务登记状态已改变"));
+        if let Some(row) = row {
+            self.finish_deferred(&text(&row, "id")?, &task.id, ENDPOINT, settlement)
+                .await?;
         }
         Ok(())
     }
