@@ -37,9 +37,23 @@ fn config(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, Config
     ]))
 }
 
-async fn upstream(count: usize, suffix: f32) -> (String, JoinHandle<Vec<Vec<String>>>) {
+async fn upstream(
+    count: usize,
+    suffix: f32,
+    azure: bool,
+) -> (String, JoinHandle<Vec<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    let (base, path, auth, credential) = if azure {
+        ("", "/openai/v1/embeddings", "api-key", "fixture-key")
+    } else {
+        (
+            "/v1",
+            "/v1/embeddings",
+            "authorization",
+            "Bearer fixture-key",
+        )
+    };
+    let url = format!("http://{}{base}", listener.local_addr().unwrap());
     let task = tokio::spawn(async move {
         let mut requests = Vec::new();
         for _ in 0..count {
@@ -50,7 +64,7 @@ async fn upstream(count: usize, suffix: f32) -> (String, JoinHandle<Vec<Vec<Stri
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
             socket.read_line(&mut line).await.unwrap();
-            assert_eq!(line.trim_end(), "POST /v1/embeddings HTTP/1.1");
+            assert_eq!(line.trim_end(), format!("POST {path} HTTP/1.1"));
             let mut size = 0;
             let mut authorized = false;
             loop {
@@ -63,14 +77,20 @@ async fn upstream(count: usize, suffix: f32) -> (String, JoinHandle<Vec<Vec<Stri
                 if key.eq_ignore_ascii_case("content-length") {
                     size = value.trim().parse().unwrap();
                 }
-                if key.eq_ignore_ascii_case("authorization") {
-                    authorized = value.trim() == "Bearer fixture-key";
+                if key.eq_ignore_ascii_case(auth) {
+                    authorized = value.trim() == credential;
                 }
+                assert!(!azure || !key.eq_ignore_ascii_case("authorization"));
             }
             assert!(authorized);
             let mut body = vec![0; size];
             socket.read_exact(&mut body).await.unwrap();
             let body: Value = serde_json::from_slice(&body).unwrap();
+            if azure {
+                assert_eq!(body["model"], "private-embedding-deployment");
+                assert_eq!(body["encoding_format"], "float");
+                assert_eq!(body["dimensions"], 2);
+            }
             let values: Vec<String> = serde_json::from_value(body["input"].clone()).unwrap();
             let data: Vec<_> = values.iter().enumerate().rev().map(|(index,value)| {
                 json!({"index":index,"embedding":[f32::from(value.as_bytes()[0]),suffix]})
@@ -97,8 +117,8 @@ async fn upstream(count: usize, suffix: f32) -> (String, JoinHandle<Vec<Vec<Stri
 
 #[tokio::test]
 async fn embeddings_cache_batches_partial_hits_and_separates_rebuilt_providers() -> TestResult {
-    let (primary, requests) = upstream(5, 1.0).await;
-    let (isolated, isolated_requests) = upstream(1, 2.0).await;
+    let (primary, requests) = upstream(5, 1.0, false).await;
+    let (isolated, isolated_requests) = upstream(1, 2.0, false).await;
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
@@ -195,5 +215,38 @@ async fn embeddings_cache_batches_partial_hits_and_separates_rebuilt_providers()
         ]
     );
     assert_eq!(isolated_requests.await?, [vec!["Alpha"]]);
+    Ok(())
+}
+#[tokio::test]
+async fn azure_embeddings_use_the_configured_deployment_and_v1_path() -> TestResult {
+    let (url, requests) = upstream(1, 3.0, true).await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/azure-embedding", || async {
+                    let result = Embeddings::r#for(["Alpha", "Beta"])
+                        .unwrap()
+                        .dimensions(2)
+                        .generate_with(Some("azure"), None)
+                        .await
+                        .unwrap();
+                    assert_eq!(result.provider, "azure");
+                    assert_eq!(result.embeddings, [vec![65.0, 3.0], vec![66.0, 3.0]]);
+                    assert_eq!(result.usage.prompt_tokens, Some(2));
+                    Ok::<_, HttpError>(Response::empty(StatusCode::OK))
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AZURE_OPENAI_URL={url}\nAZURE_OPENAI_API_KEY=fixture-key\nAZURE_OPENAI_EMBEDDING_DEPLOYMENT=private-embedding-deployment\nAZURE_OPENAI_DEPLOYMENT=private-text-deployment\n"
+        ),
+    )?;
+    app.get("/azure-embedding").await?.assert_ok();
+    assert_eq!(requests.await?, [vec!["Alpha", "Beta"]]);
     Ok(())
 }
