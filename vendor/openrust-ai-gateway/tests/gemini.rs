@@ -84,6 +84,15 @@ fn image_batch_app(
 
 #[tokio::test]
 async fn gemini_embedding_batch_bills_only_input_tokens() -> TestResult {
+    embedding_batch(false).await
+}
+
+#[tokio::test]
+async fn gemini_embedding_batch_cancellation_releases_receivable_after_restart() -> TestResult {
+    embedding_batch(true).await
+}
+
+async fn embedding_batch(cancel: bool) -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/v1beta", listener.local_addr()?);
     let job = json!({"name":"batches/embed-fixture","done":true,
@@ -92,20 +101,38 @@ async fn gemini_embedding_batch_bills_only_input_tokens() -> TestResult {
         {"response":{"embedding":{"values":[0.25]},"usageMetadata":{"promptTokenCount":5}}},
         {"response":{"embedding":{"values":[0.5]},"usageMetadata":{"promptTokenCount":7}}}
     ]}}});
+    let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let cancel_state = cancelled.clone();
     let router = axum::Router::new()
         .route("/v1beta/models/gemini-embedding-001:asyncBatchEmbedContent", axum::routing::post(
             |bytes: axum::body::Bytes| async move {
                 let body: Value = serde_json::from_slice(&bytes).unwrap();
                 assert_eq!(body["batch"]["inputConfig"]["requests"]["requests"].as_array().unwrap().len(), 2);
-                ([(http::header::CONTENT_TYPE, "application/json")],
+                ([("content-type", "application/json"), ("x-request-id", "embed-submit")],
                  json!({"name":"batches/embed-fixture","metadata":{"state":"BATCH_STATE_PENDING"}}).to_string())
             }))
+        .route("/v1beta/batches/embed-fixture:cancel", axum::routing::post(move || async move {
+            assert!(cancel);
+            cancel_state.store(true, std::sync::atomic::Ordering::SeqCst);
+            ([(http::header::CONTENT_TYPE, "application/json")], "{}")
+        }))
         .route("/v1beta/batches/embed-fixture", axum::routing::get(move || {
             let job = job.clone();
-            async move { ([(http::header::CONTENT_TYPE, "application/json")], job.to_string()) }
+            let cancelled = cancelled.clone();
+            async move {
+                let job = if cancel {
+                    assert!(cancelled.load(std::sync::atomic::Ordering::SeqCst));
+                    json!({"name":"batches/embed-fixture","done":true,"metadata":{"state":"BATCH_STATE_CANCELLED"},
+                        "error":{"code":1,"message":"cancelled"}})
+                } else { job };
+                ([(http::header::CONTENT_TYPE, "application/json")], job.to_string())
+            }
         }));
     let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
-    let mut app = image_batch_app(&url, None)?;
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("embedding-batch.sqlite");
+    fs::File::create(&database)?;
+    let mut app = image_batch_app(&url, Some(&database))?;
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
@@ -129,6 +156,22 @@ async fn gemini_embedding_batch_bills_only_input_tokens() -> TestResult {
         send(&mut app, create, key, Some(request)).await?.status(),
         StatusCode::TOO_MANY_REQUESTS
     );
+    drop(app);
+    let mut app = image_batch_app(&url, Some(&database))?;
+    if cancel {
+        let path = format!("/v1beta/{name}:cancel");
+        let denied = send(&mut app, &path, Some("other-caller"), Some(json!({}))).await?;
+        assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+        send(&mut app, &path, key, Some(json!({})))
+            .await?
+            .assert_ok();
+        let balance = app.artisan(["ai:gateway:budget:show", "embed"]).await;
+        balance.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+            "0.04"
+        );
+    }
     for _ in 0..2 {
         let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;
         result.assert_ok();
@@ -138,18 +181,30 @@ async fn gemini_embedding_batch_bills_only_input_tokens() -> TestResult {
     ledger.assert_successful();
     let ledger: Value = serde_json::from_str(&ledger.stdout)?;
     assert_eq!(ledger["usage"].as_array().unwrap().len(), 1);
-    assert_eq!(ledger["usage"][0]["input_tokens"], 12);
+    assert_eq!(ledger["usage"][0]["upstream_request_id"], "embed-submit");
+    assert_eq!(
+        ledger["usage"][0]["input_tokens"],
+        if cancel { Value::Null } else { json!(12) }
+    );
     assert!(ledger["usage"][0]["output_tokens"].is_null());
     let charges = ledger["charges"].as_array().unwrap();
     assert_eq!(charges.len(), 2);
     for charge in charges {
-        assert_eq!(charge["amount"], "0.012");
+        let amount = match (cancel, charge["direction"].as_str()) {
+            (true, Some("cost")) => Value::Null,
+            (true, _) => json!("0"),
+            (false, _) => json!("0.012"),
+        };
+        assert_eq!(charge["amount"], amount);
     }
     let balance = app.artisan(["ai:gateway:budget:show", "embed"]).await;
     balance.assert_successful();
     let balance: Value = serde_json::from_str(&balance.stdout)?;
     assert_eq!(balance["reserved"], "0");
-    assert_eq!(balance["booked_within_limit"], "0.012");
+    assert_eq!(
+        balance["booked_within_limit"],
+        if cancel { "0" } else { "0.012" }
+    );
     upstream.abort();
     Ok(())
 }
