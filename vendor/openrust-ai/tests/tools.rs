@@ -1529,6 +1529,97 @@ async fn check_tools(provider: &str) {
 }
 
 #[tokio::test]
+async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> TestResult {
+    use futures_util::StreamExt;
+
+    const CASES: [(u16, AiError); 5] = [
+        (429, AiError::ProviderRateLimited),
+        (503, AiError::ProviderOverloaded(503)),
+        (402, AiError::ProviderInsufficientCredits(402)),
+        (401, AiError::ProviderAuthenticationFailed),
+        (400, AiError::ProviderStatus(400)),
+    ];
+    let replies = CASES
+        .iter()
+        .flat_map(|(code, _)| {
+            let output =
+                json!({"model":"fixture","choices":[{"index":0,"delta":{"content":"partial"}}]});
+            let failure = json!({
+                "model":"fixture",
+                "error":{"code":code,"message":"private upstream detail"},
+                "choices":[{"index":0,"delta":{"content":""},"finish_reason":"error"}]
+            });
+            let reply = (
+                "text/event-stream",
+                format!("data: {output}\n\ndata: {failure}\n\ndata: [DONE]\n\n"),
+            );
+            [reply.clone(), reply]
+        })
+        .collect();
+    let (url, server) = http_fixture(
+        "v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        replies,
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/openrouter-stream-error", || async {
+                    for (_, expected) in CASES {
+                        for with_tools in [false, true] {
+                            let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                            let mut prompt = agent("").with_providers([
+                                ProviderTarget::new("openrouter"),
+                                ProviderTarget::new("unconfigured"),
+                            ]);
+                            if with_tools {
+                                prompt = prompt.with_tools(vec![tool.clone()]);
+                            }
+                            let mut events = prompt.stream("Fixture").await.unwrap().into_stream();
+                            let mut output = String::new();
+                            let error = loop {
+                                match events.next().await.expect("应收到流式错误") {
+                                    Ok(event) => {
+                                        if let StreamEventData::TextDelta { delta, .. } = event.data
+                                        {
+                                            output.push_str(&delta);
+                                        }
+                                    }
+                                    Err(error) => break error,
+                                }
+                            };
+                            assert_eq!(output, "partial");
+                            assert_eq!(error, expected);
+                            assert!(!error.to_string().contains("private upstream detail"));
+                            assert!(events.next().await.is_none());
+                            assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                        }
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("OPENROUTER_URL={url}\nOPENROUTER_MODEL=fixture\nOPENROUTER_API_KEY=fixture-key\n"),
+    )?;
+    app.get("/openrouter-stream-error").await?.assert_ok();
+    let requests = server.await?;
+    assert_eq!(requests.len(), 10);
+    for (index, request) in requests.iter().enumerate() {
+        assert_eq!(request["stream"], true);
+        assert_eq!(request.get("tools").is_some(), index % 2 == 1);
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn anthropic_stream_classifies_errors_after_visible_output() -> TestResult {
     use futures_util::StreamExt;
 

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::{
     AiError, AiResult, ReasoningPart, StepEvent, StepEventStream, StepResponse, UrlCitation, Usage,
     streaming::output_part,
-    text::{OpenAiProtocol, responses_stream_error, transport_error},
+    text::{OpenAiProtocol, chat_stream_error, responses_stream_error, transport_error},
     tool_protocol,
 };
 
@@ -58,10 +58,11 @@ pub(crate) fn openai(
             }
             let mut data: Value = serde_json::from_str(&frame.data).map_err(|_| AiError::InvalidResponse)?;
             if data.get("error").is_some_and(|value| !value.is_null()) || frame.event == "error" || (mistral && data["object"] == "error") {
-                Err(if matches!(protocol, OpenAiProtocol::Responses) {
-                    responses_stream_error(&data)
-                } else {
-                    AiError::InvalidResponse
+                Err(match protocol {
+                    OpenAiProtocol::Responses => responses_stream_error(&data),
+                    OpenAiProtocol::ChatCompletions | OpenAiProtocol::Mistral | OpenAiProtocol::Groq =>
+                        chat_stream_error(data.get("error").unwrap_or(&data)),
+                    OpenAiProtocol::Xai => AiError::InvalidResponse,
                 })?;
             }
             match protocol {

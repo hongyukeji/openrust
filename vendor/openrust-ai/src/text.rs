@@ -1907,6 +1907,20 @@ pub(crate) fn responses_stream_error(event: &Value) -> AiError {
     }
 }
 
+pub(crate) fn chat_stream_error(error: &Value) -> AiError {
+    let Some(status) = error["code"]
+        .as_u64()
+        .and_then(|code| u16::try_from(code).ok())
+        .filter(|status| (400..600).contains(status))
+    else {
+        return AiError::InvalidResponse;
+    };
+    if status == 429 && openai_credit_error(error) {
+        return AiError::ProviderInsufficientCredits(status);
+    }
+    provider_status_error(status)
+}
+
 pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response> {
     match response {
         Ok(response) if response.successful() => Ok(response),
@@ -1917,12 +1931,16 @@ pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response>
 
 pub(crate) fn provider_response_error(response: &Response) -> AiError {
     let status = response.status().as_u16();
+    if status == 429 && insufficient_credits(response, false) {
+        return AiError::ProviderInsufficientCredits(status);
+    }
+    provider_status_error(status)
+}
+
+fn provider_status_error(status: u16) -> AiError {
     match status {
         401 => AiError::ProviderAuthenticationFailed,
         402 => AiError::ProviderInsufficientCredits(status),
-        429 if insufficient_credits(response, false) => {
-            AiError::ProviderInsufficientCredits(status)
-        }
         429 => AiError::ProviderRateLimited,
         status if crate::error::provider_overloaded(status) => AiError::ProviderOverloaded(status),
         _ => AiError::ProviderStatus(status),
