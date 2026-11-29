@@ -179,6 +179,8 @@
 
 本批使用本机共享后端和外部驱动测试实现。不同主机、托管队列、审核接收回调及账户共享使用量上限仍待独立验收。
 
+Windows x64 MSVC 和 Rust 1.95.0 补验 SQLite、PostgreSQL 18.7、MySQL 8.4.13 分别配 Database 与 Redis 8 队列的六种组合。全部通过真实 HTTP 建单、Artisan Scheduler 补派、两个恢复进程竞争、租约到期、重复消息和独立 Worker 处理。MySQL 配 Redis 也通过。隔离源码基于 `2279795e5`，被测审核包和该验收夹具与主工作区一致。验收消费者沿用正式 Windows 主程序的 16 MiB 栈预留，并使用 `cargo rustc --locked --features content-moderation,webhook-client --test driver_extensions_app -- -C link-arg=/STACK:16777216` 构建。日志见 `target/tmp/moderation-win-02f9871d9/moderation-recovery-current-*.log`。多主机和托管后端继续按项目总账验收。
+
 ## CM-03J Sightengine 账户级回调验签 {#sightengine-callback-signature}
 
 固定 Sightengine 视频回调的 `Sightengine-Signature` 协议。按秒时间戳、点号和原始 JSON 字节计算 HMAC-SHA256，窗口为五分钟。验证当前挂载密钥和最多三个前序修订；同一请求可携带多个有效格式候选。数字时间戳、重复头、长度和签名方案分别检查，缺字段和无效签名由已有 Webhook Client 判拒。账户级 URL 路由使用自己的凭据，逐请求 URL 的无签名通知留给后续提示路径。仅同时启用内容审核和 Webhook Client 时注册工厂，接收记录、原文去重和队列交付沿用 Webhook Client。 [官方签名](https://sightengine.com/docs/callback-signature) · [视频回调](https://sightengine.com/docs/receive-video-moderation-callbacks)
