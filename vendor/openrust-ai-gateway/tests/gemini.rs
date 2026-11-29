@@ -37,12 +37,20 @@ fn image_batch_app(
                     "endpoints":["batchGenerateContent"]}
             });
             gateway["groups"] = json!({"team":{"models":["public-image","text-batch"]}});
+            gateway["models"]["embed-batch"] = json!({"provider":"gemini","model":"gemini-embedding-001",
+                "endpoints":["asyncBatchEmbedContent"]});
+            gateway["groups"]["embed"] = json!({"models":["embed-batch"],
+                "budget":{"currency":"USD","daily_limit":"0.04","max_output_tokens":1}});
             gateway["keys"] = json!({
                 "caller":{"key_env":"CALLER_KEY","group":"team"},
                 "other":{"key_env":"OTHER_KEY","group":"team"},
                 "restricted":{"key_env":"RESTRICTED_KEY","group":"team","models":["text-batch"]}
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["keys"]["embed"] = json!({"key_env":"EMBED_BATCH_KEY","group":"embed"});
+            gateway["billing"] = json!({"enabled":true,"version":"embed-fixture",
+                "upstream":{"gemini":{"gemini-embedding-001":{"currency":"USD","input":"1000","output":"0","input_token_limit":20}}},
+                "downstream":{"embed-batch":{"currency":"USD","input":"1000","output":"0","input_token_limit":20}}});
             let connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => {
                     json!({"driver":"pgsql","url":url,"prefix":"gib_","prefix_indexes":true})
@@ -63,6 +71,7 @@ fn image_batch_app(
     let mut environment = format!(
         "AI_GATEWAY_ENABLED=true\nGEMINI_URL={url}\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nOTHER_KEY=other-caller\nRESTRICTED_KEY=text-caller\n"
     );
+    environment.push_str("EMBED_BATCH_KEY=embed-caller\n");
     if let Some(database) = database {
         environment.push_str(&format!(
             "IMAGE_BATCH_DATABASE=\"{}\"\n",
@@ -71,6 +80,78 @@ fn image_batch_app(
     }
     fs::write(app.root().join(".env.testing"), environment)?;
     Ok(app)
+}
+
+#[tokio::test]
+async fn gemini_embedding_batch_bills_only_input_tokens() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/v1beta", listener.local_addr()?);
+    let job = json!({"name":"batches/embed-fixture","done":true,
+    "metadata":{"state":"BATCH_STATE_SUCCEEDED"},
+    "response":{"inlinedResponses":{"inlinedResponses":[
+        {"response":{"embedding":{"values":[0.25]},"usageMetadata":{"promptTokenCount":5}}},
+        {"response":{"embedding":{"values":[0.5]},"usageMetadata":{"promptTokenCount":7}}}
+    ]}}});
+    let router = axum::Router::new()
+        .route("/v1beta/models/gemini-embedding-001:asyncBatchEmbedContent", axum::routing::post(
+            |bytes: axum::body::Bytes| async move {
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(body["batch"]["inputConfig"]["requests"]["requests"].as_array().unwrap().len(), 2);
+                ([(http::header::CONTENT_TYPE, "application/json")],
+                 json!({"name":"batches/embed-fixture","metadata":{"state":"BATCH_STATE_PENDING"}}).to_string())
+            }))
+        .route("/v1beta/batches/embed-fixture", axum::routing::get(move || {
+            let job = job.clone();
+            async move { ([(http::header::CONTENT_TYPE, "application/json")], job.to_string()) }
+        }));
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = image_batch_app(&url, None)?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let create = "/v1beta/models/embed-batch:asyncBatchEmbedContent";
+    let key = Some("embed-caller");
+    let request = json!({"batch":{"inputConfig":{"requests":{"requests":[
+        {"request":{"content":{"parts":[{"text":"first"}]}}},
+        {"request":{"content":{"parts":[{"text":"second"}]}}}
+    ]}}}});
+    let accepted = send(&mut app, create, key, Some(request.clone())).await?;
+    accepted.assert_ok();
+    let created = accepted.json::<Value>()?;
+    let name = created["name"].as_str().unwrap();
+    let balance = app.artisan(["ai:gateway:budget:show", "embed"]).await;
+    balance.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+        "0.04"
+    );
+    assert_eq!(
+        send(&mut app, create, key, Some(request)).await?.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    for _ in 0..2 {
+        let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;
+        result.assert_ok();
+        assert_eq!(result.json::<Value>()?["done"], true);
+    }
+    let ledger = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+    ledger.assert_successful();
+    let ledger: Value = serde_json::from_str(&ledger.stdout)?;
+    assert_eq!(ledger["usage"].as_array().unwrap().len(), 1);
+    assert_eq!(ledger["usage"][0]["input_tokens"], 12);
+    assert!(ledger["usage"][0]["output_tokens"].is_null());
+    let charges = ledger["charges"].as_array().unwrap();
+    assert_eq!(charges.len(), 2);
+    for charge in charges {
+        assert_eq!(charge["amount"], "0.012");
+    }
+    let balance = app.artisan(["ai:gateway:budget:show", "embed"]).await;
+    balance.assert_successful();
+    let balance: Value = serde_json::from_str(&balance.stdout)?;
+    assert_eq!(balance["reserved"], "0");
+    assert_eq!(balance["booked_within_limit"], "0.012");
+    upstream.abort();
+    Ok(())
 }
 
 #[tokio::test]
