@@ -174,18 +174,11 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             "0.3",
             "0.05",
         ),
-        (
-            2,
-            "/v1/videos/edits",
-            "/v1/videos/edits",
-            "0.675",
-            "0.6",
-            "0.1",
-        ),
+        (2, "/videos/edits", "/videos/edits", "0.675", "0.6", "0.1"),
         (
             3,
-            "/v1/videos/extensions",
-            "/v1/videos/extensions",
+            "/videos/extensions",
+            "/videos/extensions",
             "1.875",
             "0.9",
             "0.15",
@@ -206,6 +199,21 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         let data = accepted.json::<Value>()?;
         let id = data["request_id"].as_str().unwrap();
         assert_eq!(id.len(), 26);
+        if matches!(index, 2 | 3) {
+            for path in [
+                format!("/v1{status_prefix}/{id}"),
+                format!("/v1{status_prefix}/{id}/content"),
+            ] {
+                let response = app
+                    .call(
+                        http::Request::get(path)
+                            .header("authorization", "Bearer video-b")
+                            .body(Body::empty())?,
+                    )
+                    .await?;
+                assert_eq!(response.status(), StatusCode::NOT_FOUND);
+            }
+        }
         let usage = || db.table("ai_gateway_usage").r#where("request_id", "=", id);
         assert_eq!(usage().where_null("finished_at").count("*").await?, 1);
         for (arguments, expected) in [
