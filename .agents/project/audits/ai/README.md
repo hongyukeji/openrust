@@ -96,6 +96,12 @@ SDK 的 `gemini` 连接支持 `Agent::prompt`、`stream` 与 `Ai::models`，使�
 
 真实 HTTP Kernel 加本地协议服务覆盖 SDK 普通文本、SSE、目录分页、鉴权与网关 JSON、SSE、Token 估算和公开模型名。独立 Artisan 通过 `route:list`、`ai:models`、`ai:prompt` 验收。缓存资源、其他原生动作和托管服务商实机待后续验收。
 
+## AI-02／AI-03 Gemini Interactions
+
+Gemini 具名连接通过 `gemini_interactions: true` 选择该协议。`Agent::prompt`、结构化提示和 `Agent::stream` 使用无状态 `/interactions` 请求。工具续步按原顺序发送推理签名、函数调用及带原调用 ID 的函数结果，SQLite 会话使用相同机制恢复历史。
+
+Windows x64 回环验收覆盖结构化 JSON Schema、流分片、各轮报告的用量和结束状态。终帧缺失或上游返回错误时结束流，未完整的函数调用不会执行。会话用例核对原参与者续接成功以及跨参与者或更换模型时的出站前拒绝。结构化与终态、会话续接的证据见 [S03](todo.md#ai-sdk)；正式 Gemini 项目与账单见 E10。
+
 ## AI-05 与 GW-03 OpenAI Embeddings
 
 `Embeddings::r#for`、`PendingEmbeddingsGeneration`、`EmbeddingProvider`、`AiManager::embedding_provider` 和 `EmbeddingsResponse` 已支持批量文本。默认连接由 `ai.default_for_embeddings` 选择，默认模型使用命名连接的 `models.embeddings.default`。显式 Provider、模型、维数和超时可逐次覆盖。OpenAI 原生连接支持此能力，兼容驱动须由应用配置该连接的 Embeddings 能力。用固定 `async-openai` 的请求类型和项目 HTTP 工厂调用，以真实索引恢复输入顺序，拒绝重复索引、数量与维数不一致及非有限向量值。

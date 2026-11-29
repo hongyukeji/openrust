@@ -36,7 +36,7 @@
   - [x] 工具套件 16 项通过。流式中间件两次调用共发送一次回环请求。唯一的出站请求携带改写后的模型和指令，保留用户提示；成功终帧回调只执行一次，另一调用在出站前短路。日志见 `target/tmp/ai-f03-1d24ab7ba/s02-stream-middleware-windows.log`。
   - [x] Windows x64 工具套件 15 项通过。启用 `forward_usage_context` 的两次流式调用和一次普通调用共九次回环请求。每次调用的主连接和备用连接首轮共用 26 位调用 ID，模型轮次均为 0。工具续轮保留同一 ID，轮次递增至 1。三个调用的 ID 互不相同，工具各执行一次。日志见 `target/tmp/ai-f03-1d24ab7ba/s02-failover-invocation-windows.log`。
   - [x] Windows x64 工具套件 15 项通过。新增回环用例从公开 `Agent::prompt` 和 `Agent::stream` 各执行一次带中间件的提示。两次主连接均返回 503，应用得到 `ProviderOverloaded(503)`，每次调用只运行一次中间件并发送一次原提示，两个调用 ID 各自独立。套件同时复验分步模型与指令覆写、短路和工具副作用。日志见 `target/tmp/ai-f03-1d24ab7ba/s02-middleware-failure-windows.log`。
-- [ ] **S03 Gemini Interactions**。独立于 GenerateContent 核对结构化输出、工具续步、流、用量与终态。
+- [x] **S03 Gemini Interactions**。Windows x64 本地回环已独立验收结构化输出、工具续步、流、用量、终态及跨请求原生步骤回放。见 [SDK 契约账本](README.md#ai-02ai-03-gemini-interactions)及下列日志。真实 Gemini 项目见 E10。
   - [x] 同一 SQLite 会话通过公开流式入口续接。第四次出站请求带有原推理签名、函数调用与工具结果，收到成功终帧，工具总计仍执行一次。Windows x64 会话和工具套件共 20 项通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s03-interactions-stream-conversation-windows.log`。
   - [x] Windows x64 的 SQLite 会话和工具套件共 20 项通过。公开 Agent 会话由原参与者续接时，第三次出站请求按原顺序携带持久化的推理签名、函数调用、调用 ID 和工具结果，工具总计执行一次。其他参与者和指定不同模型的续接在出站前被拒绝。普通助手输出沿用文本历史，流式跨轮与真实 Gemini 上游仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s03-interactions-persisted-replay-windows.log`。
   - [x] Windows x64 工具套件 18 项通过。回环验收核对结构化流的 JSON Schema 和分片输出，以及普通流和工具流各轮终帧的用量与结束原因。函数字段完整但缺少交互终帧时返回错误。收到上游过载事件时返回脱敏的过载分类。两条失败路径均无工具调用事件、工具执行或成功终帧。日志见 `target/tmp/ai-f03-1d24ab7ba/s03-interactions-stream-terminal-windows.log`。
@@ -358,7 +358,7 @@
 - [ ] **E07 火山引擎方舟**。待已开通模型或推理接入点，实测 Chat。视频任务需具备 Seedance 创建、查询、取消或删除权限的测试项目及 `ARK_API_KEY`。
 - [ ] **E08 AWS Bedrock**。待正式账号及区域模型权限，分别验 Converse、计数、向量、重排序及图片。
 - [ ] **E09 xAI**。待正式账号和账单证据，逐项验 Responses、内置工具、图像、语音合成、转录、自定义音色、Realtime 双向会话与实际费用。自定义音色创建需要真实 Enterprise 权限和支持地区。
-- [ ] **E10 Gemini**。待正式账号和账单证据，逐项验生成、向量、媒体、批处理、显式缓存及存储 SKU 账期费用。
+- [ ] **E10 Gemini**。待正式账号和账单证据，逐项验 GenerateContent、Interactions（含结构化流、工具续步与签名回放）、向量、媒体、批处理、显式缓存及存储 SKU 账期费用。
 - [ ] **E11 其他供应商实机**。按已公布能力逐个记端点、模型、权限和实测结果。
   - [ ] Codex Live 正式账号与 DeviceCheck，以及 OpenAI 公开 Live 模型权限和实际 WebRTC 媒体。
   - [ ] Groq 正式账号。
