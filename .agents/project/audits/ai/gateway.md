@@ -56,6 +56,8 @@ Windows SDK 原生 HTTP 回环通过一项测试，验证 Basic 客户端认证�
 
 Windows 原生回环三项通过，覆盖原客户端凭据回归、两个连接分别轮换、应用重建后复用已轮换的刷新令牌，以及 `invalid_grant` 在重建后继续阻止请求。日志为 `upstream-oauth-refresh.log`。配置采用已获授权的刷新令牌作为启动凭据。供应商原生授权交互、主动撤销和真实服务重启继续按 B01 验收。 [OAuth 2.0 刷新授权](https://www.rfc-editor.org/rfc/rfc6749.html#section-6)
 
+Windows x64 回环夹具同时启动同一连接的两次资源请求。客户端凭据和刷新授权两种模式均只发出一次令牌请求，两次资源请求使用同一令牌，另一连接使用各自的凭据独立取令牌。包含应用重建与撤销的四项回归通过，证据位于 target/tmp/ai-f03-1d24ab7ba/b01-oauth-concurrent.log。供应商原生授权和真实服务环境仍待验收。
+
 配置 `refresh.revoke_url` 后，应用可通过具名连接的 `TextProvider::revoke_oauth_refresh_token` 撤销当前刷新授权。连接读取已轮换的刷新令牌，按 RFC 7009 提交撤销请求，收到 HTTP 200 后清除本连接缓存并持久化失效。重复撤销直接返回成功。其他进程已缓存的访问令牌仍由授权服务器的撤销语义与有效期决定。Windows 回环四项通过，覆盖轮换、撤销表单、只出站一次及应用重建后的失效。日志为 `upstream-oauth-revocation.log`。 [OAuth 2.0 撤销规范](https://www.rfc-editor.org/rfc/rfc7009.html#section-2.1)
 
 ## GW-04 上游账号冷却

@@ -218,9 +218,13 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                         let b = b.ark_video_gateway().unwrap();
                         let namespace = a.ark_video_scope().unwrap();
                         assert_ne!(namespace, b.ark_video_scope().unwrap());
-                        for provider in [a, a, b] {
-                            assert!(provider.get_ark_video("cgt-fixture").await.unwrap().successful());
-                        }
+                        let (first, second) = tokio::join!(
+                            a.get_ark_video("cgt-fixture"),
+                            a.get_ark_video("cgt-fixture"),
+                        );
+                        assert!(first.unwrap().successful());
+                        assert!(second.unwrap().successful());
+                        assert!(b.get_ark_video("cgt-fixture").await.unwrap().successful());
                         tokio::time::sleep(Duration::from_millis(1100)).await;
                         assert_eq!(a.get_ark_video("cgt-fixture").await.unwrap().status(), StatusCode::UNAUTHORIZED);
                         assert!(a.get_ark_video("cgt-fixture").await.is_err());
