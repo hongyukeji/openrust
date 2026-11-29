@@ -13,9 +13,9 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentPrompt, AgentResponse, AiError, AiResult, Attachment, EmbeddingProvider, MessageRole,
-    ModelCatalog, StepEventStream, StepResponse, StepTextGateway, StreamableAgentResponse,
-    TextEndpoint, TextModelTier, TextPrompt, TextProvider, ToolCall, ToolChoice, ToolDefinition,
-    ToolResult, ToolStep, UrlCitation, Usage,
+    ModelCatalog, ProviderTool, ProviderToolResult, StepEventStream, StepResponse, StepTextGateway,
+    StreamableAgentResponse, TextEndpoint, TextModelTier, TextPrompt, TextProvider, ToolCall,
+    ToolChoice, ToolDefinition, ToolResult, ToolStep, UrlCitation, Usage,
     classification::{ClassificationProvider, DecisionsProtocol, HttpDecisionsProvider},
     connection::{Authorization, Connection},
     files::{FileProvider, GeminiFileProvider},
@@ -204,7 +204,27 @@ impl GeminiTextProvider {
         if let Some(top_p) = prompt.options.top_p {
             body["generationConfig"]["topP"] = top_p.into();
         }
-        apply_provider_options(&mut body, prompt.provider_options, true)?;
+        if let Some(options) = prompt
+            .provider_options
+            .filter(|options| options.contains_key("tools"))
+        {
+            let mut options = options.clone();
+            let definitions: Vec<ProviderTool> =
+                serde_json::from_value(options.remove("tools").expect("已检查工具配置"))
+                    .map_err(|_| AiError::InvalidProviderOptions)?;
+            match definitions.as_slice() {
+                [] => {}
+                [ProviderTool::WebSearch { allowed_domains }] if allowed_domains.is_empty() => {
+                    if prompt.tool_choice != Some(&ToolChoice::None) {
+                        body["tools"] = json!([{"googleSearch":{}}]);
+                    }
+                }
+                _ => return Err(AiError::InvalidProviderOptions),
+            }
+            apply_provider_options(&mut body, Some(&options), true)?;
+        } else {
+            apply_provider_options(&mut body, prompt.provider_options, true)?;
+        }
         caches::normalize_reference(&mut body)?;
         Ok(body)
     }
@@ -346,7 +366,7 @@ impl TextProvider for GeminiTextProvider {
             if text.is_empty() {
                 return Err(AiError::InvalidResponse);
             }
-            Ok(AgentResponse {
+            let mut response = AgentResponse {
                 text,
                 reasoning: String::new(),
                 usage: usage(&value),
@@ -360,7 +380,9 @@ impl TextProvider for GeminiTextProvider {
                 tool_results: Vec::new(),
                 steps: Vec::new(),
             }
-            .with_step(crate::FinishReason::from_wire(reason.as_deref())))
+            .with_step(crate::FinishReason::from_wire(reason.as_deref()));
+            response.steps[0].provider_tool_results = search_results(candidate);
+            Ok(response)
         })
     }
 
@@ -371,6 +393,17 @@ impl TextProvider for GeminiTextProvider {
         Box::pin(async move {
             if self.0.gemini_interactions() {
                 let stream = interactions::stream_step(&self.0, &prompt, &[], &[]).await?;
+                return Ok(crate::tool_stream::single_step_response(
+                    Arc::new(Self(self.0.clone())),
+                    prompt,
+                    stream,
+                ));
+            }
+            if prompt
+                .provider_options
+                .is_some_and(|options| options.contains_key("tools"))
+            {
+                let stream = self.stream_text_step(&prompt, &[], &[]).await?;
                 return Ok(crate::tool_stream::single_step_response(
                     Arc::new(Self(self.0.clone())),
                     prompt,
@@ -584,7 +617,10 @@ pub(crate) fn text_parts(candidate: &Value) -> impl Iterator<Item = &str> {
 }
 
 pub(crate) fn usage(value: &Value) -> Usage {
-    Usage::from_gemini(&value["usageMetadata"]).include_reasoning_output()
+    let mut usage = Usage::from_gemini(&value["usageMetadata"]).include_reasoning_output();
+    usage.server_tool_calls =
+        search_queries(&value["candidates"][0]).map(|queries| queries.len() as u64);
+    usage
 }
 
 impl StepTextGateway for GeminiTextProvider {
@@ -676,14 +712,23 @@ impl GeminiTextProvider {
                 .zip(&step.results)
                 .map(|(call, result)| Self::function_result(result, call.get("id").cloned()))
                 .collect::<Vec<_>>();
-            contents.push(content.clone());
+            let mut content = content.clone();
+            if let Some(fields) = content.as_object_mut() {
+                fields.remove("executed_tools");
+            }
+            contents.push(content);
             contents.push(json!({"role":"user","parts":results}));
         }
         let declarations: Vec<_> = tools.iter().map(|tool| json!({
                 "name":tool.name, "description":tool.description,"parametersJsonSchema":tool.schema,
             })).collect();
         if !declarations.is_empty() {
-            body["tools"] = json!([{"functionDeclarations":declarations}]);
+            let functions = json!({"functionDeclarations":declarations});
+            if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
+                tools.push(functions);
+            } else {
+                body["tools"] = json!([functions]);
+            }
         }
 
         if let Some(choice) = prompt.tool_choice.filter(|_| !tools.is_empty()) {
@@ -702,12 +747,14 @@ pub(crate) fn parse_step(mut value: Value) -> AiResult<StepResponse> {
     let candidate = &value["candidates"][0];
     let reason = finish_reason(&value, candidate)?;
     let citations = citations(candidate);
+    let usage = usage(&value);
+    let search_results = search_results(candidate);
     let text = text_parts(candidate).fold(None::<String>, |mut text, part| {
         text.get_or_insert_default().push_str(part);
         text
     });
     let mut tool_calls = Vec::new();
-    let content = value
+    let mut content = value
         .get_mut("candidates")
         .and_then(Value::as_array_mut)
         .and_then(|candidates| candidates.first_mut())
@@ -747,6 +794,9 @@ pub(crate) fn parse_step(mut value: Value) -> AiResult<StepResponse> {
             arguments,
         });
     }
+    if !search_results.is_empty() {
+        content["executed_tools"] = json!(search_results);
+    }
     Ok(StepResponse {
         model: value["modelVersion"].as_str().map(str::to_owned),
         text,
@@ -756,11 +806,45 @@ pub(crate) fn parse_step(mut value: Value) -> AiResult<StepResponse> {
             crate::FinishReason::ToolCalls
         },
         reasoning: String::new(),
-        usage: usage(&value),
+        usage,
         citations,
         tool_calls,
         provider_content: Some(content),
     })
+}
+
+fn search_queries(candidate: &Value) -> Option<Vec<&str>> {
+    candidate["groundingMetadata"]["webSearchQueries"]
+        .as_array()?
+        .iter()
+        .map(Value::as_str)
+        .collect::<Option<Vec<_>>>()
+        .map(|mut queries| {
+            queries.retain(|query| !query.trim().is_empty());
+            queries
+        })
+}
+
+fn search_results(candidate: &Value) -> Vec<ProviderToolResult> {
+    let Some(queries) = search_queries(candidate).filter(|queries| !queries.is_empty()) else {
+        return Vec::new();
+    };
+    let sources = citations(candidate);
+    vec![ProviderToolResult {
+        index: 0,
+        kind: "google_search".into(),
+        id: None,
+        status: None,
+        output: None,
+        browser_results: Some(
+            sources
+                .iter()
+                .map(|source| json!({"url":source.url,"title":source.title}))
+                .collect(),
+        ),
+        code_results: None,
+        search_results: Some(json!({"queries":queries})),
+    }]
 }
 
 pub(crate) fn citations(candidate: &Value) -> Vec<UrlCitation> {

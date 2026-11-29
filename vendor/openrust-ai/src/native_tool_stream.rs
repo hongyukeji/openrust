@@ -171,6 +171,8 @@ pub(crate) fn gemini(upstream: ResponseStream) -> StepEventStream {
         let mut model = Value::Null;
         let mut finish = Value::Null;
         let mut cited_urls = HashSet::new();
+        let mut grounding = Map::new();
+        let mut grounding_chunks = Vec::new();
         while let Some(frame) = source.next().await {
             let frame = frame.map_err(frame_error)?;
             if frame.data == "[DONE]" {
@@ -204,6 +206,12 @@ pub(crate) fn gemini(upstream: ResponseStream) -> StepEventStream {
                         yield StepEvent::Citation { part: None, citation };
                     }
                 }
+                if let Some(metadata) = candidate["groundingMetadata"].as_object_mut() {
+                    if let Some(Value::Array(chunks)) = metadata.remove("groundingChunks") {
+                        grounding_chunks.extend(chunks);
+                    }
+                    grounding.extend(std::mem::take(metadata));
+                }
             }
             if !data["modelVersion"].is_null() {
                 model = data["modelVersion"].take();
@@ -212,9 +220,10 @@ pub(crate) fn gemini(upstream: ResponseStream) -> StepEventStream {
                 usage.extend(chunk);
             }
         }
+        grounding.insert("groundingChunks".into(), Value::Array(grounding_chunks));
         let response = json!({
             "modelVersion":model, "usageMetadata":usage,
-            "candidates":[{"finishReason":finish,"content":{"role":"model","parts":parts}}],
+            "candidates":[{"finishReason":finish,"content":{"role":"model","parts":parts},"groundingMetadata":grounding}],
         });
         let mut reason = gemini::finish_reason(&response, &response["candidates"][0])?
             .ok_or(AiError::InvalidResponse)?;

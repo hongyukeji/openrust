@@ -1153,6 +1153,8 @@ let assistant = agent("").with_provider_options(
 ```
 
 
+使用 Gemini GenerateContent 連線時，將 `ProviderTool::options([ProviderTool::WebSearch { allowed_domains: vec![] }])` 傳給該連線的 `with_provider_options`，並選用支援 Google Search 的模型。SDK 會拒絕此工具的明確網域清單。一般回應透過 `Step::provider_tool_results` 提供上游回報的查詢和來源，串流回應透過 `ProviderToolResult` 事件提供。`server_tool_calls` 統計清單中的非空白查詢，實際費用以供應商帳單為準。
+
 使用 Mistral 原生 API 時，設定 `MISTRAL_API_KEY`、`AI_PROVIDER=mistral` 和 `MISTRAL_MODEL`。基礎 URL 預設為 `https://api.mistral.ai/v1`，可用 `MISTRAL_URL` 覆寫。執行 `./artisan ai:models mistral` 查看模型。原生聊天支援一般與 SSE 回應、結構化輸出、工具續步、圖片和文件。SDK 分別傳送推理區塊和答案文字。產生向量時設定 `AI_EMBEDDINGS_PROVIDER=mistral` 和 `MISTRAL_EMBEDDING_MODEL`。SDK 使用模型原生維度，並驗證呼叫端明確指定的維度。
 
 選擇 Ollama 原生 SDK 連線時，設定 `AI_PROVIDER=ollama` 和 `OLLAMA_MODEL`。預設連線為 `http://127.0.0.1:11434`，可用 `OLLAMA_URL` 覆寫。使用需要驗證的代理時可設定 `OLLAMA_API_KEY`。模型目錄使用 `/api/tags`，一般聊天、結構化輸出與工具續步使用 `/api/chat`，支援非串流回應和原生 NDJSON 串流。SDK 逐步傳送文字和推理內容，收到上游步驟終止訊框後才執行該步驟的工具。向量入口使用 `AI_EMBEDDINGS_PROVIDER=ollama` 和 `OLLAMA_EMBEDDING_MODEL` 呼叫 `/api/embed`。

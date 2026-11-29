@@ -3060,6 +3060,143 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
 }
 
 #[tokio::test]
+async fn gemini_generate_content_reports_search_sources_and_usage() -> TestResult {
+    use futures_util::StreamExt;
+
+    let queries = json!(["first", "", "second"]);
+    let sources = json!([
+        {"web":{"uri":"https://example.test/first","title":"First"}},
+        {"web":{"uri":"https://example.test/second","title":"Second"}}
+    ]);
+    let usage = json!({"promptTokenCount":4,"candidatesTokenCount":2});
+    let (url, requests) =
+        http_fixture(
+            "v1beta",
+            "models/gemini-fixture:generateContent",
+            "x-goog-api-key",
+            "fixture-key",
+            vec![("application/json", json!({
+            "candidates":[{"content":{"parts":[{"text":"grounded"}]},"finishReason":"STOP",
+                "groundingMetadata":{"webSearchQueries":queries,"groundingChunks":sources}}],
+            "usageMetadata":usage,
+        }).to_string())],
+        )
+        .await;
+    let (stream_url, stream_requests) = http_fixture(
+        "v1beta",
+        "models/gemini-fixture:streamGenerateContent?alt=sse",
+        "x-goog-api-key",
+        "fixture-key",
+        vec![(
+            "text/event-stream",
+            [
+                json!({"candidates":[{"content":{"parts":[{"text":"grounded"}]},
+                "groundingMetadata":{"webSearchQueries":queries,"groundingChunks":[sources[0]]}}]}),
+                json!({"candidates":[{"finishReason":"STOP",
+                "groundingMetadata":{"webSearchQueries":queries,"groundingChunks":[sources[1]]}}]}),
+                json!({"usageMetadata":usage}),
+            ]
+            .into_iter()
+            .map(|frame| format!("data: {frame}\n\n"))
+            .collect(),
+        )],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                let mut stream = ai["providers"]["gemini"].clone();
+                stream["url"] = json!(env.get_utf8("GEMINI_STREAM_URL")?);
+                ai["providers"]["gemini-stream"] = stream;
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/gemini-grounding", || async {
+                    let search = || ProviderTool::WebSearch {
+                        allowed_domains: Vec::new(),
+                    };
+                    let bad = agent("").with_provider_options(
+                        "gemini",
+                        ProviderTool::options([ProviderTool::WebSearch {
+                            allowed_domains: vec!["example.test".into()],
+                        }]),
+                    );
+                    assert!(matches!(
+                        bad.prompt("check").await,
+                        Err(AiError::InvalidProviderOptions)
+                    ));
+                    let response = agent("")
+                        .with_provider_options("gemini", ProviderTool::options([search()]))
+                        .prompt("check")
+                        .await
+                        .unwrap();
+                    assert_eq!(response.text, "grounded");
+                    assert_eq!(response.usage.server_tool_calls, Some(2));
+                    assert_eq!(response.usage.cost_in_usd_ticks, None);
+                    assert_eq!(response.citations.len(), 2);
+                    let result = &response.steps[0].provider_tool_results[0];
+                    assert_eq!(result.kind, "google_search");
+                    assert_eq!(
+                        result.search_results,
+                        Some(json!({"queries":["first","second"]}))
+                    );
+                    assert_eq!(
+                        result.browser_results.as_ref().unwrap()[1]["title"],
+                        "Second"
+                    );
+
+                    let mut events = agent("")
+                        .with_provider_options("gemini-stream", ProviderTool::options([search()]))
+                        .stream_with(
+                            "check",
+                            PromptOptions {
+                                provider: Some("gemini-stream"),
+                                ..Default::default()
+                            },
+                        )
+                        .await
+                        .unwrap()
+                        .into_stream();
+                    let mut results = Vec::new();
+                    let mut citations = Vec::new();
+                    let mut usage = None;
+                    while let Some(event) = events.next().await {
+                        match event.unwrap().data {
+                            StreamEventData::Citation { citation, .. } => citations.push(citation),
+                            StreamEventData::ProviderToolResult { result } => results.push(result),
+                            StreamEventData::StreamEnd {
+                                usage: reported, ..
+                            } => usage = Some(reported),
+                            _ => {}
+                        }
+                    }
+                    assert_eq!(results, [result.clone()]);
+                    assert_eq!(citations, response.citations);
+                    assert_eq!(usage, Some(response.usage));
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_STREAM_URL={stream_url}\nGEMINI_MODEL=gemini-fixture\nGEMINI_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.get("/gemini-grounding").await?.assert_ok();
+    for request in [requests.await?, stream_requests.await?] {
+        assert_eq!(request.len(), 1);
+        assert_eq!(request[0]["tools"], json!([{"googleSearch":{}}]));
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult {
     use futures_util::StreamExt;
 
@@ -3076,7 +3213,8 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
         "candidates":[{"content":{"parts":[
             {"text":"Checking"},
             {"functionCall":{"id":"call_fixture","name":"lookup","args":{"sku":"demo"}}}
-        ]},"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://example.test/first","title":"Planning"}}]}}]
+        ]},"groundingMetadata":{"webSearchQueries":["fixture query"],
+            "groundingChunks":[{"web":{"uri":"https://example.test/first","title":"Planning"}}]}}]
     });
     let sse = |frames: &[Value]| {
         (
@@ -3136,6 +3274,12 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
                 Route::get("/gemini-stream-tools", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let response = agent("")
+                        .with_provider_options(
+                            "gemini",
+                            ProviderTool::options([ProviderTool::WebSearch {
+                                allowed_domains: Vec::new(),
+                            }]),
+                        )
                         .with_tools(vec![tool])
                         .stream("Check demo.")
                         .await
@@ -3267,6 +3411,14 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
         calls[1]["contents"][2]["parts"][0]["functionResponse"]["id"],
         "call_fixture"
     );
+    for call in &calls[..2] {
+        assert_eq!(call["tools"][0], json!({"googleSearch":{}}));
+        assert_eq!(
+            call["tools"][1]["functionDeclarations"][0]["name"],
+            "lookup"
+        );
+    }
+    assert!(calls[1]["contents"][1].get("executed_tools").is_none());
     Ok(())
 }
 

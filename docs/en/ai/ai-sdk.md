@@ -1,4 +1,6 @@
 # AI SDK
+For a Gemini GenerateContent connection, enable Google Search with `ProviderTool::options([ProviderTool::WebSearch { allowed_domains: vec![] }])` and pass the options to `with_provider_options` for that connection. Choose a model that supports Google Search. The SDK rejects an explicit domain list for this tool. Read the reported queries and sources in `Step::provider_tool_results` for buffered responses or `ProviderToolResult` events for streaming responses. `server_tool_calls` counts the non-blank queries in the supplied list. Actual charges come from the provider’s billing records.
+
 
 ## Support status {#support-status}
 
