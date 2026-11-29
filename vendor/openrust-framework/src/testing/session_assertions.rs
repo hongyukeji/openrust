@@ -432,9 +432,19 @@ fn assert_only(actual: &Value, expected: &Value) {
             key.unwrap_or_else(|| value.as_str().expect("错误字段名必须为字符串").to_owned())
         })
         .collect();
-    for (key, _) in selection(actual) {
-        if let Some(key) = key {
-            assert!(expected.contains(&key), "包含额外验证错误 {key}");
+    let check_key = |key: &str| {
+        assert!(
+            expected.iter().any(|expected| expected == key),
+            "包含额外验证错误 {key}"
+        );
+    };
+    match actual {
+        Value::Object(fields) => fields.keys().for_each(|key| check_key(key)),
+        Value::Array(fields) => {
+            for index in 0..fields.len() {
+                check_key(&index.to_string());
+            }
         }
+        _ => {}
     }
 }

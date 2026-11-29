@@ -71,6 +71,11 @@ fn app() -> TestApp {
                     "validation": {"errors": {"contact.email": null}}
                 }))
             })?;
+            Route::get("/json-numbered-error", || async {
+                Response::json(StatusCode::UNPROCESSABLE_ENTITY, serde_json::json!({
+                    "errors": {"email": ["邮箱无效"], "0": ["索引项无效"]}
+                }))
+            })?;
             Route::get("/old-input", read_old_input)?;
             Route::get("/{status}", response)?;
             Route::get("/{status}/{body}", response)?;
@@ -837,6 +842,12 @@ async fn validation_assertions_handle_empty_responses_and_report_actual_errors()
     });
     fails(&response, |response| {
         response.assert_json_missing_validation_errors(None, bag);
+    });
+
+    let response = app.get("/json-numbered-error").await.unwrap();
+    response.assert_only_json_validation_errors(&serde_json::json!(["email", "0"]), "errors");
+    fails(&response, |response| {
+        response.assert_only_json_validation_errors(&serde_json::json!(["email"]), "errors");
     });
 }
 
