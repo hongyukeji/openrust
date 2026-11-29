@@ -17,3 +17,5 @@
 Windows x64 MSVC、Rust 1.95.0 下，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过 `tests/webhooks_routes_acceptance.py`。每库的公开路由批次记录 139 次真实 HTTP 和 86 个独立 Worker，另覆盖跨连接数据库队列的提交后补派、入列后丢失恢复、延期唤醒和受控重放。通过隔离队列和独立进程复验领取竞争、崩溃租约、补派预算及旧队列消息隔离。
 
 隔离源码基线为 `2279795e57e26e9a58555ffc14fd5c690eaacb27`，被测 Webhook 两包和路由夹具与工作区已提交内容一致。验收程序以 `cargo rustc --locked --features webhook-client,webhook-server --test webhooks_app -- -C link-arg=/STACK:16777216` 构建，采用正式 Windows 主程序的栈预留。日志见 `target/tmp/moderation-win-02f9871d9/webhook-route-recovery-*.log`。本批验收覆盖本机跨连接数据库队列，Redis 与跨主机证据按各自批次记录。
+
+同一 Windows 验收程序及路由夹具补验 Redis 8.12.0。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 三组均通过提交后派发恢复、入列后丢失任务补派、业务延期与离线唤醒，以及受控重放。每组公开路由批次覆盖 139 次真实 HTTP 和 86 个独立 Worker，另执行 Redis 恢复专项场景。各组 Redis 容器独立，复用拓扑夹具的启动和清理流程。日志见 `target/tmp/moderation-win-02f9871d9/webhook-route-recovery-redis-*.log`。跨主机与托管队列仍待验收。
