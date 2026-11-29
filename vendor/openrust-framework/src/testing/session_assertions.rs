@@ -96,6 +96,22 @@ impl TestResponse {
         self
     }
 
+    /// 断言多项闪存输入。列表检查字段是否存在，对象检查各字段的值。
+    #[track_caller]
+    pub fn assert_session_has_inputs(&self, bindings: &Value) -> &Self {
+        for (key, value) in selection(bindings) {
+            if let Some(key) = key {
+                self.assert_session_has_input(&key, Some(&value));
+            } else {
+                self.assert_session_has_input(
+                    value.as_str().expect("闪存输入字段名必须为字符串"),
+                    None,
+                );
+            }
+        }
+        self
+    }
+
     #[track_caller]
     pub fn assert_session_has_input_where(
         &self,

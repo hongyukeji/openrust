@@ -649,9 +649,9 @@ async fn session_and_validation_assertions_follow_real_fixed_store_and_phpunit()
 fn flash_session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use openrust::contracts::session::Session as _;
     Box::pin(async move {
-        request
-            .session_mut()?
-            .flash_input(serde_json::json!({"email":"ada@example.test","nullable":null}))?;
+        request.session_mut()?.flash_input(serde_json::json!({
+            "email":"ada@example.test","nullable":null,"profile":{"name":"Ada"}
+        }))?;
         let mut errors = openrust::support::ViewErrorBag::new();
         let mut bag = openrust::support::MessageBag::default();
         bag.add("email", "Invalid email.");
@@ -698,6 +698,10 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .assert_ok()
         .assert_session_has_input("email", Some(&serde_json::json!("ada@example.test")))
         .assert_session_has_input("email", None)
+        .assert_session_has_inputs(&serde_json::json!(["email", "profile.name"]))
+        .assert_session_has_inputs(&serde_json::json!({
+            "0":"email","profile.name":"Ada"
+        }))
         .assert_session_has_input_where("email", |value| value.as_str() == Some("ada@example.test"))
         .assert_session_has_input_where("nullable", serde_json::Value::is_null)
         .assert_session_has_input_where("missing", serde_json::Value::is_null)
@@ -718,10 +722,13 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     let first = first.with_exceptions([openrust::contracts::debug::SharedException::new(
         std::io::Error::other("session-diagnostic"),
     )]);
-    let checks: [fn(&TestResponse) -> &TestResponse; 4] = [
+    let checks: [fn(&TestResponse) -> &TestResponse; 7] = [
         |response| response.assert_session_has("absent", None),
         |response| response.assert_session_missing_keys(&["_old_input.email"]),
         |response| response.assert_session_has_input("email", Some(&serde_json::json!("wrong"))),
+        |response| response.assert_session_has_inputs(&serde_json::json!(["email", "missing"])),
+        |response| response.assert_session_has_inputs(&serde_json::json!({"profile.name":"wrong"})),
+        |response| response.assert_session_has_inputs(&serde_json::json!({"nullable":null})),
         |response| {
             response.assert_session_has_errors_in("login", &serde_json::json!(["absent"]), None)
         },
