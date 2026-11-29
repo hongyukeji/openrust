@@ -348,4 +348,5 @@
   - [x] Windows x64 Release 通过 Gemini 单条及同步批量嵌入。回环上游收到替换后的模型名和请求维度，响应保留向量顺序。模型不匹配、空批次及无权使用 Gemini 上游共四次请求均在出站前返回 400。SQLite 记录单条嵌入报告的 3 个输入 Token，批量嵌入未报告输入用量，两个入口的输出 Token 均为空。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-embeddings-35110163/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 内联异步嵌入批次提交与两次终态查询。跨 Key 查询在出站前返回 404，两次合法查询均保留向量顺序和公开任务名。SQLite 仅登记一次上游尝试，共计 12 个输入 Token，成本和应收分别为 0.012 USD。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-async-embed-06d12088/evidence.json`。
   - [x] Windows x64 Release 复验 Gemini 内联异步嵌入批次的部分失败结算。回环上游接受首批后，分组和上游账户各预占 0.04 USD，第二次提交在出站前返回 429。重启网关后，跨 Key 查询在出站前返回 404，两次合法查询均返回一个向量和一个失败项。SQLite 只登记一次应收 0.005 USD，计入成功项的 5 个输入 Token。分组预占释放，供应商成本待核对，上游账户继续预占 0.04 USD。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-partial-embed-c1884c2e/evidence.json`。
+  - [x] Windows x64 Release 验证 Gemini 异步嵌入批次在网关重启后仍可由原 Key 取消，其他 Key 的取消请求在出站前返回 404。两次终态查询后，SQLite 只记录一笔用量尝试，分组应收和预占均为零，上游账户保留 0.04 USD 预占。导入回环夹具账单后，两次 Artisan 核销只入账一次 0.006 USD，并释放上游预占。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-cancel-embed-fa3acb62/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
