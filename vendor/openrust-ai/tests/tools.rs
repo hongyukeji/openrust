@@ -1460,6 +1460,7 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
         "Bearer fixture-key",
         vec![
             (200, "text/event-stream", "event: error\ndata: {\"type\":\"error\",\"code\":\"rate_limit_exceeded\",\"message\":\"private upstream detail\"}\n\n".into()),
+            (200, "text/event-stream", "event: error\ndata: {\"type\":\"error\",\"code\":\"insufficient_quota\",\"message\":\"private upstream detail\"}\n\n".into()),
             unavailable.clone(),
         ],
     )
@@ -1470,6 +1471,8 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
         "authorization",
         "Bearer fixture-key",
         vec![
+            (200, "text/event-stream", tool_stream.clone()),
+            unavailable.clone(),
             (200, "text/event-stream", tool_stream),
             unavailable.clone(),
             (200, "application/json", buffered_call.to_string()),
@@ -1538,18 +1541,20 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
             "OPENAI_URL={openai}\nOPENAI_MODEL=primary\nOPENAI_API_KEY=fixture-key\nDEEPSEEK_URL={deepseek}\nDEEPSEEK_MODEL=backup\nDEEPSEEK_API_KEY=fixture-key\n"
         ),
     )?;
-    assert_eq!(app.get("/tool-failover").await?.status(), StatusCode::OK);
+    for _ in 0..2 {
+        assert_eq!(app.get("/tool-failover").await?.status(), StatusCode::OK);
+    }
     assert_eq!(
         app.get("/buffered-tool-failover").await?.status(),
         StatusCode::OK
     );
     let attempts = openai_requests.await?;
-    assert_eq!(attempts.len(), 2);
+    assert_eq!(attempts.len(), 3);
     assert!(attempts.iter().all(|attempt| attempt["model"] == "primary"));
     let backup = deepseek_requests.await?;
-    assert_eq!(backup.len(), 4);
+    assert_eq!(backup.len(), 6);
     assert!(backup.iter().all(|attempt| attempt["model"] == "backup"));
-    for continuation in [&backup[1], &backup[3]] {
+    for continuation in [&backup[1], &backup[3], &backup[5]] {
         let tool_output = continuation["messages"].as_array().unwrap().last().unwrap()["content"]
             .as_str()
             .unwrap();

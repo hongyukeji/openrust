@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] Windows x64 的 14 项工具测试和 1 项 UI 流测试通过。OpenAI Responses 首帧硬配额错误切换到 DeepSeek，备用工具只执行一次。已输出文本后的硬配额错误在 AG-UI 返回脱敏 `RUN_ERROR`，应用 `AgentFailed` 保留 `ProviderInsufficientCredits(429)` 并关联原调用 ID。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-responses-quota-stream-windows.log`。
   - [x] OpenAI Responses 普通流和工具流读取顶层错误事件或失败响应中的错误码。Windows x64 通过 5 项单元、14 项工具和 1 项 UI 流式测试。工具流首帧限流切换到备用连接，Vercel 与 AG-UI 在已输出文本后收到脱敏失败，生命周期事件保留 `ProviderStatus(500)`。流内硬配额分支待专项验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-openai-responses-sse-windows.log`。[Responses 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events)
   - [x] Windows x64 工具套件 14 项通过。Gemini 普通流首帧过载和工具流首帧限流均切换到 DeepSeek。备用连接两次收到原提示并完成响应，客户端只收到备用连接的起始事件，工具执行次数为零。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-gemini-fallback-windows.log`。
   - [x] Windows x64 工具套件 14 项通过。Gemini 普通流与工具流共六次回环覆盖 `UNAUTHENTICATED`、`PERMISSION_DENIED` 和 `INVALID_ARGUMENT`。三类首帧错误均返回预期分类，隐藏上游正文，没有切换备用连接或执行工具。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-gemini-terminal-windows.log`。

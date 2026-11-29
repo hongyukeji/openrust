@@ -37,7 +37,8 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
         let delta = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n";
         let done = "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n";
         let error = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\",\"message\":\"upstream secret\"}}}\n\n";
-        for end in [done, done, error, error] {
+        let quota = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"insufficient_quota\",\"message\":\"upstream secret\"}}}\n\n";
+        for end in [done, done, error, quota] {
             let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
                 .await
                 .unwrap()
@@ -169,7 +170,10 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
         .assert_dispatched_times(AgentFailed::NAME, 2);
     let starts = lifecycle.dispatched(StreamingAgent::NAME);
     let failures = lifecycle.dispatched(AgentFailed::NAME);
-    for (start, failure) in starts[2..].iter().zip(failures) {
+    for ((start, failure), expected) in starts[2..].iter().zip(failures).zip([
+        AiError::ProviderStatus(500),
+        AiError::ProviderInsufficientCredits(429),
+    ]) {
         let start = (start.as_ref() as &dyn std::any::Any)
             .downcast_ref::<StreamingAgent>()
             .unwrap();
@@ -178,7 +182,7 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
             .unwrap();
         assert_eq!(failure.invocation_id, start.invocation_id);
         assert_eq!(failure.prompt.as_prompt().text.prompt, "test");
-        assert_eq!(failure.error, AiError::ProviderStatus(500));
+        assert_eq!(failure.error, expected);
     }
     fixture.await?;
     Ok(())
