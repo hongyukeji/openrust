@@ -1315,3 +1315,7 @@ F04 Windows x64 独立消费者用 Rust 1.95.0 和固定源码快照 1d24ab7ba �
 F04 Windows x64 仅 SDK Release 制品通过 Artisan 发布 1 份 SDK 配置、4 份模板和 2 份迁移并生成 4 种类型。生成源码与独立优化消费者编译并加载的源码逐文件 SHA-256 一致。日志位于 target/tmp/ai-f03-1d24ab7ba/release-sdk-publish.log 和 generated-consumer-release-run.log。HTTP 和 Worker 的消费链路仍需验收。
 
 F04 Windows x64 独立 HTTP 消费者使用 Rust 1.95.0 优化编译，链接仅 SDK Release 库，直接编译发布配置和四份生成源码。真实 HTTP 请求触发两次本地 Responses 调用。普通链路挂载生成工具和中间件，上游收到工具定义，返回 matrix text 和 8 个输入 Token。结构化 Agent 返回 value=matrix。工具执行和独立 Worker 仍待验收。证据位于 target/tmp/ai-f03-1d24ab7ba/f04-http-run.log。
+
+F03 固定源码 1d24ab7ba 的 Windows x64 Release 矩阵完整通过。Rust 1.95.0 构建无 AI、仅 SDK、SDK 加网关三个制品，四种运行模式均通过无供应商凭据启动、配置与路由缓存及 Artisan 命令探测。关闭 AI、仅 SDK 和运行时关闭网关时 /v1/models 返回 404，无凭据启动网关时返回 401，四种模式的 /up 均返回 200。证据位于 target/tmp/ai-f03-1d24ab7ba/release-*-probe.log。
+
+F04 独立优化 HTTP 消费者的回环 Responses 上游返回工具调用后，生成的 MatrixTool 执行并按原调用 ID 回传结果。两轮普通响应累计 16 个输入 Token，结构化响应返回预期结果。证据位于 target/tmp/ai-f03-1d24ab7ba/f04-http-tool.log。
