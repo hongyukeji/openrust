@@ -287,7 +287,13 @@ fn responses_file_history_survives_process_restart() -> TestResult {
     let workspace = TestApp::create(|builder| builder)?;
     let database = workspace.root().join("file-history.sqlite");
     let conversation = workspace.root().join("conversation-id");
-    for phase in ["create", "resume", "rotated"] {
+    for phase in [
+        "create",
+        "resume",
+        "rotated",
+        "changed-url",
+        "changed-header",
+    ] {
         let output = std::process::Command::new(std::env::current_exe()?)
             .args([
                 "--ignored",
@@ -327,6 +333,12 @@ async fn responses_file_history_process_fixture() -> TestResult {
                 let mut config = support::config(path, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
                 ai["conversations"]["generate_title"] = false.into();
+                let project = if std::env::var("AI_FILE_HISTORY_PHASE").as_deref() == Ok("changed-header") {
+                    "other-project"
+                } else {
+                    "original-project"
+                };
+                ai["providers"]["openai"]["headers"] = json!({"OpenAI-Project":project});
                 config.insert("ai".into(), ai);
                 config.insert("database".into(), json!({"default":"sqlite","connections":{
                     "sqlite":{"driver":"sqlite","database":std::env::var("AI_FILE_HISTORY_DATABASE").unwrap()}
@@ -347,7 +359,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
                         let id = fs::read_to_string(path).unwrap();
                         let result = Box::pin(FileConversation(Vec::new())
                             .r#continue(id, owner).prompt("Follow up")).await;
-                        if phase == "rotated" {
+                        if matches!(phase.as_str(), "rotated" | "changed-url" | "changed-header") {
                             assert!(matches!(result, Err(AiError::AttachmentsNotSupported)));
                         } else {
                             assert_eq!(result.unwrap().response.text, "ok");
@@ -363,10 +375,15 @@ async fn responses_file_history_process_fixture() -> TestResult {
     } else {
         "fixture-key"
     };
+    let url = if phase == "changed-url" {
+        "https://other-file.fixture.invalid/v1"
+    } else {
+        "https://file.fixture.invalid/v1"
+    };
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER=openai\nOPENAI_URL=https://file.fixture.invalid/v1\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\n",
+            "AI_PROVIDER=openai\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\n",
         ),
     )?;
     if phase == "create" {
@@ -381,6 +398,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
     let observed = calls.clone();
     factory.fake(move |request| {
         observed.fetch_add(1, Ordering::SeqCst);
+        assert_eq!(request.headers()["openai-project"], "original-project");
         let body = match request.url().path() {
             "/v1/files/file-fixture" => json!({"id":"file-fixture","filename":"report.pdf"}),
             "/v1/responses" => {
@@ -398,7 +416,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
         match phase.as_str() {
             "create" => 2,
             "resume" => 1,
-            "rotated" => 0,
+            "rotated" | "changed-url" | "changed-header" => 0,
             _ => panic!("未知验收阶段"),
         }
     );
