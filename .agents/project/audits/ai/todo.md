@@ -297,6 +297,7 @@
   - [x] 对照四个 Windows x64 通过用例，回填音频和转录的公开入口与即时 Fake、图像生成和编辑、图片队列的独立 Worker 验收。[媒体契约与消费者证据](README.md#f01-媒体生成fake-与-worker)
   - [x] Windows x64 使用 Rust 1.95.0 复验分类、按需连接与会话共五项用例。分类覆盖具名类型化问题、用量与正常入口的 Fake。按需连接覆盖同名重建及应用作用域清理。SQLite 会话覆盖归属、逆序分页、自定义表及迁移回滚。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f01-current-classification.log`、`f01-current-on_demand.log` 和 `f01-current-conversations.log`。
   - [x] Windows x64 使用 Rust 1.95.0 复验工具、流式 UI 和子 Agent 本地化共 14 项。覆盖原生工具调用与结果回传、跨协议流式续接、中间件停止和禁用工具、失败切换时防止重复执行、Vercel 与 AG-UI 失败帧脱敏，以及按请求语言生成子 Agent 工具元数据。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f01-current-tools.log`、`f01-current-ui_stream.log` 和 `f01-current-agent_tool_localization.log`。
+  - [x] Windows x64 使用 Rust 1.95.0 通过七项 SDK 消费者测试。覆盖图像生成、编辑与存储，具名 Responses WebSocket、原生实时会话与旁路连接，方舟及 xAI 视频原生路径与凭据，以及 Vertex 批任务项目、地域与对象存储前缀限制。使用回环上游。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f01-current-{image,live,ark_videos,xai_videos,vertex_batch_jobs}.log`。
 - [ ] **F02 网关端点清单**。按方法与路径核对启用、授权、归属、别名和支持限制。
   - [x] Windows x64 Release 的四种网关路由开关组合已实测。启用时默认 89 条方法与路径记录，根别名额外注册 39 条，关闭时均为零。逐条核对别名处理器和路由缓存。授权、归属和支持限制仍按端点核对。
   - [x] Windows x64 Release 启用根别名、SQLite 用量和异步图片私有磁盘后，按 Artisan 清单将 128 条路由展开为 180 组方法与路径。使用具体资源参数、Gemini `generateContent` 动作及 WebSocket 升级头，分别发送缺失凭据和无效凭据的请求。360 次全部返回 401，回环供应商未收到请求。有效 Key 的资源归属和能力限制继续逐项核对。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-route-auth-cd33dc87/evidence.json`。
