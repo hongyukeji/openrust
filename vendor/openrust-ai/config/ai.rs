@@ -141,6 +141,9 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
     )?;
     openrouter["files"] = json!("openrouter");
     openrouter["models"]["audio"] = json!({"default": env.get_utf8("OPENROUTER_AUDIO_MODEL")?});
+    openrouter["models"]["transcription"] =
+        json!({"default": env.get_utf8("OPENROUTER_TRANSCRIPTION_MODEL")?});
+    openrouter["transcription_diarization"] = json!(false);
     openrouter["models"]["reranking"] =
         json!({"default": env.get_utf8("OPENROUTER_RERANK_MODEL")?});
     openrouter["models"]["embeddings"] =

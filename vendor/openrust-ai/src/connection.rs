@@ -87,6 +87,7 @@ struct Configuration {
     #[serde(default)]
     forward_usage_context: bool,
     chat_stream_usage: Option<bool>,
+    transcription_diarization: Option<bool>,
     #[serde(default)]
     gemini_interactions: bool,
     live: Option<crate::LiveProtocol>,
@@ -469,6 +470,10 @@ impl Connection {
 
     pub(crate) fn transcription_configured(&self) -> bool {
         self.config.models.transcription.is_some()
+    }
+
+    pub(crate) fn transcription_diarization(&self) -> bool {
+        self.config.transcription_diarization.unwrap_or(true)
     }
 
     pub(crate) fn default_audio_model(&self) -> AiResult<&str> {

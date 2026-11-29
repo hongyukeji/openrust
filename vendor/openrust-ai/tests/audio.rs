@@ -178,6 +178,7 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
             "xai",
             "xai-speech",
             "openrouter-speech",
+            "openrouter-transcription",
         ] {
             let (socket, _) = timeout(Duration::from_secs(5), upstream.accept())
                 .await
@@ -191,6 +192,7 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
                 "xai" => "/v1/stt",
                 "xai-speech" => "/v1/tts",
                 "openrouter-speech" => "/router/api/v1/audio/speech",
+                "openrouter-transcription" => "/router/api/v1/audio/transcriptions",
                 _ => "/v1/audio/transcriptions",
             };
             assert_eq!(line.trim_end(), format!("POST {path} HTTP/1.1"));
@@ -260,6 +262,11 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
                     assert!(body.contains("\r\n\r\nauto\r\n"));
                     assert!(body.contains("\r\n\r\ndiarize-model\r\n"));
                     json!({"text":"Voice A: Read","segments":[{"start":0.0,"end":1.2,"text":"Read","speaker":"A"}],"usage":{"type":"duration","seconds":1.2}})
+                } else if phase == "openrouter-transcription" {
+                    assert!(body.contains("\r\n\r\nopenai/whisper-1\r\n"));
+                    assert!(body.contains("\r\n\r\nen\r\n"));
+                    assert!(body.contains("\r\n\r\njson\r\n"));
+                    json!({"text":"Read the notice","usage":{"seconds":1.2,"input_tokens":12,"output_tokens":3}})
                 } else if phase == "xai" {
                     assert!(!body.contains("name=\"response_format\""));
                     assert!(body.contains("\r\n\r\ngrok-voice-transcribe-2.0\r\n"));
@@ -382,6 +389,27 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
                     assert_eq!(speech.provider, "openrouter");
                     assert_eq!(speech.content(), wav());
                     assert_eq!(speech.mime_type(), "audio/wav");
+                    let rejected = Transcription::from_upload(&file)
+                        .unwrap()
+                        .diarize(true)
+                        .generate_with(Some("openrouter"), None)
+                        .await;
+                    assert!(matches!(
+                        rejected,
+                        Err(AiError::InvalidConfiguration("transcription.diarize"))
+                    ));
+                    let result = Transcription::from_storage(&path, None)
+                        .await
+                        .unwrap()
+                        .language("en")
+                        .generate_with(Some("openrouter"), None)
+                        .await
+                        .unwrap();
+                    assert_eq!(result.text, "Read the notice");
+                    assert_eq!(result.provider, "openrouter");
+                    assert_eq!(result.model, "openai/whisper-1");
+                    assert_eq!(result.usage.seconds, Some(1.2));
+                    assert_eq!(result.usage.tokens.prompt_tokens, Some(12));
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
                 Ok(())
@@ -390,7 +418,7 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_AUDIO_PROVIDER=openai\nAI_TRANSCRIPTION_PROVIDER=openai\nOPENAI_AUDIO_MODEL=tts-default\nOPENAI_TRANSCRIPTION_MODEL=transcript-default\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=audio-fixture\nXAI_URL=http://{address}/v1\nXAI_API_KEY=audio-fixture\nXAI_TRANSCRIPTION_MODEL=grok-voice-transcribe-2.0\nOPENROUTER_URL=http://{address}/router/api/v1\nOPENROUTER_API_KEY=audio-fixture\nOPENROUTER_AUDIO_MODEL=openai/gpt-4o-mini-tts\n"
+            "AI_AUDIO_PROVIDER=openai\nAI_TRANSCRIPTION_PROVIDER=openai\nOPENAI_AUDIO_MODEL=tts-default\nOPENAI_TRANSCRIPTION_MODEL=transcript-default\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=audio-fixture\nXAI_URL=http://{address}/v1\nXAI_API_KEY=audio-fixture\nXAI_TRANSCRIPTION_MODEL=grok-voice-transcribe-2.0\nOPENROUTER_URL=http://{address}/router/api/v1\nOPENROUTER_API_KEY=audio-fixture\nOPENROUTER_AUDIO_MODEL=openai/gpt-4o-mini-tts\nOPENROUTER_TRANSCRIPTION_MODEL=openai/whisper-1\n"
         ),
     )?;
     assert_eq!(app.get("/audio").await?.status(), StatusCode::OK);

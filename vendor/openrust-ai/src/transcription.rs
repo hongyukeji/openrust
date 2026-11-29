@@ -425,7 +425,7 @@ impl TranscriptionProvider for HttpTranscriptionProvider {
             let mistral = matches!(self.protocol, TranscriptionProtocol::Mistral);
             let groq = matches!(self.protocol, TranscriptionProtocol::Groq);
             let xai = matches!(self.protocol, TranscriptionProtocol::Xai);
-            if groq && prompt.diarize {
+            if prompt.diarize && (groq || !self.connection.transcription_diarization()) {
                 return Err(AiError::InvalidConfiguration("transcription.diarize"));
             }
             let body = if mistral {
