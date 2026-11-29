@@ -84,8 +84,13 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                     json!({"provider":"openrouter","model":"fixture"});
                 gateway["models"]["cohere-chat-generation"] =
                     json!({"provider":"cohere-chat","model":"fixture","allow_text_token_count":true});
+                for provider in ["qwen", "tencent", "qianfan"] {
+                    gateway["models"][format!("{provider}-generation")] =
+                        json!({"provider":provider,"model":"fixture","allow_text_token_count":true});
+                }
                 gateway["keys"]["generation"] = json!({"key_env":"GENERATION_ONLY_KEY",
-                    "models":["hidden","groq-generation","openrouter-generation","cohere-chat-generation"]});
+                    "models":["hidden","groq-generation","openrouter-generation","cohere-chat-generation",
+                        "qwen-generation","tencent-generation","qianfan-generation"]});
                 gateway["groups"]["count-generation-only"] =
                     json!({"models":["openai-public"],"providers":["deepseek"]});
                 gateway["keys"]["count-restricted"] =
@@ -578,7 +583,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         app.root().join(".env.testing"),
         fixture_env
             + &format!(
-                "COUNT_VALIDATION_KEY=validation-caller\nCOHERE_CHAT_URL=http://{address}/cohere/v1\nCOHERE_API_KEY=cohere-fixture\n"
+                "COUNT_VALIDATION_KEY=validation-caller\nCOHERE_CHAT_URL=http://{address}/cohere/v1\nCOHERE_API_KEY=cohere-fixture\nQWEN_URL=http://{address}/qwen/v1\nDASHSCOPE_API_KEY=qwen-fixture\nTOKENHUB_URL=http://{address}/tencent/v1\nTOKENHUB_API_KEY=tencent-fixture\nQIANFAN_URL=http://{address}/qianfan/v2\nQIANFAN_API_KEY=qianfan-fixture\n"
             ),
     )?;
     assert_eq!(app.get("/models").await?.status(), StatusCode::UNAUTHORIZED);
@@ -615,6 +620,9 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             "groq-generation",
             "openrouter-generation",
             "cohere-chat-generation",
+            "qwen-generation",
+            "tencent-generation",
+            "qianfan-generation",
         ] {
             data["model"] = model.into();
             let response = app
