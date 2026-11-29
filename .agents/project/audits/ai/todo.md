@@ -265,8 +265,8 @@
 
 ## 供应商实机与外部条件
 
-- [ ] **E01 Sub2API Embeddings**。已有尝试返回 `503`，待可用路由和模型，验证成功向量与用量。
-- [ ] **E02 Sub2API 图片生成**。已有尝试因分组未启用返回 `403`，待已授权分组，实测生成和用量。
+- [ ] **E01 Sub2API Embeddings**。2026-11-29 使用授权实例的 OpenAI 分组复验，`/v1/models` 返回 200，未列出 `text-embedding-3-small`。`/v1/embeddings` 对该模型返回 404 `model_not_found`，该分组需要配置支持向量的上游账号和模型，之后复验向量与用量。证据见 `target/tmp/ai-f03-1d24ab7ba/sub2api-live-capabilities.json`。
+- [ ] **E02 Sub2API 图片生成**。同次复验向 `/v1/images/generations` 请求 `gpt-image-1`，返回 403 `permission_error`，该分组需要启用图片生成并提供可用模型，之后复验成品和用量。证据与 E01 共用。
 - [x] **E03 DeepSeek Anthropic Messages**。独立连接实测 `deepseek-flash` 的文本、SSE、工具调用和结果回传，通过[正式用量与小时账单核对](gateway.md#gw-04-deepseek-正式用量与小时账单)。Chat 和 Responses 的已验链路保留在 SDK 账本。
 - [ ] **E04 阿里云百炼按量服务**。旧 Token Plan 交互返回 `403 AccessDenied.Unpurchased`，待合适的按量端点、工作空间及权限。
 - [ ] **E05 腾讯云 TokenHub**。待对应模型权限，分别实测 Chat Completions、Responses 和 Messages。
@@ -315,7 +315,7 @@
 - [ ] **F08 三链路账务核对**。逐回合与尝试复算实际模型、上游成本、下游应收、待核对金额和扣费次数。
   - [x] 本地 Release 网关按四个尝试复算配置费率，成本 0.048 USD，应收 0.096 USD，四笔应收，无待定。
   - [x] 授权 Sub2API 实例三轮按账本输入、输出及缓存分项复算，倍率为 1，标准与实际费用均为 0.000834 USD。
-  - [ ] Sub2API 管理记录未提供独立的供应商实际账单成本字段，SDK 直连 Matrix 证据使用合成上游。跨链路真实供应商成本待取得同一任务的直连和上游账单证据。
+  - [ ] 2026-11-29 通过管理员用量接口复核 `gpt-6.1-sol`，返回标准费用、实收费用和账号倍率，未提供独立的供应商实际账单成本字段。SDK 直连 Matrix 证据使用合成上游。跨链路真实供应商成本待取得同一任务的直连和上游账单证据。字段清单见 E01 实测证据。
 - [ ] **F09 三语文档与能力矩阵**。对照同一正式候选核对配置、发布说明、支持及拒绝边界和 18 语运行时入口，完成站点与相关浏览器检查。
   - [x] Windows x64 Release 的 SDK 模型目录、Agent 生成和网关用量三项 Artisan 帮助在 18 语均与包资源一致。网关迁移三语说明通过站点构建和 Chrome 12 项检查。完整候选的能力与语言入口矩阵继续核对。
   - [x] 补齐七个网关运维命令的帮助摘要。Windows x64 开发构建通过 Artisan 的 18 语命令帮助矩阵，26 个命令共 468 项摘要均与包资源一致。
