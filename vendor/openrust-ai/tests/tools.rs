@@ -669,6 +669,11 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
         "The quantity has not changed."
     );
     let responses = response_calls.await?;
+    assert!(
+        chat.iter()
+            .chain(&responses)
+            .all(|request| request.get("fixture_usage_context").is_none())
+    );
     assert_eq!(responses[0]["tools"][0]["name"], "lookup");
     assert!(!responses[1]["input"].to_string().contains("annotations"));
     assert_eq!(responses[1]["input"][1]["content"], "Checking");
