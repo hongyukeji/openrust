@@ -246,7 +246,7 @@ For database-managed keys, set `managed_keys.enabled` to `true`. The optional `m
 ./artisan ai:gateway:key:revoke KEY_ID
 ```
 
-Creation and rotation return the bearer token once. The database stores its SHA-256 digest. Rotation preserves the key ID, group, expiry and request limit. Subsequent requests with rotated, revoked or expired tokens receive HTTP 401. To customize the migration, publish it with `./artisan vendor:publish --tag=ai-gateway-migrations` and rebuild before running migrations.
+Creation and rotation return the bearer token once. The database stores its SHA-256 digest. Rotation preserves the key ID, group, expiry and request limit. Subsequent requests with rotated, revoked or expired tokens receive HTTP 401. To customize the migration, publish it with `./artisan vendor:publish --tag=ai-gateway-migrations` and rebuild before running migrations. The published files keep their original names so the application can use them in place of the bundled migrations and retain the same migration history.
 
 ### Responses session compaction {#responses-compact}
 

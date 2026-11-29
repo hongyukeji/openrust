@@ -6,10 +6,9 @@ use openrust::{
     },
 };
 
-pub struct CreateAiGatewayOutputQuotaTable;
-pub(crate) static MIGRATION: CreateAiGatewayOutputQuotaTable = CreateAiGatewayOutputQuotaTable;
+pub struct Definition;
 
-impl Migration for CreateAiGatewayOutputQuotaTable {
+impl Migration for Definition {
     fn get_connection(&self, config: &dyn Repository) -> DatabaseResult<Option<String>> {
         match config.get("ai_gateway.usage.connection") {
             None | Some(serde_json::Value::Null) => Ok(None),

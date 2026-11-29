@@ -246,7 +246,7 @@ Schedule::configure(|schedule| {
 ./artisan ai:gateway:key:revoke KEY_ID
 ```
 
-签发和轮换只返回一次可用的 Bearer Token。数据库保存 SHA-256 摘要。轮换沿用 Key ID、分组、有效期和请求额度。旧版本、撤销或过期的 Token 后续请求返回 HTTP 401。需要定制迁移时，执行 `./artisan vendor:publish --tag=ai-gateway-migrations`，重新编译后运行迁移。
+签发和轮换只返回一次可用的 Bearer Token。数据库保存 SHA-256 摘要。轮换沿用 Key ID、分组、有效期和请求额度。旧版本、撤销或过期的 Token 后续请求返回 HTTP 401。需要定制迁移时，执行 `./artisan vendor:publish --tag=ai-gateway-migrations`，重新编译后运行迁移。发布的文件保留原文件名，应用通过同名文件覆盖包内迁移，并沿用已有迁移记录。
 
 ### Responses 会话压缩 {#responses-compact}
 

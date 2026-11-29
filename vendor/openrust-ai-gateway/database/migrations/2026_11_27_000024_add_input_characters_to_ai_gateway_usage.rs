@@ -6,11 +6,9 @@ use openrust::{
     },
 };
 
-pub struct AddInputCharactersToAiGatewayUsage;
-pub(crate) static MIGRATION: AddInputCharactersToAiGatewayUsage =
-    AddInputCharactersToAiGatewayUsage;
+pub struct Definition;
 
-impl Migration for AddInputCharactersToAiGatewayUsage {
+impl Migration for Definition {
     fn get_connection(&self, config: &dyn Repository) -> DatabaseResult<Option<String>> {
         match config.get("ai_gateway.usage.connection") {
             None | Some(serde_json::Value::Null) => Ok(None),

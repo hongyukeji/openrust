@@ -246,7 +246,7 @@ Schedule::configure(|schedule| {
 ./artisan ai:gateway:key:revoke KEY_ID
 ```
 
-簽發和輪替只回傳一次可用的 Bearer Token。資料庫儲存 SHA-256 摘要。輪替沿用 Key ID、群組、有效期限與請求額度。舊版、撤銷或過期的 Token 後續請求回傳 HTTP 401。需要自訂遷移時，執行 `./artisan vendor:publish --tag=ai-gateway-migrations`，重新編譯後執行遷移。
+簽發和輪替只回傳一次可用的 Bearer Token。資料庫儲存 SHA-256 摘要。輪替沿用 Key ID、群組、有效期限與請求額度。舊版、撤銷或過期的 Token 後續請求回傳 HTTP 401。需要自訂遷移時，執行 `./artisan vendor:publish --tag=ai-gateway-migrations`，重新編譯後執行遷移。發佈的檔案保留原始檔名，應用程式透過同名檔案覆寫套件遷移，並沿用既有的遷移記錄。
 
 ### Responses 工作階段壓縮 {#responses-compact}
 

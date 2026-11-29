@@ -6,10 +6,9 @@ use openrust::{
     },
 };
 
-pub struct CreateAiGatewayBudgetsTable;
-pub(crate) static MIGRATION: CreateAiGatewayBudgetsTable = CreateAiGatewayBudgetsTable;
+pub struct Definition;
 
-impl Migration for CreateAiGatewayBudgetsTable {
+impl Migration for Definition {
     fn get_connection(&self, config: &dyn Repository) -> DatabaseResult<Option<String>> {
         match config.get("ai_gateway.usage.connection") {
             None | Some(serde_json::Value::Null) => Ok(None),

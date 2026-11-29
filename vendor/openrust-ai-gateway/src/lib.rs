@@ -118,7 +118,7 @@ use usage::UsageStore;
 const KEY_MIGRATION: &str = "database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs";
 static KEY_MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
     "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000001_create_ai_gateway_keys_table.rs",
-    &key_migration::MIGRATION,
+    &key_migration::Definition,
 )];
 
 const USAGE_MIGRATION: &str =
@@ -150,151 +150,151 @@ const BUDGET_SETTLEMENTS_MIGRATION: &str =
 static USAGE_MIGRATIONS: &[MigrationEntry] = &[
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000002_create_ai_gateway_usage_table.rs",
-        &usage_migration::MIGRATION,
+        &usage_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000003_create_ai_gateway_output_quota_table.rs",
-        &output_quota_migration::MIGRATION,
+        &output_quota_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000004_add_key_scope_to_ai_gateway_usage.rs",
-        &usage_scope_migration::MIGRATION,
+        &usage_scope_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000005_add_observation_to_ai_gateway_usage.rs",
-        &usage_observation_migration::MIGRATION,
+        &usage_observation_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000006_create_ai_gateway_charges_table.rs",
-        &billing_migration::MIGRATION,
+        &billing_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000007_create_ai_gateway_cost_evidence_tables.rs",
-        &reconciliation_migration::MIGRATION,
+        &reconciliation_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000008_add_invocation_to_ai_gateway_usage.rs",
-        &invocation_migration::MIGRATION,
+        &invocation_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000009_create_ai_gateway_budgets_table.rs",
-        &budget_migration::MIGRATION,
+        &budget_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000010_add_ai_gateway_account_budgets.rs",
-        &account_budget_migration::MIGRATION,
+        &account_budget_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000011_create_ai_gateway_cost_totals_table.rs",
-        &aggregate_costs_migration::MIGRATION,
+        &aggregate_costs_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000012_create_ai_gateway_cost_pages_tables.rs",
-        &cost_pages_migration::MIGRATION,
+        &cost_pages_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000013_create_ai_gateway_charge_adjustments_table.rs",
-        &billing_adjustments_migration::MIGRATION,
+        &billing_adjustments_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000014_create_ai_gateway_budget_settlements_table.rs",
-        &budget_settlements_migration::MIGRATION,
+        &budget_settlements_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000015_add_reported_cost_to_ai_gateway_charges.rs",
-        &reported_cost_migration::MIGRATION,
+        &reported_cost_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000016_add_output_images_to_ai_gateway_usage.rs",
-        &output_images_migration::MIGRATION,
+        &output_images_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000017_create_ai_gateway_gemini_batches_table.rs",
-        &gemini_batches_migration::MIGRATION,
+        &gemini_batches_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000018_create_ai_gateway_gemini_batch_files_table.rs",
-        &gemini_batch_files_migration::MIGRATION,
+        &gemini_batch_files_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000019_add_expiry_to_ai_gateway_gemini_batch_files.rs",
-        &gemini_batch_file_expiry_migration::MIGRATION,
+        &gemini_batch_file_expiry_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000020_add_parts_to_ai_gateway_gemini_batch_files.rs",
-        &gemini_batch_file_parts_migration::MIGRATION,
+        &gemini_batch_file_parts_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000021_create_ai_gateway_gemini_caches_table.rs",
-        &gemini_caches_migration::MIGRATION,
+        &gemini_caches_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000022_add_resource_evidence_to_ai_gateway_usage.rs",
-        &usage_resource_evidence_migration::MIGRATION,
+        &usage_resource_evidence_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000023_add_audio_duration_to_ai_gateway_usage.rs",
-        &audio_duration_migration::MIGRATION,
+        &audio_duration_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000024_add_input_characters_to_ai_gateway_usage.rs",
-        &input_characters_migration::MIGRATION,
+        &input_characters_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000025_create_ai_gateway_xai_custom_voices_table.rs",
-        &xai_custom_voices_migration::MIGRATION,
+        &xai_custom_voices_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000026_create_ai_gateway_live_calls_table.rs",
-        &live_calls_migration::MIGRATION,
+        &live_calls_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_27_000027_add_lifecycle_to_ai_gateway_live_calls.rs",
-        &live_lifecycle_migration::MIGRATION,
+        &live_lifecycle_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000028_add_background_recovery_to_ai_gateway_usage.rs",
-        &background_recovery_migration::MIGRATION,
+        &background_recovery_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000029_create_ai_gateway_image_tasks_table.rs",
-        &image_tasks_migration::MIGRATION,
+        &image_tasks_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000030_add_claim_deadline_to_ai_gateway_image_tasks.rs",
-        &image_claim_migration::MIGRATION,
+        &image_claim_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000031_add_idempotency_to_ai_gateway_gemini_batches.rs",
-        &image_batch_idempotency_migration::MIGRATION,
+        &image_batch_idempotency_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000032_add_downloaded_at_to_ai_gateway_gemini_batches.rs",
-        &image_batch_download_migration::MIGRATION,
+        &image_batch_download_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000033_add_output_deleted_at_to_ai_gateway_gemini_batches.rs",
-        &image_batch_output_migration::MIGRATION,
+        &image_batch_output_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000034_add_parent_id_to_ai_gateway_gemini_batches.rs",
-        &image_batch_parent_migration::MIGRATION,
+        &image_batch_parent_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000035_create_ai_gateway_xai_video_tasks_table.rs",
-        &xai_video_tasks_migration::MIGRATION,
+        &xai_video_tasks_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000036_create_ai_gateway_ark_video_tasks_table.rs",
-        &ark_video_tasks_migration::MIGRATION,
+        &ark_video_tasks_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000037_create_ai_gateway_cost_pull_checkpoints_table.rs",
-        &cost_pull_checkpoints_migration::MIGRATION,
+        &cost_pull_checkpoints_migration::Definition,
     ),
     MigrationEntry::new(
         "vendor/openrust-ai-gateway/database/migrations/2026_11_29_000038_add_budget_hold_to_ai_gateway_image_tasks.rs",
-        &image_task_budget_migration::MIGRATION,
+        &image_task_budget_migration::Definition,
     ),
 ];
 
@@ -340,7 +340,8 @@ impl ServiceProvider for AiGatewayServiceProvider {
                 include_bytes!("../config/ai_gateway.rs").as_slice(),
             )];
             self.publishes(app, config, "ai-gateway-config")?;
-            self.publishes_migrations(
+            // 应用按文件名覆盖包迁移，发布时保留原始文件名。
+            self.publishes(
                 app,
                 &[
                     (
