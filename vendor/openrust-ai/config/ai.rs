@@ -123,6 +123,14 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
     azure["models"]["embeddings"] =
         json!({"default": env.get_utf8("AZURE_OPENAI_EMBEDDING_DEPLOYMENT")?});
     azure["models"]["images"] = json!({"default": env.get_utf8("AZURE_OPENAI_IMAGE_DEPLOYMENT")?});
+    let mut cohere_chat = provider(
+        "openai-compatible",
+        "COHERE_CHAT_URL",
+        "https://api.cohere.ai/compatibility/v1",
+        "COHERE_API_KEY",
+        "COHERE_CHAT_MODEL",
+    )?;
+    cohere_chat["chat_stream_usage"] = json!(false);
 
     let mut openrouter = provider(
         "openai-compatible",
@@ -224,6 +232,7 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
             "azure": azure,
             "openrouter": openrouter,
             "cohere": retrieval("cohere", "COHERE_URL", "https://api.cohere.com/v2", "COHERE_API_KEY", "COHERE_RERANK_MODEL", "COHERE_EMBEDDING_MODEL")?,
+            "cohere-chat": cohere_chat,
             "jina": retrieval("jina", "JINA_URL", "https://api.jina.ai/v1", "JINA_API_KEY", "JINA_RERANK_MODEL", "JINA_EMBEDDING_MODEL")?,
             "voyageai": retrieval("voyageai", "VOYAGE_URL", "https://api.voyageai.com/v1", "VOYAGE_API_KEY", "VOYAGE_RERANK_MODEL", "VOYAGE_EMBEDDING_MODEL")?,
             "anthropic": provider("anthropic", "ANTHROPIC_URL", "https://api.anthropic.com/v1", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL")?,

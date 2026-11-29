@@ -1529,6 +1529,62 @@ async fn check_tools(provider: &str) {
 }
 
 #[tokio::test]
+async fn cohere_compatibility_preset_supports_chat_and_streaming() -> TestResult {
+    let answer = json!({"model":"command-fixture","choices":[{"message":{"content":"ready"},"finish_reason":"stop"}],
+        "usage":{"prompt_tokens":5,"completion_tokens":1}});
+    let event = json!({"model":"command-fixture","choices":[{"delta":{"content":"ready"},"finish_reason":"stop"}]});
+    let (url, requests) = http_fixture(
+        "compatibility/v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        vec![
+            ("application/json", answer.to_string()),
+            (
+                "text/event-stream",
+                format!("data: {event}\n\ndata: [DONE]\n\n"),
+            ),
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/cohere", || async {
+                    let prompt = agent("Reply briefly.");
+                    let result = prompt.prompt("Fixture").await.unwrap();
+                    assert_eq!(result.text, "ready");
+                    assert_eq!(result.usage.prompt_tokens, Some(5));
+                    prompt.stream("Fixture").await.unwrap().to_response()
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=cohere-chat\nCOHERE_CHAT_URL={url}\nCOHERE_CHAT_MODEL=command-fixture\nCOHERE_API_KEY=fixture-key\n"
+        ),
+    )?;
+    let response = app.get("/cohere").await?;
+    response.assert_ok();
+    let stream = std::str::from_utf8(response.streamed_content())?;
+    assert!(stream.contains("ready"));
+    assert!(stream.contains("stream_end"));
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 2);
+    for request in &requests {
+        assert_eq!(request["model"], "command-fixture");
+        assert_eq!(request["messages"][1]["content"], "Fixture");
+        assert!(request.get("stream_options").is_none());
+    }
+    assert_eq!(requests[1]["stream"], true);
+    Ok(())
+}
+
+#[tokio::test]
 async fn openrouter_chat_rejects_failed_http_success_bodies() -> TestResult {
     let top_level = json!({"error":{"code":401,"message":"private upstream detail"}});
     let partial = json!({

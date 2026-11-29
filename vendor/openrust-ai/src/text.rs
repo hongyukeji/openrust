@@ -790,6 +790,7 @@ impl OpenAiTextProvider {
             }),
             stream: stream.then_some(true),
             stream_options: (stream
+                && self.connection.chat_stream_usage()
                 && !matches!(
                     self.protocol,
                     OpenAiProtocol::Mistral | OpenAiProtocol::Groq

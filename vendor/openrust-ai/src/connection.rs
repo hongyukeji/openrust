@@ -86,6 +86,7 @@ struct Configuration {
     headers: BTreeMap<String, String>,
     #[serde(default)]
     forward_usage_context: bool,
+    chat_stream_usage: Option<bool>,
     #[serde(default)]
     gemini_interactions: bool,
     live: Option<crate::LiveProtocol>,
@@ -142,6 +143,10 @@ pub(crate) struct Connection {
 }
 
 impl Connection {
+    pub(crate) fn chat_stream_usage(&self) -> bool {
+        self.config.chat_stream_usage.unwrap_or(true)
+    }
+
     pub(crate) async fn revoke_oauth_refresh_token(&self) -> AiResult<()> {
         self.oauth
             .as_ref()
