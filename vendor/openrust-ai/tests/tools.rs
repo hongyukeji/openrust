@@ -1504,6 +1504,149 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
 }
 
 #[tokio::test]
+async fn xai_responses_classifies_failures_before_and_after_text() -> TestResult {
+    use futures_util::StreamExt;
+
+    let failed = |error: Value| json!({"type":"response.failed","response":{"error":error}});
+    let rate_limit = failed(json!({"type":"too_many_requests","message":"private xAI detail"}));
+    let sse = |frames: &[Value]| {
+        (
+            "text/event-stream",
+            frames
+                .iter()
+                .map(|frame| format!("data: {frame}\n\n"))
+                .collect(),
+        )
+    };
+    let failures = [
+        (
+            json!({"code":"insufficient_quota"}),
+            AiError::ProviderInsufficientCredits(429),
+        ),
+        (
+            json!({"code":"invalid_api_key"}),
+            AiError::ProviderAuthenticationFailed,
+        ),
+        (
+            json!({"type":"invalid_request"}),
+            AiError::ProviderStatus(400),
+        ),
+        (json!({"code":503}), AiError::ProviderOverloaded(503)),
+    ];
+    let visible = json!({"type":"response.output_text.delta","delta":"visible"});
+    let mut replies = vec![sse(&[rate_limit.clone()]), sse(&[rate_limit])];
+    for (error, _) in &failures {
+        let mut error = error.clone();
+        error["message"] = "private xAI detail".into();
+        let response = sse(&[visible.clone(), failed(error)]);
+        replies.extend([response.clone(), response]);
+    }
+    replies.push((
+        "application/json",
+        json!({
+            "status":"failed","error":{"type":"invalid_request","message":"private xAI detail"}
+        })
+        .to_string(),
+    ));
+    let (url, requests) = http_fixture(
+        "openai/v1",
+        "responses",
+        "authorization",
+        "Bearer fixture-key",
+        replies,
+    )
+    .await;
+    let backup = ("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"backup\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".into());
+    let (backup_url, backup_requests) = http_fixture(
+        "v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        vec![backup.clone(), backup],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/xai-errors", || async {
+                    let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                    for with_tools in [false, true] {
+                        let mut prompt = agent("").with_providers([
+                            ProviderTarget::new("xai"),
+                            ProviderTarget::new("deepseek"),
+                        ]);
+                        if with_tools {
+                            prompt = prompt.with_tools(vec![tool.clone()]);
+                        }
+                        let mut events = prompt.stream("recover").await.unwrap().into_stream();
+                        let mut text = String::new();
+                        while let Some(event) = events.next().await {
+                            if let StreamEventData::TextDelta { delta, .. } = event.unwrap().data {
+                                text.push_str(&delta);
+                            }
+                        }
+                        assert_eq!(text, "backup");
+                    }
+                    for expected in [
+                        AiError::ProviderInsufficientCredits(429),
+                        AiError::ProviderAuthenticationFailed,
+                        AiError::ProviderStatus(400),
+                        AiError::ProviderOverloaded(503),
+                    ] {
+                        for with_tools in [false, true] {
+                            let mut prompt = agent("").with_providers([
+                                ProviderTarget::new("xai"),
+                                ProviderTarget::new("deepseek"),
+                            ]);
+                            if with_tools {
+                                prompt = prompt.with_tools(vec![tool.clone()]);
+                            }
+                            let mut events = prompt.stream("fail").await.unwrap().into_stream();
+                            let mut text = String::new();
+                            let error = loop {
+                                match events.next().await.unwrap() {
+                                    Ok(event) => match event.data {
+                                        StreamEventData::TextDelta { delta, .. } => {
+                                            text.push_str(&delta)
+                                        }
+                                        StreamEventData::StreamEnd { .. } => {
+                                            panic!("错误流不可成功终止")
+                                        }
+                                        _ => {}
+                                    },
+                                    Err(error) => break error,
+                                }
+                            };
+                            assert_eq!(text, "visible");
+                            assert_eq!(error, expected);
+                            assert!(!error.to_string().contains("private xAI detail"));
+                            assert!(events.next().await.is_none());
+                        }
+                    }
+                    assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                    let error = agent("").prompt("buffered").await.unwrap_err();
+                    assert_eq!(error, AiError::ProviderStatus(400));
+                    assert!(!error.to_string().contains("private xAI detail"));
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=xai\nXAI_URL={url}\nXAI_MODEL=grok-fixture\nXAI_API_KEY=fixture-key\nDEEPSEEK_URL={backup_url}\nDEEPSEEK_MODEL=fixture\nDEEPSEEK_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.get("/xai-errors").await?.assert_ok();
+    assert_eq!(requests.await?.len(), 11);
+    assert_eq!(backup_requests.await?.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
 async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResult {
     use futures_util::StreamExt;
 

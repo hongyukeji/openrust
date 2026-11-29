@@ -59,10 +59,9 @@ pub(crate) fn openai(
             let mut data: Value = serde_json::from_str(&frame.data).map_err(|_| AiError::InvalidResponse)?;
             if data.get("error").is_some_and(|value| !value.is_null()) || frame.event == "error" || (mistral && data["object"] == "error") {
                 Err(match protocol {
-                    OpenAiProtocol::Responses => responses_stream_error(&data),
+                    OpenAiProtocol::Responses | OpenAiProtocol::Xai => responses_stream_error(&data),
                     OpenAiProtocol::ChatCompletions | OpenAiProtocol::Mistral | OpenAiProtocol::Groq =>
                         chat_error(data.get("error").unwrap_or(&data)),
-                    OpenAiProtocol::Xai => AiError::InvalidResponse,
                 })?;
             }
             match protocol {
@@ -152,10 +151,10 @@ pub(crate) fn openai(
                         return;
                     }
                     Some("response.refusal.delta" | "response.refusal.done") => Err(AiError::Refused)?,
-                    Some("response.failed" | "error") if matches!(protocol, OpenAiProtocol::Responses) => {
+                    Some("response.failed" | "error") => {
                         Err(responses_stream_error(&data))?;
                     }
-                    Some("response.failed" | "response.incomplete") => Err(AiError::InvalidResponse)?,
+                    Some("response.incomplete") => Err(AiError::InvalidResponse)?,
                     _ => {
                         if let Some(part) = ReasoningPart::from_openai_frame(&data) {
                             yield StepEvent::Reasoning(part);

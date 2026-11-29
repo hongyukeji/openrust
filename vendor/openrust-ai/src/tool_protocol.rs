@@ -245,6 +245,9 @@ pub(crate) fn mistral_content(content: &Value) -> (String, String) {
 }
 
 pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
+    if !data["error"].is_null() {
+        return Err(crate::text::responses_stream_error(&data));
+    }
     if data["status"]
         .as_str()
         .is_some_and(|status| status != "completed")

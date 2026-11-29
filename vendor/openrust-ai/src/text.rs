@@ -1919,11 +1919,21 @@ pub(crate) fn responses_stream_error(event: &Value) -> AiError {
     if openai_credit_error(error) {
         return AiError::ProviderInsufficientCredits(429);
     }
-    match error["code"].as_str() {
-        Some("rate_limit_exceeded") => AiError::ProviderRateLimited,
-        Some("server_error") => AiError::ProviderStatus(500),
-        _ => AiError::InvalidResponse,
+    let numeric = chat_error(error);
+    if numeric != AiError::InvalidResponse {
+        return numeric;
     }
+    ["code", "type"]
+        .into_iter()
+        .find_map(|field| match error[field].as_str()? {
+            "rate_limit_exceeded" | "too_many_requests" => Some(AiError::ProviderRateLimited),
+            "invalid_api_key" => Some(AiError::ProviderAuthenticationFailed),
+            "invalid_request" | "invalid_request_error" => Some(AiError::ProviderStatus(400)),
+            "not_found" => Some(AiError::ProviderStatus(404)),
+            "server_error" | "model_error" => Some(AiError::ProviderStatus(500)),
+            _ => None,
+        })
+        .unwrap_or(AiError::InvalidResponse)
 }
 
 pub(crate) fn chat_error(error: &Value) -> AiError {
