@@ -323,6 +323,9 @@ impl TextProvider for GeminiTextProvider {
 
     fn generate<'a>(&'a self, prompt: AgentPrompt<'a>) -> HttpFuture<'a, AiResult<AgentResponse>> {
         Box::pin(async move {
+            if self.0.gemini_interactions() {
+                return interactions::generate_text(&self.0, &prompt).await;
+            }
             let response = self
                 .send_sdk_text(
                     TextEndpoint::GeminiGenerateContent,
@@ -361,6 +364,9 @@ impl TextProvider for GeminiTextProvider {
         prompt: AgentPrompt<'a>,
     ) -> HttpFuture<'a, AiResult<StreamableAgentResponse>> {
         Box::pin(async move {
+            if self.0.gemini_interactions() {
+                return Err(AiError::EndpointNotSupported);
+            }
             let response = self
                 .send_sdk_text(
                     TextEndpoint::GeminiStreamGenerateContent,
@@ -546,6 +552,9 @@ impl StepTextGateway for GeminiTextProvider {
         history: &'a [ToolStep],
     ) -> HttpFuture<'a, AiResult<StepResponse>> {
         Box::pin(async move {
+            if self.0.gemini_interactions() {
+                return Err(AiError::EndpointNotSupported);
+            }
             let body = self.tool_payload(prompt, tools, history)?;
 
             let value: Value = self
@@ -569,6 +578,9 @@ impl StepTextGateway for GeminiTextProvider {
         history: &'a [ToolStep],
     ) -> HttpFuture<'a, AiResult<StepEventStream>> {
         Box::pin(async move {
+            if self.0.gemini_interactions() {
+                return Err(AiError::EndpointNotSupported);
+            }
             let body = self.tool_payload(prompt, tools, history)?;
             let response = self
                 .send_sdk_text(

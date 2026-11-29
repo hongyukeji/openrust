@@ -189,6 +189,9 @@ async fn read_request(
         if key.eq_ignore_ascii_case("authorization") {
             authorized = value.trim() == "Bearer local-fixture-key";
         }
+        if path == "/private/v1/interactions" && key.eq_ignore_ascii_case("x-goog-api-key") {
+            authorized = value.trim() == "local-fixture-key";
+        }
         if path == "/private/v1/messages" && key.eq_ignore_ascii_case("x-api-key") {
             authorized = value.trim() == "local-fixture-key";
         }
@@ -797,6 +800,89 @@ async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
     assert_eq!(event[4]["usage"]["prompt_tokens"], 2);
     assert!(body.ends_with("data: [DONE]\n\n"));
     server.await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_interactions_returns_structured_text_and_reported_usage() -> TestResult {
+    use openrust::json_schema::JsonSchema;
+
+    let completed = |text: &str| {
+        json!({
+            "status":"completed","model":"resolved-gemini",
+            "steps":[{"type":"model_output","content":[{"type":"text","text":text}]}],
+            "usage":{"total_input_tokens":8,"total_output_tokens":3,"total_thought_tokens":2}
+        })
+    };
+    let (url, server) = upstream(
+        "POST",
+        "/private/v1/interactions",
+        vec![
+            (200, completed(r#"{"name":"pear"}"#)),
+            (200, completed("invalid JSON")),
+            (200, json!({"status":"requires_action","steps":[]})),
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["gemini"]["gemini_interactions"] = true.into();
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/gemini-interactions", || async {
+                    let schema =
+                        JsonSchema::object([("name", JsonSchema::string().required(true).into())]);
+                    let prompt = agent("Extract the fruit.").with_schema(schema);
+                    let output = prompt.prompt("A pear").await.unwrap();
+                    assert_eq!(output.structured["name"], "pear");
+                    assert_eq!(output.response.model, "resolved-gemini");
+                    assert_eq!(output.response.usage.prompt_tokens, Some(8));
+                    assert_eq!(output.response.usage.completion_tokens, Some(5));
+                    assert_eq!(
+                        prompt.prompt("Malformed").await.unwrap_err(),
+                        AiError::InvalidStructuredResponse
+                    );
+                    assert_eq!(
+                        prompt.prompt("Pending").await.unwrap_err(),
+                        AiError::InvalidResponse
+                    );
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_API_KEY=local-fixture-key\nGEMINI_MODEL=fixture\n"
+        ),
+    )?;
+    app.get("/gemini-interactions").await?.assert_ok();
+    let calls = server.await?;
+    assert_eq!(calls.len(), 3);
+    assert_eq!(
+        calls[0],
+        json!({"model":"fixture","input":"A pear","store":false,
+            "system_instruction":"Extract the fruit.","response_format":{
+                "type":"text","mime_type":"application/json",
+                "schema":calls[0]["response_format"]["schema"]
+            }
+        })
+    );
+    assert_eq!(
+        calls[0]["response_format"]["schema"]["properties"]["name"]["type"],
+        "string"
+    );
+    assert_eq!(
+        calls[0]["response_format"]["schema"]["required"],
+        json!(["name"])
+    );
     Ok(())
 }
 

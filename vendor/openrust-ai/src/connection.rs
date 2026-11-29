@@ -86,6 +86,8 @@ struct Configuration {
     headers: BTreeMap<String, String>,
     #[serde(default)]
     forward_usage_context: bool,
+    #[serde(default)]
+    gemini_interactions: bool,
     live: Option<crate::LiveProtocol>,
     #[serde(default)]
     ark_video_tasks: bool,
@@ -569,6 +571,10 @@ impl Connection {
             &self.config.files,
             Some(FileConfiguration::Protocol(FileProtocol::OpenRouter))
         )
+    }
+
+    pub(crate) fn gemini_interactions(&self) -> bool {
+        self.config.gemini_interactions
     }
 
     pub(crate) fn store(&self) -> bool {
