@@ -27,6 +27,8 @@ Windows 11 x64 使用 Docker Desktop 4.100.1、Engine 29.9.3 的 WSL2 Linux 后�
 
 PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用发现九个扩展，在 PostgreSQL 执行 58 项迁移并确认重跑无待迁移项。配置和路由缓存前后，直连和经 Nginx 的 `/up`、`/`、`/api` 共 12 次请求均返回 200。独立数据库 Worker 执行一次并成功退出，Compose 停止应用后容器状态码为 0。本批容器和网络已清理。首轮脚本遗漏 `artisan` 子命令，修正后整轮通过。证据见 `target/tmp/compose-windows-candidate/compose-run.log`。最终交付快照的镜像构建、原生 Windows 制品及生产拓扑仍按 REL-V01 验收。
 
+同一九扩展镜像另用独立的 Windows 目录绑定运行 MySQL 8.4.13、Redis 8.12.0 缓存和数据库队列。首次执行 58 项迁移，重跑无待迁移项。独立 Artisan Worker 成功退出，MySQL 计数为 58 项迁移、0 项待处理任务和 0 项失败任务。缓存前后及仅重启 MySQL 后，直连和经 Nginx 的 `/up`、`/`、`/api` 共 18 次请求均返回 200。重启后 Artisan 再次确认无待迁移项，应用正常退出，隔离容器和网络已清理。脚本及日志见 `target/tmp/compose-windows-mysql/verify.ps1` 和 `target/tmp/compose-windows-mysql/compose-run.log`。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
