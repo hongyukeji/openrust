@@ -419,10 +419,13 @@ async fn responses_file_history_process_fixture() -> TestResult {
                         assert!(ended);
                     } else {
                         let id = fs::read_to_string(path).unwrap();
-                        let result = Box::pin(FileConversation(Vec::new())
-                            .r#continue(id, owner).prompt("Follow up")).await;
+                        let conversation = FileConversation(Vec::new());
+                        let resume = || conversation.r#continue(&id, owner.clone());
+                        let result = Box::pin(resume().prompt("Follow up")).await;
                         if matches!(phase.as_str(), "rotated" | "changed-url" | "changed-header") {
                             assert!(matches!(result, Err(AiError::AttachmentsNotSupported)));
+                            let stream = Box::pin(resume().stream("Stream follow up")).await;
+                            assert!(matches!(stream, Err(AiError::AttachmentsNotSupported)));
                         } else {
                             assert_eq!(result.unwrap().response.text, "ok");
                         }
