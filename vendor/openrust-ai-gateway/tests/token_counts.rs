@@ -125,7 +125,13 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                     "endpoints":["messages/count_tokens","responses/input_tokens"]
                 });
                 gateway["models"]["xai-default"] = json!({"provider":"xai","model":"grok-fixture"});
-                gateway["keys"]["xai"] = json!({"key_env":"XAI_COUNT_KEY","models":["xai-literal","xai-default"]});
+                gateway["models"]["xai-with-native-count-fallback"] = json!({
+                    "provider":"xai","model":"grok-fixture","allow_text_token_count":true,
+                    "fallbacks":[{"provider":"openai","model":"openai-count-fixture"}],
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                });
+                gateway["keys"]["xai"] = json!({"key_env":"XAI_COUNT_KEY",
+                    "models":["xai-literal","xai-default","xai-with-native-count-fallback"]});
             }
             if env.get("COHERE_COUNT_KEY").is_some() {
                 gateway["models"]["cohere-count"] = json!({"provider":"cohere","model":"command-fixture",
@@ -854,26 +860,42 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
 async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), TestError> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
-    let router = axum::Router::new().route(
-        "/v1/tokenize-text",
-        axum::routing::post(
-            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
-                let body: Value = serde_json::from_slice(&bytes).unwrap();
-                assert_eq!(headers["authorization"], "Bearer xai-upstream");
-                assert_eq!(body, json!({"model":"grok-fixture","text":"  原文 "}));
-                (
-                    [(http::header::CONTENT_TYPE, "application/json")],
-                    json!({"token_ids":[{"token_id":7},{"token_id":8}]}).to_string(),
-                )
-            },
-        ),
-    );
+    let router = axum::Router::new()
+        .route(
+            "/v1/tokenize-text",
+            axum::routing::post(
+                |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(headers["authorization"], "Bearer xai-upstream");
+                    assert_eq!(body, json!({"model":"grok-fixture","text":"  原文 "}));
+                    (
+                        [(http::header::CONTENT_TYPE, "application/json")],
+                        json!({"token_ids":[{"token_id":7},{"token_id":8}]}).to_string(),
+                    )
+                },
+            ),
+        )
+        .route(
+            "/v1/responses/input_tokens",
+            axum::routing::post(
+                |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                    assert_eq!(headers["authorization"], "Bearer openai-count-upstream");
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(body["model"], "openai-count-fixture");
+                    assert_eq!(body["instructions"], "system");
+                    (
+                        [(http::header::CONTENT_TYPE, "application/json")],
+                        json!({"input_tokens":17}).to_string(),
+                    )
+                },
+            ),
+        );
     let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
     let mut app = app::<true>()?;
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nXAI_URL=http://{address}/v1\nXAI_API_KEY=xai-upstream\nXAI_COUNT_KEY=xai-count-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nXAI_URL=http://{address}/v1\nXAI_API_KEY=xai-upstream\nXAI_COUNT_KEY=xai-count-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=openai-count-upstream\n"
         ),
     )?;
     for (path, body, status) in [
@@ -945,6 +967,42 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
             .all(|row| row["context"]["upstream_endpoint"] == "tokenize-text"
                 && row["context"]["input_tokens"].is_null())
     );
+    for (path, payload) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({
+                "model":"xai-with-native-count-fallback","input":"fixture","instructions":"system"
+            }),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({
+                "model":"xai-with-native-count-fallback","messages":[{"role":"user","content":"fixture"}],"system":"system"
+            }),
+        ),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer xai-count-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(payload.to_string()))?;
+        let response = app.call(request).await?;
+        response.assert_ok();
+        assert!(!response.headers().contains_key("token-count-scope"));
+        assert_eq!(response.json::<Value>()?["input_tokens"], 17);
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let entries: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(entries.len(), 6);
+    for entry in &entries[4..] {
+        assert_eq!(
+            entry["context"]["upstream_endpoint"],
+            "responses/input_tokens"
+        );
+        assert!(entry["context"]["input_tokens"].is_null());
+    }
     upstream.abort();
     Ok(())
 }
