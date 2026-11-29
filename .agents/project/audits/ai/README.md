@@ -810,7 +810,9 @@ E07 模型发现通过 AWS 控制面 SDK 1.171.0 并行查询 `ListFoundationMod
 
 `xai` 连接复用 Responses 请求、SSE、模型目录与本地函数执行。支持显式模型和模型档位、原生 JSON Schema、图像内容、引用和上游 Token 明细。固定 Laravel 默认发送 `tool_choice: auto` 和封闭工具参数对象。按 xAI 官方无状态方案请求加密推理，在工具结果前回送同一连接返回的推理与调用条目。工具续步无需依赖 `previous_response_id`。加密推理沿用按连接和模型隔离的内部历史机制。
 
-独立 Artisan 与 HTTP 使用本地协议服务验证带前缀目录和请求端点、Bearer 鉴权、配置与上游模型合并、档位选择、图片字节、JSON Schema、两轮函数调用和加密推理回放、SSE、引用和用量合计。设置 `store: false` 后两种工具续步均成功。xAI 图像、20 项 SDK 回归、严格 Clippy 与三语文档站点复验通过。xAI 官方账户、响应 ID 续步及错误体为 `Incorrect API key` 的 400 特例仍待验收。
+独立 Artisan 与 HTTP 使用本地协议服务验证带前缀目录和请求端点、Bearer 鉴权、配置与上游模型合并、档位选择、图片字节、JSON Schema、两轮函数调用和加密推理回放、SSE、引用和用量合计。设置 `store: false` 后两种工具续步均成功。xAI 图像、20 项 SDK 回归、严格 Clippy 与三语文档站点复验通过。
+
+SDK 的 `Agent::prompt` 和 `Agent::stream` 按固定 Laravel 基线把 `error` 字符串以 `Incorrect API key` 开头的 HTTP 400 映射为脱敏鉴权错误。普通参数错误保留 400。回环证据见 [S01](todo.md#ai-sdk)。网关的响应 ID 续接和 SDK 的无状态历史回放证据见 S04，正式 xAI 项目见 E09。
 
 - [固定 Laravel XaiGateway](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Xai/XaiGateway.php) · [xAI Responses](https://docs.x.ai/developers/rest-api-reference/inference/responses) · [xAI 推理续步](https://docs.x.ai/developers/model-capabilities/text/best-practices) · [xAI 模型目录](https://docs.x.ai/developers/rest-api-reference/inference/models)
 
