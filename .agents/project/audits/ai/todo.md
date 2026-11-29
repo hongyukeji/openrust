@@ -428,6 +428,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] 将 `GeminiCaches` 与 `GeminiBatches` 的具名连接 HTTP 夹具纳入 SDK 常规 Cargo 测试。Windows x64 复跑通过，覆盖缓存增删改查、生成和向量批次提交、批次查询与分页、流式下载、取消和删除，以及出站前的连接、模型及过期参数校验。日志见 `target/tmp/ai-s01-chat/f01-gemini-sdk-tracked-windows.log`。
   - [x] 将 `Files`、`Stores` 的具名 Fake 与 OpenAI 原生 HTTP 验收夹具纳入 SDK 常规 Cargo 测试。Windows x64 复跑两项通过，覆盖连接隔离、文件和成员分页，以及成员已移除但源文件删除失败时的公开错误。日志见 `target/tmp/ai-s01-chat/f01-files-stores-tracked-windows.log`。
   - [x] Windows HTTP 消费者导入 `ProviderOptions`，按具名连接配置附加字段。回环上游验证 DeepSeek 仅收到本连接的选项，首轮中间件覆盖 `frequency_penalty`，后续工具轮恢复该连接的原值。SDK 工具套件 30 项通过，日志见 `target/tmp/ai-s01-chat/f01-provider-options-windows.log`。
   - [x] Windows HTTP 消费者从包根导入 `ConversationTitleAgent`，核对经济模型档位和具名 Fake。SQLite 默认及自定义会话表验证标题提示限制为 500 显示列，续接沿用原标题且不再调用标题 Agent，标题生成失败及关闭生成时分别保存 100 和 50 列预览。会话套件两项通过，日志见 `target/tmp/ai-s01-chat/f01-conversation-titles-windows.log`。
