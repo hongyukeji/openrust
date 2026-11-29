@@ -964,6 +964,64 @@ async fn fluent_json_assertions_check_root_and_nested_interactions() {
 }
 
 #[tokio::test]
+async fn fluent_json_matches_types_values_and_containment() {
+    use serde_json::json;
+
+    let mut app = app();
+    let body = json!({
+        "id": 1, "score": 1.5, "meta": null, "active": true,
+        "items": [{"id": 2}], "tags": ["rust", "web"],
+    });
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    json!({"body":body.to_string()}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response.assert_ok().assert_json_with(|scope| {
+        scope
+            .where_all(json!({"id":1,"active":true}).as_object().unwrap())
+            .where_all_type(&[
+                ("id", "integer|string"),
+                ("score", "double"),
+                ("items", "array"),
+            ])
+            .where_type_any("meta", &["null", "string"])
+            .where_type("active", "boolean")
+            .where_null("meta")
+            .where_not_null("id")
+            .where_not("id", &json!("1"))
+            .where_not_matches("id", serde_json::Value::is_string)
+            .where_contains("tags", &json!(["rust", "web"]))
+            .where_contains("id", &json!(1))
+            .where_contains_matching("items", |item| item["id"] == 2)
+            .where_contains("meta", &json!(1))
+            .where_contains("absent", &json!(true))
+            .has("tags");
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope.etc().where_type("id", "double");
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope.etc().where_contains("items", &json!([{"id":"2"}]));
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope.etc().where_null("absent");
+        });
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

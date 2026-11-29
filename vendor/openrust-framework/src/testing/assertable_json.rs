@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use serde_json::Value;
 
 use super::{TestResponse, json_assertions::strict_equal};
-use crate::support::{Arr, php_array_key, php_regular_compare, php_stable_sort_by};
+use crate::support::{Arr, data_get, php_array_key, php_regular_compare, php_stable_sort_by};
 
 /// 在当前 JSON 层核对字段，并记录已检查的直接属性。
 pub struct AssertableJson<'a> {
@@ -133,6 +133,102 @@ impl<'a> AssertableJson<'a> {
         })
     }
 
+    #[track_caller]
+    pub fn where_not(&mut self, key: &str, expected: &Value) -> &mut Self {
+        self.where_matches(key, |actual| {
+            !strict_equal(&sort_keys(actual), &sort_keys(expected))
+        })
+    }
+
+    #[track_caller]
+    pub fn where_not_matches(
+        &mut self,
+        key: &str,
+        predicate: impl FnOnce(&Value) -> bool,
+    ) -> &mut Self {
+        self.where_matches(key, |actual| !predicate(actual))
+    }
+
+    #[track_caller]
+    pub fn where_null(&mut self, key: &str) -> &mut Self {
+        self.where_matches(key, Value::is_null)
+    }
+
+    #[track_caller]
+    pub fn where_not_null(&mut self, key: &str) -> &mut Self {
+        self.where_not_matches(key, Value::is_null)
+    }
+
+    #[track_caller]
+    pub fn where_all(&mut self, bindings: &serde_json::Map<String, Value>) -> &mut Self {
+        for (key, value) in bindings {
+            self.r#where(key, value);
+        }
+        self
+    }
+
+    /// 可用竖线分隔多个 PHP 类型名。
+    #[track_caller]
+    pub fn where_type(&mut self, key: &str, expected: &str) -> &mut Self {
+        self.where_matches(key, |actual| {
+            expected.split('|').any(|kind| kind == php_type(actual))
+        })
+    }
+
+    #[track_caller]
+    pub fn where_type_any(&mut self, key: &str, expected: &[&str]) -> &mut Self {
+        self.where_matches(key, |actual| expected.contains(&php_type(actual)))
+    }
+
+    #[track_caller]
+    pub fn where_all_type(&mut self, bindings: &[(&str, &str)]) -> &mut Self {
+        for (key, expected) in bindings {
+            self.where_type(key, expected);
+        }
+        self
+    }
+
+    /// 检查属性集合中的值。属性为 null 或缺失时使用当前层。
+    #[track_caller]
+    pub fn where_contains(&mut self, key: &str, expected: &Value) -> &mut Self {
+        let items = self.containing_values(key);
+        for expected in collection_values(expected) {
+            assert!(
+                items.iter().any(|item| {
+                    strict_equal(item, expected)
+                        || strict_equal(&data_get(item, Some(key)).unwrap_or(Value::Null), expected)
+                }),
+                "JSON 属性 {:?} 不包含预期值 {expected}{}",
+                self.path_to(key),
+                self.response.response_diagnostic()
+            );
+        }
+        self
+    }
+
+    #[track_caller]
+    pub fn where_contains_matching(
+        &mut self,
+        key: &str,
+        predicate: impl FnMut(&Value) -> bool,
+    ) -> &mut Self {
+        assert!(
+            self.containing_values(key).into_iter().any(predicate),
+            "JSON 属性 {:?} 不包含满足条件的值{}",
+            self.path_to(key),
+            self.response.response_diagnostic()
+        );
+        self
+    }
+
+    fn containing_values(&self, key: &str) -> Vec<&Value> {
+        collection_values(
+            Arr::get(self.value, key)
+                .filter(|value| !value.is_null())
+                .unwrap_or(self.value),
+        )
+    }
+
     /// 用闭包核对字段值。数组和对象以原始 JSON 值传入。
     #[track_caller]
     pub fn where_matches(
@@ -192,6 +288,26 @@ impl<'a> AssertableJson<'a> {
             self.has_scope(&key, &mut assert);
         }
         self
+    }
+}
+
+fn php_type(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(number) if number.is_i64() => "integer",
+        Value::Number(_) => "double",
+        Value::String(_) => "string",
+        Value::Array(_) | Value::Object(_) => "array",
+    }
+}
+
+fn collection_values(value: &Value) -> Vec<&Value> {
+    match value {
+        Value::Array(items) => items.iter().collect(),
+        Value::Object(items) => items.values().collect(),
+        Value::Null => Vec::new(),
+        value => vec![value],
     }
 }
 

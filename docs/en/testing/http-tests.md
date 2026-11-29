@@ -47,6 +47,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 Use `assert_json_with` for a typed closure that chains field assertions. Use `has_scope` to check a nested object or list, and `first` or `each` to check its items. Check every field in a root object or nested scope, or call `etc()` to allow additional fields in that scope.
 
+Use `where_all` for several strict value checks, `where_type` or `where_all_type` for PHP type names such as `integer` and `double`, and `where_contains` for strict membership. A pipe separates alternative type names. Use `has` to mark a field checked when containment is its only assertion.
+
 Use `assert_json_path_where` to check a JSON value with a typed predicate. Missing paths and explicit null values both pass `Value::Null` to the predicate.
 
 `json_at(Some("data.items"))` reads a path from the decoded response. Use `collect(None)` for the whole response or `collect(Some("data.items"))` for a path as a keyed collection. Both return an error for malformed JSON or a root of `null` or `false`. A missing or null path in a valid response produces an empty collection.

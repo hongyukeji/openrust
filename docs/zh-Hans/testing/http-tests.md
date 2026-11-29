@@ -47,6 +47,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 用 `assert_json_with` 在类型化闭包中链式检查字段。用 `has_scope` 进入嵌套对象或列表，再用 `first` 或 `each` 检查列表项。根对象和嵌套层需要检查所有字段，也可以调用 `etc()` 允许当前层有额外字段。
 
+用 `where_all` 批量严格比较值，`where_type` 或 `where_all_type` 检查 `integer`、`double` 等 PHP 类型，`where_contains` 严格检查集合是否包含指定值。多个备选类型用竖线分隔。只用包含断言检查某个字段时，再用 `has` 标记该字段已检查。
+
 使用 `assert_json_path_where` 对 JSON 路径的值执行类型化条件断言。缺失路径和显式空值均向条件传入 `Value::Null`。
 
 `json_at(Some("data.items"))` 从解码后的响应读取指定路径。用 `collect(None)` 将整个响应转换为保留键的集合，或用 `collect(Some("data.items"))` 转换指定路径。JSON 格式无效或根值为 `null` 或 `false` 时，两种方法都会返回错误。有效响应中的缺失或空值路径转换为空集合。
