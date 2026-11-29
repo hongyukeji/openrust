@@ -4015,15 +4015,21 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             assert_eq!(report["expired"], expired);
             assert_eq!(report["unavailable"], unavailable);
             assert_eq!(report["pending"], pending);
-            if pending == 1 {
-                let balance = app
-                    .artisan(["ai:gateway:budget:show", "openai", "--account"])
-                    .await;
-                balance.assert_successful();
-                assert_eq!(
-                    serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
-                    "0.15"
-                );
+            if missing == 1 || pending == 1 {
+                for (name, flag) in [("team", None), ("openai", Some("--account"))] {
+                    if flag.is_none() && !expiry {
+                        continue;
+                    }
+                    let balance = app
+                        .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+                        .await;
+                    balance.assert_successful();
+                    assert_eq!(
+                        serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+                        "0.15",
+                        "{name}"
+                    );
+                }
             }
             assert_eq!(
                 db.table("ai_gateway_usage")
