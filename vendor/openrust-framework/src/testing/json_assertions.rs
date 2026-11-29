@@ -439,7 +439,9 @@ fn check_structure(response: &TestResponse, data: &Value, shape: &Value, exact: 
                     response.response_diagnostic()
                 );
                 for (_, item) in entries(data) {
-                    check_structure(response, &item, &value, exact);
+                    // 通配子项的 null 同样沿用当前层的数据。
+                    let child = if item.is_null() { data } else { &item };
+                    check_structure(response, child, &value, exact);
                 }
             } else {
                 let child = direct(data, &key).unwrap_or_else(|| {

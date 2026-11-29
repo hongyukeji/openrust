@@ -575,6 +575,33 @@ async fn json_canonicalizing_paths_use_php_regular_sort_for_mixed_values() {
 }
 
 #[tokio::test]
+async fn json_structure_wildcard_null_children_use_current_data() {
+    let mut app = app();
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    r#"{"body":"{\"items\":[null],\"scalar_items\":[0]}"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let shape = serde_json::json!({ "*": [0] });
+    response
+        .assert_ok()
+        .assert_json_structure(&serde_json::json!({ "items": shape }))
+        .assert_exact_json_structure_with_data(&shape, &serde_json::json!([null]));
+    fails(&response, |response| {
+        response.assert_json_structure(&serde_json::json!({ "items": { "*": [1] } }));
+    });
+    fails(&response, |response| {
+        response.assert_json_structure(&serde_json::json!({ "scalar_items": shape }));
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();
