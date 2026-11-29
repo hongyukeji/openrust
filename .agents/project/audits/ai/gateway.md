@@ -1319,3 +1319,5 @@ F04 Windows x64 独立 HTTP 消费者使用 Rust 1.95.0 优化编译，链接仅
 F03 固定源码 1d24ab7ba 的 Windows x64 Release 矩阵完整通过。Rust 1.95.0 构建无 AI、仅 SDK、SDK 加网关三个制品，四种运行模式均通过无供应商凭据启动、配置与路由缓存及 Artisan 命令探测。关闭 AI、仅 SDK 和运行时关闭网关时 /v1/models 返回 404，无凭据启动网关时返回 401，四种模式的 /up 均返回 200。证据位于 target/tmp/ai-f03-1d24ab7ba/release-*-probe.log。
 
 F04 独立优化 HTTP 消费者的回环 Responses 上游返回工具调用后，生成的 MatrixTool 执行并按原调用 ID 回传结果。两轮普通响应累计 16 个输入 Token，结构化响应返回预期结果。证据位于 target/tmp/ai-f03-1d24ab7ba/f04-http-tool.log。
+
+F04 Windows x64 网关 Release 制品通过 Artisan 发布网关配置及 38 份迁移，与已发布的 2 份 SDK 迁移合计 40 份。独立优化媒体队列夹具链接同一快照的 SDK Release 库，通过 HTTP 入队，子进程执行 queue:work database --queue=media --once。回环上游收到图片生成请求，任务从 SQLite 队列删除，失败表为空。夹具显式设置 en-US 和回退语言。证据位于 target/tmp/ai-f03-1d24ab7ba/release-gateway-publish.log 和 f04-worker-run.log。发布迁移在重编译后的消费者中的应用仍待验收。
