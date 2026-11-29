@@ -37,6 +37,8 @@ PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用�
 
 ZIP SHA-256 为 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d500`，EXE SHA-256 为 `035da768b72e529a26623786d779296e17e4ee3bdff7ddaf185f61ce1f409781`。最终交付快照、无 MSVC 工具链的安装环境及 Windows 服务管理器仍待验收。
 
+同一 Windows x64 候选制品用独占回环 OTLP Collector 复验。独立 `artisan inspire` 和缓存配置下的 HTTP 运行共输出 4 次 protobuf 请求，解码得到 6 个 Span 和 3 条指标记录。核对了服务名、`GET /api` 状态 200、按路由统计的 Delta 请求耗时及 `artisan.command.duration`。首轮夹具沿用了旧指标名，重复执行时还复用了上轮的 Collector 地址。更正指标名并为每轮使用独立配置缓存后通过。证据见 `target/tmp/native-win-d50065ec2/verify-otlp.log`。真实 New Relic 租户摄取、NRQL 和页面仍待验收。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
