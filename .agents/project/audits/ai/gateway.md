@@ -1223,3 +1223,5 @@ G07 函数结果续接可同时提交附加的用户文本消息，按客户端�
 G07 原生 WebSocket 已接入模型级 MCP 工具授权。公开模型的 server_tools 启用 mcp，mcp_servers 配置服务标签到 HTTPS 地址的映射。请求必须精确匹配标签和地址并使用 require_approval=always。回环夹具验证授权声明出站，并拒绝替换标签、地址、审批模式及客户端附加请求头。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-mcp-model-grant-*.log。审批决定与父响应绑定、恢复及真实上游仍待验收。
 
 G07 转向续接可在同一连接和通道提交父响应发出的 MCP 审批决定。网关核对父输出中的审批 ID 和原请求授权的服务标签，拒绝未知 ID，并在原连接转发已授权的 MCP 声明和客户端决定。Windows 回环验证函数结果与拒绝审批决定合并续接，父响应和后继分别结算。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-mcp-approval-*.log。真实服务调用、允许执行分支和断线后的审批恢复仍待验收。
+
+G07 补验 MCP 等待通知后的允许执行决定。回环夹具发送包含函数结果与 MCP 审批 ID 的 pending 通知，确认 approve=true 与已授权工具声明在原连接出站，并核对父响应和后继独立结算。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-mcp-approve-pending-*.log。

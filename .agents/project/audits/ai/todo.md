@@ -77,7 +77,7 @@
   - [x] Windows 三库回环验证函数结果续接携带显式 instructions 和降低后的 max_output_tokens，拒绝超过原上限。
   - [x] Windows 三库回环验证函数结果续接保留追加的用户文本顺序，拒绝未绑定的 MCP 审批决定。
   - [x] Windows 三库回环验证原生 WebSocket 的 MCP 工具模型授权，要求精确匹配服务标签和 HTTPS 地址并始终要求审批。
-  - [x] Windows 三库回环验证 MCP 审批决定与父响应、已授权服务标签和原通道绑定，拒绝未知审批 ID。
+  - [x] Windows 三库回环验证 MCP 审批决定与父响应、已授权服务标签和原通道绑定，拒绝未知审批 ID，并覆盖 pending 通知后的允许执行决定。
   - [ ] 接入 `response.steer` 的同通道校验，并在发送前为供应商自动续轮登记独立预算与尝试。分别核对父响应终态与后继响应，包含工具结果或审批暂缓后继的情形。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
