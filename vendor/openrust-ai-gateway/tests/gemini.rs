@@ -2,10 +2,11 @@ use std::{collections::BTreeMap, error::Error, fs, time::Duration};
 
 use openrust::{
     config::{ConfigError, Environment},
+    database::DatabaseManager,
     foundation::configuration::Routing,
     http::{Body, Response, StatusCode},
     json_schema::JsonSchema,
-    support::facades::Route,
+    support::{Str, facades::Route},
     testing::{TestApp, TestResponse},
 };
 use openrust_ai::{Agent, Ai, Message, agent};
@@ -19,10 +20,34 @@ use tokio::{
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 const BATCH_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
 
+fn batch_table_prefix() -> String {
+    format!("gib_{}_", Str::random(8).to_ascii_lowercase())
+}
+
+async fn migrate_batch(app: &mut TestApp, namespace: &str) -> TestResult {
+    app.boot().await?;
+    let connection = app
+        .app()
+        .make::<DatabaseManager>()
+        .await?
+        .connection(Some("fixture"))?;
+    if connection.get_driver_name() == "pgsql" {
+        // 每个用例的命名空间由 batch_table_prefix 生成。
+        connection
+            .statement(&format!("create schema {namespace}"), &[])
+            .await?;
+    }
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    Ok(())
+}
+
 fn image_batch_app(
     url: &str,
     database: Option<&std::path::Path>,
     embedding_budget: bool,
+    table_prefix: &str,
 ) -> Result<TestApp, Box<dyn Error + Send + Sync>> {
     let app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();
@@ -56,11 +81,12 @@ fn image_batch_app(
             gateway["billing"] = json!({"enabled":true,"version":"embed-fixture",
                 "upstream":{"gemini":{"gemini-embedding-001":{"currency":"USD","input":"1000","output":"0","input_token_limit":20}}},
                 "downstream":{"embed-batch":{"currency":"USD","input":"1000","output":"0","input_token_limit":20}}});
+            let table_prefix = env.get("IMAGE_BATCH_TEST_TABLE_PREFIX");
             let connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => {
-                    json!({"driver":"pgsql","url":url,"prefix":"gib_","prefix_indexes":true})
+                    json!({"driver":"pgsql","url":url,"search_path":table_prefix})
                 }
-                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"gib_"}),
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":table_prefix}),
                 _ => json!({"driver":"sqlite","database":env.get("IMAGE_BATCH_DATABASE")
                     .map_or_else(|| base.join("image-batches.sqlite"), std::path::PathBuf::from)}),
             };
@@ -80,6 +106,7 @@ fn image_batch_app(
         "AI_GATEWAY_ENABLED=true\nGEMINI_URL={url}\nGEMINI_API_KEY=server-only\nCALLER_KEY=image-caller\nOTHER_KEY=other-caller\nRESTRICTED_KEY=text-caller\n"
     );
     environment.push_str("EMBED_BATCH_KEY=embed-caller\n");
+    environment.push_str(&format!("IMAGE_BATCH_TEST_TABLE_PREFIX={table_prefix}\n"));
     if embedding_budget {
         environment.push_str("EMBED_BATCH_BUDGET=true\n");
     }
@@ -217,10 +244,9 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     let files = tempfile::tempdir()?;
     let database = files.path().join("embedding-batch.sqlite");
     fs::File::create(&database)?;
-    let mut app = image_batch_app(&url, Some(&database), true)?;
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    let table_prefix = batch_table_prefix();
+    let mut app = image_batch_app(&url, Some(&database), true, &table_prefix)?;
+    migrate_batch(&mut app, &table_prefix).await?;
     let create = "/v1beta/models/embed-batch:asyncBatchEmbedContent";
     let key = Some("embed-caller");
     let mut request = json!({"batch":{"inputConfig":{"requests":{"requests":[
@@ -282,7 +308,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
         StatusCode::TOO_MANY_REQUESTS
     );
     drop(app);
-    let mut app = image_batch_app(&url, Some(&database), true)?;
+    let mut app = image_batch_app(&url, Some(&database), true, &table_prefix)?;
     if cancel {
         let path = format!("/v1beta/{name}:cancel");
         let denied = send(&mut app, &path, Some("other-caller"), Some(json!({}))).await?;
@@ -434,7 +460,8 @@ async fn image_batch_read_process_fixture() -> TestResult {
     let url = std::env::var("IMAGE_BATCH_TEST_UPSTREAM")?;
     let database = std::path::PathBuf::from(std::env::var_os("IMAGE_BATCH_TEST_DATABASE").unwrap());
     let id = std::env::var("IMAGE_BATCH_TEST_ID")?;
-    let mut app = image_batch_app(&url, Some(&database), false)?;
+    let table_prefix = std::env::var("IMAGE_BATCH_TEST_TABLE_PREFIX")?;
+    let mut app = image_batch_app(&url, Some(&database), false, &table_prefix)?;
     let response = app
         .call(
             http::Request::get(format!("/v1/images/batches/{id}"))
@@ -454,7 +481,8 @@ async fn image_batch_read_process_fixture() -> TestResult {
 async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -> TestResult {
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/v1beta", upstream.local_addr()?);
-    let mut app = image_batch_app(&url, None, false)?;
+    let table_prefix = batch_table_prefix();
+    let mut app = image_batch_app(&url, None, false, &table_prefix)?;
     let path = "/v1/images/batches/models";
     assert_eq!(app.get(path).await?.status(), StatusCode::UNAUTHORIZED);
     for (token, expected) in [
@@ -478,9 +506,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             json!({"object":"list","data":expected})
         );
     }
-    app.artisan(["migrate", "--force"])
-        .await
-        .assert_successful();
+    migrate_batch(&mut app, &table_prefix).await?;
     let payload = json!({"batch":{"inputConfig":{"requests":{"requests":[{
         "request":{"contents":[{"parts":[{"text":"A blue square"}]}],
             "generationConfig":{"responseModalities":["IMAGE"]}},
@@ -984,6 +1010,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             app.root().join("image-batches.sqlite"),
         )
         .env("IMAGE_BATCH_TEST_ID", id)
+        .env("IMAGE_BATCH_TEST_TABLE_PREFIX", &table_prefix)
         .spawn()?;
     assert!(
         timeout(Duration::from_secs(12), reader.wait())

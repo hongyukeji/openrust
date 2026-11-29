@@ -327,6 +327,7 @@
   - [x] 包含 Codex 路由修复的 Windows x64 开发构建重新运行网关 `http` 套件，22 项通过。覆盖原生与桥接入口、工具参数与事件、后台 Responses、WebSocket 重连、图片任务归属和 Worker、xAI 实时用量及 OpenAI 成本导入。按测试定义跳过公共 HTTPS 图片夹具及两个由父测试按需启动的子进程入口。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-http-after-codex.log`。
   - [x] 包含 Codex 路由修复的 Windows x64 开发构建通过 SQLite 的 Gemini、方舟及 xAI 视频套件，共 8 项。覆盖 Gemini 文件型向量批任务及图片批次权限、Seedance 路径与草稿归属、xAI 视频任务操作与 Key 的绑定。Gemini 子进程夹具由父测试启动。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f02-gemini-after-codex.log`、`f02-ark_videos-after-codex.log` 和 `f02-xai_videos-after-codex.log`。
   - [x] 使用同一批 Windows x64 测试制品在 PostgreSQL 18.7 和 MySQL 8.4.13 上各复验 8 项，另由父测试启动 Gemini 的图片批次读取子进程。首次在单个 PostgreSQL 库并行运行 Gemini 套件时，多个用例共用 `gib_` 表前缀并在执行迁移时失败。改为每项使用独立临时数据库后，两库全部通过。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f02-resources-postgres-isolated-after-codex.log` 和 `f02-resources-mysql-isolated-after-codex.log`。
+  - [x] 修复 Gemini 批任务测试夹具的并行数据库隔离。PostgreSQL 为每个批任务用例创建独立 schema，MySQL 使用独立表前缀，SQLite 使用独立文件。应用重建与子进程读取沿用各自用例的数据库命名空间和文件。Windows x64 上三个数据库的完整 Gemini 套件各通过 6 项，图片读取子进程另由父测试启动并通过。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f02-gemini-namespace-*.log`。
 - [x] **F03 发布候选 feature 矩阵**。固定源码 `1d24ab7ba` 的 Windows x64 Release 构建通过配置缓存、路由装配和无凭据启动验收，覆盖关闭 AI、仅 SDK、网关运行时关闭和开启四种模式。
   - [x] Windows x64 开发构建以同一源码快照通过关闭 AI、仅 SDK、编译网关但关闭运行时开关、无凭据启用网关四种装配。发布候选仍需按正式制品复验。
 - [x] **F04 发布模板与独立消费者**。发布配置、生成器模板和迁移，编译生成产物并实测 Release HTTP、Artisan 和适用 Worker。
