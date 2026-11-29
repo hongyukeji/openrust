@@ -1,4 +1,4 @@
-use std::{fmt, path::Path, sync::Arc};
+use std::{fmt, path::Path};
 
 use bytes::Bytes;
 use openrust::{http::UploadedFile, support::Str};
@@ -11,7 +11,7 @@ pub(crate) use remote::download;
 pub(crate) const MAX_ATTACHMENTS: usize = 16;
 pub(crate) const MAX_ATTACHMENT_BYTES: usize = 50_000_000;
 
-/// Agent 本轮调用使用的本地附件。
+/// Agent 调用使用的附件。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Attachment {
@@ -21,10 +21,10 @@ pub enum Attachment {
 }
 
 /// 绑定到取得此文件的连接的供应商文件引用。
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct ProviderFileAttachment {
     pub(crate) id: String,
-    pub(crate) scope: Arc<()>,
+    pub(crate) scope: String,
 }
 
 impl fmt::Debug for ProviderFileAttachment {
@@ -34,14 +34,6 @@ impl fmt::Debug for ProviderFileAttachment {
             .finish_non_exhaustive()
     }
 }
-
-impl PartialEq for ProviderFileAttachment {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id && Arc::ptr_eq(&self.scope, &other.scope)
-    }
-}
-
-impl Eq for ProviderFileAttachment {}
 
 impl From<ImageAttachment> for Attachment {
     fn from(image: ImageAttachment) -> Self {

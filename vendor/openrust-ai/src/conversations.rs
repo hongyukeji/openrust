@@ -584,12 +584,6 @@ impl<A: Agent> PendingConversation<'_, A> {
         prompt: &str,
     ) -> AiResult<(ConversationTurn, Vec<Message>)> {
         let attachments = self.agent.attachments();
-        if attachments
-            .iter()
-            .any(|attachment| matches!(attachment, Attachment::ProviderFile(_)))
-        {
-            return Err(AiError::AttachmentsNotSupported);
-        }
         if prompt.trim().is_empty() && attachments.is_empty() {
             return Err(AiError::InvalidPrompt);
         }

@@ -28,8 +28,15 @@ struct AttachmentReference {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+#[serde(untagged)]
+enum StoredAttachment {
+    Disk(AttachmentReference),
+    ProviderFile { file_id: String, scope: String },
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(transparent)]
-pub(crate) struct StoredFiles(Vec<AttachmentReference>);
+pub(crate) struct StoredFiles(Vec<StoredAttachment>);
 
 impl StoredFiles {
     pub(crate) fn json(&self) -> AiResult<String> {
@@ -38,7 +45,9 @@ impl StoredFiles {
 
     pub(crate) async fn discard(&self) {
         for reference in &self.0 {
-            if let Ok(disk) = Storage::disk(Some(&reference.disk)) {
+            if let StoredAttachment::Disk(reference) = reference
+                && let Ok(disk) = Storage::disk(Some(&reference.disk))
+            {
                 let _ = disk.delete(&reference.path).await;
             }
         }
@@ -55,12 +64,6 @@ pub(crate) async fn write(
     attachments: &[Attachment],
 ) -> AiResult<StoredFiles> {
     validate_prompt_attachments(attachments, &[])?;
-    if attachments
-        .iter()
-        .any(|attachment| matches!(attachment, Attachment::ProviderFile(_)))
-    {
-        return Err(AiError::AttachmentsNotSupported);
-    }
     let mut files = StoredFiles(Vec::with_capacity(attachments.len()));
     if attachments.is_empty() {
         return Ok(files);
@@ -69,7 +72,6 @@ pub(crate) async fn write(
     if !valid_disk(disk) {
         return Err(AiError::MediaStorageUnavailable);
     }
-    let storage = Storage::disk(Some(disk)).map_err(|_| AiError::MediaStorageUnavailable)?;
     for attachment in attachments {
         let (content, name, mime) = match attachment {
             Attachment::Image(image) => (image.content(), None, image.mime()),
@@ -78,7 +80,13 @@ pub(crate) async fn write(
                 Some(document.filename().to_owned()),
                 document.mime(),
             ),
-            Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
+            Attachment::ProviderFile(file) => {
+                files.0.push(StoredAttachment::ProviderFile {
+                    file_id: file.id.clone(),
+                    scope: file.scope.clone(),
+                });
+                continue;
+            }
         };
         let path = format!("{directory}/{}", Str::ulid());
         let reference = AttachmentReference {
@@ -89,16 +97,24 @@ pub(crate) async fn write(
             bytes: content.len(),
             sha256: format!("{:x}", Sha256::digest(content)),
         };
-        let written = storage
-            .put_with_options(
-                &reference.path,
-                content,
-                WriteOptions {
-                    visibility: Some(Visibility::Private),
-                },
-            )
-            .await;
-        files.0.push(reference);
+        let written = match Storage::disk(Some(disk)) {
+            Ok(storage) => {
+                storage
+                    .put_with_options(
+                        &reference.path,
+                        content,
+                        WriteOptions {
+                            visibility: Some(Visibility::Private),
+                        },
+                    )
+                    .await
+            }
+            Err(_) => {
+                files.discard().await;
+                return Err(AiError::MediaStorageUnavailable);
+            }
+        };
+        files.0.push(StoredAttachment::Disk(reference));
         if !matches!(written, Ok(true)) {
             files.discard().await;
             return Err(AiError::MediaStorageUnavailable);
@@ -127,7 +143,11 @@ impl StoredFiles {
         if self
             .0
             .iter()
-            .fold(0usize, |sum, file| sum.saturating_add(file.bytes))
+            .filter_map(|file| match file {
+                StoredAttachment::Disk(file) => Some(file.bytes),
+                StoredAttachment::ProviderFile { .. } => None,
+            })
+            .fold(0usize, usize::saturating_add)
             >= MAX_ATTACHMENT_BYTES
         {
             return Err(AiError::MediaTooLarge);
@@ -136,6 +156,21 @@ impl StoredFiles {
         let prefix = format!("{directory}/");
         let mut attachments = Vec::with_capacity(self.0.len());
         for reference in &self.0 {
+            let reference = match reference {
+                StoredAttachment::Disk(reference) => reference,
+                StoredAttachment::ProviderFile { file_id, scope } => {
+                    crate::files::validate_id(file_id)
+                        .map_err(|_| AiError::MediaStorageUnavailable)?;
+                    if scope.len() != 64 || !scope.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                        return Err(AiError::MediaStorageUnavailable);
+                    }
+                    attachments.push(Attachment::ProviderFile(crate::ProviderFileAttachment {
+                        id: file_id.clone(),
+                        scope: scope.clone(),
+                    }));
+                    continue;
+                }
+            };
             let key = reference
                 .path
                 .strip_prefix(&prefix)

@@ -909,17 +909,27 @@ impl OpenAiTextProvider {
     }
 
     fn request_body(&self, prompt: &AgentPrompt<'_>, stream: bool) -> AiResult<Value> {
+        let mut scope = None;
         for attachment in prompt.attachments.iter().chain(
             prompt
                 .messages
                 .iter()
                 .flat_map(|message| &message.attachments),
         ) {
-            if let Attachment::ProviderFile(file) = attachment
-                && (!matches!(self.protocol, OpenAiProtocol::Responses)
-                    || !Arc::ptr_eq(&file.scope, self.connection.resource_scope()))
-            {
-                return Err(AiError::AttachmentsNotSupported);
+            if let Attachment::ProviderFile(file) = attachment {
+                if !matches!(self.protocol, OpenAiProtocol::Responses) {
+                    return Err(AiError::AttachmentsNotSupported);
+                }
+                let connection_scope = match &scope {
+                    Some(scope) => scope,
+                    None => scope.insert(
+                        self.connection
+                            .request_namespace(crate::files::RESPONSES_FILE_SCOPE)?,
+                    ),
+                };
+                if &file.scope != connection_scope {
+                    return Err(AiError::AttachmentsNotSupported);
+                }
             }
         }
         let mut body = match self.protocol {

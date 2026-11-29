@@ -321,12 +321,12 @@ impl FileResponse {
     pub fn attachment(&self) -> AiResult<crate::Attachment> {
         let scope = self
             .provider
-            .resource_scope()
+            .attachment_scope()?
             .ok_or(AiError::AttachmentsNotSupported)?;
         Ok(crate::Attachment::ProviderFile(
             crate::ProviderFileAttachment {
                 id: self.file.id.clone(),
-                scope: scope.clone(),
+                scope,
             },
         ))
     }
@@ -389,6 +389,11 @@ pub trait FileProvider: Send + Sync {
         None
     }
 
+    #[doc(hidden)]
+    fn attachment_scope(&self) -> AiResult<Option<String>> {
+        Ok(None)
+    }
+
     fn canonical_id<'a>(&self, id: &'a str) -> AiResult<Cow<'a, str>> {
         validate_id(id)?;
         Ok(Cow::Borrowed(id))
@@ -414,6 +419,7 @@ pub trait FileProvider: Send + Sync {
 }
 
 pub(crate) struct OpenAiFileProvider(pub(crate) Arc<Connection>);
+pub(crate) const RESPONSES_FILE_SCOPE: &str = "responses-file-attachment";
 
 impl FileProvider for OpenAiFileProvider {
     fn name(&self) -> &str {
@@ -422,6 +428,10 @@ impl FileProvider for OpenAiFileProvider {
 
     fn resource_scope(&self) -> Option<&Arc<()>> {
         Some(self.0.resource_scope())
+    }
+
+    fn attachment_scope(&self) -> AiResult<Option<String>> {
+        self.0.request_namespace(RESPONSES_FILE_SCOPE).map(Some)
     }
 
     fn get_file<'a>(&'a self, id: &'a str) -> HttpFuture<'a, AiResult<FileInfo>> {

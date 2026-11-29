@@ -25,18 +25,49 @@ use tokio::{
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
+#[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
+mod conversation_migration;
+
+struct FileConversation(Vec<openrust_ai::Attachment>);
+
+impl Agent for FileConversation {
+    fn instructions(&self) -> &str {
+        "Read the report."
+    }
+
+    fn attachments(&self) -> &[openrust_ai::Attachment] {
+        &self.0
+    }
+}
+
+impl openrust_ai::RemembersConversations for FileConversation {}
+
 #[tokio::test]
 async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult {
     use openrust::http::client::{Factory, Response as ClientResponse};
+    use openrust_ai::{ConversationParticipant, RemembersConversations};
     use std::sync::atomic::{AtomicUsize, Ordering};
+    static MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
+        &[openrust::database::migrations::MigrationEntry::new(
+            "database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs",
+            &conversation_migration::Definition,
+        )];
     let mut app = TestApp::create(|builder| {
         builder
+            .with_migrations(MIGRATIONS)
             .with_providers(package_providers())
             .with_config(|path, env| {
                 let mut config = support::config(path, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
                 ai["providers"]["other"] = ai["providers"]["openai"].clone();
+                ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);
+                config.insert(
+                    "database".into(),
+                    json!({"default":"sqlite","connections":{
+                        "sqlite":{"driver":"sqlite","database":":memory:"}
+                    }}),
+                );
                 Ok(config)
             })
             .with_routing(Routing::default().web(|| {
@@ -85,6 +116,28 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
                     }
                     assert_eq!(text, "ok");
                     assert!(completed);
+                    let owner = ConversationParticipant::new("Reader", "owner");
+                    let first = Box::pin(
+                        FileConversation(vec![file.attachment().unwrap()])
+                            .for_participant(owner.clone())
+                            .prompt_with("Read the report", options("openai")),
+                    )
+                    .await
+                    .unwrap();
+                    let agent = FileConversation(Vec::new());
+                    let continued = || agent.r#continue(&first.conversation_id, owner.clone());
+                    assert!(matches!(
+                        Box::pin(continued().prompt_with("Follow up", options("other"))).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    assert_eq!(
+                        Box::pin(continued().prompt_with("Follow up", options("openai")))
+                            .await
+                            .unwrap()
+                            .response
+                            .text,
+                        "ok"
+                    );
                     "verified"
                 })?;
                 Ok(())
@@ -94,7 +147,9 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
         app.root().join(".env.testing"),
         "OPENAI_URL=https://file.fixture.invalid/v1\nOPENAI_API_KEY=fixture-key\n",
     )?;
-    app.boot().await?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     let factory = app.app().make::<Factory>().await?;
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
@@ -104,7 +159,7 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
                 assert_eq!(request.url().path(), "/v1/files/file-fixture");
                 json!({"id":"file-fixture","filename":"report.pdf"})
             }
-            call @ (1 | 2) => {
+            call @ (1..=4) => {
                 assert_eq!(request.url().path(), "/v1/responses");
                 let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
                 assert_eq!(body["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
@@ -124,7 +179,7 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
         Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
     });
     app.get("/file-attachment").await?.assert_ok();
-    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert_eq!(calls.load(Ordering::SeqCst), 5);
     Ok(())
 }
 
