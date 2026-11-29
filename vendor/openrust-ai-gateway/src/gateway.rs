@@ -1188,6 +1188,14 @@ impl Gateway {
         if let Some(invocation) = identity.invocation {
             context.insert("consumer_invocation".into(), json!(invocation.id));
             context.insert("model_turn".into(), json!(invocation.model_turn));
+            if let Some(parent) = &invocation.parent {
+                context.insert("parent_invocation".into(), json!(parent.id));
+                context.insert("parent_model_turn".into(), json!(parent.model_turn));
+                context.insert(
+                    "parent_tool_invocation".into(),
+                    json!(parent.tool_invocation),
+                );
+            }
         }
         let attempts = match &self.usage_store {
             Some(store) => {

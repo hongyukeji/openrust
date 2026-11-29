@@ -789,6 +789,8 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         assert_eq!(response.status(), expected);
     }
     let invocation = openrust::support::Str::ulid().to_string();
+    let child_invocation = openrust::support::Str::ulid().to_string();
+    let tool_invocation = openrust::support::Str::ulid().to_string();
     for (turn, input) in [
         ("0", json!("Find evidence for the first question.")),
         (
@@ -798,20 +800,36 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             {"role":"user","content":"Now find a second source."}]),
         ),
     ] {
+        let mut request = http::Request::post("/v1/responses")
+            .header("authorization", "Bearer first-caller")
+            .header("content-type", "application/json")
+            .header(
+                openrust_ai::INVOCATION_HEADER,
+                if turn == "0" {
+                    invocation.as_str()
+                } else {
+                    child_invocation.as_str()
+                },
+            )
+            .header(openrust_ai::MODEL_TURN_HEADER, turn);
+        if turn == "1" {
+            request = request
+                .header(openrust_ai::PARENT_INVOCATION_HEADER, invocation.as_str())
+                .header(openrust_ai::PARENT_MODEL_TURN_HEADER, "0")
+                .header(
+                    openrust_ai::PARENT_TOOL_INVOCATION_HEADER,
+                    tool_invocation.as_str(),
+                );
+        }
         let streamed = app
             .call(
-                http::Request::post("/v1/responses")
-                    .header("authorization", "Bearer first-caller")
-                    .header("content-type", "application/json")
-                    .header(openrust_ai::INVOCATION_HEADER, invocation.as_str())
-                    .header(openrust_ai::MODEL_TURN_HEADER, turn)
-                    .body(Body::from(
-                        json!({
-                            "model":"public-responses","input":input,"stream":true,
-                            "tools":[{"type":"web_search"}]
-                        })
-                        .to_string(),
-                    ))?,
+                request.body(Body::from(
+                    json!({
+                        "model":"public-responses","input":input,"stream":true,
+                        "tools":[{"type":"web_search"}]
+                    })
+                    .to_string(),
+                ))?,
             )
             .await?;
         streamed.assert_ok();
@@ -893,8 +911,21 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             }
         } else if usage["endpoint"] == "responses" {
             assert_eq!(usage["outcome"], "completed");
-            assert_eq!(usage["consumer_invocation"], invocation);
             let turn = usage["model_turn"].as_u64().unwrap();
+            if turn == 0 {
+                assert_eq!(usage["consumer_invocation"], invocation);
+                assert!(usage.get("parent_invocation").is_none());
+            } else {
+                let parent = usages
+                    .iter()
+                    .find(|row| row["consumer_invocation"] == invocation)
+                    .unwrap();
+                assert_eq!(usage["consumer_invocation"], child_invocation);
+                assert_eq!(usage["parent_invocation"], invocation);
+                assert_eq!(usage["parent_invocation_scope"], parent["invocation_scope"]);
+                assert_eq!(usage["parent_model_turn"], 0);
+                assert_eq!(usage["parent_tool_invocation"], tool_invocation);
+            }
             turns.push(turn);
             assert_eq!(
                 cost["reported_cost_usd"],

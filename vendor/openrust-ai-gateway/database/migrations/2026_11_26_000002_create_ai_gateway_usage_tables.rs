@@ -60,6 +60,10 @@ impl Migration for Definition {
                     table.string("consumer_invocation", 26).nullable();
                     table.string("invocation_scope", 64).nullable();
                     table.big_integer("model_turn").nullable();
+                    table.string("parent_invocation", 26).nullable();
+                    table.string("parent_invocation_scope", 64).nullable();
+                    table.big_integer("parent_model_turn").nullable();
+                    table.string("parent_tool_invocation", 26).nullable();
                     table.index(
                         &["consumer_invocation", "started_at"],
                         Some("ai_gw_usage_invocation"),

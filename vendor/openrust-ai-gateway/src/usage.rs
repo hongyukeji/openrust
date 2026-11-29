@@ -31,7 +31,7 @@ pub(crate) mod xai_custom_voices;
 pub(crate) mod xai_video_tasks;
 
 const TABLE: &str = "ai_gateway_usage";
-const COLUMNS: [&str; 31] = [
+const COLUMNS: [&str; 35] = [
     "id",
     "request_id",
     "key_id",
@@ -61,6 +61,10 @@ const COLUMNS: [&str; 31] = [
     "consumer_invocation",
     "invocation_scope",
     "model_turn",
+    "parent_invocation",
+    "parent_invocation_scope",
+    "parent_model_turn",
+    "parent_tool_invocation",
     "resource_id",
     "resource_usage",
 ];
@@ -391,6 +395,14 @@ pub(crate) struct UsageRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     model_turn: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    parent_invocation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_invocation_scope: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_model_turn: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    parent_tool_invocation: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     resource_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     resource_usage: Option<serde_json::Value>,
@@ -634,6 +646,28 @@ impl UsageStore {
             .and_then(serde_json::Value::as_i64)
         {
             record.insert("input_characters".into(), characters.into());
+        }
+        if let Some(parent) = context
+            .get("parent_invocation")
+            .and_then(serde_json::Value::as_str)
+        {
+            record.insert("parent_invocation".into(), parent.into());
+            record.insert(
+                "parent_invocation_scope".into(),
+                owner.invocation_scope(parent).into(),
+            );
+            record.insert(
+                "parent_model_turn".into(),
+                nullable(
+                    context
+                        .get("parent_model_turn")
+                        .and_then(serde_json::Value::as_i64),
+                ),
+            );
+            record.insert(
+                "parent_tool_invocation".into(),
+                field("parent_tool_invocation"),
+            );
         }
         if let UsageOwner::Static(scope) = owner {
             record.insert("static_key_scope".into(), scope.into());
@@ -1123,6 +1157,10 @@ fn decode(row: &Row) -> DatabaseResult<UsageRecord> {
         consumer_invocation: optional_text("consumer_invocation")?,
         invocation_scope: optional_text("invocation_scope")?,
         model_turn: integer("model_turn")?,
+        parent_invocation: optional_text("parent_invocation")?,
+        parent_invocation_scope: optional_text("parent_invocation_scope")?,
+        parent_model_turn: integer("parent_model_turn")?,
+        parent_tool_invocation: optional_text("parent_tool_invocation")?,
         resource_id: optional_text("resource_id")?,
         resource_usage: optional_text("resource_usage")?
             .as_deref()
