@@ -3591,6 +3591,13 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         cancel_requests.insert(2, (cancel_path, "invalid_output"));
         cancel_requests.push(("POST /private/v1/responses HTTP/1.1", "invalid_object"));
         let mut recovery_requests = json_requests[..3].to_vec();
+        let expiry_requests = [
+            json_requests[0],
+            json_requests[1],
+            json_requests[1],
+            json_requests[2],
+            json_requests[3],
+        ];
         recovery_requests.insert(2, (json_requests[2].0, "completed_without_usage"));
         recovery_requests.insert(
             2,
@@ -3606,7 +3613,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         } else if recovery && !expiry {
             &recovery_requests[..]
         } else if expiry {
-            &json_requests[..4]
+            &expiry_requests[..]
         } else {
             &cancel_requests[..]
         };
@@ -3903,6 +3910,18 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         );
     }
     if expiry {
+        let path = format!("/v1/responses/{id}");
+        let missing = send(&mut app, &path, token, None).await?;
+        assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            missing.json::<Value>()?["error"]["code"],
+            "response_not_found"
+        );
+        let usage = app.artisan(["ai:gateway:usage:list"]).await;
+        usage.assert_successful();
+        let usage: Value = serde_json::from_str(&usage.stdout)?;
+        assert_eq!(usage["usage"].as_array().unwrap().len(), 1);
+        assert!(usage["usage"][0]["finished_at"].is_null());
         let balance = app.artisan(["ai:gateway:budget:show", "team"]).await;
         balance.assert_successful();
         assert_eq!(

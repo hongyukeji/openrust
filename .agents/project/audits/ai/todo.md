@@ -171,6 +171,7 @@
   - [x] `2h` 和 `8h` 按创建时的独立费率快照预占并结算，Windows 三库通过本地协议回归。
   - [x] 上游明确返回 410 后关闭待结算用量尝试并释放下游应收预占，保留未知的上游成本以供账单核销。Windows 三库通过本地协议及对账回归。
   - [x] Windows x64 SQLite 回环复验后台响应暂时返回 404 时，Artisan 保留待结算尝试和已配置的分组、上游账户预占。后续 410 释放下游预占，供应商成本仍待核销。五项后台响应测试通过，日志见 `target/tmp/ai-s01-chat/g04-missing-windows.log`。
+  - [x] Windows x64 SQLite 回环补验所有者直接查询后台响应。上游首次返回 404 时，HTTP 返回 `response_not_found`，原尝试仍待结算，分组继续预占 0.15 USD。Artisan 再遇到 404 后继续保留预占，收到 410 后才释放下游预占并保留待核供应商成本。后台响应套件 5 项通过，日志见 `target/tmp/ai-s01-chat/g04-owner-missing-windows.log`。
   - [x] 已签名输入条目按同一父响应、Key、公开模型及上游连接准入，Windows 三库验证同 Key 续接和跨 Key 拒绝。
   - [x] 原生 OpenAI 文件搜索复用公开模型的集合授权，Windows 回环 HTTP 验证跨模型、跨 Key 及混合集合拒绝。
   - [x] Windows HTTP 验证原生 Responses 拒绝未绑定的 MCP 审批及调用条目、代码解释器容器和 Shell 容器引用。
