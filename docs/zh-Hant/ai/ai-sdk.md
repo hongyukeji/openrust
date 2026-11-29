@@ -170,6 +170,8 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 兩條計數路徑也支援 Mistral 原生 Responses 計數與 Gemini 原生 `countTokens`。Gemini 轉換接受文字、系統指令、內嵌圖片和 PDF 以及用戶端函式定義與歷史。xAI 須在公開模型將 `allow_text_token_count` 設為 `true`。請求只接受單條使用者文字，系統指令、工具與附件會被拒絕。回應標頭 `Token-Count-Scope: text-only` 表示計數範圍為提交的文字。xAI 生成端點還會加入協定 Token。[xAI 用量說明](https://docs.x.ai/developers/faq/billing)
 
+兩條計數路徑也支援 Vertex AI，依設定的專案與區域呼叫發布者模型的 `CountTokens`。Gemini 用戶端可透過 `/v1beta/models/{model}:countTokens` 使用公開模型別名。使用 Cohere 時，在公開模型上將 `allow_text_token_count` 設為 `true`。兩條路徑均透過 Cohere 斷詞器計算單條非空使用者文字，並回傳 `Token-Count-Scope: text-only`。
+
 在 `config/ai_gateway.rs` 將 `unversioned_paths` 設為 `true` 即可啟用下列別名。別名與對應的 `/v1` 路由共用授權、限流、模型別名和用量記錄。修改後請重新產生路由快取。
 
 | 能力 | 無版本路徑 |

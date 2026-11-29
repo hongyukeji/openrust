@@ -170,6 +170,8 @@ Both counting endpoints can use a Bedrock connection whose model and region supp
 
 Both routes also support Mistral’s native Responses counter and Gemini’s native `countTokens`. The Gemini conversion accepts text, system instructions, inline images and PDFs, and client-side function definitions and history. For xAI, set `allow_text_token_count` to `true` on the public model to enable the text tokenizer. Send a single user text without system instructions, tools, or attachments. `Token-Count-Scope: text-only` indicates that the count covers the supplied text. The xAI inference API adds protocol tokens. [xAI token usage](https://docs.x.ai/developers/faq/billing)
 
+Both endpoints also support Vertex AI and send `CountTokens` requests to the publisher model in the configured project and location. Gemini clients can use `/v1beta/models/{model}:countTokens` with the public alias. For Cohere, set `allow_text_token_count` to `true` on the public model. Both endpoints count a single nonempty user text with Cohere’s tokenizer and return `Token-Count-Scope: text-only`.
+
 Set `unversioned_paths` to `true` in `config/ai_gateway.rs` to enable the following aliases. They share authorization, limits, model aliases, and usage records with the corresponding `/v1` routes. Rebuild the route cache after changing the setting.
 
 | Protocol | Unversioned paths |
