@@ -36,7 +36,7 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
             "data: {\"type\":\"response.created\",\"response\":{\"model\":\"fixture\"}}\n\n";
         let delta = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n";
         let done = "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n";
-        let error = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"message\":\"upstream secret\"}}}\n\n";
+        let error = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\",\"message\":\"upstream secret\"}}}\n\n";
         for end in [done, done, error, error] {
             let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
                 .await
@@ -178,7 +178,7 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
             .unwrap();
         assert_eq!(failure.invocation_id, start.invocation_id);
         assert_eq!(failure.prompt.as_prompt().text.prompt, "test");
-        assert_eq!(failure.error, AiError::InvalidResponse);
+        assert_eq!(failure.error, AiError::ProviderStatus(500));
     }
     fixture.await?;
     Ok(())

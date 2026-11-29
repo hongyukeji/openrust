@@ -1819,18 +1819,38 @@ fn insufficient_credits(response: &Response, messages: bool) -> bool {
         return false;
     };
     (messages && body["error"]["details"]["error_code"] == "enforced_spend_limit_reached")
-        || ["code", "type"].into_iter().any(|field| {
-            matches!(
-                body["error"][field].as_str(),
-                Some(
-                    "insufficient_quota"
-                        | "credit_balance_exhausted"
-                        | "organization_spend_limit_exceeded"
-                        | "project_spend_limit_exceeded"
-                        | "organization_usage_limit_exceeded"
-                )
+        || openai_credit_error(&body["error"])
+}
+
+fn openai_credit_error(error: &Value) -> bool {
+    ["code", "type"].into_iter().any(|field| {
+        matches!(
+            error[field].as_str(),
+            Some(
+                "insufficient_quota"
+                    | "credit_balance_exhausted"
+                    | "organization_spend_limit_exceeded"
+                    | "project_spend_limit_exceeded"
+                    | "organization_usage_limit_exceeded"
             )
-        })
+        )
+    })
+}
+
+pub(crate) fn responses_stream_error(event: &Value) -> AiError {
+    let error = match event["type"].as_str() {
+        Some("response.failed") => &event["response"]["error"],
+        _ if event["error"].is_object() => &event["error"],
+        _ => event,
+    };
+    if openai_credit_error(error) {
+        return AiError::ProviderInsufficientCredits(429);
+    }
+    match error["code"].as_str() {
+        Some("rate_limit_exceeded") => AiError::ProviderRateLimited,
+        Some("server_error") => AiError::ProviderStatus(500),
+        _ => AiError::InvalidResponse,
+    }
 }
 
 pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response> {

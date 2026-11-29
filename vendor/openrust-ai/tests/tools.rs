@@ -1458,7 +1458,10 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
         "responses",
         "authorization",
         "Bearer fixture-key",
-        vec![unavailable.clone(), unavailable.clone()],
+        vec![
+            (200, "text/event-stream", "event: error\ndata: {\"type\":\"error\",\"code\":\"rate_limit_exceeded\",\"message\":\"private upstream detail\"}\n\n".into()),
+            unavailable.clone(),
+        ],
     )
     .await;
     let (deepseek, deepseek_requests) = http_fixture_with_status(

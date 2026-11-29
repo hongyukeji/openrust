@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::{
     AiError, AiResult, ReasoningPart, StepEvent, StepEventStream, StepResponse, UrlCitation, Usage,
     streaming::output_part,
-    text::{OpenAiProtocol, transport_error},
+    text::{OpenAiProtocol, responses_stream_error, transport_error},
     tool_protocol,
 };
 
@@ -48,7 +48,11 @@ pub(crate) fn openai(
             }
             let mut data: Value = serde_json::from_str(&frame.data).map_err(|_| AiError::InvalidResponse)?;
             if data.get("error").is_some_and(|value| !value.is_null()) || frame.event == "error" || (mistral && data["object"] == "error") {
-                Err(AiError::InvalidResponse)?;
+                Err(if matches!(protocol, OpenAiProtocol::Responses) {
+                    responses_stream_error(&data)
+                } else {
+                    AiError::InvalidResponse
+                })?;
             }
             match protocol {
                 OpenAiProtocol::ChatCompletions | OpenAiProtocol::Mistral | OpenAiProtocol::Groq => {
@@ -123,6 +127,9 @@ pub(crate) fn openai(
                         return;
                     }
                     Some("response.refusal.delta" | "response.refusal.done") => Err(AiError::Refused)?,
+                    Some("response.failed" | "error") if matches!(protocol, OpenAiProtocol::Responses) => {
+                        Err(responses_stream_error(&data))?;
+                    }
                     Some("response.failed" | "response.incomplete") => Err(AiError::InvalidResponse)?,
                     _ => {
                         if let Some(part) = ReasoningPart::from_openai_frame(&data) {

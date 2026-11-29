@@ -622,6 +622,7 @@ impl TextEndpoint {
             return Err(match self {
                 Self::Messages => crate::anthropic::stream_error(&value["error"]),
                 Self::GeminiStreamGenerateContent => crate::gemini::stream_error(&value["error"]),
+                Self::Responses if !xai => crate::text::responses_stream_error(&value),
                 _ => AiError::InvalidResponse,
             });
         }
@@ -668,6 +669,9 @@ impl TextEndpoint {
                     }),
                     Some("response.refusal.delta" | "response.refusal.done") => {
                         Err(AiError::Refused)
+                    }
+                    Some("response.failed" | "error") if !xai => {
+                        Err(crate::text::responses_stream_error(&value))
                     }
                     Some("response.failed" | "error") => Err(AiError::InvalidResponse),
                     Some("response.completed" | "response.incomplete") => Ok(Part {
