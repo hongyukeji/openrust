@@ -543,6 +543,38 @@ async fn json_canonicalizing_paths_compare_associative_values_recursively() {
 }
 
 #[tokio::test]
+async fn json_canonicalizing_paths_use_php_regular_sort_for_mixed_values() {
+    let mut app = app();
+    for (actual, expected) in [
+        (serde_json::json!([1, "10"]), serde_json::json!(["1", 10])),
+        (serde_json::json!([1, "01"]), serde_json::json!(["01", 1])),
+        (
+            serde_json::json!([2, "10", "1a"]),
+            serde_json::json!(["1a", 10, "2"]),
+        ),
+        (
+            serde_json::json!([[1, 10], [2, 3]]),
+            serde_json::json!([["2", 3], [1, "10"]]),
+        ),
+    ] {
+        let body = serde_json::json!({ "values": actual });
+        let fixture = serde_json::json!({ "body": body.to_string() });
+        let response = app
+            .call(
+                ::http::Request::post("/fixture")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(fixture.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        response
+            .assert_ok()
+            .assert_json_path_canonicalizing("values", &expected);
+    }
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

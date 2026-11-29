@@ -3,7 +3,10 @@ use std::borrow::Cow;
 use serde_json::{Map, Value};
 
 use super::TestResponse;
-use crate::support::{Arr, data_get, php_loose_value_equal};
+use crate::support::{
+    Arr, data_get, php_loose_string_equal, php_loose_value_equal, php_regular_compare,
+    php_stable_sort_by,
+};
 
 impl TestResponse {
     #[track_caller]
@@ -310,12 +313,12 @@ fn replace_recursive(actual: &Value, expected: &Value) -> Value {
 
 fn canonical_equal(left: &Value, right: &Value) -> bool {
     if (left.is_array() || left.is_object()) && (right.is_array() || right.is_object()) {
-        let mut left_values = match left {
+        let left_values = match left {
             Value::Array(items) => items.iter().collect::<Vec<_>>(),
             Value::Object(items) => items.values().collect(),
             _ => unreachable!(),
         };
-        let mut right_values = match right {
+        let right_values = match right {
             Value::Array(items) => items.iter().collect::<Vec<_>>(),
             Value::Object(items) => items.values().collect(),
             _ => unreachable!(),
@@ -323,90 +326,23 @@ fn canonical_equal(left: &Value, right: &Value) -> bool {
         if left_values.len() != right_values.len() {
             return false;
         }
-        // PHPUnit 在每一层按值排序并重建索引，关联键不参与该层比较。
-        let rank = |value: &Value| match value {
-            Value::Null => 0,
-            Value::Bool(_) => 1,
-            Value::Number(_) => 2,
-            Value::String(_) => 3,
-            _ => 4,
-        };
-        let order = |left: &&Value, right: &&Value| {
-            rank(left).cmp(&rank(right)).then_with(|| {
-                if left.is_array() || left.is_object() {
-                    serialized(left).cmp(&serialized(right))
-                } else {
-                    scalar_order(left, right)
-                }
-            })
-        };
-        left_values.sort_by(order);
-        right_values.sort_by(order);
-        left_values
+        // 固定 PHPUnit 每层都调用 PHP 默认 sort，混合类型比较可能不满足传递性。
+        let compare = |left: &&Value, right: &&Value| php_regular_compare(left, right);
+        php_stable_sort_by(left_values, compare)
             .into_iter()
-            .zip(right_values)
+            .zip(php_stable_sort_by(right_values, compare))
             .all(|(left, right)| canonical_equal(left, right))
     } else if left.is_array() || left.is_object() || right.is_array() || right.is_object() {
         false
+    } else if left.is_string() && right.is_string() {
+        left == right
     } else if (left.is_string() || right.is_string()) && !left.is_boolean() && !right.is_boolean() {
-        crate::support::input_scalars::string(left.clone())
-            == crate::support::input_scalars::string(right.clone())
+        php_loose_string_equal(
+            &crate::support::input_scalars::string(left.clone()),
+            &crate::support::input_scalars::string(right.clone()),
+        )
     } else {
         php_loose_value_equal(left, right)
-    }
-}
-
-fn scalar_order(left: &Value, right: &Value) -> std::cmp::Ordering {
-    if php_loose_value_equal(left, right) {
-        return std::cmp::Ordering::Equal;
-    }
-    match (left, right) {
-        (Value::Number(left), Value::Number(right)) => match (left.as_i64(), right.as_i64()) {
-            (Some(left), Some(right)) => left.cmp(&right),
-            _ => left
-                .as_f64()
-                .expect("JSON 数值")
-                .total_cmp(&right.as_f64().expect("JSON 数值")),
-        },
-        (Value::String(left), Value::String(right)) => {
-            match (
-                crate::support::input_scalars::decimal_float(left),
-                crate::support::input_scalars::decimal_float(right),
-            ) {
-                (Some(left), Some(right)) => left.total_cmp(&right),
-                _ => left.cmp(right),
-            }
-        }
-        _ => crate::support::input_scalars::string(left.clone())
-            .cmp(&crate::support::input_scalars::string(right.clone())),
-    }
-}
-
-fn serialized(value: &Value) -> String {
-    match value {
-        Value::Null => "N;".into(),
-        Value::Bool(value) => format!("b:{};", u8::from(*value)),
-        Value::Number(value) => format!(
-            "{}:{};",
-            if value.is_f64() { "d" } else { "i" },
-            encode(&Value::Number(value.clone()))
-        ),
-        Value::String(value) => format!("s:{}:\"{}\";", value.len(), value),
-        _ => {
-            let items = entries(value);
-            let content = items
-                .iter()
-                .map(|(key, value)| {
-                    let key = key
-                        .parse::<i64>()
-                        .ok()
-                        .filter(|number| number.to_string() == *key)
-                        .map_or_else(|| Value::String(key.clone()), Value::from);
-                    format!("{}{}", serialized(&key), serialized(value))
-                })
-                .collect::<String>();
-            format!("a:{}:{{{content}}}", items.len())
-        }
     }
 }
 
