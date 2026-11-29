@@ -569,6 +569,121 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
 }
 
 #[tokio::test]
+async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() -> TestResult {
+    use futures_util::StreamExt;
+
+    let frames = [
+        json!({"choices":[{"index":0,"delta":{"executed_tools":[
+            {"index":0,"type":"browser_search","arguments":"{}",
+                "browser_results":[{"url":"https://example.com/docs","title":"Docs"}]},
+            {"index":1,"type":"code_interpreter","arguments":"{}",
+                "code_results":[{"text":"4"}]}
+        ]}}]}),
+        json!({"choices":[{"index":0,"delta":{"content":"four"},"finish_reason":"stop"}],
+            "x_groq":{"usage":{"prompt_tokens":12,"completion_tokens":3}}}),
+    ];
+    let successful = frames
+        .iter()
+        .map(|frame| format!("data: {frame}\n\n"))
+        .collect::<String>()
+        + "data: [DONE]\n\n";
+    let failure = format!(
+        "data: {}\n\nevent: error\ndata: {}\n\n",
+        frames[0],
+        json!({"error":{"message":"private tool failure","code":"tool_use_failed"}})
+    );
+    let (url, requests) = http_fixture(
+        "openai/v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        vec![
+            ("text/event-stream", successful),
+            ("text/event-stream", failure),
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/groq-builtin-stream", || async {
+                    let agent = agent("").with_provider_options(
+                        "groq",
+                        ProviderTool::options([
+                            ProviderTool::WebSearch {
+                                allowed_domains: Vec::new(),
+                            },
+                            ProviderTool::CodeExecution,
+                        ]),
+                    );
+                    for succeeds in [true, false] {
+                        let stream = agent.stream("check").await;
+                        let mut events = match stream {
+                            Ok(stream) => stream.into_stream(),
+                            Err(error) => {
+                                assert!(!succeeds);
+                                assert_eq!(error, AiError::InvalidResponse);
+                                continue;
+                            }
+                        };
+                        let mut text = String::new();
+                        let mut completed = false;
+                        let mut failed = false;
+                        while let Some(event) = events.next().await {
+                            match event {
+                                Ok(event) => match event.data {
+                                    StreamEventData::TextDelta { delta, .. } => {
+                                        text.push_str(&delta)
+                                    }
+                                    StreamEventData::StreamEnd { reason, usage } => {
+                                        assert_eq!(reason, "stop");
+                                        assert_eq!(usage.prompt_tokens, Some(12));
+                                        assert_eq!(usage.completion_tokens, Some(3));
+                                        completed = true;
+                                    }
+                                    StreamEventData::ToolCall { .. }
+                                    | StreamEventData::ToolResult { .. } => {
+                                        panic!("供应商已执行的工具不可进入本地工具事件")
+                                    }
+                                    _ => {}
+                                },
+                                Err(error) => {
+                                    assert_eq!(error, AiError::InvalidResponse);
+                                    failed = true;
+                                }
+                            }
+                        }
+                        assert_eq!(completed, succeeds);
+                        assert_eq!(failed, !succeeds);
+                        assert_eq!(text, if succeeds { "four" } else { "" });
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=groq\nGROQ_URL={url}\nGROQ_MODEL=openai/gpt-oss-20b\nGROQ_API_KEY=fixture-key\n",
+        ),
+    )?;
+    app.get("/groq-builtin-stream").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 2);
+    for request in requests {
+        assert_eq!(request["stream"], true);
+        assert_eq!(
+            request["tools"],
+            json!([{"type":"browser_search"},{"type":"code_interpreter"}])
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestResult {
     let native =
         json!({"type":"file_search_call","id":"fs_fixture","status":"completed","results":null});
