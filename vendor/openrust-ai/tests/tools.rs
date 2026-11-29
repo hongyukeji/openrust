@@ -725,6 +725,99 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
 }
 
 #[tokio::test]
+async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
+    use futures_util::StreamExt;
+
+    let search = json!({"type":"web_search_tool_result","tool_use_id":"srvtoolu_fixture",
+        "content":[{"type":"web_search_result","url":"https://example.com/docs",
+            "title":"Docs","encrypted_content":"private-fixture"}]});
+    let answer = json!({"type":"text","text":"Answer","citations":[
+        {"type":"web_search_result_location","url":"https://example.com/docs","title":"Docs"}]});
+    let frames = [
+        json!({"type":"message_start","message":{"model":"fixture","usage":{"input_tokens":8}}}),
+        json!({"type":"content_block_start","index":0,"content_block":search}),
+        json!({"type":"content_block_stop","index":0}),
+        json!({"type":"content_block_start","index":1,"content_block":answer}),
+        json!({"type":"content_block_stop","index":1}),
+        json!({"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{
+            "output_tokens":2,"server_tool_use":{"web_search_requests":2}}}),
+        json!({"type":"message_stop"}),
+    ];
+    let response = json!({"model":"fixture","stop_reason":"end_turn","content":[search,answer],
+        "usage":{"input_tokens":8,"output_tokens":2,"server_tool_use":{"web_search_requests":2}}});
+    let (url, requests) = http_fixture(
+        "v1",
+        "messages",
+        "x-api-key",
+        "fixture-key",
+        vec![
+            ("application/json", response.to_string()),
+            (
+                "text/event-stream",
+                frames
+                    .iter()
+                    .map(|frame| format!("data: {frame}\n\n"))
+                    .collect(),
+            ),
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/claude-search-result", || async {
+                    let agent = agent("");
+                    let response = agent.prompt("check").await.unwrap();
+                    let result = &response.steps[0].provider_tool_results[0];
+                    assert_eq!(result.id.as_deref(), Some("srvtoolu_fixture"));
+                    assert_eq!(
+                        result.browser_results.as_ref().unwrap()[0]["url"],
+                        response.citations[0].url
+                    );
+                    assert!(
+                        !serde_json::to_string(result)
+                            .unwrap()
+                            .contains("private-fixture")
+                    );
+                    assert_eq!(response.usage.server_tool_calls, Some(2));
+                    assert_eq!(response.usage.cost_in_usd_ticks, None);
+                    let mut stream = agent.stream("check").await.unwrap().into_stream();
+                    let mut seen = false;
+                    let mut ended = false;
+                    while let Some(event) = stream.next().await {
+                        match event.unwrap().data {
+                            StreamEventData::ProviderToolResult { result: streamed } => {
+                                assert_eq!(&streamed, result);
+                                seen = true;
+                            }
+                            StreamEventData::StreamEnd { usage, .. } => {
+                                assert!(seen);
+                                assert_eq!(usage.server_tool_calls, Some(2));
+                                ended = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                    assert!(ended);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=anthropic\nANTHROPIC_URL={url}\nANTHROPIC_MODEL=fixture\nANTHROPIC_API_KEY=fixture-key\n",
+        ),
+    )?;
+    app.get("/claude-search-result").await?.assert_ok();
+    assert_eq!(requests.await?.len(), 2);
+    Ok(())
+}
+
+#[tokio::test]
 async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestResult {
     use futures_util::StreamExt;
 

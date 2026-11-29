@@ -261,7 +261,7 @@ impl TextProvider for AnthropicTextProvider {
             if text.is_empty() {
                 return Err(AiError::InvalidResponse);
             }
-            Ok(AgentResponse {
+            let mut response = AgentResponse {
                 text,
                 reasoning: String::new(),
                 usage: Usage::from_anthropic(&response["usage"]).include_cached_input(),
@@ -277,7 +277,13 @@ impl TextProvider for AnthropicTextProvider {
             }
             .with_step(crate::FinishReason::from_wire(
                 response["stop_reason"].as_str(),
-            )))
+            ));
+            response.steps[0].provider_tool_results = blocks
+                .iter()
+                .enumerate()
+                .filter_map(|(index, block)| web_search_result(index as u64, block))
+                .collect();
+            Ok(response)
         })
     }
 
@@ -465,6 +471,32 @@ pub(crate) fn parse_step(mut response: Value) -> AiResult<StepResponse> {
         citations: citations(blocks),
         tool_calls,
         provider_content: Some(content),
+    })
+}
+
+pub(crate) fn web_search_result(index: u64, block: &Value) -> Option<crate::ProviderToolResult> {
+    if block["type"] != "web_search_tool_result" {
+        return None;
+    }
+    let content = &block["content"];
+    let results = content.as_array().map(|results| {
+        results
+            .iter()
+            .filter(|item| item["type"] == "web_search_result")
+            .filter_map(|item| {
+                Some(json!({"url":item["url"].as_str()?,"title":item["title"].as_str()?}))
+            })
+            .collect()
+    });
+    Some(crate::ProviderToolResult {
+        index,
+        kind: "web_search_tool_result".into(),
+        id: Some(block["tool_use_id"].as_str()?.into()),
+        status: content["error_code"].as_str().map(str::to_owned),
+        output: None,
+        browser_results: results,
+        code_results: None,
+        search_results: None,
     })
 }
 

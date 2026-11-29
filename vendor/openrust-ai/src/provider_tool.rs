@@ -24,8 +24,18 @@ pub struct ProviderToolResult {
 }
 
 pub(crate) fn provider_tool_results(content: Option<&Value>) -> Vec<ProviderToolResult> {
-    content
-        .and_then(|content| content["executed_tools"].as_array())
+    let Some(content) = content else {
+        return Vec::new();
+    };
+    if let Some(blocks) = content.as_array() {
+        return blocks
+            .iter()
+            .enumerate()
+            .filter_map(|(index, block)| crate::anthropic::web_search_result(index as u64, block))
+            .collect();
+    }
+    content["executed_tools"]
+        .as_array()
         .into_iter()
         .flatten()
         .filter_map(|tool| serde_json::from_value(tool.clone()).ok())

@@ -417,6 +417,7 @@ impl StreamableAgentResponse {
             let mut resolved_model = None;
             let mut reason = None;
             let mut usage = Usage::default();
+            let mut provider_tool_results = Vec::new();
             while let Some(frame) = source.next().await {
                 let data = frame.map_err(|error| match error {
                     EventStreamError::Transport(error) => transport_error(error),
@@ -456,13 +457,14 @@ impl StreamableAgentResponse {
                 if let Some(update) = part.usage {
                     usage.update(update);
                 }
-                for result in part.provider_tool_results {
-                    yield event(&invocation, StreamEventData::ProviderToolResult { result });
-                }
+                provider_tool_results.extend(part.provider_tool_results);
                 if let Some(update) = part.reason {
                     reason = Some(update);
                 }
                 if part.done {
+                    for result in provider_tool_results.drain(..) {
+                        yield event(&invocation, StreamEventData::ProviderToolResult { result });
+                    }
                     break;
                 }
             }
@@ -739,6 +741,16 @@ impl TextEndpoint {
                     },
                     usage: usage.map(Usage::from_anthropic),
                     citations: crate::anthropic::stream_citations(&value),
+                    provider_tool_results: (value["type"] == "content_block_start")
+                        .then(|| {
+                            crate::anthropic::web_search_result(
+                                value["index"].as_u64()?,
+                                &value["content_block"],
+                            )
+                        })
+                        .flatten()
+                        .into_iter()
+                        .collect(),
                     end_message: value["type"] == "content_block_stop",
                     done: value["type"] == "message_stop",
                     ..Default::default()

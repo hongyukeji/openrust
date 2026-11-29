@@ -110,6 +110,7 @@ impl Usage {
             cache_read_input_tokens: usage["cache_read_input_tokens"].as_u64(),
             cache_write_input_tokens: usage["cache_creation_input_tokens"].as_u64(),
             reasoning_tokens: usage["output_tokens_details"]["thinking_tokens"].as_u64(),
+            server_tool_calls: usage["server_tool_use"]["web_search_requests"].as_u64(),
             ..Self::default()
         }
     }
