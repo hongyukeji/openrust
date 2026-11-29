@@ -28,6 +28,18 @@ Windows x64 在应用夹具显式配置语言后，通过嵌入 Fake 的应用�
 
 修复其余 SDK 夹具的语言装配后，在 Windows x64 和 Rust 1.95.0 上完整运行 SDK 与网关的包内测试。SDK 47 项、网关 55 项通过。五个按定义忽略的测试中，四个子进程入口由主测试调用，公共 HTTPS 图片夹具待实际端点。证据位于 target/tmp/ai-f03-1d24ab7ba/ai-all-regression-bounded.log。该结果用于本地包回归，F01 和 F02 继续逐项核对公开入口。
 
+### F01 媒体生成、Fake 与 Worker
+
+| 公开类型与入口 | Windows x64 消费者证据 |
+| --- | --- |
+| `Audio`、`ToAudio`、`PendingAudioGeneration`、`AudioResponse` | `speech_and_transcription_use_binary_audio_and_report_usage` 通过 HTTP 调用字符串的 `to_audio` 与 `Audio::of`。检查 WAV 字节、MIME、模型、私有 Storage 和向 `TranscriptionAudio` 的转换。 |
+| `Transcription`、`TranscriptionAudio`、`TranscriptionResponse` | 同一用例从私有 Storage、本地路径和上传文件发起转录。检查 OpenAI 与 xAI 请求、语言、说话人、音频输入 Token 和秒数，以及无效字节的拒绝。 |
+| `Audio::fake`、`Transcription::fake_with` 与 `Ai` 断言 | `audio_and_transcription_fakes_record_requests_with_no_provider_credentials` 检查顺序合成、闭包转录、耗尽、请求记录及应用状态隔离。 |
+| `Image`、`ImageFormat` 与图片响应 | `sdk_image_generation_edits_and_storage_use_the_public_entry_points` 验证生成、multipart 编辑、原图顺序、修订提示、用量和 Storage，检查无效上游图片的拒绝。 |
+| `Image::of`、`queue_with` 与 `QueuedImageResponse::dispatch` | `registered_media_job_is_consumed_by_a_separate_worker` 通过 HTTP 写入 SQLite 队列。子进程运行 Artisan Worker，按具名连接和模型调用回环图片端点，完成后任务表和失败表均为空。 |
+
+上述测试结果见 `target/tmp/ai-f03-1d24ab7ba/ai-all-regression-bounded.log`。具名完成与终态失败回调、合成与转录队列引用另有专项证据。自定义 `AudioProvider`、`TranscriptionProvider` 实现作为外部消费者接入仍待单独核对。[语音与转录队列](#语音与转录队列)
+
 ## AI-01 非流式文本
 
 | 上游位置及成员 | 公开实现及裁决 |
