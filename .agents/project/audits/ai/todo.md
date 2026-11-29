@@ -318,6 +318,7 @@
   - [x] Windows x64 Release 验证同步图片生成、编辑的版本化和根路径。生成使用 JSON，编辑分别使用 JSON 和 multipart，回环上游核对原生模型名、原图和遮罩，四个响应均返回相同的 PNG。无模型权限四次返回 404，均未转发。SQLite 各登记一次用量，测试费率下每次成本 0.02 USD、应收 0.04 USD。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-sync-image-ea5853b3/evidence.json`。
   - [x] Windows x64 Release 验证 `/v1/chat/completions` 的 JSON 和 `/chat/completions` 的 SSE。无模型权限返回 404，仅支持 Responses 的模型返回 400 `unsupported_endpoint`，四次均未转发。回环上游收到原生模型名，JSON 和全部 SSE 数据帧均返回公开别名，SSE 保留文本、用量帧和 `[DONE]`。SQLite 各登记 3／2 输入与输出 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-chat-completions-36c3a257/evidence.json`。
   - [x] Windows x64 Release 验证 Anthropic `/v1/messages` 的 JSON 与 SSE。无模型权限返回 404，仅支持计数的模型返回 400，四次均未转发。回环上游收到配置的 `x-api-key`、`anthropic-version` 和原生模型名。客户端收到公开模型别名，SSE 保留文本、用量与 `message_stop`，SQLite 各登记 6 个输入、3 个输出和 2 个缓存输入 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-anthropic-messages-9f86cbcd/evidence.json`。
+  - [x] Windows x64 Release 验证 Responses 输入计数的版本化、根路径和 Codex 三个入口，以及 Messages 输入计数的版本化与根路径。五个成功请求均使用同一回环原生计数接口并返回 41。缺少凭据或模型权限的十次请求分别返回 401 或 404，均未转发。SQLite 登记五条计数记录，生成 Token 字段为空，费用记录为零条。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-count-aliases-8fef5cdc/evidence.json`。
 - [x] **F03 发布候选 feature 矩阵**。固定源码 `1d24ab7ba` 的 Windows x64 Release 构建通过配置缓存、路由装配和无凭据启动验收，覆盖关闭 AI、仅 SDK、网关运行时关闭和开启四种模式。
   - [x] Windows x64 开发构建以同一源码快照通过关闭 AI、仅 SDK、编译网关但关闭运行时开关、无凭据启用网关四种装配。发布候选仍需按正式制品复验。
 - [x] **F04 发布模板与独立消费者**。发布配置、生成器模板和迁移，编译生成产物并实测 Release HTTP、Artisan 和适用 Worker。
