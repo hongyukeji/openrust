@@ -6,7 +6,7 @@ use openrust::{
     support::facades::Route,
     testing::TestApp,
 };
-use openrust_ai::Ai;
+use openrust_ai::{Ai, AiError};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -117,13 +117,20 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                 200,
                 json!({"id":"cgt-fixture"}),
             ),
+            (revoke_path, "Basic YTphMQ==", 503, json!({})),
+            (
+                resource_path,
+                "Bearer token-restarted",
+                200,
+                json!({"id":"cgt-fixture"}),
+            ),
             (revoke_path, "Basic YTphMQ==", 200, json!({})),
         ]
         .into_iter()
         .take(if revoked {
             8
         } else if revoke {
-            11
+            13
         } else {
             10
         }) {
@@ -246,6 +253,11 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                     Route::get("/oauth-revoke", || async {
                         let provider = Ai::text_provider(Some("a")).unwrap();
                         let video = provider.ark_video_gateway().unwrap();
+                        assert!(video.get_ark_video("cgt-fixture").await.unwrap().successful());
+                        assert!(matches!(
+                            provider.revoke_oauth_refresh_token().await,
+                            Err(AiError::ProviderStatus(503))
+                        ));
                         assert!(video.get_ark_video("cgt-fixture").await.unwrap().successful());
                         provider.revoke_oauth_refresh_token().await.unwrap();
                         provider.revoke_oauth_refresh_token().await.unwrap();
