@@ -62,10 +62,12 @@ def main():
             "EVM_WALLET_VANITY_EXCLUDE=4,7,a\nEVM_WALLET_VANITY_EXCLUDE_MIDDLE=7\n",
             encoding="utf-8",
         )
-        assert '前缀 "888888"，后缀 "888888"，中间禁用 "4,7,a"' in run("--estimate")
-        assert '前缀 "88"，后缀 ""，中间禁用 ""' in run(
-            "--estimate", "--prefix=88", "--suffix=", "--exclude=",
-        )
+        assert run("--estimate").splitlines()[:3] == [
+            '前缀 "888888"', '后缀 "888888"', '中间禁用 "4,7,a"',
+        ]
+        assert run("--estimate", "--prefix=88", "--suffix=", "--exclude=").splitlines()[:3] == [
+            '前缀 "88"', '后缀 ""', '中间禁用 ""',
+        ]
         assert "单次命中概率 1e0" in run("--estimate", "--prefix=", "--suffix=", "--exclude=")
         run("--estimate", "--exclude-middle=7", status=1)
         dotenv.write_text(
@@ -124,6 +126,11 @@ def main():
         id = TASK_ID.search(paused)[1]
         first, saved = read_task(id)
         assert first > 0 and saved == 0
+        status, speed, checked, stored, elapsed = paused.splitlines()[-5:]
+        assert status == "已暂停并保存断点"
+        assert re.fullmatch(r"平均速度 \d+ 个/秒", speed)
+        assert checked == f"已检查 {first}" and stored == f"已保存 {saved}"
+        assert re.fullmatch(r"用时 \d{2,}:\d{2}:\d{2}", elapsed)
         log = work / "aborted.log"
         with log.open("wb") as trace:
             process = subprocess.Popen(

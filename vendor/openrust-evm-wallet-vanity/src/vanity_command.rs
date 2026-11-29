@@ -198,25 +198,16 @@ impl Request {
         export_after: Option<&Path>,
         mut report: impl FnMut(search::Report),
     ) -> Result<i32, Error> {
-        let mut line = |message| report(search::Report::Line(message));
         let (new, resume, options) = match self {
             Self::Estimate(rule, matcher) => {
                 let probability = matcher.probability();
-                line(format!(
-                    "{} {:?}，{} {:?}，{} {:?}",
-                    text("prefix"),
-                    rule.prefix,
-                    text("suffix"),
-                    rule.suffix,
-                    text("exclude"),
-                    rule.exclude_middle
-                ));
-                line(format!(
-                    "{} {probability:e}，{} {:.6e}",
-                    text("probability"),
-                    text("attempts"),
-                    probability.recip()
-                ));
+                report(search::Report::Details(vec![
+                    ("prefix", format!("{:?}", rule.prefix)),
+                    ("suffix", format!("{:?}", rule.suffix)),
+                    ("exclude", format!("{:?}", rule.exclude_middle)),
+                    ("probability", format!("{probability:e}")),
+                    ("attempts", format!("{:.6e}", probability.recip())),
+                ]));
                 return Ok(0);
             }
             Self::Export { id, destination } => {
@@ -224,12 +215,12 @@ impl Request {
                     .await?
                     .export(id, &destination, password)
                     .await?;
-                line(format!(
-                    "{} {count}\n{} {}",
+                report(search::Report::Line(format!(
+                    "{} {count}\n{}\n  {}",
                     text("exported"),
                     text("csv"),
                     destination.join(format!("{id}.csv")).display()
-                ));
+                )));
                 return Ok(0);
             }
             Self::Start {
@@ -296,24 +287,20 @@ impl Request {
             } else {
                 text("new_task")
             };
-            line(format!(
-                "{mode}\n{}  {}\n{}  {}\n{}  {}\n{}  {target}    {}  {}",
-                text("prefix"),
-                rule_value(&task.rule.prefix),
-                text("suffix"),
-                rule_value(&task.rule.suffix),
-                text("exclude"),
-                rule_value(&task.rule.exclude_middle),
-                text("target"),
-                text("saved"),
-                task.saved,
-            ));
+            report(search::Report::Line(mode));
+            report(search::Report::Details(vec![
+                ("prefix", rule_value(&task.rule.prefix)),
+                ("suffix", rule_value(&task.rule.suffix)),
+                ("exclude", rule_value(&task.rule.exclude_middle)),
+                ("target", target),
+                ("saved", task.saved.to_string()),
+            ]));
         }
         let code = search::run(&mut store, task, password, options, desktop, &mut report).await?;
         if let Some(destination) = export_after {
             let count = store.export_locked(id, destination, password).await?;
             report(search::Report::Line(format!(
-                "{}  {count}\n{}\n  {}",
+                "\n{} {count}\n{}\n  {}",
                 text("exported"),
                 text("csv"),
                 destination.join(format!("{id}.csv")).display()

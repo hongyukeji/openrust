@@ -14,3 +14,9 @@
 - `npm run build` 通过，覆盖三语完整性、命令入口检查和站点构建。
 
 正式示例 `lucky` 只做概率估算。网络验收使用本地 EVM 节点，原生二进制验收在 Windows 完成。
+
+## 钱包靓号控制台排版
+
+- 终端中的规则、概率与运行统计复用框架的 `TwoColumnDetail`，窗口标题复用 `OutputStyle::title`。长路径单独显示，便于定位 CSV。 [Laravel v13.40.0 的双列组件](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Console/View/Components/TwoColumnDetail.php)
+- 实时速度继续使用框架的可重绘输出区。命中记录留在终端中，退出时清除动态行并留下平均速度。重定向时逐行输出明细。 [Symfony Console 输出区](https://symfony.com/doc/current/console.html#output-sections) · [indicatif 0.18.6 的进度输出策略](https://docs.rs/indicatif/0.18.6/indicatif/struct.ProgressDrawTarget.html#method.term)
+- Windows 使用 Rust 1.95.0 构建独立版，验证 ConPTY 原地刷新、窄终端双列试算、重定向后的纯文本汇总和无参数启动导出，并通过 CLI 回归及 Cast 独立地址推导。

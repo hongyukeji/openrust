@@ -24,6 +24,7 @@ pub(crate) enum Report {
     Line(String),
     Hits(String),
     Progress(String),
+    Details(Vec<(&'static str, String)>),
 }
 
 fn candidate(seed: &hmac::Key, index: i64) -> Option<PrivateKeySigner> {
@@ -175,25 +176,31 @@ pub(crate) async fn run(
                 (text("speed"), task.cursor - last_sample.1, sample_elapsed)
             };
             let speed = candidates as f64 / duration.as_secs_f64().max(f64::EPSILON);
-            let summary = format!(
-                "{speed_label} {speed:.0} {}  |  {} {}  |  {} {}  |  {} {:02}:{:02}:{:02}",
-                text("per_second"),
-                text("checked"),
-                task.cursor,
-                text("saved"),
-                task.saved,
-                text("elapsed"),
+            let rate = format!("{speed:.0} {}", text("per_second"));
+            let duration = format!(
+                "{:02}:{:02}:{:02}",
                 seconds / 3600,
                 seconds / 60 % 60,
                 seconds % 60,
             );
             if stopping {
                 let status = text(if completed { "completed" } else { "paused" });
-                report(Report::Line(format!("{status}\n{summary}")));
+                report(Report::Line(format!("\n{status}")));
+                report(Report::Details(vec![
+                    ("average_speed", rate),
+                    ("checked", task.cursor.to_string()),
+                    ("saved", task.saved.to_string()),
+                    ("elapsed", duration),
+                ]));
             } else {
                 report(Report::Progress(format!(
-                    "{}  |  {summary}",
-                    text("search_status")
+                    "  {}  ·  {speed_label} {rate}  ·  {} {}  ·  {} {}  ·  {} {duration}",
+                    text("search_status"),
+                    text("checked"),
+                    task.cursor,
+                    text("saved"),
+                    task.saved,
+                    text("elapsed"),
                 )));
                 last_sample = (now, task.cursor);
             }

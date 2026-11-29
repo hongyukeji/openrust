@@ -84,13 +84,17 @@ impl Command for VanityCommand {
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
             let desktop = app.container().bound::<DesktopLaunch>();
+            let decorated_terminal =
+                output.streams_to_terminal() && output.is_decorated() && io::stdout().is_terminal();
             let desktop_env = if desktop {
-                output
-                    .write_raw(&format!(
-                        "{}\n------------------------------\n",
-                        text("title")
-                    ))
-                    .map_err(ConsoleError::from_source)?;
+                let title = text("title");
+                if decorated_terminal {
+                    CommandIo::new(input, output).get_output().title(&title)?;
+                } else {
+                    output
+                        .write_raw(&format!("{title}\n\n"))
+                        .map_err(ConsoleError::from_source)?;
+                }
                 Some(
                     app.make::<Environment>()
                         .await
@@ -145,10 +149,7 @@ impl Command for VanityCommand {
                 Zeroizing::default()
             };
             let destination = desktop.then(|| app.base_path().join("wallets"));
-            let progress = (output.streams_to_terminal()
-                && output.is_decorated()
-                && io::stdout().is_terminal())
-            .then(|| output.section().handle());
+            let progress = decorated_terminal.then(|| output.section().handle());
             let result = request
                 .execute(
                     &app.storage_path("app/evm-wallet-vanity"),
@@ -157,7 +158,14 @@ impl Command for VanityCommand {
                     |report| {
                         let restore_progress = matches!(&report, Report::Hits(_));
                         match report {
-                            Report::Line(message) | Report::Hits(message) => {
+                            Report::Progress(message) => {
+                                if let Some(handle) = &progress
+                                    && let Ok(mut section) = output.section_output(handle)
+                                {
+                                    let _ = section.overwrite(message.as_str());
+                                }
+                            }
+                            event => {
                                 let mut previous = String::new();
                                 if let Some(handle) = &progress
                                     && let Ok(mut section) = output.section_output(handle)
@@ -167,19 +175,34 @@ impl Command for VanityCommand {
                                     }
                                     let _ = section.clear(None);
                                 }
-                                let _ = output.write_raw(&format!("{message}\n"));
+                                match event {
+                                    Report::Line(message) | Report::Hits(message) => {
+                                        let _ = output.write_raw(&format!("{message}\n"));
+                                    }
+                                    Report::Details(rows) => {
+                                        if decorated_terminal {
+                                            let mut style = CommandIo::new(input, output);
+                                            let mut components = style.components();
+                                            for (label, value) in rows {
+                                                let _ = components
+                                                    .two_column_detail(&text(label), Some(&value));
+                                            }
+                                        } else {
+                                            for (label, value) in rows {
+                                                let _ = output.write_raw(&format!(
+                                                    "{} {value}\n",
+                                                    text(label)
+                                                ));
+                                            }
+                                        }
+                                    }
+                                    Report::Progress(_) => unreachable!(),
+                                }
                                 if !previous.is_empty()
                                     && let Some(handle) = &progress
                                     && let Ok(mut section) = output.section_output(handle)
                                 {
                                     let _ = section.overwrite(previous.trim_end_matches('\n'));
-                                }
-                            }
-                            Report::Progress(message) => {
-                                if let Some(handle) = &progress
-                                    && let Ok(mut section) = output.section_output(handle)
-                                {
-                                    let _ = section.overwrite(message.as_str());
                                 }
                             }
                         }
