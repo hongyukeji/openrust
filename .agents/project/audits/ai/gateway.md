@@ -1323,3 +1323,5 @@ F04 独立优化 HTTP 消费者的回环 Responses 上游返回工具调用后�
 F04 Windows x64 网关 Release 制品通过 Artisan 发布网关配置及 38 份迁移，与已发布的 2 份 SDK 迁移合计 40 份。独立优化媒体队列夹具链接同一快照的 SDK Release 库，通过 HTTP 入队，子进程执行 queue:work database --queue=media --once。回环上游收到图片生成请求，任务从 SQLite 队列删除，失败表为空。夹具显式设置 en-US 和回退语言。证据位于 target/tmp/ai-f03-1d24ab7ba/release-gateway-publish.log 和 f04-worker-run.log。发布迁移在重编译后的消费者中的应用仍待验收。
 
 F04 应用编译器要求每份迁移公开 Definition。同名覆盖机制以文件名匹配包迁移，发布时重写时间戳会让消费者重复建表。修复 38 份网关迁移入口并保留其发布文件名后，在隔离 Windows x64 应用以 Rust 1.95.0 优化编译 40 份发布源码。启用网关管理与用量后，Artisan 首次在 SQLite 应用全部 40 份，账本逐文件核对一致并确认预算预占字段，第二次报告无迁移可执行。证据位于 target/tmp/ai-f03-1d24ab7ba/f04-migration-publish-fixed.log、f04-migration-fixed-run-1.log、f04-migration-fixed-run-2.log 和 f04-migration-ledger.log。
+
+F05 在 Windows x64 独立 Release 应用固定 Matrix 合成任务。普通请求注册 matrix_tool，上游回环 Responses 服务先发出 call_matrix，客户端执行工具并带同一 ID 回传 matrix tool result，第二轮返回 matrix text。结构化分项返回 value=matrix。普通链路两轮合计输入 16 和输出 4 Token，结构化分项输入 8 和输出 2 Token。三次完整协议交互与应用结果保存在 target/tmp/ai-f03-1d24ab7ba/f05-sdk-direct-evidence.json。用量来自合成上游，F06 的授权实例和费用证据仍开放。
