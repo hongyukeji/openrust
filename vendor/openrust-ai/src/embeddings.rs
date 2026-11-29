@@ -16,6 +16,20 @@ pub(crate) mod retrieval;
 pub struct Embeddings;
 
 impl Embeddings {
+    pub async fn generate_multimodal(
+        provider: Option<&str>,
+        prompt: MultimodalEmbeddingsPrompt<'_>,
+    ) -> AiResult<EmbeddingsResponse> {
+        let manager = Ai::manager()?;
+        if manager.embeddings_fake().is_some() {
+            return Err(AiError::EndpointNotSupported);
+        }
+        manager
+            .embedding_provider(provider)?
+            .multimodal_embeddings(prompt)
+            .await
+    }
+
     pub fn r#for(
         inputs: impl IntoIterator<Item = impl Into<String>>,
     ) -> AiResult<PendingEmbeddingsGeneration> {
@@ -199,6 +213,24 @@ pub struct EmbeddingsPrompt<'a> {
     pub timeout: Duration,
 }
 
+/// 同一个输入的多个部分共同生成一个向量。
+#[derive(Clone, Copy)]
+#[non_exhaustive]
+pub enum EmbeddingPart<'a> {
+    Text(&'a str),
+    Image(&'a crate::ImageAttachment),
+    Document(&'a crate::DocumentAttachment),
+    Audio(&'a crate::TranscriptionAudio),
+}
+
+#[derive(Clone, Copy)]
+pub struct MultimodalEmbeddingsPrompt<'a> {
+    pub inputs: &'a [&'a [EmbeddingPart<'a>]],
+    pub model: &'a str,
+    pub dimensions: Option<usize>,
+    pub timeout: Duration,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EmbeddingsResponse {
     pub embeddings: Vec<Vec<f32>>,
@@ -214,6 +246,13 @@ impl EmbeddingsResponse {
 }
 
 pub trait EmbeddingProvider: Send + Sync {
+    fn multimodal_embeddings<'a>(
+        &'a self,
+        _prompt: MultimodalEmbeddingsPrompt<'a>,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        Box::pin(async { Err(AiError::EndpointNotSupported) })
+    }
+
     fn name(&self) -> &str;
     fn default_embeddings_model(&self) -> AiResult<&str>;
     fn default_embeddings_dimensions(&self) -> Option<usize>;

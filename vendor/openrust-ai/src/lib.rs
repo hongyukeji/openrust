@@ -115,8 +115,8 @@ pub use conversation_store::{
 pub use conversation_title::ConversationTitleAgent;
 pub use conversations::{ConversationResponse, PendingConversation, RemembersConversations};
 pub use embeddings::{
-    EmbeddingProvider, Embeddings, EmbeddingsPrompt, EmbeddingsResponse,
-    PendingEmbeddingsGeneration, ToEmbeddings,
+    EmbeddingPart, EmbeddingProvider, Embeddings, EmbeddingsPrompt, EmbeddingsResponse,
+    MultimodalEmbeddingsPrompt, PendingEmbeddingsGeneration, ToEmbeddings,
 };
 pub use error::{AiError, AiResult};
 pub use facade::Ai;

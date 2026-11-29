@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use openrust::http::HttpFuture;
+use openrust::{http::HttpFuture, support::Str};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
-    AiError, AiResult, EmbeddingProvider, EmbeddingsPrompt, EmbeddingsResponse, Usage,
+    AiError, AiResult, EmbeddingPart, EmbeddingProvider, EmbeddingsPrompt, EmbeddingsResponse,
+    MultimodalEmbeddingsPrompt, Usage,
     connection::Connection,
     embeddings::valid_vectors,
     text::{transport_error, validate},
@@ -47,59 +48,137 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
             {
                 return Err(AiError::InvalidPrompt);
             }
-            let dimensions = prompt
-                .dimensions
-                .map(i32::try_from)
-                .transpose()
-                .map_err(|_| AiError::InvalidConfiguration("embeddings.dimensions"))?;
-            if dimensions == Some(0) || prompt.timeout.is_zero() {
-                return Err(AiError::InvalidConfiguration("embeddings.dimensions"));
-            }
-            let model = self.normalize_embeddings_model(prompt.model)?;
-            let resource = format!("models/{model}");
-            let requests: Vec<_> = prompt
+            self.batch(
+                prompt
+                    .inputs
+                    .iter()
+                    .map(|input| vec![json!({"text":input})]),
+                prompt.model,
+                prompt.dimensions,
+                prompt.timeout,
+            )
+            .await
+        })
+    }
+
+    fn multimodal_embeddings<'a>(
+        &'a self,
+        prompt: MultimodalEmbeddingsPrompt<'a>,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        Box::pin(async move {
+            let mut media_bytes = 0usize;
+            let inputs = prompt
                 .inputs
                 .iter()
-                .map(|input| {
-                    let mut entry = json!({"model":resource, "content":{"parts":[{"text":input}]}});
-                    if let Some(dimensions) = dimensions {
-                        entry["outputDimensionality"] = dimensions.into();
+                .map(|parts| {
+                    if parts.is_empty() {
+                        return Err(AiError::InvalidPrompt);
                     }
-                    entry
+                    parts
+                        .iter()
+                        .map(|part| {
+                            let (mime, bytes) = match part {
+                                EmbeddingPart::Text(text) if !text.trim().is_empty() => {
+                                    return Ok(json!({"text":text}));
+                                }
+                                EmbeddingPart::Image(image)
+                                    if matches!(image.mime(), "image/png" | "image/jpeg") =>
+                                {
+                                    (image.mime(), image.content())
+                                }
+                                EmbeddingPart::Document(document)
+                                    if document.mime() == "application/pdf" =>
+                                {
+                                    (document.mime(), document.content())
+                                }
+                                EmbeddingPart::Audio(audio)
+                                    if matches!(audio.mime_type(), "audio/wav" | "audio/mpeg") =>
+                                {
+                                    (audio.mime_type(), audio.content())
+                                }
+                                _ => return Err(AiError::InvalidPrompt),
+                            };
+                            media_bytes = media_bytes.saturating_add(bytes.len());
+                            if media_bytes >= crate::attachments::MAX_ATTACHMENT_BYTES {
+                                return Err(AiError::MediaTooLarge);
+                            }
+                            Ok(json!({"inlineData":{"mimeType":mime,"data":Str::to_base64(bytes)}}))
+                        })
+                        .collect::<AiResult<Vec<Value>>>()
                 })
-                .collect();
-            let response = self
-                .0
-                .request(Some(prompt.timeout))?
-                .post(
-                    &format!("{resource}:batchEmbedContents"),
-                    &json!({"requests":requests}),
-                )
-                .await
-                .map_err(transport_error)?;
-            let payload: Payload = validate(Ok(response))?
-                .json()
-                .map_err(|_| AiError::InvalidResponse)?;
-            let embeddings: Vec<_> = payload
-                .embeddings
-                .into_iter()
-                .map(|embedding| embedding.values)
-                .collect();
-            if !valid_vectors(&embeddings, prompt.inputs.len(), prompt.dimensions) {
-                return Err(AiError::InvalidResponse);
-            }
-            Ok(EmbeddingsResponse {
-                embeddings,
-                usage: Usage {
-                    prompt_tokens: payload
-                        .usage_metadata
-                        .and_then(|usage| usage.prompt_token_count),
-                    completion_tokens: None,
-                    ..Usage::default()
-                },
-                provider: self.name().into(),
-                model: model.into(),
+                .collect::<AiResult<Vec<_>>>()?;
+            self.batch(
+                inputs.into_iter(),
+                prompt.model,
+                prompt.dimensions,
+                prompt.timeout,
+            )
+            .await
+        })
+    }
+}
+
+impl GeminiEmbeddingProvider {
+    async fn batch(
+        &self,
+        inputs: impl ExactSizeIterator<Item = Vec<Value>>,
+        model: &str,
+        output_dimensions: Option<usize>,
+        timeout: std::time::Duration,
+    ) -> AiResult<EmbeddingsResponse> {
+        let count = inputs.len();
+        if count == 0 {
+            return Err(AiError::InvalidPrompt);
+        }
+        let dimensions = output_dimensions
+            .map(i32::try_from)
+            .transpose()
+            .map_err(|_| AiError::InvalidConfiguration("embeddings.dimensions"))?;
+        if dimensions == Some(0) || timeout.is_zero() {
+            return Err(AiError::InvalidConfiguration("embeddings.dimensions"));
+        }
+        let model = self.normalize_embeddings_model(model)?;
+        let resource = format!("models/{model}");
+        let requests: Vec<_> = inputs
+            .map(|parts| {
+                let mut entry = json!({"model":resource, "content":{"parts":parts}});
+                if let Some(dimensions) = dimensions {
+                    entry["outputDimensionality"] = dimensions.into();
+                }
+                entry
             })
+            .collect();
+        let response = self
+            .0
+            .request(Some(timeout))?
+            .post(
+                &format!("{resource}:batchEmbedContents"),
+                &json!({"requests":requests}),
+            )
+            .await
+            .map_err(transport_error)?;
+        let payload: Payload = validate(Ok(response))?
+            .json()
+            .map_err(|_| AiError::InvalidResponse)?;
+        let embeddings: Vec<_> = payload
+            .embeddings
+            .into_iter()
+            .map(|embedding| embedding.values)
+            .collect();
+        if !valid_vectors(&embeddings, count, output_dimensions) {
+            return Err(AiError::InvalidResponse);
+        }
+        Ok(EmbeddingsResponse {
+            embeddings,
+            usage: Usage {
+                prompt_tokens: payload
+                    .usage_metadata
+                    .and_then(|usage| usage.prompt_token_count),
+                completion_tokens: None,
+                ..Usage::default()
+            },
+            provider: self.name().into(),
+            model: model.into(),
         })
     }
 }

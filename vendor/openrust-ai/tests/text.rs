@@ -648,7 +648,9 @@ async fn read_request(
         if key.eq_ignore_ascii_case("authorization") {
             authorized = value.trim() == "Bearer local-fixture-key";
         }
-        if path == "/private/v1/interactions" && key.eq_ignore_ascii_case("x-goog-api-key") {
+        if (path == "/private/v1/interactions" || path.ends_with(":batchEmbedContents"))
+            && key.eq_ignore_ascii_case("x-goog-api-key")
+        {
             authorized = value.trim() == "local-fixture-key";
         }
         if path == "/private/v1/messages" && key.eq_ignore_ascii_case("x-api-key") {
@@ -662,6 +664,68 @@ async fn read_request(
         return (socket, Some(serde_json::from_slice(&body).unwrap()));
     }
     (socket, None)
+}
+
+#[tokio::test]
+async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestResult {
+    use openrust_ai::{EmbeddingPart, Embeddings, MultimodalEmbeddingsPrompt};
+    let (url, requests) = upstream(
+        "POST",
+        "/private/v1/models/gemini-embedding-2:batchEmbedContents",
+        vec![(
+            200,
+            json!({"embeddings":[{"values":[1.0,2.0]},{"values":[3.0,4.0]}],
+            "usageMetadata":{"promptTokenCount":7}}),
+        )],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/multimodal-embeddings", || async {
+                    let document =
+                        DocumentAttachment::from_bytes("fixture.pdf", b"%PDF-1.4".as_slice())
+                            .unwrap();
+                    let first = [
+                        EmbeddingPart::Text("caption"),
+                        EmbeddingPart::Document(&document),
+                    ];
+                    let second = [EmbeddingPart::Text("query")];
+                    let prompt = MultimodalEmbeddingsPrompt {
+                        inputs: &[&first, &second],
+                        model: "models/gemini-embedding-2",
+                        dimensions: Some(2),
+                        timeout: Duration::from_secs(10),
+                    };
+                    let result = Embeddings::generate_multimodal(Some("gemini"), prompt)
+                        .await
+                        .unwrap();
+                    assert_eq!(result.embeddings, [vec![1.0, 2.0], vec![3.0, 4.0]]);
+                    assert_eq!(result.usage.prompt_tokens, Some(7));
+                    assert_eq!(result.model, "gemini-embedding-2");
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("GEMINI_URL={url}\nGEMINI_API_KEY=local-fixture-key\n"),
+    )?;
+    app.get("/multimodal-embeddings").await?.assert_ok();
+    let bodies = requests.await?;
+    assert_eq!(
+        bodies,
+        [json!({"requests":[
+            {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[
+                {"text":"caption"},{"inlineData":{"mimeType":"application/pdf","data":"JVBERi0xLjQ="}}
+            ]}},
+            {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[{"text":"query"}]}}
+        ]})]
+    );
+    Ok(())
 }
 
 #[tokio::test]
