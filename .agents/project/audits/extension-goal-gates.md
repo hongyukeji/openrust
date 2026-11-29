@@ -47,6 +47,10 @@ ZIP SHA-256 为 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d50
 
 从 `d50065ec2` 的 ZIP 解包，程序目录、独立应用根目录和调用方工作目录均使用带中文和空格的路径。由包含无效配置的独立工作目录启动，分别验证默认以 EXE 目录为根和通过绝对 `APP_BASE_PATH` 指定根目录。两个场景都读取对应根目录的 `.env`、在该目录下的 SQLite 完成 58 项迁移并确认重跑幂等，生成配置和路由缓存后，`/up`、`/`、`/api` 均返回 200，Ctrl+C 关停状态均为 0。调用方目录仅保留原夹具文件。证据见 `target/tmp/native-win-d50065ec2/root-path/`。当前会话没有管理员令牌，Windows 服务管理器及无 MSVC 工具链的安装环境仍待验收。
 
+#### Windows x64 制品连接 PostgreSQL 与 MySQL
+
+从 `d50065ec2` 的 Windows x64 ZIP 解包，在实机以 `DB_URL` 连接两个独占回环夹具。PostgreSQL 18.7 与 MySQL 8.4.13 分别执行 58 项迁移，重跑无待迁移项。两库的独立 Artisan Worker 均成功退出。直接查询确认每库待处理与失败任务均为 0。配置和路由缓存后，两个场景的 `/up`、`/`、`/api` 均返回 200，Ctrl+C 关停状态均为 0。两个验收容器均已清理。脚本见 `target/tmp/native-win-d50065ec2/verify-server-db.py`，日志为同目录的 `verify-pg.log` 和 `verify-mysql.log`。实际部署数据库以及持久任务的升级恢复仍按 REL-V01 验收。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
