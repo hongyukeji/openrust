@@ -185,6 +185,9 @@ pub(crate) fn response(
     let [choice] = data["choices"].as_array()?.as_slice() else {
         return None;
     };
+    if !data["error"].is_null() || !choice["error"].is_null() {
+        return None;
+    }
     let mut response = Response::new(model, response_fields);
     response.observe_chat_usage(&data["usage"]);
     let message = &choice["message"];
@@ -270,7 +273,7 @@ impl StreamState {
         }
         let choice = match choices.as_slice() {
             [] => return Some((frames, false)),
-            [choice] if self.finish.is_none() => choice,
+            [choice] if self.finish.is_none() && choice["error"].is_null() => choice,
             _ => return None,
         };
         let delta = &choice["delta"];

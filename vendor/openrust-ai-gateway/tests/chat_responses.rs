@@ -27,7 +27,10 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
             "json",
             "schema",
             "inline_media",
+            "length",
+            "failed_json",
             "stream",
+            "filtered_stream",
             "cut",
             "json_tool",
             "history",
@@ -119,6 +122,15 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
                     json!({"choices":[{"message":{"content":"media"},"finish_reason":"stop"}]})
                         .to_string(),
                 )
+            } else if stage == "length" {
+                (
+                    "application/json",
+                    json!({"choices":[{"message":{"content":"partial"},"finish_reason":"length"}]})
+                        .to_string(),
+                )
+            } else if stage == "failed_json" {
+                ("application/json",json!({"choices":[{"message":{"content":"private partial"},"finish_reason":"stop",
+                    "error":{"code":502,"message":"private upstream error"}}]}).to_string())
             } else if stage == "json_tool" {
                 ("application/json",json!({"choices":[{"message":{"content":null,"tool_calls":[
                     {"id":"call_one","type":"function","function":{"name":"lookup","arguments":"{\"sku\":1}"}}
@@ -163,6 +175,9 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
                 if stage == "stream" {
                     data.push_str("data: {\"choices\":[{\"delta\":{\"content\":\" done\"},\"finish_reason\":\"stop\"}]}\n\n");
                     data.push_str("data: {\"choices\":[],\"usage\":{\"prompt_tokens\":13,\"completion_tokens\":3}}\n\n");
+                }
+                if stage == "filtered_stream" {
+                    data.push_str("data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"content_filter\"}]}\n\n");
                 }
                 data.push_str("data: [DONE]\n\n");
                 ("text/event-stream", data)
@@ -258,12 +273,29 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
     assert_eq!(error.status(), StatusCode::BAD_REQUEST);
     assert_eq!(error.json::<Value>()?["error"]["code"], "unsupported_state");
 
+    let response = app.call(request(&payload)?).await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let value = response.json::<Value>()?;
+    assert_eq!(value["status"], "incomplete");
+    assert_eq!(value["incomplete_details"]["reason"], "max_output_tokens");
+    assert_eq!(value["output"][0]["content"][0]["text"], "partial");
+
+    let response = app.call(request(&payload)?).await?;
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    let error = response.json::<Value>()?;
+    assert!(error["error"].is_object());
+    assert!(!error.to_string().contains("private"));
+
     payload["stream"] = true.into();
     payload.as_object_mut().unwrap().remove("text");
     let response = app.call(request(&payload)?).await?;
     let body = std::str::from_utf8(response.streamed_content())?;
     assert!(body.contains("response.output_text.delta") && body.contains("early done"));
     assert!(body.contains("response.completed") && body.contains("\"total_tokens\":16"));
+    let response = app.call(request(&payload)?).await?;
+    let body = std::str::from_utf8(response.streamed_content())?;
+    assert!(body.contains("response.incomplete") && body.contains("\"reason\":\"content_filter\""));
+    assert!(!body.contains("response.completed"));
     let response = app.call(request(&payload)?).await?;
     let body = std::str::from_utf8(response.streamed_content())?;
     assert!(body.contains("event: error") && !body.contains("response.completed"));

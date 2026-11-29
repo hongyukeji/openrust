@@ -125,6 +125,7 @@
 ## GW-03 网关协议与资源
 
 - [ ] **G01 Responses 转 Chat 的高级字段**。核对严格 Schema、附件、推理及终止状态。
+  - [x] Windows x64、Rust 1.95.0 的两项网关测试通过。回环 HTTP 复验严格 JSON Schema、内联图片与文档、远程图片拒绝和推理 Token 用量。Chat 长度终止转换为 `incomplete`，内容过滤通过 SSE 返回 `response.incomplete`，选项携带上游错误时返回脱敏 502。签名推理回放继续按 G01 核对。日志见 `target/tmp/ai-s01-chat/g01-windows.log`。
 - [ ] **G02 Responses 与 Messages 的双向高级字段**。按方向验证附件、签名推理、服务端工具和不可转换时的响应。
 - [ ] **G03 Gemini 跨协议裁决**。按适用入站协议核对文本流、工具及签名关联、结构化输出和用量。
 - [ ] **G04 Responses 持久状态与子路径**。分别核对 `store`、`previous_response_id`、`background` 和外部资源引用的准入及跨租户拒绝。
