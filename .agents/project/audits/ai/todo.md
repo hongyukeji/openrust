@@ -80,6 +80,7 @@
   - [x] Windows x64 使用公开 HTTPS 夹具通过 `ImageAttachment::from_url` 下载 8090 字节，核对 PNG 签名和 `image/png`。日志见 `target/tmp/ai-f03-1d24ab7ba/s10-public-https-windows.log`。
   - [x] SDK 提供图片和文档的 `from_url` 构造入口。下载使用公开 HTTPS、固定已验证的解析地址、禁止重定向，响应正文上限为 49,999,999 字节。Windows x64 单元、图像与文本测试共 18 项通过，新增用例验证普通 HTTP、带凭据或片段的 URL、私有网段和回环地址在连接前被拒绝。有效 HTTPS 下载、实际超限及逐驱动普通与流式请求仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s10-remote-attachment-windows.log`。[Laravel AI 附件契约](https://laravel.com/framework/docs/12.x/ai-sdk)
 - [ ] **S11 供应商文件 ID 附件**。验证同连接与资源归属、协议映射、无权引用拒绝、历史回放。
+  - [x] Windows x64 文本套件 11 项通过。OpenAI Responses 的普通请求和 SSE 均从手动历史发送相同的 `input_file.file_id`，SSE 返回文本和完成事件。另一具名连接的两种入口均在调用供应商之前拒绝引用。日志见 `target/tmp/ai-f03-1d24ab7ba/s11-file-attachment-sse-windows.log`。
   - [x] `Files::get` 或 `Files::put` 返回的文件可通过 `FileResponse::attachment` 绑定到原连接。Windows x64 单元、会话与文本测试 20 项通过。公开请求入口验证手动历史发送 `input_file.file_id`，同一地址及凭据上的另一具名连接被拒绝且未出站。当前支持 OpenAI Responses 的进程内引用，流式与持久会话恢复仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s11-file-attachment-windows.log`。
 - [ ] **S12 剩余原生协议状态回放**。逐家核对文件、原生签名或推理块及工具结果，保留已验收的 Bedrock 和普通工具历史证据。
 - [ ] **S13 匿名与结构化 Agent 排队**。通过独立 Worker 核对派发、序列化、Schema 输出、回调和失败重试。

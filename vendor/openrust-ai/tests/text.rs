@@ -57,6 +57,10 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
                         agent.prompt_with("continue", options("other")).await,
                         Err(AiError::AttachmentsNotSupported)
                     ));
+                    assert!(matches!(
+                        agent.stream_with("continue", options("other")).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
                     assert_eq!(
                         agent
                             .prompt_with("continue", options("openai"))
@@ -65,6 +69,22 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
                             .text,
                         "ok"
                     );
+                    let mut stream = agent
+                        .stream_with("continue", options("openai"))
+                        .await
+                        .unwrap()
+                        .into_stream();
+                    let mut text = String::new();
+                    let mut completed = false;
+                    while let Some(event) = stream.next().await {
+                        match event.unwrap().data {
+                            StreamEventData::TextDelta { delta, .. } => text.push_str(&delta),
+                            StreamEventData::StreamEnd { .. } => completed = true,
+                            _ => {}
+                        }
+                    }
+                    assert_eq!(text, "ok");
+                    assert!(completed);
                     "verified"
                 })?;
                 Ok(())
@@ -84,10 +104,19 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
                 assert_eq!(request.url().path(), "/v1/files/file-fixture");
                 json!({"id":"file-fixture","filename":"report.pdf"})
             }
-            1 => {
+            call @ (1 | 2) => {
                 assert_eq!(request.url().path(), "/v1/responses");
                 let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
                 assert_eq!(body["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
+                if call == 2 {
+                    assert_eq!(body["stream"], true);
+                    let mut headers = http::HeaderMap::new();
+                    headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
+                    return Some(Ok(ClientResponse::new(StatusCode::OK, headers, concat!(
+                        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n",
+                        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
+                    ))));
+                }
                 json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]})
             }
             _ => panic!("出现了意外的供应商请求"),
@@ -95,7 +124,7 @@ async fn responses_file_attachment_stays_on_the_file_connection() -> TestResult 
         Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
     });
     app.get("/file-attachment").await?.assert_ok();
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
     Ok(())
 }
 
