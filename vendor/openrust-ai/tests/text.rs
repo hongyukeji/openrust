@@ -284,16 +284,31 @@ impl openrust_ai::RemembersConversations for FileConversation {}
 
 #[test]
 fn responses_file_history_survives_process_restart() -> TestResult {
+    verify_file_history_restart(
+        "openai",
+        &[
+            "create",
+            "resume",
+            "rotated",
+            "changed-url",
+            "changed-header",
+        ],
+    )
+}
+
+#[test]
+fn gemini_file_history_survives_process_restart() -> TestResult {
+    for protocol in ["gemini", "interactions"] {
+        verify_file_history_restart(protocol, &["create", "resume", "rotated"])?;
+    }
+    Ok(())
+}
+
+fn verify_file_history_restart(protocol: &str, phases: &[&str]) -> TestResult {
     let workspace = TestApp::create(|builder| builder)?;
     let database = workspace.root().join("file-history.sqlite");
     let conversation = workspace.root().join("conversation-id");
-    for phase in [
-        "create",
-        "resume",
-        "rotated",
-        "changed-url",
-        "changed-header",
-    ] {
+    for phase in phases {
         let output = std::process::Command::new(std::env::current_exe()?)
             .args([
                 "--ignored",
@@ -301,12 +316,13 @@ fn responses_file_history_survives_process_restart() -> TestResult {
                 "responses_file_history_process_fixture",
             ])
             .env("AI_FILE_HISTORY_PHASE", phase)
+            .env("AI_FILE_HISTORY_PROTOCOL", protocol)
             .env("AI_FILE_HISTORY_DATABASE", &database)
             .env("AI_FILE_HISTORY_CONVERSATION", &conversation)
             .output()?;
         assert!(
             output.status.success(),
-            "{phase}: {}\n{}",
+            "{protocol}/{phase}: {}\n{}",
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr),
         );
@@ -327,6 +343,8 @@ async fn responses_file_history_process_fixture() -> TestResult {
             &conversation_migration::Definition,
         )];
     let phase = std::env::var("AI_FILE_HISTORY_PHASE")?;
+    let protocol = std::env::var("AI_FILE_HISTORY_PROTOCOL")?;
+    let gemini = protocol != "openai";
     let mut app = TestApp::create(|builder| {
         builder.with_migrations(MIGRATIONS).with_providers(package_providers())
             .with_config(|path, env| {
@@ -339,6 +357,8 @@ async fn responses_file_history_process_fixture() -> TestResult {
                     "original-project"
                 };
                 ai["providers"]["openai"]["headers"] = json!({"OpenAI-Project":project});
+                ai["providers"]["gemini"]["gemini_interactions"] =
+                    (std::env::var("AI_FILE_HISTORY_PROTOCOL").as_deref() == Ok("interactions")).into();
                 config.insert("ai".into(), ai);
                 config.insert("database".into(), json!({"default":"sqlite","connections":{
                     "sqlite":{"driver":"sqlite","database":std::env::var("AI_FILE_HISTORY_DATABASE").unwrap()}
@@ -351,7 +371,10 @@ async fn responses_file_history_process_fixture() -> TestResult {
                     let path = std::env::var_os("AI_FILE_HISTORY_CONVERSATION").unwrap();
                     let owner = ConversationParticipant::new("Reader", "owner");
                     if phase == "create" {
-                        let file = openrust_ai::Files::get("file-fixture", Some("openai")).await.unwrap();
+                        let protocol = std::env::var("AI_FILE_HISTORY_PROTOCOL").unwrap();
+                        let provider = if protocol == "openai" { "openai" } else { "gemini" };
+                        let id = if provider == "gemini" { "report" } else { "file-fixture" };
+                        let file = openrust_ai::Files::get(id, Some(provider)).await.unwrap();
                         let first = Box::pin(FileConversation(vec![file.attachment().unwrap()])
                             .for_participant(owner).prompt("Read the report")).await.unwrap();
                         fs::write(path, first.conversation_id).unwrap();
@@ -380,10 +403,11 @@ async fn responses_file_history_process_fixture() -> TestResult {
     } else {
         "https://file.fixture.invalid/v1"
     };
+    let provider = if gemini { "gemini" } else { "openai" };
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER=openai\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\n",
+            "AI_PROVIDER={provider}\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\nGEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY={key}\nGEMINI_MODEL=fixture\n",
         ),
     )?;
     if phase == "create" {
@@ -398,9 +422,31 @@ async fn responses_file_history_process_fixture() -> TestResult {
     let observed = calls.clone();
     factory.fake(move |request| {
         observed.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(request.headers()["openai-project"], "original-project");
+        if gemini {
+            assert_eq!(request.headers()["x-goog-api-key"], "fixture-key");
+        } else {
+            assert_eq!(request.headers()["openai-project"], "original-project");
+        }
         let body = match request.url().path() {
             "/v1/files/file-fixture" => json!({"id":"file-fixture","filename":"report.pdf"}),
+            "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE",
+                "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"}),
+            "/v1beta/models/fixture:generateContent" if protocol == "gemini" => {
+                let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(body["contents"][0]["parts"][1], json!({"fileData":{
+                    "mimeType":"application/pdf","fileUri":"https://generativelanguage.googleapis.com/v1beta/files/report"
+                }}));
+                json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]})
+            }
+            "/v1beta/interactions" if protocol == "interactions" => {
+                let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(body["input"][0]["content"][1], json!({
+                    "type":"document","mime_type":"application/pdf",
+                    "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"
+                }));
+                assert_eq!(body["store"], false);
+                json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"ok"}]}]})
+            }
             "/v1/responses" => {
                 let input: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
                 assert_eq!(input["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
