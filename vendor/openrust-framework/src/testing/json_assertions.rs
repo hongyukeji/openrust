@@ -10,8 +10,8 @@ use crate::support::{
 
 impl TestResponse {
     #[track_caller]
-    pub(super) fn json_value(&self) -> Value {
-        self.json().unwrap_or_else(|error| {
+    pub(super) fn json_value(&self) -> &Value {
+        self.decode_response_json().unwrap_or_else(|error| {
             panic!("响应不是有效 JSON\n{error}\n{}", self.response_diagnostic())
         })
     }
@@ -29,12 +29,12 @@ impl TestResponse {
             "JSON 子集必须为数组或对象{}",
             self.response_diagnostic()
         );
-        let replaced = replace_recursive(&actual, expected);
+        let replaced = replace_recursive(actual, expected);
         assert!(
             if strict {
-                strict_equal(&actual, &replaced)
+                strict_equal(actual, &replaced)
             } else {
-                php_loose_value_equal(&actual, &replaced)
+                php_loose_value_equal(actual, &replaced)
             },
             "JSON 不包含预期子集 {expected}，实际为 {actual}{}",
             self.response_diagnostic()
@@ -44,7 +44,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_json_count(&self, count: usize, key: Option<&str>) -> &Self {
-        let value = data_get(&self.json_value(), key).unwrap_or(Value::Null);
+        let value = data_get(self.json_value(), key).unwrap_or(Value::Null);
         let actual = match &value {
             Value::Array(items) => items.len(),
             Value::Object(items) => items.len(),
@@ -72,7 +72,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_json_path_canonicalizing(&self, path: &str, expected: &Value) -> &Self {
-        let actual = data_get(&self.json_value(), Some(path)).unwrap_or(Value::Null);
+        let actual = data_get(self.json_value(), Some(path)).unwrap_or(Value::Null);
         assert!(
             canonical_equal(&actual, expected),
             "JSON 路径 {path} 的内容不匹配，实际 {actual}，预期 {expected}{}",
@@ -130,7 +130,7 @@ impl TestResponse {
 
     fn fragment_matches(&self, expected: &Value) -> Vec<bool> {
         let actual = self.json_value();
-        let actual = sorted(&json_root_array(&actual));
+        let actual = sorted(&json_root_array(actual));
         let actual = encode(&actual);
         entries(&sorted(expected))
             .into_iter()
@@ -167,7 +167,7 @@ impl TestResponse {
             // PHP 的 PCRE 行尾锚点也匹配末尾单个换行符之前。
             let pattern = regex::Regex::new(&format!(r"^{pattern}(?:\.|\n?\z)"))
                 .expect("JSON 路径正则表达式");
-            Arr::dot(&json_root_array(&actual))
+            Arr::dot(&json_root_array(actual))
                 .unwrap_or_else(|error| {
                     panic!(
                         "JSON 深度超过支持范围，{error}{}",
@@ -177,7 +177,7 @@ impl TestResponse {
                 .keys()
                 .any(|key| pattern.is_match(key))
         } else {
-            Arr::has(&actual, path)
+            Arr::has(actual, path)
         };
         assert!(
             !exists,
@@ -227,7 +227,7 @@ impl TestResponse {
                 self.response_diagnostic()
             );
         } else {
-            let data = if data.is_null() { &response } else { data };
+            let data = if data.is_null() { response } else { data };
             check_structure(self, data, structure, exact);
         }
         self
@@ -236,7 +236,7 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_similar_json(&self, expected: &Value) -> &Self {
         assert_eq!(
-            encode(&sorted(&json_root_array(&self.json_value()))),
+            encode(&sorted(&json_root_array(self.json_value()))),
             encode(&sorted(&json_root_array(expected))),
             "JSON 内容不相似{}",
             self.response_diagnostic()
@@ -246,7 +246,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_json_is_array(&self, key: Option<&str>) -> &Self {
-        let value = data_get(&self.json_value(), key).unwrap_or(Value::Null);
+        let value = data_get(self.json_value(), key).unwrap_or(Value::Null);
         assert!(
             is_php_list(&value),
             "JSON 路径 {key:?} 不是列表{}",
@@ -257,7 +257,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_json_is_object(&self, key: Option<&str>) -> &Self {
-        let value = data_get(&self.json_value(), key).unwrap_or(Value::Null);
+        let value = data_get(self.json_value(), key).unwrap_or(Value::Null);
         assert!(
             value.is_object() && !is_php_list(&value),
             "JSON 路径 {key:?} 不是关联对象{}",

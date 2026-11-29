@@ -756,6 +756,39 @@ async fn json_similar_and_fragment_assertions_preserve_php_sort_ties() {
 }
 
 #[tokio::test]
+async fn json_assertions_reject_invalid_roots_before_checking_paths() {
+    let mut app = app();
+    for (body, valid_for_assertions) in [
+        ("null", false),
+        ("false", false),
+        ("0", true),
+        ("true", true),
+    ] {
+        let response = app.get(&format!("/200/{body}")).await.unwrap();
+        assert_eq!(
+            response.json::<serde_json::Value>().unwrap(),
+            serde_json::from_str::<serde_json::Value>(body).unwrap()
+        );
+        if valid_for_assertions {
+            response.assert_json_missing_path("absent");
+            response.assert_json_path_where("absent", serde_json::Value::is_null);
+        } else {
+            fails(&response, |response| {
+                response.assert_json_missing_path("absent");
+            });
+            let called = std::cell::Cell::new(false);
+            fails(&response, |response| {
+                response.assert_json_path_where("absent", |_| {
+                    called.set(true);
+                    true
+                });
+            });
+            assert!(!called.get());
+        }
+    }
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

@@ -229,9 +229,7 @@ impl TestResponse {
 
     fn json_errors(&self, response_key: &str) -> Value {
         let json = self.json_value();
-        Arr::get(&json, response_key)
-            .cloned()
-            .unwrap_or(Value::Null)
+        Arr::get(json, response_key).cloned().unwrap_or(Value::Null)
     }
 
     #[track_caller]
