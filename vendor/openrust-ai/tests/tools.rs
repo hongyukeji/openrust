@@ -119,38 +119,89 @@ async fn native_fixture(
 }
 
 #[tokio::test]
-async fn ollama_native_tools_use_named_results_and_preserve_provider_id() -> TestResult {
+async fn ollama_replays_thinking_and_named_results_in_persisted_history() -> TestResult {
+    struct Catalog(Arc<Lookup>);
+
+    impl Agent for Catalog {
+        fn instructions(&self) -> &str {
+            ""
+        }
+
+        fn tools(&self) -> Vec<Arc<dyn Tool>> {
+            vec![self.0.clone()]
+        }
+    }
+
+    impl RemembersConversations for Catalog {}
+
     let (url, requests) = native_fixture(
         "proxy",
         "api/chat",
         "authorization",
         "Bearer fixture-key",
         vec![
-            json!({"done":true,"message":{"content":"","tool_calls":[{
+            json!({"done":true,"message":{"content":"","thinking":"Check stock first.","tool_calls":[{
                 "id":"call_fixture","function":{"name":"lookup","arguments":{"sku":"demo"}}
             }]}}),
             json!({"done":true,"done_reason":"stop","message":{"content":"available"}}),
+            json!({"done":true,"done_reason":"stop","message":{"content":"confirmed"}}),
+            json!({"done":true,"done_reason":"stop","message":{"content":"confirmed again"}}),
         ],
     )
     .await;
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
-            .with_config(support::config)
+            .with_migrations(MIGRATIONS)
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["conversations"]["generate_title"] = false.into();
+                config.insert("ai".into(), ai);
+                config.insert(
+                    "database".into(),
+                    json!({
+                        "default":"sqlite",
+                        "connections":{"sqlite":{"driver":"sqlite","database":":memory:"}},
+                        "migrations":{"table":"migrations"},
+                    }),
+                );
+                Ok(config)
+            })
             .with_routing(Routing::default().web(|| {
                 Route::get("/ollama", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
-                    let result = agent("")
-                        .with_tools(vec![tool.clone()])
+                    let catalog = Catalog(tool.clone());
+                    let owner = ConversationParticipant::new("Customer", "account-a");
+                    let first = catalog
+                        .for_participant(owner.clone())
                         .prompt("Check demo.")
                         .await
                         .unwrap();
-                    assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     assert_eq!(
-                        result.tool_results[0].result_id.as_deref(),
+                        first.response.tool_results[0].result_id.as_deref(),
                         Some("call_fixture")
                     );
-                    assert_eq!(result.text, "available");
+                    assert_eq!(first.response.text, "available");
+                    let next = catalog
+                        .r#continue(&first.conversation_id, owner.clone())
+                        .prompt("Confirm stock.")
+                        .await
+                        .unwrap();
+                    assert_eq!(next.response.text, "confirmed");
+                    let other_model = catalog
+                        .r#continue(&first.conversation_id, owner)
+                        .prompt_with(
+                            "Confirm with another model.",
+                            PromptOptions {
+                                model: Some("other-model"),
+                                ..PromptOptions::default()
+                            },
+                        )
+                        .await
+                        .unwrap();
+                    assert_eq!(other_model.response.text, "confirmed again");
+                    assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
                 Ok(())
@@ -162,15 +213,35 @@ async fn ollama_native_tools_use_named_results_and_preserve_provider_id() -> Tes
             "AI_PROVIDER=ollama\nOLLAMA_URL={url}\nOLLAMA_API_KEY=fixture-key\nOLLAMA_MODEL=fixture\n"
         ),
     )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     assert_eq!(app.get("/ollama").await?.status(), StatusCode::OK);
     let requests = requests.await?;
+    assert_eq!(requests.len(), 4);
     assert_eq!(
         requests[1]["messages"][1]["tool_calls"],
         json!([{
             "function":{"name":"lookup","arguments":{"sku":"demo"}}
         }])
     );
-    assert_eq!(requests[1]["messages"][2]["tool_name"], "lookup");
+    let assistant = &requests[1]["messages"][1];
+    let result = &requests[1]["messages"][2];
+    assert_eq!(assistant["thinking"], "Check stock first.");
+    assert_eq!(result["tool_name"], "lookup");
+    assert_eq!(
+        serde_json::from_str::<Value>(result["content"].as_str().unwrap())?,
+        json!({"sku":"demo","quantity":4})
+    );
+    assert_eq!(requests[2]["messages"][1], *assistant);
+    assert_eq!(requests[2]["messages"][2], *result);
+    assert_eq!(requests[3]["model"], "other-model");
+    assert!(requests[3]["messages"][1].get("thinking").is_none());
+    assert_eq!(
+        requests[3]["messages"][1]["tool_calls"],
+        assistant["tool_calls"]
+    );
+    assert_eq!(requests[3]["messages"][2], *result);
     Ok(())
 }
 
