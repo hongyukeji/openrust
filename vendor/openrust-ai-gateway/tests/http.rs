@@ -959,7 +959,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         assert_eq!(connection, 0);
                         return;
                     }
-                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output" | "steer" | "steer-completed" | "steer-rejected" | "steer-disconnected") {
+                    if matches!(input, "client-close" | "wrong-terminal" | "invalid-output" | "steer" | "steer-completed" | "steer-rejected" | "steer-disconnected" | "steer-tool") {
                         assert_eq!(connection, match input {
                             "wrong-terminal" => 2,
                             "invalid-output" => 3,
@@ -967,12 +967,41 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             "steer-completed" => 5,
                             "steer-rejected" => 7,
                             "steer-disconnected" => 9,
-                            _ => 11,
+                            "steer-tool" => 11,
+                            _ => 12,
                         });
                         let created = json!({"type":"response.created","response":{
                             "id":format!("resp_{input}"),"object":"response","model":"private-responses",
                             "status":"in_progress","output":[]}});
                         socket.send(Message::Text(created.to_string().into())).await.unwrap();
+                        if input == "steer-tool" {
+                            let request = timeout(Duration::from_secs(5), socket.recv()).await.unwrap().unwrap().unwrap();
+                            assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
+                                json!({"type":"response.steer","previous_response_id":"resp_steer-tool","input":"更新"}));
+                            for event in [
+                                json!({"type":"response.steer.accepted","steer":{"id":"steer_tool","previous_response_id":"resp_steer-tool"}}),
+                                json!({"type":"response.completed","response":{"id":"resp_steer-tool","object":"response","status":"completed",
+                                    "output":[{"type":"function_call","name":"lookup","call_id":"call_one","arguments":"{}","status":"completed"}],
+                                    "usage":{"input_tokens":12,"output_tokens":3}}}),
+                                json!({"type":"response.steer.pending","reason":"waiting_for_required_input",
+                                    "steer":{"id":"steer_tool","previous_response_id":"resp_steer-tool"},
+                                    "required_input":[{"type":"function_call_output","call_id":"call_one","name":"lookup"}]}),
+                            ] {
+                                socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                            }
+                            let request = timeout(Duration::from_secs(5), socket.recv()).await.unwrap().unwrap().unwrap();
+                            assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
+                                json!({"type":"response.create","model":"private-responses","previous_response_id":"resp_steer-tool",
+                                    "store":false,"input":[{"type":"function_call_output","call_id":"call_one","output":"结果"}]}));
+                            for event in [
+                                json!({"type":"response.created","response":{"id":"resp_tool_successor","object":"response","status":"in_progress","output":[]}}),
+                                json!({"type":"response.completed","response":{"id":"resp_tool_successor","object":"response","status":"completed",
+                                    "output":[{"role":"assistant","content":"完成"}],"usage":{"input_tokens":16,"output_tokens":4}}}),
+                            ] {
+                                socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                            }
+                            continue;
+                        }
                         if input == "steer-disconnected" {
                             let request = timeout(Duration::from_secs(5), socket.recv()).await
                                 .unwrap().unwrap().unwrap();
@@ -1383,6 +1412,58 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         .unwrap()?;
     let event: Value = serde_json::from_str(frame.to_text()?)?;
     assert_eq!(event["type"], "response.completed", "{event}");
+    let event = json!({"type":"response.create","model":"public-responses","input":"steer-tool","store":false,
+        "stream_id":"tool","tools":[{"type":"function","name":"lookup","parameters":{"type":"object","properties":{}}}]});
+    socket
+        .send(WebSocketMessage::Text(event.to_string().into()))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), socket.next())
+        .await?
+        .unwrap()?;
+    let event: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(event["type"], "response.created", "{event}");
+    let steer = json!({"type":"response.steer","previous_response_id":event["response"]["id"],"input":"更新"});
+    socket
+        .send(WebSocketMessage::Text(steer.to_string().into()))
+        .await?;
+    for kind in [
+        "response.steer.accepted",
+        "response.completed",
+        "response.steer.pending",
+    ] {
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(event["type"], kind, "{event}");
+    }
+    let continuation = |call_id| {
+        json!({"type":"response.create","stream_id":"tool","previous_response_id":"resp_steer-tool",
+        "input":[{"type":"function_call_output","call_id":call_id,"output":"结果"}]})
+    };
+    socket
+        .send(WebSocketMessage::Text(
+            continuation("wrong").to_string().into(),
+        ))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), socket.next())
+        .await?
+        .unwrap()?;
+    let event: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(event["error"]["code"], "invalid_input", "{event}");
+    socket
+        .send(WebSocketMessage::Text(
+            continuation("call_one").to_string().into(),
+        ))
+        .await?;
+    for kind in ["response.created", "response.completed"] {
+        let frame = timeout(Duration::from_secs(5), socket.next())
+            .await?
+            .unwrap()?;
+        let event: Value = serde_json::from_str(frame.to_text()?)?;
+        assert_eq!(event["type"], kind, "{event}");
+        assert_eq!(event["response"]["id"], "resp_tool_successor");
+    }
     let event = json!({"type":"response.create","model":"public-responses","input":"client-close","store":true});
     socket
         .send(WebSocketMessage::Text(event.to_string().into()))
@@ -1422,7 +1503,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 12);
+    assert_eq!(connections.load(Ordering::SeqCst), 13);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1443,9 +1524,9 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 23, "{report}");
+    assert_eq!(rows.len(), 25, "{report}");
     assert!(rows.iter().all(|row| row["input_tokens"] != 57));
-    for (input, output) in [(7, 1), (11, 3), (17, 1), (21, 3), (31, 5)] {
+    for (input, output) in [(7, 1), (11, 3), (17, 1), (21, 3), (31, 5), (12, 3), (16, 4)] {
         assert_eq!(
             rows.iter()
                 .filter(|row| row["input_tokens"] == input
@@ -1509,7 +1590,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        15
+        17
     );
     assert_eq!(
         rows.iter()

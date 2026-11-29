@@ -154,7 +154,16 @@ async fn serve(
                                 continue;
                             }
                         };
-                        if active.contains_key(&turn.lane) {
+                        if let Some((parent, steering)) = active.get(&turn.lane) {
+                            if parent.is_some() && parent == &turn.previous
+                                && let Some(result) = steering.submit_tools(&turn)
+                            {
+                                if let Err(code) = result {
+                                    write_error(socket, StatusCode::BAD_REQUEST, code,
+                                        "请提交当前父响应需要的函数结果", turn.lane.as_deref()).await?;
+                                }
+                                continue;
+                            }
                             write_error(socket, StatusCode::CONFLICT, "response_in_progress",
                                 "请等待当前通道的响应结束后再发送", turn.lane.as_deref()).await?;
                             continue;
@@ -526,6 +535,12 @@ async fn run(
             .then(|| data.get("response")?.get("id")?.as_str().map(str::to_owned))
             .flatten();
         if created.is_some() {
+            if waiting_for_successor && let Some(input) = upstream.steering.take_input() {
+                history = history.take().and_then(|(model, mut prior)| {
+                    prior.extend(replay_input(Some(&input))?);
+                    Some((model, prior))
+                });
+            }
             waiting_for_successor = false;
             parent_checkpoint = None;
         }

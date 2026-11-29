@@ -1493,7 +1493,9 @@ async fn relay_request(
                 && payload["store"] == false
                 && payload["conversation"].is_null()
                 && payload["context_management"].is_null()
-                && payload["tools"].as_array().is_none_or(Vec::is_empty))
+                && payload["tools"]
+                    .as_array()
+                    .is_none_or(|tools| tools.iter().all(|tool| tool["type"] == "function")))
             .then(|| -> Result<_, HttpError> {
                 Ok(websocket::SteeringAdmission {
                     gateway: gateway.clone(),

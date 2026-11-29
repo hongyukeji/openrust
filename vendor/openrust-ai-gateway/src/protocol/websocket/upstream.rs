@@ -124,12 +124,14 @@ impl Upstream {
             let mut successor = None;
             let mut accepted_id = None::<String>;
             let mut parent_finished = false;
+            let mut waiting_for_tools = false;
+            let mut tool_continued = false;
             let mut finished_parents = HashSet::new();
             // 终态通过网关校验和结算后，下游回合才会将连接移入空闲池。
             loop {
                 let frame = tokio::select! {
                     input = async { commands.as_mut().expect("转向接收器已启用").recv().await },
-                        if commands.is_some() && response_id.is_some() && successor.is_none() => {
+                        if commands.is_some() && response_id.is_some() && (successor.is_none() || waiting_for_tools) => {
                         let Some(request) = input else {
                             commands = None;
                             continue;
@@ -141,6 +143,26 @@ impl Upstream {
                             yield Ok(sse(&json!({"type":"response.steer.failed",
                                 "steer":{"previous_response_id":parent},
                                 "error":{"code":"response_not_found","message":"活动响应已结束"}})));
+                            continue;
+                        }
+                        if request.continuation {
+                            if !waiting_for_tools {
+                                break;
+                            }
+                            let mut frame = json!({"type":"response.create","previous_response_id":parent,
+                                "model":data["model"],"store":false,"input":&input});
+                            for key in ["max_output_tokens", "service_tier"] {
+                                if let Some(value) = data.get(key).filter(|value| !value.is_null()) {
+                                    frame[key] = value.clone();
+                                }
+                            }
+                            if !matches!(tokio::time::timeout(WRITE_TIMEOUT,
+                                socket.send(WebSocketMessage::Text(frame.to_string().into()))).await, Ok(Ok(()))) {
+                                break;
+                            }
+                            steering.save_tool_input(input);
+                            waiting_for_tools = false;
+                            tool_continued = true;
                             continue;
                         }
                         let mut call = match admission.as_ref().expect("转向用量已配置").register(data.clone()).await {
@@ -211,7 +233,17 @@ impl Upstream {
                             steering.finish();
                             accepted_id = None;
                         }
-                        _ => break,
+                        "response.steer.pending" => {
+                            if waiting_for_tools || tool_continued {
+                                continue;
+                            }
+                            if !parent_finished || accepted_id.is_none() ||
+                                !admission.as_ref().is_some_and(|admission| steering.wait_for_tools(&event, &admission.name)) {
+                                break;
+                            }
+                            waiting_for_tools = true;
+                        }
+                        _ => unreachable!(),
                     }
                     yield Ok(sse(&event));
                     if parent_finished && successor.is_none() {
@@ -227,11 +259,12 @@ impl Upstream {
                     if finished_parents.contains(id) {
                         break;
                     }
-                    if parent_finished && accepted_id.is_some()
+                    if parent_finished && accepted_id.is_some() && !waiting_for_tools
                         && response_id.as_deref() != Some(id) && event["response"]["object"] == "response"
                     {
                         let Some(call) = successor.take() else { break };
                         accepted_id = None;
+                        tool_continued = false;
                         steering.bind(call);
                         if let Some(parent) = response_id.take() {
                             finished_parents.insert(parent);

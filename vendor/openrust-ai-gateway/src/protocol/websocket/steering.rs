@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -21,12 +22,19 @@ pub(in crate::protocol) struct Steering {
     claimed: AtomicBool,
     pending: AtomicBool,
     input: Mutex<Option<Value>>,
+    tool_wait: Mutex<Option<ToolWait>>,
     successor: Mutex<Option<Call>>,
 }
 
 pub(super) struct SteerRequest {
     pub(super) parent: String,
     pub(super) input: Value,
+    pub(super) continuation: bool,
+}
+
+struct ToolWait {
+    model: String,
+    calls: HashSet<String>,
 }
 
 impl Steering {
@@ -39,6 +47,7 @@ impl Steering {
             claimed: AtomicBool::new(false),
             pending: AtomicBool::new(false),
             input: Mutex::new(None),
+            tool_wait: Mutex::new(None),
             successor: Mutex::new(None),
         }
     }
@@ -66,7 +75,11 @@ impl Steering {
             return Err(("too_many_pending_steers", "已有转向等待处理"));
         }
         self.requests
-            .try_send(SteerRequest { parent, input })
+            .try_send(SteerRequest {
+                parent,
+                input,
+                continuation: false,
+            })
             .map_err(|error| {
                 self.claimed.store(false, Ordering::Relaxed);
                 match error {
@@ -87,8 +100,93 @@ impl Steering {
     }
 
     pub(super) fn finish(&self) {
+        self.tool_wait.lock().expect("工具结果锁可用").take();
         self.pending.store(false, Ordering::Relaxed);
         self.claimed.store(false, Ordering::Relaxed);
+    }
+
+    pub(super) fn wait_for_tools(&self, event: &Value, model: &str) -> bool {
+        let Some(items) = event["required_input"].as_array() else {
+            return false;
+        };
+        if event["reason"] != "waiting_for_required_input" || items.is_empty() || items.len() > 256
+        {
+            return false;
+        }
+        let mut calls = HashSet::new();
+        for item in items {
+            let Some(id) = item["call_id"]
+                .as_str()
+                .filter(|id| crate::gateway::valid_reported_identifier(id))
+            else {
+                return false;
+            };
+            if item["type"] != "function_call_output" || !calls.insert(id.to_owned()) {
+                return false;
+            }
+        }
+        *self.tool_wait.lock().expect("工具结果锁可用") = Some(ToolWait {
+            model: model.to_owned(),
+            calls,
+        });
+        true
+    }
+
+    pub(super) fn submit_tools(&self, turn: &super::Turn) -> Option<Result<(), &'static str>> {
+        let mut waiting = self.tool_wait.lock().expect("工具结果锁可用");
+        let required = waiting.as_ref()?;
+        let parent = turn.previous.clone()?;
+        let validate = || {
+            if turn.warmup
+                || turn
+                    .body
+                    .keys()
+                    .any(|key| !matches!(key.as_str(), "model" | "input" | "store" | "stream"))
+                || turn
+                    .body
+                    .get("model")
+                    .is_some_and(|model| model != required.model.as_str())
+                || turn.body.get("store").is_some_and(|store| store != false)
+            {
+                return Err("unsupported_parameter");
+            }
+            let input = turn
+                .body
+                .get("input")
+                .and_then(Value::as_array)
+                .ok_or("invalid_input")?;
+            let mut submitted = HashSet::new();
+            for item in input {
+                let id = item["call_id"].as_str().ok_or("invalid_input")?;
+                if item["type"] != "function_call_output"
+                    || !item["output"].is_string()
+                    || item.as_object().is_none_or(|fields| fields.len() != 3)
+                    || !required.calls.contains(id)
+                    || !submitted.insert(id)
+                {
+                    return Err("invalid_input");
+                }
+            }
+            if submitted.len() != required.calls.len() {
+                return Err("invalid_input");
+            }
+            self.requests
+                .try_send(SteerRequest {
+                    parent,
+                    input: Value::Array(input.clone()),
+                    continuation: true,
+                })
+                .map_err(|_| "response_not_found")
+        };
+        let result = validate();
+        if result.is_ok() {
+            waiting.take();
+        }
+        Some(result)
+    }
+
+    pub(super) fn save_tool_input(&self, input: Value) {
+        *self.input.lock().expect("转向输入锁可用") = Some(input);
     }
 
     pub(super) fn begin(&self, input: Value) {
