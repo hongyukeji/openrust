@@ -9,8 +9,8 @@ use serde_json::{Map, Value};
 
 use crate::{
     Agent, AgentMiddleware, AgentResponse, Ai, AiError, AiResult, AnonymousAgent, Message,
-    PromptOptions, ProviderOptions, StreamableAgentResponse, TextGenerationOptions, TextModelTier,
-    Tool, ToolChoice,
+    PromptOptions, ProviderOptions, QueueableAgent, QueuedAgentResponse, StreamableAgentResponse,
+    TextGenerationOptions, TextModelTier, Tool, ToolChoice,
 };
 
 #[derive(Clone, Copy)]
@@ -61,6 +61,26 @@ pub trait HasStructuredOutput: Agent {
 
     fn strict_schema(&self) -> bool {
         false
+    }
+
+    fn queue_structured(&self, prompt: impl Into<String>) -> AiResult<QueuedAgentResponse<'_, Self>>
+    where
+        Self: QueueableAgent,
+    {
+        self.queue_structured_with(prompt, PromptOptions::default())
+    }
+
+    fn queue_structured_with(
+        &self,
+        prompt: impl Into<String>,
+        options: PromptOptions<'_>,
+    ) -> AiResult<QueuedAgentResponse<'_, Self>>
+    where
+        Self: QueueableAgent,
+    {
+        Ok(self
+            .queue_with(prompt, options)
+            .structured(schema_for(self)?, self.strict_schema()))
     }
 
     fn prompt_structured<'a>(

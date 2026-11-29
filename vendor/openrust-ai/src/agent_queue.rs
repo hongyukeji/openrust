@@ -48,6 +48,14 @@ struct Invocation<A> {
     catch: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     broadcast: Option<QueuedBroadcast>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    output: Option<QueuedOutput>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct QueuedOutput {
+    schema: serde_json::Value,
+    strict: bool,
 }
 
 impl<A> Invocation<A> {
@@ -79,10 +87,16 @@ impl<'a, A: QueueableAgent> QueuedAgentResponse<'a, A> {
                 then: Vec::new(),
                 catch: Vec::new(),
                 broadcast: None,
+                output: None,
             },
             dispatch: DispatchOptions::default(),
             job: JobOptions::default(),
         }
+    }
+
+    pub(crate) fn structured(mut self, schema: serde_json::Value, strict: bool) -> Self {
+        self.invocation.output = Some(QueuedOutput { schema, strict });
+        self
     }
 
     pub(crate) fn broadcasting(mut self, channels: Vec<BroadcastChannel>) -> Self {
@@ -179,17 +193,35 @@ impl<A: QueueableAgent> JobHandler for InvokeAgent<A> {
             let work: Invocation<A> = serde_json::from_value(payload.data().clone())
                 .map_err(|_| QueueError::InvalidPayload)?;
             validate_callbacks::<A>(&work.then, &work.catch)?;
-            let response = match &work.broadcast {
-                Some(broadcast) => {
+            let response = match (&work.broadcast, &work.output) {
+                (Some(broadcast), None) => {
                     broadcast
                         .run(&work.agent, &work.text, work.prompt_options())
                         .await
                 }
-                None => {
+                (None, Some(output)) => {
+                    async {
+                        let outcome = Ai::manager()?
+                            .prompt_with_schema(
+                                &work.agent,
+                                &work.text,
+                                work.prompt_options(),
+                                Some(crate::StructuredOutput {
+                                    schema: &output.schema,
+                                    strict: output.strict,
+                                }),
+                            )
+                            .await?;
+                        Ok(crate::StructuredAgentResponse::parse(outcome)?.response)
+                    }
+                    .await
+                }
+                (None, None) => {
                     work.agent
                         .prompt_with(&work.text, work.prompt_options())
                         .await
                 }
+                (Some(_), Some(_)) => return Err(QueueError::InvalidPayload),
             }
             .map_err(QueueError::execution)?;
             for name in &work.then {
