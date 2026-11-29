@@ -39,6 +39,10 @@ ZIP SHA-256 为 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d50
 
 同一 Windows x64 候选制品用独占回环 OTLP Collector 复验。独立 `artisan inspire` 和缓存配置下的 HTTP 运行共输出 4 次 protobuf 请求，解码得到 6 个 Span 和 3 条指标记录。核对了服务名、`GET /api` 状态 200、按路由统计的 Delta 请求耗时及 `artisan.command.duration`。首轮夹具沿用了旧指标名，重复执行时还复用了上轮的 Collector 地址。更正指标名并为每轮使用独立配置缓存后通过。证据见 `target/tmp/native-win-d50065ec2/verify-otlp.log`。真实 New Relic 租户摄取、NRQL 和页面仍待验收。
 
+#### 从 Linux ARM64 候选迁移已有 SQLite 数据
+
+以 `6a7874a3c` 的 Linux ARM64 九扩展验收数据库为起点，用 `d50065ec2` 的 Windows x64 ZIP 解包运行两轮。完整的 58 项迁移账本直接通过幂等检查。第二轮先用旧制品回滚一项内容审核音轨迁移，再用 Windows 制品补齐，恢复到相同的 58 项迁移，重跑无待迁移项。两轮均通过 SQLite 完整性检查，并核对用户行、应用密钥及存储样本。首轮验收脚本清理时仍持有 SQLite 连接，修正连接关闭后两轮通过。脚本和日志见 `target/tmp/native-win-d50065ec2/upgrade/`。正式交付快照及实际生产数据库的升级仍按 REL-V01 验收。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
