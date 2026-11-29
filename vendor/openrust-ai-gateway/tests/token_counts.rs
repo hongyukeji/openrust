@@ -110,6 +110,18 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["gemini"] =
                     json!({"key_env":"GEMINI_CALLER_KEY","models":["gemini-public"]});
             }
+            if env.get("GEMINI_CACHE_COUNT_PEER").is_some() {
+                gateway["models"]["gemini-public"]["gemini_cached_contents"] = true.into();
+                gateway["models"]["gemini-public"]["endpoints"] =
+                    json!(["generateContent", "countTokens"]);
+                let model = gateway["models"]["gemini-public"].clone();
+                gateway["models"] = json!({"gemini-public":model,"gemini-other":model});
+                gateway["keys"] = json!({
+                    "gemini":{"key_env":"GEMINI_CALLER_KEY","models":["gemini-public","gemini-other"]},
+                    "gemini-peer":{"key_env":"GEMINI_CACHE_COUNT_PEER","models":["gemini-public"]}
+                });
+                gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            }
             if env.get("AZURE_COUNT_KEY").is_some() {
                 gateway["models"]["azure-count"] =
                     json!({"provider":"azure","model":"private-deployment"});
@@ -165,6 +177,11 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 values.insert("ai".into(), json!({"providers":{"vertex":{"driver":"vertex","url":url,
                     "project":"fixture-project","location":"us-central1",
                     "storage_prefix":"gs://fixture-bucket/count/","key_env":"VERTEX_COUNT_TOKEN"}}}));
+            }
+            if env.get("GEMINI_CACHE_COUNT_PEER").is_some() {
+                values.insert("database".into(),json!({"default":"fixture","connections":{
+                    "fixture":{"driver":"sqlite","database":base.join("gemini-count.sqlite")}
+                }}));
             }
             if env.get("MEDIA_ALIAS_FIXTURE").as_deref() == Some("true") {
                 let gateway = values.get_mut("ai_gateway").unwrap();
@@ -999,6 +1016,130 @@ async fn both_public_count_routes_use_gemini_native_counts() -> Result<(), TestE
             }
         }
     }
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_count_binds_cached_content_to_key_and_model() -> Result<(), TestError> {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let requests = Arc::new(AtomicUsize::new(0));
+    let count_requests = requests.clone();
+    let router =
+        axum::Router::new()
+            .route(
+                "/v1beta/cachedContents",
+                axum::routing::post(|body: axum::body::Bytes| async move {
+                    let body: Value = serde_json::from_slice(&body).unwrap();
+                    assert_eq!(body["model"], "models/gemini-private");
+                    ([(http::header::CONTENT_TYPE, "application/json")], json!({
+                    "name":"cachedContents/private-cache", "model":"models/gemini-private",
+                    "expireTime":"2099-01-01T00:00:00Z", "usageMetadata":{"totalTokenCount":6}
+                }).to_string())
+                }),
+            )
+            .route(
+                "/v1beta/models/gemini-private:countTokens",
+                axum::routing::post(
+                    move |headers: http::HeaderMap, body: axum::body::Bytes| async move {
+                        count_requests.fetch_add(1, Ordering::Relaxed);
+                        assert_eq!(headers["x-goog-api-key"], "gemini-fixture");
+                        let body: Value = serde_json::from_slice(&body).unwrap();
+                        let config = &body["generateContentRequest"];
+                        assert_eq!(config["model"], "models/gemini-private");
+                        assert_eq!(config["cachedContent"], "cachedContents/private-cache");
+                        assert_eq!(
+                            config["contents"][0]["parts"][0]["text"],
+                            "count the prompt"
+                        );
+                        (
+                            [(http::header::CONTENT_TYPE, "application/json")],
+                            json!({"totalTokens":9, "cachedContentTokenCount":6}).to_string(),
+                        )
+                    },
+                ),
+            );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nGEMINI_URL=http://{address}/v1beta\nGEMINI_API_KEY=gemini-fixture\nGEMINI_CALLER_KEY=owner\nGEMINI_CACHE_COUNT_PEER=peer\n"
+        ),
+    )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let contents = json!([{"role":"user","parts":[{"text":"count the prompt"}]}]);
+    let request = http::Request::post("/v1beta/cachedContents")
+        .header("x-goog-api-key", "owner")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"model":"models/gemini-public","ttl":"600s","contents":contents}).to_string(),
+        ))?;
+    let created = app.call(request).await?;
+    assert!(created.status().is_success(), "{}", created.status());
+    let cache = created.json::<Value>()?["name"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_ne!(cache, "cachedContents/private-cache");
+
+    let count_body = json!({"generateContentRequest":{"contents":contents,"cachedContent":cache}});
+    for (model, key, body, expected) in [
+        (
+            "gemini-public",
+            "peer",
+            count_body.clone(),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "gemini-other",
+            "owner",
+            count_body.clone(),
+            StatusCode::NOT_FOUND,
+        ),
+        (
+            "gemini-public",
+            "owner",
+            json!({"contents":contents,"cachedContent":cache}),
+            StatusCode::BAD_REQUEST,
+        ),
+        ("gemini-public", "owner", count_body, StatusCode::OK),
+    ] {
+        let request = http::Request::post(format!("/v1beta/models/{model}:countTokens"))
+            .header("x-goog-api-key", key)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), expected);
+        if expected == StatusCode::OK {
+            assert_eq!(
+                response.json::<Value>()?,
+                json!({"totalTokens":9,"cachedContentTokenCount":6})
+            );
+        } else {
+            assert_eq!(requests.load(Ordering::Relaxed), 0);
+        }
+    }
+    assert_eq!(requests.load(Ordering::Relaxed), 1);
+    let report = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+    report.assert_successful();
+    let ledger: Value = serde_json::from_str(&report.stdout)?;
+    let rows = ledger["usage"].as_array().unwrap();
+    assert_eq!(rows.len(), 2, "{ledger}");
+    let count = rows
+        .iter()
+        .find(|row| row["endpoint"] == "countTokens")
+        .unwrap();
+    assert_eq!(count["resource_id"], cache);
+    assert!(count["input_tokens"].is_null() && count["cached_input_tokens"].is_null());
     upstream.abort();
     Ok(())
 }

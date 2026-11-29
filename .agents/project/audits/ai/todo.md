@@ -210,6 +210,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] Windows x64 回环复验 Gemini 原生 `countTokens` 的缓存归属。所有者通过生成配置引用公开缓存名，上游收到原缓存名并返回 9 个总 Token、6 个缓存 Token。另一把 Key、另一公开模型别名以及外层缓存字段均在出站前拒绝。SQLite 计数记录关联公开缓存名，生成与缓存输入用量字段为空。计数套件 14 项通过。日志见 `target/tmp/ai-s01-chat/g08-gemini-cache-count-windows.log`。
   - [x] Windows x64 回环复验 xAI 裸文本计数。Responses 与 Messages 两条入口均将空 Token 数组返回为明确零，负 Token ID 或缺少数组均返回 HTTP 502。计数尝试未写入生成 Token，支持完整原生计数的后备连接仍通过。计数套件 13 项通过。日志见 `target/tmp/ai-s01-chat/g08-xai-malformed-count-windows.log`。[xAI 分词接口](https://docs.x.ai/developers/rest-api-reference/inference/other)
   - [x] Windows HTTP 回环验证百炼 Qwen、腾讯云 TokenHub 和百度千帆现有兼容预设即使启用 `allow_text_token_count`，两条计数入口仍在出站前返回 400，未新增用量记录。对照百炼生成用量、TokenHub 用量统计及千帆控制台和本地分词说明，实机继续按 E04、E05、E06 核对。计数套件 13 项通过，日志见 `target/tmp/ai-s01-chat/g08-compatible-count-boundaries-windows.log`。[百炼 API](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen-api-via-dashscope) · [TokenHub 用量统计](https://cloud.tencent.com/document/product/1823/130088) · [千帆 Token 计算](https://cloud.baidu.com/doc/qianfan/s/ymh4sv71t)
   - [x] 火山方舟预设接入原生 `POST /api/v3/tokenization`，公开模型须启用 `allow_text_token_count`。Windows HTTP 回环验证两条入口发送原模型名、保留单条文本的首尾空白、透传明确零、拒绝不一致的计数及超出裸文本范围的输入。尝试日志记录原生端点，生成 Token 字段留空。计数套件 13 项通过，日志见 `target/tmp/ai-s01-chat/g08-ark-tokenization-windows.log`。实机见 E07。[方舟分词 API](https://docs.volcengine.com/docs/ark/tokenization-api)
