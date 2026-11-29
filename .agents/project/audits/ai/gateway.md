@@ -118,7 +118,7 @@ HTTP Kernel 验证非法和重复 ID、Key／模型别名隔离、首选失败�
 
 - [DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
-后续 Windows x64 回环验证严格 JSON Schema 和内联图片及文档的请求映射，远程图片在出站前被拒绝。Chat 的 `length` 和 `content_filter` 映射为 Responses 的不完整终态。Chat 成功状态的错误正文返回脱敏 502，流转换在发现错误选项时终止。证据见 [G01](todo.md#模型网关)。[Chat Completions 请求契约](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
+后续 Windows x64 回环验证严格 JSON Schema 和内联图片及文档的请求映射，远程图片在出站前被拒绝。Chat 的 `length` 和 `content_filter` 映射为 Responses 的不完整终态。Chat 成功状态的错误正文返回脱敏 502，流转换在发现错误选项时终止。证据见 [G01](todo.md#gw-03-网关协议与资源)。[Chat Completions 请求契约](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create)
 
 ## GW-03 Responses 到 Chat Completions 的客户端工具
 
