@@ -192,6 +192,62 @@ async fn mcp_client_merges_object_one_of_parameters() -> TestResult {
     Ok(())
 }
 
+#[tokio::test]
+async fn mcp_client_normalizes_scalar_one_of_any_of_and_const() -> TestResult {
+    use openrust::json_schema::Serializer;
+    use openrust_ai::McpTool;
+    use rmcp::{RoleClient, service::serve_directly};
+
+    let (transport, _server) = tokio::io::duplex(4096);
+    let client = serve_directly::<RoleClient, _, _, _, _>((), transport, None);
+    let definition = serde_json::from_value(json!({
+        "name": "lookup",
+        "inputSchema": {"type":"object", "properties":{
+            "id":{"description":"Stock ID", "minLength":1, "oneOf":[
+                {"type":"string"}, {"type":"integer"}, {"type":"null"}
+            ]},
+            "code":{"minLength":2, "oneOf":[{"type":"string"},{"type":"string"}]},
+            "query":{"description":"Stock query", "properties":{"tenant":{"type":"string"}},
+                "required":["tenant"], "anyOf":[
+                    {"type":"object", "properties":{"sku":{"const":"demo"}}, "required":["sku"]},
+                    {"type":"object", "properties":{"count":{"const":3,"default":null}}, "required":["count"]},
+                    {"type":"null"}
+                ]
+            },
+            "active":{"const":false, "enum":[true]}
+        }}
+    }))?;
+    let tool = McpTool::new(client.peer().clone(), definition)?;
+    let schema = Serializer::serialize(tool.schema(JsonSchemaTypeFactory))?;
+    let properties = &schema["properties"];
+    assert_eq!(
+        properties["id"],
+        json!({"description":"Stock ID","type":["string","integer","null"]})
+    );
+    assert_eq!(
+        properties["active"],
+        json!({"type":"boolean","enum":[false]})
+    );
+    assert_eq!(properties["code"], json!({"type":"string","minLength":2}));
+    let query = &properties["query"];
+    assert_eq!(query["description"], "Stock query");
+    let variants = query["anyOf"].as_array().unwrap();
+    assert_eq!(variants.len(), 3);
+    for (branch, (name, expected)) in variants.iter().zip([
+        ("sku", json!({"type":"string","enum":["demo"]})),
+        ("count", json!({"type":"integer","enum":[3]})),
+    ]) {
+        assert_eq!(branch["properties"][name], expected);
+        assert_eq!(branch["properties"]["tenant"], json!({"type":"string"}));
+        let required = branch["required"].as_array().unwrap();
+        assert_eq!(required.len(), 2);
+        assert!(required.contains(&json!(name)) && required.contains(&json!("tenant")));
+    }
+    assert_eq!(variants[2], json!({"type":"null"}));
+    client.cancel().await?;
+    Ok(())
+}
+
 #[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
 mod migration;
 

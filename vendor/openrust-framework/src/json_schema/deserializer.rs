@@ -63,7 +63,16 @@ impl Deserializer {
         let (mut schema, mut refs) = self.resolve(schema, refs)?;
         if self.reference_fallback {
             schema = self.flatten_all_of(schema, &mut refs, depth)?;
-            self.merge_object_one_of(&mut schema, &refs, depth)?;
+            if let Some(result) = self.normalize_tool_any_of(&mut schema, &refs, depth)? {
+                return Ok(result);
+            }
+            self.merge_one_of(&mut schema, &refs, depth)?;
+            if let Some(value) = schema.remove("const") {
+                schema.insert("enum".into(), Value::Array(vec![value]));
+            }
+            if schema.get("default") == Some(&Value::Null) {
+                schema.remove("default");
+            }
         }
         if let Some(branches) = schema.get("anyOf").and_then(Value::as_array) {
             let (branches, nullable) = self.branches(branches, &refs, true)?;
@@ -303,7 +312,45 @@ impl Deserializer {
         Ok(())
     }
 
-    fn merge_object_one_of(
+    fn normalize_tool_any_of(
+        &mut self,
+        schema: &mut Map<String, Value>,
+        refs: &[String],
+        depth: usize,
+    ) -> Result<Option<Type>, SchemaError> {
+        let Some(Value::Array(branches)) = schema.remove("anyOf") else {
+            return Ok(None);
+        };
+        let mut common = Map::new();
+        for key in ["title", "description", "enum", "default"] {
+            if let Some(value) = schema.remove(key) {
+                common.insert(key.into(), value);
+            }
+        }
+        if common.get("default") == Some(&Value::Null) {
+            common.remove("default");
+        }
+        let (branches, nullable) = self.branches(&branches, refs, false)?;
+        let mut variants = Vec::new();
+        for (branch, refs) in branches {
+            let branch = Self::object(&branch)?;
+            if branch.is_empty() {
+                continue;
+            }
+            let mut combined = schema.clone();
+            self.overlay_schema(&mut combined, branch.clone(), depth + 1)?;
+            variants.push(self.build(Value::Object(combined), refs, depth + 1)?);
+        }
+        if variants.is_empty() {
+            schema.extend(common);
+            return Ok(None);
+        }
+        let mut result = Type::new(Kind::AnyOf(variants)).nullable(nullable);
+        self.common(&mut result, &common)?;
+        Ok(Some(result))
+    }
+
+    fn merge_one_of(
         &mut self,
         schema: &mut Map<String, Value>,
         refs: &[String],
@@ -313,6 +360,7 @@ impl Deserializer {
             return Ok(());
         };
         let mut objects = Vec::new();
+        let mut other = Vec::new();
         let mut nullable = false;
         for branch in branches.iter().filter(|branch| branch.is_object()) {
             self.visit(depth + 1)?;
@@ -330,19 +378,34 @@ impl Deserializer {
             let branch = self.build(Value::Object(branch), branch_refs, depth + 1)?;
             if matches!(branch.kind, Kind::Object(_)) {
                 objects.push(Self::object(&branch.to_array()?)?.clone());
+            } else {
+                other.push(branch.to_array()?);
             }
         }
-        if objects.is_empty() {
-            return Ok(());
-        }
         schema.remove("oneOf");
-        if objects.len() == 1 {
+        if objects.is_empty() {
+            if let Some(types) = scalar_branch_types(&other, nullable) {
+                if types.iter().filter(|kind| *kind != "null").count() > 1 {
+                    for key in TYPE_CONSTRAINTS {
+                        schema.remove(*key);
+                    }
+                }
+                schema.insert("type".into(), Value::Array(types));
+                return Ok(());
+            }
+            if let Some(Value::Object(first)) = other.into_iter().next() {
+                self.overlay_schema(schema, first, depth)?;
+            }
+        } else if objects.len() == 1 {
             self.overlay_schema(schema, objects.pop().unwrap(), depth)?;
         } else {
             *schema = self.merge_object_variants(objects, std::mem::take(schema), depth)?;
         }
         if nullable {
-            schema.insert("type".into(), serde_json::json!(["object", "null"]));
+            let (names, _, _) = self.names(schema)?;
+            let mut types: Vec<_> = names.into_iter().map(Value::String).collect();
+            types.push(Value::String("null".into()));
+            schema.insert("type".into(), Value::Array(types));
         }
         Ok(())
     }
@@ -645,6 +708,35 @@ impl Deserializer {
         }
         Self::object(target)
     }
+}
+
+fn scalar_branch_types(branches: &[Value], nullable: bool) -> Option<Vec<Value>> {
+    if branches.len() < 2 {
+        return None;
+    }
+    let mut types = Vec::new();
+    for branch in branches {
+        let kind = branch.get("type")?;
+        let names = kind
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_else(|| std::slice::from_ref(kind));
+        for name in names {
+            if !matches!(
+                name.as_str(),
+                Some("string" | "integer" | "number" | "boolean")
+            ) {
+                return None;
+            }
+            if !types.contains(name) {
+                types.push(name.clone());
+            }
+        }
+    }
+    if nullable {
+        types.push(Value::String("null".into()));
+    }
+    Some(types)
 }
 
 fn take_array(schema: &mut Map<String, Value>, key: &str) -> Vec<Value> {

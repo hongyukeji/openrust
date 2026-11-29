@@ -443,7 +443,7 @@
   - [x] Windows x64 复验 MCP 客户端 Schema 的缺失、远程和循环引用降级、有效引用的百分号编码及 JSON Pointer 转义，以及同级属性的覆写和必填字段。SDK 工具套件 31 项与框架 JSON Schema 套件 6 项通过。日志见 `target/tmp/ai-s01-chat/f01-mcp-schema-reference-windows.log`。
   - [x] Windows x64 通过 MCP 客户端公开入口复验 `allOf` 合并，覆盖本地引用、嵌套分支、同名属性约束及必填字段去重。SDK 工具套件 32 项与框架 JSON Schema 套件 6 项通过。日志见 `target/tmp/ai-s01-chat/f01-mcp-schema-all-of-windows.log`。
   - [x] Windows x64 复验 MCP 客户端对象 `oneOf` 的嵌套属性归并、重复标量类型合并、分支共同必填项与外层必填项、封闭对象及混合分支。SDK 工具套件 33 项与框架 JSON Schema 套件 6 项通过。日志见 `target/tmp/ai-s01-chat/f01-mcp-schema-one-of-windows.log`。
-  - [ ] MCP 客户端仍需比较纯标量 `oneOf`、`anyOf` 携带同级约束及 `const` 转枚举的归一化行为。[MCP 契约与参考](README.md#ai-03-mcp-客户端工具桥)
+  - [x] Windows x64 通过 MCP 客户端公开入口复验纯标量 `oneOf` 的类型去重和可空分支、`anyOf` 对象分支继承同级属性及必填项、`const` 转枚举和空默认值清理。SDK 工具套件 34 项与框架 JSON Schema 套件 6 项通过。日志见 `target/tmp/ai-s01-chat/f01-mcp-schema-unions-windows.log`。
   - [x] 将 `GeminiCaches` 与 `GeminiBatches` 的具名连接 HTTP 夹具纳入 SDK 常规 Cargo 测试。Windows x64 复跑通过，覆盖缓存增删改查、生成和向量批次提交、批次查询与分页、流式下载、取消和删除，以及出站前的连接、模型及过期参数校验。日志见 `target/tmp/ai-s01-chat/f01-gemini-sdk-tracked-windows.log`。
   - [x] 将 `Files`、`Stores` 的具名 Fake 与 OpenAI 原生 HTTP 验收夹具纳入 SDK 常规 Cargo 测试。Windows x64 复跑两项通过，覆盖连接隔离、文件和成员分页，以及成员已移除但源文件删除失败时的公开错误。日志见 `target/tmp/ai-s01-chat/f01-files-stores-tracked-windows.log`。
   - [x] Windows HTTP 消费者导入 `ProviderOptions`，按具名连接配置附加字段。回环上游验证 DeepSeek 仅收到本连接的选项，首轮中间件覆盖 `frequency_penalty`，后续工具轮恢复该连接的原值。SDK 工具套件 30 项通过，日志见 `target/tmp/ai-s01-chat/f01-provider-options-windows.log`。
