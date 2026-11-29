@@ -592,6 +592,15 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             return Some(Ok(openrust::http::client::Response::new(StatusCode::OK, headers,
                 format!("event: response.completed\ndata: {event}\n\n"))));
         }
+        if attempt == 8 {
+            let mut headers = http::HeaderMap::new();
+            headers.insert(http::header::RETRY_AFTER, http::HeaderValue::from_static("0"));
+            return Some(Ok(openrust::http::client::Response::new(
+                StatusCode::TOO_MANY_REQUESTS,
+                headers,
+                r#"{"error":{"message":"fixture rate limit"}}"#,
+            )));
+        }
         if matches!(attempt, 3 | 4) {
             assert!(!request.headers().contains_key(openrust_ai::INVOCATION_HEADER));
             let second_turn = attempt == 4;
@@ -606,7 +615,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             return Some(Ok(openrust::http::client::Response::new(StatusCode::OK, headers, frame.repeat(2))));
         }
         let (status, payload) = match attempt {
-            0 => (
+            0 | 9 => (
                 StatusCode::OK,
                 json!({"status":"completed","model":"grok-fixture","output":[],
                 "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":200000000,
@@ -686,14 +695,32 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         .await?;
         assert_eq!(reply.status(), status);
     }
-    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 8);
+    for (status, outbound_count) in [(StatusCode::TOO_MANY_REQUESTS, 9), (StatusCode::OK, 10)] {
+        let response = send(
+            &mut app,
+            "/v1/web_search",
+            Some("Bearer first-caller"),
+            Some(json!({"model":"public-responses","query":"retry fixture"})),
+        )
+        .await?;
+        assert_eq!(response.status(), status);
+        assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), outbound_count);
+    }
     let output = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     output.assert_successful();
     let report: Value = serde_json::from_str(&output.stdout)?;
     let usages = report["usage"].as_array().unwrap();
     let charges = report["charges"].as_array().unwrap();
-    assert_eq!(usages.len(), 8);
-    assert_eq!(charges.len(), 16);
+    assert_eq!(usages.len(), 10);
+    assert_eq!(charges.len(), 20);
+    let throttled = usages.iter().find(|usage| usage["status"] == 429).unwrap();
+    assert_eq!(throttled["endpoint"], "web_search");
+    assert!(throttled["resource_usage"].is_null());
+    assert_eq!(
+        usages.iter().filter(|usage| usage["endpoint"] == "web_search"
+            && usage["outcome"] == "completed").count(),
+        2
+    );
     let mut turns = Vec::new();
     for usage in usages {
         let charge = |direction| {

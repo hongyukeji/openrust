@@ -1359,3 +1359,5 @@ G19 和 G20 在合并迁移后的 Windows x64 构建复验两项。SQLite、Post
 B02 和 B03 在合并迁移后的 Windows x64 构建复验通过。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均验证账号模型清单、凭证失败回退与实际账号用量，以及 SDK 经网关的两种回退结果。每次 SDK 调用仅有两条关联尝试，两次调用共四条。仅备用成功的尝试收取 0.000016 USD，三笔失败尝试应收为零。结合已通过的工具和流式副作用用例，B03 的本地验收闭合。B02 的订阅授权变化仍待真实账号。证据位于 target/tmp/ai-f03-1d24ab7ba/b02-b03-isolated-summary.log 和 ai-all-regression-bounded.log。
 
 B05 在 Windows x64 强化费用账本断言。xAI 独立搜索、原生及桥接 Alpha Search、两轮 Responses 重复终帧合计八次尝试，每次都恰有一条上游成本记录和一条下游应收记录。SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项。证据见 target/tmp/ai-f03-1d24ab7ba/b05-search-charge-sqlite.log 和 b05-isolated-summary.log。
+
+B05 追加上游 429 与客户端显式重试的回归。上游返回 Retry-After 为零，网关仍只发送一次，账本保留 429 尝试，该次应收为零。客户端随后成功重试，新增一笔 0.03 USD 的搜索应收，两个尝试各保留一条成本和一条应收记录。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过一项。证据见 target/tmp/ai-f03-1d24ab7ba/b05-search-retry-sqlite.log 和 b05-retry-isolated-summary.log。
