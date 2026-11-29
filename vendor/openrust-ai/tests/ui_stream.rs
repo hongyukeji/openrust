@@ -1,4 +1,12 @@
-use std::{error::Error, fs, time::Duration};
+use std::{
+    error::Error,
+    fs,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 
 use openrust::{
     foundation::configuration::Routing,
@@ -6,7 +14,7 @@ use openrust::{
     testing::{TestApp, TestResponse},
 };
 use openrust_ai::{
-    Agent, AiError, agent,
+    Agent, AiError, StreamEventData, agent,
     events::{AgentFailed, AgentStreamed, StreamingAgent},
 };
 use serde_json::Value;
@@ -38,7 +46,7 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
         let done = "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n";
         let error = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\",\"message\":\"upstream secret\"}}}\n\n";
         let quota = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"insufficient_quota\",\"message\":\"upstream secret\"}}}\n\n";
-        for end in [done, done, error, quota] {
+        for end in [done, done, error, quota, done, error] {
             let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
                 .await
                 .unwrap()
@@ -100,6 +108,71 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                             Some("run".into()),
                         )
                         .to_response()
+                })?;
+                Route::get("/stream-callbacks", || async {
+                    let observed = Arc::new(AtomicUsize::new(0));
+                    let complete = observed.clone();
+                    let stream = agent("")
+                        .stream("test")
+                        .await
+                        .unwrap()
+                        .then(move |result| {
+                            assert_eq!(result.response.text, "hello");
+                            assert_eq!(result.response.usage.prompt_tokens, Some(3));
+                            assert_eq!(result.response.usage.completion_tokens, Some(2));
+                            assert!(
+                                result
+                                    .events
+                                    .iter()
+                                    .all(|event| event.invocation_id == result.invocation_id)
+                            );
+                            complete.fetch_add(1, Ordering::Relaxed);
+                        })
+                        .catch(|_| panic!("成功流不应调用失败回调"));
+                    let stream = stream
+                        .each(|event| !matches!(event.data, StreamEventData::TextDelta { .. }))
+                        .await
+                        .unwrap();
+                    assert_eq!(observed.load(Ordering::Relaxed), 0);
+                    let mut deltas = 0;
+                    let stream = stream
+                        .each(|event| {
+                            if matches!(event.data, StreamEventData::TextDelta { .. }) {
+                                deltas += 1;
+                            }
+                            true
+                        })
+                        .await
+                        .unwrap();
+                    assert_eq!(deltas, 1);
+                    assert_eq!(observed.load(Ordering::Relaxed), 1);
+                    let complete = observed.clone();
+                    let stream = stream.then(move |result| {
+                        assert_eq!(result.response.text, "hello");
+                        complete.fetch_add(1, Ordering::Relaxed);
+                    });
+                    assert_eq!(observed.load(Ordering::Relaxed), 2);
+                    stream.to_response()
+                })?;
+                Route::get("/stream-callback-error", || async {
+                    let errors = Arc::new(AtomicUsize::new(0));
+                    let observed = errors.clone();
+                    let result = agent("")
+                        .stream("test")
+                        .await
+                        .unwrap()
+                        .then(|_| panic!("失败流不应调用完成回调"))
+                        .catch(move |error| {
+                            assert_eq!(*error, AiError::ProviderStatus(500));
+                            observed.fetch_add(1, Ordering::Relaxed);
+                        })
+                        .each(|_| true)
+                        .await;
+                    assert!(matches!(result, Err(AiError::ProviderStatus(500))));
+                    assert_eq!(errors.load(Ordering::Relaxed), 1);
+                    Ok::<_, openrust::http::HttpError>(openrust::http::Response::empty(
+                        openrust::http::StatusCode::OK,
+                    ))
                 })?;
                 Ok(())
             }))
@@ -184,6 +257,8 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
         assert_eq!(failure.prompt.as_prompt().text.prompt, "test");
         assert_eq!(failure.error, expected);
     }
+    app.get("/stream-callbacks").await?.assert_ok();
+    app.get("/stream-callback-error").await?.assert_ok();
     fixture.await?;
     Ok(())
 }
