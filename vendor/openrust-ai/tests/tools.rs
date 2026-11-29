@@ -680,7 +680,8 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
 
 #[tokio::test]
 async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() -> TestResult {
-    let completed = json!({"model":"openai/gpt-oss-120b","choices":[{"index":0,"finish_reason":"stop",
+    let completed = json!({"model":"openai/gpt-oss-120b","usage":{"prompt_tokens":12,"completion_tokens":3},
+    "choices":[{"index":0,"finish_reason":"stop",
     "message":{"role":"assistant","content":"four remaining","executed_tools":[
         {"index":0,"type":"browser_search","arguments":"{}","browser_results":[
             {"url":"https://example.com/docs","title":"Docs"},
@@ -688,7 +689,8 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
         ],"search_results":{"results":[{"url":"https://example.com/docs","title":"Duplicate"}]}},
         {"index":1,"type":"code_interpreter","arguments":"{}","code_results":[{"text":"4"}]}
     ]}}]});
-    let local_call = json!({"model":"openai/gpt-oss-120b","choices":[{"index":0,"finish_reason":"tool_calls",
+    let local_call = json!({"model":"openai/gpt-oss-120b","usage":{"prompt_tokens":5,"completion_tokens":2},
+    "choices":[{"index":0,"finish_reason":"tool_calls",
         "message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_fixture","type":"function",
             "function":{"name":"lookup","arguments":"{\"sku\":\"demo\"}"}}]}}]});
     let (url, requests) = fixture(
@@ -738,8 +740,15 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
                     assert_eq!(response.citations.len(), 1);
                     assert_eq!(response.citations[0].url, "https://example.com/docs");
                     assert_eq!(response.citations[0].title.as_deref(), Some("Docs"));
+                    assert_eq!(response.usage.prompt_tokens, Some(12));
+                    assert_eq!(response.usage.completion_tokens, Some(3));
+                    assert_eq!(response.usage.server_tool_calls, None);
+                    assert_eq!(response.usage.cost_in_usd_ticks, None);
                     let results = &response.steps[0].provider_tool_results;
                     assert_eq!(results.len(), 2);
+                    assert_eq!(results[0].index, 0);
+                    assert_eq!(results[0].kind, "browser_search");
+                    assert_eq!(results[1].index, 1);
                     assert_eq!(results[1].kind, "code_interpreter");
                     assert_eq!(results[1].code_results.as_ref().unwrap()[0]["text"], "4");
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -749,7 +758,12 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
                         .await
                         .unwrap();
                     assert_eq!(mixed.text, "four remaining");
+                    assert!(mixed.steps[0].provider_tool_results.is_empty());
                     assert_eq!(mixed.steps[1].provider_tool_results, *results);
+                    assert_eq!(mixed.usage.prompt_tokens, Some(17));
+                    assert_eq!(mixed.usage.completion_tokens, Some(5));
+                    assert_eq!(mixed.usage.server_tool_calls, None);
+                    assert_eq!(mixed.usage.cost_in_usd_ticks, None);
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     "verified"
                 })?;
@@ -861,6 +875,8 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                                         assert_eq!(reason, "stop");
                                         assert_eq!(usage.prompt_tokens, Some(12));
                                         assert_eq!(usage.completion_tokens, Some(3));
+                                        assert_eq!(usage.server_tool_calls, None);
+                                        assert_eq!(usage.cost_in_usd_ticks, None);
                                         completed = true;
                                     }
                                     StreamEventData::ToolCall { .. }
@@ -879,6 +895,10 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                         assert_eq!(failed, !succeeds);
                         if succeeds {
                             assert_eq!(provider_results.len(), 2);
+                            assert_eq!(provider_results[0].index, 0);
+                            assert_eq!(provider_results[0].kind, "browser_search");
+                            assert_eq!(provider_results[1].index, 1);
+                            assert_eq!(provider_results[1].kind, "code_interpreter");
                             assert_eq!(
                                 provider_results[0].browser_results.as_ref().unwrap()[0]["title"],
                                 "Docs"
