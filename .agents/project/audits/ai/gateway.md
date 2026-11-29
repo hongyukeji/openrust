@@ -1339,3 +1339,5 @@ F02 在包含合并迁移的 Windows x64 开发构建中复验网关 HTTP 套件
 同一 Windows x64 源码组合复验另外十个网关集成目标。夹具显式设置语言后通过 30 项，覆盖 Ark 和 xAI 视频归属、双向文本协议转换、向量和计数端点、托管 Key、回退及分组、Gemini 与 Vertex 批处理。Gemini 的独立进程夹具在主套件中标记为忽略，并由主测试调用通过。SDK 的 Ark 和 xAI 原生视频两个独立目标也通过。证据位于 target/tmp/ai-f03-1d24ab7ba/ai-gateway-rerun.log 和 ai-video-rerun.log。其余 SDK 套件首轮仍有应用语言缺失，待复验。
 
 G04 在合并迁移后的 Windows x64 开发构建复验后台 Responses。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 5 项，覆盖状态查询仅保留一次尝试、断流续读、无需客户端轮询的恢复、取消仅结算已知上游成本，以及过期保留对账依据。PostgreSQL 共享数据库首轮出现显式索引重名，复验对每个 PostgreSQL 和 MySQL 用例使用独立数据库。完整证据位于 target/tmp/ai-f03-1d24ab7ba/g04-squashed-sqlite.log、g04-isolated-summary.log 和各用例日志。
+
+G05 与 G06 在合并迁移后的 Windows x64 开发构建复验原生 Responses WebSocket。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过一次完整回环用例，核对同通道复用、断流后的完整输入重建、预热用量归属与预热失败后重连。证据位于 target/tmp/ai-f03-1d24ab7ba/g05-g06-squashed-sqlite.log、g05-g06-isolated-summary.log 及各数据库用例日志。供应商项目和账务证据仍待授权环境验证。
