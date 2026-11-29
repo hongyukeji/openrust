@@ -245,13 +245,12 @@ impl Upstream {
                             if !event["error"]["code"].is_string() || !event["steer"].as_object().is_some_and(|steer| steer.contains_key("input")) {
                                 break;
                             }
-                            let position = submissions.iter().position(|(input, known)| {
-                                if let Some(id) = id {
-                                    if known.as_deref() == Some(id) {
-                                        return true;
-                                    }
-                                }
-                                known.is_none() && input == &event["steer"]["input"]
+                            let position = id.and_then(|id| {
+                                submissions.iter().position(|(_, known)| known.as_deref() == Some(id))
+                            }).or_else(|| {
+                                submissions.iter().position(|(input, known)| {
+                                    known.is_none() && input == &event["steer"]["input"]
+                                })
                             });
                             let Some(position) = position else { break };
                             submissions.remove(position);
