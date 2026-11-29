@@ -328,6 +328,7 @@
   - [x] Windows 三库验证 xAI 独立搜索遇上游 429 时只出站一次，应收为零，客户端随后重试成功时仅结算该次请求。
   - [ ] 真实搜索与供应商工具费用仍需授权项目和对应账单。
 - [ ] **B06 图片异步与批任务结算**。核对预算预占、逐项结果、部分失败、取消、重复结算及重启。
+  - [x] Vertex 图片批次校验输出项键。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 分别验证两条同键结果返回 502，分组和供应商账户仍持有原预占。结果更正后按实际成功图片结算一次，取消路径回归通过。日志见 `target/tmp/ai-s01-chat/b06-vertex-duplicate-*.log`。[Vertex 批次输出键](https://docs.cloud.google.com/python/docs/reference/aiplatform/latest/google.cloud.aiplatform_v1.types.BatchPredictionJob.InstanceConfig)
   - [x] Windows 三库验证 Vertex 图片批次按声明的输出上限预占、竞争提交拒绝、重启后部分成功按实际图片结算及重复读回。
   - [x] Windows 三库验证 Vertex 部分失败时结算下游应收，并保留未知上游成本的账户预占。
   - [x] Windows 三库验证 Vertex 取消后等待已完成结果，结果可读后按实际图片结算上下游预占，重复取消只结算一次。

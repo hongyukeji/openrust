@@ -744,8 +744,19 @@ async fn present_vertex_results(
         }
     }
     let cancelled = job["metadata"]["state"] == "JOB_STATE_CANCELLED";
-    if !cancelled && rows.len() != batch.item_count as usize {
+    if rows.len() > batch.item_count as usize
+        || (!cancelled && rows.len() != batch.item_count as usize)
+    {
         return Err(malformed());
+    }
+    let mut keys = std::collections::BTreeSet::new();
+    for row in &rows {
+        let key = row["metadata"]["key"]
+            .as_str()
+            .filter(|key| !key.is_empty());
+        if !key.is_some_and(|key| keys.insert(key)) {
+            return Err(malformed());
+        }
     }
     job["response"] = json!({"inlinedResponses":rows});
     present(store, batch, job).await

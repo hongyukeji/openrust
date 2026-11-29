@@ -78,7 +78,7 @@ async fn exercise_vertex_image_batch(
                 ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
                 ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
             ];
-            requests.splice(11..11, read_results.into_iter().cycle().take(9));
+            requests.splice(11..11, read_results.into_iter().cycle().take(12));
         }
         for (step, (method, prefix)) in requests.into_iter().enumerate() {
             let (socket, _) = timeout(Duration::from_secs(30), listener.accept()).await??;
@@ -163,6 +163,8 @@ async fn exercise_vertex_image_batch(
                     json!({"key":"image.circle.circle","error":{"code":13,"message":"fixture"}});
                 if cancel_with_completed_image {
                     format!("{success}\n")
+                } else if step == 10 {
+                    format!("{success}\n{success}\n")
                 } else {
                     format!("{success}\n{failure}\n")
                 }
@@ -389,6 +391,26 @@ async fn exercise_vertex_image_batch(
         return Ok(());
     }
     assert_eq!(cancelled["status"], "completed");
+    let duplicate = app
+        .call(
+            http::Request::get(format!("{path}/items/square/content"))
+                .header("authorization", "Bearer gateway-a")
+                .body(Body::empty())?,
+        )
+        .await?;
+    assert_eq!(duplicate.status(), StatusCode::BAD_GATEWAY);
+    for (name, flag, reserved) in [
+        ("team", None, "0.16"),
+        ("vertex", Some("--account"), "0.08"),
+    ] {
+        let budget = app
+            .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+            .await;
+        budget.assert_successful();
+        let budget: Value = serde_json::from_str(&budget.stdout)?;
+        assert_eq!(budget["reserved"], reserved);
+        assert_eq!(budget["booked_within_limit"], "0");
+    }
     let result = app
         .call(
             http::Request::get(format!("{path}/items/square/content"))
