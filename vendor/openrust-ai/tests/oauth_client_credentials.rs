@@ -214,125 +214,50 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
         }
         Ok::<_, TestError>(())
     });
-    let app = || -> Result<TestApp, TestError> {
-        let wait_for_old_request = wait_for_old_request.clone();
-        let app = TestApp::create(move |builder| {
-            builder.with_providers(openrust_ai::package_providers())
-                .with_singletons::<OldRequest, _>(move |_| Ok(wait_for_old_request.clone()))
-                .with_config(|_, env| {
-                    let url = env.get_utf8("UPSTREAM_URL")?;
-                    let token_url = env.get_utf8("TOKEN_URL")?;
-                    let mode = env.get("OAUTH_REFRESH").as_deref() == Some("true");
-                    let configured_directory = env.get_utf8("OAUTH_STATE_DIRECTORY")?;
-                    let connection = |client_id, client_secret_env, initial_token_env| {
-                        let mut settings = json!({
-                            "token_url":token_url,
-                            "client_id":client_id,"client_secret_env":client_secret_env,"scope":"video:read"
-                        });
-                        if mode {
-                            settings["refresh"] = json!({"initial_token_env":initial_token_env,
-                                "state_directory":configured_directory,"revoke_url":env.get_utf8("REVOKE_URL").unwrap()});
-                        }
-                        let mut connection = json!({
-                            "driver":"openai-compatible","ark_video_tasks":true,
-                            "url":url,
-                        });
-                        connection[if mode { "oauth_refresh_token" } else { "oauth_client_credentials" }] = settings;
-                        connection
-                    };
-                    Ok([
-                        ("app".into(), json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
-                        ("ai".into(), json!({"providers":{
-                            "a":connection("a","OAUTH_SECRET_A","OAUTH_INITIAL_A"),
-                            "b":connection("b","OAUTH_SECRET_B","OAUTH_INITIAL_B")
-                        }})),
-                    ].into())
-                })
-                .with_routing(Routing::default().web(|| {
-                    Route::get("/oauth-test", || async {
-                        let wait_for_old_request = App::get_instance().unwrap()
-                            .container().make::<OldRequest>().unwrap();
-                        let a = Ai::text_provider(Some("a")).unwrap();
-                        let b = Ai::text_provider(Some("b")).unwrap();
-                        let a = a.ark_video_gateway().unwrap();
-                        let b = b.ark_video_gateway().unwrap();
-                        let namespace = a.ark_video_scope().unwrap();
-                        assert_ne!(namespace, b.ark_video_scope().unwrap());
-                        let (old, renewed) = tokio::join!(
-                            a.get_ark_video("cgt-fixture"),
-                            async {
-                                let signal = wait_for_old_request.lock().await.take().unwrap();
-                                signal.await.unwrap();
-                                assert!(a.get_ark_video("cgt-fixture").await.unwrap().successful());
-                                assert!(b.get_ark_video("cgt-fixture").await.unwrap().successful());
-                                tokio::time::sleep(Duration::from_millis(1100)).await;
-                                a.get_ark_video("cgt-fixture").await
-                            }
-                        );
-                        assert_eq!(old.unwrap().status(), StatusCode::UNAUTHORIZED);
-                        assert!(renewed.unwrap().successful());
-                        assert_eq!(a.get_ark_video("cgt-fixture").await.unwrap().status(), StatusCode::UNAUTHORIZED);
-                        assert!(a.get_ark_video("cgt-fixture").await.is_err());
-                        assert_eq!(a.ark_video_scope().unwrap(), namespace);
-                        Response::json(StatusCode::OK, json!({"namespace":namespace}))
-                    })?;
-                    Route::get("/oauth-restarted", || async {
-                        let provider = Ai::text_provider(Some("a")).unwrap();
-                        let provider = provider.ark_video_gateway().unwrap();
-                        assert!(provider.get_ark_video("cgt-fixture").await.unwrap().successful());
-                        Response::json(StatusCode::OK, json!({"namespace":provider.ark_video_scope().unwrap()}))
-                    })?;
-                    Route::get("/oauth-revoked", || async {
-                        let provider = Ai::text_provider(Some("a")).unwrap();
-                        let provider = provider.ark_video_gateway().unwrap();
-                        assert!(provider.get_ark_video("cgt-fixture").await.is_err());
-                        Response::json(StatusCode::OK, json!({"namespace":provider.ark_video_scope().unwrap()}))
-                    })?;
-                    Route::get("/oauth-revoke", || async {
-                        let provider = Ai::text_provider(Some("a")).unwrap();
-                        let video = provider.ark_video_gateway().unwrap();
-                        assert!(video.get_ark_video("cgt-fixture").await.unwrap().successful());
-                        assert!(matches!(
-                            provider.revoke_oauth_refresh_token().await,
-                            Err(AiError::ProviderStatus(503))
-                        ));
-                        assert!(video.get_ark_video("cgt-fixture").await.unwrap().successful());
-                        provider.revoke_oauth_refresh_token().await.unwrap();
-                        provider.revoke_oauth_refresh_token().await.unwrap();
-                        assert!(video.get_ark_video("cgt-fixture").await.is_err());
-                        Response::json(StatusCode::OK, json!({"namespace":video.ark_video_scope().unwrap()}))
-                    })?;
-                    Ok(())
-                }))
-        })?;
-        let directory = state_directory
-            .to_str()
-            .unwrap()
-            .trim_start_matches(r"\\?\")
-            .replace('\\', "/");
-        std::fs::write(
-            app.root().join(".env.testing"),
-            format!(
-                "UPSTREAM_URL=http://{address}/api/v3\nTOKEN_URL=http://{address}/oauth/token\nREVOKE_URL=http://{address}/oauth/revoke\nOAUTH_SECRET_A=a1\nOAUTH_SECRET_B=b1\nOAUTH_REFRESH={refresh}\nOAUTH_INITIAL_A=initial-a\nOAUTH_INITIAL_B=initial-b\nOAUTH_STATE_DIRECTORY='{directory}'\n"
-            ),
-        )?;
-        Ok(app)
-    };
-    let first = app()?.get("/oauth-test").await?;
+    let directory = state_directory
+        .to_str()
+        .unwrap()
+        .trim_start_matches(r"\\?\")
+        .replace('\\', "/");
+    let config = format!(
+        "UPSTREAM_URL=http://{address}/api/v3\nTOKEN_URL=http://{address}/oauth/token\nREVOKE_URL=http://{address}/oauth/revoke\nOAUTH_SECRET_A=a1\nOAUTH_SECRET_B=b1\nOAUTH_REFRESH={refresh}\nOAUTH_INITIAL_A=initial-a\nOAUTH_INITIAL_B=initial-b\nOAUTH_STATE_DIRECTORY='{directory}'\n"
+    );
+    let config_path = state.root().join("fixture.env");
+    std::fs::write(&config_path, &config)?;
+    let mut app = oauth_app(&config, wait_for_old_request)?;
+    let first = app.get("/oauth-test").await?;
     first.assert_ok();
-    let restarted = app()?
-        .get(if revoke {
-            "/oauth-revoke"
-        } else if revoked {
-            "/oauth-revoked"
-        } else {
-            "/oauth-restarted"
+    let namespace = first.json::<Value>()?["namespace"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    drop(app);
+    let phases: &[&str] = if revoke {
+        &["/oauth-revoke", "/oauth-revoked"]
+    } else if revoked {
+        &["/oauth-revoked"]
+    } else {
+        &["/oauth-restarted"]
+    };
+    for &phase in phases {
+        let exe = std::env::current_exe()?;
+        let config = config_path.clone();
+        let namespace = namespace.clone();
+        let output = tokio::task::spawn_blocking(move || {
+            std::process::Command::new(exe)
+                .args(["--ignored", "--exact", "oauth_process_fixture"])
+                .env("AI_OAUTH_FIXTURE_CONFIG", config)
+                .env("AI_OAUTH_FIXTURE_PHASE", phase)
+                .env("AI_OAUTH_FIXTURE_NAMESPACE", namespace)
+                .output()
         })
-        .await?;
-    restarted.assert_ok();
-    assert_eq!(first.json::<Value>()?, restarted.json::<Value>()?);
-    if revoke {
-        app()?.get("/oauth-revoked").await?.assert_ok();
+        .await??;
+        assert!(
+            output.status.success(),
+            "{phase}: {}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
     }
     if refresh {
         let files = std::fs::read_dir(&state_directory)?.collect::<Result<Vec<_>, _>>()?;
@@ -354,4 +279,114 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
     }
     upstream.await??;
     Ok(())
+}
+
+#[tokio::test]
+#[ignore = "由 OAuth 跨进程验收启动"]
+async fn oauth_process_fixture() -> Result<(), TestError> {
+    let config = std::fs::read_to_string(std::env::var_os("AI_OAUTH_FIXTURE_CONFIG").unwrap())?;
+    let phase = std::env::var("AI_OAUTH_FIXTURE_PHASE")?;
+    let namespace = std::env::var("AI_OAUTH_FIXTURE_NAMESPACE")?;
+    let mut app = oauth_app(&config, std::sync::Arc::new(OldRequest::new(None)))?;
+    let response = app.get(&phase).await?;
+    response.assert_ok();
+    assert_eq!(response.json::<Value>()?, json!({"namespace":namespace}));
+    Ok(())
+}
+
+fn oauth_app(
+    config: &str,
+    wait_for_old_request: std::sync::Arc<OldRequest>,
+) -> Result<TestApp, TestError> {
+    let app = TestApp::create(move |builder| {
+        builder.with_providers(openrust_ai::package_providers())
+            .with_singletons::<OldRequest, _>(move |_| Ok(wait_for_old_request.clone()))
+            .with_config(|_, env| {
+                let url = env.get_utf8("UPSTREAM_URL")?;
+                let token_url = env.get_utf8("TOKEN_URL")?;
+                let mode = env.get("OAUTH_REFRESH").as_deref() == Some("true");
+                let configured_directory = env.get_utf8("OAUTH_STATE_DIRECTORY")?;
+                let connection = |client_id, client_secret_env, initial_token_env| {
+                    let mut settings = json!({
+                        "token_url":token_url,
+                        "client_id":client_id,"client_secret_env":client_secret_env,"scope":"video:read"
+                    });
+                    if mode {
+                        settings["refresh"] = json!({"initial_token_env":initial_token_env,
+                            "state_directory":configured_directory,"revoke_url":env.get_utf8("REVOKE_URL").unwrap()});
+                    }
+                    let mut connection = json!({
+                        "driver":"openai-compatible","ark_video_tasks":true,
+                        "url":url,
+                    });
+                    connection[if mode { "oauth_refresh_token" } else { "oauth_client_credentials" }] = settings;
+                    connection
+                };
+                Ok([
+                    ("app".into(), json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
+                    ("ai".into(), json!({"providers":{
+                        "a":connection("a","OAUTH_SECRET_A","OAUTH_INITIAL_A"),
+                        "b":connection("b","OAUTH_SECRET_B","OAUTH_INITIAL_B")
+                    }})),
+                ].into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/oauth-test", || async {
+                    let wait_for_old_request = App::get_instance().unwrap()
+                        .container().make::<OldRequest>().unwrap();
+                    let a = Ai::text_provider(Some("a")).unwrap();
+                    let b = Ai::text_provider(Some("b")).unwrap();
+                    let a = a.ark_video_gateway().unwrap();
+                    let b = b.ark_video_gateway().unwrap();
+                    let namespace = a.ark_video_scope().unwrap();
+                    assert_ne!(namespace, b.ark_video_scope().unwrap());
+                    let (old, renewed) = tokio::join!(
+                        a.get_ark_video("cgt-fixture"),
+                        async {
+                            let signal = wait_for_old_request.lock().await.take().unwrap();
+                            signal.await.unwrap();
+                            assert!(a.get_ark_video("cgt-fixture").await.unwrap().successful());
+                            assert!(b.get_ark_video("cgt-fixture").await.unwrap().successful());
+                            tokio::time::sleep(Duration::from_millis(1100)).await;
+                            a.get_ark_video("cgt-fixture").await
+                        }
+                    );
+                    assert_eq!(old.unwrap().status(), StatusCode::UNAUTHORIZED);
+                    assert!(renewed.unwrap().successful());
+                    assert_eq!(a.get_ark_video("cgt-fixture").await.unwrap().status(), StatusCode::UNAUTHORIZED);
+                    assert!(a.get_ark_video("cgt-fixture").await.is_err());
+                    assert_eq!(a.ark_video_scope().unwrap(), namespace);
+                    Response::json(StatusCode::OK, json!({"namespace":namespace}))
+                })?;
+                Route::get("/oauth-restarted", || async {
+                    let provider = Ai::text_provider(Some("a")).unwrap();
+                    let provider = provider.ark_video_gateway().unwrap();
+                    assert!(provider.get_ark_video("cgt-fixture").await.unwrap().successful());
+                    Response::json(StatusCode::OK, json!({"namespace":provider.ark_video_scope().unwrap()}))
+                })?;
+                Route::get("/oauth-revoked", || async {
+                    let provider = Ai::text_provider(Some("a")).unwrap();
+                    let provider = provider.ark_video_gateway().unwrap();
+                    assert!(provider.get_ark_video("cgt-fixture").await.is_err());
+                    Response::json(StatusCode::OK, json!({"namespace":provider.ark_video_scope().unwrap()}))
+                })?;
+                Route::get("/oauth-revoke", || async {
+                    let provider = Ai::text_provider(Some("a")).unwrap();
+                    let video = provider.ark_video_gateway().unwrap();
+                    assert!(video.get_ark_video("cgt-fixture").await.unwrap().successful());
+                    assert!(matches!(
+                        provider.revoke_oauth_refresh_token().await,
+                        Err(AiError::ProviderStatus(503))
+                    ));
+                    assert!(video.get_ark_video("cgt-fixture").await.unwrap().successful());
+                    provider.revoke_oauth_refresh_token().await.unwrap();
+                    provider.revoke_oauth_refresh_token().await.unwrap();
+                    assert!(video.get_ark_video("cgt-fixture").await.is_err());
+                    Response::json(StatusCode::OK, json!({"namespace":video.ark_video_scope().unwrap()}))
+                })?;
+                Ok(())
+            }))
+    })?;
+    std::fs::write(app.root().join(".env.testing"), config)?;
+    Ok(app)
 }

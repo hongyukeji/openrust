@@ -323,6 +323,7 @@
 ## GW-04 账号运营与账务
 
 - [ ] **B01 上游 OAuth 凭证生命周期**。按适用的账号验证取得、刷新、过期、撤销、重启和凭证隔离。
+  - [x] Windows HTTP 回环通过独立测试进程复验 OAuth 重启。各进程使用同一加密状态目录和连接配置，轮换后的刷新令牌可继续使用，`invalid_grant` 和主动撤销状态在重启后仍生效。OAuth 套件 4 项通过，另一个子进程入口由主测试启动。日志见 `target/tmp/ai-s01-chat/b01-oauth-process-restart-windows.log`。
   - [x] Windows HTTP 回环验证客户端凭据和轮换刷新令牌两种模式下的并发 401。旧令牌的请求在新令牌到达后才返回 401，下一次请求仍使用缓存的新令牌。新令牌自身返回 401 后，下次调用才重新申请令牌。OAuth 套件 4 项通过，日志见 `target/tmp/ai-s01-chat/b01-oauth-late-unauthorized-windows.log`。
   - [x] Windows HTTP 回环验收具名 Bearer 连接的 OAuth 客户端凭据模式，覆盖取令牌、缓存、过期续取、401 失效、授权服务器拒绝、应用重建及连接隔离。
   - [x] 标准刷新授权支持加密持久化，Windows HTTP 回环验证刷新令牌轮换、应用重建及 `invalid_grant` 持久失效。
