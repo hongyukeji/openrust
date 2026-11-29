@@ -221,6 +221,7 @@ pub(super) async fn submit(
                 AttemptAdmission {
                     input_characters: None,
                     resource_id: None,
+                    image_task_id: None,
                     lease,
                     quota,
                     budget,

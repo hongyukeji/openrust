@@ -1142,6 +1142,7 @@ async fn relay_request(
     let mut conversion_error = None;
     let mut budget_error = None;
     let mut account_budget_retry = None::<u64>;
+    let mut image_group_budget_retry = None::<u64>;
     let mut cooling = None::<u64>;
     let mut busy = false;
     let cache_store = gateway.account_cache_store.as_deref();
@@ -1426,6 +1427,7 @@ async fn relay_request(
                     invocation: invocation.as_ref(),
                 },
                 AttemptAdmission {
+                    image_task_id: image_task.map(|task| task.id().to_owned()),
                     resource_id: gemini_cache
                         .as_ref()
                         .map(|cache| format!("cachedContents/{}", cache.id)),
@@ -1456,6 +1458,13 @@ async fn relay_request(
                     });
             }
             Err(UsageAdmission::BudgetLimited(retry_after)) => {
+                if image_task.is_some() {
+                    image_group_budget_retry = Some(
+                        image_group_budget_retry
+                            .map_or(retry_after, |value| value.min(retry_after)),
+                    );
+                    continue 'targets;
+                }
                 return protocol
                     .error(
                         StatusCode::TOO_MANY_REQUESTS,
@@ -1643,6 +1652,15 @@ async fn relay_request(
                 "上游连接正在冷却",
             )
             .map(|response| response.header(header::RETRY_AFTER, HeaderValue::from(seconds)));
+    }
+    if let Some(retry_after) = image_group_budget_retry {
+        return protocol
+            .error(
+                StatusCode::TOO_MANY_REQUESTS,
+                "budget_exceeded",
+                "分组预算不足",
+            )
+            .map(|response| response.header(header::RETRY_AFTER, HeaderValue::from(retry_after)));
     }
     if let Some(retry_after) = account_budget_retry {
         return protocol

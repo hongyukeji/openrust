@@ -418,6 +418,7 @@ impl SteeringAdmission {
                     charges,
                     operation: self.target.provider.relay_operation(endpoint, &payload),
                     resource_id: None,
+                    image_task_id: None,
                     hide_chat_usage: false,
                 },
             )

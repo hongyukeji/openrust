@@ -153,6 +153,7 @@ async fn open_call(request: &mut Request, entry: Entry) -> HttpResult {
             AttemptAdmission {
                 input_characters: None,
                 resource_id: Some(request_id.clone()),
+                image_task_id: None,
                 lease,
                 quota: None,
                 budget: Default::default(),

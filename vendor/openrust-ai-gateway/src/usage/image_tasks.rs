@@ -1,7 +1,13 @@
-use openrust::database::{DatabaseError, DatabaseResult, Row, Value as SqlValue, query::Record};
+use openrust::database::{
+    DatabaseError, DatabaseResult, Row, Transaction, Value as SqlValue,
+    query::{Builder, Record},
+};
 use serde_json::{Value, json};
 
-use crate::managed_keys::{integer, now, text};
+use crate::{
+    budget::{self, BudgetReservations},
+    managed_keys::{integer, now, text},
+};
 
 use super::UsageStore;
 
@@ -15,16 +21,40 @@ impl UsageStore {
         id: &str,
         owner: &str,
         at: i64,
+        budget: BudgetReservations,
     ) -> DatabaseResult<bool> {
+        let mut record = Record::from([
+            ("id".into(), id.into()),
+            ("owner".into(), owner.into()),
+            ("status".into(), "queued".into()),
+            ("created_at".into(), at.into()),
+            ("expires_at".into(), at.saturating_add(86_400).into()),
+        ]);
+        let holds: Vec<_> = [&budget.group, &budget.account]
+            .into_iter()
+            .flatten()
+            .map(|hold| (&hold.id, hold.atoms))
+            .collect();
+        if !holds.is_empty() {
+            record.insert("budget_hold".into(), json!(holds).to_string().into());
+        }
         self.connection
-            .table(TABLE)
-            .insert(&[Record::from([
-                ("id".into(), id.into()),
-                ("owner".into(), owner.into()),
-                ("status".into(), "queued".into()),
-                ("created_at".into(), at.into()),
-                ("expires_at".into(), at.saturating_add(86_400).into()),
-            ])])
+            .transaction(
+                move |transaction| {
+                    let budget = budget.clone();
+                    let record = record.clone();
+                    Box::pin(async move {
+                        for hold in [&budget.group, &budget.account].into_iter().flatten() {
+                            hold.reserve(transaction).await?;
+                        }
+                        if !transaction.table(TABLE).insert(&[record]).await? {
+                            return Err(DatabaseError::InvalidScalar);
+                        }
+                        Ok(true)
+                    })
+                },
+                3,
+            )
             .await
     }
 
@@ -74,26 +104,30 @@ impl UsageStore {
         } else {
             "failed"
         };
-        let mut query = self
-            .connection
-            .table(TABLE)
-            .r#where("id", "=", id)
-            .r#where("status", "=", "processing")
-            .r#where("claim_deadline", ">", at)
-            .r#where("expires_at", ">", at);
-        if outcome == "failed" {
-            query = query.where_null("response");
-        }
-        let changed = query
-            .update(Record::from([
-                ("status".into(), outcome.into()),
-                ("completed_at".into(), at.into()),
-                ("expires_at".into(), at.saturating_add(86_400).into()),
-                ("http_status".into(), status.into()),
-                ("response".into(), response.to_string().into()),
-            ]))
+        let changed = self
+            .change_image_task(
+                id,
+                move |query| {
+                    let query = query
+                        .r#where("status", "=", "processing")
+                        .r#where("claim_deadline", ">", at)
+                        .r#where("expires_at", ">", at);
+                    if outcome == "failed" {
+                        query.where_null("response")
+                    } else {
+                        query
+                    }
+                },
+                Record::from([
+                    ("status".into(), outcome.into()),
+                    ("completed_at".into(), at.into()),
+                    ("expires_at".into(), at.saturating_add(86_400).into()),
+                    ("http_status".into(), status.into()),
+                    ("response".into(), response.to_string().into()),
+                ]),
+            )
             .await?;
-        if changed != 1 {
+        if !changed {
             return Err(DatabaseError::InvalidScalar);
         }
         Ok(())
@@ -156,22 +190,23 @@ impl UsageStore {
         } else {
             "failed"
         };
-        Ok(self
-            .connection
-            .table(TABLE)
-            .r#where("id", "=", id)
-            .r#where("status", "=", "processing")
-            .r#where("claim_deadline", "<=", at)
-            .r#where("expires_at", ">", at)
-            .update(Record::from([
+        self.change_image_task(
+            id,
+            move |query| {
+                query
+                    .r#where("status", "=", "processing")
+                    .r#where("claim_deadline", "<=", at)
+                    .r#where("expires_at", ">", at)
+            },
+            Record::from([
                 ("status".into(), outcome.into()),
                 ("completed_at".into(), at.into()),
                 ("expires_at".into(), at.saturating_add(86_400).into()),
                 ("http_status".into(), status.into()),
                 ("response".into(), body.to_string().into()),
-            ]))
-            .await?
-            == 1)
+            ]),
+        )
+        .await
     }
 
     pub(crate) async fn expired_image_tasks(
@@ -192,15 +227,86 @@ impl UsageStore {
     }
 
     pub(crate) async fn retire_image_task(&self, id: &str, at: i64) -> DatabaseResult<bool> {
-        Ok(self
-            .connection
-            .table(TABLE)
-            .r#where("id", "=", id)
-            .r#where("expires_at", "<=", at)
-            .r#where("status", "!=", "expired")
-            .update(Record::from([("status".into(), "expired".into())]))
+        self.change_image_task(
+            id,
+            move |query| {
+                query
+                    .r#where("expires_at", "<=", at)
+                    .r#where("status", "!=", "expired")
+            },
+            Record::from([("status".into(), "expired".into())]),
+        )
+        .await
+    }
+
+    async fn change_image_task(
+        &self,
+        id: &str,
+        scope: impl for<'a> Fn(Builder<'a>) -> Builder<'a> + Clone + Send + Sync + 'static,
+        record: Record,
+    ) -> DatabaseResult<bool> {
+        let id = id.to_owned();
+        self.connection
+            .transaction(
+                move |transaction| {
+                    let id = id.clone();
+                    let scope = scope.clone();
+                    let record = record.clone();
+                    Box::pin(async move {
+                        if scope(transaction.table(TABLE).r#where("id", "=", id.as_str()))
+                            .update(record)
+                            .await?
+                            != 1
+                        {
+                            return Ok(false);
+                        }
+                        Self::release_image_budget(transaction, &id, false).await?;
+                        Ok(true)
+                    })
+                },
+                3,
+            )
+            .await
+    }
+
+    pub(super) async fn release_image_budget(
+        transaction: &mut Transaction,
+        id: &str,
+        require_active: bool,
+    ) -> DatabaseResult<()> {
+        let query = transaction.table(TABLE).r#where("id", "=", id);
+        let query = if require_active {
+            let at = now();
+            query
+                .r#where("status", "=", "processing")
+                .r#where("claim_deadline", ">", at)
+                .r#where("expires_at", ">", at)
+        } else {
+            query
+        };
+        let row = query
+            .select(["budget_hold"])
+            .lock_for_update()
+            .first()
             .await?
-            == 1)
+            .ok_or(DatabaseError::InvalidScalar)?;
+        match row.get("budget_hold") {
+            Some(SqlValue::Null) => Ok(()),
+            Some(SqlValue::Text(hold)) => {
+                let reservations: Vec<(String, i64)> =
+                    serde_json::from_str(hold).map_err(|_| DatabaseError::InvalidScalar)?;
+                for (budget_id, atoms) in reservations {
+                    budget::release_reservation(transaction, &budget_id, atoms, 0).await?;
+                }
+                transaction
+                    .table(TABLE)
+                    .r#where("id", "=", id)
+                    .update(Record::from([("budget_hold".into(), SqlValue::Null)]))
+                    .await?;
+                Ok(())
+            }
+            _ => Err(DatabaseError::InvalidScalar),
+        }
     }
 
     pub(crate) async fn remove_expired_image_task(&self, id: &str) -> DatabaseResult<u64> {

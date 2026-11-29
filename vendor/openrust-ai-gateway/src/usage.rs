@@ -573,13 +573,14 @@ impl UsageStore {
 
     pub(crate) async fn begin_many(
         &self,
-        context: &LogContext,
+        context: (&LogContext, Option<String>),
         quota: Option<QuotaReservation>,
         owner: UsageOwner<'_>,
         charges: Option<ChargePlan>,
         budget: BudgetReservations,
         count: usize,
     ) -> DatabaseResult<Option<Vec<UsageAttempt>>> {
+        let (context, image_task_id) = context;
         let ids: Vec<_> = (0..count).map(|_| Str::ulid().to_string()).collect();
         let field = |key: &str| {
             context
@@ -649,7 +650,12 @@ impl UsageStore {
             record.insert("account_budget_id".into(), reservation.id.as_str().into());
             record.insert("reserved_cost_atoms".into(), reservation.atoms.into());
         }
-        if count > 1 || quota.is_some() || charges.is_some() || !budget.is_empty() {
+        if count > 1
+            || quota.is_some()
+            || charges.is_some()
+            || !budget.is_empty()
+            || image_task_id.is_some()
+        {
             let reservation = quota.clone();
             let plan = charges.clone();
             let budget_reservation = budget.clone();
@@ -663,11 +669,16 @@ impl UsageStore {
                         let budget = budget_reservation.clone();
                         let attempts = attempts.clone();
                         let record = record.clone();
+                        let image_task_id = image_task_id.clone();
                         Box::pin(async move {
                             if let Some(reservation) = reservation
                                 && !reservation.reserve(transaction).await?
                             {
                                 return Ok(false);
+                            }
+                            if let Some(id) = image_task_id {
+                                // 接手和重新预占共用事务，写入失败时保留队列原有预占。
+                                Self::release_image_budget(transaction, &id, true).await?;
                             }
                             for attempt in attempts {
                                 for budget in [&budget.group, &budget.account].into_iter().flatten()

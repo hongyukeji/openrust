@@ -133,6 +133,7 @@ async fn connect(request: &mut Request) -> HttpResult {
                     count: 1,
                     charges,
                     resource_id: None,
+                    image_task_id: None,
                     lease,
                     operation: "realtime",
                     hide_chat_usage: false,

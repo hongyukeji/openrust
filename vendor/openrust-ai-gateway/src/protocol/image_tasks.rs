@@ -185,14 +185,36 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
     else {
         return PROTOCOL.error(StatusCode::NOT_FOUND, "model_not_found", "模型不可用");
     };
-    if model.targets_for(endpoint, &key).all(|(target, upstream)| {
-        let mut payload = body.clone();
-        payload["model"] = target.upstream_model.as_str().into();
-        let charges = gateway.charge_plan(&key, name, target, upstream, &payload);
-        gateway
-            .budget_reservations(&key, target, upstream, &mut payload, charges.as_ref())
-            .is_ok_and(|budget| budget.exceeds_daily_limit())
-    }) {
+    let mut budget_error = None;
+    let budgets: Vec<_> = model
+        .targets_for(endpoint, &key)
+        .filter_map(|(target, upstream)| {
+            let mut payload = body.clone();
+            payload["model"] = target.upstream_model.as_str().into();
+            let charges = gateway.charge_plan(&key, name, target, upstream, &payload);
+            match gateway.budget_reservations(
+                &key,
+                target,
+                upstream,
+                &mut payload,
+                charges.as_ref(),
+            ) {
+                Ok(budget) => Some(budget),
+                Err(message) => {
+                    budget_error = Some(message);
+                    None
+                }
+            }
+        })
+        .collect();
+    if budgets.is_empty() {
+        return PROTOCOL.error(
+            StatusCode::BAD_REQUEST,
+            "budget_unbounded",
+            budget_error.unwrap_or("无法确认图片任务预算"),
+        );
+    }
+    if budgets.iter().all(|budget| budget.exceeds_daily_limit()) {
         return PROTOCOL.error(
             StatusCode::TOO_MANY_REQUESTS,
             "budget_exceeded",
@@ -222,9 +244,32 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
     }
     let at = crate::managed_keys::now();
     let owner = key.usage_owner().invocation_scope("image-tasks");
-    if !matches!(store.queue_image_task(&id, &owner, at).await, Ok(true)) {
-        let _ = disk.delete(&path).await;
-        return unavailable();
+    let mut limited = None;
+    let mut queued = false;
+    for budget in budgets {
+        match store.queue_image_task(&id, &owner, at, budget).await {
+            Ok(true) => {
+                queued = true;
+                break;
+            }
+            Err(DatabaseError::InvalidQuery(crate::budget::DENIED)) => {
+                limited = Some(("budget_exceeded", "分组预算不足"));
+            }
+            Err(DatabaseError::InvalidQuery(crate::budget::ACCOUNT_DENIED)) => {
+                limited.get_or_insert(("upstream_budget_exceeded", "上游账户预算不足"));
+            }
+            _ => {
+                limited = None;
+                break;
+            }
+        }
+    }
+    if !queued {
+        let _ = disk.delete_directory(&directory(&id)).await;
+        return match limited {
+            Some((code, message)) => PROTOCOL.error(StatusCode::TOO_MANY_REQUESTS, code, message),
+            None => unavailable(),
+        };
     }
     let location = format!("/v1/images/tasks/{id}");
     Ok(Response::json(
@@ -467,6 +512,10 @@ pub(super) struct Delivery<'a> {
 }
 
 impl Delivery<'_> {
+    pub(super) fn id(&self) -> &str {
+        self.id
+    }
+
     pub(super) fn request_id(&self) -> &str {
         self.request_id
     }

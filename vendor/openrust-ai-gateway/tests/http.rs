@@ -2174,12 +2174,28 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     let poll = response.headers()["location"].to_str()?.to_owned();
     assert_eq!(response.json::<Value>()?["status"], "processing");
     assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
-    let budget = app.artisan(["ai:gateway:budget:show", "images"]).await;
-    budget.assert_successful();
-    assert_eq!(
-        serde_json::from_str::<Value>(&budget.stdout)?["reserved"],
-        "0"
-    );
+    for (name, flag, held) in [
+        ("images", None, "0.04"),
+        ("openai", Some("--account"), "0.02"),
+    ] {
+        let budget = app
+            .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+            .await;
+        budget.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&budget.stdout)?["reserved"],
+            held
+        );
+    }
+    let denied = send(
+        &mut app,
+        "/v1/images/generations/async",
+        Some("Bearer first-caller"),
+        Some(json!({"model":"fixture-image","prompt":"queue budget fixture","n":25})),
+    )
+    .await?;
+    assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(denied.json::<Value>()?["error"]["code"], "budget_exceeded");
     for count in [1, 0] {
         let result = app.artisan(["ai:gateway:images:run"]).await;
         result.assert_successful();
@@ -2328,6 +2344,16 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         );
     }
     assert!(!expired_directory.exists());
+    for (name, flag) in [("images", None), ("openai", Some("--account"))] {
+        let budget = app
+            .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+            .await;
+        budget.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&budget.stdout)?["reserved"],
+            "0"
+        );
+    }
     assert_eq!(db.table("ai_gateway_image_tasks").count("*").await?, 0);
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
     assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
@@ -2343,6 +2369,47 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             1
         );
     }
+    let interrupted = send(
+        &mut app,
+        "/v1/images/generations/async",
+        Some("Bearer first-caller"),
+        Some(json!({"model":"fixture-image","prompt":"interrupted before dispatch"})),
+    )
+    .await?;
+    assert_eq!(interrupted.status(), StatusCode::ACCEPTED);
+    let before_dispatch = interrupted.json::<Value>()?;
+    let before_dispatch_id = before_dispatch["id"].as_str().unwrap();
+    db.table("ai_gateway_image_tasks")
+        .r#where("id", "=", before_dispatch_id)
+        .update(
+            [
+                ("status".into(), "processing".into()),
+                ("claim_deadline".into(), 1_i64.into()),
+            ]
+            .into_iter()
+            .collect(),
+        )
+        .await?;
+    for recovered in [1, 0] {
+        let recovery = app.artisan(["ai:gateway:images:recover"]).await;
+        recovery.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&recovery.stdout)?["recovered"],
+            recovered
+        );
+    }
+    for (name, flag) in [("images", None), ("openai", Some("--account"))] {
+        let budget = app
+            .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+            .await;
+        budget.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&budget.stdout)?["reserved"],
+            "0"
+        );
+    }
+    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     let interrupted = send(
         &mut app,
         "/v1/images/generations/async",
@@ -2834,27 +2901,15 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         path,
         token,
         Some(json!({
-            "model":"fixture-image","prompt":"over budget","image":image,"mask":image,"n":2
+            "model":"fixture-image","prompt":"over budget","image":image,"mask":image,"n":3
         })),
     )
     .await?;
-    assert_eq!(over_budget.status(), StatusCode::ACCEPTED);
-    let worker = app.artisan(["ai:gateway:images:run"]).await;
-    worker.assert_successful();
+    assert_eq!(over_budget.status(), StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(
-        serde_json::from_str::<Value>(&worker.stdout)?["processed"],
-        1
+        over_budget.json::<Value>()?["error"]["code"],
+        "budget_exceeded"
     );
-    let rejected = send(
-        &mut app,
-        over_budget.headers()["location"].to_str()?,
-        token,
-        None,
-    )
-    .await?
-    .json::<Value>()?;
-    assert_eq!(rejected["status"], "failed");
-    assert_eq!(rejected["error"]["code"], "budget_exceeded");
     let repeated = app.artisan(["ai:gateway:images:run"]).await;
     repeated.assert_successful();
     assert_eq!(
@@ -3960,7 +4015,7 @@ fn background_app_with_schedule(
                     json!({"currency":"USD","input":"0","output":"0","image":"0.04"});
             }
             if matches!(background_prefix.as_deref(), Some("igs_" | "ige_")) {
-                let daily_limit = if background_prefix.as_deref() == Some("igs_") { "1" } else { "0.12" };
+                let daily_limit = if background_prefix.as_deref() == Some("igs_") { "1" } else { "0.16" };
                 let budget = json!({"currency":"USD","daily_limit":daily_limit,"max_output_tokens":5});
                 gateway["groups"]["images"] = json!({"models":["fixture-image"],"budget":budget});
                 gateway["keys"]["general"]["group"] = "images".into();

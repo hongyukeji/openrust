@@ -66,6 +66,8 @@ mod image_batch_output_migration;
 mod image_batch_parent_migration;
 #[path = "../database/migrations/2026_11_28_000030_add_claim_deadline_to_ai_gateway_image_tasks.rs"]
 mod image_claim_migration;
+#[path = "../database/migrations/2026_11_29_000038_add_budget_hold_to_ai_gateway_image_tasks.rs"]
+mod image_task_budget_migration;
 #[path = "../database/migrations/2026_11_28_000029_create_ai_gateway_image_tasks_table.rs"]
 mod image_tasks_migration;
 #[path = "../database/migrations/2026_11_27_000024_add_input_characters_to_ai_gateway_usage.rs"]
@@ -290,6 +292,10 @@ static USAGE_MIGRATIONS: &[MigrationEntry] = &[
         "vendor/openrust-ai-gateway/database/migrations/2026_11_28_000037_create_ai_gateway_cost_pull_checkpoints_table.rs",
         &cost_pull_checkpoints_migration::MIGRATION,
     ),
+    MigrationEntry::new(
+        "vendor/openrust-ai-gateway/database/migrations/2026_11_29_000038_add_budget_hold_to_ai_gateway_image_tasks.rs",
+        &image_task_budget_migration::MIGRATION,
+    ),
 ];
 
 #[derive(Default, Deserialize)]
@@ -484,6 +490,10 @@ impl ServiceProvider for AiGatewayServiceProvider {
                     (
                         "database/migrations/2026_11_28_000037_create_ai_gateway_cost_pull_checkpoints_table.rs",
                         include_bytes!("../database/migrations/2026_11_28_000037_create_ai_gateway_cost_pull_checkpoints_table.rs"),
+                    ),
+                    (
+                        "database/migrations/2026_11_29_000038_add_budget_hold_to_ai_gateway_image_tasks.rs",
+                        include_bytes!("../database/migrations/2026_11_29_000038_add_budget_hold_to_ai_gateway_image_tasks.rs"),
                     ),
                 ],
                 "ai-gateway-migrations",

@@ -1263,3 +1263,5 @@ B06 补验异步图片在队列中到期。由公开入口创建任务后将其�
 B06 在异步图片入队前核对可用连接的单任务费用上限。所有可用连接的报价都超过相应的每日预算时返回 429。Windows 三库验收覆盖五张图片编辑的入队拒绝及正常编辑继续完成，SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-image-enqueue-budget-cap-*.log。排队期原子预算预占和 Worker 接续仍待实现。
 
 B06 统一 multipart 图片编辑的数量校验。`n` 在解析时转成正整数，入队前按同一个数量计算费用上限，Worker 重新解析原始请求后向上游发送该数量。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，覆盖 n=5 入队返回 429、n=0 返回 400、n=1 完成交付及费用核对。日志位于 `target/tmp/moderation-win-02f9871d9/gateway-b06-multipart-count-*.log`。
+
+B06 异步图片入队时在同一事务写任务并预占分组与上游账户预算。Worker 在用量尝试事务内接续预占，失败的尝试会回滚。排队到期、出站前中断恢复及任务失败会在任务状态事务内释放尚未接续的预占。回滚迁移前需处理或清理仍有预占的任务，以免丢失释放依据。Windows SQLite 异步图片筛选 3 项通过，公共 HTTPS 夹具 1 项按定义忽略。PostgreSQL 18.7 和 MySQL 8.4.13 各使用独立验收批次通过生成及编辑 2 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b06-queue-hold-*.log。供应商实机取消和正式账单待有权限的账号和账单。

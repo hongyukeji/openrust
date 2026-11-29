@@ -1068,6 +1068,7 @@ impl Gateway {
             AttemptAdmission {
                 input_characters: None,
                 resource_id: Some(task.id.clone()),
+                image_task_id: None,
                 lease,
                 quota: None,
                 budget,
@@ -1097,6 +1098,7 @@ impl Gateway {
         let admission = AttemptAdmission {
             input_characters: None,
             resource_id: Some(format!("cachedContents/{}", cache.id)),
+            image_task_id: None,
             lease,
             quota: None,
             budget: BudgetReservations::default(),
@@ -1147,6 +1149,7 @@ impl Gateway {
             operation,
             hide_chat_usage,
             resource_id,
+            image_task_id,
             input_characters,
         } = admission;
         let mut context: openrust::log::LogContext = [
@@ -1187,7 +1190,7 @@ impl Gateway {
                 }
                 store
                     .begin_many(
-                        &context,
+                        (&context, image_task_id),
                         reservation,
                         key.usage_owner(),
                         charges,
@@ -1412,6 +1415,7 @@ pub(crate) struct AttemptAdmission {
     pub(crate) charges: Option<ChargePlan>,
     pub(crate) operation: &'static str,
     pub(crate) resource_id: Option<String>,
+    pub(crate) image_task_id: Option<String>,
     pub(crate) hide_chat_usage: bool,
 }
 
