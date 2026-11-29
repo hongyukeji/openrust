@@ -99,6 +99,12 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["gemini"] =
                     json!({"key_env":"GEMINI_CALLER_KEY","models":["gemini-public"]});
             }
+            if env.get("AZURE_COUNT_KEY").is_some() {
+                gateway["models"]["azure-count"] =
+                    json!({"provider":"azure","model":"private-deployment"});
+                gateway["keys"]["azure-count"] =
+                    json!({"key_env":"AZURE_COUNT_KEY","models":["azure-count"]});
+            }
             if env.get("MISTRAL_CALLER_KEY").is_some() {
                 gateway["models"]["mistral-public"] = json!({
                     "provider":"mistral","model":"mistral-private",
@@ -1207,6 +1213,77 @@ async fn public_count_routes_use_vertex_native_counts() -> Result<(), TestError>
             .to_string(),
         ))?;
     assert_eq!(app.call(request).await?.status(), StatusCode::BAD_REQUEST);
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn azure_count_uses_compatible_path_and_preserves_upstream_rejection() -> Result<(), TestError>
+{
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/openai/v1/responses/input_tokens",
+        axum::routing::post(
+            |headers: http::HeaderMap, body: axum::body::Bytes| async move {
+                let input: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(headers["api-key"], "azure-fixture");
+                assert!(!headers.contains_key("authorization"));
+                assert_eq!(input["model"], "private-deployment");
+                let (status, response) = if input["input"] == "count me" {
+                    (StatusCode::OK, json!({"input_tokens":7}))
+                } else {
+                    assert_eq!(input["input"][0]["content"], "missing");
+                    (
+                        StatusCode::NOT_FOUND,
+                        json!({"error":{"message":"private upstream detail"}}),
+                    )
+                };
+                (
+                    status,
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    response.to_string(),
+                )
+            },
+        ),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<true>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nAZURE_OPENAI_URL=http://{address}\nAZURE_OPENAI_API_KEY=azure-fixture\nAZURE_COUNT_KEY=azure-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+        ),
+    )?;
+    for (path, body, status) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"azure-count","input":"count me"}),
+            StatusCode::OK,
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"azure-count","messages":[{"role":"user","content":"missing"}]}),
+            StatusCode::NOT_FOUND,
+        ),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer azure-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), status, "{path}");
+        let body = response.json::<Value>()?;
+        if status == StatusCode::OK {
+            assert_eq!(
+                body,
+                json!({"object":"response.input_tokens","input_tokens":7})
+            );
+        } else {
+            assert_eq!(body["error"]["type"], "not_found_error");
+            assert!(!body.to_string().contains("private upstream detail"));
+        }
+    }
     upstream.abort();
     Ok(())
 }

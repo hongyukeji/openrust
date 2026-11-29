@@ -184,6 +184,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] Windows x64 回环验证 Azure OpenAI 预设的两个计数入口均使用 `/openai/v1/responses/input_tokens`、`api-key` 和实际部署名。夹具覆盖成功计数与上游 404，网关保留 404 并隐藏上游说明。计数套件 11 项通过。Microsoft REST 参考列出 Responses 生成与资源入口，计数路径的实际可用性仍待 E11 的正式部署验证。日志见 `target/tmp/ai-s01-chat/g08-azure-count-windows.log`。[Azure OpenAI Responses REST 参考](https://learn.microsoft.com/en-us/rest/api/aifoundry/azureopenai/responses)
   - [x] Windows x64 回环验证 OpenAI 原生计数经 Responses 与 Messages 两条入口保留明确零。OpenAI 返回缺失计数或负数时，两条入口分别返回各协议的 502 错误。计数套件 10 项通过，日志见 `target/tmp/ai-s01-chat/g08-openai-count-windows.log`。[OpenAI 输入计数契约](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count)
   - [x] Windows 回环验证两条入口跳过不支持计数的首选连接，使用支持计数的备选连接。仅有生成连接时返回协议对应的 400。
   - [x] Windows 回环验证分组未授权计数连接时，两条入口均在出站前拒绝，已授权密钥仍可使用备选连接。
