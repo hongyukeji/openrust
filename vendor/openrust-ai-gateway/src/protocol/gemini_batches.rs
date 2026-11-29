@@ -258,9 +258,12 @@ pub(super) async fn submit(
             upstream_name: None,
             endpoint,
             item_count: count,
-            result_keys: vertex
-                .and(source_keys)
-                .map(|keys| keys.iter().flatten().cloned().collect()),
+            result_keys: match presentation {
+                Presentation::Native(_) => None,
+                Presentation::Image { source_keys, .. } => {
+                    Some(source_keys.iter().flatten().cloned().collect())
+                }
+            },
             downloaded_at: None,
             output_deleted_at: None,
             parent_id: match presentation {
@@ -569,7 +572,8 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
                 Err(error) => return error,
             };
             if let Some(file) = download::upstream_file(&job) {
-                let stream = match download::result_stream(store, &batch, target, file).await {
+                let stream = match download::result_stream(store, &batch, target, file, false).await
+                {
                     Ok(stream) => stream,
                     Err(error) => return error,
                 };
@@ -696,7 +700,7 @@ pub(super) async fn read_image_results(
     let Some(file) = download::upstream_file(&job) else {
         return present(store, batch, job).await;
     };
-    let stream = download::result_stream(store, batch, target, file).await?;
+    let stream = download::result_stream(store, batch, target, file, true).await?;
     futures_util::pin_mut!(stream);
     let mut rows = Vec::new();
     let mut size = 0_usize;
@@ -835,7 +839,7 @@ pub(super) async fn delete_image_results(
     }
     let file = download::upstream_file(&job).map(str::to_owned);
     if let Some(file) = &file {
-        match download::result_stream(store, batch, target, file).await {
+        match download::result_stream(store, batch, target, file, true).await {
             Ok(stream) => {
                 futures_util::pin_mut!(stream);
                 while let Some(row) = stream.next().await {

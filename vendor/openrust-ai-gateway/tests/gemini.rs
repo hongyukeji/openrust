@@ -547,6 +547,10 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "upload-second",
             "public-second",
             "get-second",
+            "file-job",
+            "file-body-duplicate",
+            "file-job",
+            "file-body-foreign",
             "file-job-pending",
             "file-job",
             "file-body-pending",
@@ -585,7 +589,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 "get-second" | "content" | "file-job" | "file-job-pending" => {
                     "GET /v1beta/batches/private-second HTTP/1.1"
                 }
-                "file-body" | "file-body-pending" => {
+                "file-body" | "file-body-pending" | "file-body-duplicate" | "file-body-foreign" => {
                     "GET /download/v1beta/files/image-results:download?alt=media HTTP/1.1"
                 }
                 "delete-output" => "DELETE /v1beta/files/image-results HTTP/1.1",
@@ -684,13 +688,21 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 ).as_bytes()).await?;
                 continue;
             }
-            if operation == "file-body" {
+            if matches!(
+                operation,
+                "file-body" | "file-body-duplicate" | "file-body-foreign"
+            ) {
                 let content = json!({"candidates":[{"content":{"parts":[
                     {"inlineData":{"mimeType":"image/png","data":BATCH_PNG}}
                 ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1}});
+                let second_key = match operation {
+                    "file-body-duplicate" => "image.square.square_01",
+                    "file-body-foreign" => "image.foreign.foreign",
+                    _ => "image.square.square_02",
+                };
                 let body = [
                     json!({"key":"image.square.square_01","response":content}),
-                    json!({"key":"image.square.square_02","response":content}),
+                    json!({"key":second_key,"response":content}),
                     json!({"key":"image.triangle.triangle","status":{"code":13,"message":"private failure"}}),
                 ].map(|row| row.to_string()).join("\n");
                 socket.get_mut().write_all(format!(
@@ -865,14 +877,6 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             .header("authorization", format!("Bearer {token}"))
             .body(Body::empty())
     };
-    for _ in 0..2 {
-        let pending = app.call(delete("image-caller")?).await?;
-        assert_eq!(pending.status(), StatusCode::CONFLICT);
-        assert_eq!(
-            pending.json::<Value>()?["error"]["code"],
-            "batch_usage_pending"
-        );
-    }
     let export = |token: &str| {
         http::Request::get(format!(
             "/v1/images/batches/{second_id}/download?max_items=1"
@@ -884,6 +888,17 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         app.call(export("text-caller")?).await?.status(),
         StatusCode::NOT_FOUND
     );
+    for request in [delete("image-caller")?, export("image-caller")?] {
+        assert_eq!(app.call(request).await?.status(), StatusCode::BAD_GATEWAY);
+    }
+    for _ in 0..2 {
+        let pending = app.call(delete("image-caller")?).await?;
+        assert_eq!(pending.status(), StatusCode::CONFLICT);
+        assert_eq!(
+            pending.json::<Value>()?["error"]["code"],
+            "batch_usage_pending"
+        );
+    }
     let archive = app.call(export("image-caller")?).await?;
     archive.assert_ok();
     assert_eq!(archive.headers()["content-type"], "application/zip");

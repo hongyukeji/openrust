@@ -1,4 +1,4 @@
-use std::io::Error;
+use std::{collections::HashSet, io::Error};
 
 use axum::body::Bytes;
 use futures_util::{Stream, StreamExt};
@@ -88,7 +88,7 @@ pub(super) async fn serve(request: &mut Request) -> HttpResult {
     let Some(file) = upstream_file(&job) else {
         return not_found();
     };
-    let stream = match result_stream(store, &batch, target, file).await {
+    let stream = match result_stream(store, &batch, target, file, false).await {
         Ok(stream) => stream,
         Err(error) => return error,
     };
@@ -108,6 +108,7 @@ pub(super) async fn result_stream(
     batch: &Batch,
     target: &Target,
     file: &str,
+    require_image_keys: bool,
 ) -> Result<impl Stream<Item = Result<Bytes, Error>> + use<>, HttpResult> {
     let provider = target
         .provider
@@ -124,7 +125,7 @@ pub(super) async fn result_stream(
     let batch = batch.clone();
     let store = store.clone();
     Ok(async_stream::try_stream! {
-        let mut rows = JsonLines::new();
+        let mut rows = JsonLines::new(require_image_keys);
         let mut buffer = Vec::new();
         let mut last = None;
         while let Some(chunk) = body.next().await {
@@ -165,13 +166,15 @@ pub(super) async fn result_stream(
 struct JsonLines {
     count: i32,
     usage: BatchUsage,
+    image_keys: Option<HashSet<String>>,
 }
 
 impl JsonLines {
-    fn new() -> Self {
+    fn new(require_image_keys: bool) -> Self {
         Self {
             count: 0,
             usage: BatchUsage::new(),
+            image_keys: require_image_keys.then(HashSet::new),
         }
     }
 
@@ -180,6 +183,24 @@ impl JsonLines {
             return Err(invalid_file());
         }
         let mut row: Value = serde_json::from_slice(line).map_err(|_| invalid_file())?;
+        let image_key = if let Some(seen) = &mut self.image_keys {
+            let key = row["metadata"]["key"]
+                .as_str()
+                .or_else(|| row["key"].as_str())
+                .filter(|key| !key.is_empty())
+                .ok_or_else(invalid_file)?;
+            if batch
+                .result_keys
+                .as_ref()
+                .is_some_and(|expected| !expected.contains(key))
+                || !seen.insert(key.to_owned())
+            {
+                return Err(invalid_file());
+            }
+            Some(key)
+        } else {
+            None
+        };
         if row["response"].is_object() && row["error"].is_null() && row["status"].is_null() {
             self.usage.observe(batch, &row["response"]);
             rename_model(&mut row["response"], &batch.model);
@@ -197,7 +218,9 @@ impl JsonLines {
             rename_model(&mut row, &batch.model);
         } else if row["code"].is_i64() {
             self.usage.partial = true;
-            let key = row.get("key").cloned();
+            let key = image_key
+                .map(|key| Value::String(key.to_owned()))
+                .or_else(|| row.get("key").cloned());
             redact_error(&mut row);
             if let Some(key) = key {
                 row["key"] = key;

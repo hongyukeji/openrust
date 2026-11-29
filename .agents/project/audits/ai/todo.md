@@ -259,6 +259,7 @@
   - [x] Vertex 应用重新装配后使用同一服务身份的新令牌继续查询、导出和清理原批次，Windows 三库验证不同服务身份不可读取。
   - [ ] Vertex 真实项目待验。
 - [ ] **G12 图片批次任务项和结果**。验证单项内容、批量导出、结果清理、部分失败和可重试性。
+  - [x] 新建 Gemini 文件型图片批次保存提交项键。结算前校验 JSONL 结果键非空、唯一并属于当前批次，历史任务缺少提交项键时仍校验非空和唯一。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证重复键清理和陌生键导出返回 502，随后清理仍报告用量待确认，供应商更正后可导出并清理。日志见 `target/tmp/ai-s01-chat/g12-gemini-result-keys-*.log`。
   - [x] Gemini 文件型图片批次已报成功但尚未给出结果文件，或结果文件下载仍返回 404 时，清理入口返回 409 `batch_usage_pending`，保留读取和重试入口。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 复验结果到达后导出和重复清理，上游只收到一次删除。日志见 `target/tmp/ai-s01-chat/g12-gemini-cleanup-*.log`。
   - [x] Vertex 成功或部分成功的批次在用量结算前保留本地记录。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证 `DELETE /v1/images/batches/{id}` 在成功终态尚无结果时返回 409 `batch_usage_pending`，结果到达后仍可读取并结算，最终删除返回 204。日志见 `target/tmp/ai-s01-chat/g12-vertex-delete-*.log`。
   - [x] Vertex 成功终态先于 Cloud Storage 输出到达时，清理入口返回 409 `batch_usage_pending`，任务维持可读取和可重试状态。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均验证随后拒绝无效结果、读取有效结果、结算及清理。日志见 `target/tmp/ai-s01-chat/g12-vertex-cleanup-*.log`。
