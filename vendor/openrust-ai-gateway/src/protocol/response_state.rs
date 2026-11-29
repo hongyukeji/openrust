@@ -973,11 +973,13 @@ async fn finish_background(
     // 终态的上游用量可确认为成本。失败、取消和不完整响应不产生下游应收。
     context.insert("confirmed_error_usage".into(), json!(true));
     let mut settlement = Settlement::from_context(outcome, &context, true);
-    if outcome == "completed" && settlement.state != "final" {
-        // 已完成的响应仍可能补报用量，保留原尝试与预占供后续查询。
+    settlement.reported_cost_usd = usage.cost_in_usd_ticks.map(Amount::from_usd_ticks);
+    if (outcome == "completed" && settlement.state != "final")
+        || (settlement.state == "partial" && settlement.reported_cost_usd.is_none())
+    {
+        // 已返回的部分计数还不足以核算费用，继续等待上游补报用量。
         return Ok(false);
     }
-    settlement.reported_cost_usd = usage.cost_in_usd_ticks.map(Amount::from_usd_ticks);
     store
         .finish_background(attempt, &background_resource(id), settlement)
         .await

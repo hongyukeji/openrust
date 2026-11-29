@@ -1281,3 +1281,5 @@ B07 方舟创建接口没有可执行的单任务输出 Token 上限。Windows S
 B08 后台 Responses 取消终态验收。两侧先各预占 USD 0.15，取消返回供应商用量后仅结算 USD 0.09 成本，分组应收为零，两侧预占均归零。重复取消保留一条用量和两条方向费用记录。Windows SQLite 的后台响应筛选 5 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过取消定向测试 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-background-cancel-*.log。
 
 B08 后台 Responses 已完成但尚未收到足以结算的 Token 用量时，恢复命令报告 pending，继续保留原尝试和预占。用量补报后按原费率快照结算一次。Windows SQLite 后台响应 5 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过恢复专项 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-delayed-usage-*.log。
+
+B08 后台 Responses 取消终态若只有部分用量且未报告费用，则保留原尝试和账户预算预占。Windows SQLite 后台响应 5 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过取消定向验收 1 项，覆盖仅收到输入 Token 后继续保留 USD 0.15 预占，补齐用量后仅实扣一次 USD 0.09，分组应收为零。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-partial-cancel-*.log。

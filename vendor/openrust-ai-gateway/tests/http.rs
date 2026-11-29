@@ -3110,6 +3110,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let cancel_path = "POST /private/v1/responses/resp_fixture/cancel HTTP/1.1";
         let cancellation_requests = [
             json_requests[0],
+            (cancel_path, "cancelled_partial"),
             (cancel_path, "cancelled"),
             (cancel_path, "cancelled"),
         ];
@@ -3227,6 +3228,11 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                 let mut response = response;
                 response["object"] = json!("invalid");
                 response["status"] = json!("completed");
+                ("application/json", response.to_string())
+            } else if status == "cancelled_partial" {
+                let mut response = response;
+                response["status"] = json!("cancelled");
+                response["usage"] = json!({"input_tokens":14});
                 ("application/json", response.to_string())
             } else if status == "completed_without_usage" {
                 let mut response = response;
@@ -3371,6 +3377,22 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             );
         }
         let cancel = format!("/v1/responses/{id}/cancel");
+        let partial = send(&mut app, &cancel, token, Some(json!({}))).await?;
+        partial.assert_ok();
+        assert_eq!(partial.json::<Value>()?["status"], "cancelled");
+        let pending = app.artisan(["ai:gateway:usage:list"]).await;
+        pending.assert_successful();
+        let pending: Value = serde_json::from_str(&pending.stdout)?;
+        assert_eq!(pending["usage"].as_array().unwrap().len(), 1);
+        assert!(pending["usage"][0]["finished_at"].is_null());
+        let balance = app
+            .artisan(["ai:gateway:budget:show", "openai", "--account"])
+            .await;
+        balance.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+            "0.15"
+        );
         for _ in 0..2 {
             let response = send(&mut app, &cancel, token, Some(json!({}))).await?;
             response.assert_ok();
