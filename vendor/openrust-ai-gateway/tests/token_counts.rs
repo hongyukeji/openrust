@@ -102,7 +102,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
             }
             if env.get("VERTEX_COUNT_URL").is_some() {
                 gateway["models"] = json!({"vertex-count":{"provider":"vertex","model":"gemini-fixture",
-                    "endpoints":["messages/count_tokens","responses/input_tokens"]}});
+                    "endpoints":["messages/count_tokens","responses/input_tokens","countTokens"]}});
                 gateway["keys"] = json!({"vertex":{"key_env":"VERTEX_COUNT_KEY","models":["vertex-count"]}});
             }
             let mut values = std::collections::BTreeMap::from([
@@ -878,7 +878,7 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
 }
 
 #[tokio::test]
-async fn both_public_count_routes_use_vertex_native_counts() -> Result<(), TestError> {
+async fn public_count_routes_use_vertex_native_counts() -> Result<(), TestError> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let router = axum::Router::new().route(
@@ -920,9 +920,17 @@ async fn both_public_count_routes_use_vertex_native_counts() -> Result<(), TestE
                 json!({"model":"vertex-count","messages":[{"role":"user","content":input}],"system":"系统指令"}),
                 json!({"input_tokens":0}),
             ),
+            (
+                "/v1beta/models/vertex-count:countTokens",
+                json!({"generateContentRequest":{"model":"models/vertex-count",
+                    "contents":[{"role":"user","parts":[{"text":input}]}],
+                    "systemInstruction":{"parts":[{"text":"系统指令"}]}}}),
+                json!({"totalTokens":0}),
+            ),
         ] {
             let request = http::Request::post(path)
                 .header("authorization", "Bearer vertex-caller")
+                .header("x-goog-api-key", "vertex-caller")
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))?;
             let response = app.call(request).await?;
@@ -932,6 +940,15 @@ async fn both_public_count_routes_use_vertex_native_counts() -> Result<(), TestE
             }
         }
     }
+    let request = http::Request::post("/v1beta/models/vertex-count:countTokens")
+        .header("x-goog-api-key", "vertex-caller")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"generateContentRequest":{"model":"models/gemini-fixture",
+                "contents":[{"role":"user","parts":[{"text":"不得出站"}]}]}})
+            .to_string(),
+        ))?;
+    assert_eq!(app.call(request).await?.status(), StatusCode::BAD_REQUEST);
     upstream.abort();
     Ok(())
 }

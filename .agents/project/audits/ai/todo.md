@@ -89,6 +89,7 @@
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
   - [x] Vertex 两条入口接入原生 publisher 模型 CountTokens，Windows 回环验证项目、地区、认证、系统指令及计数响应。
+  - [x] Vertex 的 Gemini 兼容 countTokens 路由通过 Windows 回环，覆盖请求封装展开、公开模型绑定和异常计数。
   - [x] Bedrock 两条入口均调用原生 CountTokens，Windows 回环验证系统指令、明确零，以及缺失或负数计数返回 502。
   - [x] Anthropic 原生计数保留明确零及原生响应字段，拒绝缺失或负数，Windows 回环验证生成用量留空。
   - [x] 两条公开计数入口可将内联文本和系统指令转换为 Gemini 原生 `countTokens`。Windows 回环验证了出站格式、明确零、异常计数和不支持输入的拒绝。
