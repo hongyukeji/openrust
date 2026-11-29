@@ -332,6 +332,7 @@ async fn http_fixture_with_status(
             assert_eq!(line.trim_end(), format!("POST /{version}/{path} HTTP/1.1"));
             let mut size = 0;
             let mut authorized = false;
+            let mut usage_context = serde_json::Map::new();
             loop {
                 line.clear();
                 assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
@@ -345,11 +346,23 @@ async fn http_fixture_with_status(
                 if key.eq_ignore_ascii_case(auth_header) {
                     authorized = value.trim() == auth_value;
                 }
+                for name in [
+                    openrust_ai::INVOCATION_HEADER,
+                    openrust_ai::MODEL_TURN_HEADER,
+                ] {
+                    if key.eq_ignore_ascii_case(name) {
+                        usage_context.insert(name.into(), value.trim().into());
+                    }
+                }
             }
             assert!(authorized);
             let mut body = vec![0; size];
             socket.read_exact(&mut body).await.unwrap();
-            requests.push(serde_json::from_slice(&body).unwrap());
+            let mut request: Value = serde_json::from_slice(&body).unwrap();
+            if !usage_context.is_empty() {
+                request["fixture_usage_context"] = usage_context.into();
+            }
+            requests.push(request);
             let header = format!(
                 "HTTP/1.1 {status} Fixture\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 payload.len()
@@ -1546,7 +1559,15 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
-            .with_config(support::config)
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                for provider in ["openai", "deepseek"] {
+                    ai["providers"][provider]["forward_usage_context"] = true.into();
+                }
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
             .with_routing(Routing::default().web(|| {
                 Route::get("/buffered-tool-failover", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -1617,6 +1638,23 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
     let backup = deepseek_requests.await?;
     assert_eq!(backup.len(), 6);
     assert!(backup.iter().all(|attempt| attempt["model"] == "backup"));
+    let mut ids = std::collections::HashSet::new();
+    for (primary, backup) in attempts.iter().zip(backup.chunks_exact(2)) {
+        let context = &primary["fixture_usage_context"];
+        let invocation = context[openrust_ai::INVOCATION_HEADER].as_str().unwrap();
+        assert_eq!(invocation.len(), 26);
+        assert!(ids.insert(invocation));
+        assert_eq!(context[openrust_ai::MODEL_TURN_HEADER], "0");
+        assert_eq!(&backup[0]["fixture_usage_context"], context);
+        assert_eq!(
+            backup[1]["fixture_usage_context"][openrust_ai::INVOCATION_HEADER],
+            invocation
+        );
+        assert_eq!(
+            backup[1]["fixture_usage_context"][openrust_ai::MODEL_TURN_HEADER],
+            "1"
+        );
+    }
     for continuation in [&backup[1], &backup[3], &backup[5]] {
         let tool_output = continuation["messages"].as_array().unwrap().last().unwrap()["content"]
             .as_str()
