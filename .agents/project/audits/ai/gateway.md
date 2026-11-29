@@ -809,7 +809,9 @@ Windows 三库对四个视频任务逐次核对预算。创建后分组分别预
 
 ### Seedance／方舟视频任务
 
-上游具名 `openai-compatible` 连接与网关公开模型均通过 `ark_video_tasks` 启用。创建、查询和删除支持 `/api/v3`、`/v3`、`/v1` 前缀。配置 `unversioned_paths` 后也支持无版本入口。网关按创建 Key、公开模型和原上游连接保存任务。查询返回网关任务 ID 和公开模型，任务状态和已授权的结果地址沿用供应商契约。样片引用使用同一 Key 与连接持有的网关 ID。客户端通过网关查询状态，提交时拒绝自带回调地址。应用分组预算、账户预算或输出 Token 配额时，方舟视频创建暂拒绝出站，直到该路径可登记对应的预占和结算。
+上游具名 `openai-compatible` 连接与网关公开模型均通过 `ark_video_tasks` 启用。创建、查询和删除支持 `/api/v3`、`/v3`、`/v1` 前缀。配置 `unversioned_paths` 后也支持无版本入口。网关按创建 Key、公开模型和原上游连接保存任务。查询返回网关任务 ID 和公开模型，任务状态和已授权的结果地址沿用供应商契约。样片引用使用同一 Key 与连接持有的网关 ID。客户端通过网关查询状态，提交时拒绝自带回调地址。
+
+启用分组或账户货币预算时，使用对应币种的下游或上游价表 `video_max_cost` 预占单任务费用上限。下游上限随分组倍率调整。运营方应按模型允许的请求范围配置上限。终态按输出 Token 结算应收，确认排队取消时释放预占，上游成本待核销时保留账户预占。当前输出 Token 配额仍会拒绝方舟视频创建。
 
 Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 回环验证四种前缀、上游 Bearer 凭据、公开模型重写、操作权限、跨 Key 查询与删除拒绝、样片引用隔离、删除后查询取消状态。日志为 `gateway-ark-videos*.log`。SQLite 复跑 xAI 路由通过，日志为 `gateway-ark-xai-regression.log`。真实方舟项目和权限见 E07。
 
@@ -1269,3 +1271,5 @@ B06 异步图片入队时在同一事务写任务并预占分组与上游账户�
 B07 方舟视频创建登记一次出站用量尝试，原任务 ID 与上游任务 ID 在同一事务登记。公开查询在已确认成功时使用 usage.completion_tokens 结算下游应收，重复查询仅入账一次，已取消任务无应收。上游成本保留待核对，因为实际资费取决于模型、输入素材和工具。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项方舟测试，SQLite 另通过 1 项 xAI 视频回归。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-token-*.log。硬预算、后台查账和正式上游成本仍待补齐。
 
 B07 方舟视频使用 ai:gateway:videos:recover --ark 按批查询已登记任务，沿用原模型与上游连接归属。后台认领后延迟下一次查账，响应中的任务 ID 必须与登记值一致。终态与 HTTP 查询复用同一套原子结算。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过方舟定向验收 1 项，覆盖错误任务 ID、认领后的重试窗口、终态恢复和后续重复查询。SQLite 的 xAI 视频回归也通过。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-recover-*.log。
+
+B07 方舟视频货币硬预算使用上下游价表的 video_max_cost 预占单任务费用。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过方舟预算定向验收 1 项，验证 USD 分组、CNY 账户各自耗尽拒绝，取消释放，成功任务应收实扣并保留待核销成本。SQLite 另通过 xAI 视频回归 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-budget-*.log。

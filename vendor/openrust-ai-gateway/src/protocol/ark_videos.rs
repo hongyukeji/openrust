@@ -7,7 +7,8 @@ use openrust::{
 use serde_json::{Value, json};
 
 use super::{
-    Admission, Gateway, HttpResult, Protocol, Target, admit, authorize, request_too_large,
+    Admission, Gateway, HttpResult, Protocol, Target, UsageAdmission, admit, authorize,
+    request_too_large,
 };
 use crate::{
     session_affinity,
@@ -78,9 +79,13 @@ async fn create(request: &mut Request) -> HttpResult {
     else {
         return not_found();
     };
-    if key.live_has_budget_or_quota(target) {
-        return invalid("方舟视频任务暂无法核定当前预算或配额");
+    if key.output_quota().is_some() {
+        return invalid("方舟视频任务暂无法核定输出 Token 配额");
     }
+    let pricing = match gateway.video_charges(&key, &model, target, None) {
+        Ok(pricing) => pricing,
+        Err(message) => return invalid(message),
+    };
     if let Some(response) = admit(&key, PROTOCOL).await? {
         return Ok(response);
     }
@@ -111,23 +116,29 @@ async fn create(request: &mut Request) -> HttpResult {
         scope,
         upstream_id: String::new(),
     };
-    if store.reserve_ark_video(&task, &owner).await.is_err() {
-        return unavailable();
-    }
-    let charges = gateway.video_charge_plan(&key, &task.model, target);
-    let Ok(mut attempt) = gateway
+    let mut attempt = match gateway
         .video_usage(
             &key,
             (&task.id, &task.model, ENDPOINT),
             target,
             ENDPOINT,
             None,
-            (charges, Default::default()),
+            pricing,
         )
         .await
-    else {
-        return unavailable();
+    {
+        Ok(attempt) => attempt,
+        Err(UsageAdmission::BudgetLimited(retry)) => {
+            return budget_exceeded("budget_exceeded", "分组货币预算不足", retry);
+        }
+        Err(UsageAdmission::AccountBudgetLimited(retry)) => {
+            return budget_exceeded("account_budget_exceeded", "上游连接成本预算不足", retry);
+        }
+        Err(_) => return unavailable(),
     };
+    if store.reserve_ark_video(&task, &owner).await.is_err() {
+        return unavailable();
+    }
     if !attempt.begin_dispatch().await {
         return unavailable();
     }
@@ -365,6 +376,12 @@ fn provider_error(status: StatusCode) -> HttpResult {
 
 fn invalid(message: &str) -> HttpResult {
     PROTOCOL.error(StatusCode::BAD_REQUEST, "invalid_request", message)
+}
+
+fn budget_exceeded(code: &str, message: &str, retry: u64) -> HttpResult {
+    PROTOCOL
+        .error(StatusCode::TOO_MANY_REQUESTS, code, message)
+        .map(|response| response.header(http::header::RETRY_AFTER, http::HeaderValue::from(retry)))
 }
 
 fn not_found() -> HttpResult {

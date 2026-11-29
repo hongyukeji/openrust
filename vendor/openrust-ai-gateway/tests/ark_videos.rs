@@ -18,7 +18,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
     let upstream = tokio::spawn(async move {
         for (index, method, path) in [
             (1, "POST", ""),
-            (1, "GET", "/cgt-1"),
+            (4, "GET", "/cgt-1"),
             (2, "POST", ""),
             (1, "DELETE", "/cgt-1"),
             (1, "GET", "/cgt-1"),
@@ -63,6 +63,9 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
             }
             let body = match method {
                 "POST" => json!({"id":format!("cgt-{index}")}),
+                "GET" if index == 4 => {
+                    json!({"id":"cgt-1","model":"private-ark","status":"queued"})
+                }
                 "GET" if index == 1 => {
                     json!({"id":"cgt-1","model":"private-ark","status":"cancelled"})
                 }
@@ -95,10 +98,15 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
                 "c":{"key_env":"ARK_C","models":["other"]}
             });
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
+            gateway["groups"]["team"] = json!({"models":["public-ark"],
+                "budget":{"currency":"USD","daily_limit":"3","max_output_tokens":5}});
+            gateway["keys"]["a"]["group"] = json!("team");
+            gateway["accounts"]["ark"]["budget"] =
+                json!({"currency":"CNY","daily_limit":"1.6","max_output_tokens":5});
             gateway["billing"] = json!({
                 "enabled":true,"version":"ark-fixture",
-                "upstream":{"ark":{"private-ark":{"currency":"USD","input":"0","output":"2"}}},
-                "downstream":{"public-ark":{"currency":"USD","input":"0","output":"4"}}
+                "upstream":{"ark":{"private-ark":{"currency":"CNY","input":"0","output":"2","video_max_cost":"0.8"}}},
+                "downstream":{"public-ark":{"currency":"USD","input":"0","output":"4","video_max_cost":"1.5"}}
             });
             let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => json!({"driver":"pgsql","url":url,"prefix":"ark_","prefix_indexes":true}),
@@ -166,7 +174,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
     status.assert_ok();
     assert_eq!(
         status.json::<Value>()?,
-        json!({"id":id,"model":"public-ark","status":"cancelled"})
+        json!({"id":id,"model":"public-ark","status":"queued"})
     );
     let draft =
         json!({"model":"public-ark","content":[{"type":"draft_task","draft_task":{"id":id}}]});
@@ -180,6 +188,26 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
     completion.assert_ok();
     let completion = completion.json::<Value>()?;
     let completed_id = completion["id"].as_str().unwrap();
+    for (key, code) in [
+        ("ark-a", "budget_exceeded"),
+        ("ark-b", "account_budget_exceeded"),
+    ] {
+        let denied = app
+            .call(request("POST", tasks.into(), key, &payload)?)
+            .await?;
+        assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(denied.json::<Value>()?["error"]["code"], code);
+    }
+    for (name, flag, reserved) in [("team", None, "3"), ("ark", Some("--account"), "1.6")] {
+        let balance = app
+            .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+            .await;
+        balance.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+            reserved
+        );
+    }
     let deleted = app
         .call(request(
             "DELETE",
@@ -247,6 +275,19 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         );
     }
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 2);
+    assert_eq!(db.table("ai_gateway_ark_video_tasks").count("*").await?, 2);
+    for (name, flag, reserved, booked) in [
+        ("team", None, "0", "1"),
+        ("ark", Some("--account"), "0.8", "0"),
+    ] {
+        let balance = app
+            .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
+            .await;
+        balance.assert_successful();
+        let balance = serde_json::from_str::<Value>(&balance.stdout)?;
+        assert_eq!(balance["reserved"], reserved);
+        assert_eq!(balance["booked_within_limit"], booked);
+    }
     assert_eq!(
         db.table("ai_gateway_usage")
             .r#where("resource_id", "=", completed_id)

@@ -595,6 +595,16 @@ impl ChargePlan {
         tariff.scaled_amount(amount, 1, Rounding::Ceiling)?.atoms()
     }
 
+    pub(crate) fn ark_video_receivable_ceiling(&self, currency: &str) -> Option<i64> {
+        let tariff = self
+            .downstream
+            .as_ref()
+            .filter(|tariff| tariff.currency == currency)?;
+        tariff
+            .scaled_amount(tariff.video_max_cost?.0, 1, Rounding::Ceiling)?
+            .atoms()
+    }
+
     pub(crate) fn realtime_text_limit(&self) -> Option<u64> {
         self.downstream
             .as_ref()?
@@ -620,6 +630,10 @@ impl ChargePlan {
         if currency != "USD" {
             return None;
         }
+        self.ark_video_cost_ceiling(currency)
+    }
+
+    pub(crate) fn ark_video_cost_ceiling(&self, currency: &str) -> Option<i64> {
         self.upstream
             .as_ref()
             .filter(|tariff| tariff.currency == currency)?

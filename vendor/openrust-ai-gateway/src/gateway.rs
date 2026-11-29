@@ -1009,15 +1009,16 @@ impl Gateway {
         key: &Key,
         model: &str,
         target: &Target,
-        max_seconds: i64,
+        max_seconds: Option<i64>,
     ) -> Result<(Option<ChargePlan>, BudgetReservations), &'static str> {
         let charges = self.video_charge_plan(key, model, target);
         let group = if let Some(group) = &key.group
             && let Some(budget) = &group.budget
         {
-            let atoms = charges
-                .as_ref()
-                .and_then(|plan| plan.video_receivable_ceiling(&budget.currency, max_seconds));
+            let atoms = charges.as_ref().and_then(|plan| match max_seconds {
+                Some(seconds) => plan.video_receivable_ceiling(&budget.currency, seconds),
+                None => plan.ark_video_receivable_ceiling(&budget.currency),
+            });
             budget.reserve_amount(BudgetScope::Group(&group.name), atoms)?
         } else {
             None
@@ -1027,9 +1028,10 @@ impl Gateway {
             .as_ref()
             .and_then(|account| account.budget.as_ref())
         {
-            let atoms = charges
-                .as_ref()
-                .and_then(|plan| plan.video_cost_ceiling(&budget.currency));
+            let atoms = charges.as_ref().and_then(|plan| match max_seconds {
+                Some(_) => plan.video_cost_ceiling(&budget.currency),
+                None => plan.ark_video_cost_ceiling(&budget.currency),
+            });
             budget.reserve_amount(BudgetScope::Account(&target.provider_name), atoms)?
         } else {
             None
@@ -1037,12 +1039,7 @@ impl Gateway {
         Ok((charges, BudgetReservations { group, account }))
     }
 
-    pub(crate) fn video_charge_plan(
-        &self,
-        key: &Key,
-        model: &str,
-        target: &Target,
-    ) -> Option<ChargePlan> {
+    fn video_charge_plan(&self, key: &Key, model: &str, target: &Target) -> Option<ChargePlan> {
         self.billing.as_ref().map(|prices| {
             prices.select(
                 &target.provider_name,

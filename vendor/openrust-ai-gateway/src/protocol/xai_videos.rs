@@ -99,7 +99,7 @@ async fn submit(
         XaiVideoOperation::Edit => 9,
         XaiVideoOperation::Extend => 25,
     };
-    let pricing = match gateway.video_charges(&key, &model, target, max_seconds) {
+    let pricing = match gateway.video_charges(&key, &model, target, Some(max_seconds)) {
         Ok(pricing) => pricing,
         Err(message) => return invalid(message),
     };
