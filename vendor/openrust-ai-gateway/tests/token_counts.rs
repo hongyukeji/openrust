@@ -1014,10 +1014,17 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
                 |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
                     let body: Value = serde_json::from_slice(&bytes).unwrap();
                     assert_eq!(headers["authorization"], "Bearer xai-upstream");
-                    assert_eq!(body, json!({"model":"grok-fixture","text":"  原文 "}));
+                    assert_eq!(body["model"], "grok-fixture");
+                    let tokens = match body["text"].as_str() {
+                        Some("  原文 ") => json!({"token_ids":[{"token_id":7},{"token_id":8}]}),
+                        Some("zero") => json!({"token_ids":[]}),
+                        Some("invalid") => json!({"token_ids":[{"token_id":-1}]}),
+                        Some("missing") => json!({}),
+                        text => panic!("unexpected tokenizer input: {text:?}"),
+                    };
                     (
                         [(http::header::CONTENT_TYPE, "application/json")],
-                        json!({"token_ids":[{"token_id":7},{"token_id":8}]}).to_string(),
+                        tokens.to_string(),
                     )
                 },
             ),
@@ -1103,12 +1110,41 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
             assert_eq!(reply.json::<Value>()?["input_tokens"], 2);
         }
     }
+    for (path, input_field) in [
+        ("/v1/responses/input_tokens", "input"),
+        ("/v1/messages/count_tokens", "messages"),
+    ] {
+        for (text, status) in [
+            ("zero", StatusCode::OK),
+            ("invalid", StatusCode::BAD_GATEWAY),
+            ("missing", StatusCode::BAD_GATEWAY),
+        ] {
+            let mut payload = json!({"model":"xai-literal"});
+            payload[input_field] = if input_field == "input" {
+                json!(text)
+            } else {
+                json!([{"role":"user","content":text}])
+            };
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer xai-count-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), status, "{path} {text}");
+            if status == StatusCode::OK {
+                assert_eq!(response.headers()["token-count-scope"], "text-only");
+                assert_eq!(response.json::<Value>()?["input_tokens"], 0);
+            } else {
+                assert!(response.json::<Value>()?.get("input_tokens").is_none());
+            }
+        }
+    }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
     let rows: Vec<Value> = log
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
-    assert_eq!(rows.len(), 4);
+    assert_eq!(rows.len(), 10);
     assert!(
         rows.iter()
             .all(|row| row["context"]["upstream_endpoint"] == "tokenize-text"
@@ -1142,8 +1178,8 @@ async fn xai_count_is_opt_in_and_marks_the_literal_text_scope() -> Result<(), Te
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
-    assert_eq!(entries.len(), 6);
-    for entry in &entries[4..] {
+    assert_eq!(entries.len(), 12);
+    for entry in &entries[10..] {
         assert_eq!(
             entry["context"]["upstream_endpoint"],
             "responses/input_tokens"

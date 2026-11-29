@@ -210,6 +210,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] Windows x64 回环复验 xAI 裸文本计数。Responses 与 Messages 两条入口均将空 Token 数组返回为明确零，负 Token ID 或缺少数组均返回 HTTP 502。计数尝试未写入生成 Token，支持完整原生计数的后备连接仍通过。计数套件 13 项通过。日志见 `target/tmp/ai-s01-chat/g08-xai-malformed-count-windows.log`。[xAI 分词接口](https://docs.x.ai/developers/rest-api-reference/inference/other)
   - [x] Windows HTTP 回环验证百炼 Qwen、腾讯云 TokenHub 和百度千帆现有兼容预设即使启用 `allow_text_token_count`，两条计数入口仍在出站前返回 400，未新增用量记录。对照百炼生成用量、TokenHub 用量统计及千帆控制台和本地分词说明，实机继续按 E04、E05、E06 核对。计数套件 13 项通过，日志见 `target/tmp/ai-s01-chat/g08-compatible-count-boundaries-windows.log`。[百炼 API](https://docs.modelstudio.console.alibabacloud.com/en/model-studio/qwen-api-via-dashscope) · [TokenHub 用量统计](https://cloud.tencent.com/document/product/1823/130088) · [千帆 Token 计算](https://cloud.baidu.com/doc/qianfan/s/ymh4sv71t)
   - [x] 火山方舟预设接入原生 `POST /api/v3/tokenization`，公开模型须启用 `allow_text_token_count`。Windows HTTP 回环验证两条入口发送原模型名、保留单条文本的首尾空白、透传明确零、拒绝不一致的计数及超出裸文本范围的输入。尝试日志记录原生端点，生成 Token 字段留空。计数套件 13 项通过，日志见 `target/tmp/ai-s01-chat/g08-ark-tokenization-windows.log`。实机见 E07。[方舟分词 API](https://docs.volcengine.com/docs/ark/tokenization-api)
   - [x] Windows HTTP 回环补验 OpenAI 原生 PDF 计数。Responses 与 Messages 都保留图片和 PDF 的顺序与字节，Responses 直传图片 `detail: low` 和 PDF `detail: high`，Messages 将文档标题转换为文件名。Responses 图片即使同时提供内联数据，携带外部文件 ID 仍在出站前返回 400。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-openai-pdf-count-windows.log`。
@@ -429,7 +430,7 @@
   - [ ] ElevenLabs 正式账号。
   - [ ] Azure OpenAI 正式部署与访问权限，复验 v1 Embeddings、图像生成和编辑及输入计数路径的实际可用性。
   - [ ] Cohere 正式模型的兼容 Chat 普通与流式文本，以及 OpenRouter 正式模型的图像、语音合成和转录。
-  - [ ] Ollama 实际模型服务。
+  - [ ] Ollama 实际模型服务。官方 Windows x64 v0.40.19 便携包已下载至 `target/tmp/ai-e11-ollama/` 并核对 SHA-256。当前命令执行策略拒绝启动使用项目内数据目录的隔离服务，Docker 注册表检查也超时。待可运行的 Ollama 实例复验 SDK 原生调用。[官方发布包](https://github.com/ollama/ollama/releases/tag/v0.40.19)
   - [ ] 供应商矩阵其余缺少实机证据的能力。
 - [ ] **E12 后续兼容候选**。沿用计划的候选范围，按实际账号和协议分别记录。
   - [ ] Kimi。
