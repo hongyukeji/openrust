@@ -4263,6 +4263,33 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let items = items.json::<Value>()?;
         let signed = items["data"][0]["id"].as_str().unwrap();
         assert_ne!(signed, "msg_fixture");
+        for (method, suffix) in [
+            (http::Method::GET, ""),
+            (http::Method::GET, "/input_items"),
+            (http::Method::DELETE, ""),
+        ] {
+            for (prefix, credential) in [
+                ("", "Bearer first-caller"),
+                ("/backend-api/codex", "Bearer first-caller"),
+                ("/v1", "Bearer other-caller"),
+            ] {
+                let response = app
+                    .call(
+                        http::Request::builder()
+                            .method(method.clone())
+                            .uri(format!("{prefix}/responses/{id}{suffix}"))
+                            .header("authorization", credential)
+                            .body(Body::empty())?,
+                    )
+                    .await?;
+                assert_eq!(
+                    response.status(),
+                    StatusCode::NOT_FOUND,
+                    "{method} {prefix}/{suffix}"
+                );
+            }
+        }
+        assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
         let request = |item: Value| {
             json!({"model":"public-responses",
             "previous_response_id":id,"input":[item]})

@@ -456,6 +456,7 @@
   - [x] Windows x64 使用 Rust 1.95.0 从 HTTP 应用复验 `Files` 和 `Stores` 的 Fake。覆盖具名连接中的同 ID 隔离、文件及成员分页、上传和创建断言、拒绝跨连接添加与删除成员，以及移除成员并删除原文件。初次夹具误用 `Files::get` 验证删除，该方法在默认 Fake 中会补建占位文件。改用原响应的 `contents` 验证 404，同 ID 的另一连接仍返回原字节。证据见 `target/tmp/ai-f03-1d24ab7ba/f01-current-files_stores_acceptance.log`。
   - [x] Windows x64 使用 Rust 1.95.0 从 HTTP 应用复验 OpenAI `Files` 和 `Stores` 原生驱动。回环上游收到 15 次请求，逐次核对鉴权、multipart 原文件与默认用途、文件及成员分页、仓库描述和过期配置。非法文件 ID 在出站前拒绝。成员移除成功但删除源文件返回 503 时，SDK 保留原文件 ID 和上游错误，成员列表为空。删除仓库后查询返回 404。夹具及日志见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `vendor/openrust-ai/tests/openai_resources_acceptance.rs` 和 `f01-current-openai_resources_acceptance.log`。
 - [ ] **F02 网关端点清单**。按方法与路径核对启用、授权、归属、别名和支持限制。
+  - [x] Windows SQLite HTTP 回环验证已有后台响应的读取、输入条目和删除路径。启用可选别名时，所有者使用根路径和 Codex 路径均返回 404，其他 Key 使用版本化路径也返回 404。九次拒绝均未出站，账本仍保留一条原生成尝试，所有者随后可使用签名输入条目续接。日志见 `target/tmp/ai-s01-chat/f02-response-resource-paths-windows.log`。
   - [x] Windows HTTP 回环使用有效 Key 验证 `POST /messages` 在启用无版本别名时仍返回 404。版本化 `POST /v1/messages` 的 JSON 与 SSE 对无效 Key 返回 401，对无模型权限的有效 Key 返回 404。两个合法请求各返回公开模型名并登记一次用量。日志见 `target/tmp/ai-s01-chat/f02-anthropic-root-messages-windows.log`。
   - [x] Windows x64 开发构建在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证 xAI 视频编辑与延长的根路径。任务所有者通过根路径提交、查询并下载原始 MP4。另一把同模型 Key 在根路径和版本化路径查询或下载均返回 404。两项任务各保留一次终态结算，费用及预算回归通过。证据见 `target/tmp/ai-s01-chat/f02-xai-video-aliases-*.log`。
   - [x] Windows x64 Release 的四种网关路由开关组合已实测。启用时默认 89 条方法与路径记录，根别名额外注册 39 条，关闭时均为零。逐条核对别名处理器和路由缓存。授权、归属和支持限制仍按端点核对。
