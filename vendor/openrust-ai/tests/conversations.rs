@@ -16,11 +16,11 @@ use openrust_ai::{
 };
 use serde_json::json;
 
-#[path = "../database/migrations/2026_01_11_000001_create_agent_conversations_table.rs"]
+#[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
 mod migration;
 
 static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
-    "database/migrations/2026_01_11_000001_create_agent_conversations_table.rs",
+    "database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs",
     &migration::Definition,
 )];
 
@@ -155,6 +155,10 @@ async fn assert_conversation_history(
             .with_providers(openrust_ai::package_providers())
             .with_config(|base, _| {
                 Ok([
+                    (
+                        "app".into(),
+                        json!({"locale":"en","fallback_locale":"en"}),
+                    ),
                     (
                         "filesystems".into(),
                         json!({"default":"public","disks":{

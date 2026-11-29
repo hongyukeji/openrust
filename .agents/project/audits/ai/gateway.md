@@ -1331,3 +1331,5 @@ F07 固定 Windows curl 8.22.0 请求独立 Release 网关。无 Key 的发现�
 F08 本地复算以 Matrix 夹具的配置费率与 Artisan 账本为依据。四个独立尝试均实际使用 matrix-private，每笔 8 输入和 2 输出 Token 对应成本 0.012 USD、应收 0.024 USD。普通工具两轮成本 0.024 USD、应收 0.048 USD，结构化 SSE 和 Anthropic 转换分项各贡献一笔。合计成本 0.048 USD、应收 0.096 USD，无待定金额、每个尝试仅一笔应收。SDK 直连已取得对应 Token，Sub2API 与正式费用证据仍待授权测试。逐笔复算位于 target/tmp/ai-f03-1d24ab7ba/f08-billing-verify.log。
 
 F02 使用包含 949ddfad6 迁移修复的 Windows x64 Release 网关，实测网关开关和无版本路径开关的四种组合。Artisan 在缓存前后返回相同的方法、路径及处理器。启用网关时共有 89 条默认路由记录，开启无版本路径后额外注册 39 条根路径，每条与对应 /v1 路径共享处理器。关闭网关时两种无版本路径设置均为零。另核对 Responses 取消在根路径和 Codex 路径可用，读取和删除资源仅位于 /v1。完整机器清单位于 target/tmp/ai-f03-1d24ab7ba/f02-route-matrix/evidence.json。逐端点的运行授权、归属和支持限制仍开放。
+
+预发布迁移沿用框架现有压缩迁移的建库思路，保留 Rust 源码和 Artisan 反向迁移。SDK 合并为会话、消息与审批一份迁移。网关按托管 Key、用量与配额、计费和资源分为四份，把后续加列和索引并入建表。逐表比对了 24 个表定义。Windows x64、Rust 1.95.0 和 SQLite 实测应用发布五份迁移、同名应用覆盖、三个独立数据库连接、二次运行及回滚。SDK 两条会话回归和三语站点与 Chrome 12 项通过。日志位于 target/tmp/ai-f03-1d24ab7ba/ai-squash-*.log。此前 40 份迁移的证据对应旧源码快照。曾应用拆分迁移的预发布开发库使用独立新库。

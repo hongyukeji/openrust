@@ -253,16 +253,10 @@ impl ServiceProvider for AiServiceProvider {
             self.publishes(app, config, "ai-config")?;
             self.publishes_migrations(
                 app,
-                &[
-                    (
-                        "database/migrations/2026_01_11_000001_create_agent_conversations_table.rs",
-                        include_bytes!("../database/migrations/2026_01_11_000001_create_agent_conversations_table.rs"),
-                    ),
-                    (
-                        "database/migrations/2026_01_11_000002_create_agent_tool_approvals_table.rs",
-                        include_bytes!("../database/migrations/2026_01_11_000002_create_agent_tool_approvals_table.rs"),
-                    ),
-                ],
+                &[(
+                    "database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs",
+                    include_bytes!("../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"),
+                )],
                 "ai-migrations",
             )?;
             self.publishes(app, console::STUBS, "ai-stubs")
