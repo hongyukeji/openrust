@@ -187,15 +187,24 @@ async fn open_call(request: &mut Request, entry: Entry) -> HttpResult {
     let created = match upstream {
         Ok(created) => created,
         Err(error) => {
-            if let AiError::ProviderStatus(status) = error
+            let rejection_status = match error {
+                AiError::ProviderStatus(status) | AiError::ProviderInsufficientCredits(status) => {
+                    Some(status)
+                }
+                _ => None,
+            };
+            if let Some(status) = rejection_status
                 && let Ok(status) = StatusCode::from_u16(status)
             {
                 attempt.status(status);
             }
             if matches!(
-                error, AiError::InvalidPrompt | AiError::InvalidConfiguration(_) | AiError::MissingCredential
-                    | AiError::ProviderStatus(400..=407 | 409..=499)
-            ) {
+                error,
+                AiError::InvalidPrompt
+                    | AiError::InvalidConfiguration(_)
+                    | AiError::MissingCredential
+            ) || matches!(rejection_status, Some(400..=407 | 409..=499))
+            {
                 attempt.outcome("upstream_error");
                 if !attempt.settle().await || store.forget_pending_live_call(&call).await.is_err() {
                     return unavailable();
@@ -703,7 +712,8 @@ fn upstream_error(error: AiError) -> HttpResult {
             "live_unavailable",
             "上游 Live 连接未就绪",
         ),
-        AiError::ProviderStatus(code @ (400 | 403 | 409 | 422 | 429)) => HTTP.error(
+        AiError::ProviderStatus(code @ (400 | 403 | 409 | 422 | 429))
+        | AiError::ProviderInsufficientCredits(code @ 429) => HTTP.error(
             StatusCode::from_u16(code).expect("valid HTTP code"),
             "upstream_error",
             "上游拒绝 Live 请求",
