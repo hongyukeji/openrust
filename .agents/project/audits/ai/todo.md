@@ -309,6 +309,7 @@
   - [x] Windows x64 Release 验证 `/v1/tts` 和 `/tts` 的自定义音色绑定。另一把有同模型权限的 Key 使用公开音色 ID，或所有者直接使用原生 ID，均在出站前返回 404。所有者通过两个入口合成时，回环上游收到还原后的原生音色 ID，返回的 WAV 字节一致，SQLite 仅登记所有者的两笔合成用量。删除音色后再合成返回 404。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-xai-tts-owner-133cd4f0/evidence.json`。
   - [x] Windows x64 Release 用 OpenAI Live 回环夹具验证 `POST /v1/live` 和 Sideband 归属。创建返回 SDP 与公开控制路径。同模型的另一把 Key 发起 WebSocket 升级得到 404，所有者直接使用普通 GET 得到 426，二者均未触发上游连接。所有者升级后收到会话事件。此轮在隔离应用停用后台观察器以单独追踪前台连接，SQLite 仅有所有者的创建用量记录。真实媒体和 Codex 见 E11／G21。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-live-owner-bd056b80/evidence.json`。
   - [x] Windows x64 Release 用 Codex 协议回环夹具验证 Realtime Calls 创建及 Sideband 路径参数、`call_id` 查询参数两种入口。两次创建都返回 SDP 与公开控制 ID。另一把有同模型权限的 Key 在两套入口均得到 404，未连接上游。所有者升级后收到会话事件，回环上游只收到配置的 Bearer 凭据和测试 attestation，未收到 `OpenAI-Beta`。本批停用后台观察器以单独追踪前台连接，SQLite 仅有所有者的两笔创建用量。固定客户端和正式凭据仍见 G21。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-codex-live-owner-4242c9e5/evidence.json`。
+  - [x] Windows x64 Release 验证 xAI `/v1/realtime` 和 `/realtime`。无模型权限、模型未启用实时能力及非法查询参数共六次在升级前被拒绝。两个合法会话均拒绝中途切换模型，正常转发会话更新、文本项与取消，向客户端返回公开模型别名及取消终帧。回环上游只收到两个合法连接和六个获准事件，SQLite 记录两笔会话用量。正式账号见 E09。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-xai-realtime-0291085b/evidence.json`。
 - [x] **F03 发布候选 feature 矩阵**。固定源码 `1d24ab7ba` 的 Windows x64 Release 构建通过配置缓存、路由装配和无凭据启动验收，覆盖关闭 AI、仅 SDK、网关运行时关闭和开启四种模式。
   - [x] Windows x64 开发构建以同一源码快照通过关闭 AI、仅 SDK、编译网关但关闭运行时开关、无凭据启用网关四种装配。发布候选仍需按正式制品复验。
 - [x] **F04 发布模板与独立消费者**。发布配置、生成器模板和迁移，编译生成产物并实测 Release HTTP、Artisan 和适用 Worker。
