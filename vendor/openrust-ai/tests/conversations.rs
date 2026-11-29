@@ -219,6 +219,85 @@ impl Agent for Support {
 
 impl RemembersConversations for Support {}
 
+async fn assert_conversation_titles() -> &'static str {
+    use openrust::support::Str;
+    use openrust_ai::{ConversationTitleAgent, FakeTextResult, TextModelTier};
+
+    assert!(matches!(
+        ConversationTitleAgent.model_tier(),
+        TextModelTier::Cheapest
+    ));
+    Config::set("ai.conversations.generate_title", json!(true)).unwrap();
+    Support::fake(["ready"; 4].map(str::to_owned)).unwrap();
+    let fake = ConversationTitleAgent::fake_with(|prompt| {
+        if prompt.text.starts_with("失败") {
+            return Err(AiError::FakeExhausted);
+        }
+        Ok(FakeTextResult::from("工单进度"))
+    })
+    .unwrap();
+    let owner = ConversationParticipant::new("Customer", "TitleFixture");
+    let table = Config::get("ai.conversations.tables.conversations")
+        .unwrap()
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let connection = Db::connection(Some("agent_store")).unwrap();
+    let stored_title = |id: String| {
+        let query = connection.table(&table).r#where("id", "=", id);
+        async move {
+            let row = query.first().await.unwrap().unwrap();
+            let Some(Value::Text(title)) = row.get("title") else {
+                panic!("会话标题未写入");
+            };
+            title.clone()
+        }
+    };
+    let prompt = format!("首条 {}", "内容".repeat(300));
+    let first = Support
+        .for_participant(owner.clone())
+        .prompt(&prompt)
+        .await
+        .unwrap();
+    let id = first.conversation_id;
+    assert_eq!(stored_title(id.clone()).await, "工单进度");
+    let continuation = Support
+        .r#continue(&id, owner.clone())
+        .prompt("续接")
+        .await
+        .unwrap();
+    assert_eq!(continuation.conversation_id, id);
+    assert_eq!(stored_title(id).await, "工单进度");
+    fake.assert_prompted_times(1);
+    fake.assert_prompted(|call| call.text == Str::limit(&prompt, 500, "...", false));
+
+    let failing = format!("失败 {}", "内容".repeat(80));
+    let failed_title = Support
+        .for_participant(owner.clone())
+        .prompt(&failing)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored_title(failed_title.conversation_id).await,
+        Str::limit(&failing, 100, "...", true)
+    );
+    fake.assert_prompted_times(2);
+
+    Config::set("ai.conversations.generate_title", json!(false)).unwrap();
+    let preview = Support
+        .for_participant(owner)
+        .prompt(&prompt)
+        .await
+        .unwrap();
+    assert_eq!(
+        stored_title(preview.conversation_id).await,
+        Str::limit(&prompt, 50, "...", true)
+    );
+    fake.assert_prompted_times(2);
+    "verified"
+}
+
 impl HasStructuredOutput for Support {
     fn schema(&self, schema: JsonSchemaTypeFactory) -> ObjectType {
         schema.object([("answer", schema.string().required(true).into())])
@@ -382,6 +461,7 @@ async fn assert_conversation_history(
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/approval-fake", assert_fake_approvals)?;
+                Route::get("/conversation-titles", assert_conversation_titles)?;
                 Route::get("/conversation-writes", assert_individual_conversation_writes)?;
                 Route::get("/conversation", || async {
                     Config::set("ai.conversations.max_messages", json!(2)).unwrap();
@@ -604,6 +684,7 @@ async fn assert_conversation_history(
         app.get("/conversation-stream").await?.status(),
         StatusCode::OK
     );
+    app.get("/conversation-titles").await?.assert_ok();
     app.artisan(["migrate:rollback", "--force"])
         .await
         .assert_successful();
