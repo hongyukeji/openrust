@@ -120,6 +120,17 @@ async fn native_fixture(
 
 #[tokio::test]
 async fn ollama_replays_thinking_and_named_results_in_persisted_history() -> TestResult {
+    check_ollama_history::<false>().await
+}
+
+#[tokio::test]
+async fn ollama_replays_streamed_thinking_and_named_results_in_persisted_history() -> TestResult {
+    check_ollama_history::<true>().await
+}
+
+async fn check_ollama_history<const STREAM: bool>() -> TestResult {
+    use futures_util::StreamExt;
+
     struct Catalog(Arc<Lookup>);
 
     impl Agent for Catalog {
@@ -134,19 +145,42 @@ async fn ollama_replays_thinking_and_named_results_in_persisted_history() -> Tes
 
     impl RemembersConversations for Catalog {}
 
-    let (url, requests) = native_fixture(
+    let call = json!({
+        "id":"call_fixture","function":{"name":"lookup","arguments":{"sku":"demo"}}
+    });
+    let available = json!({"done":true,"done_reason":"stop","message":{"content":"available"}});
+    let mut replies = if STREAM {
+        let frames = [
+            json!({"done":false,"message":{"thinking":"Check "}}),
+            json!({"done":false,"message":{"thinking":"stock first."}}),
+            json!({"done":false,"message":{"tool_calls":[call]}}),
+            json!({"done":true,"done_reason":"stop","message":{}}),
+        ];
+        vec![
+            (
+                "application/x-ndjson",
+                frames.iter().map(|frame| format!("{frame}\n")).collect(),
+            ),
+            ("application/x-ndjson", format!("{available}\n")),
+        ]
+    } else {
+        vec![
+            ("application/json", json!({"done":true,"message":{"content":"","thinking":"Check stock first.","tool_calls":[call]}}).to_string()),
+            ("application/json", available.to_string()),
+        ]
+    };
+    replies.extend(["confirmed", "confirmed again"].map(|content| {
+        (
+            "application/json",
+            json!({"done":true,"done_reason":"stop","message":{"content":content}}).to_string(),
+        )
+    }));
+    let (url, requests) = http_fixture(
         "proxy",
         "api/chat",
         "authorization",
         "Bearer fixture-key",
-        vec![
-            json!({"done":true,"message":{"content":"","thinking":"Check stock first.","tool_calls":[{
-                "id":"call_fixture","function":{"name":"lookup","arguments":{"sku":"demo"}}
-            }]}}),
-            json!({"done":true,"done_reason":"stop","message":{"content":"available"}}),
-            json!({"done":true,"done_reason":"stop","message":{"content":"confirmed"}}),
-            json!({"done":true,"done_reason":"stop","message":{"content":"confirmed again"}}),
-        ],
+        replies,
     )
     .await;
     let mut app = TestApp::create(|builder| {
@@ -173,24 +207,43 @@ async fn ollama_replays_thinking_and_named_results_in_persisted_history() -> Tes
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let catalog = Catalog(tool.clone());
                     let owner = ConversationParticipant::new("Customer", "account-a");
-                    let first = catalog
-                        .for_participant(owner.clone())
-                        .prompt("Check demo.")
-                        .await
-                        .unwrap();
-                    assert_eq!(
-                        first.response.tool_results[0].result_id.as_deref(),
-                        Some("call_fixture")
-                    );
-                    assert_eq!(first.response.text, "available");
+                    let session = catalog.for_participant(owner.clone());
+                    let id = if STREAM {
+                        let first = session.stream("Check demo.").await.unwrap();
+                        let mut events = first
+                            .response
+                            .then(|completed| {
+                                assert_eq!(completed.response.text, "available");
+                                assert_eq!(
+                                    completed.response.tool_results[0].result_id.as_deref(),
+                                    Some("call_fixture")
+                                );
+                            })
+                            .into_stream();
+                        let mut completed = false;
+                        while let Some(event) = events.next().await {
+                            completed |=
+                                matches!(event.unwrap().data, StreamEventData::StreamEnd { .. });
+                        }
+                        assert!(completed);
+                        first.conversation_id
+                    } else {
+                        let first = session.prompt("Check demo.").await.unwrap();
+                        assert_eq!(
+                            first.response.tool_results[0].result_id.as_deref(),
+                            Some("call_fixture")
+                        );
+                        assert_eq!(first.response.text, "available");
+                        first.conversation_id
+                    };
                     let next = catalog
-                        .r#continue(&first.conversation_id, owner.clone())
+                        .r#continue(&id, owner.clone())
                         .prompt("Confirm stock.")
                         .await
                         .unwrap();
                     assert_eq!(next.response.text, "confirmed");
                     let other_model = catalog
-                        .r#continue(&first.conversation_id, owner)
+                        .r#continue(&id, owner)
                         .prompt_with(
                             "Confirm with another model.",
                             PromptOptions {
@@ -219,6 +272,9 @@ async fn ollama_replays_thinking_and_named_results_in_persisted_history() -> Tes
     assert_eq!(app.get("/ollama").await?.status(), StatusCode::OK);
     let requests = requests.await?;
     assert_eq!(requests.len(), 4);
+    assert_eq!(requests[0]["stream"], STREAM);
+    assert_eq!(requests[1]["stream"], STREAM);
+    assert_eq!(requests[2]["stream"], false);
     assert_eq!(
         requests[1]["messages"][1]["tool_calls"],
         json!([{
