@@ -645,6 +645,12 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过独立 HTTP 服务和上游协�
 - [OpenAI Responses 删除](https://developers.openai.com/api/reference/resources/responses/methods/delete)
 - [OpenAI 会话续接与历史用量](https://developers.openai.com/api/docs/guides/conversation-state)
 
+### xAI Responses 有状态续接
+
+xAI 原生 Responses 模型也可通过 `responses_state: true` 开放持久响应。HTTP 创建传 `store: true` 后，网关为上游 UUID 签发与调用方、模型、连接及上游凭据指纹绑定的公开 ID。后继请求仅发送本轮输入并把公开父 ID 还原为上游 UUID。
+
+Windows x64 的公开 HTTP 路由用例使用框架 HTTP 客户端替身，核对签发、读取及续接。跨 Key、原始上游 ID 和未存储的响应均在出站前拒绝。SDK 工具套件经本地协议上游验证加密推理和工具调用的无状态回放。两套共 41 项通过，日志见 [S04](todo.md#ai-sdk)。真实项目的续接、存储与模型能力见 E09。[xAI 续接与本地回放](https://docs.x.ai/developers/model-capabilities/text/best-practices#send-encrypted-reasoning-back-with-every-turn)
+
 ### Responses 输入条目分页
 
 按 OpenAI 原生契约开放 `GET /v1/responses/{response_id}/input_items`，沿用持久响应的 Key、公开模型与实际连接绑定，以及请求频率和账号并发限制。支持 `limit`、`order`、官方 `include` 字段及 `after`，接收重复 `include` 和 `include[]` 两种数组写法。条目 ID、`first_id` 和 `last_id` 共用稳定签名，签名绑定原响应及其归属。校验通过后只把原游标转交原连接。输入条目中的压缩项沿用加密保护，回放时还原上游原 ID 与原密文。固定 Sub2API 基线的根路径和 Codex 路由未注册该操作。
