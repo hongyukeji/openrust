@@ -71,7 +71,7 @@ async fn ark_video_tasks_use_native_paths_and_credentials()
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
-                Ok([("ai".into(), json!({"providers":{"video":{
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"})), ("ai".into(), json!({"providers":{"video":{
             "driver":"openai-compatible","ark_video_tasks":true,"url":env.get_utf8("VIDEO_TEST_URL")?,"key_env":"VIDEO_TEST_TOKEN"
         }}}))].into())
             })

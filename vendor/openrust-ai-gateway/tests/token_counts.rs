@@ -120,6 +120,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"] = json!({"vertex":{"key_env":"VERTEX_COUNT_KEY","models":["vertex-count"]}});
             }
             let mut values = std::collections::BTreeMap::from([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                 ("ai_gateway".into(),gateway),
                 ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
                 ("logging".into(),json!({"default":"usage","channels":{"usage":{"driver":"single","path":base.join("usage.log"),"formatter":"json"}}})),

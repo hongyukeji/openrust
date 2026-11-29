@@ -184,7 +184,7 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
                 "provider":"deepseek","model":"upstream-model","endpoints":["responses","chat/completions"],
             }});
             gateway["keys"]=json!({"caller":{"key_env":"CALLER_KEY","models":["public"]}});
-            Ok([("ai_gateway".into(),gateway)].into())
+            Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"})), ("ai_gateway".into(), gateway)].into())
         })
     })?;
     fs::write(

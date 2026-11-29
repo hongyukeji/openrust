@@ -25,6 +25,7 @@ fn config(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, Config
     gateway["keys"] =
         json!({"caller":{"key_env":"CALLER_KEY","models":["public"],"requests_per_minute":5}});
     Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
         ("ai_gateway".into(), gateway),
         (
             "cache".into(),
@@ -175,7 +176,7 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
-                Ok([(
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"})), (
                     "ai".into(),
                     json!({"providers":{"gateway":{
                         "driver":"openai-compatible","url":env.get_utf8("SDK_GATEWAY_URL")?,

@@ -22,7 +22,7 @@ fn config(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, Config
     gateway["models"] =
         json!({"vector":{"provider":"openai","model":"internal-embed","endpoints":["embeddings"]}});
     gateway["keys"] = json!({"caller":{"key_env":"CALLER_KEY","models":["vector"]}});
-    Ok(BTreeMap::from([("ai_gateway".into(), gateway)]))
+    Ok(BTreeMap::from([("app".into(), json!({"locale":"en","fallback_locale":"en"})), ("ai_gateway".into(), gateway)]))
 }
 
 async fn client(

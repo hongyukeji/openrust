@@ -118,7 +118,7 @@ async fn chat_clients_use_messages_with_tools_and_streaming_usage()
                 "provider":"anthropic","model":"claude-model","endpoints":["chat/completions"],
             }});
             gateway["keys"] = json!({"caller":{"key_env":"CALLER_KEY","models":["public"]}});
-            Ok([("ai_gateway".into(), gateway)].into())
+            Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"})), ("ai_gateway".into(), gateway)].into())
         })
     })?;
     fs::write(

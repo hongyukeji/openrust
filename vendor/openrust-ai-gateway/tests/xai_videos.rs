@@ -123,6 +123,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
                 _ => json!({"driver":"sqlite","database":base.join("video.sqlite")}),
             };
             Ok([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                 ("ai_gateway".into(), gateway),
                 ("ai".into(), json!({"providers":{"video":{"driver":"xai",
                     "url":env.get_utf8("VIDEO_URL")?,"key_env":"VIDEO_SECRET"}}})),

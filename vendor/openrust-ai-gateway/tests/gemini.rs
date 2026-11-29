@@ -65,6 +65,7 @@ fn image_batch_app(
                     .map_or_else(|| base.join("image-batches.sqlite"), std::path::PathBuf::from)}),
             };
             Ok(BTreeMap::from([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                 ("ai_gateway".into(), gateway),
                 ("filesystems".into(), json!({"default":"local",
                     "disks":{"local":{"driver":"local","root":base.join("batch-storage")}}})),
@@ -1101,7 +1102,7 @@ fn config(_: &std::path::Path, env: &Environment) -> Result<BTreeMap<String, Val
     let mut gateway = openrust_ai_gateway::default_config(env)?;
     gateway["models"] = json!({"public-gemini":{"provider":"gemini","model":"private.gemini"}});
     gateway["keys"] = json!({"caller":{"key_env":"CALLER_KEY","models":["public-gemini"]}});
-    Ok(BTreeMap::from([("ai_gateway".into(), gateway)]))
+    Ok(BTreeMap::from([("app".into(), json!({"locale":"en","fallback_locale":"en"})), ("ai_gateway".into(), gateway)]))
 }
 
 async fn send(

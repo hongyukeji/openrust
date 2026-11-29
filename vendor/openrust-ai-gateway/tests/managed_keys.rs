@@ -16,6 +16,7 @@ fn config(base: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, Con
     gateway["models"] = json!({"managed-model":{"provider":"deepseek","model":"fixture"}});
     gateway["groups"] = json!({"managed-team":{"models":["managed-model"]}});
     Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
         ("ai_gateway".into(), gateway),
         (
             "database".into(),

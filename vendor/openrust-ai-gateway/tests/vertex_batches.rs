@@ -222,6 +222,7 @@ async fn exercise_vertex_image_batch(
                     .map_or_else(|| base.join("vertex.sqlite"), std::path::PathBuf::from)}),
             };
             Ok([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                 ("ai_gateway".into(),gateway),
                 ("ai".into(),json!({"providers":{"vertex":{"driver":"vertex","url":endpoint,
                     "storage_url":endpoint,"project":"fixture-project","location":"us-central1",

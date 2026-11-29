@@ -117,6 +117,7 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
                 _ => json!({"driver":"sqlite","database":base.join("ark.sqlite")}),
             };
             Ok([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                 ("ai_gateway".into(), gateway),
                 ("ai".into(), json!({"providers":{"ark":{"driver":"openai-compatible","ark_video_tasks":true,"url":env.get_utf8("ARK_URL")?,"key_env":"ARK_SECRET"}}})),
                 ("database".into(),json!({"default":"fixture","connections":{"fixture":database}})),
