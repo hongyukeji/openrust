@@ -293,6 +293,7 @@
   - [x] 独立 Windows x64 Release HTTP 消费者验证具名 Agent 的顺序 Fake、提示和排队断言、Facade 和 Manager 提示入口，以及提示前后事件的类型化载荷及调用关联。
   - [x] 独立 Windows x64 Release HTTP 消费者验证闭包 Fake、类型化结构化 Fake、流式起止事件及非流式失败事件。
   - [x] Windows x64 HTTP Kernel 验证 Vercel 与 AG-UI 实际消费上游失败流时的脱敏帧、事件类型和调用关联。
+  - [x] 核对 SDK 公开导入及现有 Windows x64 消费者证据。HTTP 夹具通过 `Embeddings` 验证顺序与闭包 Fake、应用隔离及参数断言，通过 `Reranking` 和 `Reranks` 验证脚本结果、原集合索引及原生连接用量。Artisan 夹具验证 `ai:select-model` 仅在显式保存时写入并保留已有注释。四项通过见 `target/tmp/ai-f03-1d24ab7ba/ai-all-regression-bounded.log`。本次重跑在编译完成前触发磁盘停线，日志为 `f01-embedding-reranking-selection.log`。
 - [ ] **F02 网关端点清单**。按方法与路径核对启用、授权、归属、别名和支持限制。
   - [x] Windows x64 Release 的四种网关路由开关组合已实测。启用时默认 89 条方法与路径记录，根别名额外注册 39 条，关闭时均为零。逐条核对别名处理器和路由缓存。授权、归属和支持限制仍按端点核对。
   - [x] Windows x64 Release 启用根别名、SQLite 用量和异步图片私有磁盘后，按 Artisan 清单将 128 条路由展开为 180 组方法与路径。使用具体资源参数、Gemini `generateContent` 动作及 WebSocket 升级头，分别发送缺失凭据和无效凭据的请求。360 次全部返回 401，回环供应商未收到请求。有效 Key 的资源归属和能力限制继续逐项核对。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-route-auth-cd33dc87/evidence.json`。
