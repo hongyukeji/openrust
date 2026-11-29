@@ -127,7 +127,8 @@
 - [x] **G01 Responses 转 Chat 的高级字段**。本地已验收严格 Schema、附件、推理及终止状态。正式供应商模型能力见 E08、E11。
   - [x] Windows x64 回环复验普通 Chat 目标不支持的 `reasoning.encrypted_content`，返回 400 `unsupported_conversion`，请求未到上游。支持加密推理回放的 Bedrock 目标复用 [三库签名回放验收](gateway.md#gw-03-bedrock-responses-签名回放)，覆盖普通和流式回放、跨 Key／别名／供应商／协议拒绝。普通 Chat 回环日志见 `target/tmp/ai-s01-chat/g01-reasoning-windows.log`。
   - [x] Windows x64、Rust 1.95.0 的两项网关测试通过。回环 HTTP 复验严格 JSON Schema、内联图片与文档、远程图片拒绝和推理 Token 用量。Chat 长度终止转换为 `incomplete`，内容过滤通过 SSE 返回 `response.incomplete`，选项携带上游错误时返回脱敏 502。签名推理回放继续按 G01 核对。日志见 `target/tmp/ai-s01-chat/g01-windows.log`。
-- [ ] **G02 Responses 与 Messages 的双向高级字段**。按方向验证附件、签名推理、服务端工具和不可转换时的响应。
+- [x] **G02 Responses 与 Messages 的双向高级字段**。Windows x64 本地验收覆盖双向内联附件和客户端函数。供应商专属的签名历史及服务端工具声明保留在原生协议，跨协议请求按下列拒绝边界处理。见 [网关契约账本](gateway.md#gw-03-responses-与-messages-高级字段)。
+  - [x] 两个方向分别通过普通和 SSE 入口提交含签名推理的历史、服务端网页搜索声明，共八次在出站前返回 400，错误体未回显签名。两项 HTTP 集成测试通过，继续覆盖双向内联附件、可见文本和用量。日志见 `target/tmp/ai-s01-chat/g02-advanced-windows.log`。
   - [x] Messages 转 Responses 的普通及 SSE 路由经 Windows x64 回环验收。文本、内联 PNG、PDF 和后续文本按原顺序发送，保持附件的 Base64 字节，PDF 标题作为文件名。远程图片返回 Anthropic 400 `invalid_request_error`。HTTP、Chat 转 Messages 及输入计数共 35 项测试通过。日志见 `target/tmp/ai-s01-chat/g02-messages-media-windows.log`。
   - [x] Responses 转 Messages 的普通及 SSE 路由经 Windows x64 回环验收。用户消息内的 PNG 与 PDF 保持顺序和原始 Base64，PDF 文件名映射为文档标题。远程图片返回 400 `unsupported_conversion`。日志见 `target/tmp/ai-s01-chat/g02-media-windows.log`。[Responses 文件输入](https://developers.openai.com/api/docs/guides/file-inputs)
 - [ ] **G03 Gemini 跨协议裁决**。按适用入站协议核对文本流、工具及签名关联、结构化输出和用量。

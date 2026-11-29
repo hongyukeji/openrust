@@ -5277,6 +5277,32 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
         rejected.json::<Value>()?["error"]["code"],
         "unsupported_conversion"
     );
+    for stream in [false, true] {
+        for unsupported in [
+            json!({"input":[
+                {"role":"user","content":"Think"},
+                {"type":"reasoning","id":"rs_fixture","summary":[],"encrypted_content":"opaque"}
+            ]}),
+            json!({"input":"Search","tools":[{"type":"web_search"}]}),
+        ] {
+            let mut request = json!({"model":"claude-public","stream":stream});
+            request
+                .as_object_mut()
+                .unwrap()
+                .extend(unsupported.as_object().unwrap().clone());
+            let rejected = send(&mut app, "/v1/responses", bearer, Some(request)).await?;
+            assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+            let error = rejected.json::<Value>()?;
+            assert!(
+                matches!(
+                    error["error"]["code"].as_str(),
+                    Some("unsupported_conversion" | "unsupported_tool" | "unsupported_state")
+                ),
+                "{error}"
+            );
+            assert!(!error.to_string().contains("opaque"));
+        }
+    }
     Ok(())
 }
 
@@ -5396,6 +5422,29 @@ async fn anthropic_clients_bridge_to_responses_with_text_and_usage() -> TestResu
         invalid.json::<Value>()?["error"]["type"],
         "invalid_request_error"
     );
+    for stream in [false, true] {
+        for unsupported in [
+            json!({"messages":[
+                {"role":"user","content":"Think"},
+                {"role":"assistant","content":[
+                    {"type":"thinking","thinking":"private trace","signature":"opaque"}
+                ]}
+            ]}),
+            json!({"tools":[{"type":"web_search_20250305","name":"web_search"}]}),
+        ] {
+            let mut query = query.clone();
+            query["stream"] = stream.into();
+            query
+                .as_object_mut()
+                .unwrap()
+                .extend(unsupported.as_object().unwrap().clone());
+            let rejected = app.call(request(query)?).await?;
+            assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+            let error = rejected.json::<Value>()?;
+            assert_eq!(error["error"]["type"], "invalid_request_error");
+            assert!(!error.to_string().contains("opaque"));
+        }
+    }
 
     let response = app.call(request(query.clone())?).await?.json::<Value>()?;
     assert_eq!(response["model"], "public-responses");
