@@ -2701,6 +2701,18 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         )))
     });
     let token = Some("Bearer first-caller");
+    let impossible = send(
+        &mut app,
+        path,
+        token,
+        Some(json!({"model":"fixture-image","prompt":"exceeds daily budget","image":format!("data:image/png;base64,{PNG}"),"n":5})),
+    )
+    .await?;
+    assert_eq!(impossible.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        impossible.json::<Value>()?["error"]["code"],
+        "budget_exceeded"
+    );
     let invalid = send(
         &mut app,
         path,

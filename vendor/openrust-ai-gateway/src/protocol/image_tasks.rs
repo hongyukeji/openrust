@@ -172,22 +172,32 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
             "图片任务需要提示词和有效的非流式输入",
         );
     }
-    if !body["model"]
+    let endpoint = if edit {
+        TextEndpoint::ImagesEdits
+    } else {
+        TextEndpoint::ImagesGenerations
+    };
+    let Some((name, model)) = body["model"]
         .as_str()
         .filter(|name| key.allows_model(name))
-        .and_then(|name| gateway.models.get(name))
-        .is_some_and(|model| {
-            model.supports_for(
-                if edit {
-                    TextEndpoint::ImagesEdits
-                } else {
-                    TextEndpoint::ImagesGenerations
-                },
-                &key,
-            )
-        })
-    {
+        .and_then(|name| Some((name, gateway.models.get(name)?)))
+        .filter(|(_, model)| model.supports_for(endpoint, &key))
+    else {
         return PROTOCOL.error(StatusCode::NOT_FOUND, "model_not_found", "模型不可用");
+    };
+    if model.targets_for(endpoint, &key).all(|(target, upstream)| {
+        let mut payload = body.clone();
+        payload["model"] = target.upstream_model.as_str().into();
+        let charges = gateway.charge_plan(&key, name, target, upstream, &payload);
+        gateway
+            .budget_reservations(&key, target, upstream, &mut payload, charges.as_ref())
+            .is_ok_and(|budget| budget.exceeds_daily_limit())
+    }) {
+        return PROTOCOL.error(
+            StatusCode::TOO_MANY_REQUESTS,
+            "budget_exceeded",
+            "图片任务费用上限超出每日预算",
+        );
     }
     let id = format!("imgtask_{}", Str::ulid());
     let job = Job {

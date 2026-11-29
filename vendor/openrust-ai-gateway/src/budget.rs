@@ -280,6 +280,13 @@ pub(crate) struct BudgetReservations {
 }
 
 impl BudgetReservations {
+    pub(crate) fn exceeds_daily_limit(&self) -> bool {
+        [&self.group, &self.account]
+            .into_iter()
+            .flatten()
+            .any(|reservation| reservation.atoms > reservation.limit)
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.group.is_none() && self.account.is_none()
     }
