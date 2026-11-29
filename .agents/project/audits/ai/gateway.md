@@ -1311,3 +1311,5 @@ F03 Windows x64 原生开发构建矩阵以 1d24ab7ba 固定源码和 Rust 1.95.
 F04 Windows x64 开发构建的发布与生成验收使用 1d24ab7ba 固定源码。隔离应用根通过 Artisan 发布 SDK 和网关的 2 份配置、4 份生成模板及 40 份迁移，包含图片任务预算预占迁移。普通 Agent、结构化 Agent、工具和 Agent 中间件均生成源码。实测文件和计数位于 target/tmp/ai-f03-1d24ab7ba/publish-probe 和 publish-probe.log。生成产物的 Release 编译、HTTP、Artisan 和 Worker 验收仍待执行。
 
 F04 Windows x64 独立消费者用 Rust 1.95.0 和固定源码快照 1d24ab7ba 的开发库产物编译、链接并运行四个生成类型。消费者读取普通和结构化 Agent 指令、工具名称，并将生成的中间件装配为 AgentMiddleware trait 对象。源码和可执行文件位于 target/tmp/ai-f03-1d24ab7ba/publish-probe，运行日志为 generated-consumer-run.log。Release HTTP、Artisan 和 Worker 验收仍开放。
+
+F04 Windows x64 仅 SDK Release 制品通过 Artisan 发布 1 份 SDK 配置、4 份模板和 2 份迁移并生成 4 种类型。生成源码与独立优化消费者编译并加载的源码逐文件 SHA-256 一致。日志位于 target/tmp/ai-f03-1d24ab7ba/release-sdk-publish.log 和 generated-consumer-release-run.log。HTTP 和 Worker 的消费链路仍需验收。
