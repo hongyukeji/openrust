@@ -1055,6 +1055,13 @@ async fn gemini_count_binds_cached_content_to_key_and_model() -> Result<(), Test
                 }),
             )
             .route(
+                "/v1beta/cachedContents/private-cache",
+                axum::routing::delete(|headers: http::HeaderMap| async move {
+                    assert_eq!(headers["x-goog-api-key"], "gemini-fixture");
+                    ([(http::header::CONTENT_TYPE, "application/json")], "{}")
+                }),
+            )
+            .route(
                 "/v1beta/models/gemini-private:countTokens",
                 axum::routing::post(
                     move |headers: http::HeaderMap, body: axum::body::Bytes| async move {
@@ -1125,7 +1132,20 @@ async fn gemini_count_binds_cached_content_to_key_and_model() -> Result<(), Test
             json!({"contents":contents,"cachedContent":cache}),
             StatusCode::BAD_REQUEST,
         ),
-        ("gemini-public", "owner", count_body, StatusCode::OK),
+        (
+            "gemini-public",
+            "owner",
+            json!({"generateContentRequest":{"contents":contents,"cachedContent":"cachedContents/private-cache"}}),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "gemini-public",
+            "owner",
+            json!({"generateContentRequest":count_body["generateContentRequest"],
+                "generate_content_request":count_body["generateContentRequest"]}),
+            StatusCode::BAD_REQUEST,
+        ),
+        ("gemini-public", "owner", count_body.clone(), StatusCode::OK),
     ] {
         let request = http::Request::post(format!("/v1beta/models/{model}:countTokens"))
             .header("x-goog-api-key", key)
@@ -1156,6 +1176,28 @@ async fn gemini_count_binds_cached_content_to_key_and_model() -> Result<(), Test
     assert!(count["input_tokens"].is_null() && count["cached_input_tokens"].is_null());
     assert!(count["output_tokens"].is_null());
     assert_eq!(ledger["charges"], before["charges"]);
+
+    let request = http::Request::delete(format!("/v1beta/{cache}"))
+        .header("x-goog-api-key", "owner")
+        .body(Body::empty())?;
+    app.call(request).await?.assert_ok();
+    let request = http::Request::post("/v1beta/models/gemini-public:countTokens")
+        .header("x-goog-api-key", "owner")
+        .header("content-type", "application/json")
+        .body(Body::from(count_body.to_string()))?;
+    assert_eq!(app.call(request).await?.status(), StatusCode::NOT_FOUND);
+    assert_eq!(requests.load(Ordering::Relaxed), 1);
+    let report = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
+    report.assert_successful();
+    let after: Value = serde_json::from_str(&report.stdout)?;
+    let rows = after["usage"].as_array().unwrap();
+    assert_eq!(rows.len(), 3, "{after}");
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row["endpoint"] == "countTokens")
+            .count(),
+        1
+    );
     upstream.abort();
     Ok(())
 }
