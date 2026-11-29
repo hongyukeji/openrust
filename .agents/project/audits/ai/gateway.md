@@ -8,13 +8,15 @@
 |---|---|---|
 | `POST /v1/chat/completions` | 网关 Key 与分组模型白名单，依上游平台派发，普通与 SSE | 已验收 OpenAI 同协议和 Anthropic 转换的 JSON、SSE、下游取消与客户端函数工具。上游选择覆盖配置回退、组授权、冷却、并发及会话黏性。 |
 | `POST /v1/responses` | 网关 Key 与分组，原生 Responses 或替代上游 | 已验收原生 Responses、转换到 Messages 和 Chat Completions 的普通及 SSE 文本与客户端函数工具。Chat 转换另覆盖 JSON 对象模式。结构化 Schema、附件、推理及其他高级字段仍待核对。 |
-| `POST /v1/responses/*subpath` | 网关 Key，路由守卫只放行允许的操作路径，`input_tokens` 可独立派发 | 已验收 `input_tokens`，可使用 OpenAI 原生计数或映射到 Anthropic 和 Bedrock 计数。其余子路径待核对。共享凭证当前拒绝 `store: true`、`background: true`、`previous_response_id`、会话与旧资源引用。持久状态先取得租户与账号归属证据再开放。 |
-| `GET /v1/responses` | 网关 Key，升级 WebSocket 并走专用 Responses handler | GW-03 已实测下游 WebSocket 串行生成、首段、断开取消、权限撤销、关闭码和 HTTP 上游转换。已验收同连接的文本与客户端函数续接、四个并行通道和分叉；上游 WebSocket、预热和转向待核对。 |
+| `POST /v1/responses/input_tokens`、`POST /v1/responses/compact`、`POST /v1/responses/{response_id}/cancel` | 网关 Key，按操作授权。取消校验响应归属 | 输入计数可使用 OpenAI 原生计数或映射到 Anthropic 和 Bedrock。独立压缩验收已覆盖结果签名与归属。取消已在 Windows Release 验证三个入口及重复终态结算。[Responses 独立压缩](#responses-独立压缩与归属校验)、[F02 和 F09](todo.md#ai-07gw-05-最终验收) |
+| `GET/DELETE /v1/responses/{response_id}`、`GET /v1/responses/{response_id}/input_items` | 网关 Key，公开响应 ID 关联原 Key、公开模型和上游连接 | Windows Release 已验证详情、签名游标分页、删除及跨 Key 拒绝。可按具名模型显式启用持久状态，后台续读沿用原尝试。[Responses 持久响应](#responses-持久响应与归属续接)、[后台流式提交与续读](#responses-后台流式提交与续读) |
+| `GET /v1/responses` | 网关 Key，升级 WebSocket 并走专用 Responses handler | 已实测下游 WebSocket 串行生成、首段、断开取消、权限撤销、关闭码、HTTP 上游转换、客户端函数续接、并行及分叉。原生上游 WebSocket 和预热各有独立证据。[原生上游 WebSocket](#responses-原生上游-websocket)、[WebSocket 预热](#responses-websocket-预热) |
 | `POST /v1/messages` | 网关 Key 与分组，按上游平台在 Messages 与 OpenAI 网关间派发 | 已验收 Anthropic 同协议、独立凭证和原生错误。到 Responses 与 Chat Completions 的普通、SSE 文本及客户端函数工具均已通过真实 HTTP 协议模拟。原生资源和签名推理块仍待核对。 |
 | `POST /v1/messages/count_tokens` | 网关 Key，按公开模型选择原生或跨协议计数 | Anthropic、OpenAI、Bedrock、Gemini、Mistral 与显式启用的 xAI 裸文本计数已通过本地协议验收。生成用量单独记录。供应商实机范围见本节。 |
 | `GET /v1/models`、`GET /v1/models/{model}` | 网关 Key，按授权返回目录或单模型；列表中 `client_version` 有 Codex 模型清单分支 | GW-02 OpenAI 列表，GW-03 单模型及 Anthropic 格式。GW-05 的 `client_version` 清单、鉴权、别名及 ETag 已通过 HTTP 和 Artisan，固定版 Codex 已通过真实进程验收。 |
 | `GET /v1beta/models`、`GET /v1beta/models/{model}`、`POST /v1beta/models/{model}:{action}` | Google 协议 Key 与分组，原生模型目录及动作派发 | GW-03 已验收目录、单模型、`generateContent`、`streamGenerateContent` 的 JSON 数组与 SSE、`countTokens`、`x-goog-api-key` 及 Google 认证错误。另已验收原生 `embedContent`、`batchEmbedContents`、目录能力、同一公开模型重写及共享文件隔离。内联异步批任务见下文。 |
 | `POST /v1beta/models/{model}:{batchGenerateContent,asyncBatchEmbedContent}`、`GET /v1beta/batches[/{id}]`、`POST /v1beta/batches/{id}:cancel`、`DELETE /v1beta/batches/{id}` | Google Batch API 原生生命周期，资源归属及单项计量 | GW-03／04 已验收内联任务及文本生成批次硬预算和输出配额。结果下载和文件型任务提交见下文。 |
+| `POST /upload/v1beta/files`、`GET/DELETE /v1beta/files/{id}`、`GET /download/v1beta/files/{id}:download` | Google 协议 Key，可续传会话、输入文件及结果文件均校验归属 | Windows Release 验证可续传上传、文件型向量任务、结果下载及跨 Key 拒绝。[Gemini 批文件分片续传](#gemini-批文件分片续传)、[F02](todo.md#ai-07gw-05-最终验收) |
 | `POST/GET /v1beta/cachedContents`、`GET/PATCH/DELETE /v1beta/cachedContents/{id}` | Google 协议 Key 与分组，网关资源 ID 绑定上游账号 | GW-03 已验收创建、分页、读取、过期更新、删除及普通／SSE 生成引用。GW-04 已验收生成缓存命中计费、生命周期费用证据导入及存储 SKU 本地估算。正式账单和单资源供应商费用待验。 |
 | `POST /v1/embeddings` | 网关 Key 与分组，固定版本限制 OpenAI 平台 | AI-05／GW-03 已验收 OpenAI 协议 JSON、维数、批量、公开模型与真实 Token。其他原生协议待核对。 |
 
@@ -23,11 +25,11 @@
 | 固定基线路由 | 鉴权和行为 | OpenRust 裁决 |
 |---|---|---|
 | `POST /v1/images/generations`、`POST /v1/images/edits` | 网关 Key，平台适配生成／编辑、JSON 或 multipart | GW-03 已验收 OpenAI 同协议的 JSON 生成与编辑、multipart 编辑、SSE、模型映射、分组及用量，以及 Bedrock 普通 JSON 文生图。其他原生上游及任务接口分别验收。 |
-| `POST /v1/images/{generations,edits}/async`、`GET /v1/images/tasks/{id}` | 网关 Key，异步任务写入及读取 | GW-03／04 待验证任务所有权、失效及结果读取。 |
+| `POST /v1/images/{generations,edits}/async`、`GET /v1/images/tasks/{id}`、`GET /v1/images/tasks/{id}/files/{index}` | 网关 Key，任务写入、状态和私有文件读取 | Windows Release 验证创建、跨 Key 拒绝、文件下载、过期清理及 Worker 恢复。[异步图片任务轮询](#异步图片任务轮询)、[F02 和 F09](todo.md#ai-07gw-05-最终验收) |
 | `GET/POST /v1/images/batches`、`GET /v1/images/batches/models`、`GET/DELETE /v1/images/batches/{id}` | 网关 Key，批量任务增删查与模型目录 | G11 的 Gemini Developer API 和 Vertex 生命周期及费用估算已有 [Windows 三库证据](#图片批次固定基线)。供应商真实项目待验。 |
 | `GET /v1/images/batches/{id}/items`、`GET /v1/images/batches/{id}/items/{custom_id}/content`、`GET /v1/images/batches/{id}/download`、`POST /v1/images/batches/{id}/cancel`、`DELETE /v1/images/batches/{id}/outputs` | 网关 Key，任务项、结果、取消与删除 | Gemini 批次结果和重试及 Vertex 单图、导出与清理已有 [Windows 三库证据](#图片批次固定基线)。供应商真实项目待验。 |
-| `POST /v1/videos`、`POST /v1/videos/{generations,edits,extensions}`、`GET /v1/videos/{id}[/content]`、`GET /v1/videos/{generations,edits,extensions}/{id}[/content]` | 网关 Key，依平台支持创建／编辑／扩展、状态与二进制读取 | AI-06／GW-03／04 待按平台验证任务 ID、状态、取消与内容。 |
-| `POST /{api/v3,v3,v1}/contents/generations/tasks`、`GET/DELETE /{api/v3,v3,v1}/contents/generations/tasks/{id}` 及无版本同路径 | 网关 Key，Seedance 任务创建、查询和删除 | GW-03／04 待按国内视频供应商任务及资源所有权验收。 |
+| `POST /v1/videos`、`POST /v1/videos/{generations,edits,extensions}`、`GET /v1/videos/{id}[/content]`、`GET /v1/videos/{generations,edits,extensions}/{id}[/content]` | 网关 Key，创建、编辑、扩展、状态与二进制读取 | Windows Release 用回环 xAI 上游验证三种操作、跨 Key 拒绝、HTTPS MP4 下载和来源校验。正式 xAI 环境见 E09。[通用视频任务](#通用视频任务固定基线)、[F09](todo.md#ai-07gw-05-最终验收) |
+| `POST /{api/v3,v3,v1}/contents/generations/tasks`、`GET/DELETE /{api/v3,v3,v1}/contents/generations/tasks/{id}` 及无版本同路径 | 网关 Key，Seedance 任务创建、查询、删除及草稿引用 | Windows Release 用回环方舟上游验证四套路径及跨 Key 拒绝。正式方舟项目见 E07。[Seedance／方舟视频任务](#seedance方舟视频任务)、[F02](todo.md#ai-07gw-05-最终验收) |
 | `POST /v1/tts`、`POST /v1/stt`、`GET/POST /v1/custom-voices`、`GET/PATCH/DELETE /v1/custom-voices/{id}`、`GET /v1/custom-voices/{id}/audio` | 网关 Key，固定版本依平台开放；文本、上传、下载或资源管理 | AI-06 已验收 xAI SDK [原生语音合成](README.md#xai-原生语音合成)与[原生转录](README.md#xai-原生转录)。GW-03 已验收 `POST /v1/tts` 的 HTTP 音频流和时间戳响应、multipart `POST /v1/stt` 和两条可选无版本别名。自定义音色六个操作和合成引用已通过本地三库验收。双向实时语音及供应商实机仍待验收。 |
 | `POST /v1/live`、`GET /v1/live/{call_id}`、`GET /v1/realtime` | 网关 Key，Live 与 Sideband 或实时协议升级 | G18 的 Live 与 Sideband 创建、归属、双向帧、观察接管、到期回收和用量终态已通过本地三库。G19 的 xAI Realtime 升级、双向事件、取消和同连接多轮也已完成本地三库。 |
 | `POST /v1/{web_search,x_search}` 和可选无版本别名 | 网关 Key、公开模型和搜索工具授权，转换为 xAI 原生 Responses | G20 已完成[独立搜索的本地三库验收](#xai-独立搜索)。供应商实机见 E09，工具计费见 B05。 |
@@ -40,7 +42,7 @@
 | 基线入口 | 裁决 |
 |---|---|
 | 无版本 `/models[/{model}]`、`/messages/count_tokens`、`/responses[/*subpath]`（POST、升级 GET）、`/chat/completions`、`/embeddings`、图片／视频／语音／实时／搜索部分路径 | 已通过 [22 条既有别名的三库核对](#现有无版本路径核对)，后续[新增 Responses Compact 别名](#responses-独立压缩与归属校验)也已独立验收。其余待开放子路径和媒体别名见同节。 |
-| `/backend-api/codex` 下的 `GET /models`、`POST /responses[/*subpath]`、`GET /responses`、`POST /alpha/search`、`POST /realtime/calls`、`GET /{call_id}` | GW-05 已实测专用模型目录、Responses 生成与输入计数、WebSocket。搜索与实时会话待验收，专用账号归 GW-04。 |
+| `/backend-api/codex` 下的 `GET /models`、`POST /responses[/*subpath]`、`GET /responses`、`POST /alpha/search`、`POST /realtime/calls`、`GET /{call_id}`、`GET /realtime?call_id=…` | 已实测专用模型目录、Responses 生成与输入计数、WebSocket。Windows Release 回环验收覆盖独立搜索、实时会话创建及两种控制地址归属。固定客户端的实时会话、正式凭据及真实媒体见 G21／E11。[F02](todo.md#ai-07gw-05-最终验收) |
 | `GET /antigravity/models`、`/antigravity/v1` 下的目录、Messages、计数和用量、`/antigravity/v1beta` 下的 Gemini 目录与动作 | G22 的[专用路径与账号隔离](#antigravity-专用路径与账号隔离)已通过本地三库。实际上游账号与原生凭证生命周期见 B01、E11。 |
 | 上游 API Key、OAuth／订阅、平台专用连接与组合分组 | API Key 已通过 SDK 与自托管网关验证。同名模型按端点、原生／转换支持和账号可用性选路。OAuth 刷新、订阅限制、会话黏性、分组模型白名单和跨账号失败回退归 GW-04；管理与发布入口验收归 GW-05。 |
 
