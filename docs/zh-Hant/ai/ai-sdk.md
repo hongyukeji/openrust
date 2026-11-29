@@ -1218,6 +1218,18 @@ let result = Reranking::of(["配送", "換貨", "退貨"])?
 
 用 `Reranking::fake([])?` 產生測試排名，呼叫不會連線到供應商。也可預設結果，或用 `Reranking::fake_with` 撰寫回呼。透過 `assert_reranked`、`assert_not_reranked` 和 `assert_nothing_reranked` 驗證呼叫。替身的 `prevent_stray_rerankings(true)` 會拒絕未設定回應的呼叫。
 
+## Cohere、OpenRouter 與 Azure OpenAI 預設 {#additional-provider-presets}
+
+Cohere 文字生成使用 `AI_PROVIDER=cohere-chat`、`COHERE_API_KEY` 和 `COHERE_CHAT_MODEL`。此預設透過 Cohere 的 Chat Completions 相容端點提供一般與串流文字。用 `COHERE_CHAT_URL` 覆寫端點。`cohere` 預設繼續使用原生向量和重新排序介面。
+
+使用 OpenRouter 媒體功能時，設定 `OPENROUTER_API_KEY`，並為各項操作選用對應模型。
+
+- 圖像生成使用 `AI_IMAGE_PROVIDER=openrouter` 和 `OPENROUTER_IMAGE_MODEL`。選擇支援 Image API 的模型。`Image` 呼叫 `/api/v1/images` 並讀取內嵌 Base64 結果，支援參考圖的模型可以接收內嵌圖片。
+- 語音合成使用 `AI_AUDIO_PROVIDER=openrouter` 和 `OPENROUTER_AUDIO_MODEL`。音色與輸出格式由所選模型決定。
+- 語音轉錄使用 `AI_TRANSCRIPTION_PROVIDER=openrouter` 和 `OPENROUTER_TRANSCRIPTION_MODEL`。SDK 透過 multipart 上傳音訊，並保留上游回報的時長和 Token 用量。要求區分說話者時傳回設定錯誤。
+
+使用 Azure OpenAI 時，將 `AZURE_OPENAI_URL` 設定為資源位址或完整的 `/openai/v1` 位址，並設定 `AZURE_OPENAI_API_KEY`。向量生成使用 `AI_EMBEDDINGS_PROVIDER=azure` 和 `AZURE_OPENAI_EMBEDDING_DEPLOYMENT`，圖像生成和編輯使用 `AI_IMAGE_PROVIDER=azure` 和 `AZURE_OPENAI_IMAGE_DEPLOYMENT`。自訂向量維度和參考圖編輯取決於部署的模型。
+
 ## 圖像生成 {#images}
 
 選擇圖像連線及模型。OpenAI 沿用 `OPENAI_API_KEY`，可用 `OPENAI_URL` 覆寫服務位址。

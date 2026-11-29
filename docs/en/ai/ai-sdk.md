@@ -1218,6 +1218,18 @@ Import `Reranks` to call `collection.rerank(|item| item.title.clone(), query).aw
 
 Use `Reranking::fake([])?` to generate a fake ranking without an outbound request. Supply scripted results or use `Reranking::fake_with` for a callback. Assert calls with `assert_reranked`, `assert_not_reranked`, or `assert_nothing_reranked`. Call `prevent_stray_rerankings(true)` on the fake to reject unconfigured responses.
 
+## Cohere, OpenRouter, and Azure OpenAI presets {#additional-provider-presets}
+
+For Cohere text generation, set `AI_PROVIDER=cohere-chat`, `COHERE_API_KEY`, and `COHERE_CHAT_MODEL`. This preset uses Cohere's Chat Completions compatibility endpoint for buffered and streamed text. Use `COHERE_CHAT_URL` to override the endpoint. The `cohere` preset uses the native API for embeddings and reranking.
+
+For OpenRouter media, set `OPENROUTER_API_KEY` and select an appropriate model for each operation.
+
+- Set `AI_IMAGE_PROVIDER=openrouter` and `OPENROUTER_IMAGE_MODEL` for a model on the Image API. `Image` uses `/api/v1/images` and accepts inline reference images on capable models. It reads inline Base64 output.
+- Set `AI_AUDIO_PROVIDER=openrouter` and `OPENROUTER_AUDIO_MODEL` for speech synthesis. Choose a voice and format supported by the selected model.
+- Set `AI_TRANSCRIPTION_PROVIDER=openrouter` and `OPENROUTER_TRANSCRIPTION_MODEL` for multipart transcription. The SDK preserves reported duration and token counts. Requests for speaker diarization return a configuration error.
+
+For Azure OpenAI, set `AZURE_OPENAI_URL` to the resource URL or its full `/openai/v1` endpoint and provide `AZURE_OPENAI_API_KEY`. Set `AI_EMBEDDINGS_PROVIDER=azure` with `AZURE_OPENAI_EMBEDDING_DEPLOYMENT` for embeddings, or `AI_IMAGE_PROVIDER=azure` with `AZURE_OPENAI_IMAGE_DEPLOYMENT` for image generation and edits. Dimension overrides and reference image edits depend on the deployed model.
+
 ## Image generation {#images}
 
 Select a connection and an image model. For OpenAI, use the existing `OPENAI_API_KEY` and optional `OPENAI_URL` override.
