@@ -552,6 +552,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "file-job",
             "file-body-foreign",
             "file-job-pending",
+            "file-job-pending",
             "file-job",
             "file-body-pending",
             "file-job",
@@ -579,6 +580,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "upload-start",
             "upload-retry",
             "public-retry",
+            "file-job",
         ] {
             let (socket, _) = timeout(Duration::from_secs(8), upstream.accept()).await??;
             let mut socket = BufReader::new(socket);
@@ -871,7 +873,13 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(page["data"][0]["id"], second_id);
     assert_eq!(page["data"][0]["parent_batch_id"], id);
     assert_eq!(page["next_cursor"], second_id);
-    let output_path = format!("/v1/images/batches/{second_id}/outputs");
+    let second_path = format!("/v1/images/batches/{second_id}");
+    let delete_record = || {
+        http::Request::delete(&second_path)
+            .header("authorization", "Bearer image-caller")
+            .body(Body::empty())
+    };
+    let output_path = format!("{second_path}/outputs");
     let delete = |token: &str| {
         http::Request::delete(&output_path)
             .header("authorization", format!("Bearer {token}"))
@@ -891,6 +899,12 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     for request in [delete("image-caller")?, export("image-caller")?] {
         assert_eq!(app.call(request).await?.status(), StatusCode::BAD_GATEWAY);
     }
+    let pending_record = app.call(delete_record()?).await?;
+    assert_eq!(pending_record.status(), StatusCode::CONFLICT);
+    assert_eq!(
+        pending_record.json::<Value>()?["error"]["code"],
+        "batch_usage_pending"
+    );
     for _ in 0..2 {
         let pending = app.call(delete("image-caller")?).await?;
         assert_eq!(pending.status(), StatusCode::CONFLICT);
@@ -1158,6 +1172,14 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
     assert_eq!(retried["parent_batch_id"], id);
     assert_eq!(retried["item_count"], 1);
     assert_ne!(retried["id"], second_id);
+    assert_eq!(
+        app.call(delete_record()?).await?.status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        app.call(export("image-caller")?).await?.status(),
+        StatusCode::NOT_FOUND
+    );
     fixture.await??;
     Ok(())
 }

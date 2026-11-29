@@ -719,6 +719,8 @@ Gemini 原生 `POST /v1beta/models/{model}:batchGenerateContent` 对显式图片
 
 `DELETE /v1/images/batches/{id}` 按创建 Key 隐藏终态批次记录。Windows SQLite 回环验证跨 Key 返回 404，活动批次返回 409，终态记录删除返回 204。删除后查询和重复删除返回 404。供应商结果清理由 G12 跟踪。Gemini HTTP 两项通过，日志为 `gateway-image-batch-delete.log`。
 
+成功或部分成功的图片批次等待结果用量结算期间，删除记录返回 409 `batch_usage_pending`。Gemini 文件型批次在 Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证了终态先到、删除被拒绝、结果随后可导出及清理、最终删除返回 204。日志见 `target/tmp/ai-s01-chat/g11-gemini-record-delete-*.log`。
+
 `GET /v1/images/batches` 按创建 Key 及批次 ID 倒序分页，并支持任务名称与状态筛选。筛选基于当前页读取的供应商状态，页内匹配量可能少于 `limit`，客户端可按 `next_cursor` 继续读取。Windows SQLite 回环验证两页连续读取、筛选、原生批次隔离及跨 Key 隔离。Gemini HTTP 两项通过，日志为 `gateway-image-batch-list.log`。时间及下载状态筛选待实现。
 
 Windows SQLite 另用新启动的测试进程重新装配网关和数据库连接，通过 HTTP 读取原进程提交的批次，验证原 ID、任务名及供应商运行状态。独立进程用例及 Gemini HTTP 两项通过，日志为 `gateway-image-batch-process-read.log`。

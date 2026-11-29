@@ -246,6 +246,7 @@
   - [x] Gemini Developer API 的网关图片批次提交、单批读取及重复输出请求展开通过 Windows SQLite 回环验收。
   - [x] Gemini Developer API 取消通过 Windows SQLite 回环验收，覆盖绑定供应商、跨 Key 拒绝和重复取消。
   - [x] Gemini Developer API 终态记录删除通过 Windows SQLite 回环验收，覆盖活动批次保护、跨 Key 拒绝及删除后不可读。
+  - [x] Gemini 已成功的文件型图片批次在结算前保留本地记录。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证上游终态先于结果时，删除记录返回 409 `batch_usage_pending`。结果到达后可导出及清理，删除记录返回 204。日志见 `target/tmp/ai-s01-chat/g11-gemini-record-delete-*.log`。
   - [x] Gemini Developer API 列表按 Key 分页，支持状态和任务名称筛选，Windows SQLite 回环验证两页顺序和跨 Key 隔离。
   - [x] Windows SQLite 启动新进程，从持久化数据库读取此前提交的 Gemini 图片批次，并用原连接刷新状态。
   - [x] 数据库持久化图片批次幂等键，Windows 三库验证复用、请求冲突和删除后拒绝重建。
