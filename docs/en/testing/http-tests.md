@@ -53,6 +53,8 @@ Use `count_between` for an inclusive range, `has_all` or `has_any` for groups of
 
 Within a fluent assertion, use `dump(Some("field"))` to inspect a field or `dump(None)` to inspect the current scope. Use `dd()` to return a diagnostic error containing the current scope.
 
+For a standalone JSON array or object fixture, start with `AssertableJson::from_value(&value)`. Use `from_response(&response)` to borrow the decoded response outside a closure. Call `interacted()` to check that all fields in a manually constructed scope were examined.
+
 Use `assert_json_path_where` to check a JSON value with a typed predicate. Missing paths and explicit null values both pass `Value::Null` to the predicate.
 
 `json_at(Some("data.items"))` reads a path from the decoded response. Use `collect(None)` for the whole response or `collect(Some("data.items"))` for a path as a keyed collection. Both return an error for malformed JSON or a root of `null` or `false`. A missing or null path in a valid response produces an empty collection.

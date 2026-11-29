@@ -53,6 +53,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 在闭包式断言中，用 `dump(Some("field"))` 查看指定字段，用 `dump(None)` 查看当前层。`dd()` 返回包含当前层 JSON 的诊断错误。
 
+用 `AssertableJson::from_value(&value)` 检查独立的 JSON 数组或对象夹具。用 `from_response(&response)` 在闭包外借用已解码的响应。对手动构造的断言层，调用 `interacted()` 检查是否已覆盖所有字段。
+
 使用 `assert_json_path_where` 对 JSON 路径的值执行类型化条件断言。缺失路径和显式空值均向条件传入 `Value::Null`。
 
 `json_at(Some("data.items"))` 从解码后的响应读取指定路径。用 `collect(None)` 将整个响应转换为保留键的集合，或用 `collect(Some("data.items"))` 转换指定路径。JSON 格式无效或根值为 `null` 或 `false` 时，两种方法都会返回错误。有效响应中的缺失或空值路径转换为空集合。

@@ -1109,6 +1109,31 @@ async fn fluent_json_diagnostics_use_the_current_scope() {
 }
 
 #[tokio::test]
+async fn fluent_json_can_be_constructed_from_a_value_or_response() {
+    use openrust::testing::AssertableJson;
+    use serde_json::json;
+
+    let value = json!({"user":{"id":1},"meta":null});
+    let mut scope = AssertableJson::from_value(&value);
+    assert!(std::ptr::eq(scope.value(), &value));
+    scope.has_scope("user", |user| {
+        user.r#where("id", &json!(1));
+    });
+    assert!(catch_unwind(AssertUnwindSafe(|| scope.interacted())).is_err());
+    scope.where_null("meta").interacted();
+    assert!(catch_unwind(|| AssertableJson::from_value(&serde_json::Value::Null)).is_err());
+
+    let mut app = app();
+    let response = app.get("/200/[]").await.unwrap();
+    let mut scope = AssertableJson::from_response(&response);
+    assert!(std::ptr::eq(
+        scope.value(),
+        response.decode_response_json().unwrap()
+    ));
+    scope.count(0).interacted();
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

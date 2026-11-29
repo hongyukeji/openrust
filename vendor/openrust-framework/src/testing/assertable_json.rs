@@ -15,17 +15,16 @@ pub struct AssertableJson<'a> {
     value: &'a Value,
     path: String,
     checked: HashSet<String>,
-    response: &'a TestResponse,
+    response: Option<&'a TestResponse>,
 }
 
 impl TestResponse {
     /// 在闭包内链式核对响应 JSON。根对象的额外字段需要显式检查或调用 `etc`。
     #[track_caller]
     pub fn assert_json_with(&self, assert: impl FnOnce(&mut AssertableJson<'_>)) -> &Self {
-        let value = self.json_value();
-        let mut scope = AssertableJson::new(value, String::new(), self);
+        let mut scope = AssertableJson::from_response(self);
         assert(&mut scope);
-        if !Arr::is_list(value) {
+        if !Arr::is_list(scope.value()) {
             scope.interacted();
         }
         self
@@ -33,12 +32,24 @@ impl TestResponse {
 }
 
 impl<'a> AssertableJson<'a> {
+    /// 从独立 JSON 数组或对象创建断言层。
     #[track_caller]
-    fn new(value: &'a Value, path: String, response: &'a TestResponse) -> Self {
+    pub fn from_value(value: &'a Value) -> Self {
+        Self::new(value, String::new(), None)
+    }
+
+    /// 从响应的已解码 JSON 创建断言层。
+    #[track_caller]
+    pub fn from_response(response: &'a TestResponse) -> Self {
+        Self::new(response.json_value(), String::new(), Some(response))
+    }
+
+    #[track_caller]
+    fn new(value: &'a Value, path: String, response: Option<&'a TestResponse>) -> Self {
         assert!(
             Arr::accessible(value),
             "JSON 层 {path:?} 必须为数组或对象{}",
-            response.response_diagnostic()
+            response.map_or_else(String::new, TestResponse::response_diagnostic)
         );
         Self {
             value,
@@ -54,6 +65,11 @@ impl<'a> AssertableJson<'a> {
         } else {
             format!("{}.{key}", self.path)
         }
+    }
+
+    fn diagnostic(&self) -> String {
+        self.response
+            .map_or_else(String::new, TestResponse::response_diagnostic)
     }
 
     fn keys(&self) -> Vec<String> {
@@ -115,7 +131,7 @@ impl<'a> AssertableJson<'a> {
             unexpected.is_empty(),
             "JSON 层 {:?} 包含未经检查的属性 {unexpected:?}{}",
             self.path,
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
     }
 
@@ -125,7 +141,7 @@ impl<'a> AssertableJson<'a> {
             Arr::has(self.value, key),
             "JSON 缺少属性 {:?}{}",
             self.path_to(key),
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
         self.checked
             .insert(key.split('.').next().unwrap_or(key).to_owned());
@@ -138,7 +154,7 @@ impl<'a> AssertableJson<'a> {
             !Arr::has(self.value, key),
             "JSON 包含不应出现的属性 {:?}{}",
             self.path_to(key),
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
         self
     }
@@ -155,7 +171,7 @@ impl<'a> AssertableJson<'a> {
             (minimum..=maximum).contains(&count),
             "JSON 层 {:?} 的属性数量为 {count}，预期 {minimum} 到 {maximum}{}",
             self.path,
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
         self
     }
@@ -169,7 +185,7 @@ impl<'a> AssertableJson<'a> {
             Some(length),
             "JSON 属性 {:?} 的项目数量不符{}",
             self.path_to(key),
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
         self
     }
@@ -201,7 +217,7 @@ impl<'a> AssertableJson<'a> {
             keys.iter().any(|key| Arr::has(self.value, key)),
             "JSON 层 {:?} 缺少全部候选属性 {keys:?}{}",
             self.path,
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
         self.checked.extend(
             keys.iter()
@@ -292,7 +308,7 @@ impl<'a> AssertableJson<'a> {
                 }),
                 "JSON 属性 {:?} 不包含预期值 {expected}{}",
                 self.path_to(key),
-                self.response.response_diagnostic()
+                self.diagnostic()
             );
         }
         self
@@ -308,7 +324,7 @@ impl<'a> AssertableJson<'a> {
             self.containing_values(key).into_iter().any(predicate),
             "JSON 属性 {:?} 不包含满足条件的值{}",
             self.path_to(key),
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
         self
     }
@@ -334,7 +350,7 @@ impl<'a> AssertableJson<'a> {
             predicate(actual),
             "JSON 属性 {:?} 未满足断言条件，实际值 {actual}{}",
             self.path_to(key),
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
         self
     }
@@ -361,7 +377,7 @@ impl<'a> AssertableJson<'a> {
             panic!(
                 "JSON 层 {:?} 为空，无法检查首项{}",
                 self.path,
-                self.response.response_diagnostic()
+                self.diagnostic()
             )
         });
         self.has_scope(key, assert)
@@ -390,7 +406,7 @@ impl<'a> AssertableJson<'a> {
             !keys.is_empty(),
             "JSON 层 {:?} 为空，无法逐项检查{}",
             self.path,
-            self.response.response_diagnostic()
+            self.diagnostic()
         );
         for key in keys {
             self.has_scope(&key, &mut assert);
