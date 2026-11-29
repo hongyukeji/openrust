@@ -273,6 +273,15 @@ async fn responses_relay_to_chat_only_connections_in_json_and_sse()
     assert_eq!(error.status(), StatusCode::BAD_REQUEST);
     assert_eq!(error.json::<Value>()?["error"]["code"], "unsupported_state");
 
+    let mut reasoning = payload.clone();
+    reasoning["include"] = json!(["reasoning.encrypted_content"]);
+    let error = app.call(request(&reasoning)?).await?;
+    assert_eq!(error.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        error.json::<Value>()?["error"]["code"],
+        "unsupported_conversion"
+    );
+
     let response = app.call(request(&payload)?).await?;
     assert_eq!(response.status(), StatusCode::OK);
     let value = response.json::<Value>()?;
