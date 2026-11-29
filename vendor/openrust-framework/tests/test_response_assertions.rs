@@ -804,6 +804,42 @@ async fn json_assertions_reject_invalid_roots_before_checking_paths() {
 }
 
 #[tokio::test]
+async fn session_assertions_use_phpunit_comparison_for_mixed_scalars() {
+    let mut app = app();
+    let fixture = serde_json::json!({
+        "body": "{}",
+        "session": {
+            "number": 1,
+            "text": "1",
+            "nested": { "count": 1 },
+            "_old_input": { "number": 1 },
+        },
+    });
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let padded = serde_json::json!("01");
+    response
+        .assert_ok()
+        .assert_session_has("number", Some(&padded))
+        .assert_session_has_input("number", Some(&padded))
+        .assert_session_has_all(&serde_json::json!({"nested":{"count":"01"}}))
+        .assert_session_missing("text", Some(&padded));
+    fails(&response, |response| {
+        response.assert_session_has("text", Some(&padded));
+    });
+    fails(&response, |response| {
+        response.assert_session_has_all(&serde_json::json!({"nested":{"total":"01"}}));
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

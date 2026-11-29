@@ -541,10 +541,7 @@ pub(super) fn phpunit_equal(left: &Value, right: &Value) -> bool {
             })
     } else if left.is_array() || left.is_object() || right.is_array() || right.is_object() {
         false
-    } else if (left.is_string() || right.is_string()) && !left.is_boolean() && !right.is_boolean() {
-        crate::support::input_scalars::string(left.clone())
-            == crate::support::input_scalars::string(right.clone())
     } else {
-        php_loose_value_equal(left, right)
+        phpunit_scalar_equal(left, right)
     }
 }
