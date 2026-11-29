@@ -674,7 +674,7 @@ impl<const N: usize> From<&[&str; N]> for ContentValues {
     }
 }
 
-fn diagnostic_error(
+pub(super) fn diagnostic_error(
     write: impl FnOnce(&mut Vec<u8>) -> io::Result<()>,
 ) -> Result<Infallible, HttpError> {
     let mut bytes = Vec::new();

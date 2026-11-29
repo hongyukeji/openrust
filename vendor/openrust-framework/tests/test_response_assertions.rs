@@ -1067,6 +1067,48 @@ async fn fluent_json_checks_counts_and_groups_of_fields() {
 }
 
 #[tokio::test]
+async fn fluent_json_diagnostics_use_the_current_scope() {
+    use serde_json::json;
+
+    let mut app = app();
+    let fixture = json!({"body": r#"{"user":{"id":1,"name":"Ada"}}"#});
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response.assert_json_with(|scope| {
+        scope.has_scope("user", |user| {
+            let mut output = Vec::new();
+            user.dump_to(&mut output, Some("name"))
+                .unwrap()
+                .tap(|user| {
+                    user.has_all(&["id", "name"]);
+                });
+            assert_eq!(output, b"\"Ada\"\n");
+            output.clear();
+            user.dump_to(&mut output, Some("absent")).unwrap();
+            assert_eq!(output, b"null\n");
+            assert!(matches!(
+                user.dd(),
+                Err(HttpError::DumpAndDie(output))
+                    if serde_json::from_str::<serde_json::Value>(&output).unwrap()
+                        == json!({"id":1,"name":"Ada"})
+            ));
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope.dump_to(Vec::new(), Some("user")).unwrap();
+        });
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

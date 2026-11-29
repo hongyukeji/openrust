@@ -1,8 +1,13 @@
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    convert::Infallible,
+    io::{self, Write},
+};
 
 use serde_json::Value;
 
-use super::{TestResponse, json_assertions::strict_equal};
+use super::{TestResponse, json_assertions::strict_equal, response::diagnostic_error};
+use crate::http::HttpError;
 use crate::support::{Arr, data_get, php_array_key, php_regular_compare, php_stable_sort_by};
 
 /// 在当前 JSON 层核对字段，并记录已检查的直接属性。
@@ -62,6 +67,35 @@ impl<'a> AssertableJson<'a> {
     /// 返回当前层的原始 JSON。
     pub fn value(&self) -> &Value {
         self.value
+    }
+
+    /// 输出当前层或指定字段。
+    pub fn dump(&mut self, key: Option<&str>) -> io::Result<&mut Self> {
+        self.dump_to(io::stdout().lock(), key)
+    }
+
+    pub fn dump_to(&mut self, mut output: impl Write, key: Option<&str>) -> io::Result<&mut Self> {
+        let value = match key {
+            Some(key) => Arr::get(self.value, key).unwrap_or(&Value::Null),
+            None => self.value,
+        };
+        serde_json::to_writer_pretty(&mut output, value)?;
+        output.write_all(b"\n")?;
+        Ok(self)
+    }
+
+    /// 以包含当前层 JSON 的诊断错误结束调用。
+    pub fn dd(&self) -> Result<Infallible, HttpError> {
+        diagnostic_error(|output| {
+            serde_json::to_writer_pretty(output, self.value)?;
+            Ok(())
+        })
+    }
+
+    /// 在当前层调用闭包，随后继续链式断言。
+    pub fn tap(&mut self, callback: impl FnOnce(&mut Self)) -> &mut Self {
+        callback(self);
+        self
     }
 
     /// 允许当前层包含其他属性。
