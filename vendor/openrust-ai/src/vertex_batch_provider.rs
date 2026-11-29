@@ -2,13 +2,16 @@ use std::sync::Arc;
 
 use openrust::{
     config::Environment,
-    http::{HttpFuture, client::Factory},
+    http::{
+        HttpFuture,
+        client::{Factory, Response},
+    },
 };
 use serde::Deserialize;
 use serde_json::Value;
 
 use crate::{
-    AgentResponse, AiError, AiResult, TextPrompt, TextProvider, VertexBatchJobs,
+    AgentResponse, AiError, AiResult, TextEndpoint, TextPrompt, TextProvider, VertexBatchJobs,
     VertexBatchObjects,
     connection::{Authorization, Connection},
 };
@@ -211,6 +214,48 @@ impl TextProvider for VertexBatchProvider {
 
     fn default_text_model(&self) -> AiResult<&str> {
         Err(AiError::EndpointNotSupported)
+    }
+
+    fn supports_endpoint(&self, endpoint: TextEndpoint) -> bool {
+        endpoint == TextEndpoint::GeminiCountTokens
+    }
+
+    fn relay(&self, endpoint: TextEndpoint, body: Value) -> HttpFuture<'_, AiResult<Response>> {
+        Box::pin(async move {
+            if !self.supports_endpoint(endpoint) {
+                return Err(AiError::EndpointNotSupported);
+            }
+            let Value::Object(mut request) = body else {
+                return Err(AiError::InvalidPrompt);
+            };
+            let model = request.remove("model").ok_or(AiError::MissingModel)?;
+            let model = model.as_str().ok_or(AiError::MissingModel)?;
+            let camel = request
+                .remove("generateContentRequest")
+                .filter(|value| !value.is_null());
+            let snake = request
+                .remove("generate_content_request")
+                .filter(|value| !value.is_null());
+            if camel.is_some() && snake.is_some() {
+                return Err(AiError::InvalidPrompt);
+            }
+            if let Some(config) = camel.or(snake) {
+                let Value::Object(config) = config else {
+                    return Err(AiError::InvalidPrompt);
+                };
+                if request.values().any(|value| !value.is_null()) || config.contains_key("model") {
+                    return Err(AiError::InvalidPrompt);
+                }
+                request = config;
+            }
+            self.jobs
+                .count_tokens(
+                    self.connection.request(None)?,
+                    model,
+                    Value::Object(request),
+                )
+                .await
+        })
     }
 
     fn generate_text<'a>(

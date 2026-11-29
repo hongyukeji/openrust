@@ -1241,3 +1241,5 @@ G07 允许同一父响应同时保留至多四条已出站转向。网关按提�
 G07 已补验同一父响应的部分转向失败。三条转向各获确认，父响应完成后，中间一条按转向 ID 失败。其余两条共用一次后继结算，并按提交顺序进入历史回放。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-partial-steer-failure-*.log。
 
 G08 补验 Bedrock 的两条公开输入 Token 计数入口。Windows 回环夹具验证 Responses instructions 与 Messages system 都出站为 CountTokens 的 Converse system，明确零按各自响应格式返回，缺失和负数返回 502。计数集成测试 8 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-bedrock-count.log。真实模型、地区及 IAM 权限仍待实机验收。 [AWS CountTokens](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_CountTokens.html)
+
+G08 接入 Vertex 原生 CountTokens。Responses 和 Messages 计数复用 Gemini 输入转换，将请求内容展开为 Vertex 原生正文，通过已配置项目、地区、模型和 Bearer 连接调用 publisher 模型。Windows 回环验证系统指令、明确零及负数返回 502。计数集成测试 9 项和 Vertex 图片批次回归 2 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-vertex-*.log。真实项目、模型权限与供应商计数仍待实测。 [Google Cloud CountTokens](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/get-token-count)

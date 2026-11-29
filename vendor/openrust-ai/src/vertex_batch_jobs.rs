@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use openrust::http::{
     Method, StatusCode,
-    client::{PendingRequest, ResponseStream},
+    client::{PendingRequest, Response, ResponseStream},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -19,6 +19,30 @@ pub struct VertexBatchJobs {
 impl VertexBatchJobs {
     pub(crate) fn endpoint(&self) -> &str {
         self.endpoint.as_str()
+    }
+
+    pub(crate) async fn count_tokens(
+        &self,
+        request: PendingRequest,
+        model: &str,
+        body: Value,
+    ) -> AiResult<Response> {
+        let model = model
+            .strip_prefix("publishers/google/models/")
+            .unwrap_or(model);
+        let model = crate::gemini::validated_model_id(model)?;
+        let scope = self
+            .collection
+            .strip_suffix("/batchPredictionJobs")
+            .expect("Vertex 批任务集合包含项目及地区");
+        let url = self.url(&format!(
+            "{scope}/publishers/google/models/{model}:countTokens"
+        ));
+        request
+            .without_redirecting()
+            .post(&url, &body)
+            .await
+            .map_err(crate::text::transport_error)
     }
 
     pub fn new(project: &str, location: &str) -> AiResult<Self> {

@@ -100,11 +100,21 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["models"]["xai-default"] = json!({"provider":"xai","model":"grok-fixture"});
                 gateway["keys"]["xai"] = json!({"key_env":"XAI_COUNT_KEY","models":["xai-literal","xai-default"]});
             }
+            if env.get("VERTEX_COUNT_URL").is_some() {
+                gateway["models"] = json!({"vertex-count":{"provider":"vertex","model":"gemini-fixture",
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]}});
+                gateway["keys"] = json!({"vertex":{"key_env":"VERTEX_COUNT_KEY","models":["vertex-count"]}});
+            }
             let mut values = std::collections::BTreeMap::from([
                 ("ai_gateway".into(),gateway),
                 ("cache".into(),json!({"default":"array","stores":{"array":{"driver":"array"}}})),
                 ("logging".into(),json!({"default":"usage","channels":{"usage":{"driver":"single","path":base.join("usage.log"),"formatter":"json"}}})),
             ]);
+            if let Some(url) = env.get("VERTEX_COUNT_URL") {
+                values.insert("ai".into(), json!({"providers":{"vertex":{"driver":"vertex","url":url,
+                    "project":"fixture-project","location":"us-central1",
+                    "storage_prefix":"gs://fixture-bucket/count/","key_env":"VERTEX_COUNT_TOKEN"}}}));
+            }
             if env.get("MEDIA_ALIAS_FIXTURE").as_deref() == Some("true") {
                 let gateway = values.get_mut("ai_gateway").unwrap();
                 gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
@@ -863,6 +873,65 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
             .all(|row| row["context"]["input_tokens"].is_null()
                 && row["context"]["output_tokens"].is_null())
     );
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn both_public_count_routes_use_vertex_native_counts() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/projects/fixture-project/locations/us-central1/publishers/google/models/gemini-fixture:countTokens",
+        axum::routing::post(|headers: http::HeaderMap, body: axum::body::Bytes| async move {
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(headers["authorization"], "Bearer vertex-fixture");
+            assert!(body.get("generateContentRequest").is_none());
+            assert!(body.get("model").is_none());
+            assert_eq!(body["systemInstruction"]["parts"], json!([{"text":"系统指令"}]));
+            let response = match body["contents"][0]["parts"][0]["text"].as_str().unwrap() {
+                "zero" => r#"{"totalTokens":0}"#,
+                "invalid" => r#"{"totalTokens":-1}"#,
+                input => panic!("未知夹具输入：{input}"),
+            };
+            ([(http::header::CONTENT_TYPE, "application/json")], response)
+        }),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nVERTEX_COUNT_URL=http://{address}\nVERTEX_COUNT_TOKEN=vertex-fixture\nVERTEX_COUNT_KEY=vertex-caller\n"
+        ),
+    )?;
+    for (input, status) in [
+        ("zero", StatusCode::OK),
+        ("invalid", StatusCode::BAD_GATEWAY),
+    ] {
+        for (path, body, expected) in [
+            (
+                "/v1/responses/input_tokens",
+                json!({"model":"vertex-count","input":input,"instructions":"系统指令"}),
+                json!({"object":"response.input_tokens","input_tokens":0}),
+            ),
+            (
+                "/v1/messages/count_tokens",
+                json!({"model":"vertex-count","messages":[{"role":"user","content":input}],"system":"系统指令"}),
+                json!({"input_tokens":0}),
+            ),
+        ] {
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer vertex-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), status, "{path}/{input}");
+            if status == StatusCode::OK {
+                assert_eq!(response.json::<Value>()?, expected);
+            }
+        }
+    }
     upstream.abort();
     Ok(())
 }
