@@ -47,7 +47,7 @@
   - [x] Windows x64 图像套件两项通过。Gemini `Image::generate` 实际发送三次回环 `/v1beta/interactions` 请求，核对 `store: false`、图像输出规格和凭据。已完成响应按 `model_output` 返回原 PNG 并保留上游模型、图像 Token 与推理用量。`requires_action` 和 `failed` 即使包含图像也返回错误。Agent 文本当前使用 GenerateContent，Interactions 的结构化文本、工具续步与流仍待实现和验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s03-gemini-interactions-image-windows.log`。
 - [ ] **S04 xAI Responses 响应 ID 续接**。覆盖原生有状态续接、关闭存储、无权引用和本地历史回放回归。
   - [x] Windows x64 网关通过原生 HTTP 续接测试。显式存储时为上游 UUID 签发与 Key、模型和连接绑定的公开 ID，并支持查询。续接仅转发本轮输入并恢复原 UUID。跨 Key、原始 UUID 和未存储响应的引用均在出站前被拒绝。网关 HTTP 与 SDK 工具套件共 41 项通过，覆盖 OpenAI 原有后台与 WebSocket 行为及 xAI 本地加密推理回放。公共 HTTPS 图片用例未运行。真实 xAI 上游仍缺授权凭据。日志见 `target/tmp/ai-f03-1d24ab7ba/s04-xai-regression-windows.log`。[xAI Responses 接口](https://docs.x.ai/developers/rest-api-reference/inference/responses) · [xAI 续接与本地回放](https://docs.x.ai/developers/model-capabilities/text/best-practices)
-- [ ] **S05 Groq 内置工具**。分别核对浏览器搜索和代码执行的声明、事件、结果、能力门控及错误。
+- [x] **S05 Groq 内置工具**。Windows x64 本地回环已验收浏览器搜索和代码执行的声明、事件、结果、能力门控及失败终态。见 [SDK 契约账本](README.md#groq-内置工具)及下列日志。真实 Groq 项目见 E11。
   - [x] 普通响应通过 `Step::provider_tool_results` 返回浏览器和代码执行明细，流式成功终态按模型步骤发送供应商结果事件。Windows x64 的 SDK 单元、会话、文本和工具测试共 37 项通过，覆盖浏览器标题、代码输出、本地函数混合调用、失败终态及事件分离。真实 Groq 上游仍需授权凭据。日志见 `target/tmp/ai-f03-1d24ab7ba/s05-groq-results-windows.log`。
   - [x] 普通响应和流式终态公开浏览器来源。Windows x64 工具套件 20 项通过，验收核对来源标题、重复 URL、非网页链接过滤和流式失败时的来源处理。代码执行结果明细和真实上游继续待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s05-groq-citations-windows.log`。[Groq SDK 普通响应结构](https://github.com/groq/groq-python/blob/main/src/groq/types/chat/chat_completion_message.py)
   - [x] Windows x64 工具套件 20 项通过。GPT-OSS 20B 的回环 SSE 验收确认流式请求携带两种内置工具，供应商执行记录未进入本地函数调用或结果事件。正常终帧保留答案、结束原因及用量。上游工具错误波及本轮时返回 `InvalidResponse`，无成功终帧。供应商明细的公开结果及真实 Groq 上游仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s05-groq-builtin-stream-windows.log`。[Groq SDK 流式响应结构](https://github.com/groq/groq-python/blob/main/src/groq/types/chat/chat_completion_chunk.py)
@@ -361,7 +361,7 @@
 - [ ] **E10 Gemini**。待正式账号和账单证据，逐项验 GenerateContent、Interactions（含结构化流、工具续步与签名回放）、向量、媒体、批处理、显式缓存及存储 SKU 账期费用。
 - [ ] **E11 其他供应商实机**。按已公布能力逐个记端点、模型、权限和实测结果。
   - [ ] Codex Live 正式账号与 DeviceCheck，以及 OpenAI 公开 Live 模型权限和实际 WebRTC 媒体。
-  - [ ] Groq 正式账号。
+  - [ ] Groq 正式账号及支持浏览器搜索和代码执行的模型权限，复验普通与流式工具结果及失败终态。
   - [ ] ElevenLabs 正式账号。
   - [ ] Azure OpenAI 正式部署与访问权限。
   - [ ] Ollama 实际模型服务。

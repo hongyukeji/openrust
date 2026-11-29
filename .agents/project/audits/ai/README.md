@@ -862,7 +862,7 @@ SDK 直连、外部 Responses 和 SDK 经网关的原生 xAI 组合证据见 [GW
 
 `groq` 连接复用 Chat Completions 的工具与 SSE。SDK 使用 `max_completion_tokens`，传入图片并拒绝文档，普通及流式响应读取推理内容。仅非流式无工具请求使用原生 JSON Schema。有工具或流时在指令内附带 Schema，终态要求结果可解析为 JSON 对象。498 容量不足进入文本故障转移。转录使用 `verbose_json` multipart，返回原文、分段和上游时长。说话人区分请求在出站前返回配置错误。
 
-独立 Artisan 和 HTTP 经本地协议服务验证目录、原生结构化输出、带工具的结构化续步、图片早期 SSE、推理、`x_groq` 用量、流式 JSON 对象与错误终态、498 切换下一条连接、音频原始字节和无效参数阻断。20 项 SDK 回归、严格 Clippy 及三语站点通过。Groq 内置浏览器搜索、代码执行工具及官方账户实机结果仍待验收。
+独立 Artisan 和 HTTP 经本地协议服务验证目录、原生结构化输出、带工具的结构化续步、图片早期 SSE、推理、`x_groq` 用量、流式 JSON 对象与错误终态、498 切换下一条连接、音频原始字节和无效参数阻断。20 项 SDK 回归、严格 Clippy 及三语站点通过。官方账户实机结果见 E11。
 
 - [固定 Laravel Groq Gateway](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Groq/GroqGateway.php) · [Groq 结构化输出](https://console.groq.com/docs/structured-outputs) · [Groq 音频转录](https://console.groq.com/docs/speech-to-text)
 
@@ -871,6 +871,10 @@ AI-06 接通同一 Mistral 连接的语音合成和音频转录。语音沿用�
 独立 Artisan 通过本地协议服务获取真实编码的 MP3 并保存到私有 Storage。另一 HTTP 进程从 Storage 读取并逐字节核对 multipart 上传。验收覆盖代理路径、鉴权、MP3／WAV／Opus／FLAC／PCM、默认及自定义音色、模型覆盖、无标签分段、AAC 拒绝、无效 Base64 和格式不匹配。19 项 SDK 回归、严格 Clippy 和三语文档站点检查通过。官方账户实机结果继续待验。
 
 - [Mistral Speech API](https://docs.mistral.ai/api/endpoint/audio/speech) · [Mistral Transcriptions API](https://docs.mistral.ai/api/endpoint/audio/transcriptions)
+
+### Groq 内置工具
+
+`ProviderTool` 将浏览器搜索和代码执行分别声明为 `browser_search` 和 `code_interpreter`。Windows x64 回环从 `Agent::prompt` 和 `Agent::stream` 验收两种声明、本地函数混合调用、调用 ID、模型门控及不支持的域名过滤。`Step::provider_tool_results` 与流式供应商工具结果事件公开浏览器来源和代码输出，流式失败路径返回错误并结束。证据见 [S05](todo.md#ai-sdk)。真实项目及模型权限见 E11。
 
 ### Gemini 原生语音与转录
 
