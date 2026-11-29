@@ -1849,22 +1849,22 @@ pub(crate) fn responses_stream_error(event: &Value) -> AiError {
 pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response> {
     match response {
         Ok(response) if response.successful() => Ok(response),
-        Ok(response) => {
-            let status = response.status().as_u16();
-            Err(match status {
-                401 => AiError::ProviderAuthenticationFailed,
-                402 => AiError::ProviderInsufficientCredits(status),
-                429 if insufficient_credits(&response, false) => {
-                    AiError::ProviderInsufficientCredits(status)
-                }
-                429 => AiError::ProviderRateLimited,
-                status if crate::error::provider_overloaded(status) => {
-                    AiError::ProviderOverloaded(status)
-                }
-                _ => AiError::ProviderStatus(status),
-            })
-        }
+        Ok(response) => Err(provider_response_error(&response)),
         Err(error) => Err(transport_error(error)),
+    }
+}
+
+pub(crate) fn provider_response_error(response: &Response) -> AiError {
+    let status = response.status().as_u16();
+    match status {
+        401 => AiError::ProviderAuthenticationFailed,
+        402 => AiError::ProviderInsufficientCredits(status),
+        429 if insufficient_credits(response, false) => {
+            AiError::ProviderInsufficientCredits(status)
+        }
+        429 => AiError::ProviderRateLimited,
+        status if crate::error::provider_overloaded(status) => AiError::ProviderOverloaded(status),
+        _ => AiError::ProviderStatus(status),
     }
 }
 

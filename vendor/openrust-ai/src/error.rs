@@ -123,6 +123,18 @@ pub enum AiError {
 }
 
 impl AiError {
+    /// 返回供应商响应或协议错误对应的 HTTP 状态码。
+    pub fn provider_status(&self) -> Option<u16> {
+        match self {
+            Self::ProviderStatus(status)
+            | Self::ProviderOverloaded(status)
+            | Self::ProviderInsufficientCredits(status) => Some(*status),
+            Self::ProviderAuthenticationFailed => Some(401),
+            Self::ProviderRateLimited => Some(429),
+            _ => None,
+        }
+    }
+
     pub(crate) fn allows_provider_failover(&self) -> bool {
         match self {
             Self::ProviderConnectionFailed

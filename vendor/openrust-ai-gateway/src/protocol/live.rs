@@ -187,14 +187,7 @@ async fn open_call(request: &mut Request, entry: Entry) -> HttpResult {
     let created = match upstream {
         Ok(created) => created,
         Err(error) => {
-            let rejection_status = match error {
-                AiError::ProviderStatus(status)
-                | AiError::ProviderInsufficientCredits(status)
-                | AiError::ProviderOverloaded(status) => Some(status),
-                AiError::ProviderAuthenticationFailed => Some(401),
-                AiError::ProviderRateLimited => Some(429),
-                _ => None,
-            };
+            let rejection_status = error.provider_status();
             if let Some(status) = rejection_status
                 && let Ok(status) = StatusCode::from_u16(status)
             {

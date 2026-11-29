@@ -166,7 +166,8 @@ async fn connect(request: &mut Request) -> HttpResult {
             Ok(upstream) => upstream,
             Err(error) => {
                 call.outcome("upstream_error");
-                if let AiError::ProviderStatus(code) = error
+                let provider_status = error.provider_status();
+                if let Some(code) = provider_status
                     && let Ok(status) = StatusCode::from_u16(code)
                 {
                     call.status(status);
@@ -175,10 +176,9 @@ async fn connect(request: &mut Request) -> HttpResult {
                     return usage_unavailable();
                 }
                 call.release().await;
-                if matches!(
-                    error,
-                    AiError::MissingCredential | AiError::ProviderStatus(401 | 403 | 429)
-                ) {
+                if matches!(error, AiError::MissingCredential)
+                    || matches!(provider_status, Some(401 | 403 | 429))
+                {
                     rejected = Some(error);
                     continue;
                 }
@@ -477,7 +477,7 @@ fn upstream_error(error: AiError) -> HttpResult {
             "upstream_timeout",
             "上游实时会话握手超时",
         ),
-        AiError::ProviderStatus(429) => HTTP.error(
+        error if error.provider_status() == Some(429) => HTTP.error(
             StatusCode::TOO_MANY_REQUESTS,
             "upstream_error",
             "上游实时会话达到限额",

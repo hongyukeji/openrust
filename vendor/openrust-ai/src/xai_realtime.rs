@@ -1,9 +1,13 @@
 use openrust::http::{
     HttpFuture,
-    client::{WebSocket, WebSocketConfig},
+    client::{Error, WebSocket, WebSocketConfig},
 };
 
-use crate::{AiError, AiResult, connection::Connection, text::transport_error};
+use crate::{
+    AiError, AiResult,
+    connection::Connection,
+    text::{provider_response_error, transport_error},
+};
 
 /// 使用具名 xAI 连接建立语音对话 WebSocket。
 pub trait XaiRealtimeGateway: Send + Sync {
@@ -28,7 +32,10 @@ impl XaiRealtimeGateway for Connection {
                         .max_write_buffer_size(2 * limit),
                 )
                 .await
-                .map_err(transport_error)
+                .map_err(|error| match error {
+                    Error::RequestFailed(response) => provider_response_error(&response),
+                    other => transport_error(other),
+                })
         })
     }
 }
