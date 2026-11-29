@@ -1309,3 +1309,5 @@ B10 OpenAI 组织成本报表项目归属与负数验收。续页混入其他项
 F03 Windows x64 原生开发构建矩阵以 1d24ab7ba 固定源码和 Rust 1.95.0 验收。三个构建分别使用 --no-default-features、追加 --features ai、追加 --features ai-gateway。四种运行配置均在无供应商凭据时创建并加载配置和路由缓存，HTTP /up 返回 200，/v1/models 依次返回 404、404、404、401。网关关闭时路由不装配，网关包的 Artisan 命令仍可发现。探测禁用了 queue、schedule、reverb、grpc 运行器以隔离 HTTP 装配。构建及探测日志位于 target/tmp/ai-f03-1d24ab7ba/。正式发布候选仍需复验。
 
 F04 Windows x64 开发构建的发布与生成验收使用 1d24ab7ba 固定源码。隔离应用根通过 Artisan 发布 SDK 和网关的 2 份配置、4 份生成模板及 40 份迁移，包含图片任务预算预占迁移。普通 Agent、结构化 Agent、工具和 Agent 中间件均生成源码。实测文件和计数位于 target/tmp/ai-f03-1d24ab7ba/publish-probe 和 publish-probe.log。生成产物的 Release 编译、HTTP、Artisan 和 Worker 验收仍待执行。
+
+F04 Windows x64 独立消费者用 Rust 1.95.0 和固定源码快照 1d24ab7ba 的开发库产物编译、链接并运行四个生成类型。消费者读取普通和结构化 Agent 指令、工具名称，并将生成的中间件装配为 AgentMiddleware trait 对象。源码和可执行文件位于 target/tmp/ai-f03-1d24ab7ba/publish-probe，运行日志为 generated-consumer-run.log。Release HTTP、Artisan 和 Worker 验收仍开放。
