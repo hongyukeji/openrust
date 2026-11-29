@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use crate::{
     AiError, AiResult, CHAT_REASONING_REPLAY, StepResponse, ToolCall, ToolDefinition, ToolStep,
-    Usage,
+    UrlCitation, Usage,
 };
 
 pub(crate) fn chat_request(
@@ -148,10 +148,27 @@ pub(crate) fn groq_step(data: Value) -> AiResult<StepResponse> {
         .unwrap_or_default()
         .to_owned();
     let usage = groq_usage(&data);
+    let citations = groq_browser_citations(&data["choices"][0]["message"]["executed_tools"]);
     let mut response = chat_step(data)?;
     response.reasoning = reasoning;
     response.usage = usage;
+    response.citations = citations;
     Ok(response)
+}
+
+pub(crate) fn groq_browser_citations(executed_tools: &Value) -> Vec<UrlCitation> {
+    let sources = executed_tools
+        .as_array()
+        .into_iter()
+        .flatten()
+        .flat_map(|tool| {
+            [&tool["browser_results"], &tool["search_results"]["results"]]
+                .into_iter()
+                .filter_map(Value::as_array)
+                .flatten()
+        })
+        .map(|source| (&source["url"], &source["title"]));
+    UrlCitation::unique_sources(sources)
 }
 
 pub(crate) fn groq_usage(data: &Value) -> Usage {

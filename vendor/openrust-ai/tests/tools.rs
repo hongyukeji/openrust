@@ -481,7 +481,12 @@ async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
 #[tokio::test]
 async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() -> TestResult {
     let completed = json!({"model":"openai/gpt-oss-120b","choices":[{"index":0,"finish_reason":"stop",
-        "message":{"role":"assistant","content":"four remaining"}}]});
+    "message":{"role":"assistant","content":"four remaining","executed_tools":[
+        {"index":0,"type":"browser_search","arguments":"{}","browser_results":[
+            {"url":"https://example.com/docs","title":"Docs"},
+            {"url":"file:///private","title":"Invalid"}
+        ],"search_results":{"results":[{"url":"https://example.com/docs","title":"Duplicate"}]}}
+    ]}}]});
     let local_call = json!({"model":"openai/gpt-oss-120b","choices":[{"index":0,"finish_reason":"tool_calls",
         "message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_fixture","type":"function",
             "function":{"name":"lookup","arguments":"{\"sku\":\"demo\"}"}}]}}]});
@@ -527,10 +532,11 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
                         .prompt("check")
                         .await;
                     assert!(matches!(domains, Err(AiError::InvalidProviderOptions)));
-                    assert_eq!(
-                        builtin().prompt("check").await.unwrap().text,
-                        "four remaining"
-                    );
+                    let response = builtin().prompt("check").await.unwrap();
+                    assert_eq!(response.text, "four remaining");
+                    assert_eq!(response.citations.len(), 1);
+                    assert_eq!(response.citations[0].url, "https://example.com/docs");
+                    assert_eq!(response.citations[0].title.as_deref(), Some("Docs"));
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let mixed = builtin()
                         .with_tools(vec![tool.clone()])
@@ -631,11 +637,15 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                         let mut text = String::new();
                         let mut completed = false;
                         let mut failed = false;
+                        let mut citations = Vec::new();
                         while let Some(event) = events.next().await {
                             match event {
                                 Ok(event) => match event.data {
                                     StreamEventData::TextDelta { delta, .. } => {
                                         text.push_str(&delta)
+                                    }
+                                    StreamEventData::Citation { citation, .. } => {
+                                        citations.push(citation.url)
                                     }
                                     StreamEventData::StreamEnd { reason, usage } => {
                                         assert_eq!(reason, "stop");
@@ -658,6 +668,14 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                         assert_eq!(completed, succeeds);
                         assert_eq!(failed, !succeeds);
                         assert_eq!(text, if succeeds { "four" } else { "" });
+                        assert_eq!(
+                            citations,
+                            if succeeds {
+                                vec!["https://example.com/docs"]
+                            } else {
+                                vec![]
+                            }
+                        );
                     }
                     "verified"
                 })?;

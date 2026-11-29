@@ -25,6 +25,7 @@ pub(crate) fn openai(
         let mut thinking = String::new();
         let mut reasoning_open = false;
         let mut reasoning_id = 0;
+        let mut groq_citations: BTreeMap<String, UrlCitation> = BTreeMap::new();
         while let Some(frame) = source.next().await {
             let frame = frame.map_err(|error| match error {
                 EventStreamError::Transport(error) => transport_error(error),
@@ -43,6 +44,10 @@ pub(crate) fn openai(
                     Err(AiError::InvalidStructuredResponse)?;
                 }
                 response.reasoning = thinking;
+                for citation in groq_citations.into_values() {
+                    yield StepEvent::Citation { part: None, citation: citation.clone() };
+                    response.citations.push(citation);
+                }
                 yield StepEvent::Finished { response: Box::new(response), reason };
                 return;
             }
@@ -58,6 +63,11 @@ pub(crate) fn openai(
                 OpenAiProtocol::ChatCompletions | OpenAiProtocol::Mistral | OpenAiProtocol::Groq => {
                     if groq {
                         chat.usage.update(tool_protocol::groq_usage(&data));
+                        for citation in tool_protocol::groq_browser_citations(
+                            &data["choices"][0]["delta"]["executed_tools"],
+                        ) {
+                            groq_citations.entry(citation.url.clone()).or_insert(citation);
+                        }
                     }
                     if (mistral || groq)
                         && let Some(choice) = data.get_mut("choices").and_then(|choices| choices.get_mut(0))
