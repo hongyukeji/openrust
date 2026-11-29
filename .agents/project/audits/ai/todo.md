@@ -340,6 +340,7 @@
   - [x] Windows x64 独立优化消费者编译发布的 40 份迁移，启用网关管理与用量后通过 Artisan 应用到 SQLite。账本与发布文件逐条一致，包含图片任务预算预占字段，重复运行没有待执行迁移。
   - [x] 合并迁移后，Windows x64 开发应用通过 Artisan 发布 5 份迁移，经应用 build.rs 生成并编译，在 SQLite 完成迁移、重复执行、回滚和重新应用。
   - [x] 合并迁移后的 Windows x64 Release 应用编译五份发布迁移。制品重新发布的源码与编译输入逐份摘要一致。SQLite 验证 24 张表、账本唯一登记、重复执行、回滚和重新应用。
+  - [x] Windows x64 的迁移集成测试在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过五份迁移发布、应用、重跑、回滚和重新应用。测试分别为 SDK 会话、网关 Key 和网关用量配置连接，并核对表归属、自定义会话表名及关键字段。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f04-merged-migrations-*.log`。
 - [x] **F05 SDK 直连链路**。独立 Windows x64 Release 应用通过 Responses 执行 Matrix 合成任务，保存工具调用与结果、普通和结构化输出及逐回合用量。
 - [x] **F06 现有 Sub2API 链路**。Windows 客户端在授权实例 v0.2.26 的 OpenAI 分组通过 `gpt-6.1-sol` Responses 执行 Matrix 合成任务。包含真实工具调用及原调用 ID 回传、普通文本和流式结构化输出。管理账本找到对应三笔，实收合计 0.000834 USD。证据见 `target/tmp/ai-f03-1d24ab7ba/f06-sub2api-live-evidence.json`。
   - 既有授权实例已验证 v0.2.23、OpenAI 分组与 gpt-6.1-sol 的工具续轮、流式及结构化输出，并有六笔历史费用记录。[实例验收](README.md#gw-01-授权-sub2api-实例实测)

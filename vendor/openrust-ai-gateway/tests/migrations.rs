@@ -31,21 +31,40 @@ async fn merged_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn Er
         builder
             .with_providers(providers)
             .with_migrations(APPLICATION_MIGRATIONS)
-            .with_config(|root, _| {
+            .with_config(|root, env| {
+                let connections = ["keys", "usage", "sdk"].map(|name| {
+                    let config = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
+                        (Some(url), _) => json!({"driver":"pgsql","url":url,
+                            "search_path":format!("ai_migration_{name}")}),
+                        (_, Some(url)) => json!({"driver":"mysql","url":url,
+                            "prefix":format!("{name}_")}),
+                        _ => json!({"driver":"sqlite","database":root.join(format!("{name}.sqlite"))}),
+                    };
+                    (name.to_owned(), config)
+                });
                 Ok([
                     ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                     ("ai_gateway".into(), json!({"enabled":false,"managed_keys":{"enabled":true,"connection":"keys"},"usage":{"enabled":true,"connection":"usage"}})),
                     ("ai".into(), json!({"conversations":{"connection":"sdk","tables":{"conversations":"fixture_conversations","messages":"fixture_messages"}}})),
-                    ("database".into(), json!({"default":"usage","connections":{
-                        "keys":{"driver":"sqlite","database":root.join("keys.sqlite")},
-                        "usage":{"driver":"sqlite","database":root.join("usage.sqlite")},
-                        "sdk":{"driver":"sqlite","database":root.join("sdk.sqlite")}
-                    }})),
+                    ("database".into(), json!({"default":"usage",
+                        "connections":serde_json::Map::from_iter(connections)})),
                 ].into())
             })
     })?;
     for file in ["keys.sqlite", "usage.sqlite", "sdk.sqlite"] {
         fs::File::create(app.root().join(file))?;
+    }
+    app.boot().await?;
+    let manager = app.app().make::<DatabaseManager>().await?;
+    let keys = manager.connection(Some("keys"))?;
+    let usage = manager.connection(Some("usage"))?;
+    let sdk = manager.connection(Some("sdk"))?;
+    if usage.get_driver_name() == "pgsql" {
+        for name in ["keys", "usage", "sdk"] {
+            usage
+                .statement(&format!("create schema ai_migration_{name}"), &[])
+                .await?;
+        }
     }
     for tag in ["ai-migrations", "ai-gateway-migrations"] {
         app.artisan(["vendor:publish", "--tag", tag])
@@ -67,10 +86,6 @@ async fn merged_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn Er
             .await
             .assert_successful();
     }
-    let manager = app.app().make::<DatabaseManager>().await?;
-    let keys = manager.connection(Some("keys"))?;
-    let usage = manager.connection(Some("usage"))?;
-    let sdk = manager.connection(Some("sdk"))?;
     let mut keys = keys.get_schema_builder();
     let mut usage = usage.get_schema_builder();
     let mut sdk = sdk.get_schema_builder();
@@ -126,5 +141,11 @@ async fn merged_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn Er
     assert!(!sdk.has_table("fixture_conversations").await?);
     assert!(!sdk.has_table("fixture_messages").await?);
     assert!(!sdk.has_table("agent_tool_approvals").await?);
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    assert!(keys.has_table("ai_gateway_keys").await?);
+    assert!(usage.has_table("ai_gateway_image_tasks").await?);
+    assert!(sdk.has_table("fixture_messages").await?);
     Ok(())
 }
