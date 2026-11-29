@@ -49,6 +49,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 用 `where_all` 批量严格比较值，`where_type` 或 `where_all_type` 检查 `integer`、`double` 等 PHP 类型，`where_contains` 严格检查集合是否包含指定值。多个备选类型用竖线分隔。只用包含断言检查某个字段时，再用 `has` 标记该字段已检查。
 
+备选类型已有列表时，用 `where_all_type_any` 为每个字段传入类型名切片。
+
 用 `count_between` 检查包含两端的数量范围，用 `has_all` 或 `has_any` 检查一组字段，也可用 `has_first` 检查首项并指定可选的总数。
 
 在闭包式断言中，用 `dump(Some("field"))` 查看指定字段，用 `dump(None)` 查看当前层。`dd()` 返回包含当前层 JSON 的诊断错误。

@@ -49,6 +49,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 用 `where_all` 批次嚴格比較值，`where_type` 或 `where_all_type` 檢查 `integer`、`double` 等 PHP 型別，`where_contains` 嚴格檢查集合是否包含指定值。多個替代型別用豎線分隔。只用包含斷言檢查某個欄位時，再用 `has` 標記該欄位已檢查。
 
+已有替代型別清單時，用 `where_all_type_any` 為每個欄位傳入型別名稱切片。
+
 用 `count_between` 檢查包含兩端的數量範圍，用 `has_all` 或 `has_any` 檢查一組欄位，也可用 `has_first` 檢查首項並指定選用的總數。
 
 在閉包式斷言中，用 `dump(Some("field"))` 查看指定欄位，用 `dump(None)` 查看目前層級。`dd()` 回傳包含目前層級 JSON 的診斷錯誤。

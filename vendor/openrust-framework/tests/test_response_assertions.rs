@@ -992,6 +992,7 @@ async fn fluent_json_matches_types_values_and_containment() {
                 ("items", "array"),
             ])
             .where_type_any("meta", &["null", "string"])
+            .where_all_type_any(&[("meta", &["null", "string"]), ("tags", &["array"])])
             .where_type("active", "boolean")
             .where_null("meta")
             .where_not_null("id")
@@ -1001,12 +1002,18 @@ async fn fluent_json_matches_types_values_and_containment() {
             .where_contains("id", &json!(1))
             .where_contains_matching("items", |item| item["id"] == 2)
             .where_contains("meta", &json!(1))
-            .where_contains("absent", &json!(true))
-            .has("tags");
+            .where_contains("absent", &json!(true));
     });
     fails(&response, |response| {
         response.assert_json_with(|scope| {
             scope.etc().where_type("id", "double");
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope
+                .etc()
+                .where_all_type_any(&[("meta", &["null"]), ("tags", &["array|string"])]);
         });
     });
     fails(&response, |response| {

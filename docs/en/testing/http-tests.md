@@ -49,6 +49,8 @@ Use `assert_json_with` for a typed closure that chains field assertions. Use `ha
 
 Use `where_all` for several strict value checks, `where_type` or `where_all_type` for PHP type names such as `integer` and `double`, and `where_contains` for strict membership. A pipe separates alternative type names. Use `has` to mark a field checked when containment is its only assertion.
 
+Pass a slice of type names per field to `where_all_type_any` when your alternatives are already in a list.
+
 Use `count_between` for an inclusive range, `has_all` or `has_any` for groups of fields, and `has_first` to check the first item with an optional total count.
 
 Within a fluent assertion, use `dump(Some("field"))` to inspect a field or `dump(None)` to inspect the current scope. Use `dd()` to return a diagnostic error containing the current scope.

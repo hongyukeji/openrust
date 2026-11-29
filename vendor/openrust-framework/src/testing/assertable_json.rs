@@ -334,6 +334,15 @@ impl<'a> AssertableJson<'a> {
         self
     }
 
+    /// 批量检查字段类型，每个字段可接受一个或多个类型名。
+    #[track_caller]
+    pub fn where_all_type_any(&mut self, bindings: &[(&str, &[&str])]) -> &mut Self {
+        for (key, expected) in bindings {
+            self.where_type_any(key, expected);
+        }
+        self
+    }
+
     /// 检查属性集合中的值。属性为 null 或缺失时使用当前层。
     #[track_caller]
     pub fn where_contains(&mut self, key: &str, expected: &Value) -> &mut Self {
