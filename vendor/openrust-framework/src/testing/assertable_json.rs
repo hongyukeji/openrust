@@ -114,6 +114,44 @@ impl<'a> AssertableJson<'a> {
         self
     }
 
+    /// 条件为真时在当前层执行断言。
+    pub fn when(&mut self, condition: bool, callback: impl FnOnce(&mut Self)) -> &mut Self {
+        if condition {
+            callback(self);
+        }
+        self
+    }
+
+    /// 在当前层执行与条件对应的一组断言。
+    pub fn when_else(
+        &mut self,
+        condition: bool,
+        callback: impl FnOnce(&mut Self),
+        otherwise: impl FnOnce(&mut Self),
+    ) -> &mut Self {
+        if condition {
+            callback(self);
+        } else {
+            otherwise(self);
+        }
+        self
+    }
+
+    /// 条件为假时在当前层执行断言。
+    pub fn unless(&mut self, condition: bool, callback: impl FnOnce(&mut Self)) -> &mut Self {
+        self.when(!condition, callback)
+    }
+
+    /// 条件为假时执行第一组断言，否则执行第二组。
+    pub fn unless_else(
+        &mut self,
+        condition: bool,
+        callback: impl FnOnce(&mut Self),
+        otherwise: impl FnOnce(&mut Self),
+    ) -> &mut Self {
+        self.when_else(!condition, callback, otherwise)
+    }
+
     /// 允许当前层包含其他属性。
     pub fn etc(&mut self) -> &mut Self {
         self.checked.extend(self.keys());

@@ -1134,6 +1134,54 @@ async fn fluent_json_can_be_constructed_from_a_value_or_response() {
 }
 
 #[tokio::test]
+async fn fluent_json_conditional_callbacks_share_the_current_scope() {
+    let mut app = app();
+    let fixture = serde_json::json!({"body": r#"{"id":1,"active":true,"meta":null,"tag":"rust"}"#});
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response.assert_ok().assert_json_with(|scope| {
+        let active = scope.value()["active"] == true;
+        scope
+            .when(active, |scope| {
+                scope.has("active");
+            })
+            .unless(false, |scope| {
+                scope.has("id");
+            })
+            .when_else(
+                false,
+                |_| panic!("条件为假"),
+                |scope| {
+                    scope.where_null("meta");
+                },
+            )
+            .unless_else(
+                true,
+                |_| panic!("条件为真"),
+                |scope| {
+                    scope.has("tag");
+                },
+            );
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|scope| {
+            scope
+                .has_all(&["id", "active", "meta"])
+                .when(false, |scope| {
+                    scope.has("tag");
+                });
+        });
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

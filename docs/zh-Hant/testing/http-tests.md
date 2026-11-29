@@ -55,6 +55,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 用 `AssertableJson::from_value(&value)` 檢查獨立的 JSON 陣列或物件測試資料。用 `from_response(&response)` 在閉包外借用已解碼的回應。對手動建立的斷言層，呼叫 `interacted()` 檢查是否已涵蓋所有欄位。
 
+用 `when` 或 `unless` 依條件執行斷言，用 `when_else` 或 `unless_else` 提供另一個分支。閉包沿用目前的斷言層級。
+
 使用 `assert_json_path_where` 對 JSON 路徑的值執行型別化條件斷言。缺少路徑或明確空值時，條件會收到 `Value::Null`。
 
 `json_at(Some("data.items"))` 從解碼後的回應讀取指定路徑。用 `collect(None)` 將整份回應轉為保留鍵的集合，或用 `collect(Some("data.items"))` 轉換指定路徑。JSON 格式無效或根值為 `null` 或 `false` 時，兩種方法都會回傳錯誤。有效回應中的缺少或空值路徑轉換為空集合。
