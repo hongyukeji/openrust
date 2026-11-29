@@ -1345,3 +1345,5 @@ G04 在合并迁移后的 Windows x64 开发构建复验后台 Responses。SQLit
 G05 与 G06 在合并迁移后的 Windows x64 开发构建复验原生 Responses WebSocket。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过一次完整回环用例，核对同通道复用、断流后的完整输入重建、预热用量归属与预热失败后重连。证据位于 target/tmp/ai-f03-1d24ab7ba/g05-g06-squashed-sqlite.log、g05-g06-isolated-summary.log 及各数据库用例日志。供应商项目和账务证据仍待授权环境验证。
 
 同一三库 WebSocket 用例也覆盖 G07。入口在当前连接的活动通道中定位父响应，协议层先登记后继尝试和预算，再发送首条转向。用例验证预算不足时上游未收到转向，父响应仍完成且只保留原尝试。工具结果和 MCP 审批分项沿用已登记的后继尝试，父响应和后继各自结算。代码入口为 `protocol/websocket.rs` 的 `steer_lane`、`protocol/websocket/steering.rs` 的 `SteeringAdmission::register` 与 `protocol/websocket/upstream.rs` 的发送循环。仍需授权 OpenAI 项目确认真实转向终态、续接和账务。
+
+合并迁移后的 Windows x64 开发构建复验 G09 和 G10。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过三项，覆盖图片任务归属和过期、生成只出站一次、检查点恢复、编辑原图和遮罩以及私有下载。MySQL 首轮检查点用例无法创建测试触发器，复验在一次性容器启用 `log_bin_trust_function_creators` 后通过。SQLite 筛选按用例定义跳过公共 HTTPS 图片。证据位于 target/tmp/ai-f03-1d24ab7ba/g09-g10-squashed-sqlite.log 和 g09-g10-isolated-retry.log。
