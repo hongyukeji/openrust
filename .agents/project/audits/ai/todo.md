@@ -75,6 +75,7 @@
   - [x] Windows 三库回环验证 pending 后的文本函数结果校验、同连接续接及原后继尝试结算。
   - [x] Windows 三库回环验证根据已完成父响应提前提交文本函数结果，覆盖上游省略 pending 通知。
   - [x] Windows 三库回环验证函数结果续接携带显式 instructions 和降低后的 max_output_tokens，拒绝超过原上限。
+  - [x] Windows 三库回环验证函数结果续接保留追加的用户文本顺序，拒绝未绑定的 MCP 审批决定。
   - [ ] 接入 `response.steer` 的同通道校验，并在发送前为供应商自动续轮登记独立预算与尝试。分别核对父响应终态与后继响应，包含工具结果或审批暂缓后继的情形。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。

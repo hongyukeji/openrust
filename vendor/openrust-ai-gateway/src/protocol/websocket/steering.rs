@@ -67,15 +67,10 @@ impl Steering {
         if !self.enabled.load(Ordering::Relaxed) {
             return Err(("unsupported_event", "当前响应未启用实时转向"));
         }
-        if input.as_array().is_some_and(|messages| {
-            messages.iter().any(|message| {
-                message["content"].as_array().is_some_and(|parts| {
-                    parts
-                        .iter()
-                        .any(|part| part["type"] != "input_text" || !part["text"].is_string())
-                })
-            })
-        }) {
+        if input
+            .as_array()
+            .is_some_and(|messages| messages.iter().any(|message| !text_user_message(message)))
+        {
             return Err(("invalid_input", "当前转向支持文本输入"));
         }
         if self.claimed.swap(true, Ordering::Relaxed) {
@@ -237,6 +232,9 @@ impl Steering {
                 .ok_or("invalid_input")?;
             let mut submitted = HashSet::new();
             for item in input {
+                if text_user_message(item) {
+                    continue;
+                }
                 let id = item["call_id"].as_str().ok_or("invalid_input")?;
                 if item["type"] != "function_call_output"
                     || !item["output"].is_string()
@@ -293,6 +291,25 @@ impl Steering {
     pub(in crate::protocol) fn take_successor(&self) -> Option<Call> {
         self.successor.lock().ok()?.take()
     }
+}
+
+fn text_user_message(message: &Value) -> bool {
+    message["role"] == "user"
+        && message.get("type").is_none_or(|kind| kind == "message")
+        && message.as_object().is_some_and(|fields| {
+            fields
+                .keys()
+                .all(|field| matches!(field.as_str(), "type" | "role" | "content"))
+        })
+        && match &message["content"] {
+            Value::String(_) => true,
+            Value::Array(parts) => parts.iter().all(|part| {
+                part["type"] == "input_text"
+                    && part["text"].is_string()
+                    && part.as_object().is_some_and(|fields| fields.len() == 2)
+            }),
+            _ => false,
+        }
 }
 
 pub(in crate::protocol) struct SteeringAdmission {

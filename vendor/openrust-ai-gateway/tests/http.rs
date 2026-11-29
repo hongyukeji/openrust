@@ -1002,6 +1002,8 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             if early {
                                 expected["max_output_tokens"] = 64.into();
                                 expected["instructions"] = "请总结函数结果".into();
+                                expected["input"].as_array_mut().unwrap().push(
+                                    json!({"role":"user","content":[{"type":"input_text","text":"请用两句总结"}]}));
                             }
                             assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(), expected);
                             for event in [
@@ -1472,6 +1474,18 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         assert_eq!(event["error"]["code"], "invalid_input", "{event}");
         let mut request = continuation("call_one");
         if input == "steer-tool-early" {
+            request["input"].as_array_mut().unwrap().push(
+                json!({"type":"mcp_approval_response","approval_request_id":"unbound","approve":true}));
+            socket
+                .send(WebSocketMessage::Text(request.to_string().into()))
+                .await?;
+            let frame = timeout(Duration::from_secs(5), socket.next())
+                .await?
+                .unwrap()?;
+            let event: Value = serde_json::from_str(frame.to_text()?)?;
+            assert_eq!(event["error"]["code"], "invalid_input", "{event}");
+            *request["input"].as_array_mut().unwrap().last_mut().unwrap() =
+                json!({"role":"user","content":[{"type":"input_text","text":"请用两句总结"}]});
             request["instructions"] = "请总结函数结果".into();
             request["max_output_tokens"] = 128.into();
             socket
