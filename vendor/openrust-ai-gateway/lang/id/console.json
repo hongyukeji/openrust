@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Hitung biaya bersih gateway untuk suatu periode"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Impor biaya organisasi OpenAI untuk suatu proyek"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Pulihkan respons latar belakang yang tertunda"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Pulihkan tugas video yang tertunda"
+    },
+    "ai:gateway:images:run": {
+      "description": "Jalankan tugas gambar dalam antrean"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Bersihkan tugas gambar yang kedaluwarsa"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Pulihkan tugas gambar yang terhenti"
+    },
     "ai:gateway:key:create": {
       "description": "Terbitkan kunci gateway terkelola"
     },

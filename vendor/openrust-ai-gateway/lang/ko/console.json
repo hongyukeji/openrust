@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "지정 기간의 게이트웨이 순 청구액 계산"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "프로젝트의 OpenAI 조직 비용 가져오기"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "대기 중인 백그라운드 응답 복구"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "대기 중인 동영상 작업 복구"
+    },
+    "ai:gateway:images:run": {
+      "description": "대기열의 이미지 작업 실행"
+    },
+    "ai:gateway:images:prune": {
+      "description": "만료된 이미지 작업 정리"
+    },
+    "ai:gateway:images:recover": {
+      "description": "중단된 이미지 작업 복구"
+    },
     "ai:gateway:key:create": {
       "description": "관리형 게이트웨이 키 발급"
     },

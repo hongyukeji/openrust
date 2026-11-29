@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "احسب صافي رسوم البوابة لفترة"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "استورد تكاليف مؤسسة OpenAI لمشروع"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "استعد استجابات الخلفية المعلّقة"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "استعد مهام الفيديو المعلّقة"
+    },
+    "ai:gateway:images:run": {
+      "description": "نفّذ مهام الصور المنتظرة"
+    },
+    "ai:gateway:images:prune": {
+      "description": "نظّف مهام الصور المنتهية الصلاحية"
+    },
+    "ai:gateway:images:recover": {
+      "description": "استعد مهام الصور المتوقفة"
+    },
     "ai:gateway:key:create": {
       "description": "إصدار مفتاح بوابة مُدار"
     },

@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Bir dönem için ağ geçidinin net ücretlerini hesapla"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Bir proje için OpenAI kuruluş maliyetlerini içe aktar"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Bekleyen arka plan yanıtlarını kurtar"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Bekleyen video görevlerini kurtar"
+    },
+    "ai:gateway:images:run": {
+      "description": "Kuyruktaki görüntü görevlerini çalıştır"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Süresi dolan görüntü görevlerini temizle"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Kesintiye uğrayan görüntü görevlerini kurtar"
+    },
     "ai:gateway:key:create": {
       "description": "Yönetilen bir ağ geçidi anahtarı oluştur"
     },

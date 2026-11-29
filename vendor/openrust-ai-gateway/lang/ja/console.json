@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "指定期間のゲートウェイの純請求額を集計する"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "プロジェクトの OpenAI 組織費用をインポートする"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "保留中のバックグラウンド応答を復旧する"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "保留中の動画タスクを復旧する"
+    },
+    "ai:gateway:images:run": {
+      "description": "キュー内の画像タスクを実行する"
+    },
+    "ai:gateway:images:prune": {
+      "description": "期限切れの画像タスクを整理する"
+    },
+    "ai:gateway:images:recover": {
+      "description": "中断した画像タスクを復旧する"
+    },
     "ai:gateway:key:create": {
       "description": "管理対象のゲートウェイキーを発行する"
     },

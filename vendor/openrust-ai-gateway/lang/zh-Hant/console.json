@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "彙總指定帳期的閘道淨額"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "匯入指定專案的 OpenAI 組織成本"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "復原待處理的背景回應"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "復原待處理的影片任務"
+    },
+    "ai:gateway:images:run": {
+      "description": "執行佇列中的圖片任務"
+    },
+    "ai:gateway:images:prune": {
+      "description": "清除已過期的圖片任務"
+    },
+    "ai:gateway:images:recover": {
+      "description": "復原中斷的圖片任務"
+    },
     "ai:gateway:key:create": {
       "description": "簽發閘道託管 Key"
     },

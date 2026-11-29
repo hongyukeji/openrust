@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Nettobeträge des Gateways für einen Zeitraum berechnen"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "OpenAI-Organisationskosten für ein Projekt importieren"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Ausstehende Hintergrundantworten wiederaufnehmen"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Ausstehende Videoaufgaben wiederaufnehmen"
+    },
+    "ai:gateway:images:run": {
+      "description": "Bildaufgaben aus der Warteschlange ausführen"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Abgelaufene Bildaufgaben bereinigen"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Unterbrochene Bildaufgaben wiederherstellen"
+    },
     "ai:gateway:key:create": {
       "description": "Einen verwalteten Gateway-Schlüssel ausstellen"
     },

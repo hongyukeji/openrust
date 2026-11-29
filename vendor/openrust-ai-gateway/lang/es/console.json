@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Calcular los cargos netos de la pasarela para un período"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Importar los costes de la organización de OpenAI para un proyecto"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Recuperar las respuestas en segundo plano pendientes"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Recuperar las tareas de vídeo pendientes"
+    },
+    "ai:gateway:images:run": {
+      "description": "Ejecutar las tareas de imagen en cola"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Limpiar las tareas de imagen caducadas"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Recuperar las tareas de imagen interrumpidas"
+    },
     "ai:gateway:key:create": {
       "description": "Emitir una clave administrada de la puerta de enlace"
     },

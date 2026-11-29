@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Calcola gli addebiti netti del gateway per un periodo"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Importa i costi dell’organizzazione OpenAI per un progetto"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Recupera le risposte in background in sospeso"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Recupera le attività video in sospeso"
+    },
+    "ai:gateway:images:run": {
+      "description": "Esegui le attività di immagini in coda"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Ripulisci le attività di immagini scadute"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Recupera le attività di immagini interrotte"
+    },
     "ai:gateway:key:create": {
       "description": "Emettere una chiave gestita del gateway"
     },

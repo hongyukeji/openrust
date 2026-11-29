@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Tính phí ròng của cổng cho một kỳ"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Nhập chi phí tổ chức OpenAI cho một dự án"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Khôi phục phản hồi nền đang chờ"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Khôi phục tác vụ video đang chờ"
+    },
+    "ai:gateway:images:run": {
+      "description": "Chạy tác vụ hình ảnh trong hàng đợi"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Dọn dẹp tác vụ hình ảnh đã hết hạn"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Khôi phục tác vụ hình ảnh bị gián đoạn"
+    },
     "ai:gateway:key:create": {
       "description": "Cấp khóa cổng được quản lý"
     },

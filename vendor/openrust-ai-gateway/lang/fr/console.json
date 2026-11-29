@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Calculer les montants nets de la passerelle pour une période"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Importer les coûts d’organisation OpenAI pour un projet"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Récupérer les réponses en arrière-plan en attente"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Récupérer les tâches vidéo en attente"
+    },
+    "ai:gateway:images:run": {
+      "description": "Exécuter les tâches d’image en file d’attente"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Nettoyer les tâches d’image expirées"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Récupérer les tâches d’image interrompues"
+    },
     "ai:gateway:key:create": {
       "description": "Émettre une clé de passerelle gérée"
     },

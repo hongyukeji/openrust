@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "汇总指定账期的网关净额"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "导入指定项目的 OpenAI 组织成本"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "恢复待处理的后台响应"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "恢复待处理的视频任务"
+    },
+    "ai:gateway:images:run": {
+      "description": "执行排队的图片任务"
+    },
+    "ai:gateway:images:prune": {
+      "description": "清理已过期的图片任务"
+    },
+    "ai:gateway:images:recover": {
+      "description": "恢复中断的图片任务"
+    },
     "ai:gateway:key:create": {
       "description": "签发网关托管 Key"
     },

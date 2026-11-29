@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Calcular os valores líquidos do gateway num período"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Importar custos da organização OpenAI de um projeto"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Recuperar respostas em segundo plano pendentes"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Recuperar tarefas de vídeo pendentes"
+    },
+    "ai:gateway:images:run": {
+      "description": "Executar tarefas de imagem em fila"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Limpar tarefas de imagem expiradas"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Recuperar tarefas de imagem interrompidas"
+    },
     "ai:gateway:key:create": {
       "description": "Emitir uma chave gerenciada do gateway"
     },

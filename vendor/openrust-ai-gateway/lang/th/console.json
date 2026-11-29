@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "คำนวณยอดสุทธิของเกตเวย์ตามช่วงเวลา"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "นำเข้าต้นทุนองค์กร OpenAI สำหรับโครงการ"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "กู้คืนคำตอบเบื้องหลังที่รอดำเนินการ"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "กู้คืนงานวิดีโอที่รอดำเนินการ"
+    },
+    "ai:gateway:images:run": {
+      "description": "เรียกใช้งานภาพในคิว"
+    },
+    "ai:gateway:images:prune": {
+      "description": "ล้างงานภาพที่หมดอายุ"
+    },
+    "ai:gateway:images:recover": {
+      "description": "กู้คืนงานภาพที่ถูกขัดจังหวะ"
+    },
     "ai:gateway:key:create": {
       "description": "ออกคีย์เกตเวย์ที่จัดการ"
     },

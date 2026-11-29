@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Calculate net gateway charges for a period"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Import OpenAI organization costs for a project"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Recover pending background responses"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Recover pending video tasks"
+    },
+    "ai:gateway:images:run": {
+      "description": "Run queued image tasks"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Prune expired image tasks"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Recover interrupted image tasks"
+    },
     "ai:gateway:key:create": {
       "description": "Issue a managed gateway key"
     },

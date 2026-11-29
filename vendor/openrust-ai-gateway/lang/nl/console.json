@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Bereken de nettokosten van de gateway voor een periode"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Importeer OpenAI-organisatiekosten voor een project"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Herstel openstaande achtergrondantwoorden"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Herstel openstaande videotaken"
+    },
+    "ai:gateway:images:run": {
+      "description": "Voer afbeeldingstaken in de wachtrij uit"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Ruim verlopen afbeeldingstaken op"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Herstel onderbroken afbeeldingstaken"
+    },
     "ai:gateway:key:create": {
       "description": "Een beheerde gatewaysleutel uitgeven"
     },

@@ -1,5 +1,26 @@
 {
   "commands": {
+    "ai:gateway:billing:period": {
+      "description": "Рассчитать чистые начисления шлюза за период"
+    },
+    "ai:gateway:billing:pull-openai": {
+      "description": "Импортировать расходы организации OpenAI для проекта"
+    },
+    "ai:gateway:responses:recover": {
+      "description": "Восстановить ожидающие фоновые ответы"
+    },
+    "ai:gateway:videos:recover": {
+      "description": "Восстановить ожидающие видеозадачи"
+    },
+    "ai:gateway:images:run": {
+      "description": "Выполнить задачи обработки изображений из очереди"
+    },
+    "ai:gateway:images:prune": {
+      "description": "Очистить просроченные задачи обработки изображений"
+    },
+    "ai:gateway:images:recover": {
+      "description": "Восстановить прерванные задачи обработки изображений"
+    },
     "ai:gateway:key:create": {
       "description": "Выдать управляемый ключ шлюза"
     },
