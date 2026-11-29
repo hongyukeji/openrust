@@ -427,6 +427,7 @@ fn config(_: &std::path::Path, env: &Environment) -> Result<BTreeMap<String, Val
     gateway["usage_channel"] = "ai-usage".into();
     Ok(BTreeMap::from([
         ("ai_gateway".to_owned(), gateway),
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
         (
             "cache".to_owned(),
             json!({"default":"array","stores":{"array":{"driver":"array"}}}),
@@ -4139,7 +4140,9 @@ fn background_app_with_schedule(
                 gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("voice".into());
             }
             values.get_mut("ai_gateway").unwrap()["unversioned_paths"] = json!(true);
-            values.insert("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"}));
+            let app = values.get_mut("app").unwrap();
+            app["key"] = "01234567890123456789012345678901".into();
+            app["cipher"] = "AES-256-CBC".into();
             let external_database = env.get("TEST_POSTGRES_URL").map(|url| ("pgsql", url))
                 .or_else(|| env.get("TEST_MYSQL_URL").map(|url| ("mysql", url)));
             let connection = match external_database {
