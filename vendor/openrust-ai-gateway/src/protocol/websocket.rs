@@ -12,7 +12,7 @@ use axum::{
     },
 };
 use eventsource_stream::Eventsource;
-use futures_util::{StreamExt, stream::FuturesUnordered};
+use futures_util::{SinkExt, StreamExt, stream::FuturesUnordered};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use openrust::{
     foundation::Application,
@@ -196,7 +196,11 @@ async fn serve(
                         });
                     }
                     Message::Binary(_) => return unsupported_frame(socket).await,
-                    Message::Close(_) => return Ok(()),
+                    Message::Close(_) => {
+                        // tungstenite 已排队应答，关闭连接前须将其写出。
+                        let _ = tokio::time::timeout(WRITE_TIMEOUT, socket.flush()).await;
+                        return Ok(());
+                    }
                     Message::Ping(_) | Message::Pong(_) => {}
                 }
             }

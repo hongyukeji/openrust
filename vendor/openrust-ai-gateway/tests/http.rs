@@ -1951,6 +1951,11 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         assert_eq!(error["error"]["code"], code, "{error}");
     }
     socket.close(None).await?;
+    let reply = timeout(Duration::from_secs(5), socket.next()).await?;
+    assert!(
+        matches!(reply, Some(Ok(WebSocketMessage::Close(None)))),
+        "{reply:?}"
+    );
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
     assert_eq!(connections.load(Ordering::SeqCst), 19);
     let report = timeout(Duration::from_secs(5), async {
