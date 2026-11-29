@@ -24,11 +24,16 @@ def main():
     image = docker("image", "inspect", "redis:8", "--format", "{{.Id}}").stdout.strip()
     child = None
     def interrupted(signum, _):
-        if child is not None:
-            child.send_signal(signum)
+        if child is not None and child.poll() is None:
+            if os.name == "nt":
+                child.terminate()
+            else:
+                child.send_signal(signum)
         raise KeyboardInterrupt
-    for sig in [signal.SIGINT, signal.SIGTERM, signal.SIGHUP]:
-        signal.signal(sig, interrupted)
+    for signal_name in ("SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"):
+        signum = getattr(signal, signal_name, None)
+        if signum is not None:
+            signal.signal(signum, interrupted)
     try:
         docker("run", "-d", "--name", name, "--label", "org.openrust.horizon.acceptance.run=" + batch,
                "--tmpfs", "/data:rw,size=64m", "-p", "127.0.0.1::6379", image,
@@ -49,6 +54,8 @@ def main():
         temporary.mkdir(parents=True, exist_ok=True)
         env = dict(os.environ, TMPDIR=str(temporary), HORIZON_TEST_REDIS_URL="redis://:" + password + "@" + address + "/0",
                    HORIZON_REQUIRE_REDIS="1", HORIZON_ACCEPTANCE_REDIS_CONTAINER=name)
+        if os.name == "nt":
+            env.update(TMP=str(temporary), TEMP=str(temporary))
         child = subprocess.Popen(command, env=env)
         return child.wait()
     finally:

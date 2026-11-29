@@ -27,6 +27,7 @@ fn authorized_routes() -> Result<(), openrust::routing::RoutingError> {
 fn app(authorized: bool) -> TestApp {
     TestApp::create(|builder| {
         builder
+            .with_config(|_, _| Ok(BTreeMap::from([("app".into(), json!({"locale":"en"}))])))
             .with_providers(vec![Box::new(HorizonServiceProvider)])
             .with_routing(Routing::default().api(if authorized {
                 authorized_routes
@@ -216,7 +217,7 @@ async fn redis_metadata_is_atomic_bounded_isolated_and_uses_server_time() {
 }
 fn config(base: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     Ok(BTreeMap::from([
-        ("app".into(), json!({"env":"testing"})),
+        ("app".into(), json!({"env":"testing","locale":"en"})),
         ("horizon".into(), json!({"environments":{"testing":{}}})),
         (
             "database".into(),
