@@ -814,6 +814,8 @@ E07 模型发现通过 AWS 控制面 SDK 1.171.0 并行查询 `ListFoundationMod
 
 SDK 的 `Agent::prompt` 和 `Agent::stream` 按固定 Laravel 基线把 `error` 字符串以 `Incorrect API key` 开头的 HTTP 400 映射为脱敏鉴权错误。普通参数错误保留 400。回环证据见 [S01](todo.md#ai-sdk)。网关的响应 ID 续接和 SDK 的无状态历史回放证据见 S04，正式 xAI 项目见 E09。
 
+本批 Windows x64、Rust 1.95.0 的 SDK 格式检查与定向测试通过。工作区与 SDK 严格 Clippy 均在核心框架的 `Application::new` 参数数和 `validator.rs` 布尔表达式处失败。工作区格式命令触及 Windows 命令长度限制。检查日志在 `target/tmp/ai-s01-chat/` 的 `clippy-workspace.log`、`clippy-sdk.log` 和 `fmt.log`。
+
 - [固定 Laravel XaiGateway](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Xai/XaiGateway.php) · [xAI Responses](https://docs.x.ai/developers/rest-api-reference/inference/responses) · [xAI 推理续步](https://docs.x.ai/developers/model-capabilities/text/best-practices) · [xAI 模型目录](https://docs.x.ai/developers/rest-api-reference/inference/models)
 
 SDK 直连的普通、SSE、普通工具续步和流式工具续步使用同一用量规则。没有 `total_tokens` 时沿用固定 Laravel 的分开计数。上游给出总量时，只有输入、输出和推理之和与总量相符才加上推理，避免托管版 Grok 已合并时重复累加。缺失的输出计数保持未知。独立 HTTP 和 Artisan 使用本地协议上游验证两种口径和两轮累计，图像链路、21 项 SDK 回归、SDK 与网关严格 Clippy、三语站点同步复验。网关结算证据见 [GW-04 xAI 原生用量](gateway.md#gw-04-xai-原生用量)。
