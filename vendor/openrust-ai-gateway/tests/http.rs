@@ -4968,6 +4968,8 @@ async fn native_routes_authorize_models_relay_and_record_usage() -> TestResult {
 
 #[tokio::test]
 async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
+    const PDF: &str = "JVBERi0xLjQKJSVFT0Y=";
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     use openrust::{foundation::configuration::Routing, http::Response, support::facades::Route};
     use openrust_ai::{Agent, Ai, Message, agent};
 
@@ -5038,7 +5040,11 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
                 if body["max_tokens"] == 120 {
                     assert_eq!(body["system"], "Keep it brief");
                     assert!(body.get("store").is_none());
-                    assert_eq!(body["messages"][0]["content"][0]["text"], "  Hi!  ");
+                    assert_eq!(body["messages"][0]["content"], json!([
+                        {"type":"text","text":"  Hi!  "},
+                        {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}},
+                        {"type":"document","title":"fixture.pdf","source":{"type":"base64","media_type":"application/pdf","data":PDF}},
+                    ]));
                 } else {
                     let messages = body["messages"].as_array().unwrap();
                     assert_eq!(messages.last().unwrap()["content"], "Hi!");
@@ -5186,7 +5192,11 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     assert_eq!(count.json::<Value>()?["input_tokens"], 6);
     let input = json!({
         "model":"claude-public", "max_output_tokens":120, "instructions":"Keep it brief",
-        "input":[{"role":"user","content":[{"type":"input_text","text":"  Hi!  "}]}],
+        "input":[{"role":"user","content":[
+            {"type":"input_text","text":"  Hi!  "},
+            {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}")},
+            {"type":"input_file","filename":"fixture.pdf","file_data":format!("data:application/pdf;base64,{PDF}")},
+        ]}],
     });
     let bearer = Some("Bearer anthropic-caller");
     let unsupported = send(
@@ -5250,6 +5260,23 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     assert_eq!(rows[2]["context"]["upstream_endpoint"], "messages");
     assert_eq!(rows[3]["context"]["input_tokens"], 6);
     assert_eq!(rows[3]["context"]["output_tokens"], 4);
+    let rejected = send(
+        &mut app,
+        "/v1/responses",
+        bearer,
+        Some(json!({
+            "model":"claude-public",
+            "input":[{"role":"user","content":[
+                {"type":"input_image","image_url":"https://example.invalid/image.png"}
+            ]}]
+        })),
+    )
+    .await?;
+    assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        rejected.json::<Value>()?["error"]["code"],
+        "unsupported_conversion"
+    );
     Ok(())
 }
 

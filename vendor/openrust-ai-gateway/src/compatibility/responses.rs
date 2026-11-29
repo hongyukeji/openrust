@@ -1,6 +1,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use openrust::support::Str;
+use openrust_ai::TextEndpoint;
 use serde_json::{Map, Value, json};
 
 use super::tools::{
@@ -117,17 +118,13 @@ pub(crate) fn to_messages(request: Map<String, Value>) -> Result<Value, &'static
                 return Err("input 含有当前协议转换暂未支持的消息字段");
             }
             let role = item["role"].as_str().ok_or("消息缺少 role")?;
-            let content = text_parts(&item["content"], role)?;
             match role {
-                "user" | "assistant" => append_blocks(
-                    &mut messages,
-                    role,
-                    content
-                        .into_iter()
-                        .map(|text| json!({"type":"text","text":text}))
-                        .collect(),
-                ),
-                "system" | "developer" if messages.is_empty() => system.extend(content),
+                "user" | "assistant" => {
+                    append_blocks(&mut messages, role, message_blocks(&item["content"], role)?)
+                }
+                "system" | "developer" if messages.is_empty() => {
+                    system.extend(text_parts(&item["content"], role)?);
+                }
                 "system" | "developer" => return Err("系统指令必须位于对话消息之前"),
                 _ => return Err("消息 role 不受支持"),
             }
@@ -142,6 +139,48 @@ pub(crate) fn to_messages(request: Map<String, Value>) -> Result<Value, &'static
     }
     target.insert("messages".into(), messages.into());
     Ok(Value::Object(target))
+}
+
+fn message_blocks(content: &Value, role: &str) -> Result<Vec<Value>, &'static str> {
+    if role == "user"
+        && let Some(parts) = content.as_array()
+    {
+        return parts
+            .iter()
+            .map(|part| {
+                if matches!(part["type"].as_str(), Some("input_image" | "input_file")) {
+                    let (mime, data) = super::gemini_count::validated_inline_media(
+                        part,
+                        TextEndpoint::CountResponseTokens,
+                    )
+                    .ok()
+                    .flatten()
+                    .ok_or("Messages 转换仅支持内联图片和 PDF")?;
+                    let kind = if part["type"] == "input_image" {
+                        "image"
+                    } else {
+                        "document"
+                    };
+                    let mut block = json!({"type":kind,"source":{
+                        "type":"base64","media_type":mime,"data":data,
+                    }});
+                    if let Some(filename) = part["filename"].as_str() {
+                        block["title"] = filename.into();
+                    }
+                    return Ok(block);
+                }
+                if part["type"] != "input_text" || !allowed_fields(part, &["type", "text"]) {
+                    return Err("用户消息仅支持文本、内联图片和 PDF");
+                }
+                let text = part["text"].as_str().ok_or("文本块缺少 text")?;
+                Ok(json!({"type":"text","text":text}))
+            })
+            .collect();
+    }
+    Ok(text_parts(content, role)?
+        .into_iter()
+        .map(|text| json!({"type":"text","text":text}))
+        .collect())
 }
 
 fn append_blocks(messages: &mut Vec<Value>, role: &str, blocks: Vec<Value>) {

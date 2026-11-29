@@ -254,6 +254,14 @@ pub(crate) fn valid_responses_inline_media(part: &Value) -> bool {
 }
 
 fn inline_media(part: &Value, inbound: TextEndpoint) -> Result<Option<Value>, &'static str> {
+    Ok(validated_inline_media(part, inbound)?
+        .map(|(mime, data)| json!({"inlineData":{"mimeType":mime,"data":data}})))
+}
+
+pub(super) fn validated_inline_media(
+    part: &Value,
+    inbound: TextEndpoint,
+) -> Result<Option<(&str, &str)>, &'static str> {
     let (mime, encoded, image, fields): (_, _, _, &[&str]) = match (inbound, part["type"].as_str())
     {
         (TextEndpoint::CountResponseTokens, Some("input_image")) => {
@@ -304,7 +312,7 @@ fn inline_media(part: &Value, inbound: TextEndpoint) -> Result<Option<Value>, &'
             return Err(UNSUPPORTED);
         }
     }
-    Ok(Some(json!({"inlineData":{"mimeType":mime,"data":encoded}})))
+    Ok(Some((mime, encoded)))
 }
 
 fn data_uri(value: &Value) -> Result<(&str, &str), &'static str> {
