@@ -704,7 +704,10 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         )
         .await?;
         assert_eq!(response.status(), status);
-        assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), outbound_count);
+        assert_eq!(
+            attempts.load(std::sync::atomic::Ordering::SeqCst),
+            outbound_count
+        );
     }
     let output = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     output.assert_successful();
@@ -717,8 +720,10 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
     assert_eq!(throttled["endpoint"], "web_search");
     assert!(throttled["resource_usage"].is_null());
     assert_eq!(
-        usages.iter().filter(|usage| usage["endpoint"] == "web_search"
-            && usage["outcome"] == "completed").count(),
+        usages
+            .iter()
+            .filter(|usage| usage["endpoint"] == "web_search" && usage["outcome"] == "completed")
+            .count(),
         2
     );
     let mut turns = Vec::new();
@@ -958,6 +963,7 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
 #[tokio::test]
 async fn responses_websocket_reuses_upstream_and_discards_interrupted_connections() -> TestResult {
     use axum::extract::ws::{Message, WebSocketUpgrade};
+    use axum::response::IntoResponse;
     use futures_util::{SinkExt, StreamExt};
     use openrust::contracts::http::Kernel as _;
     use openrust::http::client::{Factory, WebSocketConfig, WebSocketMessage};
@@ -990,7 +996,12 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             let observed_disconnect = observed_disconnect.clone();
             let observed_budget_check = observed_budget_check.clone();
             let observed_early_result = observed_early_result.clone();
-            async move { ws.on_upgrade(move |mut socket| async move {
+            async move {
+                if connection == 19 {
+                    let body = json!({"error":{"code":"insufficient_quota","message":"private upstream detail"}});
+                    return (StatusCode::TOO_MANY_REQUESTS, [(http::header::CONTENT_TYPE, "application/json")], body.to_string()).into_response();
+                }
+                ws.on_upgrade(move |mut socket| async move {
                 while let Some(Ok(Message::Text(frame))) = socket.recv().await {
                     let data: Value = serde_json::from_str(frame.as_str()).unwrap();
                     assert_eq!(data["type"], "response.create");
@@ -1336,7 +1347,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         "usage":{"input_tokens":4,"output_tokens":if input == "warmup" { 0 } else { 2 }}}});
                     socket.send(Message::Text(event.to_string().into())).await.unwrap();
                 }
-            }) }
+            }).into_response() }
         }
     ));
     let upstream = tokio::spawn(async move { axum::serve(upstream_listener, upstream).await });
@@ -1958,6 +1969,27 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     );
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
     assert_eq!(connections.load(Ordering::SeqCst), 19);
+    let mut rejected = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .connect_websocket(
+            &format!("ws://{address}/v1/responses"),
+            WebSocketConfig::default(),
+        )
+        .await?;
+    let request =
+        json!({"type":"response.create","model":"public-responses","input":"quota fixture"});
+    rejected
+        .send(WebSocketMessage::Text(request.to_string().into()))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), rejected.next())
+        .await?
+        .unwrap()?;
+    let error: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(error["error"]["code"], "upstream_error", "{error}");
+    assert!(!error.to_string().contains("private upstream detail"));
+    rejected.close(None).await?;
+    assert_eq!(connections.load(Ordering::SeqCst), 20);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1978,7 +2010,16 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 36, "{report}");
+    assert_eq!(rows.len(), 37, "{report}");
+    assert_eq!(
+        rows.iter()
+            .filter(|row| row["status"] == 429
+                && row["outcome"] == "upstream_error"
+                && !row["finished_at"].is_null())
+            .count(),
+        1,
+        "{report}"
+    );
     let limited = rows
         .iter()
         .filter(|row| row["key"] == "limited")

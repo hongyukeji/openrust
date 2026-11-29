@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] Windows x64 Responses WebSocket 网关回归通过。回环上游在握手阶段返回硬配额 429，客户端收到脱敏的 `upstream_error`，SQLite 用量账本以原状态 429 结清一次失败尝试。连接复用、中断清理、多轮续接和转向沿用同项回归覆盖。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-responses-ws-ledger-windows.log`。
   - [x] Responses WebSocket、Live 旁路和 xAI 实时连接共用握手错误映射。Windows x64 的两项 SDK 回环测试通过，Responses 握手的 429 硬配额与 Live 旁路的 401 鉴权拒绝均返回类型化错误并隐藏上游详情。成功握手、旁路消息和挂断也通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-websocket-rejection-windows.log`。
   - [x] xAI 实时 WebSocket 握手拒绝复用 SDK 的供应商错误分类。xAI 实时网关与 Live 网关通过 `AiError::provider_status` 记录上游状态。Windows x64 的两项集成测试通过，xAI 回环上游的 429 仍向客户端返回 429，拒绝后可用预算记录与拒绝前一致。Live 复验鉴权和余额拒绝后的结算与待创建会话清理。日志见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `s01-xai-handshake-windows.log` 和 `s01-live-status-accessor-windows.log`。
   - [x] Windows x64 回环复验 OpenAI `Store::remove` 的两步删除。成员移除成功而源文件删除返回 503 时，`DetachedFileDeletionFailed` 保留原文件 ID，内层错误为 `ProviderOverloaded(503)`，后续成员列表为空。原有文件上传、文件和成员分页、仓库删除后查询回归也通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-openai-vector-store-overload-windows.log`。

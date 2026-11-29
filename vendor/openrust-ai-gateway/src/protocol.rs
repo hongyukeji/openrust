@@ -1827,6 +1827,7 @@ async fn request_upstream(
     if !call.begin_dispatch().await {
         return Err(usage_storage_failure(protocol, call));
     }
+    let is_websocket = matches!(&transport, RelayTransport::WebSocket(..));
     let dispatched = match transport {
         RelayTransport::Multipart(parts) => {
             target.provider.relay_multipart(endpoint, data, parts).await
@@ -1867,7 +1868,15 @@ async fn request_upstream(
                 ),
             };
             call.outcome(outcome);
-            call.status(status);
+            let recorded_status = if is_websocket {
+                error
+                    .provider_status()
+                    .and_then(|code| StatusCode::from_u16(code).ok())
+                    .unwrap_or(status)
+            } else {
+                status
+            };
+            call.status(recorded_status);
             return Err(UpstreamFailure {
                 retryable: matches!(
                     error,
