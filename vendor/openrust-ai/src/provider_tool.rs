@@ -1,6 +1,32 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::ProviderOptions;
+
+/// 单次模型生成中由供应商执行并返回的工具结果。
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProviderToolResult {
+    pub index: u64,
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser_results: Option<Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_results: Option<Vec<Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search_results: Option<Value>,
+}
+
+pub(crate) fn provider_tool_results(content: Option<&Value>) -> Vec<ProviderToolResult> {
+    content
+        .and_then(|content| content["executed_tools"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|tool| serde_json::from_value(tool.clone()).ok())
+        .collect()
+}
 
 /// 由模型供应商执行的工具。按连接通过 `Agent::provider_options` 启用。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

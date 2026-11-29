@@ -253,6 +253,9 @@ fn events(
                 choice.validate_calls(&completed.tool_calls)?;
             }
             tools::validate_calls(&completed.tool_calls, &mut seen)?;
+            for result in crate::provider_tool::provider_tool_results(completed.provider_content.as_ref()) {
+                yield event(&invocation_id, StreamEventData::ProviderToolResult { result });
+            }
             let replay_scope = provider.step_text_gateway().and_then(|gateway| {
                 gateway.step_replay_scope(completed.provider_content.as_ref()).ok().flatten()
             });

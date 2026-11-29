@@ -294,6 +294,9 @@ impl StreamStep {
             }
             StreamEventData::ToolCall { call } => self.step.tool_calls.push(call.clone()),
             StreamEventData::ToolResult { result } => self.step.tool_results.push(result.clone()),
+            StreamEventData::ProviderToolResult { result } => {
+                self.step.provider_tool_results.push(result.clone());
+            }
             StreamEventData::StreamEnd { reason, usage } => {
                 self.step.usage.clone_from(usage);
                 self.step.finish_reason = FinishReason::from_wire(Some(reason));

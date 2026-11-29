@@ -81,6 +81,9 @@ pub enum StreamEventData {
     ToolResult {
         result: ToolResult,
     },
+    ProviderToolResult {
+        result: crate::ProviderToolResult,
+    },
     ToolApprovalRequest {
         conversation_id: String,
         approval_id: String,
@@ -381,6 +384,9 @@ impl StreamableAgentResponse {
                 }
                 for result in step.tool_results {
                     yield Ok(event(&invocation, StreamEventData::ToolResult { result }));
+                }
+                for result in step.provider_tool_results {
+                    yield Ok(event(&invocation, StreamEventData::ProviderToolResult { result }));
                 }
                 yield Ok(event(&invocation, StreamEventData::StreamEnd {
                     reason:step.finish_reason.as_str().into(),

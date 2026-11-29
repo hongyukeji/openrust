@@ -148,11 +148,17 @@ pub(crate) fn groq_step(data: Value) -> AiResult<StepResponse> {
         .unwrap_or_default()
         .to_owned();
     let usage = groq_usage(&data);
+    let tools = data["choices"][0]["message"]["executed_tools"]
+        .as_array()
+        .cloned();
     let citations = groq_browser_citations(&data["choices"][0]["message"]["executed_tools"]);
     let mut response = chat_step(data)?;
     response.reasoning = reasoning;
     response.usage = usage;
     response.citations = citations;
+    if let Some(tools) = tools {
+        response.provider_content.get_or_insert_with(|| json!({}))["executed_tools"] = tools.into();
+    }
     Ok(response)
 }
 

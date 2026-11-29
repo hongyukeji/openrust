@@ -26,6 +26,7 @@ pub(crate) fn openai(
         let mut reasoning_open = false;
         let mut reasoning_id = 0;
         let mut groq_citations: BTreeMap<String, UrlCitation> = BTreeMap::new();
+        let mut groq_tools = BTreeMap::<u64, serde_json::Map<String, Value>>::new();
         while let Some(frame) = source.next().await {
             let frame = frame.map_err(|error| match error {
                 EventStreamError::Transport(error) => transport_error(error),
@@ -44,6 +45,10 @@ pub(crate) fn openai(
                     Err(AiError::InvalidStructuredResponse)?;
                 }
                 response.reasoning = thinking;
+                if !groq_tools.is_empty() {
+                    let tools: Vec<_> = groq_tools.into_values().map(Value::Object).collect();
+                    response.provider_content.get_or_insert_with(|| json!({}))["executed_tools"] = tools.into();
+                }
                 for citation in groq_citations.into_values() {
                     yield StepEvent::Citation { part: None, citation: citation.clone() };
                     response.citations.push(citation);
@@ -63,8 +68,17 @@ pub(crate) fn openai(
                 OpenAiProtocol::ChatCompletions | OpenAiProtocol::Mistral | OpenAiProtocol::Groq => {
                     if groq {
                         chat.usage.update(tool_protocol::groq_usage(&data));
+                        let executed = &data["choices"][0]["delta"]["executed_tools"];
+                        for tool in executed.as_array().into_iter().flatten().filter_map(Value::as_object) {
+                            if let Some(index) = tool.get("index").and_then(Value::as_u64) {
+                                groq_tools.entry(index).or_default().extend(
+                                    tool.iter().filter(|(_, value)| !value.is_null())
+                                        .map(|(name, value)| (name.clone(), value.clone())),
+                                );
+                            }
+                        }
                         for citation in tool_protocol::groq_browser_citations(
-                            &data["choices"][0]["delta"]["executed_tools"],
+                            executed,
                         ) {
                             groq_citations.entry(citation.url.clone()).or_insert(citation);
                         }

@@ -38,6 +38,7 @@ impl StreamBroadcast {
             StreamEventData::ReasoningEnd { .. } => "reasoning_end",
             StreamEventData::ToolCall { .. } => "tool_call",
             StreamEventData::ToolResult { .. } => "tool_result",
+            StreamEventData::ProviderToolResult { .. } => "provider_tool_result",
             StreamEventData::ToolApprovalRequest { .. } => "tool_approval_request",
             StreamEventData::StreamEnd { .. } => "stream_end",
         };

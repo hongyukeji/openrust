@@ -146,6 +146,7 @@ impl AgentResponse {
             text: self.text.clone(),
             tool_calls: self.tool_calls.clone(),
             tool_results: self.tool_results.clone(),
+            provider_tool_results: Vec::new(),
             finish_reason,
             usage: self.usage.clone(),
             provider: self.provider.clone(),
@@ -1469,7 +1470,7 @@ impl TextProvider for OpenAiTextProvider {
                 OpenAiProtocol::Responses => parse_responses(response, Usage::from)?,
                 OpenAiProtocol::Xai => parse_responses(response, OpenAiUsage::into_xai_responses)?,
             };
-            Ok(AgentResponse {
+            let mut response = AgentResponse {
                 text: result.text,
                 reasoning: result.reasoning,
                 usage: result.usage,
@@ -1480,7 +1481,9 @@ impl TextProvider for OpenAiTextProvider {
                 tool_results: Vec::new(),
                 steps: Vec::new(),
             }
-            .with_step(result.finish_reason))
+            .with_step(result.finish_reason);
+            response.steps[0].provider_tool_results = result.provider_tool_results;
+            Ok(response)
         })
     }
     fn stream<'a>(
@@ -1960,6 +1963,7 @@ struct ParsedText {
     model: Option<String>,
     citations: Vec<UrlCitation>,
     finish_reason: FinishReason,
+    provider_tool_results: Vec<crate::ProviderToolResult>,
 }
 
 #[derive(Deserialize)]
@@ -2079,6 +2083,9 @@ fn parse_native_chat(
         model: result.model,
         citations: result.citations,
         finish_reason: result.finish_reason,
+        provider_tool_results: crate::provider_tool::provider_tool_results(
+            result.provider_content.as_ref(),
+        ),
     })
 }
 
@@ -2100,6 +2107,7 @@ fn parse_chat(response: Response) -> AiResult<ParsedText> {
         model: response.model,
         citations: Vec::new(),
         finish_reason: FinishReason::from_wire(choice.finish_reason.as_deref()),
+        provider_tool_results: Vec::new(),
     })
 }
 
@@ -2181,6 +2189,7 @@ fn parse_responses(
         model: response.model,
         citations,
         finish_reason: FinishReason::from_wire(response.status.as_deref()),
+        provider_tool_results: Vec::new(),
     })
 }
 

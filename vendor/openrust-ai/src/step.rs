@@ -54,6 +54,7 @@ pub struct Step {
     pub text: String,
     pub tool_calls: Vec<ToolCall>,
     pub tool_results: Vec<ToolResult>,
+    pub provider_tool_results: Vec<crate::ProviderToolResult>,
     pub finish_reason: FinishReason,
     pub usage: Usage,
     pub provider: String,
@@ -75,10 +76,16 @@ impl Step {
 
 impl Serialize for Step {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let mut fields = serializer.serialize_struct("Step", 7)?;
+        let mut fields = serializer.serialize_struct(
+            "Step",
+            7 + usize::from(!self.provider_tool_results.is_empty()),
+        )?;
         fields.serialize_field("text", &self.text)?;
         fields.serialize_field("tool_calls", &self.tool_calls)?;
         fields.serialize_field("tool_results", &self.tool_results)?;
+        if !self.provider_tool_results.is_empty() {
+            fields.serialize_field("provider_tool_results", &self.provider_tool_results)?;
+        }
         fields.serialize_field("finish_reason", &self.finish_reason)?;
         fields.serialize_field("usage", &self.usage)?;
         fields.serialize_field("meta", &self.meta())?;

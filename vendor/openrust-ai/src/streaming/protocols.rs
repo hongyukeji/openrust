@@ -85,6 +85,9 @@ impl StreamProtocol for VercelDataProtocol {
                             };
                             yield payload(data);
                         }
+                        StreamEventData::ProviderToolResult { result } => {
+                            yield payload(json!({"type":"data-provider-tool-result","data":result}));
+                        }
                         StreamEventData::ToolApprovalRequest { conversation_id, approval_id, approvals } => {
                             yield payload(json!({
                                 "type":"data-tool-approval",
@@ -205,6 +208,9 @@ impl StreamProtocol for AgentUserInteractionProtocol {
                                 }
                             }
                             yield payload(data);
+                        }
+                        StreamEventData::ProviderToolResult { result } => {
+                            yield payload(json!({"type":"CUSTOM","name":"provider_tool_result","value":result}));
                         }
                         StreamEventData::ToolApprovalRequest { conversation_id, approval_id, approvals } => {
                             let interrupts: Vec<_> = approvals.into_iter().map(|approval| {

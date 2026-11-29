@@ -167,6 +167,9 @@ impl ToolStep {
             text: self.text.clone().unwrap_or_default(),
             tool_calls: self.calls.clone(),
             tool_results: self.results.clone(),
+            provider_tool_results: crate::provider_tool::provider_tool_results(
+                self.provider_content.as_ref(),
+            ),
             finish_reason: self.finish_reason,
             usage: self.usage.clone(),
             provider: provider.into(),
@@ -223,6 +226,9 @@ impl StepResponse {
         Step {
             text: self.text.clone().unwrap_or_default(),
             tool_calls: self.tool_calls.clone(),
+            provider_tool_results: crate::provider_tool::provider_tool_results(
+                self.provider_content.as_ref(),
+            ),
             finish_reason: self.finish_reason,
             usage: self.usage.clone(),
             provider: provider.into(),
@@ -779,6 +785,9 @@ impl ToolRun {
                     text: step.text.unwrap_or_default(),
                     tool_calls: step.calls,
                     tool_results: step.results,
+                    provider_tool_results: crate::provider_tool::provider_tool_results(
+                        step.provider_content.as_ref(),
+                    ),
                     finish_reason: step.finish_reason,
                     usage: step.usage,
                     provider: provider.name().into(),

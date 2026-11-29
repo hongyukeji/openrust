@@ -485,7 +485,8 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
         {"index":0,"type":"browser_search","arguments":"{}","browser_results":[
             {"url":"https://example.com/docs","title":"Docs"},
             {"url":"file:///private","title":"Invalid"}
-        ],"search_results":{"results":[{"url":"https://example.com/docs","title":"Duplicate"}]}}
+        ],"search_results":{"results":[{"url":"https://example.com/docs","title":"Duplicate"}]}},
+        {"index":1,"type":"code_interpreter","arguments":"{}","code_results":[{"text":"4"}]}
     ]}}]});
     let local_call = json!({"model":"openai/gpt-oss-120b","choices":[{"index":0,"finish_reason":"tool_calls",
         "message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_fixture","type":"function",
@@ -537,6 +538,10 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
                     assert_eq!(response.citations.len(), 1);
                     assert_eq!(response.citations[0].url, "https://example.com/docs");
                     assert_eq!(response.citations[0].title.as_deref(), Some("Docs"));
+                    let results = &response.steps[0].provider_tool_results;
+                    assert_eq!(results.len(), 2);
+                    assert_eq!(results[1].kind, "code_interpreter");
+                    assert_eq!(results[1].code_results.as_ref().unwrap()[0]["text"], "4");
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let mixed = builtin()
                         .with_tools(vec![tool.clone()])
@@ -544,6 +549,7 @@ async fn groq_builtin_tools_are_model_scoped_and_coexist_with_local_functions() 
                         .await
                         .unwrap();
                     assert_eq!(mixed.text, "four remaining");
+                    assert_eq!(mixed.steps[1].provider_tool_results, *results);
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     "verified"
                 })?;
@@ -638,6 +644,7 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                         let mut completed = false;
                         let mut failed = false;
                         let mut citations = Vec::new();
+                        let mut provider_results = Vec::new();
                         while let Some(event) = events.next().await {
                             match event {
                                 Ok(event) => match event.data {
@@ -646,6 +653,9 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                                     }
                                     StreamEventData::Citation { citation, .. } => {
                                         citations.push(citation.url)
+                                    }
+                                    StreamEventData::ProviderToolResult { result } => {
+                                        provider_results.push(result)
                                     }
                                     StreamEventData::StreamEnd { reason, usage } => {
                                         assert_eq!(reason, "stop");
@@ -667,6 +677,19 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                         }
                         assert_eq!(completed, succeeds);
                         assert_eq!(failed, !succeeds);
+                        if succeeds {
+                            assert_eq!(provider_results.len(), 2);
+                            assert_eq!(
+                                provider_results[0].browser_results.as_ref().unwrap()[0]["title"],
+                                "Docs"
+                            );
+                            assert_eq!(
+                                provider_results[1].code_results.as_ref().unwrap()[0]["text"],
+                                "4"
+                            );
+                        } else {
+                            assert!(provider_results.is_empty());
+                        }
                         assert_eq!(text, if succeeds { "four" } else { "" });
                         assert_eq!(
                             citations,
