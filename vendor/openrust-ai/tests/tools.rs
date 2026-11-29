@@ -1230,6 +1230,15 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
 async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult {
     use futures_util::StreamExt;
 
+    const TERMINAL_ERRORS: [(&str, u16, AiError); 3] = [
+        (
+            "UNAUTHENTICATED",
+            401,
+            AiError::ProviderAuthenticationFailed,
+        ),
+        ("PERMISSION_DENIED", 403, AiError::ProviderStatus(403)),
+        ("INVALID_ARGUMENT", 400, AiError::ProviderStatus(400)),
+    ];
     let tool = json!({
         "candidates":[{"content":{"parts":[
             {"text":"Checking"},
@@ -1250,7 +1259,7 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
         "models/gemini-fixture:streamGenerateContent?alt=sse",
         "x-goog-api-key",
         "fixture-key",
-        vec![
+        [
             sse(&[
                 tool.clone(),
                 json!({"candidates":[{"finishReason":"STOP","groundingMetadata":{
@@ -1265,7 +1274,13 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
             sse(&[tool]),
             sse(&[json!({"error":{"code":503,"status":"UNAVAILABLE","message":"private Gemini detail"}})]),
             sse(&[json!({"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"private Gemini detail"}})]),
-        ],
+        ]
+        .into_iter()
+        .chain(TERMINAL_ERRORS.iter().flat_map(|(status, code, _)| {
+            let reply = sse(&[json!({"error":{"code":code,"status":status,"message":"private Gemini detail"}})]);
+            [reply.clone(), reply]
+        }))
+        .collect(),
     ).await;
     let mut app = TestApp::create(|builder| {
         builder
@@ -1325,6 +1340,26 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
                     assert_eq!(tool.0.load(Ordering::Relaxed), 0);
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
+                Route::get("/gemini-terminal-errors", || async {
+                    for (_, _, expected) in TERMINAL_ERRORS {
+                        for with_tools in [false, true] {
+                            let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                            let mut prompt = agent("").with_providers([
+                                ProviderTarget::new("gemini"),
+                                ProviderTarget::new("unconfigured"),
+                            ]);
+                            if with_tools {
+                                prompt = prompt.with_tools(vec![tool.clone()]);
+                            }
+                            let result = prompt.stream("Fixture").await;
+                            let error = result.err().expect("首帧错误应直接返回");
+                            assert_eq!(error, expected);
+                            assert!(!error.to_string().contains("private Gemini detail"));
+                            assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                        }
+                    }
+                    "verified"
+                })?;
                 Ok(())
             }))
     })?;
@@ -1345,8 +1380,9 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
         StatusCode::OK
     );
     app.get("/gemini-stream-errors").await?.assert_ok();
+    app.get("/gemini-terminal-errors").await?.assert_ok();
     let calls = calls.await?;
-    assert_eq!(calls.len(), 5);
+    assert_eq!(calls.len(), 11);
     assert_eq!(
         calls[1]["contents"][2]["parts"][0]["functionResponse"]["id"],
         "call_fixture"

@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] Windows x64 工具套件 14 项通过。Gemini 普通流与工具流共六次回环覆盖 `UNAUTHENTICATED`、`PERMISSION_DENIED` 和 `INVALID_ARGUMENT`。三类首帧错误均返回预期分类，隐藏上游正文，没有切换备用连接或执行工具。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-gemini-terminal-windows.log`。
   - [x] Gemini GenerateContent 的普通流与工具流按 Google 错误状态返回类型化错误。Windows x64 工具套件 14 项通过，实际回环验证普通流 `UNAVAILABLE` 返回过载，工具流 `RESOURCE_EXHAUSTED` 返回限流。两条流均隐藏错误正文并结束，工具执行次数为零。鉴权、权限和参数的流式映射仍待实测。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-gemini-sse-windows.log`。[Gemini 错误与重试](https://ai.google.dev/gemini-api/docs/troubleshooting#retry-strategy)
   - [x] Windows x64 工具套件 14 项通过。Anthropic 普通流与工具流共 12 次回环调用，逐项覆盖过载、限流、硬配额、鉴权、参数及未知错误事件。两条入口均保留已输出文本，随后返回预期分类并结束流，错误内容均脱敏，工具执行次数为零。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-anthropic-sse-matrix-windows.log`。
   - [x] Windows x64 工具套件 14 项通过。Anthropic 工具流首次回合收到过载事件时切换到 DeepSeek，工具执行次数为零。另一请求先执行工具一次，续轮携带原调用 ID，随后过载结束流并返回脱敏的 `ProviderOverloaded(529)`。回环上游共收到三次 Anthropic 请求和一次 DeepSeek 请求。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-anthropic-tool-fallback-windows.log`。
