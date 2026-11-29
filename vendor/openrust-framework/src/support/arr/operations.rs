@@ -4,6 +4,7 @@ use serde_json::{Map, Value};
 
 use super::{Arr, ArrValueError};
 use crate::support::data::{self, DataPathError};
+use crate::support::{php_regular_compare, php_stable_sort_by};
 
 type Entry<'a> = (Cow<'a, str>, &'a Value);
 
@@ -567,38 +568,37 @@ fn order(left: &Value, right: &Value, descending: bool) -> Ordering {
 }
 
 fn sort_recursive(value: &Value, descending: bool) -> Value {
-    let mut items: Vec<_> = entries(value)
-        .map(|(key, item)| (key, sort_recursive(item, descending)))
-        .collect();
     if !Arr::accessible(value) {
         return value.clone();
     }
+    let compare = |left: &Value, right: &Value| {
+        let ordering = php_regular_compare(left, right);
+        if descending {
+            ordering.reverse()
+        } else {
+            ordering
+        }
+    };
     if Arr::is_list(value) {
-        items.sort_by(|(_, left), (_, right)| order(left, right, descending));
-        Value::Array(items.into_iter().map(|(_, item)| item).collect())
+        let items = entries(value)
+            .map(|(_, item)| sort_recursive(item, descending))
+            .collect();
+        Value::Array(php_stable_sort_by(items, compare))
     } else {
-        items.sort_by(|(left, _), (right, _)| {
-            let integer = |key: &str| {
-                key.parse::<i64>()
-                    .ok()
-                    .filter(|number| number.to_string() == key)
-            };
-            let ordering = match (integer(left), integer(right)) {
-                (Some(left), Some(right)) => left.cmp(&right),
-                (Some(_), None) => Ordering::Less,
-                (None, Some(_)) => Ordering::Greater,
-                (None, None) => left.cmp(right),
-            };
-            if descending {
-                ordering.reverse()
-            } else {
-                ordering
-            }
-        });
+        let items = entries(value)
+            .map(|(key, item)| {
+                (
+                    data::php_array_key(&key),
+                    key,
+                    sort_recursive(item, descending),
+                )
+            })
+            .collect();
+        let items = php_stable_sort_by(items, |(left, _, _), (right, _, _)| compare(left, right));
         data::packed(
             items
                 .into_iter()
-                .map(|(key, item)| (key.into_owned(), item))
+                .map(|(_, key, item)| (key.into_owned(), item))
                 .collect(),
         )
     }

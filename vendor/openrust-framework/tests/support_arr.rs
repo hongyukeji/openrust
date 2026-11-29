@@ -110,3 +110,16 @@ fn ordering_formatting_and_sampling() {
     shuffled.sort_by_key(Value::as_i64);
     assert_eq!(shuffled, [json!(1), json!(2), json!(3)]);
 }
+
+#[test]
+fn recursive_sort_preserves_php_equal_key_and_value_order() {
+    let value = json!({"11":"int","02":{"01":"string","1":"integer"},"values":[true,2,0]});
+    assert_eq!(
+        Arr::sort_recursive(&value, false).unwrap().to_string(),
+        r#"{"02":{"01":"string","1":"integer"},"11":"int","values":[0,true,2]}"#
+    );
+    assert_eq!(
+        Arr::sort_recursive_desc(&value).unwrap().to_string(),
+        r#"{"values":[true,2,0],"11":"int","02":{"01":"string","1":"integer"}}"#
+    );
+}

@@ -4,8 +4,8 @@ use serde_json::{Map, Value};
 
 use super::TestResponse;
 use crate::support::{
-    Arr, data_get, php_loose_string_equal, php_loose_value_equal, php_regular_compare,
-    php_stable_sort_by,
+    Arr, data_get, php_array_key, php_loose_string_equal, php_loose_value_equal,
+    php_regular_compare, php_stable_sort_by,
 };
 
 impl TestResponse {
@@ -487,13 +487,6 @@ fn check_structure_child(
         }
         Value::Null => check_structure(response, parent, shape, exact),
         _ => check_structure(response, child, shape, exact),
-    }
-}
-
-fn php_array_key(key: &str) -> Value {
-    match key.parse::<i64>() {
-        Ok(number) if number.to_string() == key => Value::from(number),
-        _ => Value::from(key),
     }
 }
 

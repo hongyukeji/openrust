@@ -109,6 +109,13 @@ pub(crate) fn integer_key(key: &str) -> bool {
         .is_ok_and(|number| number.to_string() == key)
 }
 
+pub(crate) fn php_array_key(key: &str) -> Value {
+    match key.parse::<i64>() {
+        Ok(number) if number.to_string() == key => Value::from(number),
+        _ => Value::from(key),
+    }
+}
+
 pub(crate) fn write(
     target: &mut Value,
     parts: &[&str],

@@ -727,6 +727,35 @@ async fn exact_json_sorts_numeric_dot_paths_like_php() {
 }
 
 #[tokio::test]
+async fn json_similar_and_fragment_assertions_preserve_php_sort_ties() {
+    let mut app = app();
+    let fixture =
+        serde_json::json!({ "body": r#"{"values":[true,2],"keys":{"01":"text","1":"int"}}"# });
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_ok()
+        .assert_similar_json(&serde_json::json!({"values":[true,2],"keys":{"01":"text","1":"int"}}))
+        .assert_json_fragment(&serde_json::json!({"values":[true,2]}))
+        .assert_json_missing_exact(&serde_json::json!({"values":[2,true]}));
+    fails(&response, |response| {
+        response.assert_similar_json(
+            &serde_json::json!({"values":[true,2],"keys":{"1":"int","01":"text"}}),
+        );
+    });
+    fails(&response, |response| {
+        response.assert_json_fragment(&serde_json::json!({"values":[2,true]}));
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();
