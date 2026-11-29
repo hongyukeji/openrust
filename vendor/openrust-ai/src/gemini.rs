@@ -548,7 +548,7 @@ pub(crate) fn usage(value: &Value) -> Usage {
 impl StepTextGateway for GeminiTextProvider {
     fn approval_replay_scope(&self) -> AiResult<Option<String>> {
         let protocol = if self.0.gemini_interactions() {
-            "gemini-interactions-tool-replay"
+            interactions::TOOL_REPLAY_SCOPE
         } else {
             "gemini-tool-replay"
         };

@@ -11,6 +11,7 @@ use std::{
 };
 
 use openrust::{
+    database::migrations::MigrationEntry,
     foundation::configuration::Routing,
     http::{HttpError, HttpFuture, Response, StatusCode},
     json_schema::{JsonSchemaTypeFactory, types::ObjectType},
@@ -19,8 +20,8 @@ use openrust::{
     validation::RuleSet,
 };
 use openrust_ai::{
-    Agent, AiError, AiResult, FinishReason, PromptOptions, ProviderTarget, ProviderTool,
-    StreamEventData, Tool, ToolRequest, ToolResult, agent,
+    Agent, AiError, AiResult, ConversationParticipant, FinishReason, PromptOptions, ProviderTarget,
+    ProviderTool, RemembersConversations, StreamEventData, Tool, ToolRequest, ToolResult, agent,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -32,6 +33,14 @@ use tokio::{
 };
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
+
+#[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
+mod migration;
+
+static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+    "database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs",
+    &migration::Definition,
+)];
 
 #[test]
 fn tool_result_preserves_denial_and_execution_failure_separately() -> TestResult {
@@ -982,6 +991,20 @@ async fn gemini_interactions_streams_text_and_replays_split_tool_arguments() -> 
 
 #[tokio::test]
 async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> TestResult {
+    struct Catalog(Arc<Lookup>);
+
+    impl Agent for Catalog {
+        fn instructions(&self) -> &str {
+            "Check the catalog."
+        }
+
+        fn tools(&self) -> Vec<Arc<dyn Tool>> {
+            vec![self.0.clone()]
+        }
+    }
+
+    impl RemembersConversations for Catalog {}
+
     let native = json!([
         {"type":"thought","signature":"opaque-fixture-signature"},
         {"type":"function_call","id":"call_fixture","name":"lookup","arguments":{"sku":"demo"}}
@@ -989,28 +1012,68 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
     let (url, calls) = native_fixture("v1beta", "interactions", "x-goog-api-key", "fixture-key", vec![
         json!({"status":"requires_action","steps":native,"usage":{"total_input_tokens":3,"total_output_tokens":2}}),
         json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"four remaining"}]}],"usage":{"total_input_tokens":6,"total_output_tokens":4}}),
+        json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"still four"}]}]}),
     ]).await;
     let mut app = TestApp::create(|builder| {
         builder
+            .with_migrations(MIGRATIONS)
             .with_providers(openrust_ai::package_providers())
             .with_config(|base, env| {
                 let mut config = support::config(base, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
                 ai["providers"]["gemini"]["gemini_interactions"] = true.into();
+                ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);
+                config.insert(
+                    "database".into(),
+                    json!({
+                        "default":"sqlite",
+                        "connections":{"sqlite":{"driver":"sqlite","database":":memory:"}},
+                        "migrations":{"table":"migrations"},
+                    }),
+                );
                 Ok(config)
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/interaction-tool", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
-                    let response = agent("")
-                        .with_tools(vec![tool.clone()])
+                    let owner = ConversationParticipant::new("Customer", "account-a");
+                    let other = ConversationParticipant::new("Customer", "account-b");
+                    let catalog = Catalog(tool.clone());
+                    let first = catalog
+                        .for_participant(owner.clone())
                         .prompt("Check demo.")
                         .await
                         .unwrap();
+                    let response = first.response;
                     assert_eq!(response.text, "four remaining");
                     assert_eq!(response.usage.prompt_tokens, Some(9));
                     assert_eq!(response.usage.completion_tokens, Some(6));
+                    let foreign = catalog
+                        .r#continue(&first.conversation_id, other)
+                        .prompt("read")
+                        .await;
+                    assert!(matches!(foreign, Err(AiError::ConversationNotFound)));
+                    let next = catalog
+                        .r#continue(&first.conversation_id, owner.clone())
+                        .prompt("Confirm demo.")
+                        .await
+                        .unwrap();
+                    assert_eq!(next.response.text, "still four");
+                    let different_model = catalog
+                        .r#continue(&first.conversation_id, owner)
+                        .prompt_with(
+                            "Confirm demo again.",
+                            PromptOptions {
+                                model: Some("different-model"),
+                                ..PromptOptions::default()
+                            },
+                        )
+                        .await;
+                    assert!(matches!(
+                        different_model,
+                        Err(AiError::EndpointNotSupported)
+                    ));
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     "verified"
                 })?;
@@ -1023,9 +1086,12 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
             "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_MODEL=fixture\nGEMINI_API_KEY=fixture-key\n"
         ),
     )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     app.get("/interaction-tool").await?.assert_ok();
     let calls = calls.await?;
-    assert_eq!(calls.len(), 2);
+    assert_eq!(calls.len(), 3);
     assert_eq!(calls[0]["tools"][0]["type"], "function");
     assert_eq!(
         calls[0]["tools"][0]["parameters"]["required"],
@@ -1043,6 +1109,12 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
         json!({"sku":"demo","quantity":4})
     );
     assert!(calls.iter().all(|call| call["store"] == false));
+    assert_eq!(calls[2]["input"][0], calls[1]["input"][0]);
+    assert_eq!(calls[2]["input"][1], native[0]);
+    assert_eq!(calls[2]["input"][2], native[1]);
+    assert_eq!(calls[2]["input"][3], *result);
+    assert_eq!(calls[2]["input"][4]["content"][0]["text"], "four remaining");
+    assert_eq!(calls[2]["input"][5]["content"][0]["text"], "Confirm demo.");
     Ok(())
 }
 

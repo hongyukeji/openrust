@@ -23,6 +23,7 @@ enum ReplayContent {
     BedrockBlocks(Vec<Value>),
     AnthropicBlocks(Vec<Value>),
     GeminiContent(Value),
+    GeminiInteractionSteps(Vec<Value>),
 }
 
 impl fmt::Debug for ProviderReplay {
@@ -60,6 +61,8 @@ impl ProviderReplay {
             ReplayContent::ResponsesItems(items.clone())
         } else if let Some(blocks) = source.get("bedrock_blocks").and_then(Value::as_array) {
             ReplayContent::BedrockBlocks(blocks.clone())
+        } else if let Some(steps) = source.get("interaction_steps").and_then(Value::as_array) {
+            ReplayContent::GeminiInteractionSteps(steps.clone())
         } else if let Some(blocks) = source
             .as_array()
             .filter(|blocks| anthropic_replayable(blocks))
@@ -131,6 +134,13 @@ impl ProviderReplay {
     pub(crate) fn gemini_content(&self, scope: &str, model: &str) -> Option<&Value> {
         match self.for_scope(scope, model)? {
             ReplayContent::GeminiContent(content) => Some(content),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn gemini_interaction_steps(&self, scope: &str, model: &str) -> Option<&[Value]> {
+        match self.for_scope(scope, model)? {
+            ReplayContent::GeminiInteractionSteps(steps) => Some(steps),
             _ => None,
         }
     }

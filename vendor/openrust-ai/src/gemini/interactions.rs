@@ -7,18 +7,20 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentPrompt, AgentResponse, AiError, AiResult, Attachment, FinishReason, MessageRole,
-    StepEvent, StepEventStream, StepResponse, ToolCall, ToolChoice, ToolDefinition, ToolStep,
-    Usage,
+    StepEvent, StepEventStream, StepResponse, ToolCall, ToolChoice, ToolDefinition, ToolResult,
+    ToolStep, Usage,
     connection::Connection,
     text::{transport_error, validate},
 };
+
+pub(super) const TOOL_REPLAY_SCOPE: &str = "gemini-interactions-tool-replay";
 
 pub(super) async fn generate_text(
     connection: &Connection,
     prompt: &AgentPrompt<'_>,
 ) -> AiResult<AgentResponse> {
     let model = super::validated_model_id(prompt.text.model)?;
-    let body = text_body(prompt, &[], &[], model)?;
+    let body = text_body(connection, prompt, &[], &[], model)?;
     let response = interact(
         connection,
         prompt.text.timeout.unwrap_or(Duration::from_secs(60)),
@@ -35,7 +37,7 @@ pub(super) async fn stream_step(
     history: &[ToolStep],
 ) -> AiResult<StepEventStream> {
     let model = super::validated_model_id(prompt.text.model)?.to_owned();
-    let mut body = text_body(prompt, tools, history, &model)?;
+    let mut body = text_body(connection, prompt, tools, history, &model)?;
     body["stream"] = true.into();
     let timeout = prompt.text.timeout.unwrap_or(Duration::from_secs(60));
     let response = validate(
@@ -186,6 +188,7 @@ fn finish_text(connection: &Connection, response: &Value, model: &str) -> AiResu
 }
 
 fn text_body(
+    connection: &Connection,
     prompt: &AgentPrompt<'_>,
     tools: &[ToolDefinition],
     history: &[ToolStep],
@@ -197,7 +200,7 @@ fn text_body(
     {
         return Err(AiError::EndpointNotSupported);
     }
-    let mut body = json!({"model": model, "input": text_input(prompt, history)?, "store": false});
+    let mut body = json!({"model": model, "input": text_input(connection, prompt, history, model)?, "store": false});
     if !prompt.text.instructions.is_empty() {
         body["system_instruction"] = prompt.text.instructions.into();
     }
@@ -245,7 +248,7 @@ pub(super) async fn generate_step(
     history: &[ToolStep],
 ) -> AiResult<StepResponse> {
     let model = super::validated_model_id(prompt.text.model)?;
-    let body = text_body(prompt, tools, history, model)?;
+    let body = text_body(connection, prompt, tools, history, model)?;
     let response = post_interaction(
         connection,
         prompt.text.timeout.unwrap_or(Duration::from_secs(60)),
@@ -315,16 +318,42 @@ fn output_text(response: &Value) -> AiResult<String> {
     Ok(text)
 }
 
-fn text_input(prompt: &AgentPrompt<'_>, history: &[ToolStep]) -> AiResult<Value> {
+fn text_input(
+    connection: &Connection,
+    prompt: &AgentPrompt<'_>,
+    history: &[ToolStep],
+    model: &str,
+) -> AiResult<Value> {
     if prompt.messages.is_empty() && prompt.attachments.is_empty() && history.is_empty() {
         return Ok(prompt.text.prompt.into());
     }
     let mut steps = Vec::with_capacity(prompt.messages.len() + 1);
-    for message in prompt.messages {
-        if !message.tool_calls.is_empty()
-            || !message.tool_results.is_empty()
-            || message.provider_replay.is_some()
-        {
+    let mut messages = prompt.messages.iter();
+    while let Some(message) = messages.next() {
+        if let Some(replay) = &message.provider_replay {
+            let scope = connection.request_namespace(TOOL_REPLAY_SCOPE)?;
+            let native = replay
+                .gemini_interaction_steps(&scope, model)
+                .ok_or(AiError::EndpointNotSupported)?;
+            let result = messages.next().ok_or(AiError::EndpointNotSupported)?;
+            if message.role != MessageRole::Assistant
+                || message.tool_calls.is_empty()
+                || !message.tool_results.is_empty()
+                || !message.attachments.is_empty()
+                || result.role != MessageRole::ToolResult
+                || !result.content.is_empty()
+                || !result.tool_calls.is_empty()
+                || !result.attachments.is_empty()
+                || result.provider_replay.is_some()
+                || !matching_results(&message.tool_calls, &result.tool_results)
+            {
+                return Err(AiError::EndpointNotSupported);
+            }
+            steps.extend(native.iter().cloned());
+            steps.extend(result.tool_results.iter().map(function_result));
+            continue;
+        }
+        if !message.tool_calls.is_empty() || !message.tool_results.is_empty() {
             return Err(AiError::EndpointNotSupported);
         }
         let kind = match message.role {
@@ -346,14 +375,24 @@ fn text_input(prompt: &AgentPrompt<'_>, history: &[ToolStep]) -> AiResult<Value>
             .and_then(|content| content["interaction_steps"].as_array())
             .ok_or(AiError::InvalidResponse)?;
         steps.extend(native.iter().cloned());
-        for result in &round.results {
-            steps.push(json!({
-                "type":"function_result","name":result.name,"call_id":result.id,
-                "result":[{"type":"text","text":result.text()}],
-            }));
-        }
+        steps.extend(round.results.iter().map(function_result));
     }
     Ok(steps.into())
+}
+
+fn matching_results(calls: &[ToolCall], results: &[ToolResult]) -> bool {
+    calls.len() == results.len()
+        && calls
+            .iter()
+            .zip(results)
+            .all(|(call, result)| call.id == result.id && call.name == result.name)
+}
+
+fn function_result(result: &ToolResult) -> Value {
+    json!({
+        "type":"function_result","name":result.name,"call_id":result.id,
+        "result":[{"type":"text","text":result.text()}],
+    })
 }
 
 fn text_step(kind: &str, text: &str, attachments: &[Attachment]) -> AiResult<Value> {
