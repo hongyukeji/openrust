@@ -258,6 +258,9 @@ pub(super) async fn submit(
             upstream_name: None,
             endpoint,
             item_count: count,
+            result_keys: vertex
+                .and(source_keys)
+                .map(|keys| keys.iter().flatten().cloned().collect()),
             downloaded_at: None,
             output_deleted_at: None,
             parent_id: match presentation {
@@ -754,7 +757,13 @@ async fn present_vertex_results(
         let key = row["metadata"]["key"]
             .as_str()
             .filter(|key| !key.is_empty());
-        if !key.is_some_and(|key| keys.insert(key)) {
+        if !key.is_some_and(|key| {
+            keys.insert(key)
+                && batch
+                    .result_keys
+                    .as_ref()
+                    .is_none_or(|expected| expected.contains(key))
+        }) {
             return Err(malformed());
         }
     }

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use openrust::database::{DatabaseError, DatabaseResult, Row, Value, query::Record};
 use openrust_ai::TextEndpoint;
 
@@ -44,6 +46,7 @@ pub(crate) struct Batch {
     pub(crate) upstream_name: Option<String>,
     pub(crate) endpoint: TextEndpoint,
     pub(crate) item_count: i32,
+    pub(crate) result_keys: Option<BTreeSet<String>>,
     pub(crate) downloaded_at: Option<i64>,
     pub(crate) output_deleted_at: Option<i64>,
     pub(crate) parent_id: Option<String>,
@@ -76,6 +79,13 @@ impl Batch {
                 .and_then(|count| i32::try_from(count).ok())
                 .filter(|count| *count > 0)
                 .ok_or(DatabaseError::InvalidScalar)?,
+            result_keys: match row.get("result_keys") {
+                Some(Value::Text(keys)) => {
+                    Some(serde_json::from_str(keys).map_err(|_| DatabaseError::InvalidScalar)?)
+                }
+                Some(Value::Null) => None,
+                _ => return Err(DatabaseError::InvalidScalar),
+            },
         })
     }
 }
@@ -181,6 +191,10 @@ impl UsageStore {
         ]);
         if let Some(parent) = &batch.parent_id {
             record.insert("parent_id".into(), parent.as_str().into());
+        }
+        if let Some(keys) = &batch.result_keys {
+            let keys = serde_json::to_string(keys).map_err(|_| DatabaseError::InvalidScalar)?;
+            record.insert("result_keys".into(), keys.into());
         }
         if let Some(idempotency) = idempotency {
             record.insert(

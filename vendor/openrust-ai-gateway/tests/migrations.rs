@@ -73,7 +73,7 @@ async fn merged_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn Er
     }
     let published =
         fs::read_dir(app.root().join("database/migrations"))?.collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(published.len(), 5);
+    assert_eq!(published.len(), 6);
     assert!(published.iter().any(|file| {
         file.file_name() == "2026_11_26_000004_create_ai_gateway_resource_tables.rs"
     }));
@@ -117,7 +117,8 @@ async fn merged_migrations_publish_apply_and_rollback() -> Result<(), Box<dyn Er
                     "idempotency_scope",
                     "downloaded_at",
                     "output_deleted_at",
-                    "parent_id"
+                    "parent_id",
+                    "result_keys"
                 ]
             )
             .await?

@@ -41,6 +41,8 @@ mod key_migration;
 mod resource_migration;
 #[path = "../database/migrations/2026_11_26_000002_create_ai_gateway_usage_tables.rs"]
 mod usage_migration;
+#[path = "../database/migrations/2026_11_30_000001_add_vertex_batch_result_keys.rs"]
+mod vertex_batch_keys_migration;
 
 pub use configuration::load as default_config;
 use gateway::Gateway;
@@ -66,6 +68,10 @@ static USAGE_MIGRATIONS: &[MigrationEntry] = &[
         "vendor/openrust-ai-gateway/database/migrations/2026_11_26_000004_create_ai_gateway_resource_tables.rs",
         &resource_migration::Definition,
     ),
+    MigrationEntry::new(
+        "vendor/openrust-ai-gateway/database/migrations/2026_11_30_000001_add_vertex_batch_result_keys.rs",
+        &vertex_batch_keys_migration::Definition,
+    ),
 ];
 
 static PUBLISHED_MIGRATIONS: &[(&str, &[u8])] = &[
@@ -90,6 +96,10 @@ static PUBLISHED_MIGRATIONS: &[(&str, &[u8])] = &[
         include_bytes!(
             "../database/migrations/2026_11_26_000004_create_ai_gateway_resource_tables.rs"
         ),
+    ),
+    (
+        "database/migrations/2026_11_30_000001_add_vertex_batch_result_keys.rs",
+        include_bytes!("../database/migrations/2026_11_30_000001_add_vertex_batch_result_keys.rs"),
     ),
 ];
 
