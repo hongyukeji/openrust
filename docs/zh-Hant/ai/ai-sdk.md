@@ -160,7 +160,7 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 閘道驗證失敗與 SSE 終止錯誤文字使用應用程式選定的語言，可透過應用程式設定的語言請求標頭選擇。可在 `lang/vendor/ai-gateway/<locale>/errors.json` 中覆寫 `invalid_api_key` 和 `stream`。
 
-`POST /v1/chat/completions` 支援 OpenAI 和相容連線。`POST /v1/responses` 可原生轉發至 OpenAI 連線，也可將請求轉換為 Anthropic Messages。兩個入口皆支援 JSON 和 SSE。Responses 也可路由至只提供 Chat Completions 的連線。這條轉換支援無狀態文字、系統指令、基本生成參數、JSON 物件模式和用戶端函式工具。工具呼叫 ID 原樣回傳，參數增量會串流傳送。附件與 JSON Schema 需要支援對應功能的連線或轉換。Responses 目前採用無狀態模式，將 `store` 設為 `false`。上游會話和舊 Response ID 目前無法使用。伺服器端網頁搜尋需要在公開模型上明確啟用。閘道使用結構化日誌 `ai_gateway.call` 記錄呼叫結果和上游回報的 Token 數。可用 `usage_channel` 指定日誌通道，通道必須允許 `info` 層級。未回報的計數記為 `null`。
+`POST /v1/chat/completions` 支援 OpenAI 和相容連線。`POST /v1/responses` 可原生轉發至 OpenAI 連線，也可將請求轉換為 Anthropic Messages。兩個入口皆支援 JSON 和 SSE。Responses 也可路由至只提供 Chat Completions 的連線。這條轉換支援無狀態文字、系統指令、基本生成參數、JSON 物件模式和用戶端函式工具。工具呼叫 ID 原樣回傳，參數增量會串流傳送。附件與 JSON Schema 需要支援對應功能的連線或轉換。Responses 預設使用 `store: false`。若要在支援此功能的原生 OpenAI 連線儲存或續接回應，請參閱[持久回應](#responses-state)。伺服器端網頁搜尋需要在公開模型上明確啟用。閘道使用結構化日誌 `ai_gateway.call` 記錄呼叫結果和上游回報的 Token 數。可用 `usage_channel` 指定日誌通道，通道必須允許 `info` 層級。未回報的計數記為 `null`。
 
 使用 Anthropic 用戶端時，基礎 URL 指向應用程式網域，下游 Key 透過 `x-api-key` 提交。閘道支援 `/v1/messages` 和 `/v1/messages/count_tokens`，模型可對應到 Anthropic 原生連線。Messages 請求也可路由至已發佈的 OpenAI Responses 或 Chat Completions 模型。閘道保留用戶端工具呼叫 ID，並依序傳送每個工具的內容區塊。附帶 `x-api-key` 的 `/v1/models` 和 `/v1/models/{model}` 使用 Anthropic 格式，Bearer 模型目錄使用 OpenAI 格式。
 
@@ -174,9 +174,11 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 | 能力 | 無版本路徑 |
 | --- | --- |
-| 目錄與推論 | `GET /models`、`GET /models/{model}`、`POST /chat/completions`、`POST /responses`、`GET /responses`（WebSocket）、`POST /responses/input_tokens`、`POST /responses/compact`、`POST /embeddings`、`POST /messages/count_tokens` |
-| 圖片 | `POST /images/generations`、`POST /images/edits` |
-| xAI 語音 | `POST /tts`、`POST /stt`、`GET /realtime`（WebSocket）、`/custom-voices` 下的[自訂音色操作](#gateway-custom-voices) |
+| 目錄與推論 | `GET /models`、`GET /models/{model}`、`POST /chat/completions`、`POST /responses`、`GET /responses`（WebSocket）、`POST /responses/input_tokens`、`POST /responses/compact`、`POST /responses/{response_id}/cancel`、`POST /embeddings`、`POST /messages/count_tokens` |
+| 圖片 | `POST /images/generations`、`POST /images/edits`、`POST /images/generations/async`、`POST /images/edits/async`、`GET /images/tasks/{id}`、`GET /images/tasks/{id}/files/{index}` |
+| 影片 | `POST /videos`、`POST /videos/generations`、`POST /videos/edits`、`POST /videos/extensions`、`GET /videos/{id}`、`GET /videos/{id}/content`、`GET /videos/{operation}/{id}`、`GET /videos/{operation}/{id}/content` |
+| 方舟影片 | `POST /contents/generations/tasks`、`GET /contents/generations/tasks/{id}`、`DELETE /contents/generations/tasks/{id}` |
+| xAI 語音 | `POST /tts`、`POST /stt`、`GET /realtime`（WebSocket）、`GET /custom-voices`、`POST /custom-voices`、`GET /custom-voices/{id}`、`PATCH /custom-voices/{id}`、`DELETE /custom-voices/{id}`、`GET /custom-voices/{id}/audio` |
 | 搜尋 | `POST /web_search`、`POST /x_search`、`POST /alpha/search` |
 
 兩個方向的轉換都支援一般 JSON 和 SSE，並向用戶端回傳公開模型名稱。上游回報快取讀寫用量時，閘道會依目標協定回傳相應的計數。

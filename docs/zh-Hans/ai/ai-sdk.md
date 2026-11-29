@@ -160,7 +160,7 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 网关鉴权失败和 SSE 终止错误文案使用应用选定的语言，可通过应用配置的语言请求头选择。可在 `lang/vendor/ai-gateway/<locale>/errors.json` 中覆写 `invalid_api_key` 和 `stream`。
 
-`POST /v1/chat/completions` 支持 OpenAI 与兼容连接。`POST /v1/responses` 可原生转发至 OpenAI 连接，也可将请求转换为 Anthropic Messages。两个入口均支持 JSON 和 SSE。Responses 也可以路由到只提供 Chat Completions 的连接。这条转换支持无状态文本、系统指令、基础生成参数、JSON 对象模式和客户端函数工具。工具调用 ID 原样回传，参数增量会流式发送。附件和 JSON Schema 需选择支持相应能力的连接或转换。Responses 当前采用无状态模式，令 `store` 为 `false`。上游会话和旧 Response ID 当前不可用。服务端网页搜索需要在公开模型上明确启用。网关以结构化日志 `ai_gateway.call` 记录调用结果和上游报告的 Token 数。可用 `usage_channel` 指定日志通道，通道须允许 `info` 级别。未报告的计数记为 `null`。
+`POST /v1/chat/completions` 支持 OpenAI 与兼容连接。`POST /v1/responses` 可原生转发至 OpenAI 连接，也可将请求转换为 Anthropic Messages。两个入口均支持 JSON 和 SSE。Responses 也可以路由到只提供 Chat Completions 的连接。这条转换支持无状态文本、系统指令、基础生成参数、JSON 对象模式和客户端函数工具。工具调用 ID 原样回传，参数增量会流式发送。附件和 JSON Schema 需选择支持相应能力的连接或转换。Responses 默认使用 `store: false`。在支持该功能的原生 OpenAI 连接上保存或续接响应，参见[持久响应](#responses-state)。服务端网页搜索需要在公开模型上明确启用。网关以结构化日志 `ai_gateway.call` 记录调用结果和上游报告的 Token 数。可用 `usage_channel` 指定日志通道，通道须允许 `info` 级别。未报告的计数记为 `null`。
 
 使用 Anthropic 客户端时，基础 URL 指向应用域名，下游 Key 通过 `x-api-key` 提交。网关支持 `/v1/messages` 和 `/v1/messages/count_tokens`，模型可映射到 Anthropic 原生连接。Messages 请求也可以路由到已发布的 OpenAI Responses 或 Chat Completions 模型。网关保留客户端工具调用 ID，并按顺序发送每个工具的内容块。带 `x-api-key` 的 `/v1/models` 和 `/v1/models/{model}` 使用 Anthropic 格式，Bearer 模型目录使用 OpenAI 格式。
 
@@ -174,9 +174,11 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 | 能力 | 无版本路径 |
 | --- | --- |
-| 目录与推理 | `GET /models`、`GET /models/{model}`、`POST /chat/completions`、`POST /responses`、`GET /responses`（WebSocket）、`POST /responses/input_tokens`、`POST /responses/compact`、`POST /embeddings`、`POST /messages/count_tokens` |
-| 图片 | `POST /images/generations`、`POST /images/edits` |
-| xAI 语音 | `POST /tts`、`POST /stt`、`GET /realtime`（WebSocket）、`/custom-voices` 下的[自定义音色操作](#gateway-custom-voices) |
+| 目录与推理 | `GET /models`、`GET /models/{model}`、`POST /chat/completions`、`POST /responses`、`GET /responses`（WebSocket）、`POST /responses/input_tokens`、`POST /responses/compact`、`POST /responses/{response_id}/cancel`、`POST /embeddings`、`POST /messages/count_tokens` |
+| 图片 | `POST /images/generations`、`POST /images/edits`、`POST /images/generations/async`、`POST /images/edits/async`、`GET /images/tasks/{id}`、`GET /images/tasks/{id}/files/{index}` |
+| 视频 | `POST /videos`、`POST /videos/generations`、`POST /videos/edits`、`POST /videos/extensions`、`GET /videos/{id}`、`GET /videos/{id}/content`、`GET /videos/{operation}/{id}`、`GET /videos/{operation}/{id}/content` |
+| 方舟视频 | `POST /contents/generations/tasks`、`GET /contents/generations/tasks/{id}`、`DELETE /contents/generations/tasks/{id}` |
+| xAI 语音 | `POST /tts`、`POST /stt`、`GET /realtime`（WebSocket）、`GET /custom-voices`、`POST /custom-voices`、`GET /custom-voices/{id}`、`PATCH /custom-voices/{id}`、`DELETE /custom-voices/{id}`、`GET /custom-voices/{id}/audio` |
 | 搜索 | `POST /web_search`、`POST /x_search`、`POST /alpha/search` |
 
 两个方向的转换都支持普通 JSON 和 SSE，给客户端返回公开模型名。上游报告缓存读写用量时，网关会按目标协议返回相应计数。
