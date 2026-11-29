@@ -579,6 +579,69 @@ async fn check_tools(provider: &str) {
 }
 
 #[tokio::test]
+async fn anthropic_stream_preserves_an_overload_after_visible_output() -> TestResult {
+    use futures_util::StreamExt;
+
+    let stream = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[],\"model\":\"fixture\"}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"partial\"}}\n\n",
+        "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"private upstream detail\"}}\n\n",
+    );
+    let (url, server) = http_fixture(
+        "v1",
+        "messages",
+        "x-api-key",
+        "fixture-key",
+        vec![("text/event-stream", stream.into())],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/claude-stream-error", || async {
+                    let mut events = agent("")
+                        .with_providers([
+                            ProviderTarget::new("anthropic"),
+                            ProviderTarget::new("unconfigured"),
+                        ])
+                        .stream("Fixture")
+                        .await
+                        .unwrap()
+                        .into_stream();
+                    let mut text = String::new();
+                    let error = loop {
+                        match events.next().await.expect("应收到流式错误") {
+                            Ok(event) => {
+                                if let StreamEventData::TextDelta { delta, .. } = event.data {
+                                    text.push_str(&delta);
+                                }
+                            }
+                            Err(error) => break error,
+                        }
+                    };
+                    assert_eq!(text, "partial");
+                    assert_eq!(error, AiError::ProviderOverloaded(529));
+                    assert!(!error.to_string().contains("private upstream detail"));
+                    assert!(events.next().await.is_none());
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("ANTHROPIC_URL={url}\nANTHROPIC_MODEL=fixture\nANTHROPIC_API_KEY=fixture-key\n"),
+    )?;
+    app.get("/claude-stream-error").await?.assert_ok();
+    let requests = server.await?;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["stream"], true);
+    Ok(())
+}
+
+#[tokio::test]
 async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
     let thinking =
         json!({"type":"thinking","thinking":"fixture","signature":"opaque-claude-signature"});

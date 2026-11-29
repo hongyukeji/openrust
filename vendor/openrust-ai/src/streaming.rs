@@ -619,7 +619,11 @@ impl TextEndpoint {
         }
         let value: Value = serde_json::from_str(data).map_err(|_| AiError::InvalidResponse)?;
         if value.get("error").is_some_and(|error| !error.is_null()) {
-            return Err(AiError::InvalidResponse);
+            return Err(if self == Self::Messages {
+                crate::anthropic::stream_error(&value["error"])
+            } else {
+                AiError::InvalidResponse
+            });
         }
         match self {
             Self::ChatCompletions => {

@@ -492,6 +492,21 @@ fn citations(blocks: &[Value]) -> Vec<UrlCitation> {
     UrlCitation::unique_sources(sources)
 }
 
+pub(crate) fn stream_error(error: &Value) -> AiError {
+    match error["type"].as_str() {
+        Some("overloaded_error") => AiError::ProviderOverloaded(529),
+        Some("rate_limit_error")
+            if error["details"]["error_code"] == "enforced_spend_limit_reached" =>
+        {
+            AiError::ProviderInsufficientCredits(429)
+        }
+        Some("rate_limit_error") => AiError::ProviderRateLimited,
+        Some("authentication_error") => AiError::ProviderAuthenticationFailed,
+        Some("invalid_request_error") => AiError::ProviderStatus(400),
+        _ => AiError::InvalidResponse,
+    }
+}
+
 pub(crate) fn stream_citations(frame: &Value) -> Vec<UrlCitation> {
     match frame["type"].as_str() {
         Some("content_block_start") => citations(std::slice::from_ref(&frame["content_block"])),

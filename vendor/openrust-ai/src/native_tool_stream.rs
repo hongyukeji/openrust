@@ -6,7 +6,8 @@ use openrust::http::client::{Error, ResponseStream};
 use serde_json::{Map, Value, json};
 
 use crate::{
-    AiError, AiResult, StepEvent, StepEventStream, anthropic, gemini, text::transport_error,
+    AiError, AiResult, StepEvent, StepEventStream, TextEndpoint, anthropic, gemini,
+    text::transport_error,
 };
 
 pub(crate) fn anthropic(upstream: ResponseStream) -> StepEventStream {
@@ -17,7 +18,7 @@ pub(crate) fn anthropic(upstream: ResponseStream) -> StepEventStream {
         let mut active = None::<AnthropicBlock>;
         let mut cited_urls = HashSet::new();
         while let Some(frame) = source.next().await {
-            let data = decode(frame)?;
+            let data = decode(frame, TextEndpoint::Messages)?;
             match data["type"].as_str() {
                 Some("ping") => {}
                 Some("message_start") if message.is_null() => {
@@ -175,7 +176,7 @@ pub(crate) fn gemini(upstream: ResponseStream) -> StepEventStream {
             if frame.data == "[DONE]" {
                 break;
             }
-            let mut data = decode(Ok(frame))?;
+            let mut data = decode(Ok(frame), TextEndpoint::GeminiStreamGenerateContent)?;
             gemini::finish_reason(&data, &Value::Null)?;
             if let Some(candidate) = data.get_mut("candidates")
                 .and_then(Value::as_array_mut)
@@ -225,11 +226,18 @@ pub(crate) fn gemini(upstream: ResponseStream) -> StepEventStream {
     })
 }
 
-fn decode(frame: Result<Event, EventStreamError<Error>>) -> AiResult<Value> {
+fn decode(
+    frame: Result<Event, EventStreamError<Error>>,
+    endpoint: TextEndpoint,
+) -> AiResult<Value> {
     let frame = frame.map_err(frame_error)?;
     let data: Value = serde_json::from_str(&frame.data).map_err(|_| AiError::InvalidResponse)?;
     if frame.event == "error" || data.get("error").is_some_and(|error| !error.is_null()) {
-        return Err(AiError::InvalidResponse);
+        return Err(if endpoint == TextEndpoint::Messages {
+            anthropic::stream_error(&data["error"])
+        } else {
+            AiError::InvalidResponse
+        });
     }
     Ok(data)
 }

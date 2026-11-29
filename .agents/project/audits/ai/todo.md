@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] Anthropic Messages 的普通和工具流共用供应商错误映射。Windows x64 工具套件 13 项通过。普通流通过公开 `Agent::stream` 验证可见文本之后的 `overloaded_error` 返回 `ProviderOverloaded(529)`，隐藏上游正文并结束流，回环上游只收到一次请求。其他错误事件和工具流错误路径仍待逐项补验。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-anthropic-sse-windows.log`。[Anthropic 流式错误](https://platform.claude.com/docs/en/build-with-claude/streaming#error-events)
   - [x] Messages 的 429 在 `error.details.error_code` 为 `enforced_spend_limit_reached` 时返回 `ProviderInsufficientCredits(429)`，按硬配额规则跳过短重试。Windows x64 的 5 项单元和 8 项文本集成测试通过，回环 Anthropic 核对支出上限、普通 429 与 529，回环 Groq 核对 Flex 498，四种响应正文均脱敏。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-anthropic-groq-windows.log`。[Anthropic 支出上限](https://platform.claude.com/docs/en/api/rate-limits#reaching-your-spend-cap) · [Groq 错误码](https://console.groq.com/docs/errors)
   - [x] Bedrock 的 `ThrottlingException` 在 AWS SDK 响应和 ConverseStream 异常中返回 `ProviderRateLimited`。Windows x64 通过 5 项单元与 7 项文本集成测试。回环 Converse 验证 429 分类、403 权限拒绝、400 参数错误及正文脱敏，流式单元测试核对转发映射仍返回 429 并保留请求 ID。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-bedrock-windows.log`。[AWS Converse](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_Converse.html) · [AWS ConverseStream](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_ConverseStream.html)
   - [x] SDK 文本普通 HTTP 429 返回 `ProviderRateLimited`，保留短重试及备援资格。Windows x64 上 4 项单元与 6 项文本集成测试通过，分别验证 `slow_down` 短重试、硬配额错误单独分类，以及 DeepSeek 限流后由 OpenAI 备用连接完成同一提示。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-rate-limit-windows.log`。
