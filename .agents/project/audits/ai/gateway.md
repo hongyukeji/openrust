@@ -1257,3 +1257,5 @@ G08 补验计数能力参与上游选择。Windows 回环夹具将仅配置生�
 G08 补验备选计数连接的分组授权。同一公开模型的首选连接仅支持生成，备选连接支持原生计数。限定分组只能使用首选连接时，Responses 和 Messages 计数均在出站前返回 400，已授权密钥仍能调用备选连接。Windows 计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-count-account-scope.log。
 
 B06 补验异步图片在队列中到期。由公开入口创建任务后将其过期时间推进到当前时间之前。Worker 报告处理零项，查询返回 404，清理命令删除私有请求和任务行，重复清理返回零项。上游出站次数、用量及费用记录数均未增加。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-b06-queued-expiry-*.log。排队期间的预算预占仍待实现。
+
+异步图片生成和编辑入口现在在写入队列前校验密钥的模型授权。Windows 回环验证仅获准访问其他模型的密钥提交两个入口均返回 404，授权任务仍可完成。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-image-enqueue-auth-*.log。B06 排队预算预占仍待实现。

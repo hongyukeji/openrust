@@ -174,6 +174,7 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
     }
     if !body["model"]
         .as_str()
+        .filter(|name| key.allows_model(name))
         .and_then(|name| gateway.models.get(name))
         .is_some_and(|model| {
             model.supports_for(

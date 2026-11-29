@@ -2149,6 +2149,20 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
+    for (path, payload) in [
+        (
+            "/v1/images/generations/async",
+            json!({"model":"fixture-image","prompt":"denied"}),
+        ),
+        (
+            "/v1/images/edits/async",
+            json!({"model":"fixture-image","prompt":"denied","image":PNG}),
+        ),
+    ] {
+        let denied = send(&mut app, path, Some("Bearer other-caller"), Some(payload)).await?;
+        assert_eq!(denied.status(), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(denied.json::<Value>()?["error"]["code"], "model_not_found");
+    }
     let response = send(
         &mut app,
         "/v1/images/generations/async",
