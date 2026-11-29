@@ -1775,12 +1775,7 @@ fn retry_after_seconds(endpoint: TextEndpoint, response: &Response) -> Option<u6
 
 fn validate_text_response(endpoint: TextEndpoint, response: Response) -> AiResult<Response> {
     let status = response.status().as_u16();
-    if status == 401 {
-        return Err(AiError::ProviderAuthenticationFailed);
-    }
-    if crate::error::provider_overloaded(status)
-        || (endpoint == TextEndpoint::Messages && status == 529)
-    {
+    if endpoint == TextEndpoint::Messages && status == 529 {
         return Err(AiError::ProviderOverloaded(status));
     }
     if endpoint == TextEndpoint::Messages && status == 429 && insufficient_credits(&response, true)
@@ -1788,7 +1783,8 @@ fn validate_text_response(endpoint: TextEndpoint, response: Response) -> AiResul
         return Err(AiError::ProviderInsufficientCredits(status));
     }
     if endpoint == TextEndpoint::Messages && (response.client_error() || response.server_error()) {
-        if !matches!(status, 402 | 429)
+        if !matches!(status, 401 | 402 | 429)
+            && !crate::error::provider_overloaded(status)
             && let Ok(body) = response.json::<Value>()
             && let Some(message) = body["error"]["message"].as_str()
         {
@@ -1808,10 +1804,7 @@ fn validate_text_response(endpoint: TextEndpoint, response: Response) -> AiResul
             }
         }
     }
-    match validate(Ok(response)) {
-        Err(AiError::ProviderStatus(429)) => Err(AiError::ProviderRateLimited),
-        result => result,
-    }
+    validate(Ok(response))
 }
 
 fn insufficient_credits(response: &Response, messages: bool) -> bool {
@@ -1858,10 +1851,18 @@ pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response>
         Ok(response) if response.successful() => Ok(response),
         Ok(response) => {
             let status = response.status().as_u16();
-            if status == 402 || (status == 429 && insufficient_credits(&response, false)) {
-                return Err(AiError::ProviderInsufficientCredits(status));
-            }
-            Err(AiError::ProviderStatus(status))
+            Err(match status {
+                401 => AiError::ProviderAuthenticationFailed,
+                402 => AiError::ProviderInsufficientCredits(status),
+                429 if insufficient_credits(&response, false) => {
+                    AiError::ProviderInsufficientCredits(status)
+                }
+                429 => AiError::ProviderRateLimited,
+                status if crate::error::provider_overloaded(status) => {
+                    AiError::ProviderOverloaded(status)
+                }
+                _ => AiError::ProviderStatus(status),
+            })
         }
         Err(error) => Err(transport_error(error)),
     }

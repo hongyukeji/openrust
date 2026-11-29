@@ -188,9 +188,11 @@ async fn open_call(request: &mut Request, entry: Entry) -> HttpResult {
         Ok(created) => created,
         Err(error) => {
             let rejection_status = match error {
-                AiError::ProviderStatus(status) | AiError::ProviderInsufficientCredits(status) => {
-                    Some(status)
-                }
+                AiError::ProviderStatus(status)
+                | AiError::ProviderInsufficientCredits(status)
+                | AiError::ProviderOverloaded(status) => Some(status),
+                AiError::ProviderAuthenticationFailed => Some(401),
+                AiError::ProviderRateLimited => Some(429),
                 _ => None,
             };
             if let Some(status) = rejection_status
@@ -715,6 +717,11 @@ fn upstream_error(error: AiError) -> HttpResult {
         AiError::ProviderStatus(code @ (400 | 403 | 409 | 422 | 429))
         | AiError::ProviderInsufficientCredits(code @ 429) => HTTP.error(
             StatusCode::from_u16(code).expect("valid HTTP code"),
+            "upstream_error",
+            "上游拒绝 Live 请求",
+        ),
+        AiError::ProviderRateLimited => HTTP.error(
+            StatusCode::TOO_MANY_REQUESTS,
             "upstream_error",
             "上游拒绝 Live 请求",
         ),

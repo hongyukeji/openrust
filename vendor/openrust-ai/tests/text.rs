@@ -26,6 +26,58 @@ use tokio::{
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn openai_resource_errors_keep_their_classification() -> TestResult {
+    let (url, server) = upstream(
+        "GET",
+        "/private/v1/files/file-fixture",
+        vec![
+            (401, json!({"error":{"message":"private resource detail"}})),
+            (
+                429,
+                json!({"error":{"code":"rate_limit_exceeded","message":"private resource detail"}}),
+            ),
+            (
+                429,
+                json!({"error":{"code":"insufficient_quota","message":"private resource detail"}}),
+            ),
+            (503, json!({"error":{"message":"private resource detail"}})),
+        ],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/file-errors", || async {
+                    for expected in [
+                        AiError::ProviderAuthenticationFailed,
+                        AiError::ProviderRateLimited,
+                        AiError::ProviderInsufficientCredits(429),
+                        AiError::ProviderOverloaded(503),
+                    ] {
+                        let error = openrust_ai::Files::get("file-fixture", Some("openai"))
+                            .await
+                            .err()
+                            .expect("文件夹具应该返回上游错误");
+                        assert_eq!(error, expected);
+                        assert!(!error.to_string().contains("private resource detail"));
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("OPENAI_URL={url}\nOPENAI_API_KEY=local-fixture-key\n"),
+    )?;
+    app.get("/file-errors").await?.assert_ok();
+    server.await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn bedrock_converse_distinguishes_throttling_and_terminal_errors() -> TestResult {
     let (url, server) = upstream(
         "POST",

@@ -9,12 +9,17 @@ use tokio::{
 };
 
 #[tokio::test]
-async fn live_credit_rejections_settle_without_pending_calls()
+async fn live_provider_rejections_settle_without_pending_calls()
 -> Result<(), Box<dyn Error + Send + Sync>> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let upstream = tokio::spawn(async move {
-        for status in [402, 429] {
+        for (status, code) in [
+            (402, "insufficient_quota"),
+            (429, "insufficient_quota"),
+            (429, "rate_limit_exceeded"),
+            (401, "invalid_api_key"),
+        ] {
             let (socket, _) = timeout(Duration::from_secs(10), listener.accept()).await??;
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
@@ -28,7 +33,7 @@ async fn live_credit_rejections_settle_without_pending_calls()
                 }
             }
             let body =
-                r#"{"error":{"code":"insufficient_quota","message":"private upstream details"}}"#;
+                json!({"error":{"code":code,"message":"private upstream details"}}).to_string();
             socket
                 .get_mut()
                 .write_all(
@@ -78,7 +83,9 @@ async fn live_credit_rejections_settle_without_pending_calls()
         .make::<DatabaseManager>()
         .await?
         .connection(Some("fixture"))?;
-    for (upstream_status, public_status) in [(402, 502), (429, 429)] {
+    for (upstream_status, public_status, settled) in
+        [(402, 502, 1), (429, 429, 1), (429, 429, 2), (401, 502, 1)]
+    {
         let response = app.call(
             http::Request::post("/v1/live")
                 .header("authorization", "Bearer fixture-caller")
@@ -97,7 +104,7 @@ async fn live_credit_rejections_settle_without_pending_calls()
                 .where_not_null("finished_at")
                 .count("*")
                 .await?,
-            1
+            settled
         );
     }
     upstream.await??;

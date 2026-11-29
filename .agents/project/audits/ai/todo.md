@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] 共享 HTTP 校验向 SDK 资源入口返回类型化鉴权、限流和过载错误。Windows x64 的 9 项文本及资源集成测试和 1 项 SQLite Live 网关测试通过。OpenAI `Files::get` 验证 401、普通 429、硬配额 429 和 503，并核对正文脱敏。Live 网关验证 401、402 和两类 429 保留上游状态、结清失败并清除待创建会话。日志见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `s01-resource-errors-text-windows.log` 和 `s01-resource-errors-live-windows.log`。
   - [x] Windows x64 的 14 项工具测试和 1 项 UI 流测试通过。OpenAI Responses 首帧硬配额错误切换到 DeepSeek，备用工具只执行一次。已输出文本后的硬配额错误在 AG-UI 返回脱敏 `RUN_ERROR`，应用 `AgentFailed` 保留 `ProviderInsufficientCredits(429)` 并关联原调用 ID。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-responses-quota-stream-windows.log`。
   - [x] OpenAI Responses 普通流和工具流读取顶层错误事件或失败响应中的错误码。Windows x64 通过 5 项单元、14 项工具和 1 项 UI 流式测试。工具流首帧限流切换到备用连接，Vercel 与 AG-UI 在已输出文本后收到脱敏失败，生命周期事件保留 `ProviderStatus(500)`。流内硬配额分支待专项验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-openai-responses-sse-windows.log`。[Responses 流式事件](https://developers.openai.com/api/reference/resources/responses/streaming-events)
   - [x] Windows x64 工具套件 14 项通过。Gemini 普通流首帧过载和工具流首帧限流均切换到 DeepSeek。备用连接两次收到原提示并完成响应，客户端只收到备用连接的起始事件，工具执行次数为零。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-gemini-fallback-windows.log`。
