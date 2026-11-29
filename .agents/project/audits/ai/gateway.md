@@ -1283,3 +1283,5 @@ B08 后台 Responses 取消终态验收。两侧先各预占 USD 0.15，取消�
 B08 后台 Responses 已完成但尚未收到足以结算的 Token 用量时，恢复命令报告 pending，继续保留原尝试和预占。用量补报后按原费率快照结算一次。Windows SQLite 后台响应 5 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过恢复专项 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-delayed-usage-*.log。
 
 B08 后台 Responses 取消终态若只有部分用量且未报告费用，则保留原尝试和账户预算预占。Windows SQLite 后台响应 5 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过取消定向验收 1 项，覆盖仅收到输入 Token 后继续保留 USD 0.15 预占，补齐用量后仅实扣一次 USD 0.09，分组应收为零。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-partial-cancel-*.log。
+
+B08 后台 Responses 过期后的账单更正验收。模拟供应商账单第二版把原 USD 0.07 成本更正为 USD 0.05。重复核销后，账户累计实扣 USD 0.05，预占仍为零。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-revision-*.log。

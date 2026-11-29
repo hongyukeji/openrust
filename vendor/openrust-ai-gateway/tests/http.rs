@@ -3721,6 +3721,34 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         let balance: Value = serde_json::from_str(&balance.stdout)?;
         assert_eq!(balance["reserved"], "0");
         assert_eq!(balance["booked_within_limit"], "0.07");
+        statement["revision"] = 2.into();
+        statement["entries"][0]["id"] = "fixture-line-revision-2".into();
+        statement["entries"][0]["amount"] = "0.05".into();
+        fs::write(&invoice, serde_json::to_vec(&statement)?)?;
+        let revised = app.artisan(import).await;
+        revised.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&revised.stdout)?["entries"][0]["state"],
+            "matched"
+        );
+        for _ in 0..2 {
+            app.artisan([
+                "ai:gateway:budget:reconcile",
+                attempt,
+                "--direction=cost",
+                "--reference=fixture-line-revision-2",
+                "--actor=fixture",
+            ])
+            .await
+            .assert_successful();
+        }
+        let balance = app
+            .artisan(["ai:gateway:budget:show", "openai", "--account"])
+            .await;
+        balance.assert_successful();
+        let balance: Value = serde_json::from_str(&balance.stdout)?;
+        assert_eq!(balance["reserved"], "0");
+        assert_eq!(balance["booked_within_limit"], "0.05");
         verify_paginated_invoice(&mut app, &invoice, dispatch).await?;
         verify_billing_period(&mut app, &db, attempt).await?;
         return Ok(());
