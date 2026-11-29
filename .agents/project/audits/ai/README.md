@@ -24,6 +24,8 @@ Windows x64 SDK 开发构建经应用 HTTP Kernel 使用 `Agent::queue_with` 派
 
 Windows x64 的应用 HTTP Kernel 经回环 Responses 上游实测 Vercel 与 AG-UI 两条流。两次失败均先交付文本，再将上游失败转成脱敏的协议错误帧。分发器各记录一次 `StreamingAgent` 和同调用 ID 的 `AgentFailed`，失败载荷保留原提示与类型化错误。两条成功对照各记录一次 `AgentStreamed`。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-stream-lifecycle.log。
 
+Windows x64 在应用夹具显式配置语言后，通过嵌入 Fake 的应用隔离、模型选择的显式写入及保留其他设置、按需连接的重建与作用域清理、原生重排驱动及重排 Fake 共五项回归。证据位于 target/tmp/ai-f03-1d24ab7ba/ai-sdk-contract-rerun.log。
+
 ## AI-01 非流式文本
 
 | 上游位置及成员 | 公开实现及裁决 |

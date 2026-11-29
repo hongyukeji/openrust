@@ -5,8 +5,17 @@ use openrust::{config::EnvironmentFile, testing::TestApp};
 #[tokio::test]
 async fn selection_only_writes_when_requested_and_preserves_other_entries()
 -> Result<(), Box<dyn Error + Send + Sync>> {
-    let mut app =
-        TestApp::create(|builder| builder.with_providers(openrust_ai::package_providers()))?;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({"locale":"en","fallback_locale":"en"}),
+                )]
+                .into())
+            })
+    })?;
     let path = app.root().join(".env.testing");
     let original = "# existing comments\nDEEPSEEK_MODEL=previous\n";
     fs::write(&path, original)?;
