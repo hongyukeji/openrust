@@ -66,6 +66,8 @@ fn image_batch_app(
             };
             Ok(BTreeMap::from([
                 ("ai_gateway".into(), gateway),
+                ("filesystems".into(), json!({"default":"local",
+                    "disks":{"local":{"driver":"local","root":base.join("batch-storage")}}})),
                 (
                     "database".into(),
                     json!({"default":"fixture", "connections":{"fixture":connection}}),
@@ -128,6 +130,10 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     };
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/v1beta", listener.local_addr()?);
+    let upload_url = format!(
+        "http://{}/upload/v1beta/files?session=embed",
+        listener.local_addr()?
+    );
     let mut job = json!({"name":"batches/embed-fixture","done":true,
     "metadata":{"state":"BATCH_STATE_SUCCEEDED"},
     "response":{"inlinedResponses":{"inlinedResponses":[
@@ -144,10 +150,32 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel_state = cancelled.clone();
     let router = axum::Router::new()
+        .route("/upload/v1beta/files", axum::routing::post(move |headers: http::HeaderMap, bytes: axum::body::Bytes| {
+            let upload_url = upload_url.clone();
+            async move {
+                assert!(file);
+                if headers["x-goog-upload-command"] == "start" {
+                    assert_eq!(headers["x-goog-upload-header-content-type"], "application/jsonl");
+                    return ([( "x-goog-upload-url", upload_url)], String::new());
+                }
+                assert_eq!(headers["x-goog-upload-command"], "upload, finalize");
+                let rows: Vec<Value> = std::str::from_utf8(&bytes).unwrap().lines()
+                    .map(|line| serde_json::from_str(line).unwrap()).collect();
+                assert_eq!(rows.len(), 2);
+                assert_eq!(rows[0]["key"], "first");
+                assert_eq!(rows[0]["request"]["content"]["parts"][0]["text"], "first");
+                assert_eq!(rows[1]["key"], "second");
+                ([("content-type", "application/json".into())], json!({"file":{"name":"files/embed-input"}}).to_string())
+            }
+        }))
         .route("/v1beta/models/gemini-embedding-001:asyncBatchEmbedContent", axum::routing::post(
-            |bytes: axum::body::Bytes| async move {
+            move |bytes: axum::body::Bytes| async move {
                 let body: Value = serde_json::from_slice(&bytes).unwrap();
-                assert_eq!(body["batch"]["inputConfig"]["requests"]["requests"].as_array().unwrap().len(), 2);
+                if file {
+                    assert_eq!(body["batch"]["inputConfig"], json!({"fileName":"files/embed-input"}));
+                } else {
+                    assert_eq!(body["batch"]["inputConfig"]["requests"]["requests"].as_array().unwrap().len(), 2);
+                }
                 ([("content-type", "application/json"), ("x-request-id", "embed-submit")],
                  json!({"name":"batches/embed-fixture","metadata":{"state":"BATCH_STATE_PENDING"}}).to_string())
             }))
@@ -185,12 +213,52 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
         .assert_successful();
     let create = "/v1beta/models/embed-batch:asyncBatchEmbedContent";
     let key = Some("embed-caller");
-    let request = json!({"batch":{"inputConfig":{"requests":{"requests":[
+    let mut request = json!({"batch":{"inputConfig":{"requests":{"requests":[
         {"request":{"content":{"parts":[{"text":"first"}]}}},
         {"request":{"content":{"parts":[{"text":"second"}]}}}
     ]}}}});
+    if file {
+        let rows = concat!(
+            "{\"key\":\"first\",\"request\":{\"content\":{\"parts\":[{\"text\":\"first\"}]}}}\n",
+            "{\"key\":\"second\",\"request\":{\"content\":{\"parts\":[{\"text\":\"second\"}]}}}\n",
+        );
+        let started = app
+            .call(
+                http::Request::post("/upload/v1beta/files")
+                    .header("x-goog-api-key", "embed-caller")
+                    .header("x-goog-upload-command", "start")
+                    .header("x-goog-upload-protocol", "resumable")
+                    .header("x-goog-upload-header-content-type", "application/jsonl")
+                    .header(
+                        "x-goog-upload-header-content-length",
+                        rows.len().to_string(),
+                    )
+                    .body(Body::from(r#"{"file":{"displayName":"embeddings.jsonl"}}"#))?,
+            )
+            .await?;
+        started.assert_ok();
+        let location = url::Url::parse(started.headers()["x-goog-upload-url"].to_str()?)?;
+        let path = format!("{}?{}", location.path(), location.query().unwrap());
+        let finalized = app
+            .call(
+                http::Request::post(path)
+                    .header("x-goog-api-key", "embed-caller")
+                    .header("x-goog-upload-command", "upload, finalize")
+                    .header("x-goog-upload-offset", "0")
+                    .body(Body::from(rows))?,
+            )
+            .await?;
+        finalized.assert_ok();
+        let source = finalized.json::<Value>()?;
+        request["batch"]["inputConfig"] = json!({"fileName": source["file"]["name"]});
+    }
     let accepted = send(&mut app, create, key, Some(request.clone())).await?;
-    accepted.assert_ok();
+    assert_eq!(
+        accepted.status(),
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(accepted.body())
+    );
     let created = accepted.json::<Value>()?;
     let name = created["name"].as_str().unwrap();
     let balance = app.artisan(["ai:gateway:budget:show", "embed"]).await;
