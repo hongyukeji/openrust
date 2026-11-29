@@ -571,20 +571,35 @@ async fn manage(request: &mut Request, action: Action) -> HttpResult {
                 Ok(job) => job,
                 Err(error) => return error,
             };
+            let successful = has_successful_outcome(&job);
             if let Some(file) = download::upstream_file(&job) {
-                let stream = match download::result_stream(store, &batch, target, file, false).await
-                {
-                    Ok(stream) => stream,
-                    Err(error) => return error,
-                };
-                futures_util::pin_mut!(stream);
-                while let Some(chunk) = stream.next().await {
-                    if chunk.is_err() {
-                        return malformed();
+                match download::result_stream(store, &batch, target, file, false).await {
+                    Ok(stream) => {
+                        futures_util::pin_mut!(stream);
+                        while let Some(chunk) = stream.next().await {
+                            if chunk.is_err() {
+                                return malformed();
+                            }
+                        }
                     }
+                    Err(Ok(error)) if error.status() == StatusCode::NOT_FOUND => {}
+                    Err(error) => return error,
                 }
             } else if let Err(error) = present(store, &batch, job).await {
                 return error;
+            }
+            if successful {
+                match store.gemini_batch_has_settlement(&batch).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        return PROTOCOL.error(
+                            StatusCode::CONFLICT,
+                            "batch_usage_pending",
+                            "批任务用量尚未确认",
+                        );
+                    }
+                    Err(_) => return storage_error(),
+                }
             }
             let upstream = match provider
                 .send_batch(GeminiBatchRequest::Delete { name })
@@ -1007,6 +1022,17 @@ async fn present(store: &UsageStore, batch: &Batch, mut job: Value) -> Result<Va
         redact_error(error);
     }
     Ok(job)
+}
+
+fn has_successful_outcome(job: &Value) -> bool {
+    job["error"].is_null()
+        && match job["metadata"]["state"].as_str() {
+            Some(
+                "JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED" | "BATCH_STATE_SUCCEEDED",
+            ) => true,
+            None => job["done"] == true,
+            _ => false,
+        }
 }
 
 fn batch_settlement(batch: &Batch, job: &Value) -> Option<Settlement> {

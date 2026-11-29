@@ -178,6 +178,9 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel_state = cancelled.clone();
     let downloads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let job_reads = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let deletes = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let deleted = deletes.clone();
     let router = axum::Router::new()
         .route("/upload/v1beta/files", axum::routing::post(move |headers: http::HeaderMap, bytes: axum::body::Bytes| {
             let upload_url = upload_url.clone();
@@ -218,18 +221,22 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             async move {
             assert!(file);
             let (status, body) = match downloads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
-                0 => (StatusCode::SERVICE_UNAVAILABLE, ""),
-                1 => (StatusCode::OK, "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n"),
-                _ => (StatusCode::OK, concat!(
+                1 => (StatusCode::SERVICE_UNAVAILABLE, ""),
+                2 => (StatusCode::OK, "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n"),
+                3 | 4 => (StatusCode::OK, concat!(
                     "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n",
                     "{\"embedding\":{\"values\":[0.5]},\"usageMetadata\":{\"promptTokenCount\":7}}\n",
                 )),
+                _ => (StatusCode::NOT_FOUND, ""),
             };
             (status, [("content-type", "application/jsonl")], body)
             }
         }))
         .route("/v1beta/batches/embed-fixture", axum::routing::get(move || {
-            let job = job.clone();
+            let mut job = job.clone();
+            if file && job_reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                job.as_object_mut().unwrap().remove("response");
+            }
             let cancelled = cancelled.clone();
             async move {
                 let job = if cancel {
@@ -238,6 +245,13 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
                         "error":{"code":1,"message":"cancelled"}})
                 } else { job };
                 ([(http::header::CONTENT_TYPE, "application/json")], job.to_string())
+            }
+        }).delete(move || {
+            let deleted = deleted.clone();
+            async move {
+                assert!(file);
+                deleted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                ([(http::header::CONTENT_TYPE, "application/json")], "{}")
             }
         }));
     let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
@@ -309,6 +323,19 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     );
     drop(app);
     let mut app = image_batch_app(&url, Some(&database), true, &table_prefix)?;
+    let delete_batch = || {
+        http::Request::delete(format!("/v1beta/{name}"))
+            .header("x-goog-api-key", "embed-caller")
+            .body(Body::empty())
+    };
+    if file {
+        for _ in 0..2 {
+            let pending = app.call(delete_batch()?).await?;
+            assert_eq!(pending.status(), StatusCode::CONFLICT);
+            assert_eq!(pending.json::<Value>()?["error"]["status"], "ABORTED");
+        }
+        assert_eq!(deletes.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
     if cancel {
         let path = format!("/v1beta/{name}:cancel");
         let denied = send(&mut app, &path, Some("other-caller"), Some(json!({}))).await?;
@@ -363,6 +390,16 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             assert_eq!(rows[0]["usageMetadata"]["promptTokenCount"], 5);
             assert_eq!(rows[1]["usageMetadata"]["promptTokenCount"], 7);
         }
+    }
+    if file {
+        app.call(delete_batch()?).await?.assert_ok();
+        assert_eq!(deletes.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert_eq!(
+            send(&mut app, &format!("/v1beta/{name}"), key, None)
+                .await?
+                .status(),
+            StatusCode::NOT_FOUND
+        );
     }
     let ledger = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     ledger.assert_successful();

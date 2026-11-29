@@ -14,14 +14,7 @@ pub(super) fn local_file(batch: &Batch) -> String {
 }
 
 pub(super) fn upstream_file(job: &Value) -> Option<&str> {
-    let successful = match job["metadata"]["state"].as_str() {
-        Some("JOB_STATE_SUCCEEDED" | "JOB_STATE_PARTIALLY_SUCCEEDED" | "BATCH_STATE_SUCCEEDED") => {
-            true
-        }
-        None => job["done"] == true,
-        _ => false,
-    };
-    if !job["error"].is_null() || !successful {
+    if !has_successful_outcome(job) {
         return None;
     }
     let mut name = None;

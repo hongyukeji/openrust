@@ -479,6 +479,7 @@ impl Protocol {
                     StatusCode::UNAUTHORIZED => "UNAUTHENTICATED",
                     StatusCode::FORBIDDEN => "PERMISSION_DENIED",
                     StatusCode::NOT_FOUND => "NOT_FOUND",
+                    StatusCode::CONFLICT => "ABORTED",
                     StatusCode::TOO_MANY_REQUESTS | StatusCode::PAYLOAD_TOO_LARGE => {
                         "RESOURCE_EXHAUSTED"
                     }
