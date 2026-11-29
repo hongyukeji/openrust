@@ -249,6 +249,10 @@ impl<'a> Functions<'a> {
     }
 }
 
+pub(crate) fn valid_responses_inline_media(part: &Value) -> bool {
+    inline_media(part, TextEndpoint::CountResponseTokens).is_ok_and(|media| media.is_some())
+}
+
 fn inline_media(part: &Value, inbound: TextEndpoint) -> Result<Option<Value>, &'static str> {
     let (mime, encoded, image, fields): (_, _, _, &[&str]) = match (inbound, part["type"].as_str())
     {

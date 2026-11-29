@@ -148,6 +148,9 @@ fn replay_message(item: &Value) -> Option<Value> {
                 .iter()
                 .map(|part| {
                     let kind = part["type"].as_str()?;
+                    if role == "user" && crate::compatibility::valid_responses_inline_media(part) {
+                        return Some(part.clone());
+                    }
                     if kind != "input_text" {
                         return None;
                     }

@@ -87,9 +87,9 @@ impl Steering {
         }
         if input
             .as_array()
-            .is_some_and(|messages| messages.iter().any(|message| !text_user_message(message)))
+            .is_some_and(|messages| messages.iter().any(|message| !user_message(message, true)))
         {
-            return Err(("invalid_input", "当前转向支持文本输入"));
+            return Err(("invalid_input", "转向输入需要文本或有效的内联图片和 PDF"));
         }
         if self.claimed.swap(true, Ordering::Relaxed) {
             return Err(("too_many_pending_steers", "已有转向等待处理"));
@@ -276,7 +276,7 @@ impl Steering {
                 .ok_or("invalid_input")?;
             let mut submitted = HashSet::new();
             for item in input {
-                if text_user_message(item) {
+                if user_message(item, false) {
                     continue;
                 }
                 let (kind, id) = RequiredInput::from_result(item).ok_or("invalid_input")?;
@@ -351,7 +351,7 @@ impl Steering {
     }
 }
 
-fn text_user_message(message: &Value) -> bool {
+fn user_message(message: &Value, allow_media: bool) -> bool {
     message["role"] == "user"
         && message.get("type").is_none_or(|kind| kind == "message")
         && message.as_object().is_some_and(|fields| {
@@ -362,9 +362,10 @@ fn text_user_message(message: &Value) -> bool {
         && match &message["content"] {
             Value::String(_) => true,
             Value::Array(parts) => parts.iter().all(|part| {
-                part["type"] == "input_text"
+                (part["type"] == "input_text"
                     && part["text"].is_string()
-                    && part.as_object().is_some_and(|fields| fields.len() == 2)
+                    && part.as_object().is_some_and(|fields| fields.len() == 2))
+                    || (allow_media && crate::compatibility::valid_responses_inline_media(part))
             }),
             _ => false,
         }

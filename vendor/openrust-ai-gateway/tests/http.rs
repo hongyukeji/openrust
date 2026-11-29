@@ -890,6 +890,13 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         atomic::{AtomicUsize, Ordering},
     };
 
+    let media_input = || {
+        json!([{"role":"user","content":[
+            {"type":"input_text","text":"更新"},
+            {"type":"input_image","image_url":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC"},
+            {"type":"input_file","filename":"fixture.pdf","file_data":"data:application/pdf;base64,JVBERi0xLjQKJSVFT0Y="}
+        ]}])
+    };
     let upstream_listener = TcpListener::bind("127.0.0.1:0").await?;
     let upstream_address = upstream_listener.local_addr()?;
     let connections = Arc::new(AtomicUsize::new(0));
@@ -1094,8 +1101,9 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             }
                             let request = timeout(Duration::from_secs(5), socket.recv()).await
                                 .unwrap().unwrap().unwrap();
+                            let steer_input = if input == "steer" { media_input() } else { json!("更新") };
                             assert_eq!(serde_json::from_str::<Value>(request.to_text().unwrap()).unwrap(),
-                                json!({"type":"response.steer","previous_response_id":parent,"input":"更新"}));
+                                json!({"type":"response.steer","previous_response_id":parent,"input":steer_input}));
                             let mut duplicate = terminal.clone();
                             duplicate["response"]["usage"]["input_tokens"] = 57.into();
                             for event in [
@@ -1281,8 +1289,29 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             .unwrap()?;
         let event: Value = serde_json::from_str(frame.to_text()?)?;
         assert_eq!(event["type"], "response.created");
-        let steer = json!({"type":"response.steer","previous_response_id":event["response"]["id"],"input":"更新"});
+        let steer_input = if input == "steer" {
+            media_input()
+        } else {
+            json!("更新")
+        };
+        let steer = json!({"type":"response.steer","previous_response_id":event["response"]["id"],"input":steer_input});
         if input == "steer" {
+            for invalid in [
+                json!({"type":"input_image","image_url":"https://example.com/image.png"}),
+                json!({"type":"input_file","file_id":"file_other"}),
+                json!({"type":"input_file","file_data":"data:application/pdf;base64,AA=="}),
+            ] {
+                let mut invalid_steer = steer.clone();
+                invalid_steer["input"][0]["content"][1] = invalid;
+                socket
+                    .send(WebSocketMessage::Text(invalid_steer.to_string().into()))
+                    .await?;
+                let frame = timeout(Duration::from_secs(5), socket.next())
+                    .await?
+                    .unwrap()?;
+                let rejected: Value = serde_json::from_str(frame.to_text()?)?;
+                assert_eq!(rejected["error"]["code"], "invalid_input", "{rejected}");
+            }
             for token in ["first-caller", "other-caller"] {
                 let mut another = Factory::new()?
                     .pending_request()

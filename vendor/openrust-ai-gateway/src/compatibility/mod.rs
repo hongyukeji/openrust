@@ -2,6 +2,7 @@ mod chat;
 mod chat_messages;
 mod chat_tools;
 mod gemini_count;
+pub(crate) use gemini_count::valid_responses_inline_media;
 mod messages;
 mod messages_chat;
 mod responses;
