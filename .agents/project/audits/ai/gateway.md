@@ -1239,3 +1239,5 @@ G07 已覆盖父响应先完成、上游稍后接受转向的事件顺序。网�
 G07 允许同一父响应同时保留至多四条已出站转向。网关按提交顺序记录输入和各自的确认 ID，所有已接受的输入共用一个后继用量尝试。回环夹具发送两条转向、收到独立确认并从最终响应重建包含两条输入的历史，账本验证父响应和后继各结算一次。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-multiple-steers-*.log。多条转向部分失败的组合仍待验收。
 
 G07 已补验同一父响应的部分转向失败。三条转向各获确认，父响应完成后，中间一条按转向 ID 失败。其余两条共用一次后继结算，并按提交顺序进入历史回放。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-partial-steer-failure-*.log。
+
+G08 补验 Bedrock 的两条公开输入 Token 计数入口。Windows 回环夹具验证 Responses instructions 与 Messages system 都出站为 CountTokens 的 Converse system，明确零按各自响应格式返回，缺失和负数返回 502。计数集成测试 8 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-bedrock-count.log。真实模型、地区及 IAM 权限仍待实机验收。 [AWS CountTokens](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_CountTokens.html)

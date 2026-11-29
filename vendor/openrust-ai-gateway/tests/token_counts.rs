@@ -238,6 +238,10 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
                 |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
                     assert_eq!(headers["authorization"], "Bearer bedrock-fixture");
                     let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    assert_eq!(
+                        body["input"]["converse"]["system"][0]["text"],
+                        "fixture instructions"
+                    );
                     let messages = &body["input"]["converse"]["messages"];
                     assert_eq!(messages[0]["role"], "user");
                     let response = match messages[0]["content"][0]["text"].as_str().unwrap() {
@@ -264,19 +268,27 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
         ("missing", StatusCode::BAD_GATEWAY),
         ("negative", StatusCode::BAD_GATEWAY),
     ] {
-        let request = http::Request::post("/v1/responses/input_tokens")
-            .header("authorization", "Bearer bedrock-caller")
-            .header("content-type", "application/json")
-            .body(Body::from(
-                json!({"model":"bedrock-public","input":prompt}).to_string(),
-            ))?;
-        let response = app.call(request).await?;
-        assert_eq!(response.status(), status);
-        if status == StatusCode::OK {
-            assert_eq!(
-                response.json::<Value>()?,
-                json!({"object":"response.input_tokens","input_tokens":0})
-            );
+        for (path, body, expected) in [
+            (
+                "/v1/responses/input_tokens",
+                json!({"model":"bedrock-public","instructions":"fixture instructions","input":prompt}),
+                json!({"object":"response.input_tokens","input_tokens":0}),
+            ),
+            (
+                "/v1/messages/count_tokens",
+                json!({"model":"bedrock-public","system":"fixture instructions","messages":[{"role":"user","content":prompt}]}),
+                json!({"input_tokens":0}),
+            ),
+        ] {
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer bedrock-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), status, "{path}/{prompt}");
+            if status == StatusCode::OK {
+                assert_eq!(response.json::<Value>()?, expected);
+            }
         }
     }
     upstream.abort();
