@@ -55,6 +55,8 @@ ZIP SHA-256 为 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d50
 
 Linux ARM64 旧候选 `6a7874a3c` 用真实 `moderation:recover` 在 SQLite 写入一条内容审核恢复任务。夹具设置过期的队列领取时间，并将尝试次数置为 1，模拟旧 Worker 在提交确认前退出。Windows x64 候选 `d50065ec2` 的独立 Worker 接手后按任务的一次尝试上限新增一条失败记录，保留原任务 UUID。将领域派发租约置为过期后，Windows Artisan 重新派发一条不同 UUID 的任务。独立 Worker 将审核从 `Running` 推进到 `Expired`，送审状态为 `Unknown`，版本从 1 增至 2。第二次启动 Worker 后队列为空、版本为 2、失败记录仍为一条。夹具修正了超出任务自身尝试预算的预期，并使用符合实际读取契约的审核 ID 后通过。日志见 `target/tmp/native-win-d50065ec2/queue-upgrade/verify.log`。实际生产队列及发布组合仍按 REL-V01 验收。
 
+同一组制品另外用 SQLite 数据库缓存及队列验证 Windows Worker 的运维命令。独立 Artisan 暂停指定队列后，Worker 报告 `paused`，待办任务保留且领取次数为 0。恢复队列后，同一个 Worker 完成唯一任务，审核版本从 1 推进到 2，队列与失败表均为空。独立 `queue:restart` 使该 Worker 以状态 0 退出，结构化原因是 `restart_signal`，处理计数为 1。首轮夹具预期使用了简写原因，按正式输出修正后复验通过。证据见 `target/tmp/native-win-d50065ec2/worker-control/`。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
