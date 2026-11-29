@@ -16,7 +16,9 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 | `Promptable.php` 与 `Gateway/FakeTextGateway.php` 的 Fake 切换与断言 | `Agent::fake` 返回 `FakeTextGateway`。`is_faked` 验证安装前后状态，`assert_never_prompted`、`assert_never_queued`、`assert_prompted`、`assert_not_prompted`、`assert_prompted_times` 检查记录。启用 `prevent_stray_prompts` 后第三次提示返回 `AiError::FakeExhausted`。 |
 | 提示前后的 Agent 事件 | 消费者导入 `events::PromptingAgent` 和 `events::AgentPrompted`，从应用事件分发器取回类型化载荷，核对原提示、响应文本和每对事件的调用 ID。 |
 
-Rust 1.95.0 独立优化消费者实际执行两次成功提示，并核对两对事件。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-consumer-probe.log。闭包和类型化 Fake、队列派发记录、流式和失败事件及其他 SDK 契约仍需按所属类型复验。
+Rust 1.95.0 独立优化消费者实际执行两次成功提示，并核对两对事件。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-consumer-probe.log。
+
+同一消费者另通过 `Agent::fake_with` 从 `RecordedPrompt` 生成流式文本。调用 `Agent::stream` 后先收到 `StreamingAgent`，经 `StreamableAgentResponse::each` 读到文本及唯一终帧后再收到 `AgentStreamed`。两事件与终态响应的调用 ID 一致。闭包返回 `AiError::FakeExhausted` 时，非流式提示返回同一错误，`AgentFailed` 保留原提示及本次调用 ID。`Ai::fake_responses` 接受 `FakeTextResult::Structured`，具名结构化 Agent 取得预期字段，Fake 同时记录 Schema。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-stream-probe.log。队列正向派发记录、流消费中途失败和其他 SDK 契约继续按所属类型复验。
 
 ## AI-01 非流式文本
 
