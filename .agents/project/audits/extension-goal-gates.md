@@ -21,6 +21,14 @@
 
 ## 实机与测试账号就绪复查
 
+### Windows x64 Docker Desktop Compose 复验
+
+Windows 11 x64 使用 Docker Desktop 4.100.1、Engine 29.9.3 的 WSL2 Linux 后端、Compose 5.7.1 和 Buildx 0.38.1。Compose 加载 `6a7874a3cb04a5319a9fdfa98d28a82d328a3f26` 的 Linux ARM64 九扩展镜像，镜像索引为 `sha256:f3dbe3635c8436a8249848873a6062a75c64cb86d306dcdc6b74d9ce9b698b34`。应用在 ARM64 仿真中运行。仓库 Compose、Nginx 配置与公共目录在本批核对的 `c7b087931` 上内容一致。隔离覆盖仅改容器名、端口绑定及应用平台，Windows 目录绑定沿用仓库配置。
+
+PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用发现九个扩展，在 PostgreSQL 执行 58 项迁移并确认重跑无待迁移项。配置和路由缓存前后，直连和经 Nginx 的 `/up`、`/`、`/api` 共 12 次请求均返回 200。独立数据库 Worker 执行一次并成功退出，Compose 停止应用后容器状态码为 0。本批容器和网络已清理。首轮脚本遗漏 `artisan` 子命令，修正后整轮通过。证据见 `target/tmp/compose-windows-candidate/compose-run.log`。最终交付快照的镜像构建、原生 Windows 制品及生产拓扑仍按 REL-V01 验收。
+
+### 先前环境复查
+
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
 - macOS 本机钥匙串查询没有可用的 Developer ID Application 身份。已复验的是链接器 ad-hoc 签名。Developer ID 签名、公证和渠道分发需要对应身份及授权。
 - 对当前进程环境和项目 `.env` 核对指定设置是否非空，日志仅保留存在性。未发现 New Relic 摄取许可证、内容审核凭据目录、Stripe／Paddle 所核对的 API 和回调设置，以及显式 AWS 凭据、Profile 或 Web Identity 设置。真实队列、商户、审核供应商和 New Relic 租户继续按各模块计划验收。
