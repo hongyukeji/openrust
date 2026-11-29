@@ -62,7 +62,8 @@
 - [x] **S07 子 Agent 流式活动**。验证父流观察子任务活动、成功、失败、取消及工具结果交付顺序。
   - [x] Windows x64 工具、子 Agent 本地化和 UI 流共 24 项通过。结构化子任务的出站请求携带 JSON Schema，完成后将同一 JSON 文本交给父模型。取消测试确认子任务已进入等待，丢弃父流即释放子任务，回环只收到父模型的初始请求。日志见 `target/tmp/ai-f03-1d24ab7ba/s07-child-structured-cancel-windows.log`。
   - [x] Windows x64 工具、子 Agent 本地化与 UI 流测试共 24 项通过。父流按工具调用 ID 交付子事件。回环测试验证子文本、子调用完成或失败均在父工具结果之前交付，子调用使用独立调用 ID，成功答案或脱敏失败结果随后回传父模型。取消及结构化子任务仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s07-child-stream-windows.log`。[Agent 工具流式回调参考](https://openai.github.io/openai-agents-python/tools/)
-- [ ] **S08 父子调用追踪**。验证父调用、子调用、模型回合和网关尝试的关联、用量及历史隔离。
+- [x] **S08 父子调用追踪**。验证父调用、子调用、模型回合和网关尝试的关联、用量及历史隔离。
+  - [x] Windows x64 使用独立 SDK 应用经 TCP 访问本地网关，Responses 连接显式关闭上游存储。上游夹具收到父初始、子执行和父续步三次请求，子请求只含独立指令和任务，父续步收到子答案。SQLite 账本按三个尝试各自的输入用量定位记录，验证子调用 ID、父作用域、父回合和工具执行 ID，以及父续步复用父调用 ID 并进入下一回合。日志见 `target/tmp/ai-f03-1d24ab7ba/s08-sdk-gateway-e2e-windows.log`。
   - [x] Windows x64 网关 HTTP 与 SQLite 迁移共 24 项通过。流式请求经过网关后，账本为父请求和子请求分别保存尝试与费用。子尝试的父调用作用域与同一 Key 的父尝试匹配，同时保留父回合及工具执行 ID。公共 HTTPS 图片用例未运行。SDK 到网关的端到端请求及历史隔离仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s08-gateway-parent-usage-windows.log`。
   - [x] Windows x64 工具套件 22 项通过。启用 `forward_usage_context` 后，子请求携带父调用 ID、父模型回合和工具执行 ID，同时保留独立的子调用 ID。回环核对三条成功、失败及结构化路径的实际请求头，父续步使用原父调用 ID 和下一模型回合。网关账本关联仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s08-child-request-trace-windows.log`。
 - [ ] **S09 审批 Fake**。核对暂停、批准、拒绝、编辑、再次暂停、重复决定的公开用法与验收。

@@ -450,6 +450,180 @@ fn fixture() -> Result<TestApp, Box<dyn Error + Send + Sync>> {
     })
 }
 
+#[tokio::test]
+async fn sdk_child_trace_links_gateway_attempts_without_sharing_history() -> TestResult {
+    use openrust::{
+        contracts::http::Kernel as _,
+        foundation::configuration::Routing,
+        http::client::{Factory, Response},
+        support::facades::Route,
+    };
+    use openrust_ai::{Agent, AgentTool, Message, agent};
+    use std::sync::{Arc, Mutex};
+
+    struct Child;
+    impl Agent for Child {
+        fn instructions(&self) -> &str {
+            "Child instructions"
+        }
+    }
+
+    let mut gateway = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(|path, env| {
+            let mut values = config(path, env)?;
+            values.get_mut("ai_gateway").unwrap()["usage"] =
+                json!({"enabled":true,"connection":"fixture"});
+            values.insert(
+                "database".into(),
+                json!({"default":"fixture","connections":{
+                    "fixture":{"driver":"sqlite","database":path.join("trace.sqlite")}
+                }}),
+            );
+            Ok(values)
+        })
+    })?;
+    fs::write(
+        gateway.root().join(".env.testing"),
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nOPENAI_API_KEY=upstream-fixture\nOPENAI_URL=https://trace.fixture.invalid/v1\n",
+    )?;
+    gateway
+        .artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    let factory = gateway.app().make::<Factory>().await?;
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let observed = requests.clone();
+    factory.fake(move |request| {
+        assert_eq!(request.url().path(), "/v1/responses");
+        assert_eq!(request.headers()["authorization"], "Bearer upstream-fixture");
+        let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+        let mut observed = observed.lock().unwrap();
+        let index = observed.len();
+        observed.push(body);
+        let output = match index {
+            0 => json!([{"type":"function_call","call_id":"child-call","name":"Child",
+                "arguments":"{\"task\":\"Child task\"}"}]),
+            1 => json!([{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Child answer"}]}]),
+            2 => json!([{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Parent answer"}]}]),
+            _ => panic!("意外的上游请求"),
+        };
+        let payload = json!({"status":"completed","model":"private-responses","output":output,
+            "usage":{"input_tokens":index+3,"output_tokens":index+1}});
+        Some(Ok(Response::new(StatusCode::OK, http::HeaderMap::new(), payload.to_string())))
+    });
+
+    let mut kernel = gateway.http_kernel();
+    kernel.bootstrap().await?;
+    let kernel = Arc::new(kernel);
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().fallback(move |request: axum::extract::Request| {
+        let kernel = kernel.clone();
+        async move {
+            let response = kernel.handle_transport(request).await;
+            if !response.status().is_success() {
+                let (parts, body) = response.into_parts();
+                let body = axum::body::to_bytes(body, 65536).await.unwrap();
+                eprintln!(
+                    "网关夹具返回 {} {}",
+                    parts.status,
+                    String::from_utf8_lossy(&body)
+                );
+                return axum::response::Response::from_parts(parts, body.into());
+            }
+            response
+        }
+    });
+    let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut sdk = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|_, env| {
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["openai"]["forward_usage_context"] = true.into();
+                ai["providers"]["openai"]["store"] = false.into();
+                Ok([
+                    ("ai".into(), ai),
+                    ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/delegate", || async {
+                    let response = agent("Parent instructions")
+                        .with_messages([
+                            Message::user("Parent history"),
+                            Message::assistant("Parent context"),
+                        ])
+                        .with_tools(vec![Arc::new(AgentTool::new(Child))])
+                        .prompt("Parent task")
+                        .await
+                        .unwrap();
+                    assert_eq!(response.text, "Parent answer");
+                    assert_eq!(response.tool_results[0].text(), "Child answer");
+                    assert_eq!(response.usage.prompt_tokens, Some(8));
+                    assert_eq!(response.usage.completion_tokens, Some(4));
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        sdk.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=openai\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=first-caller\nOPENAI_MODEL=public-responses\n"
+        ),
+    )?;
+    let result = timeout(Duration::from_secs(10), sdk.get("/delegate")).await?;
+    server.abort();
+    result?.assert_ok();
+    {
+        let requests = requests.lock().unwrap();
+        assert_eq!(requests.len(), 3);
+        assert!(requests[0]["input"].to_string().contains("Parent history"));
+        assert_eq!(requests[1]["instructions"], "Child instructions");
+        assert_eq!(requests[1]["input"], "Child task");
+        assert_eq!(
+            requests[2]["input"].as_array().unwrap().last().unwrap()["output"],
+            "Child answer"
+        );
+    }
+
+    let listed = gateway.artisan(["ai:gateway:usage:list"]).await;
+    listed.assert_successful();
+    let report: Value = serde_json::from_str(&listed.stdout)?;
+    let rows = report
+        .as_array()
+        .or_else(|| report["usage"].as_array())
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+    let attempt = |input_tokens| {
+        rows.iter()
+            .find(|row| row["input_tokens"] == input_tokens)
+            .unwrap()
+    };
+    let parent = attempt(3);
+    let child = attempt(4);
+    let resumed = attempt(5);
+    assert_eq!(child["parent_invocation"], parent["consumer_invocation"]);
+    assert_eq!(child["parent_invocation_scope"], parent["invocation_scope"]);
+    assert_eq!(child["parent_model_turn"], parent["model_turn"]);
+    assert_eq!(child["model_turn"], 0);
+    assert!(openrust::support::Str::is_ulid(
+        child["parent_tool_invocation"].as_str().unwrap()
+    ));
+    assert_ne!(child["consumer_invocation"], parent["consumer_invocation"]);
+    assert_eq!(
+        resumed["consumer_invocation"],
+        parent["consumer_invocation"]
+    );
+    assert_eq!(resumed["model_turn"], 1);
+    assert!(resumed["parent_invocation"].is_null());
+    Ok(())
+}
+
 async fn send(
     app: &mut TestApp,
     path: &str,
