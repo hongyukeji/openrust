@@ -119,7 +119,7 @@ impl AnthropicBlock {
                     );
                 Ok(None)
             }
-            (Some("tool_use"), Some("input_json_delta")) => {
+            (Some("tool_use" | "server_tool_use"), Some("input_json_delta")) => {
                 if !self.value["input"].as_object().is_some_and(Map::is_empty) {
                     return Err(AiError::InvalidToolArguments);
                 }

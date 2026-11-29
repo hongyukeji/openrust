@@ -768,7 +768,12 @@ async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
             .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/claude-search-result", || async {
-                    let agent = agent("");
+                    let agent = agent("").with_provider_options(
+                        "anthropic",
+                        ProviderTool::options([ProviderTool::WebSearch {
+                            allowed_domains: vec!["example.com".into()],
+                        }]),
+                    );
                     let response = agent.prompt("check").await.unwrap();
                     let result = &response.steps[0].provider_tool_results[0];
                     assert_eq!(result.id.as_deref(), Some("srvtoolu_fixture"));
@@ -813,7 +818,16 @@ async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
         ),
     )?;
     app.get("/claude-search-result").await?.assert_ok();
-    assert_eq!(requests.await?.len(), 2);
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 2);
+    for request in requests {
+        assert_eq!(
+            request["tools"],
+            json!([{
+                "type":"web_search_20250305","name":"web_search","allowed_domains":["example.com"]
+            }])
+        );
+    }
     Ok(())
 }
 
@@ -1572,6 +1586,9 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
 async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
     let thinking =
         json!({"type":"thinking","thinking":"fixture","signature":"opaque-claude-signature"});
+    let search = json!({"type":"web_search_tool_result","tool_use_id":"srvtoolu_fixture",
+        "content":[{"type":"web_search_result","title":"Docs","url":"https://example.test/anthropic",
+        "encrypted_content":"opaque-search-fixture"}]});
     let gemini_call = json!({
         "functionCall":{"id":"call_fixture","name":"lookup","args":{"sku":"demo"}},
         "thoughtSignature":"opaque-gemini-signature",
@@ -1583,7 +1600,10 @@ async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
             "usageMetadata":{"promptTokenCount":6,"candidatesTokenCount":2}}),
     ];
     let (anthropic, anthropic_calls) = native_fixture("v1", "messages", "x-api-key", "fixture-key", vec![
-        json!({"stop_reason":"tool_use","content":[thinking,{"type":"tool_use","id":"call_fixture","name":"lookup","input":{"sku":"demo"}}],"usage":{"input_tokens":5,"output_tokens":1}}),
+        json!({"stop_reason":"tool_use","content":[thinking,
+            {"type":"server_tool_use","id":"srvtoolu_fixture","name":"web_search","input":{"query":"demo"}},
+            search,{"type":"tool_use","id":"call_fixture","name":"lookup","input":{"sku":"demo"}}],
+            "usage":{"input_tokens":5,"output_tokens":1,"server_tool_use":{"web_search_requests":1}}}),
         json!({"stop_reason":"end_turn","content":[{"type":"text","text":"four remaining",
             "citations":[{"type":"web_search_result_location","url":"https://example.test/anthropic","title":"Source"}]}],
             "usage":{"input_tokens":6,"output_tokens":2}}),
@@ -1602,7 +1622,37 @@ async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
             .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/claude", || async {
-                    check_tools("anthropic").await;
+                    let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                    let response = agent("")
+                        .with_tools(vec![tool.clone()])
+                        .with_provider_options(
+                            "anthropic",
+                            ProviderTool::options([ProviderTool::WebSearch {
+                                allowed_domains: Vec::new(),
+                            }]),
+                        )
+                        .prompt_with(
+                            "Check demo.",
+                            PromptOptions {
+                                provider: Some("anthropic"),
+                                ..PromptOptions::default()
+                            },
+                        )
+                        .await
+                        .unwrap();
+                    assert_eq!(response.text, "four remaining");
+                    assert_eq!(response.tool_calls.len(), 1);
+                    assert_eq!(response.tool_results.len(), 1);
+                    assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                    assert_eq!(response.steps[0].usage.server_tool_calls, Some(1));
+                    let results = &response.steps[0].provider_tool_results;
+                    assert_eq!(results.len(), 1);
+                    assert_eq!(results[0].id.as_deref(), Some("srvtoolu_fixture"));
+                    assert!(
+                        !serde_json::to_string(&response.steps[0])
+                            .unwrap()
+                            .contains("opaque-search-fixture")
+                    );
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
                 Route::get("/gemini", || async {
@@ -1621,11 +1671,17 @@ async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
     assert_eq!(app.get("/claude").await?.status(), StatusCode::OK);
     assert_eq!(app.get("/gemini").await?.status(), StatusCode::OK);
     let claude = anthropic_calls.await?;
+    assert_eq!(claude[0]["tools"], claude[1]["tools"]);
     assert_eq!(
-        claude[0]["tools"][0]["input_schema"]["required"],
+        claude[0]["tools"][0],
+        json!({"type":"web_search_20250305","name":"web_search"})
+    );
+    assert_eq!(
+        claude[0]["tools"][1]["input_schema"]["required"],
         json!(["sku"])
     );
     assert_eq!(claude[1]["messages"][1]["content"][0], thinking);
+    assert_eq!(claude[1]["messages"][1]["content"][2], search);
     let result = &claude[1]["messages"][2]["content"][0];
     assert_eq!(result["type"], "tool_result");
     assert_eq!(result["tool_use_id"], "call_fixture");

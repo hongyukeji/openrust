@@ -13,9 +13,9 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentPrompt, AgentResponse, AiError, AiResult, Attachment, MessageRole, ModelCatalog,
-    StepEventStream, StepResponse, StepTextGateway, StreamableAgentResponse, TextEndpoint,
-    TextModelTier, TextPrompt, TextProvider, ToolCall, ToolChoice, ToolDefinition, ToolResult,
-    ToolStep, UrlCitation, Usage,
+    ProviderTool, StepEventStream, StepResponse, StepTextGateway, StreamableAgentResponse,
+    TextEndpoint, TextModelTier, TextPrompt, TextProvider, ToolCall, ToolChoice, ToolDefinition,
+    ToolResult, ToolStep, UrlCitation, Usage,
     connection::{Authorization, Connection},
     files::{FileProvider, WorkspaceFileProtocol, WorkspaceFileProvider},
     models::ListedModel,
@@ -137,7 +137,36 @@ impl AnthropicTextProvider {
             body["output_config"] =
                 json!({"format":{"type":"json_schema","schema":output.object_schema()}});
         }
-        apply_provider_options(&mut body, prompt.provider_options, false)?;
+        if let Some(options) = prompt
+            .provider_options
+            .filter(|options| options.contains_key("tools"))
+        {
+            let mut options = options.clone();
+            let definitions: Vec<ProviderTool> = serde_json::from_value(
+                options
+                    .remove("tools")
+                    .ok_or(AiError::InvalidProviderOptions)?,
+            )
+            .map_err(|_| AiError::InvalidProviderOptions)?;
+            apply_provider_options(&mut body, Some(&options), false)?;
+            if let [tool @ ProviderTool::WebSearch { allowed_domains }] = definitions.as_slice() {
+                if !tool.is_valid() {
+                    return Err(AiError::InvalidProviderOptions);
+                }
+                let mut definition = json!({"type":"web_search_20250305","name":"web_search"});
+                if !allowed_domains.is_empty() {
+                    definition["allowed_domains"] = json!(allowed_domains);
+                }
+                body["tools"] = json!([definition]);
+                if prompt.tool_choice == Some(&ToolChoice::None) {
+                    body["tool_choice"] = json!({"type":"none"});
+                }
+            } else if !definitions.is_empty() {
+                return Err(AiError::InvalidProviderOptions);
+            }
+        } else {
+            apply_provider_options(&mut body, prompt.provider_options, false)?;
+        }
         Ok(body)
     }
 
@@ -364,7 +393,7 @@ impl StepTextGateway for AnthropicTextProvider {
     ) -> HttpFuture<'a, AiResult<StepEventStream>> {
         Box::pin(async move {
             let mut body = self.tool_payload(prompt, tools, history)?;
-            if tools.is_empty() {
+            if body["tools"].as_array().is_some_and(Vec::is_empty) {
                 body.as_object_mut()
                     .ok_or(AiError::InvalidResponse)?
                     .remove("tools");
@@ -404,15 +433,17 @@ impl AnthropicTextProvider {
             let results = Self::tool_results_content(&step.results);
             messages.push(json!({"role":"user","content":results}));
         }
-        body["tools"] = tools
-            .iter()
-            .map(|tool| {
-                json!({
-                    "name":tool.name,"description":tool.description,"input_schema":tool.schema,
-                })
-            })
-            .collect::<Vec<_>>()
-            .into();
+        let mut definitions = match body["tools"].take() {
+            Value::Array(definitions) => definitions,
+            _ => Vec::new(),
+        };
+        if !definitions.is_empty() && tools.iter().any(|tool| tool.name == "web_search") {
+            return Err(AiError::InvalidTools);
+        }
+        definitions.extend(tools.iter().map(|tool| {
+            json!({"name":tool.name,"description":tool.description,"input_schema":tool.schema})
+        }));
+        body["tools"] = definitions.into();
 
         if let Some(choice) = prompt.tool_choice.filter(|_| !tools.is_empty()) {
             if !body["thinking"].is_null()
