@@ -71,6 +71,7 @@
   - [x] Windows x64 的 SQLite 会话与工具套件共 24 项通过。流式 Fake 暂停后，恢复流先交付获批的工具结果，再发送同一批次的下一条审批。替换 Fake 后，旧快照恢复返回 `ApprovalNotFound`，替换实例收到零次提示。组合调试用例使用 `RUST_MIN_STACK=8388608`。日志见 `target/tmp/ai-f03-1d24ab7ba/s09-approval-fake-stream-windows.log`。
   - [x] Windows x64 的 SQLite 会话和工具套件共 24 项通过。持久化快照绑定同一应用内安装的 Fake 实例。通过公开会话 API 验证暂停、批准原参数、编辑后执行、拒绝并将原因交给模型、再次暂停。对下一批提交上一批的决定会被拒绝，完成后重复提交返回已消费。流式审批 Fake 待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s09-approval-fake-windows.log`。
 - [ ] **S10 远端 URL 附件**。按驱动核对支持的类型、访问约束、下载上限、普通与流式行为。
+  - [x] Windows x64 的 OpenAI Responses 流式回环通过。隔离快照中的探针实际下载公开 PDF 和 PNG，并在同一历史用户消息中传入。回环服务核对 `input_file` 与 `input_image` 数据 URI，响应完成 SSE 流。日志见 `target/tmp/ai-f03-1d24ab7ba/s10-openai-remote-sse-windows.log`。普通请求与其他驱动矩阵继续待验收。
   - [x] Windows x64 通过公开 HTTPS 下载 W3C 的 13,264 字节 PDF，验证 MIME 和文件签名。公开图片重定向返回 HTTP 302。回环服务器以分块传输发送 50,000,000 字节且省略 Content-Length，下载返回 `MediaTooLarge`。7 项单元测试和 1 项公开 HTTPS 探针通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s10-download-boundaries-windows.log`。[W3C PDF 夹具](https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf)
   - [x] Windows x64 使用公开 HTTPS 夹具通过 `ImageAttachment::from_url` 下载 8090 字节，核对 PNG 签名和 `image/png`。日志见 `target/tmp/ai-f03-1d24ab7ba/s10-public-https-windows.log`。
   - [x] SDK 提供图片和文档的 `from_url` 构造入口。下载使用公开 HTTPS、固定已验证的解析地址、禁止重定向，响应正文上限为 49,999,999 字节。Windows x64 单元、图像与文本测试共 18 项通过，新增用例验证普通 HTTP、带凭据或片段的 URL、私有网段和回环地址在连接前被拒绝。有效 HTTPS 下载、实际超限及逐驱动普通与流式请求仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s10-remote-attachment-windows.log`。[Laravel AI 附件契约](https://laravel.com/framework/docs/12.x/ai-sdk)
