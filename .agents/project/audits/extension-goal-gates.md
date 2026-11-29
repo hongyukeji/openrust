@@ -43,6 +43,10 @@ ZIP SHA-256 为 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d50
 
 以 `6a7874a3c` 的 Linux ARM64 九扩展验收数据库为起点，用 `d50065ec2` 的 Windows x64 ZIP 解包运行两轮。完整的 58 项迁移账本直接通过幂等检查。第二轮先用旧制品回滚一项内容审核音轨迁移，再用 Windows 制品补齐，恢复到相同的 58 项迁移，重跑无待迁移项。两轮均通过 SQLite 完整性检查，并核对用户行、应用密钥及存储样本。首轮验收脚本清理时仍持有 SQLite 连接，修正连接关闭后两轮通过。脚本和日志见 `target/tmp/native-win-d50065ec2/upgrade/`。正式交付快照及实际生产数据库的升级仍按 REL-V01 验收。
 
+#### Windows 独立部署的工作目录与应用根目录
+
+从 `d50065ec2` 的 ZIP 解包，程序目录、独立应用根目录和调用方工作目录均使用带中文和空格的路径。由包含无效配置的独立工作目录启动，分别验证默认以 EXE 目录为根和通过绝对 `APP_BASE_PATH` 指定根目录。两个场景都读取对应根目录的 `.env`、在该目录下的 SQLite 完成 58 项迁移并确认重跑幂等，生成配置和路由缓存后，`/up`、`/`、`/api` 均返回 200，Ctrl+C 关停状态均为 0。调用方目录仅保留原夹具文件。证据见 `target/tmp/native-win-d50065ec2/root-path/`。当前会话没有管理员令牌，Windows 服务管理器及无 MSVC 工具链的安装环境仍待验收。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
