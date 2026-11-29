@@ -18,6 +18,100 @@ use tokio::{
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
 
 #[tokio::test]
+async fn gemini_interactions_images_require_a_successful_terminal_response()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    let upstream = TcpListener::bind("127.0.0.1:0").await?;
+    let address = upstream.local_addr()?;
+    let fixture = tokio::spawn(async move {
+        for state in ["completed", "requires_action", "failed"] {
+            let (socket, _) = timeout(Duration::from_secs(5), upstream.accept()).await??;
+            let mut socket = BufReader::new(socket);
+            let mut line = String::new();
+            socket.read_line(&mut line).await?;
+            assert_eq!(line.trim_end(), "POST /v1beta/interactions HTTP/1.1");
+            let mut headers = http::HeaderMap::new();
+            loop {
+                line.clear();
+                assert_ne!(socket.read_line(&mut line).await?, 0);
+                if line == "\r\n" {
+                    break;
+                }
+                let (name, value) = line.split_once(':').unwrap();
+                headers.insert(
+                    http::HeaderName::from_bytes(name.as_bytes())?,
+                    value.trim().parse()?,
+                );
+            }
+            assert_eq!(headers["x-goog-api-key"], "gemini-fixture");
+            let mut payload = vec![0; headers["content-length"].to_str()?.parse()?];
+            socket.read_exact(&mut payload).await?;
+            assert_eq!(
+                serde_json::from_slice::<Value>(&payload)?,
+                json!({
+                    "model":"fixture-image","store":false,
+                    "input":[{"type":"text","text":"Draw a pear"}],
+                    "response_format":{"type":"image","image_size":"2K","aspect_ratio":"16:9"}
+                })
+            );
+            let response = json!({
+                "status":state,"model":"resolved-image",
+                "steps":[{"type":"model_output","content":[{"type":"image","data":PNG,"mime_type":"image/png"}]}],
+                "usage":{"total_input_tokens":10,"total_output_tokens":12,"total_thought_tokens":3,
+                    "output_tokens_by_modality":[{"modality":"image","tokens":12}]}
+            }).to_string();
+            socket.get_mut().write_all(format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                response.len()
+            ).as_bytes()).await?;
+        }
+        Ok::<_, Box<dyn Error + Send + Sync>>(())
+    });
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/gemini-interactions-image", || async {
+                    let request = || {
+                        Image::of("Draw a pear")
+                            .unwrap()
+                            .size("16:9")
+                            .quality("medium")
+                    };
+                    let response = request().generate().await.unwrap();
+                    assert_eq!(response.model, "resolved-image");
+                    assert_eq!(response.usage.tokens.prompt_tokens, Some(10));
+                    assert_eq!(response.usage.tokens.completion_tokens, Some(15));
+                    assert_eq!(response.usage.image_output_tokens, Some(12));
+                    assert_eq!(
+                        response.first_image().unwrap().content(),
+                        Str::from_base64(PNG).unwrap()
+                    );
+                    for _ in 0..2 {
+                        assert!(matches!(
+                            request().generate().await,
+                            Err(AiError::InvalidResponse)
+                        ));
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_IMAGE_PROVIDER=gemini\nGEMINI_IMAGE_MODEL=fixture-image\nGEMINI_URL=http://{address}/v1beta\nGEMINI_API_KEY=gemini-fixture\n"
+        ),
+    )?;
+    app.get("/gemini-interactions-image").await?.assert_ok();
+    fixture.await??;
+    Ok(())
+}
+
+#[tokio::test]
 async fn sdk_image_generation_edits_and_storage_use_the_public_entry_points()
 -> Result<(), Box<dyn Error + Send + Sync>> {
     let upstream = TcpListener::bind("127.0.0.1:0").await?;

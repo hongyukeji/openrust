@@ -37,6 +37,7 @@
   - [x] Windows x64 工具套件 15 项通过。启用 `forward_usage_context` 的两次流式调用和一次普通调用共九次回环请求。每次调用的主连接和备用连接首轮共用 26 位调用 ID，模型轮次均为 0。工具续轮保留同一 ID，轮次递增至 1。三个调用的 ID 互不相同，工具各执行一次。日志见 `target/tmp/ai-f03-1d24ab7ba/s02-failover-invocation-windows.log`。
   - [x] Windows x64 工具套件 15 项通过。新增回环用例从公开 `Agent::prompt` 和 `Agent::stream` 各执行一次带中间件的提示。两次主连接均返回 503，应用得到 `ProviderOverloaded(503)`，每次调用只运行一次中间件并发送一次原提示，两个调用 ID 各自独立。套件同时复验分步模型与指令覆写、短路和工具副作用。日志见 `target/tmp/ai-f03-1d24ab7ba/s02-middleware-failure-windows.log`。
 - [ ] **S03 Gemini Interactions**。独立于 GenerateContent 核对结构化输出、工具续步、流、用量与终态。
+  - [x] Windows x64 图像套件两项通过。Gemini `Image::generate` 实际发送三次回环 `/v1beta/interactions` 请求，核对 `store: false`、图像输出规格和凭据。已完成响应按 `model_output` 返回原 PNG 并保留上游模型、图像 Token 与推理用量。`requires_action` 和 `failed` 即使包含图像也返回错误。Agent 文本当前使用 GenerateContent，Interactions 的结构化文本、工具续步与流仍待实现和验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s03-gemini-interactions-image-windows.log`。
 - [ ] **S04 xAI Responses 响应 ID 续接**。覆盖原生有状态续接、关闭存储、无权引用和本地历史回放回归。
 - [ ] **S05 Groq 内置工具**。分别核对浏览器搜索和代码执行的声明、事件、结果、能力门控及错误。
 - [ ] **S06 原生供应商工具结果与用量**。验证公开结果、引用、调用次数及费用的数据来源和关联。
