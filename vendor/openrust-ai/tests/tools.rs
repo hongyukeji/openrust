@@ -642,6 +642,97 @@ async fn anthropic_stream_preserves_an_overload_after_visible_output() -> TestRe
 }
 
 #[tokio::test]
+async fn anthropic_tool_stream_only_fails_over_before_execution() -> TestResult {
+    use futures_util::StreamExt;
+
+    const OVERLOAD: &str = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"private upstream detail\"}}\n\n";
+    let tool_stream = concat!(
+        "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"content\":[],\"model\":\"fixture\"}}\n\n",
+        "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"call_fixture\",\"name\":\"lookup\",\"input\":{\"sku\":\"demo\"}}}\n\n",
+        "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+        "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"tool_use\"}}\n\n",
+        "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n",
+    );
+    let (claude, requests) = http_fixture(
+        "v1",
+        "messages",
+        "x-api-key",
+        "fixture-key",
+        vec![
+            ("text/event-stream", OVERLOAD.into()),
+            ("text/event-stream", tool_stream.into()),
+            ("text/event-stream", OVERLOAD.into()),
+        ],
+    )
+    .await;
+    let (backup, backup_requests) = http_fixture("v1", "chat/completions", "authorization", "Bearer fixture-key",
+        vec![("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"backup\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".into())]).await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/claude-tool-overload", || async {
+                    for committed in [false, true] {
+                        let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                        let mut events = agent("")
+                            .with_tools(vec![tool.clone()])
+                            .with_providers([
+                                ProviderTarget::new("anthropic"),
+                                ProviderTarget::new("deepseek"),
+                            ])
+                            .stream("Fixture")
+                            .await
+                            .unwrap()
+                            .into_stream();
+                        let mut text = String::new();
+                        let mut terminal_error = None;
+                        while let Some(event) = events.next().await {
+                            match event {
+                                Ok(event) => {
+                                    if let StreamEventData::TextDelta { delta, .. } = event.data {
+                                        text.push_str(&delta);
+                                    }
+                                }
+                                Err(error) => {
+                                    assert!(!error.to_string().contains("private upstream detail"));
+                                    terminal_error = Some(error);
+                                    break;
+                                }
+                            }
+                        }
+                        if committed {
+                            assert_eq!(terminal_error, Some(AiError::ProviderOverloaded(529)));
+                            assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                        } else {
+                            assert_eq!(terminal_error, None);
+                            assert_eq!(text, "backup");
+                            assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                        }
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "ANTHROPIC_URL={claude}\nANTHROPIC_MODEL=fixture\nANTHROPIC_API_KEY=fixture-key\nDEEPSEEK_URL={backup}\nDEEPSEEK_MODEL=fixture\nDEEPSEEK_API_KEY=fixture-key\n"
+        ),
+    )?;
+    app.get("/claude-tool-overload").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 3);
+    assert_eq!(
+        requests[2]["messages"][2]["content"][0]["tool_use_id"],
+        "call_fixture"
+    );
+    assert_eq!(backup_requests.await?.len(), 1);
+    Ok(())
+}
+
+#[tokio::test]
 async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
     let thinking =
         json!({"type":"thinking","thinking":"fixture","signature":"opaque-claude-signature"});
