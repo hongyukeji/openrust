@@ -1313,3 +1313,5 @@ F04 Windows x64 开发构建的发布与生成验收使用 1d24ab7ba 固定源�
 F04 Windows x64 独立消费者用 Rust 1.95.0 和固定源码快照 1d24ab7ba 的开发库产物编译、链接并运行四个生成类型。消费者读取普通和结构化 Agent 指令、工具名称，并将生成的中间件装配为 AgentMiddleware trait 对象。源码和可执行文件位于 target/tmp/ai-f03-1d24ab7ba/publish-probe，运行日志为 generated-consumer-run.log。Release HTTP、Artisan 和 Worker 验收仍开放。
 
 F04 Windows x64 仅 SDK Release 制品通过 Artisan 发布 1 份 SDK 配置、4 份模板和 2 份迁移并生成 4 种类型。生成源码与独立优化消费者编译并加载的源码逐文件 SHA-256 一致。日志位于 target/tmp/ai-f03-1d24ab7ba/release-sdk-publish.log 和 generated-consumer-release-run.log。HTTP 和 Worker 的消费链路仍需验收。
+
+F04 Windows x64 独立 HTTP 消费者使用 Rust 1.95.0 优化编译，链接仅 SDK Release 库，直接编译发布配置和四份生成源码。真实 HTTP 请求触发两次本地 Responses 调用。普通链路挂载生成工具和中间件，上游收到工具定义，返回 matrix text 和 8 个输入 Token。结构化 Agent 返回 value=matrix。工具执行和独立 Worker 仍待验收。证据位于 target/tmp/ai-f03-1d24ab7ba/f04-http-run.log。
