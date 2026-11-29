@@ -668,7 +668,12 @@ async fn read_request(
 
 #[tokio::test]
 async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestResult {
-    use openrust_ai::{EmbeddingPart, Embeddings, MultimodalEmbeddingsPrompt};
+    use openrust::support::Str;
+    use openrust_ai::{
+        EmbeddingPart, Embeddings, ImageAttachment, MultimodalEmbeddingsPrompt, TranscriptionAudio,
+    };
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
+    const WAV: &[u8] = b"RIFF\x28\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x04\x00\x00\x00\x00\x00\x05\x00";
     let (url, requests) = upstream(
         "POST",
         "/private/v1/models/gemini-embedding-2:batchEmbedContents",
@@ -688,11 +693,15 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
                     let document =
                         DocumentAttachment::from_bytes("fixture.pdf", b"%PDF-1.4".as_slice())
                             .unwrap();
+                    let image =
+                        ImageAttachment::from_bytes(Str::from_base64(PNG).unwrap()).unwrap();
+                    let audio = TranscriptionAudio::from_bytes(WAV).unwrap();
                     let first = [
                         EmbeddingPart::Text("caption"),
                         EmbeddingPart::Document(&document),
+                        EmbeddingPart::Image(&image),
                     ];
-                    let second = [EmbeddingPart::Text("query")];
+                    let second = [EmbeddingPart::Text("query"), EmbeddingPart::Audio(&audio)];
                     let prompt = MultimodalEmbeddingsPrompt {
                         inputs: &[&first, &second],
                         model: "models/gemini-embedding-2",
@@ -705,6 +714,22 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
                     assert_eq!(result.embeddings, [vec![1.0, 2.0], vec![3.0, 4.0]]);
                     assert_eq!(result.usage.prompt_tokens, Some(7));
                     assert_eq!(result.model, "gemini-embedding-2");
+                    assert_eq!(
+                        Embeddings::generate_multimodal(Some("openai"), prompt)
+                            .await
+                            .unwrap_err(),
+                        AiError::EndpointNotSupported
+                    );
+                    let empty = MultimodalEmbeddingsPrompt {
+                        inputs: &[&[]],
+                        ..prompt
+                    };
+                    assert_eq!(
+                        Embeddings::generate_multimodal(Some("gemini"), empty)
+                            .await
+                            .unwrap_err(),
+                        AiError::InvalidPrompt
+                    );
                     "verified"
                 })?;
                 Ok(())
@@ -720,9 +745,12 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
         bodies,
         [json!({"requests":[
             {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[
-                {"text":"caption"},{"inlineData":{"mimeType":"application/pdf","data":"JVBERi0xLjQ="}}
+                {"text":"caption"},{"inlineData":{"mimeType":"application/pdf","data":"JVBERi0xLjQ="}},
+                {"inlineData":{"mimeType":"image/png","data":PNG}}
             ]}},
-            {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[{"text":"query"}]}}
+            {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[
+                {"text":"query"},{"inlineData":{"mimeType":"audio/wav","data":Str::to_base64(WAV)}}
+            ]}}
         ]})]
     );
     Ok(())
