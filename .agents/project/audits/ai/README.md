@@ -18,7 +18,9 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 Rust 1.95.0 独立优化消费者实际执行两次成功提示，并核对两对事件。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-consumer-probe.log。
 
-同一消费者另通过 `Agent::fake_with` 从 `RecordedPrompt` 生成流式文本。调用 `Agent::stream` 后先收到 `StreamingAgent`，经 `StreamableAgentResponse::each` 读到文本及唯一终帧后再收到 `AgentStreamed`。两事件与终态响应的调用 ID 一致。闭包返回 `AiError::FakeExhausted` 时，非流式提示返回同一错误，`AgentFailed` 保留原提示及本次调用 ID。`Ai::fake_responses` 接受 `FakeTextResult::Structured`，具名结构化 Agent 取得预期字段，Fake 同时记录 Schema。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-stream-probe.log。队列正向派发记录、流消费中途失败和其他 SDK 契约继续按所属类型复验。
+同一消费者另通过 `Agent::fake_with` 从 `RecordedPrompt` 生成流式文本。调用 `Agent::stream` 后先收到 `StreamingAgent`，经 `StreamableAgentResponse::each` 读到文本及唯一终帧后再收到 `AgentStreamed`。两事件与终态响应的调用 ID 一致。闭包返回 `AiError::FakeExhausted` 时，非流式提示返回同一错误，`AgentFailed` 保留原提示及本次调用 ID。`Ai::fake_responses` 接受 `FakeTextResult::Structured`，具名结构化 Agent 取得预期字段，Fake 同时记录 Schema。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-stream-probe.log。流消费中途失败和其他 SDK 契约继续按所属类型复验。
+
+Windows x64 SDK 开发构建经应用 HTTP Kernel 使用 `Agent::queue_with` 派发具名 Agent。空提示和未注册回调在派发前拒绝，Fake 只记录有效载荷的供应商连接、模型及超时，派发进程未执行提示。SQLite 中的任务由独立进程运行 Artisan Worker 消费，恢复 Agent 状态并执行一次自身的 Fake 与具名完成回调。任务表与失败表最终为空，回环上游未收到连接。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-queue-rebuild.log。
 
 ## AI-01 非流式文本
 
