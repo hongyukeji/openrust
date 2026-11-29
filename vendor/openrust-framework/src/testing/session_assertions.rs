@@ -248,12 +248,14 @@ impl TestResponse {
                 let expected = wrap(&value);
                 let messages = wrap(messages);
                 for expected in expected {
-                    let expected = expected.as_str().expect("预期错误消息必须为字符串");
                     assert!(
-                        !expected.is_empty()
-                            && messages.iter().any(|message| message
-                                .as_str()
-                                .is_some_and(|message| message.contains(expected))),
+                        messages.iter().any(|message| {
+                            if message.is_null() || message.is_array() || message.is_object() {
+                                return false;
+                            }
+                            let message = crate::support::input_scalars::string(message.clone());
+                            validation_message_contains(&message, &expected)
+                        }),
                         "JSON 缺少错误消息 {field}: {expected}\n实际验证错误 {actual}\n{}",
                         self.response_diagnostic()
                     );
@@ -370,10 +372,10 @@ impl TestResponse {
                 .unwrap_or_else(|| panic!("Session 缺少错误 {field}"));
             if key.is_some() {
                 for expected in wrap(&value) {
-                    let expected = expected.as_str().expect("错误消息必须为字符串");
                     assert!(
-                        !expected.is_empty()
-                            && actual.iter().any(|message| message.contains(expected)),
+                        actual
+                            .iter()
+                            .any(|message| validation_message_contains(message, &expected)),
                         "Session 缺少错误消息 {field}: {expected}{}",
                         self.response_diagnostic()
                     );
@@ -417,6 +419,15 @@ fn field_name(value: &Value) -> Cow<'_, str> {
             .expect("字段名必须为字符串或整数")
             .to_string(),
     )
+}
+
+fn validation_message_contains(message: &str, expected: &Value) -> bool {
+    wrap(expected).into_iter().any(|needle| {
+        !needle.is_array()
+            && !needle.is_object()
+            && needle.as_str() != Some("")
+            && message.contains(&crate::support::input_scalars::string(needle))
+    })
 }
 
 fn json_error_field<'a>(errors: &'a Value, key: &str) -> Option<&'a Value> {

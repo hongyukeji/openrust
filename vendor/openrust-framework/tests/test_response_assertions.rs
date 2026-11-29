@@ -880,6 +880,35 @@ async fn session_batch_assertions_accept_integer_field_selectors() {
 }
 
 #[tokio::test]
+async fn validation_assertions_compare_scalar_message_fragments() {
+    let mut app = app();
+    let fixture = serde_json::json!({
+        "body": r#"{"errors":{"code":[42,"Error 123"]}}"#,
+        "session": {"errors": {"default": {"code": ["Error 123"]}}},
+    });
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response.assert_json_validation_errors_at(
+        &serde_json::json!({"code":[42, ["missing", 123]]}),
+        "errors",
+    );
+    for fragment in [serde_json::json!(""), serde_json::json!(999)] {
+        fails(&response, |response| {
+            response
+                .assert_json_validation_errors_at(&serde_json::json!({"code":fragment}), "errors");
+        });
+    }
+    response.assert_invalid(Some(&serde_json::json!({"code":123})), "default", "errors");
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();
