@@ -616,6 +616,8 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "file-body-duplicate",
             "file-job",
             "file-body-foreign",
+            "file-job",
+            "file-body-truncated",
             "file-job-pending",
             "file-job-pending",
             "file-job",
@@ -638,7 +640,6 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             "cancelled",
             "cancelled",
             "file-job",
-            "file-body",
             "delete-output",
             "file-job",
             "file-job",
@@ -656,7 +657,11 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                 "get-second" | "content" | "file-job" | "file-job-pending" => {
                     "GET /v1beta/batches/private-second HTTP/1.1"
                 }
-                "file-body" | "file-body-pending" | "file-body-duplicate" | "file-body-foreign" => {
+                "file-body"
+                | "file-body-pending"
+                | "file-body-duplicate"
+                | "file-body-foreign"
+                | "file-body-truncated" => {
                     "GET /download/v1beta/files/image-results:download?alt=media HTTP/1.1"
                 }
                 "delete-output" => "DELETE /v1beta/files/image-results HTTP/1.1",
@@ -757,7 +762,7 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
             }
             if matches!(
                 operation,
-                "file-body" | "file-body-duplicate" | "file-body-foreign"
+                "file-body" | "file-body-duplicate" | "file-body-foreign" | "file-body-truncated"
             ) {
                 let content = json!({"candidates":[{"content":{"parts":[
                     {"inlineData":{"mimeType":"image/png","data":BATCH_PNG}}
@@ -767,11 +772,21 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
                     "file-body-foreign" => "image.foreign.foreign",
                     _ => "image.square.square_02",
                 };
-                let body = [
+                let rows = [
                     json!({"key":"image.square.square_01","response":content}),
                     json!({"key":second_key,"response":content}),
                     json!({"key":"image.triangle.triangle","status":{"code":13,"message":"private failure"}}),
-                ].map(|row| row.to_string()).join("\n");
+                ];
+                let count = if operation == "file-body-truncated" {
+                    2
+                } else {
+                    rows.len()
+                };
+                let body = rows[..count]
+                    .iter()
+                    .map(Value::to_string)
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 socket.get_mut().write_all(format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: application/jsonl\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                     body.len()
@@ -961,7 +976,11 @@ async fn image_batch_catalog_and_native_submission_enforce_model_permissions() -
         app.call(export("text-caller")?).await?.status(),
         StatusCode::NOT_FOUND
     );
-    for request in [delete("image-caller")?, export("image-caller")?] {
+    for request in [
+        delete("image-caller")?,
+        export("image-caller")?,
+        delete("image-caller")?,
+    ] {
         assert_eq!(app.call(request).await?.status(), StatusCode::BAD_GATEWAY);
     }
     let pending_record = app.call(delete_record()?).await?;

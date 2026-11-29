@@ -891,7 +891,12 @@ pub(super) async fn delete_image_results(
         return Ok(job);
     }
     let file = download::upstream_file(&job).map(str::to_owned);
-    if let Some(file) = &file {
+    if let Some(file) = &file
+        && !store
+            .gemini_batch_has_settlement(batch)
+            .await
+            .map_err(|_| storage_error())?
+    {
         match download::result_stream(store, batch, target, file, true).await {
             Ok(stream) => {
                 futures_util::pin_mut!(stream);
