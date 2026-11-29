@@ -821,6 +821,7 @@ async fn gemini_interactions_returns_structured_text_and_reported_usage() -> Tes
             (200, completed(r#"{"name":"pear"}"#)),
             (200, completed("invalid JSON")),
             (200, json!({"status":"requires_action","steps":[]})),
+            (200, completed("History received")),
         ],
     )
     .await;
@@ -852,6 +853,17 @@ async fn gemini_interactions_returns_structured_text_and_reported_usage() -> Tes
                         prompt.prompt("Pending").await.unwrap_err(),
                         AiError::InvalidResponse
                     );
+                    let pdf = DocumentAttachment::from_bytes("sample.pdf", b"%PDF-1.4".as_slice())
+                        .unwrap();
+                    let output = agent("")
+                        .with_messages([
+                            Message::user_with_attachments("Earlier", [pdf]),
+                            Message::assistant("Understood"),
+                        ])
+                        .prompt("Continue")
+                        .await
+                        .unwrap();
+                    assert_eq!(output.text, "History received");
                     "verified"
                 })?;
                 Ok(())
@@ -865,7 +877,7 @@ async fn gemini_interactions_returns_structured_text_and_reported_usage() -> Tes
     )?;
     app.get("/gemini-interactions").await?.assert_ok();
     let calls = server.await?;
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 4);
     assert_eq!(
         calls[0],
         json!({"model":"fixture","input":"A pear","store":false,
@@ -882,6 +894,14 @@ async fn gemini_interactions_returns_structured_text_and_reported_usage() -> Tes
     assert_eq!(
         calls[0]["response_format"]["schema"]["required"],
         json!(["name"])
+    );
+    assert_eq!(
+        calls[3],
+        json!({"model":"fixture","store":false,"input":[
+            {"type":"user_input","content":[{"type":"text","text":"Earlier"},{"type":"document","mime_type":"application/pdf","data":"JVBERi0xLjQ="}]},
+            {"type":"model_output","content":[{"type":"text","text":"Understood"}]},
+            {"type":"user_input","content":[{"type":"text","text":"Continue"}]}
+        ]})
     );
     Ok(())
 }

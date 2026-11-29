@@ -1,19 +1,18 @@
 use std::time::Duration;
 
+use openrust::support::Str;
 use serde_json::{Value, json};
 
 use crate::{
-    AgentPrompt, AgentResponse, AiError, AiResult, FinishReason, Usage, connection::Connection,
-    text::validate,
+    AgentPrompt, AgentResponse, AiError, AiResult, Attachment, FinishReason, MessageRole, Usage,
+    connection::Connection, text::validate,
 };
 
 pub(super) async fn generate_text(
     connection: &Connection,
     prompt: &AgentPrompt<'_>,
 ) -> AiResult<AgentResponse> {
-    if !prompt.messages.is_empty()
-        || !prompt.attachments.is_empty()
-        || prompt.tool_choice.is_some()
+    if prompt.tool_choice.is_some()
         || prompt
             .provider_options
             .is_some_and(|options| !options.is_empty())
@@ -21,7 +20,7 @@ pub(super) async fn generate_text(
         return Err(AiError::EndpointNotSupported);
     }
     let model = super::validated_model_id(prompt.text.model)?;
-    let mut body = json!({"model": model, "input": prompt.text.prompt, "store": false});
+    let mut body = json!({"model": model, "input": text_input(prompt)?, "store": false});
     if !prompt.text.instructions.is_empty() {
         body["system_instruction"] = prompt.text.instructions.into();
     }
@@ -73,6 +72,51 @@ pub(super) async fn generate_text(
         steps: Vec::new(),
     }
     .with_step(FinishReason::Stop))
+}
+
+fn text_input(prompt: &AgentPrompt<'_>) -> AiResult<Value> {
+    if prompt.messages.is_empty() && prompt.attachments.is_empty() {
+        return Ok(prompt.text.prompt.into());
+    }
+    let mut steps = Vec::with_capacity(prompt.messages.len() + 1);
+    for message in prompt.messages {
+        if !message.tool_calls.is_empty()
+            || !message.tool_results.is_empty()
+            || message.provider_replay.is_some()
+        {
+            return Err(AiError::EndpointNotSupported);
+        }
+        let kind = match message.role {
+            MessageRole::User => "user_input",
+            MessageRole::Assistant if message.attachments.is_empty() => "model_output",
+            _ => return Err(AiError::EndpointNotSupported),
+        };
+        steps.push(text_step(kind, &message.content, &message.attachments)?);
+    }
+    steps.push(text_step(
+        "user_input",
+        prompt.text.prompt,
+        prompt.attachments,
+    )?);
+    Ok(steps.into())
+}
+
+fn text_step(kind: &str, text: &str, attachments: &[Attachment]) -> AiResult<Value> {
+    let mut content = Vec::with_capacity(attachments.len() + 1);
+    if !text.trim().is_empty() || attachments.is_empty() {
+        content.push(json!({"type":"text","text":text}));
+    }
+    for attachment in attachments {
+        let (kind, mime, bytes) = match attachment {
+            Attachment::Image(image) => ("image", image.mime(), image.content()),
+            Attachment::Document(document) if document.mime() == "application/pdf" => {
+                ("document", document.mime(), document.content())
+            }
+            Attachment::Document(_) => return Err(AiError::EndpointNotSupported),
+        };
+        content.push(json!({"type":kind,"mime_type":mime,"data":Str::to_base64(bytes)}));
+    }
+    Ok(json!({"type":kind,"content":content}))
 }
 
 pub(super) async fn interact(
