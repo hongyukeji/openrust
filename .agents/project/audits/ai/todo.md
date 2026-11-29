@@ -118,7 +118,7 @@
 - [ ] **S19 其余供应商能力组合**。按矩阵核对下列项目及其余证据空缺，每个组合记录模型、驱动和支持结论。
   - [x] Cohere 文本。独立的 `cohere-chat` 预设复用 Chat Completions，使用 `COHERE_API_KEY`、`COHERE_CHAT_MODEL` 和可选的 `COHERE_CHAT_URL`。Windows x64 回环验收普通提示、报告的 Token 用量、SSE 文本和终态，确认流请求省略 `stream_options`。文本与工具测试 39 项通过，日志见 `target/tmp/ai-s01-chat/s19-cohere-chat-windows.log`。真实模型实测见 E11。[Cohere Compatibility API](https://docs.cohere.com/docs/compatibility-api)
   - [ ] OpenRouter 图像。
-  - [ ] OpenRouter 语音合成。
+  - [x] OpenRouter 语音合成。使用 `OPENROUTER_AUDIO_MODEL` 选择语音模型并复用现有 OpenRouter Bearer 连接。Windows x64 回环经 `Audio::generate_with` 核对 `/audio/speech`、模型、音色、WAV 格式和返回字节。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-speech-windows.log`。正式模型实测见 E11。[OpenRouter Audio API](https://openrouter.ai/blog/announcements/announcing-audio-apis/)
   - [ ] OpenRouter 语音转录。
 - [ ] **S20 18 语运行时验收**。核对剩余工具 Schema、运维错误、HTTP／SSE 文案、应用覆写、回退、并发和 Worker 语言作用域。
 

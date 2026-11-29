@@ -170,7 +170,15 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let address = upstream.local_addr()?;
     let fixture = tokio::spawn(async move {
-        for phase in ["speech", "text", "diarize", "invalid", "xai", "xai-speech"] {
+        for phase in [
+            "speech",
+            "text",
+            "diarize",
+            "invalid",
+            "xai",
+            "xai-speech",
+            "openrouter-speech",
+        ] {
             let (socket, _) = timeout(Duration::from_secs(5), upstream.accept())
                 .await
                 .unwrap()
@@ -182,6 +190,7 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
                 "speech" => "/v1/audio/speech",
                 "xai" => "/v1/stt",
                 "xai-speech" => "/v1/tts",
+                "openrouter-speech" => "/router/api/v1/audio/speech",
                 _ => "/v1/audio/transcriptions",
             };
             assert_eq!(line.trim_end(), format!("POST {path} HTTP/1.1"));
@@ -211,6 +220,16 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
                 assert_eq!(
                     body,
                     json!({"model":"tts-default","input":"Read the notice","voice":"nova","response_format":"wav","instructions":"Speak clearly"})
+                );
+                ("audio/wav", wav())
+            } else if phase == "openrouter-speech" {
+                assert_eq!(content_type, "application/json");
+                let body: Value = serde_json::from_slice(&payload).unwrap();
+                assert_eq!(
+                    body,
+                    json!({
+                        "model":"openai/gpt-4o-mini-tts","input":"Read the notice","voice":"alloy","response_format":"wav"
+                    })
                 );
                 ("audio/wav", wav())
             } else if phase == "xai-speech" {
@@ -354,6 +373,15 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
                         .unwrap();
                     assert_eq!(speech.content(), wav());
                     assert_eq!(speech.model, "tts");
+                    let speech = Audio::of("Read the notice")
+                        .unwrap()
+                        .format(AudioFormat::Wav)
+                        .generate_with(Some("openrouter"), None)
+                        .await
+                        .unwrap();
+                    assert_eq!(speech.provider, "openrouter");
+                    assert_eq!(speech.content(), wav());
+                    assert_eq!(speech.mime_type(), "audio/wav");
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
                 Ok(())
@@ -362,7 +390,7 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_AUDIO_PROVIDER=openai\nAI_TRANSCRIPTION_PROVIDER=openai\nOPENAI_AUDIO_MODEL=tts-default\nOPENAI_TRANSCRIPTION_MODEL=transcript-default\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=audio-fixture\nXAI_URL=http://{address}/v1\nXAI_API_KEY=audio-fixture\nXAI_TRANSCRIPTION_MODEL=grok-voice-transcribe-2.0\n"
+            "AI_AUDIO_PROVIDER=openai\nAI_TRANSCRIPTION_PROVIDER=openai\nOPENAI_AUDIO_MODEL=tts-default\nOPENAI_TRANSCRIPTION_MODEL=transcript-default\nOPENAI_URL=http://{address}/v1\nOPENAI_API_KEY=audio-fixture\nXAI_URL=http://{address}/v1\nXAI_API_KEY=audio-fixture\nXAI_TRANSCRIPTION_MODEL=grok-voice-transcribe-2.0\nOPENROUTER_URL=http://{address}/router/api/v1\nOPENROUTER_API_KEY=audio-fixture\nOPENROUTER_AUDIO_MODEL=openai/gpt-4o-mini-tts\n"
         ),
     )?;
     assert_eq!(app.get("/audio").await?.status(), StatusCode::OK);
