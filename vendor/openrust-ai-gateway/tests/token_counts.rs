@@ -534,8 +534,13 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
                     let image = &request["input"][0]["content"][0];
                     assert_eq!(image["type"], "input_image");
                     assert_eq!(image["image_url"], format!("data:image/png;base64,{PNG}"));
+                    let file = &request["input"][0]["content"][1];
+                    assert_eq!(file["type"], "input_file");
+                    assert_eq!(file["filename"], "fixture.pdf");
+                    assert_eq!(file["file_data"], format!("data:application/pdf;base64,{PDF}"));
                     if stage == "openai-image" {
                         assert_eq!(image["detail"], "low");
+                        assert_eq!(file["detail"], "high");
                     }
                 } else {
                     assert_eq!(request["input"], "Estimate this");
@@ -640,6 +645,12 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         ),
         (
             json!({"input":[{"role":"user","content":[{"type":"input_file","file_id":"external-resource"}]}]}),
+            "unsupported_count_input",
+        ),
+        (
+            json!({"input":[{"role":"user","content":[
+                {"type":"input_image","file_id":"external-resource","image_url":format!("data:image/png;base64,{PNG}")}
+            ]}]}),
             "unsupported_count_input",
         ),
         (json!({"stream":true}), "invalid_stream"),
@@ -748,7 +759,8 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             "authorization",
             "Bearer validation-caller",
             json!({"model":"openai-public","input":[{"role":"user","content":[
-                {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}"),"detail":"low"}
+                {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}"),"detail":"low"},
+                {"type":"input_file","filename":"fixture.pdf","file_data":format!("data:application/pdf;base64,{PDF}"),"detail":"high"}
             ]}]}),
             49,
         ),
@@ -757,7 +769,8 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             "x-api-key",
             "validation-caller",
             json!({"model":"openai-public","messages":[{"role":"user","content":[
-                {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}}
+                {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}},
+                {"type":"document","title":"fixture","source":{"type":"base64","media_type":"application/pdf","data":PDF}}
             ]}]}),
             50,
         ),

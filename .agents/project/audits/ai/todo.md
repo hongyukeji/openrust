@@ -203,6 +203,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] Windows HTTP 回环补验 OpenAI 原生 PDF 计数。Responses 与 Messages 都保留图片和 PDF 的顺序与字节，Responses 直传图片 `detail: low` 和 PDF `detail: high`，Messages 将文档标题转换为文件名。Responses 图片即使同时提供内联数据，携带外部文件 ID 仍在出站前返回 400。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-openai-pdf-count-windows.log`。
   - [x] Windows HTTP 回环验证 Responses 与 Messages 的内联 PNG 和 PDF 均转换为 Bedrock 原生 Converse CountTokens 请求。夹具核对系统指令、媒体原始字节和规范化文档名，两条入口均返回供应商计数。SQLite 有对应尝试，无生成 Token 或扣费记录。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-bedrock-media-count-windows.log`。[Bedrock CountTokens](https://docs.aws.amazon.com/bedrock/latest/APIReference/API_runtime_CountTokens.html)
   - [x] Windows HTTP 回环验证 Responses 将内联 PNG、带文件名的 PDF 和文本按原顺序转换给 Anthropic 原生计数，保持媒体字节和 PDF 标题。网关返回供应商计数，生成用量字段留空。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-anthropic-media-count-windows.log`。[Anthropic Token 计数](https://platform.claude.com/docs/en/build-with-claude/token-counting)
   - [x] Windows HTTP 回环验证 OpenAI 原生计数接收 Responses 内联 PNG，并保留 `detail: low`。Messages 的内联 PNG 转换为同一原生计数路径。两条入口均返回供应商计数，生成用量字段留空。外部文件 ID 继续在出站前拒绝。计数套件 12 项通过，日志见 `target/tmp/ai-s01-chat/g08-openai-media-count-windows.log`。[OpenAI 输入计数契约](https://developers.openai.com/api/reference/resources/responses/subresources/input_tokens/methods/count)
