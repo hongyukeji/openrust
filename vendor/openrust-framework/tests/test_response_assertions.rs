@@ -851,11 +851,16 @@ async fn validation_assertions_handle_empty_responses_and_report_actual_errors()
 
     let response = app.get("/json-numbered-error").await.unwrap();
     response.assert_only_json_validation_errors(&serde_json::json!(["email", "0"]), "errors");
+    response.assert_only_json_validation_errors(&serde_json::json!(["email", 0]), "errors");
     fails(&response, |response| {
         response.assert_only_json_validation_errors(&serde_json::json!(["email"]), "errors");
     });
 
     let response = app.get("/json-list-errors").await.unwrap();
+    response.assert_only_json_validation_errors(&serde_json::json!([0, 1]), "errors");
+    fails(&response, |response| {
+        response.assert_json_validation_errors_at(&serde_json::json!([2]), "errors");
+    });
     response
         .assert_json_validation_error_for("0", "errors")
         .assert_json_validation_error_for("1", "errors")

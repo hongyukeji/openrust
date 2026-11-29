@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use super::TestResponse;
 use crate::support::{Arr, ViewErrorBag};
 use serde_json::Value;
@@ -223,8 +225,8 @@ impl TestResponse {
         for (key, value) in selected {
             let field = key
                 .as_deref()
-                .unwrap_or_else(|| value.as_str().expect("错误字段名必须为字符串"));
-            let messages = json_error_field(&actual, field).unwrap_or_else(|| {
+                .map_or_else(|| error_field_name(&value), Cow::Borrowed);
+            let messages = json_error_field(&actual, &field).unwrap_or_else(|| {
                 panic!(
                     "JSON 缺少验证错误 {field}\n实际验证错误 {actual}\n{}",
                     self.response_diagnostic()
@@ -350,9 +352,9 @@ impl TestResponse {
         for (key, value) in selection(errors.unwrap_or(&Value::Null)) {
             let field = key
                 .as_deref()
-                .unwrap_or_else(|| value.as_str().expect("错误字段名必须为字符串"));
+                .map_or_else(|| error_field_name(&value), Cow::Borrowed);
             let actual = messages
-                .get(field)
+                .get(field.as_ref())
                 .unwrap_or_else(|| panic!("Session 缺少错误 {field}"));
             if key.is_some() {
                 for expected in wrap(&value) {
@@ -391,6 +393,18 @@ impl TestResponse {
         assert_only(&messages, errors.unwrap_or(&Value::Null));
         self
     }
+}
+
+fn error_field_name(value: &Value) -> Cow<'_, str> {
+    if let Some(field) = value.as_str() {
+        return Cow::Borrowed(field);
+    }
+    Cow::Owned(
+        value
+            .as_i64()
+            .expect("错误字段名必须为字符串或整数")
+            .to_string(),
+    )
 }
 
 fn json_error_field<'a>(errors: &'a Value, key: &str) -> Option<&'a Value> {
@@ -439,9 +453,7 @@ fn selection(value: &Value) -> Vec<(Option<String>, Value)> {
 fn assert_only(actual: &Value, expected: &Value) {
     let expected: Vec<_> = selection(expected)
         .into_iter()
-        .map(|(key, value)| {
-            key.unwrap_or_else(|| value.as_str().expect("错误字段名必须为字符串").to_owned())
-        })
+        .map(|(key, value)| key.unwrap_or_else(|| error_field_name(&value).into_owned()))
         .collect();
     let check_key = |key: &str| {
         assert!(
