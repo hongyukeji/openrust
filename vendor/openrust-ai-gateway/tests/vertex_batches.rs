@@ -78,7 +78,7 @@ async fn exercise_vertex_image_batch(
                 ("GET", "/storage/v1/b/fixture-bucket/o?prefix=images%2F"),
                 ("GET", "/storage/v1/b/fixture-bucket/o/images%2F"),
             ];
-            requests.splice(11..11, read_results.into_iter().cycle().take(15));
+            requests.splice(11..11, read_results.into_iter().cycle().take(18));
             requests.splice(8..8, read_results.into_iter().take(2));
             requests.insert(8, ("GET", job_path.as_str()));
         }
@@ -159,12 +159,11 @@ async fn exercise_vertex_image_batch(
             } else if prefix.contains("?prefix=") {
                 json!({"items":[{"name":format!("{output}predictions.jsonl")}]}).to_string()
             } else if method == "GET" && prefix.contains("/o/images") {
-                let success = json!({"key":"image.square.square","response":{"candidates":[{"content":{"parts":[
+                let success = json!({"key":"image.square.square","status":"","response":{"candidates":[{"content":{"parts":[
                     {"inlineData":{"mimeType":"image/png","data":PNG}}
                 ]}}],"usageMetadata":{"promptTokenCount":2,"candidatesTokenCount":1,"totalTokenCount":3}}})
                 .to_string();
-                let failure =
-                    json!({"key":"image.circle.circle","error":{"code":13,"message":"fixture"}});
+                let failure = json!({"key":"image.circle.circle","status":"Bad Request: private fixture","response":{}});
                 if cancel_with_completed_image {
                     format!("{success}\n")
                 } else if step == 13 {
@@ -173,6 +172,9 @@ async fn exercise_vertex_image_batch(
                     let mut unrelated: Value = serde_json::from_str(&success)?;
                     unrelated["key"] = "image.other.other".into();
                     format!("{unrelated}\n{failure}\n")
+                } else if step == 19 {
+                    let missing = json!({"key":"image.circle.circle"});
+                    format!("{success}\n{missing}\n")
                 } else {
                     format!("{success}\n{failure}\n")
                 }
@@ -422,7 +424,7 @@ async fn exercise_vertex_image_batch(
         pending.json::<Value>()?["error"]["code"],
         "batch_usage_pending"
     );
-    for _ in 0..2 {
+    for _ in 0..3 {
         let invalid = app
             .call(
                 http::Request::get(format!("{path}/items/square/content"))

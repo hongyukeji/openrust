@@ -812,13 +812,32 @@ fn normalize_image_row(line: &[u8]) -> Result<Value, HttpResult> {
     if !metadata["key"].is_string() {
         return Err(malformed());
     }
-    Ok(if row["response"].is_object() {
-        json!({"metadata":metadata,"response":row["response"].take()})
+    let status = &row["status"];
+    let status_ok = status.is_null() || status.as_str() == Some("");
+    let failed = status.as_str().is_some_and(|status| !status.is_empty())
+        || status.is_object()
+        || row["error"].is_object()
+        || row["code"].as_i64().is_some_and(|code| code != 0);
+    if failed {
+        let response_empty = row["response"].is_null()
+            || row["response"]
+                .as_object()
+                .is_some_and(|response| response.is_empty());
+        if !response_empty || row["candidates"].is_array() {
+            return Err(malformed());
+        }
+        return Ok(json!({"metadata":metadata,"error":{"message":"上游批任务处理失败"}}));
+    }
+    if !status_ok || !row["error"].is_null() {
+        return Err(malformed());
+    }
+    if row["response"].is_object() {
+        Ok(json!({"metadata":metadata,"response":row["response"].take()}))
     } else if row["candidates"].is_array() {
-        json!({"metadata":metadata,"response":row})
+        Ok(json!({"metadata":metadata,"response":row}))
     } else {
-        json!({"metadata":metadata,"error":{"message":"上游批任务处理失败"}})
-    })
+        Err(malformed())
+    }
 }
 
 pub(super) async fn delete_image_results(
