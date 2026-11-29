@@ -745,6 +745,39 @@ async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
     ];
     let response = json!({"model":"fixture","stop_reason":"end_turn","content":[search,answer],
         "usage":{"input_tokens":8,"output_tokens":2,"server_tool_use":{"web_search_requests":2}}});
+    let mixed = [
+        frames[0].clone(),
+        json!({"type":"content_block_start","index":0,"content_block":{
+            "type":"server_tool_use","id":"srvtoolu_fixture","name":"web_search","input":{}}}),
+        json!({"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":"}}),
+        json!({"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"docs\"}"}}),
+        json!({"type":"content_block_stop","index":0}),
+        json!({"type":"content_block_start","index":1,"content_block":search}),
+        json!({"type":"content_block_stop","index":1}),
+        json!({"type":"content_block_start","index":2,"content_block":{
+            "type":"tool_use","id":"call_fixture","name":"lookup","input":{"sku":"demo"}}}),
+        json!({"type":"content_block_stop","index":2}),
+        json!({"type":"message_delta","delta":{"stop_reason":"tool_use"},
+            "usage":{"output_tokens":2,"server_tool_use":{"web_search_requests":1}}}),
+        frames[6].clone(),
+    ];
+    let final_frames = [
+        frames[0].clone(),
+        frames[3].clone(),
+        frames[4].clone(),
+        json!({"type":"message_delta","delta":{"stop_reason":"end_turn"},
+            "usage":{"output_tokens":2,"server_tool_use":{"web_search_requests":0}}}),
+        frames[6].clone(),
+    ];
+    let encode = |frames: &[Value]| {
+        frames
+            .iter()
+            .map(|frame| format!("data: {frame}\n\n"))
+            .collect()
+    };
+    let mut final_frames = final_frames;
+    final_frames[1]["index"] = 0.into();
+    final_frames[2]["index"] = 0.into();
     let (url, requests) = http_fixture(
         "v1",
         "messages",
@@ -752,13 +785,9 @@ async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
         "fixture-key",
         vec![
             ("application/json", response.to_string()),
-            (
-                "text/event-stream",
-                frames
-                    .iter()
-                    .map(|frame| format!("data: {frame}\n\n"))
-                    .collect(),
-            ),
+            ("text/event-stream", encode(&frames)),
+            ("text/event-stream", encode(&mixed)),
+            ("text/event-stream", encode(&final_frames)),
         ],
     )
     .await;
@@ -806,6 +835,38 @@ async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
                         }
                     }
                     assert!(ended);
+                    let lookup = Arc::new(Lookup(AtomicUsize::new(0)));
+                    let mut mixed = agent
+                        .with_tools(vec![lookup.clone()])
+                        .stream("check")
+                        .await
+                        .unwrap()
+                        .into_stream();
+                    let mut order = Vec::new();
+                    let mut calls = Vec::new();
+                    while let Some(event) = mixed.next().await {
+                        match event.unwrap().data {
+                            StreamEventData::ProviderToolResult { result } => {
+                                assert_eq!(result.id.as_deref(), Some("srvtoolu_fixture"));
+                                order.push("search");
+                            }
+                            StreamEventData::ToolCall { call } => {
+                                assert_eq!(call.id, "call_fixture");
+                                order.push("call");
+                            }
+                            StreamEventData::ToolResult { result } => {
+                                assert_eq!(result.id, "call_fixture");
+                                order.push("result");
+                            }
+                            StreamEventData::StreamEnd { usage, .. } => {
+                                calls.push(usage.server_tool_calls)
+                            }
+                            _ => {}
+                        }
+                    }
+                    assert_eq!(order, ["search", "call", "result"]);
+                    assert_eq!(calls, [Some(1), Some(0)]);
+                    assert_eq!(lookup.0.load(Ordering::Relaxed), 1);
                     "verified"
                 })?;
                 Ok(())
@@ -819,8 +880,8 @@ async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
     )?;
     app.get("/claude-search-result").await?.assert_ok();
     let requests = requests.await?;
-    assert_eq!(requests.len(), 2);
-    for request in requests {
+    assert_eq!(requests.len(), 4);
+    for request in &requests[..2] {
         assert_eq!(
             request["tools"],
             json!([{
@@ -828,6 +889,16 @@ async fn anthropic_reports_web_search_results_and_usage() -> TestResult {
             }])
         );
     }
+    assert_eq!(requests[2]["tools"], requests[3]["tools"]);
+    assert_eq!(
+        requests[3]["messages"][1]["content"][0]["input"],
+        json!({"query":"docs"})
+    );
+    assert_eq!(requests[3]["messages"][1]["content"][1], search);
+    assert_eq!(
+        requests[3]["messages"][2]["content"][0]["tool_use_id"],
+        "call_fixture"
+    );
     Ok(())
 }
 
