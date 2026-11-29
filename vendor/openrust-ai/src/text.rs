@@ -1072,7 +1072,7 @@ impl TextProvider for OpenAiTextProvider {
                         .max_write_buffer_size(2 * limit),
                 )
                 .await
-                .map_err(transport_error)
+                .map_err(websocket_error)
         })
     }
 
@@ -1908,6 +1908,13 @@ pub(crate) fn literal_count_text(body: &Value) -> Option<&str> {
         return None;
     }
     part["text"].as_str()
+}
+
+pub(crate) fn websocket_error(error: client::Error) -> AiError {
+    match error {
+        client::Error::RequestFailed(response) => provider_response_error(&response),
+        other => transport_error(other),
+    }
 }
 
 pub(crate) fn transport_error(error: client::Error) -> AiError {

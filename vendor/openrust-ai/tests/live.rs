@@ -55,6 +55,9 @@ async fn native_responses_websocket_uses_the_named_connection()
             ws.next().await.unwrap().unwrap(),
             WebSocketMessage::Close(_)
         ));
+        let (mut socket, line, _, _) = request(&upstream).await;
+        assert_eq!(line, "GET /edge/v1/responses HTTP/1.1");
+        reject_upgrade(&mut socket, "429 Too Many Requests", "insufficient_quota").await;
     });
     let mut app = TestApp::create(|builder| {
         builder
@@ -100,6 +103,9 @@ async fn native_responses_websocket_uses_the_named_connection()
                     assert_eq!(event["type"], "response.completed");
                     assert_eq!(event["response"]["id"], "resp_fixture");
                     ws.close(None).await.unwrap();
+                    let rejected = openai.connect_responses_websocket().await.err().unwrap();
+                    assert_eq!(rejected, AiError::ProviderInsufficientCredits(429));
+                    assert!(!rejected.to_string().contains("private fixture detail"));
                     Ok::<_, HttpError>(Response::new(StatusCode::NO_CONTENT, Body::empty()))
                 })?;
                 Ok(())
@@ -165,6 +171,12 @@ async fn native_live_connections_use_their_own_create_and_sideband_wire_contract
             drop(socket);
             confirm_sideband(&upstream, mode).await;
         }
+        let (mut socket, line, _, _) = request(&upstream).await;
+        assert_eq!(
+            line,
+            "GET /api/v1/live/sessions/live_fixture/attach HTTP/1.1"
+        );
+        reject_upgrade(&mut socket, "401 Unauthorized", "invalid_api_key").await;
         let (mut socket, line, headers, _) = request(&upstream).await;
         assert_eq!(
             line,
@@ -246,6 +258,9 @@ async fn native_live_connections_use_their_own_create_and_sideband_wire_contract
                         a.hangup_live_call(ID).await,
                         Err(AiError::EndpointNotSupported)
                     ));
+                    let rejected = b.connect_live_sideband(ID).await.err().unwrap();
+                    assert_eq!(rejected, AiError::ProviderAuthenticationFailed);
+                    assert!(!rejected.to_string().contains("private fixture detail"));
                     b.hangup_live_call(ID).await.unwrap();
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
@@ -306,6 +321,14 @@ async fn request(upstream: &TcpListener) -> (TcpStream, String, http::HeaderMap,
     clippy::result_large_err,
     reason = "握手回调的错误类型由 Tungstenite 接口定义"
 )]
+async fn reject_upgrade(socket: &mut TcpStream, status: &str, code: &str) {
+    let body = json!({"error":{"code":code,"message":"private fixture detail"}}).to_string();
+    socket.write_all(format!(
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len(),
+    ).as_bytes()).await.unwrap();
+}
+
 async fn confirm_sideband(upstream: &TcpListener, mode: LiveProtocol) {
     let (socket, _) = upstream.accept().await.unwrap();
     let mut ws = tokio_tungstenite::accept_hdr_async(

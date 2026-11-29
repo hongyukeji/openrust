@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] Responses WebSocket、Live 旁路和 xAI 实时连接共用握手错误映射。Windows x64 的两项 SDK 回环测试通过，Responses 握手的 429 硬配额与 Live 旁路的 401 鉴权拒绝均返回类型化错误并隐藏上游详情。成功握手、旁路消息和挂断也通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-websocket-rejection-windows.log`。
   - [x] xAI 实时 WebSocket 握手拒绝复用 SDK 的供应商错误分类。xAI 实时网关与 Live 网关通过 `AiError::provider_status` 记录上游状态。Windows x64 的两项集成测试通过，xAI 回环上游的 429 仍向客户端返回 429，拒绝后可用预算记录与拒绝前一致。Live 复验鉴权和余额拒绝后的结算与待创建会话清理。日志见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `s01-xai-handshake-windows.log` 和 `s01-live-status-accessor-windows.log`。
   - [x] Windows x64 回环复验 OpenAI `Store::remove` 的两步删除。成员移除成功而源文件删除返回 503 时，`DetachedFileDeletionFailed` 保留原文件 ID，内层错误为 `ProviderOverloaded(503)`，后续成员列表为空。原有文件上传、文件和成员分页、仓库删除后查询回归也通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-openai-vector-store-overload-windows.log`。
   - [x] 共享 HTTP 校验向 SDK 资源入口返回类型化鉴权、限流和过载错误。Windows x64 的 9 项文本及资源集成测试和 1 项 SQLite Live 网关测试通过。OpenAI `Files::get` 验证 401、普通 429、硬配额 429 和 503，并核对正文脱敏。Live 网关验证 401、402 和两类 429 保留上游状态、结清失败并清除待创建会话。日志见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `s01-resource-errors-text-windows.log` 和 `s01-resource-errors-live-windows.log`。

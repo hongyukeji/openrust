@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::{
     AiError, AiResult,
     connection::Connection,
-    text::{transport_error, validate},
+    text::{validate, websocket_error},
 };
 
 pub(crate) const MAX_SIGNAL_BYTES: usize = 2 * 1024 * 1024;
@@ -120,7 +120,7 @@ impl LiveGateway for Connection {
             self.live_request()?
                 .connect_websocket(&path, config)
                 .await
-                .map_err(transport_error)
+                .map_err(websocket_error)
         })
     }
 
