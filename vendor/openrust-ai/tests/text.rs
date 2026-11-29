@@ -306,6 +306,10 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                         {"type": "reasoning",
                             "summary":[{"type":"summary_text","text":"Public summary"}],
                             "content":[{"type":"reasoning_text","text":"Private trace"}]},
+                        {"type":"web_search_call","id":"ws_fixture","status":"completed",
+                            "action":{"sources":[{"type":"url","url":"https://example.test/source"}]}},
+                        {"type":"file_search_call","id":"fs_fixture","status":"completed",
+                            "results":[{"file_id":"file_fixture","text":"matching passage"}]},
                         {"type": "message", "content": [{"type": "output_text", "text": "OK",
                             "annotations":[
                                 {"type":"url_citation","url":"https://example.test/source",
@@ -372,6 +376,19 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                     assert_eq!(result.usage.prompt_tokens, Some(7));
                     assert_eq!(result.usage.completion_tokens, Some(2));
                     assert_eq!(result.reasoning, "Public summary");
+                    let tools = &result.steps[0].provider_tool_results;
+                    assert_eq!(tools.len(), 2);
+                    assert_eq!(tools[0].id.as_deref(), Some("ws_fixture"));
+                    assert_eq!(
+                        tools[0].browser_results.as_ref().unwrap()[0]["url"],
+                        result.citations[0].url
+                    );
+                    assert_eq!(
+                        tools[1].search_results.as_ref().unwrap()[0]["text"],
+                        "matching passage"
+                    );
+                    assert_eq!(result.usage.server_tool_calls, None);
+                    assert_eq!(result.usage.cost_in_usd_ticks, None);
                     Response::json(
                         StatusCode::OK,
                         json!({"output": result.text, "meta": result.meta()}),
@@ -754,7 +771,7 @@ async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
             "data: {\"type\":\"response.created\",\"response\":{\"model\":\"local\"}}\n\n",
             "data: {\"type\":\"response.output_text.delta\",\"delta\":\"{\\\"ok\\\":true}\"}\n\n",
             "data: {\"type\":\"response.output_text.done\"}\n\n",
-            "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":2,\"output_tokens\":3}}}\n\n"
+            "data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"code_interpreter_call\",\"id\":\"ci_fixture\",\"status\":\"completed\",\"outputs\":[{\"type\":\"logs\",\"logs\":\"4\"}]}],\"usage\":{\"input_tokens\":2,\"output_tokens\":3}}}\n\n"
         );
         socket
             .get_mut()
@@ -794,10 +811,14 @@ async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
         .take_while(|line| *line != "[DONE]")
         .map(serde_json::from_str::<Value>)
         .collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(event.len(), 5);
+    assert_eq!(event.len(), 6);
     assert_eq!(event[2]["type"], "text_delta");
     assert_eq!(event[2]["delta"], r#"{"ok":true}"#);
-    assert_eq!(event[4]["usage"]["prompt_tokens"], 2);
+    assert_eq!(event[4]["type"], "provider_tool_result");
+    assert_eq!(event[4]["result"]["id"], "ci_fixture");
+    assert_eq!(event[4]["result"]["code_results"][0]["logs"], "4");
+    assert_eq!(event[5]["usage"]["prompt_tokens"], 2);
+    assert!(event[5]["usage"].get("server_tool_calls").is_none());
     assert!(body.ends_with("data: [DONE]\n\n"));
     server.await?;
     Ok(())

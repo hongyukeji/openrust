@@ -286,11 +286,9 @@ pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
         }
     }
     let mut provider_content = responses_replay(output, xai);
-    if xai {
-        let results = crate::xai::tool_results(&data["output"]);
-        if !results.is_empty() {
-            provider_content.get_or_insert_with(|| json!({}))["executed_tools"] = json!(results);
-        }
+    let results = responses_tool_results(&data["output"]);
+    if !results.is_empty() {
+        provider_content.get_or_insert_with(|| json!({}))["executed_tools"] = json!(results);
     }
     Ok(StepResponse {
         model: data["model"].as_str().map(str::to_owned),
@@ -312,6 +310,35 @@ pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
     })
 }
 
+fn is_tool_result(item: &Value) -> bool {
+    matches!(
+        item["type"].as_str(),
+        Some("web_search_call" | "code_interpreter_call" | "file_search_call")
+    )
+}
+
+pub(crate) fn responses_tool_results(output: &Value) -> Vec<crate::ProviderToolResult> {
+    output
+        .as_array()
+        .into_iter()
+        .flatten()
+        .enumerate()
+        .filter(|(_, item)| is_tool_result(item))
+        .filter_map(|(index, item)| {
+            Some(crate::ProviderToolResult {
+                index: index as u64,
+                kind: item["type"].as_str()?.into(),
+                id: item["id"].as_str().map(str::to_owned),
+                status: item["status"].as_str().map(str::to_owned),
+                output: None,
+                browser_results: item["action"]["sources"].as_array().cloned(),
+                code_results: item["outputs"].as_array().cloned(),
+                search_results: item["results"].as_array().cloned().map(Value::Array),
+            })
+        })
+        .collect()
+}
+
 fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
     let encrypted = |item: &Value| {
         item["type"] == "reasoning"
@@ -321,7 +348,7 @@ fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
     };
     if !output
         .iter()
-        .any(|item| encrypted(item) || (xai && crate::xai::is_tool_result(item)))
+        .any(|item| encrypted(item) || (xai && is_tool_result(item)))
     {
         return None;
     }
@@ -341,7 +368,7 @@ fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
                 }
                 reasoning
             }
-            _ if xai && crate::xai::is_tool_result(item) => item.clone(),
+            _ if xai && is_tool_result(item) => item.clone(),
             "file_search_call" => continue,
             "message"
                 if item["content"].as_array().is_some_and(|parts| {

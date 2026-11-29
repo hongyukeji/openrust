@@ -686,8 +686,8 @@ impl TextEndpoint {
                     Some("response.failed" | "error") => Err(AiError::InvalidResponse),
                     Some("response.completed" | "response.incomplete") => Ok(Part {
                         model,
-                        provider_tool_results: if xai && value["type"] == "response.completed" {
-                            crate::xai::tool_results(&response["output"])
+                        provider_tool_results: if value["type"] == "response.completed" {
+                            crate::tool_protocol::responses_tool_results(&response["output"])
                         } else {
                             Vec::new()
                         },

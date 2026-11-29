@@ -1467,7 +1467,9 @@ impl TextProvider for OpenAiTextProvider {
                 OpenAiProtocol::Groq => {
                     parse_native_chat(response, crate::tool_protocol::groq_step)?
                 }
-                OpenAiProtocol::Responses => parse_responses(response, Usage::from)?,
+                OpenAiProtocol::Responses => parse_native_chat(response, |data| {
+                    crate::tool_protocol::responses_step(data, false)
+                })?,
                 OpenAiProtocol::Xai => parse_native_chat(response, |data| {
                     crate::tool_protocol::responses_step(data, true)
                 })?,
@@ -2109,88 +2111,6 @@ fn parse_chat(response: Response) -> AiResult<ParsedText> {
         model: response.model,
         citations: Vec::new(),
         finish_reason: FinishReason::from_wire(choice.finish_reason.as_deref()),
-        provider_tool_results: Vec::new(),
-    })
-}
-
-#[derive(Deserialize)]
-struct ResponsesResponse {
-    status: Option<String>,
-    model: Option<String>,
-    output: Vec<ResponsesItem>,
-    usage: Option<OpenAiUsage>,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum ResponsesItem {
-    Message {
-        content: Vec<ResponsesContent>,
-    },
-    Reasoning {
-        #[serde(default)]
-        summary: Value,
-    },
-    #[serde(other)]
-    Other,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
-enum ResponsesContent {
-    OutputText {
-        text: String,
-        #[serde(default)]
-        annotations: Value,
-    },
-    Refusal,
-    #[serde(other)]
-    Other,
-}
-
-fn parse_responses(
-    response: Response,
-    usage: impl FnOnce(OpenAiUsage) -> Usage,
-) -> AiResult<ParsedText> {
-    let response: ResponsesResponse = response.json().map_err(|_| AiError::InvalidResponse)?;
-    if response
-        .status
-        .as_deref()
-        .is_some_and(|status| status != "completed")
-    {
-        return Err(AiError::InvalidResponse);
-    }
-    let mut text = None::<String>;
-    let mut citations = Vec::new();
-    let mut reasoning = Vec::new();
-    for item in response.output {
-        match item {
-            ResponsesItem::Message { content } => {
-                for part in content {
-                    match part {
-                        ResponsesContent::OutputText {
-                            text: part,
-                            annotations,
-                        } => {
-                            text.get_or_insert_default().push_str(&part);
-                            citations.extend(UrlCitation::from_annotations(&annotations));
-                        }
-                        ResponsesContent::Refusal => return Err(AiError::Refused),
-                        ResponsesContent::Other => {}
-                    }
-                }
-            }
-            ResponsesItem::Reasoning { summary } => reasoning.extend(public_summary_text(&summary)),
-            ResponsesItem::Other => {}
-        }
-    }
-    Ok(ParsedText {
-        text: text.ok_or(AiError::InvalidResponse)?,
-        reasoning: reasoning.join("\n\n"),
-        usage: response.usage.map(usage).unwrap_or_default(),
-        model: response.model,
-        citations,
-        finish_reason: FinishReason::from_wire(response.status.as_deref()),
         provider_tool_results: Vec::new(),
     })
 }
