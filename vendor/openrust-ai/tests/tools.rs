@@ -1694,6 +1694,7 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
             ),
             ("text/event-stream", stream),
             ("application/json", plain.clone()),
+            ("application/json", plain.clone()),
             ("application/json", plain),
         ],
     )
@@ -1728,7 +1729,10 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
                     }
                     assert!(completed);
                     Catalog.r#continue(&first.conversation_id, owner.clone()).prompt("third").await.unwrap();
-                    Catalog.r#continue(&first.conversation_id, owner).prompt_with("fourth", PromptOptions {
+                    Catalog.r#continue(&first.conversation_id, owner.clone()).prompt_with("other model", PromptOptions {
+                        provider: Some("xai"), model: Some("grok-other"), ..Default::default()
+                    }).await.unwrap();
+                    Catalog.r#continue(&first.conversation_id, owner).prompt_with("other connection", PromptOptions {
                         provider: Some("other-xai"), ..Default::default()
                     }).await.unwrap();
                     "verified"
@@ -1758,10 +1762,14 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
     let resumed = requests[2]["input"].as_array().unwrap();
     assert_eq!(&resumed[1..3], first.as_array().unwrap());
     assert_eq!(&resumed[4..6], second.as_array().unwrap());
-    let switched = &requests[3]["input"];
-    assert!(!switched.to_string().contains("encrypted_content"));
-    assert!(switched.to_string().contains("buffered"));
-    assert!(switched.to_string().contains("streamed"));
+    assert_eq!(requests[3]["model"], "grok-other");
+    assert_eq!(requests[4]["model"], "grok-fixture");
+    for request in &requests[3..] {
+        let input = request["input"].as_array().unwrap();
+        assert!(input.iter().all(|item| item["type"] != "reasoning"));
+        assert_eq!(input[1]["content"], "buffered");
+        assert_eq!(input[3]["content"], "streamed");
+    }
     Ok(())
 }
 
