@@ -662,6 +662,9 @@ impl TextEndpoint {
         }
         match self {
             Self::ChatCompletions => {
+                if let Some(error) = crate::text::chat_completion_error(&value) {
+                    return Err(error);
+                }
                 let usage = &value["usage"];
                 let choice = &value["choices"][0];
                 if choice["delta"]["refusal"]

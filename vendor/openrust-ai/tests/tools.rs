@@ -814,9 +814,10 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
         .collect::<String>()
         + "data: [DONE]\n\n";
     let failure = format!(
-        "data: {}\n\nevent: error\ndata: {}\n\n",
+        "data: {}\n\ndata: {}\n\nevent: error\ndata: {}\n\n",
         frames[0],
-        json!({"error":{"message":"private tool failure","code":"tool_use_failed"}})
+        json!({"choices":[{"index":0,"delta":{"content":"partial"}}]}),
+        json!({"error":{"message":"private tool failure","code":498}})
     );
     let (url, requests) = http_fixture(
         "openai/v1",
@@ -850,7 +851,8 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                             Ok(stream) => stream.into_stream(),
                             Err(error) => {
                                 assert!(!succeeds);
-                                assert_eq!(error, AiError::InvalidResponse);
+                                assert_eq!(error, AiError::ProviderOverloaded(498));
+                                assert!(!error.to_string().contains("private tool failure"));
                                 continue;
                             }
                         };
@@ -886,7 +888,8 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                                     _ => {}
                                 },
                                 Err(error) => {
-                                    assert_eq!(error, AiError::InvalidResponse);
+                                    assert_eq!(error, AiError::ProviderOverloaded(498));
+                                    assert!(!error.to_string().contains("private tool failure"));
                                     failed = true;
                                 }
                             }
@@ -910,7 +913,7 @@ async fn groq_builtin_stream_keeps_server_executions_out_of_local_tool_events() 
                         } else {
                             assert!(provider_results.is_empty());
                         }
-                        assert_eq!(text, if succeeds { "four" } else { "" });
+                        assert_eq!(text, if succeeds { "four" } else { "partial" });
                         assert_eq!(
                             citations,
                             if succeeds {
@@ -1949,16 +1952,22 @@ async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> Test
         .flat_map(|(code, _)| {
             let output =
                 json!({"model":"fixture","choices":[{"index":0,"delta":{"content":"partial"}}]});
-            let failure = json!({
-                "model":"fixture",
-                "error":{"code":code,"message":"private upstream detail"},
-                "choices":[{"index":0,"delta":{"content":""},"finish_reason":"error"}]
-            });
-            let reply = (
-                "text/event-stream",
-                format!("data: {output}\n\ndata: {failure}\n\ndata: [DONE]\n\n"),
-            );
-            [reply.clone(), reply]
+            let error = json!({"code":code,"message":"private upstream detail"});
+            let choice = json!({"index":0,"delta":{"content":""},"finish_reason":"error"});
+            [
+                json!({"model":"fixture","error":error,"choices":[choice]}),
+                json!({"model":"fixture","error":error,"choices":[choice]}),
+                json!({"model":"fixture","choices":[{"index":0,"delta":{"content":""},
+                    "finish_reason":"error","error":error}]}),
+                json!({"model":"fixture","choices":[{"index":0,"delta":{"content":""},
+                    "finish_reason":"error","error":error}]}),
+            ]
+            .map(|failure| {
+                (
+                    "text/event-stream",
+                    format!("data: {output}\n\ndata: {failure}\n\ndata: [DONE]\n\n"),
+                )
+            })
         })
         .collect();
     let (url, server) = http_fixture(
@@ -1976,7 +1985,7 @@ async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> Test
             .with_routing(Routing::default().web(|| {
                 Route::get("/openrouter-stream-error", || async {
                     for (_, expected) in CASES {
-                        for with_tools in [false, true] {
+                        for with_tools in [false, true, false, true] {
                             let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                             let mut prompt = agent("").with_providers([
                                 ProviderTarget::new("openrouter"),
@@ -2016,7 +2025,7 @@ async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> Test
     )?;
     app.get("/openrouter-stream-error").await?.assert_ok();
     let requests = server.await?;
-    assert_eq!(requests.len(), 10);
+    assert_eq!(requests.len(), 20);
     for (index, request) in requests.iter().enumerate() {
         assert_eq!(request["stream"], true);
         assert_eq!(request.get("tools").is_some(), index % 2 == 1);

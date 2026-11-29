@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 use crate::{
     AiError, AiResult, ReasoningPart, StepEvent, StepEventStream, StepResponse, UrlCitation, Usage,
     streaming::output_part,
-    text::{OpenAiProtocol, chat_error, responses_stream_error, transport_error},
+    text::{
+        OpenAiProtocol, chat_completion_error, chat_error, responses_stream_error, transport_error,
+    },
     tool_protocol,
 };
 
@@ -57,15 +59,14 @@ pub(crate) fn openai(
                 return;
             }
             let mut data: Value = serde_json::from_str(&frame.data).map_err(|_| AiError::InvalidResponse)?;
-            if data.get("error").is_some_and(|value| !value.is_null()) || frame.event == "error" || (mistral && data["object"] == "error") {
-                Err(match protocol {
-                    OpenAiProtocol::Responses | OpenAiProtocol::Xai => responses_stream_error(&data),
-                    OpenAiProtocol::ChatCompletions | OpenAiProtocol::Mistral | OpenAiProtocol::Groq =>
-                        chat_error(data.get("error").unwrap_or(&data)),
-                })?;
-            }
             match protocol {
                 OpenAiProtocol::ChatCompletions | OpenAiProtocol::Mistral | OpenAiProtocol::Groq => {
+                    if let Some(error) = chat_completion_error(&data) {
+                        Err(protocol.classify_capacity(error))?;
+                    }
+                    if frame.event == "error" || (mistral && data["object"] == "error") {
+                        Err(protocol.classify_capacity(chat_error(&data)))?;
+                    }
                     if groq {
                         chat.usage.update(tool_protocol::groq_usage(&data));
                         let executed = &data["choices"][0]["delta"]["executed_tools"];
@@ -124,6 +125,9 @@ pub(crate) fn openai(
                     }
                 }
                 OpenAiProtocol::Responses | OpenAiProtocol::Xai => match data["type"].as_str() {
+                    _ if !data["error"].is_null() || frame.event == "error" => {
+                        Err(responses_stream_error(&data))?;
+                    }
                     Some("response.output_text.delta") => {
                         let delta = data["delta"].as_str().ok_or(AiError::InvalidResponse)?;
                         if !delta.is_empty() {

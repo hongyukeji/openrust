@@ -143,9 +143,6 @@ pub(crate) fn chat_step(data: Value) -> AiResult<StepResponse> {
 }
 
 pub(crate) fn groq_step(data: Value) -> AiResult<StepResponse> {
-    if !data["error"].is_null() {
-        return Err(AiError::InvalidResponse);
-    }
     let reasoning = data["choices"][0]["message"]["reasoning"]
         .as_str()
         .unwrap_or_default()
@@ -155,7 +152,8 @@ pub(crate) fn groq_step(data: Value) -> AiResult<StepResponse> {
         .as_array()
         .cloned();
     let citations = groq_browser_citations(&data["choices"][0]["message"]["executed_tools"]);
-    let mut response = chat_step(data)?;
+    let mut response = chat_step(data)
+        .map_err(|error| crate::text::OpenAiProtocol::Groq.classify_capacity(error))?;
     response.reasoning = reasoning;
     response.usage = usage;
     response.citations = citations;

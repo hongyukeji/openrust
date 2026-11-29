@@ -1013,8 +1013,7 @@ impl OpenAiTextProvider {
         stream: bool,
         timeout: Option<Duration>,
     ) -> AiResult<Response> {
-        match self
-            .connection
+        self.connection
             .send_sdk_text(
                 self.protocol.endpoint(),
                 body,
@@ -1023,11 +1022,15 @@ impl OpenAiTextProvider {
                 matches!(self.protocol, OpenAiProtocol::Xai),
             )
             .await
-        {
-            Err(AiError::ProviderStatus(498)) if matches!(self.protocol, OpenAiProtocol::Groq) => {
-                Err(AiError::ProviderOverloaded(498))
-            }
-            result => result,
+            .map_err(|error| self.protocol.classify_capacity(error))
+    }
+}
+
+impl OpenAiProtocol {
+    pub(crate) fn classify_capacity(self, error: AiError) -> AiError {
+        match (self, error) {
+            (Self::Groq, AiError::ProviderStatus(498)) => AiError::ProviderOverloaded(498),
+            (_, error) => error,
         }
     }
 }
