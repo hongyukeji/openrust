@@ -1774,16 +1774,17 @@ fn retry_after_seconds(endpoint: TextEndpoint, response: &Response) -> Option<u6
 }
 
 fn validate_text_response(endpoint: TextEndpoint, response: Response) -> AiResult<Response> {
-    if response.status() == http::StatusCode::UNAUTHORIZED {
+    let status = response.status().as_u16();
+    if status == 401 {
         return Err(AiError::ProviderAuthenticationFailed);
     }
+    if crate::error::provider_overloaded(status)
+        || (endpoint == TextEndpoint::Messages && status == 529)
+    {
+        return Err(AiError::ProviderOverloaded(status));
+    }
     if endpoint == TextEndpoint::Messages && (response.client_error() || response.server_error()) {
-        let status = response.status().as_u16();
-        if status == 529 {
-            return Err(AiError::ProviderOverloaded(status));
-        }
         if !matches!(status, 402 | 429)
-            && !crate::error::provider_overloaded(status)
             && let Ok(body) = response.json::<Value>()
             && let Some(message) = body["error"]["message"].as_str()
         {
@@ -2118,6 +2119,9 @@ mod retry_tests {
             .await;
             assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
             assert_eq!(result.is_ok(), expected_calls == 2);
+            if expected_calls == 1 {
+                assert_eq!(result.err(), Some(AiError::ProviderOverloaded(503)));
+            }
         }
     }
 

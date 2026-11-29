@@ -1203,7 +1203,7 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
                         .prompt("Check demo.")
                         .await
                         .unwrap_err();
-                    assert_eq!(error, AiError::ProviderStatus(503));
+                    assert_eq!(error, AiError::ProviderOverloaded(503));
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
@@ -1233,7 +1233,7 @@ async fn sdk_tools_fail_over_before_execution_and_never_replay() -> TestResult {
                             Err(error) => break error,
                         }
                     };
-                    assert_eq!(terminal_error, AiError::ProviderStatus(503));
+                    assert_eq!(terminal_error, AiError::ProviderOverloaded(503));
                     assert_eq!(results, 1);
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
