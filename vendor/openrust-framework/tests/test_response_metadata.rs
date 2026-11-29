@@ -233,6 +233,11 @@ async fn stream_metadata_distinguishes_buffered_and_streamed_bodies_and_propagat
         streamed_json.decode_response_json().unwrap()["name"],
         "中文/路径"
     );
+    assert_eq!(streamed_json.json_at(Some("name")).unwrap(), "中文/路径");
+    assert_eq!(
+        streamed_json.collect(Some("name")).unwrap().get(0),
+        Some(&json!("中文/路径"))
+    );
     assert!(app.get("/api/stream/error").await.is_err());
     app.get("/api/stream/plain")
         .await

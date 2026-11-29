@@ -1364,6 +1364,8 @@ Arr 的递归排序复用 PHP 默认稳定比较，列表按值、关联数组�
 
 TestResponse 的 JSON 断言共用缓存解码入口。根值为 `null` 或 `false` 时在字段断言和用户谓词执行前报错，`0` 和 `true` 可进入断言。Rust 的泛型 `json()` 继续提供原始 JSON 类型解码。Windows x64、Rust 1.95.0 的两个响应集成目标共通过 30 项，新增真实 HTTP 用例覆盖四种根值。日志见 `target/tmp/moderation-win-02f9871d9/test-response-json-assertion-root-validation.log`。[固定 TestResponse](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L1273)
 
+TestResponse 的 `json_at`、`collect` 和 JSON 终止诊断沿用固定 Laravel 的响应解码约束。有效响应的缺失路径仍返回空值，集合保留键与顺序，普通 `dump` 仍可输出任意有效 JSON 根值。Windows x64、Rust 1.95.0 的两个响应集成目标共通过 30 项，覆盖标量根值、普通和流式响应及诊断行为。三语文档内容检查通过。日志见 `target/tmp/moderation-win-02f9871d9/test-response-json-path-decoding.log`。[固定上游](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php)
+
 Validation 的 ASCII 规则按固定上游接受可打印 ASCII 以及 TAB、LF、CR、0x10 和 0x13，拒绝 NUL、DEL 和非 ASCII 字符。Windows x64、Rust 1.95.0 的标量验证通过 9 项，真实 HTTP 定向验证通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-ascii-*.log。[固定 Laravel 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L159) 和 [portable-ascii 字节范围](https://github.com/voku/portable-ascii/blob/2.0.3/src/voku/helper/ASCII.php#L177)。
 
 Validation 的 ulid 入口复用 Str::is_ulid。Windows x64、Rust 1.95.0 的标量套件通过 10 项，新增用例逐字符核对固定字母表，验证首位上界、长度和非字符串输入。日志位于 target/tmp/moderation-win-02f9871d9/validation-ulid-alphabet.log。[固定上游验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L2573) 和 [Symfony ULID](https://github.com/symfony/uid/blob/v7.4.0/Ulid.php#L44)。

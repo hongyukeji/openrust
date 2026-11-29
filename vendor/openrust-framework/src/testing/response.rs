@@ -317,13 +317,8 @@ impl TestResponse {
 
     /// 解码响应 JSON，可按点路径选择其中一项。
     pub fn json_at(&self, path: Option<&str>) -> Result<serde_json::Value, serde_json::Error> {
-        let document = self.json()?;
-        Ok(match path {
-            Some(path) => {
-                crate::support::data_get(&document, Some(path)).unwrap_or(serde_json::Value::Null)
-            }
-            None => document,
-        })
+        let document = self.decode_response_json()?;
+        Ok(crate::support::data_get(document, path).unwrap_or(serde_json::Value::Null))
     }
 
     /// 输出响应正文。JSON 可通过路径选取并缩进显示。
@@ -332,8 +327,12 @@ impl TestResponse {
     }
 
     pub fn dump_to(&self, mut output: impl Write, path: Option<&str>) -> io::Result<&Self> {
-        match self.json_at(path) {
-            Ok(value) => serde_json::to_writer_pretty(&mut output, &value)?,
+        match self.json::<serde_json::Value>() {
+            Ok(document) => {
+                let value =
+                    crate::support::data_get(&document, path).unwrap_or(serde_json::Value::Null);
+                serde_json::to_writer_pretty(&mut output, &value)?;
+            }
             Err(_) if path.is_some() => output.write_all(b"null")?,
             Err(_) => output.write_all(self.body())?,
         }
@@ -372,6 +371,7 @@ impl TestResponse {
         diagnostic_error(|output| {
             match self.json_at(path) {
                 Ok(value) => serde_json::to_writer_pretty(output, &value)?,
+                Err(error) if error.is_data() => return Err(io::Error::from(error)),
                 Err(_) => output.write_all(self.body())?,
             }
             Ok(())

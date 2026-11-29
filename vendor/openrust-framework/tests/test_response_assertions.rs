@@ -772,7 +772,22 @@ async fn json_assertions_reject_invalid_roots_before_checking_paths() {
         if valid_for_assertions {
             response.assert_json_missing_path("absent");
             response.assert_json_path_where("absent", serde_json::Value::is_null);
+            assert!(response.json_at(Some("absent")).unwrap().is_null());
+            assert_eq!(response.collect(None).unwrap().count(), 1);
         } else {
+            assert!(response.json_at(None).is_err());
+            assert!(response.collect(Some("absent")).is_err());
+            assert!(matches!(
+                response.dd_json(None),
+                Err(HttpError::Internal { .. })
+            ));
+            assert!(matches!(
+                response.dd_body(None),
+                Err(HttpError::Internal { .. })
+            ));
+            let mut output = Vec::new();
+            response.dump_to(&mut output, None).unwrap();
+            assert_eq!(output, format!("{body}\n").as_bytes());
             fails(&response, |response| {
                 response.assert_json_missing_path("absent");
             });

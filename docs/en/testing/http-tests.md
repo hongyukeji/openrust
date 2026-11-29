@@ -49,7 +49,7 @@ Assertions take JSON values and explicit typed arguments. Dynamic fluent asserti
 
 Use `assert_json_path_where` to check a JSON value with a typed predicate. Missing paths and explicit null values both pass `Value::Null` to the predicate.
 
-`json_at(Some("data.items"))` decodes a selected path. Use `collect(None)` for the whole response or `collect(Some("data.items"))` for a path as a keyed collection. Both return an error for malformed JSON. Missing or null paths produce an empty collection.
+`json_at(Some("data.items"))` reads a path from the decoded response. Use `collect(None)` for the whole response or `collect(Some("data.items"))` for a path as a keyed collection. Both return an error for malformed JSON or a root of `null` or `false`. A missing or null path in a valid response produces an empty collection.
 
 ## Session and validation assertions
 
