@@ -2272,6 +2272,52 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     assert_eq!(db.table("ai_gateway_image_tasks").count("*").await?, 0);
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
     assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
+    let expired = send(
+        &mut app,
+        "/v1/images/generations/async",
+        Some("Bearer first-caller"),
+        Some(json!({"model":"fixture-image","prompt":"queued expiry fixture"})),
+    )
+    .await?;
+    assert_eq!(expired.status(), StatusCode::ACCEPTED);
+    let location = expired.headers()["location"].to_str()?.to_owned();
+    let task = expired.json::<Value>()?;
+    let expired_id = task["id"].as_str().unwrap();
+    let expired_directory = directory.with_file_name(expired_id);
+    assert!(expired_directory.join("request").is_file());
+    assert_eq!(
+        db.table("ai_gateway_image_tasks")
+            .r#where("id", "=", expired_id)
+            .r#where("status", "=", "queued")
+            .update([("expires_at".into(), 1_i64.into())].into_iter().collect())
+            .await?,
+        1
+    );
+    let worker = app.artisan(["ai:gateway:images:run"]).await;
+    worker.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&worker.stdout)?["processed"],
+        0
+    );
+    assert_eq!(
+        send(&mut app, &location, Some("Bearer first-caller"), None)
+            .await?
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    for removed in [1, 0] {
+        let prune = app.artisan(["ai:gateway:images:prune", "--limit=1"]).await;
+        prune.assert_successful();
+        assert_eq!(
+            serde_json::from_str::<Value>(&prune.stdout)?,
+            json!({"removed":removed,"failed":0})
+        );
+    }
+    assert!(!expired_directory.exists());
+    assert_eq!(db.table("ai_gateway_image_tasks").count("*").await?, 0);
+    assert_eq!(db.table("ai_gateway_usage").count("*").await?, 1);
+    assert_eq!(db.table("ai_gateway_charges").count("*").await?, 2);
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
     for (direction, amount) in [("cost", "0.02"), ("receivable", "0.04")] {
         assert_eq!(
             db.table("ai_gateway_charges")
