@@ -102,8 +102,10 @@ pub(crate) fn routes() -> Result<(), RoutingError> {
         router.post("/alpha/search", alpha_search::route)?;
         router.post("/realtime/calls", live::create_codex)?;
         router.get("/realtime", live::sideband_codex)?;
+        // 固定的 Responses 路径须先于通用的 Sideband 路径匹配。
+        responses_routes(router)?;
         router.get("/{call_id}", live::sideband_codex)?;
-        responses_routes(router)
+        Ok(())
     })?;
     Route::group(RouteGroup::new().prefix("/upload/v1beta"), |router| {
         router.post("/files", gemini_batches::upload::upload_route)?;
