@@ -148,6 +148,16 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 ## GW-03／GW-05 输入 Token 计数与无版本路径
 
+### 近期计数与批次复验
+
+下表记录 Windows 开发构建的增量验收。日志位于 `target/tmp/ai-s01-chat/`。正式候选和供应商项目的验收条件见 [F10](README.md#f10-候选关闭复核)。
+
+| 契约 | 源码与 HTTP 夹具 | 已核实的证据 |
+| --- | --- | --- |
+| G08 原生媒体计数及兼容预设 | `src/protocol.rs` 依据供应商计数能力选路，`openrust-ai/src/text.rs`、`anthropic.rs` 及 `bedrock.rs` 声明驱动能力，`tests/token_counts.rs` 验证公开入口。 | OpenAI、Anthropic 和 Bedrock 的媒体转换见 `g08-{openai-pdf,anthropic-media,bedrock-media}-count-windows.log`。方舟分词及非计数预设的拒绝边界见 `g08-ark-tokenization-windows.log` 和 `g08-compatible-count-boundaries-windows.log`，计数套件 13 项通过。方舟三语页面构建见 `g08-ark-docs-build.log`。 |
+| G11／G12 图片批次记录、结果关联与清理 | `src/protocol/image_batches.rs`、`gemini_batches.rs` 及 `gemini_batches/download.rs` 管理批次，`tests/gemini.rs` 和 `tests/vertex_batches.rs` 验证公开入口。 | SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 复验 Gemini 记录和输出的结算保护、Vertex 按顶层键关联及结果状态校验。见 `g11-gemini-record-delete-*.log`、`g12-gemini-cleanup-settled-*.log` 和 `g12-vertex-{key-origin,result-status}-*.log`。 |
+| B06 原生 Gemini 批次删除、取消与并发结算 | `src/protocol/gemini_batches.rs` 处理原生操作，`src/usage/gemini_batches.rs` 保存单次结算，`tests/gemini.rs` 核对响应与 Artisan 账务。 | 三库均通过。已成功但缺少结果的批次保留删除前证据，终态后的取消跳过上游取消。两个网关实例并发下载均成功，账本仅登记一次 12 个输入 Token，成本和应收各 0.012 USD。见 `b06-gemini-{native-cancel,native-delete,concurrent-results}-*.log`。 |
+
 新增 Responses 输入计数的原生出站和网关入口。Responses 和 Anthropic Messages 两种计数可双向映射，遵循路由目标及 Key 的模型授权，由上游计数。计数请求共用请求限额和账号选择，生成用量字段保持为空。Responses 计数允许内联文本及函数上下文，具备媒体计数能力的上游还可接收内联图片和 PDF。入口拒绝旧会话和上游资源引用。无版本路径由 `unversioned_paths` 显式开启，并继续使用原有 HTTP handler。
 
 包测试验证根路径默认关闭、授权目录、跨协议认证及计数、共享限流、外部资源拒绝和用量日志。独立 Artisan 的 SDK 用根地址调用计数，独立 HTTP 验证 OpenAI／Anthropic 的真实协议映射和同一 Key 的限流。本地上游使用真实 TCP 协议模拟。Codex 专用模型目录、自托管状态和 WebSocket 仍待后续。

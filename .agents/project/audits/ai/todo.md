@@ -552,3 +552,4 @@
   - [x] Windows x64 Release 复验 xAI 三种视频任务的带操作名称和通用下载路径。回环上游返回允许来源的公开 HTTPS MP4，六次网关下载均为 200，文件字节与直取样本完全一致，响应带 `video/mp4`、`private, no-store` 和 `nosniff`。每项仍只结算一次。媒体站请求头待受控 HTTPS 媒体源复验。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-74288ec6/evidence.json`。
   - [x] Windows x64 Release 验证媒体来源拒绝边界。回环供应商分别返回相似域名、HTTP 地址和含用户名的 HTTPS 地址。状态查询仅返回时长，两类下载路径共六次返回 404，响应不泄露媒体地址，每项只结算一次。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-8aa47e51/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
+  - [x] 将近期 G08、G11、G12 和 B06 的实现位置、HTTP 夹具及实际通过的日志回填账本，并按原计划核对候选、三链路和外部项目。F01、F02、F08 和 F09 仍有验收项。[关闭复核](README.md#f10-候选关闭复核) · [网关证据](gateway.md#近期计数与批次复验)
