@@ -1767,7 +1767,7 @@ fn retry_after_seconds(endpoint: TextEndpoint, response: &Response) -> Option<u6
         return None;
     }
     let seconds = header.parse().ok().filter(|seconds| *seconds <= 10)?;
-    if status == 429 && insufficient_credits(response) {
+    if status == 429 && insufficient_credits(response, endpoint == TextEndpoint::Messages) {
         return None;
     }
     Some(seconds)
@@ -1782,6 +1782,10 @@ fn validate_text_response(endpoint: TextEndpoint, response: Response) -> AiResul
         || (endpoint == TextEndpoint::Messages && status == 529)
     {
         return Err(AiError::ProviderOverloaded(status));
+    }
+    if endpoint == TextEndpoint::Messages && status == 429 && insufficient_credits(&response, true)
+    {
+        return Err(AiError::ProviderInsufficientCredits(status));
     }
     if endpoint == TextEndpoint::Messages && (response.client_error() || response.server_error()) {
         if !matches!(status, 402 | 429)
@@ -1810,22 +1814,23 @@ fn validate_text_response(endpoint: TextEndpoint, response: Response) -> AiResul
     }
 }
 
-fn insufficient_credits(response: &Response) -> bool {
+fn insufficient_credits(response: &Response, messages: bool) -> bool {
     let Ok(body) = response.json::<Value>() else {
         return false;
     };
-    ["code", "type"].into_iter().any(|field| {
-        matches!(
-            body["error"][field].as_str(),
-            Some(
-                "insufficient_quota"
-                    | "credit_balance_exhausted"
-                    | "organization_spend_limit_exceeded"
-                    | "project_spend_limit_exceeded"
-                    | "organization_usage_limit_exceeded"
+    (messages && body["error"]["details"]["error_code"] == "enforced_spend_limit_reached")
+        || ["code", "type"].into_iter().any(|field| {
+            matches!(
+                body["error"][field].as_str(),
+                Some(
+                    "insufficient_quota"
+                        | "credit_balance_exhausted"
+                        | "organization_spend_limit_exceeded"
+                        | "project_spend_limit_exceeded"
+                        | "organization_usage_limit_exceeded"
+                )
             )
-        )
-    })
+        })
 }
 
 pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response> {
@@ -1833,7 +1838,7 @@ pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response>
         Ok(response) if response.successful() => Ok(response),
         Ok(response) => {
             let status = response.status().as_u16();
-            if status == 402 || (status == 429 && insufficient_credits(&response)) {
+            if status == 402 || (status == 429 && insufficient_credits(&response, false)) {
                 return Err(AiError::ProviderInsufficientCredits(status));
             }
             Err(AiError::ProviderStatus(status))

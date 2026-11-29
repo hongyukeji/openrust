@@ -137,6 +137,9 @@ async fn read_request(
         if key.eq_ignore_ascii_case("authorization") {
             authorized = value.trim() == "Bearer local-fixture-key";
         }
+        if path == "/private/v1/messages" && key.eq_ignore_ascii_case("x-api-key") {
+            authorized = value.trim() == "local-fixture-key";
+        }
     }
     assert!(authorized);
     if let Some(length) = length.filter(|length| *length > 0) {
@@ -145,6 +148,65 @@ async fn read_request(
         return (socket, Some(serde_json::from_slice(&body).unwrap()));
     }
     (socket, None)
+}
+
+#[tokio::test]
+async fn provider_specific_text_errors_keep_their_classification() -> TestResult {
+    let (claude, claude_server) = upstream("POST", "/private/v1/messages", vec![
+        (429, json!({"type":"error","error":{"type":"rate_limit_error","details":{"error_code":"enforced_spend_limit_reached"},"message":"private upstream detail"}})),
+        (429, json!({"error":{"type":"rate_limit_error","message":"private upstream detail"}})),
+        (529, json!({"error":{"type":"overloaded_error","message":"private upstream detail"}})),
+    ]).await;
+    let (groq, groq_server) = upstream(
+        "POST",
+        "/private/v1/chat/completions",
+        vec![(
+            498,
+            json!({"error":{"code":"capacity_exceeded","message":"private upstream detail"}}),
+        )],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/provider-errors", || async {
+                    for (provider, expected) in [
+                        ("anthropic", AiError::ProviderInsufficientCredits(429)),
+                        ("anthropic", AiError::ProviderRateLimited),
+                        ("anthropic", AiError::ProviderOverloaded(529)),
+                        ("groq", AiError::ProviderOverloaded(498)),
+                    ] {
+                        let error = agent("")
+                            .prompt_with(
+                                "Fixture",
+                                PromptOptions {
+                                    provider: Some(provider),
+                                    model: Some("fixture-model"),
+                                    timeout: None,
+                                },
+                            )
+                            .await
+                            .unwrap_err();
+                        assert_eq!(error, expected);
+                        assert!(!error.to_string().contains("private upstream detail"));
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "ANTHROPIC_URL={claude}\nANTHROPIC_API_KEY=local-fixture-key\nGROQ_URL={groq}\nGROQ_API_KEY=local-fixture-key\n"
+        ),
+    )?;
+    app.get("/provider-errors").await?.assert_ok();
+    assert_eq!(claude_server.await?.len(), 3);
+    assert_eq!(groq_server.await?.len(), 1);
+    Ok(())
 }
 
 #[tokio::test]
