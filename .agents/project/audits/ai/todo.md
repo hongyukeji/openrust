@@ -67,6 +67,7 @@
   - [x] Windows x64 网关 HTTP 与 SQLite 迁移共 24 项通过。流式请求经过网关后，账本为父请求和子请求分别保存尝试与费用。子尝试的父调用作用域与同一 Key 的父尝试匹配，同时保留父回合及工具执行 ID。公共 HTTPS 图片用例未运行。SDK 到网关的端到端请求及历史隔离仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s08-gateway-parent-usage-windows.log`。
   - [x] Windows x64 工具套件 22 项通过。启用 `forward_usage_context` 后，子请求携带父调用 ID、父模型回合和工具执行 ID，同时保留独立的子调用 ID。回环核对三条成功、失败及结构化路径的实际请求头，父续步使用原父调用 ID 和下一模型回合。网关账本关联仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s08-child-request-trace-windows.log`。
 - [x] **S09 审批 Fake**。核对暂停、批准、拒绝、编辑、再次暂停、重复决定的公开用法与验收。
+  - [x] 会话测试夹具自行配置调试线程栈，标准测试命令通过全部 24 项。日志见 `target/tmp/ai-f03-1d24ab7ba/s09-approval-fake-stack-windows.log`。
   - [x] Windows x64 的 SQLite 会话与工具套件共 24 项通过。流式 Fake 暂停后，恢复流先交付获批的工具结果，再发送同一批次的下一条审批。替换 Fake 后，旧快照恢复返回 `ApprovalNotFound`，替换实例收到零次提示。组合调试用例使用 `RUST_MIN_STACK=8388608`。日志见 `target/tmp/ai-f03-1d24ab7ba/s09-approval-fake-stream-windows.log`。
   - [x] Windows x64 的 SQLite 会话和工具套件共 24 项通过。持久化快照绑定同一应用内安装的 Fake 实例。通过公开会话 API 验证暂停、批准原参数、编辑后执行、拒绝并将原因交给模型、再次暂停。对下一批提交上一批的决定会被拒绝，完成后重复提交返回已消费。流式审批 Fake 待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s09-approval-fake-windows.log`。
 - [ ] **S10 远端 URL 附件**。按驱动核对支持的类型、访问约束、下载上限、普通与流式行为。

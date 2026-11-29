@@ -140,8 +140,18 @@ async fn assert_fake_approvals() -> &'static str {
             }
         }
     }
+    Box::pin(assert_streamed_fake_approval(&Approver, owner, &fake)).await;
+    "verified"
+}
+
+async fn assert_streamed_fake_approval<A: RemembersConversations>(
+    agent: &A,
+    owner: ConversationParticipant,
+    fake: &openrust_ai::FakeTextGateway,
+) {
+    use openrust_ai::{Decision, Decisions};
     let streamed = Box::pin(
-        Approver
+        agent
             .for_participant(owner.clone())
             .stream_with_approvals("review", PromptOptions::default()),
     )
@@ -161,7 +171,7 @@ async fn assert_fake_approvals() -> &'static str {
         }
     }
     let id = batch.unwrap();
-    let resume = || Approver.r#continue(&streamed.conversation_id, owner.clone());
+    let resume = || agent.r#continue(&streamed.conversation_id, owner.clone());
     let resumed = Box::pin(resume().resume_approval_stream(
         &id,
         Decisions::new([("approve", Decision::approve())]).unwrap(),
@@ -190,14 +200,13 @@ async fn assert_fake_approvals() -> &'static str {
     }
     assert_eq!(markers, ["result", "pending"]);
     fake.assert_prompted_times(2);
-    let replacement = Approver::fake(["unexpected provider call".to_owned()]).unwrap();
+    let replacement = A::fake(["unexpected provider call".to_owned()]).unwrap();
     let edit = Decisions::new([("edit", Decision::approve())]).unwrap();
     assert!(matches!(
         Box::pin(resume().resume_approval_stream(&id, edit)).await,
         Err(AiError::ApprovalNotFound)
     ));
     replacement.assert_prompted_times(0);
-    "verified"
 }
 
 struct Support;
@@ -304,22 +313,37 @@ async fn assert_individual_conversation_writes() -> Result<Response, HttpError> 
     Ok(Response::empty(StatusCode::OK))
 }
 
-#[tokio::test]
-async fn conversation_history_is_owned_and_paginates_newest_first()
+#[test]
+fn conversation_history_is_owned_and_paginates_newest_first()
 -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    assert_conversation_history("AI_CONVERSATIONS_CONNECTION=agent_store\n").await
+    run_conversation_history("AI_CONVERSATIONS_CONNECTION=agent_store\n")
 }
 
-#[tokio::test]
-async fn conversation_history_uses_configured_tables()
+#[test]
+fn conversation_history_uses_configured_tables()
 -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    assert_conversation_history(concat!(
+    run_conversation_history(concat!(
         "AI_CONVERSATIONS_CONNECTION=agent_store\n",
         "AI_CONVERSATIONS_TABLE=support_threads\n",
         "AI_CONVERSATION_MESSAGES_TABLE=support_messages\n",
         "AI_CONVERSATION_ATTACHMENTS_DISK=ai_private\n",
     ))
-    .await
+}
+
+fn run_conversation_history(
+    env: &'static str,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    // Windows 调试构建的审批恢复夹具需要更大的测试线程栈。
+    std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()?
+                .block_on(assert_conversation_history(env))
+        })?
+        .join()
+        .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
 async fn assert_conversation_history(
