@@ -1363,3 +1363,5 @@ B05 在 Windows x64 强化费用账本断言。xAI 独立搜索、原生及桥�
 B05 追加上游 429 与客户端显式重试的回归。上游返回 Retry-After 为零，网关仍只发送一次，账本保留 429 尝试，该次应收为零。客户端随后成功重试，新增一笔 0.03 USD 的搜索应收，两个尝试各保留一条成本和一条应收记录。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过一项。证据见 target/tmp/ai-f03-1d24ab7ba/b05-search-retry-sqlite.log 和 b05-retry-isolated-summary.log。
 
 B08 在合并迁移后的 Windows x64 构建复验 Gemini 向量批次，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过四项。覆盖仅按输入 Token 计费、重启后取消、部分成功保留成本预占，以及文件下载失败后重试并只结算一次。同一构建的后台 Responses 已通过 G04 三库复验，包含取消、补报和过期后的账务恢复。向量批次证据见 target/tmp/ai-f03-1d24ab7ba/b08-isolated-summary.log 和 ai-all-regression-bounded.log。正式供应商账单按 B10 和 E10 继续验收。
+
+B10 在合并迁移后的 Windows x64 构建复验 OpenAI 组织成本报表。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过单日重试、更正版本、分页断点恢复、错误项目拒绝和上一 UTC 日调度。证据见 target/tmp/ai-f03-1d24ab7ba/b10-isolated-summary.log 和 ai-all-regression-bounded.log。正式报表仍需组织成本读取权限与可核对的项目账期。
