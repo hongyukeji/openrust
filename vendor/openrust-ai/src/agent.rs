@@ -358,14 +358,31 @@ pub fn agent(instructions: impl Into<String>) -> AnonymousAgent {
 impl Serialize for AnonymousAgent {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         if !self.attachments.is_empty()
-            || !self.tools.is_empty()
+            || self
+                .state
+                .messages
+                .iter()
+                .any(|message| !message.attachments.is_empty())
+        {
+            return Err(serde::ser::Error::custom("匿名 Agent 的附件需要单独归档"));
+        }
+        self.serialize_queued_state(serializer)
+    }
+}
+
+impl AnonymousAgent {
+    pub(crate) fn serialize_queued_state<S: serde::Serializer>(
+        &self,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        if !self.tools.is_empty()
             || !self.skills.is_empty()
             || !self.middleware.is_empty()
             || self
                 .state
                 .messages
                 .iter()
-                .any(|message| !message.attachments.is_empty() || message.provider_replay.is_some())
+                .any(|message| message.provider_replay.is_some())
         {
             return Err(serde::ser::Error::custom(
                 "匿名 Agent 含有无法写入队列的运行时状态",
@@ -376,6 +393,16 @@ impl Serialize for AnonymousAgent {
             .validate()
             .map_err(serde::ser::Error::custom)?;
         self.state.serialize(serializer)
+    }
+
+    pub(crate) async fn restore_queued_attachments(
+        &mut self,
+        record: &str,
+        archive: &crate::messages::PromptAttachmentArchive,
+    ) -> AiResult<()> {
+        archive
+            .restore_parts(record, &mut self.attachments, &mut self.state.messages)
+            .await
     }
 }
 

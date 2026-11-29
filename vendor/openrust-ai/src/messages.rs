@@ -209,16 +209,19 @@ impl PromptAttachmentArchive {
         prompt: &OwnedPrompt,
     ) -> AiResult<Option<Self>> {
         let input = prompt.as_prompt(0);
-        crate::attachments::validate_prompt_attachments(input.attachments, input.messages)?;
-        let attachments: Vec<_> = input
-            .attachments
+        Self::store_parts(disk, record, input.attachments, input.messages).await
+    }
+
+    pub(crate) async fn store_parts(
+        disk: &str,
+        record: &str,
+        current: &[Attachment],
+        messages: &[Message],
+    ) -> AiResult<Option<Self>> {
+        crate::attachments::validate_prompt_attachments(current, messages)?;
+        let attachments: Vec<_> = current
             .iter()
-            .chain(
-                input
-                    .messages
-                    .iter()
-                    .flat_map(|message| &message.attachments),
-            )
+            .chain(messages.iter().flat_map(|message| &message.attachments))
             .cloned()
             .collect();
         if attachments.is_empty() {
@@ -227,9 +230,8 @@ impl PromptAttachmentArchive {
         let files = attachment_storage::write(disk, record, &attachments).await?;
         Ok(Some(Self {
             files,
-            current: input.attachments.len(),
-            history: input
-                .messages
+            current: current.len(),
+            history: messages
                 .iter()
                 .map(|message| message.attachments.len())
                 .collect(),
@@ -237,17 +239,27 @@ impl PromptAttachmentArchive {
     }
 
     pub(crate) async fn restore(&self, record: &str, prompt: &mut OwnedPrompt) -> AiResult<()> {
+        self.restore_parts(record, &mut prompt.attachments, &mut prompt.messages)
+            .await
+    }
+
+    pub(crate) async fn restore_parts(
+        &self,
+        record: &str,
+        current: &mut Vec<Attachment>,
+        messages: &mut [Message],
+    ) -> AiResult<()> {
         let files = self.files.read(record).await?;
         let count = self
             .history
             .iter()
             .fold(self.current, |total, count| total.saturating_add(*count));
-        if self.history.len() != prompt.messages.len() || count != files.len() {
+        if self.history.len() != messages.len() || count != files.len() {
             return Err(AiError::ConversationStorageUnavailable);
         }
         let mut files = files.into_iter();
-        prompt.attachments = files.by_ref().take(self.current).collect();
-        for (message, count) in prompt.messages.iter_mut().zip(&self.history) {
+        *current = files.by_ref().take(self.current).collect();
+        for (message, count) in messages.iter_mut().zip(&self.history) {
             message.attachments = files.by_ref().take(*count).collect();
         }
         Ok(())

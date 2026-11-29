@@ -1,4 +1,5 @@
 use std::{
+    any::Any,
     collections::HashMap,
     marker::PhantomData,
     sync::{Arc, RwLock},
@@ -17,7 +18,7 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use crate::{
     Agent, AgentResponse, Ai, AiError, AnonymousAgent, PromptOptions, RecordedQueuedPrompt,
-    agent_broadcast::QueuedBroadcast,
+    agent_broadcast::QueuedBroadcast, attachment_storage, messages::PromptAttachmentArchive,
 };
 
 pub type AgentQueueThen<A> =
@@ -114,6 +115,25 @@ struct Invocation<A> {
     broadcast: Option<QueuedBroadcast>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     output: Option<QueuedOutput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    attachments: Option<QueuedAttachments>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct QueuedAttachments {
+    record: String,
+    archive: PromptAttachmentArchive,
+}
+
+struct QueueAgent<'a, A>(&'a A);
+
+impl<A: QueueableAgent> Serialize for QueueAgent<'_, A> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match (self.0 as &dyn Any).downcast_ref::<AnonymousAgent>() {
+            Some(agent) => agent.serialize_queued_state(serializer),
+            None => self.0.serialize(serializer),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -134,7 +154,7 @@ impl<A> Invocation<A> {
 
 /// 调用 `dispatch` 前可设置队列、重试与已注册的完成回调。
 pub struct QueuedAgentResponse<'a, A> {
-    invocation: Invocation<&'a A>,
+    invocation: Invocation<QueueAgent<'a, A>>,
     dispatch: DispatchOptions,
     job: JobOptions,
 }
@@ -143,7 +163,7 @@ impl<'a, A: QueueableAgent> QueuedAgentResponse<'a, A> {
     pub(crate) fn new(agent: &'a A, prompt: impl Into<String>, options: PromptOptions<'_>) -> Self {
         Self {
             invocation: Invocation {
-                agent,
+                agent: QueueAgent(agent),
                 text: prompt.into(),
                 provider: options.provider.map(str::to_owned),
                 model: options.model.map(str::to_owned),
@@ -152,6 +172,7 @@ impl<'a, A: QueueableAgent> QueuedAgentResponse<'a, A> {
                 catch: Vec::new(),
                 broadcast: None,
                 output: None,
+                attachments: None,
             },
             dispatch: DispatchOptions::default(),
             job: JobOptions::default(),
@@ -215,7 +236,25 @@ impl<'a, A: QueueableAgent> QueuedAgentResponse<'a, A> {
             broadcast.validate().map_err(QueueError::execution)?;
         }
         validate_callbacks::<A>(&self.invocation.then, &self.invocation.catch)?;
-        let payload = Payload::new(A::QUEUE_JOB, &self.invocation)?.with_options(self.job);
+        let agent = self.invocation.agent.0;
+        let mut data =
+            serde_json::to_value(&self.invocation).map_err(|_| QueueError::InvalidPayload)?;
+        if let Some(agent) = (agent as &dyn Any).downcast_ref::<AnonymousAgent>() {
+            let record = openrust::support::Str::ulid().to_string();
+            if let Some(archive) = PromptAttachmentArchive::store_parts(
+                attachment_storage::DEFAULT_DISK,
+                &record,
+                agent.attachments(),
+                agent.messages(),
+            )
+            .await
+            .map_err(QueueError::execution)?
+            {
+                data["attachments"] = serde_json::to_value(QueuedAttachments { record, archive })
+                    .map_err(|_| QueueError::InvalidPayload)?;
+            }
+        }
+        let payload = Payload::new(A::QUEUE_JOB, &data)?.with_options(self.job);
         if let Ok(manager) = Ai::manager()
             && let Some(fake) = manager.text_fake::<A>()
         {
@@ -224,7 +263,7 @@ impl<'a, A: QueueableAgent> QueuedAgentResponse<'a, A> {
                 provider: self.invocation.provider.clone(),
                 model: self.invocation.model.clone(),
                 timeout: self.invocation.timeout,
-                attachments: self.invocation.agent.attachments().to_vec(),
+                attachments: agent.attachments().to_vec(),
                 broadcast: self.invocation.broadcast.is_some(),
             });
         }
@@ -254,9 +293,18 @@ impl<A: QueueableAgent> JobHandler for InvokeAgent<A> {
         payload: &'a Payload,
     ) -> QueueFuture<'a, QueueResult<()>> {
         Box::pin(async move {
-            let work: Invocation<A> = serde_json::from_value(payload.data().clone())
+            let mut work: Invocation<A> = serde_json::from_value(payload.data().clone())
                 .map_err(|_| QueueError::InvalidPayload)?;
             validate_callbacks::<A>(&work.then, &work.catch)?;
+            if let Some(attachments) = &work.attachments {
+                let agent = (&mut work.agent as &mut dyn Any)
+                    .downcast_mut::<AnonymousAgent>()
+                    .ok_or(QueueError::InvalidPayload)?;
+                agent
+                    .restore_queued_attachments(&attachments.record, &attachments.archive)
+                    .await
+                    .map_err(QueueError::execution)?;
+            }
             let response = match (&work.broadcast, &work.output) {
                 (Some(broadcast), None) => {
                     broadcast

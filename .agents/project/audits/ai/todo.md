@@ -99,6 +99,7 @@
   - Windows x64 两项结构化失败回归通过。首次无效输出让 SQLite 任务重新入队，尝试次数为 1，两个回调均未执行。第二个独立 Worker 恢复同一严格 Schema。合法输出仅执行成功回调，连续无效输出仅执行终态回调并写入一条失败任务，错误为 `InvalidStructuredResponse`。日志见 `target/tmp/ai-f03-1d24ab7ba/s13-structured-worker-retry-windows.log`。
   - Windows x64 通过 HTTP 派发匿名普通和结构化任务，分别由独立 SQLite Worker 恢复指令、具名连接、模型及文本历史。结构化任务首次无效输出重新入队，第二次合法输出触发成功回调，连续无效输出触发终态回调。未注册回调和本地工具在派发时被拒绝。匿名任务附件另见 S14。SDK 单元与队列回归、三语站点构建和 Chrome 12 项检查通过。日志见 `target/tmp/ai-f03-1d24ab7ba/s13-anonymous-worker-windows.log` 和 `target/tmp/ai-f03-1d24ab7ba/s13-anonymous-plain-worker-windows.log`。
 - [ ] **S14 Worker 恢复附件**。跨进程从私有磁盘读回附件，核对文件缺失、过期及重试。
+  - Windows x64 通过 HTTP 派发带本轮及历史 PNG 的匿名任务。SQLite 载荷保存归档引用，独立 Worker 从同一私有 `local` 磁盘恢复并向回环 Responses 上游回传两份原始图片。SDK 单元、会话及 Worker 共 10 项通过，三语构建及 Chrome 12 项检查通过。缺失、过期及重试仍待验收。日志见 `target/tmp/ai-f03-1d24ab7ba/s14-worker-attachments-windows.log`。
 - [ ] **S15 队列与广播组合**。分别验收适用队列后端、作业间 Provider 隔离、私有频道授权、失败及大事件。
 - [ ] **S16 Gemini 多模态向量**。核对文本和媒体输入、批次顺序、维度及用量。
 - [ ] **S17 Azure 部署专用 Embeddings**。核对部署名、版本路径、鉴权、批量与维度。
