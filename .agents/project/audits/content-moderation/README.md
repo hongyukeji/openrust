@@ -374,3 +374,5 @@ Windows x64、Rust 1.95.0 补验复合审核必检子项的完成顺序。覆盖
 Windows x64、Rust 1.95.0 补齐复合审核的显式取消。父审核因必检项失败已进入 Failed 时，仍可在同一事务冻结其他处于 Pending 或 Running 的检查。三库 HTTP、Artisan 和独立 Worker 验证运行中的子项被取消，原失败证据保留，旧查询任务无法重开，重复取消返回相同结果。SQLite、PostgreSQL 18.7、MySQL 8.4.13 的复合审核夹具及三语文档内容检查通过。日志位于 target/tmp/moderation-win-02f9871d9/moderation-cancel-failed-group-*.log。
 
 Windows x64、Rust 1.95.0 补验已撤回修订的复合审核清理。一个子项仍在运行，另一个仍待处理时，清理请求返回 HTTP 409 ReviewConflict。重新读取的审核记录保持一致，任务关联摘要数量没有变化。两个子项随后仍可由独立 Worker 处理，已撤回修订的发布门禁继续拒绝。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的整组验收均通过。日志位于 target/tmp/moderation-win-02f9871d9/moderation-purge-active-*.log。
+
+Windows x64 九扩展 Release 候选 `d50065ec2` 在独立 SQLite 副本通过 `moderation:prune-tombstones` 验收。指定租户以每批两条运行三轮，按到期时间从早到晚清理 2、1、0 条，保留未到期和其他租户的记录。上限 0 和 1001 均被拒绝，相关记录保持原样。首轮夹具使用了短 ID，改用符合存储契约的 64 字符摘要后通过。证据见 `target/tmp/native-win-d50065ec2/tombstone/verify.log`。
