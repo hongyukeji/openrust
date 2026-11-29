@@ -109,13 +109,20 @@ enum EmbeddingOutcome {
     Success,
     Partial,
     Cancelled,
+    File,
+}
+
+#[tokio::test]
+async fn gemini_embedding_batch_file_download_settles_input_usage() -> TestResult {
+    embedding_batch(EmbeddingOutcome::File).await
 }
 
 async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     let cancel = matches!(outcome, EmbeddingOutcome::Cancelled);
     let partial = matches!(outcome, EmbeddingOutcome::Partial);
+    let file = matches!(outcome, EmbeddingOutcome::File);
     let receivable = match outcome {
-        EmbeddingOutcome::Success => "0.012",
+        EmbeddingOutcome::Success | EmbeddingOutcome::File => "0.012",
         EmbeddingOutcome::Partial => "0.005",
         EmbeddingOutcome::Cancelled => "0",
     };
@@ -131,6 +138,9 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
         job["response"]["inlinedResponses"]["inlinedResponses"][1] =
             json!({"error":{"code":13,"message":"item failed"}});
     }
+    if file {
+        job["response"] = json!({"responsesFile":"files/embed-results"});
+    }
     let cancelled = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let cancel_state = cancelled.clone();
     let router = axum::Router::new()
@@ -145,6 +155,13 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
             assert!(cancel);
             cancel_state.store(true, std::sync::atomic::Ordering::SeqCst);
             ([(http::header::CONTENT_TYPE, "application/json")], "{}")
+        }))
+        .route("/download/v1beta/files/embed-results:download", axum::routing::get(move || async move {
+            assert!(file);
+            ([("content-type", "application/jsonl")], concat!(
+                "{\"embedding\":{\"values\":[0.25]},\"usageMetadata\":{\"promptTokenCount\":5}}\n",
+                "{\"embedding\":{\"values\":[0.5]},\"usageMetadata\":{\"promptTokenCount\":7}}\n",
+            ))
         }))
         .route("/v1beta/batches/embed-fixture", axum::routing::get(move || {
             let job = job.clone();
@@ -205,7 +222,24 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     for _ in 0..2 {
         let result = send(&mut app, &format!("/v1beta/{name}"), key, None).await?;
         result.assert_ok();
-        assert_eq!(result.json::<Value>()?["done"], true);
+        let job = result.json::<Value>()?;
+        assert_eq!(job["done"], true);
+        if file {
+            let local_file = job["response"]["responsesFile"].as_str().unwrap();
+            assert_ne!(local_file, "files/embed-results");
+            let path = format!("/download/v1beta/{local_file}:download?alt=media");
+            let denied = send(&mut app, &path, Some("other-caller"), None).await?;
+            assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+            let downloaded = send(&mut app, &path, key, None).await?;
+            downloaded.assert_ok();
+            let rows = std::str::from_utf8(downloaded.streamed_content())?
+                .lines()
+                .map(serde_json::from_str::<Value>)
+                .collect::<Result<Vec<_>, _>>()?;
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0]["usageMetadata"]["promptTokenCount"], 5);
+            assert_eq!(rows[1]["usageMetadata"]["promptTokenCount"], 7);
+        }
     }
     let ledger = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
     ledger.assert_successful();
@@ -215,7 +249,7 @@ async fn embedding_batch(outcome: EmbeddingOutcome) -> TestResult {
     assert_eq!(
         ledger["usage"][0]["input_tokens"],
         match outcome {
-            EmbeddingOutcome::Success => json!(12),
+            EmbeddingOutcome::Success | EmbeddingOutcome::File => json!(12),
             EmbeddingOutcome::Partial => json!(5),
             EmbeddingOutcome::Cancelled => Value::Null,
         }
