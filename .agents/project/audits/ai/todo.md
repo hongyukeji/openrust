@@ -355,4 +355,5 @@
   - [x] Windows x64 Release 通过 `/v1/images/batches` 提交 Gemini 图片批次，经回环上游上传两条 JSONL 请求。用 `limit=1` 读取两页并按失败状态筛选，确认结果包含一个成功项和一个失败项。成功项返回原始 PNG 和 `Cache-Control: no-store`，失败项内容及其他 Key 的列表请求返回 404。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-image-items-393eea7c/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 图片批次幂等验收。首次上传遇到回环上游 503，网关返回 502，同一幂等键重试成功。再次提交相同内容返回原批次 ID，只查询上游状态。沿用同一个键修改提示词时，网关返回 409 `idempotency_conflict`，未发起上游请求。回环上游只收到一次实际创建批次的请求。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-image-idempotency-19a465a3/evidence.json`。
   - [x] Windows x64 Release 通过 Gemini 图片批次失败项重提。原 Key 从失败项列表选中一项，新批次返回不同的 ID，并通过 `parent_batch_id` 关联原批次。回环上游收到的重提文件仅含该失败项。另一个同样获准使用图片模型的 Key 引用原批次时在出站前返回 404。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-image-retry-34fb7071/evidence.json`。
+  - [x] Windows x64 Release 通过 Gemini 图片批次 ZIP 导出。压缩包保留回环上游的原始 PNG，`manifest.json` 对应公开批次及模型，`errors.json` 记录失败项。其他 Key 在出站前收到 404。下载响应带 `Cache-Control: private, no-store`，随后可通过已下载筛选找到该批次。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-gemini-image-zip-12d61c2f/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
