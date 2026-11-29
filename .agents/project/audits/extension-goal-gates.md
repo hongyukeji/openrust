@@ -29,6 +29,14 @@ PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用�
 
 同一九扩展镜像另用独立的 Windows 目录绑定运行 MySQL 8.4.13、Redis 8.12.0 缓存和数据库队列。首次执行 58 项迁移，重跑无待迁移项。独立 Artisan Worker 成功退出，MySQL 计数为 58 项迁移、0 项待处理任务和 0 项失败任务。缓存前后及仅重启 MySQL 后，直连和经 Nginx 的 `/up`、`/`、`/api` 共 18 次请求均返回 200。重启后 Artisan 再次确认无待迁移项，应用正常退出，隔离容器和网络已清理。脚本及日志见 `target/tmp/compose-windows-mysql/verify.ps1` 和 `target/tmp/compose-windows-mysql/compose-run.log`。
 
+### Windows x64 原生九扩展候选制品
+
+在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
+
+解包后发现九个扩展，在 SQLite 执行 58 项迁移，重跑无待迁移项。配置和路由缓存前后的六次 HTTP 请求均返回 200，两个 HTTP 进程收到 Ctrl+C 后均以状态 0 退出。独立 Artisan 数据库 Worker 成功退出，待处理与失败任务均为 0。同一制品在缓存配置下通过 Reverb 签名发布和 WebSocket 接收。首次构建触及 32 GB 停线，持锁清理项目编译产物后重试通过。构建、运行及 PE 导入日志位于 `target/tmp/native-win-d50065ec2/`。
+
+ZIP SHA-256 为 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d500`，EXE SHA-256 为 `035da768b72e529a26623786d779296e17e4ee3bdff7ddaf185f61ce1f409781`。最终交付快照、无 MSVC 工具链的安装环境及 Windows 服务管理器仍待验收。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
