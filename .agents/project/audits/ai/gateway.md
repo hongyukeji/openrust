@@ -1279,3 +1279,5 @@ B07 方舟视频模拟账单在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通
 B07 方舟创建接口没有可执行的单任务输出 Token 上限。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过 1 项定向验收，已配置输出 Token 硬配额的密钥提交方舟视频会在出站前返回 400，任务、用量及费用行数维持预期。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b07-ark-quota-*.log。协议依据见[方舟创建任务](https://docs.volcengine.com/docs/ark/create-video-generation-task-api?lang=zh)及[方舟查询任务](https://docs.volcengine.com/docs/ark/get-video-generation-task-api?lang=zh)。
 
 B08 后台 Responses 取消终态验收。两侧先各预占 USD 0.15，取消返回供应商用量后仅结算 USD 0.09 成本，分组应收为零，两侧预占均归零。重复取消保留一条用量和两条方向费用记录。Windows SQLite 的后台响应筛选 5 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过取消定向测试 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-background-cancel-*.log。
+
+B08 后台 Responses 已完成但尚未收到足以结算的 Token 用量时，恢复命令报告 pending，继续保留原尝试和预占。用量补报后按原费率快照结算一次。Windows SQLite 后台响应 5 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过恢复专项 1 项。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b08-delayed-usage-*.log。

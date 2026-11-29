@@ -3127,6 +3127,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         cancel_requests.insert(2, (cancel_path, "invalid_output"));
         cancel_requests.push(("POST /private/v1/responses HTTP/1.1", "invalid_object"));
         let mut recovery_requests = json_requests[..3].to_vec();
+        recovery_requests.insert(2, (json_requests[2].0, "completed_without_usage"));
         recovery_requests.insert(
             2,
             (
@@ -3225,6 +3226,10 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             } else if status == "invalid_object" {
                 let mut response = response;
                 response["object"] = json!("invalid");
+                response["status"] = json!("completed");
+                ("application/json", response.to_string())
+            } else if status == "completed_without_usage" {
+                let mut response = response;
                 response["status"] = json!("completed");
                 ("application/json", response.to_string())
             } else if status == "invalid_output" {
@@ -3497,11 +3502,17 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     }
     let statuses = if recovery {
         let expected = if expiry {
-            &[(1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 0)][..]
+            &[(1, 0, 0, 0, 0), (0, 0, 1, 0, 0), (0, 0, 0, 0, 0)][..]
         } else {
-            &[(1, 0, 0, 0), (0, 0, 0, 1), (0, 1, 0, 0), (0, 0, 0, 0)][..]
+            &[
+                (1, 0, 0, 0, 0),
+                (0, 0, 0, 1, 0),
+                (0, 0, 0, 0, 1),
+                (0, 1, 0, 0, 0),
+                (0, 0, 0, 0, 0),
+            ][..]
         };
-        for &(missing, settled, expired, unavailable) in expected {
+        for &(missing, settled, expired, unavailable, pending) in expected {
             db.table("ai_gateway_usage")
                 .update(
                     [("background_poll_at".into(), 0_i64.into())]
@@ -3518,12 +3529,23 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             assert_eq!(report["settled"], settled);
             assert_eq!(report["expired"], expired);
             assert_eq!(report["unavailable"], unavailable);
+            assert_eq!(report["pending"], pending);
+            if pending == 1 {
+                let balance = app
+                    .artisan(["ai:gateway:budget:show", "openai", "--account"])
+                    .await;
+                balance.assert_successful();
+                assert_eq!(
+                    serde_json::from_str::<Value>(&balance.stdout)?["reserved"],
+                    "0.15"
+                );
+            }
             assert_eq!(
                 db.table("ai_gateway_usage")
                     .where_null("finished_at")
                     .count("*")
                     .await?,
-                u64::from(missing == 1 || unavailable == 1)
+                u64::from(missing == 1 || unavailable == 1 || pending == 1)
             );
         }
         &[][..]

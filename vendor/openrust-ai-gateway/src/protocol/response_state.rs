@@ -898,17 +898,14 @@ pub(crate) async fn recover_background(
             unavailable += 1;
             continue;
         };
-        if !response.status().is_success()
-            || data["id"] != id
-            || finish_background(store, &attempt, id, &data, target.provider.as_ref())
-                .await
-                .is_err()
-        {
+        if !response.status().is_success() || data["id"] != id {
             unavailable += 1;
-        } else if matches!(data["status"].as_str(), Some("queued" | "in_progress")) {
-            pending += 1;
-        } else {
-            settled += 1;
+            continue;
+        }
+        match finish_background(store, &attempt, id, &data, target.provider.as_ref()).await {
+            Ok(true) => settled += 1,
+            Ok(false) => pending += 1,
+            Err(_) => unavailable += 1,
         }
     }
     Ok(
@@ -939,12 +936,12 @@ async fn finish_background(
     id: &str,
     data: &Value,
     provider: &dyn TextProvider,
-) -> Result<(), HttpResult> {
+) -> Result<bool, HttpResult> {
     if data["object"] != "response" {
         return Err(malformed());
     }
     let outcome = match data["status"].as_str() {
-        Some("queued" | "in_progress") => return Ok(()),
+        Some("queued" | "in_progress") => return Ok(false),
         Some("completed") => "completed",
         Some("failed") => "background_failed",
         Some("cancelled") => "background_cancelled",
@@ -976,10 +973,15 @@ async fn finish_background(
     // 终态的上游用量可确认为成本。失败、取消和不完整响应不产生下游应收。
     context.insert("confirmed_error_usage".into(), json!(true));
     let mut settlement = Settlement::from_context(outcome, &context, true);
+    if outcome == "completed" && settlement.state != "final" {
+        // 已完成的响应仍可能补报用量，保留原尝试与预占供后续查询。
+        return Ok(false);
+    }
     settlement.reported_cost_usd = usage.cost_in_usd_ticks.map(Amount::from_usd_ticks);
     store
         .finish_background(attempt, &background_resource(id), settlement)
         .await
+        .map(|()| true)
         .map_err(|_| storage_error())
 }
 
