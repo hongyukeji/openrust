@@ -964,6 +964,85 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
 }
 
 #[tokio::test]
+async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() -> TestResult {
+    use futures_util::StreamExt;
+    use openrust_ai::{AgentMiddleware, NextStreamStep, PendingStep, StepResult};
+
+    #[derive(Default)]
+    struct Rewrite {
+        calls: AtomicUsize,
+        finished: Arc<AtomicUsize>,
+    }
+
+    impl AgentMiddleware for Rewrite {
+        fn handle_stream<'a, 'step: 'a>(
+            &'a self,
+            step: PendingStep<'step>,
+            next: NextStreamStep<'a, 'step>,
+        ) -> HttpFuture<'a, AiResult<StepResult>> {
+            Box::pin(async move {
+                self.calls.fetch_add(1, Ordering::Relaxed);
+                if step.prompt == "Stop fixture" {
+                    return Ok(StepResult::stop());
+                }
+                let finished = self.finished.clone();
+                let step = step
+                    .with_model("rewritten")
+                    .with_instructions("Use the fixture");
+                Ok(next.run(step).await?.then(move |response| {
+                    assert_eq!(response.text.as_deref(), Some("streamed"));
+                    finished.fetch_add(1, Ordering::Relaxed);
+                }))
+            })
+        }
+    }
+
+    let (url, requests) = http_fixture(
+        "v1", "chat/completions", "authorization", "Bearer fixture-key",
+        vec![("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"streamed\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".into())],
+    ).await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/stream-middleware", || async {
+                    let middleware = Arc::new(Rewrite::default());
+                    let prompt =
+                        agent("Original instructions").with_middleware(vec![middleware.clone()]);
+                    for (input, expected) in [("Send fixture", "streamed"), ("Stop fixture", "")] {
+                        let mut stream = prompt.stream(input).await.unwrap().into_stream();
+                        let mut text = String::new();
+                        while let Some(event) = stream.next().await {
+                            if let StreamEventData::TextDelta { delta, .. } = event.unwrap().data {
+                                text.push_str(&delta);
+                            }
+                        }
+                        assert_eq!(text, expected);
+                    }
+                    assert_eq!(middleware.calls.load(Ordering::Relaxed), 2);
+                    assert_eq!(middleware.finished.load(Ordering::Relaxed), 1);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_PROVIDER=deepseek\nDEEPSEEK_URL={url}\nDEEPSEEK_API_KEY=fixture-key\nDEEPSEEK_MODEL=default-model\n"
+        ),
+    )?;
+    app.get("/stream-middleware").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0]["model"], "rewritten");
+    assert_eq!(requests[0]["messages"][0]["content"], "Use the fixture");
+    assert_eq!(requests[0]["messages"][1]["content"], "Send fixture");
+    Ok(())
+}
+
+#[tokio::test]
 async fn middleware_side_effects_are_not_replayed_on_provider_failure() -> TestResult {
     use openrust_ai::{PendingStep, Stop};
     use std::sync::Mutex;
