@@ -13,7 +13,7 @@ use std::{
 use openrust::{
     database::migrations::MigrationEntry,
     foundation::configuration::Routing,
-    http::{HttpError, HttpFuture, Response, StatusCode},
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
     json_schema::{JsonSchemaTypeFactory, types::ObjectType},
     support::facades::Route,
     testing::TestApp,
@@ -518,22 +518,22 @@ async fn http_fixture_with_status(
     (url, server)
 }
 
-#[tokio::test]
-async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
-    struct ChatCatalog(Arc<Lookup>);
+struct ChatCatalog(Arc<Lookup>);
 
-    impl Agent for ChatCatalog {
-        fn instructions(&self) -> &str {
-            ""
-        }
-
-        fn tools(&self) -> Vec<Arc<dyn Tool>> {
-            vec![self.0.clone()]
-        }
+impl Agent for ChatCatalog {
+    fn instructions(&self) -> &str {
+        ""
     }
 
-    impl RemembersConversations for ChatCatalog {}
+    fn tools(&self) -> Vec<Arc<dyn Tool>> {
+        vec![self.0.clone()]
+    }
+}
 
+impl RemembersConversations for ChatCatalog {}
+
+#[tokio::test]
+async fn sdk_tools_roundtrip_through_chat_and_responses() -> TestResult {
     let arguments = json!({"sku":"demo"}).to_string();
     let call = json!({
         "model":"chat-fixture","choices":[{"message":{"content":null,"reasoning_content":"private fixture round","tool_calls":[
@@ -2579,6 +2579,22 @@ async fn stop_middleware_preserves_completed_steps_and_usage() -> TestResult {
 
 #[tokio::test]
 async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestResult {
+    fn continue_chat(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        let id = request.route("id").unwrap().to_owned();
+        Box::pin(async move {
+            let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+            let catalog = ChatCatalog(tool.clone());
+            let response = catalog
+                .r#continue(&id, ConversationParticipant::new("Customer", "account-a"))
+                .prompt("Confirm the quantity.")
+                .await
+                .unwrap();
+            assert_eq!(response.response.text, "confirmed");
+            assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+            Ok(Response::empty(StatusCode::OK))
+        })
+    }
+
     let events = |values: Vec<Value>, chat: bool| {
         let mut text: String = values
             .iter()
@@ -2602,10 +2618,16 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
         ),
         events(
             vec![
+                json!({"choices":[{"delta":{"reasoning_content":"private closing "},"finish_reason":null}]}),
+                json!({"choices":[{"delta":{"reasoning_content":"reasoning"},"finish_reason":null}]}),
                 json!({"choices":[{"delta":{"content":"four remaining"},"finish_reason":"stop"}]}),
                 json!({"choices":[],"usage":{"prompt_tokens":6,"completion_tokens":2}}),
             ],
             true,
+        ),
+        (
+            "application/json",
+            json!({"choices":[{"message":{"content":"confirmed"}}]}).to_string(),
         ),
         // 具备完整参数但缺少终止帧，应在执行工具前终止。
         events(
@@ -2655,17 +2677,45 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
-            .with_config(support::config)
+            .with_migrations(MIGRATIONS)
+            .with_config(|base, env| {
+                let mut config = support::config(base, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["conversations"]["generate_title"] = false.into();
+                config.insert("ai".into(), ai);
+                config.insert(
+                    "database".into(),
+                    json!({
+                        "default":"sqlite",
+                        "connections":{"sqlite":{"driver":"sqlite","database":":memory:"}},
+                        "migrations":{"table":"migrations"},
+                    }),
+                );
+                Ok(config)
+            })
             .with_routing(Routing::default().web(|| {
                 Route::get("/chat-stream-tools", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
-                    let response = agent("")
-                        .with_tools(vec![tool])
+                    let catalog = ChatCatalog(tool.clone());
+                    let response = catalog
+                        .for_participant(ConversationParticipant::new("Customer", "account-a"))
                         .stream("Check demo.")
                         .await
                         .unwrap();
-                    Ok::<_, HttpError>(response.using_vercel_data_protocol(None).to_response())
+                    let stream = response.response.then(move |_| {
+                        assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                    });
+                    Ok::<_, HttpError>(
+                        stream
+                            .using_vercel_data_protocol(None)
+                            .to_response()
+                            .header(
+                                "x-conversation-id".parse().unwrap(),
+                                response.conversation_id.parse().unwrap(),
+                            ),
+                    )
                 })?;
+                Route::get("/chat-stream-tools/{id}", continue_chat)?;
                 Route::get("/responses-stream-tools", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
                     let response = agent("")
@@ -2711,6 +2761,9 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
             "AI_PROVIDER=deepseek\nDEEPSEEK_URL={chat}\nDEEPSEEK_MODEL=chat\nDEEPSEEK_API_KEY=fixture-key\nOPENAI_URL={responses}\nOPENAI_MODEL=response\nOPENAI_API_KEY=fixture-key\n"
         ),
     )?;
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
     let chat = app.get("/chat-stream-tools").await?;
     assert_eq!(chat.status(), StatusCode::OK);
     let chat_body = std::str::from_utf8(chat.streamed_content())?;
@@ -2718,6 +2771,11 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
     assert!(chat_body.contains("\"type\":\"tool-output-available\""));
     assert!(chat_body.contains("four remaining") && chat_body.contains("\"totalTokens\":14"));
     assert!(!chat_body.contains("private stream round"));
+    assert!(!chat_body.contains("private closing reasoning"));
+    let id = chat.headers()["x-conversation-id"].to_str()?;
+    app.get(&format!("/chat-stream-tools/{id}"))
+        .await?
+        .assert_ok();
     let responses = app.get("/responses-stream-tools").await?;
     assert_eq!(responses.status(), StatusCode::OK);
     let response_body = std::str::from_utf8(responses.streamed_content())?;
@@ -2743,6 +2801,14 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
     assert_eq!(
         serde_json::from_str::<Value>(chat[1]["messages"][2]["content"].as_str().unwrap())?["quantity"],
         4
+    );
+    assert!(chat[2].get("stream").is_none());
+    assert_eq!(chat[2]["messages"][1], chat[1]["messages"][1]);
+    assert_eq!(chat[2]["messages"][2], chat[1]["messages"][2]);
+    assert_eq!(chat[2]["messages"][3]["content"], "four remaining");
+    assert_eq!(
+        chat[2]["messages"][3]["reasoning_content"],
+        "private closing reasoning"
     );
     let responses = response_calls.await?;
     assert_eq!(responses[1]["input"][2]["call_id"], "call_fixture");
