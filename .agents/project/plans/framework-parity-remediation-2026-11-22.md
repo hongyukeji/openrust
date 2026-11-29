@@ -1340,6 +1340,8 @@ TestResponse 的批量和精确验证断言接受预期列表中的整数错误�
 
 TestResponse 新增 `assert_session_has_inputs`，对应 `assertSessionHasInput` 的批量分支。列表检查字段是否存在，对象按键比较预期值，数字键条目可与具名条目混合。真实 HTTP 会话覆盖点路径、缺失字段、错误值和空值，并复验闪存输入在后续请求中的生命周期。Windows x64、Rust 1.95.0 的两个响应集成目标共 20 项通过。日志见 `target/tmp/moderation-win-02f9871d9/test-response-batch-session-input.log`。[固定 TestResponse](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L1522)
 
+TestResponse 的 Session 错误断言支持列表中的整数错误字段。真实 HTTP 会话覆盖未命名入口和具名错误包入口，验证整数 `0` 命中现有错误，整数 `1` 命中缺失断言，并核对两项反例。Windows x64、Rust 1.95.0 的两个响应集成目标共 20 项通过。日志见 `target/tmp/moderation-win-02f9871d9/test-response-session-integer-errors.log`。[固定 TestResponse](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L1577)
+
 Validation 的 ASCII 规则按固定上游接受可打印 ASCII 以及 TAB、LF、CR、0x10 和 0x13，拒绝 NUL、DEL 和非 ASCII 字符。Windows x64、Rust 1.95.0 的标量验证通过 9 项，真实 HTTP 定向验证通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-ascii-*.log。[固定 Laravel 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L159) 和 [portable-ascii 字节范围](https://github.com/voku/portable-ascii/blob/2.0.3/src/voku/helper/ASCII.php#L177)。
 
 Validation 的 ulid 入口复用 Str::is_ulid。Windows x64、Rust 1.95.0 的标量套件通过 10 项，新增用例逐字符核对固定字母表，验证首位上界、长度和非字符串输入。日志位于 target/tmp/moderation-win-02f9871d9/validation-ulid-alphabet.log。[固定上游验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L2573) 和 [Symfony ULID](https://github.com/symfony/uid/blob/v7.4.0/Ulid.php#L44)。

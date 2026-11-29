@@ -166,9 +166,9 @@ impl TestResponse {
                     self.response_diagnostic()
                 );
             } else {
-                let key = value.as_str().expect("错误字段名必须为字符串");
+                let key = error_field_name(&value);
                 assert!(
-                    bag.has(key),
+                    bag.has(key.as_ref()),
                     "Session 缺少错误 {key}{}",
                     self.response_diagnostic()
                 );
@@ -194,12 +194,13 @@ impl TestResponse {
         format: Option<&str>,
         error_bag: &str,
     ) -> &Self {
-        if selection(keys).is_empty() {
+        let selected = selection(keys);
+        if selected.is_empty() {
             return self.assert_session_has_no_errors();
         }
         let bags = self.error_bags();
         let bag = bags.get_bag(error_bag);
-        for (key, value) in selection(keys) {
+        for (key, value) in selected {
             if let Some(key) = key {
                 assert!(
                     !bag.get(&key, format)
@@ -210,9 +211,9 @@ impl TestResponse {
                     self.response_diagnostic()
                 );
             } else {
-                let key = value.as_str().expect("错误字段名必须为字符串");
+                let key = error_field_name(&value);
                 assert!(
-                    !bag.has(key),
+                    !bag.has(key.as_ref()),
                     "Session 包含不应出现的错误 {key}{}",
                     self.response_diagnostic()
                 );

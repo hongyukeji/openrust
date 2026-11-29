@@ -655,6 +655,7 @@ fn flash_session(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         let mut errors = openrust::support::ViewErrorBag::new();
         let mut bag = openrust::support::MessageBag::default();
         bag.add("email", "Invalid email.");
+        bag.add("0", "Invalid first item.");
         errors.put("login", bag);
         request
             .session_mut()?
@@ -712,7 +713,9 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         .assert_session_missing_input("nullable")
         .assert_session_missing_inputs(&["nullable", "missing"])
         .assert_session_missing_keys(&["_old_input.nullable", "missing"])
-        .assert_session_has_errors_in("login", &serde_json::json!(["email"]), None)
+        .assert_session_has_errors(&serde_json::json!(["email", 0]), None, "login")
+        .assert_session_has_errors_in("login", &serde_json::json!([0]), None)
+        .assert_session_doesnt_have_errors(&serde_json::json!([1]), None, "login")
         .assert_invalid(
             Some(&serde_json::json!({"email":"Invalid"})),
             "login",
@@ -722,13 +725,17 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     let first = first.with_exceptions([openrust::contracts::debug::SharedException::new(
         std::io::Error::other("session-diagnostic"),
     )]);
-    let checks: [fn(&TestResponse) -> &TestResponse; 7] = [
+    let checks: [fn(&TestResponse) -> &TestResponse; 9] = [
         |response| response.assert_session_has("absent", None),
         |response| response.assert_session_missing_keys(&["_old_input.email"]),
         |response| response.assert_session_has_input("email", Some(&serde_json::json!("wrong"))),
         |response| response.assert_session_has_inputs(&serde_json::json!(["email", "missing"])),
         |response| response.assert_session_has_inputs(&serde_json::json!({"profile.name":"wrong"})),
         |response| response.assert_session_has_inputs(&serde_json::json!({"nullable":null})),
+        |response| response.assert_session_has_errors(&serde_json::json!([1]), None, "login"),
+        |response| {
+            response.assert_session_doesnt_have_errors(&serde_json::json!([0]), None, "login")
+        },
         |response| {
             response.assert_session_has_errors_in("login", &serde_json::json!(["absent"]), None)
         },
