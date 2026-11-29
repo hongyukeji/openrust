@@ -305,6 +305,7 @@
   - [x] Windows x64 Release 验证后台 Responses 的 `/v1`、根路径及 Codex 三个取消入口共用同一公开响应 ID 和所有权校验。另一把有同模型权限的 Key 查询及三次取消均返回 404，未出站。所有者从三个入口取消均得到同一终态，回环上游收到三次同路径取消，SQLite 只登记一笔 `background_cancelled` 用量，计入两个输出 Token。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-responses-cancel-aliases-732339fa/evidence.json`。
   - [x] Windows x64 Release 验证 Seedance 的 `/api/v3`、`/v3`、`/v1` 和根路径。另一把有同模型权限的 Key 查询、删除和引用原任务作为草稿，共 12 次返回 404，均未转发。所有者可以查询、基于草稿创建和删除。SQLite 将删除后的原任务记为零费用，后续任务的 250000 个输出 Token 只登记一次，应收 1 USD，上游成本仍待用量证据。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-ark-video-owner-85a9e784/evidence.json`。
   - [x] Windows x64 Release 验证 `/v1/usage` 按当前 Key 汇总。两个 Key 调用同一模型，各自只看到自己的 14／2 和 8／5 输入与输出 Token，与 Artisan 账本一致。附加 `key` 和 `key_id` 参数未改变归属，历史日期窗口清空模型统计并保留累计用量，无效 `days` 返回 400。汇总响应带 `no-store`，查询未出站。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-usage-owner-d276e4fb/evidence.json`。
+  - [x] Windows x64 Release 使用同一语音模型的两个 Key 验证 xAI 自定义音色归属。另一 Key 在版本化和根路径得到空列表，详情、更新、下载和删除共八次返回 404，均未转发。所有者上传 WAV 后，两套路径均使用同一个公开 ID 并逐字节返回原样本。更新和删除成功，删除后详情在出站前返回 404。管理操作未产生合成用量。正式 Enterprise 环境见 E09。证据见 `target/tmp/ai-f03-1d24ab7ba/f02-xai-voice-owner-db7bb28a/evidence.json`。
 - [x] **F03 发布候选 feature 矩阵**。固定源码 `1d24ab7ba` 的 Windows x64 Release 构建通过配置缓存、路由装配和无凭据启动验收，覆盖关闭 AI、仅 SDK、网关运行时关闭和开启四种模式。
   - [x] Windows x64 开发构建以同一源码快照通过关闭 AI、仅 SDK、编译网关但关闭运行时开关、无凭据启用网关四种装配。发布候选仍需按正式制品复验。
 - [x] **F04 发布模板与独立消费者**。发布配置、生成器模板和迁移，编译生成产物并实测 Release HTTP、Artisan 和适用 Worker。
