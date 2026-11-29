@@ -136,11 +136,68 @@ async fn assert_fake_approvals() -> &'static str {
                 assert_eq!(call, "reject");
                 assert_eq!(response.text, "complete");
                 fake.assert_prompted_times(1);
-                return "verified";
+                break;
             }
         }
     }
-    panic!("审批未完成")
+    let streamed = Box::pin(
+        Approver
+            .for_participant(owner.clone())
+            .stream_with_approvals("review", PromptOptions::default()),
+    )
+    .await
+    .unwrap();
+    let mut events = streamed.response.into_stream();
+    let mut batch = None;
+    while let Some(event) = events.next().await {
+        if let StreamEventData::ToolApprovalRequest {
+            approval_id,
+            approvals,
+            ..
+        } = event.unwrap().data
+        {
+            assert_eq!(approvals[0].id, "approve");
+            batch = Some(approval_id);
+        }
+    }
+    let id = batch.unwrap();
+    let resume = || Approver.r#continue(&streamed.conversation_id, owner.clone());
+    let resumed = Box::pin(resume().resume_approval_stream(
+        &id,
+        Decisions::new([("approve", Decision::approve())]).unwrap(),
+    ))
+    .await
+    .unwrap();
+    let mut events = resumed.response.into_stream();
+    let mut markers = Vec::new();
+    while let Some(event) = events.next().await {
+        match event.unwrap().data {
+            StreamEventData::ToolResult { result } => {
+                assert_eq!(result.text(), "original");
+                markers.push("result");
+            }
+            StreamEventData::ToolApprovalRequest {
+                approval_id,
+                approvals,
+                ..
+            } => {
+                assert_eq!(approval_id, id);
+                assert_eq!(approvals[0].id, "edit");
+                markers.push("pending");
+            }
+            _ => {}
+        }
+    }
+    assert_eq!(markers, ["result", "pending"]);
+    fake.assert_prompted_times(2);
+    let replacement = Approver::fake(["unexpected provider call".to_owned()]).unwrap();
+    let edit = Decisions::new([("edit", Decision::approve())]).unwrap();
+    assert!(matches!(
+        Box::pin(resume().resume_approval_stream(&id, edit)).await,
+        Err(AiError::ApprovalNotFound)
+    ));
+    replacement.assert_prompted_times(0);
+    "verified"
 }
 
 struct Support;
