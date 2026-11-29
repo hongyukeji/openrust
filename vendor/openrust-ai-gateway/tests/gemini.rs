@@ -1129,7 +1129,10 @@ fn config(_: &std::path::Path, env: &Environment) -> Result<BTreeMap<String, Val
     let mut gateway = openrust_ai_gateway::default_config(env)?;
     gateway["models"] = json!({"public-gemini":{"provider":"gemini","model":"private.gemini"}});
     gateway["keys"] = json!({"caller":{"key_env":"CALLER_KEY","models":["public-gemini"]}});
-    Ok(BTreeMap::from([("app".into(), json!({"locale":"en","fallback_locale":"en"})), ("ai_gateway".into(), gateway)]))
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+        ("ai_gateway".into(), gateway),
+    ]))
 }
 
 async fn send(
@@ -1172,6 +1175,15 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
             json!({"modelVersion":"private.gemini","candidates":[{"content":{"parts":[{"text":"内"}]}}]}),
             json!({"modelVersion":"private.gemini","candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"容"}]}}], "usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":2}})
         ].map(|value| format!("data: {value}\n\n")).join("");
+        let tool_part = json!({
+            "functionCall":{"id":"call_fixture","name":"lookup","args":{"item":"demo"}},
+            "thoughtSignature":"c2lnbmF0dXJl"
+        });
+        let tool_frame = json!({
+            "modelVersion":"private.gemini",
+            "candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[tool_part]}}],
+            "usageMetadata":{"promptTokenCount":8,"candidatesTokenCount":2,"thoughtsTokenCount":1}
+        });
         for (path, kind, payload) in [
             ("/google/v1beta/models/private.gemini:generateContent", "application/json", content.clone()),
             ("/google/v1beta/models/private.gemini:streamGenerateContent?alt=sse", "text/event-stream", sse.clone()),
@@ -1182,6 +1194,8 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
             ("/google/v1beta/models/private.gemini:streamGenerateContent?alt=sse", "text/event-stream", sse.clone()),
             ("/google/v1beta/models/private.gemini:streamGenerateContent?alt=sse", "text/event-stream", sse),
             ("/google/v1beta/models/private.gemini:countTokens", "application/json", json!({"totalTokens":8}).to_string()),
+            ("/google/v1beta/models/private.gemini:streamGenerateContent?alt=sse", "text/event-stream", format!("data: {tool_frame}\n\n")),
+            ("/google/v1beta/models/private.gemini:generateContent", "application/json", structured.clone()),
         ] {
             let (socket, _) = timeout(Duration::from_secs(5), listener.accept()).await.unwrap().unwrap();
             let mut socket = BufReader::new(socket);
@@ -1204,7 +1218,7 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
                 socket.read_exact(&mut body).await.unwrap();
                 let body: Value = serde_json::from_slice(&body).unwrap();
                 let contents = body["contents"].as_array().unwrap();
-                assert_eq!(contents.last().unwrap()["parts"][0]["text"], "Hi.");
+                assert_eq!(contents.last().unwrap()["parts"].as_array().unwrap().last().unwrap()["text"], "Hi.");
                 if body.get("systemInstruction").is_some() {
                     assert_eq!(contents[0], json!({"role":"user","parts":[{"text":"Earlier"}]}));
                     assert_eq!(contents[1], json!({"role":"model","parts":[{"text":"Earlier reply"}]}));
@@ -1212,6 +1226,13 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
                 if payload == structured {
                     assert_eq!(body["generationConfig"]["responseMimeType"], "application/json");
                     assert_eq!(body["generationConfig"]["responseJsonSchema"]["properties"]["a"]["type"], "string");
+                }
+                if body["tools"].is_array() {
+                    assert_eq!(body["tools"][0]["functionDeclarations"][0]["name"], "lookup");
+                    if payload == structured {
+                        assert_eq!(contents[1]["parts"][0], tool_part);
+                        assert_eq!(contents[2]["parts"][0]["functionResponse"]["id"], "call_fixture");
+                    }
                 }
                 assert!(body.get("model").is_none());
             }
@@ -1343,6 +1364,49 @@ async fn gemini_sdk_and_google_native_routes() -> TestResult {
     )
     .await?;
     assert_eq!(response.json::<Value>()?["totalTokens"], 8);
+    let mut tools = json!({
+        "contents":[{"role":"user","parts":[{"text":"Hi."}]}],
+        "tools":[{"functionDeclarations":[{"name":"lookup","parameters":{"type":"object","properties":{"item":{"type":"string"}}}}]}]
+    });
+    let response = send(
+        &mut app,
+        "/v1beta/models/public-gemini:streamGenerateContent?alt=sse",
+        key,
+        Some(tools.clone()),
+    )
+    .await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let event = std::str::from_utf8(response.streamed_content())?
+        .lines()
+        .find_map(|line| line.strip_prefix("data: "))
+        .ok_or("缺少 Gemini 工具调用事件")?;
+    let event: Value = serde_json::from_str(event)?;
+    assert_eq!(event["usageMetadata"]["thoughtsTokenCount"], 1);
+    let turn = event["candidates"][0]["content"].clone();
+    assert_eq!(turn["parts"][0]["thoughtSignature"], "c2lnbmF0dXJl");
+    assert_eq!(turn["parts"][0]["functionCall"]["id"], "call_fixture");
+    tools["contents"].as_array_mut().unwrap().extend([
+        turn,
+        json!({"role":"user","parts":[{"functionResponse":{"id":"call_fixture","name":"lookup","response":{"found":true}}},{"text":"Hi."}]}),
+    ]);
+    tools["generationConfig"] = json!({
+        "responseMimeType":"application/json",
+        "responseJsonSchema":{"type":"object","properties":{"a":{"type":"string"}}}
+    });
+    let response = send(
+        &mut app,
+        "/v1beta/models/public-gemini:generateContent",
+        key,
+        Some(tools),
+    )
+    .await?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let response = response.json::<Value>()?;
+    assert_eq!(response["modelVersion"], "public-gemini");
+    assert_eq!(
+        response["candidates"][0]["content"]["parts"][0]["text"],
+        "{\"a\":\"b\"}"
+    );
     fixture.await?;
     Ok(())
 }

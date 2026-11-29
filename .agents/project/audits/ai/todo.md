@@ -132,6 +132,7 @@
   - [x] Messages 转 Responses 的普通及 SSE 路由经 Windows x64 回环验收。文本、内联 PNG、PDF 和后续文本按原顺序发送，保持附件的 Base64 字节，PDF 标题作为文件名。远程图片返回 Anthropic 400 `invalid_request_error`。HTTP、Chat 转 Messages 及输入计数共 35 项测试通过。日志见 `target/tmp/ai-s01-chat/g02-messages-media-windows.log`。
   - [x] Responses 转 Messages 的普通及 SSE 路由经 Windows x64 回环验收。用户消息内的 PNG 与 PDF 保持顺序和原始 Base64，PDF 文件名映射为文档标题。远程图片返回 400 `unsupported_conversion`。日志见 `target/tmp/ai-s01-chat/g02-media-windows.log`。[Responses 文件输入](https://developers.openai.com/api/docs/guides/file-inputs)
 - [ ] **G03 Gemini 跨协议裁决**。按适用入站协议核对文本流、工具及签名关联、结构化输出和用量。
+  - [x] Windows x64 回环复验原生 Gemini 网关的流式函数调用与结构化续步。客户端收到函数 ID、思考签名和推理 Token，用原样模型消息和匹配 ID 提交工具结果。回环上游核对签名、函数 ID、JSON Schema 和私有模型路由，客户端收到公开模型名和 JSON 文本。日志见 `target/tmp/ai-s01-chat/g03-native-windows.log`。
 - [ ] **G04 Responses 持久状态与子路径**。分别核对 `store`、`previous_response_id`、`background` 和外部资源引用的准入及跨租户拒绝。
   - [x] [独立 Compact 暴露、归属与回放](gateway.md#responses-独立压缩与归属校验)已通过本地三库。
   - [x] [服务端压缩阈值、主动触发、三种响应传输与内联回放](gateway.md#responses-服务端压缩)已在本地三库验收。
