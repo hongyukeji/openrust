@@ -123,12 +123,18 @@ async fn azure_images_use_the_configured_deployment_and_v1_path()
     image_generation_edits_and_storage("azure").await
 }
 
+#[tokio::test]
+async fn openrouter_images_send_inline_references() -> Result<(), Box<dyn Error + Send + Sync>> {
+    image_generation_edits_and_storage("openrouter").await
+}
+
 async fn image_generation_edits_and_storage(
     provider_name: &'static str,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let address = upstream.local_addr()?;
     let azure = provider_name == "azure";
+    let openrouter = provider_name == "openrouter";
     let version_path = if azure { "/openai/v1" } else { "/v1" };
     let provider = tokio::spawn(async move {
         for (path, valid) in [
@@ -143,10 +149,12 @@ async fn image_generation_edits_and_storage(
             let mut socket = BufReader::new(socket);
             let mut line = String::new();
             socket.read_line(&mut line).await.unwrap();
-            assert_eq!(
-                line.trim_end(),
-                format!("POST {version_path}/images/{path} HTTP/1.1")
-            );
+            let expected_path = if openrouter {
+                "/api/v1/images".to_owned()
+            } else {
+                format!("{version_path}/images/{path}")
+            };
+            assert_eq!(line.trim_end(), format!("POST {expected_path} HTTP/1.1"));
             let mut size = 0;
             let mut kind = String::new();
             let mut authorized = false;
@@ -170,7 +178,24 @@ async fn image_generation_edits_and_storage(
             assert!(authorized);
             let mut payload = vec![0; size];
             socket.read_exact(&mut payload).await.unwrap();
-            if path == "generations" {
+            if openrouter {
+                assert_eq!(kind, "application/json");
+                let body: Value = serde_json::from_slice(&payload).unwrap();
+                if path == "edits" {
+                    let reference = json!({"type":"image_url","image_url":{"url":format!("data:image/png;base64,{PNG}")}});
+                    assert_eq!(
+                        body,
+                        json!({"model":"image-override","prompt":"Edit the pear",
+                        "aspect_ratio":"3:2","input_references":[reference.clone(),reference]})
+                    );
+                } else if valid {
+                    assert_eq!(
+                        body,
+                        json!({"model":"image-default","prompt":"Sketch a pear",
+                        "aspect_ratio":"2:3","quality":"high"})
+                    );
+                }
+            } else if path == "generations" {
                 let body: Value = serde_json::from_slice(&payload).unwrap();
                 assert_eq!(kind, "application/json");
                 if valid {
@@ -303,6 +328,10 @@ async fn image_generation_edits_and_storage(
         if azure {
             format!(
                 "AI_IMAGE_PROVIDER=azure\nAZURE_OPENAI_IMAGE_DEPLOYMENT=image-default\nAZURE_OPENAI_DEPLOYMENT=text-deployment\nAZURE_OPENAI_URL=http://{address}\nAZURE_OPENAI_API_KEY=image-fixture\n"
+            )
+        } else if openrouter {
+            format!(
+                "AI_IMAGE_PROVIDER=openrouter\nOPENROUTER_IMAGE_MODEL=image-default\nOPENROUTER_URL=http://{address}/api/v1\nOPENROUTER_API_KEY=image-fixture\n"
             )
         } else {
             format!(

@@ -580,26 +580,38 @@ impl ImageProvider for OpenAiImageProvider {
         Box::pin(async move {
             prompt.validate()?;
             let mut body = json!({"model":prompt.model,"prompt":prompt.prompt});
+            let openrouter = self.0.uses_openrouter_images();
             if let Some(size) = prompt.size {
-                body["size"] = match size {
-                    "1:1" => "1024x1024",
-                    "2:3" => "1024x1536",
-                    "3:2" => "1536x1024",
-                    size => size,
+                if openrouter && size.contains(':') {
+                    body["aspect_ratio"] = size.into();
+                } else {
+                    body["size"] = match size {
+                        "1:1" => "1024x1024",
+                        "2:3" => "1024x1536",
+                        "3:2" => "1536x1024",
+                        size => size,
+                    }
+                    .into();
                 }
-                .into();
             }
             if let Some(quality) = prompt.quality {
                 body["quality"] = quality.into();
             }
             let mut request = self.0.request(prompt.timeout)?;
             let editing = !prompt.attachments.is_empty();
-            let endpoint = if editing {
+            let endpoint = if openrouter {
+                if editing {
+                    body["input_references"] = Value::Array(prompt.attachments.iter().map(|image| {
+                        json!({"type":"image_url","image_url":{"url":image.data_url()}})
+                    }).collect());
+                }
+                "images"
+            } else if editing {
                 "images/edits"
             } else {
                 "images/generations"
             };
-            if editing {
+            if editing && !openrouter {
                 let name = if prompt.attachments.len() == 1 {
                     "image"
                 } else {

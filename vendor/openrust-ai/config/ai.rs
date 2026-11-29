@@ -140,6 +140,8 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         "OPENROUTER_MODEL",
     )?;
     openrouter["files"] = json!("openrouter");
+    openrouter["image_api"] = json!("openrouter");
+    openrouter["models"]["images"] = json!({"default": env.get_utf8("OPENROUTER_IMAGE_MODEL")?});
     openrouter["models"]["audio"] = json!({"default": env.get_utf8("OPENROUTER_AUDIO_MODEL")?});
     openrouter["models"]["transcription"] =
         json!({"default": env.get_utf8("OPENROUTER_TRANSCRIPTION_MODEL")?});

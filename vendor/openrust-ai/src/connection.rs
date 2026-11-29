@@ -75,6 +75,12 @@ enum FileProtocol {
 }
 
 #[derive(Deserialize)]
+enum ImageApi {
+    #[serde(rename = "openrouter")]
+    OpenRouter,
+}
+
+#[derive(Deserialize)]
 struct Configuration {
     name: String,
     url: String,
@@ -99,6 +105,7 @@ struct Configuration {
     models: Models,
     #[serde(default)]
     files: Option<FileConfiguration>,
+    image_api: Option<ImageApi>,
     #[serde(default)]
     stores: bool,
     default_file_purpose: Option<String>,
@@ -462,6 +469,10 @@ impl Connection {
 
     pub(crate) fn images_configured(&self) -> bool {
         self.config.models.images.is_some()
+    }
+
+    pub(crate) fn uses_openrouter_images(&self) -> bool {
+        matches!(self.config.image_api, Some(ImageApi::OpenRouter))
     }
 
     pub(crate) fn audio_configured(&self) -> bool {
