@@ -1804,7 +1804,10 @@ fn validate_text_response(endpoint: TextEndpoint, response: Response) -> AiResul
             }
         }
     }
-    validate(Ok(response))
+    match validate(Ok(response)) {
+        Err(AiError::ProviderStatus(429)) => Err(AiError::ProviderRateLimited),
+        result => result,
+    }
 }
 
 fn insufficient_credits(response: &Response) -> bool {
@@ -2149,7 +2152,7 @@ mod retry_tests {
             let expected = if expected_calls == 1 {
                 AiError::ProviderInsufficientCredits(429)
             } else {
-                AiError::ProviderStatus(429)
+                AiError::ProviderRateLimited
             };
             assert_eq!(error, expected);
             assert!(error.allows_provider_failover());

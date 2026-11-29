@@ -113,6 +113,7 @@ pub enum AiError {
     Timeout,
     ProviderStatus(u16),
     ProviderAuthenticationFailed,
+    ProviderRateLimited,
     ProviderOverloaded(u16),
     ProviderInsufficientCredits(u16),
     InvalidResponse,
@@ -125,6 +126,7 @@ impl AiError {
     pub(crate) fn allows_provider_failover(&self) -> bool {
         match self {
             Self::ProviderConnectionFailed
+            | Self::ProviderRateLimited
             | Self::ProviderOverloaded(_)
             | Self::ProviderInsufficientCredits(_) => true,
             Self::ProviderStatus(status) => {
@@ -235,6 +237,9 @@ impl fmt::Display for AiError {
             Self::Timeout => formatter.write_str("AI 供应商请求超时"),
             Self::ProviderAuthenticationFailed => {
                 formatter.write_str("AI 供应商拒绝了认证（HTTP 401）")
+            }
+            Self::ProviderRateLimited => {
+                formatter.write_str("AI 供应商请求达到速率限制（HTTP 429）")
             }
             Self::ProviderStatus(status)
             | Self::ProviderOverloaded(status)

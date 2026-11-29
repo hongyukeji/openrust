@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] SDK 文本普通 HTTP 429 返回 `ProviderRateLimited`，保留短重试及备援资格。Windows x64 上 4 项单元与 6 项文本集成测试通过，分别验证 `slow_down` 短重试、硬配额错误单独分类，以及 DeepSeek 限流后由 OpenAI 备用连接完成同一提示。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-rate-limit-windows.log`。
   - [x] SDK 文本将固定基线的 502、503、504、520、522、524 映射为 `ProviderOverloaded`。Windows x64 通过 4 项单元和 12 项工具测试，覆盖 503 短重试、执行工具前切换备援及执行后不重放。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-overloaded-windows.log`。[固定 Laravel 实现](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Concerns/HandlesFailoverErrors.php)
   - [x] Windows x64 的 SQLite 集成测试验证 Live 创建请求遇到上游余额错误时按上游 402 或 429 结算失败，清除待创建的会话记录。客户端分别收到 502 和 429，错误响应隐藏上游详情。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-live-credit-windows-resumed.log`。
   - [x] SDK 原生文本请求的 HTTP 401 返回 `ProviderAuthenticationFailed`，参数错误保留 `ProviderStatus(400)`。Windows x64 文本套件 6 项通过。其中 DeepSeek 回环连接通过公开 `Agent::prompt` 验证两种错误均保留分类、隐藏响应正文，且不会尝试备用连接。日志见 `target/tmp/ai-f03-1d24ab7ba/s01-auth-and-parameters-windows.log`。[固定 Laravel 鉴权异常](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Exceptions/InvalidApiKeyException.php)

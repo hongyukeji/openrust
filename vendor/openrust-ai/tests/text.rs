@@ -112,6 +112,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                 json!({"error":{"message":"private credential detail"}}),
             ),
             (400, json!({"error":{"message":"private parameter detail"}})),
+            (429, json!({"error":{"code":"slow_down"}})),
         ],
     )
     .await;
@@ -141,6 +142,12 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
             (
                 429,
                 json!({"error":{"type":"insufficient_quota","message":"private billing detail"}}),
+            ),
+            (
+                200,
+                json!({"model":"resolved-backup","status":"completed","output":[
+                    {"type":"message","content":[{"type":"output_text","text":"backup response"}]}
+                ]}),
             ),
         ],
     )
@@ -195,7 +202,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                 })?;
                 Route::get("/error", || async {
                     let error = agent("").prompt("Fail").await.unwrap_err();
-                    assert_eq!(error, AiError::ProviderStatus(429));
+                    assert_eq!(error, AiError::ProviderRateLimited);
                     assert!(!error.to_string().contains("secret service response"));
                     Response::json(StatusCode::OK, json!({"verified": true}))
                 })?;
@@ -251,6 +258,19 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                     }
                     "verified"
                 })?;
+                Route::get("/rate-limit-fallback", || async {
+                    let response = agent("")
+                        .with_providers([
+                            ProviderTarget::new("deepseek"),
+                            ProviderTarget::new("openai"),
+                        ])
+                        .prompt("Check fallback")
+                        .await
+                        .unwrap();
+                    assert_eq!(response.provider, "openai");
+                    assert_eq!(response.text, "backup response");
+                    "verified"
+                })?;
                 Ok(())
             }))
     })?;
@@ -276,6 +296,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
     app.get("/quota-error").await?.assert_ok();
     app.get("/balance-error").await?.assert_ok();
     app.get("/terminal-error").await?.assert_ok();
+    app.get("/rate-limit-fallback").await?.assert_ok();
     let chat = chat_server.await?;
     let responses = response_server.await?;
     assert_eq!(chat[0]["model"], "shared-default");

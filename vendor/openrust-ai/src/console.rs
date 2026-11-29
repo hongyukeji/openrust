@@ -219,10 +219,15 @@ fn error_message(error: &AiError) -> String {
         AiError::ModelsNotSupported => "models_not_supported",
         AiError::Transport | AiError::ProviderConnectionFailed => "transport",
         AiError::Timeout => "timeout",
-        AiError::ProviderAuthenticationFailed => {
+        AiError::ProviderAuthenticationFailed | AiError::ProviderRateLimited => {
+            let status = if matches!(error, AiError::ProviderAuthenticationFailed) {
+                "401"
+            } else {
+                "429"
+            };
             return localization::text(
                 "ai::errors.console.provider_status",
-                &[("status".into(), "401".into())].into(),
+                &[("status".into(), status.into())].into(),
                 &error.to_string(),
             );
         }
