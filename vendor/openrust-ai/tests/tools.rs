@@ -2913,8 +2913,14 @@ async fn sdk_tools_roundtrip_through_anthropic_and_gemini() -> TestResult {
 
 #[tokio::test]
 async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() -> TestResult {
-    use openrust_ai::{AgentMiddleware, NextStep, PendingStep, StepResponse};
+    use openrust_ai::{AgentMiddleware, NextStep, PendingStep, ProviderOptions, StepResponse};
     use std::sync::Mutex;
+
+    fn options(penalty: f64) -> ProviderOptions {
+        [("frequency_penalty".into(), json!(penalty))]
+            .into_iter()
+            .collect()
+    }
 
     #[derive(Default)]
     struct RestrictLookup(Mutex<Vec<(usize, String)>>);
@@ -2937,6 +2943,7 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
                         assert_eq!(step.tools()[0].name, "lookup");
                         step.with_model("first-step")
                             .with_instructions("Inspect the catalog")
+                            .with_provider_options(options(0.75))
                     }
                     1 => {
                         assert_eq!(step.usage.prompt_tokens, Some(2));
@@ -2984,6 +2991,8 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
                     let agent = agent("")
                         .with_tools(vec![tool.clone()])
                         .with_middleware(vec![middleware.clone()])
+                        .with_provider_options("deepseek", options(0.25))
+                        .with_provider_options("openai", options(0.5))
                         .with_max_steps(3);
                     let response = agent.prompt("Check demo.").await.unwrap();
                     assert_eq!(response.text, "available (checked)");
@@ -3014,6 +3023,9 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
     assert_eq!(app.get("/middleware").await?.status(), StatusCode::OK);
     let requests = calls.await?;
     assert_eq!(requests[0]["model"], "first-step");
+    assert_eq!(requests[0]["frequency_penalty"], 0.75);
+    assert_eq!(requests[1]["frequency_penalty"], 0.25);
+    assert_eq!(requests[2]["frequency_penalty"], 0.25);
     assert_eq!(requests[0]["messages"][0]["content"], "Inspect the catalog");
     assert_eq!(requests[1]["model"], "default-model");
     assert_eq!(requests[1]["tools"], json!([]));

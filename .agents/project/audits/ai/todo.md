@@ -428,6 +428,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] Windows HTTP 消费者导入 `ProviderOptions`，按具名连接配置附加字段。回环上游验证 DeepSeek 仅收到本连接的选项，首轮中间件覆盖 `frequency_penalty`，后续工具轮恢复该连接的原值。SDK 工具套件 30 项通过，日志见 `target/tmp/ai-s01-chat/f01-provider-options-windows.log`。
   - [x] Windows HTTP 消费者从包根导入 `ConversationTitleAgent`，核对经济模型档位和具名 Fake。SQLite 默认及自定义会话表验证标题提示限制为 500 显示列，续接沿用原标题且不再调用标题 Agent，标题生成失败及关闭生成时分别保存 100 和 50 列预览。会话套件两项通过，日志见 `target/tmp/ai-s01-chat/f01-conversation-titles-windows.log`。
   - [x] Windows HTTP 消费者复验五个公开用量关联头。开启 `forward_usage_context` 后，普通及流式故障切换沿用调用 ID，工具续轮递增轮次，流式子 Agent 保留父调用、父轮次和父工具调用关联。默认配置的 Chat 与 Responses 工具往返均未发送这些头。SDK 工具套件 30 项通过，日志见 `target/tmp/ai-s01-chat/f01-usage-context-windows.log`。
   - [x] Windows HTTP 消费者从包根导入 `SummarizeAgent`、`Summarizes` 和 `SummarizesText`。验证字符串、`Stringable` 和 `Str` 入口共用具名摘要 Agent，按顺序消费三笔 Fake，记录原输入及显式连接和模型。默认三句、最少一句和经济档与固定基线一致。SDK 文本套件通过 17 项，另有一个文件历史子进程入口由主测试调用。日志见 `target/tmp/ai-s01-chat/f01-summaries-windows.log`。
