@@ -10,6 +10,7 @@ use crate::{AiError, AiResult, connection::Connection, text::validate};
 use super::{FileInfo, FileProvider, FileUpload, ProviderFilePage, parse_timestamp};
 
 pub(crate) struct GeminiFileProvider(pub(crate) Arc<Connection>);
+pub(crate) const GEMINI_FILE_SCOPE: &str = "gemini-file-attachment";
 
 impl FileProvider for GeminiFileProvider {
     fn name(&self) -> &str {
@@ -18,6 +19,10 @@ impl FileProvider for GeminiFileProvider {
 
     fn resource_scope(&self) -> Option<&Arc<()>> {
         Some(self.0.resource_scope())
+    }
+
+    fn attachment_scope(&self) -> AiResult<Option<String>> {
+        self.0.request_namespace(GEMINI_FILE_SCOPE).map(Some)
     }
 
     fn canonical_id<'a>(&self, id: &'a str) -> AiResult<Cow<'a, str>> {

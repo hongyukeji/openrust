@@ -25,6 +25,76 @@ use tokio::{
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
+#[tokio::test]
+async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
+    use openrust::http::client::{Factory, Response as ClientResponse};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(|path, env| {
+                let mut config = support::config(path, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["other-gemini"] = ai["providers"]["gemini"].clone();
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/gemini-file", || async {
+                    let file = openrust_ai::Files::get("report", Some("gemini"))
+                        .await
+                        .unwrap();
+                    let agent = agent("").with_messages([Message::user_with_attachments(
+                        "Read the report",
+                        [file.attachment().unwrap()],
+                    )]);
+                    for (provider, allowed) in [("other-gemini", false), ("gemini", true)] {
+                        let options = PromptOptions {
+                            provider: Some(provider),
+                            model: Some("fixture"),
+                            ..Default::default()
+                        };
+                        let reply = agent.prompt_with("Continue", options).await;
+                        if allowed {
+                            assert_eq!(reply.unwrap().text, "ok");
+                        } else {
+                            assert!(matches!(reply, Err(AiError::AttachmentsNotSupported)));
+                        }
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "GEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY=fixture-key\n",
+    )?;
+    app.boot().await?;
+    let factory = app.app().make::<Factory>().await?;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    factory.fake(move |request| {
+        observed.fetch_add(1, Ordering::SeqCst);
+        let body = match request.url().path() {
+            "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE"}),
+            "/v1beta/models/fixture:generateContent" => {
+                let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(body["contents"][0]["parts"][1], json!({"fileData":{
+                    "mimeType":"application/pdf","fileUri":"https://gemini.fixture.invalid/v1beta/files/report"
+                }}));
+                json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"ok"}]}}]})
+            }
+            path => panic!("意外请求路径 {path}"),
+        };
+        Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
+    });
+    app.get("/gemini-file").await?.assert_ok();
+    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    Ok(())
+}
+
 #[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
 mod conversation_migration;
 

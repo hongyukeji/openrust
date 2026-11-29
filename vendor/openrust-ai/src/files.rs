@@ -23,7 +23,7 @@ mod fake;
 mod gemini;
 mod workspace;
 pub use fake::{FakeFileGateway, RecordedFileDeletion, RecordedFileUpload};
-pub(crate) use gemini::{GeminiFileProvider, validate_gemini_id};
+pub(crate) use gemini::{GEMINI_FILE_SCOPE, GeminiFileProvider, validate_gemini_id};
 pub(crate) use workspace::{WorkspaceFileProtocol, WorkspaceFileProvider};
 
 const FILE_LIMIT: usize = 100 * 1024 * 1024;
@@ -327,6 +327,7 @@ impl FileResponse {
             crate::ProviderFileAttachment {
                 id: self.file.id.clone(),
                 scope,
+                mime: self.file.mime_type.clone(),
             },
         ))
     }

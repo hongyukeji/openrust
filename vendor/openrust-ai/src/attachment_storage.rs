@@ -31,7 +31,12 @@ struct AttachmentReference {
 #[serde(untagged)]
 enum StoredAttachment {
     Disk(AttachmentReference),
-    ProviderFile { file_id: String, scope: String },
+    ProviderFile {
+        file_id: String,
+        scope: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mime: Option<String>,
+    },
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -84,6 +89,7 @@ pub(crate) async fn write(
                 files.0.push(StoredAttachment::ProviderFile {
                     file_id: file.id.clone(),
                     scope: file.scope.clone(),
+                    mime: file.mime.clone(),
                 });
                 continue;
             }
@@ -158,8 +164,17 @@ impl StoredFiles {
         for reference in &self.0 {
             let reference = match reference {
                 StoredAttachment::Disk(reference) => reference,
-                StoredAttachment::ProviderFile { file_id, scope } => {
-                    crate::files::validate_id(file_id)
+                StoredAttachment::ProviderFile {
+                    file_id,
+                    scope,
+                    mime,
+                } => {
+                    file_id
+                        .strip_prefix("files/")
+                        .map_or_else(
+                            || crate::files::validate_id(file_id),
+                            crate::files::validate_gemini_id,
+                        )
                         .map_err(|_| AiError::MediaStorageUnavailable)?;
                     if scope.len() != 64 || !scope.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                         return Err(AiError::MediaStorageUnavailable);
@@ -167,6 +182,7 @@ impl StoredFiles {
                     attachments.push(Attachment::ProviderFile(crate::ProviderFileAttachment {
                         id: file_id.clone(),
                         scope: scope.clone(),
+                        mime: mime.clone(),
                     }));
                     continue;
                 }

@@ -86,7 +86,7 @@ impl GeminiTextProvider {
         .await
     }
 
-    fn message_parts(text: &str, attachments: &[Attachment]) -> AiResult<Vec<Value>> {
+    fn message_parts(&self, text: &str, attachments: &[Attachment]) -> AiResult<Vec<Value>> {
         let mut parts = Vec::new();
         if attachments.is_empty() || !text.trim().is_empty() {
             parts.push(json!({"text":text}));
@@ -95,7 +95,28 @@ impl GeminiTextProvider {
             let (mime, content) = match attachment {
                 Attachment::Image(image) => (image.mime(), image.content()),
                 Attachment::Document(document) => (document.mime(), document.content()),
-                Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
+                Attachment::ProviderFile(file) => {
+                    if self.0.request_namespace(crate::files::GEMINI_FILE_SCOPE)? != file.scope {
+                        return Err(AiError::AttachmentsNotSupported);
+                    }
+                    let name = file.id.strip_prefix("files/").ok_or(AiError::InvalidFile)?;
+                    crate::files::validate_gemini_id(name)?;
+                    let mime = file
+                        .mime
+                        .as_deref()
+                        .filter(|mime| {
+                            mime.contains('/') && mime.parse::<http::HeaderValue>().is_ok()
+                        })
+                        .ok_or(AiError::InvalidFile)?;
+                    let mut uri =
+                        url::Url::parse(self.0.base_url()).map_err(|_| AiError::InvalidFile)?;
+                    uri.path_segments_mut()
+                        .map_err(|_| AiError::InvalidFile)?
+                        .pop_if_empty()
+                        .extend(["files", name]);
+                    parts.push(json!({"fileData":{"mimeType":mime,"fileUri":uri.as_str()}}));
+                    continue;
+                }
             };
             parts.push(json!({"inlineData":{"mimeType":mime,"data":Str::to_base64(content)}}));
         }
@@ -149,7 +170,7 @@ impl GeminiTextProvider {
             let (role, parts) = match message.role {
                 MessageRole::User => (
                     "user",
-                    Self::message_parts(&message.content, &message.attachments)?,
+                    self.message_parts(&message.content, &message.attachments)?,
                 ),
                 MessageRole::Assistant => {
                     let mut parts = Vec::new();
@@ -182,7 +203,7 @@ impl GeminiTextProvider {
             };
             contents.push(json!({"role":role,"parts":parts}));
         }
-        let parts = Self::message_parts(prompt.text.prompt, prompt.attachments)?;
+        let parts = self.message_parts(prompt.text.prompt, prompt.attachments)?;
         contents.push(json!({"role":"user","parts":parts}));
         let mut body = json!({"contents":contents});
         if !prompt.text.instructions.is_empty() {
