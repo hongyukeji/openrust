@@ -680,6 +680,25 @@ async fn provider_specific_text_errors_keep_their_classification() -> TestResult
         )],
     )
     .await;
+    let (xai, xai_server) = upstream(
+        "POST",
+        "/private/v1/responses",
+        vec![
+            (
+                400,
+                json!({"error":"Incorrect API key: private upstream detail"}),
+            ),
+            (
+                400,
+                json!({"error":"Incorrect API key: private upstream detail"}),
+            ),
+            (
+                400,
+                json!({"error":"Invalid parameter: private upstream detail"}),
+            ),
+        ],
+    )
+    .await;
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(package_providers())
@@ -691,6 +710,7 @@ async fn provider_specific_text_errors_keep_their_classification() -> TestResult
                         ("anthropic", AiError::ProviderRateLimited),
                         ("anthropic", AiError::ProviderOverloaded(529)),
                         ("groq", AiError::ProviderOverloaded(498)),
+                        ("xai", AiError::ProviderAuthenticationFailed),
                     ] {
                         let error = agent("")
                             .prompt_with(
@@ -706,6 +726,23 @@ async fn provider_specific_text_errors_keep_their_classification() -> TestResult
                         assert_eq!(error, expected);
                         assert!(!error.to_string().contains("private upstream detail"));
                     }
+                    for expected in [
+                        AiError::ProviderAuthenticationFailed,
+                        AiError::ProviderStatus(400),
+                    ] {
+                        let result = agent("")
+                            .with_providers([
+                                ProviderTarget::new("xai"),
+                                ProviderTarget::new("unconfigured"),
+                            ])
+                            .stream("Fixture")
+                            .await;
+                        let Err(error) = result else {
+                            panic!("应在建立流之前返回上游错误");
+                        };
+                        assert_eq!(error, expected);
+                        assert!(!error.to_string().contains("private upstream detail"));
+                    }
                     "verified"
                 })?;
                 Ok(())
@@ -714,12 +751,13 @@ async fn provider_specific_text_errors_keep_their_classification() -> TestResult
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "ANTHROPIC_URL={claude}\nANTHROPIC_API_KEY=local-fixture-key\nGROQ_URL={groq}\nGROQ_API_KEY=local-fixture-key\n"
+            "ANTHROPIC_URL={claude}\nANTHROPIC_API_KEY=local-fixture-key\nGROQ_URL={groq}\nGROQ_API_KEY=local-fixture-key\nXAI_URL={xai}\nXAI_MODEL=grok-fixture\nXAI_API_KEY=local-fixture-key\n"
         ),
     )?;
     app.get("/provider-errors").await?.assert_ok();
     assert_eq!(claude_server.await?.len(), 3);
     assert_eq!(groq_server.await?.len(), 1);
+    assert_eq!(xai_server.await?.len(), 3);
     Ok(())
 }
 

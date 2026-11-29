@@ -1014,7 +1014,13 @@ impl OpenAiTextProvider {
     ) -> AiResult<Response> {
         match self
             .connection
-            .send_sdk_text(self.protocol.endpoint(), body, stream, timeout)
+            .send_sdk_text(
+                self.protocol.endpoint(),
+                body,
+                stream,
+                timeout,
+                matches!(self.protocol, OpenAiProtocol::Xai),
+            )
             .await
         {
             Err(AiError::ProviderStatus(498)) if matches!(self.protocol, OpenAiProtocol::Groq) => {

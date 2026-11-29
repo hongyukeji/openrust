@@ -177,7 +177,13 @@ impl AnthropicTextProvider {
             body["stream"] = true.into();
         }
         self.0
-            .send_sdk_text(TextEndpoint::Messages, &body, stream, prompt.text.timeout)
+            .send_sdk_text(
+                TextEndpoint::Messages,
+                &body,
+                stream,
+                prompt.text.timeout,
+                false,
+            )
             .await
     }
 
@@ -378,7 +384,13 @@ impl StepTextGateway for AnthropicTextProvider {
 
             let response: Value = self
                 .0
-                .send_sdk_text(TextEndpoint::Messages, &body, false, prompt.text.timeout)
+                .send_sdk_text(
+                    TextEndpoint::Messages,
+                    &body,
+                    false,
+                    prompt.text.timeout,
+                    false,
+                )
                 .await?
                 .json()
                 .map_err(|_| AiError::InvalidResponse)?;
@@ -402,7 +414,13 @@ impl StepTextGateway for AnthropicTextProvider {
             body["stream"] = true.into();
             let response = self
                 .0
-                .send_sdk_text(TextEndpoint::Messages, &body, true, prompt.text.timeout)
+                .send_sdk_text(
+                    TextEndpoint::Messages,
+                    &body,
+                    true,
+                    prompt.text.timeout,
+                    false,
+                )
                 .await?;
             if !crate::streaming::is_event_stream(&response) {
                 return Err(AiError::InvalidResponse);

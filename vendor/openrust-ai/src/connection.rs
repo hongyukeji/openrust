@@ -602,12 +602,24 @@ impl Connection {
         body: &impl Serialize,
         stream: bool,
         timeout: Option<Duration>,
+        xai: bool,
     ) -> AiResult<Response> {
         send_with_retry_after(endpoint, || async {
             let request = self
                 .request(timeout)?
                 .distinguish_connection_setup_failure();
-            Self::post(request, endpoint, body, stream).await
+            let response = Self::post(request, endpoint, body, stream).await?;
+            if xai
+                && response.status() == http::StatusCode::BAD_REQUEST
+                && response.json::<Value>().is_ok_and(|body| {
+                    body["error"]
+                        .as_str()
+                        .is_some_and(|error| error.starts_with("Incorrect API key"))
+                })
+            {
+                return Err(AiError::ProviderAuthenticationFailed);
+            }
+            Ok(response)
         })
         .await
     }
