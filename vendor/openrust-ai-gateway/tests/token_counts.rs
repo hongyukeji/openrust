@@ -266,6 +266,34 @@ async fn versionless_paths_follow_the_switch_and_keep_versioned_authentication()
         )
         .await?;
     assert_eq!(codex_cancel.status(), StatusCode::UNAUTHORIZED);
+    for context in [&mut enabled, &mut disabled] {
+        context
+            .artisan(["migrate", "--force"])
+            .await
+            .assert_successful();
+        for (path, status, code) in [
+            (
+                "/backend-api/codex/responses",
+                StatusCode::UPGRADE_REQUIRED,
+                "websocket_upgrade_required",
+            ),
+            (
+                "/backend-api/codex/rtc_01ARZ3NDEKTSV4RRFFQ69G5FAV",
+                StatusCode::NOT_FOUND,
+                "live_not_found",
+            ),
+        ] {
+            let response = context
+                .call(
+                    http::Request::get(path)
+                        .header("authorization", "Bearer caller-fixture")
+                        .body(Body::empty())?,
+                )
+                .await?;
+            assert_eq!(response.status(), status, "{path}");
+            assert_eq!(response.json::<Value>()?["error"]["code"], code, "{path}");
+        }
+    }
     Ok(())
 }
 
