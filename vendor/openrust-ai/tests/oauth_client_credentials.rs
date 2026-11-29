@@ -203,7 +203,7 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                         connection
                     };
                     Ok([
-                        ("app".into(), json!({"key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
+                        ("app".into(), json!({"locale":"en","fallback_locale":"en","key":"01234567890123456789012345678901","cipher":"AES-256-CBC"})),
                         ("ai".into(), json!({"providers":{
                             "a":connection("a","OAUTH_SECRET_A","OAUTH_INITIAL_A"),
                             "b":connection("b","OAUTH_SECRET_B","OAUTH_INITIAL_B")

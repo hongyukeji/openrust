@@ -22,7 +22,7 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
-                Ok([
+                Ok([("app".into(), serde_json::json!({"locale":"en","fallback_locale":"en"})),
                     ("database".into(), json!({"default":"media","connections":{
                         "media":{"driver":"sqlite","database":env.get_utf8("MEDIA_QUEUE_DB")?}
                     }})),

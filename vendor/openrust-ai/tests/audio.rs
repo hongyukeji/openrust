@@ -1,3 +1,5 @@
+mod support;
+
 use std::{error::Error, fs, time::Duration};
 
 use openrust::{
@@ -123,12 +125,18 @@ async fn speech_and_transcription_use_binary_audio_and_report_usage()
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|base, _| {
-                Ok([(
-                    "filesystems".into(),
-                    json!({"default":"local","disks":{
-                        "local":{"driver":"local","root":base.join("private"),"throw":true},
-                    }}),
-                )]
+                Ok([
+                    (
+                        "app".into(),
+                        serde_json::json!({"locale":"en","fallback_locale":"en"}),
+                    ),
+                    (
+                        "filesystems".into(),
+                        json!({"default":"local","disks":{
+                            "local":{"driver":"local","root":base.join("private"),"throw":true},
+                        }}),
+                    ),
+                ]
                 .into())
             })
             .with_routing(Routing::default().web(|| {
@@ -231,6 +239,7 @@ async fn audio_and_transcription_fakes_record_requests_with_no_provider_credenti
         TestApp::create(|builder| {
             builder
                 .with_providers(openrust_ai::package_providers())
+                .with_config(support::config)
                 .with_routing(Routing::default().web(|| {
                     Route::get("/fake-audio", || async {
                         assert!(!Audio::is_faked().unwrap());

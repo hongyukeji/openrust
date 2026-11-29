@@ -26,6 +26,8 @@ Windows x64 的应用 HTTP Kernel 经回环 Responses 上游实测 Vercel 与 AG
 
 Windows x64 在应用夹具显式配置语言后，通过嵌入 Fake 的应用隔离、模型选择的显式写入及保留其他设置、按需连接的重建与作用域清理、原生重排驱动及重排 Fake 共五项回归。证据位于 target/tmp/ai-f03-1d24ab7ba/ai-sdk-contract-rerun.log。
 
+修复其余 SDK 夹具的语言装配后，在 Windows x64 和 Rust 1.95.0 上完整运行 SDK 与网关的包内测试。SDK 47 项、网关 55 项通过。五个按定义忽略的测试中，四个子进程入口由主测试调用，公共 HTTPS 图片夹具待实际端点。证据位于 target/tmp/ai-f03-1d24ab7ba/ai-all-regression-bounded.log。该结果用于本地包回归，F01 和 F02 继续逐项核对公开入口。
+
 ## AI-01 非流式文本
 
 | 上游位置及成员 | 公开实现及裁决 |

@@ -60,10 +60,16 @@ async fn native_responses_websocket_uses_the_named_connection()
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
-                Ok([(
-                    "responses_fixture_address".into(),
-                    json!(env.get_utf8("RESPONSES_FIXTURE_ADDRESS")?),
-                )]
+                Ok([
+                    (
+                        "app".into(),
+                        serde_json::json!({"locale":"en","fallback_locale":"en"}),
+                    ),
+                    (
+                        "responses_fixture_address".into(),
+                        json!(env.get_utf8("RESPONSES_FIXTURE_ADDRESS")?),
+                    ),
+                ]
                 .into())
             })
             .with_routing(Routing::default().web(|| {
@@ -171,11 +177,12 @@ async fn native_live_connections_use_their_own_create_and_sideband_wire_contract
             .unwrap();
     });
 
-    let mut app = TestApp::create(|builder| {
-        builder
+    let mut app =
+        TestApp::create(|builder| {
+            builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
-                Ok([(
+                Ok([("app".into(), serde_json::json!({"locale":"en","fallback_locale":"en"})), (
                     "live_fixture_address".into(),
                     json!(env.get_utf8("LIVE_FIXTURE_ADDRESS")?),
                 )]
@@ -244,7 +251,7 @@ async fn native_live_connections_use_their_own_create_and_sideband_wire_contract
                 })?;
                 Ok(())
             }))
-    })?;
+        })?;
     fs::write(
         app.root().join(".env.testing"),
         format!("LIVE_FIXTURE_KEY=fixture-key\nLIVE_FIXTURE_ADDRESS={address}\n"),

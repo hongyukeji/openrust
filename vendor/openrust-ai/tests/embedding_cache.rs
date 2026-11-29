@@ -22,6 +22,10 @@ fn config(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, Config
     let mut ai = openrust_ai::default_config(env)?;
     ai["caching"]["embeddings"]["store"] = "vectors".into();
     Ok(BTreeMap::from([
+        (
+            "app".into(),
+            serde_json::json!({"locale":"en","fallback_locale":"en"}),
+        ),
         ("ai".into(), ai),
         (
             "cache".into(),

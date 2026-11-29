@@ -108,12 +108,18 @@ async fn sdk_image_generation_edits_and_storage_use_the_public_entry_points()
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|base, _| {
-                Ok([(
-                    "filesystems".into(),
-                    json!({"default":"local","disks":{
-                        "local":{"driver":"local","root":base.join("private"),"throw":true},
-                    }}),
-                )]
+                Ok([
+                    (
+                        "app".into(),
+                        serde_json::json!({"locale":"en","fallback_locale":"en"}),
+                    ),
+                    (
+                        "filesystems".into(),
+                        json!({"default":"local","disks":{
+                            "local":{"driver":"local","root":base.join("private"),"throw":true},
+                        }}),
+                    ),
+                ]
                 .into())
             })
             .with_routing(Routing::default().web(|| {

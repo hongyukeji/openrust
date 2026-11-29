@@ -1,3 +1,5 @@
+mod support;
+
 use std::{error::Error, fs, sync::Arc, time::Duration};
 
 use futures_util::StreamExt;
@@ -130,6 +132,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(package_providers())
+            .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/chat", || async {
                     let result = agent("请使用中文")
@@ -250,6 +253,7 @@ async fn fake_and_manager_are_application_local() -> TestResult {
     let configure = |builder: openrust::foundation::configuration::ApplicationBuilder| {
         builder
             .with_providers(package_providers())
+            .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/probe", || async {
                     let faked = Support::is_faked().unwrap();
@@ -322,18 +326,24 @@ async fn artisan_catalog_merges_config_and_survives_missing_upstream_listing() -
         builder
             .with_providers(package_providers())
             .with_config(|_, env| {
-                Ok([(
-                    "ai".into(),
-                    json!({
-                        "default": "test",
-                        "providers": {"test": {
-                            "driver": "openai-compatible",
-                            "url": env.get_utf8("AI_FIXTURE_URL")?,
-                            "key_env": "AI_FIXTURE_KEY",
-                            "models": {"text": {"default": "Local", "ids": ["manual"]}}
-                        }}
-                    }),
-                )]
+                Ok([
+                    (
+                        "app".into(),
+                        serde_json::json!({"locale":"en","fallback_locale":"en"}),
+                    ),
+                    (
+                        "ai".into(),
+                        json!({
+                            "default": "test",
+                            "providers": {"test": {
+                                "driver": "openai-compatible",
+                                "url": env.get_utf8("AI_FIXTURE_URL")?,
+                                "key_env": "AI_FIXTURE_KEY",
+                                "models": {"text": {"default": "Local", "ids": ["manual"]}}
+                            }}
+                        }),
+                    ),
+                ]
                 .into())
             })
     })?;
@@ -405,7 +415,11 @@ async fn sdk_text_stream_reads_before_eof_and_keeps_upstream_usage() -> TestResu
         finish.await.unwrap();
         socket.get_mut().write_all(b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":4,\"completion_tokens\":2}}\n\ndata: [DONE]\n\n").await.unwrap();
     });
-    let mut app = TestApp::create(|builder| builder.with_providers(package_providers()))?;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+    })?;
     fs::write(
         app.root().join(".env.testing"),
         format!(
@@ -482,6 +496,7 @@ async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(package_providers())
+            .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/stream", || async {
                     let schema = JsonSchema::object([("ok", JsonSchema::boolean().into())]);
@@ -553,6 +568,7 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(package_providers())
+            .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/structured", || async {
                     let nested =

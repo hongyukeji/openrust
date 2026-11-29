@@ -1,3 +1,5 @@
+mod support;
+
 use openrust::{
     foundation::configuration::Routing,
     http::{HttpError, Response, StatusCode},
@@ -34,6 +36,7 @@ async fn child_agent_metadata_uses_the_request_locale_and_keeps_tool_contracts()
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/tools", || async {
                     let default = AgentTool::new(ChildAgent);
