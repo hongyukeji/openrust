@@ -1824,6 +1824,9 @@ fn insufficient_credits(response: &Response) -> bool {
 pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response> {
     match response {
         Ok(response) if response.successful() => Ok(response),
+        Ok(response) if response.status().as_u16() == 429 && insufficient_credits(&response) => {
+            Err(AiError::ProviderInsufficientCredits(429))
+        }
         Ok(response) => Err(AiError::ProviderStatus(response.status().as_u16())),
         Err(error) => Err(transport_error(error)),
     }
@@ -2109,6 +2112,38 @@ mod retry_tests {
             .await;
             assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
             assert_eq!(result.is_ok(), expected_calls == 2);
+        }
+    }
+
+    #[tokio::test]
+    async fn hard_quota_skips_retry_after_but_allows_failover() {
+        for (body, expected_calls) in [
+            (json!({"error":{"code":"credit_balance_exhausted"}}), 1),
+            (json!({"error":{"type":"insufficient_quota"}}), 1),
+            (json!({"error":{"code":"slow_down"}}), 2),
+        ] {
+            let calls = AtomicUsize::new(0);
+            let error = send_with_retry_after(TextEndpoint::Responses, || async {
+                calls.fetch_add(1, Ordering::Relaxed);
+                let mut headers = HeaderMap::new();
+                headers.insert(http::header::RETRY_AFTER, HeaderValue::from_static("0"));
+                Ok(Response::new(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    headers,
+                    body.to_string(),
+                ))
+            })
+            .await
+            .err()
+            .expect("fixture returns an error");
+            let expected = if expected_calls == 1 {
+                AiError::ProviderInsufficientCredits(429)
+            } else {
+                AiError::ProviderStatus(429)
+            };
+            assert_eq!(error, expected);
+            assert!(error.allows_provider_failover());
+            assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
         }
     }
 }

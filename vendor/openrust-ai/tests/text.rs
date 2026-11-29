@@ -108,25 +108,31 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
     let (response_url, response_server) = upstream(
         "POST",
         "/private/v1/responses",
-        vec![(
-            200,
-            json!({
-                "status": "completed",
-                "model": "resolved-responses",
-                "output": [
-                    {"type": "reasoning",
-                        "summary":[{"type":"summary_text","text":"Public summary"}],
-                        "content":[{"type":"reasoning_text","text":"Private trace"}]},
-                    {"type": "message", "content": [{"type": "output_text", "text": "OK",
-                        "annotations":[
-                            {"type":"url_citation","url":"https://example.test/source",
-                                "title":"Source","start_index":0,"end_index":2},
-                            {"type":"file_citation","file_id":"ignored"}
-                        ]}]}
-                ],
-                "usage": {"input_tokens": 7, "output_tokens": 2}
-            }),
-        )],
+        vec![
+            (
+                200,
+                json!({
+                    "status": "completed",
+                    "model": "resolved-responses",
+                    "output": [
+                        {"type": "reasoning",
+                            "summary":[{"type":"summary_text","text":"Public summary"}],
+                            "content":[{"type":"reasoning_text","text":"Private trace"}]},
+                        {"type": "message", "content": [{"type": "output_text", "text": "OK",
+                            "annotations":[
+                                {"type":"url_citation","url":"https://example.test/source",
+                                    "title":"Source","start_index":0,"end_index":2},
+                                {"type":"file_citation","file_id":"ignored"}
+                            ]}]}
+                    ],
+                    "usage": {"input_tokens": 7, "output_tokens": 2}
+                }),
+            ),
+            (
+                429,
+                json!({"error":{"type":"insufficient_quota","message":"private billing detail"}}),
+            ),
+        ],
     )
     .await;
     let mut app = TestApp::create(|builder| {
@@ -183,6 +189,22 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                     assert!(!error.to_string().contains("secret service response"));
                     Response::json(StatusCode::OK, json!({"verified": true}))
                 })?;
+                Route::get("/quota-error", || async {
+                    let error = agent("")
+                        .prompt_with(
+                            "Check quota",
+                            PromptOptions {
+                                provider: Some("openai"),
+                                model: None,
+                                timeout: None,
+                            },
+                        )
+                        .await
+                        .unwrap_err();
+                    assert_eq!(error, AiError::ProviderInsufficientCredits(429));
+                    assert!(!error.to_string().contains("private billing detail"));
+                    "verified"
+                })?;
                 Ok(())
             }))
     })?;
@@ -205,6 +227,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
         app.get("/error").await?.json::<Value>()?,
         json!({"verified":true})
     );
+    app.get("/quota-error").await?.assert_ok();
     let chat = chat_server.await?;
     let responses = response_server.await?;
     assert_eq!(chat[0]["model"], "shared-default");

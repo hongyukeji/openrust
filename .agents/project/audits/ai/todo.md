@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] 共享 SDK HTTP 校验识别 OpenAI 429 余额和硬配额错误。沿用已有的 `error.code` 与 `error.type` 匹配，返回 `ProviderInsufficientCredits(429)`，跳过同连接短重试并允许切换备援。Windows x64 通过 2 项重试测试和 6 项文本集成测试，覆盖普通 429、Responses 余额错误及错误正文脱敏。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `s01-hard-quota-windows.log` 与 `s01-hard-quota-http-windows.log`。[OpenAI 错误分类](https://developers.openai.com/api/docs/guides/error-codes) · [Laravel AI 对照](https://github.com/laravel/ai/pull/1174)
 - [ ] **S02 应用提示词中间件与故障切换**。核对中间件执行次数、提示与模型覆写、短路、副作用、出站次数和调用 ID。
 - [ ] **S03 Gemini Interactions**。独立于 GenerateContent 核对结构化输出、工具续步、流、用量与终态。
 - [ ] **S04 xAI Responses 响应 ID 续接**。覆盖原生有状态续接、关闭存储、无权引用和本地历史回放回归。
