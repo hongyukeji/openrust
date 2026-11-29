@@ -45,7 +45,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_json_path`、`assert_json_paths` 按点路径严格比较值和类型，缺失路径解析为 null。需要忽略列表顺序时使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批量路径预期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path`、`assert_json_missing_paths` 检查路径不存在，支持通配符。`assert_json_structure` 检查必需字段；`assert_exact_json_structure` 还拒绝声明层级中的额外字段。列表项目结构可写为 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 区分解码后的列表与关联结构；空对象按空列表处理。
 
-断言使用 JSON 值及显式类型参数，不接受动态 Fluent 断言回调和模型对象。JSON 深度及路径沿用框架支持组件的现有限制。
+用 `assert_json_with` 在类型化闭包中链式检查字段。用 `has_scope` 进入嵌套对象或列表，再用 `first` 或 `each` 检查列表项。根对象和嵌套层需要检查所有字段，也可以调用 `etc()` 允许当前层有额外字段。
 
 使用 `assert_json_path_where` 对 JSON 路径的值执行类型化条件断言。缺失路径和显式空值均向条件传入 `Value::Null`。
 

@@ -1,6 +1,7 @@
 //! Application fixtures for Cargo integration tests.
 
 mod app;
+mod assertable_json;
 mod command;
 mod database;
 mod database_assertions;
@@ -16,6 +17,7 @@ mod session_assertions;
 mod time;
 
 pub use app::{ResponseCaptureOptions, TestApp};
+pub use assertable_json::AssertableJson;
 pub use command::TestCommand;
 pub use database::RefreshDatabaseOptions;
 pub use database_migrations::DatabaseMigrationsOptions;

@@ -909,6 +909,61 @@ async fn validation_assertions_compare_scalar_message_fragments() {
 }
 
 #[tokio::test]
+async fn fluent_json_assertions_check_root_and_nested_interactions() {
+    use openrust::testing::AssertableJson;
+    use serde_json::json;
+
+    let mut app = app();
+    let body = json!({"users":[{"id":1,"name":"Ada"},{"id":2,"name":"Lin"}],"meta":null});
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(
+                    json!({"body":body.to_string()}).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_ok()
+        .assert_json_with(|json: &mut AssertableJson<'_>| {
+            json.has("meta")
+                .missing("password")
+                .has_scope("users", |users| {
+                    users
+                        .count(2)
+                        .first(|user| {
+                            user.r#where("id", &json!(1)).etc();
+                        })
+                        .each(|user| {
+                            user.where_matches("id", serde_json::Value::is_number)
+                                .has("name");
+                        });
+                });
+            json.r#where("users.0", &json!({"name":"Ada","id":1}));
+        });
+    fails(&response, |response| {
+        response.assert_json_with(|json| {
+            json.has("users");
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|json| {
+            json.etc().has_scope("users.0", |user| {
+                user.has("id");
+            });
+        });
+    });
+    fails(&response, |response| {
+        response.assert_json_with(|json| {
+            json.etc().r#where("users.0.id", &json!("1"));
+        });
+    });
+}
+
+#[tokio::test]
 async fn json_assertions_follow_real_fixed_test_response_and_phpunit() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("reference/test-response.json")).unwrap();

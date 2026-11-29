@@ -45,7 +45,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_json_path` and `assert_json_paths` compare exact types at dot paths; a missing path resolves to null. Use `assert_json_path_canonicalizing` or `assert_json_paths_canonicalizing` to ignore list order. Batch path expectations use `serde_json::Map<String, Value>`. `assert_json_missing_path` and `assert_json_missing_paths` reject existing paths, including wildcards. `assert_json_structure` checks required fields; `assert_exact_json_structure` also rejects extra fields at every declared level. Use `{"data":{"*":["id"]}}` for an item structure. `assert_json_is_array(key)` and `assert_json_is_object(key)` distinguish list and associative shapes after decoding; an empty object is treated as an empty list.
 
-Assertions take JSON values and explicit typed arguments. Dynamic fluent assertion callbacks and model objects are not accepted. JSON depth and path checks use the framework's existing support limits.
+Use `assert_json_with` for a typed closure that chains field assertions. Use `has_scope` to check a nested object or list, and `first` or `each` to check its items. Check every field in a root object or nested scope, or call `etc()` to allow additional fields in that scope.
 
 Use `assert_json_path_where` to check a JSON value with a typed predicate. Missing paths and explicit null values both pass `Value::Null` to the predicate.
 

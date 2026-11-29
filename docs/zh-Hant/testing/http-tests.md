@@ -45,7 +45,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_json_path`、`assert_json_paths` 按點路徑嚴格比較值和型別，缺失路徑解析為 null。需要忽略清單順序時使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批次路徑預期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path`、`assert_json_missing_paths` 檢查路徑不存在，支援萬用字元。`assert_json_structure` 檢查必要欄位；`assert_exact_json_structure` 還拒絕宣告層級中的額外欄位。清單項目結構可寫為 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 區分解碼後的清單與關聯結構；空物件按空清單處理。
 
-斷言使用 JSON 值及明確型別參數，不接受動態 Fluent 斷言回呼和模型物件。JSON 深度及路徑沿用框架支援元件的現有限制。
+用 `assert_json_with` 在型別化閉包中鏈式檢查欄位。用 `has_scope` 進入巢狀物件或清單，再用 `first` 或 `each` 檢查清單項目。根物件和巢狀層需要檢查所有欄位，也可以呼叫 `etc()` 允許目前層級有額外欄位。
 
 使用 `assert_json_path_where` 對 JSON 路徑的值執行型別化條件斷言。缺少路徑或明確空值時，條件會收到 `Value::Null`。
 
