@@ -904,7 +904,7 @@ let response = agent("Search the policy documents before answering.")
 
 ### MCP 客户端工具 {#mcp-tools}
 
-应用通过已连接的 `rmcp` 客户端选择要提供给 Agent 的工具，再把连接对端和工具定义传给 `McpTool::new`。MCP 的连接、鉴权和传输由应用管理。模型看到带 `mcp_tools_` 前缀的工具名，OpenRust 调用 MCP 时发送原始名称和参数。创建适配器时遇到不支持的参数 Schema 会返回 `AiError::InvalidSchema`。
+应用通过已连接的 `rmcp` 客户端选择要提供给 Agent 的工具，再把连接对端和工具定义传给 `McpTool::new`。MCP 的连接、鉴权和传输由应用管理。模型看到带 `mcp_tools_` 前缀的工具名，OpenRust 调用 MCP 时发送原始名称和参数。参数 Schema 无法表示时，模型会看到空参数对象，MCP 服务仍会收到模型实际提供的参数。
 
 ```rust
 use std::sync::Arc;
@@ -918,7 +918,7 @@ let assistant = agent("").with_tools(vec![Arc::new(tool)]);
 
 使用 Streamable HTTP 时，在应用的 `rmcp` 依赖启用 `transport-streamable-http-client-reqwest`，通过 `StreamableHttpClientTransport` 建立连接。共用同一个 MCP 会话的 Agent 调用可以复用该连接对端。
 
-要把应用自身的 MCP 服务工具直接提供给 Agent，可将工具定义和异步处理函数传给 `McpServerTool::new`。处理函数接收 `CallToolRequestParams` 并返回 `AiResult<CallToolResult>`。Agent 使用工具原名，并可沿用应用审批策略。
+要把应用自身的 MCP 服务工具直接提供给 Agent，可将工具定义和异步处理函数传给 `McpServerTool::new`。处理函数接收 `CallToolRequestParams` 并返回 `AiResult<CallToolResult>`。Agent 使用工具原名，并可沿用应用审批策略。参数 Schema 无法表示时，构造适配器会返回 `AiError::InvalidSchema`。
 
 ### Agent 技能 {#agent-skills}
 

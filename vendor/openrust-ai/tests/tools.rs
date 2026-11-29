@@ -34,6 +34,47 @@ use tokio::{
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
+#[tokio::test]
+async fn mcp_client_falls_back_to_empty_parameters_for_unsupported_schema() -> TestResult {
+    use openrust::json_schema::Serializer;
+    use openrust_ai::{McpServerTool, McpTool};
+    use rmcp::{RoleClient, service::serve_directly};
+
+    let (transport, _server) = tokio::io::duplex(4096);
+    let client = serve_directly::<RoleClient, _, _, _, _>((), transport, None);
+    let definition: rmcp::model::Tool = serde_json::from_value(json!({
+        "name": "lookup",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"sku": {"$ref": "#/$defs/missing"}}
+        }
+    }))?;
+    let tool = McpTool::new(client.peer().clone(), definition.clone())?;
+    assert_eq!(tool.name(), "mcp_tools_lookup");
+    let schema = Serializer::serialize(tool.schema(JsonSchemaTypeFactory))?;
+    assert_eq!(schema, json!({"type": "object"}));
+    assert!(matches!(
+        McpServerTool::new(definition, |_| async { unreachable!() }),
+        Err(AiError::InvalidSchema)
+    ));
+
+    let definition = serde_json::from_value(json!({
+        "name": "lookup",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"sku": {"$ref": "#/$defs/sku"}},
+            "$defs": {"sku": {"type": "string"}},
+            "required": ["sku"]
+        }
+    }))?;
+    let tool = McpTool::new(client.peer().clone(), definition)?;
+    let schema = Serializer::serialize(tool.schema(JsonSchemaTypeFactory))?;
+    assert_eq!(schema["properties"]["sku"]["type"], "string");
+    assert_eq!(schema["required"], json!(["sku"]));
+    client.cancel().await?;
+    Ok(())
+}
+
 #[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
 mod migration;
 

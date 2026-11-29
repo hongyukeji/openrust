@@ -439,6 +439,8 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] 从包根导入 `McpTool` 和 `McpServerTool`，用 RMCP 内存连接复验远程工具 Schema 转换失败时的空参数对象、有效本地引用与必填字段，以及本地服务工具构造时的 `InvalidSchema`。Windows x64 SDK 工具套件 31 项通过，Node.js 24 三语站点构建通过。日志见 `target/tmp/ai-s01-chat/` 下的 `f01-mcp-schema-windows.log` 和 `f01-mcp-docs-build.log`。
+  - [ ] 继续对齐 MCP 客户端 Schema 归一化。逐项核对 `allOf`、对象 `oneOf` 和缺失、远程或循环引用的降级规则。[MCP 契约与参考](README.md#ai-03-mcp-客户端工具桥)
   - [x] 将 `GeminiCaches` 与 `GeminiBatches` 的具名连接 HTTP 夹具纳入 SDK 常规 Cargo 测试。Windows x64 复跑通过，覆盖缓存增删改查、生成和向量批次提交、批次查询与分页、流式下载、取消和删除，以及出站前的连接、模型及过期参数校验。日志见 `target/tmp/ai-s01-chat/f01-gemini-sdk-tracked-windows.log`。
   - [x] 将 `Files`、`Stores` 的具名 Fake 与 OpenAI 原生 HTTP 验收夹具纳入 SDK 常规 Cargo 测试。Windows x64 复跑两项通过，覆盖连接隔离、文件和成员分页，以及成员已移除但源文件删除失败时的公开错误。日志见 `target/tmp/ai-s01-chat/f01-files-stores-tracked-windows.log`。
   - [x] Windows HTTP 消费者导入 `ProviderOptions`，按具名连接配置附加字段。回环上游验证 DeepSeek 仅收到本连接的选项，首轮中间件覆盖 `frequency_penalty`，后续工具轮恢复该连接的原值。SDK 工具套件 30 项通过，日志见 `target/tmp/ai-s01-chat/f01-provider-options-windows.log`。

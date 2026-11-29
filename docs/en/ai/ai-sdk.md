@@ -904,7 +904,7 @@ The default description and the `task` field help are translated when the tool s
 
 ### MCP client tools {#mcp-tools}
 
-Use a connected `rmcp` client to discover the tools your application wants to expose. Pass its peer and the selected definition to `McpTool::new`. The application manages the MCP connection, authentication, and transport. The model sees the tool name with a `mcp_tools_` prefix, and OpenRust sends the original name and arguments to MCP. Unsupported input schemas return `AiError::InvalidSchema` when creating the adapter.
+Use a connected `rmcp` client to discover the tools your application wants to expose. Pass its peer and the selected definition to `McpTool::new`. The application manages the MCP connection, authentication, and transport. The model sees the tool name with a `mcp_tools_` prefix, and OpenRust sends the original name and arguments to MCP. When an input schema cannot be represented, the model sees an empty parameter object. The MCP server still receives the arguments supplied by the model.
 
 ```rust
 use std::sync::Arc;
@@ -918,7 +918,7 @@ Use `with_approval` to apply an application policy to the tool call. `annotation
 
 For Streamable HTTP, enable `transport-streamable-http-client-reqwest` on the application’s `rmcp` dependency and connect with `StreamableHttpClientTransport`. Reuse the connected peer across Agent calls when they share the same MCP session.
 
-To expose an application-owned MCP server tool directly to an Agent, pass its definition and async handler to `McpServerTool::new`. The handler receives `CallToolRequestParams` and returns `AiResult<CallToolResult>`. The Agent uses the tool’s declared name and can apply the same approval policy.
+To expose an application-owned MCP server tool directly to an Agent, pass its definition and async handler to `McpServerTool::new`. The handler receives `CallToolRequestParams` and returns `AiResult<CallToolResult>`. The Agent uses the tool’s declared name and can apply the same approval policy. An input schema that cannot be represented returns `AiError::InvalidSchema` when creating the adapter.
 
 ### Skills {#agent-skills}
 

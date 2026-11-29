@@ -2,7 +2,7 @@ use std::future::Future;
 
 use openrust::{
     http::HttpFuture,
-    json_schema::{JsonSchema, JsonSchemaTypeFactory, types::ObjectType},
+    json_schema::{JsonSchema, JsonSchemaTypeFactory, Type, types::ObjectType},
 };
 use rmcp::{
     Peer,
@@ -30,36 +30,41 @@ pub struct McpTool {
 impl McpTool {
     pub fn new(client: Peer<RoleClient>, definition: rmcp::model::Tool) -> AiResult<Self> {
         let name = format!("mcp_tools_{}", definition.name);
-        Self::from_definition(name, definition, move |params| {
-            let client = client.clone();
-            async move {
-                client
-                    .call_tool(params)
-                    .await
-                    .map_err(|_| AiError::McpToolCallFailed)
-            }
-        })
+        let schema = input_schema(&definition)
+            .unwrap_or_else(|_| JsonSchema::object(std::iter::empty::<(String, Type)>()));
+        Ok(Self::from_definition(
+            name,
+            definition,
+            schema,
+            move |params| {
+                let client = client.clone();
+                async move {
+                    client
+                        .call_tool(params)
+                        .await
+                        .map_err(|_| AiError::McpToolCallFailed)
+                }
+            },
+        ))
     }
 
     fn from_definition<F, Fut>(
         name: String,
         definition: rmcp::model::Tool,
+        schema: ObjectType,
         call: F,
-    ) -> AiResult<Self>
+    ) -> Self
     where
         F: Fn(CallToolRequestParams) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = AiResult<CallToolResult>> + Send + 'static,
     {
-        let schema = JsonSchema::from_array(Value::Object((*definition.input_schema).clone()))
-            .and_then(ObjectType::try_from)
-            .map_err(|_| AiError::InvalidSchema)?;
-        Ok(Self {
+        Self {
             call: Box::new(move |request| Box::pin(call(request))),
             definition,
             name,
             schema,
             approval: None,
-        })
+        }
     }
 
     pub fn annotations(&self) -> Option<&ToolAnnotations> {
@@ -115,7 +120,13 @@ impl McpServerTool {
         F: Fn(CallToolRequestParams) -> Fut + Send + Sync + 'static,
         Fut: Future<Output = AiResult<CallToolResult>> + Send + 'static,
     {
-        McpTool::from_definition(definition.name.to_string(), definition, call).map(Self)
+        let schema = input_schema(&definition)?;
+        Ok(Self(McpTool::from_definition(
+            definition.name.to_string(),
+            definition,
+            schema,
+            call,
+        )))
     }
 
     pub fn annotations(&self) -> Option<&ToolAnnotations> {
@@ -150,6 +161,12 @@ impl Tool for McpServerTool {
     fn handle<'a>(&'a self, request: ToolRequest<'a>) -> HttpFuture<'a, AiResult<String>> {
         self.0.handle(request)
     }
+}
+
+fn input_schema(definition: &rmcp::model::Tool) -> AiResult<ObjectType> {
+    JsonSchema::from_array(Value::Object((*definition.input_schema).clone()))
+        .and_then(ObjectType::try_from)
+        .map_err(|_| AiError::InvalidSchema)
 }
 
 fn normalize_result(result: CallToolResult) -> String {
