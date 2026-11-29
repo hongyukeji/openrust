@@ -1305,3 +1305,5 @@ B08 Gemini 异步向量结果文件行数验收。上游返回成功 HTTP 状态
 B10 OpenAI 组织成本报表分页循环验收。夹具在两页之间重复返回同一个游标，命令拒绝该页并保留上一页汇总和断点。上游修正后原游标续拉，仅导入有效页的合计 USD 0.7，并清除断点。Windows SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过定向测试。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b10-cost-cycle-*.log。正式报表仍需组织成本读取凭据及可核对项目账期。
 
 B10 OpenAI 组织成本报表项目归属与负数验收。续页混入其他项目时，命令拒绝并保留最后有效断点。修正后从原游标继续，将 USD 0.35 和科学计数法表示的 USD -0.05 与上一页合并，导入准确净额 USD 0.70。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过定向测试。日志位于 target/tmp/moderation-win-02f9871d9/gateway-b10-cost-project-*.log。
+
+F03 Windows x64 原生开发构建矩阵以 1d24ab7ba 固定源码和 Rust 1.95.0 验收。三个构建分别使用 --no-default-features、追加 --features ai、追加 --features ai-gateway。四种运行配置均在无供应商凭据时创建并加载配置和路由缓存，HTTP /up 返回 200，/v1/models 依次返回 404、404、404、401。网关关闭时路由不装配，网关包的 Artisan 命令仍可发现。探测禁用了 queue、schedule、reverb、grpc 运行器以隔离 HTTP 装配。构建及探测日志位于 target/tmp/ai-f03-1d24ab7ba/。正式发布候选仍需复验。
