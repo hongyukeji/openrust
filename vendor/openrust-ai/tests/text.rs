@@ -26,6 +26,68 @@ use tokio::{
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn summary_traits_share_the_named_agent_and_preserve_prompt_options() -> TestResult {
+    use openrust::support::Str;
+    use openrust_ai::{SummarizeAgent, Summarizes, SummarizesText, TextModelTier};
+
+    assert!(
+        SummarizeAgent::default()
+            .instructions()
+            .contains("3 sentences")
+    );
+    assert!(
+        SummarizeAgent::new(0)
+            .instructions()
+            .contains("1 sentence.")
+    );
+    assert!(matches!(
+        SummarizeAgent::new(2).model_tier(),
+        TextModelTier::Cheapest
+    ));
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/summaries", || async {
+                    let literal = "literal input".summarize().await.unwrap();
+                    let fluent = Str::of("fluent input").summarize().await.unwrap();
+                    let facade = Str::summarize_with(
+                        "facade input",
+                        1,
+                        PromptOptions {
+                            provider: Some("fixture-provider"),
+                            model: Some("fixture-model"),
+                            timeout: None,
+                        },
+                    )
+                    .await
+                    .unwrap();
+                    Response::json(StatusCode::OK, json!([literal, fluent, facade]))
+                })?;
+                Ok(())
+            }))
+    })?;
+    app.boot().await?;
+    let manager = app.app().container().make::<AiManager>()?;
+    let fake = manager.fake::<SummarizeAgent>(["first".into(), "second".into(), "third".into()]);
+    assert_eq!(
+        app.get("/summaries").await?.json::<Value>()?,
+        json!(["first", "second", "third"])
+    );
+    fake.assert_prompted_times(3);
+    fake.assert_prompted(|prompt| prompt.text == "literal input");
+    fake.assert_prompted(|prompt| prompt.text == "fluent input");
+    fake.assert_prompted(|prompt| {
+        prompt.text == "facade input"
+            && prompt.provider.as_deref() == Some("fixture-provider")
+            && prompt.model.as_deref() == Some("fixture-model")
+    });
+    Ok(())
+}
+
+#[tokio::test]
 async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
     assert_gemini_file_attachment(false).await?;
     assert_gemini_file_attachment(true).await

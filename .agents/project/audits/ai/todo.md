@@ -428,6 +428,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] Windows HTTP 消费者从包根导入 `SummarizeAgent`、`Summarizes` 和 `SummarizesText`。验证字符串、`Stringable` 和 `Str` 入口共用具名摘要 Agent，按顺序消费三笔 Fake，记录原输入及显式连接和模型。默认三句、最少一句和经济档与固定基线一致。SDK 文本套件通过 17 项，另有一个文件历史子进程入口由主测试调用。日志见 `target/tmp/ai-s01-chat/f01-summaries-windows.log`。
   - [x] 独立 Windows x64 Release HTTP 消费者验证具名 Agent 的顺序 Fake、提示和排队断言、Facade 和 Manager 提示入口，以及提示前后事件的类型化载荷及调用关联。
   - [x] 独立 Windows x64 Release HTTP 消费者验证闭包 Fake、类型化结构化 Fake、流式起止事件及非流式失败事件。
   - [x] Windows x64 HTTP Kernel 验证 Vercel 与 AG-UI 实际消费上游失败流时的脱敏帧、事件类型和调用关联。
