@@ -297,11 +297,23 @@ fn responses_file_history_survives_process_restart() -> TestResult {
 }
 
 #[test]
+fn azure_file_history_survives_process_restart() -> TestResult {
+    verify_file_history_restart("azure", &["create", "resume", "rotated", "changed-url"])
+}
+
+#[test]
 fn gemini_file_history_survives_process_restart() -> TestResult {
     for protocol in ["gemini", "interactions"] {
         verify_file_history_restart(protocol, &["create", "resume", "rotated"])?;
     }
     Ok(())
+}
+
+fn file_history_provider(protocol: &str) -> &str {
+    match protocol {
+        "interactions" => "gemini",
+        provider => provider,
+    }
 }
 
 fn verify_file_history_restart(protocol: &str, phases: &[&str]) -> TestResult {
@@ -344,7 +356,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
         )];
     let phase = std::env::var("AI_FILE_HISTORY_PHASE")?;
     let protocol = std::env::var("AI_FILE_HISTORY_PROTOCOL")?;
-    let gemini = protocol != "openai";
+    let provider = file_history_provider(&protocol);
     let mut app = TestApp::create(|builder| {
         builder.with_migrations(MIGRATIONS).with_providers(package_providers())
             .with_config(|path, env| {
@@ -372,7 +384,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
                     let owner = ConversationParticipant::new("Reader", "owner");
                     if phase == "create" {
                         let protocol = std::env::var("AI_FILE_HISTORY_PROTOCOL").unwrap();
-                        let provider = if protocol == "openai" { "openai" } else { "gemini" };
+                        let provider = file_history_provider(&protocol);
                         let id = if provider == "gemini" { "report" } else { "file-fixture" };
                         let file = openrust_ai::Files::get(id, Some(provider)).await.unwrap();
                         let first = Box::pin(FileConversation(vec![file.attachment().unwrap()])
@@ -403,11 +415,11 @@ async fn responses_file_history_process_fixture() -> TestResult {
     } else {
         "https://file.fixture.invalid/v1"
     };
-    let provider = if gemini { "gemini" } else { "openai" };
+    let azure_url = url.trim_end_matches("/v1");
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER={provider}\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\nGEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY={key}\nGEMINI_MODEL=fixture\n",
+            "AI_PROVIDER={provider}\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\nGEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY={key}\nGEMINI_MODEL=fixture\nAZURE_OPENAI_URL={azure_url}\nAZURE_OPENAI_API_KEY={key}\nAZURE_OPENAI_DEPLOYMENT=vision-deployment\n",
         ),
     )?;
     if phase == "create" {
@@ -422,13 +434,14 @@ async fn responses_file_history_process_fixture() -> TestResult {
     let observed = calls.clone();
     factory.fake(move |request| {
         observed.fetch_add(1, Ordering::SeqCst);
-        if gemini {
-            assert_eq!(request.headers()["x-goog-api-key"], "fixture-key");
-        } else {
-            assert_eq!(request.headers()["openai-project"], "original-project");
+        match protocol.as_str() {
+            "gemini" | "interactions" => assert_eq!(request.headers()["x-goog-api-key"], "fixture-key"),
+            "azure" => assert_eq!(request.headers()["api-key"], "fixture-key"),
+            _ => assert_eq!(request.headers()["openai-project"], "original-project"),
         }
         let body = match request.url().path() {
-            "/v1/files/file-fixture" => json!({"id":"file-fixture","filename":"report.pdf"}),
+            "/v1/files/file-fixture" | "/openai/v1/files/file-fixture" =>
+                json!({"id":"file-fixture","filename":"report.pdf"}),
             "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE",
                 "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"}),
             "/v1beta/models/fixture:generateContent" if protocol == "gemini" => {
@@ -447,8 +460,12 @@ async fn responses_file_history_process_fixture() -> TestResult {
                 assert_eq!(body["store"], false);
                 json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"ok"}]}]})
             }
-            "/v1/responses" => {
+            path @ ("/v1/responses" | "/openai/v1/responses") => {
+                assert_eq!(path.starts_with("/openai/"), protocol == "azure");
                 let input: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+                if protocol == "azure" {
+                    assert_eq!(input["model"], "vision-deployment");
+                }
                 assert_eq!(input["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
                 json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]})
             }
