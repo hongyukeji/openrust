@@ -18,33 +18,51 @@ use tokio::{
 type TestError = Box<dyn Error + Send + Sync>;
 type OldRequest = tokio::sync::Mutex<Option<tokio::sync::oneshot::Receiver<()>>>;
 
+#[derive(Clone, Copy)]
+enum RefreshFailure {
+    InvalidClient,
+    InvalidGrant,
+    Unavailable,
+}
+
 #[tokio::test]
 async fn oauth_credentials_are_cached_and_isolated_per_connection() -> Result<(), TestError> {
-    exercise_oauth(false, false, false).await
+    exercise_oauth(false, RefreshFailure::InvalidClient, false).await
 }
 
 #[tokio::test]
 async fn oauth_refresh_rotation_survives_application_restart() -> Result<(), TestError> {
-    exercise_oauth(true, false, false).await
+    exercise_oauth(true, RefreshFailure::InvalidClient, false).await
 }
 
 #[tokio::test]
 async fn oauth_rejected_refresh_is_not_retried_after_restart() -> Result<(), TestError> {
-    exercise_oauth(true, true, false).await
+    exercise_oauth(true, RefreshFailure::InvalidGrant, false).await
+}
+
+#[tokio::test]
+async fn oauth_uncertain_refresh_is_not_retried_after_restart() -> Result<(), TestError> {
+    exercise_oauth(true, RefreshFailure::Unavailable, false).await
 }
 
 #[tokio::test]
 async fn oauth_revocation_uses_rotated_token_and_is_idempotent() -> Result<(), TestError> {
-    exercise_oauth(true, false, true).await
+    exercise_oauth(true, RefreshFailure::InvalidClient, true).await
 }
 
-async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<(), TestError> {
+async fn exercise_oauth(
+    refresh: bool,
+    refresh_failure: RefreshFailure,
+    revoke: bool,
+) -> Result<(), TestError> {
+    let refresh_blocked = !matches!(refresh_failure, RefreshFailure::InvalidClient);
     let state = TestApp::create(|builder| builder)?;
     let state_directory = state.root().join("oauth-state");
     std::fs::create_dir(&state_directory)?;
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let (old_request_arrived, wait_for_old_request) = tokio::sync::oneshot::channel();
+    let (restart_verified, wait_for_restart) = tokio::sync::oneshot::channel();
     let wait_for_old_request =
         std::sync::Arc::new(tokio::sync::Mutex::new(Some(wait_for_old_request)));
     let upstream = tokio::spawn(async move {
@@ -112,12 +130,14 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                 json!({"id":"cgt-fixture"}),
             ),
             (resource_path, "Bearer token-renewed", 401, json!({})),
-            (
-                token_path,
-                "Basic YTphMQ==",
-                if revoked { 400 } else { 401 },
-                json!({"error":if revoked {"invalid_grant"} else {"invalid_client"}}),
-            ),
+            {
+                let (status, body) = match refresh_failure {
+                    RefreshFailure::InvalidClient => (401, json!({"error":"invalid_client"})),
+                    RefreshFailure::InvalidGrant => (400, json!({"error":"invalid_grant"})),
+                    RefreshFailure::Unavailable => (503, json!({})),
+                };
+                (token_path, "Basic YTphMQ==", status, body)
+            },
             (
                 token_path,
                 "Basic YTphMQ==",
@@ -140,7 +160,7 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
             (revoke_path, "Basic YTphMQ==", 200, json!({})),
         ]
         .into_iter()
-        .take(if revoked {
+        .take(if refresh_blocked {
             9
         } else if revoke {
             14
@@ -212,6 +232,13 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
                     .await?;
             }
         }
+        tokio::select! {
+            _ = wait_for_restart => {}
+            request = listener.accept() => {
+                let _ = request?;
+                panic!("OAuth 夹具收到预期序列以外的请求");
+            }
+        }
         Ok::<_, TestError>(())
     });
     let directory = state_directory
@@ -234,7 +261,7 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
     drop(app);
     let phases: &[&str] = if revoke {
         &["/oauth-revoke", "/oauth-revoked"]
-    } else if revoked {
+    } else if refresh_blocked {
         &["/oauth-revoked"]
     } else {
         &["/oauth-restarted"]
@@ -259,6 +286,7 @@ async fn exercise_oauth(refresh: bool, revoked: bool, revoke: bool) -> Result<()
             String::from_utf8_lossy(&output.stderr),
         );
     }
+    restart_verified.send(()).expect("OAuth 上游仍在监听");
     if refresh {
         let files = std::fs::read_dir(&state_directory)?.collect::<Result<Vec<_>, _>>()?;
         assert_eq!(
