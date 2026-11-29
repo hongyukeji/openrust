@@ -1,15 +1,19 @@
 mod support;
 
-use std::{error::Error, fs, time::Duration};
+use std::{error::Error, fs, sync::Arc, time::Duration};
 
 use openrust::{
     filesystem::Storage,
     foundation::configuration::Routing,
-    http::{HttpError, Response, StatusCode, UploadedFile},
+    http::{HttpError, HttpFuture, Response, StatusCode, UploadedFile},
     support::facades::Route,
     testing::TestApp,
 };
-use openrust_ai::{AiError, Audio, AudioFormat, ToAudio, Transcription, TranscriptionAudio};
+use openrust_ai::{
+    AgentResponse, Ai, AiError, AiResult, Audio, AudioFormat, AudioPrompt, AudioProvider,
+    AudioResponse, TextPrompt, TextProvider, ToAudio, Transcription, TranscriptionAudio,
+    TranscriptionPrompt, TranscriptionProvider, TranscriptionResponse, TranscriptionUsage,
+};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -22,6 +26,142 @@ fn wav() -> Vec<u8> {
     wav.extend(b"\x80\x3e\x00\x00\x00\x7d\x00\x00\x02\x00\x10\x00data\x04\x00\x00\x00");
     wav.extend([0, 0, 5, 0]);
     wav
+}
+
+struct CustomMediaProvider;
+
+impl TextProvider for CustomMediaProvider {
+    fn name(&self) -> &str {
+        "custom-media"
+    }
+
+    fn default_text_model(&self) -> AiResult<&str> {
+        Err(AiError::EndpointNotSupported)
+    }
+
+    fn generate_text<'a>(&'a self, _: TextPrompt<'a>) -> HttpFuture<'a, AiResult<AgentResponse>> {
+        Box::pin(async { Err(AiError::EndpointNotSupported) })
+    }
+
+    fn audio_provider(&self) -> Option<Arc<dyn AudioProvider>> {
+        Some(Arc::new(Self))
+    }
+
+    fn transcription_provider(&self) -> Option<Arc<dyn TranscriptionProvider>> {
+        Some(Arc::new(Self))
+    }
+}
+
+impl AudioProvider for CustomMediaProvider {
+    fn name(&self) -> &str {
+        "custom-media"
+    }
+
+    fn default_audio_model(&self) -> AiResult<&str> {
+        Ok("custom-speech")
+    }
+
+    fn default_audio_format(&self) -> AudioFormat {
+        AudioFormat::Wav
+    }
+
+    fn generate_audio<'a>(
+        &'a self,
+        prompt: AudioPrompt<'a>,
+    ) -> HttpFuture<'a, AiResult<AudioResponse>> {
+        Box::pin(async move {
+            assert_eq!(prompt.text, "Read the notice");
+            assert_eq!(prompt.format, AudioFormat::Wav);
+            AudioResponse::from_bytes(
+                wav(),
+                prompt.format,
+                AudioProvider::name(self),
+                prompt.model,
+            )
+        })
+    }
+}
+
+impl TranscriptionProvider for CustomMediaProvider {
+    fn name(&self) -> &str {
+        "custom-media"
+    }
+
+    fn default_transcription_model(&self) -> AiResult<&str> {
+        Ok("custom-transcription")
+    }
+
+    fn generate_transcription<'a>(
+        &'a self,
+        prompt: TranscriptionPrompt<'a>,
+    ) -> HttpFuture<'a, AiResult<TranscriptionResponse>> {
+        Box::pin(async move {
+            assert_eq!(prompt.audio.content(), wav());
+            assert!(prompt.diarize);
+            Ok(TranscriptionResponse {
+                text: "Read the notice".into(),
+                segments: Vec::new(),
+                language: prompt.language.map(str::to_owned),
+                usage: TranscriptionUsage {
+                    seconds: Some(0.1),
+                    ..Default::default()
+                },
+                provider: TranscriptionProvider::name(self).into(),
+                model: prompt.model.into(),
+            })
+        })
+    }
+}
+
+#[tokio::test]
+async fn custom_media_provider_uses_sdk_generation_entry_points()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                    (
+                        "ai".into(),
+                        json!({
+                            "default_for_audio":"custom-media",
+                            "default_for_transcription":"custom-media",
+                            "providers":{"custom-media":{"driver":"custom-media"}}
+                        }),
+                    ),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/custom-media", || async {
+                    let manager = Ai::manager().unwrap();
+                    manager.extend("custom-media", |_| Ok(Arc::new(CustomMediaProvider)));
+                    let audio = Audio::of("Read the notice")
+                        .unwrap()
+                        .generate()
+                        .await
+                        .unwrap();
+                    assert_eq!(audio.provider, "custom-media");
+                    assert_eq!(audio.model, "custom-speech");
+                    let result = Transcription::of(TranscriptionAudio::try_from(&audio).unwrap())
+                        .language("en")
+                        .diarize(true)
+                        .generate()
+                        .await
+                        .unwrap();
+                    assert_eq!(result.provider, "custom-media");
+                    assert_eq!(result.model, "custom-transcription");
+                    assert_eq!(result.text, "Read the notice");
+                    assert_eq!(result.language.as_deref(), Some("en"));
+                    assert_eq!(result.usage.seconds, Some(0.1));
+                    Ok::<_, HttpError>(Response::empty(StatusCode::OK))
+                })?;
+                Ok(())
+            }))
+    })?;
+    app.get("/custom-media").await?.assert_ok();
+    Ok(())
 }
 
 #[tokio::test]

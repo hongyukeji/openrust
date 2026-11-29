@@ -38,7 +38,9 @@ Windows x64 在应用夹具显式配置语言后，通过嵌入 Fake 的应用�
 | `Image`、`ImageFormat` 与图片响应 | `sdk_image_generation_edits_and_storage_use_the_public_entry_points` 验证生成、multipart 编辑、原图顺序、修订提示、用量和 Storage，检查无效上游图片的拒绝。 |
 | `Image::of`、`queue_with` 与 `QueuedImageResponse::dispatch` | `registered_media_job_is_consumed_by_a_separate_worker` 通过 HTTP 写入 SQLite 队列。子进程运行 Artisan Worker，按具名连接和模型调用回环图片端点，完成后任务表和失败表均为空。 |
 
-上述测试结果见 `target/tmp/ai-f03-1d24ab7ba/ai-all-regression-bounded.log`。具名完成与终态失败回调、合成与转录队列引用另有专项证据。自定义 `AudioProvider`、`TranscriptionProvider` 实现作为外部消费者接入仍待单独核对。[语音与转录队列](#语音与转录队列)
+上述测试结果见 `target/tmp/ai-f03-1d24ab7ba/ai-all-regression-bounded.log`。具名完成与终态失败回调、合成与转录队列引用另有专项证据。[语音与转录队列](#语音与转录队列)
+
+Windows x64 的 HTTP 集成测试通过 `AiManager::extend` 注册自定义驱动。驱动通过 `TextProvider` 的能力访问器提供 `AudioProvider` 和 `TranscriptionProvider`，经 `Audio::of` 和 `Transcription::of` 消费。测试核对默认模型与 WAV 格式、合成结果转为转录输入，以及语言、说话人分离选项与用量返回。完整音频套件通过 3 项，证据见 `target/tmp/ai-f03-1d24ab7ba/f01-custom-media-provider.log`。
 
 ## AI-01 非流式文本
 
