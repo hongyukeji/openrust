@@ -132,7 +132,8 @@ impl Upstream {
             loop {
                 let frame = tokio::select! {
                     input = async { commands.as_mut().expect("转向接收器已启用").recv().await },
-                        if commands.is_some() && response_id.is_some() && (successor.is_none() || waiting_for_tools) => {
+                        if commands.is_some() && response_id.is_some()
+                            && (successor.is_none() || waiting_for_tools && accepted_id.is_some()) => {
                         let Some(request) = input else {
                             commands = None;
                             continue;
@@ -305,7 +306,7 @@ impl Upstream {
                     if successor.is_some() {
                         if !parent_finished {
                             parent_finished = true;
-                            if kind == "response.completed" && accepted_id.is_some()
+                            if kind == "response.completed"
                                 && let Some(admission) = &admission
                             {
                                 waiting_for_tools = steering.wait_from_parent(

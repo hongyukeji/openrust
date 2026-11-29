@@ -1233,3 +1233,5 @@ G07 已验证转向发送前的分组预算门禁。回环夹具将专用分组�
 G07 已补验等待 MCP 审批时上游断线。转向队列属于原上游连接。回环夹具发出 pending 后主动断线，网关报告 incomplete_stream，继续在原下游连接提交旧审批决定时返回 previous_response_not_found，没有新建上游连接或用量尝试。父响应用量正常结算，原后继成本继续等待证据，下游应收为零。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-mcp-disconnect-*.log。
 
 G07 已补验同一客户端连接的两个并行通道。夹具等两个父响应都进入活动状态，再逆序提交转向。各上游连接收到对应父 ID 与输入，下游事件带正确通道，账本分别核对两条父响应和两条后继的用量。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-parallel-lanes-*.log。
+
+G07 已覆盖父响应先完成、上游稍后接受转向的事件顺序。网关从已完成父响应登记所需函数结果和审批决定，可先接收客户端输入，在收到 accepted 后才通过原连接发送续接。回环夹具暂缓 accepted 以检查提前出站，并验证父响应和后继独立结算。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-late-acceptance-*.log。

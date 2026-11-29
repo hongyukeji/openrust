@@ -905,12 +905,15 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     let observed_disconnect = disconnected.clone();
     let budget_checked = Arc::new(tokio::sync::Notify::new());
     let observed_budget_check = budget_checked.clone();
+    let early_result_checked = Arc::new(tokio::sync::Notify::new());
+    let observed_early_result = early_result_checked.clone();
     let upstream = axum::Router::new().route("/private/v1/responses", axum::routing::get(
         move |headers: http::HeaderMap, ws: WebSocketUpgrade| {
             assert_eq!(headers["authorization"], "Bearer upstream-fixture");
             let connection = observed.fetch_add(1, Ordering::SeqCst);
             let observed_disconnect = observed_disconnect.clone();
             let observed_budget_check = observed_budget_check.clone();
+            let observed_early_result = observed_early_result.clone();
             async move { ws.on_upgrade(move |mut socket| async move {
                 while let Some(Ok(Message::Text(frame))) = socket.recv().await {
                     let data: Value = serde_json::from_str(frame.as_str()).unwrap();
@@ -1046,13 +1049,24 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                                 output.as_array_mut().unwrap().push(json!({"type":"mcp_approval_request",
                                     "id":"mcpr_fixture","server_label":"fixture_mcp","name":"search","arguments":"{}"}));
                             }
-                            for event in [
-                                json!({"type":"response.steer.accepted","steer":{"id":"steer_tool","previous_response_id":parent}}),
-                                json!({"type":"response.completed","response":{"id":parent,"object":"response","status":"completed",
+                            let accepted = json!({"type":"response.steer.accepted","steer":{"id":"steer_tool","previous_response_id":parent}});
+                            let completed = json!({"type":"response.completed","response":{"id":parent,"object":"response","status":"completed",
                                     "output":output,
-                                    "usage":{"input_tokens":tokens,"output_tokens":3}}}),
-                            ] {
-                                socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                                    "usage":{"input_tokens":tokens,"output_tokens":3}}});
+                            if early {
+                                socket.send(Message::Text(completed.to_string().into())).await.unwrap();
+                                timeout(Duration::from_secs(5), async {
+                                    tokio::select! {
+                                        biased;
+                                        unexpected = socket.recv() => panic!("确认转向前收到上游帧：{unexpected:?}"),
+                                        _ = observed_early_result.notified() => {}
+                                    }
+                                }).await.unwrap();
+                                socket.send(Message::Text(accepted.to_string().into())).await.unwrap();
+                            } else {
+                                for event in [accepted, completed] {
+                                    socket.send(Message::Text(event.to_string().into())).await.unwrap();
+                                }
                             }
                             if !early {
                                 let mut pending = json!({"type":"response.steer.pending","reason":"waiting_for_required_input",
@@ -1574,14 +1588,16 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         socket
             .send(WebSocketMessage::Text(steer.to_string().into()))
             .await?;
-        for kind in [
-            "response.steer.accepted",
-            "response.completed",
-            "response.steer.pending",
-        ] {
-            if kind == "response.steer.pending" && input == "steer-tool-early" {
-                break;
-            }
+        let expected: &[&str] = if input == "steer-tool-early" {
+            &["response.completed"]
+        } else {
+            &[
+                "response.steer.accepted",
+                "response.completed",
+                "response.steer.pending",
+            ]
+        };
+        for &kind in expected {
             let frame = timeout(Duration::from_secs(5), socket.next())
                 .await?
                 .unwrap()?;
@@ -1659,6 +1675,14 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         socket
             .send(WebSocketMessage::Text(request.to_string().into()))
             .await?;
+        if input == "steer-tool-early" {
+            early_result_checked.notify_one();
+            let frame = timeout(Duration::from_secs(5), socket.next())
+                .await?
+                .unwrap()?;
+            let event: Value = serde_json::from_str(frame.to_text()?)?;
+            assert_eq!(event["type"], "response.steer.accepted", "{event}");
+        }
         for kind in ["response.created", "response.completed"] {
             let frame = timeout(Duration::from_secs(5), socket.next())
                 .await?
