@@ -96,6 +96,52 @@ struct AnthropicBlock {
     arguments: String,
 }
 
+#[derive(Default)]
+pub(crate) struct AnthropicReplayBlocks {
+    completed: Vec<Value>,
+    active: Option<AnthropicBlock>,
+}
+
+impl AnthropicReplayBlocks {
+    pub(crate) fn observe(&mut self, frame: Value) -> AiResult<()> {
+        let kind = frame["type"].as_str();
+        if matches!(
+            kind,
+            Some("content_block_start" | "content_block_delta" | "content_block_stop")
+        ) && frame["index"].as_u64() != Some(self.completed.len() as u64)
+        {
+            return Err(AiError::InvalidResponse);
+        }
+        match kind {
+            Some("content_block_start")
+                if self.active.is_none() && frame["content_block"].is_object() =>
+            {
+                self.active = Some(AnthropicBlock {
+                    value: frame["content_block"].clone(),
+                    arguments: String::new(),
+                });
+            }
+            Some("content_block_delta") => {
+                self.active
+                    .as_mut()
+                    .ok_or(AiError::InvalidResponse)?
+                    .delta(&frame["delta"])?;
+            }
+            Some("content_block_stop") => {
+                let block = self.active.take().ok_or(AiError::InvalidResponse)?;
+                self.completed.push(block.complete()?);
+            }
+            Some("content_block_start") => return Err(AiError::InvalidResponse),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub(crate) fn finish(self) -> Option<Value> {
+        self.active.is_none().then(|| self.completed.into())
+    }
+}
+
 impl AnthropicBlock {
     fn delta(&mut self, delta: &Value) -> AiResult<Option<String>> {
         match (self.value["type"].as_str(), delta["type"].as_str()) {

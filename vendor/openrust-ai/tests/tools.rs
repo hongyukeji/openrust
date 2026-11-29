@@ -1762,6 +1762,8 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
 
 #[tokio::test]
 async fn anthropic_replays_signed_search_blocks_from_conversation_history() -> TestResult {
+    use futures_util::StreamExt;
+
     struct Catalog;
     impl Agent for Catalog {
         fn instructions(&self) -> &str {
@@ -1779,15 +1781,40 @@ async fn anthropic_replays_signed_search_blocks_from_conversation_history() -> T
         {"type":"text","text":"grounded"}
     ]);
     let plain = json!({"stop_reason":"end_turn","content":[{"type":"text","text":"done"}]});
-    let (url, requests) = native_fixture(
+    let frames = [
+        json!({"type":"message_start","message":{"content":[],"usage":{"input_tokens":4}}}),
+        json!({"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}),
+        json!({"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"fixture stream"}}),
+        json!({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"opaque-"}}),
+        json!({"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"stream"}}),
+        json!({"type":"content_block_stop","index":0}),
+        json!({"type":"content_block_start","index":1,"content_block":{"type":"redacted_thinking","data":"opaque-redacted"}}),
+        json!({"type":"content_block_stop","index":1}),
+        json!({"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}),
+        json!({"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"streamed"}}),
+        json!({"type":"content_block_stop","index":2}),
+        json!({"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":2}}),
+        json!({"type":"message_stop"}),
+    ];
+    let (url, requests) = http_fixture(
         "v1",
         "messages",
         "x-api-key",
         "fixture-key",
         vec![
-            json!({"stop_reason":"end_turn","content":signed}),
-            plain.clone(),
-            plain,
+            (
+                "application/json",
+                json!({"stop_reason":"end_turn","content":signed}).to_string(),
+            ),
+            (
+                "text/event-stream",
+                frames
+                    .iter()
+                    .map(|frame| format!("data: {frame}\n\n"))
+                    .collect(),
+            ),
+            ("application/json", plain.to_string()),
+            ("application/json", plain.to_string()),
         ],
     )
     .await;
@@ -1811,8 +1838,15 @@ async fn anthropic_replays_signed_search_blocks_from_conversation_history() -> T
                     let owner = ConversationParticipant::new("Customer", "account-a");
                     let response = Catalog.for_participant(owner.clone()).prompt("first").await.unwrap();
                     assert_eq!(response.response.text, "grounded");
-                    Catalog.r#continue(&response.conversation_id, owner.clone()).prompt("second").await.unwrap();
-                    Catalog.r#continue(&response.conversation_id, owner).prompt_with("third", PromptOptions {
+                    let streamed = Catalog.r#continue(&response.conversation_id, owner.clone()).stream("second").await.unwrap();
+                    let mut events = streamed.response.into_stream();
+                    let mut completed = false;
+                    while let Some(event) = events.next().await {
+                        completed |= matches!(event.unwrap().data, StreamEventData::StreamEnd { .. });
+                    }
+                    assert!(completed);
+                    Catalog.r#continue(&response.conversation_id, owner.clone()).prompt("third").await.unwrap();
+                    Catalog.r#continue(&response.conversation_id, owner).prompt_with("fourth", PromptOptions {
                         provider: Some("other-anthropic"), ..Default::default()
                     }).await.unwrap();
                     "verified"
@@ -1831,10 +1865,19 @@ async fn anthropic_replays_signed_search_blocks_from_conversation_history() -> T
         .assert_successful();
     app.get("/anthropic-history").await?.assert_ok();
     let requests = requests.await?;
-    assert_eq!(requests.len(), 3);
+    assert_eq!(requests.len(), 4);
     assert_eq!(requests[1]["messages"][1]["content"], signed);
-    let switched = requests[2]["messages"][1]["content"].to_string();
+    assert_eq!(
+        requests[2]["messages"][3]["content"],
+        json!([
+            {"type":"thinking","thinking":"fixture stream","signature":"opaque-stream"},
+            {"type":"redacted_thinking","data":"opaque-redacted"},
+            {"type":"text","text":"streamed"}
+        ])
+    );
+    let switched = requests[3]["messages"].to_string();
     assert!(switched.contains("grounded"));
+    assert!(switched.contains("streamed"));
     assert!(!switched.contains("opaque-"));
     Ok(())
 }

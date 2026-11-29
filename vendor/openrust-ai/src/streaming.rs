@@ -433,6 +433,8 @@ impl StreamableAgentResponse {
             let mut usage = Usage::default();
             let mut provider_tool_results = Vec::new();
             let mut provider_replay = None;
+            let mut anthropic_blocks = (protocol == TextEndpoint::Messages && replay_scope.is_some())
+                .then(crate::native_tool_stream::AnthropicReplayBlocks::default);
             while let Some(frame) = source.next().await {
                 let data = frame.map_err(|error| match error {
                     EventStreamError::Transport(error) => transport_error(error),
@@ -478,10 +480,21 @@ impl StreamableAgentResponse {
                         replay_scope.as_deref(), &requested_model, Some(&content), false,
                     );
                 }
+                if let (Some(blocks), Some(frame)) = (&mut anthropic_blocks, part.anthropic_frame)
+                    && blocks.observe(frame).is_err()
+                {
+                    // 保留原有流式输出，只有完整协议块进入会话。
+                    anthropic_blocks = None;
+                }
                 if let Some(update) = part.reason {
                     reason = Some(update);
                 }
                 if part.done {
+                    if let Some(content) = anthropic_blocks.take().and_then(|blocks| blocks.finish()) {
+                        provider_replay = crate::provider_replay::ProviderReplay::capture(
+                            replay_scope.as_deref(), &requested_model, Some(&content), false,
+                        );
+                    }
                     for result in provider_tool_results.drain(..) {
                         yield event(&invocation, StreamEventData::ProviderToolResult { result });
                     }
@@ -635,6 +648,7 @@ struct Part {
     citations: Vec<UrlCitation>,
     provider_tool_results: Vec<crate::ProviderToolResult>,
     provider_content: Option<Value>,
+    anthropic_frame: Option<Value>,
     reasoning: Option<ReasoningPart>,
     usage: Option<Usage>,
     reason: Option<String>,
@@ -784,6 +798,7 @@ impl TextEndpoint {
                         .collect(),
                     end_message: value["type"] == "content_block_stop",
                     done: value["type"] == "message_stop",
+                    anthropic_frame: Some(value),
                     ..Default::default()
                 })
             }

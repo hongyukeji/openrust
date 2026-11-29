@@ -346,7 +346,7 @@ impl TextProvider for AnthropicTextProvider {
                 self.name().into(),
                 prompt.text.model.to_owned(),
                 false,
-                None,
+                self.approval_replay_scope().ok().flatten(),
             ))
         })
     }
