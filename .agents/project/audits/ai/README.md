@@ -8,6 +8,16 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 网关已验证原生文本入口、跨协议工具、下游授权、托管 Key、账号回退、冷却、并发、会话黏性，以及预算预占、用量、计费与账单对账。各条记录标注应用进程、隔离数据库、模拟上游或授权实机。剩余供应商能力、完整的 SDK 类型与网关端点矩阵、应用发布验收继续按计划逐项核对。
 
+### F01 具名 Agent、顺序 Fake 和提示事件
+
+| 上游契约 | Rust 公开入口及实际结果 |
+| --- | --- |
+| `Contracts/Agent.php`、`Promptable.php` 的 Agent 提示入口 | 生成的具名类型实现 `openrust_ai::Agent`。独立 HTTP 消费者经 `Agent::prompt` 取得第一条脚本响应，再经 `Ai::manager` 和 `AiManager::prompt` 取得第二条。 |
+| `Promptable.php` 与 `Gateway/FakeTextGateway.php` 的 Fake 切换与断言 | `Agent::fake` 返回 `FakeTextGateway`。`is_faked` 验证安装前后状态，`assert_never_prompted`、`assert_never_queued`、`assert_prompted`、`assert_not_prompted`、`assert_prompted_times` 检查记录。启用 `prevent_stray_prompts` 后第三次提示返回 `AiError::FakeExhausted`。 |
+| 提示前后的 Agent 事件 | 消费者导入 `events::PromptingAgent` 和 `events::AgentPrompted`，从应用事件分发器取回类型化载荷，核对原提示、响应文本和每对事件的调用 ID。 |
+
+Rust 1.95.0 独立优化消费者实际执行两次成功提示，并核对两对事件。证据位于 target/tmp/ai-f03-1d24ab7ba/f01-consumer-probe.log。闭包和类型化 Fake、队列派发记录、流式和失败事件及其他 SDK 契约仍需按所属类型复验。
+
 ## AI-01 非流式文本
 
 | 上游位置及成员 | 公开实现及裁决 |
