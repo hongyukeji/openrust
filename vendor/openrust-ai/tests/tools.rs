@@ -1529,6 +1529,81 @@ async fn check_tools(provider: &str) {
 }
 
 #[tokio::test]
+async fn openrouter_chat_rejects_failed_http_success_bodies() -> TestResult {
+    let top_level = json!({"error":{"code":401,"message":"private upstream detail"}});
+    let partial = json!({
+        "model":"fixture",
+        "choices":[{
+            "message":{"content":"partial","tool_calls":[{
+                "id":"call_partial","type":"function",
+                "function":{"name":"lookup","arguments":"{}"}
+            }]},
+            "finish_reason":"error",
+            "error":{"code":400,"message":"private upstream detail"}
+        }]
+    });
+    let mut unclassified = partial.clone();
+    unclassified["choices"][0]["error"] = Value::Null;
+    let replies = [top_level, partial, unclassified]
+        .into_iter()
+        .flat_map(|body| {
+            let reply = ("application/json", body.to_string());
+            [reply.clone(), reply]
+        })
+        .collect();
+    let (url, requests) = http_fixture(
+        "v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        replies,
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/openrouter-body-error", || async {
+                    for expected in [
+                        AiError::ProviderAuthenticationFailed,
+                        AiError::ProviderStatus(400),
+                        AiError::InvalidResponse,
+                    ] {
+                        for with_tools in [false, true] {
+                            let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                            let mut prompt = agent("").with_providers([
+                                ProviderTarget::new("openrouter"),
+                                ProviderTarget::new("unconfigured"),
+                            ]);
+                            if with_tools {
+                                prompt = prompt.with_tools(vec![tool.clone()]);
+                            }
+                            let error = prompt.prompt("Fixture").await.unwrap_err();
+                            assert_eq!(error, expected);
+                            assert!(!error.to_string().contains("private upstream detail"));
+                            assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                        }
+                    }
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("OPENROUTER_URL={url}\nOPENROUTER_MODEL=fixture\nOPENROUTER_API_KEY=fixture-key\n"),
+    )?;
+    app.get("/openrouter-body-error").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 6);
+    for (index, request) in requests.iter().enumerate() {
+        assert_eq!(request.get("tools").is_some(), index % 2 == 1);
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn openrouter_chat_stream_classifies_errors_after_visible_output() -> TestResult {
     use futures_util::StreamExt;
 

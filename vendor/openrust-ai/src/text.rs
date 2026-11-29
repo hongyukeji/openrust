@@ -1913,7 +1913,7 @@ pub(crate) fn responses_stream_error(event: &Value) -> AiError {
     }
 }
 
-pub(crate) fn chat_stream_error(error: &Value) -> AiError {
+pub(crate) fn chat_error(error: &Value) -> AiError {
     let Some(status) = error["code"]
         .as_u64()
         .and_then(|code| u16::try_from(code).ok())
@@ -1925,6 +1925,15 @@ pub(crate) fn chat_stream_error(error: &Value) -> AiError {
         return AiError::ProviderInsufficientCredits(status);
     }
     provider_status_error(status)
+}
+
+pub(crate) fn chat_completion_error(response: &Value) -> Option<AiError> {
+    let choice = &response["choices"][0];
+    [&response["error"], &choice["error"]]
+        .into_iter()
+        .find(|error| !error.is_null())
+        .map(chat_error)
+        .or_else(|| (choice["finish_reason"] == "error").then_some(AiError::InvalidResponse))
 }
 
 pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response> {
@@ -2147,7 +2156,12 @@ fn parse_native_chat(
 }
 
 fn parse_chat(response: Response) -> AiResult<ParsedText> {
-    let response: ChatResponse = response.json().map_err(|_| AiError::InvalidResponse)?;
+    let body = response.json().map_err(|_| AiError::InvalidResponse)?;
+    if let Some(error) = chat_completion_error(&body) {
+        return Err(error);
+    }
+    let response: ChatResponse =
+        serde_json::from_value(body).map_err(|_| AiError::InvalidResponse)?;
     let choice = response
         .choices
         .into_iter()

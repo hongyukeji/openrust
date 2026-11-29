@@ -96,6 +96,9 @@ pub(crate) fn responses_request(
 }
 
 pub(crate) fn chat_step(data: Value) -> AiResult<StepResponse> {
+    if let Some(error) = crate::text::chat_completion_error(&data) {
+        return Err(error);
+    }
     let message = data["choices"]
         .get(0)
         .and_then(|choice| choice.get("message"))

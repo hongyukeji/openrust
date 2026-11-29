@@ -648,7 +648,7 @@ impl TextEndpoint {
                 Self::Messages => crate::anthropic::stream_error(&value["error"]),
                 Self::GeminiStreamGenerateContent => crate::gemini::stream_error(&value["error"]),
                 Self::Responses if !xai => crate::text::responses_stream_error(&value),
-                Self::ChatCompletions => crate::text::chat_stream_error(&value["error"]),
+                Self::ChatCompletions => crate::text::chat_error(&value["error"]),
                 _ => AiError::InvalidResponse,
             });
         }
