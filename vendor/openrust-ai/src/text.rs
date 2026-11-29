@@ -420,6 +420,11 @@ pub trait TextProvider: Send + Sync {
         false
     }
 
+    /// 原生 Responses 计数可接收内联媒体输入。
+    fn supports_responses_media_count(&self) -> bool {
+        false
+    }
+
     /// 返回网关是否应隐藏驱动为内部计量生成的 Chat 用量帧。
     fn hide_chat_relay_usage(&self, _body: &Value) -> bool {
         false
@@ -1384,6 +1389,10 @@ impl TextProvider for OpenAiTextProvider {
     fn relay_count_is_text_only(&self, endpoint: TextEndpoint) -> bool {
         matches!(self.protocol, OpenAiProtocol::Xai)
             && endpoint == TextEndpoint::CountResponseTokens
+    }
+
+    fn supports_responses_media_count(&self) -> bool {
+        matches!(self.protocol, OpenAiProtocol::Responses)
     }
 
     fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {

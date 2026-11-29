@@ -913,7 +913,12 @@ async fn relay_request(
     };
     let mut native_responses_only = false;
     let mut server_tools = Vec::new();
-    let mut gemini_media_count = false;
+    let supports_media_count = |target: &Target, upstream| {
+        upstream == TextEndpoint::GeminiCountTokens
+            || (upstream == TextEndpoint::CountResponseTokens
+                && target.provider.supports_responses_media_count())
+    };
+    let mut media_count = false;
     if matches!(
         endpoint,
         TextEndpoint::Responses
@@ -994,13 +999,13 @@ async fn relay_request(
                 .get("input")
                 .is_some_and(|input| !countable_input(input, false))
         {
-            gemini_media_count = data
+            media_count = data
                 .get("input")
                 .is_some_and(|input| countable_input(input, true))
                 && model
                     .targets_for(endpoint, key)
-                    .any(|(_, upstream)| upstream == TextEndpoint::GeminiCountTokens);
-            if !gemini_media_count {
+                    .any(|(target, upstream)| supports_media_count(target, upstream));
+            if !media_count {
                 return protocol.error(
                     StatusCode::BAD_REQUEST,
                     "unsupported_count_input",
@@ -1193,7 +1198,7 @@ async fn relay_request(
                     || (*upstream == TextEndpoint::ChatCompletions
                         && target.provider.supports_chat_reasoning_replay()))
                 && (!native_responses_only || *upstream == endpoint)
-                && (!gemini_media_count || *upstream == TextEndpoint::GeminiCountTokens)
+                && (!media_count || supports_media_count(target, *upstream))
                 && (websocket.is_none()
                     || (*upstream == TextEndpoint::Responses
                         && target.provider.supports_responses_websocket()))
@@ -1694,7 +1699,7 @@ async fn relay_request(
     )
 }
 
-fn countable_input(input: &Value, gemini_media: bool) -> bool {
+fn countable_input(input: &Value, media: bool) -> bool {
     if input.is_string() || input.is_null() {
         return true;
     }
@@ -1717,7 +1722,7 @@ fn countable_input(input: &Value, gemini_media: bool) -> bool {
                         parts.iter().all(|part| match part["type"].as_str() {
                             Some("input_text" | "output_text") => part["text"].is_string(),
                             Some("input_image" | "input_file") => {
-                                gemini_media && item["role"] == "user" && part["file_id"].is_null()
+                                media && item["role"] == "user" && part["file_id"].is_null()
                             }
                             _ => false,
                         })

@@ -402,6 +402,7 @@ async fn bedrock_count_requires_the_original_upstream_value() -> Result<(), Test
 
 #[tokio::test]
 async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result<(), TestError> {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
     let address = upstream.local_addr()?;
     let provider = tokio::spawn(async move {
@@ -413,6 +414,8 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             ("openai", None),
             ("anthropic-client", Some(0)),
             ("anthropic-client", Some(-1)),
+            ("openai-image", Some(49)),
+            ("anthropic-image", Some(50)),
         ] {
             let (socket, _) = timeout(Duration::from_secs(5), upstream.accept())
                 .await
@@ -469,6 +472,13 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
                 assert_eq!(request["model"], "openai-private");
                 if stage == "anthropic-client" {
                     assert_eq!(request["input"][0]["content"], "Estimate this");
+                } else if matches!(stage, "openai-image" | "anthropic-image") {
+                    let image = &request["input"][0]["content"][0];
+                    assert_eq!(image["type"], "input_image");
+                    assert_eq!(image["image_url"], format!("data:image/png;base64,{PNG}"));
+                    if stage == "openai-image" {
+                        assert_eq!(image["detail"], "low");
+                    }
                 } else {
                     assert_eq!(request["input"], "Estimate this");
                 }
@@ -673,6 +683,45 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         } else {
             assert_eq!(error["error"]["type"], "api_error");
         }
+    }
+    for (path, header, key, body, expected) in [
+        (
+            "/v1/responses/input_tokens",
+            "authorization",
+            "Bearer validation-caller",
+            json!({"model":"openai-public","input":[{"role":"user","content":[
+                {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}"),"detail":"low"}
+            ]}]}),
+            49,
+        ),
+        (
+            "/v1/messages/count_tokens",
+            "x-api-key",
+            "validation-caller",
+            json!({"model":"openai-public","messages":[{"role":"user","content":[
+                {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}}
+            ]}]}),
+            50,
+        ),
+    ] {
+        let response = app.call(request(path, header, key, body)?).await?;
+        response.assert_ok();
+        assert!(!response.headers().contains_key("token-count-scope"));
+        assert_eq!(response.json::<Value>()?["input_tokens"], expected);
+    }
+    let logged = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows = logged
+        .lines()
+        .map(serde_json::from_str::<Value>)
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(rows.len(), 9);
+    for row in &rows[7..] {
+        assert_eq!(
+            row["context"]["upstream_endpoint"],
+            "responses/input_tokens"
+        );
+        assert!(row["context"]["input_tokens"].is_null());
+        assert!(row["context"]["output_tokens"].is_null());
     }
     provider.await?;
     Ok(())
