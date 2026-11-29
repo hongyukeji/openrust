@@ -364,4 +364,5 @@
   - [x] Windows x64 Release 使用三个独立进程与同一 SQLite 数据库，验证 Vertex 图片批次的凭据轮换。原服务身份更换令牌后仍可用原 Key 读取批次及 PNG，回环上游收到轮换后的令牌。服务身份变更或改用其他网关 Key 时，读取在出站前返回 404。用量仍只有一次尝试，应收 0.04 USD。真实 Vertex 服务身份验收仍待具备项目与凭据。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-vertex-identity-b68cd6a9/evidence.json`。
   - [x] Windows x64 Release 通过根路径提交异步图片生成任务。首次提交返回 202，超预算的第二次提交在出站前返回 429。独立 Artisan Worker 连续运行两次分别处理 1 项和 0 项。原 Key 下载的 PNG 与回环上游一致，其他 Key 轮询及下载均返回 404。SQLite 仅结算一次，成本 0.02 USD、应收 0.04 USD。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-async-image-generation-04fb2d7d/evidence.json`。
   - [x] Windows x64 Release 通过 JSON 与 multipart 异步图片编辑。回环上游核对原图、遮罩和改写后的模型名。Artisan Worker 连续两次分别处理 2 项和 0 项。两个任务的 PNG 可由原 Key 下载，其他 Key 轮询和下载均返回 404。SQLite 两笔尝试各结算 0.02 USD 成本和 0.04 USD 应收。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-async-image-edit-9d276364/evidence.json`。
+  - [x] Windows x64 Release 复验异步图片任务到期与清理。清理命令保留未到期的私有 PNG。通过 SQLite 将回环夹具任务设为过期后，原 Key 轮询和下载均返回 404。Artisan 两次清理分别移除 1 项和 0 项，任务行和私有文件均已移除。清理前后的用量及费用账本完全一致。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-async-image-prune-53a16631/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
