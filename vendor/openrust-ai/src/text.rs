@@ -1330,7 +1330,7 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
-        (self.relay_count_is_text_only(endpoint) && xai_count_text(body).is_none())
+        (self.relay_count_is_text_only(endpoint) && literal_count_text(body).is_none())
             .then_some("xAI 文本计数仅接收单条用户文本")
     }
 
@@ -1343,7 +1343,7 @@ impl TextProvider for OpenAiTextProvider {
                 return self.relay_alpha_search(body, None, None, None).await;
             }
             if self.relay_count_is_text_only(endpoint) {
-                let text = xai_count_text(&body).ok_or(AiError::InvalidPrompt)?;
+                let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
                 let response = self
                     .connection
                     .request(None)?
@@ -1829,7 +1829,7 @@ pub(crate) fn validate(response: client::Result<Response>) -> AiResult<Response>
     }
 }
 
-fn xai_count_text(body: &Value) -> Option<&str> {
+pub(crate) fn literal_count_text(body: &Value) -> Option<&str> {
     let fields = body.as_object()?;
     if fields
         .iter()

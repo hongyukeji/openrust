@@ -1245,3 +1245,5 @@ G08 补验 Bedrock 的两条公开输入 Token 计数入口。Windows 回环夹�
 G08 接入 Vertex 原生 CountTokens。Responses 和 Messages 计数复用 Gemini 输入转换，将请求内容展开为 Vertex 原生正文，通过已配置项目、地区、模型和 Bearer 连接调用 publisher 模型。Windows 回环验证系统指令、明确零及负数返回 502。计数集成测试 9 项和 Vertex 图片批次回归 2 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-vertex-*.log。真实项目、模型权限与供应商计数仍待实测。 [Google Cloud CountTokens](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/get-token-count)
 
 G08 补验 Vertex 的 Gemini 兼容 countTokens 路由。Windows 回环验证内层公开模型与路径一致时展开生成配置并调用原生计数，内层改用上游模型 ID 时在转发前返回 400。零计数原样返回，负数返回 502。计数集成测试 9 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-vertex-native-entry.log。
+
+G08 接入 Cohere 的原生 v1 tokenize，两条公开入口均需按模型启用 allow_text_token_count。Windows 回环验证同一连接的 v2 基础地址可解析到 v1 tokenize，正确保留首尾空白，拒绝空文本和非法上游 Token ID，并在成功响应标记 text-only。计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-cohere-count.log。真实 Cohere 账号和模型待验。 [Cohere Tokenize](https://docs.cohere.com/reference/tokenize)

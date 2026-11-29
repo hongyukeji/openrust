@@ -1,14 +1,18 @@
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
-use openrust::{http::HttpFuture, support::Collection};
+use openrust::{
+    http::{HttpFuture, client::Response},
+    support::Collection,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
     AgentResponse, Ai, AiError, AiResult, FakeRerankingGateway, FakeRerankingResult,
-    RecordedReranking, TextPrompt, TextProvider, Usage,
+    RecordedReranking, TextEndpoint, TextPrompt, TextProvider, Usage,
     connection::Connection,
-    text::{transport_error, validate},
+    embeddings::retrieval::RetrievalEmbeddingProtocol,
+    text::{literal_count_text, transport_error, validate},
 };
 
 pub struct Reranking;
@@ -222,6 +226,66 @@ impl TextProvider for HttpRerankingProvider {
         Box::pin(async { Err(AiError::EndpointNotSupported) })
     }
 
+    fn supports_endpoint(&self, endpoint: TextEndpoint) -> bool {
+        self.relay_count_is_text_only(endpoint)
+    }
+
+    fn relay_count_is_text_only(&self, endpoint: TextEndpoint) -> bool {
+        endpoint == TextEndpoint::CountResponseTokens
+            && matches!(self.embeddings, Some(RetrievalEmbeddingProtocol::Cohere))
+    }
+
+    fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {
+        if self.relay_count_is_text_only(endpoint) {
+            "tokenize"
+        } else {
+            endpoint.path()
+        }
+    }
+
+    fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
+        (self.relay_count_is_text_only(endpoint) && cohere_count_text(body).is_none())
+            .then_some("Cohere 文本计数仅接收 1 至 65536 个字符的单条用户文本")
+    }
+
+    fn relay(&self, endpoint: TextEndpoint, body: Value) -> HttpFuture<'_, AiResult<Response>> {
+        Box::pin(async move {
+            if !self.relay_count_is_text_only(endpoint) {
+                return Err(AiError::EndpointNotSupported);
+            }
+            let model = body["model"]
+                .as_str()
+                .filter(|model| !model.is_empty())
+                .ok_or(AiError::MissingModel)?;
+            let text = cohere_count_text(&body).ok_or(AiError::InvalidPrompt)?;
+            let base = self.connection.base_url().trim_end_matches('/');
+            let root = base
+                .strip_suffix("/v2")
+                .or_else(|| base.strip_suffix("/v1"))
+                .unwrap_or(base);
+            let url = format!("{root}/v1/tokenize");
+            let response = self
+                .connection
+                .request(None)?
+                .post(&url, &json!({"model":model,"text":text}))
+                .await
+                .map_err(transport_error)?;
+            if !response.status().is_success() {
+                return Ok(response);
+            }
+            let data: Value = response.json().map_err(|_| AiError::InvalidResponse)?;
+            let tokens = data["tokens"]
+                .as_array()
+                .filter(|tokens| tokens.iter().all(|token| token.as_u64().is_some()))
+                .ok_or(AiError::InvalidResponse)?;
+            Ok(Response::new(
+                response.status(),
+                response.headers().clone(),
+                json!({"input_tokens":tokens.len()}).to_string(),
+            ))
+        })
+    }
+
     fn embedding_provider(&self) -> Option<Arc<dyn crate::EmbeddingProvider>> {
         self.embeddings.map(|protocol| {
             Arc::new(crate::embeddings::retrieval::RetrievalEmbeddingProvider {
@@ -234,6 +298,11 @@ impl TextProvider for HttpRerankingProvider {
     fn reranking_provider(&self) -> Option<Arc<dyn RerankingProvider>> {
         Some(Arc::new(self.clone()))
     }
+}
+
+fn cohere_count_text(body: &Value) -> Option<&str> {
+    literal_count_text(body)
+        .filter(|text| !text.is_empty() && text.chars().take(65_537).count() <= 65_536)
 }
 
 impl RerankingProvider for HttpRerankingProvider {

@@ -100,6 +100,11 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["models"]["xai-default"] = json!({"provider":"xai","model":"grok-fixture"});
                 gateway["keys"]["xai"] = json!({"key_env":"XAI_COUNT_KEY","models":["xai-literal","xai-default"]});
             }
+            if env.get("COHERE_COUNT_KEY").is_some() {
+                gateway["models"]["cohere-count"] = json!({"provider":"cohere","model":"command-fixture",
+                    "allow_text_token_count":true,"endpoints":["messages/count_tokens","responses/input_tokens"]});
+                gateway["keys"]["cohere"] = json!({"key_env":"COHERE_COUNT_KEY","models":["cohere-count"]});
+            }
             if env.get("VERTEX_COUNT_URL").is_some() {
                 gateway["models"] = json!({"vertex-count":{"provider":"vertex","model":"gemini-fixture",
                     "endpoints":["messages/count_tokens","responses/input_tokens","countTokens"]}});
@@ -873,6 +878,68 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
             .all(|row| row["context"]["input_tokens"].is_null()
                 && row["context"]["output_tokens"].is_null())
     );
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn cohere_literal_count_uses_the_native_tokenizer() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/cohere/v1/tokenize",
+        axum::routing::post(
+            |headers: http::HeaderMap, body: axum::body::Bytes| async move {
+                assert_eq!(headers["authorization"], "Bearer cohere-fixture");
+                let input: Value = serde_json::from_slice(&body).unwrap();
+                let text = input["text"].as_str().unwrap();
+                assert_eq!(input, json!({"model":"command-fixture","text":text}));
+                let response = match text {
+                    "  sample  " => r#"{"tokens":[11,7,5]}"#,
+                    "invalid" => r#"{"tokens":[-1]}"#,
+                    _ => panic!("意外出站输入"),
+                };
+                ([(http::header::CONTENT_TYPE, "application/json")], response)
+            },
+        ),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCOHERE_URL=http://{address}/cohere/v2\nCOHERE_API_KEY=cohere-fixture\nCOHERE_COUNT_KEY=cohere-caller\n"
+        ),
+    )?;
+    for (input, status) in [
+        ("  sample  ", StatusCode::OK),
+        ("invalid", StatusCode::BAD_GATEWAY),
+        ("", StatusCode::BAD_REQUEST),
+    ] {
+        for (path, body, expected) in [
+            (
+                "/v1/responses/input_tokens",
+                json!({"model":"cohere-count","input":input}),
+                json!({"object":"response.input_tokens","input_tokens":3}),
+            ),
+            (
+                "/v1/messages/count_tokens",
+                json!({"model":"cohere-count","messages":[{"role":"user","content":input}]}),
+                json!({"input_tokens":3}),
+            ),
+        ] {
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer cohere-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), status, "{path}/{input}");
+            if status == StatusCode::OK {
+                assert_eq!(response.headers()["token-count-scope"], "text-only");
+                assert_eq!(response.json::<Value>()?, expected);
+            }
+        }
+    }
     upstream.abort();
     Ok(())
 }
