@@ -1329,3 +1329,5 @@ F05 在 Windows x64 独立 Release 应用固定 Matrix 合成任务。普通请�
 F07 固定 Windows curl 8.22.0 请求独立 Release 网关。无 Key 的发现请求返回 401，有效 Key 只发现准许的公开模型，拒绝未授权模型时上游没有收到请求。复用 F05 的 Matrix 请求、工具结果和结构化输出，公开别名转发到 matrix-private。结构化分项通过 SSE 收到文本增量及终帧，Anthropic Messages 分项转换为上游 Responses。四个成功请求分别有 8 输入和 2 输出 Token，Artisan 独立查询确认 4 条不同请求 ID。证据位于 target/tmp/ai-f03-1d24ab7ba/f07-gateway-0b95e9cb/evidence.json。
 
 F08 本地复算以 Matrix 夹具的配置费率与 Artisan 账本为依据。四个独立尝试均实际使用 matrix-private，每笔 8 输入和 2 输出 Token 对应成本 0.012 USD、应收 0.024 USD。普通工具两轮成本 0.024 USD、应收 0.048 USD，结构化 SSE 和 Anthropic 转换分项各贡献一笔。合计成本 0.048 USD、应收 0.096 USD，无待定金额、每个尝试仅一笔应收。SDK 直连已取得对应 Token，Sub2API 与正式费用证据仍待授权测试。逐笔复算位于 target/tmp/ai-f03-1d24ab7ba/f08-billing-verify.log。
+
+F02 使用包含 949ddfad6 迁移修复的 Windows x64 Release 网关，实测网关开关和无版本路径开关的四种组合。Artisan 在缓存前后返回相同的方法、路径及处理器。启用网关时共有 89 条默认路由记录，开启无版本路径后额外注册 39 条根路径，每条与对应 /v1 路径共享处理器。关闭网关时两种无版本路径设置均为零。另核对 Responses 取消在根路径和 Codex 路径可用，读取和删除资源仅位于 /v1。完整机器清单位于 target/tmp/ai-f03-1d24ab7ba/f02-route-matrix/evidence.json。逐端点的运行授权、归属和支持限制仍开放。
