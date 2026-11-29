@@ -1263,6 +1263,8 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
                 json!({"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":3}}),
             ]),
             sse(&[tool]),
+            sse(&[json!({"error":{"code":503,"status":"UNAVAILABLE","message":"private Gemini detail"}})]),
+            sse(&[json!({"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"private Gemini detail"}})]),
         ],
     ).await;
     let mut app = TestApp::create(|builder| {
@@ -1278,6 +1280,30 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
                         .await
                         .unwrap();
                     Ok::<_, HttpError>(response.using_vercel_data_protocol(None).to_response())
+                })?;
+                Route::get("/gemini-stream-errors", || async {
+                    for (with_tools, expected) in [
+                        (false, AiError::ProviderOverloaded(503)),
+                        (true, AiError::ProviderRateLimited),
+                    ] {
+                        let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                        let mut prompt = agent("");
+                        if with_tools {
+                            prompt = prompt.with_tools(vec![tool.clone()]);
+                        }
+                        let mut events = prompt.stream("Fixture").await.unwrap().into_stream();
+                        let error = loop {
+                            match events.next().await.expect("应收到流式错误") {
+                                Ok(_) => {}
+                                Err(error) => break error,
+                            }
+                        };
+                        assert_eq!(error, expected);
+                        assert!(!error.to_string().contains("private Gemini detail"));
+                        assert!(events.next().await.is_none());
+                        assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                    }
+                    "verified"
                 })?;
                 Route::get("/gemini-incomplete-tools", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
@@ -1318,8 +1344,11 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
         app.get("/gemini-incomplete-tools").await?.status(),
         StatusCode::OK
     );
+    app.get("/gemini-stream-errors").await?.assert_ok();
+    let calls = calls.await?;
+    assert_eq!(calls.len(), 5);
     assert_eq!(
-        calls.await?[1]["contents"][2]["parts"][0]["functionResponse"]["id"],
+        calls[1]["contents"][2]["parts"][0]["functionResponse"]["id"],
         "call_fixture"
     );
     Ok(())

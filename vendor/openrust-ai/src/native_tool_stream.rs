@@ -233,10 +233,10 @@ fn decode(
     let frame = frame.map_err(frame_error)?;
     let data: Value = serde_json::from_str(&frame.data).map_err(|_| AiError::InvalidResponse)?;
     if frame.event == "error" || data.get("error").is_some_and(|error| !error.is_null()) {
-        return Err(if endpoint == TextEndpoint::Messages {
-            anthropic::stream_error(&data["error"])
-        } else {
-            AiError::InvalidResponse
+        return Err(match endpoint {
+            TextEndpoint::Messages => anthropic::stream_error(&data["error"]),
+            TextEndpoint::GeminiStreamGenerateContent => gemini::stream_error(&data["error"]),
+            _ => AiError::InvalidResponse,
         });
     }
     Ok(data)

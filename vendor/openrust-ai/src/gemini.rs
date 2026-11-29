@@ -492,6 +492,17 @@ fn model_id(name: &str) -> &str {
     name.strip_prefix("models/").unwrap_or(name)
 }
 
+pub(crate) fn stream_error(error: &Value) -> AiError {
+    match error["status"].as_str() {
+        Some("RESOURCE_EXHAUSTED") => AiError::ProviderRateLimited,
+        Some("UNAVAILABLE") => AiError::ProviderOverloaded(503),
+        Some("UNAUTHENTICATED") => AiError::ProviderAuthenticationFailed,
+        Some("PERMISSION_DENIED") => AiError::ProviderStatus(403),
+        Some("INVALID_ARGUMENT") => AiError::ProviderStatus(400),
+        _ => AiError::InvalidResponse,
+    }
+}
+
 pub(crate) fn finish_reason(value: &Value, candidate: &Value) -> AiResult<Option<String>> {
     if value["promptFeedback"]["blockReason"]
         .as_str()
