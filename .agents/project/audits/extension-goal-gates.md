@@ -59,6 +59,8 @@ Linux ARM64 旧候选 `6a7874a3c` 用真实 `moderation:recover` 在 SQLite 写�
 
 Windows x64 候选 `d50065ec2` 使用独占 Redis 8.12.0 作为队列和缓存后端，应用记录保存在隔离 SQLite。暂停后，直接查询 Redis 确认待领取任务原样保留，尝试次数为 0，预留集合为空。恢复后，同一个 Worker 完成任务，审核版本升至 2，待领取和预留集合均为空，SQLite 失败表无记录。独立 `queue:restart` 使 Worker 以状态 0 退出，报告 `restart_signal` 及处理计数 1。首轮夹具按数据库队列格式读取 Redis 记录，改为解析 Redis 封装中的任务载荷后复验通过。Redis 容器已回收。证据见 `target/tmp/native-win-d50065ec2/worker-redis/verify.log`。
 
+同一候选制品用独占 Redis 8.12.0 验证 Worker 在领取后异常退出。以 SQLite 独占事务暂缓业务写入，确认 Redis 预留集合内的任务 ID 和尝试次数后，强制结束独立 Windows Worker。退出后原任务仍在预留集合，审核状态与版本保持 Running 和 1。Redis 领取租约实际到期后，新 Worker 按任务的一次尝试上限记入一条失败记录，保留原任务 UUID。夹具将领域派发租约设为已到期，再由 Artisan 重派任务，审核推进到 Expired、版本 2。额外启动一次 Worker 后，待办与预留集合均为空，失败记录仍为一条。首轮夹具使用秒值比较 Redis 毫秒分数，修正后复验通过。证据见 `target/tmp/native-win-d50065ec2/worker-redis-crash/`。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
