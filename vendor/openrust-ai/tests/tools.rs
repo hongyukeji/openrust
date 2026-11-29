@@ -1274,6 +1274,8 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
             sse(&[tool]),
             sse(&[json!({"error":{"code":503,"status":"UNAVAILABLE","message":"private Gemini detail"}})]),
             sse(&[json!({"error":{"code":429,"status":"RESOURCE_EXHAUSTED","message":"private Gemini detail"}})]),
+            sse(&[json!({"error":{"code":503,"status":"UNAVAILABLE"}})]),
+            sse(&[json!({"error":{"code":429,"status":"RESOURCE_EXHAUSTED"}})]),
         ]
         .into_iter()
         .chain(TERMINAL_ERRORS.iter().flat_map(|(status, code, _)| {
@@ -1282,6 +1284,17 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
         }))
         .collect(),
     ).await;
+    let mut backup =
+        sse(&[json!({"choices":[{"delta":{"content":"backup"},"finish_reason":"stop"}]})]);
+    backup.1.push_str("data: [DONE]\n\n");
+    let (backup_url, backup_calls) = http_fixture(
+        "v1",
+        "chat/completions",
+        "authorization",
+        "Bearer fixture-key",
+        vec![backup.clone(), backup],
+    )
+    .await;
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(openrust_ai::package_providers())
@@ -1360,13 +1373,41 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
                     }
                     "verified"
                 })?;
+                Route::get("/gemini-stream-fallback", || async {
+                    for with_tools in [false, true] {
+                        let tool = Arc::new(Lookup(AtomicUsize::new(0)));
+                        let mut prompt = agent("").with_providers([
+                            ProviderTarget::new("gemini"),
+                            ProviderTarget::new("deepseek"),
+                        ]);
+                        if with_tools {
+                            prompt = prompt.with_tools(vec![tool.clone()]);
+                        }
+                        let mut events = prompt.stream("Fixture").await.unwrap().into_stream();
+                        let mut text = String::new();
+                        let mut starts = Vec::new();
+                        while let Some(event) = events.next().await {
+                            match event.unwrap().data {
+                                StreamEventData::TextDelta { delta, .. } => text.push_str(&delta),
+                                StreamEventData::StreamStart { provider, .. } => {
+                                    starts.push(provider)
+                                }
+                                _ => {}
+                            }
+                        }
+                        assert_eq!(text, "backup");
+                        assert_eq!(starts, ["deepseek"]);
+                        assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                    }
+                    "verified"
+                })?;
                 Ok(())
             }))
     })?;
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_MODEL=gemini-fixture\nGEMINI_API_KEY=fixture-key\n"
+            "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_MODEL=gemini-fixture\nGEMINI_API_KEY=fixture-key\nDEEPSEEK_URL={backup_url}\nDEEPSEEK_MODEL=fixture\nDEEPSEEK_API_KEY=fixture-key\n"
         ),
     )?;
     let response = app.get("/gemini-stream-tools").await?;
@@ -1380,9 +1421,15 @@ async fn sdk_gemini_usage_only_frames_and_incomplete_tool_steps() -> TestResult 
         StatusCode::OK
     );
     app.get("/gemini-stream-errors").await?.assert_ok();
+    app.get("/gemini-stream-fallback").await?.assert_ok();
     app.get("/gemini-terminal-errors").await?.assert_ok();
     let calls = calls.await?;
-    assert_eq!(calls.len(), 11);
+    assert_eq!(calls.len(), 13);
+    let backup_calls = backup_calls.await?;
+    assert_eq!(backup_calls.len(), 2);
+    for call in backup_calls {
+        assert_eq!(call["messages"][0]["content"], "Fixture");
+    }
     assert_eq!(
         calls[1]["contents"][2]["parts"][0]["functionResponse"]["id"],
         "call_fixture"
