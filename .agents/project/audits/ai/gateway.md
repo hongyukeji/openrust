@@ -1227,3 +1227,5 @@ G07 转向续接可在同一连接和通道提交父响应发出的 MCP 审批�
 G07 补验 MCP 等待通知后的允许执行决定。回环夹具发送包含函数结果与 MCP 审批 ID 的 pending 通知，确认 approve=true 与已授权工具声明在原连接出站，并核对父响应和后继独立结算。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-mcp-approve-pending-*.log。
 
 G07 转向帧的用户消息可携带经过 Base64、内容类型和附件校验的内联图片与 PDF。Windows 回环夹具确认 PNG 与 PDF 原样出站、拒绝外部 URL、文件 ID 和无效 PDF，并验证后继仍可在同通道续接。SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-inline-media-*.log。其他附件形式及真实上游仍待核对。
+
+G07 已验证转向发送前的分组预算门禁。回环夹具将专用分组的日预算设为 0.40 USD，原响应占用 0.30 USD 后，后继预占失败并返回 budget_exceeded。上游未收到转向帧，原响应继续完成，该 Key 的账本只有原尝试。Windows SQLite、PostgreSQL 18.7、MySQL 8.4.13 各通过 1 项，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g07-budget-denial-*.log。

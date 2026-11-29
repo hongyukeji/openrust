@@ -903,11 +903,14 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     let observed = connections.clone();
     let disconnected = Arc::new(tokio::sync::Notify::new());
     let observed_disconnect = disconnected.clone();
+    let budget_checked = Arc::new(tokio::sync::Notify::new());
+    let observed_budget_check = budget_checked.clone();
     let upstream = axum::Router::new().route("/private/v1/responses", axum::routing::get(
         move |headers: http::HeaderMap, ws: WebSocketUpgrade| {
             assert_eq!(headers["authorization"], "Bearer upstream-fixture");
             let connection = observed.fetch_add(1, Ordering::SeqCst);
             let observed_disconnect = observed_disconnect.clone();
+            let observed_budget_check = observed_budget_check.clone();
             async move { ws.on_upgrade(move |mut socket| async move {
                 while let Some(Ok(Message::Text(frame))) = socket.recv().await {
                     let data: Value = serde_json::from_str(frame.as_str()).unwrap();
@@ -966,6 +969,25 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                         assert_eq!(connection, 0);
                         return;
                     }
+                    if input == "steer-budget" {
+                        assert_eq!(connection, 14);
+                        assert_eq!(data["max_output_tokens"], 5);
+                        let created = json!({"type":"response.created","response":{
+                            "id":"resp_budget","object":"response","status":"in_progress","output":[]}});
+                        socket.send(Message::Text(created.to_string().into())).await.unwrap();
+                        timeout(Duration::from_secs(5), async {
+                            tokio::select! {
+                                biased;
+                                unexpected = socket.recv() => panic!("预算拒绝后收到上游帧：{unexpected:?}"),
+                                _ = observed_budget_check.notified() => {}
+                            }
+                        }).await.unwrap();
+                        let terminal = json!({"type":"response.completed","response":{
+                            "id":"resp_budget","object":"response","status":"completed",
+                            "output":[{"role":"assistant","content":"完成"}],"usage":{"input_tokens":6,"output_tokens":2}}});
+                        socket.send(Message::Text(terminal.to_string().into())).await.unwrap();
+                        continue;
+                    }
                     if matches!(input, "client-close" | "wrong-terminal" | "invalid-output" | "steer" | "steer-completed" | "steer-rejected" | "steer-disconnected" | "steer-tool" | "steer-tool-early" | "steer-tool-approve") {
                         assert_eq!(connection, match input {
                             "wrong-terminal" => 2,
@@ -977,7 +999,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
                             "steer-tool" => 11,
                             "steer-tool-early" => 12,
                             "steer-tool-approve" => 13,
-                            _ => 14,
+                            _ => 15,
                         });
                         let created = json!({"type":"response.created","response":{
                             "id":format!("resp_{input}"),"object":"response","model":"private-responses",
@@ -1591,6 +1613,41 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
             assert_eq!(event["response"]["id"], "resp_tool_successor");
         }
     }
+    let mut limited = Factory::new()?
+        .pending_request()
+        .with_token("limited-caller")
+        .connect_websocket(
+            &format!("ws://{address}/v1/responses"),
+            WebSocketConfig::default(),
+        )
+        .await?;
+    let event = json!({"type":"response.create","model":"public-responses","input":"steer-budget","store":false});
+    limited
+        .send(WebSocketMessage::Text(event.to_string().into()))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), limited.next())
+        .await?
+        .unwrap()?;
+    let event: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(event["type"], "response.created", "{event}");
+    let steer =
+        json!({"type":"response.steer","previous_response_id":"resp_budget","input":"预算不足"});
+    limited
+        .send(WebSocketMessage::Text(steer.to_string().into()))
+        .await?;
+    let frame = timeout(Duration::from_secs(5), limited.next())
+        .await?
+        .unwrap()?;
+    let event: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(event["type"], "response.steer.failed", "{event}");
+    assert_eq!(event["error"]["code"], "budget_exceeded");
+    budget_checked.notify_one();
+    let frame = timeout(Duration::from_secs(5), limited.next())
+        .await?
+        .unwrap()?;
+    let event: Value = serde_json::from_str(frame.to_text()?)?;
+    assert_eq!(event["type"], "response.completed", "{event}");
+    limited.close(None).await?;
     let event = json!({"type":"response.create","model":"public-responses","input":"client-close","store":true});
     socket
         .send(WebSocketMessage::Text(event.to_string().into()))
@@ -1630,7 +1687,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     }
     socket.close(None).await?;
     timeout(Duration::from_secs(5), disconnected.notified()).await?;
-    assert_eq!(connections.load(Ordering::SeqCst), 15);
+    assert_eq!(connections.load(Ordering::SeqCst), 16);
     let report = timeout(Duration::from_secs(5), async {
         loop {
             let usage = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
@@ -1651,7 +1708,13 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
     })
     .await?;
     let rows = report["usage"].as_array().unwrap();
-    assert_eq!(rows.len(), 29, "{report}");
+    assert_eq!(rows.len(), 30, "{report}");
+    let limited = rows
+        .iter()
+        .filter(|row| row["key"] == "limited")
+        .collect::<Vec<_>>();
+    assert_eq!(limited.len(), 1);
+    assert_eq!(limited[0]["outcome"], "completed");
     assert!(rows.iter().all(|row| row["input_tokens"] != 57));
     for (input, output) in [
         (7, 1),
@@ -1729,7 +1792,7 @@ async fn responses_websocket_reuses_upstream_and_discards_interrupted_connection
         rows.iter()
             .filter(|row| row["outcome"] == "completed")
             .count(),
-        21
+        22
     );
     assert_eq!(
         rows.iter()
@@ -3574,6 +3637,10 @@ fn background_app_with_schedule(
                 gateway["models"]["public-responses"]["server_tools"] = json!(["mcp"]);
                 gateway["models"]["public-responses"]["mcp_servers"] =
                     json!({"fixture_mcp":"https://mcp.example.com/service"});
+                gateway["groups"]["steer-budget"] = json!({"models":["public-responses"],
+                    "budget":{"currency":"USD","daily_limit":"0.4","max_output_tokens":5}});
+                gateway["keys"]["limited"] = json!({"key_env":"CALLER_LIMITED","group":"steer-budget",
+                    "models":["public-responses"]});
                 gateway["models"]["no-warmup"] =
                     json!({"provider":"openai","model":"private-responses"});
                 gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("no-warmup".into());
