@@ -80,6 +80,10 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["models"]["openai-public"] = json!({"provider":"deepseek","model":"generation-only",
                     "fallbacks":[{"provider":"openai","model":"openai-private"}]});
                 gateway["keys"]["generation"] = json!({"key_env":"GENERATION_ONLY_KEY","models":["hidden"]});
+                gateway["groups"]["count-generation-only"] =
+                    json!({"models":["openai-public"],"providers":["deepseek"]});
+                gateway["keys"]["count-restricted"] =
+                    json!({"key_env":"COUNT_RESTRICTED_KEY","group":"count-generation-only"});
             }
             if env.get("GEMINI_CALLER_KEY").is_some() {
                 gateway["models"]["gemini-public"] = json!({
@@ -423,7 +427,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         }
     });
     let fixture_env = format!(
-        "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/openai/v1\nOPENAI_API_KEY=openai-fixture\nANTHROPIC_URL=http://{address}/claude/v1\nANTHROPIC_API_KEY=claude-fixture\nDEEPSEEK_URL=http://{address}/deepseek/v1\nDEEPSEEK_API_KEY=deepseek-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCOUNT_FALLBACK_FIXTURE=true\nGENERATION_ONLY_KEY=generation-caller\n"
+        "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/openai/v1\nOPENAI_API_KEY=openai-fixture\nANTHROPIC_URL=http://{address}/claude/v1\nANTHROPIC_API_KEY=claude-fixture\nDEEPSEEK_URL=http://{address}/deepseek/v1\nDEEPSEEK_API_KEY=deepseek-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\nCOUNT_FALLBACK_FIXTURE=true\nGENERATION_ONLY_KEY=generation-caller\nCOUNT_RESTRICTED_KEY=restricted-caller\n"
     );
     let mut app = app::<true>()?;
     fs::write(app.root().join(".env.testing"), fixture_env)?;
@@ -446,7 +450,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
             .body(Body::from(data.to_string()))
     };
 
-    for (path, data) in [
+    for (path, mut data) in [
         (
             "/v1/responses/input_tokens",
             json!({"model":"hidden","input":"fixture"}),
@@ -461,7 +465,7 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
                 path,
                 "authorization",
                 "Bearer generation-caller",
-                data,
+                data.clone(),
             )?)
             .await?;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
@@ -471,6 +475,16 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
         } else {
             assert_eq!(error["error"]["type"], "invalid_request_error");
         }
+        data["model"] = "openai-public".into();
+        let response = app
+            .call(request(
+                path,
+                "authorization",
+                "Bearer restricted-caller",
+                data,
+            )?)
+            .await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
     }
 
     for (data, code) in [

@@ -1253,3 +1253,5 @@ G08 补验 Cohere 裸文本计数边界。Windows 回环确认两条入口均保
 G08 补验 Bedrock 免费 CountTokens 的账本和预算边界。Windows SQLite 回环同时启用分组和账号货币预算及分组输出配额，两条公开入口均能调用原生计数。Artisan 验证六次出站均登记用量尝试，生成输入和输出字段留空且费用记录为空。计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-bedrock-count-budget.log。
 
 G08 补验计数能力参与上游选择。Windows 回环夹具将仅配置生成协议的 DeepSeek 设为首选，OpenAI 作为备选。Responses 与 Messages 两条计数入口均发往 OpenAI 原生计数路径，配置只有生成连接的模型时，两条入口在出站前返回协议对应的 400。计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-count-fallback.log。
+
+G08 补验备选计数连接的分组授权。同一公开模型的首选连接仅支持生成，备选连接支持原生计数。限定分组只能使用首选连接时，Responses 和 Messages 计数均在出站前返回 400，已授权密钥仍能调用备选连接。Windows 计数集成测试 10 项通过，日志位于 target/tmp/moderation-win-02f9871d9/gateway-g08-count-account-scope.log。
