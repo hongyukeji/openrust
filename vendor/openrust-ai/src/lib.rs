@@ -196,7 +196,7 @@ pub use tools::{
     StepEvent, StepEventStream, StepResponse, StepTextGateway, Tool, ToolCall, ToolDefinition,
     ToolRequest, ToolResult, ToolStep,
 };
-pub use usage::Usage;
+pub use usage::{Usage, XaiSearchUsage};
 pub use xai_custom_voices::{XaiCustomVoiceGateway, XaiCustomVoiceRequest};
 pub use xai_realtime::XaiRealtimeGateway;
 pub use xai_videos::{XaiVideoGateway, XaiVideoOperation};

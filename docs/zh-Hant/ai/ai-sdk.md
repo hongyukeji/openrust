@@ -1159,6 +1159,8 @@ Bedrock 的一般及串流呼叫均支援 `with_schema`。SDK 透過專用工具
 
 xAI 原生回應以美元 ticks 回報實際費用。文字讀取 `response.usage.cost_in_usd_ticks`，影像讀取 `response.usage.tokens.cost_in_usd_ticks`，1 美元等於 10¹⁰ ticks。一般多步 Agent 回應在每一步都回報費用時傳回合計。啟用閘道計費後，`./artisan ai:gateway:usage:list --billing` 的 `reported_cost_usd` 顯示原生 Responses 最終回報的費用，費率估算及下游應收可分別查詢。帳單金額與回報不一致時，`actual.state` 為 `conflicting_evidence`。閘道計費遷移包含此欄位。
 
+在一般回應、單一工具步驟或串流終態中，透過 `usage.xai_search_usage` 讀取 xAI Responses 回報的搜尋計數。每一步都回報同一欄位時，SDK 提供該欄位的合計。
+
 在 xAI 使用供應商工具時，將 `ProviderTool::options` 的結果透過 `with_provider_options` 傳給對應連線。可選 `WebSearch`（最多指定五個允許的網域）、`CodeExecution`（供應商沙箱）和 `FileSearch`（搜尋既有 xAI 集合）。`vector_store_ids` 填寫 xAI 集合 ID。同一個 Agent 可透過 `with_tools` 加入本機函式。
 
 ```rust

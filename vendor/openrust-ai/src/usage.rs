@@ -14,9 +14,47 @@ pub struct Usage {
     /// 供应商报告的服务端工具调用次数。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_tool_calls: Option<u64>,
+    /// xAI Responses 报告的搜索用量明细。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub xai_search_usage: Option<XaiSearchUsage>,
     /// 供应商报告的实际费用。1 USD 等于 10¹⁰ ticks。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost_in_usd_ticks: Option<u64>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct XaiSearchUsage {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document_search_calls: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x_search_calls: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x_posts_fetched: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x_users_fetched: Option<u64>,
+}
+
+impl XaiSearchUsage {
+    fn reported(self) -> Option<Self> {
+        (self != Self::default()).then_some(self)
+    }
+
+    fn combine(self, previous: &Self) -> Self {
+        let sum = |a: Option<u64>, b| a.zip(b).and_then(|(a, b)| a.checked_add(b));
+        Self {
+            document_search_calls: sum(self.document_search_calls, previous.document_search_calls),
+            x_search_calls: sum(self.x_search_calls, previous.x_search_calls),
+            x_posts_fetched: sum(self.x_posts_fetched, previous.x_posts_fetched),
+            x_users_fetched: sum(self.x_users_fetched, previous.x_users_fetched),
+        }
+    }
+
+    fn update(&mut self, newer: Self) {
+        self.document_search_calls = newer.document_search_calls.or(self.document_search_calls);
+        self.x_search_calls = newer.x_search_calls.or(self.x_search_calls);
+        self.x_posts_fetched = newer.x_posts_fetched.or(self.x_posts_fetched);
+        self.x_users_fetched = newer.x_users_fetched.or(self.x_users_fetched);
+    }
 }
 
 impl Usage {
@@ -28,6 +66,7 @@ impl Usage {
             cache_write_input_tokens: Some(0),
             reasoning_tokens: Some(0),
             server_tool_calls: None,
+            xai_search_usage: None,
             cost_in_usd_ticks: None,
         }
     }
@@ -69,6 +108,10 @@ impl Usage {
                 .server_tool_calls
                 .zip(self.server_tool_calls)
                 .and_then(|(previous, current)| previous.checked_add(current)),
+            xai_search_usage: self
+                .xai_search_usage
+                .zip(previous.xai_search_usage.as_ref())
+                .and_then(|(current, previous)| current.combine(previous).reported()),
             cost_in_usd_ticks: previous
                 .cost_in_usd_ticks
                 .zip(self.cost_in_usd_ticks)
@@ -88,6 +131,11 @@ impl Usage {
             .or(self.cache_write_input_tokens);
         self.reasoning_tokens = newer.reasoning_tokens.or(self.reasoning_tokens);
         self.server_tool_calls = newer.server_tool_calls.or(self.server_tool_calls);
+        if let Some(search) = newer.xai_search_usage {
+            self.xai_search_usage
+                .get_or_insert_with(XaiSearchUsage::default)
+                .update(search);
+        }
         self.cost_in_usd_ticks = newer.cost_in_usd_ticks.or(self.cost_in_usd_ticks);
     }
 
@@ -159,6 +207,7 @@ pub(crate) struct OpenAiUsage {
     total_tokens: Option<Value>,
     cost_in_usd_ticks: Option<Value>,
     num_server_side_tools_used: Option<Value>,
+    server_side_tool_usage_details: Option<Value>,
     #[serde(alias = "input_tokens_details")]
     prompt_tokens_details: Option<InputDetails>,
     #[serde(alias = "output_tokens_details")]
@@ -184,10 +233,23 @@ impl OpenAiUsage {
             .num_server_side_tools_used
             .as_ref()
             .and_then(Value::as_u64);
+        let search_usage = self
+            .server_side_tool_usage_details
+            .take()
+            .and_then(|details| {
+                XaiSearchUsage {
+                    document_search_calls: details["document_search_calls"].as_u64(),
+                    x_search_calls: details["x_search_calls"].as_u64(),
+                    x_posts_fetched: details["x_posts_fetched"].as_u64(),
+                    x_users_fetched: details["x_users_fetched"].as_u64(),
+                }
+                .reported()
+            });
         // 输入、输出和推理分开计数。报告总数时，用它区分是否已包含推理。
         let mut usage = Usage::from(self);
         usage.cost_in_usd_ticks = cost;
         usage.server_tool_calls = server_tool_calls;
+        usage.xai_search_usage = search_usage;
         if let Some((output, reasoning)) = usage.completion_tokens.zip(usage.reasoning_tokens)
             && let Some(inclusive) = output.checked_add(reasoning)
             && total.is_none_or(|total| {

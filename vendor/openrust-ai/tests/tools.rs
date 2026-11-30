@@ -1682,7 +1682,9 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
             "outputs":[{"type":"logs","logs":"4"}]},
         {"type":"message","content":[{"type":"output_text","text":"four remaining",
             "annotations":[{"type":"url_citation","url":"https://example.com/docs"}]}]}
-    ],"usage":{"input_tokens":10,"output_tokens":7,"num_server_side_tools_used":2,"cost_in_usd_ticks":67890}});
+    ],"usage":{"input_tokens":10,"output_tokens":7,"num_server_side_tools_used":2,"cost_in_usd_ticks":67890,
+        "server_side_tool_usage_details":{"document_search_calls":0,"x_search_calls":1,
+            "x_posts_fetched":5,"x_users_fetched":-1}}});
     let frames = [
         json!({"type":"response.output_text.delta","delta":"four remaining"}),
         json!({"type":"response.completed","response":final_output}),
@@ -1691,11 +1693,13 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
             json!({"status":"completed","output":[reasoning,native,function],
                 "usage":{"input_tokens":10,"output_tokens":3,"total_tokens":17,"cost_in_usd_ticks":12345,
                     "num_server_side_tools_used":3,
+                    "server_side_tool_usage_details":{"document_search_calls":2,"x_posts_fetched":3,"x_users_fetched":1},
                     "output_tokens_details":{"reasoning_tokens":4}}}),
             json!({"status":"completed","output":[{"type":"message","content":[
                 {"type":"output_text","text":"four remaining"}
             ]}],"usage":{"input_tokens":10,"output_tokens":7,"total_tokens":17,"cost_in_usd_ticks":67890,
                     "num_server_side_tools_used":0,
+                    "server_side_tool_usage_details":{"document_search_calls":0,"x_posts_fetched":2},
                 "output_tokens_details":{"reasoning_tokens":4}}}),
             final_output,
         ].into_iter().map(|response| ("application/json", response.to_string()))
@@ -1735,6 +1739,11 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                     assert_eq!(response.usage.total_tokens(), Some(34));
                     assert_eq!(response.usage.cost_in_usd_ticks, Some(80235));
                     assert_eq!(response.usage.server_tool_calls, Some(3));
+                    assert_eq!(response.usage.xai_search_usage, Some(openrust_ai::XaiSearchUsage {
+                        document_search_calls: Some(2), x_posts_fetched: Some(5),
+                        ..Default::default()
+                    }));
+                    assert_eq!(response.steps[0].usage.xai_search_usage.as_ref().unwrap().x_users_fetched, Some(1));
                     assert_eq!(response.steps[0].usage.server_tool_calls, Some(3));
                     assert_eq!(response.steps[0].usage.cost_in_usd_ticks, Some(12345));
                     assert_eq!(
@@ -1745,6 +1754,11 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                     assert_eq!(response.steps[1].usage.cost_in_usd_ticks, Some(67890));
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     let plain = agent("").prompt("check").await.unwrap();
+                    let search = plain.usage.xai_search_usage.as_ref().unwrap();
+                    assert_eq!(search.document_search_calls, Some(0));
+                    assert_eq!(search.x_search_calls, Some(1));
+                    assert_eq!(search.x_posts_fetched, Some(5));
+                    assert_eq!(search.x_users_fetched, None);
                     let results = &plain.steps[0].provider_tool_results;
                     assert_eq!(results.len(), 2);
                     assert_eq!(
@@ -1765,6 +1779,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                             StreamEventData::ProviderToolResult { result } => streamed.push(result),
                             StreamEventData::StreamEnd { usage, .. } => {
                                 assert_eq!(usage.server_tool_calls, Some(2));
+                                assert_eq!(usage.xai_search_usage.as_ref(), Some(search));
                                 assert_eq!(usage.cost_in_usd_ticks, Some(67890));
                                 ended = true;
                             }
