@@ -14,12 +14,16 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 | 关闭条件 | 已核实证据 | 待完成 |
 | --- | --- | --- |
-| SDK 公开契约和网关端点 | F01 已有独立 Release HTTP／Artisan 消费者。后续开发构建补验 MCP Schema 归一化与 SDK 流式回调。F02 已通过网关端点清单验收，覆盖 193 组方法与路径、角色与资源归属及协议限制。见 [F02 端点证据索引](gateway.md#f02-端点证据索引)。 | F01 继续核对逐类型公开成员和适用消费者。真实供应商与独立账单继续按对应条目验收。 |
+| SDK 公开契约和网关端点 | F01 已有独立 Release HTTP／Artisan 消费者，后续 Windows x64 Release 夹具补验自定义驱动、结构化响应和独立 SQLite Worker。F02 已通过网关端点清单验收，覆盖 193 组方法与路径、角色与资源归属及协议限制。见 [F02 端点证据索引](gateway.md#f02-端点证据索引)。 | F01 继续核对逐类型公开成员和适用消费者。真实供应商与独立账单继续按对应条目验收。 |
 | 同一正式候选的制品、三语站点和 18 语运行时 | F09 以 Windows x64 固定候选 `ac3e31b41` 核对配置缓存、26 个命令的 18 语帮助、18 语 HTTP 鉴权、43 个网关回环夹具、三语发布说明及 12 项浏览器检查。独立消费程序链接同次构建的 Release SDK 库，复验 Bedrock、Mistral 和 Azure 的 54 个错误与切换场景。F04 的发布及独立 Worker 证据见清单。 | F09 已完成。供应商实机和正式账单继续见 E04 至 E12 及 F08。 |
 | SDK 直连、Sub2API、外部客户端与对账 | F05 和 F07 以回环上游运行同一 Matrix 任务。F06 使用授权 Sub2API 实例运行并在管理账本匹配三轮，总实收 0.000834 USD。B03 在三库验证 SDK 经网关遇到上游 402 时按尝试结算。 | F08 仍需同一任务的 SDK 真实直连用量与供应商账单。 |
 | 供应商项目与权限 | G08、G11、G12 和 B06 的本地增量证据见[网关账本](gateway.md#近期计数与批次复验)。 | 计数适用的模型与端点权限见 E04 至 E11。Gemini 和 Vertex 批次需要授权项目、批处理权限、适用的 Cloud Storage 权限及对应账单。 |
 
 当前保留 F10 未关闭。[验收清单](todo.md#ai-07gw-05-最终验收)
+
+以 `11af7fc6f` 复核 F09 固定候选之后的 SDK 和网关运行源码。SDK 差异涉及 `agent_tool.rs`、`mcp_tool.rs`、`similarity_search.rs` 的工具审批和 `streaming.rs` 的公开 `StreamableAgentResponse::from_events`，网关运行源码无差异。工具审批和自定义流构造已有独立 Windows x64 Release 证据。后续合入候选时需以该候选产物复用上述回归入口。[F01 验收清单](todo.md#ai-07gw-05-最终验收)
+
+按 F08 已保存的 Matrix 输入和账本重跑两种校验。SDK 回环三轮分别报告 8 输入／2 输出 Token，无供应商金额。Sub2API 三轮以响应请求 ID 匹配管理账本，按计费分项和倍率复算实收共 0.000834 USD。本地 OpenRust 网关四次尝试逐次复算，总成本 0.048 USD、总应收 0.096 USD，均按夹具价表计算，待核对费用条目为零。F08 仍需授权供应商的 SDK 真实直连证据及同账期的独立报表。复跑日志见 `target/tmp/ai-f03-1d24ab7ba/f10-f08-offline-recheck.log`。
 
 Windows x64 在固定源码 `ff2baec9c` 使用 Rust 1.95.0 和同一套 Cargo 特性组合运行 SDK 与网关的开发测试。`cargo test --locked --no-fail-fast -p openrust-ai -p openrust-ai-gateway` 退出码为 0，SDK 97 项、网关 69 项通过。七个标记忽略的入口中，六个由相应父用例启动，公共 HTTPS 图片夹具已有 G09 三库证据。首轮 SDK 的五项 OAuth 用例等待回环请求超时，同一二进制独立复跑和最终合并复跑均通过，首次超时原因未确定。日志在 `target/tmp/ai-merged-ff2baec9c/` 下，分别为 `cargo-test-retry.log`、`oauth-direct-all.log` 和 `cargo-test-final.log`。
 
