@@ -11,6 +11,7 @@ use openrust::{
         Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, Db, Value,
         eloquent::{
             Model, ModelMetadata, ModelState, Observer, Touches,
+            casts::AttributeCast,
             concerns::{ModelEvent, ModelEventListener, ModelEventResponse},
             relations::{BelongsTo, HasMany, MorphTo},
         },
@@ -1066,6 +1067,28 @@ async fn verify_replication(config: Json, id: &str) {
     );
     let mut archive_template = ReplicaArticle::new_instance_on(&db, Default::default()).unwrap();
     archive_template.set_table("replica_articles_archive");
+    let new_model = archive_template
+        .new_query()
+        .unwrap()
+        .with_attributes(
+            [
+                ("title".into(), "pending".into()),
+                ("hits".into(), "7".into()),
+            ]
+            .into(),
+            false,
+        )
+        .with_casts([("hits", AttributeCast::Integer)])
+        .new_model_instance([("title".into(), "explicit".into())].into())
+        .unwrap();
+    assert!(!new_model.state().exists());
+    assert_eq!(new_model.get_table(), "replica_articles_archive");
+    assert_eq!(new_model.get_connection_name(), Some(db.get_name()));
+    assert_eq!(new_model.get_attribute("title"), Some(&"explicit".into()));
+    assert_eq!(
+        new_model.get_attribute_value("hits").unwrap(),
+        Some(7.into())
+    );
     let title = |value: &str| [("title".into(), value.into())].into();
     let mut archived = archive_template
         .new_instance_like(title("archive"), false)

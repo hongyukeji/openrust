@@ -2221,6 +2221,11 @@ impl<M: Model> Builder<'static, M> {
     }
 
     pub fn make(&self, attributes: Attributes) -> DatabaseResult<M> {
+        self.new_model_instance(attributes)
+    }
+
+    /// 使用当前查询的连接、模型表、转换规则和待填属性构造模型。
+    pub fn new_model_instance(&self, attributes: Attributes) -> DatabaseResult<M> {
         self.make_with_attributes(self.creation_attributes(attributes))
     }
 
@@ -2231,12 +2236,8 @@ impl<M: Model> Builder<'static, M> {
     }
 
     fn make_with_attributes(&self, attributes: Attributes) -> DatabaseResult<M> {
-        if self.casts.is_empty() {
-            let mut model = M::new_instance_on(&self.connection, attributes)?;
-            if let Some(table) = self.model_table {
-                model.set_table(table);
-            }
-            return Ok(model);
+        if self.casts.is_empty() && self.model_table.is_none() {
+            return M::new_instance_on(&self.connection, attributes);
         }
         let mut model = M::new_instance_on(&self.connection, Attributes::new())?;
         if let Some(table) = self.model_table {
