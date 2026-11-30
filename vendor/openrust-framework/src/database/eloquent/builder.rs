@@ -1323,6 +1323,70 @@ impl<'connection, M: Model> Builder<'connection, M> {
         Ok(self)
     }
 
+    /// 追加可引用外层列的子查询内连接。
+    pub fn join_lateral(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.join_lateral(query, alias)?;
+        Ok(self)
+    }
+
+    /// 追加可引用外层列的子查询左连接。
+    pub fn left_join_lateral(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.left_join_lateral(query, alias)?;
+        Ok(self)
+    }
+
+    /// 在 MySQL 中按列比较追加 STRAIGHT_JOIN。
+    #[must_use]
+    pub fn straight_join(mut self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+        self.query = self.query.straight_join(table, column, operator, other);
+        self
+    }
+
+    /// 在 MySQL 中用带绑定参数的比较追加 STRAIGHT_JOIN。
+    #[must_use]
+    pub fn straight_join_where(
+        mut self,
+        table: &str,
+        column: &str,
+        operator: &str,
+        value: impl Into<Value>,
+    ) -> Self {
+        self.query = self
+            .query
+            .straight_join_where(table, column, operator, value);
+        self
+    }
+
+    /// 通过闭包配置 MySQL STRAIGHT_JOIN 条件。
+    #[must_use]
+    pub fn straight_join_with(
+        mut self,
+        table: &str,
+        configure: impl FnOnce(query::JoinClause) -> query::JoinClause,
+    ) -> Self {
+        self.query = self.query.straight_join_with(table, configure);
+        self
+    }
+
+    /// 在 MySQL 中用 STRAIGHT_JOIN 联接具名子查询。
+    pub fn straight_join_sub(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+        configure: impl FnOnce(query::JoinClause) -> query::JoinClause,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.straight_join_sub(query, alias, configure)?;
+        Ok(self)
+    }
+
     /// 按列分组。
     #[must_use]
     pub fn group_by(mut self, columns: &[&str]) -> Self {

@@ -371,6 +371,73 @@ async fn model_predicates_respect_global_scopes() {
     assert_eq!(joined.len(), 2);
     assert_eq!(joined[1].get_attribute("child_id"), Some(&11.into()));
 
+    let unscoped = || {
+        q().without_global_scopes()
+            .select(["parity_scope_items.id"])
+    };
+    let lateral_child = || {
+        db.table("parity_scope_children")
+            .select(["id as child_id"])
+            .where_column("parent_id", "=", "parity_scope_items.id")
+            .r#where("visible", "=", 1)
+            .limit(1)
+    };
+    if matches!(db.get_driver_name(), "sqlite" | "mariadb") {
+        assert!(matches!(
+            unscoped().join_lateral(&mut lateral_child(), "c"),
+            Err(DatabaseError::InvalidQuery("lateral join dialect"))
+        ));
+    } else {
+        let inner = unscoped().join_lateral(&mut lateral_child(), "c").unwrap();
+        assert_eq!(ids(inner.get().await.unwrap()), [1]);
+
+        let left = unscoped()
+            .left_join_lateral(&mut lateral_child(), "c")
+            .unwrap()
+            .add_select(["c.child_id"])
+            .order_by("parity_scope_items.id", "asc")
+            .get()
+            .await
+            .unwrap();
+        assert_eq!(left.len(), 2);
+        assert_eq!(left[0].get_attribute("child_id"), Some(&10.into()));
+        assert_eq!(left[1].get_attribute("child_id"), Some(&Value::Null));
+    }
+
+    let straight = unscoped().straight_join(
+        "parity_scope_children as c",
+        "parity_scope_items.id",
+        "=",
+        "c.parent_id",
+    );
+    if matches!(db.get_driver_name(), "mysql" | "mariadb") {
+        assert_eq!(straight.count("*").await.unwrap(), 2);
+        let joined = unscoped().straight_join_with("parity_scope_children as c", |join| {
+            join.on("parity_scope_items.id", "=", "c.parent_id")
+                .r#where("c.visible", "=", 1)
+        });
+        assert_eq!(ids(joined.get().await.unwrap()), [1]);
+
+        let mut children = db
+            .table("parity_scope_children")
+            .select(["parent_id"])
+            .r#where("visible", "=", 1);
+        let joined = unscoped()
+            .straight_join_sub(&mut children, "c", |join| {
+                join.on("parity_scope_items.id", "=", "c.parent_id")
+            })
+            .unwrap();
+        assert_eq!(ids(joined.get().await.unwrap()), [1]);
+        let joined =
+            unscoped().straight_join_where("parity_scope_children as c", "c.visible", "=", 1);
+        assert_eq!(joined.count("*").await.unwrap(), 2);
+    } else {
+        assert!(matches!(
+            straight.to_sql(),
+            Err(DatabaseError::UnsupportedOperation("straight joins"))
+        ));
+    }
+
     let mut grouped = q()
         .select(["id", "tenant"])
         .group_by(&["id", "tenant"])
