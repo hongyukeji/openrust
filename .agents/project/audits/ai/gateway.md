@@ -164,6 +164,8 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 ## GW-03／GW-05 输入 Token 计数与无版本路径
 
+Kimi 连接通过 `allow_text_token_count` 对公开模型开放单条用户文本估算。两种公开协议复用已有范围验证，把实际模型与一条用户消息发送到 `tokenizers/estimate-token-count`，读取 `data.total_tokens`，按各自协议返回计数并标注 `Token-Count-Scope: text-only`。Windows x64 Release 回环覆盖明确零、负数、字段缺失及未启用估算，日志核对上游端点并确认生成 Token 字段为空。完整消息历史、媒体与真实项目留待后续验收。证据见 `target/tmp/ai-s20-cost-upstream/windows-release-kimi-estimate-after-cleanup.log`。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
+
 ### 近期计数与批次复验
 
 下表记录 Windows 开发构建的增量验收。日志位于 `target/tmp/ai-s01-chat/`。正式候选和供应商项目的验收条件见 [F10](README.md#f10-候选关闭复核)。

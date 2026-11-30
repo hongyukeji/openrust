@@ -102,6 +102,8 @@ struct Configuration {
     #[serde(default)]
     ark_tokenization: bool,
     #[serde(default)]
+    kimi_token_estimation: bool,
+    #[serde(default)]
     alpha_search: AlphaSearchProtocol,
     #[serde(default)]
     models: Models,
@@ -172,6 +174,10 @@ impl Connection {
 
     pub(crate) fn ark_tokenization(&self) -> bool {
         self.config.ark_tokenization
+    }
+
+    pub(crate) fn kimi_token_estimation(&self) -> bool {
+        self.config.kimi_token_estimation
     }
 
     pub(crate) fn new(

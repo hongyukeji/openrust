@@ -163,6 +163,14 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["ark-count"] = json!({"key_env":"ARK_COUNT_KEY",
                     "models":["ark-count","ark-default"]});
             }
+            if env.get("KIMI_COUNT_KEY").is_some() {
+                gateway["models"]["kimi-count"] = json!({
+                    "provider":"kimi","model":"kimi-k3.1-pro","allow_text_token_count":true,
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                });
+                gateway["models"]["kimi-default"] = json!({"provider":"kimi","model":"kimi-k3.1-pro"});
+                gateway["keys"]["kimi"] = json!({"key_env":"KIMI_COUNT_KEY","models":["kimi-count","kimi-default"]});
+            }
             if env.get("COHERE_COUNT_KEY").is_some() {
                 gateway["models"]["cohere-count"] = json!({"provider":"cohere","model":"command-fixture",
                     "allow_text_token_count":true,"endpoints":["messages/count_tokens","responses/input_tokens"]});
@@ -1559,6 +1567,74 @@ async fn ark_count_uses_native_tokenization_for_literal_text_only() -> Result<()
                 && row["context"]["input_tokens"].is_null()
                 && row["context"]["output_tokens"].is_null())
     );
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/tokenizers/estimate-token-count",
+        axum::routing::post(|headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+            assert_eq!(headers["authorization"], "Bearer kimi-fixture");
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            let text = body["messages"][0]["content"].as_str().unwrap();
+            assert_eq!(body, json!({"model":"kimi-k3.1-pro","messages":[{"role":"user","content":text}]}));
+            let response = match text {
+                "  原文 " => json!({"data":{"total_tokens":8}}),
+                "zero" => json!({"data":{"total_tokens":0}}),
+                "negative" => json!({"data":{"total_tokens":-1}}),
+                "missing" => json!({"data":{}}),
+                _ => panic!("意外的计数输入"),
+            };
+            ([(http::header::CONTENT_TYPE, "application/json")], response.to_string())
+        }),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("AI_GATEWAY_ENABLED=true\nKIMI_URL=http://{address}/v1\nMOONSHOT_API_KEY=kimi-fixture\nKIMI_COUNT_KEY=kimi-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"),
+    )?;
+    for (path, responses) in [
+        ("/v1/responses/input_tokens", true),
+        ("/v1/messages/count_tokens", false),
+    ] {
+        for (model, text, system, status, count) in [
+            ("kimi-count", "  原文 ", None, StatusCode::OK, Some(8)),
+            ("kimi-count", "zero", None, StatusCode::OK, Some(0)),
+            ("kimi-count", "negative", None, StatusCode::BAD_GATEWAY, None),
+            ("kimi-count", "missing", None, StatusCode::BAD_GATEWAY, None),
+            ("kimi-count", "blocked", Some("system"), StatusCode::BAD_REQUEST, None),
+            ("kimi-default", "blocked", None, StatusCode::BAD_REQUEST, None),
+        ] {
+            let body = if responses {
+                json!({"model":model,"input":text,"instructions":system})
+            } else {
+                json!({"model":model,"messages":[{"role":"user","content":text}],"system":system})
+            };
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer kimi-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), status, "{path}/{text}");
+            if let Some(count) = count {
+                assert_eq!(response.headers()["token-count-scope"], "text-only");
+                assert_eq!(response.json::<Value>()?["input_tokens"], count);
+            }
+        }
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(rows.len(), 8);
+    assert!(rows.iter().all(|row| {
+        row["context"]["upstream_endpoint"] == "tokenizers/estimate-token-count"
+            && row["context"]["input_tokens"].is_null()
+            && row["context"]["output_tokens"].is_null()
+    }));
     upstream.abort();
     Ok(())
 }

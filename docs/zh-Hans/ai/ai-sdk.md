@@ -196,6 +196,8 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 使用火山方舟时，为绑定 `ark` 连接的公开模型设置 `allow_text_token_count: true`。两条入口均将单条用户文本交给原生 `tokenization` API，并返回 `Token-Count-Scope: text-only`。自定义 OpenAI 兼容方舟连接可在供应商配置中启用 `ark_tokenization`。[方舟分词 API](https://docs.volcengine.com/docs/ark/tokenization-api)
 
+Kimi 使用 `kimi` 连接和 `MOONSHOT_API_KEY`，并在公开模型上启用 `allow_text_token_count`。两个入口都向 Kimi 的 `tokenizers/estimate-token-count` 发送一条用户消息，并通过 `Token-Count-Scope: text-only` 标明估算范围。可用 `KIMI_URL` 覆盖连接基础地址。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
+
 在 `config/ai_gateway.rs` 将 `unversioned_paths` 设为 `true` 即可启用下列别名。别名与对应的 `/v1` 路由共用授权、限流、模型别名和用量记录。修改后请重新生成路由缓存。
 
 | 能力 | 无版本路径 |

@@ -1459,7 +1459,8 @@ impl TextProvider for OpenAiTextProvider {
         endpoint == TextEndpoint::CountResponseTokens
             && (matches!(self.protocol, OpenAiProtocol::Xai)
                 || (matches!(self.protocol, OpenAiProtocol::ChatCompletions)
-                    && self.connection.ark_tokenization()))
+                    && (self.connection.ark_tokenization()
+                        || self.connection.kimi_token_estimation())))
     }
 
     fn supports_inline_media_count(&self, endpoint: TextEndpoint) -> bool {
@@ -1471,6 +1472,8 @@ impl TextProvider for OpenAiTextProvider {
         if self.relay_count_is_text_only(endpoint) {
             if matches!(self.protocol, OpenAiProtocol::Xai) {
                 "tokenize-text"
+            } else if self.connection.kimi_token_estimation() {
+                "tokenizers/estimate-token-count"
             } else {
                 "tokenization"
             }
@@ -1495,8 +1498,11 @@ impl TextProvider for OpenAiTextProvider {
             if self.relay_count_is_text_only(endpoint) {
                 let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
                 let xai = matches!(self.protocol, OpenAiProtocol::Xai);
+                let kimi = !xai && self.connection.kimi_token_estimation();
                 let payload = if xai {
                     json!({"model":body["model"],"text":text})
+                } else if kimi {
+                    json!({"model":body["model"],"messages":[{"role":"user","content":text}]})
                 } else {
                     json!({"model":body["model"],"text":[text]})
                 };
@@ -1521,6 +1527,10 @@ impl TextProvider for OpenAiTextProvider {
                                 .all(|token| token["token_id"].as_u64().is_some())
                         })
                         .map(Vec::len)
+                } else if kimi {
+                    data["data"]["total_tokens"]
+                        .as_u64()
+                        .and_then(|count| usize::try_from(count).ok())
                 } else {
                     ark_token_count(&data)
                 }
