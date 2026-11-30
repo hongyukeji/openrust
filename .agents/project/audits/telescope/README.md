@@ -382,3 +382,7 @@ HTTP 和安装脚本的临时目录名、Windows 调度夹具的用户值和上�
 Windows x64、Rust 1.95.0 的 Provider 套件通过 38 项，外部 Redis 专项按定义忽略。实际根应用的 `telescope:install` 和 `telescope:publish` 通过，重复安装保留应用自定义。Chrome 158 的桌面和手机视口通过真实服务和 Worker 的仪表板验收，禁用模式未写入 HTTP 条目。首轮浏览器报错掩盖了 Worker 栈溢出。夹具同步等待 Worker 和浏览器轮询，并按正式入口使用 16 MiB MSVC 栈后通过。两个 Python 入口在项目内创建临时目录。品牌检查通过，日志位于 target/tmp/moderation-win-02f9871d9/telescope-fixture-branding-*.log。
 
 同一批次的 Windows Provider 二进制补验隔离 Redis 8.12.0，命令参数与耗时采集、两项暂停与恢复检查、缓存观察与采集器生命周期共四项通过。生命周期测试通过 HTTP 写入和读取新队列重启键，CacheWatcher 记录仍仅包含业务键。首轮共用 Redis 逻辑库，暂停测试留下的状态导致后续生命周期用例采集零条。复验每项使用独立逻辑库，两轮容器均已回收。日志位于 target/tmp/moderation-win-02f9871d9/telescope-provider-redis-{current,isolated}.log。
+
+## PostgreSQL 扩展 DDL 来源
+
+Windows x64 和 Rust 1.95.0 使用项目验收脚本启动隔离 PostgreSQL 18.7。真实 HTTP 路由调用 `Schema::connection("test").ensure_extension_exists("plpgsql", None)`，Telescope 仓储记录实际 `CREATE EXTENSION IF NOT EXISTS` 语句及应用调用的文件和行号。首轮迁移因测试应用缺少 `app.locale` 失败，补入 `en` 后扩展 DDL 和已有事务约束时机两项通过。日志位于 `target/tmp/validation-date-width/telescope-postgres-extension-final.log`。此项使用 PostgreSQL 自带的 PL/pgSQL 扩展。[固定 Schema Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Schema/Builder.php#L700)

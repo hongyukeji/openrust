@@ -45,6 +45,7 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/pivot-callers", pivot_callers)?;
     Route::get("/schema-callers", schema_callers)?;
     Route::get("/pgsql-constraint-callers", pgsql_constraint_callers)?;
+    Route::get("/pgsql-extension-caller", pgsql_extension_caller)?;
     Route::get("/mysql-schema-cleanup", mysql_schema_cleanup)?;
     for path in ["/json", "/plain", "/boundary", "/large", "/opaque"] {
         Route::get(path, response_handler)?;
@@ -1300,6 +1301,50 @@ async fn query_watcher_attributes_postgres_constraint_timing_in_transaction() {
     assert_eq!(query.content["line"], insert);
 }
 
+fn pgsql_extension_caller(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        let mut schema = openrust::database::schema::Schema::connection("test").unwrap();
+        let registration = schema.ensure_extension_exists("plpgsql", None);
+        let line = line!() - 1;
+        registration.await.unwrap();
+        Response::json(http::StatusCode::OK, json!(line))
+    })
+}
+
+#[tokio::test]
+async fn query_watcher_attributes_postgres_extension_ddl_to_the_public_entry() {
+    if std::env::var("TELESCOPE_TEST_DRIVER").as_deref() != Ok("pgsql") {
+        return;
+    }
+    let mut app = application();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    QueryWatcher::new(
+        json!({"ignore_packages":false})
+            .as_object()
+            .unwrap()
+            .clone(),
+    )
+    .register(app.app())
+    .await
+    .unwrap();
+    let response = app.get("/api/pgsql-extension-caller").await.unwrap();
+    response.assert_ok();
+    let line = response.json::<u32>().unwrap();
+    let repository = app.app().make::<DatabaseEntriesRepository>().await.unwrap();
+    let entries = repository
+        .get(Some(EntryType::Query), EntryQueryOptions::default())
+        .await
+        .unwrap();
+    let entry = entries
+        .iter()
+        .find(|entry| entry.content["sql"] == "create extension if not exists \"plpgsql\"")
+        .expect("应记录 PostgreSQL 扩展 DDL");
+    assert_eq!(entry.content["file"], file!());
+    assert_eq!(entry.content["line"], line);
+}
+
 fn mysql_schema_cleanup(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     use openrust::database::schema::Schema;
     Box::pin(async {
@@ -1630,7 +1675,7 @@ fn handler(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 fn application() -> TestApp {
     let app = TestApp::create(|builder| builder
         .with_config(|base, _| Ok(std::collections::BTreeMap::from([
-            ("app".into(), json!({"env":"testing"})),
+            ("app".into(), json!({"env":"testing","locale":"en"})),
             ("auth".into(), json!({"defaults":{"guard":"gate-source"},"guards":{"gate-source":{"driver":"gate-source"}}})),
             ("database".into(), json!({"default":"test","connections":{"test":database_config(base)}})),
             ("cache".into(),json!({"default":"file","stores":{"file":{"driver":"file","path":base.join("cache"),"lock_path":base.join("locks")}}})),
