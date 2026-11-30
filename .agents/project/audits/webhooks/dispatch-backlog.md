@@ -13,3 +13,5 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 以真实 HTTP 生成两个不同的�
 在 Windows x64 上使用 `d50065ec2` 叠加队列断连及出站预演修复的 Release，配置不可用的默认队列，复验普通 `webhook-client:recover --pretend`。SQLite 的批次上限为 1，报告 1 个候选。隔离 PostgreSQL 18.7 和 MySQL 8.4.13 的两个批次上限及空范围分别报告 1、2、0 个候选，与积压预览一致。SQLite 比对整库转储，另外两库逐轮比对接收记录、派发意图、投递及待处理和失败队列，数据一致。日志见 `target/tmp/native-win-d50065ec2/webhook-backlog/` 下的 `client-pretend.log`、`client-pretend-pg.log` 和 `client-pretend-mysql.log`。
 
 Windows x64、Rust 1.95.0 在 `013360a62` 的双 Webhook 特性原生开发制品上运行 `tests/webhooks_backlog_acceptance.py --receive`。从空 SQLite 迁移后，独立 Artisan 在队列不可用时验证待补派记录、重派预算、活跃租约、已完成记录、范围隔离，以及截断和空范围。普通预演、JSON 积压预览和缺少 `--pretend` 的拒绝均逐次比对完整 SQLite 导出。仅验出站的原有命令也通过。日志见 `target/tmp/webhook-recovery-win/contracts-013360a62/backlog-receive-artisan.log`。
+
+将独立 Artisan 积压预演回归扩展到 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13。Windows x64 MSVC、Rust 1.95.0 使用 `013360a62` 的双 Webhook 特性原生开发制品，三库均从空库迁移并通过同一组接收和出站用例。预演逐次比对 SQLite 整库导出或 PostgreSQL／MySQL 的接收、派发意图、投递、尝试、待办与失败队列明细。日志见 `target/tmp/webhook-recovery-win/contracts-013360a62/backlog-three-db-*.log`。
