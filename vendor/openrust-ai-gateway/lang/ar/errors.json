@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "فعّل بوابة الذكاء الاصطناعي.",
+  "usage_recording_disabled": "تسجيل استخدام البوابة غير مفعّل.",
+  "managed_keys_disabled": "إدارة مفاتيح البوابة عبر قاعدة البيانات غير مفعّلة.",
   "gemini_count_duplicate_config": "استخدم حقل إعدادات توليد واحدًا فقط.",
   "gemini_count_mixed_config": "لا تجمع إعدادات التوليد مع حقول الطلب الخارجية.",
   "gemini_count_config_object": "يجب أن تكون إعدادات التوليد كائنًا.",

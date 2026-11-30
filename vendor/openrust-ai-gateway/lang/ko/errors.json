@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "AI 게이트웨이를 활성화하세요.",
+  "usage_recording_disabled": "게이트웨이 사용량 기록이 비활성화되어 있습니다.",
+  "managed_keys_disabled": "데이터베이스를 사용하는 게이트웨이 키 관리가 비활성화되어 있습니다.",
   "gemini_count_duplicate_config": "생성 설정 필드는 하나만 지정하세요.",
   "gemini_count_mixed_config": "생성 설정과 바깥쪽 요청 필드를 함께 지정할 수 없습니다.",
   "gemini_count_config_object": "생성 설정은 객체여야 합니다.",

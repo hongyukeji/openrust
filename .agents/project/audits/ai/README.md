@@ -1083,6 +1083,8 @@ AI 服务提供者将 18 种 BCP 47 语言的默认工具文案作为包资源�
 
 实际 Artisan 逐语言检查 11 个命令的 JSON 帮助，覆盖 `--help`、`list`、法语应用覆写、未知语言回退以及 SDK 与网关各自的语言资源。真实 HTTP 在同一应用进程并发通过 `Artisan::call` 检查全部 18 语。AI 与网关包测试、框架 Artisan 回归、严格 Clippy 和三语文档通过。网关运行时错误文案继续按国际化计划审计。
 
+网关关闭、用量记录关闭和数据库托管 Key 关闭三类运维提示使用命令执行时的语言。Windows x64 Release 通过 `ai:gateway:usage:list`、`ai:gateway:batch-files:prune` 和 `ai:gateway:key:list` 检查 100 次实际调用。18 种内置语言、法语单条应用覆写及瑞典语回退英语均匹配预期文案和退出码 1。固定候选 `e7263d273` 复现非中文语言下的固定中文提示。复验制品由该固定源码叠加已提交的 SDK 用量公开方法与本批网关修复构建。证据见 `target/tmp/ai-s20-gateway-console/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-errors.json`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。

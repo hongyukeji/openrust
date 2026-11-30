@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use openrust::{
     console::{
         AsOutput, AsyncCommandCallback, Command, CommandDefinition, ConsoleError, ConsoleFuture,
@@ -15,8 +17,9 @@ use crate::{
     billing::adjustments::Direction,
     budget::BudgetScope,
     gateway::Gateway,
-    localization::NAMESPACE,
+    localization::{NAMESPACE, error as localized_error},
     managed_keys::{KeyRecord, PREFIX, now},
+    usage::UsageStore,
 };
 
 pub(crate) fn register() -> Result<(), ConsoleError> {
@@ -42,10 +45,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:batch-files:prune {--limit= : 每批最多清理条数，默认 100} {--pretend : 只统计待清理文件}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway = Gateway::get_facade_root()
-                    .map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-                let store = gateway.usage_store.as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let gateway = command_gateway()?;
+                let store = usage_store(&gateway)?;
                 let limit = positive(input, "limit")?.unwrap_or(100);
                 if limit > 500 {
                     return Err(ConsoleError::new("每批最多清理 500 个批文件"));
@@ -65,12 +66,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:usage:list {--request-id= : 请求 ID} {--key-id= : 托管 Key ID} {--before= : 用量记录游标} {--limit= : 返回条数，默认 50} {--billing : 附加计费快照与金额} {--invocation-id= : SDK 调用 ID} {--invocation-scope= : 调用方作用域}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-                let store = gateway
-                    .usage_store
-                    .as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let gateway = command_gateway()?;
+                let store = usage_store(&gateway)?;
                 let request = argument(input, "request-id").map(identifier).transpose()?;
                 let key = argument(input, "key-id").map(identifier).transpose()?;
                 let before = argument(input, "before").map(identifier).transpose()?;
@@ -119,12 +116,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:billing:import {file : 供应商账单 JSON 文件} {--actor= : 审计操作者}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-                let store = gateway
-                    .usage_store
-                    .as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let gateway = command_gateway()?;
+                let store = usage_store(&gateway)?;
                 let path =
                     argument(input, "file").ok_or_else(|| ConsoleError::new("请指定账单文件"))?;
                 let actor = argument(input, "actor")
@@ -172,8 +165,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     return Err(ConsoleError::new("无效的项目、上游连接或审计操作者"));
                 }
                 let revision = positive(input, "revision")?.unwrap_or(1);
-                let gateway = Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-                let store = gateway.usage_store.as_ref().ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let gateway = command_gateway()?;
+                let store = usage_store(&gateway)?;
                 let environment = app.make::<openrust::config::Environment>().await
                     .map_err(|_| ConsoleError::new("无法读取组织成本凭据配置"))?;
                 let token = environment.get("OPENAI_ADMIN_API_KEY")
@@ -195,12 +188,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:billing:adjust {file : 费用调整 JSON 文件} {--actor= : 审计操作者}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-                let store = gateway
-                    .usage_store
-                    .as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let gateway = command_gateway()?;
+                let store = usage_store(&gateway)?;
                 let path = argument(input, "file")
                     .ok_or_else(|| ConsoleError::new("请指定费用调整文件"))?;
                 let actor = argument(input, "actor")
@@ -229,12 +218,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:billing:report {id : 导入返回的供应商账单 ID}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-                let store = gateway
-                    .usage_store
-                    .as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let gateway = command_gateway()?;
+                let store = usage_store(&gateway)?;
                 let id = argument(input, "id")
                     .filter(|id| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
                     .ok_or_else(|| ConsoleError::new("供应商账单 ID 必须为 64 位十六进制值"))?;
@@ -263,12 +248,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     .ok()
                     .filter(|time| *time > start)
                     .ok_or_else(|| ConsoleError::new("账期结束时间须晚于起始时间"))?;
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-                let store = gateway
-                    .usage_store
-                    .as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let gateway = command_gateway()?;
+                let store = usage_store(&gateway)?;
                 let totals = store
                     .billing_period(start, end)
                     .await
@@ -283,18 +264,14 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:budget:show {group : 分组或连接名称} {--account : 按上游连接查询}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let gateway = command_gateway()?;
                 let scope = budget_scope(input)?;
                 let budget = match scope {
                     BudgetScope::Group(group) => gateway.group_budget(group),
                     BudgetScope::Account(account) => gateway.account_budget(account),
                 }
                 .ok_or_else(|| ConsoleError::new("此分组或连接未配置货币预算"))?;
-                let store = gateway
-                    .usage_store
-                    .as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let store = usage_store(&gateway)?;
                 let balance = store
                     .budget_balance(scope, budget)
                     .await
@@ -309,12 +286,8 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:budget:reconcile {attempt-id : 用量尝试 ID} {--direction= : cost 或 receivable} {--reference= : 核对凭据编号} {--actor= : 审计操作者}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-                let store = gateway
-                    .usage_store
-                    .as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let gateway = command_gateway()?;
+                let store = usage_store(&gateway)?;
                 let id = required(input, "attempt-id")?.to_ascii_uppercase();
                 identifier(&id).map_err(|_| ConsoleError::new("用量尝试 ID 无效"))?;
                 let direction = match argument(input, "direction") {
@@ -342,13 +315,9 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:budget:recover {group : 分组或连接名称} {--account : 按上游连接恢复} {--after= : 最短等待秒数，默认 300} {--limit= : 最多处理条数，默认 50}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let gateway = command_gateway()?;
                 let scope = budget_scope(input)?;
-                let store = gateway
-                    .usage_store
-                    .as_ref()
-                    .ok_or_else(|| ConsoleError::new("未启用网关用量记录"))?;
+                let store = usage_store(&gateway)?;
                 let age = positive(input, "after")?.unwrap_or(300);
                 let limit = positive(input, "limit")?.unwrap_or(50);
                 if limit > 100 {
@@ -367,8 +336,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:responses:recover {--limit= : 最多查询条数，默认 50}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let gateway = command_gateway()?;
                 let limit = positive(input, "limit")?.unwrap_or(50);
                 if limit > 100 {
                     return Err(ConsoleError::new("每次最多查询 100 条后台响应"));
@@ -387,8 +355,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:videos:recover {--limit= : 最多查询条数，默认 50} {--ark : 恢复方舟视频任务}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let gateway = command_gateway()?;
                 let limit = positive(input, "limit")?.unwrap_or(50);
                 if limit > 100 {
                     return Err(ConsoleError::new("每次最多查询 100 条视频任务"));
@@ -409,8 +376,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:images:run {--limit= : 最多执行任务数，默认 10}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let gateway = command_gateway()?;
                 let limit = positive(input, "limit")?.unwrap_or(10);
                 if limit > 100 {
                     return Err(ConsoleError::new("每次最多执行 100 个图片任务"));
@@ -428,8 +394,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:images:prune {--limit= : 最多清理任务数，默认 50}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let gateway = command_gateway()?;
                 let limit = positive(input, "limit")?.unwrap_or(50);
                 if limit > 100 {
                     return Err(ConsoleError::new("每次最多清理 100 个图片任务"));
@@ -447,8 +412,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         "ai:gateway:images:recover {--limit= : 最多恢复任务数，默认 50}",
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
-                let gateway =
-                    Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
+                let gateway = command_gateway()?;
                 let limit = positive(input, "limit")?.unwrap_or(50);
                 if limit > 100 {
                     return Err(ConsoleError::new("每次最多恢复 100 个图片任务"));
@@ -499,12 +463,13 @@ impl Command for KeyCommand {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            let gateway =
-                Gateway::get_facade_root().map_err(|_| ConsoleError::new("请启用 AI 网关"))?;
-            let store = gateway
-                .managed_keys
-                .as_ref()
-                .ok_or_else(|| ConsoleError::new("未启用数据库托管 Key"))?;
+            let gateway = command_gateway()?;
+            let store = gateway.managed_keys.as_ref().ok_or_else(|| {
+                ConsoleError::new(localized_error(
+                    "managed_keys_disabled",
+                    "未启用数据库托管 Key",
+                ))
+            })?;
             let result = match self.kind {
                 Kind::Create => {
                     let name = required(input, "name")?;
@@ -610,6 +575,20 @@ fn identifier(id: &str) -> Result<&str, ConsoleError> {
     } else {
         Err(ConsoleError::new("Key ID 无效"))
     }
+}
+
+fn command_gateway() -> Result<Arc<Gateway>, ConsoleError> {
+    Gateway::get_facade_root()
+        .map_err(|_| ConsoleError::new(localized_error("gateway_disabled", "请启用 AI 网关")))
+}
+
+fn usage_store(gateway: &Gateway) -> Result<&UsageStore, ConsoleError> {
+    gateway.usage_store.as_ref().ok_or_else(|| {
+        ConsoleError::new(localized_error(
+            "usage_recording_disabled",
+            "未启用网关用量记录",
+        ))
+    })
 }
 
 fn storage_error(_: openrust::database::DatabaseError) -> ConsoleError {

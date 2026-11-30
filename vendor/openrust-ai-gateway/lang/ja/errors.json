@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "AI ゲートウェイを有効にしてください。",
+  "usage_recording_disabled": "ゲートウェイの使用量記録は無効です。",
+  "managed_keys_disabled": "データベースによるゲートウェイキー管理は無効です。",
   "gemini_count_duplicate_config": "生成設定フィールドは一つだけ指定してください。",
   "gemini_count_mixed_config": "生成設定は外側のリクエストフィールドと同時に指定できません。",
   "gemini_count_config_object": "生成設定はオブジェクトで指定してください。",

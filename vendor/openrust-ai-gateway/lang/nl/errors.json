@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "Schakel de AI-gateway in.",
+  "usage_recording_disabled": "Registratie van gatewaygebruik is uitgeschakeld.",
+  "managed_keys_disabled": "Beheer van gatewaysleutels via de database is uitgeschakeld.",
   "gemini_count_duplicate_config": "Geef slechts één veld met generatieconfiguratie op.",
   "gemini_count_mixed_config": "Verstuur de generatieconfiguratie zonder velden op het buitenste niveau.",
   "gemini_count_config_object": "De generatieconfiguratie moet een object zijn.",

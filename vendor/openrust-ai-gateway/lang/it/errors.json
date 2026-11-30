@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "Attiva il gateway di IA.",
+  "usage_recording_disabled": "La registrazione dell’utilizzo del gateway è disattivata.",
+  "managed_keys_disabled": "La gestione delle chiavi del gateway tramite il database è disattivata.",
   "gemini_count_duplicate_config": "Specifica un solo campo di configurazione della generazione.",
   "gemini_count_mixed_config": "Invia la configurazione della generazione senza campi esterni.",
   "gemini_count_config_object": "La configurazione della generazione deve essere un oggetto.",

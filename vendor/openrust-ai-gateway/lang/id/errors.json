@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "Aktifkan gateway AI.",
+  "usage_recording_disabled": "Pencatatan penggunaan gateway dinonaktifkan.",
+  "managed_keys_disabled": "Pengelolaan kunci gateway melalui basis data dinonaktifkan.",
   "gemini_count_duplicate_config": "Tentukan hanya satu kolom konfigurasi pembuatan.",
   "gemini_count_mixed_config": "Kirim konfigurasi pembuatan tanpa kolom permintaan luar.",
   "gemini_count_config_object": "Konfigurasi pembuatan harus berupa objek.",

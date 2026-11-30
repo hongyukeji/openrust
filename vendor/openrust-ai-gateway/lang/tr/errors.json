@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "Yapay zekâ ağ geçidini etkinleştirin.",
+  "usage_recording_disabled": "Ağ geçidi kullanım kaydı devre dışı.",
+  "managed_keys_disabled": "Veritabanı üzerinden ağ geçidi anahtar yönetimi devre dışı.",
   "gemini_count_duplicate_config": "Yalnızca bir oluşturma yapılandırması alanı belirtin.",
   "gemini_count_mixed_config": "Oluşturma yapılandırmasını dış istek alanları olmadan gönderin.",
   "gemini_count_config_object": "Oluşturma yapılandırması bir nesne olmalıdır.",

@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "Activez la passerelle IA.",
+  "usage_recording_disabled": "L’enregistrement de l’utilisation de la passerelle est désactivé.",
+  "managed_keys_disabled": "La gestion des clés de la passerelle en base de données est désactivée.",
   "gemini_count_duplicate_config": "Indiquez un seul champ de configuration de génération.",
   "gemini_count_mixed_config": "Envoyez la configuration de génération sans champs externes.",
   "gemini_count_config_object": "La configuration de génération doit être un objet.",

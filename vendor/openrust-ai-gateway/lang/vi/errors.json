@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "Hãy bật cổng AI.",
+  "usage_recording_disabled": "Tính năng ghi lại mức sử dụng cổng đang tắt.",
+  "managed_keys_disabled": "Tính năng quản lý khóa của cổng bằng cơ sở dữ liệu đang tắt.",
   "gemini_count_duplicate_config": "Chỉ chỉ định một trường cấu hình tạo nội dung.",
   "gemini_count_mixed_config": "Gửi cấu hình tạo nội dung mà không kèm các trường yêu cầu bên ngoài.",
   "gemini_count_config_object": "Cấu hình tạo nội dung phải là một đối tượng.",

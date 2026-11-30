@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "Activa la pasarela de IA.",
+  "usage_recording_disabled": "El registro de uso de la pasarela está desactivado.",
+  "managed_keys_disabled": "La gestión de claves de la pasarela mediante la base de datos está desactivada.",
   "gemini_count_duplicate_config": "Especifica un solo campo de configuración de generación.",
   "gemini_count_mixed_config": "Envía la configuración de generación sin campos externos.",
   "gemini_count_config_object": "La configuración de generación debe ser un objeto.",

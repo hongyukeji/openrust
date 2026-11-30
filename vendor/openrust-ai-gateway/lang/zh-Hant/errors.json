@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "請啟用 AI 閘道",
+  "usage_recording_disabled": "未啟用閘道用量記錄",
+  "managed_keys_disabled": "未啟用資料庫託管金鑰",
   "gemini_count_duplicate_config": "Gemini 計數只能提供一種生成設定欄位。",
   "gemini_count_mixed_config": "Gemini 計數的生成設定與外層內容不能同時提供。",
   "gemini_count_config_object": "Gemini 計數的生成設定必須是物件。",

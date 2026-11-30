@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "एआई गेटवे चालू करें।",
+  "usage_recording_disabled": "गेटवे उपयोग की रिकॉर्डिंग बंद है।",
+  "managed_keys_disabled": "डेटाबेस के ज़रिए गेटवे कुंजियों का प्रबंधन बंद है।",
   "gemini_count_duplicate_config": "जनरेशन कॉन्फ़िगरेशन के लिए केवल एक फ़ील्ड दें।",
   "gemini_count_mixed_config": "जनरेशन कॉन्फ़िगरेशन के साथ बाहरी अनुरोध फ़ील्ड न भेजें।",
   "gemini_count_config_object": "जनरेशन कॉन्फ़िगरेशन एक ऑब्जेक्ट होना चाहिए।",

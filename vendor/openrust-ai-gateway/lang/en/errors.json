@@ -1,4 +1,7 @@
 {
+  "gateway_disabled": "Enable the AI gateway.",
+  "usage_recording_disabled": "Gateway usage recording is disabled.",
+  "managed_keys_disabled": "Database-backed gateway key management is disabled.",
   "gemini_count_duplicate_config": "Specify only one generation configuration field.",
   "gemini_count_mixed_config": "Submit the generation configuration without outer request fields.",
   "gemini_count_config_object": "The generation configuration must be an object.",
