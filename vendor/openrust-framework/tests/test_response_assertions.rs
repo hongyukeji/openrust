@@ -1028,6 +1028,17 @@ async fn json_read_and_assertions_accept_explicit_path_segments() {
         response.json_at_segments(&["missing"]).unwrap(),
         json!(null)
     );
+    let items = response.collect_at_segments(&["data", "a.b"]).unwrap();
+    assert_eq!(items.get(0), Some(&json!(1)));
+    assert_eq!(items.get(1), Some(&json!(2)));
+    let data = response.collect_at_segments(&["data"]).unwrap();
+    assert_eq!(data.get("a.b"), Some(&json!([1, 2])));
+    assert!(
+        response
+            .collect_at_segments(&["missing"])
+            .unwrap()
+            .is_empty()
+    );
     fails(&response, |response| {
         response.assert_json_path_at_segments(&["data", "a.b", "0"], &json!("1"));
     });

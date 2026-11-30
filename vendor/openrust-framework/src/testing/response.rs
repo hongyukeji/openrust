@@ -473,6 +473,15 @@ impl TestResponse {
             .map(crate::support::Collection::from_value)
     }
 
+    /// 将显式路径段对应的值转换为集合。
+    pub fn collect_at_segments(
+        &self,
+        segments: &[&str],
+    ) -> Result<crate::support::Collection, serde_json::Error> {
+        self.json_at_segments(segments)
+            .map(crate::support::Collection::from_value)
+    }
+
     #[track_caller]
     pub fn assert_status(&self, expected: StatusCode) -> &Self {
         assert_eq!(self.status, expected, "{}", self.response_diagnostic());

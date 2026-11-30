@@ -65,7 +65,7 @@ Use `when` or `unless` to run assertions conditionally, and `when_else` or `unle
 
 Use `assert_json_path_where` to check a JSON value with a typed predicate. Missing paths and explicit null values both pass `Value::Null` to the predicate.
 
-`json_at(Some("data.items"))` reads a path from the decoded response. Use `collect(None)` for the whole response or `collect(Some("data.items"))` for a path as a keyed collection. Both return an error for malformed JSON or a root of `null` or `false`. A missing or null path in a valid response produces an empty collection.
+`json_at(Some("data.items"))` reads a path from the decoded response. Use `collect(None)` for the whole response or `collect(Some("data.items"))` for a path as a keyed collection. Both return an error for malformed JSON or a root of `null` or `false`. A missing or null path in a valid response produces an empty collection. Use `collect_at_segments(&["data", "a.b"])` when a field name contains a dot.
 
 ## Session and validation assertions
 
