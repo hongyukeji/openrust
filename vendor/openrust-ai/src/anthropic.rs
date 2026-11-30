@@ -31,11 +31,16 @@ impl AnthropicTextProvider {
         environment: Arc<Environment>,
         http: Arc<Factory>,
     ) -> AiResult<Self> {
+        let authorization = if config.get("auth").is_some_and(|auth| auth == "bearer") {
+            Authorization::AnthropicBearer
+        } else {
+            Authorization::Anthropic
+        };
         Ok(Self(Arc::new(Connection::new(
             config,
             environment,
             http,
-            Authorization::Anthropic,
+            authorization,
         )?)))
     }
 

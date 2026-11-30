@@ -1274,6 +1274,8 @@ Use `Reranking::fake([])?` to generate a fake ranking without an outbound reques
 
 ## Cohere, OpenRouter, and Azure OpenAI presets {#additional-provider-presets}
 
+Set a named Messages connection’s `driver` to `anthropic` and `auth` to `bearer` when the upstream uses Bearer authentication. Use `key_env` to reference the credential and set the versioned base URL, such as `https://api.moonshot.ai/anthropic/v1` for Kimi Messages.
+
 For Cohere text generation, set `AI_PROVIDER=cohere-chat`, `COHERE_API_KEY`, and `COHERE_CHAT_MODEL`. This preset uses Cohere's Chat Completions compatibility endpoint for buffered and streamed text. Use `COHERE_CHAT_URL` to override the endpoint. The `cohere` preset uses the native API for embeddings and reranking.
 
 For OpenRouter media, set `OPENROUTER_API_KEY` and select an appropriate model for each operation.

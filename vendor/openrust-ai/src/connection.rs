@@ -138,6 +138,7 @@ pub(crate) enum Authorization {
     Bearer,
     ApiKey,
     Anthropic,
+    AnthropicBearer,
     Gemini,
     ElevenLabs,
 }
@@ -253,7 +254,10 @@ impl Connection {
         {
             request = request.replace_headers(headers);
         }
-        if matches!(self.authorization, Authorization::Anthropic) {
+        if matches!(
+            self.authorization,
+            Authorization::Anthropic | Authorization::AnthropicBearer
+        ) {
             request = request.with_header(
                 "anthropic-version".parse().expect("valid header name"),
                 self.config
@@ -266,7 +270,7 @@ impl Connection {
             request = oauth.authorize(request);
         } else if let Some(token) = self.credential()? {
             let api_key_header = match self.authorization {
-                Authorization::Bearer => None,
+                Authorization::Bearer | Authorization::AnthropicBearer => None,
                 Authorization::ApiKey => Some("api-key"),
                 Authorization::Anthropic => Some("x-api-key"),
                 Authorization::Gemini => Some("x-goog-api-key"),

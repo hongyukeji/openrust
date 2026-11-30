@@ -401,6 +401,12 @@ async fn anthropic_messages_uses_files_from_the_original_connection() -> TestRes
                 let mut config = support::config(path, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
                 ai["providers"]["other-anthropic"] = ai["providers"]["anthropic"].clone();
+                ai["providers"]["kimi-messages"] = json!({
+                    "driver": "anthropic",
+                    "auth": "bearer",
+                    "key_env": "KIMI_MESSAGES_FIXTURE_KEY",
+                    "url": "https://kimi.fixture.invalid/anthropic/v1"
+                });
                 ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);
                 config.insert("database".into(), json!({"default":"sqlite","connections":{
@@ -409,6 +415,15 @@ async fn anthropic_messages_uses_files_from_the_original_connection() -> TestRes
                 Ok(config)
             })
             .with_routing(Routing::default().web(|| {
+                Route::get("/kimi-messages", || async {
+                    let response = agent("")
+                        .prompt_with("Read", file_options("kimi-messages"))
+                        .await
+                        .unwrap();
+                    assert_eq!(response.text, "ok");
+                    assert_eq!(response.usage.prompt_tokens, Some(2));
+                    "verified"
+                })?;
                 Route::get("/anthropic-files", || async {
                     let options = file_options("anthropic");
                     let mut attachments = Vec::new();
@@ -455,12 +470,25 @@ async fn anthropic_messages_uses_files_from_the_original_connection() -> TestRes
             }))
     })?;
     fs::write(app.root().join(".env.testing"),
-        "ANTHROPIC_URL=https://anthropic.fixture.invalid/v1\nANTHROPIC_API_KEY=fixture-key\n")?;
+        "ANTHROPIC_URL=https://anthropic.fixture.invalid/v1\nANTHROPIC_API_KEY=fixture-key\nKIMI_MESSAGES_FIXTURE_KEY=kimi-fixture-key\n")?;
     app.artisan(["migrate", "--force"]).await.assert_successful();
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
     let factory = app.app().make::<Factory>().await?;
     factory.fake(move |request| {
+        if request.url().host_str() == Some("kimi.fixture.invalid") {
+            assert_eq!(request.url().path(), "/anthropic/v1/messages");
+            assert_eq!(request.headers()["authorization"], "Bearer kimi-fixture-key");
+            assert_eq!(request.headers()["anthropic-version"], "2023-06-01");
+            assert!(!request.headers().contains_key("x-api-key"));
+            return Some(Ok(ClientResponse::new(
+                StatusCode::OK,
+                http::HeaderMap::new(),
+                json!({"model":"fixture","content":[{"type":"text","text":"ok"}],
+                    "stop_reason":"end_turn","usage":{"input_tokens":2,"output_tokens":1}})
+                    .to_string(),
+            )));
+        }
         assert_eq!(request.headers()["x-api-key"], "fixture-key");
         let call = observed.fetch_add(1, Ordering::SeqCst);
         let response = if let Some((id, mime)) = [
@@ -498,6 +526,7 @@ async fn anthropic_messages_uses_files_from_the_original_connection() -> TestRes
         Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), response.to_string())))
     });
     app.get("/anthropic-files").await?.assert_ok();
+    app.get("/kimi-messages").await?.assert_ok();
     assert_eq!(calls.load(Ordering::SeqCst), 6);
     Ok(())
 }

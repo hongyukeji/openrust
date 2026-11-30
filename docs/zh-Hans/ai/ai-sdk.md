@@ -1274,6 +1274,8 @@ let result = Reranking::of(["配送", "换货", "退货"])?
 
 ## Cohere、OpenRouter 和 Azure OpenAI 预设 {#additional-provider-presets}
 
+上游 Messages 端点使用 Bearer 鉴权时，在具名连接中将 `driver` 设为 `anthropic`，`auth` 设为 `bearer`。用 `key_env` 引用凭据变量，并设置带版本的基础 URL，例如 Kimi Messages 的 `https://api.moonshot.ai/anthropic/v1`。
+
 Cohere 文本生成使用 `AI_PROVIDER=cohere-chat`、`COHERE_API_KEY` 和 `COHERE_CHAT_MODEL`。该预设通过 Cohere 的 Chat Completions 兼容端点提供普通与流式文本。用 `COHERE_CHAT_URL` 覆写端点。`cohere` 预设继续使用原生向量和重排序接口。
 
 使用 OpenRouter 媒体功能时，设置 `OPENROUTER_API_KEY`，并为各项操作选用对应模型。
