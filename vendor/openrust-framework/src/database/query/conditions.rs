@@ -746,6 +746,42 @@ impl Conditions {
         self.0.push((boolean, predicate));
     }
 
+    pub(in crate::database) fn add_dynamic_where(
+        &mut self,
+        method: &str,
+        values: Vec<Value>,
+    ) -> DatabaseResult<()> {
+        let finder = method
+            .strip_prefix("where")
+            .filter(|finder| !finder.is_empty())
+            .ok_or(DatabaseError::InvalidQuery("dynamic where method"))?;
+        let mut columns = Vec::new();
+        let mut start = 0;
+        let mut or = false;
+        for (index, _) in finder.char_indices() {
+            let suffix = &finder[index..];
+            let connector = ["And", "Or"].into_iter().find(|connector| {
+                suffix
+                    .strip_prefix(*connector)
+                    .and_then(|rest| rest.as_bytes().first())
+                    .is_some_and(u8::is_ascii_uppercase)
+            });
+            if let Some(connector) = connector {
+                columns.push((or, &finder[start..index]));
+                start = index + connector.len();
+                or = connector == "Or";
+            }
+        }
+        columns.push((or, &finder[start..]));
+        if columns.iter().any(|(_, column)| column.is_empty()) || columns.len() > values.len() {
+            return Err(DatabaseError::InvalidQuery("dynamic where arguments"));
+        }
+        for ((or, column), value) in columns.into_iter().zip(values) {
+            self.compare(or, &crate::support::Str::snake(column, "_"), "=", value);
+        }
+        Ok(())
+    }
+
     pub(super) fn compare(&mut self, or: bool, column: &str, operator: &str, value: Value) {
         self.push(or, Predicate::Value(column.into(), operator.into(), value));
     }

@@ -406,6 +406,19 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let mut dynamic = q();
+    assert!(
+        dynamic
+            .dynamic_where("whereIdOrTenant", vec![2.into()])
+            .is_err()
+    );
+    dynamic
+        .dynamic_where(
+            "whereIdOrTenantAndDeletedAt",
+            vec![2.into(), 1.into(), Value::Null],
+        )
+        .unwrap();
+    assert_eq!(ids(dynamic.get().await.unwrap()), [1]);
     if matches!(db.get_driver_name(), "mysql" | "mariadb") {
         let mut exact = q().without_global_scopes();
         exact.where_binary("label", "Blue");

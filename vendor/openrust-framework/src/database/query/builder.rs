@@ -222,6 +222,12 @@ impl<'connection> Builder<'connection> {
 
     predicate_methods!();
 
+    /// 按动态方法名追加等值条件，保留 And 与 Or 的连接顺序。
+    pub fn dynamic_where(mut self, method: &str, values: Vec<Value>) -> DatabaseResult<Self> {
+        self.predicates.add_dynamic_where(method, values)?;
+        Ok(self)
+    }
+
     pub fn get_connection(&self) -> &Connection {
         self.executor.source()
     }

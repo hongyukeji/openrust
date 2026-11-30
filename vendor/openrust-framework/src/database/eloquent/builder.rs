@@ -594,6 +594,12 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 根据动态方法名追加模型查询条件。
+    pub fn dynamic_where(&mut self, method: &str, values: Vec<Value>) -> DatabaseResult<&mut Self> {
+        self.predicates.add_dynamic_where(method, values)?;
+        Ok(self)
+    }
+
     pub fn where_nested(
         &mut self,
         configure: impl FnOnce(query::Conditions) -> query::Conditions,

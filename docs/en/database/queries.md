@@ -157,6 +157,8 @@ Use `r#where(column, operator, value)` for `where`, since `where` is reserved in
 
 Call `merge_wheres(&other)` to append another Query Builder's WHERE predicates and bindings in order, without adding parentheses.
 
+Use `dynamic_where("whereFirstNameOrOrderNumber", vec!["Ada".into(), 7.into()])?` on a Query or Eloquent builder to build equality predicates from a Laravel-style method name. `And` and `Or` preserve SQL precedence, and null values produce `IS NULL`.
+
 `where_like` accepts a case-sensitivity flag. `where_date` and `where_time` use `jiff::civil::Date` and `jiff::civil::Time`. Use `to_sql()` and `get_bindings()` to inspect the SQL and parameters in execution order. Eloquent queries expose the same date and time predicates, including the `or_where_*` variants.
 
 ```rust

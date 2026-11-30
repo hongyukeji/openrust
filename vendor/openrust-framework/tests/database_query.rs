@@ -23,6 +23,44 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn dynamic_where_binds_in_order_and_preserves_boolean_precedence() {
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    db.statement(
+        "create table dynamic_items (id integer, first_name text, order_number integer, deleted_at text)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "insert into dynamic_items values (1,'Ada',3,'deleted'),(2,'Grace',7,null),(3,'Grace',7,'deleted')",
+        &[],
+    )
+    .await
+    .unwrap();
+    let query = db
+        .table("dynamic_items")
+        .dynamic_where(
+            "whereFirstNameOrOrderNumberAndDeletedAt",
+            vec!["Ada".into(), 7.into(), Value::Null, 99.into()],
+        )
+        .unwrap()
+        .order_by("id", "asc");
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [Value::from("Ada"), Value::from(7)]
+    );
+    assert_eq!(
+        query.pluck("id").await.unwrap(),
+        [Value::from(1), Value::from(2)]
+    );
+    assert!(
+        db.table("dynamic_items")
+            .dynamic_where("where", vec![])
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn query_metadata_reports_explicit_projection_and_outer_union_pagination() {
     let db = connection(json!({"driver":"sqlite","database":":memory:"}));
     let query = db.table("items");
