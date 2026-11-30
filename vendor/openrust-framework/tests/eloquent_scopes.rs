@@ -344,6 +344,20 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_year("occurred_at", "=", 2026);
     assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
 
+    let mut ranges = q().select(["id"]);
+    ranges
+        .where_between_columns("id", ["tenant", "id"])
+        .where_integer_in_raw("id", vec![1, 2])
+        .where_integer_not_in_raw("id", vec![])
+        .or_where_between_columns("id", ["tenant", "id"])
+        .or_where_not_between_columns("id", ["tenant", "id"])
+        .or_where_integer_in_raw("id", vec![2])
+        .or_where_integer_not_in_raw("id", vec![3]);
+    assert_eq!(ids(ranges.get().await.unwrap()), [1]);
+    let mut excluded = q().select(["id"]);
+    excluded.where_not_between_columns("id", ["id", "id"]);
+    assert!(excluded.get().await.unwrap().is_empty());
+
     let mut json_predicates = q().select(["id"]);
     json_predicates
         .where_json_contains("preferences->tags", json!("blue"))
