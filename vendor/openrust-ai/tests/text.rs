@@ -575,6 +575,44 @@ fn anthropic_file_history_survives_process_restart() -> TestResult {
     )
 }
 
+#[tokio::test]
+async fn openrouter_workspace_files_are_not_prompt_attachments() -> TestResult {
+    let (url, server) = upstream(
+        "GET",
+        "/private/v1/files/or_file_report",
+        vec![(200, json!({"id":"or_file_report","filename":"report.pdf",
+            "mime_type":"application/pdf","downloadable":false}))],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/workspace-file", || async {
+                    let file = openrust_ai::Files::get("or_file_report", Some("openrouter"))
+                        .await
+                        .unwrap();
+                    assert_eq!(file.id(), "or_file_report");
+                    assert_eq!(file.provider(), "openrouter");
+                    assert!(matches!(
+                        file.attachment(),
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    Response::empty(StatusCode::NO_CONTENT)
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("OPENROUTER_URL={url}\nOPENROUTER_API_KEY=local-fixture-key\n"),
+    )?;
+    assert_eq!(app.get("/workspace-file").await?.status(), StatusCode::NO_CONTENT);
+    server.await?;
+    Ok(())
+}
+
 fn file_history_provider(protocol: &str) -> &str {
     match protocol {
         "interactions" => "gemini",
