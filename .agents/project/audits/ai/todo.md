@@ -389,6 +389,7 @@
   - [x] Windows 三库验证 SDK 回退耗尽及备用连接成功两种路径，每个调用关联两个独立尝试，仅成功尝试产生下游应收。
 - [x] **B04 xAI 语音合成字符计费**。本地三库已验收字符口径、Unicode、费率快照、上游成本、下游应收、硬预算、失败证据与对账，详见[网关验收记录](gateway.md#gw-04-xai-合成字符计量计费与对账)。正式账号和账单留在 E09。
 - [ ] **B05 搜索与供应商工具计费**。按适用的次数或用量单位结算，验证多轮、重试和重复事件。
+  - [x] 网关账本保存 xAI 报告的 `x_search_calls`。同一 Windows x64 Release 测试制品通过 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验收。两轮 Responses 分别保留 1 次与明确零，独立 X 搜索同时保留调用次数、帖子数和用户数。重复终态只结算一次。日志和制品摘要见 `target/tmp/ai-s01-bedrock-event/` 下的 `b05-xai-search-calls-release*`。
   - [x] 网关账本保存 xAI 终态用量中的 `document_search_calls`。同一 Windows x64 Release HTTP 测试制品在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过。两个 Responses 回合分别保留明确零与 2 次，重复终态仅结算一次，负数和缺失字段保持未知。费用沿用供应商报告的总金额。日志和制品摘要见 `target/tmp/ai-s01-bedrock-event/` 下的 `b05-xai-document-search-release*`。[xAI 工具用量字段](https://docs.x.ai/developers/tools/x-search#usage-counts)
   - [x] xAI 独立搜索按成功请求计下游应收。Windows 三库验证已报告成本、缺失成本和失败应收。
   - [x] Windows 三库验证独立搜索账本同时保存请求次数、供应商工具总次数及 X 搜索的帖子与用户计数。

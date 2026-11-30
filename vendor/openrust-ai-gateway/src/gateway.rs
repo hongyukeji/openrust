@@ -1692,6 +1692,7 @@ impl Call {
                     ),
                     ("x_posts_fetched", &detail["x_posts_fetched"]),
                     ("x_users_fetched", &detail["x_users_fetched"]),
+                    ("x_search_calls", &detail["x_search_calls"]),
                     ("document_search_calls", &detail["document_search_calls"]),
                 ] {
                     if let Some(count) = value.as_u64() {
