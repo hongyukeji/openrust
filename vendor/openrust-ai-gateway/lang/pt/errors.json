@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Uma tentativa não liquidada exige comprovante confirmado do custo do fornecedor.",
+  "budget_charge_pending": "A cobrança do gateway ainda precisa ser conciliada.",
+  "budget_net_out_of_range": "A cobrança líquida está fora da faixa de liquidação do orçamento.",
+  "budget_currency_unconfirmed": "A moeda da cobrança não foi confirmada.",
+  "budget_currency_mismatch": "A moeda do orçamento do gateway difere da moeda da cobrança.",
+  "budget_settlement_unsaved": "O registro da conciliação do orçamento não foi salvo.",
   "budget_reconcile_input_invalid": "A referência de conciliação ou o responsável pela auditoria é inválido.",
   "budget_reservation_missing": "Não foi encontrada uma reserva de orçamento correspondente no gateway.",
   "budget_charge_missing": "Não foi encontrada uma cobrança correspondente no gateway.",

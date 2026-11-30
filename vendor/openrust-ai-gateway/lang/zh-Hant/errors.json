@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "未結算的嘗試需要已確認的供應商費用證據",
+  "budget_charge_pending": "AI 閘道費用仍待核對",
+  "budget_net_out_of_range": "費用淨額超出可結算的預算範圍",
+  "budget_currency_unconfirmed": "待核對的費用沒有已確認的幣別",
+  "budget_currency_mismatch": "AI 閘道預算幣別與帳目不一致",
+  "budget_settlement_unsaved": "AI 閘道預算核對記錄未儲存",
   "budget_reconcile_input_invalid": "AI 閘道預算核對的憑據或操作者無效",
   "budget_reservation_missing": "找不到對應的 AI 閘道預算預留",
   "budget_charge_missing": "找不到對應的 AI 閘道費用記錄",

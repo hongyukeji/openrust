@@ -16,6 +16,12 @@ const TABLE: &str = "ai_gateway_budget_settlements";
 const INVALID_INPUT: &str = "AI 网关预算核对的凭据或操作者无效";
 const RESERVATION_MISSING: &str = "未找到对应的 AI 网关预算预占";
 const CHARGE_MISSING: &str = "未找到对应的 AI 网关费用记录";
+const EVIDENCE_REQUIRED: &str = "未结算的尝试需要已确认的供应商费用证据";
+const CHARGE_PENDING: &str = "AI 网关费用仍待核对";
+const NET_OUT_OF_RANGE: &str = "费用净额超出可结算的预算范围";
+const CURRENCY_UNCONFIRMED: &str = "待核对的费用没有确认币种";
+const CURRENCY_MISMATCH: &str = "AI 网关预算币种与账目不一致";
+const SETTLEMENT_UNSAVED: &str = "AI 网关预算核对记录未保存";
 
 pub(crate) fn console_error(error: DatabaseError) -> ConsoleError {
     use crate::localization::error as localized_error;
@@ -29,6 +35,24 @@ pub(crate) fn console_error(error: DatabaseError) -> ConsoleError {
         }
         DatabaseError::InvalidQuery(CHARGE_MISSING) => {
             localized_error("budget_charge_missing", CHARGE_MISSING)
+        }
+        DatabaseError::InvalidQuery(EVIDENCE_REQUIRED) => {
+            localized_error("budget_evidence_required", EVIDENCE_REQUIRED)
+        }
+        DatabaseError::InvalidQuery(CHARGE_PENDING) => {
+            localized_error("budget_charge_pending", CHARGE_PENDING)
+        }
+        DatabaseError::InvalidQuery(NET_OUT_OF_RANGE) => {
+            localized_error("budget_net_out_of_range", NET_OUT_OF_RANGE)
+        }
+        DatabaseError::InvalidQuery(CURRENCY_UNCONFIRMED) => {
+            localized_error("budget_currency_unconfirmed", CURRENCY_UNCONFIRMED)
+        }
+        DatabaseError::InvalidQuery(CURRENCY_MISMATCH) => {
+            localized_error("budget_currency_mismatch", CURRENCY_MISMATCH)
+        }
+        DatabaseError::InvalidQuery(SETTLEMENT_UNSAVED) => {
+            localized_error("budget_settlement_unsaved", SETTLEMENT_UNSAVED)
         }
         DatabaseError::InvalidQuery(reason) => reason.to_owned(),
         _ => localized_error("budget_reconcile_failed", "无法核对网关预算"),
@@ -164,9 +188,7 @@ async fn reconcile_attempt(
                 .and_then(|proof| proof.amount.as_ref())
                 .is_none())
     {
-        return Err(DatabaseError::InvalidQuery(
-            "未结算的尝试需要已确认的供应商费用证据",
-        ));
+        return Err(DatabaseError::InvalidQuery(EVIDENCE_REQUIRED));
     }
     let original = optional_text(charge, "amount")?;
     let base = actual
@@ -176,14 +198,14 @@ async fn reconcile_attempt(
         Some(adjustments) => adjustments.net(),
         None => base.map(Amount::ledger).transpose()?,
     }
-    .ok_or(DatabaseError::InvalidQuery("AI 网关费用仍待核对"))?;
+    .ok_or(DatabaseError::InvalidQuery(CHARGE_PENDING))?;
     let amount_atoms = amount
         .atoms()
         .filter(|value| *value >= 0)
-        .ok_or(DatabaseError::InvalidQuery("费用净额超出可结算的预算范围"))?;
+        .ok_or(DatabaseError::InvalidQuery(NET_OUT_OF_RANGE))?;
     let currency = optional_text(charge, "currency")?
         .or_else(|| actual.and_then(|proof| proof.currency))
-        .ok_or(DatabaseError::InvalidQuery("待核对的费用没有确认币种"))?;
+        .ok_or(DatabaseError::InvalidQuery(CURRENCY_UNCONFIRMED))?;
 
     let previous = transaction
         .table(TABLE)
@@ -222,7 +244,7 @@ async fn reconcile_attempt(
         .await?
         .ok_or(DatabaseError::InvalidScalar)?;
     if text(&counter, "currency")? != currency {
-        return Err(DatabaseError::InvalidQuery("AI 网关预算币种与账目不一致"));
+        return Err(DatabaseError::InvalidQuery(CURRENCY_MISMATCH));
     }
     let (booked, released) = if amount_atoms <= reserved {
         let released = if previously_booked.is_none() {
@@ -277,7 +299,7 @@ async fn reconcile_attempt(
         ])])
         .await?
     {
-        return Err(DatabaseError::InvalidQuery("AI 网关预算核对记录未保存"));
+        return Err(DatabaseError::InvalidQuery(SETTLEMENT_UNSAVED));
     }
     let row = transaction
         .table(TABLE)

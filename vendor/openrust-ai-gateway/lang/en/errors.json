@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "An unsettled attempt requires confirmed supplier cost evidence.",
+  "budget_charge_pending": "The gateway charge still needs reconciliation.",
+  "budget_net_out_of_range": "The net charge is outside the budget settlement range.",
+  "budget_currency_unconfirmed": "The charge has no confirmed currency.",
+  "budget_currency_mismatch": "The gateway budget currency differs from the charge currency.",
+  "budget_settlement_unsaved": "The budget reconciliation record was not saved.",
   "budget_reconcile_input_invalid": "The reconciliation reference or audit actor is invalid.",
   "budget_reservation_missing": "No matching gateway budget reservation was found.",
   "budget_charge_missing": "No matching gateway charge was found.",

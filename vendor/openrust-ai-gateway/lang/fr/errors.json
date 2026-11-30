@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Une tentative non réglée exige un justificatif confirmé des coûts du fournisseur.",
+  "budget_charge_pending": "Les frais de la passerelle doivent encore être rapprochés.",
+  "budget_net_out_of_range": "Le montant net est hors de la plage de règlement du budget.",
+  "budget_currency_unconfirmed": "La devise des frais n’a pas été confirmée.",
+  "budget_currency_mismatch": "La devise du budget de la passerelle diffère de celle des frais.",
+  "budget_settlement_unsaved": "Le rapprochement budgétaire n’a pas été enregistré.",
   "budget_reconcile_input_invalid": "La référence de rapprochement ou l’auteur de l’opération d’audit est invalide.",
   "budget_reservation_missing": "Aucune réservation de budget correspondante n’a été trouvée dans la passerelle.",
   "budget_charge_missing": "Aucun frais correspondant n’a été trouvé dans la passerelle.",

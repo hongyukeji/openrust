@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Lần thử chưa quyết toán cần chứng từ chi phí nhà cung cấp đã được xác nhận.",
+  "budget_charge_pending": "Khoản phí của cổng vẫn cần được đối soát.",
+  "budget_net_out_of_range": "Phí ròng nằm ngoài phạm vi quyết toán ngân sách.",
+  "budget_currency_unconfirmed": "Đơn vị tiền tệ của khoản phí chưa được xác nhận.",
+  "budget_currency_mismatch": "Đơn vị tiền tệ của ngân sách cổng khác với đơn vị của khoản phí.",
+  "budget_settlement_unsaved": "Bản ghi đối soát ngân sách chưa được lưu.",
   "budget_reconcile_input_invalid": "Mã tham chiếu đối soát hoặc người thực hiện cho mục đích kiểm toán không hợp lệ.",
   "budget_reservation_missing": "Không tìm thấy khoản dự trù ngân sách tương ứng của cổng.",
   "budget_charge_missing": "Không tìm thấy khoản phí tương ứng của cổng.",

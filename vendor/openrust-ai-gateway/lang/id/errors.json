@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Percobaan yang belum diselesaikan memerlukan bukti biaya penyedia yang terkonfirmasi.",
+  "budget_charge_pending": "Biaya gateway masih harus direkonsiliasi.",
+  "budget_net_out_of_range": "Biaya bersih berada di luar rentang penyelesaian anggaran.",
+  "budget_currency_unconfirmed": "Mata uang biaya belum dikonfirmasi.",
+  "budget_currency_mismatch": "Mata uang anggaran gateway berbeda dari mata uang biaya.",
+  "budget_settlement_unsaved": "Catatan rekonsiliasi anggaran tidak disimpan.",
   "budget_reconcile_input_invalid": "Referensi rekonsiliasi atau pelaku audit tidak valid.",
   "budget_reservation_missing": "Reservasi anggaran gateway yang sesuai tidak ditemukan.",
   "budget_charge_missing": "Biaya gateway yang sesuai tidak ditemukan.",

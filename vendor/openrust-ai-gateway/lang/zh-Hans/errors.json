@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "未结算的尝试需要已确认的供应商费用证据",
+  "budget_charge_pending": "AI 网关费用仍待核对",
+  "budget_net_out_of_range": "费用净额超出可结算的预算范围",
+  "budget_currency_unconfirmed": "待核对的费用没有确认币种",
+  "budget_currency_mismatch": "AI 网关预算币种与账目不一致",
+  "budget_settlement_unsaved": "AI 网关预算核对记录未保存",
   "budget_reconcile_input_invalid": "AI 网关预算核对的凭据或操作者无效",
   "budget_reservation_missing": "未找到对应的 AI 网关预算预占",
   "budget_charge_missing": "未找到对应的 AI 网关费用记录",

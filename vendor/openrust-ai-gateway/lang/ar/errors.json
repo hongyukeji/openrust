@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "تتطلب المحاولة غير المسوّاة إثباتًا مؤكدًا لتكلفة المورّد.",
+  "budget_charge_pending": "لا تزال رسوم البوابة بحاجة إلى المطابقة.",
+  "budget_net_out_of_range": "صافي الرسوم خارج نطاق تسوية الميزانية.",
+  "budget_currency_unconfirmed": "لم تُؤكّد عملة الرسوم.",
+  "budget_currency_mismatch": "عملة ميزانية البوابة تختلف عن عملة الرسوم.",
+  "budget_settlement_unsaved": "لم يُحفظ سجل مطابقة الميزانية.",
   "budget_reconcile_input_invalid": "مرجع المطابقة أو منفّذ عملية التدقيق غير صالح.",
   "budget_reservation_missing": "لم يُعثر على حجز ميزانية مطابق في البوابة.",
   "budget_charge_missing": "لم يُعثر على رسوم مطابقة في البوابة.",

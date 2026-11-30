@@ -4414,6 +4414,7 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             serde_json::from_str::<Value>(&imported.stdout)?["entries"][0]["state"],
             "unmatched"
         );
+        app.app().set_locale("ja").await?;
         let rejected = app
             .artisan([
                 "ai:gateway:budget:reconcile",
@@ -4423,7 +4424,12 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
                 "--actor=fixture",
             ])
             .await;
-        assert_ne!(rejected.status, 0);
+        assert_eq!(rejected.status, 1);
+        assert_eq!(
+            rejected.stderr.trim(),
+            "ゲートウェイの料金は引き続き照合が必要です。"
+        );
+        app.app().set_locale("en").await?;
         let retained = app
             .artisan(["ai:gateway:budget:show", "openai", "--account"])
             .await;
@@ -4502,6 +4508,23 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             assert_eq!(result.status, 1);
             assert_eq!(result.stderr.trim(), expected);
         }
+        assert!(
+            db.table("ai_gateway_budgets")
+                .r#where("currency", "=", "USD")
+                .update([("currency".into(), "EUR".into())].into())
+                .await? > 0
+        );
+        let mismatch = app
+            .artisan([
+                reconcile,
+                attempt,
+                "--direction=cost",
+                "--reference=locale-currency-mismatch",
+                "--actor=fixture",
+            ])
+            .await;
+        assert_eq!(mismatch.status, 1);
+        assert_eq!(mismatch.stderr.trim(), "ゲートウェイ予算と料金の通貨が一致しません。");
         assert_eq!(
             db.table("ai_gateway_charges")
                 .r#where("attempt_id", "=", attempt)

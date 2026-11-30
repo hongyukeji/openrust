@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "未精算の試行には、確認済みのプロバイダー費用証憑が必要です。",
+  "budget_charge_pending": "ゲートウェイの料金は引き続き照合が必要です。",
+  "budget_net_out_of_range": "料金の純額が予算精算の範囲外です。",
+  "budget_currency_unconfirmed": "料金の通貨が確認されていません。",
+  "budget_currency_mismatch": "ゲートウェイ予算と料金の通貨が一致しません。",
+  "budget_settlement_unsaved": "予算照合の記録を保存できませんでした。",
   "budget_reconcile_input_invalid": "照合の参照番号または監査用の操作者が無効です。",
   "budget_reservation_missing": "対応するゲートウェイの予算予約が見つかりませんでした。",
   "budget_charge_missing": "対応するゲートウェイの料金記録が見つかりませんでした。",

@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Kesinleşmemiş bir deneme için onaylı sağlayıcı maliyet kanıtı gerekir.",
+  "budget_charge_pending": "Ağ geçidi ücreti hâlâ mutabakat bekliyor.",
+  "budget_net_out_of_range": "Net ücret bütçe hesaplaşma aralığının dışında.",
+  "budget_currency_unconfirmed": "Ücretin para birimi doğrulanmamış.",
+  "budget_currency_mismatch": "Ağ geçidi bütçesinin para birimi ücretinkinden farklı.",
+  "budget_settlement_unsaved": "Bütçe mutabakat kaydı kaydedilmedi.",
   "budget_reconcile_input_invalid": "Mutabakat referansı veya denetim için belirtilen işlem sahibi geçersiz.",
   "budget_reservation_missing": "Eşleşen ağ geçidi bütçe rezervasyonu bulunamadı.",
   "budget_charge_missing": "Eşleşen ağ geçidi ücreti bulunamadı.",

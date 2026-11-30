@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Een niet-afgerekende poging vereist bevestigd bewijs van leverancierskosten.",
+  "budget_charge_pending": "De gatewaykosten moeten nog worden afgestemd.",
+  "budget_net_out_of_range": "De nettokosten vallen buiten het afrekenbereik van het budget.",
+  "budget_currency_unconfirmed": "De valuta van de kosten is niet bevestigd.",
+  "budget_currency_mismatch": "De budgetvaluta van de gateway wijkt af van de valuta van de kosten.",
+  "budget_settlement_unsaved": "De budgetafstemming is niet opgeslagen.",
   "budget_reconcile_input_invalid": "De afstemmingsreferentie of de uitvoerder voor de audit is ongeldig.",
   "budget_reservation_missing": "Er is geen overeenkomende budgetreservering in de gateway gevonden.",
   "budget_charge_missing": "Er zijn geen overeenkomende kosten in de gateway gevonden.",

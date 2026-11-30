@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Un tentativo non liquidato richiede una prova confermata dei costi del fornitore.",
+  "budget_charge_pending": "L’addebito del gateway deve ancora essere riconciliato.",
+  "budget_net_out_of_range": "L’addebito netto è fuori dall’intervallo di liquidazione del budget.",
+  "budget_currency_unconfirmed": "La valuta dell’addebito non è confermata.",
+  "budget_currency_mismatch": "La valuta del budget del gateway differisce da quella dell’addebito.",
+  "budget_settlement_unsaved": "La registrazione della riconciliazione del budget non è stata salvata.",
   "budget_reconcile_input_invalid": "Il riferimento di riconciliazione o l’operatore indicato per l’audit non è valido.",
   "budget_reservation_missing": "Non è stata trovata una riserva di budget corrispondente nel gateway.",
   "budget_charge_missing": "Non è stato trovato un addebito corrispondente nel gateway.",

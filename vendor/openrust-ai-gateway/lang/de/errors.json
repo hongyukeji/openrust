@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Ein nicht abgerechneter Versuch erfordert einen bestätigten Nachweis der Anbieterkosten.",
+  "budget_charge_pending": "Die Gateway-Gebühr muss noch abgeglichen werden.",
+  "budget_net_out_of_range": "Die Nettogebühr liegt außerhalb des Budgetabrechnungsbereichs.",
+  "budget_currency_unconfirmed": "Für die Gebühr wurde keine Währung bestätigt.",
+  "budget_currency_mismatch": "Die Gateway-Budgetwährung weicht von der Gebührenwährung ab.",
+  "budget_settlement_unsaved": "Der Budgetabgleich wurde nicht gespeichert.",
   "budget_reconcile_input_invalid": "Die Abgleichreferenz oder die ausführende Person für das Audit ist ungültig.",
   "budget_reservation_missing": "Es wurde keine passende Budgetreservierung des Gateways gefunden.",
   "budget_charge_missing": "Es wurde keine passende Gebühr des Gateways gefunden.",

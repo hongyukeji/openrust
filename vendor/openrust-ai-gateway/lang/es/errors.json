@@ -1,4 +1,10 @@
 {
+  "budget_evidence_required": "Un intento sin liquidar requiere un comprobante confirmado del coste del proveedor.",
+  "budget_charge_pending": "El cargo de la pasarela aún debe conciliarse.",
+  "budget_net_out_of_range": "El cargo neto está fuera del rango de liquidación del presupuesto.",
+  "budget_currency_unconfirmed": "El cargo no tiene una moneda confirmada.",
+  "budget_currency_mismatch": "La moneda del presupuesto de la pasarela difiere de la del cargo.",
+  "budget_settlement_unsaved": "No se guardó el registro de conciliación del presupuesto.",
   "budget_reconcile_input_invalid": "La referencia de conciliación o la persona indicada para la auditoría no es válida.",
   "budget_reservation_missing": "No se encontró una reserva de presupuesto correspondiente en la pasarela.",
   "budget_charge_missing": "No se encontró un cargo correspondiente en la pasarela.",
