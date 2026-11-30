@@ -580,6 +580,12 @@ SDK Agent 透過自有閘道使用 xAI 原生工具時，在 `ai.providers` 新�
 
 託管 Key 輪替後保留歷史。替換環境 Key 後，新憑證開始累積自己的歷史。維運人員可透過 Artisan 帳本查詢先前記錄及上游明細。
 
+#### 拉取 OpenAI 組織每日成本 {#pull-openai-costs}
+
+將 `OPENAI_ADMIN_API_KEY` 設定為具備組織成本讀取權限的憑證，再執行 `./artisan ai:gateway:billing:pull-openai <day> <project> <provider> --actor=operator`。日期使用已過去的 UTC 午夜 Unix 秒或 `yesterday`。指令依幣別匯入指定專案的每日金額。確認帳期資料完整後傳入 `--complete`。
+
+使用相同參數重試可從已儲存的分頁繼續，或重試匯入已下載的報表。游標失效或需要重新取得尚未匯入的報表時，加 `--restart` 從首頁拉取。更正已成功匯入的報表時，使用較高的 `--revision`。
+
 #### 匯入供應商成本證據 {#import-cost-evidence}
 
 用 `./artisan ai:gateway:billing:import invoice.json --actor=operator` 匯入包含逐請求金額的供應商帳單。指令依 UTC 時間範圍、具名連線與上游請求 ID 比對。時間範圍包含起始時間，排除結束時間。

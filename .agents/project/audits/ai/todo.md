@@ -451,6 +451,7 @@
   - [x] Windows 三库验证账本按 UTC 半开区间归集基础费用及调账，按币种与方向返回净额和待定笔数。
   - [x] Windows 三库验证合并两天时同一基础费用仅计入一次，结束秒的调账完整归入下一窗口。
 - [ ] **B10 正式供应商报表接入**。可授权获取的报表验证获取、调度、断点恢复和更正，其余继续沿用 Artisan 导入。权限与正式账单条件随供应商实机记录。
+  - [x] 三语 SDK 指南补齐 OpenAI 组织成本拉取、断点续拉、`--restart` 和报表版本更正。文档站构建通过，三语页面均生成 `pull-openai-costs` 锚点。日志见 `target/tmp/ai-f01-approval-docs/b10-openai-cost-guide-build.log`。
   - [x] 修复 OpenAI 组织成本已拉完但导入失败时的 `--restart`。Windows x64 Release 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 验证同版本内容冲突后，普通重试重用已下载的断点，显式重拉从首页请求。上游恢复为原金额后，导入识别为重复并清除断点。日志与制品摘要见 `target/tmp/ai-s01-bedrock-event/` 下的 `b10-openai-cost-import-restart-release*`。
   - [x] DeepSeek [官方用量与成本文件人工导入](gateway.md#gw-04-deepseek-正式用量与小时账单)通过，按报表原有小时粒度核对。
   - [x] Windows 三库验证 Artisan 报表分批断点续传、重复页去重和更正版本保留原记录。

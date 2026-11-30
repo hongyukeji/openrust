@@ -580,6 +580,12 @@ With the same Key used for generation, call `GET /v1/usage?days=7` using Bearer 
 
 Managed Keys retain their usage history after rotation. Replacing an environment Key starts a new history for its new credential. The operator's Artisan ledger includes earlier attempts and upstream details.
 
+#### Pull daily OpenAI organization costs {#pull-openai-costs}
+
+Set `OPENAI_ADMIN_API_KEY` to a credential with organization cost access and run `./artisan ai:gateway:billing:pull-openai <day> <project> <provider> --actor=operator`. Use a past UTC midnight as Unix seconds or `yesterday`. The command imports daily totals by currency for the selected project. Use `--complete` once the reporting window is confirmed complete.
+
+Retry with the same arguments to resume from the saved page or retry import of an already downloaded report. Add `--restart` to fetch from the first page again when a cursor expires or a downloaded report needs to be replaced before import. Use a higher `--revision` to import a correction to a report that was already accepted.
+
 #### Import provider cost evidence {#import-cost-evidence}
 
 Use `./artisan ai:gateway:billing:import invoice.json --actor=operator` for a provider statement with per-request amounts. The command matches the named provider and its request ID within the UTC time window. The start is inclusive and the end is exclusive.
