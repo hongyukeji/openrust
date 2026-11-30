@@ -38,6 +38,14 @@ pub(super) fn qualify_column(table: &str, column: &str) -> String {
     format!("{table}.{column}")
 }
 
+pub(crate) fn model_identity(model: &impl Model) -> (&Value, &'static str, Option<&str>) {
+    (
+        model.get_key().unwrap_or(&Value::Null),
+        model.get_table(),
+        model.get_connection_name(),
+    )
+}
+
 /// A model type implemented by the application.
 pub trait Model: Sized + Send + Sync + 'static {
     fn metadata() -> &'static ModelMetadata;
@@ -1290,9 +1298,7 @@ pub trait Model: Sized + Send + Sync + 'static {
 
     /// Compares the primary key, table, and connection name of two models.
     fn is(&self, other: &impl Model) -> bool {
-        self.get_key().unwrap_or(&Value::Null) == other.get_key().unwrap_or(&Value::Null)
-            && self.get_table() == other.get_table()
-            && self.get_connection_name() == other.get_connection_name()
+        model_identity(self) == model_identity(other)
     }
 
     fn is_not(&self, other: &impl Model) -> bool {

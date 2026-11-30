@@ -115,6 +115,7 @@ test.with_response_capture(ResponseCaptureOptions {
 `assert_view_has_all(&bindings)` 支持在同一批中混用字段选择器和具名预期值。整数选择器按十进制字段名查找。
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中检查字段存在、值相等和谓词条件。断言按传入顺序执行。
 使用 `assert_view_missing_any` 检查列表中是否至少缺少一个字段。空列表通过，显式空值视为字段存在。
+用 `ViewValue::from_model(&model)?` 绑定 Eloquent 模型，再用 `assert_view_has_model("record", &expected)` 比较主键、表名和连接。模板从只读快照读取模型的序列化属性。把模型快照作为预期值传入 `assert_view_has` 时，也使用同样的身份比较。
 
 `get_cookie(name, decrypt)` 返回第一个同名响应 Cookie 及解析后的属性。读取框架加密的 Cookie 时传入 `true`。Cookie 缺失时返回 `Ok(None)`，值无效时返回错误。
 

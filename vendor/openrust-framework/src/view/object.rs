@@ -7,6 +7,10 @@ use crate::{
         EnvironmentQuery, EnvironmentResult, ParameterKey, ParameterOverrides, ParameterValue,
     },
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
+    database::{
+        DatabaseResult, Value,
+        eloquent::{Model, model_identity},
+    },
     foundation::Application,
     support::facades::{App, Facade, WeakContextSnapshot, context_snapshot},
 };
@@ -60,6 +64,26 @@ impl ObjectValue {
             context: context_snapshot().downgrade(),
         }
     }
+
+    pub(super) fn from_model(model: &impl Model) -> DatabaseResult<Self> {
+        let (key, table, connection) = model_identity(model);
+        let properties = model
+            .to_array()?
+            .into_iter()
+            .map(|(name, value)| (name, ViewValue::from(value)))
+            .collect();
+        Ok(Self::new(Arc::new(ModelViewObject {
+            key: key.clone(),
+            table,
+            connection: connection.map(str::to_owned),
+            properties,
+        })))
+    }
+
+    pub(crate) fn model_identity(&self) -> Option<(&Value, &'static str, Option<&str>)> {
+        let model = (&*self.value as &dyn std::any::Any).downcast_ref::<ModelViewObject>()?;
+        Some((&model.key, model.table, model.connection.as_deref()))
+    }
     fn check(&self) -> ViewResult<()> {
         if !self.context.is_current() {
             Err(render_error("视图服务对象已离开所属应用或请求作用域。"))
@@ -100,6 +124,23 @@ impl ObjectValue {
     ) -> ViewResult<ViewValue> {
         self.check()?;
         self.value.call_async(method, arguments).await
+    }
+}
+
+struct ModelViewObject {
+    key: Value,
+    table: &'static str,
+    connection: Option<String>,
+    properties: super::ViewData,
+}
+
+impl ViewObject for ModelViewObject {
+    fn properties(&self) -> Option<&super::ViewData> {
+        Some(&self.properties)
+    }
+
+    fn call(&self, _: &str, _: &[ViewValue]) -> ViewResult<ViewValue> {
+        Err(render_error("视图模型快照仅提供属性读取。"))
     }
 }
 impl fmt::Debug for ObjectValue {

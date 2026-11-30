@@ -55,6 +55,7 @@ pub(crate) use fields::FieldModel;
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use metadata::ModelMetadata;
+pub(crate) use model::model_identity;
 pub use model::{Model, ModelKeyType};
 pub use named_relations::{MissingRelation, NamedRelations};
 pub use observer::Observer;

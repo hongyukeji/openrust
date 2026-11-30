@@ -102,6 +102,13 @@ impl ViewValue {
         Self::Instance(super::ObjectValue::new(value))
     }
 
+    /// 将模型的公开属性和身份绑定为只读视图快照。
+    pub fn from_model(
+        model: &impl crate::database::eloquent::Model,
+    ) -> crate::database::DatabaseResult<Self> {
+        super::ObjectValue::from_model(model).map(Self::Instance)
+    }
+
     pub fn is_null(&self) -> bool {
         matches!(self, Self::Null)
     }

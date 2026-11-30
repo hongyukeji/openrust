@@ -1,5 +1,6 @@
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _},
+    database::eloquent::{Model, ModelMetadata, ModelState},
     foundation::configuration::Routing,
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode, StreamedJson},
     routing::{RouteGroup, RouteParameter, SignatureMode},
@@ -115,9 +116,41 @@ fn cookie_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
         Ok(response)
     })
 }
+struct CardRecord(ModelState);
+
+impl Model for CardRecord {
+    fn metadata() -> &'static ModelMetadata {
+        static METADATA: ModelMetadata = ModelMetadata::new("card_records");
+        &METADATA
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
+
+fn card_record(id: impl Into<openrust::database::Value>, name: &str) -> CardRecord {
+    let mut record = CardRecord::new_instance(Default::default()).unwrap();
+    record.set_attribute("id", id).set_attribute("name", name);
+    record
+}
+
 fn page() -> openrust::view::View {
     openrust::view::view("card")
         .with("user", json!({"name":"Ada","nil":null}))
+        .with(
+            "record",
+            ViewValue::from_model(&card_record(7_i64, "Ada")).unwrap(),
+        )
+        .with("record_json", json!({"id":7,"name":"Ada"}))
         .with("01", "literal")
         .with("1", ViewValue::Null)
         .with("-4", "negative")
@@ -386,11 +419,11 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
 async fn view_assertions_retain_actual_creator_composer_shared_and_native_values() {
     let mut app = app();
     app.boot().await.unwrap();
-    let root = app.app().base_path();
+    let root = app.app().base_path().to_path_buf();
     std::fs::create_dir_all(root.join("resources/views")).unwrap();
     std::fs::write(
         root.join("resources/views/card.blade.html"),
-        "{{ $user['name'] }} {{ $created }} {{ $composed }} {{ $shared }}",
+        "{{ $user['name'] }} {{ $created }} {{ $composed }} {{ $shared }} {{ $record->name }}",
     )
     .unwrap();
     let factory = app
@@ -411,7 +444,7 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     response
         .assert_ok()
         .assert_view_is("card")
-        .assert_content("Ada creator composer shared")
+        .assert_content("Ada creator composer shared Ada")
         .assert_view_has("user.name", Some(&ViewValue::from("Ada")))
         .assert_view_has("user.nil", None)
         .assert_view_has("created", Some(&"creator".into()))
@@ -422,6 +455,39 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         .assert_view_has_where("user.nil", ViewValue::is_null)
         .assert_view_has_where("user.other", ViewValue::is_null)
         .assert_view_missing("user.other");
+    let same_row = card_record(7_i64, "Updated");
+    response
+        .assert_view_has_model("record", &same_row)
+        .assert_view_has("record", Some(&ViewValue::from_model(&same_row).unwrap()));
+    let mut other_table = card_record(7_i64, "Ada");
+    other_table.set_table("other_cards");
+    let database = openrust::database::DatabaseManager::new(
+        std::sync::Arc::new(openrust::config::Repository::new(
+            [(
+                "database".into(),
+                json!({"default":"alternate","connections":{"alternate":{"driver":"sqlite","database":":memory:"}}}),
+            )]
+            .into(),
+        )),
+        root,
+    );
+    let connection = database.connection(None).unwrap();
+    let mut other_connection =
+        CardRecord::new_instance_on(&connection, Default::default()).unwrap();
+    other_connection.set_attribute("id", 7_i64);
+    for expected in [
+        card_record(8_i64, "Ada"),
+        card_record("7", "Ada"),
+        other_table,
+        other_connection,
+    ] {
+        fails(&response, |response| {
+            response.assert_view_has_model("record", &expected);
+        });
+    }
+    fails(&response, |response| {
+        response.assert_view_has_model("record_json", &same_row);
+    });
     assert_eq!(response.view_data(Some("user"))["name"], "Ada");
     assert_eq!(response.view_data(None)["created"], "creator");
     let response = response.with_exceptions([openrust::contracts::debug::SharedException::new(

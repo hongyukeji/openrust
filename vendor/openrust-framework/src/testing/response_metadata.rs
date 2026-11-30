@@ -2,6 +2,10 @@ use super::{ContentValues, TestResponse};
 use crate::{
     contracts::routing::UrlGenerator as _,
     cookie::{Cookie, CookieError, CookieOptions, CookieValuePrefix, SameSite},
+    database::{
+        Value as DatabaseValue,
+        eloquent::{Model, model_identity},
+    },
     http::{Body, Request, ResponseKind},
     routing::{RouteParameter, SignatureMode, SignatureQueryFilter},
     view::ViewValue,
@@ -401,6 +405,9 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_view_has(&self, key: &str, expected: Option<&ViewValue>) -> &Self {
+        if let Some(identity) = expected.and_then(view_model_identity) {
+            return self.assert_view_model_identity(key, identity);
+        }
         let actual = view_path(&self.view().data, key);
         if let Some(expected) = expected.filter(|value| !value.is_null()) {
             let actual = actual.unwrap_or(&ViewValue::Null);
@@ -422,6 +429,27 @@ impl TestResponse {
                 self.response_diagnostic()
             );
         }
+        self
+    }
+
+    /// 按主键、表和连接断言字段绑定的 Eloquent 模型身份。
+    #[track_caller]
+    pub fn assert_view_has_model(&self, key: &str, expected: &impl Model) -> &Self {
+        self.assert_view_model_identity(key, model_identity(expected))
+    }
+
+    #[track_caller]
+    fn assert_view_model_identity(
+        &self,
+        key: &str,
+        expected: (&DatabaseValue, &'static str, Option<&str>),
+    ) -> &Self {
+        let actual = view_path(&self.view().data, key).and_then(view_model_identity);
+        assert!(
+            actual == Some(expected),
+            "视图字段 {key} 的模型身份不匹配{}",
+            self.response_diagnostic()
+        );
         self
     }
 
@@ -512,6 +540,13 @@ impl TestResponse {
         );
         self
     }
+}
+
+fn view_model_identity(value: &ViewValue) -> Option<(&DatabaseValue, &'static str, Option<&str>)> {
+    let ViewValue::Instance(object) = value else {
+        return None;
+    };
+    object.model_identity()
 }
 
 fn view_path<'a>(data: &'a crate::view::ViewData, path: &str) -> Option<&'a ViewValue> {
