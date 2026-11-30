@@ -311,7 +311,12 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     BudgetScope::Group(group) => gateway.group_budget(group),
                     BudgetScope::Account(account) => gateway.account_budget(account),
                 }
-                .ok_or_else(|| ConsoleError::new("此分组或连接未配置货币预算"))?;
+                .ok_or_else(|| {
+                    ConsoleError::new(localized_error(
+                        "budget_not_configured",
+                        "此分组或连接未配置货币预算",
+                    ))
+                })?;
                 let store = usage_store(&gateway)?;
                 let balance = store
                     .budget_balance(scope, budget)
@@ -330,11 +335,11 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let gateway = command_gateway()?;
                 let store = usage_store(&gateway)?;
                 let id = required(input, "attempt-id")?.to_ascii_uppercase();
-                identifier(&id).map_err(|_| ConsoleError::new("用量尝试 ID 无效"))?;
+                identifier(&id).map_err(|_| ConsoleError::new(localized_error("budget_attempt_id_invalid", "用量尝试 ID 无效")))?;
                 let direction = match argument(input, "direction") {
                     Some("cost") => Direction::Cost,
                     Some("receivable") => Direction::Receivable,
-                    _ => return Err(ConsoleError::new("请用 --direction 指定费用方向")),
+                    _ => return Err(ConsoleError::new(localized_error("budget_direction_invalid", "请用 --direction 指定费用方向"))),
                 };
                 let reference = required(input, "reference")?.to_owned();
                 let actor = required(input, "actor")?.to_owned();
@@ -523,17 +528,26 @@ impl Command for KeyCommand {
                         || name.chars().count() > 128
                         || name.chars().any(char::is_control)
                     {
-                        return Err(ConsoleError::new("Key 名称无效"));
+                        return Err(ConsoleError::new(localized_error(
+                            "key_name_invalid",
+                            "Key 名称无效",
+                        )));
                     }
                     if !gateway.has_group(group) {
-                        return Err(ConsoleError::new("网关分组未配置"));
+                        return Err(ConsoleError::new(localized_error(
+                            "key_group_missing",
+                            "网关分组未配置",
+                        )));
                     }
                     let created_at = now();
                     let expires_at = positive(input, "expires-in")?
                         .map(|ttl| {
-                            created_at
-                                .checked_add(ttl)
-                                .ok_or_else(|| ConsoleError::new("Key 有效期过长"))
+                            created_at.checked_add(ttl).ok_or_else(|| {
+                                ConsoleError::new(localized_error(
+                                    "key_expiry_too_long",
+                                    "Key 有效期过长",
+                                ))
+                            })
                         })
                         .transpose()?;
                     let key = KeyRecord {
@@ -554,14 +568,20 @@ impl Command for KeyCommand {
                     let id = identifier(required(input, "id")?)?;
                     let token = credential()?;
                     if !store.rotate(id, &token).await.map_err(storage_error)? {
-                        return Err(ConsoleError::new("Key 已失效，或其状态已更新"));
+                        return Err(ConsoleError::new(localized_error(
+                            "key_rotate_conflict",
+                            "Key 已失效，或其状态已更新",
+                        )));
                     }
                     json!({"id":id,"token":token})
                 }
                 Kind::Revoke => {
                     let id = identifier(required(input, "id")?)?;
                     if !store.revoke(id).await.map_err(storage_error)? {
-                        return Err(ConsoleError::new("Key 不存在或已撤销"));
+                        return Err(ConsoleError::new(localized_error(
+                            "key_revoke_missing",
+                            "Key 不存在或已撤销",
+                        )));
                     }
                     json!({"id":id,"revoked":true})
                 }
@@ -639,7 +659,10 @@ fn identifier(id: &str) -> Result<&str, ConsoleError> {
     if id.len() == 26 && id.bytes().all(|byte| digits.contains(&byte)) {
         Ok(id)
     } else {
-        Err(ConsoleError::new("Key ID 无效"))
+        Err(ConsoleError::new(localized_error(
+            "key_id_invalid",
+            "Key ID 无效",
+        )))
     }
 }
 
@@ -658,7 +681,10 @@ fn usage_store(gateway: &Gateway) -> Result<&UsageStore, ConsoleError> {
 }
 
 fn storage_error(_: openrust::database::DatabaseError) -> ConsoleError {
-    ConsoleError::new("无法访问网关 Key 存储，请检查迁移和数据库连接")
+    ConsoleError::new(localized_error(
+        "key_storage_failed",
+        "无法访问网关 Key 存储，请检查迁移和数据库连接",
+    ))
 }
 
 fn write_json(output: &mut Output, value: Value) -> Result<(), ConsoleError> {
