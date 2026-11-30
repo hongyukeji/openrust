@@ -227,3 +227,5 @@ Windows x64 的 Docker 29.9.3 使用仓库原 Dockerfile、冻结提交 6a7874a3
 镜像配置用户为 10001:10001，容器 uname 返回 aarch64。11 份许可与冻结源码及构建工具链原件的 SHA-256 分别一致。package:discover 列出九扩展。隔离 SQLite 执行 58 项迁移并确认重跑幂等，独立数据库 Worker 执行一次后待处理及失败队列均为零。配置和路由缓存前后 /up、/、/api 返回 200，SIGTERM 后状态 0。缓存后的应用使用签名 Reverb 发布，WebSocket 收到预期事件。隔离回环 OTLP Collector 解码 200 个 Span 和 7 条指标记录，包含 HTTP、独立 Artisan 和耗时。正式目标宿主、托管服务和发布授权仍按各自验收项推进。
 
 初次构建基础镜像认证超时，分别拉取原标签后重试通过。签名验收首次缺失兼容的 WebSocket 客户端，使用项目内依赖后通过。后续 HTTP 失败发生在未迁移的隔离验收应用，补齐 SQLite 迁移及缓存后重测通过。原始日志在 target/tmp/goal-extension-linux-current-release/。
+
+在 Windows x64 的 Docker Desktop 中复用上述冻结镜像，以 Linux ARM64 仿真、禁用容器网络及独立 SQLite 完成迁移。每次调用启动新容器，通过 `webhook-client:inspect` 验证失败摘要、异常脱敏及尝试页，通过 `webhook-server:inspect --transport=1` 验证持久耗时。两端均验证其他范围不可读取，SQLite 导出一致。原计划验证 `pulse:check`，该九扩展镜像未启用 Pulse 与 Telescope，Artisan 命令清单已核对。Pulse 的 Linux 优化构建验收仍需包含两包的制品。日志见 `target/tmp/goal-extension-linux-current-release/pulse-vapor-dc48c929/`。
