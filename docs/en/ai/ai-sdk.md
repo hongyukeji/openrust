@@ -1058,6 +1058,8 @@ Agents and tools are generated under `app/ai/agents` and `app/ai/tools`. Declare
 
 Declare reusable middleware with `Agent::middleware`, or pass it to an anonymous Agent using `with_middleware`. For each generation step, `PendingStep` exposes the selected model, step number, previous steps and usage. Call `next.run(step)` to continue. Use `with_model`, `with_instructions` and `only_tools` to change that step.
 
+Use `step.with_max_tokens(Some(512))` to set the output token limit for the current step, or `step.with_max_tokens(None)` to use the provider's default behavior for that step.
+
 Implement `handle` for buffered calls and `handle_stream` for streaming calls. The generated middleware stub includes both. In `handle_stream`, `NextStreamStep::run` returns a `StepResult` that keeps the upstream stream live. Use `StepResult::then` to inspect the terminal response or `StepResult::from_response` to supply a response from middleware. A middleware that defines only `handle` returns `StreamingMiddlewareNotSupported` on a streaming call.
 
 Call `result.response().await` to inspect a complete step before returning it. This buffers that step and preserves its events for the caller. Return `StepResult::stop()` before `next.run` to end the stream with a cancellation status. The response retains the steps and usage already produced.

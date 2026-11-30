@@ -1058,6 +1058,8 @@ Agent 和工具分别生成到 `app/ai/agents` 和 `app/ai/tools`。在父模块
 
 在 Agent 上通过 `Agent::middleware` 配置中间件，匿名 Agent 则使用 `with_middleware`。生成的每一步都会收到 `PendingStep`，其中包含当前模型、步骤编号、已完成步骤和用量。调用 `next.run(step)` 继续执行。用 `with_model`、`with_instructions` 和 `only_tools` 修改当前步骤。
 
+使用 `step.with_max_tokens(Some(512))` 设置当前步骤的输出 Token 上限，或用 `step.with_max_tokens(None)` 恢复该步骤的供应商默认行为。
+
 非流式调用实现 `handle`，流式调用实现 `handle_stream`。生成的中间件模板包含两个入口。在 `handle_stream` 中，`NextStreamStep::run` 返回持续读取上游的 `StepResult`。用 `StepResult::then` 读取终帧响应，也可用 `StepResult::from_response` 由中间件直接返回结果。只实现 `handle` 的中间件用于流式调用时会返回 `StreamingMiddlewareNotSupported`。
 
 可在返回前用 `result.response().await` 读取完整步骤。这会缓冲该步并将事件保留给调用方。要结束流，在调用 `next.run` 前返回 `StepResult::stop()`，流会以取消状态结束，响应保留已经产生的步骤和用量。

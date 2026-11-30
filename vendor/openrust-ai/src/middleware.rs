@@ -151,6 +151,11 @@ impl<'a> PendingStep<'a> {
         self
     }
 
+    pub fn with_max_tokens(mut self, max_tokens: Option<u32>) -> Self {
+        self.options.max_tokens = max_tokens;
+        self
+    }
+
     pub fn with_provider_options(mut self, options: ProviderOptions) -> Self {
         self.provider_options = Some(Cow::Owned(options));
         self

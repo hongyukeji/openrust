@@ -195,6 +195,8 @@ Anthropic Messages 与 Gemini GenerateContent 已接入同一个原生非流式�
 
 ## AI-03 单步 Agent 中间件与 AI-04 模板
 
+固定 Laravel `PendingStep::withMaxTokens` 对应 Rust 的 `PendingStep::with_max_tokens(Option<u32>)`。Windows x64 通过 HTTP Agent 和回环 Chat 上游验证普通请求依次覆写、清除和恢复 Agent 默认上限，保留温度参数。流式请求也按中间件指定的上限出站。工具与 UI 流共 35 项通过，三语站点构建和 12 项浏览器检查通过。日志见 `target/tmp/ai-f01-step-max/` 下的 `windows.log`、`docs-build-final.log` 和 `docs-browser.log`。上游 `PendingStep::withTools` 支持替换本步工具集合，Rust 当前可用 `only_tools` 和 `without_tools` 筛选已注册工具，完整替换仍待 F01 核对。[固定 Laravel PendingStep](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingStep.php)
+
 固定 `HasMiddleware::middleware` 在 Rust 普通 Agent 契约上由 `Agent::middleware` 装配，匿名 Agent 提供 `with_middleware`。复用框架异步 Pipeline；中间件可以读取 `PendingStep` 的编号、模型、历史、累积用量和调用 ID，在本步修改模型、指令、历史或筛选工具，再调用 `NextStep::run` 继续并处理结果。实际执行核对本步启用的应用工具，即使上游仍返回被禁用的工具，也只记录失败。HTTP Kernel 加本地上游验收三步修改、上下文与工具约束。
 
 `make:agent-middleware` 生成到 `app/ai/middleware`，Agent 中间件模板加到 `ai-stubs`。独立 Artisan 验证生成、发布及生成文件编译后的真实调用。

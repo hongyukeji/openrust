@@ -3165,12 +3165,13 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
                         assert_eq!(step.tools()[0].name, "lookup");
                         step.with_model("first-step")
                             .with_instructions("Inspect the catalog")
+                            .with_max_tokens(Some(32))
                             .with_provider_options(options(0.75))
                     }
                     1 => {
                         assert_eq!(step.usage.prompt_tokens, Some(2));
                         assert!(!step.steps[0].results[0].failed);
-                        step.without_tools(&["lookup"])
+                        step.with_max_tokens(None).without_tools(&["lookup"])
                     }
                     2 => {
                         assert!(step.is_final_step);
@@ -3215,6 +3216,11 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
                         .with_middleware(vec![middleware.clone()])
                         .with_provider_options("deepseek", options(0.25))
                         .with_provider_options("openai", options(0.5))
+                        .with_generation_options(openrust_ai::TextGenerationOptions {
+                            max_tokens: Some(64),
+                            temperature: Some(0.5),
+                            ..Default::default()
+                        })
                         .with_max_steps(3);
                     let response = agent.prompt("Check demo.").await.unwrap();
                     assert_eq!(response.text, "available (checked)");
@@ -3248,6 +3254,10 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
     assert_eq!(requests[0]["frequency_penalty"], 0.75);
     assert_eq!(requests[1]["frequency_penalty"], 0.25);
     assert_eq!(requests[2]["frequency_penalty"], 0.25);
+    assert_eq!(requests[0]["max_tokens"], 32);
+    assert!(requests[1].get("max_tokens").is_none());
+    assert_eq!(requests[2]["max_tokens"], 64);
+    assert!(requests.iter().all(|request| request["temperature"] == 0.5));
     assert_eq!(requests[0]["messages"][0]["content"], "Inspect the catalog");
     assert_eq!(requests[1]["model"], "default-model");
     assert_eq!(requests[1]["tools"], json!([]));
@@ -3283,6 +3293,7 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
                 let finished = self.finished.clone();
                 let step = step
                     .with_model("rewritten")
+                    .with_max_tokens(Some(24))
                     .with_instructions("Use the fixture");
                 Ok(next.run(step).await?.then(move |response| {
                     assert_eq!(response.text.as_deref(), Some("streamed"));
@@ -3332,6 +3343,7 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
     let requests = requests.await?;
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0]["model"], "rewritten");
+    assert_eq!(requests[0]["max_tokens"], 24);
     assert_eq!(requests[0]["messages"][0]["content"], "Use the fixture");
     assert_eq!(requests[0]["messages"][1]["content"], "Send fixture");
     Ok(())
