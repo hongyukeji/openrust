@@ -179,6 +179,30 @@ async fn date_comparisons_use_each_fields_format_and_compare_fractional_instants
 }
 
 #[tokio::test]
+async fn date_comparison_wildcards_follow_each_rules_parameter_contract() {
+    let rows = json!([
+        {"start":"2024-06-01", "end":"2024-06-02"},
+        {"start":"2024-03-01", "end":"2024-03-02"}
+    ]);
+    for (attribute, rule, expected) in [
+        ("rows.*.end", "after:rows.*.start", true),
+        ("rows.*.start", "date_equals:rows.*.start", false),
+        ("rows.0.start", "date_equals:rows.0.start", true),
+        ("rows.0.start", "date_equals:dates.*", true),
+    ] {
+        let mut validator = Factory::default()
+            .make(
+                Data::new(json!({"rows":rows, "dates":{"*":"2024-06-01"}})).unwrap(),
+                RuleSet::parse([(attribute, rule)]).unwrap(),
+                Default::default(),
+                Default::default(),
+            )
+            .unwrap();
+        assert_eq!(validator.passes().await.unwrap(), expected, "{rule}");
+    }
+}
+
+#[tokio::test]
 async fn ascii_and_scalar_rule_absence_nullable_and_required_follow_validation_lifecycle() {
     for (value, expected) in [
         (json!("hello"), true),

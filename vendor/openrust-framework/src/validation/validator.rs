@@ -1372,7 +1372,19 @@ impl Validator {
             }
             (Kind::DateComparison { name, parameter }, Some(value)) => {
                 let context = super::date_rules::DateContext::new()?;
-                let other = dependent_path(pattern, attribute, parameter)?;
+                let other = if *name == "date_equals" {
+                    let mut field = String::new();
+                    for segment in path::parse(parameter)? {
+                        let key = match &segment {
+                            path::Segment::Key(key) => key.as_str(),
+                            path::Segment::Any => "*",
+                        };
+                        field = path::join(&field, key)?;
+                    }
+                    field
+                } else {
+                    dependent_path(pattern, attribute, parameter)?
+                };
                 let get_format = |field: &str| -> ValidationResult<Option<&str>> {
                     for (pattern, rules) in &self.rules.fields {
                         if self
