@@ -193,6 +193,34 @@ def verify(binary, receive=False, driver="sqlite"):
         error = artisan("webhook-server:recover", "--scope=acceptance", succeeds=False)
         assert "delivery.policy" in error, error
         assert snapshot() == before_recovery
+
+        delivery_id = hashlib.sha256(b"transport-diagnostic-fixture").hexdigest()
+        insert("""
+            insert into webhook_deliveries
+            (id, scope_key, snapshot, digest, state, maximum_tries, timeout_seconds, available_at, deadline)
+            values (?, ?, 'private-snapshot', 'digest', 'pending', 3, 10, ?, ?)
+            """, [(delivery_id, scope, now, now + 3600)])
+        insert("""
+            insert into webhook_delivery_attempts
+            (id, delivery_id, number, outcome, started_at, finished_at, transfer_time_micros)
+            values (?, ?, ?, 'unknown', ?, ?, ?)
+            """, [
+                ("diagnostic-measured", delivery_id, 1, now, now, 1234),
+                ("diagnostic-legacy", delivery_id, 2, now, now, None),
+            ])
+        before_inspect = snapshot()
+        for name, attempt, expected in (
+            ("acceptance", 1, dict(transfer_time_micros=1234, transport_failure=None)),
+            ("acceptance", 2, dict(transfer_time_micros=None, transport_failure=None)),
+            ("acceptance", 3, None),
+            ("other", 1, None),
+        ):
+            report = json.loads(artisan(
+                "webhook-server:inspect", delivery_id, f"--scope={name}", f"--transport={attempt}"
+            ))
+            assert report == expected, report
+            assert snapshot() == before_inspect
+        print("PASS 独立 Artisan 从数据库只读查询出站传输诊断。")
     print("PASS 出站预演只读返回候选，实际恢复要求应用注册投递策略。")
 
 
