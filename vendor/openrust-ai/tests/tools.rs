@@ -1958,14 +1958,16 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
     }
     impl RemembersConversations for Catalog {}
 
-    let output = |token, text| {
+    let output = |token, text, call_id, name| {
         json!([
             {"type":"reasoning","id":token,"encrypted_content":token,"summary":[]},
+            {"type":"custom_tool_call","id":format!("ctc_{text}"),"call_id":call_id,
+                "name":name,"input":"fixture input","status":"completed"},
             {"type":"message","role":"assistant","content":[{"type":"output_text","text":text}]}
         ])
     };
-    let first = output("encrypted-buffered", "buffered");
-    let second = output("encrypted-streamed", "streamed");
+    let first = output("encrypted-buffered", "buffered", "as_fixture", "pdf_search");
+    let second = output("encrypted-streamed", "streamed", "xs_fixture", "x_keyword_search");
     let plain = json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"done"}]}]}).to_string();
     let stream = [
         json!({"type":"response.output_text.delta","delta":"streamed"}),
@@ -2048,17 +2050,21 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
         assert_eq!(request["include"], json!(["reasoning.encrypted_content"]));
     }
     assert_eq!(
-        &requests[1]["input"].as_array().unwrap()[1..3],
+        &requests[1]["input"].as_array().unwrap()[1..4],
         first.as_array().unwrap()
     );
     let resumed = requests[2]["input"].as_array().unwrap();
-    assert_eq!(&resumed[1..3], first.as_array().unwrap());
-    assert_eq!(&resumed[4..6], second.as_array().unwrap());
+    assert_eq!(&resumed[1..4], first.as_array().unwrap());
+    assert_eq!(&resumed[5..8], second.as_array().unwrap());
+    assert!(resumed.iter().all(|item| item["type"] != "custom_tool_call_output"));
     assert_eq!(requests[3]["model"], "grok-other");
     assert_eq!(requests[4]["model"], "grok-fixture");
     for request in &requests[3..] {
         let input = request["input"].as_array().unwrap();
-        assert!(input.iter().all(|item| item["type"] != "reasoning"));
+        assert!(input.iter().all(|item| !matches!(
+            item["type"].as_str(),
+            Some("reasoning" | "custom_tool_call")
+        )));
         assert_eq!(input[1]["content"], "buffered");
         assert_eq!(input[3]["content"], "streamed");
     }

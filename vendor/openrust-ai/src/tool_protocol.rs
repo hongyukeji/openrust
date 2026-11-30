@@ -321,6 +321,17 @@ fn is_tool_result(item: &Value) -> bool {
     )
 }
 
+fn xai_custom_tool_call_id(item: &Value) -> Option<&str> {
+    if item["type"] != "custom_tool_call" {
+        return None;
+    }
+    item["call_id"].as_str().filter(|id| {
+        id.strip_prefix("as_")
+            .or_else(|| id.strip_prefix("xs_"))
+            .is_some_and(|suffix| !suffix.is_empty())
+    })
+}
+
 pub(crate) fn responses_tool_results(output: &Value, xai: bool) -> Vec<crate::ProviderToolResult> {
     output
         .as_array()
@@ -328,8 +339,8 @@ pub(crate) fn responses_tool_results(output: &Value, xai: bool) -> Vec<crate::Pr
         .flatten()
         .enumerate()
         .filter_map(|(index, item)| {
-            if xai && item["type"] == "custom_tool_call"
-                && let Some(id) = item["call_id"].as_str().filter(|id| id.starts_with("as_") && id.len() > 3)
+            if xai
+                && let Some(id) = xai_custom_tool_call_id(item).filter(|id| id.starts_with("as_"))
             {
                 return Some(crate::ProviderToolResult {
                     index: index as u64,
@@ -360,6 +371,9 @@ pub(crate) fn responses_tool_results(output: &Value, xai: bool) -> Vec<crate::Pr
 }
 
 pub(crate) fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
+    let xai_hosted_tool = |item: &Value| {
+        xai && (is_tool_result(item) || xai_custom_tool_call_id(item).is_some())
+    };
     let encrypted = |item: &Value| {
         item["type"] == "reasoning"
             && item["encrypted_content"]
@@ -368,7 +382,7 @@ pub(crate) fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
     };
     if !output
         .iter()
-        .any(|item| encrypted(item) || (xai && is_tool_result(item)))
+        .any(|item| encrypted(item) || xai_hosted_tool(item))
     {
         return None;
     }
@@ -388,7 +402,7 @@ pub(crate) fn responses_replay(output: &[Value], xai: bool) -> Option<Value> {
                 }
                 reasoning
             }
-            _ if xai && is_tool_result(item) => item.clone(),
+            _ if xai_hosted_tool(item) => item.clone(),
             "file_search_call" => continue,
             "message"
                 if item["content"].as_array().is_some_and(|parts| {
