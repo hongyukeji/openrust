@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] Windows x64 Release HTTP 集成测试验收具名 `HasStructuredOutput::stream_structured` 与匿名 `StructuredAnonymousAgent::stream`、`stream_with`。回环 Responses 核对默认及显式模型、严格标记和必填 Schema。三个入口均返回原生 SSE 的 JSON 文本增量、供应商工具结果和终态用量。文本套件 23 项通过，另有文件历史夹具由父测试启动。日志见 `target/tmp/ai-s01-bedrock-event/f01-structured-stream-release.log`。
   - [x] Windows x64 Release 集成测试从 HTTP 派发具名与匿名结构化 Agent，复用现有媒体夹具的 SQLite 队列和独立 `queue:work` 进程。回环 Responses 服务确认两个任务分别恢复模型、严格标记和必填 Schema，媒体请求也通过，待办和失败表最终均为空。主测试与子进程夹具均通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-structured-worker-release.log`。
   - [x] Windows x64 Release HTTP 集成测试验证结构化 Agent 的同步队列回调。成功回调收到实际模型和可解码的响应文本，失败回调收到保留 `InvalidStructuredResponse` 的 `QueueError::Execution`。两种回调各执行一次。文本套件 23 项通过，跨进程夹具由父测试启动。日志见 `target/tmp/ai-s01-bedrock-event/f01-structured-queue-callback-release.log`。
   - [x] Windows x64 Release HTTP 集成测试验证具名结构化 Agent 的排队 Fake。空白提示在派发前被拒绝，排队记录仍为空。有效任务记录提示、连接、模型和超时，并由同步队列消费一次 Fake 响应，执行记录保留结构化 Schema。文本套件 23 项通过，跨进程夹具由父测试启动。日志见 `target/tmp/ai-s01-bedrock-event/f01-structured-queue-fake-release.log`。

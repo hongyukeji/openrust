@@ -1901,20 +1901,30 @@ async fn sdk_text_stream_reads_before_eof_and_keeps_upstream_usage() -> TestResu
 
 #[tokio::test]
 async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
-    use openrust::json_schema::JsonSchema;
+    use openrust::json_schema::{JsonSchema, JsonSchemaTypeFactory, types::ObjectType};
+    use openrust_ai::HasStructuredOutput;
+
+    struct Notice;
+
+    impl Agent for Notice {
+        fn instructions(&self) -> &str {
+            "Return a notice."
+        }
+    }
+
+    impl HasStructuredOutput for Notice {
+        fn schema(&self, schema: JsonSchemaTypeFactory) -> ObjectType {
+            schema.object([("ok", schema.boolean().required(true).into())])
+        }
+
+        fn strict_schema(&self) -> bool {
+            true
+        }
+    }
 
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/private/v1", listener.local_addr()?);
     let server = tokio::spawn(async move {
-        let (socket, _) = listener.accept().await.unwrap();
-        let (mut socket, request) = read_request(socket, "POST", "/private/v1/responses").await;
-        let request = request.unwrap();
-        assert_eq!(request["stream"], true);
-        assert_eq!(request["text"]["format"]["type"], "json_schema");
-        assert_eq!(
-            request["text"]["format"]["schema"]["properties"]["ok"]["type"],
-            "boolean"
-        );
         let response = concat!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n",
             "data: {\"type\":\"response.created\",\"response\":{\"model\":\"local\"}}\n\n",
@@ -1922,11 +1932,32 @@ async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
             "data: {\"type\":\"response.output_text.done\"}\n\n",
             "data: {\"type\":\"response.completed\",\"response\":{\"output\":[{\"type\":\"code_interpreter_call\",\"id\":\"ci_fixture\",\"status\":\"completed\",\"outputs\":[{\"type\":\"logs\",\"logs\":\"4\"}]}],\"usage\":{\"input_tokens\":2,\"output_tokens\":3}}}\n\n"
         );
-        socket
-            .get_mut()
-            .write_all(response.as_bytes())
-            .await
-            .unwrap();
+        for (model, strict) in [
+            ("local", false),
+            ("named-model", true),
+            ("anonymous-model", true),
+        ] {
+            let (socket, _) = timeout(Duration::from_secs(10), listener.accept())
+                .await
+                .unwrap()
+                .unwrap();
+            let (mut socket, request) = read_request(socket, "POST", "/private/v1/responses").await;
+            let request = request.unwrap();
+            assert_eq!(request["model"], model);
+            assert_eq!(request["stream"], true);
+            let format = &request["text"]["format"];
+            assert_eq!(format["type"], "json_schema");
+            assert_eq!(format["strict"], strict);
+            assert_eq!(format["schema"]["properties"]["ok"]["type"], "boolean");
+            if strict {
+                assert_eq!(format["schema"]["required"], json!(["ok"]));
+            }
+            socket
+                .get_mut()
+                .write_all(response.as_bytes())
+                .await
+                .unwrap();
+        }
     });
     let mut app = TestApp::create(|builder| {
         builder
@@ -1942,6 +1973,38 @@ async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
                         .unwrap()
                         .to_response()
                 })?;
+                Route::get("/named-stream", || async {
+                    Notice
+                        .stream_structured(
+                            "test",
+                            PromptOptions {
+                                provider: Some("openai"),
+                                model: Some("named-model"),
+                                timeout: Some(Duration::from_secs(10)),
+                            },
+                        )
+                        .await
+                        .unwrap()
+                        .to_response()
+                })?;
+                Route::get("/explicit-stream", || async {
+                    let schema =
+                        JsonSchema::object([("ok", JsonSchema::boolean().required(true).into())]);
+                    agent("Return a notice.")
+                        .with_schema(schema)
+                        .strict()
+                        .stream_with(
+                            "test",
+                            PromptOptions {
+                                provider: Some("openai"),
+                                model: Some("anonymous-model"),
+                                timeout: Some(Duration::from_secs(10)),
+                            },
+                        )
+                        .await
+                        .unwrap()
+                        .to_response()
+                })?;
                 Ok(())
             }))
     })?;
@@ -1951,24 +2014,26 @@ async fn responses_stream_is_exposed_as_server_sent_events() -> TestResult {
             "AI_PROVIDER=openai\nOPENAI_URL={url}\nOPENAI_API_KEY=local-fixture-key\nOPENAI_MODEL=local\n"
         ),
     )?;
-    let response = app.get("/stream").await?;
-    response.assert_ok();
-    let body = std::str::from_utf8(response.body())?;
-    let event = body
-        .lines()
-        .filter_map(|line| line.strip_prefix("data: "))
-        .take_while(|line| *line != "[DONE]")
-        .map(serde_json::from_str::<Value>)
-        .collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(event.len(), 6);
-    assert_eq!(event[2]["type"], "text_delta");
-    assert_eq!(event[2]["delta"], r#"{"ok":true}"#);
-    assert_eq!(event[4]["type"], "provider_tool_result");
-    assert_eq!(event[4]["result"]["id"], "ci_fixture");
-    assert_eq!(event[4]["result"]["code_results"][0]["logs"], "4");
-    assert_eq!(event[5]["usage"]["prompt_tokens"], 2);
-    assert!(event[5]["usage"].get("server_tool_calls").is_none());
-    assert!(body.ends_with("data: [DONE]\n\n"));
+    for path in ["/stream", "/named-stream", "/explicit-stream"] {
+        let response = app.get(path).await?;
+        response.assert_ok();
+        let body = std::str::from_utf8(response.body())?;
+        let event = body
+            .lines()
+            .filter_map(|line| line.strip_prefix("data: "))
+            .take_while(|line| *line != "[DONE]")
+            .map(serde_json::from_str::<Value>)
+            .collect::<Result<Vec<_>, _>>()?;
+        assert_eq!(event.len(), 6);
+        assert_eq!(event[2]["type"], "text_delta");
+        assert_eq!(event[2]["delta"], r#"{"ok":true}"#);
+        assert_eq!(event[4]["type"], "provider_tool_result");
+        assert_eq!(event[4]["result"]["id"], "ci_fixture");
+        assert_eq!(event[4]["result"]["code_results"][0]["logs"], "4");
+        assert_eq!(event[5]["usage"]["prompt_tokens"], 2);
+        assert!(event[5]["usage"].get("server_tool_calls").is_none());
+        assert!(body.ends_with("data: [DONE]\n\n"));
+    }
     server.await?;
     Ok(())
 }
