@@ -621,6 +621,36 @@ async fn verify(config: Json, id: &str) {
     assert_ne!(guarded.get_key(), Some(&900.into()));
     assert!(take().is_empty());
 
+    let mut custom_delete = Article::query_on(&db)
+        .on_delete(|_| async { panic!("替换后的删除回调不应执行") })
+        .on_delete(|query| async move {
+            query
+                .update([("title".into(), "custom-delete".into())].into())
+                .await
+        });
+    custom_delete.where_key(501);
+    assert_eq!(
+        custom_delete.clone_query().unwrap().delete().await.unwrap(),
+        1
+    );
+    assert_eq!(
+        db.scalar("SELECT title FROM model_event_articles WHERE id = 501", &[])
+            .await
+            .unwrap(),
+        "custom-delete".into()
+    );
+    assert_eq!(custom_delete.force_delete().await.unwrap(), 1);
+    assert_eq!(
+        db.scalar(
+            "SELECT COUNT(*) FROM model_event_articles WHERE id = 501",
+            &[]
+        )
+        .await
+        .unwrap(),
+        Value::Integer(0)
+    );
+    assert!(take().is_empty());
+
     let article = |title: &str| {
         Article::query_on(&db)
             .make([("title".into(), title.into())].into())

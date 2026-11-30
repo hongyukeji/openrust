@@ -10,8 +10,8 @@ use indexmap::IndexMap;
 
 use crate::{
     database::{
-        Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseResult, Row, Value,
-        events::with_query_caller, query,
+        Bindings, Connection, DatabaseCursor, DatabaseError, DatabaseFuture, DatabaseResult, Row,
+        Value, events::with_query_caller, query,
     },
     pagination::{
         CursorOptions, CursorPaginator, LengthAwarePaginator, Links, PageOptions, Paginator,
@@ -94,6 +94,8 @@ type HydratedQuery<M> = (
     Vec<Arc<AfterQuery<M>>>,
 );
 type OnClone<M> = dyn Fn(&mut Builder<'static, M>) -> DatabaseResult<()> + Send + Sync;
+type OnDelete<M> =
+    dyn Fn(Builder<'static, M>) -> DatabaseFuture<'static, DatabaseResult<u64>> + Send + Sync;
 type AfterPluck = dyn Fn(Vec<Value>) -> DatabaseResult<Vec<Value>> + Send + Sync;
 type AfterKeyedPluck =
     dyn Fn(ValueCollection<Value>) -> DatabaseResult<ValueCollection<Value>> + Send + Sync;
@@ -114,6 +116,7 @@ pub struct Builder<'connection, M: Model> {
     after_pluck: Vec<Arc<AfterPluck>>,
     after_keyed_pluck: Vec<Arc<AfterKeyedPluck>>,
     on_clone: Vec<Arc<OnClone<M>>>,
+    on_delete: Option<Arc<OnDelete<M>>>,
     default_counts: bool,
     removed_scopes: Vec<String>,
     scopes: Box<IndexMap<String, super::scope::ScopeEntry<M>>>,
@@ -151,6 +154,7 @@ impl<M: Model> Builder<'static, M> {
             after_pluck: self.after_pluck.clone(),
             after_keyed_pluck: self.after_keyed_pluck.clone(),
             on_clone: self.on_clone.clone(),
+            on_delete: self.on_delete.clone(),
             default_counts: self.default_counts,
             removed_scopes: self.removed_scopes.clone(),
             scopes: self.scopes.clone(),
@@ -195,6 +199,7 @@ impl<M: Model> Builder<'static, M> {
             after_pluck: Vec::new(),
             after_keyed_pluck: Vec::new(),
             on_clone: Vec::new(),
+            on_delete: None,
             default_counts: false,
             removed_scopes: Vec::new(),
             scopes: Box::new(
@@ -3909,9 +3914,22 @@ impl<M: Model> Builder<'static, M> {
         Ok(())
     }
 
+    /// 注册普通删除的替代操作。再次注册时替换此前的回调。
+    #[must_use]
+    pub fn on_delete<Fut>(mut self, callback: impl Fn(Self) -> Fut + Send + Sync + 'static) -> Self
+    where
+        Fut: Future<Output = DatabaseResult<u64>> + Send + 'static,
+    {
+        self.on_delete = Some(Arc::new(move |query| Box::pin(callback(query))));
+        self
+    }
+
     #[track_caller]
-    pub fn delete(self) -> impl Future<Output = DatabaseResult<u64>> {
+    pub fn delete(mut self) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
+            if let Some(callback) = self.on_delete.take() {
+                return callback(self).await;
+            }
             if let Some(column) = M::metadata().deleted_at {
                 let attributes =
                     soft_deletes::deletion_attributes(M::metadata(), column, &self.connection)?;
