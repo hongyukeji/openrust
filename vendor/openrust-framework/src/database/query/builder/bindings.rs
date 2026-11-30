@@ -177,6 +177,18 @@ impl Builder<'_> {
         Ok(self)
     }
 
+    /// 追加查询的 WHERE 条件和绑定，保留原有的 AND／OR 顺序。
+    pub fn merge_wheres(mut self, query: &Builder<'_>) -> DatabaseResult<Self> {
+        let kind = index(Some("where"))?;
+        let mut values = self.natural_bindings(kind)?;
+        self.change_bindings(kind, &mut values, 0);
+        let mut incoming = query.natural_bindings(kind)?;
+        query.change_bindings(kind, &mut incoming, 0);
+        values.extend(incoming);
+        self.predicates.extend(query.predicates.clone());
+        self.set_bindings(values, Some("where"))
+    }
+
     /// 从操作数中提取直接绑定的值。表达式的参数由编译该表达式的子句负责。
     pub fn clean_bindings(&self, operands: impl IntoIterator<Item = ValueOperand>) -> Vec<Value> {
         operands

@@ -49,6 +49,44 @@ async fn query_metadata_reports_explicit_projection_and_outer_union_pagination()
 }
 
 #[tokio::test]
+async fn merge_wheres_preserves_boolean_order_and_only_where_bindings() {
+    let driver = std::env::var("MERGE_WHERE_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let db = match driver.as_str() {
+        "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
+        "pgsql" => connection(json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()})),
+        _ => panic!("未知验收驱动 {driver}"),
+    };
+    db.statement("create table merge_where_items (id bigint)", &[])
+        .await
+        .unwrap();
+    db.statement("insert into merge_where_items values (1), (2), (3)", &[])
+        .await
+        .unwrap();
+    let incoming = db
+        .table("merge_where_items")
+        .select_raw("? as omitted", vec![99.into()])
+        .or_where("id", "=", 90)
+        .set_bindings(vec![2.into()], Some("where"))
+        .unwrap()
+        .r#where("id", "<", 3);
+    let query = db
+        .table("merge_where_items")
+        .r#where("id", "=", 80)
+        .set_bindings(vec![1.into()], Some("where"))
+        .unwrap()
+        .merge_wheres(&incoming)
+        .unwrap()
+        .r#where("id", ">", 1)
+        .order_by("id", "asc");
+    assert_eq!(query.get_bindings().unwrap(), [1, 2, 3, 1].map(Value::from));
+    let rows = query.get().await.unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].get("id"), Some(&1.into()));
+    assert_eq!(rows[1].get("id"), Some(&2.into()));
+}
+
+#[tokio::test]
 async fn select_expression_preserves_alias_and_bindings() {
     let driver = std::env::var("SELECT_EXPRESSION_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {

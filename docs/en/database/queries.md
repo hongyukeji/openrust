@@ -153,6 +153,8 @@ Call `union(&other)?` to remove duplicate rows, or `union_all(&other)?` to keep 
 
 Use `r#where(column, operator, value)` for `where`, since `where` is reserved in Rust. `or_where` combines predicates with OR. Group them with `where_nested` or negate the group with `where_not`. Use `where_null`, `where_not_null`, `where_in`, `where_not_in`, `where_between`, or `where_column` for those comparisons. An empty IN matches no rows. An empty NOT IN matches all rows.
 
+Call `merge_wheres(&other)` to append another Query Builder's WHERE predicates and bindings in order, without adding parentheses.
+
 `where_like` accepts a case-sensitivity flag. `where_date` and `where_time` use `jiff::civil::Date` and `jiff::civil::Time`. Use `to_sql()` and `get_bindings()` to inspect the SQL and parameters in execution order.
 
 ```rust

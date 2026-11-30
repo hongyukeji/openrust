@@ -153,6 +153,8 @@ pub async fn latest_posts(connection: &Connection) -> DatabaseResult<Vec<Row>> {
 
 Rust 中 `where` 是關鍵字，使用 `r#where(column, operator, value)` 對應 `where`。`or_where` 用 OR 連接條件，用 `where_nested` 加上括號分組，用 `where_not` 否定分組。可用 `where_null`、`where_not_null`、`where_in`、`where_not_in`、`where_between` 或 `where_column` 表達對應比較。空 IN 不符合任何資料列，空 NOT IN 符合所有資料列。
 
+`merge_wheres(&other)` 按原順序附加另一個 Query Builder 的 WHERE 條件及繫結，並保留原有的 AND 和 OR 優先順序。
+
 `where_like` 接受區分大小寫參數。`where_date` 和 `where_time` 分別接受 `jiff::civil::Date` 和 `jiff::civil::Time`。可用 `to_sql()` 和 `get_bindings()` 檢視 SQL 及依執行順序排列的參數。
 
 ```rust

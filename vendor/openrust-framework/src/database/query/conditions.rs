@@ -120,6 +120,10 @@ impl Conditions {
         self.0.is_empty()
     }
 
+    pub(super) fn extend(&mut self, conditions: Self) {
+        self.0.extend(conditions.0);
+    }
+
     pub(in crate::database) fn append_local_scope(self, scope: Self) -> Self {
         if scope.is_empty() {
             return self;
