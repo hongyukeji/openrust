@@ -25,19 +25,29 @@ static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
 )];
 
 async fn assert_fake_approvals() -> &'static str {
+    use openrust::http::HttpFuture;
     use openrust_ai::{
-        Approval, ApprovalResponse, Decision, Decisions, FakeTextResult, Tool, ToolCall,
-        ToolRequest,
+        AgentMiddleware, Approval, ApprovalResponse, Decision, Decisions, FakeTextResult, NextStep,
+        NextStreamStep, PendingStep, StepResponse, StepResult, Tool, ToolCall, ToolRequest,
     };
-    use std::sync::Arc;
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
 
-    struct Approver;
+    struct Approver {
+        registered: Arc<Review>,
+        selected: Arc<Review>,
+    }
     impl Agent for Approver {
         fn instructions(&self) -> &str {
             "处理审批"
         }
         fn tools(&self) -> Vec<Arc<dyn Tool>> {
-            vec![Arc::new(Review)]
+            vec![self.registered.clone()]
+        }
+        fn middleware(&self) -> Vec<Arc<dyn AgentMiddleware>> {
+            vec![Arc::new(SelectReview(self.selected.clone()))]
         }
         fn max_steps(&self) -> Option<usize> {
             Some(4)
@@ -45,7 +55,27 @@ async fn assert_fake_approvals() -> &'static str {
     }
     impl RemembersConversations for Approver {}
 
-    struct Review;
+    struct SelectReview(Arc<Review>);
+    impl AgentMiddleware for SelectReview {
+        fn handle<'a, 'step: 'a>(
+            &'a self,
+            step: PendingStep<'step>,
+            next: NextStep<'a, 'step>,
+        ) -> HttpFuture<'a, openrust_ai::AiResult<StepResponse>> {
+            Box::pin(async move { next.run(step.with_tools(vec![self.0.clone()])?).await })
+        }
+
+        fn handle_stream<'a, 'step: 'a>(
+            &'a self,
+            step: PendingStep<'step>,
+            next: NextStreamStep<'a, 'step>,
+        ) -> HttpFuture<'a, openrust_ai::AiResult<StepResult>> {
+            Box::pin(async move { next.run(step.with_tools(vec![self.0.clone()])?).await })
+        }
+    }
+
+    #[derive(Default)]
+    struct Review(AtomicUsize);
     impl Tool for Review {
         fn name(&self) -> &str {
             "review"
@@ -63,7 +93,10 @@ async fn assert_fake_approvals() -> &'static str {
             &'a self,
             request: ToolRequest<'a>,
         ) -> openrust::http::HttpFuture<'a, openrust_ai::AiResult<String>> {
-            Box::pin(async move { Ok(request.get("value").unwrap().as_str().unwrap().to_owned()) })
+            Box::pin(async move {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                Ok(request.get("value").unwrap().as_str().unwrap().to_owned())
+            })
         }
     }
     let fake = Approver::fake_with(|prompt| {
@@ -99,8 +132,13 @@ async fn assert_fake_approvals() -> &'static str {
     })
     .unwrap();
     let owner = ConversationParticipant::new("Customer", "ApprovalFake");
+    let registered = Arc::new(Review::default());
+    let approver = Approver {
+        registered: registered.clone(),
+        selected: registered.clone(),
+    };
     let first = Box::pin(
-        Approver
+        approver
             .for_participant(owner.clone())
             .prompt_with_approvals("review", PromptOptions::default()),
     )
@@ -109,7 +147,7 @@ async fn assert_fake_approvals() -> &'static str {
     let ApprovalResponse::Pending(mut pending) = first.response else {
         panic!("应暂停等待审批")
     };
-    let resume = || Approver.r#continue(&first.conversation_id, owner.clone());
+    let resume = || approver.r#continue(&first.conversation_id, owner.clone());
     for (call, decision) in [
         ("approve", Decision::approve()),
         (
@@ -140,7 +178,63 @@ async fn assert_fake_approvals() -> &'static str {
             }
         }
     }
-    Box::pin(assert_streamed_fake_approval(&Approver, owner, &fake)).await;
+    Box::pin(assert_streamed_fake_approval(
+        &approver,
+        owner.clone(),
+        &fake,
+    ))
+    .await;
+    let executions = registered.0.load(Ordering::Relaxed);
+    assert_eq!(executions, 3);
+    Approver::fake_with(|_| {
+        Ok(ToolCall {
+            id: "unrestorable".into(),
+            name: "review".into(),
+            result_id: None,
+            arguments: json!({"value":"original"}).as_object().unwrap().clone(),
+        }
+        .into())
+    })
+    .unwrap();
+    let replacement = Arc::new(Review::default());
+    let approver = Approver {
+        registered: registered.clone(),
+        selected: replacement.clone(),
+    };
+    let invalid = Box::pin(
+        approver
+            .for_participant(owner.clone())
+            .prompt_with_approvals("review", PromptOptions::default()),
+    )
+    .await;
+    assert!(
+        matches!(invalid, Err(AiError::ApprovalNotResumable { pending }) if pending[0].id == "unrestorable")
+    );
+    let streamed = Box::pin(
+        approver
+            .for_participant(owner)
+            .stream_with_approvals("review", PromptOptions::default()),
+    )
+    .await
+    .unwrap();
+    let mut events = streamed.response.into_stream();
+    let mut rejected = false;
+    while let Some(event) = events.next().await {
+        match event {
+            Err(AiError::ApprovalNotResumable { pending }) => {
+                assert_eq!(pending[0].id, "unrestorable");
+                rejected = true;
+            }
+            Ok(event) => assert!(!matches!(
+                event.data,
+                StreamEventData::ToolApprovalRequest { .. }
+            )),
+            Err(error) => panic!("意外的流式审批错误：{error}"),
+        }
+    }
+    assert!(rejected);
+    assert_eq!(replacement.0.load(Ordering::Relaxed), 0);
+    assert_eq!(registered.0.load(Ordering::Relaxed), executions);
     "verified"
 }
 

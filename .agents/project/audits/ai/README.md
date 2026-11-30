@@ -197,7 +197,9 @@ Anthropic Messages 与 Gemini GenerateContent 已接入同一个原生非流式�
 
 固定 Laravel `PendingStep::withMaxTokens` 对应 Rust 的 `PendingStep::with_max_tokens(Option<u32>)`。Windows x64 通过 HTTP Agent 和回环 Chat 上游验证普通请求依次覆写、清除和恢复 Agent 默认上限，保留温度参数。流式请求也按中间件指定的上限出站。工具与 UI 流共 35 项通过，三语站点构建和 12 项浏览器检查通过。日志见 `target/tmp/ai-f01-step-max/` 下的 `windows.log`、`docs-build-final.log` 和 `docs-browser.log`。[固定 Laravel PendingStep](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingStep.php)
 
-`PendingStep::withTools` 的应用工具替换对应 Rust 的 `PendingStep::with_tools(Vec<Arc<dyn Tool>>)`。普通 HTTP 回环验证同名替代实现仅执行一次，流式回环验证首次出站加入新工具、回传工具结果并在下一步恢复原工具清单。审批恢复依赖 Agent 可重新构造的工具。中间件临时替换的实现若进入待执行计划，且与 Agent 注册实例不同，则返回 `ApprovalNotResumable`，以免重启后执行同名的其他实现。动态替换后的审批恢复仍待核对，既有会话回归使用 Agent 注册工具。Windows x64 工具、UI 流和会话测试共 37 项通过，三语站点构建通过。日志见 `target/tmp/ai-f01-step-tools/` 下的 `windows-retry.log`、`conversations.log` 和 `docs-build.log`。
+`PendingStep::withTools` 的应用工具替换对应 Rust 的 `PendingStep::with_tools(Vec<Arc<dyn Tool>>)`。普通 HTTP 回环验证同名替代实现仅执行一次，流式回环验证首次出站加入新工具、回传工具结果并在下一步恢复原工具清单。Windows x64 工具、UI 流和会话测试共 37 项通过，三语站点构建通过。日志见 `target/tmp/ai-f01-step-tools/` 下的 `windows-retry.log`、`conversations.log` 和 `docs-build.log`。
+
+固定 Laravel 在恢复时从 Agent 当前可用的工具重建计划。Rust 在保存审批前要求待执行的替换工具与 Agent 注册实例一致，以免恢复时执行同名的其他实现。Windows x64 SQLite HTTP 回归通过两个会话测试。中间件选用注册实例时，普通审批验证接受、修改、拒绝及重复提交，流式审批验证结果先于下一次暂停交付。改用同名临时实例时，两种入口均返回 `ApprovalNotResumable`，流式入口未发送审批事件，两个实例的执行计数均未增加。本次使用进程内 Fake，跨进程的注册工具恢复沿用审批章节的既有证据。日志见 `target/tmp/ai-f01-step-approval/windows.log`。[固定 Laravel 恢复与校验](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/TextGenerationLoop.php#L870-L994)
 
 固定 `HasMiddleware::middleware` 在 Rust 普通 Agent 契约上由 `Agent::middleware` 装配，匿名 Agent 提供 `with_middleware`。复用框架异步 Pipeline；中间件可以读取 `PendingStep` 的编号、模型、历史、累积用量和调用 ID，在本步修改模型、指令、历史或筛选工具，再调用 `NextStep::run` 继续并处理结果。实际执行核对本步启用的应用工具，即使上游仍返回被禁用的工具，也只记录失败。HTTP Kernel 加本地上游验收三步修改、上下文与工具约束。
 
