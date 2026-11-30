@@ -23,6 +23,18 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 以 `11af7fc6f` 复核 F09 固定候选之后的 SDK 和网关运行源码。SDK 差异涉及 `agent_tool.rs`、`mcp_tool.rs`、`similarity_search.rs` 的工具审批和 `streaming.rs` 的公开 `StreamableAgentResponse::from_events`，网关运行源码无差异。工具审批和自定义流构造已有独立 Windows x64 Release 证据。后续合入候选时需以该候选产物复用上述回归入口。[F01 验收清单](todo.md#ai-07gw-05-最终验收)
 
+以 `08eaced10` 再次对照 F09 候选 `ac3e31b41`。运行源码差异新增以下验收范围。
+
+| 契约 | 运行源码 | Release 消费者与证据 |
+| --- | --- | --- |
+| S11 Anthropic 与 xAI 文件归属 | SDK 的 `anthropic.rs`、`files.rs`、`files/workspace.rs`、`text.rs` 和共享 Files／Stores 驱动 | SDK `tests/text.rs` 的上传和跨进程 SQLite 续聊，以及 `tests/media_queue.rs` 的独立 Anthropic Worker。见 S11。 |
+| S06／S12 xAI 搜索事件、用量与回放 | SDK 的 `tool_protocol.rs`、`streaming.rs`、`usage.rs` 和包根导出 | SDK `tests/tools.rs` 和 `tests/text.rs` 的 HTTP 消费者核对公开字段、流式终态、工具续步和连接隔离。见 S06、S12。 |
+| B05 xAI 终态搜索计数与费用 | 网关的 `gateway.rs` | 网关 `tests/http.rs` 经账务 Artisan 核对完成与截断回合、重复终态和供应商报告费用。同一 Release 测试制品已有 SQLite、PostgreSQL 和 MySQL 证据。见 B05。 |
+
+正式候选复验须纳入这些变更和对应消费者。F08 的真实直连及独立供应商报表继续待验。
+
+以 SDK 和网关运行源码与 `08eaced10` 一致的隔离快照执行 Windows x64 Release 合并回归。SDK 的文本、工具及独立 Worker 共 64 项通过，网关 HTTP 与计数共 40 项通过。四个进程夹具由各自父用例启动。公共 HTTPS 图片夹具本轮按需跳过，相关实测见 G09。日志见 `target/tmp/ai-s01-bedrock-event/f10-current-release-regression.log`。
+
 按 F08 已保存的 Matrix 输入和账本重跑两种校验。SDK 回环三轮分别报告 8 输入／2 输出 Token，无供应商金额。Sub2API 三轮以响应请求 ID 匹配管理账本，按计费分项和倍率复算实收共 0.000834 USD。本地 OpenRust 网关四次尝试逐次复算，总成本 0.048 USD、总应收 0.096 USD，均按夹具价表计算，待核对费用条目为零。F08 仍需授权供应商的 SDK 真实直连证据及同账期的独立报表。复跑日志见 `target/tmp/ai-f03-1d24ab7ba/f10-f08-offline-recheck.log`。
 
 Windows x64 在固定源码 `ff2baec9c` 使用 Rust 1.95.0 和同一套 Cargo 特性组合运行 SDK 与网关的开发测试。`cargo test --locked --no-fail-fast -p openrust-ai -p openrust-ai-gateway` 退出码为 0，SDK 97 项、网关 69 项通过。七个标记忽略的入口中，六个由相应父用例启动，公共 HTTPS 图片夹具已有 G09 三库证据。首轮 SDK 的五项 OAuth 用例等待回环请求超时，同一二进制独立复跑和最终合并复跑均通过，首次超时原因未确定。日志在 `target/tmp/ai-merged-ff2baec9c/` 下，分别为 `cargo-test-retry.log`、`oauth-direct-all.log` 和 `cargo-test-final.log`。
