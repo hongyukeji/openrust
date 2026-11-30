@@ -721,15 +721,22 @@ async fn responses_file_history_process_fixture() -> TestResult {
                         let mut stream = resumed.response.into_stream();
                         let mut text = String::new();
                         let mut ended = false;
+                        let xai = std::env::var("AI_FILE_HISTORY_PROTOCOL").as_deref() == Ok("xai");
+                        let mut attachment_searches = 0;
                         while let Some(event) = stream.next().await {
                             match event.unwrap().data {
                                 StreamEventData::TextDelta { delta, .. } => text.push_str(&delta),
+                                StreamEventData::ProviderToolResult { result } if xai => {
+                                    assert_xai_attachment_search(&result);
+                                    attachment_searches += 1;
+                                }
                                 StreamEventData::StreamEnd { .. } => ended = true,
                                 _ => {}
                             }
                         }
                         assert_eq!(text, "ok");
                         assert!(ended);
+                        assert_eq!(attachment_searches, usize::from(xai));
                     } else {
                         let id = fs::read_to_string(path).unwrap();
                         let conversation = FileConversation(Vec::new());
@@ -740,7 +747,15 @@ async fn responses_file_history_process_fixture() -> TestResult {
                             let stream = Box::pin(resume().stream("Stream follow up")).await;
                             assert!(matches!(stream, Err(AiError::AttachmentsNotSupported)));
                         } else {
-                            assert_eq!(result.unwrap().response.text, "ok");
+                            let response = result.unwrap().response;
+                            assert_eq!(response.text, "ok");
+                            if std::env::var("AI_FILE_HISTORY_PROTOCOL").as_deref() == Ok("xai") {
+                                let tools = &response.steps[0].provider_tool_results;
+                                assert_eq!(tools.len(), 1);
+                                assert_xai_attachment_search(&tools[0]);
+                                assert!(response.steps[0].tool_calls.is_empty());
+                                assert_eq!(response.usage.server_tool_calls, None);
+                            }
                         }
                     }
                     "verified"
@@ -869,13 +884,20 @@ async fn responses_file_history_process_fixture() -> TestResult {
                 }
                 assert_eq!(input["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
                 assert_eq!(input["stream"] == true, streaming);
+                let mut output = vec![json!({"type":"message","content":[{"type":"output_text","text":"ok"}]})];
+                if xai {
+                    output.insert(0, json!({"type":"custom_tool_call","id":"ctc_fixture",
+                        "call_id":"as_fixture","name":"pdf_search","input":"fixture","status":"completed"}));
+                    output.insert(1, json!({"type":"custom_tool_call","call_id":"unrelated","name":"unrelated"}));
+                }
+                let completed = json!({"status":"completed","output":output});
                 if streaming {
                     return sse(&[
                         json!({"type":"response.output_text.delta","delta":"ok"}),
-                        json!({"type":"response.completed","response":{"status":"completed"}}),
+                        json!({"type":"response.completed","response":completed}),
                     ]);
                 }
-                json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"ok"}]}]})
+                completed
             }
             path => panic!("意外请求路径 {path}"),
         };
@@ -893,6 +915,15 @@ async fn responses_file_history_process_fixture() -> TestResult {
         }
     );
     Ok(())
+}
+
+fn assert_xai_attachment_search(result: &openrust_ai::ProviderToolResult) {
+    assert_eq!(result.kind, "attachment_search_call");
+    assert_eq!(result.id.as_deref(), Some("as_fixture"));
+    assert_eq!(result.index, 0);
+    assert_eq!(result.status.as_deref(), Some("completed"));
+    assert!(result.output.is_none());
+    assert!(result.search_results.is_none());
 }
 
 #[tokio::test]

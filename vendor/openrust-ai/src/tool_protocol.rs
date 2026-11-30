@@ -290,7 +290,7 @@ pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
         }
     }
     let mut provider_content = responses_replay(output, xai);
-    let results = responses_tool_results(&data["output"]);
+    let results = responses_tool_results(&data["output"], xai);
     if !results.is_empty() {
         provider_content.get_or_insert_with(|| json!({}))["executed_tools"] = json!(results);
     }
@@ -321,14 +321,30 @@ fn is_tool_result(item: &Value) -> bool {
     )
 }
 
-pub(crate) fn responses_tool_results(output: &Value) -> Vec<crate::ProviderToolResult> {
+pub(crate) fn responses_tool_results(output: &Value, xai: bool) -> Vec<crate::ProviderToolResult> {
     output
         .as_array()
         .into_iter()
         .flatten()
         .enumerate()
-        .filter(|(_, item)| is_tool_result(item))
         .filter_map(|(index, item)| {
+            if xai && item["type"] == "custom_tool_call"
+                && let Some(id) = item["call_id"].as_str().filter(|id| id.starts_with("as_") && id.len() > 3)
+            {
+                return Some(crate::ProviderToolResult {
+                    index: index as u64,
+                    kind: "attachment_search_call".into(),
+                    id: Some(id.into()),
+                    status: item["status"].as_str().map(str::to_owned),
+                    output: None,
+                    browser_results: None,
+                    code_results: None,
+                    search_results: None,
+                });
+            }
+            if !is_tool_result(item) {
+                return None;
+            }
             Some(crate::ProviderToolResult {
                 index: index as u64,
                 kind: item["type"].as_str()?.into(),

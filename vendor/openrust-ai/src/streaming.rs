@@ -731,7 +731,7 @@ impl TextEndpoint {
                     Some("response.completed" | "response.incomplete") => Ok(Part {
                         model,
                         provider_tool_results: if value["type"] == "response.completed" {
-                            crate::tool_protocol::responses_tool_results(&response["output"])
+                            crate::tool_protocol::responses_tool_results(&response["output"], xai)
                         } else {
                             Vec::new()
                         },
