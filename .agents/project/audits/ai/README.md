@@ -15,7 +15,7 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 | 关闭条件 | 已核实证据 | 待完成 |
 | --- | --- | --- |
 | SDK 公开契约和网关端点 | F01 已有独立 Release HTTP／Artisan 消费者，后续 Windows x64 Release 夹具补验自定义驱动、结构化响应和独立 SQLite Worker。F02 已通过网关端点清单验收，覆盖 193 组方法与路径、角色与资源归属及协议限制。见 [F02 端点证据索引](gateway.md#f02-端点证据索引)。 | F01 继续核对逐类型公开成员和适用消费者。真实供应商与独立账单继续按对应条目验收。 |
-| 同一正式候选的制品、三语站点和 18 语运行时 | Windows x64 固定候选 `e7263d273` 的配置缓存、468 项本地化命令帮助、18 语 HTTP 鉴权、43 项网关回环夹具及 12 项三语浏览器检查已有证据。同次构建的 Release SDK 库通过 Bedrock、Mistral 和 Azure 的 54 个独立消费者场景。F04 的发布及独立 Worker 证据见清单。 | 后续 SDK 与网关增量要纳入同一候选复验。供应商实机和正式账单继续见 E04 至 E12 及 F08。 |
+| 同一正式候选的制品、三语站点和 18 语运行时 | Windows x64 固定候选 `7e2dc3851` 的配置缓存、468 项本地化命令帮助、18 语 HTTP 鉴权、43 项网关回环夹具及 12 项三语浏览器检查通过。同次构建的 Release SDK 库通过 Bedrock、Mistral 和 Azure 的 54 个独立消费者场景。F04 的发布及独立 Worker 证据见清单。 | 供应商实机和正式账单继续见 E04 至 E12 及 F08。 |
 | SDK 直连、Sub2API、外部客户端与对账 | F05 和 F07 以回环上游运行同一 Matrix 任务。F06 使用授权 Sub2API 实例运行并在管理账本匹配三轮，总实收 0.000834 USD。B03 在三库验证 SDK 经网关遇到上游 402 时按尝试结算。 | F08 仍需同一任务的 SDK 真实直连用量与供应商账单。 |
 | 供应商项目与权限 | G08、G11、G12 和 B06 的本地增量证据见[网关账本](gateway.md#近期计数与批次复验)。 | 计数适用的模型与端点权限见 E04 至 E11。Gemini 和 Vertex 批次需要授权项目、批处理权限、适用的 Cloud Storage 权限及对应账单。 |
 
@@ -42,6 +42,8 @@ Windows x64 使用 Rust 1.95.0 从固定源码 `e7263d273` 构建启用 `ai-gate
 | F01 Agent 响应与用量 | SDK `text.rs`、`structured.rs`、`streaming/completion.rs`、`approval_turn.rs`、`usage.rs`。`tests/text.rs`、`tests/ui_stream.rs`、`tests/conversations.rs` 与 `tests/tools.rs` 通过 HTTP 测试应用调用。 | 文本五批各 28 项，流式 UI 和会话四项，非流式审批三项。用量合并另有工具套件 35 项。见 [F01 清单](todo.md#ai-07gw-05-最终验收)及[用量明细](#ai-02-文本用量明细)。 |
 | S20 运维与报表诊断 | 网关 `commands.rs`、`localization.rs`、`reconciliation/openai_costs.rs` 及 18 语资源。网关 `tests/http.rs` 通过 Artisan 触发配置、参数、存储、上游和断点错误。 | 18 语、应用覆写与回退的命令证据按命令入口列出。见 [Artisan 命令帮助](#ai-07-网关-artisan-命令帮助)。 |
 | 账务一致性与重放 | 网关 `aggregate_costs.rs`、`billing/adjustments.rs`、`budget/settlements.rs`、`reconciliation.rs`、`reconciliation/pages.rs`。网关 `tests/http.rs` 验证对账、调整、分页、重放及失败回滚。 | SQLite 触发器、历史缺行注入及 SQLite、PostgreSQL、MySQL 的正常重放证据见 [Artisan 命令帮助](#ai-07-网关-artisan-命令帮助)。 |
+
+Windows x64 用 Rust 1.95.0 从固定源码 `7e2dc3851` 构建启用 `ai-gateway` 的 Release 主程序。配置缓存、468 项命令帮助、18 语 HTTP 鉴权及回退、路由开关与缓存矩阵、43 项回环能力夹具通过。三语站点同源构建，12 项浏览器及两种部署路径导航检查通过。主程序 SHA-256 为 `8fed401f368b5b1cb8558807fdb6048db21d81658c34f76971f53788f3eab34f`。同次构建的 SDK 库通过四个独立 HTTP 消费者的 54 个场景，SDK 库 SHA-256 为 `f44a55264564c10414d30cc09044c1ba2917402aa29c81e2251b96a1f3de7ae4`，库的验收副本在共同 Cargo 缓存之外保留。首轮能力验证缺失 Matrix 输入文件，校验并补齐后同制品复跑通过。独立消费者首轮链接未提供 Windows 导入库的搜索目录，补齐后四项均通过。日志与摘要见 `target/tmp/ai-f09-7e2dc3851/`，能力结果见 `capabilities/run-summary.json`，独立消费者见 `sdk-s01/`。
 
 以 SDK 和网关运行源码与 `08eaced10` 一致的隔离快照执行 Windows x64 Release 合并回归。SDK 的文本、工具及独立 Worker 共 64 项通过，网关 HTTP 与计数共 40 项通过。四个进程夹具由各自父用例启动。公共 HTTPS 图片夹具本轮按需跳过，相关实测见 G09。日志见 `target/tmp/ai-s01-bedrock-event/f10-current-release-regression.log`。
 
