@@ -46,6 +46,22 @@
 | `GET /antigravity/models`、`/antigravity/v1` 下的目录、Messages、计数和用量、`/antigravity/v1beta` 下的 Gemini 目录与动作 | G22 的[专用路径与账号隔离](#antigravity-专用路径与账号隔离)已通过本地三库。实际上游账号与原生凭证生命周期见 B01、E11。 |
 | 上游 API Key、OAuth／订阅、平台专用连接与组合分组 | API Key 已通过 SDK 与自托管网关验证。同名模型按端点、原生／转换支持和账号可用性选路。OAuth 刷新、订阅限制、会话黏性、分组模型白名单和跨账号失败回退归 GW-04；管理与发布入口验收归 GW-05。 |
 
+## F02 端点证据索引
+
+Windows x64 Release 候选 `ac3e31b41` 启用根路径和 Antigravity 时，Artisan 注册 136 条记录，对应 193 个方法与路径组合。逐条索引位于 `target/tmp/ai-f09-ac3e31b41/capabilities/f02-route-evidence.json`，包含处理器、正向响应及有无路由缓存时的两份鉴权证据。复核了 64 个 `POST`、三项 `PATCH`、12 个 `DELETE`、57 个 `GET` 和 57 个 `HEAD` 的原始记录。八个升级入口的正向 `GET` 由 WebSocket 会话证明，普通 `HEAD` 返回 426。
+
+| 协议入口 | 授权、归属与支持范围的复核位置 |
+| --- | --- |
+| 模型目录、详情和用量 | Key 与模型许可、按协议筛选、Codex ETag 及 Key 用量归属见 F02 的模型别名和用量用例。 |
+| Chat Completions、Messages、Embeddings、Responses | F02 验证获准模型、错误端点、原生响应和适用的 SSE。持久响应的读写、游标、取消和签名压缩按原 Key 或模型绑定，进一步的状态限制见 G04。 |
+| Gemini 原生及 Antigravity | F02 验证 Key、具名连接和动作限制，覆盖缓存、上传会话、文件、批次和结果归属。Antigravity 专用路由限定标记账号，普通路由参与由 `mixed_scheduling` 控制。 |
+| 同步图片、异步图片和图片批次 | F02 验证公开模型授权、编辑格式、任务和私有结果归属。Worker、部分成功及清理分别见 G09 至 G12 和 B06。 |
+| 方舟和 xAI 视频 | F02 验证路径别名、任务归属、草稿引用和 HTTPS 媒体来源限制。正式账号及账务见 E07、E09、G13 和 B07。 |
+| xAI 音频、Live、Realtime 和 Sideband | F02 验证模型许可、音色所有权、会话归属和升级边界。固定客户端与真实媒体继续见 G21、E09 和 E11。 |
+| 独立搜索和 System One | F02 验证模型与工具授权、输入限制和原生派发。实际账号和费用见 G21、B05、E09 和 E11。 |
+
+F02 的 HTTP 结果主要使用回环上游。各动作的边界和真实项目仍以对应条目的实测为准。详见 [F02 验收记录](todo.md#ai-07gw-05-最终验收)。
+
 ## GW-04 上游 OAuth 客户端凭据
 
 支持客户端凭据模式的具名 Bearer 连接可在 `ai.providers.<name>.oauth_client_credentials` 配置 `token_url`、`client_id`、`client_secret_env` 及可选 `scope`。连接只能选择 OAuth 或静态 `key_env` 中的一种凭据来源。授权端点和上游使用 HTTPS，本地回环夹具可使用 HTTP。令牌按连接保存在内存，按有效期续取。上游返回 401 时使该令牌失效，下一次请求再取令牌。连接资源范围按配置的主体和凭据派生，令牌续取时保持一致。
