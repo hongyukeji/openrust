@@ -2244,7 +2244,7 @@ async fn client_watcher_handles_closed_streams_and_uses_character_kilobytes() {
         builder
             .with_config(|base, _| {
                 Ok(std::collections::BTreeMap::from([
-                    ("app".into(), json!({"env":"testing"})),
+                    ("app".into(), json!({"env":"testing","locale":"en"})),
                     (
                         "database".into(),
                         json!({"default":"test","connections":{"test":database_config(base)}}),
