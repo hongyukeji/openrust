@@ -2231,7 +2231,7 @@ fn kimi_count_content(role: &str, parts: &[Value]) -> Option<Value> {
 fn kimi_count_image_url(part: &Value) -> Option<&str> {
     if part.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "image_url" | "detail" | "file_id"))
         || !part["file_id"].is_null()
-        || !matches!(part["detail"].as_str(), None | Some("auto"))
+        || !(part["detail"].is_null() || part["detail"] == "auto")
     {
         return None;
     }
