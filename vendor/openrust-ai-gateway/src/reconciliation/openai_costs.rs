@@ -11,7 +11,10 @@ use openrust::{
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-use crate::{aggregate_costs::CostTotal, billing::Amount, managed_keys::text};
+use crate::{
+    aggregate_costs::CostTotal, billing::Amount, localization::error as localized_error,
+    managed_keys::text,
+};
 
 use super::{CostReport, valid};
 
@@ -116,7 +119,12 @@ pub(crate) async fn fetch_and_import(
     } = pull;
     let end = day.checked_add(DAY).ok_or_else(invalid)?;
     let id = super::fingerprint(&(project, provider, day, revision, complete));
-    let storage_error = |_| ConsoleError::new("无法保存或读取组织成本分页断点");
+    let storage_error = |_| {
+        ConsoleError::new(localized_error(
+            "billing_checkpoint_storage_failed",
+            "无法保存或读取组织成本分页断点",
+        ))
+    };
     let row = || {
         connection
             .table(CHECKPOINTS)
@@ -129,7 +137,12 @@ pub(crate) async fn fetch_and_import(
         let mut checkpoint = if let Some(saved) = row().first().await.map_err(storage_error)? {
             version = text(&saved, "version").map_err(storage_error)?;
             serde_json::from_str::<Checkpoint>(&text(&saved, "payload").map_err(storage_error)?)
-                .map_err(|_| ConsoleError::new("组织成本分页断点内容无效"))?
+                .map_err(|_| {
+                    ConsoleError::new(localized_error(
+                        "billing_checkpoint_invalid",
+                        "组织成本分页断点内容无效",
+                    ))
+                })?
         } else {
             let empty = Checkpoint::default();
             let payload = serde_json::to_string(&empty).map_err(|_| invalid())?;
@@ -253,7 +266,7 @@ pub(crate) async fn fetch_and_import(
         .await
         .map_err(|error| match error {
             openrust::database::DatabaseError::InvalidQuery(reason) => ConsoleError::new(reason),
-            _ => ConsoleError::new("无法导入网关账单"),
+            _ => ConsoleError::new(localized_error("billing_import_failed", "无法导入网关账单")),
         })?;
     row()
         .r#where("version", "=", version.as_str())

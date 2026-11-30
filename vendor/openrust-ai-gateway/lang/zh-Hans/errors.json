@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "无法保存或读取组织成本分页断点",
+  "billing_checkpoint_invalid": "组织成本分页断点内容无效",
   "usage_scope_invalid": "调用方作用域必须为 64 位十六进制值",
   "billing_import_failed": "无法导入网关账单",
   "billing_adjust_failed": "无法写入网关费用调整",

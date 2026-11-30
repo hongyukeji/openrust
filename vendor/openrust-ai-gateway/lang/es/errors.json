@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "No se pudo guardar o leer el punto de reanudación del informe de costes de la organización.",
+  "billing_checkpoint_invalid": "El punto de reanudación del informe de costes de la organización contiene datos no válidos.",
   "usage_scope_invalid": "El ámbito del invocador debe contener 64 dígitos hexadecimales.",
   "billing_import_failed": "No se pudo importar la factura de la pasarela.",
   "billing_adjust_failed": "No se pudo guardar el ajuste de cargos de la pasarela.",

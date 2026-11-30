@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "تعذّر حفظ نقطة استئناف تقرير تكاليف المؤسسة أو قراءتها.",
+  "billing_checkpoint_invalid": "محتوى نقطة الاستئناف لتقرير تكاليف المؤسسة غير صالح.",
   "usage_scope_invalid": "يجب أن يتكون نطاق المستدعي من 64 خانة سداسية عشرية.",
   "billing_import_failed": "تعذّر استيراد فاتورة البوابة.",
   "billing_adjust_failed": "تعذّرت كتابة تسوية رسوم البوابة.",

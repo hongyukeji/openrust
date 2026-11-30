@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Không thể lưu hoặc đọc điểm tiếp tục của báo cáo chi phí tổ chức.",
+  "billing_checkpoint_invalid": "Điểm tiếp tục của báo cáo chi phí tổ chức chứa dữ liệu không hợp lệ.",
   "usage_scope_invalid": "Phạm vi của bên gọi phải có 64 chữ số thập lục phân.",
   "billing_import_failed": "Không thể nhập hóa đơn của cổng.",
   "billing_adjust_failed": "Không thể lưu khoản điều chỉnh phí của cổng.",

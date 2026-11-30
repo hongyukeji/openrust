@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Unable to save or read the organization cost report checkpoint.",
+  "billing_checkpoint_invalid": "The organization cost report checkpoint contains invalid data.",
   "usage_scope_invalid": "The caller scope must contain 64 hexadecimal digits.",
   "billing_import_failed": "Unable to import the gateway bill.",
   "billing_adjust_failed": "Unable to write the gateway charge adjustment.",

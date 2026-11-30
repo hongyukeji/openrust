@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "조직 비용 보고서의 재개 지점을 저장하거나 읽을 수 없습니다.",
+  "billing_checkpoint_invalid": "조직 비용 보고서의 재개 지점에 유효하지 않은 데이터가 있습니다.",
   "usage_scope_invalid": "호출자 범위는 64자리 16진수여야 합니다.",
   "billing_import_failed": "게이트웨이 청구서를 가져올 수 없습니다.",
   "billing_adjust_failed": "게이트웨이 요금 조정을 저장할 수 없습니다.",

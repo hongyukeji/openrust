@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Não foi possível salvar ou ler o ponto de retomada do relatório de custos da organização.",
+  "billing_checkpoint_invalid": "O ponto de retomada do relatório de custos da organização contém dados inválidos.",
   "usage_scope_invalid": "O escopo do chamador deve conter 64 dígitos hexadecimais.",
   "billing_import_failed": "Não foi possível importar a fatura do gateway.",
   "billing_adjust_failed": "Não foi possível gravar o ajuste de cobrança do gateway.",

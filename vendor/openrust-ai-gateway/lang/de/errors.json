@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Der Fortsetzungspunkt für den Organisationskostenbericht konnte nicht gespeichert oder gelesen werden.",
+  "billing_checkpoint_invalid": "Der Fortsetzungspunkt für den Organisationskostenbericht enthält ungültige Daten.",
   "usage_scope_invalid": "Der Geltungsbereich des Aufrufers muss aus 64 Hexadezimalzeichen bestehen.",
   "billing_import_failed": "Die Gateway-Rechnung konnte nicht importiert werden.",
   "billing_adjust_failed": "Die Gebührenkorrektur des Gateways konnte nicht gespeichert werden.",

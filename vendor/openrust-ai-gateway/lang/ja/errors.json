@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "組織コストレポートの再開情報を保存または読み取りできませんでした。",
+  "billing_checkpoint_invalid": "組織コストレポートの再開情報に無効なデータが含まれています。",
   "usage_scope_invalid": "呼び出し元のスコープには 64 桁の 16 進数を指定してください。",
   "billing_import_failed": "ゲートウェイの請求書をインポートできませんでした。",
   "billing_adjust_failed": "ゲートウェイの料金調整を書き込めませんでした。",

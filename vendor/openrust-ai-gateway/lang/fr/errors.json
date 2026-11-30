@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Impossible d’enregistrer ou de lire le point de reprise du rapport de coûts de l’organisation.",
+  "billing_checkpoint_invalid": "Le point de reprise du rapport de coûts de l’organisation contient des données invalides.",
   "usage_scope_invalid": "La portée de l’appelant doit comporter 64 chiffres hexadécimaux.",
   "billing_import_failed": "Impossible d’importer la facture de la passerelle.",
   "billing_adjust_failed": "Impossible d’enregistrer l’ajustement des frais de la passerelle.",

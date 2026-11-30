@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Kuruluş maliyet raporunun devam noktası kaydedilemedi veya okunamadı.",
+  "billing_checkpoint_invalid": "Kuruluş maliyet raporunun devam noktası geçersiz veri içeriyor.",
   "usage_scope_invalid": "Çağıranın kapsamı 64 onaltılık basamak içermelidir.",
   "billing_import_failed": "Ağ geçidi faturası içe aktarılamadı.",
   "billing_adjust_failed": "Ağ geçidi ücret düzeltmesi kaydedilemedi.",

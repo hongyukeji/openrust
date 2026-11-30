@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Titik lanjut laporan biaya organisasi tidak dapat disimpan atau dibaca.",
+  "billing_checkpoint_invalid": "Titik lanjut laporan biaya organisasi berisi data yang tidak valid.",
   "usage_scope_invalid": "Cakupan pemanggil harus berisi 64 digit heksadesimal.",
   "billing_import_failed": "Tagihan gateway tidak dapat diimpor.",
   "billing_adjust_failed": "Penyesuaian biaya gateway tidak dapat disimpan.",

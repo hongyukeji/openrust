@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Het hervattingspunt van het kostenrapport van de organisatie kon niet worden opgeslagen of gelezen.",
+  "billing_checkpoint_invalid": "Het hervattingspunt van het kostenrapport van de organisatie bevat ongeldige gegevens.",
   "usage_scope_invalid": "Het bereik van de aanroeper moet uit 64 hexadecimale cijfers bestaan.",
   "billing_import_failed": "De factuur van de gateway kon niet worden geïmporteerd.",
   "billing_adjust_failed": "De kostencorrectie van de gateway kon niet worden opgeslagen.",

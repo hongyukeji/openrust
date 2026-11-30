@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "Impossibile salvare o leggere il punto di ripresa del report dei costi dell’organizzazione.",
+  "billing_checkpoint_invalid": "Il punto di ripresa del report dei costi dell’organizzazione contiene dati non validi.",
   "usage_scope_invalid": "L’ambito del chiamante deve contenere 64 cifre esadecimali.",
   "billing_import_failed": "Impossibile importare la fattura del gateway.",
   "billing_adjust_failed": "Impossibile salvare la rettifica dei costi del gateway.",

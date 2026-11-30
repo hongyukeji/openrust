@@ -1,4 +1,6 @@
 {
+  "billing_checkpoint_storage_failed": "無法儲存或讀取組織成本分頁中斷點",
+  "billing_checkpoint_invalid": "組織成本分頁中斷點內容無效",
   "usage_scope_invalid": "呼叫端範圍須為 64 位十六進位值",
   "billing_import_failed": "無法匯入閘道帳單",
   "billing_adjust_failed": "無法寫入閘道費用調整",
