@@ -17,7 +17,7 @@ type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
 async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
-    use openrust::http::client::{Factory, Request, Response};
+    use openrust::http::client::{Error as HttpError, Factory, Request, Response};
 
     let files = tempfile::tempdir()?;
     let database = files.path().join("costs.sqlite");
@@ -41,6 +41,11 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             "status" => (StatusCode::TOO_MANY_REQUESTS, "private upstream diagnostic"),
             "invalid" => (StatusCode::OK, "private upstream diagnostic"),
             "cursor" => (StatusCode::OK, r#"{"data":[],"has_more":true,"next_page":null}"#),
+            "transport" => {
+                return Some(Err(HttpError::ResponseBody(std::io::Error::other(
+                    "private upstream diagnostic",
+                ))));
+            }
             project => panic!("意外的测试项目 {project}"),
         };
         Some(Ok(Response::new(status, http::HeaderMap::new(), body)))
@@ -66,6 +71,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             ("status", "billing_upstream_status"),
             ("invalid", "billing_upstream_invalid"),
             ("cursor", "billing_upstream_cursor_invalid"),
+            ("transport", "billing_upstream_fetch_failed"),
         ] {
             let expected = if locale == "fr" && project == "status" {
                 french
@@ -94,7 +100,7 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints").count("*").await?,
-        57
+        76
     );
     Ok(())
 }

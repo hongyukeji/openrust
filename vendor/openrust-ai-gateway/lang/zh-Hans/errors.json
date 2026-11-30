@@ -1,4 +1,6 @@
 {
+  "billing_upstream_client_failed": "无法初始化组织报表客户端",
+  "billing_upstream_fetch_failed": "无法读取 OpenAI 组织成本报表",
   "billing_upstream_invalid": "OpenAI 组织成本报表包含无效时间桶、项目或金额",
   "billing_upstream_status": "OpenAI 组织成本接口返回 :status",
   "billing_upstream_cursor_invalid": "OpenAI 组织成本报表分页游标无效",

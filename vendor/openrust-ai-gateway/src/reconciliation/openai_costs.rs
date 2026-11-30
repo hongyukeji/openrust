@@ -185,7 +185,12 @@ pub(crate) async fn fetch_and_import(
             ("group_by[]".into(), "project_id".into()),
         ];
         let request = Http::pending_request()
-            .map_err(|_| ConsoleError::new("无法初始化组织报表客户端"))?
+            .map_err(|_| {
+                ConsoleError::new(localized_error(
+                    "billing_upstream_client_failed",
+                    "无法初始化组织报表客户端",
+                ))
+            })?
             .with_token(token)
             .timeout(Duration::from_secs(20))
             .without_redirecting()
@@ -195,10 +200,12 @@ pub(crate) async fn fetch_and_import(
             Some(cursor) => request.with_query_parameters([("page".into(), cursor)]),
             None => request,
         };
-        let response = request
-            .get(ENDPOINT)
-            .await
-            .map_err(|_| ConsoleError::new("无法读取 OpenAI 组织成本报表"))?;
+        let response = request.get(ENDPOINT).await.map_err(|_| {
+            ConsoleError::new(localized_error(
+                "billing_upstream_fetch_failed",
+                "无法读取 OpenAI 组织成本报表",
+            ))
+        })?;
         if !response.status().is_success() {
             let status = response.status().as_u16();
             return Err(ConsoleError::new(error_with(

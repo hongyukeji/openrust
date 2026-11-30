@@ -1,4 +1,6 @@
 {
+  "billing_upstream_client_failed": "No se pudo inicializar el cliente del informe de costes de la organización.",
+  "billing_upstream_fetch_failed": "No se pudo obtener el informe de costes de la organización de OpenAI.",
   "billing_upstream_invalid": "El informe de costes de la organización de OpenAI contiene un intervalo, proyecto o importe no válido.",
   "billing_upstream_status": "El endpoint de costes de la organización de OpenAI devolvió HTTP :status.",
   "billing_upstream_cursor_invalid": "El cursor de paginación del informe de costes de la organización de OpenAI no es válido.",

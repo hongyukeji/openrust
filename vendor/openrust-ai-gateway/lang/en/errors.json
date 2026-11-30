@@ -1,4 +1,6 @@
 {
+  "billing_upstream_client_failed": "Unable to initialize the organization cost report client.",
+  "billing_upstream_fetch_failed": "Unable to fetch the OpenAI organization cost report.",
   "billing_upstream_invalid": "The OpenAI organization cost report contains an invalid time bucket, project, or amount.",
   "billing_upstream_status": "The OpenAI organization costs endpoint returned HTTP :status.",
   "billing_upstream_cursor_invalid": "The OpenAI organization cost report pagination cursor is invalid.",

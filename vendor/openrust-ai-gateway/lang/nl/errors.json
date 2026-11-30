@@ -1,4 +1,6 @@
 {
+  "billing_upstream_client_failed": "De client voor het kostenrapport van de organisatie kon niet worden geïnitialiseerd.",
+  "billing_upstream_fetch_failed": "Het OpenAI-organisatiekostenrapport kon niet worden opgehaald.",
   "billing_upstream_invalid": "Het OpenAI-organisatiekostenrapport bevat een ongeldig tijdvak, project of bedrag.",
   "billing_upstream_status": "Het endpoint voor OpenAI-organisatiekosten retourneerde HTTP :status.",
   "billing_upstream_cursor_invalid": "De pagineringscursor van het OpenAI-organisatiekostenrapport is ongeldig.",

@@ -1,4 +1,6 @@
 {
+  "billing_upstream_client_failed": "組織コストレポートのクライアントを初期化できませんでした。",
+  "billing_upstream_fetch_failed": "OpenAI 組織コストレポートを取得できませんでした。",
   "billing_upstream_invalid": "OpenAI 組織コストレポートに無効な時間区間、プロジェクト、または金額が含まれています。",
   "billing_upstream_status": "OpenAI 組織コスト API が HTTP :status を返しました。",
   "billing_upstream_cursor_invalid": "OpenAI 組織コストレポートのページカーソルが無効です。",

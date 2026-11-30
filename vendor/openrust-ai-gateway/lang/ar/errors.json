@@ -1,4 +1,6 @@
 {
+  "billing_upstream_client_failed": "تعذّر تهيئة عميل تقرير تكاليف المؤسسة.",
+  "billing_upstream_fetch_failed": "تعذّر جلب تقرير تكاليف المؤسسة من OpenAI.",
   "billing_upstream_invalid": "يتضمن تقرير تكاليف المؤسسة من OpenAI فترة زمنية أو مشروعًا أو مبلغًا غير صالح.",
   "billing_upstream_status": "أعادت نقطة نهاية تكاليف المؤسسة من OpenAI حالة HTTP :status.",
   "billing_upstream_cursor_invalid": "مؤشر ترقيم صفحات تقرير تكاليف المؤسسة من OpenAI غير صالح.",

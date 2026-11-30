@@ -1,4 +1,6 @@
 {
+  "billing_upstream_client_failed": "Klien laporan biaya organisasi tidak dapat diinisialisasi.",
+  "billing_upstream_fetch_failed": "Laporan biaya organisasi OpenAI tidak dapat diambil.",
   "billing_upstream_invalid": "Laporan biaya organisasi OpenAI berisi rentang waktu, proyek, atau jumlah yang tidak valid.",
   "billing_upstream_status": "Endpoint biaya organisasi OpenAI mengembalikan HTTP :status.",
   "billing_upstream_cursor_invalid": "Kursor paginasi laporan biaya organisasi OpenAI tidak valid.",

@@ -1,4 +1,6 @@
 {
+  "billing_upstream_client_failed": "Impossible d’initialiser le client du rapport de coûts de l’organisation.",
+  "billing_upstream_fetch_failed": "Impossible de récupérer le rapport de coûts de l’organisation OpenAI.",
   "billing_upstream_invalid": "Le rapport de coûts de l’organisation OpenAI contient une période, un projet ou un montant invalide.",
   "billing_upstream_status": "Le point d’accès aux coûts de l’organisation OpenAI a renvoyé HTTP :status.",
   "billing_upstream_cursor_invalid": "Le curseur de pagination du rapport de coûts de l’organisation OpenAI est invalide.",
