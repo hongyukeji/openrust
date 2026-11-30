@@ -730,6 +730,16 @@ impl Builder<'_> {
         self.add_union(query, true)
     }
 
+    /// 在同一连接上配置并追加联合查询分支。
+    pub fn union_with(
+        self,
+        configure: impl FnOnce(Builder<'static>) -> Builder<'static>,
+        all: bool,
+    ) -> DatabaseResult<Self> {
+        let mut query = configure(self.subquery(""));
+        self.add_union(&mut query, all)
+    }
+
     fn add_union(mut self, query: &mut Builder<'_>, all: bool) -> DatabaseResult<Self> {
         let query = self.subquery_expression(query)?;
         self.unions.push((all, query));

@@ -447,6 +447,37 @@ async fn model_predicates_respect_global_scopes() {
     let per_group = ordered().group_limit(1, "visible");
     assert_eq!(ids(per_group.get().await.unwrap()), [1]);
 
+    let mut branch = q().select(["id"]);
+    branch.r#where("id", ">", 0);
+    let mut branch = branch.to_base().unwrap();
+    let mut union = q().select(["id"]).union(&mut branch).unwrap();
+    union.r#where("id", ">", 0);
+    assert_eq!(ids(union.get().await.unwrap()), [1]);
+
+    let mut branch = q().select(["id"]).to_base().unwrap();
+    let union = q()
+        .select(["id"])
+        .union_all(&mut branch)
+        .unwrap()
+        .order_by("id", "asc");
+    assert_eq!(ids(union.get().await.unwrap()), [1, 1]);
+
+    let union = q()
+        .select(["id"])
+        .union_with(
+            |query| {
+                query
+                    .from("parity_scope_items")
+                    .select(["id"])
+                    .r#where("id", "=", 2)
+            },
+            true,
+        )
+        .unwrap()
+        .order_by("id", "asc")
+        .for_page(2, 1);
+    assert_eq!(ids(union.get().await.unwrap()), [2]);
+
     let joined = q()
         .without_global_scopes()
         .select(["parity_scope_items.id", "c.id as child_id"])

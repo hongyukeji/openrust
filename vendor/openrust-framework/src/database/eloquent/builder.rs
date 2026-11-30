@@ -1697,6 +1697,28 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self.query.get_offset()
     }
 
+    /// 合并指定查询的结果并去重。
+    pub fn union(mut self, query: &mut query::Builder<'_>) -> DatabaseResult<Self> {
+        self.query = self.query.union(query)?;
+        Ok(self)
+    }
+
+    /// 合并指定查询的结果并保留重复行。
+    pub fn union_all(mut self, query: &mut query::Builder<'_>) -> DatabaseResult<Self> {
+        self.query = self.query.union_all(query)?;
+        Ok(self)
+    }
+
+    /// 在同一连接上配置并追加联合查询分支。
+    pub fn union_with(
+        mut self,
+        configure: impl FnOnce(query::Builder<'static>) -> query::Builder<'static>,
+        all: bool,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.union_with(configure, all)?;
+        Ok(self)
+    }
+
     pub fn with_scope(&mut self, scope: &dyn Scope<M>) -> DatabaseResult<&mut Self> {
         self.apply_local_scope(|query| scope.apply(query))
     }
