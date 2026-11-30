@@ -17,7 +17,7 @@ use crate::{
     TextEndpoint, TextModelTier, TextPrompt, TextProvider, ToolCall, ToolChoice, ToolDefinition,
     ToolResult, ToolStep, UrlCitation, Usage,
     connection::{Authorization, Connection},
-    files::{FileProvider, WorkspaceFileProtocol, WorkspaceFileProvider},
+    files::{ANTHROPIC_FILE_SCOPE, FileProvider, WorkspaceFileProtocol, WorkspaceFileProvider},
     models::ListedModel,
     provider_options::apply_provider_options,
     text::{transport_error, validate},
@@ -39,7 +39,7 @@ impl AnthropicTextProvider {
         )?)))
     }
 
-    fn message_content(text: &str, attachments: &[Attachment]) -> AiResult<Value> {
+    fn message_content(&self, text: &str, attachments: &[Attachment]) -> AiResult<Value> {
         if attachments.is_empty() {
             return Ok(Value::from(text));
         }
@@ -61,7 +61,17 @@ impl AnthropicTextProvider {
                     "type":"document","title":document.filename(),
                     "source":{"type":"text","media_type":"text/plain","data":document.text()?}
                 }),
-                Attachment::ProviderFile(_) => return Err(AiError::AttachmentsNotSupported),
+                Attachment::ProviderFile(file) => {
+                    if self.0.request_namespace(ANTHROPIC_FILE_SCOPE)? != file.scope {
+                        return Err(AiError::AttachmentsNotSupported);
+                    }
+                    let kind = match file.mime.as_deref() {
+                        Some("application/pdf" | "text/plain") => "document",
+                        Some("image/jpeg" | "image/png" | "image/gif" | "image/webp") => "image",
+                        _ => return Err(AiError::AttachmentsNotSupported),
+                    };
+                    json!({"type":kind,"source":{"type":"file","file_id":file.id}})
+                }
             });
         }
         Ok(Value::Array(blocks))
@@ -110,11 +120,11 @@ impl AnthropicTextProvider {
                 }));
                 messages.push(json!({"role":"assistant","content":content}));
             } else {
-                let content = Self::message_content(&message.content, &message.attachments)?;
+                let content = self.message_content(&message.content, &message.attachments)?;
                 messages.push(json!({"role":message.role.as_str(), "content":content}));
             }
         }
-        let content = Self::message_content(prompt.text.prompt, prompt.attachments)?;
+        let content = self.message_content(prompt.text.prompt, prompt.attachments)?;
         messages.push(json!({"role":"user","content":content}));
         let mut body = json!({
             "model": prompt.text.model,

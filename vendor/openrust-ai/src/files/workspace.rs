@@ -12,6 +12,8 @@ use super::{
     read_file_contents, validate_id,
 };
 
+pub(crate) const ANTHROPIC_FILE_SCOPE: &str = "anthropic-message-files";
+
 #[derive(Clone, Copy)]
 pub(crate) enum WorkspaceFileProtocol {
     Anthropic,
@@ -43,6 +45,15 @@ impl FileProvider for WorkspaceFileProvider {
 
     fn resource_scope(&self) -> Option<&Arc<()>> {
         Some(self.connection.resource_scope())
+    }
+
+    fn attachment_scope(&self) -> AiResult<Option<String>> {
+        match self.protocol {
+            WorkspaceFileProtocol::Anthropic => {
+                self.connection.request_namespace(ANTHROPIC_FILE_SCOPE).map(Some)
+            }
+            WorkspaceFileProtocol::OpenRouter => Ok(None),
+        }
     }
 
     fn get_file<'a>(&'a self, id: &'a str) -> HttpFuture<'a, AiResult<FileInfo>> {

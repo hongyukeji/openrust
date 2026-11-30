@@ -24,7 +24,7 @@ mod gemini;
 mod workspace;
 pub use fake::{FakeFileGateway, RecordedFileDeletion, RecordedFileUpload};
 pub(crate) use gemini::{GEMINI_FILE_SCOPE, GeminiFileProvider, validate_gemini_id};
-pub(crate) use workspace::{WorkspaceFileProtocol, WorkspaceFileProvider};
+pub(crate) use workspace::{ANTHROPIC_FILE_SCOPE, WorkspaceFileProtocol, WorkspaceFileProvider};
 
 const FILE_LIMIT: usize = 100 * 1024 * 1024;
 

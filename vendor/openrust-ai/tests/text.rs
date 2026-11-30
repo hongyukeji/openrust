@@ -387,6 +387,121 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
 #[path = "../database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs"]
 mod conversation_migration;
 
+#[tokio::test]
+async fn anthropic_messages_uses_files_from_the_original_connection() -> TestResult {
+    use openrust::http::client::{Factory, Response as ClientResponse};
+    use openrust_ai::{ConversationParticipant, Files, RemembersConversations};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_migrations(FILE_CONVERSATION_MIGRATIONS)
+            .with_providers(package_providers())
+            .with_config(|path, env| {
+                let mut config = support::config(path, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["other-anthropic"] = ai["providers"]["anthropic"].clone();
+                ai["conversations"]["generate_title"] = false.into();
+                config.insert("ai".into(), ai);
+                config.insert("database".into(), json!({"default":"sqlite","connections":{
+                    "sqlite":{"driver":"sqlite","database":":memory:"}
+                }}));
+                Ok(config)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/anthropic-files", || async {
+                    let options = file_options("anthropic");
+                    let mut attachments = Vec::new();
+                    for id in ["file_pdf", "file_image", "file_text"] {
+                        let file = Files::get(id, Some("anthropic")).await.unwrap();
+                        attachments.push(file.attachment().unwrap());
+                    }
+                    let unsupported = Files::get("file_zip", Some("anthropic"))
+                        .await
+                        .unwrap()
+                        .attachment()
+                        .unwrap();
+                    assert!(matches!(
+                        agent("").with_attachments([unsupported]).prompt_with("Read", options).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    let owner = ConversationParticipant::new("Reader", "owner");
+                    let original = FileConversation(attachments);
+                    let first = Box::pin(original.for_participant(owner.clone())
+                        .prompt_with("Read the report", options)).await.unwrap();
+                    assert_eq!(first.response.text, "ok");
+                    let continued = FileConversation(Vec::new());
+                    let resume = || continued.r#continue(&first.conversation_id, owner.clone());
+                    assert!(matches!(
+                        Box::pin(resume().prompt_with("Continue", file_options("other-anthropic"))).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    let stream = Box::pin(resume().stream_with("Continue", options)).await.unwrap();
+                    let mut stream = stream.response.into_stream();
+                    let mut text = String::new();
+                    let mut completed = false;
+                    while let Some(event) = stream.next().await {
+                        match event.unwrap().data {
+                            StreamEventData::TextDelta { delta, .. } => text.push_str(&delta),
+                            StreamEventData::StreamEnd { .. } => completed = true,
+                            _ => {}
+                        }
+                    }
+                    assert_eq!(text, "ok");
+                    assert!(completed);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(app.root().join(".env.testing"),
+        "ANTHROPIC_URL=https://anthropic.fixture.invalid/v1\nANTHROPIC_API_KEY=fixture-key\n")?;
+    app.artisan(["migrate", "--force"]).await.assert_successful();
+    let calls = Arc::new(AtomicUsize::new(0));
+    let observed = calls.clone();
+    let factory = app.app().make::<Factory>().await?;
+    factory.fake(move |request| {
+        assert_eq!(request.headers()["x-api-key"], "fixture-key");
+        let call = observed.fetch_add(1, Ordering::SeqCst);
+        let response = if let Some((id, mime)) = [
+            ("file_pdf", "application/pdf"), ("file_image", "image/png"),
+            ("file_text", "text/plain"), ("file_zip", "application/zip"),
+        ].get(call) {
+            assert_eq!(request.url().path(), format!("/v1/files/{id}"));
+            json!({"id":id,"filename":"report","mime_type":mime,"downloadable":false})
+        } else {
+            assert!(matches!(call, 4 | 5));
+            assert_eq!(request.url().path(), "/v1/messages");
+            let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+            let blocks = body["messages"][0]["content"].as_array().unwrap();
+            assert_eq!(blocks.len(), 4);
+            for (block, (kind, id)) in blocks[1..].iter().zip([
+                ("document", "file_pdf"), ("image", "file_image"), ("document", "file_text"),
+            ]) {
+                assert_eq!(*block, json!({"type":kind,"source":{"type":"file","file_id":id}}));
+            }
+            if call == 5 {
+                assert_eq!(body["stream"], true);
+                let mut headers = http::HeaderMap::new();
+                headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
+                return Some(Ok(ClientResponse::new(StatusCode::OK, headers, concat!(
+                    "data: {\"type\":\"message_start\",\"message\":{\"model\":\"fixture\",\"usage\":{\"input_tokens\":2}}}\n\n",
+                    "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                    "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n",
+                    "data: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                    "data: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":1}}\n\n",
+                    "data: {\"type\":\"message_stop\"}\n\n"
+                ))));
+            }
+            json!({"model":"fixture","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"})
+        };
+        Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), response.to_string())))
+    });
+    app.get("/anthropic-files").await?.assert_ok();
+    assert_eq!(calls.load(Ordering::SeqCst), 6);
+    Ok(())
+}
+
 static FILE_CONVERSATION_MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
     &[openrust::database::migrations::MigrationEntry::new(
         "database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs",
