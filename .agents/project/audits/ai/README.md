@@ -91,6 +91,8 @@ SDK 通过 `openrust_ai::events` 公开以下事件。每个事件实现框架 `
 
 ### F01 具名 Agent、顺序 Fake 和提示事件
 
+固定 Laravel 的 `fakeWithReasoning` 由 Rust 的 `AgentResponse::fake_with_reasoning` 对应。Rust 调用方显式传入回答文本，可传空字符串。通过已有 `From<AgentResponse>` 转换进入具名 Fake，复用普通和 SSE 响应路径。Windows x64 Release HTTP 测试核对普通摘要和回答，以及原生流推理增量先于回答。SDK 文本套件 28 项通过，三语站点构建及渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-fake-reasoning.log` 和 `docs-fake-reasoning.log`。[固定 Laravel AgentResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/AgentResponse.php#L26-L34)
+
 固定 Laravel 的 `AgentResponse::then` 在响应完成后立即执行回调并返回响应。Rust 方法接收一次性同步闭包，借用当前响应后交还其所有权。Windows x64 Release HTTP 消费者验证回调读取实际模型及用量，只执行一次，返回响应继续用于 JSON 正文。文本套件 28 项通过，跨进程文件历史夹具由对应父用例启动。三语站点构建和渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-agent-response.log` 和 `docs-agent-response.log`。[固定 Laravel AgentResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/AgentResponse.php#L66-L74)
 
 | 上游契约 | Rust 公开入口及实际结果 |

@@ -95,6 +95,13 @@ impl AgentResponse {
         }
     }
 
+    /// 构造可交给文本替身的响应，携带公开推理摘要和可选的回答文本。
+    pub fn fake_with_reasoning(reasoning: impl Into<String>, text: impl Into<String>) -> Self {
+        let mut response = Self::new(text, Usage::default(), "", "");
+        response.reasoning = reasoning.into();
+        response
+    }
+
     pub fn meta(&self) -> Meta<'_> {
         Meta {
             provider: &self.provider,

@@ -28,6 +28,8 @@ let answer = response.text;
 使用 `AgentResponse::then` 可在同步回调中查看已完成的文本响应，并继续使用返回的响应。
 使用 `StructuredAgentResponse::then` 可在同步回调中读取解码后的数据和模型元数据，再继续使用返回的结构化响应。
 
+测试推理摘要时，将 `AgentResponse::fake_with_reasoning(reasoning, text).into()` 传给 `Ai::fake_responses::<YourAgent>`。只需要推理摘要时，可传入空的回答文本。
+
 SDK 的服务 Provider 会加载包内默认配置。需要自定义时，运行 `./artisan vendor:publish --tag=ai-config`，在 `config/mod.rs` 声明 `mod ai;`，并在 `load` 的配置映射中加入 `("ai".to_owned(), ai::load(env)?),`。编辑 `config/ai.rs` 后重新构建应用。在应用测试中，使用 `Ai::fake::<YourAgent>(responses)` 安装应用级替身，可校验提示内容和调用次数。
 
 运行 `./artisan ai:models deepseek` 查看模型，或加 `--json` 区分上游发现和本地配置。手填模型放在连接的 `models.text.ids`，列表会按原始 ID 合并并保留手填项。用 `./artisan ai:prompt "请简单回答" --provider=deepseek --model=deepseek-flash` 试调用所选模型。

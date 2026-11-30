@@ -11,8 +11,8 @@ use openrust::{
     testing::TestApp,
 };
 use openrust_ai::{
-    Agent, AgentPrompt, Ai, AiError, AiManager, ComposedAgentPrompt, DocumentAttachment, Message,
-    MessageRole, PromptOptions, ProviderTarget, StreamEventData, TextGenerationOptions, TextPrompt,
+    Agent, AgentPrompt, AgentResponse, Ai, AiError, AiManager, ComposedAgentPrompt, DocumentAttachment,
+    Message, MessageRole, PromptOptions, ProviderTarget, StreamEventData, TextGenerationOptions, TextPrompt,
     agent, package_providers,
 };
 use serde_json::{Value, json};
@@ -2018,12 +2018,15 @@ async fn fake_and_manager_are_application_local() -> TestResult {
             .with_routing(Routing::default().web(|| {
                 Route::get("/probe", || async {
                     let faked = Support::is_faked().unwrap();
-                    let value = match Support.prompt("测试问题").await {
-                        Ok(response) => response.text,
-                        Err(AiError::DefaultNotConfigured) => "no default".into(),
+                    let (value, reasoning) = match Support.prompt("测试问题").await {
+                        Ok(response) => (response.text, response.reasoning),
+                        Err(AiError::DefaultNotConfigured) => ("no default".into(), String::new()),
                         Err(error) => panic!("{error}"),
                     };
-                    Response::json(StatusCode::OK, json!({"result": value, "faked": faked}))
+                    Response::json(StatusCode::OK, json!({"result": value, "reasoning": reasoning, "faked": faked}))
+                })?;
+                Route::get("/probe-stream", || async {
+                    Support.stream("流式问题").await.unwrap().to_response()
                 })?;
                 Ok(())
             }))
@@ -2033,21 +2036,31 @@ async fn fake_and_manager_are_application_local() -> TestResult {
     first.boot().await?;
     second.boot().await?;
     let manager = first.app().container().make::<AiManager>()?;
-    let fake = manager.fake::<Support>(["模拟答案".into()]);
+    let fake = manager.fake_responses::<Support>([
+        AgentResponse::fake_with_reasoning("模拟摘要", "模拟答案").into(),
+        AgentResponse::fake_with_reasoning("流式摘要", "流式答案").into(),
+    ]);
     fake.assert_never_prompted();
     assert_eq!(
         first.get("/probe").await?.json::<Value>()?,
-        json!({"result":"模拟答案","faked":true})
+        json!({"result":"模拟答案","reasoning":"模拟摘要","faked":true})
     );
     assert_eq!(
         second.get("/probe").await?.json::<Value>()?,
-        json!({"result":"no default","faked":false})
+        json!({"result":"no default","reasoning":"","faked":false})
     );
     fake.assert_prompted(|prompt| {
         prompt.text == "测试问题" && prompt.messages[0] == Message::user("历史问题")
     });
     fake.assert_not_prompted(|prompt| prompt.text == "其他问题");
     fake.assert_prompted_times(1);
+    let streamed = first.get("/probe-stream").await?;
+    streamed.assert_ok();
+    let body = std::str::from_utf8(streamed.body())?;
+    let summary = body.find("流式摘要").unwrap();
+    assert!(body[..summary].contains("reasoning_delta"));
+    assert!(summary < body.find("流式答案").unwrap());
+    fake.assert_prompted_times(2);
     fake.prevent_stray_prompts(true);
     assert_eq!(
         manager

@@ -28,6 +28,8 @@ let answer = response.text;
 Use `AgentResponse::then` to inspect a completed text response in a synchronous callback and keep using the returned response.
 Use `StructuredAgentResponse::then` to inspect decoded data and model metadata in a synchronous callback. The method returns the structured response for further use.
 
+To test reasoning summaries, pass `AgentResponse::fake_with_reasoning(reasoning, text).into()` to `Ai::fake_responses::<YourAgent>`. Pass an empty string for a response with only a reasoning summary.
+
 The SDK service provider loads the package defaults. To customize them, run `./artisan vendor:publish --tag=ai-config`, add `mod ai;` to `config/mod.rs`, and add `("ai".to_owned(), ai::load(env)?),` to the configuration map in `load`. Rebuild after editing `config/ai.rs`. In application tests, use `Ai::fake::<YourAgent>(responses)` to replace an agent's responses and assert prompt content and counts.
 
 Run `./artisan ai:models deepseek` to list models, or add `--json` to distinguish discovered and configured entries. Add manual model IDs under the connection’s `models.text.ids`. The listing merges IDs and keeps manual entries when discovery fails. Run `./artisan ai:prompt "Reply briefly" --provider=deepseek --model=deepseek-flash` to test the selected model.
