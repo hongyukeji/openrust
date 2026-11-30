@@ -265,6 +265,31 @@ async fn formatted_named_timezones_leave_colons_for_following_tokens() {
 }
 
 #[tokio::test]
+async fn formatted_timezones_handle_parenthesized_names_and_offsets() {
+    let factory = openrust::support::DateFactory::default();
+    factory.use_strict_mode(false);
+    let zone = DateValue::timezone("UTC").unwrap();
+    for (format, input, expected) in [
+        ("!e", "(EST)", Some("EST")),
+        ("!e", "((UTC))", Some("UTC")),
+        ("!e", "(UTC", Some("UTC")),
+        ("!e", "UTC)", None),
+        ("!e", "( UTC)", Some("UTC")),
+        ("!e", "  UTC", Some("UTC")),
+        ("!e", "(UTC )", None),
+        ("!e", "(GMT+02:00)", Some("+02:00")),
+        (r"!P\X", "(GMT+02:00)X", Some("+02:00")),
+        ("!e", "(gmt+02:00)", None),
+    ] {
+        let date = factory
+            .raw_create_from_format(format, input, Some(zone.clone()))
+            .unwrap();
+        let actual = date.map(|date| date.format("e").unwrap());
+        assert_eq!(actual.as_deref(), expected, "{format}: {input}");
+    }
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;

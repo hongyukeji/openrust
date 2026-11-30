@@ -282,6 +282,11 @@ pub(super) fn parse(
                 mask = ALL;
             }
             'e' | 'T' | 'P' | 'p' | 'O' => {
+                let mut parentheses = 0;
+                while let Some(character @ (' ' | '\t' | '(')) = cursor.peek() {
+                    parentheses += usize::from(character == '(');
+                    cursor.pop();
+                }
                 if cursor
                     .rest()
                     .strip_prefix("GMT")
@@ -309,6 +314,12 @@ pub(super) fn parse(
                     .get(start..cursor.position)
                     .ok_or_else(invalid)?;
                 zone = ResolvedTimezone::parse(name)?;
+                for _ in 0..parentheses {
+                    if cursor.peek() != Some(')') {
+                        break;
+                    }
+                    cursor.pop();
+                }
             }
             other => {
                 let actual = cursor.pop().ok_or_else(invalid)?;
