@@ -113,6 +113,8 @@ fn page() -> openrust::view::View {
     openrust::view::view("card")
         .with("user", json!({"name":"Ada","nil":null}))
         .with("01", "literal")
+        .with("1", ViewValue::Null)
+        .with("-4", "negative")
         .with("number", f64::INFINITY)
 }
 fn app() -> TestApp {
@@ -424,6 +426,8 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     }
     response
         .assert_view_has_all(&ViewValue::from(json!(["created", "shared"])))
+        .assert_view_has_all(&ViewValue::from(json!([1, -4, "01"])))
+        .assert_view_has_all(&ViewValue::from(json!({"0": 1, "-2": -4, "01": "literal"})))
         .assert_view_has_all(&ViewValue::from(json!({"composed":"composer"})))
         .assert_view_has_all(&ViewValue::from(
             json!({"0":"created","composed":"composer","-2":"user.nil","01":"literal"}),
@@ -431,6 +435,11 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     fails(&response, |response| {
         response.assert_view_has_all(&ViewValue::from(json!({"0":"user.other","01":"literal"})));
     });
+    for keys in [json!([2]), json!([1.5])] {
+        fails(&response, |response| {
+            response.assert_view_has_all(&ViewValue::from(keys));
+        });
+    }
     fails(&response, |response| {
         response.assert_view_is("other");
     });

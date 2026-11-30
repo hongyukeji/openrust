@@ -1390,6 +1390,8 @@ AssertableJson 增加 `when`、`unless` 及带备选分支的入口。Rust 使�
 
 TestResponse 的 `assert_header_contains` 复用 `ContentValues` 接受单值或候选列表。按固定 Laravel 的字符串规则，只在首个同名响应头中查找任一非空、区分大小写的候选值。固定 Laravel 的 `Str::contains` 在 PHP 8.5.12 上通过六组对照。Windows x64、Rust 1.95.0 在 `b1cf0e0d6` 快照叠加本批代码后通过 39 项响应集成测试，包含候选列表匹配、空列表、重复同名头和缺失头。三语文档内容检查通过。日志见 `target/tmp/test-response-header-contains/`。[固定 TestResponse](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php)
 
+TestResponse 的 `assert_view_has_all` 支持整数选择器及同批具名预期值。整数按十进制字段名查找，显式空值仍视为存在，带前导零的字符串字段名按原样查找。固定 Laravel 的 Arr 在 PHP 8.5.12 上通过五组键查找对照。Windows x64、Rust 1.95.0 的两个响应集成目标通过 39 项，真实 HTTP 视图覆盖正负整数、空值、混合绑定、缺失字段和浮点选择器拒绝。三语文档内容检查通过。日志见 `target/tmp/test-response-header-contains/view-integer-*.log`。
+
 Validation 的 ASCII 规则按固定上游接受可打印 ASCII 以及 TAB、LF、CR、0x10 和 0x13，拒绝 NUL、DEL 和非 ASCII 字符。Windows x64、Rust 1.95.0 的标量验证通过 9 项，真实 HTTP 定向验证通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-ascii-*.log。[固定 Laravel 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L159) 和 [portable-ascii 字节范围](https://github.com/voku/portable-ascii/blob/2.0.3/src/voku/helper/ASCII.php#L177)。
 
 Validation 的 ulid 入口复用 Str::is_ulid。Windows x64、Rust 1.95.0 的标量套件通过 10 项，新增用例逐字符核对固定字母表，验证首位上界、长度和非字符串输入。日志位于 target/tmp/moderation-win-02f9871d9/validation-ulid-alphabet.log。[固定上游验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L2573) 和 [Symfony ULID](https://github.com/symfony/uid/blob/v7.4.0/Ulid.php#L44)。

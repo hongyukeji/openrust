@@ -434,13 +434,13 @@ impl TestResponse {
         match bindings {
             ViewValue::Array(keys) => {
                 for key in keys {
-                    self.assert_view_has(self.view_key(key), None);
+                    self.assert_view_has(&self.view_key(key), None);
                 }
             }
             ViewValue::Object(fields) => {
                 for (key, value) in fields {
                     if crate::support::data_integer_key(key) {
-                        self.assert_view_has(self.view_key(value), None);
+                        self.assert_view_has(&self.view_key(value), None);
                     } else {
                         self.assert_view_has(key, Some(value));
                     }
@@ -452,10 +452,14 @@ impl TestResponse {
     }
 
     #[track_caller]
-    fn view_key<'a>(&self, value: &'a ViewValue) -> &'a str {
-        value
-            .as_str()
-            .unwrap_or_else(|| panic!("视图字段名必须为字符串{}", self.response_diagnostic()))
+    fn view_key<'a>(&self, value: &'a ViewValue) -> Cow<'a, str> {
+        if let Some(key) = value.as_str() {
+            return Cow::Borrowed(key);
+        }
+        let key = value.as_i64().unwrap_or_else(|| {
+            panic!("视图字段名必须为字符串或整数{}", self.response_diagnostic())
+        });
+        Cow::Owned(key.to_string())
     }
 
     #[track_caller]
