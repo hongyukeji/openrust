@@ -18,6 +18,13 @@ use openrust::{
 };
 use serde_json::json;
 
+fn migration_fixture_locale() -> (String, serde_json::Value) {
+    (
+        "app".into(),
+        json!({"env":"testing","locale":"en","fallback_locale":"en"}),
+    )
+}
+
 #[tokio::test]
 async fn migrate_reports_an_invalid_locale_before_creating_the_repository() {
     let mut app = openrust::testing::TestApp::create(|builder| {
@@ -389,14 +396,17 @@ async fn mysql_artisan_excludes_named_pending_migrations_per_application() {
             builder
                 .with_config(|_, _| {
                     let url = std::env::var("TEST_MYSQL_URL").unwrap();
-                    Ok([(
-                        "database".into(),
-                        json!({
-                            "default": "mysql",
-                            "connections": {"mysql": {"url": url, "prefix": "excluded_"}},
-                            "migrations": {"table": "history"}
-                        }),
-                    )]
+                    Ok([
+                        migration_fixture_locale(),
+                        (
+                            "database".into(),
+                            json!({
+                                "default": "mysql",
+                                "connections": {"mysql": {"url": url, "prefix": "excluded_"}},
+                                "migrations": {"table": "history"}
+                            }),
+                        ),
+                    ]
                     .into())
                 })
                 .with_migrations(EXCLUSIONS)
@@ -468,14 +478,17 @@ async fn mysql_artisan_status_distinguishes_initial_skips_from_pending() {
         builder
             .with_config(|_, _| {
                 let url = std::env::var("TEST_MYSQL_URL").unwrap();
-                Ok([(
-                    "database".into(),
-                    json!({
-                        "default": "mysql",
-                        "connections": {"mysql": {"url": url, "prefix": "status_"}},
-                        "migrations": {"table": "history"}
-                    }),
-                )]
+                Ok([
+                    migration_fixture_locale(),
+                    (
+                        "database".into(),
+                        json!({
+                            "default": "mysql",
+                            "connections": {"mysql": {"url": url, "prefix": "status_"}},
+                            "migrations": {"table": "history"}
+                        }),
+                    ),
+                ]
                 .into())
             })
             .with_migrations(STATUS_ENTRIES)
@@ -705,12 +718,15 @@ async fn mysql_artisan_dispatches_migration_and_schema_lifecycle_events() {
 
     fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
         let mysql = std::env::var("TEST_MYSQL_URL").unwrap();
-        Ok(BTreeMap::from([(
-            "database".into(),
-            json!({
-                "default": "mysql", "connections": {"mysql":{"url":mysql}}, "migrations":{"table":"history"}
-            }),
-        )]))
+        Ok(BTreeMap::from([
+            migration_fixture_locale(),
+            (
+                "database".into(),
+                json!({
+                    "default": "mysql", "connections": {"mysql":{"url":mysql}}, "migrations":{"table":"history"}
+                }),
+            ),
+        ]))
     }
 
     #[derive(Clone)]
