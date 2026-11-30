@@ -172,6 +172,84 @@ async fn assert_child_agent_approval() -> &'static str {
     assert_eq!(executions.load(Ordering::Relaxed), 1);
     fake.assert_prompted_times(1);
     child.assert_prompted_times(1);
+
+    let streamed = Box::pin(
+        agent
+            .for_participant(owner.clone())
+            .stream_with_approvals("委托", PromptOptions::default()),
+    )
+    .await
+    .unwrap();
+    let mut events = streamed.response.into_stream();
+    let mut batch = None;
+    while let Some(event) = events.next().await {
+        match event.unwrap().data {
+            StreamEventData::ToolApprovalRequest {
+                approval_id,
+                approvals,
+                ..
+            } => {
+                assert_eq!(approvals.len(), 1);
+                assert_eq!(approvals[0].id, "child-call");
+                assert_eq!(approvals[0].reason.as_deref(), Some("审核委托"));
+                assert!(batch.replace(approval_id).is_none());
+            }
+            StreamEventData::ToolResult { .. } => panic!("审批前不应返回委托结果"),
+            _ => {}
+        }
+    }
+    assert_eq!(executions.load(Ordering::Relaxed), 1);
+
+    let id = batch.unwrap();
+    let resume = || resumed_agent.r#continue(&streamed.conversation_id, owner.clone());
+    let decision = Decisions::new([("child-call", Decision::approve())]).unwrap();
+    let resumed = Box::pin(resume().resume_approval_stream(&id, decision.clone()))
+        .await
+        .unwrap();
+    let mut events = resumed.response.into_stream();
+    let mut result_count = 0;
+    let mut text = String::new();
+    while let Some(event) = events.next().await {
+        match event.unwrap().data {
+            StreamEventData::ToolResult { result } => {
+                assert_eq!(result.id, "child-call");
+                assert_eq!(result.text(), "子任务完成");
+                result_count += 1;
+            }
+            StreamEventData::TextDelta { delta, .. } => {
+                assert_eq!(result_count, 1);
+                text.push_str(&delta);
+            }
+            StreamEventData::ToolApprovalRequest { .. } => panic!("成功恢复后不应再次请求审批"),
+            _ => {}
+        }
+    }
+    assert_eq!(result_count, 1);
+    assert_eq!(text, "委托完成");
+    assert!(matches!(
+        Box::pin(resume().resume_approval_stream(&id, decision)).await,
+        Err(AiError::ApprovalConsumed)
+    ));
+    assert_eq!(executions.load(Ordering::Relaxed), 2);
+
+    let unguarded = AgentTool::new(Child)
+        .require_approval(Some("审核委托".into()))
+        .without_approval();
+    let unguarded = ParentAgent(Arc::new(unguarded));
+    let immediate = Box::pin(
+        unguarded
+            .for_participant(owner)
+            .prompt_with_approvals("委托", PromptOptions::default()),
+    )
+    .await
+    .unwrap();
+    let ApprovalResponse::Completed(response) = immediate.response else {
+        panic!("清除审批要求后应直接完成委托");
+    };
+    assert_eq!(response.text, "委托完成");
+    assert_eq!(executions.load(Ordering::Relaxed), 3);
+    fake.assert_prompted_times(3);
+    child.assert_prompted_times(3);
     "verified"
 }
 
