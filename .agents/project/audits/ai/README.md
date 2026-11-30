@@ -40,7 +40,7 @@ Windows x64 在固定源码 `ff2baec9c` 使用 Rust 1.95.0 和同一套 Cargo �
 | `McpTool` | 固定审批可附原因，`without_approval` 清除配置。从 HTTP 会话恢复时，原工具名与参数进入一次 `tools/call`，结果按原 Agent 调用 ID 传回模型。 |
 | `McpServerTool` | 固定审批覆盖动态策略，`without_approval` 同时清除两者。具名 Fake 验证清除后本地处理器直接执行并回传原调用 ID。 |
 
-这些公开配置在 `ac3e31b41` 之后由 `3db88e7d8`、`f2620d6b1` 和 `3d57d6c53` 加入。对照当前三个实现文件和 Windows x64 开发构建的源码副本，三份文件的 SHA-256 一致。直接复跑已有制品，SQLite 会话两项、工具 35 项通过。含这些变更的正式 Release 消费者待复验。日志见 `target/tmp/ai-s01-bedrock-event/f01-approval-recheck-*.log`。
+这些公开配置在 `ac3e31b41` 之后由 `3db88e7d8`、`f2620d6b1` 和 `3d57d6c53` 加入。隔离快照的 SDK 源码与当前工作树一致，测试辅助文件只存在换行差异。既有 Windows x64 开发制品复跑通过，另用 Rust 1.95.0 对同一隔离快照执行 Release 优化构建。开发和 Release 均通过 SQLite HTTP 会话两项及工具 35 项。含这些变更的完整 F09 应用候选仍待复验。日志见 `target/tmp/ai-s01-bedrock-event/` 下的 `f01-approval-recheck-*.log` 和 `f01-approval-release.log`。
 
 ### F01 具名 Agent、顺序 Fake 和提示事件
 

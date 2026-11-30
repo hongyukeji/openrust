@@ -468,7 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
-  - [x] 核对固定候选之后的四个内置工具审批契约。三个实现文件与既有 Windows 开发构建的源码副本摘要一致，直接复跑 SQLite 会话两项、工具 35 项通过。含变更的正式 Release 消费者待复验。见 [内置工具审批公开契约](README.md#f01-内置工具审批公开契约)。
+  - [x] 核对固定候选之后的四个内置工具审批契约。Windows x64 开发制品复跑与 Rust 1.95.0 Release 优化构建均通过 SQLite HTTP 会话两项及工具 35 项。SDK 源码与隔离快照一致，测试辅助文件只存在换行差异。含变更的完整 F09 应用候选仍待复验。见 [内置工具审批公开契约](README.md#f01-内置工具审批公开契约)。
   - [x] 三语 SDK 指南补齐 `SimilaritySearch`、`AgentTool`、`McpTool` 和 `McpServerTool` 的固定与清除审批要求，并记录 MCP 动态策略的覆写行为。Node.js 24 站点构建通过，逐语确认三个审批方法已渲染。证据见 `target/tmp/ai-f01-approval-docs/` 下的 `build.log` 与 `rendered.log`。
   - [x] Windows x64 SQLite HTTP 消费者通过内存 MCP 对端验证 `McpTool` 持久化审批恢复。审批前没有 MCP 请求，批准后仅发送一次 `tools/call`，携带原 MCP 工具名和参数。工具结果按原 Agent 调用 ID 传入模型续步，重复批准返回 `ApprovalConsumed`。首轮夹具断言遗漏 RMCP 自动加入的 `_meta.progressToken`，改为逐字段核对工具名和参数后，会话套件两项通过。日志见 `target/tmp/ai-s01-bedrock-event/mcp-remote-resume-windows-final.log`。
   - [x] `McpTool` 与 `McpServerTool` 补齐 `require_approval` 和 `without_approval`。Windows x64 SQLite HTTP 消费者经具名 Fake 核对客户端的模型侧前缀、本地工具名、待审批原因与原调用 ID。清除本地工具的动态审批策略后，处理函数直接完成，原调用 ID 和结果交给模型续步。会话及工具套件共 37 项通过。证据见 `target/tmp/ai-s01-bedrock-event/mcp-approval-windows-final.log`。
