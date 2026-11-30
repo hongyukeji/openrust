@@ -54,6 +54,8 @@ Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续�
 
 Windows x64 隔离探针把求值线程栈由 16 MiB 增至 64 MiB 后，更新仍触发 `0xc0000005`。在 64 MiB 栈上进一步复用会话的 Tokio 运行时，仍在更新输入期间退出，后续求值也丢失会话变量。独立 SQLite 检查两库均完整。仅调整栈空间时，更新已提交且触发器各记录一次新增和一次更新。复用运行时的样本只保留新增记录，更新未提交。脚本及日志位于 `target/tmp/tinker-windows/static-app/verify-native-model-{stack64,reused-runtime}.*`，独立数据库核对结果见 `verify-native-model-stack-and-runtime-db.log`。记录每次尝试的实际事务结果，正式入口仍需解决跨求值库的执行问题。
 
+Windows x64 继续用同一静态库探针，将 Eloquent 新增、更新及读回放入同一条输入。该输入依次读到 `draft` 和 `final`。下一条输入直接查询模型时，求值子进程以 `0xc0000005` 退出。另一次在两条模型输入之间插入简单求值，成功输出 42，随后调用会话保存的应用查询函数指针仍使子进程以同一状态退出。两个 SQLite 数据库均通过独立完整性检查，各有一条最终记录，触发器各记录一次新增和一次更新。脚本和日志见 `target/tmp/tinker-windows/static-app/verify-native-model-{single-input,input-boundary}.*`，数据库对照见 `verify-native-model-input-boundary-db.log`。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
