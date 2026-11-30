@@ -1939,6 +1939,7 @@ async fn request_upstream(
             .is_some_and(|account| account.fallback_on_unauthorized);
     let retryable = credential_rejected
         || status.is_server_error()
+        || target.provider.relay_capacity_exceeded(status.as_u16())
         || matches!(
             status,
             StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS

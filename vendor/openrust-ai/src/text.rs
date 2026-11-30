@@ -410,6 +410,11 @@ pub trait TextProvider: Send + Sync {
         self.relay_endpoint_name(endpoint)
     }
 
+    /// 供应商使用非标准 HTTP 状态报告容量不足。
+    fn relay_capacity_exceeded(&self, _status: u16) -> bool {
+        false
+    }
+
     /// 计数操作经供应商确认免费时，允许网关跳过货币预算预占。
     fn relay_count_is_free(&self, _endpoint: TextEndpoint) -> bool {
         false
@@ -1032,15 +1037,25 @@ impl OpenAiTextProvider {
 }
 
 impl OpenAiProtocol {
+    fn capacity_exceeded(self, status: u16) -> bool {
+        matches!(self, Self::Groq) && status == 498
+    }
+
     pub(crate) fn classify_capacity(self, error: AiError) -> AiError {
-        match (self, error) {
-            (Self::Groq, AiError::ProviderStatus(498)) => AiError::ProviderOverloaded(498),
-            (_, error) => error,
+        match error {
+            AiError::ProviderStatus(status) if self.capacity_exceeded(status) => {
+                AiError::ProviderOverloaded(status)
+            }
+            error => error,
         }
     }
 }
 
 impl TextProvider for OpenAiTextProvider {
+    fn relay_capacity_exceeded(&self, status: u16) -> bool {
+        self.protocol.capacity_exceeded(status)
+    }
+
     fn relay_meters_images(&self, endpoint: TextEndpoint) -> bool {
         endpoint.is_image() && self.supports_endpoint(endpoint)
     }

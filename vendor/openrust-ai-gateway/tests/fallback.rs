@@ -108,6 +108,69 @@ async fn send(
 }
 
 #[tokio::test]
+async fn groq_flex_capacity_only_falls_back_for_groq_connections() -> TestResult {
+    let capacity = (
+        "498 Flex Tier Capacity Exceeded",
+        "application/json",
+        r#"{"error":{"message":"unpublished capacity diagnostic"}}"#,
+    );
+    let (groq, groq_requests) = fixture("groq-fixture", "primary", vec![capacity; 3]).await;
+    let (deepseek, deepseek_requests) =
+        fixture("deepseek-fixture", "primary", vec![capacity]).await;
+    let (backup, backup_requests) = fixture("backup-fixture", "backup", vec![
+        ("200 OK", "application/json", r#"{"model":"backup","choices":[{"message":{"content":"fallback"}}]}"#),
+        ("200 OK", "text/event-stream", "data: {\"model\":\"backup\",\"choices\":[{\"delta\":{\"content\":\"fallback stream\"}}]}\n\ndata: [DONE]\n\n"),
+    ]).await;
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut values = config(base, env)?;
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["models"]["groq-fallback"] = gateway["models"]["public"].clone();
+            gateway["models"]["groq-fallback"]["provider"] = "groq".into();
+            gateway["models"]["groq-only"] = json!({"provider":"groq","model":"primary"});
+            gateway["keys"]["caller"]["models"] = json!(["public", "groq-fallback", "groq-only"]);
+            Ok(values)
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nGROQ_URL={groq}\nGROQ_API_KEY=groq-fixture\nDEEPSEEK_URL={deepseek}\nDEEPSEEK_API_KEY=deepseek-fixture\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-fixture\nCALLER_KEY=caller-fixture\n"
+        ),
+    )?;
+    let mut body = json!({"model":"groq-fallback","messages":[{"role":"user","content":"hello"}]});
+    let response = send(&mut app, body.clone()).await?;
+    response.assert_ok();
+    assert_eq!(
+        response.json::<Value>()?["choices"][0]["message"]["content"],
+        "fallback"
+    );
+    body["stream"] = true.into();
+    let response = send(&mut app, body.clone()).await?;
+    response.assert_ok();
+    assert!(std::str::from_utf8(response.streamed_content())?.contains("fallback stream"));
+    body["stream"] = false.into();
+    for model in ["groq-only", "public"] {
+        body["model"] = model.into();
+        let response = send(&mut app, body.clone()).await?;
+        assert_eq!(response.status().as_u16(), 498);
+        let error = response.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "upstream_error");
+        assert!(
+            !error
+                .to_string()
+                .contains("unpublished capacity diagnostic")
+        );
+    }
+    groq_requests.await?;
+    deepseek_requests.await?;
+    backup_requests.await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
     use openrust::database::Value as SqlValue;
 
@@ -176,13 +239,16 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
-                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"})), (
-                    "ai".into(),
-                    json!({"providers":{"gateway":{
-                        "driver":"openai-compatible","url":env.get_utf8("SDK_GATEWAY_URL")?,
-                        "key_env":"SDK_GATEWAY_KEY"
-                    }}}),
-                )]
+                Ok([
+                    ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                    (
+                        "ai".into(),
+                        json!({"providers":{"gateway":{
+                            "driver":"openai-compatible","url":env.get_utf8("SDK_GATEWAY_URL")?,
+                            "key_env":"SDK_GATEWAY_KEY"
+                        }}}),
+                    ),
+                ]
                 .into())
             })
             .with_routing(Routing::default().web(|| {
