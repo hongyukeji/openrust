@@ -2262,6 +2262,47 @@ async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
                         .dispatch()
                         .await
                         .unwrap();
+
+                    let fake = Notice::fake([r#"{"notice":"test"}"#.to_owned()]).unwrap();
+                    fake.assert_never_queued();
+                    assert!(
+                        Notice
+                            .queue_structured(" ")
+                            .unwrap()
+                            .dispatch()
+                            .await
+                            .is_err()
+                    );
+                    fake.assert_never_queued();
+                    let timeout = Duration::from_secs(7);
+                    Notice
+                        .queue_structured_with(
+                            "Queued fixture",
+                            PromptOptions {
+                                timeout: Some(timeout),
+                                ..options("fake-model")
+                            },
+                        )
+                        .unwrap()
+                        .dispatch()
+                        .await
+                        .unwrap();
+                    fake.assert_queued(|queued| {
+                        queued.text == "Queued fixture"
+                            && queued.provider.as_deref() == Some("openai")
+                            && queued.model.as_deref() == Some("fake-model")
+                            && queued.timeout == Some(timeout)
+                            && !queued.broadcast
+                    });
+                    fake.assert_not_queued(|queued| queued.text == " ");
+                    assert_eq!(fake.recorded_queued().len(), 1);
+                    fake.assert_prompted_times(1);
+                    let invoked = fake.recorded();
+                    assert_eq!(invoked[0].text, "Queued fixture");
+                    assert_eq!(
+                        invoked[0].schema.as_ref().unwrap()["required"],
+                        json!(["notice"])
+                    );
                     Response::empty(StatusCode::OK)
                 })?;
                 Ok(())
