@@ -52,6 +52,14 @@ async fn date_format_rejects_a_null_byte_even_when_the_format_contains_it() {
 }
 
 #[tokio::test]
+async fn date_format_requires_padded_minutes_and_seconds() {
+    for rule in ["date_format:i", "date_format:s"] {
+        assert!(!validate(json!("7"), rule).await, "{rule}");
+        assert!(validate(json!("07"), rule).await, "{rule}");
+    }
+}
+
+#[tokio::test]
 async fn date_format_reads_literals_after_numeric_timezone_offsets() {
     for (value, format, passes) in [
         (

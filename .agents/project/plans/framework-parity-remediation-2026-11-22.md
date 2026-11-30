@@ -1439,3 +1439,5 @@ Eloquent Builder 的偏移分批复验覆盖结果回调扩大批次。lazy 读�
 Eloquent 关系的 chunk_map 使用普通分批停止条件，lazy 保留惰性读取的停止条件。HasMany 的公开约束回调扩大批次后，chunk_map 仅映射首批，lazy 仍读取两批。共用实现同步覆盖可转发关系、多对多及多态目标的装配。Windows x64、Rust 1.95.0 的作用域套件 2 项和分页套件报告 15 项，隔离 PostgreSQL 18.7 与 MySQL 8.4.13 的 HasMany 作用域用例各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-relation-chunk-map*.log。
 
 BelongsToMany 的真实 HTTP 分批回归验证中间表标签水合。结果回调扩大每批后，lazy 读出三批且保留每个标签，chunk_map 仅映射首批且保留其标签。Windows x64、Rust 1.95.0 在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的分页专项各通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/eloquent-pivot-expanded-*.log。
+
+显式日期格式的分钟 `i` 和秒 `s` 按 PHP 8.5.12 的规则各读取两位数字。以 `caa28451d` 为基线，复用共享日历解析器并通过 Date 的公开格式构造入口和 Validation 的 `date_format` 回归测试。Windows x64 与 Rust 1.95.0 的 `date_format_creation` 4 项及 `validation_scalars` 21 项通过。PHP 对照和 Rust 测试日志位于 `target/tmp/validation-date-width/`。[固定 PHP 格式扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L2276) [固定 Laravel 日期格式规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L654)

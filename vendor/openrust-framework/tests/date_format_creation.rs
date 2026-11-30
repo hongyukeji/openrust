@@ -75,6 +75,36 @@ async fn actual_original_format_creators_cover_mock_timezone_resets_strictness_a
     .await;
 }
 #[tokio::test]
+async fn formatted_minutes_and_seconds_require_two_digits() {
+    let app = app().await;
+    App::set_facade_application(Some(app.app()), async {
+        for (format, input) in [
+            ("!i", "7"),
+            ("!s", "7"),
+            ("!G:i:s", "1:7:09"),
+            ("!G:i:s", "1:07:9"),
+        ] {
+            assert_eq!(
+                Date::create_from_format(format, input, None),
+                Err(DateError::InvalidExpression),
+                "{format}: {input}"
+            );
+        }
+        for (format, input, expected) in [
+            ("!i", "07", "00:07:00"),
+            ("!s", "07", "00:00:07"),
+            ("!G:i:s", "1:07:09", "01:07:09"),
+        ] {
+            let date = Date::raw_create_from_format(format, input, None)
+                .unwrap()
+                .unwrap();
+            assert_eq!(date.format("H:i:s").unwrap(), expected);
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;

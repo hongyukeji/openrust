@@ -232,12 +232,12 @@ pub(super) fn parse(
             }
             'i' => {
                 start_time(&mut civil, &mut seen_time, mask);
-                civil.minute = cursor.digits(1, 2)?;
+                civil.minute = cursor.digits(2, 2)?;
                 mask |= MINUTE;
             }
             's' => {
                 start_time(&mut civil, &mut seen_time, mask);
-                civil.second = cursor.digits(1, 2)?;
+                civil.second = cursor.digits(2, 2)?;
                 mask |= SECOND;
             }
             'u' | 'v' => {
