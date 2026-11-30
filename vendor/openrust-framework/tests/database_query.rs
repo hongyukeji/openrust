@@ -24,8 +24,13 @@ fn connection(config: Json) -> Connection {
 
 #[tokio::test]
 async fn fetch_using_maps_buffered_and_streamed_query_rows() {
-    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
-    db.statement("create table fetch_items (id integer)", &[])
+    let config = match std::env::var("FETCH_USING_TEST_URL") {
+        Ok(url) => json!({"url":url}),
+        Err(std::env::VarError::NotPresent) => json!({"driver":"sqlite","database":":memory:"}),
+        Err(error) => panic!("无法读取取数测试数据库地址：{error}"),
+    };
+    let db = connection(config);
+    db.statement("create table fetch_items (id bigint)", &[])
         .await
         .unwrap();
     db.statement("insert into fetch_items values (1), (2)", &[])
