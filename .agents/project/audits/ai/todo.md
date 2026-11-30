@@ -188,6 +188,7 @@
   - [x] 已签名输入条目按同一父响应、Key、公开模型及上游连接准入，Windows 三库验证同 Key 续接和跨 Key 拒绝。
   - [x] 原生 OpenAI 文件搜索复用公开模型的集合授权，Windows 回环 HTTP 验证跨模型、跨 Key 及混合集合拒绝。
   - [x] Windows HTTP 验证原生 Responses 拒绝未绑定的 MCP 审批及调用条目、代码解释器容器和 Shell 容器引用。
+  - [x] Windows x64 HTTP 验证 Responses 拒绝通过截图 `file_id` 引用未绑定的上游文件，返回 400 `unsupported_state` 且未触发上游连接。HTTP 和计数套件共 40 项通过。[持久响应与归属续接](gateway.md#responses-持久响应与归属续接)
   - [ ] 仅返回 404 的生产上游过期信号、生产报价与账单、供应商实机条目回放及其他共享资源继续按协议核对。
 - [ ] **G05 Responses 上游 WebSocket**。验证上游握手、复用、断线、取消、续接和终态。
   - [x] SDK 具名 OpenAI Responses 连接通过 Windows 回环握手，验证路径、认证、项目头、正常终态和主动关闭。

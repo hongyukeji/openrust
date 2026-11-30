@@ -1136,6 +1136,8 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
 
 #[tokio::test]
 async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult {
+    let upstream = TcpListener::bind("127.0.0.1:0").await?;
+    let address = upstream.local_addr()?;
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();
         providers.extend(openrust_ai_gateway::package_providers());
@@ -1143,7 +1145,9 @@ async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult 
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=caller-fixture\nCALLER_LIMITED=caller-limited\n",
+        format!(
+            "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=fixture\nCALLER_GENERAL=caller-fixture\nCALLER_LIMITED=caller-limited\n"
+        ),
     )?;
     for item in [
         json!({"type":"mcp_approval_response","approval_request_id":"mcpr_fixture","approve":true}),
@@ -1151,6 +1155,7 @@ async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult 
         json!({"type":"mcp_call","id":"mcp_fixture","approval_request_id":"mcpr_fixture","server_label":"fixture","name":"fixture","arguments":"{}"}),
         json!({"type":"code_interpreter_call","id":"ci_fixture","container_id":"cntr_fixture","code":"1 + 1","outputs":[],"status":"completed"}),
         json!({"type":"shell_call","id":"sh_fixture","call_id":"call_fixture","action":{"commands":["echo fixture"]},"environment":{"type":"container_reference","container_id":"cntr_fixture"}}),
+        json!({"type":"computer_call_output","call_id":"call_fixture","output":{"type":"computer_screenshot","file_id":"file_fixture"}}),
     ] {
         let response = send(
             &mut app,
@@ -1165,6 +1170,11 @@ async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult 
             "unsupported_state"
         );
     }
+    assert!(
+        timeout(Duration::from_millis(50), upstream.accept())
+            .await
+            .is_err()
+    );
     Ok(())
 }
 
