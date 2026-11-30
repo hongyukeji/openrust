@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "組織コスト用の認証情報の設定を読み取れませんでした。",
+  "managed_key_generation_failed": "ゲートウェイの認証情報を生成できませんでした。",
   "billing_report_unsaved": "請求書を保存できませんでした。",
   "billing_entries_unsaved": "請求明細を保存できませんでした。",
   "billing_totals_unsaved": "請求書の集計項目を保存できませんでした。",

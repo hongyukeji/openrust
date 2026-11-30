@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "Impossible de lire la configuration des identifiants pour les coûts de l’organisation.",
+  "managed_key_generation_failed": "Impossible de générer un identifiant de passerelle.",
   "billing_report_unsaved": "La facture n’a pas été enregistrée.",
   "billing_entries_unsaved": "Les lignes de facture n’ont pas été enregistrées.",
   "billing_totals_unsaved": "Les totaux de la facture n’ont pas été enregistrés.",

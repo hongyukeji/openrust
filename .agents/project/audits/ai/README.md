@@ -1152,6 +1152,8 @@ OpenAI 组织成本报表的上游 HTTP 状态、无效报表和分页游标错�
 
 账务三项回归经同一 Windows x64 Release 测试制品在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 通过，覆盖组织成本断点恢复与更正、命令本地化和后台响应过期对账。首轮复用 PostgreSQL 夹具库时，第二项迁移失败。改为每项启动独立临时数据库后通过，验收结束移除临时容器和数据卷。SQLite 专用夹具覆盖触发器跳过写入及历史缺行注入。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `billing-replay-release-*.log` 和 `windows-release-billing-replay-databases.log`。
 
+组织成本凭据配置读取和托管 Key 生成失败接入 18 语资源，预算分组缺参复用命令参数校验。Windows x64 Release 网关 HTTP 套件 26 项通过，其中两条按定义忽略的子进程入口由父用例启动，公共 HTTPS 图片夹具本轮未执行。组织成本 Artisan 测试通过容器注入配置服务解析失败，核对日语、法语应用覆写及瑞典语回退英语。失败未发送请求，也未新增报表或断点。随机源故障路径通过源码和资源核对。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-command-credentials.log`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。

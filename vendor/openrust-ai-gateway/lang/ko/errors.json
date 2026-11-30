@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "조직 비용 조회에 필요한 인증 정보 설정을 읽을 수 없습니다.",
+  "managed_key_generation_failed": "게이트웨이 인증 정보를 생성할 수 없습니다.",
   "billing_report_unsaved": "청구서가 저장되지 않았습니다.",
   "billing_entries_unsaved": "청구 항목이 저장되지 않았습니다.",
   "billing_totals_unsaved": "청구서 합계가 저장되지 않았습니다.",

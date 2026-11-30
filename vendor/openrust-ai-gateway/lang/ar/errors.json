@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "تعذر قراءة إعدادات بيانات اعتماد تكاليف المؤسسة.",
+  "managed_key_generation_failed": "تعذر إنشاء بيانات اعتماد للبوابة.",
   "billing_report_unsaved": "لم تُحفظ الفاتورة.",
   "billing_entries_unsaved": "لم تُحفظ بنود الفاتورة.",
   "billing_totals_unsaved": "لم تُحفظ إجماليات الفاتورة.",

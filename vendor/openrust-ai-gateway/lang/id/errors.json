@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "Konfigurasi kredensial biaya organisasi tidak dapat dibaca.",
+  "managed_key_generation_failed": "Kredensial gateway tidak dapat dibuat.",
   "billing_report_unsaved": "Tagihan tidak disimpan.",
   "billing_entries_unsaved": "Rincian tagihan tidak disimpan.",
   "billing_totals_unsaved": "Total tagihan tidak disimpan.",

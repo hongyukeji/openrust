@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "Não foi possível ler a configuração das credenciais de custos da organização.",
+  "managed_key_generation_failed": "Não foi possível gerar uma credencial do gateway.",
   "billing_report_unsaved": "A fatura não foi salva.",
   "billing_entries_unsaved": "Os itens da fatura não foram salvos.",
   "billing_totals_unsaved": "Os totais da fatura não foram salvos.",

@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "无法读取组织成本凭据配置",
+  "managed_key_generation_failed": "无法生成网关凭证",
   "billing_report_unsaved": "AI 网关账单未保存",
   "billing_entries_unsaved": "AI 网关账单明细未保存",
   "billing_totals_unsaved": "AI 网关账单汇总项未保存",

@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "ไม่สามารถอ่านการกำหนดค่าข้อมูลรับรองสำหรับค่าใช้จ่ายขององค์กรได้",
+  "managed_key_generation_failed": "ไม่สามารถสร้างข้อมูลรับรองของเกตเวย์ได้",
   "billing_report_unsaved": "ไม่ได้บันทึกใบเรียกเก็บเงิน",
   "billing_entries_unsaved": "ไม่ได้บันทึกรายการใบเรียกเก็บเงิน",
   "billing_totals_unsaved": "ไม่ได้บันทึกยอดรวมใบเรียกเก็บเงิน",

@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "Không thể đọc cấu hình thông tin xác thực để truy xuất chi phí của tổ chức.",
+  "managed_key_generation_failed": "Không thể tạo thông tin xác thực cho cổng.",
   "billing_report_unsaved": "Hóa đơn chưa được lưu.",
   "billing_entries_unsaved": "Các mục chi tiết của hóa đơn chưa được lưu.",
   "billing_totals_unsaved": "Các mục tổng hợp của hóa đơn chưa được lưu.",

@@ -167,7 +167,10 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let gateway = command_gateway()?;
                 let store = usage_store(&gateway)?;
                 let environment = app.make::<openrust::config::Environment>().await
-                    .map_err(|_| ConsoleError::new("无法读取组织成本凭据配置"))?;
+                    .map_err(|_| ConsoleError::new(localized_error(
+                        "billing_openai_credentials_unreadable",
+                        "无法读取组织成本凭据配置",
+                    )))?;
                 let token = environment.get("OPENAI_ADMIN_API_KEY")
                     .filter(|token| !token.trim().is_empty())
                     .ok_or_else(|| ConsoleError::new(localized_error("billing_openai_admin_key_required", "请配置 OPENAI_ADMIN_API_KEY")))?;
@@ -467,7 +470,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
 }
 
 fn budget_scope(input: &Input) -> Result<BudgetScope<'_>, ConsoleError> {
-    let name = argument(input, "group").ok_or_else(|| ConsoleError::new("请指定分组或连接名称"))?;
+    let name = required(input, "group")?;
     Ok(if input.matches().get_flag("account") {
         BudgetScope::Account(name)
     } else {
@@ -593,7 +596,14 @@ impl Command for KeyCommand {
 }
 
 fn credential() -> Result<String, ConsoleError> {
-    let uuid = || Str::uuid().map_err(|_| ConsoleError::new("无法生成网关凭证"));
+    let uuid = || {
+        Str::uuid().map_err(|_| {
+            ConsoleError::new(localized_error(
+                "managed_key_generation_failed",
+                "无法生成网关凭证",
+            ))
+        })
+    };
     Ok(format!("{PREFIX}{}{}", uuid()?.simple(), uuid()?.simple()))
 }
 

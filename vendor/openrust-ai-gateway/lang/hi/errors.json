@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "संगठन की लागत के लिए क्रेडेंशियल कॉन्फ़िगरेशन पढ़ा नहीं जा सका।",
+  "managed_key_generation_failed": "गेटवे क्रेडेंशियल जनरेट नहीं किया जा सका।",
   "billing_report_unsaved": "बिल सहेजा नहीं गया।",
   "billing_entries_unsaved": "बिल की मदें सहेजी नहीं गईं।",
   "billing_totals_unsaved": "बिल की कुल राशियाँ सहेजी नहीं गईं।",

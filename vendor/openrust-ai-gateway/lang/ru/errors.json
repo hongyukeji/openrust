@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "Не удалось прочитать настройки учётных данных для получения сведений о расходах организации.",
+  "managed_key_generation_failed": "Не удалось сгенерировать учётные данные шлюза.",
   "billing_report_unsaved": "Счёт не сохранён.",
   "billing_entries_unsaved": "Строки счёта не сохранены.",
   "billing_totals_unsaved": "Итоговые позиции счёта не сохранены.",

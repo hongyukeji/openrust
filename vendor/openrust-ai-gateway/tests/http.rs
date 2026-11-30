@@ -46,9 +46,14 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     let overrides = app.app().lang_path("vendor/ai-gateway/fr");
     fs::create_dir_all(&overrides)?;
     let french = "Le service de coûts a renvoyé le code :status.";
+    let credentials_french = "Les identifiants de coûts sont indisponibles.";
     fs::write(
         overrides.join("errors.json"),
-        json!({"billing_upstream_status": french}).to_string(),
+        json!({
+            "billing_upstream_status": french,
+            "billing_openai_credentials_unreadable": credentials_french,
+        })
+        .to_string(),
     )?;
     app.artisan(["migrate", "--force"]).await.assert_successful();
     let initialize_calls = Arc::new(AtomicUsize::new(0));
@@ -142,6 +147,24 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         "openai",
         "--actor=fixture",
     ];
+    let environment = app.app().make::<Environment>().await?;
+    app.app()
+        .container()
+        .bind::<Environment, _>(|_| Err(BindingResolutionError::ScopeClosed))?;
+    for (locale, expected) in [
+        ("ja", "組織コスト用の認証情報の設定を読み取れませんでした。"),
+        ("fr", credentials_french),
+        ("sv", "Unable to read the organization cost credential configuration."),
+    ] {
+        app.app().set_locale(locale).await?;
+        let rejected = app.artisan(initialize).await;
+        assert_eq!(rejected.status, 1);
+        assert_eq!(rejected.stderr.trim(), expected);
+    }
+    assert_eq!(db.table("ai_gateway_cost_pull_checkpoints").count("*").await?, 76);
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    assert_eq!(initialize_calls.load(Ordering::Relaxed), 0);
+    app.app().container().instance(environment)?;
     for locale in ["ja", "zh-Hant", "sv"] {
         app.app().set_locale(locale).await?;
         let rejected = app.artisan(initialize).await;

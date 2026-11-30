@@ -1,4 +1,6 @@
 {
+  "billing_openai_credentials_unreadable": "Kuruluş maliyetlerine ilişkin kimlik bilgisi yapılandırması okunamadı.",
+  "managed_key_generation_failed": "Ağ geçidi kimlik bilgisi oluşturulamadı.",
   "billing_report_unsaved": "Fatura kaydedilmedi.",
   "billing_entries_unsaved": "Fatura kalemleri kaydedilmedi.",
   "billing_totals_unsaved": "Fatura toplamları kaydedilmedi.",
