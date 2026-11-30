@@ -1380,7 +1380,7 @@ F05 在 Windows x64 独立 Release 应用固定 Matrix 合成任务。普通请�
 
 F07 固定 Windows curl 8.22.0 请求独立 Release 网关。无 Key 的发现请求返回 401，有效 Key 只发现准许的公开模型，拒绝未授权模型时上游没有收到请求。复用 F05 的 Matrix 请求、工具结果和结构化输出，公开别名转发到 matrix-private。结构化分项通过 SSE 收到文本增量及终帧，Anthropic Messages 分项转换为上游 Responses。四个成功请求分别有 8 输入和 2 输出 Token，Artisan 独立查询确认 4 条不同请求 ID。证据位于 target/tmp/ai-f03-1d24ab7ba/f07-gateway-0b95e9cb/evidence.json。
 
-F08 复核了三条链路保存的 Matrix 证据。SDK 回环三轮均报告 `matrix` 和 8／2 Token。SDK 与 Sub2API 原始记录均保留前两轮的工具调用 ID 和第三轮的结构化输出配置。Sub2API 三轮响应逐笔匹配管理账本，实际模型均为 `gpt-6.1-sol`，输入／输出 Token 分别为 72／20、106／6 和 49／12。按账本费用分项与倍率复算，实收合计 0.000834 USD。
+F08 复核了三条链路保存的 Matrix 证据。SDK 回环三轮均报告 `matrix` 和 8／2 Token。SDK 与 Sub2API 原始记录均保留前两轮的工具调用 ID 和第三轮的结构化输出配置。Sub2API 按 Key、两分钟窗口、模型、流式标记和输入／输出 Token 关联管理账本。保留的记录中，每轮各有一条匹配，HTTP 响应请求 ID 和账本请求 ID 三轮均不同。实际模型均为 `gpt-6.1-sol`，输入／输出 Token 分别为 72／20、106／6 和 49／12。按账本费用分项与倍率复算，实收合计 0.000834 USD。关联依据见 `target/tmp/ai-f03-1d24ab7ba/f08-correlation-audit.json`。
 
 本地网关的四次尝试均使用 `matrix-private`，每笔 8 输入和 2 输出 Token 对应成本 0.012 USD、应收 0.024 USD。普通工具两轮、结构化 SSE 和 Anthropic 转换合计成本 0.048 USD、应收 0.096 USD，无待定金额，每次尝试各一笔成本和应收。SDK 真实直连记录及独立供应商账单仍待授权环境核对。复核脚本及日志见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f08_matrix_verify.py` 和 `f08-matrix-verify.log`。
 
