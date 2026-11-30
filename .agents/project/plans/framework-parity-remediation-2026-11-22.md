@@ -1449,3 +1449,5 @@ BelongsToMany 的真实 HTTP 分批回归验证中间表标签水合。结果回
 显式日期格式 `z` 在读取年内日序时立即归一化日期，后续格式符可以覆盖年、月或日分量。PHP 8.5.12 实测八组，包含闰年、跨年、后续字段覆盖及小时溢出。Windows x64 与 Rust 1.95.0 的日期构造、格式匹配、真实 HTTP 请求及 Validation 共 33 项通过。首轮触及 32 GB 构建停线，构建守卫持锁清理后重跑通过。对照及回归日志为 `target/tmp/validation-date-width/php-ordinal.log` 和 `cargo-ordinal-retry.log`。[固定 PHP 格式扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L2177)
 
 显式日期格式 `M` 和 `F` 按 PHP 8.5.12 扫描月份名称，后续的点号或非 ASCII 字符由后续格式符处理。公开 Date 入口验证了月份名称后的标点、转义字符、罗马数字和月份缩写。Windows x64 与 Rust 1.95.0 在日期构造、格式匹配、真实 HTTP 请求和 Validation 共通过 34 项。对照和测试日志为 `target/tmp/validation-date-width/php-text-month.log` 和 `cargo-text-month.log`。[固定 PHP 月份扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L619)
+
+显式日期格式 `D` 和 `l` 按 PHP 8.5.12 的星期名称扫描边界保留后续分隔符。公开 Date 入口验证点号、括号和斜线、同一格式中的两个星期名称、复数名称以及不受支持的分隔符。Windows x64 与 Rust 1.95.0 的日期构造、格式匹配、真实 HTTP 请求和 Validation 共 35 项通过。对照和测试日志为 `target/tmp/validation-date-width/php-text-weekday.log` 和 `cargo-text-weekday.log`。[固定 PHP 星期名称扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L674)

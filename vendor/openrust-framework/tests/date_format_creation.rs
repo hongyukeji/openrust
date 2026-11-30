@@ -201,6 +201,32 @@ async fn formatted_month_names_leave_literals_for_following_tokens() {
 }
 
 #[tokio::test]
+async fn formatted_weekdays_leave_separators_for_following_tokens() {
+    let factory = openrust::support::DateFactory::default();
+    factory.use_strict_mode(false);
+    let zone = DateValue::timezone("UTC").unwrap();
+    for (format, input, expected) in [
+        ("!Y-m-d D", "2024-01-01 tue.", None),
+        ("!Y-m-d D.", "2024-01-01 tue.", Some("2024-01-02")),
+        ("!Y-m-d (l)", "2024-01-01 (Thursday)", Some("2024-01-04")),
+        (
+            "!Y-m-d l/l",
+            "2024-01-01 Tuesday/Friday",
+            Some("2024-01-05"),
+        ),
+        ("!Y-m-d D", "2024-01-02 Mondays", Some("2024-01-08")),
+        ("!Y-m-d l", "2024-01-01 Monday", Some("2024-01-01")),
+        (r"!Y-m-d D\!", "2024-01-01 Tue!", None),
+    ] {
+        let date = factory
+            .raw_create_from_format(format, input, Some(zone.clone()))
+            .unwrap();
+        let actual = date.map(|date| date.format("Y-m-d").unwrap());
+        assert_eq!(actual.as_deref(), expected, "{format}: {input}");
+    }
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;

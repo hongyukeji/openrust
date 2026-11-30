@@ -207,7 +207,12 @@ pub(super) fn parse(
                 mask |= MONTH;
             }
             'D' | 'l' => {
-                weekday = Some(weekday_number(cursor.word()).ok_or_else(invalid)?);
+                let rest = cursor.rest();
+                let length = rest
+                    .find(|character| matches!(character, ' ' | '\t') || is_separator(character))
+                    .unwrap_or(rest.len());
+                weekday = Some(weekday_number(&rest[..length]).ok_or_else(invalid)?);
+                cursor.position += length;
             }
             'S' => {
                 if cursor.rest().get(..2).is_some_and(|suffix| {
