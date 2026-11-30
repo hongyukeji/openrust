@@ -303,11 +303,22 @@ impl<'connection> Builder<'connection> {
     pub fn select<C: Into<Column>>(mut self, columns: impl IntoIterator<Item = C>) -> Self {
         self.columns.clear();
         self.clear_binding_changes(0);
-        self.add_select(columns)
+        self.columns.extend(columns.into_iter().map(Into::into));
+        self
     }
 
+    /// 按顺序追加投影，跳过已经选中的同名列。
     pub fn add_select<C: Into<Column>>(mut self, columns: impl IntoIterator<Item = C>) -> Self {
-        self.columns.extend(columns.into_iter().map(Into::into));
+        for column in columns.into_iter().map(Into::into) {
+            if let Column::Identifier(name) = &column
+                && self.columns.iter().any(
+                    |selected| matches!(selected, Column::Identifier(existing) if existing == name),
+                )
+            {
+                continue;
+            }
+            self.columns.push(column);
+        }
         self
     }
 

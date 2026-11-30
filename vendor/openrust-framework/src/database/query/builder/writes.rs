@@ -922,7 +922,7 @@ fn table_reference(table: &str) -> &str {
     table_alias(table).unwrap_or_else(|| table.rsplit('.').next().expect("at least one segment"))
 }
 
-fn table_alias(table: &str) -> Option<&str> {
+pub(super) fn table_alias(table: &str) -> Option<&str> {
     table
         .as_bytes()
         .windows(4)

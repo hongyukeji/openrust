@@ -137,6 +137,23 @@ impl Builder<'_> {
         self.select_expression(query, alias)
     }
 
+    /// 追加具名子查询，首次选列时一并选取查询来源的全部列。
+    pub fn add_select_sub(self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
+        let mut builder = self;
+        if !builder.has_columns() {
+            let wildcard = match &builder.source {
+                Source::Table(table) => {
+                    let qualifier = super::writes::table_alias(table).unwrap_or(table);
+                    format!("{qualifier}.*")
+                }
+                Source::Query(_, alias) => format!("{alias}.*"),
+                Source::Raw(_) => "*".to_owned(),
+            };
+            builder = builder.select_default(&wildcard);
+        }
+        builder.select_sub(query, alias)
+    }
+
     pub(in crate::database) fn select_exists(
         self,
         query: &mut Builder<'_>,

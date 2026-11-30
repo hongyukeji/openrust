@@ -379,6 +379,32 @@ async fn model_predicates_respect_global_scopes() {
     assert!(rows[0].get_attribute("offset_id").is_none());
     assert!(rows[0].get_attribute("child_id").is_none());
 
+    let mut child_id = children().select(["parity_scope_children.id"]);
+    let rows = q()
+        .add_select_sub(&mut child_id, "child_id")
+        .unwrap()
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get_attribute("id"), Some(&1.into()));
+    assert_eq!(rows[0].get_attribute("tenant"), Some(&1.into()));
+    assert_eq!(rows[0].get_attribute("child_id"), Some(&10.into()));
+
+    let mut child_id = children().select(["parity_scope_children.id"]);
+    let projected = || q().select(["id"]).add_select(["id", "visible", "visible"]);
+    assert_eq!(projected().get_query().get_columns(), ["id", "visible"]);
+    let rows = projected()
+        .add_select_sub(&mut child_id, "child_id")
+        .unwrap()
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get_attribute("visible"), Some(&1.into()));
+    assert_eq!(rows[0].get_attribute("child_id"), Some(&10.into()));
+    assert!(rows[0].get_attribute("tenant").is_none());
+
     let mut matched = q().select(["id"]);
     matched
         .where_exists(&mut children())

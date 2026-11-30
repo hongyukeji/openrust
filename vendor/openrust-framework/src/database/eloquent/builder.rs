@@ -1068,6 +1068,26 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self.select_relation_columns(columns)
     }
 
+    /// 按顺序追加投影，跳过已经选中的同名列。
+    #[must_use]
+    pub fn add_select(
+        mut self,
+        columns: impl IntoIterator<Item = impl Into<query::Column>>,
+    ) -> Self {
+        self.query = self.query.add_select(columns);
+        self
+    }
+
+    /// 追加具名子查询，首次选列时一并选取查询来源的全部列。
+    pub fn add_select_sub(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.add_select_sub(query, alias)?;
+        Ok(self)
+    }
+
     /// 为模型查询追加带绑定参数的 SQL 投影。
     #[must_use]
     pub fn select_raw(mut self, sql: &str, bindings: Vec<Value>) -> Self {
