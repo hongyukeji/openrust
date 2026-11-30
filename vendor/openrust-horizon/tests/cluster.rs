@@ -55,12 +55,17 @@ async fn redis_cluster_metadata_and_queue_transport_use_public_horizon_consumers
     let ports = std::env::var("HORIZON_CLUSTER_TEST_PORTS").unwrap();
     let standalone = std::env::var("HORIZON_CLUSTER_TEST_STANDALONE_PORT").unwrap();
     let password = std::env::var("HORIZON_CLUSTER_TEST_PASSWORD").unwrap();
+    let scheme = if std::env::var_os("HORIZON_CLUSTER_TEST_TLS").is_some() {
+        "rediss"
+    } else {
+        "redis"
+    };
     let nodes: Vec<_> = ports
         .split(',')
-        .map(|port| json!({"url": format!("redis://:{password}@127.0.0.1:{port}/0")}))
+        .map(|port| json!({"url": format!("{scheme}://:{password}@127.0.0.1:{port}/0")}))
         .collect();
     assert_eq!(nodes.len(), 3);
-    let standalone_url = format!("redis://:{password}@127.0.0.1:{standalone}/0");
+    let standalone_url = format!("{scheme}://:{password}@127.0.0.1:{standalone}/0");
     let run = uuid::Uuid::now_v7().simple().to_string();
 
     for (index, (metadata, transport, queue)) in [
