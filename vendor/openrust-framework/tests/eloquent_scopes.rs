@@ -345,6 +345,24 @@ async fn model_predicates_respect_global_scopes() {
     assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
 
     let mut ranges = q().select(["id"]);
+    let mut matching = q().select(["id"]);
+    matching
+        .where_any(&["id", "tenant"], "=", 1)
+        .where_all(&["id", "tenant"], "=", 1)
+        .where_none(&["id", "tenant"], "=", 2);
+    assert_eq!(ids(matching.get().await.unwrap()), [1]);
+
+    let mut combined = q().select(["id"]);
+    combined
+        .r#where("id", "=", 0)
+        .or_where_any(&["id", "tenant"], "=", 2)
+        .or_where_all(&["id", "tenant"], "=", 1)
+        .or_where_none(&["id", "tenant"], "=", 3);
+    assert_eq!(ids(combined.get().await.unwrap()), [1]);
+
+    let mut excluded = q().select(["id"]);
+    excluded.where_none(&["id", "tenant"], "=", 1);
+    assert!(excluded.get().await.unwrap().is_empty());
     ranges
         .where_between_columns("id", ["tenant", "id"])
         .where_integer_in_raw("id", vec![1, 2])

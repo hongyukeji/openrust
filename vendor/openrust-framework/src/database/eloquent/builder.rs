@@ -518,6 +518,12 @@ impl<'connection, M: Model> Builder<'connection, M> {
     crate::database::query::relative_date_methods!([&mut] self => &mut Self);
 
     forward_predicates! {
+        where_any(columns: &[&str], operator: &str, value: impl Into<Value>),
+        or_where_any(columns: &[&str], operator: &str, value: impl Into<Value>),
+        where_all(columns: &[&str], operator: &str, value: impl Into<Value>),
+        or_where_all(columns: &[&str], operator: &str, value: impl Into<Value>),
+        where_none(columns: &[&str], operator: &str, value: impl Into<Value>),
+        or_where_none(columns: &[&str], operator: &str, value: impl Into<Value>),
         where_date(column: &str, operator: &str, value: jiff::civil::Date),
         or_where_date(column: &str, operator: &str, value: jiff::civil::Date),
         where_time(column: &str, operator: &str, value: jiff::civil::Time),
