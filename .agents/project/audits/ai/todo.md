@@ -500,7 +500,7 @@
 - [ ] **E10 Gemini**。待正式账号和账单证据，逐项验 GenerateContent、Interactions（含结构化流、工具续步与签名回放）、向量、媒体、批处理、显式缓存及存储 SKU 账期费用。
 - [ ] **E11 其他供应商实机**。按已公布能力逐个记端点、模型、权限和实测结果。
   - [x] Ollama 结构化流的供应商端基线。Windows x64 Ollama v0.40.19 在 CPU 上运行 `qwen2.5:0.5b`，原生 `POST /api/chat` 设置 `stream: true` 和带整数及布尔必填字段的 `format`。HTTP 200 返回 13 条 NDJSON 记录，拼接正文得到 `{"sum":4,"even":true}`，终帧报告 39 输入和 13 输出 Token。证据见 `target/tmp/ai-e11-ollama-structured/direct-assertions.json` 和同目录 `direct-ollama.log`。[Ollama Chat API](https://docs.ollama.com/api/chat)
-  - [ ] Ollama 结构化流的 SDK 实机验收。经公开 `with_schema(...).strict().stream_with` 核对原生增量、完成回调、实际模型及 Token 用量。
+  - [x] Ollama 结构化流的 SDK 实机验收。Windows x64 Release HTTP 消费者经 `with_schema(...).strict().stream_with` 调用 CPU 上的 `qwen2.5:0.5b`，读取 12 个文本增量。完成回调的格式化正文与增量拼接一致，解析为 `{"sum":4,"even":true}`，保留实际模型和 39 输入、13 输出 Token，与原生直连终帧一致。证据见 `target/tmp/ai-e11-ollama-structured/assertions.json` 和同目录 `ollama.log`。
   - [ ] Codex Live 正式账号与 DeviceCheck，以及 OpenAI 公开 Live 模型权限和实际 WebRTC 媒体。
   - [ ] Groq 正式账号及支持浏览器搜索和代码执行的模型权限，复验普通与流式工具结果及失败终态。
   - [ ] ElevenLabs 正式账号。

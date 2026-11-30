@@ -863,6 +863,8 @@ Responses 有独立条目 ID 时以条目 ID 标识 SDK 调用和审批，`resul
 
 Windows x64 Ollama v0.40.19 实机通过 `qwen2.5:0.5b` 模型目录、普通提示与结构化提示，以及 `qwen3.5:0.8b` 的普通和流式图片输入、流式工具续步及终态用量。`all-minilm:22m` 的批量向量验收核对了输入顺序、64 维输出和输入 Token 用量。见[供应商实机 E11](todo.md#供应商实机与外部条件)。
 
+Windows x64 Release SDK HTTP 消费者使用 `with_schema(...).strict().stream_with` 向 Ollama 原生 `POST /api/chat` 发送结构化流请求。CPU 上的 `qwen2.5:0.5b`（模型摘要前缀 `a8b0c5157701`）返回 12 个 SDK 文本增量，完成回调中格式化后的正文与增量拼接一致。解析结果的整数和布尔字段分别为 `4` 与 `true`，模型和 39 输入、13 输出 Token 与原生直连终帧一致。消费者、摘要与结果见 `target/tmp/ai-e11-ollama-structured/` 下的 `consumer.rs`、`assertions.json` 和 `direct-assertions.json`。
+
 - [固定 Laravel OllamaGateway](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Ollama/OllamaGateway.php) · [Ollama Chat](https://docs.ollama.com/api/chat) · [Ollama Embeddings](https://docs.ollama.com/api/embed) · [Ollama 模型目录](https://docs.ollama.com/api/tags)
 - [固定 Laravel Ollama 流式处理](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Ollama/Concerns/HandlesTextStreaming.php) · [Ollama NDJSON 流](https://docs.ollama.com/api/streaming) · [Ollama 流式工具调用](https://docs.ollama.com/capabilities/tool-calling#tool-calling-with-streaming)
 
