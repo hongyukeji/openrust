@@ -278,7 +278,7 @@ async fn reconcile_attempt(
             .await?;
         (None, 0)
     };
-    if !transaction
+    transaction
         .table(TABLE)
         .insert(&[Record::from([
             ("id".into(), id.as_str().into()),
@@ -297,16 +297,13 @@ async fn reconcile_attempt(
             ("actor".into(), actor.into()),
             ("settled_at".into(), now().into()),
         ])])
-        .await?
-    {
-        return Err(DatabaseError::InvalidQuery(SETTLEMENT_UNSAVED));
-    }
+        .await?;
     let row = transaction
         .table(TABLE)
         .r#where("id", "=", id.as_str())
         .first()
         .await?
-        .ok_or(DatabaseError::InvalidScalar)?;
+        .ok_or(DatabaseError::InvalidQuery(SETTLEMENT_UNSAVED))?;
     decode(&row, false)
 }
 

@@ -1119,6 +1119,8 @@ OpenAI 组织成本报表的上游 HTTP 状态、无效报表和分页游标错�
 
 预算核对的供应商成本证据、待核对费用、净额范围、币种缺失、币种不符和写入失败接入 18 语资源。Windows x64 Release 经 Artisan 验证日语下的费用待核对及币种不符，拒绝未新增核对记录。首轮夹具将已结束但金额待核对的尝试视为未精算尝试，运行结果确认应等待费用核对，修正断言后通过。其余四类诊断待逐条触发。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-budget-financial-retry.log`。
 
+补验预算核对的四条日语拒绝路径。Windows x64 Release 经 Artisan 验证缺少已确认的供应商成本证据、费用净额为负、币种未确认，以及 SQLite 触发器跳过核对记录写入。网关按事务内的记录读回结果识别写入未生效，回滚预算余额更新。测试核对写入失败前后的余额和最终核对记录数。首轮触发器夹具 SQL 含多余字符，修正后复验通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-budget-rejections-retry.log`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。

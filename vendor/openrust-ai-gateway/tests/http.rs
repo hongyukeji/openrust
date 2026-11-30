@@ -4415,15 +4415,27 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             "unmatched"
         );
         app.app().set_locale("ja").await?;
-        let rejected = app
-            .artisan([
-                "ai:gateway:budget:reconcile",
-                attempt,
-                "--direction=cost",
-                "--reference=wrong-provider-line",
-                "--actor=fixture",
-            ])
-            .await;
+        let reconcile_unconfirmed = [
+            "ai:gateway:budget:reconcile",
+            attempt,
+            "--direction=cost",
+            "--reference=wrong-provider-line",
+            "--actor=fixture",
+        ];
+        let usage = || db.table("ai_gateway_usage").r#where("id", "=", attempt);
+        let finished_at = usage().value("finished_at").await?;
+        assert_ne!(finished_at, openrust::database::Value::Null);
+        usage()
+            .update([("finished_at".into(), openrust::database::Value::Null)].into())
+            .await?;
+        let unsettled = app.artisan(reconcile_unconfirmed).await;
+        assert_eq!(unsettled.status, 1);
+        assert_eq!(
+            unsettled.stderr.trim(),
+            "未精算の試行には、確認済みのプロバイダー費用証憑が必要です。"
+        );
+        usage().update([("finished_at".into(), finished_at)].into()).await?;
+        let rejected = app.artisan(reconcile_unconfirmed).await;
         assert_eq!(rejected.status, 1);
         assert_eq!(
             rejected.stderr.trim(),
@@ -4508,6 +4520,35 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             assert_eq!(result.status, 1);
             assert_eq!(result.stderr.trim(), expected);
         }
+        let reconcile_cost = [
+            reconcile, attempt, "--direction=cost", "--reference=locale-check", "--actor=fixture",
+        ];
+        let adjustment = || db.table("ai_gateway_charge_adjustments")
+            .r#where("attempt_id", "=", attempt)
+            .r#where("reference", "=", "locale-check");
+        assert_eq!(adjustment().update([("kind".into(), "credit".into())].into()).await?, 1);
+        let negative = app.artisan(reconcile_cost).await;
+        assert_eq!(negative.status, 1);
+        assert_eq!(negative.stderr.trim(), "料金の純額が予算精算の範囲外です。");
+        assert_eq!(adjustment().update([("kind".into(), "debit".into())].into()).await?, 1);
+
+        if db.get_driver_name() == "sqlite" {
+            let before = app.artisan(["ai:gateway:budget:show", "openai", "--account"]).await;
+            before.assert_successful();
+            db.unprepared(
+                concat!(
+                    "CREATE TRIGGER omit_budget_settlement BEFORE INSERT ON ai_gateway_budget_settlements ",
+                    "BEGIN SELECT RAISE(IGNORE); END"
+                ),
+            ).await?;
+            let unsaved = app.artisan(reconcile_cost).await;
+            db.unprepared("DROP TRIGGER omit_budget_settlement").await?;
+            assert_eq!(unsaved.status, 1);
+            assert_eq!(unsaved.stderr.trim(), "予算照合の記録を保存できませんでした。");
+            let after = app.artisan(["ai:gateway:budget:show", "openai", "--account"]).await;
+            after.assert_successful();
+            assert_eq!(serde_json::from_str::<Value>(&before.stdout)?, serde_json::from_str::<Value>(&after.stdout)?);
+        }
         assert!(
             db.table("ai_gateway_budgets")
                 .r#where("currency", "=", "USD")
@@ -4525,6 +4566,26 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             .await;
         assert_eq!(mismatch.status, 1);
         assert_eq!(mismatch.stderr.trim(), "ゲートウェイ予算と料金の通貨が一致しません。");
+        assert!(
+            db.table("ai_gateway_cost_evidence")
+                .r#where("attempt_id", "=", attempt)
+                .update([("state".into(), "unmatched".into())].into())
+                .await? > 0
+        );
+        assert_eq!(
+            db.table("ai_gateway_charges")
+                .r#where("attempt_id", "=", attempt)
+                .r#where("direction", "=", "cost")
+                .update([
+                    ("currency".into(), openrust::database::Value::Null),
+                    ("amount".into(), "0.05".into()),
+                ].into())
+                .await?,
+            1
+        );
+        let unconfirmed = app.artisan(reconcile_cost).await;
+        assert_eq!(unconfirmed.status, 1);
+        assert_eq!(unconfirmed.stderr.trim(), "料金の通貨が確認されていません。");
         assert_eq!(
             db.table("ai_gateway_charges")
                 .r#where("attempt_id", "=", attempt)
