@@ -1877,6 +1877,34 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
             }
         }
     }
+    for (path, body) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"glm-count","input":[
+                {"role":"user","content":"Lookup a record"},
+                {"type":"function_call","name":"lookup","call_id":"call_glm","arguments":"{}"},
+                {"type":"function_call_output","call_id":"call_glm","output":"found"}
+            ]}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"glm-count","messages":[
+                {"role":"user","content":"Lookup a record"},
+                {"role":"assistant","content":[
+                    {"type":"tool_use","name":"lookup","id":"call_glm","input":{}}
+                ]},
+                {"role":"user","content":[
+                    {"type":"tool_result","tool_use_id":"call_glm","content":"found"}
+                ]}
+            ]}),
+        ),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer glm-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        assert_eq!(app.call(request).await?.status(), StatusCode::BAD_REQUEST, "{path}");
+    }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
     let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
     assert_eq!(rows.len(), 12);
