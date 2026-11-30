@@ -1689,6 +1689,15 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
         json!({"type":"response.output_text.delta","delta":"four remaining"}),
         json!({"type":"response.completed","response":final_output}),
     ];
+    let incomplete = [
+        json!({"type":"response.output_text.delta","delta":"partial"}),
+        json!({"type":"response.incomplete","response":{
+            "status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},
+            "usage":{"input_tokens":10,"output_tokens":4,"num_server_side_tools_used":1,
+                "cost_in_usd_ticks":32100,"server_side_tool_usage_details":{
+                    "document_search_calls":1,"x_search_calls":0,"x_posts_fetched":0}}
+        }}),
+    ];
     let replies = [
             json!({"status":"completed","output":[reasoning,native,function],
                 "usage":{"input_tokens":10,"output_tokens":3,"total_tokens":17,"cost_in_usd_ticks":12345,
@@ -1703,7 +1712,10 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                 "output_tokens_details":{"reasoning_tokens":4}}}),
             final_output,
         ].into_iter().map(|response| ("application/json", response.to_string()))
-        .chain([("text/event-stream", frames.iter().map(|frame| format!("data: {frame}\n\n")).collect())])
+        .chain([frames, incomplete].into_iter().map(|frames| (
+            "text/event-stream",
+            frames.iter().map(|frame| format!("data: {frame}\n\n")).collect(),
+        )))
         .collect();
     let (url, requests) = http_fixture(
         "openai/v1",
@@ -1788,6 +1800,30 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                     }
                     assert!(ended);
                     assert_eq!(&streamed, results);
+                    let mut truncated = agent("").stream("truncate").await.unwrap().into_stream();
+                    let mut partial = String::new();
+                    let mut ends = 0;
+                    while let Some(event) = truncated.next().await {
+                        match event.unwrap().data {
+                            StreamEventData::TextDelta { delta, .. } => partial.push_str(&delta),
+                            StreamEventData::StreamEnd { reason, usage, .. } => {
+                                assert_eq!(reason, "max_output_tokens");
+                                assert_eq!(usage.completion_tokens, Some(4));
+                                assert_eq!(usage.server_tool_calls, Some(1));
+                                assert_eq!(usage.cost_in_usd_ticks, Some(32100));
+                                assert_eq!(usage.xai_search_usage, Some(openrust_ai::XaiSearchUsage {
+                                    document_search_calls: Some(1),
+                                    x_search_calls: Some(0),
+                                    x_posts_fetched: Some(0),
+                                    x_users_fetched: None,
+                                }));
+                                ends += 1;
+                            }
+                            _ => {}
+                        }
+                    }
+                    assert_eq!(partial, "partial");
+                    assert_eq!(ends, 1);
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
                 Ok(())
