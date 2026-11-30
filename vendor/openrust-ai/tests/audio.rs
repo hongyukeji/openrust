@@ -10,9 +10,10 @@ use openrust::{
     testing::TestApp,
 };
 use openrust_ai::{
-    AgentResponse, Ai, AiError, AiResult, Audio, AudioFormat, AudioPrompt, AudioProvider,
-    AudioResponse, TextPrompt, TextProvider, ToAudio, Transcription, TranscriptionAudio,
-    TranscriptionPrompt, TranscriptionProvider, TranscriptionResponse, TranscriptionUsage,
+    Agent, AgentResponse, Ai, AiError, AiResult, Audio, AudioFormat, AudioPrompt, AudioProvider,
+    AudioResponse, PromptOptions, TextPrompt, TextProvider, ToAudio, Transcription,
+    TranscriptionAudio, TranscriptionPrompt, TranscriptionProvider, TranscriptionResponse,
+    TranscriptionUsage, Usage, agent,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -36,11 +37,21 @@ impl TextProvider for CustomMediaProvider {
     }
 
     fn default_text_model(&self) -> AiResult<&str> {
-        Err(AiError::EndpointNotSupported)
+        Ok("custom-text")
     }
 
-    fn generate_text<'a>(&'a self, _: TextPrompt<'a>) -> HttpFuture<'a, AiResult<AgentResponse>> {
-        Box::pin(async { Err(AiError::EndpointNotSupported) })
+    fn generate_text<'a>(
+        &'a self,
+        prompt: TextPrompt<'a>,
+    ) -> HttpFuture<'a, AiResult<AgentResponse>> {
+        Box::pin(async move {
+            Ok(AgentResponse::new(
+                format!("{}: {}", prompt.instructions, prompt.prompt),
+                Usage::default(),
+                TextProvider::name(self),
+                prompt.model,
+            ))
+        })
     }
 
     fn audio_provider(&self) -> Option<Arc<dyn AudioProvider>> {
@@ -114,7 +125,7 @@ impl TranscriptionProvider for CustomMediaProvider {
 }
 
 #[tokio::test]
-async fn custom_media_provider_uses_sdk_generation_entry_points()
+async fn custom_provider_uses_sdk_generation_entry_points()
 -> Result<(), Box<dyn Error + Send + Sync>> {
     let mut app = TestApp::create(|builder| {
         builder
@@ -137,6 +148,14 @@ async fn custom_media_provider_uses_sdk_generation_entry_points()
                 Route::get("/custom-media", || async {
                     let manager = Ai::manager().unwrap();
                     manager.extend("custom-media", |_| Ok(Arc::new(CustomMediaProvider)));
+                    let options = PromptOptions {
+                        provider: Some("custom-media"),
+                        ..Default::default()
+                    };
+                    let text = agent("通知").prompt_with("请阅读", options).await.unwrap();
+                    assert_eq!(text.text, "通知: 请阅读");
+                    assert_eq!(text.meta().provider, "custom-media");
+                    assert_eq!(text.meta().model, "custom-text");
                     let audio = Audio::of("Read the notice")
                         .unwrap()
                         .generate()

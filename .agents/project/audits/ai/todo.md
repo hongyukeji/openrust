@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] Windows x64 Release HTTP 集成测试通过 `AiManager::extend` 注册应用自定义驱动。具名 Agent 经公开 `TextProvider` 的默认派发调用 `generate_text`，核对指令、提示和默认模型，应用通过 `AgentResponse::meta` 读取连接和模型。同一驱动的合成、转录及音频套件共三项通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-custom-provider-release.log`。
   - [x] 流式响应的内置适配、回调和终态载荷已关联到 HTTP 消费者。Windows x64 Release 集成测试用独立测试应用实现 `StreamProtocol::response`，从 HTTP 路由调用 `using_protocol`，核对自定义状态码和正文。见 [流式响应公开契约](README.md#f01-流式响应公开契约)。
   - [x] 核对 `openrust_ai::events` 的 14 个框架事件和三个共享载荷，记录公开类型、触发条件、载荷和既有 HTTP／Artisan 消费者证据。见 [公开事件契约](README.md#f01-公开事件契约)。
   - [x] 核对固定候选之后的四个内置工具审批契约。Windows x64 开发制品复跑与 Rust 1.95.0 Release 优化构建均通过 SQLite HTTP 会话两项及工具 35 项。SDK 源码与隔离快照一致，测试辅助文件只存在换行差异。含变更的完整 F09 应用候选仍待复验。见 [内置工具审批公开契约](README.md#f01-内置工具审批公开契约)。
