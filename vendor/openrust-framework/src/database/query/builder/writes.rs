@@ -345,6 +345,10 @@ impl Builder<'_> {
         self.limit(1).update(values).await.map(|count| count > 0)
     }
 
+    pub(in crate::database) fn write_table_reference(&self) -> DatabaseResult<&str> {
+        self.source.table_name().map(table_reference)
+    }
+
     #[track_caller]
     pub fn update(self, values: Record) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
@@ -505,6 +509,9 @@ impl Builder<'_> {
                 return Err(DatabaseError::InvalidQuery("increment amount"));
             }
             values.remove(&column);
+            if !column.contains('.') {
+                values.remove(&format!("{}.{column}", table_reference(table)));
+            }
             let target = if self.grammar.is_sql_server() && column.contains('.') {
                 Some(json::write_column(&self.grammar, &column)?)
             } else {

@@ -3922,9 +3922,16 @@ impl<M: Model> Builder<'static, M> {
     }
 
     async fn add_updated_at(&self, attributes: &mut Attributes) -> DatabaseResult<()> {
-        if let Some(column) = M::metadata().updated_at
-            && !attributes.contains_key(column)
-        {
+        if let Some(column) = M::metadata().updated_at {
+            let qualified_column = format!("{}.{column}", self.query.write_table_reference()?);
+            let explicit = attributes.remove(column);
+            if attributes.contains_key(&qualified_column) {
+                return Ok(());
+            }
+            if let Some(value) = explicit {
+                attributes.insert(qualified_column, value);
+                return Ok(());
+            }
             let mut time = timestamp(&self.connection, M::metadata().date_format)?;
             if M::attribute(column).is_some_and(|attribute| attribute.set.is_some())
                 || super::casts::cast_for::<M>(column, &self.casts).is_some()
@@ -3937,7 +3944,7 @@ impl<M: Model> Builder<'static, M> {
                     time = value.clone();
                 }
             }
-            attributes.insert(column.into(), time);
+            attributes.insert(qualified_column, time);
         }
         Ok(())
     }

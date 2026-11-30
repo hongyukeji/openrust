@@ -1000,10 +1000,22 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     increment.where_key(2);
     assert_eq!(
         increment
-            .increment("created_at", 1, Default::default())
+            .increment(
+                "created_at",
+                1,
+                [("parity_time_items.created_at".into(), 99.into())].into(),
+            )
             .await
             .unwrap(),
         1
+    );
+    assert_eq!(
+        db.table("parity_time_items")
+            .r#where("id", "=", 2)
+            .pluck("created_at")
+            .await
+            .unwrap(),
+        [21.into()]
     );
     let mut decrement = timed();
     decrement.where_key(3);
@@ -1025,6 +1037,49 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .await
             .unwrap(),
         ["normalized".into(), "normalized".into(), "explicit".into()]
+    );
+    let joined_update = || {
+        timed().set_query(
+            db.table("parity_time_items as target")
+                .join("parity_time_items as peer", "peer.id", "=", "target.id")
+                .r#where("target.id", "=", 2),
+        )
+    };
+    assert_eq!(
+        joined_update()
+            .update(
+                [
+                    ("target.updated_on".into(), "qualified".into()),
+                    ("updated_on".into(), "unqualified".into())
+                ]
+                .into()
+            )
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.table("parity_time_items")
+            .r#where("id", "=", 2)
+            .pluck("updated_on")
+            .await
+            .unwrap(),
+        ["qualified".into()]
+    );
+    assert_eq!(
+        joined_update()
+            .update([("target.touched_on".into(), "joined".into())].into())
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.table("parity_time_items")
+            .r#where("id", "=", 2)
+            .pluck("updated_on")
+            .await
+            .unwrap(),
+        ["normalized".into()]
     );
     assert_eq!(ids(timed().latest(None).get().await.unwrap()), [3, 2, 1]);
     assert_eq!(
