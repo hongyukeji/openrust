@@ -523,7 +523,8 @@
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
   - [x] 文本向量支持按具名连接传递供应商选项。Windows x64 Release HTTP 夹具验证 OpenAI 兼容字段、Gemini 单项 `taskType`、保留字段拒绝、整批和逐条缓存隔离及执行 Fake。独立 SQLite Worker 验证备用连接恢复选项、首选连接未收到该选项及重复任务复用缓存。11 项测试及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embedding-provider-options.log`、`windows-release-gemini-embedding-provider-options.log` 和 `docs-embedding-provider-options*.log`。[向量契约](README.md#ai-05-embeddings-缓存)
-  - [ ] 核对向量调用级请求头与多模态供应商选项。具名连接级请求头及文本向量选项见[向量契约](README.md#ai-05-embeddings-缓存)。
+  - [x] 多模态向量入口可传递具名供应商选项。Windows x64 Release 回环验证各项附加字段、媒体及批次顺序、禁止嵌套字段覆盖 SDK 维数。文本和多模态向量两项及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-multimodal-embedding-options.log` 与 `docs-multimodal-embedding-options*.log`。
+  - [ ] 核对向量调用级请求头。具名连接级请求头及向量选项见[向量契约](README.md#ai-05-embeddings-缓存)。
   - [x] 重排序支持按具名连接列表回退及 `RerankingFailedOver`。Windows x64 Release HTTP 夹具验证 429 切换、401 终止、显式连接和模型覆盖，以及原始文档索引。重排序三项与三语站点通过。
   - [x] 向量与重排序回退事件记录实际尝试的模型。Windows x64 Release HTTP 测试使用首选连接的默认模型，核对出站请求及两个事件的连接、模型与 429 错误。向量缓存和重排序共六项通过，日志见 `target/tmp/ai-s20-cost-upstream/windows-release-retrieval-event-model.log`。
   - [x] 文本向量生成支持按连接列表回退及 `EmbeddingsFailedOver`。Windows x64 Release HTTP 消费者验证 429 切换、401 结束、按连接选择模型及备用缓存复用。独立 SQLite Worker 恢复排队连接列表。三套件五项及三语文档通过。

@@ -1579,12 +1579,24 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
                         dimensions: Some(2),
                         timeout: Duration::from_secs(10),
                     };
-                    let result = Embeddings::generate_multimodal(Some("gemini"), prompt)
-                        .await
-                        .unwrap();
+                    let options = serde_json::from_value(json!({"fixtureOption": true})).unwrap();
+                    let result = Embeddings::generate_multimodal_with_options(
+                        Some("gemini"), prompt, Some(&options),
+                    )
+                    .await
+                    .unwrap();
                     assert_eq!(result.embeddings, [vec![1.0, 2.0], vec![3.0, 4.0]]);
                     assert_eq!(result.usage.prompt_tokens, Some(7));
                     assert_eq!(result.model, "gemini-embedding-2");
+                    let invalid = serde_json::from_value(json!({
+                        "embedContentConfig": {"outputDimensionality": 8}
+                    })).unwrap();
+                    assert_eq!(
+                        Embeddings::generate_multimodal_with_options(
+                            Some("gemini"), prompt, Some(&invalid),
+                        ).await.unwrap_err(),
+                        AiError::InvalidProviderOptions,
+                    );
                     assert_eq!(
                         Embeddings::generate_multimodal(Some("openai"), prompt)
                             .await
@@ -1632,12 +1644,12 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
     assert_eq!(
         bodies,
         [json!({"requests":[
-            {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[
+            {"model":"models/gemini-embedding-2","outputDimensionality":2,"fixtureOption":true,"content":{"parts":[
                 {"text":"caption"},{"inlineData":{"mimeType":"application/pdf","data":"JVBERi0xLjQ="}},
                 {"inlineData":{"mimeType":"image/png","data":PNG}},
                 {"inlineData":{"mimeType":"video/mp4","data":Str::to_base64(MP4)}}
             ]}},
-            {"model":"models/gemini-embedding-2","outputDimensionality":2,"content":{"parts":[
+            {"model":"models/gemini-embedding-2","outputDimensionality":2,"fixtureOption":true,"content":{"parts":[
                 {"text":"query"},{"inlineData":{"mimeType":"audio/wav","data":Str::to_base64(WAV)}},
                 {"inlineData":{"mimeType":"video/quicktime","data":Str::to_base64(MOV)}}
             ]}}

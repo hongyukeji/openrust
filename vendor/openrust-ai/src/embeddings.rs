@@ -46,13 +46,22 @@ impl Embeddings {
         provider: Option<&str>,
         prompt: MultimodalEmbeddingsPrompt<'_>,
     ) -> AiResult<EmbeddingsResponse> {
+        Self::generate_multimodal_with_options(provider, prompt, None).await
+    }
+
+    /// 向选定的多模态向量连接传递供应商请求字段。
+    pub async fn generate_multimodal_with_options(
+        provider: Option<&str>,
+        prompt: MultimodalEmbeddingsPrompt<'_>,
+        options: Option<&ProviderOptions>,
+    ) -> AiResult<EmbeddingsResponse> {
         let manager = Ai::manager()?;
         if manager.embeddings_fake().is_some() {
             return Err(AiError::EndpointNotSupported);
         }
         manager
             .embedding_provider(provider)?
-            .multimodal_embeddings(prompt)
+            .multimodal_embeddings_with_options(prompt, options)
             .await
     }
 
@@ -432,6 +441,17 @@ pub trait EmbeddingProvider: Send + Sync {
         _prompt: MultimodalEmbeddingsPrompt<'a>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async { Err(AiError::EndpointNotSupported) })
+    }
+
+    fn multimodal_embeddings_with_options<'a>(
+        &'a self,
+        prompt: MultimodalEmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        if options.is_some_and(|options| !options.is_empty()) {
+            return Box::pin(async { Err(AiError::InvalidProviderOptions) });
+        }
+        self.multimodal_embeddings(prompt)
     }
 
     fn name(&self) -> &str;

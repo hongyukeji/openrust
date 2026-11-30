@@ -1125,6 +1125,8 @@ Use `with_providers` with ordered `ProviderTarget` values to try backup embeddin
 
 Use `with_provider_options(connection, options)` to send extra fields with a named text embedding connection. OpenAI-compatible requests accept fields such as `user`, and Gemini applies these fields to each batch entry, such as `taskType` for `gemini-embedding-001`. The SDK preserves the model, input, vector dimensions and response encoding. Both cache modes distinguish option values, and queued jobs restore the options for each connection.
 
+For mixed text and media, call `Embeddings::generate_multimodal_with_options(provider, prompt, Some(&options))`. Gemini adds the supplied fields to each batch entry. Set vector dimensions on `MultimodalEmbeddingsPrompt`.
+
 Queue text embeddings with `queue()` or `queue_with(provider, model)`, then call `dispatch().await`. The job preserves input order, dimensions, timeout, and cache settings. Register named callbacks in both the producer and Worker with `Embeddings::register_queue_then` and `Embeddings::register_queue_catch`. Use `assert_queued`, `assert_not_queued`, and `assert_nothing_queued` with an Embeddings Fake to inspect dispatches.
 
 Use `response.len()` to count vectors, `response.first()` to borrow the first vector, or `for vector in &response` to iterate in input order. Iterating over the response by value moves out its vectors.

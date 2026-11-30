@@ -1125,6 +1125,8 @@ let vectors = response.embeddings;
 
 用 `with_provider_options(connection, options)` 為文字向量的具名連線傳入附加欄位。OpenAI 相容請求支援 `user` 等欄位，Gemini 將欄位套用到批次的每一項，例如 `gemini-embedding-001` 的 `taskType`。模型、輸入、向量維度和回應編碼仍由 SDK 控制。整批和逐筆快取都區分選項值，佇列任務會還原各連線的選項。
 
+混合文字和媒體時，可用 `Embeddings::generate_multimodal_with_options(provider, prompt, Some(&options))`。Gemini 將供應商欄位加入各批次項目。向量維度透過 `MultimodalEmbeddingsPrompt` 設定。
+
 對文字向量使用 `queue()` 或 `queue_with(provider, model)`，再呼叫 `dispatch().await`。任務保留輸入順序、維數、逾時及快取設定。在派發應用程式和 Worker 中使用 `Embeddings::register_queue_then` 與 `Embeddings::register_queue_catch` 註冊具名回呼。安裝 Embeddings Fake 後，可用 `assert_queued`、`assert_not_queued` 和 `assert_nothing_queued` 檢查派發。
 
 可用 `response.len()` 取得向量數量，用 `response.first()` 借用第一個向量，或用 `for vector in &response` 依輸入順序走訪。按值走訪會移出回應中的向量。

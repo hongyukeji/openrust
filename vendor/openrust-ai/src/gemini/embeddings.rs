@@ -75,6 +75,14 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
         &'a self,
         prompt: MultimodalEmbeddingsPrompt<'a>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        self.multimodal_embeddings_with_options(prompt, None)
+    }
+
+    fn multimodal_embeddings_with_options<'a>(
+        &'a self,
+        prompt: MultimodalEmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async move {
             let mut media_bytes = 0usize;
             let inputs = prompt
@@ -132,7 +140,7 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
                 prompt.model,
                 prompt.dimensions,
                 prompt.timeout,
-                None,
+                options,
             )
             .await
         })
@@ -164,6 +172,13 @@ impl GeminiEmbeddingProvider {
             ["content", "outputDimensionality", "output_dimensionality"]
                 .iter()
                 .any(|field| options.contains_key(*field))
+                || options.contains_key("embed_content_config")
+                || options.get("embedContentConfig").is_some_and(|config| {
+                    config.as_object().is_none_or(|config| {
+                        config.contains_key("outputDimensionality")
+                            || config.contains_key("output_dimensionality")
+                    })
+                })
         }) {
             return Err(AiError::InvalidProviderOptions);
         }
