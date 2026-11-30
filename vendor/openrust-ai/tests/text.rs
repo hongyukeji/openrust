@@ -2080,6 +2080,16 @@ async fn gemini_interactions_returns_structured_text_and_reported_usage() -> Tes
 async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> TestResult {
     use openrust::json_schema::JsonSchema;
 
+    #[derive(serde::Deserialize)]
+    struct NoticeRow {
+        name: String,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct NoticeRows {
+        rows: Vec<NoticeRow>,
+    }
+
     let nested = JsonSchema::object([("name", JsonSchema::string().required(true).into())])
         .without_additional_properties();
     let schema = JsonSchema::object([(
@@ -2122,6 +2132,12 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
                     let agent = agent("Return rows.").with_schema(schema).strict();
                     let good = agent.prompt("A row").await.unwrap();
                     assert_eq!(good.structured["rows"][0]["name"], "sample");
+                    let decoded = good.decode::<NoticeRows>().unwrap();
+                    assert_eq!(decoded.rows[0].name, "sample");
+                    assert!(matches!(
+                        good.decode::<NoticeRow>(),
+                        Err(AiError::InvalidStructuredResponse)
+                    ));
                     assert_eq!(
                         good.decode::<Value>().unwrap(),
                         json!({"rows":[{"name":"sample"}]})

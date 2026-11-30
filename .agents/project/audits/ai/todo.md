@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] Windows x64 Release HTTP 集成测试验证 `StructuredAgentResponse::decode`。经过回环 Chat 接口返回的嵌套对象可解码为应用定义的 Rust 类型，目标形状不匹配时返回 `InvalidStructuredResponse`。同一用例复验严格 Schema、上游非法 JSON、拒绝响应及显式 Responses 连接。日志见 `target/tmp/ai-s01-bedrock-event/f01-structured-decode-release.log`。
   - [x] Windows x64 Release HTTP 集成测试从包根实现只读 `ConversationStore`，通过 `Ai::set_conversation_store` 注册，并经 `Ai::conversation_store` 查询。测试覆盖最近会话、所有者的类型化分页及其他参与者查询返回空结果。会话套件三项通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-custom-conversation-store-final.log`。
   - [x] Windows x64 Release HTTP 集成测试从包根导入 `ModelCatalog` 和 `ModelInfo`，实现 `TextProvider::models` 并通过 `Ai::models` 查询具名驱动。目录保留模型名称、输入和输出模态及发现标记，模型 ID 与实际生成响应一致。音频套件三项通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-custom-model-catalog-release.log`。
   - [x] Windows x64 Release HTTP 集成测试实现公开的 `StepTextGateway::stream_text_step`，经具名 Agent 的正常流式入口验证一次工具请求、原调用 ID 的结果回传和两次模型步骤。原生 SSE 每步各报告 3 输入和 2 输出 Token，完成回调汇总为 6 输入和 4 输出 Token，并保留实际模型。音频套件三项通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-custom-stream-step-release.log`。
