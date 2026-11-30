@@ -337,3 +337,5 @@ HTTP 回归复用已有数据库夹具后，同一 Windows x64 测试制品在 S
 复用同一 Linux AMD64 Release 应用，以 SQLite 存储观测记录、隔离 Redis 8.12.0 作为共享缓存。Vapor 模式写入一份 CPU 样本及一条成功的 Telescope 命令记录。常驻进程写入自身样本后，另一个 Artisan 进程发出不同缓存前缀的 `pulse:restart`，常驻进程继续运行。相同前缀的重启信号使其退出 0，SQLite 保留两次成功检查，Redis 实际存在两个前缀的重启键。首轮探针在 30 秒内等待三份累计样本而超时，复验以常驻进程已写入第一份样本作为就绪条件。日志见 `target/tmp/pulse-telescope-linux-release/release-app-redis.log` 和 `release-app-redis-retry.log`。
 
 同一 Linux AMD64 Release 应用在隔离 PostgreSQL 18.7 和 MySQL 8.4.13 上完成独立 Artisan 验收。两个空库各执行六项迁移，Vapor 模式各写入一份 Pulse CPU 样本和一条成功的 Telescope 命令记录。常驻模式写入额外样本，并响应另一个进程通过共享文件缓存发出的 `pulse:restart`，退出码为 0。两库记录的应用二进制 SHA-256 一致。日志见 `target/tmp/pulse-telescope-linux-release/release-app-pgsql.log` 和 `release-app-mysql.log`。
+
+同一 Linux AMD64 Release 应用在 Debian Bookworm 容器和 SQLite 上通过配置缓存验收。`config:cache` 后由独立 Artisan 运行 Vapor 和常驻 `pulse:check`。Vapor 进程仍读取缓存中的 Pulse 服务器名称和 Telescope 启用状态，并写入聚合样本与命令记录。常驻进程响应 `pulse:restart` 后正常退出。`config:clear` 后，运行时环境指定的新服务器名称出现在 Pulse，关闭 Telescope 的设置也生效。日志见 `target/tmp/pulse-telescope-linux-release/release-app-config-cache.log`。
