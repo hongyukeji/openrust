@@ -1866,7 +1866,7 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                     assert_eq!(calls, 1);
                     Response::json(
                         StatusCode::OK,
-                        json!({"output": result.text, "meta": result.meta()}),
+                        json!({"output": result.to_string(), "meta": result.meta()}),
                     )
                 })?;
                 Route::get("/error", || async {
@@ -2019,7 +2019,7 @@ async fn fake_and_manager_are_application_local() -> TestResult {
                 Route::get("/probe", || async {
                     let faked = Support::is_faked().unwrap();
                     let (value, reasoning) = match Support.prompt("测试问题").await {
-                        Ok(response) => (response.text, response.reasoning),
+                        Ok(response) => (response.to_string(), response.reasoning),
                         Err(AiError::DefaultNotConfigured) => ("no default".into(), String::new()),
                         Err(error) => panic!("{error}"),
                     };
@@ -2037,13 +2037,13 @@ async fn fake_and_manager_are_application_local() -> TestResult {
     second.boot().await?;
     let manager = first.app().container().make::<AiManager>()?;
     let fake = manager.fake_responses::<Support>([
-        AgentResponse::fake_with_reasoning("模拟摘要", "模拟答案").into(),
+        AgentResponse::fake_with_reasoning("模拟摘要", "模拟答案\n第二行").into(),
         AgentResponse::fake_with_reasoning("流式摘要", "流式答案").into(),
     ]);
     fake.assert_never_prompted();
     assert_eq!(
         first.get("/probe").await?.json::<Value>()?,
-        json!({"result":"模拟答案","reasoning":"模拟摘要","faked":true})
+        json!({"result":"模拟答案\n第二行","reasoning":"模拟摘要","faked":true})
     );
     assert_eq!(
         second.get("/probe").await?.json::<Value>()?,

@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{fmt, sync::Arc, time::Duration};
 
 use async_openai::types::{
     chat::{
@@ -65,6 +65,12 @@ pub struct AgentResponse {
     pub tool_calls: Vec<ToolCall>,
     pub tool_results: Vec<ToolResult>,
     pub steps: Vec<Step>,
+}
+
+impl fmt::Display for AgentResponse {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.text)
+    }
 }
 
 /// 模型响应的来源连接、模型以及引文。

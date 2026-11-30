@@ -26,6 +26,7 @@ let answer = response.text;
 ```
 
 使用 `AgentResponse::then` 可在同步回呼中查看已完成的文字回應，並繼續使用傳回的回應。
+`AgentResponse` 實作了 `Display`。呼叫 `response.to_string()` 會原樣傳回回應文字。
 使用 `StructuredAgentResponse::then` 可在同步回呼中讀取解碼後的資料和模型中繼資料，再繼續使用傳回的結構化回應。
 使用 `to_string()` 或字串格式化可將 `StructuredAgentResponse` 轉為緊湊 JSON。
 
