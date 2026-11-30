@@ -327,3 +327,5 @@ HTTP 回归复用已有数据库夹具后，同一 Windows x64 测试制品在 S
 ## SlowQueries SQL 过滤与长度限制
 
 固定上游先按完整 SQL 匹配忽略规则，再应用 `max_query_length`。Windows x64 与 Rust 1.95.0 的真实 HTTP 路由执行同一条查询三次，核对命中忽略规则时无记录、长度设为 9 时只存一条 `select 42...`、设为 0 时只存一条完整 SQL。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过该测试和已有查询位置开关测试，共 6 项。隔离源码以 `caa28451d` 为基线，Pulse 源码与当次 HEAD 一致，另叠加已验证的框架日期解析改动及本用例。日志见 `target/tmp/validation-date-width/pulse-slow-query-limit*.log`。[固定 SlowQueries](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowQueries.php#L45)
+
+以冻结提交 `f1ebaebc798426dd2cdad5a5e8c3fa3cdc7d8e18` 在 Windows x64 Docker Desktop 的 Debian Bookworm Linux AMD64 容器中，用 Rust 1.95.0 运行 `cargo test --locked --release -p openrust-pulse --features telescope --test telescope -- --test-threads=1`。SQLite 联动两项通过。Vapor 模式只发一次 `vapor` 心跳并在退出前写入 Telescope。常驻模式逐轮写入，收到共享缓存重启信号后正常退出。首轮离线索引缺少 `zip`，允许 Cargo 获取锁定依赖后重新构建通过。日志见 `target/tmp/pulse-telescope-linux-release/release.log` 和 `release-online.log`。本批证据来自优化构建的集成测试进程，最终应用制品矩阵继续按交付计划验收。
