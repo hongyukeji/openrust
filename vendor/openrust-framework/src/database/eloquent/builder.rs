@@ -731,6 +731,77 @@ impl<'connection, M: Model> Builder<'connection, M> {
         Ok(self)
     }
 
+    /// 将列与标量子查询结果比较。
+    pub fn where_sub(
+        &mut self,
+        column: &str,
+        operator: &str,
+        query: &mut query::Builder<'_>,
+    ) -> DatabaseResult<&mut Self> {
+        self.where_sub_boolean(column, operator, query, false)
+    }
+
+    /// 用 OR 追加列与标量子查询结果的比较。
+    pub fn or_where_sub(
+        &mut self,
+        column: &str,
+        operator: &str,
+        query: &mut query::Builder<'_>,
+    ) -> DatabaseResult<&mut Self> {
+        self.where_sub_boolean(column, operator, query, true)
+    }
+
+    /// 在当前连接配置右侧标量子查询，再与列比较。
+    pub fn where_sub_with(
+        &mut self,
+        column: &str,
+        operator: &str,
+        configure: impl FnOnce(query::Builder<'static>) -> query::Builder<'static>,
+        or: bool,
+    ) -> DatabaseResult<&mut Self> {
+        let mut query = configure(self.query.subquery(""));
+        self.where_sub_boolean(column, operator, &mut query, or)
+    }
+
+    fn where_sub_boolean(
+        &mut self,
+        column: &str,
+        operator: &str,
+        query: &mut query::Builder<'_>,
+        or: bool,
+    ) -> DatabaseResult<&mut Self> {
+        let expression = self.query.scalar_sub_comparison(column, operator, query)?;
+        self.predicates.raw(or, expression);
+        Ok(self)
+    }
+
+    /// 将标量子查询结果与绑定值或表达式比较。
+    pub fn where_sub_value(
+        &mut self,
+        query: &mut query::Builder<'_>,
+        operator: &str,
+        value: impl Into<query::ValueOperand>,
+        or: bool,
+    ) -> DatabaseResult<&mut Self> {
+        let expression = self
+            .query
+            .scalar_sub_value_comparison(query, operator, value)?;
+        self.predicates.raw(or, expression);
+        Ok(self)
+    }
+
+    /// 在当前连接配置左侧标量子查询，再与值比较。
+    pub fn where_sub_value_with(
+        &mut self,
+        configure: impl FnOnce(query::Builder<'static>) -> query::Builder<'static>,
+        operator: &str,
+        value: impl Into<query::ValueOperand>,
+        or: bool,
+    ) -> DatabaseResult<&mut Self> {
+        let mut query = configure(self.query.subquery(""));
+        self.where_sub_value(&mut query, operator, value, or)
+    }
+
     /// 比较多列组成的行值。
     pub fn where_row_values(
         &mut self,

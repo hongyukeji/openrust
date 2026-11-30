@@ -607,15 +607,24 @@ impl Builder<'_> {
         query: &mut Builder<'_>,
         or: bool,
     ) -> DatabaseResult<Self> {
+        let expression = self.scalar_sub_comparison(column, operator, query)?;
+        self.predicates.raw(or, expression);
+        Ok(self)
+    }
+
+    pub(in crate::database) fn scalar_sub_comparison(
+        &self,
+        column: &str,
+        operator: &str,
+        query: &mut Builder<'_>,
+    ) -> DatabaseResult<Expression> {
         let query = self.subquery_expression(query)?;
         let column = self.grammar.column(column)?;
         let operator = crate::database::query::conditions::operator(operator, &self.grammar)?;
-        self.predicates.raw(
-            or,
+        Ok(
             Expression::new(format!("{column} {operator} ({})", query.sql))
                 .with_bindings(query.bindings),
-        );
-        Ok(self)
+        )
     }
 
     /// 将标量子查询的结果与绑定值或原始表达式比较。
@@ -626,6 +635,17 @@ impl Builder<'_> {
         value: impl Into<ValueOperand>,
         or: bool,
     ) -> DatabaseResult<Self> {
+        let expression = self.scalar_sub_value_comparison(query, operator, value)?;
+        self.predicates.raw(or, expression);
+        Ok(self)
+    }
+
+    pub(in crate::database) fn scalar_sub_value_comparison(
+        &self,
+        query: &mut Builder<'_>,
+        operator: &str,
+        value: impl Into<ValueOperand>,
+    ) -> DatabaseResult<Expression> {
         let comparison = super::super::conditions::operator(operator, &self.grammar)?;
         let query = self.subquery_expression(query)?;
         let mut bindings = query.bindings;
@@ -650,17 +670,12 @@ impl Builder<'_> {
                 };
                 if null_safe && self.grammar.is_sql_server() {
                     let sql = format!("exists (select ({}) intersect select {value})", query.sql);
-                    self.predicates
-                        .raw(or, Expression::new(sql).with_bindings(bindings));
-                    return Ok(self);
+                    return Ok(Expression::new(sql).with_bindings(bindings));
                 }
                 format!("{comparison} {value}")
             }
         };
-        let expression =
-            Expression::new(format!("({}) {right}", query.sql)).with_bindings(bindings);
-        self.predicates.raw(or, expression);
-        Ok(self)
+        Ok(Expression::new(format!("({}) {right}", query.sql)).with_bindings(bindings))
     }
 
     /// 从当前连接配置左侧标量子查询，再与值比较。

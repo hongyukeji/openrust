@@ -403,6 +403,49 @@ async fn model_predicates_respect_global_scopes() {
         .unwrap();
     assert_eq!(ids(from_closure.get().await.unwrap()), [2]);
 
+    let mut scalar = unscoped();
+    scalar
+        .r#where("visible", "=", 1)
+        .where_sub("id", "=", &mut parents())
+        .unwrap();
+    assert_eq!(ids(scalar.get().await.unwrap()), [1]);
+
+    let mut scalar = q().select(["id"]);
+    scalar
+        .r#where("id", "=", 0)
+        .or_where_sub("id", "=", &mut parents())
+        .unwrap()
+        .where_sub_with("id", ">", parent_ids, true)
+        .unwrap();
+    assert_eq!(ids(scalar.get().await.unwrap()), [1]);
+
+    let mut scalar = unscoped();
+    scalar.r#where("id", "=", 2);
+    assert!(matches!(
+        scalar.where_sub_value(&mut parents(), ">", Value::Null, false),
+        Err(DatabaseError::InvalidQuery("operator for null value"))
+    ));
+    scalar
+        .where_sub_value(
+            &mut parents(),
+            "<",
+            query::Expression::new("?").with_bindings(vec![2.into()]),
+            false,
+        )
+        .unwrap();
+    assert_eq!(ids(scalar.get().await.unwrap()), [2]);
+
+    let mut scalar = unscoped();
+    scalar
+        .where_sub_value_with(
+            |query| parent_ids(query).r#where("id", "=", 0),
+            "=",
+            Value::Null,
+            false,
+        )
+        .unwrap();
+    assert_eq!(scalar.count("*").await.unwrap(), 2);
+
     let mut alternatives = q().select(["id"]);
     alternatives
         .r#where("id", "=", 0)
