@@ -1002,10 +1002,10 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     #[must_use]
-    pub fn set_query(mut self, query: query::Builder<'connection>) -> Self {
+    pub fn set_query(mut self, mut query: query::Builder<'connection>) -> Self {
         self.connection = query.get_connection().clone();
+        self.predicates = query.take_predicates();
         self.query = query;
-        self.predicates = query::Conditions::default();
         self
     }
 

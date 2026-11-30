@@ -2155,6 +2155,23 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .unwrap()),
         [2, 3]
     );
+    let explicit_query = db
+        .table("parity_scope_items")
+        .r#where("id", "=", 99)
+        .set_bindings(vec![2.into()], Some("where"))
+        .unwrap();
+    assert_eq!(
+        ids(q()
+            .without_global_scopes()
+            .set_query(explicit_query)
+            .scopes(&[("alternative", &[])])
+            .unwrap()
+            .order_by("id", "asc")
+            .get()
+            .await
+            .unwrap()),
+        [2, 3]
+    );
     let mut prior_or = q().without_global_scopes();
     prior_or.r#where("id", "=", 1).or_where("id", "=", 2);
     assert_eq!(

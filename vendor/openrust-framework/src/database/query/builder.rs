@@ -262,6 +262,21 @@ impl<'connection> Builder<'connection> {
         self
     }
 
+    pub(in crate::database) fn take_predicates(&mut self) -> Conditions {
+        if self.predicates.is_empty() {
+            return Conditions::default();
+        }
+        let predicates = std::mem::take(&mut self.predicates);
+        let change = self
+            .binding_changes
+            .as_mut()
+            .and_then(|changes| changes[3].take());
+        if change.is_some() {
+            return Conditions::default().where_nested(|_| predicates.with_binding_change(change));
+        }
+        predicates
+    }
+
     pub fn from(mut self, table: &str) -> Self {
         self.retain_source_bindings();
         self.source = Source::Table(table.into());
