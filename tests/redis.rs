@@ -1583,7 +1583,7 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
             "key": std::env::var("TEST_REDIS_MTLS_KEY").unwrap(),
         })
     });
-    let manager = RedisManager::new(Arc::new(openrust::config::Repository::new(
+    let config = Arc::new(openrust::config::Repository::new(
         [(
             "database".into(),
             json!({"redis":{
@@ -1593,7 +1593,8 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
             }}),
         )]
         .into(),
-    )));
+    ));
+    let manager = RedisManager::new(config.clone());
     let connection = manager.connection(Some("tls")).unwrap();
     let initial = connection.get("{one}:tls").await;
     if std::env::var_os("TEST_REDIS_TLS_UNTRUSTED").is_some() {
@@ -1696,4 +1697,50 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
             .unwrap(),
         RedisValue::BulkString(b"secure".to_vec())
     );
+
+    if let Ok(next_cert) = std::env::var("TEST_REDIS_MTLS_NEXT_CERT") {
+        let next_key = std::env::var("TEST_REDIS_MTLS_NEXT_KEY").unwrap();
+        let cert = std::env::var("TEST_REDIS_MTLS_CERT").unwrap();
+        let direct = manager.connection(Some("direct")).unwrap();
+        assert!(direct.command("PING", &[]).await.is_ok());
+
+        assert_ne!(
+            std::fs::read(&cert).unwrap(),
+            std::fs::read(&next_cert).unwrap()
+        );
+        let missing = format!("{next_cert}.missing");
+        assert!(!std::path::Path::new(&missing).exists());
+        config
+            .set_many([("database.redis.options.tls.cert", json!(missing))])
+            .unwrap();
+        for name in ["direct", "tls"] {
+            assert!(manager.connection(Some(name)).is_ok());
+            manager.purge(Some(name));
+            assert!(manager.connection(Some(name)).is_err());
+        }
+
+        config
+            .set_many([
+                ("database.redis.options.tls.cert", json!(next_cert)),
+                ("database.redis.options.tls.key", json!(next_key)),
+            ])
+            .unwrap();
+        assert!(
+            manager
+                .connection(Some("direct"))
+                .unwrap()
+                .command("PING", &[])
+                .await
+                .is_ok()
+        );
+        assert_eq!(
+            manager
+                .connection(Some("tls"))
+                .unwrap()
+                .command("HGET", &[b"{one}:tls", b"field"])
+                .await
+                .unwrap(),
+            RedisValue::BulkString(b"secure".to_vec())
+        );
+    }
 }

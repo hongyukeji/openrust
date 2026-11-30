@@ -348,3 +348,5 @@ Windows x64、Rust 1.95.0 的开发测试制品在 Redis 8.12.0 上通过集群�
 Windows x64 上复用同一测试制品，以独立签发的 Redis 节点证书和 Horizon 客户端证书复验五种拓扑。客户端证书只声明 `clientAuth`，节点与客户端证书分别通过其用途校验。三主节点集群与独立单节点均要求提供客户端证书。未提供证书的 `redis-cli` 请求被两个入口关闭，Redis 日志确认客户端未提交证书。首轮探针预期客户端打印具体 TLS 错误，复验结合客户端退出码及服务端错误确认拒绝原因。测试容器、网络和私钥已回收。日志见 `target/tmp/eloquent-raw/horizon-cluster-split-mtls-*.log`。
 
 Windows x64 开发构建通过[框架 Redis 集群测试](../../../../tests/redis.rs)在隔离的 Redis 8.12.0 三主节点上验收槽迁移。Redis 对槽 9084 返回省略主机名的 `ASK` 和 `MOVED`。启用双向认证时，框架使用独立的 `clientAuth` 证书，在迁移中通过 `HSET` 和 `HGET` 写入并读回数据，在槽归属更新后再次读回。仅校验服务端证书的同一迁移分支通过，不受信任的 CA 分支返回 `UnknownIssuer`。首轮编译触发 32 GB 停线，清理后重编通过。日志见 `target/tmp/eloquent-raw/redis-mtls-redirect-*.log` 和 `target/tmp/eloquent-raw/redis-server-tls-redirect-*.log`。证书轮换、Horizon Worker 故障转移和正式 Release 组合仍待验收。
+
+Windows x64 使用同一测试入口补验客户端证书轮换。向运行中的配置仓库写入缺失的证书路径时，已缓存的单节点及集群连接仍可解析。调用各自的 `purge` 后重新解析会报错。更新为另一套独立签发的 `clientAuth` 证书和私钥后，新建直连的 `PING` 和集群迁移槽上的 `HGET` 均通过。Redis 8.12.0 全程要求客户端证书，两张客户端证书由同一 CA 签发。日志见 `target/tmp/eloquent-raw/redis-mtls-rotation-*.log`。服务端证书和 CA 轮换、Horizon Worker 故障转移及正式 Release 组合仍待验收。
