@@ -21,6 +21,8 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 当前保留 F10 未关闭。[验收清单](todo.md#ai-07gw-05-最终验收)
 
+Windows x64 在固定源码 `ff2baec9c` 使用 Rust 1.95.0 和同一套 Cargo 特性组合运行 SDK 与网关的开发测试。`cargo test --locked --no-fail-fast -p openrust-ai -p openrust-ai-gateway` 退出码为 0，SDK 97 项、网关 69 项通过。七个标记忽略的入口中，六个由相应父用例启动，公共 HTTPS 图片夹具已有 G09 三库证据。首轮 SDK 的五项 OAuth 用例等待回环请求超时，同一二进制独立复跑和最终合并复跑均通过，首次超时原因未确定。日志在 `target/tmp/ai-merged-ff2baec9c/` 下，分别为 `cargo-test-retry.log`、`oauth-direct-all.log` 和 `cargo-test-final.log`。
+
 近期开发回归使用 Windows x64。下表关联实现与消费者，日志位于 `target/tmp/ai-s01-chat/`。
 
 | 验收范围 | 实现与消费者 | 证据 |
