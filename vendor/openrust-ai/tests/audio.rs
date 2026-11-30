@@ -6,6 +6,7 @@ use openrust::{
     filesystem::Storage,
     foundation::configuration::Routing,
     http::{HttpError, HttpFuture, Response, StatusCode, UploadedFile},
+    json_schema::{JsonSchemaTypeFactory, types::ObjectType},
     support::facades::Route,
     testing::TestApp,
 };
@@ -14,6 +15,10 @@ use openrust_ai::{
     AudioResponse, PromptOptions, StreamEvent, StreamEventData, StreamableAgentResponse,
     TextPrompt, TextProvider, ToAudio, Transcription, TranscriptionAudio, TranscriptionPrompt,
     TranscriptionProvider, TranscriptionResponse, TranscriptionUsage, Usage, agent,
+};
+use openrust_ai::{
+    AgentPrompt, FinishReason, StepResponse, StepTextGateway, Tool, ToolCall, ToolDefinition,
+    ToolRequest, ToolStep,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -30,6 +35,77 @@ fn wav() -> Vec<u8> {
 }
 
 struct CustomMediaProvider;
+
+struct Notice;
+
+impl Tool for Notice {
+    fn name(&self) -> &str {
+        "notice"
+    }
+
+    fn description(&self) -> &str {
+        "读取通知"
+    }
+
+    fn schema(&self, schema: JsonSchemaTypeFactory) -> ObjectType {
+        schema.object([("section", schema.string().required(true).into())])
+    }
+
+    fn handle<'a>(&'a self, request: ToolRequest<'a>) -> HttpFuture<'a, AiResult<String>> {
+        Box::pin(async move {
+            assert_eq!(
+                request.get("section").and_then(Value::as_str),
+                Some("hours")
+            );
+            Ok("九点开放".into())
+        })
+    }
+}
+
+impl StepTextGateway for CustomMediaProvider {
+    fn generate_text_step<'a>(
+        &'a self,
+        prompt: &'a AgentPrompt<'a>,
+        tools: &'a [ToolDefinition],
+        history: &'a [ToolStep],
+    ) -> HttpFuture<'a, AiResult<StepResponse>> {
+        Box::pin(async move {
+            assert_eq!(prompt.text.model, "custom-text");
+            assert_eq!(tools.len(), 1);
+            assert_eq!(tools[0].name, "notice");
+            let (text, tool_calls, finish_reason) = if history.is_empty() {
+                let call = ToolCall {
+                    id: "notice-call".into(),
+                    name: "notice".into(),
+                    arguments: [("section".into(), json!("hours"))].into_iter().collect(),
+                    result_id: None,
+                };
+                (None, vec![call], FinishReason::ToolCalls)
+            } else {
+                assert_eq!(history.len(), 1);
+                assert_eq!(history[0].results.len(), 1);
+                let result = &history[0].results[0];
+                assert_eq!(result.id, "notice-call");
+                assert_eq!(result.text(), "九点开放");
+                (Some(result.result.clone()), Vec::new(), FinishReason::Stop)
+            };
+            Ok(StepResponse {
+                model: Some("notice-revision".into()),
+                text,
+                finish_reason,
+                reasoning: String::new(),
+                usage: Usage {
+                    prompt_tokens: Some(3),
+                    completion_tokens: Some(2),
+                    ..Default::default()
+                },
+                citations: Vec::new(),
+                tool_calls,
+                provider_content: None,
+            })
+        })
+    }
+}
 
 impl TextProvider for CustomMediaProvider {
     fn name(&self) -> &str {
@@ -99,6 +175,10 @@ impl TextProvider for CustomMediaProvider {
 
     fn audio_provider(&self) -> Option<Arc<dyn AudioProvider>> {
         Some(Arc::new(Self))
+    }
+
+    fn step_text_gateway(&self) -> Option<&dyn StepTextGateway> {
+        Some(self)
     }
 
     fn transcription_provider(&self) -> Option<Arc<dyn TranscriptionProvider>> {
@@ -220,6 +300,16 @@ async fn custom_provider_uses_sdk_generation_entry_points()
                     assert_eq!(text.text, "通知: 请阅读");
                     assert_eq!(text.meta().provider, "custom-media");
                     assert_eq!(text.meta().model, "custom-text");
+                    let reply = agent("通知")
+                        .with_tools(vec![Arc::new(Notice)])
+                        .prompt_with("何时开放", options)
+                        .await
+                        .unwrap();
+                    assert_eq!(reply.text, "九点开放");
+                    assert_eq!(reply.model, "notice-revision");
+                    assert_eq!(reply.steps.len(), 2);
+                    assert_eq!(reply.usage.prompt_tokens, Some(6));
+                    assert_eq!(reply.usage.completion_tokens, Some(4));
                     let audio = Audio::of("Read the notice")
                         .unwrap()
                         .generate()
