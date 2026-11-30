@@ -406,6 +406,30 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    if matches!(db.get_driver_name(), "mysql" | "mariadb") {
+        let mut exact = q().without_global_scopes();
+        exact.where_binary("label", "Blue");
+        assert_eq!(ids(exact.get().await.unwrap()), [1]);
+
+        let mut different = q().without_global_scopes();
+        different.where_not_binary("label", "Blue");
+        assert_eq!(ids(different.get().await.unwrap()), [2]);
+
+        let mut alternatives = q();
+        alternatives
+            .r#where("id", "=", 0)
+            .or_where_binary("label", "blue")
+            .or_where_not_binary("label", "blue");
+        assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+    } else {
+        let mut exact = q();
+        exact.where_binary("label", "Blue");
+        assert!(matches!(
+            exact.get().await,
+            Err(DatabaseError::UnsupportedOperation("binary comparison"))
+        ));
+    }
+
     let mut from_table = q().from("parity_scope_items AS selected");
     assert_eq!(from_table.qualify_column("id"), "selected.id");
     assert_eq!(
