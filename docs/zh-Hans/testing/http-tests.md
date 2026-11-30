@@ -71,7 +71,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 ## 会话与验证断言
 
-用 `assert_session_has_where` 和 `assert_session_has_input_where` 对会话与闪存输入传入类型化条件。缺失键和显式空值均向条件传入 `Value::Null`。 需要断言会话值不满足条件时，使用 `assert_session_missing_where`。
+用 `assert_session_has_where` 和 `assert_session_has_input_where` 对会话与闪存输入传入类型化条件。缺失键和显式空值均向条件传入 `Value::Null`。 需要断言会话值不满足条件时，使用 `assert_session_missing_where`。 使用 `assert_session_has_all_where` 可依次用各自的条件检查多个会话字段。
 
 `assert_session_has(key, expected)` 在 `expected=None` 时检查非 null 值，传入具体值时使用宽松标量比较。`assert_session_has_all(&bindings)` 接受字段列表或预期值对象；`assert_session_missing(key, unexpected)` 检查不存在或值不同。`assert_session_has_input`、`assert_session_missing_input` 检查闪存输入。
 

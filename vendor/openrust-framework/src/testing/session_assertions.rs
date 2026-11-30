@@ -33,6 +33,18 @@ impl TestResponse {
         self
     }
 
+    /// 按传入顺序检查多项会话条件。
+    #[track_caller]
+    pub fn assert_session_has_all_where<'a>(
+        &self,
+        bindings: impl IntoIterator<Item = (&'a str, &'a dyn Fn(&Value) -> bool)>,
+    ) -> &Self {
+        for (key, predicate) in bindings {
+            self.assert_session_has_where(key, predicate);
+        }
+        self
+    }
+
     #[track_caller]
     pub fn assert_session_missing(&self, key: &str, unexpected: Option<&Value>) -> &Self {
         let actual = Arr::get(&self.session, key).unwrap_or(&Value::Null);

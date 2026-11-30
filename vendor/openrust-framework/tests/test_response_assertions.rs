@@ -1622,6 +1622,14 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
             .unwrap()
             .contains("set-cookie")
     );
+    let expected_email = "ada@example.test";
+    let email_matches = |value: &serde_json::Value| value.as_str() == Some(expected_email);
+    let predicates: [(&str, &dyn Fn(&serde_json::Value) -> bool); 3] = [
+        ("_old_input.email", &email_matches),
+        ("errors", &serde_json::Value::is_object),
+        ("missing", &serde_json::Value::is_null),
+    ];
+    first.assert_session_has_all_where(predicates);
     first
         .assert_ok()
         .assert_session_has_input("email", Some(&serde_json::json!("ada@example.test")))
@@ -1679,6 +1687,13 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     }
     fails(&first, |response| {
         response.assert_session_has_where("errors", serde_json::Value::is_null);
+    });
+    fails(&first, |response| {
+        let predicates: [(&str, &dyn Fn(&serde_json::Value) -> bool); 2] = [
+            ("errors", &serde_json::Value::is_object),
+            ("_old_input.email", &serde_json::Value::is_null),
+        ];
+        response.assert_session_has_all_where(predicates);
     });
     fails(&first, |response| {
         response.assert_session_missing_where("errors", serde_json::Value::is_object);
