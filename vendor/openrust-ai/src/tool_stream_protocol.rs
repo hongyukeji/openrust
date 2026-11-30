@@ -162,14 +162,7 @@ pub(crate) fn openai(
                         if matches!(protocol, OpenAiProtocol::Xai)
                             && data["response"]["incomplete_details"]["reason"] == "max_output_tokens" =>
                     {
-                        let terminal = &data["response"];
-                        let response = StepResponse {
-                            model: terminal["model"].as_str().map(str::to_owned),
-                            finish_reason: crate::FinishReason::Length,
-                            usage: Usage::from_xai_responses(&terminal["usage"]),
-                            ..StepResponse::stop()
-                        };
-                        // 截断帧可能包含未完成的函数调用，不能安排执行。
+                        let response = tool_protocol::xai_truncated_step(&data["response"])?;
                         yield StepEvent::Finished {
                             response: Box::new(response),
                             reason: "max_output_tokens".into(),

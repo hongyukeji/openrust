@@ -273,18 +273,7 @@ pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
                 reasoning.extend(crate::text::public_summary_text(&item["summary"]))
             }
             Some("message") => {
-                for part in item["content"].as_array().ok_or(AiError::InvalidResponse)? {
-                    match part["type"].as_str() {
-                        Some("output_text") => {
-                            text.get_or_insert_default()
-                                .push_str(part["text"].as_str().ok_or(AiError::InvalidResponse)?);
-                            citations
-                                .extend(crate::UrlCitation::from_annotations(&part["annotations"]));
-                        }
-                        Some("refusal") => return Err(AiError::Refused),
-                        _ => {}
-                    }
-                }
+                read_responses_message(item, &mut text, &mut citations)?;
             }
             _ => {}
         }
@@ -312,6 +301,44 @@ pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
         tool_calls,
         provider_content,
     })
+}
+
+pub(crate) fn xai_truncated_step(terminal: &Value) -> AiResult<StepResponse> {
+    if !terminal["error"].is_null() {
+        return Err(crate::text::responses_stream_error(terminal));
+    }
+    let mut response = StepResponse {
+        model: terminal["model"].as_str().map(str::to_owned),
+        finish_reason: crate::FinishReason::Length,
+        usage: Usage::from_xai_responses(&terminal["usage"]),
+        ..StepResponse::stop()
+    };
+    // 截断终态只读取可交付的消息，函数调用不进入执行或回放。
+    for item in terminal["output"].as_array().into_iter().flatten() {
+        if item["type"] == "message" {
+            read_responses_message(item, &mut response.text, &mut response.citations)?;
+        }
+    }
+    Ok(response)
+}
+
+fn read_responses_message(
+    item: &Value,
+    text: &mut Option<String>,
+    citations: &mut Vec<crate::UrlCitation>,
+) -> AiResult<()> {
+    for part in item["content"].as_array().ok_or(AiError::InvalidResponse)? {
+        match part["type"].as_str() {
+            Some("output_text") => {
+                text.get_or_insert_default()
+                    .push_str(part["text"].as_str().ok_or(AiError::InvalidResponse)?);
+                citations.extend(crate::UrlCitation::from_annotations(&part["annotations"]));
+            }
+            Some("refusal") => return Err(AiError::Refused),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn is_tool_result(item: &Value) -> bool {
