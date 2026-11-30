@@ -337,6 +337,21 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_nested(|group| group.r#where("id", "=", 1).r#where("tenant", "=", 2));
     assert!(excluded.get().await.unwrap().is_empty());
 
+    let mut raw = q().select(["id"]);
+    raw.r#where("visible", "=", 1)
+        .where_raw("id = ? and tenant <> ?", vec![1.into(), 2.into()])
+        .or_where_raw("id = ?", vec![2.into()]);
+    assert_eq!(ids(raw.get().await.unwrap()), [1]);
+
+    let mut raw = q().select(["id"]);
+    raw.where_raw("id = ? and tenant <> ?", vec![1.into(), 1.into()]);
+    assert!(raw.get().await.unwrap().is_empty());
+
+    let mut raw = q().select(["id"]);
+    raw.r#where("id", "=", 0)
+        .or_where_raw("id = ? and tenant = ?", vec![1.into(), 1.into()]);
+    assert_eq!(ids(raw.get().await.unwrap()), [1]);
+
     let mut equal = q().select(["id"]);
     equal
         .where_null_safe_equals("deleted_at", Value::Null)

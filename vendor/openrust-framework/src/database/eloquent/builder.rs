@@ -610,6 +610,18 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 追加带绑定参数的 SQL 条件。
+    pub fn where_raw(&mut self, sql: &str, bindings: Vec<Value>) -> &mut Self {
+        self.predicates = mem::take(&mut self.predicates).where_raw(sql, bindings);
+        self
+    }
+
+    /// 用 OR 追加带绑定参数的 SQL 条件。
+    pub fn or_where_raw(&mut self, sql: &str, bindings: Vec<Value>) -> &mut Self {
+        self.predicates = mem::take(&mut self.predicates).or_where_raw(sql, bindings);
+        self
+    }
+
     /// 比较多列组成的行值。
     pub fn where_row_values(
         &mut self,
