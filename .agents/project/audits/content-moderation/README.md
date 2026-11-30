@@ -378,3 +378,5 @@ Windows x64、Rust 1.95.0 补验已撤回修订的复合审核清理。一个子
 Windows x64 九扩展 Release 候选 `d50065ec2` 在独立 SQLite 副本通过 `moderation:prune-tombstones` 验收。指定租户以每批两条运行三轮，按到期时间从早到晚清理 2、1、0 条，保留未到期和其他租户的记录。上限 0 和 1001 均被拒绝，相关记录保持原样。首轮夹具使用了短 ID，改用符合存储契约的 64 字符摘要后通过。证据见 `target/tmp/native-win-d50065ec2/tombstone/verify.log`。
 
 同一 Windows x64 制品连接隔离的 PostgreSQL 18.7 和 MySQL 8.4.13，以独立 Artisan 进程执行迁移及 `moderation:prune-tombstones`。两库均拒绝上限 0 和 1001，三轮按到期顺序清理 2、1、0 条。直接查询两库核对每轮保留的记录，包括未到期摘要及其他租户的到期摘要。两个夹具均已清理。证据见 `target/tmp/native-win-d50065ec2/tombstone/verify-{pg,mysql}.log`。
+
+同一 `d50065ec2` Windows x64 制品在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 上复验并发清理。每轮四个独立 Artisan 进程在同一应用和租户下运行 `moderation:prune-tombstones --limit=2`。每个进程报告 0 至 2 条，逐轮报告合计与实际删除量一致，11 条到期记录均按到期顺序移除。清空后并发重跑均报告 0，未到期记录、其他租户及其他应用的到期记录均保留。脚本及 `concurrent-{sqlite,pg,mysql}.log` 位于同目录。验收使用同主机进程和隔离数据库，供应商真实回调仍按 CM-04 验收。
