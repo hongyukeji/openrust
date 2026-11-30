@@ -340,11 +340,16 @@ pub(crate) fn responses_tool_results(output: &Value, xai: bool) -> Vec<crate::Pr
         .enumerate()
         .filter_map(|(index, item)| {
             if xai
-                && let Some(id) = xai_custom_tool_call_id(item).filter(|id| id.starts_with("as_"))
+                && let Some(id) = xai_custom_tool_call_id(item)
             {
+                let kind = if id.starts_with("as_") {
+                    "attachment_search_call"
+                } else {
+                    "x_search_call"
+                };
                 return Some(crate::ProviderToolResult {
                     index: index as u64,
-                    kind: "attachment_search_call".into(),
+                    kind: kind.into(),
                     id: Some(id.into()),
                     status: item["status"].as_str().map(str::to_owned),
                     output: None,

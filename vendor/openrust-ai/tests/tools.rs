@@ -1966,7 +1966,11 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
             {"type":"message","role":"assistant","content":[{"type":"output_text","text":text}]}
         ])
     };
-    let first = output("encrypted-buffered", "buffered", "as_fixture", "pdf_search");
+    let mut first = output("encrypted-buffered", "buffered", "as_fixture", "pdf_search");
+    first.as_array_mut().unwrap().insert(2, json!({
+        "type":"custom_tool_call","id":"ctc_buffered_x","call_id":"xs_buffered",
+        "name":"x_keyword_search","input":"fixture input","status":"completed"
+    }));
     let second = output("encrypted-streamed", "streamed", "xs_fixture", "x_keyword_search");
     let plain = json!({"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"done"}]}]}).to_string();
     let stream = [
@@ -2014,14 +2018,41 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
                     let owner = ConversationParticipant::new("Customer", "account-a");
                     let first = Catalog.for_participant(owner.clone()).prompt("first").await.unwrap();
                     assert_eq!(first.response.text, "buffered");
+                    let results = &first.response.steps[0].provider_tool_results;
+                    assert_eq!(results.len(), 2);
+                    assert_eq!(results[0].kind, "attachment_search_call");
+                    let result = &results[1];
+                    assert_eq!(result.kind, "x_search_call");
+                    assert_eq!(result.id.as_deref(), Some("xs_buffered"));
+                    assert_eq!(result.status.as_deref(), Some("completed"));
+                    assert_eq!(result.index, 2);
+                    assert!(result.search_results.is_none());
+                    assert!(first.response.steps[0].tool_calls.is_empty());
+                    assert_eq!(first.response.usage.server_tool_calls, None);
                     let streamed = Catalog.r#continue(&first.conversation_id, owner.clone())
                         .stream("second").await.unwrap();
                     let mut events = streamed.response.into_stream();
                     let mut completed = false;
+                    let mut x_searches = 0;
                     while let Some(event) = events.next().await {
-                        completed |= matches!(event.unwrap().data, StreamEventData::StreamEnd { .. });
+                        match event.unwrap().data {
+                            StreamEventData::ProviderToolResult { result } => {
+                                assert_eq!(result.kind, "x_search_call");
+                                assert_eq!(result.id.as_deref(), Some("xs_fixture"));
+                                assert_eq!(result.status.as_deref(), Some("completed"));
+                                assert_eq!(result.index, 1);
+                                assert!(result.search_results.is_none());
+                                x_searches += 1;
+                            }
+                            StreamEventData::StreamEnd { usage, .. } => {
+                                assert_eq!(usage.server_tool_calls, None);
+                                completed = true;
+                            }
+                            _ => {}
+                        }
                     }
                     assert!(completed);
+                    assert_eq!(x_searches, 1);
                     Catalog.r#continue(&first.conversation_id, owner.clone()).prompt("third").await.unwrap();
                     Catalog.r#continue(&first.conversation_id, owner.clone()).prompt_with("other model", PromptOptions {
                         provider: Some("xai"), model: Some("grok-other"), ..Default::default()
@@ -2050,12 +2081,12 @@ async fn xai_replays_completed_reasoning_from_conversation_history() -> TestResu
         assert_eq!(request["include"], json!(["reasoning.encrypted_content"]));
     }
     assert_eq!(
-        &requests[1]["input"].as_array().unwrap()[1..4],
+        &requests[1]["input"].as_array().unwrap()[1..5],
         first.as_array().unwrap()
     );
     let resumed = requests[2]["input"].as_array().unwrap();
-    assert_eq!(&resumed[1..4], first.as_array().unwrap());
-    assert_eq!(&resumed[5..8], second.as_array().unwrap());
+    assert_eq!(&resumed[1..5], first.as_array().unwrap());
+    assert_eq!(&resumed[6..9], second.as_array().unwrap());
     assert!(resumed.iter().all(|item| item["type"] != "custom_tool_call_output"));
     assert_eq!(requests[3]["model"], "grok-other");
     assert_eq!(requests[4]["model"], "grok-fixture");
