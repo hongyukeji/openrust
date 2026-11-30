@@ -286,18 +286,25 @@ impl TestResponse {
         if self.body().is_empty() {
             return self;
         }
-        let errors = self.json_errors(response_key);
+        let Some(errors) = Arr::get(self.json_value(), response_key) else {
+            return self;
+        };
         if let Some(keys) = keys {
             for key in keys {
                 assert!(
-                    json_error_field(&errors, key).is_none_or(Value::is_null),
+                    json_error_field(errors, key).is_none_or(Value::is_null),
                     "JSON 包含不应出现的错误 {key}\n{}",
                     self.response_diagnostic()
                 );
             }
         } else {
             assert!(
-                selection(&errors).is_empty(),
+                Arr::accessible(errors),
+                "JSON 验证错误字段 {response_key} 必须为数组或对象，实际为 {errors}\n{}",
+                self.response_diagnostic()
+            );
+            assert!(
+                selection(errors).is_empty(),
                 "JSON 包含验证错误 {errors}\n{}",
                 self.response_diagnostic()
             );

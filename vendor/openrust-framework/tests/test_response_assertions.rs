@@ -1666,6 +1666,40 @@ fn redirect_errors(request: &mut Request) -> HttpFuture<'_, Result<Response, Htt
 }
 
 #[tokio::test]
+async fn validation_assertions_distinguish_missing_and_non_collection_json_error_bags() {
+    use serde_json::json;
+
+    let mut app = app();
+    for (body, valid) in [
+        (json!({"validation": {}}), true),
+        (json!({"validation": {"errors": []}}), true),
+        (json!({"validation": {"errors": {}}}), true),
+        (json!({"validation": {"errors": null}}), false),
+        (json!({"validation": {"errors": false}}), false),
+        (json!({"validation": {"errors": ""}}), false),
+    ] {
+        let fixture = json!({"body": body.to_string(), "content_type": "application/json"});
+        let response = app
+            .call(
+                ::http::Request::post("/fixture")
+                    .header("content-type", "application/json")
+                    .body(axum::body::Body::from(fixture.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        response.assert_valid(Some(&["email"]), "default", "validation.errors");
+        if valid {
+            response.assert_valid(None, "default", "validation.errors");
+        } else {
+            fails(&response, |response| {
+                response.assert_valid(None, "default", "validation.errors");
+            });
+        }
+    }
+}
+
+#[tokio::test]
 async fn validation_assertions_handle_empty_responses_and_report_actual_errors() {
     let mut app = app();
     let empty = app.get("/empty-json").await.unwrap();
