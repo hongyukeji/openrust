@@ -1392,6 +1392,8 @@ TestResponse 的 `assert_header_contains` 复用 `ContentValues` 接受单值或
 
 TestResponse 的 `assert_view_has_all` 支持整数选择器及同批具名预期值。整数按十进制字段名查找，显式空值仍视为存在，带前导零的字符串字段名按原样查找。固定 Laravel 的 Arr 在 PHP 8.5.12 上通过五组键查找对照。Windows x64、Rust 1.95.0 的两个响应集成目标通过 39 项，真实 HTTP 视图覆盖正负整数、空值、混合绑定、缺失字段和浮点选择器拒绝。三语文档内容检查通过。日志见 `target/tmp/test-response-header-contains/view-integer-*.log`。
 
+TestResponse 的 Session 精确错误断言区分数字和数字字符串。正向断言依固定 Laravel 规则将布尔值转成字符串，否定断言直接比较原值。PHP 8.5.12、PHPUnit 12.5.8 与固定 Laravel MessageBag 的对照通过 13 个断言。Windows x64、Rust 1.95.0 的两个响应集成目标共通过 40 项。首轮 HTTP 夹具缺少响应正文，补齐后通过。三语内容检查通过。日志见 `target/tmp/test-response-header-contains/session-error-types-*.log`。
+
 Validation 的 ASCII 规则按固定上游接受可打印 ASCII 以及 TAB、LF、CR、0x10 和 0x13，拒绝 NUL、DEL 和非 ASCII 字符。Windows x64、Rust 1.95.0 的标量验证通过 9 项，真实 HTTP 定向验证通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-ascii-*.log。[固定 Laravel 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L159) 和 [portable-ascii 字节范围](https://github.com/voku/portable-ascii/blob/2.0.3/src/voku/helper/ASCII.php#L177)。
 
 Validation 的 ulid 入口复用 Str::is_ulid。Windows x64、Rust 1.95.0 的标量套件通过 10 项，新增用例逐字符核对固定字母表，验证首位上界、长度和非字符串输入。日志位于 target/tmp/moderation-win-02f9871d9/validation-ulid-alphabet.log。[固定上游验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L2573) 和 [Symfony ULID](https://github.com/symfony/uid/blob/v7.4.0/Ulid.php#L44)。

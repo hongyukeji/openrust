@@ -73,6 +73,8 @@ Use `assert_session_has_where` and `assert_session_has_input_where` for typed pr
 
 `assert_session_has_errors(&keys, format, error_bag)` accepts a field list or an object of exact messages. Use `None` for the default message format and `"default"` for the default bag. `assert_session_has_errors_in(error_bag, &keys, format)` selects the bag first. `assert_session_doesnt_have_errors` rejects selected errors; with an empty selection it requires no errors entry at all. `assert_session_has_no_errors` also checks that entry is absent.
 
+For exact messages, numbers and numeric strings are distinct. `assert_session_has_errors` converts boolean expectations to the strings `"1"` and `""` before matching. `assert_session_doesnt_have_errors` uses the original value.
+
 `assert_valid(keys, error_bag, response_key)` accepts `None` to reject all errors, or `Some(&["email"])` to reject errors for selected fields. `assert_invalid(errors, error_bag, response_key)` checks supplied fields and message substrings. `assert_only_invalid` rejects unexpected error fields. These methods inspect JSON when the content type is exactly `application/json`, otherwise they inspect the session. Common arguments are `"default"` and `"errors"`.
 
 `assert_json_validation_errors(&["email"])` checks standard JSON field errors. Use `assert_json_validation_errors_at(&errors, response_key)` for message expectations or another errors path, `assert_json_validation_error_for` for one field, `assert_only_json_validation_errors` for an exclusive field set, and `assert_json_missing_validation_errors` for absent errors. Assertions inspect the captured session snapshot; they do not consume flashed values. Dynamic PHP closures and serialized PHP objects are not accepted.

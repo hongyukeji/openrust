@@ -918,6 +918,44 @@ async fn validation_assertions_compare_scalar_message_fragments() {
 }
 
 #[tokio::test]
+async fn session_exact_errors_cast_only_boolean_expectations() {
+    use serde_json::json;
+
+    let fixture = json!({
+        "body": "ok",
+        "session": {"errors": {"default": {"code": ["42"], "enabled": ["1"], "blank": [""]}}},
+    });
+    let response = app()
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_session_has_errors(
+            &json!({"code":"42", "enabled":true, "blank":false}),
+            None,
+            "default",
+        )
+        .assert_session_doesnt_have_errors(
+            &json!({"code":42, "enabled":true, "blank":false}),
+            None,
+            "default",
+        );
+    for value in [json!(42), json!(42.0)] {
+        fails(&response, |response| {
+            response.assert_session_has_errors(&json!({"code":value}), None, "default");
+        });
+    }
+    fails(&response, |response| {
+        response.assert_session_doesnt_have_errors(&json!({"code":"42"}), None, "default");
+    });
+}
+
+#[tokio::test]
 async fn fluent_json_assertions_check_root_and_nested_interactions() {
     use openrust::testing::AssertableJson;
     use serde_json::json;

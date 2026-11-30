@@ -73,6 +73,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_session_has_errors(&keys, format, error_bag)` 接受字段列表或精确消息对象。默认消息格式传 `None`，默认包传 `"default"`。`assert_session_has_errors_in(error_bag, &keys, format)` 先指定包。`assert_session_doesnt_have_errors` 拒绝指定错误；选择为空时要求整个 errors 项不存在。`assert_session_has_no_errors` 同样检查该项不存在。
 
+精确比较消息时，数字和数字字符串是不同的值。`assert_session_has_errors` 会先将布尔预期值转为字符串 `"1"` 或 `""`。`assert_session_doesnt_have_errors` 使用原值。
+
 `assert_valid(keys, error_bag, response_key)` 的 `keys=None` 拒绝所有错误，`Some(&["email"])` 只拒绝指定字段的错误。`assert_invalid(errors, error_bag, response_key)` 检查指定字段及消息子串；`assert_only_invalid` 拒绝额外错误字段。这些方法在 Content-Type 恰为 `application/json` 时检查 JSON，否则检查会话。常用参数为 `"default"` 和 `"errors"`。
 
 `assert_json_validation_errors(&["email"])` 检查标准 JSON 错误字段。消息预期或其他错误路径使用 `assert_json_validation_errors_at(&errors, response_key)`；单字段使用 `assert_json_validation_error_for`；排他字段集合使用 `assert_only_json_validation_errors`；无错误检查使用 `assert_json_missing_validation_errors`。断言读取已捕获的会话快照，不消耗闪存值。不接受动态 PHP 闭包和 PHP 序列化对象。

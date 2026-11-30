@@ -156,10 +156,17 @@ impl TestResponse {
         let bag = bags.get_bag(error_bag);
         for (key, value) in selection(keys) {
             if let Some(key) = key {
-                let expected = crate::support::input_scalars::string(value);
+                let expected = match &value {
+                    Value::Bool(true) => Some("1"),
+                    Value::Bool(false) => Some(""),
+                    value => value.as_str(),
+                };
                 assert!(
-                    bag.get(&key, format).into_messages().contains(&expected),
-                    "Session 缺少错误 {key}: {expected}{}",
+                    bag.get(&key, format)
+                        .into_messages()
+                        .iter()
+                        .any(|message| Some(message.as_str()) == expected),
+                    "Session 缺少错误 {key}: {value}{}",
                     self.response_diagnostic()
                 );
             } else {

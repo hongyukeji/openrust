@@ -73,6 +73,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_session_has_errors(&keys, format, error_bag)` 接受欄位清單或精確訊息物件。預設訊息格式傳 `None`，預設包傳 `"default"`。`assert_session_has_errors_in(error_bag, &keys, format)` 先指定包。`assert_session_doesnt_have_errors` 拒絕指定錯誤；選擇為空時要求整個 errors 項不存在。`assert_session_has_no_errors` 同樣檢查該項不存在。
 
+精確比較訊息時，數字和數字字串是不同的值。`assert_session_has_errors` 會先將布林預期值轉為字串 `"1"` 或 `""`。`assert_session_doesnt_have_errors` 使用原值。
+
 `assert_valid(keys, error_bag, response_key)` 的 `keys=None` 拒絕所有錯誤，`Some(&["email"])` 只拒絕指定欄位的錯誤。`assert_invalid(errors, error_bag, response_key)` 檢查指定欄位及訊息子字串；`assert_only_invalid` 拒絕額外錯誤欄位。這些方法在 Content-Type 恰為 `application/json` 時檢查 JSON，否則檢查工作階段。常用參數為 `"default"` 和 `"errors"`。
 
 `assert_json_validation_errors(&["email"])` 檢查標準 JSON 錯誤欄位。訊息預期或其他錯誤路徑使用 `assert_json_validation_errors_at(&errors, response_key)`；單欄位使用 `assert_json_validation_error_for`；排他欄位集合使用 `assert_only_json_validation_errors`；無錯誤檢查使用 `assert_json_missing_validation_errors`。斷言讀取已擷取的工作階段快照，不消耗快閃值。不接受動態 PHP 閉包和 PHP 序列化物件。
