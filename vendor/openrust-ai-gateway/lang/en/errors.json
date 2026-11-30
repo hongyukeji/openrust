@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Bill totals are invalid or duplicated.",
+  "billing_pages_required": "Submit the missing pages for the existing bill revision.",
+  "billing_page_metadata_conflict": "The pagination metadata differs from the existing bill revision.",
+  "billing_page_content_conflict": "The same bill page contains different data.",
   "budget_evidence_required": "An unsettled attempt requires confirmed supplier cost evidence.",
   "budget_charge_pending": "The gateway charge still needs reconciliation.",
   "budget_net_out_of_range": "The net charge is outside the budget settlement range.",

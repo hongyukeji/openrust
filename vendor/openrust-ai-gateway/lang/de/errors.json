@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Rechnungssummen sind ungültig oder doppelt vorhanden.",
+  "billing_pages_required": "Reichen Sie die fehlenden Seiten der bestehenden Rechnungsversion ein.",
+  "billing_page_metadata_conflict": "Die Seitenmetadaten weichen von der bestehenden Rechnungsversion ab.",
+  "billing_page_content_conflict": "Dieselbe Rechnungsseite enthält unterschiedliche Daten.",
   "budget_evidence_required": "Ein nicht abgerechneter Versuch erfordert einen bestätigten Nachweis der Anbieterkosten.",
   "budget_charge_pending": "Die Gateway-Gebühr muss noch abgeglichen werden.",
   "budget_net_out_of_range": "Die Nettogebühr liegt außerhalb des Budgetabrechnungsbereichs.",

@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "إجماليات الفاتورة غير صالحة أو مكررة.",
+  "billing_pages_required": "أرسل الصفحات الناقصة من إصدار الفاتورة الحالي.",
+  "billing_page_metadata_conflict": "بيانات تقسيم الصفحات تختلف عن إصدار الفاتورة الحالي.",
+  "billing_page_content_conflict": "تحتوي صفحة الفاتورة نفسها على بيانات مختلفة.",
   "budget_evidence_required": "تتطلب المحاولة غير المسوّاة إثباتًا مؤكدًا لتكلفة المورّد.",
   "budget_charge_pending": "لا تزال رسوم البوابة بحاجة إلى المطابقة.",
   "budget_net_out_of_range": "صافي الرسوم خارج نطاق تسوية الميزانية.",

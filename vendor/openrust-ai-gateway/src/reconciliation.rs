@@ -33,6 +33,18 @@ pub(crate) fn import_console_error(error: DatabaseError) -> ConsoleError {
         DatabaseError::InvalidQuery(REVISION_CONFLICT) => {
             localized_error("billing_report_revision_conflict", REVISION_CONFLICT)
         }
+        DatabaseError::InvalidQuery(aggregate_costs::INVALID_TOTALS) => {
+            localized_error("billing_totals_invalid", aggregate_costs::INVALID_TOTALS)
+        }
+        DatabaseError::InvalidQuery(pages::MISSING_PAGES) => {
+            localized_error("billing_pages_required", pages::MISSING_PAGES)
+        }
+        DatabaseError::InvalidQuery(pages::METADATA_CONFLICT) => {
+            localized_error("billing_page_metadata_conflict", pages::METADATA_CONFLICT)
+        }
+        DatabaseError::InvalidQuery(pages::CONTENT_CONFLICT) => {
+            localized_error("billing_page_content_conflict", pages::CONTENT_CONFLICT)
+        }
         DatabaseError::InvalidQuery(reason) => reason.to_owned(),
         _ => localized_error("billing_import_failed", "无法导入网关账单"),
     };

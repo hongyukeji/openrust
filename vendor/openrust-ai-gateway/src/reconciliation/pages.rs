@@ -7,6 +7,9 @@ use super::{CostReport, ImportResult, REPORTS, StoredReport, flag, insert_report
 
 const UPLOADS: &str = "ai_gateway_cost_uploads";
 const PAGES: &str = "ai_gateway_cost_pages";
+pub(super) const MISSING_PAGES: &str = "请继续提交现有账单版本的缺失分页";
+pub(super) const METADATA_CONFLICT: &str = "AI 网关账单分批元数据与现有版本不一致";
+pub(super) const CONTENT_CONFLICT: &str = "AI 网关同一账单分页的内容不同";
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -68,15 +71,11 @@ pub(super) async fn import(
             result.pagination = Some(progress(transaction, &id, known_total).await?);
             return Ok(result);
         }
-        return Err(DatabaseError::InvalidQuery(
-            "请继续提交现有账单版本的缺失分页",
-        ));
+        return Err(DatabaseError::InvalidQuery(MISSING_PAGES));
     };
     if expected != known_total || report.complete != declared_complete || (saved != 0 && finalized)
     {
-        return Err(DatabaseError::InvalidQuery(
-            "AI 网关账单分批元数据与现有版本不一致",
-        ));
+        return Err(DatabaseError::InvalidQuery(METADATA_CONFLICT));
     }
 
     let payload = serde_json::to_string(&report).map_err(|_| DatabaseError::InvalidScalar)?;
@@ -100,7 +99,7 @@ pub(super) async fn import(
             .await?
             .ok_or(DatabaseError::InvalidScalar)?;
         if text(&prior, "payload")? != payload {
-            return Err(DatabaseError::InvalidQuery("AI 网关同一账单分页的内容不同"));
+            return Err(DatabaseError::InvalidQuery(CONTENT_CONFLICT));
         }
     }
     let progress = progress(transaction, &id, known_total).await?;

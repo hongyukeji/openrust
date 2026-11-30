@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Los totales de la factura no son válidos o están duplicados.",
+  "billing_pages_required": "Envía las páginas que faltan de la revisión existente.",
+  "billing_page_metadata_conflict": "Los metadatos de paginación difieren de la revisión existente de la factura.",
+  "billing_page_content_conflict": "La misma página de la factura contiene datos diferentes.",
   "budget_evidence_required": "Un intento sin liquidar requiere un comprobante confirmado del coste del proveedor.",
   "budget_charge_pending": "El cargo de la pasarela aún debe conciliarse.",
   "budget_net_out_of_range": "El cargo neto está fuera del rango de liquidación del presupuesto.",

@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "AI 閘道帳單彙總項目無效或重複",
+  "billing_pages_required": "請繼續提交現有帳單版本缺少的分頁",
+  "billing_page_metadata_conflict": "AI 閘道帳單分頁中繼資料與現有版本不一致",
+  "billing_page_content_conflict": "AI 閘道同一帳單分頁的內容不同",
   "budget_evidence_required": "未結算的嘗試需要已確認的供應商費用證據",
   "budget_charge_pending": "AI 閘道費用仍待核對",
   "budget_net_out_of_range": "費用淨額超出可結算的預算範圍",

@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "請求書の集計項目が無効または重複しています。",
+  "billing_pages_required": "既存の請求書の改訂番号に対し、不足しているページを送信してください。",
+  "billing_page_metadata_conflict": "ページ情報が既存の請求書の改訂版と一致しません。",
+  "billing_page_content_conflict": "同じ請求書ページに異なるデータが含まれています。",
   "budget_evidence_required": "未精算の試行には、確認済みのプロバイダー費用証憑が必要です。",
   "budget_charge_pending": "ゲートウェイの料金は引き続き照合が必要です。",
   "budget_net_out_of_range": "料金の純額が予算精算の範囲外です。",

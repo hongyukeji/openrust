@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Total tagihan tidak valid atau duplikat.",
+  "billing_pages_required": "Kirim halaman yang belum ada untuk revisi tagihan yang aktif.",
+  "billing_page_metadata_conflict": "Metadata paginasi berbeda dari revisi tagihan yang sudah ada.",
+  "billing_page_content_conflict": "Halaman tagihan yang sama berisi data berbeda.",
   "budget_evidence_required": "Percobaan yang belum diselesaikan memerlukan bukti biaya penyedia yang terkonfirmasi.",
   "budget_charge_pending": "Biaya gateway masih harus direkonsiliasi.",
   "budget_net_out_of_range": "Biaya bersih berada di luar rentang penyelesaian anggaran.",

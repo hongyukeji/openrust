@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Les totaux de la facture sont invalides ou en double.",
+  "billing_pages_required": "Soumettez les pages manquantes de la révision existante de la facture.",
+  "billing_page_metadata_conflict": "Les métadonnées de pagination diffèrent de celles de la révision existante.",
+  "billing_page_content_conflict": "La même page de facture contient des données différentes.",
   "budget_evidence_required": "Une tentative non réglée exige un justificatif confirmé des coûts du fournisseur.",
   "budget_charge_pending": "Les frais de la passerelle doivent encore être rapprochés.",
   "budget_net_out_of_range": "Le montant net est hors de la plage de règlement du budget.",

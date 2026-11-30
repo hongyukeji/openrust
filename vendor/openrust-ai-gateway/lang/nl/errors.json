@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Factuurtotalen zijn ongeldig of dubbel.",
+  "billing_pages_required": "Dien de ontbrekende pagina’s van de bestaande factuurrevisie in.",
+  "billing_page_metadata_conflict": "De pagineringsmetadata wijken af van die van de bestaande factuurrevisie.",
+  "billing_page_content_conflict": "Dezelfde factuurpagina bevat andere gegevens.",
   "budget_evidence_required": "Een niet-afgerekende poging vereist bevestigd bewijs van leverancierskosten.",
   "budget_charge_pending": "De gatewaykosten moeten nog worden afgestemd.",
   "budget_net_out_of_range": "De nettokosten vallen buiten het afrekenbereik van het budget.",

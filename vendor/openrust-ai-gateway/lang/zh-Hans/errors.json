@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "AI 网关账单汇总项无效或重复",
+  "billing_pages_required": "请继续提交现有账单版本的缺失分页",
+  "billing_page_metadata_conflict": "AI 网关账单分批元数据与现有版本不一致",
+  "billing_page_content_conflict": "AI 网关同一账单分页的内容不同",
   "budget_evidence_required": "未结算的尝试需要已确认的供应商费用证据",
   "budget_charge_pending": "AI 网关费用仍待核对",
   "budget_net_out_of_range": "费用净额超出可结算的预算范围",

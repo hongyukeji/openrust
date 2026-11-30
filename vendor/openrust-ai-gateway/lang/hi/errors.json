@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "बिल की कुल राशियाँ अमान्य हैं या दोहराई गई हैं।",
+  "billing_pages_required": "बिल के मौजूदा संस्करण के छूटे हुए पृष्ठ भेजें।",
+  "billing_page_metadata_conflict": "पृष्ठों का मेटाडेटा बिल के मौजूदा संस्करण से अलग है।",
+  "billing_page_content_conflict": "बिल के उसी पृष्ठ में अलग डेटा है।",
   "budget_evidence_required": "अनिपटाए प्रयास के लिए प्रदाता की लागत का पुष्टि किया गया प्रमाण चाहिए।",
   "budget_charge_pending": "गेटवे शुल्क का मिलान अब भी बाकी है।",
   "budget_net_out_of_range": "शुद्ध शुल्क बजट निपटान सीमा से बाहर है।",

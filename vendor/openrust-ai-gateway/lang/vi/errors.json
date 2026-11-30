@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Các mục tổng hợp hóa đơn không hợp lệ hoặc bị trùng.",
+  "billing_pages_required": "Hãy gửi các trang còn thiếu của bản sửa đổi hóa đơn hiện tại.",
+  "billing_page_metadata_conflict": "Siêu dữ liệu phân trang khác với bản sửa đổi hóa đơn hiện tại.",
+  "billing_page_content_conflict": "Cùng một trang hóa đơn chứa dữ liệu khác nhau.",
   "budget_evidence_required": "Lần thử chưa quyết toán cần chứng từ chi phí nhà cung cấp đã được xác nhận.",
   "budget_charge_pending": "Khoản phí của cổng vẫn cần được đối soát.",
   "budget_net_out_of_range": "Phí ròng nằm ngoài phạm vi quyết toán ngân sách.",

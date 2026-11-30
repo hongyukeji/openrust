@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "청구서 합계 항목이 유효하지 않거나 중복되었습니다.",
+  "billing_pages_required": "기존 청구서 개정에서 누락된 페이지를 제출하세요.",
+  "billing_page_metadata_conflict": "페이지 메타데이터가 기존 청구서 개정과 다릅니다.",
+  "billing_page_content_conflict": "같은 청구서 페이지에 다른 데이터가 있습니다.",
   "budget_evidence_required": "미정산 시도에는 확인된 공급업체 비용 증빙이 필요합니다.",
   "budget_charge_pending": "게이트웨이 요금에 대한 대사가 아직 필요합니다.",
   "budget_net_out_of_range": "순요금이 예산 정산 범위를 벗어났습니다.",

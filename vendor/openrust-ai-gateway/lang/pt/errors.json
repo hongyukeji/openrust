@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Os totais da fatura são inválidos ou duplicados.",
+  "billing_pages_required": "Envie as páginas ausentes da revisão existente.",
+  "billing_page_metadata_conflict": "Os metadados de paginação diferem dos da revisão existente da fatura.",
+  "billing_page_content_conflict": "A mesma página da fatura contém dados diferentes.",
   "budget_evidence_required": "Uma tentativa não liquidada exige comprovante confirmado do custo do fornecedor.",
   "budget_charge_pending": "A cobrança do gateway ainda precisa ser conciliada.",
   "budget_net_out_of_range": "A cobrança líquida está fora da faixa de liquidação do orçamento.",

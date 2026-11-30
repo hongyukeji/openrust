@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "Fatura toplamları geçersiz veya yinelenmiş.",
+  "billing_pages_required": "Mevcut fatura revizyonunun eksik sayfalarını gönderin.",
+  "billing_page_metadata_conflict": "Sayfalama üst verileri mevcut fatura revizyonundan farklı.",
+  "billing_page_content_conflict": "Aynı fatura sayfası farklı veriler içeriyor.",
   "budget_evidence_required": "Kesinleşmemiş bir deneme için onaylı sağlayıcı maliyet kanıtı gerekir.",
   "budget_charge_pending": "Ağ geçidi ücreti hâlâ mutabakat bekliyor.",
   "budget_net_out_of_range": "Net ücret bütçe hesaplaşma aralığının dışında.",

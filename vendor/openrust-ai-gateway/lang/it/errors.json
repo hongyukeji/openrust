@@ -1,4 +1,8 @@
 {
+  "billing_totals_invalid": "I totali della fattura non sono validi o sono duplicati.",
+  "billing_pages_required": "Invia le pagine mancanti della revisione esistente.",
+  "billing_page_metadata_conflict": "I metadati di paginazione differiscono da quelli della revisione esistente.",
+  "billing_page_content_conflict": "La stessa pagina della fattura contiene dati diversi.",
   "budget_evidence_required": "Un tentativo non liquidato richiede una prova confermata dei costi del fornitore.",
   "budget_charge_pending": "L’addebito del gateway deve ancora essere riconciliato.",
   "budget_net_out_of_range": "L’addebito netto è fuori dall’intervallo di liquidazione del budget.",

@@ -15,6 +15,7 @@ use crate::{
 mod gemini_storage;
 
 const TABLE: &str = "ai_gateway_cost_totals";
+pub(crate) const INVALID_TOTALS: &str = "AI 网关账单汇总项无效或重复";
 const TOKENS: &str = "tokens";
 const SPEECH_TO_TEXT: &str = "speech_to_text";
 const TEXT_TO_SPEECH: &str = "text_to_speech";
@@ -76,7 +77,7 @@ pub(crate) fn validate(totals: &mut [CostTotal]) -> DatabaseResult<()> {
             || !ids.insert(&total.id)
             || !scopes.insert((&total.provider, &total.currency, &total.category))
         {
-            return Err(DatabaseError::InvalidQuery("AI 网关账单汇总项无效或重复"));
+            return Err(DatabaseError::InvalidQuery(INVALID_TOTALS));
         }
     }
     totals.sort_by(|left, right| left.id.cmp(&right.id));

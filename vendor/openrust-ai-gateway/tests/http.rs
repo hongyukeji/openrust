@@ -4764,6 +4764,31 @@ async fn verify_paginated_invoice(
     let id = received["report_id"].as_str().unwrap();
     assert_eq!(received["complete"], false);
     assert_eq!(received["pagination"]["received_pages"], json!([2]));
+    app.app().set_locale("ja").await?;
+    let mut rejected = report.clone();
+    rejected.as_object_mut().unwrap().remove("page");
+    let missing_pages = "既存の請求書の改訂番号に対し、不足しているページを送信してください。";
+    let mut wrong_total = report.clone();
+    wrong_total["page"]["total"] = 3.into();
+    let mut changed_page = report.clone();
+    changed_page["totals"][0]["amount"] = "0.04".into();
+    let mut duplicate_scope = report.clone();
+    duplicate_scope["totals"].as_array_mut().unwrap().push(
+        json!({"id":"other","provider":"openai","currency":"EUR","amount":"0.03"}),
+    );
+    for (payload, expected) in [
+        (rejected, missing_pages),
+        (wrong_total, "ページ情報が既存の請求書の改訂版と一致しません。"),
+        (changed_page, "同じ請求書ページに異なるデータが含まれています。"),
+        (duplicate_scope, "請求書の集計項目が無効または重複しています。"),
+    ] {
+        fs::write(invoice, serde_json::to_vec(&payload)?)?;
+        let result = app.artisan(import).await;
+        assert_eq!(result.status, 1);
+        assert_eq!(result.stderr.trim(), expected);
+    }
+    app.app().set_locale("en").await?;
+    fs::write(invoice, serde_json::to_vec(&report)?)?;
     let pending = app.artisan(["ai:gateway:billing:report", id]).await;
     pending.assert_successful();
     assert_eq!(
