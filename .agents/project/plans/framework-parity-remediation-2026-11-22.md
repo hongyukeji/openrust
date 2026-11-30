@@ -1639,3 +1639,5 @@ Validation 的 `json` 规则接受语法有效但超出有限浮点数范围的�
 显式日期格式 `!` 按 PHP 8.5.12 清除已读入的命名时区并恢复调用方时区，数字偏移和缩写继续生效。格式中的时区解析优先匹配缩写，UTC 按命名时区处理。首轮回归发现 EST 也存在于时区库，按固定扫描器的优先级修正后通过。Windows x64、Rust 1.95.0 的日期构造、格式匹配和 Validation 标量套件共 38 项通过。PHP 对照和回归日志见 `target/tmp/eloquent-raw/date-format-zone-reset*.log`。[固定 PHP 日期格式扫描器](https://raw.githubusercontent.com/php/php-src/php-8.5.12/ext/date/lib/parse_date.re)
 
 经 HTTP 测试应用复验时区重置，公开 `Request::date` 和 Request 门面得到一致的日期及偏移。指定 Asia/Tokyo 时，`!` 将输入的 America/New_York 和 UTC 重置为 Asia/Tokyo，保留 EST 和数字偏移。用 `|` 的对照保留命名时区。Windows x64、Rust 1.95.0 的日期构造、日期解析及请求日期套件共 20 项通过。日志见 `target/tmp/eloquent-raw/date-format-zone-reset-http.log`。
+
+显式日期格式中的数字时区偏移按 PHP 8.5.12 扫描到的字符宽度解释，覆盖紧凑数字、小时和分钟分隔、秒级偏移及不支持的长度。PHP 对照 9 组，Windows x64、Rust 1.95.0 的日期构造、格式匹配、请求日期和 Validation 标量套件共 43 项通过。日志见 `target/tmp/eloquent-raw/date-format-offset-width*.log`。[固定 PHP 时区偏移扫描器](https://raw.githubusercontent.com/php/php-src/php-8.5.12/ext/date/lib/parse_date.re)

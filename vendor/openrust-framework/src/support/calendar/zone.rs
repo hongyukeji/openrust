@@ -61,6 +61,14 @@ impl ResolvedTimezone {
     }
 
     pub(super) fn parse_format_zone(name: &str) -> Result<Self> {
+        if name.starts_with(['+', '-']) {
+            let seconds = parse_format_offset(name)
+                .ok_or_else(|| calendar_error("input_timezone_invalid"))?;
+            return Ok(Self {
+                name: offset_name(seconds),
+                kind: ZoneKind::Fixed(seconds),
+            });
+        }
         // 格式输入优先识别缩写，UTC 在上游按时区标识处理。
         if !name.eq_ignore_ascii_case("UTC")
             && let Some(zone) = Self::parse_abbreviation(name)
@@ -264,6 +272,29 @@ impl ResolvedTimezone {
         .map_err(|_| calendar_error("input_timezone_invalid"))?;
         CalendarInstant::from_timestamp(instant)
     }
+}
+
+fn parse_format_offset(name: &str) -> Option<i32> {
+    let digits = name.get(1..)?;
+    let prefix = |offset: usize| {
+        digits[offset..]
+            .split(':')
+            .next()
+            .and_then(|part| part.parse::<i32>().ok())
+            .unwrap_or(0)
+    };
+    let bytes = digits.as_bytes();
+    let (hours, minutes, seconds) = match bytes.len() {
+        1 | 2 => (prefix(0), 0, 0),
+        3 | 4 if bytes[1] == b':' => (prefix(0), prefix(2), 0),
+        3..=5 if bytes[2] == b':' => (prefix(0), prefix(3), 0),
+        3 | 4 => (prefix(0) / 100, prefix(0) % 100, 0),
+        6 => (prefix(0) / 10_000, prefix(0) / 100 % 100, prefix(0) % 100),
+        8 if bytes[2] == b':' && bytes[5] == b':' => (prefix(0), prefix(3), prefix(6)),
+        _ => return None,
+    };
+    let sign = if name.starts_with('-') { -1 } else { 1 };
+    Some(sign * (hours * 3600 + minutes * 60 + seconds))
 }
 
 fn parse_offset(name: &str) -> Option<i32> {

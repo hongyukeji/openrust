@@ -290,6 +290,33 @@ async fn formatted_timezones_handle_parenthesized_names_and_offsets() {
 }
 
 #[tokio::test]
+async fn formatted_numeric_offsets_use_the_scanned_width() {
+    let factory = openrust::support::DateFactory::default();
+    factory.use_strict_mode(false);
+    let zone = DateValue::timezone("UTC").unwrap();
+    for (input, expected) in [
+        ("+5", Some("+05:00")),
+        ("+5:3", Some("+05:03")),
+        ("+053", Some("+00:53")),
+        ("+05:30:12", Some("+05:30:12")),
+        ("+05:301", Some("+00:00:05")),
+        ("+0530:7", Some("+00:05:30")),
+        ("-05:301", Some("-00:00:05")),
+        ("+05:30:123", None),
+        ("+12345", None),
+    ] {
+        let result = factory
+            .raw_create_from_format("!O", input, Some(zone.clone()))
+            .unwrap();
+        assert_eq!(
+            result.map(|date| date.format("e").unwrap()).as_deref(),
+            expected,
+            "{input}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn formatted_reset_restores_the_default_after_named_timezones() {
     let factory = openrust::support::DateFactory::default();
     let zone = DateValue::timezone("Asia/Tokyo").unwrap();
