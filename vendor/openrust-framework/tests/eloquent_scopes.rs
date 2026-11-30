@@ -424,6 +424,20 @@ async fn model_predicates_respect_global_scopes() {
     from_table.where_key(1);
     assert_eq!(ids(from_table.select(columns).get().await.unwrap()), [1]);
 
+    let mut replaced = q()
+        .from("parity_scope_items as old_source")
+        .set_query(db.table("parity_scope_items AS replacement"));
+    assert_eq!(
+        replaced.qualify_column("parity_scope_items.id"),
+        "replacement.id"
+    );
+    replaced.where_key(vec![1, 2]);
+    assert_eq!(ids(replaced.get().await.unwrap()), [1]);
+
+    let constructed = Builder::<Item>::from_query(db.table("parity_scope_items as initial"));
+    assert_eq!(constructed.qualify_column("id"), "initial.id");
+    assert_eq!(ids(constructed.get().await.unwrap()), [1]);
+
     let mut source = db.table("parity_scope_items").r#where("visible", "=", 1);
     let mut from_sub = q().from_sub(&mut source, "selected").unwrap();
     assert_eq!(from_sub.qualify_column("id"), "selected.id");

@@ -101,10 +101,17 @@ impl Builder<'_> {
     }
 
     pub(in crate::database) fn relation_qualifier(&self) -> &str {
+        if let Source::Raw(expression) = &self.source {
+            return &expression.sql;
+        }
+        self.source_qualifier().unwrap_or_default()
+    }
+
+    pub(in crate::database) fn source_qualifier(&self) -> Option<&str> {
         match &self.source {
-            Source::Table(table) => super::writes::table_alias(table).unwrap_or(table),
-            Source::Query(_, alias) => alias,
-            Source::Raw(expression) => &expression.sql,
+            Source::Table(table) => Some(super::writes::table_alias(table).unwrap_or(table)),
+            Source::Query(_, alias) => Some(alias),
+            Source::Raw(_) => None,
         }
     }
 

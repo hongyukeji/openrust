@@ -105,7 +105,6 @@ pub struct Builder<'connection, M: Model> {
     query: query::Builder<'connection>,
     pub(super) connection: Connection,
     model_table: Option<&'static str>,
-    table_alias: Option<String>,
     pivot: Option<super::relations::custom_pivot::PivotIdentity>,
     existence_attributes: HashSet<String>,
     pub(super) casts: CastOverrides,
@@ -143,7 +142,6 @@ impl<M: Model> Builder<'static, M> {
             query: self.query.clone_connection_query()?,
             connection: self.connection.clone(),
             model_table: self.model_table,
-            table_alias: self.table_alias.clone(),
             pivot: self.pivot,
             existence_attributes: self.existence_attributes.clone(),
             casts: self.casts.clone(),
@@ -188,7 +186,6 @@ impl<M: Model> Builder<'static, M> {
             connection: query.get_connection().clone(),
             query,
             model_table: None,
-            table_alias: None,
             pivot: None,
             existence_attributes: HashSet::new(),
             casts: CastOverrides::default(),
@@ -1029,14 +1026,14 @@ impl<'connection, M: Model> Builder<'connection, M> {
 
     pub fn qualify_column(&self, column: &str) -> String {
         let model_table = self.model_table.unwrap_or(M::metadata().table);
-        if let Some(alias) = &self.table_alias
-            && let Some(column) = column
-                .strip_prefix(model_table)
-                .and_then(|suffix| suffix.strip_prefix('.'))
+        let qualifier = self.table_name();
+        if let Some(column) = column
+            .strip_prefix(model_table)
+            .and_then(|suffix| suffix.strip_prefix('.'))
         {
-            return format!("{alias}.{column}");
+            return format!("{qualifier}.{column}");
         }
-        super::model::qualify_column(self.table_name(), column)
+        super::model::qualify_column(qualifier, column)
     }
 
     pub(super) fn qualify_query_column(&self, column: &str) -> String {
@@ -1064,8 +1061,9 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     pub(super) fn table_name(&self) -> &str {
-        self.table_alias
-            .as_deref()
+        self.query
+            .source_qualifier()
+            .filter(|source| !source.is_empty())
             .or(self.model_table)
             .unwrap_or(M::metadata().table)
     }
@@ -1074,14 +1072,12 @@ impl<'connection, M: Model> Builder<'connection, M> {
     #[must_use]
     pub fn from(mut self, table: &str) -> Self {
         self.query = self.query.from(table);
-        self.table_alias = Some(self.query.relation_qualifier().to_owned());
         self
     }
 
     /// 使用具名子查询作为模型查询来源。
     pub fn from_sub(mut self, query: &mut query::Builder<'_>, alias: &str) -> DatabaseResult<Self> {
         self.query = self.query.from_sub(query, alias)?;
-        self.table_alias = Some(alias.to_owned());
         Ok(self)
     }
 
@@ -1089,7 +1085,6 @@ impl<'connection, M: Model> Builder<'connection, M> {
     #[must_use]
     pub fn from_raw(mut self, expression: &str, bindings: Vec<Value>) -> Self {
         self.query = self.query.from_raw(expression, bindings);
-        self.table_alias = None;
         self
     }
 
@@ -2324,7 +2319,6 @@ impl<M: Model> Builder<'static, M> {
         pivot: super::relations::custom_pivot::PivotIdentity,
     ) -> Self {
         self.query = self.query.from(pivot.table);
-        self.table_alias = Some(pivot.table.into());
         self.pivot = Some(pivot);
         self
     }
@@ -2360,7 +2354,6 @@ impl<M: Model> Builder<'static, M> {
         self.query = self
             .query
             .from(&format!("{} as {alias}", M::metadata().table));
-        self.table_alias = Some(alias.to_owned());
         self
     }
 
