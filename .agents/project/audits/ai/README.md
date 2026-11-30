@@ -14,12 +14,20 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 | 关闭条件 | 已核实证据 | 待完成 |
 | --- | --- | --- |
-| SDK 公开契约和网关端点 | F01 已有独立 Release HTTP／Artisan 消费者，F02 已覆盖路由开关、缺失或无效凭据及多项资源的实际归属。 | 按 F01、F02 补齐逐类型公开成员、逐端点能力和适用消费者。 |
-| 同一正式候选的制品、三语站点和 18 语运行时 | F03 的四种模式已在 Windows x64 Release 固定源码 `1d24ab7ba` 验收。F04 已验证发布并编译生成类型、迁移及独立 Worker。近期方舟计数文档通过三语构建。 | F09 仍需在同一正式候选复验后续变更、发布说明、支持矩阵和语言入口。 |
-| SDK 直连、Sub2API、外部客户端与对账 | F05 和 F07 以回环上游运行同一 Matrix 任务。F06 使用授权 Sub2API 实例运行并在管理账本匹配三轮，总实收 0.000834 USD。 | F08 仍需同一任务的 SDK 真实直连用量与供应商账单。 |
+| SDK 公开契约和网关端点 | F01 已有独立 Release HTTP／Artisan 消费者。后续开发构建补验 MCP Schema 归一化与 SDK 流式回调。F02 已覆盖路由开关、缺失或无效凭据及多项资源的实际归属。 | 按 F01、F02 补齐逐类型公开成员、逐端点能力和适用消费者。 |
+| 同一正式候选的制品、三语站点和 18 语运行时 | F03 的四种模式已在 Windows x64 Release 固定源码 `1d24ab7ba` 验收。F04 已验证发布并编译生成类型、迁移及独立 Worker。后续开发构建通过网关 HTTP／SSE 和 SDK 内置工具的语言专项。三语站点已复验新的故障切换说明。 | F09 仍需固定包含后续实现的正式候选，在同一候选复验制品、发布说明、支持矩阵和语言入口。 |
+| SDK 直连、Sub2API、外部客户端与对账 | F05 和 F07 以回环上游运行同一 Matrix 任务。F06 使用授权 Sub2API 实例运行并在管理账本匹配三轮，总实收 0.000834 USD。B03 在三库验证 SDK 经网关遇到上游 402 时按尝试结算。 | F08 仍需同一任务的 SDK 真实直连用量与供应商账单。 |
 | 供应商项目与权限 | G08、G11、G12 和 B06 的本地增量证据见[网关账本](gateway.md#近期计数与批次复验)。 | 计数适用的模型与端点权限见 E04 至 E11。Gemini 和 Vertex 批次需要授权项目、批处理权限、适用的 Cloud Storage 权限及对应账单。 |
 
 当前保留 F10 未关闭。[验收清单](todo.md#ai-07gw-05-最终验收)
+
+近期开发回归使用 Windows x64。下表关联实现与消费者，日志位于 `target/tmp/ai-s01-chat/`。
+
+| 验收范围 | 实现与消费者 | 证据 |
+| --- | --- | --- |
+| F01 MCP Schema 和流式回调 | `openrust-framework/src/json_schema/deserializer.rs`、`openrust-ai/src/mcp_tool.rs` 和 `openrust-ai/src/streaming/completion.rs`。SDK 的 `tests/tools.rs` 与 `tests/ui_stream.rs` 从公开入口复验组合 Schema、回调顺序和终态。 | `f01-mcp-schema-unions-windows.log`、`f01-stream-callbacks-windows.log` |
+| S01 连接切换与 B03 结算 | `openrust-ai-gateway/src/protocol.rs` 依据错误、账号策略与请求重放条件路由。其 `tests/fallback.rs` 核对 Groq、Anthropic、xAI、HTTP 402 及 SDK 经网关时的尝试和费用。 | `s01-xai-credential-cooldown-windows.log`、`b03-http-402-{sqlite,postgres,mysql}.log` |
+| S20 与 F09 语言验收 | 网关 `tests/http.rs`、`tests/token_counts.rs` 验证协议错误、应用覆写与请求语言隔离。SDK `tests/agent_tool_localization.rs` 和 `tests/ui_stream.rs` 验证工具 Schema 与延迟消费回调。三语页面记录已验收的切换边界。 | `s20-gateway-http-windows.log`、`s20-gemini-count-concurrent-windows.log`、`s20-sdk-tool-schema-windows.log`、`s20-stream-callback-locale-windows.log`、`f09-failover-docs-{build,browser,scope}.log` |
 
 ### F01 具名 Agent、顺序 Fake 和提示事件
 
