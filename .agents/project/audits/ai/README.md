@@ -325,6 +325,8 @@ HTTP Kernel 和 TCP 上游覆盖全命中、部分命中、顺序、重复输入
 
 ## AI-05 Embeddings Fake
 
+固定 Laravel 的 `EmbeddingsResponse` 支持计数和按输入顺序遍历。Rust 对应 `len`、`is_empty` 及借用和按值的 `IntoIterator`。Windows x64 Release HTTP 消费者用两个不同的向量核对顺序、首个向量和所有权行为。同批缓存与 Fake 套件三项通过，三语站点构建和渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embedding-response.log` 和 `docs-embedding-response.log`。[固定 Laravel EmbeddingsResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/EmbeddingsResponse.php)
+
 固定 `Embeddings::fake`、`isFaked`、生成断言与 `fakeEmbedding` 进入 SDK 公开调用；Rust 的闭包配置入口为 `fake_with`。替身支持脚本批次、回调、正维度自动单位向量和未配置响应时的拦截。记录输入顺序、维度、超时、连接及模型。替身在缓存前执行并按应用隔离，保留正常响应的向量数量和类型校验。
 
 包测试验证响应、元数据、断言、耗尽、归一化及跨应用隔离。独立 Artisan 与 HTTP 各走正常 SDK 入口，隔离监听器确认没有出站请求。排队替身与排队断言归生成队列批次。

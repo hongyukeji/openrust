@@ -1121,6 +1121,8 @@ let response = Embeddings::r#for(["配送", "退貨"])?
 let vectors = response.embeddings;
 ```
 
+可用 `response.len()` 取得向量數量，用 `response.first()` 借用第一個向量，或用 `for vector in &response` 依輸入順序走訪。按值走訪會移出回應中的向量。
+
 所選模型支援指定維度時，可使用 `dimensions(n)`。使用 OpenAI 相容連線產生向量前，先設定該連線的 `models.embeddings`。透過 `POST /v1/embeddings` 發佈向量模型時，對應公開名稱並為該模型設定 `"endpoints": ["embeddings"]`，再把公開名稱授權給下游 Key。
 
 已發佈的 Bedrock 向量模型也可透過 `/v1/embeddings` 呼叫。Cohere Embed 接受單筆或一批文字，採用模型原生維數。Titan Text Embeddings V2 接受單筆或最多 2048 筆文字，支援 256、512 或 1024 維。閘道在送出前預留整批預算，每筆輸入對應一次 AWS 請求，依輸入順序傳回向量。批內請求失敗時傳回錯誤，保留已確認的上游成本，整批不產生下游應收。兩者皆可傳回浮點陣列，或將小端序 float32 向量編碼為 Base64。所有呼叫均回報輸入 Token 時，閘道傳回合計 `usage`。

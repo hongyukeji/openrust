@@ -42,9 +42,18 @@ fn application() -> Result<TestApp, Box<dyn Error + Send + Sync>> {
                         .generate_with(Some("openai"), Some("fixture"))
                         .await
                         .unwrap();
-                    assert_eq!(vectors.embeddings, [[0.1, 0.2], [0.3, 0.4]]);
+                    assert_eq!(vectors.len(), 2);
+                    assert!(!vectors.is_empty());
+                    assert_eq!(vectors.first(), Some([0.1, 0.2].as_slice()));
+                    assert!(
+                        (&vectors).into_iter().map(Vec::as_slice).eq([
+                            [0.1, 0.2].as_slice(),
+                            [0.3, 0.4].as_slice(),
+                        ])
+                    );
                     assert_eq!(vectors.model, "fixture");
                     assert_eq!(vectors.usage.prompt_tokens, None);
+                    assert!(vectors.into_iter().eq([vec![0.1, 0.2], vec![0.3, 0.4]]));
                     Embeddings::assert_generated(|request| {
                         request.inputs == ["first", "second"]
                             && request.dimensions == Some(2)

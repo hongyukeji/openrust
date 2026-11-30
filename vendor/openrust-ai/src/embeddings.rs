@@ -241,8 +241,34 @@ pub struct EmbeddingsResponse {
 }
 
 impl EmbeddingsResponse {
+    pub fn len(&self) -> usize {
+        self.embeddings.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.embeddings.is_empty()
+    }
+
     pub fn first(&self) -> Option<&[f32]> {
         self.embeddings.first().map(Vec::as_slice)
+    }
+}
+
+impl<'a> IntoIterator for &'a EmbeddingsResponse {
+    type Item = &'a Vec<f32>;
+    type IntoIter = std::slice::Iter<'a, Vec<f32>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.embeddings.iter()
+    }
+}
+
+impl IntoIterator for EmbeddingsResponse {
+    type Item = Vec<f32>;
+    type IntoIter = std::vec::IntoIter<Vec<f32>>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.embeddings.into_iter()
     }
 }
 
