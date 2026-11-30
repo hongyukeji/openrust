@@ -50,6 +50,8 @@ Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续�
 
 在同一 Windows 探针中公开 `NotebookEntry` 和通用 `Session::evaluate`，每条输入通过自己的 Tokio 运行时在同一个应用作用域执行用户编写的 Future。直接调用 Eloquent 新增及查询成功，更新所在的求值进程仍以 `0xc0000005` 退出。独立 SQLite 连接执行完整性检查通过，确认记录已更新为 `final`，触发器恰好记录一次新增和一次更新。更换每次求值的 Tokio 运行时仍会触发此故障，正式入口仍需为任意用户表达式提供可安全复用的应用执行环境。探针不得自动重放崩溃时的写入。脚本及证据位于同目录的 `verify-native-model.py`、`verify-native-model.log` 和 `notebook-native-model.sqlite`。
 
+在同一 Windows x64 静态库探针上，将 Future 以闭包传入，由已有的 16 MiB 栈线程创建并执行。新增后可以从下一条输入读到 `draft`，更新仍使求值子进程以 `0xc0000005` 退出，后续输入未读到结果。外层 Evcxr 正常退出，夹具断言返回 1。独立 SQLite 完整性检查通过，记录已更新为 `final`，触发器各记录一次新增和更新。脚本及结果见 `target/tmp/tinker-windows/static-app/verify-native-model-factory{,-db}.log` 和 `verify-native-model-factory.py`。后续仍需验证跨求值库的应用执行路径。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
