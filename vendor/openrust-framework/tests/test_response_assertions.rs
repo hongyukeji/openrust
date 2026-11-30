@@ -1759,6 +1759,7 @@ async fn validation_assertions_distinguish_missing_and_non_collection_json_error
         (json!({"validation": {"errors": null}}), false),
         (json!({"validation": {"errors": false}}), false),
         (json!({"validation": {"errors": ""}}), false),
+        (json!({"validation": {"errors": "é"}}), false),
     ] {
         let fixture = json!({"body": body.to_string(), "content_type": "application/json"});
         let response = app
@@ -1771,6 +1772,18 @@ async fn validation_assertions_distinguish_missing_and_non_collection_json_error
             .await
             .unwrap();
         response.assert_valid(Some(&["email"]), "default", "validation.errors");
+        if body["validation"]["errors"] == "é" {
+            for key in ["0", "00", " +1 ", "-2"] {
+                fails(&response, |response| {
+                    response.assert_valid(Some(&[key]), "default", "validation.errors");
+                });
+            }
+            response.assert_valid(
+                Some(&["2", "-3", "1.0", "1e0"]),
+                "default",
+                "validation.errors",
+            );
+        }
         if valid {
             response.assert_valid(None, "default", "validation.errors");
         } else {

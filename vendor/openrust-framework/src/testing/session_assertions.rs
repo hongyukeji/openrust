@@ -292,7 +292,7 @@ impl TestResponse {
         if let Some(keys) = keys {
             for key in keys {
                 assert!(
-                    json_error_field(errors, key).is_none_or(Value::is_null),
+                    !json_error_field_is_set(errors, key),
                     "JSON 包含不应出现的错误 {key}\n{}",
                     self.response_diagnostic()
                 );
@@ -447,6 +447,22 @@ fn validation_message_contains(message: &str, expected: &Value) -> bool {
             && needle.as_str() != Some("")
             && message.contains(&crate::support::input_scalars::string(needle))
     })
+}
+
+fn json_error_field_is_set(errors: &Value, key: &str) -> bool {
+    if let Value::String(errors) = errors {
+        // PHP 的 isset 按字节检查字符串偏移，负值从末尾计数。
+        let key = key.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\x0c']);
+        return key.parse::<i64>().is_ok_and(|index| {
+            let length = errors.len() as u64;
+            if index < 0 {
+                index.unsigned_abs() <= length
+            } else {
+                index.unsigned_abs() < length
+            }
+        });
+    }
+    json_error_field(errors, key).is_some_and(|value| !value.is_null())
 }
 
 fn json_error_field<'a>(errors: &'a Value, key: &str) -> Option<&'a Value> {
