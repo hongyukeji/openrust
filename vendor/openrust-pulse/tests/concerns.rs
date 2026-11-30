@@ -115,6 +115,19 @@ fn php_pcre_groups_thresholds_and_deterministic_sampling_preserve_order() {
     );
     assert_eq!(threshold(&json!({"default":40}), "x").unwrap(), 40.0);
     assert_eq!(threshold(&json!(125), "x").unwrap(), 125.0);
+    assert_eq!(
+        threshold(
+            &json!([[r"/^job/", null], [r"/.*/", 30], ["default", 40]]),
+            "job"
+        )
+        .unwrap(),
+        40.0
+    );
+    assert_eq!(
+        threshold(&json!({r"/^job/": null, "default": null}), "job").unwrap(),
+        1000.0
+    );
+    assert!(threshold(&json!({r"/^job/": "invalid"}), "job").is_err());
     assert!(!sample(0.0, None).unwrap());
     assert!(sample(1.0, None).unwrap());
     assert!(sample(0.5, Some("hello")).unwrap());

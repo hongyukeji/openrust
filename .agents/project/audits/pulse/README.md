@@ -303,3 +303,7 @@ SQLite 的两项 Telescope 联动用例通过。写入应用自己的 `.env.test
 磁盘停线后持锁清理释放 57717112832 字节，Cargo 锁文件保留。Redis 首轮漏设 `OPENRUST_REQUIRE_REDIS=1`，补齐后使用新实例复验并正常回收。日志为 `target/tmp/telescope-win/pulse-slow-worker-windows-retry.log` 与 `target/tmp/telescope-win/pulse-worker-windows-*.log`。
 
 同一 Windows 二进制补验 Redis 8.12.0 队列搭配 PostgreSQL 18.7 和 MySQL 8.4.13 的指标存储。两组各以独立 Redis 容器和独立数据库运行，超时清理与尝试记录两项均通过。六组累计十二项。日志为 `target/tmp/telescope-win/pulse-worker-windows-redis-postgres.log` 与 `pulse-worker-windows-redis-mysql.log`。
+
+## 慢操作阈值的空配置回退
+
+固定 Pulse 在首个匹配规则值为 `null` 时使用 `default`，缺省或空的 `default` 回退至 1000 毫秒。原生 Recorder 阈值解析已对齐。Windows x64 上使用 Rust 1.95.0，通过包含生产阈值解析源码与仓库测试入口的隔离夹具复测。修复前新增断言复现配置错误，修复后五项通过，覆盖首条空规则、默认值、缺省值及非法非空值。日志见 `target/tmp/pulse-threshold-null/{baseline,fixed}.log`。 [固定 Thresholds](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/Thresholds.php)

@@ -220,6 +220,9 @@ pub fn threshold(config: &Value, key: &str) -> Result<f64> {
     let rules = rules(config)?;
     for (pattern, value) in &rules {
         if *pattern != "default" && matches(pattern, key)? {
+            if value.is_null() {
+                break;
+            }
             return value
                 .as_f64()
                 .ok_or_else(|| Error::InvalidConfiguration("threshold must be numeric".into()));
