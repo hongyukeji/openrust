@@ -15,9 +15,18 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 | 关闭条件 | 已核实证据 | 待完成 |
 | --- | --- | --- |
 | SDK 公开契约和网关端点 | F01 已有独立 Release HTTP／Artisan 消费者，后续 Windows x64 Release 夹具补验自定义驱动、结构化响应和独立 SQLite Worker。F02 已通过网关端点清单验收，覆盖 193 组方法与路径、角色与资源归属及协议限制。见 [F02 端点证据索引](gateway.md#f02-端点证据索引)。 | F01 继续核对逐类型公开成员和适用消费者。真实供应商与独立账单继续按对应条目验收。 |
-| 同一正式候选的制品、三语站点和 18 语运行时 | Windows x64 固定候选 `7e2dc3851` 的配置缓存、468 项本地化命令帮助、18 语 HTTP 鉴权、43 项网关回环夹具及 12 项三语浏览器检查通过。同次构建的 Release SDK 库通过 Bedrock、Mistral 和 Azure 的 54 个独立消费者场景。F04 的发布及独立 Worker 证据见清单。 | 供应商实机和正式账单继续见 E04 至 E12 及 F08。 |
+| 同一正式候选的制品、三语站点和 18 语运行时 | Windows x64 固定候选 `7e2dc3851` 的配置缓存、468 项本地化命令帮助、18 语 HTTP 鉴权、43 项网关回环夹具及 12 项三语浏览器检查通过。同次构建的 Release SDK 库通过 Bedrock、Mistral 和 Azure 的 54 个独立消费者场景。F04 的发布及独立 Worker 证据见清单。 | `2312588c3` 的增量需纳入同一制品复验。供应商实机和正式账单继续见 E04 至 E12 及 F08。 |
 | SDK 直连、Sub2API、外部客户端与对账 | F05 和 F07 以回环上游运行同一 Matrix 任务。F06 使用授权 Sub2API 实例运行并在管理账本匹配三轮，总实收 0.000834 USD。B03 在三库验证 SDK 经网关遇到上游 402 时按尝试结算。 | F08 仍需同一任务的 SDK 真实直连用量与供应商账单。 |
 | 供应商项目与权限 | G08、G11、G12 和 B06 的本地增量证据见[网关账本](gateway.md#近期计数与批次复验)。 | 计数适用的模型与端点权限见 E04 至 E11。Gemini 和 Vertex 批次需要授权项目、批处理权限、适用的 Cloud Storage 权限及对应账单。 |
+
+对照 `7e2dc3851` 与 `2312588c3`，运行源码增量涉及 SDK 10 个文件及网关 1 个文件。以下 Windows x64 Release 专项已通过，尚需将后续增量纳入同候选验收。各日志位于 `target/tmp/ai-s20-cost-upstream/`。
+
+| 增量 | 源码与公开消费者 | 验收日志 |
+| --- | --- | --- |
+| F01 向量排队、缓存、回退及 Fake | SDK `embedding_cache.rs`、`embeddings.rs`、`events.rs`、`fake_embedding_gateway.rs`、`lib.rs`、`manager.rs`、`media_queue.rs`。HTTP 派发后由独立 SQLite Worker 恢复模型顺序，首选返回 429 后切换并复用备用缓存。 | `windows-release-embeddings-queue-retry.log`、`windows-release-queued-embedding-failover-retry.log` |
+| F01 重排序与回退事件 | SDK `reranking.rs`、`events.rs`。HTTP 消费者验证结果顺序、显式覆盖、401 终止及回退事件中的实际尝试模型。 | `windows-release-reranking-failover.log`、`windows-release-retrieval-event-model.log` |
+| E12 兼容 Messages 与 Chat | SDK `anthropic.rs`、`connection.rs`。SDK 和网关的 HTTP 消费者验证 Messages 的 Bearer 鉴权。SDK Chat 回环验证 MiniMax 流式用量和工具推理回放。 | `windows-release-messages-bearer.log`、`windows-release-gateway-messages-bearer-config.log`、`windows-release-e12-chat-stream-usage-retry.log`、`windows-release-e12-minimax-tool-replay.log` |
+| S20 网关凭据诊断 | 网关 `commands.rs` 与 18 语资源。Artisan 夹具验证配置读取失败、语言覆写及回退，报表和断点状态一致。 | `windows-release-command-credentials.log` |
 
 当前保留 F10 未关闭。[验收清单](todo.md#ai-07gw-05-最终验收)
 

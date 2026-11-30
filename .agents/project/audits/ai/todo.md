@@ -750,6 +750,7 @@
   - [x] Windows x64 Release 复验 xAI 三种视频任务的带操作名称和通用下载路径。回环上游返回允许来源的公开 HTTPS MP4，六次网关下载均为 200，文件字节与直取样本完全一致，响应带 `video/mp4`、`private, no-store` 和 `nosniff`。每项仍只结算一次。媒体站请求头待受控 HTTPS 媒体源复验。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-74288ec6/evidence.json`。
   - [x] Windows x64 Release 验证媒体来源拒绝边界。回环供应商分别返回相似域名、HTTP 地址和含用户名的 HTTPS 地址。状态查询仅返回时长，两类下载路径共六次返回 404，响应不泄露媒体地址，每项只结算一次。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-8aa47e51/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
+  - [x] 对照 `7e2dc3851` 与 `2312588c3`，将向量队列、回退事件、重排序、兼容鉴权及凭据诊断关联到 Release 消费者证据。同候选复验继续待验。见 [关闭复核](README.md#f10-候选关闭复核)。
   - [x] 固定源码 `7e2dc3851` 的 Windows x64 Release 主程序通过配置缓存、18 语 468 项命令帮助、18 语 HTTP 鉴权及回退、路由开关与缓存矩阵、43 项回环能力夹具。同次构建的 SDK 库支持 Bedrock、Mistral 和 Azure 四个独立消费者复验共 54 项。主程序及受验库摘要、能力日志和消费者断言见 `target/tmp/ai-f09-7e2dc3851/`。[关闭复核](README.md#f10-候选关闭复核)
   - [x] 固定源码 `7e2dc3851` 通过三语站点构建、桌面和移动端 12 项检查，以及根路径和 `/docs/` 下的完整导航检查。每种语言和部署路径均核对 21 个支持范围页面。首轮浏览器模块路径错误，改用本机 Playwright Core 后通过。证据见 `target/tmp/ai-f09-7e2dc3851/` 下的 `docs-build.log`、`docs-browser-retry.log` 和 `docs-scope.log`。
   - [x] 对照 F09 候选 `e7263d273` 与 `7e2dc3851`，核对 5 个 SDK 和 8 个网关运行源码文件的变更，以及对应的 Release HTTP、会话、工具和三库账务证据。复查旧候选主制品摘要及 SDK 制品可用性。最新增量的同候选实测与 F08 的真实对账继续待验。见 [关闭复核](README.md#f10-候选关闭复核)。
