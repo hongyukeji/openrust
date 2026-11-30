@@ -226,8 +226,9 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
             (tables[1], "請求明細を保存できませんでした。"),
             (tables[2], "請求書の集計項目を保存できませんでした。"),
             (tables[3], "請求書ページのアップロードを保存できませんでした。"),
+            (tables[4], "請求書ページのアップロードを保存できませんでした。"),
         ] {
-            if table == tables[3] {
+            if table == tables[3] || table == tables[4] {
                 report["page"] = json!({"number":1,"total":1});
             }
             fs::write(&input, report.to_string())?;
@@ -245,6 +246,26 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         app.artisan(command).await.assert_successful();
         for (table, before) in tables.into_iter().zip(counts.iter()) {
             assert_eq!(db.table(table).count("*").await?, *before + 1, "{table}");
+        }
+
+        for (table, expected) in [
+            (tables[1], "請求明細を保存できませんでした。"),
+            (tables[2], "請求書の集計項目を保存できませんでした。"),
+        ] {
+            report["statement_id"] = json!(table);
+            fs::write(&input, report.to_string())?;
+            let imported = app.artisan(command).await;
+            imported.assert_successful();
+            let imported: Value = serde_json::from_str(&imported.stdout)?;
+            let id = imported["report_id"].as_str().unwrap();
+            assert_eq!(
+                db.table(table).r#where("report_id", "=", id).delete().await?,
+                1
+            );
+            let rejected = app.artisan(command).await;
+            assert_eq!(rejected.status, 1, "{table}");
+            assert_eq!(rejected.stderr.trim(), expected, "{table}");
+            assert_eq!(db.table(table).r#where("report_id", "=", id).count("*").await?, 0);
         }
     }
     Ok(())

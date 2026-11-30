@@ -312,7 +312,11 @@ async fn insert_report(
         if text(&existing, "content_hash")? != hash {
             return Err(DatabaseError::InvalidQuery(REVISION_CONFLICT));
         }
-        report_entries(transaction, &id).await?
+        let entries = report_entries(transaction, &id).await?;
+        if entries.len() != report.entries.len() {
+            return Err(DatabaseError::InvalidQuery(ENTRIES_UNSAVED));
+        }
+        entries
     } else {
         let mut entries = Vec::with_capacity(report.entries.len());
         for entry in &report.entries {
@@ -362,7 +366,11 @@ async fn insert_report(
     let totals = if report.totals.is_empty() {
         Vec::new()
     } else if inserted == 0 {
-        aggregate_costs::load(transaction, &id).await?
+        let totals = aggregate_costs::load(transaction, &id).await?;
+        if totals.len() != report.totals.len() {
+            return Err(DatabaseError::InvalidQuery(aggregate_costs::TOTALS_UNSAVED));
+        }
+        totals
     } else {
         aggregate_costs::save(
             transaction,

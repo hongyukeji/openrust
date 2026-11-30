@@ -98,7 +98,7 @@ pub(super) async fn import(
             .r#where("page_number", "=", page.number)
             .first()
             .await?
-            .ok_or(DatabaseError::InvalidScalar)?;
+            .ok_or(DatabaseError::InvalidQuery(UPLOAD_UNSAVED))?;
         if text(&prior, "payload")? != payload {
             return Err(DatabaseError::InvalidQuery(CONTENT_CONFLICT));
         }
