@@ -11,3 +11,5 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过迁移、配置与路由缓�
 原生 Windows x64 从九扩展候选 `d50065ec2` 的已校验 ZIP 解包，运行 Artisan 迁移并在独立 SQLite 实例写入留存夹具。以 `--limit=1` 预演时报告 1 个候选且数据库内容未变化。连续三次实际运行分别清理 1、1、0 条，按截止时间从早到晚清理，保留已清理记录的状态和摘要。保留标记、待处理、未到期及其他范围的四条快照均保留，SQLite 完整性检查通过。证据见 `target/tmp/native-win-d50065ec2/outbound-retention/`。
 
 同一 Windows x64 ZIP 在隔离 PostgreSQL 18.7 和 MySQL 8.4.13 上通过 Artisan 迁移及幂等复跑。两库的限定预演分别报告 1 个候选，预演前后投递记录逐行一致。实际清理三轮均为 1、1、0 条，按截止时间从早到晚处理并保留终态与摘要。两库均验证保留标记、有效租约、待处理、未到期及其他范围的五条快照。项目验收脚本回收了两个容器。证据见 `target/tmp/native-win-d50065ec2/outbound-retention/verify-pgsql.log` 和 `verify-mysql.log`。
+
+在原生 Windows x64 上用同一候选 `d50065ec2` 接续验收 `webhook-server:prune --attempts --days=1 --limit=1`。PostgreSQL 18.7 和 MySQL 8.4.13 均按尝试完成时间先后清理，顺序与父投递的截止时间相反。预演报告 1 个候选，尝试历史逐行一致。实际执行三轮均为 1、1、0 条。保留一天内完成的尝试，以及归属保留标记、有效租约、待处理或其他范围投递的尝试。投递快照、状态和摘要等父记录字段逐行一致。日志见 `target/tmp/native-win-d50065ec2/outbound-retention/verify-attempts-cutoff-*.log`。
