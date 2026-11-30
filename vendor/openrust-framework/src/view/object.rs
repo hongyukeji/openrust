@@ -9,7 +9,7 @@ use crate::{
     contracts::{config::Repository, container::Container as _, foundation::Application as _},
     database::{
         DatabaseResult, Value,
-        eloquent::{Model, model_identity},
+        eloquent::{Collection, Model, model_identity},
     },
     foundation::Application,
     support::facades::{App, Facade, WeakContextSnapshot, context_snapshot},
@@ -84,6 +84,25 @@ impl ObjectValue {
         let model = (&*self.value as &dyn std::any::Any).downcast_ref::<ModelViewObject>()?;
         Some((&model.key, model.table, model.connection.as_deref()))
     }
+
+    pub(super) fn from_model_collection<M: Model>(models: &Collection<M>) -> DatabaseResult<Self> {
+        let entries = models
+            .entries()
+            .map(|(key, model)| Ok((key.to_string(), ViewValue::from_model(model)?)))
+            .collect::<DatabaseResult<_>>()?;
+        Ok(Self::new(Arc::new(ModelCollectionViewObject(entries))))
+    }
+
+    pub(crate) fn model_collection(&self) -> Option<&super::ViewData> {
+        let collection =
+            (&*self.value as &dyn std::any::Any).downcast_ref::<ModelCollectionViewObject>()?;
+        Some(&collection.0)
+    }
+
+    pub(super) fn model_collection_for_render(&self) -> Option<&super::ViewData> {
+        self.check().ok()?;
+        self.model_collection()
+    }
     fn check(&self) -> ViewResult<()> {
         if !self.context.is_current() {
             Err(render_error("视图服务对象已离开所属应用或请求作用域。"))
@@ -95,6 +114,14 @@ impl ObjectValue {
         self.check().map_err(serde::ser::Error::custom)?;
         let _guard = ProjectionGuard::enter(Arc::as_ptr(&self.value).cast::<()>().addr())
             .map_err(serde::ser::Error::custom)?;
+        if let Some(entries) = self.model_collection()
+            && entries
+                .keys()
+                .enumerate()
+                .all(|(index, key)| key == &index.to_string())
+        {
+            return serializer.collect_seq(entries.values());
+        }
         let properties = self
             .value
             .properties()
@@ -141,6 +168,18 @@ impl ViewObject for ModelViewObject {
 
     fn call(&self, _: &str, _: &[ViewValue]) -> ViewResult<ViewValue> {
         Err(render_error("视图模型快照仅提供属性读取。"))
+    }
+}
+
+struct ModelCollectionViewObject(super::ViewData);
+
+impl ViewObject for ModelCollectionViewObject {
+    fn properties(&self) -> Option<&super::ViewData> {
+        Some(&self.0)
+    }
+
+    fn call(&self, _: &str, _: &[ViewValue]) -> ViewResult<ViewValue> {
+        Err(render_error("视图模型集合快照仅提供条目读取。"))
     }
 }
 impl fmt::Debug for ObjectValue {

@@ -116,6 +116,7 @@ test.with_response_capture(ResponseCaptureOptions {
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中檢查欄位存在、值相等和述詞條件。斷言按傳入順序執行。
 使用 `assert_view_missing_any` 檢查清單中是否至少缺少一個欄位。空清單通過，明確空值視為欄位存在。
 用 `ViewValue::from_model(&model)?` 綁定 Eloquent 模型，再用 `assert_view_has_model("record", &expected)` 比較主鍵、資料表名稱和連線。範本從唯讀快照讀取模型的序列化屬性。把模型快照作為預期值傳入 `assert_view_has` 時，也使用相同的身分比較。
+用 `ViewValue::from_model_collection(&records)?` 綁定 Eloquent 集合，範本可依原集合順序逐項讀取快照。`assert_view_has_model_collection("records", &expected)` 核對集合大小，並依相同的集合鍵比較模型身分。將集合快照作為預期值傳入 `assert_view_has` 時也依集合鍵比較。
 
 `get_cookie(name, decrypt)` 回傳第一個同名的回應 Cookie 與解析後的屬性。讀取框架加密的 Cookie 時傳入 `true`。缺少 Cookie 時回傳 `Ok(None)`，值無效時回傳錯誤。
 

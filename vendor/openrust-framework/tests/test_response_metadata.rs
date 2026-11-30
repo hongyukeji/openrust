@@ -1,6 +1,6 @@
 use openrust::{
     contracts::{container::Container as _, foundation::Application as _},
-    database::eloquent::{Model, ModelMetadata, ModelState},
+    database::eloquent::{Collection, Model, ModelMetadata, ModelState},
     foundation::configuration::Routing,
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode, StreamedJson},
     routing::{RouteGroup, RouteParameter, SignatureMode},
@@ -144,6 +144,10 @@ fn card_record(id: impl Into<openrust::database::Value>, name: &str) -> CardReco
 }
 
 fn page() -> openrust::view::View {
+    let records = Collection::from_entries([
+        ("featured", card_record(7_i64, "Ada")),
+        ("3", card_record(9_i64, "Grace")),
+    ]);
     openrust::view::view("card")
         .with("user", json!({"name":"Ada","nil":null}))
         .with(
@@ -151,6 +155,15 @@ fn page() -> openrust::view::View {
             ViewValue::from_model(&card_record(7_i64, "Ada")).unwrap(),
         )
         .with("record_json", json!({"id":7,"name":"Ada"}))
+        .with(
+            "records",
+            ViewValue::from_model_collection(&records).unwrap(),
+        )
+        .with(
+            "empty_records",
+            ViewValue::from_model_collection(&Collection::<CardRecord>::new(Vec::new())).unwrap(),
+        )
+        .with("empty_json", json!([]))
         .with("01", "literal")
         .with("1", ViewValue::Null)
         .with("-4", "negative")
@@ -423,7 +436,12 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     std::fs::create_dir_all(root.join("resources/views")).unwrap();
     std::fs::write(
         root.join("resources/views/card.blade.html"),
-        "{{ $user['name'] }} {{ $created }} {{ $composed }} {{ $shared }} {{ $record->name }}",
+        "{{ $user['name'] }} {{ $created }} {{ $composed }} {{ $shared }} {{ $record->name }} @foreach($records as $key => $item){{ $key }}={{ $item->name }};@endforeach @each('card_item', $records, 'item')",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("resources/views/card_item.blade.html"),
+        "{{ $item->name }};",
     )
     .unwrap();
     let factory = app
@@ -444,7 +462,7 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     response
         .assert_ok()
         .assert_view_is("card")
-        .assert_content("Ada creator composer shared Ada")
+        .assert_content("Ada creator composer shared Ada featured=Ada;3=Grace; Ada;Grace;")
         .assert_view_has("user.name", Some(&ViewValue::from("Ada")))
         .assert_view_has("user.nil", None)
         .assert_view_has("created", Some(&"creator".into()))
@@ -488,6 +506,60 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     fails(&response, |response| {
         response.assert_view_has_model("record_json", &same_row);
     });
+    let reordered = Collection::from_entries([
+        ("3", card_record(9_i64, "Updated")),
+        ("featured", card_record(7_i64, "Updated")),
+    ]);
+    let empty = Collection::<CardRecord>::new(Vec::new());
+    let dense = Collection::new(vec![card_record(7_i64, "Ada")]);
+    assert_eq!(
+        ViewValue::from_model_collection(&empty)
+            .unwrap()
+            .to_json()
+            .unwrap(),
+        json!([])
+    );
+    assert_eq!(
+        ViewValue::from_model_collection(&dense)
+            .unwrap()
+            .to_json()
+            .unwrap(),
+        json!([{"id":7,"name":"Ada"}])
+    );
+    assert_eq!(
+        ViewValue::from_model_collection(&reordered)
+            .unwrap()
+            .to_json()
+            .unwrap(),
+        json!({"3":{"id":9,"name":"Updated"},"featured":{"id":7,"name":"Updated"}})
+    );
+    response
+        .assert_view_has_model_collection("records", &reordered)
+        .assert_view_has(
+            "records",
+            Some(&ViewValue::from_model_collection(&reordered).unwrap()),
+        )
+        .assert_view_has_model_collection("empty_records", &empty);
+    fails(&response, |response| {
+        response.assert_view_has_model_collection("empty_json", &empty);
+    });
+    fails(&response, |response| {
+        response.assert_view_has_model_collection("records", &empty);
+    });
+    for wrong in [
+        Collection::from_entries([
+            ("featured", card_record(9_i64, "Ada")),
+            ("3", card_record(7_i64, "Grace")),
+        ]),
+        Collection::from_entries([
+            ("other", card_record(7_i64, "Ada")),
+            ("3", card_record(9_i64, "Grace")),
+        ]),
+    ] {
+        fails(&response, |response| {
+            response.assert_view_has_model_collection("records", &wrong);
+        });
+    }
     assert_eq!(response.view_data(Some("user"))["name"], "Ada");
     assert_eq!(response.view_data(None)["created"], "creator");
     let response = response.with_exceptions([openrust::contracts::debug::SharedException::new(

@@ -1809,31 +1809,36 @@ fn render_flow_nodes(
                 } else {
                     value(expression, data, bindings)?
                 };
-                let (count, entries): (_, Box<dyn Iterator<Item = _>>) = if let Some(stream) =
-                    stream
-                {
-                    let (count, entries) = stream();
-                    (
-                        count,
-                        Box::new(entries.map(|(key, value)| (key, Cow::Owned(value)))),
-                    )
-                } else {
-                    if !collection.is_array() && !collection.is_object() {
-                        return Err(render_error(
-                            "Blade foreach requires an array, object, or registered iterator.",
-                        ));
-                    }
-                    let count = collection
+                let (count, entries): (_, Box<dyn Iterator<Item = _>>) =
+                    if let Some(stream) = stream {
+                        let (count, entries) = stream();
+                        (
+                            count,
+                            Box::new(entries.map(|(key, value)| (key, Cow::Owned(value)))),
+                        )
+                    } else {
+                        let count = collection
                         .as_array()
-                        .map_or_else(|| collection.as_object().map_or(0, ViewData::len), Vec::len);
-                    (
-                        Some(count),
-                        Box::new(
-                            collection_entries(collection.as_ref())
-                                .map(|(key, value)| (key, Cow::Borrowed(value))),
-                        ),
-                    )
-                };
+                        .map(Vec::len)
+                        .or_else(|| {
+                            collection
+                                .as_object()
+                                .or_else(|| collection.model_collection_for_render())
+                                .map(ViewData::len)
+                        })
+                        .ok_or_else(|| {
+                            render_error(
+                                "Blade foreach requires an array, object, or registered iterator.",
+                            )
+                        })?;
+                        (
+                            Some(count),
+                            Box::new(
+                                collection_entries(collection.as_ref())
+                                    .map(|(key, value)| (key, Cow::Borrowed(value))),
+                            ),
+                        )
+                    };
                 let parent = context.active_loop.clone();
                 let depth = parent
                     .as_deref()

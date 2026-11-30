@@ -116,6 +116,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 Use `assert_view_has_all_with` with `openrust::testing::ViewExpectation` to mix field presence, equality, and predicates in one batch. Assertions run in the order given.
 Use `assert_view_missing_any` to check whether at least one listed field is absent. An empty list passes, and a field set to null counts as present.
 Bind an Eloquent model with `ViewValue::from_model(&model)?`, then use `assert_view_has_model("record", &expected)` to compare its primary key, table, and connection. The template reads the model's serialized attributes from the read-only snapshot. An expected snapshot passed to `assert_view_has` uses the same identity comparison.
+Bind an Eloquent collection with `ViewValue::from_model_collection(&records)?`. The template can iterate over the snapshot in collection order. `assert_view_has_model_collection("records", &expected)` checks the collection size and compares model identities at the same keys, regardless of insertion order. The same comparison applies when you pass an expected collection snapshot to `assert_view_has`.
 
 `get_cookie(name, decrypt)` returns the first matching response cookie with its parsed attributes. Pass `true` for framework-encrypted cookies. A missing cookie returns `Ok(None)`, and invalid values return an error.
 

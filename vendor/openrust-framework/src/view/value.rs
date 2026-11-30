@@ -109,6 +109,20 @@ impl ViewValue {
         super::ObjectValue::from_model(model).map(Self::Instance)
     }
 
+    /// 将 Eloquent 集合绑定为保留集合键和模型身份的只读快照。
+    pub fn from_model_collection<M: crate::database::eloquent::Model>(
+        models: &crate::database::eloquent::Collection<M>,
+    ) -> crate::database::DatabaseResult<Self> {
+        super::ObjectValue::from_model_collection(models).map(Self::Instance)
+    }
+
+    pub(super) fn model_collection_for_render(&self) -> Option<&ViewData> {
+        match self {
+            Self::Instance(object) => object.model_collection_for_render(),
+            _ => None,
+        }
+    }
+
     pub fn is_null(&self) -> bool {
         matches!(self, Self::Null)
     }

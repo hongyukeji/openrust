@@ -77,7 +77,10 @@ impl RenderEach {
             };
         }
         let collection = value(&self.collection, data, bindings)?;
-        if !collection.is_array() && !collection.is_object() {
+        if !collection.is_array()
+            && !collection.is_object()
+            && collection.model_collection_for_render().is_none()
+        {
             return Err(render_error(
                 "Blade @each requires an array, object, or registered iterator.",
             ));
@@ -168,7 +171,19 @@ pub(super) fn collection_entries(
         .into_iter()
         .flatten()
         .map(|(key, value)| (ViewValue::from(key.as_str()), value));
-    arrays.chain(objects)
+    let models = collection
+        .model_collection_for_render()
+        .into_iter()
+        .flatten()
+        .map(|(key, value)| {
+            let key = if crate::support::data_integer_key(key) {
+                key.parse::<i64>().expect("已验证的整数集合键").into()
+            } else {
+                key.as_str().into()
+            };
+            (key, value)
+        });
+    arrays.chain(objects).chain(models)
 }
 
 #[derive(Serialize, Deserialize)]

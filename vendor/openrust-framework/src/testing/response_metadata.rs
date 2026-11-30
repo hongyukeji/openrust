@@ -4,7 +4,7 @@ use crate::{
     cookie::{Cookie, CookieError, CookieOptions, CookieValuePrefix, SameSite},
     database::{
         Value as DatabaseValue,
-        eloquent::{Model, model_identity},
+        eloquent::{Collection, Model, model_identity},
     },
     http::{Body, Request, ResponseKind},
     routing::{RouteParameter, SignatureMode, SignatureQueryFilter},
@@ -408,6 +408,18 @@ impl TestResponse {
         if let Some(identity) = expected.and_then(view_model_identity) {
             return self.assert_view_model_identity(key, identity);
         }
+        if let Some(entries) = expected.and_then(view_model_collection) {
+            let actual = self.view_model_collection_at(key, entries.len());
+            for (index, value) in entries {
+                self.assert_collection_model_identity(
+                    key,
+                    index,
+                    actual,
+                    view_model_identity(value),
+                );
+            }
+            return self;
+        }
         let actual = view_path(&self.view().data, key);
         if let Some(expected) = expected.filter(|value| !value.is_null()) {
             let actual = actual.unwrap_or(&ViewValue::Null);
@@ -436,6 +448,59 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_view_has_model(&self, key: &str, expected: &impl Model) -> &Self {
         self.assert_view_model_identity(key, model_identity(expected))
+    }
+
+    /// 核对集合大小，并按原集合键比较每个模型的身份。
+    #[track_caller]
+    pub fn assert_view_has_model_collection<M: Model>(
+        &self,
+        key: &str,
+        expected: &Collection<M>,
+    ) -> &Self {
+        let actual = self.view_model_collection_at(key, expected.len());
+        for (index, model) in expected.entries() {
+            self.assert_collection_model_identity(
+                key,
+                &index.to_string(),
+                actual,
+                Some(model_identity(model)),
+            );
+        }
+        self
+    }
+
+    #[track_caller]
+    fn view_model_collection_at(&self, key: &str, len: usize) -> &crate::view::ViewData {
+        let actual = view_path(&self.view().data, key)
+            .and_then(view_model_collection)
+            .unwrap_or_else(|| {
+                panic!(
+                    "视图字段 {key} 未绑定模型集合{}",
+                    self.response_diagnostic()
+                )
+            });
+        assert_eq!(
+            actual.len(),
+            len,
+            "视图字段 {key} 的模型集合大小不匹配{}",
+            self.response_diagnostic()
+        );
+        actual
+    }
+
+    #[track_caller]
+    fn assert_collection_model_identity(
+        &self,
+        key: &str,
+        index: &str,
+        actual: &crate::view::ViewData,
+        expected: Option<(&DatabaseValue, &'static str, Option<&str>)>,
+    ) {
+        assert!(
+            expected.is_some() && actual.get(index).and_then(view_model_identity) == expected,
+            "视图字段 {key} 的集合键 {index} 未匹配模型身份{}",
+            self.response_diagnostic()
+        );
     }
 
     #[track_caller]
@@ -540,6 +605,13 @@ impl TestResponse {
         );
         self
     }
+}
+
+fn view_model_collection(value: &ViewValue) -> Option<&crate::view::ViewData> {
+    let ViewValue::Instance(object) = value else {
+        return None;
+    };
+    object.model_collection()
 }
 
 fn view_model_identity(value: &ViewValue) -> Option<(&DatabaseValue, &'static str, Option<&str>)> {
