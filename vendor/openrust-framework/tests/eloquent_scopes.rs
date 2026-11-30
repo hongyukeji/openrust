@@ -451,6 +451,8 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(hidden().raw_value("id", vec![]).await.unwrap(), Value::Null);
     let projected = q()
         .select(["id"])
+        .timeout(Some(1))
+        .unwrap()
         .select_expression(
             query::Expression::new("id + ?").with_bindings(vec![9.into()]),
             "offset_id",

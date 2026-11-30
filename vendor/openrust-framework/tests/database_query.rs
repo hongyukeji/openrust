@@ -49,6 +49,68 @@ async fn query_metadata_reports_explicit_projection_and_outer_union_pagination()
 }
 
 #[tokio::test]
+async fn query_timeout_applies_to_one_mysql_select() {
+    let sqlite = connection(json!({"driver":"sqlite","database":":memory:"}));
+    assert!(sqlite.table("items").timeout(Some(0)).is_err());
+    assert!(sqlite.table("items").timeout(Some(u32::MAX)).is_err());
+    assert_eq!(
+        sqlite
+            .table("items")
+            .timeout(Some(1))
+            .unwrap()
+            .to_sql()
+            .unwrap(),
+        "select * from \"items\""
+    );
+
+    let Ok(url) = std::env::var("TEST_MYSQL_URL") else {
+        assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+        return;
+    };
+    let db = connection(json!({"url":url,"max_connections":1}));
+    db.statement("create table timeout_items (id integer)", &[])
+        .await
+        .unwrap();
+    db.statement("insert into timeout_items values (1)", &[])
+        .await
+        .unwrap();
+    let mut timed = db
+        .table("timeout_items")
+        .select_raw("sleep(?) + id as result", vec![2.into()])
+        .timeout(Some(1))
+        .unwrap();
+    let mut cloned = timed.clone_query();
+    assert!(
+        cloned
+            .to_sql()
+            .unwrap()
+            .starts_with("select /*+ MAX_EXECUTION_TIME(1000) */")
+    );
+    assert_eq!(cloned.get_bindings().unwrap(), [Value::from(2)]);
+    assert!(
+        !cloned
+            .timeout(None)
+            .unwrap()
+            .to_sql()
+            .unwrap()
+            .contains("MAX_EXECUTION_TIME")
+    );
+    match timed.get().await {
+        Err(DatabaseError::Driver { source, .. }) => {
+            let source = source.as_database_error().unwrap();
+            assert_eq!(
+                source
+                    .downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                    .number(),
+                3024
+            );
+        }
+        other => panic!("预期 MySQL 停止超时查询，实际为 {other:?}"),
+    }
+    assert_eq!(db.table("timeout_items").count("*").await.unwrap(), 1);
+}
+
+#[tokio::test]
 async fn merge_wheres_preserves_boolean_order_and_only_where_bindings() {
     let driver = std::env::var("MERGE_WHERE_DRIVER").unwrap_or_else(|_| "sqlite".into());
     let db = match driver.as_str() {

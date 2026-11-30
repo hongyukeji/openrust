@@ -56,6 +56,8 @@ async fn process_by_id(db: &Connection) -> DatabaseResult<bool> {
 
 在 Query Builder 或 Eloquent 查詢上用 `select_expression(expression, alias)` 附加帶繫結值的受信任運算式，別名依資料庫方言引用。
 
+`timeout(Some(1))` 為以 `SELECT` 開頭的 MySQL 唯讀查詢設定一秒伺服器時限。傳入 `None` 恢復伺服器預設值。此提示僅在 MySQL 生效。
+
 ### 索引提示 {#index-hints}
 
 同一查詢以最後設定的索引提示為準。MySQL 和 MariaDB 支援 `use_index`、`force_index` 及 `ignore_index`，可指定單一名稱或以逗號分隔的多個名稱。SQL Server 的 `force_index` 接收單一索引，並與同表的資料列鎖定提示合併。SQLite 的 `force_index` 對單一非 `PRIMARY` 索引生效。SQL Server 與 SQLite 忽略其餘兩種方法。PostgreSQL 忽略這三種提示。請使用應用程式定義的索引名稱。

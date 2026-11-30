@@ -142,6 +142,7 @@ pub struct Builder<'connection> {
     limit: Option<u64>,
     offset: Option<u64>,
     group_limit: Option<Box<GroupLimit>>,
+    timeout_millis: Option<u32>,
     use_write: bool,
     before_query: Vec<Arc<BeforeQuery>>,
     after_query: Vec<Arc<AfterQuery>>,
@@ -204,6 +205,7 @@ impl<'connection> Builder<'connection> {
             limit: None,
             offset: None,
             group_limit: None,
+            timeout_millis: None,
             use_write: false,
             before_query: Vec::new(),
             after_query: Vec::new(),
@@ -311,6 +313,20 @@ impl<'connection> Builder<'connection> {
 
     pub fn select_raw(self, sql: &str, bindings: Vec<Value>) -> Self {
         self.add_select([Expression::new(sql).with_bindings(bindings)])
+    }
+
+    /// 设置 MySQL 只读 SELECT 的服务端超时秒数。传入 None 恢复默认值。
+    pub fn timeout(mut self, seconds: Option<u32>) -> DatabaseResult<Self> {
+        self.timeout_millis = match seconds {
+            None => None,
+            Some(seconds) => Some(
+                seconds
+                    .checked_mul(1000)
+                    .filter(|millis| *millis > 0)
+                    .ok_or(DatabaseError::InvalidQuery("查询超时秒数超出范围"))?,
+            ),
+        };
+        Ok(self)
     }
 
     /// 追加带别名的表达式，保留独立绑定。
@@ -719,6 +735,7 @@ impl<'connection> Builder<'connection> {
             limit: self.limit,
             offset: self.offset,
             group_limit: self.group_limit.clone(),
+            timeout_millis: self.timeout_millis,
             use_write: self.use_write,
             before_query: self.before_query.clone(),
             after_query: self.after_query.clone(),
@@ -1493,6 +1510,25 @@ impl<'connection> Builder<'connection> {
         aggregate: Option<(&str, &[Column])>,
         database: Option<&str>,
     ) -> DatabaseResult<(String, Vec<Value>)> {
+        let (mut sql, bindings) = self.compile_select(aggregate, database)?;
+        if self.grammar.is_mysql()
+            && !self.grammar.is_mariadb()
+            && let Some(millis) = self.timeout_millis
+            && sql.starts_with("select ")
+        {
+            sql.insert_str(
+                "select".len(),
+                &format!(" /*+ MAX_EXECUTION_TIME({millis}) */"),
+            );
+        }
+        Ok((sql, bindings))
+    }
+
+    fn compile_select(
+        &self,
+        aggregate: Option<(&str, &[Column])>,
+        database: Option<&str>,
+    ) -> DatabaseResult<(String, Vec<Value>)> {
         if let Some(group) = &self.group_limit {
             let (sql, bindings) = self.compile_group_limit(group, database)?;
             return match aggregate {
@@ -1503,7 +1539,7 @@ impl<'connection> Builder<'connection> {
         if let Some((function, column)) = aggregate
             && (!self.unions.is_empty() || !self.havings.is_empty())
         {
-            let (sql, bindings) = self.compile_with_database(None, database)?;
+            let (sql, bindings) = self.compile_components(None, database, None)?;
             return self.wrap_aggregate(function, column, &sql, bindings);
         }
         self.compile_components(aggregate, database, None)

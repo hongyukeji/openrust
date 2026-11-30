@@ -1529,3 +1529,5 @@ Query Builder 的 merge_wheres 接收另一个查询并按原顺序追加 WHERE 
 Eloquent Builder 开放日期、时间、日、月、年的 AND／OR 条件，委托已有 Query 条件，使全局作用域约束所有分支。PostgreSQL 首轮执行发现 TIME 参数缺少类型化绑定，新增解析和绑定后复验通过。测试夹具独立建表，避免日期列影响既有作用域用例。Windows x64、Rust 1.95.0 的默认查询和模型套件报告 30 项及 3 项通过，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 都通过日期条件及全局作用域专项。三语文档检查通过。日志见 `target/tmp/test-response-header-contains/eloquent-date-parts-*.log`。
 
 PostgreSQL 18.7 的 TIME 参数增加独立连接层回归。Windows x64、Rust 1.95.0 上，原生及模拟预处理都验证午夜、六位小数秒、NULL、无效时间拒绝和失败后的连接可用性。同次也通过既有 TIMESTAMP 双模式回归。日志见 `target/tmp/test-response-header-contains/postgres-time-prepare-modes.log`。
+
+Query Builder 和 Eloquent Builder 开放 timeout，可按秒为以 SELECT 开头的 MySQL 只读查询设置服务端时限。传入 None 恢复默认值。与固定 Laravel 一致，提示跟随查询副本并写在首个 SELECT 后。Rust 拒绝零值及超出毫秒表示范围的输入，其他方言不生成该提示。MySQL 8.4.13 实测服务端以 3024 中止超时查询，单连接池随后的查询通过。Windows x64、Rust 1.95.0 的默认查询及模型套件报告 32 项和 3 项通过，三语文档内容检查通过。日志见 `target/tmp/test-response-header-contains/query-timeout-*.log`。[MySQL 8.4 优化器提示](https://dev.mysql.com/doc/refman/8.4/en/optimizer-hints.html)

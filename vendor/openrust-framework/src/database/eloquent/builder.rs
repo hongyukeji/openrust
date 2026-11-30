@@ -810,6 +810,12 @@ impl<'connection, M: Model> Builder<'connection, M> {
         Ok(self)
     }
 
+    /// 设置 MySQL 模型查询的只读 SELECT 超时。
+    pub fn timeout(mut self, seconds: Option<u32>) -> DatabaseResult<Self> {
+        self.query = self.query.timeout(seconds)?;
+        Ok(self)
+    }
+
     /// 对模型查询的投影去重。
     #[must_use]
     pub fn distinct(mut self) -> Self {

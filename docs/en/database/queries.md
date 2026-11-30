@@ -56,6 +56,8 @@ Use `lazy(count)`, `lazy_by_id(count, column, alias)` or `lazy_by_id_desc` to co
 
 Use `select_expression(expression, alias)` on Query Builder or an Eloquent query to append a trusted expression with bound values and a dialect-quoted alias.
 
+`timeout(Some(1))` sets a one-second server deadline for a MySQL read-only query whose SQL starts with `SELECT`. Pass `None` to restore the server default. The hint only applies to MySQL.
+
 ### Index hints {#index-hints}
 
 The last index hint on a query takes effect. MySQL and MariaDB support `use_index`, `force_index`, and `ignore_index`, with one name or a comma-separated list. SQL Server applies `force_index` to a single index and combines it with any row-lock hints on the same table. SQLite applies `force_index` to a single index other than `PRIMARY`. SQL Server and SQLite ignore the other two methods. PostgreSQL ignores all three. Use index names defined by the application.
