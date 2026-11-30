@@ -551,6 +551,7 @@
   - [x] 离线交叉复核 F05、F06 和 F07 的 Matrix 记录，验证工具调用 ID 连续、结构化输出配置、三轮响应与 Sub2API 管理账本用量相符，以及本地网关每次尝试只记一笔成本和应收。证据见 `target/tmp/ai-f03-1d24ab7ba/f08-matrix-verify.log`。
   - [ ] 2026-11-29 使用授权管理员账号复核 `gpt-6.1-sol` 账本和最近 100 条用量，接口返回费用分项、标准费用、实收费用及倍率。三个活跃上游均为 OpenAI OAuth 账号。SDK 直连 Matrix 证据使用合成上游。跨链路对账仍需同一任务的 SDK 真实直连记录及独立的供应商账单。字段清单见 E01 实测证据。
 - [ ] **F09 三语文档与能力矩阵**。对照同一正式候选核对配置、发布说明、支持及拒绝边界和 18 语运行时入口，完成站点与相关浏览器检查。
+  - [x] 固定源码 `0cb672fff` 的三语站点通过 Node.js 24 构建和 Chrome 12 项桌面及移动端检查。根路径及 `/docs/` 的六组三语全导航均通过，各覆盖 21 个支持边界页面。验收日志见 `target/tmp/ai-f09-candidate/` 下的 `docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。
   - [x] 三语 SDK 页面补齐 Groq Flex 短重试和网关余额不足、容量不足及 xAI 凭证拒绝的切换规则。Node.js 24 站点构建、Chrome 桌面与移动端 12 项检查，以及 `/` 和 `/docs/` 的三语全导航检查通过。日志见 `target/tmp/ai-s01-chat/f09-failover-docs-{build,browser,scope}.log`。
   - [x] 三语 SDK 页面补齐 Azure OpenAI 图像与向量部署、Cohere 文本和 OpenRouter 媒体预设。Node.js 24 站点构建、Chrome 12 组桌面和移动端检查通过，三语全导航在 `/` 与 `/docs/` 均通过。日志见 `target/tmp/ai-s01-chat/` 下的 `s19-docs-build.log`、`s19-docs-browser.log` 和 `s19-docs-scope.log`。
   - [x] Windows x64 Release 的 SDK 模型目录、Agent 生成和网关用量三项 Artisan 帮助在 18 语均与包资源一致。网关迁移三语说明通过站点构建和 Chrome 12 项检查。完整候选的能力与语言入口矩阵继续核对。
