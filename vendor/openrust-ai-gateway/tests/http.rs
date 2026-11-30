@@ -17,7 +17,18 @@ type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
 async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
-    use openrust::http::client::{Error as HttpError, Factory, Request, Response};
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use openrust::{
+        contracts::{
+            container::{BindingResolutionError, Container as _},
+            foundation::Application as _,
+        },
+        http::client::{Error as HttpError, Factory, Request, Response},
+    };
 
     let files = tempfile::tempdir()?;
     let database = files.path().join("costs.sqlite");
@@ -33,7 +44,9 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         json!({"billing_upstream_status": french}).to_string(),
     )?;
     app.artisan(["migrate", "--force"]).await.assert_successful();
-    app.app().make::<Factory>().await?.fake(|request: &Request| {
+    let initialize_calls = Arc::new(AtomicUsize::new(0));
+    let observed = initialize_calls.clone();
+    app.app().make::<Factory>().await?.fake(move |request: &Request| {
         assert_eq!(request.url().host_str(), Some("api.openai.com"));
         assert_eq!(request.url().path(), "/v1/organization/costs");
         let parameters: BTreeMap<_, _> = request.url().query_pairs().collect();
@@ -45,6 +58,14 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
                 return Some(Err(HttpError::ResponseBody(std::io::Error::other(
                     "private upstream diagnostic",
                 ))));
+            }
+            "initialize" => {
+                observed.fetch_add(1, Ordering::Relaxed);
+                assert!(!parameters.contains_key("page"));
+                (
+                    StatusCode::OK,
+                    r#"{"data":[{"start_time":86400,"end_time":172800,"results":[{"project_id":"initialize","amount":{"currency":"usd","value":0.25}}]}],"has_more":false,"next_page":null}"#,
+                )
             }
             project => panic!("意外的测试项目 {project}"),
         };
@@ -102,6 +123,48 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
         db.table("ai_gateway_cost_pull_checkpoints").count("*").await?,
         76
     );
+
+    let factory = app.app().make::<Factory>().await?;
+    app.app()
+        .container()
+        .bind::<Factory, _>(|_| Err(BindingResolutionError::ScopeClosed))?;
+    let initialize = [
+        "ai:gateway:billing:pull-openai",
+        "86400",
+        "initialize",
+        "openai",
+        "--actor=fixture",
+    ];
+    for locale in ["ja", "zh-Hant", "sv"] {
+        app.app().set_locale(locale).await?;
+        let rejected = app.artisan(initialize).await;
+        assert_eq!(rejected.status, 1);
+        let expected = match locale {
+            "ja" => "組織コストレポートのクライアントを初期化できませんでした。",
+            "zh-Hant" => "無法初始化組織報表用戶端",
+            _ => "Unable to initialize the organization cost report client.",
+        };
+        assert_eq!(rejected.stderr.trim(), expected);
+    }
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints").count("*").await?,
+        77
+    );
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    assert_eq!(initialize_calls.load(Ordering::Relaxed), 0);
+    app.app().container().instance(factory)?;
+    let recovered = app.artisan(initialize).await;
+    recovered.assert_successful();
+    assert_eq!(
+        serde_json::from_str::<Value>(&recovered.stdout)?["totals"][0]["reported"],
+        "0.25"
+    );
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints").count("*").await?,
+        76
+    );
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 1);
+    assert_eq!(initialize_calls.load(Ordering::Relaxed), 1);
     Ok(())
 }
 
