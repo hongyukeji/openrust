@@ -63,6 +63,8 @@ Windows x64 候选 `d50065ec2` 使用独占 Redis 8.12.0 作为队列和缓存�
 
 同一 Windows x64 候选用独占 Redis 8.12.0 验证连接中断。队列暂停后，Redis 服务端关闭了原 Worker 的客户端连接。恢复队列时，原 Worker 报告队列存储操作失败并以非零状态退出。Redis 待领任务内容保持原样、预留集合为空，SQLite 审核保持 Running、版本 1。启动替代 Worker 后，审核只推进一次至 Expired、版本 2，待领与预留集合及失败表均为空。随后 `queue:restart` 使替代 Worker 以状态 0 退出，处理计数为 1。首轮验证揭示原进程退出，复验覆盖由替代进程接手续跑的行为。实际服务管理器自动拉起仍待验证。证据见 `target/tmp/native-win-d50065ec2/worker-redis-reconnect/`。
 
+框架修复了 Worker 轮询缓存中的重启信号时绕过断连策略的问题。以 `d50065ec2` 加本批框架改动构建 Windows x64 Release，在两个独占 Redis 8.12.0 实例上分别验收两种策略。启用断连退出时，原 Worker 以状态 0 报告 `lost_connection`，处理计数为 0，替代进程接手。禁用断连退出时，同一个 Worker 在 Redis 恢复连接后继续处理。两种策略均只推进一次审核，待领与预留集合及失败表均为空，完成任务的进程响应 `queue:restart` 正常退出。旧制品在禁用断连退出的同一用例中仍提前退出。日志见 `target/tmp/native-win-d50065ec2/worker-redis-restart-check/`。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。

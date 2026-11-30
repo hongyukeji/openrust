@@ -239,6 +239,7 @@ impl Worker {
         let mut paused: Vec<&str> = Vec::new();
         let mut signal_state = cadence.signal_state.clone();
         let mut stop_memory = None;
+        let mut stop_after_restart_check = false;
         let reason = loop {
             if shutdown.is_cancelled() {
                 break WorkerStopReason::Interrupted;
@@ -247,10 +248,29 @@ impl Worker {
                 shutdown.cancelled().await;
                 break WorkerStopReason::Interrupted;
             }
-            if let Some(control) = &control
-                && control.restart_generation().await? != initial_restart
-            {
-                break WorkerStopReason::ReceivedRestartSignal;
+            if let Some(control) = &control {
+                match control.restart_generation().await {
+                    Ok(generation) if generation != initial_restart => {
+                        break WorkerStopReason::ReceivedRestartSignal;
+                    }
+                    Ok(_) => {}
+                    Err(error) if !cadence.single_run && self.lost_connection(&error)? => {
+                        self.report_worker_error(&error).await;
+                        if options.stop_on_lost_connection {
+                            break WorkerStopReason::LostConnection;
+                        }
+                        tokio::select! {
+                            biased;
+                            () = shutdown.cancelled() => break WorkerStopReason::Interrupted,
+                            () = wait_until(deadline) => break WorkerStopReason::MaxTimeExceeded,
+                            () = tokio::time::sleep(Duration::from_secs(1)) => continue,
+                        }
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            if stop_after_restart_check {
+                break WorkerStopReason::QueueEmpty;
             }
             if options
                 .max_time
@@ -497,12 +517,7 @@ impl Worker {
                     () = tokio::time::sleep(sleep) => {},
                 }
                 if !polled && options.stop_when_empty {
-                    if let Some(control) = &control
-                        && control.restart_generation().await? != initial_restart
-                    {
-                        break WorkerStopReason::ReceivedRestartSignal;
-                    }
-                    break WorkerStopReason::QueueEmpty;
+                    stop_after_restart_check = true;
                 }
             }
         };
