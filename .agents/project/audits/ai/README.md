@@ -31,6 +31,17 @@ Windows x64 在固定源码 `ff2baec9c` 使用 Rust 1.95.0 和同一套 Cargo �
 | S01 连接切换与 B03 结算 | `openrust-ai-gateway/src/protocol.rs` 依据错误、账号策略与请求重放条件路由。其 `tests/fallback.rs` 核对 Groq、Anthropic、xAI、HTTP 402 及 SDK 经网关时的尝试和费用。 | `s01-xai-credential-cooldown-windows.log`、`b03-http-402-{sqlite,postgres,mysql}.log` |
 | S20 与 F09 语言验收 | 网关 `tests/http.rs`、`tests/token_counts.rs` 验证协议错误、应用覆写与请求语言隔离。SDK `tests/agent_tool_localization.rs` 和 `tests/ui_stream.rs` 验证工具 Schema 与延迟消费回调。三语页面记录已验收的切换边界。 | `s20-gateway-http-windows.log`、`s20-gemini-count-concurrent-windows.log`、`s20-sdk-tool-schema-windows.log`、`s20-stream-callback-locale-windows.log`、`f09-failover-docs-{build,browser,scope}.log` |
 
+### F01 内置工具审批公开契约
+
+| 包根公开类型 | 审批入口与消费者验收 |
+| --- | --- |
+| `SimilaritySearch` | `require_approval` 保留原因，`without_approval` 清除要求。使用具名 Agent 和文本 Fake 验证暂停、持久化恢复及只执行一次检索。 |
+| `AgentTool` | `require_approval` 和 `without_approval` 同时适用于普通与流式委托，分别验证审批快照、子 Agent 执行次数和父 Agent 续步使用的调用 ID。 |
+| `McpTool` | 固定审批可附原因，`without_approval` 清除配置。从 HTTP 会话恢复时，原工具名与参数进入一次 `tools/call`，结果按原 Agent 调用 ID 传回模型。 |
+| `McpServerTool` | 固定审批覆盖动态策略，`without_approval` 同时清除两者。具名 Fake 验证清除后本地处理器直接执行并回传原调用 ID。 |
+
+这些公开配置在 `ac3e31b41` 之后由 `3db88e7d8`、`f2620d6b1` 和 `3d57d6c53` 加入。对照当前三个实现文件和 Windows x64 开发构建的源码副本，三份文件的 SHA-256 一致。直接复跑已有制品，SQLite 会话两项、工具 35 项通过。含这些变更的正式 Release 消费者待复验。日志见 `target/tmp/ai-s01-bedrock-event/f01-approval-recheck-*.log`。
+
 ### F01 具名 Agent、顺序 Fake 和提示事件
 
 | 上游契约 | Rust 公开入口及实际结果 |
