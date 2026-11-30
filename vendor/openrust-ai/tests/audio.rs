@@ -17,8 +17,8 @@ use openrust_ai::{
     TranscriptionProvider, TranscriptionResponse, TranscriptionUsage, Usage, agent,
 };
 use openrust_ai::{
-    AgentPrompt, FinishReason, StepEvent, StepEventStream, StepResponse, StepTextGateway, Tool,
-    ToolCall, ToolDefinition, ToolRequest, ToolStep,
+    AgentPrompt, FinishReason, ModelCatalog, ModelInfo, StepEvent, StepEventStream, StepResponse,
+    StepTextGateway, Tool, ToolCall, ToolDefinition, ToolRequest, ToolStep,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -137,6 +137,22 @@ impl TextProvider for CustomMediaProvider {
 
     fn default_text_model(&self) -> AiResult<&str> {
         Ok("custom-text")
+    }
+
+    fn models(&self) -> HttpFuture<'_, ModelCatalog> {
+        Box::pin(async {
+            ModelCatalog {
+                models: vec![ModelInfo {
+                    id: "custom-text".into(),
+                    name: Some("通知".into()),
+                    input_modalities: Some(vec!["text".into()]),
+                    output_modalities: Some(vec!["text".into()]),
+                    configured: false,
+                    discovered: true,
+                }],
+                discovery_error: None,
+            }
+        })
     }
 
     fn generate_text<'a>(
@@ -345,6 +361,15 @@ async fn custom_provider_uses_sdk_generation_entry_points()
                     assert_eq!(text.text, "通知: 请阅读");
                     assert_eq!(text.meta().provider, "custom-media");
                     assert_eq!(text.meta().model, "custom-text");
+                    let catalog = Ai::models(Some("custom-media")).await.unwrap();
+                    assert!(catalog.discovery_error.is_none());
+                    assert_eq!(catalog.models.len(), 1);
+                    let model = &catalog.models[0];
+                    assert_eq!(model.id, text.meta().model);
+                    assert_eq!(model.name.as_deref(), Some("通知"));
+                    assert_eq!(model.input_modalities, Some(vec!["text".into()]));
+                    assert_eq!(model.output_modalities, Some(vec!["text".into()]));
+                    assert!(model.discovered && !model.configured);
                     let reply = agent("通知")
                         .with_tools(vec![Arc::new(Notice)])
                         .prompt_with("何时开放", options)
