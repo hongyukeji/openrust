@@ -396,3 +396,5 @@ Windows x64、Rust 1.95.0 的完整 Watcher 测试组复验发现，出站客户
 同一 Linux AMD64 Release 应用在 PostgreSQL 18.7 与 MySQL 8.4.13 上通过独立 Artisan 清理验收。两库分别从空库迁移，以 `inspire` 生成近期命令，再写入历史命令和历史异常及各自标签。`telescope:prune --hours=.5 --keep-exceptions` 删除一条历史命令并级联删除其标签，近期命令和历史异常及异常标签均保留。第二次执行报告删除零条。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-prune-{pgsql,mysql}.log`。
 
 复用 `f61af25af` 的 Linux AMD64 Release 制品，在 Debian Bookworm 容器内对隔离应用源码执行 `telescope:install` 和 `telescope:publish`。检查配置模块与 Provider 各注册一次，重复安装和普通发布保留应用定制。`telescope:publish --force` 恢复内嵌配置模板，定制 Provider 和注册文件逐字节保留。验收覆盖源码脚手架和配置发布，安装后重新编译的目标应用仍按交付矩阵验收。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-install.log`。
+
+在 `f61af25af` 的隔离源码上实际执行 `telescope:install`，用 Rust 1.95.0 重新构建 Linux AMD64 Release 应用。新制品 SHA-256 为 `8101157252d7810aa8d388e680f21bc056fb7a56407ac2b7989792958864ec84`。从空 SQLite 执行六项迁移。生成的 Provider 在本地记录 `inspire`，生产环境按默认筛选规则不记录同一成功命令。路由缓存前后，本地 HTTP 详情均读到 SQLite 中同一条记录，无授权的生产请求均返回 403。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-installed-{build,runtime}.log`。
