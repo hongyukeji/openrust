@@ -667,6 +667,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 用独立 Artisan／HTTP 实测文件�
 
 ## AI-03 相似度搜索工具
 
+固定 Laravel 的 `Approvable` 配置由 `SimilaritySearch::require_approval` 和 `without_approval` 接入 SDK 的 `Tool` 审批。默认直接执行，设置要求后可随待审批项返回原因。Windows x64 HTTP 消费者验证缺少审批上下文时保留调用 ID 和原因，检索闭包执行零次。清除要求后执行一次并回传原调用 ID。旧版 `origin/v0.x` 中未找到对应工具。见 F01 验收记录。
+
 `SimilaritySearch` 复用模型查询、SDK 文本嵌入及集合重排。`using_model` 接收向量列、相似度阈值和条数。`using_model_with` 允许应用附加约束，`using` 支持自定义异步检索。结果保留业务字段并移除向量列。支持自定义工具说明、空结果和按候选重排。工具名沿用固定 Laravel 的 `SimilaritySearch`。
 
 独立 Artisan 通过真实 Responses 工具循环检索 PostgreSQL 18.7 上的 pgvector 0.8.2。独立 HTTP 验证模型查询过滤、结果数量、SDK 缓存复用、Cohere 协议重排、注入自定义查询、空结果和无效参数。协议上游使用本地 TCP 服务。相关包测试与严格 Clippy 均通过。

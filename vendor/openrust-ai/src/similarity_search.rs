@@ -8,7 +8,7 @@ use openrust::{
 };
 use serde_json::Value;
 
-use crate::{AiError, AiResult, RerankingOptions, Reranks, Tool, ToolRequest, localization};
+use crate::{AiError, AiResult, Approval, RerankingOptions, Reranks, Tool, ToolRequest, localization};
 
 type Search = dyn for<'a> Fn(&'a str) -> HttpFuture<'a, AiResult<Vec<Value>>> + Send + Sync;
 type Ranking = dyn Fn(&Value) -> String + Send + Sync;
@@ -19,6 +19,7 @@ pub struct SimilaritySearch {
     search: Box<Search>,
     description: Option<String>,
     ranking: Option<(Box<Ranking>, Option<usize>)>,
+    approval: Option<Approval>,
 }
 
 impl SimilaritySearch {
@@ -29,6 +30,7 @@ impl SimilaritySearch {
             search: Box::new(search),
             description: None,
             ranking: None,
+            approval: None,
         }
     }
 
@@ -88,6 +90,16 @@ impl SimilaritySearch {
         self
     }
 
+    pub fn require_approval(mut self, reason: Option<String>) -> Self {
+        self.approval = Some(Approval::new(reason));
+        self
+    }
+
+    pub fn without_approval(mut self) -> Self {
+        self.approval = None;
+        self
+    }
+
     pub fn rerank(
         mut self,
         by: impl Fn(&Value) -> String + Send + Sync + 'static,
@@ -99,6 +111,10 @@ impl SimilaritySearch {
 }
 
 impl Tool for SimilaritySearch {
+    fn should_request_approval(&self, _: &ToolRequest<'_>) -> Option<Approval> {
+        self.approval.clone()
+    }
+
     fn name(&self) -> &str {
         "SimilaritySearch"
     }

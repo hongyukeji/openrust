@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] `SimilaritySearch` 补齐 `require_approval` 与 `without_approval`。Windows x64 HTTP 消费者验证审批原因与调用 ID 进入待审批结果、审批前检索执行零次、取消要求后检索执行一次且回传原工具调用 ID。工具套件 35 项通过。证据见 `target/tmp/ai-s01-bedrock-event/similarity-approval-windows.log`。[相似度搜索契约](README.md#ai-03-相似度搜索工具)
   - [x] 补齐 `AgentPrompt::contains`、`revise` 和 `with_attachments`，Windows x64 回环通过公开 `TextProvider` 验证改写及原历史和生成选项，文本套件 22 项及三语站点构建通过。[提示词契约](README.md#ai-02-多轮文本)
   - [x] 补齐 `AgentPrompt` 的前后拼接。Windows x64 HTTP 回环核对实际出站段落及原生成选项，文本套件 22 项通过。[提示词契约](README.md#ai-02-多轮文本)
   - [x] 通过 `Agent::resolve_tools` 与匿名 Agent 的 `with_tool_resolver` 补齐整次调用的工具替换。Windows x64 普通与流式回环核对替换实例、出站定义和调用内步骤，文本、会话和工具共 58 项通过，三语站点构建通过。[中间件契约](README.md#ai-03-单步-agent-中间件与-ai-04-模板)

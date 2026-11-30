@@ -35,6 +35,65 @@ use tokio::{
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn similarity_search_can_require_and_remove_approval() -> TestResult {
+    use openrust_ai::SimilaritySearch;
+
+    let call = json!({"choices":[{"message":{"content":null,"tool_calls":[{
+        "id":"call_search","type":"function",
+        "function":{"name":"SimilaritySearch","arguments":"{\"query\":\"policy\"}"}
+    }]}}]});
+    let (url, requests) = fixture(
+        "chat/completions",
+        vec![call.clone(), call, json!({"choices":[{"message":{"content":"完成"}}]})],
+    ).await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/search-approval", || async {
+                    let executions = Arc::new(AtomicUsize::new(0));
+                    let search = || {
+                        let executions = executions.clone();
+                        SimilaritySearch::using(move |query| {
+                            executions.fetch_add(1, Ordering::Relaxed);
+                            Box::pin(async move { Ok(vec![json!({"title":query})]) })
+                        }).require_approval(Some("审核检索".into()))
+                    };
+                    let options = PromptOptions {
+                        provider: Some("deepseek"),
+                        model: Some("fixture"),
+                        timeout: None,
+                    };
+                    let error = agent("").with_tools(vec![Arc::new(search())])
+                        .prompt_with("检索", options).await.unwrap_err();
+                    assert!(matches!(error, AiError::ApprovalNotResumable { pending }
+                        if pending.len() == 1 && pending[0].id == "call_search"
+                            && pending[0].reason.as_deref() == Some("审核检索")));
+                    assert_eq!(executions.load(Ordering::Relaxed), 0);
+                    let response = agent("").with_tools(vec![Arc::new(search().without_approval())])
+                        .prompt_with("检索", options).await.unwrap();
+                    assert_eq!(response.text, "完成");
+                    assert_eq!(executions.load(Ordering::Relaxed), 1);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(app.root().join(".env.testing"), format!(
+        "DEEPSEEK_URL={url}\nDEEPSEEK_API_KEY=fixture-key\n"
+    ))?;
+    app.get("/search-approval").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests.len(), 3);
+    let messages = requests[2]["messages"].as_array().unwrap();
+    let result = messages.last().unwrap();
+    assert_eq!(result["tool_call_id"], "call_search");
+    assert!(result["content"].as_str().unwrap().contains("policy"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn mcp_client_preserves_parameters_when_references_cannot_be_resolved() -> TestResult {
     use openrust::json_schema::Serializer;
     use openrust_ai::{McpServerTool, McpTool};
