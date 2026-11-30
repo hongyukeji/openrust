@@ -227,6 +227,44 @@ async fn formatted_weekdays_leave_separators_for_following_tokens() {
 }
 
 #[tokio::test]
+async fn formatted_named_timezones_leave_colons_for_following_tokens() {
+    let factory = openrust::support::DateFactory::default();
+    factory.use_strict_mode(false);
+    let zone = DateValue::timezone("UTC").unwrap();
+    for (format, input, expected) in [
+        ("!Y-m-d e:H", "2024-01-01 UTC:13", Some("13:00:00 UTC")),
+        ("!Y-m-d T:H", "2024-01-01 EST:13", Some("13:00:00 EST")),
+        (
+            "!Y-m-d e:H",
+            "2024-01-01 America/New_York:13",
+            Some("13:00:00 America/New_York"),
+        ),
+        (
+            "!Y-m-d e:H",
+            "2024-01-01 Etc/GMT+5:13",
+            Some("13:00:00 Etc/GMT+5"),
+        ),
+        (
+            "!Y-m-d P",
+            "2024-01-01 +05:30:45",
+            Some("00:00:00 +05:30:45"),
+        ),
+        (
+            "!Y-m-d P-H",
+            "2024-01-01 +05:30-13",
+            Some("13:00:00 +05:30"),
+        ),
+        ("!Y-m-d e", "2024-01-01 UTC:13", None),
+    ] {
+        let date = factory
+            .raw_create_from_format(format, input, Some(zone.clone()))
+            .unwrap();
+        let actual = date.map(|date| date.format("H:i:s e").unwrap());
+        assert_eq!(actual.as_deref(), expected, "{format}: {input}");
+    }
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;

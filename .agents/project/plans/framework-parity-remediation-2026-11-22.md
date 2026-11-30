@@ -1451,3 +1451,5 @@ BelongsToMany 的真实 HTTP 分批回归验证中间表标签水合。结果回
 显式日期格式 `M` 和 `F` 按 PHP 8.5.12 扫描月份名称，后续的点号或非 ASCII 字符由后续格式符处理。公开 Date 入口验证了月份名称后的标点、转义字符、罗马数字和月份缩写。Windows x64 与 Rust 1.95.0 在日期构造、格式匹配、真实 HTTP 请求和 Validation 共通过 34 项。对照和测试日志为 `target/tmp/validation-date-width/php-text-month.log` 和 `cargo-text-month.log`。[固定 PHP 月份扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L619)
 
 显式日期格式 `D` 和 `l` 按 PHP 8.5.12 的星期名称扫描边界保留后续分隔符。公开 Date 入口验证点号、括号和斜线、同一格式中的两个星期名称、复数名称以及不受支持的分隔符。Windows x64 与 Rust 1.95.0 的日期构造、格式匹配、真实 HTTP 请求和 Validation 共 35 项通过。对照和测试日志为 `target/tmp/validation-date-width/php-text-weekday.log` 和 `cargo-text-weekday.log`。[固定 PHP 星期名称扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L674)
+
+显式日期格式按 PHP 8.5.12 在命名时区后的冒号处结束扫描，数值偏移内仍可读取冒号。七组对照覆盖 UTC、EST、IANA 名称、带加号的名称、含秒偏移及非法尾部。Windows x64 与 Rust 1.95.0 的日期构造、格式匹配、真实 HTTP 请求及 Validation 共 36 项通过。对照和回归日志位于 `target/tmp/validation-date-width/` 下的 `php-zone-separator.log` 和 `cargo-zone-separator.log`。[固定 PHP 时区名称扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L834)

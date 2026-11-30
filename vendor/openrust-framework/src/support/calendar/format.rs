@@ -299,8 +299,7 @@ pub(super) fn parse(
                     if signed {
                         value.is_ascii_digit() || value == ':'
                     } else {
-                        value.is_ascii_alphanumeric()
-                            || matches!(value, '_' | '/' | '+' | '-' | ':')
+                        value.is_ascii_alphanumeric() || matches!(value, '_' | '/' | '+' | '-')
                     }
                 }) {
                     cursor.pop();
