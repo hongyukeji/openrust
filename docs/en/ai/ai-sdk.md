@@ -1121,6 +1121,8 @@ let response = Embeddings::r#for(["Shipping", "Returns"])?
 let vectors = response.embeddings;
 ```
 
+Queue text embeddings with `queue()` or `queue_with(provider, model)`, then call `dispatch().await`. The job preserves input order, dimensions, timeout, and cache settings. Register named callbacks in both the producer and Worker with `Embeddings::register_queue_then` and `Embeddings::register_queue_catch`. Use `assert_queued`, `assert_not_queued`, and `assert_nothing_queued` with an Embeddings Fake to inspect dispatches.
+
 Use `response.len()` to count vectors, `response.first()` to borrow the first vector, or `for vector in &response` to iterate in input order. Iterating over the response by value moves out its vectors.
 
 Use `dimensions(n)` when the selected model supports explicit dimensions. For an OpenAI-compatible connection, configure its `models.embeddings` before using it for embeddings. To publish a vector model through `POST /v1/embeddings`, map its public name and set `"endpoints": ["embeddings"]` on that mapping. Grant the alias to the client Key as with a text model.

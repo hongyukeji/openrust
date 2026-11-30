@@ -30,7 +30,9 @@ use crate::{
     embeddings::retrieval::RetrievalEmbeddingProtocol,
     error::ProviderAttemptError,
     gemini::GeminiTextProvider,
-    media_queue::{AudioQueueCallbacks, ImageQueueCallbacks, TranscriptionQueueCallbacks},
+    media_queue::{
+        AudioQueueCallbacks, EmbeddingsQueueCallbacks, ImageQueueCallbacks, TranscriptionQueueCallbacks,
+    },
     ollama::OllamaProvider,
     on_demand::{OnDemandProviders, reserved_name},
     reranking::{HttpRerankingProvider, RerankingProtocol},
@@ -55,6 +57,7 @@ pub struct AiManager {
     audio_fake: RwLock<Option<Arc<FakeAudioGateway>>>,
     transcription_fake: RwLock<Option<Arc<FakeTranscriptionGateway>>>,
     embeddings_fake: RwLock<Option<Arc<FakeEmbeddingGateway>>>,
+    embeddings_callbacks: EmbeddingsQueueCallbacks,
     store_fake: RwLock<Option<Arc<crate::stores::FakeStoreGateway>>>,
     file_fake: RwLock<Option<Arc<crate::files::FakeFileGateway>>>,
     classification_fake: RwLock<Option<Arc<FakeClassificationGateway>>>,
@@ -82,6 +85,7 @@ impl AiManager {
             audio_fake: RwLock::default(),
             transcription_fake: RwLock::default(),
             embeddings_fake: RwLock::default(),
+            embeddings_callbacks: Default::default(),
             file_fake: RwLock::default(),
             store_fake: RwLock::default(),
             classification_fake: RwLock::default(),
@@ -421,6 +425,10 @@ impl AiManager {
 
     pub fn embeddings_fake(&self) -> Option<Arc<FakeEmbeddingGateway>> {
         self.embeddings_fake.read().unwrap().clone()
+    }
+
+    pub(crate) fn embeddings_queue_callbacks(&self) -> &EmbeddingsQueueCallbacks {
+        &self.embeddings_callbacks
     }
 
     pub(crate) fn provider_name_for(

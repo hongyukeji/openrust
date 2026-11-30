@@ -1121,6 +1121,8 @@ let response = Embeddings::r#for(["配送", "退貨"])?
 let vectors = response.embeddings;
 ```
 
+對文字向量使用 `queue()` 或 `queue_with(provider, model)`，再呼叫 `dispatch().await`。任務保留輸入順序、維數、逾時及快取設定。在派發應用程式和 Worker 中使用 `Embeddings::register_queue_then` 與 `Embeddings::register_queue_catch` 註冊具名回呼。安裝 Embeddings Fake 後，可用 `assert_queued`、`assert_not_queued` 和 `assert_nothing_queued` 檢查派發。
+
 可用 `response.len()` 取得向量數量，用 `response.first()` 借用第一個向量，或用 `for vector in &response` 依輸入順序走訪。按值走訪會移出回應中的向量。
 
 所選模型支援指定維度時，可使用 `dimensions(n)`。使用 OpenAI 相容連線產生向量前，先設定該連線的 `models.embeddings`。透過 `POST /v1/embeddings` 發佈向量模型時，對應公開名稱並為該模型設定 `"endpoints": ["embeddings"]`，再把公開名稱授權給下游 Key。

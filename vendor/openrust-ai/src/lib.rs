@@ -148,9 +148,9 @@ pub use load_skill::LoadSkill;
 pub use manager::AiManager;
 pub use mcp_tool::{McpServerTool, McpTool};
 pub use media_queue::{
-    MediaQueueCatch, MediaQueueThen, QueuedAudioResponse, QueuedAudioSource, QueuedImageResponse,
-    QueuedMediaResponse, QueuedMediaSource, QueuedTranscriptionResponse, RecordedQueuedImage,
-    RecordedQueuedTranscription,
+    MediaQueueCatch, MediaQueueThen, QueuedAudioResponse, QueuedAudioSource, QueuedEmbeddingsResponse,
+    QueuedImageResponse, QueuedMediaResponse, QueuedMediaSource, QueuedTranscriptionResponse,
+    RecordedQueuedEmbeddings, RecordedQueuedImage, RecordedQueuedTranscription,
 };
 pub use messages::{AgentPrompt, ComposedAgentPrompt, Message, MessageRole};
 pub use middleware::{

@@ -15,6 +15,7 @@ use crate::{
 
 const DEFAULT_SECONDS: i64 = 60 * 60 * 24 * 30;
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct CacheOverride {
     pub(crate) seconds: Option<i64>,
     pub(crate) individually: Option<bool>,

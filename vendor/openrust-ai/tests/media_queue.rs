@@ -5,11 +5,14 @@ use openrust::{
     foundation::configuration::Routing,
     http::{HttpError, Response, StatusCode},
     json_schema::{JsonSchema, JsonSchemaTypeFactory, types::ObjectType},
-    queue::QueueManager,
+    queue::{QueueError, QueueFuture, QueueManager, QueueResult},
     support::facades::Route,
     testing::TestApp,
 };
-use openrust_ai::{Agent, Files, HasStructuredOutput, Image, PromptOptions, QueueableAgent, agent};
+use openrust_ai::{
+    Agent, Embeddings, EmbeddingsResponse, Files, HasStructuredOutput, Image, PromptOptions,
+    QueueableAgent, agent,
+};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -66,6 +69,40 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                         .unwrap()
                         .queue_with(Some("openai"), Some("fixture-image"))
                         .unwrap()
+                        .dispatch()
+                        .await
+                        .unwrap();
+                    let fake = Embeddings::fake([]).unwrap();
+                    Embeddings::assert_nothing_queued();
+                    assert!(
+                        Embeddings::r#for(["bad"]).unwrap().dimensions(0).queue().is_err()
+                    );
+                    let queued = Embeddings::r#for(["left", "right"])
+                        .unwrap()
+                        .dimensions(2)
+                        .timeout(Duration::from_secs(10))
+                        .cache(Some(0), None)
+                        .queue_with(Some("openai"), Some("worker-embedding"))
+                        .unwrap()
+                        .then("fixture-embeddings");
+                    Embeddings::assert_nothing_queued();
+                    queued.dispatch().await.unwrap();
+                    Embeddings::assert_queued(|request| {
+                        request.inputs == ["left", "right"]
+                            && request.provider.as_deref() == Some("openai")
+                            && request.model.as_deref() == Some("worker-embedding")
+                            && request.dimensions == Some(2)
+                            && request.timeout == Duration::from_secs(10)
+                    });
+                    Embeddings::assert_not_queued(|request| request.inputs == ["bad"]);
+                    Embeddings::assert_nothing_generated();
+                    assert_eq!(fake.recorded_queued().len(), 1);
+                    Embeddings::r#for(["invalid-response"])
+                        .unwrap()
+                        .dimensions(2)
+                        .queue_with(Some("openai"), Some("worker-embedding"))
+                        .unwrap()
+                        .catch("fixture-embeddings-error")
                         .dispatch()
                         .await
                         .unwrap();
@@ -145,7 +182,44 @@ async fn media_worker_process_fixture() -> TestResult {
 async fn boot_and_register(app: &mut TestApp) -> TestResult {
     app.boot().await?;
     Notice::register_queue(app.app().make::<QueueManager>().await?.as_ref())?;
+    app.app()
+        .scope(async {
+            Embeddings::register_queue_then("fixture-embeddings", verify_embeddings)?;
+            Embeddings::register_queue_catch("fixture-embeddings-error", verify_embeddings_error)
+        })
+        .await?;
     Ok(())
+}
+
+fn verify_embeddings(response: &EmbeddingsResponse) -> QueueFuture<'_, QueueResult<()>> {
+    Box::pin(async move {
+        assert_eq!(response.model, "worker-embedding");
+        assert_eq!(response.embeddings, [[1.0, 2.0], [3.0, 4.0]]);
+        assert_eq!(response.usage.prompt_tokens, Some(7));
+        std::fs::write(worker_marker("embeddings-completed"), b"ok")
+            .map_err(QueueError::execution)?;
+        Ok(())
+    })
+}
+
+fn verify_embeddings_error(error: &QueueError) -> QueueFuture<'_, QueueResult<()>> {
+    Box::pin(async move {
+        let QueueError::Execution { source } = error else {
+            panic!("意外的队列错误：{error}");
+        };
+        assert_eq!(
+            source.downcast_ref::<openrust_ai::AiError>(),
+            Some(&openrust_ai::AiError::InvalidResponse),
+        );
+        std::fs::write(worker_marker("embeddings-failed"), b"ok")
+            .map_err(QueueError::execution)?;
+        Ok(())
+    })
+}
+
+fn worker_marker(name: &str) -> std::path::PathBuf {
+    Path::new(&std::env::var("MEDIA_WORKER_DB").expect("独立 Worker 数据库路径缺失"))
+        .with_extension(name)
 }
 
 #[tokio::test]
@@ -202,7 +276,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     };
     let payload: Value = serde_json::from_str(payload)?;
     assert_eq!(payload["name"], "ai.media.generate");
-    assert_eq!(db.table("jobs").count("*").await?, 5);
+    assert_eq!(db.table("jobs").count("*").await?, 7);
 
     let child = std::process::Command::new(std::env::current_exe()?)
         .args(["--ignored", "--exact", "media_worker_process_fixture"])
@@ -215,6 +289,25 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         }]})).await?;
         assert_eq!(image["model"], "fixture-image");
         assert_eq!(image["prompt"], "queue fixture");
+        let embeddings = receive_request(
+            &listener,
+            "POST",
+            "/v1/embeddings",
+            json!({"model":"worker-embedding","data":[
+                {"index":1,"embedding":[3.0,4.0]},
+                {"index":0,"embedding":[1.0,2.0]}
+            ],"usage":{"prompt_tokens":7,"total_tokens":7}}),
+        )
+        .await?;
+        assert_eq!(embeddings["input"], json!(["left", "right"]));
+        assert_eq!(embeddings["dimensions"], 2);
+        assert_eq!(embeddings["model"], "worker-embedding");
+        let invalid = receive_request(
+            &listener, "POST", "/v1/embeddings",
+            json!({"model":"worker-embedding","data":[],"usage":{"prompt_tokens":1,"total_tokens":1}}),
+        )
+        .await?;
+        assert_eq!(invalid["input"], json!(["invalid-response"]));
         for model in ["named-model", "anonymous-model"] {
             let request = receive_request(
                 &listener,
@@ -260,9 +353,12 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     received?;
     assert!(exited??.success());
     assert_eq!(db.table("jobs").count("*").await?, 0);
-    assert_eq!(db.table("failed_jobs").count("*").await?, 1);
+    assert_eq!(std::fs::read(database.with_extension("embeddings-completed"))?, b"ok");
+    assert_eq!(std::fs::read(database.with_extension("embeddings-failed"))?, b"ok");
+    assert_eq!(db.table("failed_jobs").count("*").await?, 2);
     let failed = db
         .table("failed_jobs")
+        .order_by_desc("id")
         .first()
         .await?
         .expect("跨连接任务应失败");

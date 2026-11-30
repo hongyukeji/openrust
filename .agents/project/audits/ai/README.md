@@ -325,6 +325,8 @@ HTTP Kernel 和 TCP 上游覆盖全命中、部分命中、顺序、重复输入
 
 ## AI-05 Embeddings Fake
 
+固定 Laravel 向量生成支持排队及独立 Fake 断言。Rust 的文本向量使用 `queue` 或 `queue_with` 构建任务，经 `dispatch` 派发。任务复用 SDK 队列注册并保存缓存设置。Windows x64 Release HTTP 消费者验证 Fake 的排队记录与执行记录独立，SQLite 独立 Worker 核对两项向量任务及成功、失败回调。首轮用显示文本匹配队列错误失败，改为检查原始类型化错误后通过。测试与三语文档证据见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embeddings-queue-retry.log` 和 `docs-embeddings-queue.log`。[固定 Laravel 队列入口](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingResponses/PendingEmbeddingsGeneration.php)
+
 固定 Laravel 的 `EmbeddingsResponse` 支持计数和按输入顺序遍历。Rust 对应 `len`、`is_empty` 及借用和按值的 `IntoIterator`。Windows x64 Release HTTP 消费者用两个不同的向量核对顺序、首个向量和所有权行为。同批缓存与 Fake 套件三项通过，三语站点构建和渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embedding-response.log` 和 `docs-embedding-response.log`。[固定 Laravel EmbeddingsResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/EmbeddingsResponse.php)
 
 固定 `Embeddings::fake`、`isFaked`、生成断言与 `fakeEmbedding` 进入 SDK 公开调用；Rust 的闭包配置入口为 `fake_with`。替身支持脚本批次、回调、正维度自动单位向量和未配置响应时的拦截。记录输入顺序、维度、超时、连接及模型。替身在缓存前执行并按应用隔离，保留正常响应的向量数量和类型校验。

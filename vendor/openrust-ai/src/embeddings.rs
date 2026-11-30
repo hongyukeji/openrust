@@ -1,11 +1,15 @@
 use std::{sync::Arc, time::Duration};
 
 use async_openai::types::embeddings::{CreateEmbeddingRequest, EmbeddingInput, EncodingFormat};
-use openrust::http::{HttpFuture, client::Response};
+use openrust::{
+    http::{HttpFuture, client::Response},
+    queue::{QueueError, QueueResult},
+};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ai, AiError, AiResult, FakeEmbeddingGateway, RecordedEmbeddings, TextEndpoint, Usage,
+    Ai, AiError, AiResult, FakeEmbeddingGateway, MediaQueueCatch, MediaQueueThen,
+    QueuedEmbeddingsResponse, RecordedEmbeddings, RecordedQueuedEmbeddings, TextEndpoint, Usage,
     connection::Connection,
     embedding_cache::{CacheOverride, EmbeddingCache},
     text::validate,
@@ -16,6 +20,26 @@ pub(crate) mod retrieval;
 pub struct Embeddings;
 
 impl Embeddings {
+    pub fn register_queue_then(
+        name: impl Into<String>,
+        callback: MediaQueueThen<EmbeddingsResponse>,
+    ) -> QueueResult<()> {
+        Ai::manager()
+            .map_err(QueueError::execution)?
+            .embeddings_queue_callbacks()
+            .register_then(name, callback)
+    }
+
+    pub fn register_queue_catch(
+        name: impl Into<String>,
+        callback: MediaQueueCatch,
+    ) -> QueueResult<()> {
+        Ai::manager()
+            .map_err(QueueError::execution)?
+            .embeddings_queue_callbacks()
+            .register_catch(name, callback)
+    }
+
     pub async fn generate_multimodal(
         provider: Option<&str>,
         prompt: MultimodalEmbeddingsPrompt<'_>,
@@ -73,6 +97,21 @@ impl Embeddings {
     #[track_caller]
     pub fn assert_nothing_generated() {
         Self::installed_fake().assert_nothing_generated();
+    }
+
+    #[track_caller]
+    pub fn assert_queued(predicate: impl Fn(&RecordedQueuedEmbeddings) -> bool) {
+        Self::installed_fake().assert_queued(predicate);
+    }
+
+    #[track_caller]
+    pub fn assert_not_queued(predicate: impl Fn(&RecordedQueuedEmbeddings) -> bool) {
+        Self::installed_fake().assert_not_queued(predicate);
+    }
+
+    #[track_caller]
+    pub fn assert_nothing_queued() {
+        Self::installed_fake().assert_nothing_queued();
     }
 
     pub fn fake_embedding(dimensions: usize) -> AiResult<Vec<f32>> {
@@ -143,20 +182,53 @@ impl PendingEmbeddingsGeneration {
         self.generate_with(None, None).await
     }
 
-    pub async fn generate_with(
+    pub fn queue(self) -> AiResult<QueuedEmbeddingsResponse> {
+        self.queue_with(None, None)
+    }
+
+    pub fn queue_with(
         self,
         provider: Option<&str>,
         model: Option<&str>,
-    ) -> AiResult<EmbeddingsResponse> {
+    ) -> AiResult<QueuedEmbeddingsResponse> {
+        self.validate(model)?;
+        Ok(QueuedEmbeddingsResponse::embeddings(RecordedQueuedEmbeddings {
+            inputs: self.inputs,
+            dimensions: self.dimensions,
+            timeout: self.timeout,
+            provider: provider.map(str::to_owned),
+            model: model.map(str::to_owned),
+            cache: self.cache,
+        }))
+    }
+
+    pub(crate) fn from_queued(prompt: RecordedQueuedEmbeddings) -> AiResult<Self> {
+        let mut pending = Embeddings::r#for(prompt.inputs)?;
+        pending.dimensions = prompt.dimensions;
+        pending.timeout = prompt.timeout;
+        pending.cache = prompt.cache;
+        Ok(pending)
+    }
+
+    fn validate(&self, model: Option<&str>) -> AiResult<()> {
         if self.dimensions == Some(0) || self.timeout.is_zero() {
             return Err(AiError::InvalidConfiguration(
                 "embeddings 维度与超时必须大于零",
             ));
         }
-        let manager = Ai::manager()?;
         if model.is_some_and(|model| model.trim().is_empty()) {
             return Err(AiError::MissingModel);
         }
+        Ok(())
+    }
+
+    pub async fn generate_with(
+        self,
+        provider: Option<&str>,
+        model: Option<&str>,
+    ) -> AiResult<EmbeddingsResponse> {
+        self.validate(model)?;
+        let manager = Ai::manager()?;
         if let Some(fake) = manager.embeddings_fake() {
             let selected = manager.embedding_provider(provider).ok();
             let dimensions = self.dimensions.or_else(|| {

@@ -16,8 +16,9 @@ use openrust::{
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    Ai, AiError, AudioResponse, ImageResponse, PendingAudioGeneration, PendingImageGeneration,
-    RecordedAudio, Transcription, TranscriptionResponse,
+    Ai, AiError, AudioResponse, EmbeddingsResponse, ImageResponse, PendingAudioGeneration,
+    PendingEmbeddingsGeneration, PendingImageGeneration, RecordedAudio, Transcription,
+    TranscriptionResponse, embedding_cache::CacheOverride,
 };
 
 const GENERATE_MEDIA: &str = "ai.media.generate";
@@ -147,6 +148,9 @@ pub struct RecordedQueuedTranscription {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum MediaPrompt {
+    Embeddings {
+        prompt: RecordedQueuedEmbeddings,
+    },
     Audio {
         prompt: RecordedAudio,
         #[serde(default)]
@@ -158,6 +162,16 @@ enum MediaPrompt {
     Transcription {
         prompt: RecordedQueuedTranscription,
     },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordedQueuedEmbeddings {
+    pub inputs: Vec<String>,
+    pub dimensions: Option<usize>,
+    pub timeout: Duration,
+    pub provider: Option<String>,
+    pub model: Option<String>,
+    pub(crate) cache: Option<CacheOverride>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -175,6 +189,7 @@ pub struct QueuedMediaResponse {
 }
 
 pub type QueuedAudioResponse = QueuedMediaResponse;
+pub type QueuedEmbeddingsResponse = QueuedMediaResponse;
 pub type QueuedImageResponse = QueuedMediaResponse;
 pub type QueuedTranscriptionResponse = QueuedMediaResponse;
 
@@ -193,6 +208,10 @@ impl QueuedMediaResponse {
 
     pub(crate) fn image(prompt: RecordedQueuedImage) -> Self {
         Self::new(MediaPrompt::Image { prompt })
+    }
+
+    pub(crate) fn embeddings(prompt: RecordedQueuedEmbeddings) -> Self {
+        Self::new(MediaPrompt::Embeddings { prompt })
     }
 
     pub(crate) fn audio(prompt: RecordedAudio, use_provider_format: bool) -> Self {
@@ -240,6 +259,13 @@ impl QueuedMediaResponse {
         let ai = Ai::manager().map_err(QueueError::execution)?;
         let payload = Payload::new(GENERATE_MEDIA, &self.work)?.with_options(self.job);
         match &self.work.prompt {
+            MediaPrompt::Embeddings { prompt } => {
+                ai.embeddings_queue_callbacks()
+                    .validate(&self.work.then, &self.work.catch)?;
+                if let Some(fake) = ai.embeddings_fake() {
+                    fake.record_queued(prompt.clone());
+                }
+            }
             MediaPrompt::Image { prompt } => {
                 ai.image_queue_callbacks()
                     .validate(&self.work.then, &self.work.catch)?;
@@ -292,6 +318,18 @@ impl JobHandler for GenerateMedia {
                 .map_err(|_| QueueError::InvalidPayload)?;
             let ai = Ai::manager().map_err(QueueError::execution)?;
             match work.prompt {
+                MediaPrompt::Embeddings { mut prompt } => {
+                    let callbacks = ai.embeddings_queue_callbacks();
+                    callbacks.validate(&work.then, &work.catch)?;
+                    let provider = prompt.provider.take();
+                    let model = prompt.model.take();
+                    let response = PendingEmbeddingsGeneration::from_queued(prompt)
+                        .map_err(QueueError::execution)?
+                        .generate_with(provider.as_deref(), model.as_deref())
+                        .await
+                        .map_err(QueueError::execution)?;
+                    callbacks.completed(&work.then, &response).await
+                }
                 MediaPrompt::Image { prompt } => {
                     let callbacks = ai.image_queue_callbacks();
                     callbacks.validate(&work.then, &work.catch)?;
@@ -353,6 +391,11 @@ impl JobHandler for GenerateMedia {
                 .map_err(|_| QueueError::InvalidPayload)?;
             let ai = Ai::manager().map_err(QueueError::execution)?;
             match work.prompt {
+                MediaPrompt::Embeddings { .. } => {
+                    ai.embeddings_queue_callbacks()
+                        .failed(&work.catch, error)
+                        .await
+                }
                 MediaPrompt::Image { .. } => {
                     ai.image_queue_callbacks().failed(&work.catch, error).await
                 }
@@ -370,6 +413,7 @@ impl JobHandler for GenerateMedia {
 }
 
 pub(crate) type AudioQueueCallbacks = MediaQueueCallbacks<AudioResponse>;
+pub(crate) type EmbeddingsQueueCallbacks = MediaQueueCallbacks<EmbeddingsResponse>;
 pub(crate) type TranscriptionQueueCallbacks = MediaQueueCallbacks<TranscriptionResponse>;
 
 pub(crate) type ImageQueueCallbacks = MediaQueueCallbacks<ImageResponse>;

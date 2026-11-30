@@ -9,7 +9,10 @@ use std::{
 
 use openrust::support::Str;
 
-use crate::{AiError, AiResult, EmbeddingsResponse, Usage, embeddings::valid_vectors};
+use crate::{
+    AiError, AiResult, EmbeddingsResponse, RecordedQueuedEmbeddings, Usage,
+    embeddings::valid_vectors,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordedEmbeddings {
@@ -32,6 +35,7 @@ enum Responses {
 pub struct FakeEmbeddingGateway {
     responses: Responses,
     prompts: Mutex<Vec<RecordedEmbeddings>>,
+    queued: Mutex<Vec<RecordedQueuedEmbeddings>>,
     prevent_stray: AtomicBool,
 }
 
@@ -52,6 +56,7 @@ impl FakeEmbeddingGateway {
         Self {
             responses,
             prompts: Mutex::default(),
+            queued: Mutex::default(),
             prevent_stray: AtomicBool::new(false),
         }
     }
@@ -87,6 +92,29 @@ impl FakeEmbeddingGateway {
             self.prompts.lock().unwrap().is_empty(),
             "发现了向量生成请求"
         );
+    }
+
+    pub fn recorded_queued(&self) -> Vec<RecordedQueuedEmbeddings> {
+        self.queued.lock().unwrap().clone()
+    }
+
+    pub(crate) fn record_queued(&self, prompt: RecordedQueuedEmbeddings) {
+        self.queued.lock().unwrap().push(prompt);
+    }
+
+    #[track_caller]
+    pub fn assert_queued(&self, predicate: impl Fn(&RecordedQueuedEmbeddings) -> bool) {
+        assert!(self.recorded_queued().iter().any(predicate), "未发现匹配的向量排队请求");
+    }
+
+    #[track_caller]
+    pub fn assert_not_queued(&self, predicate: impl Fn(&RecordedQueuedEmbeddings) -> bool) {
+        assert!(!self.recorded_queued().iter().any(predicate), "发现了不应发生的向量排队请求");
+    }
+
+    #[track_caller]
+    pub fn assert_nothing_queued(&self) {
+        assert!(self.queued.lock().unwrap().is_empty(), "发现了向量排队请求");
     }
 
     pub(crate) fn respond(&self, request: RecordedEmbeddings) -> AiResult<EmbeddingsResponse> {
