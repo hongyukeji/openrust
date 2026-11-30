@@ -394,3 +394,5 @@ Windows x64、Rust 1.95.0 的完整 Watcher 测试组复验发现，出站客户
 同一 Linux AMD64 Release 应用在独立 SQLite 库通过保留期清理验收。用真实 Artisan 生成两条命令记录，将其中一条和一条异常夹具回填为历史时间。`telescope:prune --hours=.5 --keep-exceptions` 删除一条历史命令，近期命令与历史异常均保留。随后缓存路由并启动新 HTTP 进程，近期命令详情返回 200，已清理命令详情返回 404，无授权的生产请求仍返回 403。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-prune.log`。
 
 同一 Linux AMD64 Release 应用在 PostgreSQL 18.7 与 MySQL 8.4.13 上通过独立 Artisan 清理验收。两库分别从空库迁移，以 `inspire` 生成近期命令，再写入历史命令和历史异常及各自标签。`telescope:prune --hours=.5 --keep-exceptions` 删除一条历史命令并级联删除其标签，近期命令和历史异常及异常标签均保留。第二次执行报告删除零条。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-prune-{pgsql,mysql}.log`。
+
+复用 `f61af25af` 的 Linux AMD64 Release 制品，在 Debian Bookworm 容器内对隔离应用源码执行 `telescope:install` 和 `telescope:publish`。检查配置模块与 Provider 各注册一次，重复安装和普通发布保留应用定制。`telescope:publish --force` 恢复内嵌配置模板，定制 Provider 和注册文件逐字节保留。验收覆盖源码脚手架和配置发布，安装后重新编译的目标应用仍按交付矩阵验收。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-install.log`。
