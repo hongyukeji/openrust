@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "Impossibile leggere i registri di utilizzo del gateway.",
+  "budget_recover_failed": "Impossibile recuperare le riserve di budget del gateway.",
+  "responses_recover_failed": "Impossibile recuperare le risposte in background.",
+  "videos_recover_failed": "Impossibile recuperare le attività video.",
   "batch_files_prune_failed": "Impossibile rimuovere i file batch scaduti.",
   "image_tasks_run_failed": "Impossibile eseguire le attività asincrone per le immagini.",
   "image_tasks_prune_failed": "Impossibile rimuovere le attività per le immagini scadute.",

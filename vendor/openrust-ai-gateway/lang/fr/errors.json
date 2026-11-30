@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "Impossible de lire les relevés d’utilisation de la passerelle.",
+  "budget_recover_failed": "Impossible de récupérer les réservations de budget de la passerelle.",
+  "responses_recover_failed": "Impossible de récupérer les réponses en arrière-plan.",
+  "videos_recover_failed": "Impossible de récupérer les tâches vidéo.",
   "batch_files_prune_failed": "Impossible de nettoyer les fichiers de lots expirés.",
   "image_tasks_run_failed": "Impossible d’exécuter les tâches d’image asynchrones.",
   "image_tasks_prune_failed": "Impossible de nettoyer les tâches d’image expirées.",

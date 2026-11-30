@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "게이트웨이 사용량 기록을 읽을 수 없습니다.",
+  "budget_recover_failed": "게이트웨이 예산 예약을 복구할 수 없습니다.",
+  "responses_recover_failed": "백그라운드 응답을 복구할 수 없습니다.",
+  "videos_recover_failed": "동영상 작업을 복구할 수 없습니다.",
   "batch_files_prune_failed": "만료된 배치 파일을 정리할 수 없습니다.",
   "image_tasks_run_failed": "비동기 이미지 작업을 실행할 수 없습니다.",
   "image_tasks_prune_failed": "만료된 이미지 작업을 정리할 수 없습니다.",

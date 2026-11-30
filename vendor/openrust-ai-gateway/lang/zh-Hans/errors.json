@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "无法读取网关用量记录",
+  "budget_recover_failed": "无法恢复网关预算预占",
+  "responses_recover_failed": "无法恢复后台响应",
+  "videos_recover_failed": "无法恢复视频任务",
   "batch_files_prune_failed": "无法清理已过期的批文件",
   "image_tasks_run_failed": "无法执行异步图片任务",
   "image_tasks_prune_failed": "无法清理过期图片任务",

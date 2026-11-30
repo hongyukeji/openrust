@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "Unable to read gateway usage records.",
+  "budget_recover_failed": "Unable to recover gateway budget reservations.",
+  "responses_recover_failed": "Unable to recover background responses.",
+  "videos_recover_failed": "Unable to recover video tasks.",
   "batch_files_prune_failed": "Unable to clean up expired batch files.",
   "image_tasks_run_failed": "Unable to run asynchronous image tasks.",
   "image_tasks_prune_failed": "Unable to clean up expired image tasks.",

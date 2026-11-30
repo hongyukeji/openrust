@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "No se pudieron leer los registros de uso de la pasarela.",
+  "budget_recover_failed": "No se pudieron recuperar las reservas de presupuesto de la pasarela.",
+  "responses_recover_failed": "No se pudieron recuperar las respuestas en segundo plano.",
+  "videos_recover_failed": "No se pudieron recuperar las tareas de vídeo.",
   "batch_files_prune_failed": "No se pudieron limpiar los archivos de lotes caducados.",
   "image_tasks_run_failed": "No se pudieron ejecutar las tareas de imagen asíncronas.",
   "image_tasks_prune_failed": "No se pudieron limpiar las tareas de imagen caducadas.",

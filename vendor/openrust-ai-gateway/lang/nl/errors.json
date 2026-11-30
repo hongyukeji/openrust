@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "De gebruiksgegevens van de gateway konden niet worden gelezen.",
+  "budget_recover_failed": "Budgetreserveringen van de gateway konden niet worden hersteld.",
+  "responses_recover_failed": "Achtergrondantwoorden konden niet worden hersteld.",
+  "videos_recover_failed": "Videotaken konden niet worden hersteld.",
   "batch_files_prune_failed": "Verlopen batchbestanden konden niet worden opgeruimd.",
   "image_tasks_run_failed": "Asynchrone afbeeldingstaken konden niet worden uitgevoerd.",
   "image_tasks_prune_failed": "Verlopen afbeeldingstaken konden niet worden opgeruimd.",

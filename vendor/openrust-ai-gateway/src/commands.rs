@@ -92,7 +92,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                         input.matches().get_flag("billing"),
                     )
                     .await
-                    .map_err(|_| ConsoleError::new("无法读取网关用量记录"))?;
+                    .map_err(|_| ConsoleError::new(localized_error("usage_read_failed", "无法读取网关用量记录")))?;
                 let next = records
                     .last()
                     .filter(|_| records.len() == limit as usize)
@@ -364,7 +364,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let released = store
                     .recover_budget(scope, age, limit as u64)
                     .await
-                    .map_err(|_| ConsoleError::new("无法恢复网关预算预占"))?;
+                    .map_err(|_| ConsoleError::new(localized_error("budget_recover_failed", "无法恢复网关预算预占")))?;
                 write_json(output, json!({"released": released}))?;
                 Ok(0)
             })
@@ -379,7 +379,12 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let report =
                     crate::protocol::response_state::recover_background(&gateway, limit as u64)
                         .await
-                        .map_err(|_| ConsoleError::new("无法恢复后台响应"))?;
+                        .map_err(|_| {
+                            ConsoleError::new(localized_error(
+                                "responses_recover_failed",
+                                "无法恢复后台响应",
+                            ))
+                        })?;
                 write_json(output, report)?;
                 Ok(0)
             })
@@ -397,7 +402,9 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 } else {
                     crate::protocol::xai_videos::recover(&gateway, limit as u64).await
                 }
-                .map_err(|_| ConsoleError::new("无法恢复视频任务"))?;
+                .map_err(|_| {
+                    ConsoleError::new(localized_error("videos_recover_failed", "无法恢复视频任务"))
+                })?;
                 write_json(output, report)?;
                 Ok(0)
             })

@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "تعذّرت قراءة سجلات استخدام البوابة.",
+  "budget_recover_failed": "تعذّرت استعادة حجوزات ميزانية البوابة.",
+  "responses_recover_failed": "تعذّرت استعادة الاستجابات التي تعمل في الخلفية.",
+  "videos_recover_failed": "تعذّرت استعادة مهام الفيديو.",
   "batch_files_prune_failed": "تعذّر تنظيف ملفات الدفعات منتهية الصلاحية.",
   "image_tasks_run_failed": "تعذّر تنفيذ مهام الصور غير المتزامنة.",
   "image_tasks_prune_failed": "تعذّر تنظيف مهام الصور منتهية الصلاحية.",

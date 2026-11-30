@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "Catatan penggunaan gateway tidak dapat dibaca.",
+  "budget_recover_failed": "Reservasi anggaran gateway tidak dapat dipulihkan.",
+  "responses_recover_failed": "Respons latar belakang tidak dapat dipulihkan.",
+  "videos_recover_failed": "Tugas video tidak dapat dipulihkan.",
   "batch_files_prune_failed": "Berkas batch yang kedaluwarsa tidak dapat dibersihkan.",
   "image_tasks_run_failed": "Tugas gambar asinkron tidak dapat dijalankan.",
   "image_tasks_prune_failed": "Tugas gambar yang kedaluwarsa tidak dapat dibersihkan.",

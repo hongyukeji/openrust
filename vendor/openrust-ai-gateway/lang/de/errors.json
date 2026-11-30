@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "Die Nutzungsdaten des Gateways konnten nicht gelesen werden.",
+  "budget_recover_failed": "Budgetreservierungen des Gateways konnten nicht wiederhergestellt werden.",
+  "responses_recover_failed": "Im Hintergrund verarbeitete Antworten konnten nicht wiederhergestellt werden.",
+  "videos_recover_failed": "Videoaufgaben konnten nicht wiederhergestellt werden.",
   "batch_files_prune_failed": "Abgelaufene Batch-Dateien konnten nicht bereinigt werden.",
   "image_tasks_run_failed": "Asynchrone Bildaufgaben konnten nicht ausgeführt werden.",
   "image_tasks_prune_failed": "Abgelaufene Bildaufgaben konnten nicht bereinigt werden.",

@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "Ağ geçidi kullanım kayıtları okunamadı.",
+  "budget_recover_failed": "Ağ geçidi bütçe rezervasyonları kurtarılamadı.",
+  "responses_recover_failed": "Arka plan yanıtları kurtarılamadı.",
+  "videos_recover_failed": "Video görevleri kurtarılamadı.",
   "batch_files_prune_failed": "Süresi dolan toplu işlem dosyaları temizlenemedi.",
   "image_tasks_run_failed": "Eşzamansız görüntü görevleri çalıştırılamadı.",
   "image_tasks_prune_failed": "Süresi dolan görüntü görevleri temizlenemedi.",

@@ -1,4 +1,8 @@
 {
+  "usage_read_failed": "Não foi possível ler os registros de uso do gateway.",
+  "budget_recover_failed": "Não foi possível recuperar as reservas de orçamento do gateway.",
+  "responses_recover_failed": "Não foi possível recuperar as respostas em segundo plano.",
+  "videos_recover_failed": "Não foi possível recuperar as tarefas de vídeo.",
   "batch_files_prune_failed": "Não foi possível limpar os arquivos de lote expirados.",
   "image_tasks_run_failed": "Não foi possível executar as tarefas assíncronas de imagem.",
   "image_tasks_prune_failed": "Não foi possível limpar as tarefas de imagem expiradas.",
