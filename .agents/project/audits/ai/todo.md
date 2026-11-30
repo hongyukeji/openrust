@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] Windows x64 SQLite HTTP 消费者通过内存 MCP 对端验证 `McpTool` 持久化审批恢复。审批前没有 MCP 请求，批准后仅发送一次 `tools/call`，携带原 MCP 工具名和参数。工具结果按原 Agent 调用 ID 传入模型续步，重复批准返回 `ApprovalConsumed`。首轮夹具断言遗漏 RMCP 自动加入的 `_meta.progressToken`，改为逐字段核对工具名和参数后，会话套件两项通过。日志见 `target/tmp/ai-s01-bedrock-event/mcp-remote-resume-windows-final.log`。
   - [x] `McpTool` 与 `McpServerTool` 补齐 `require_approval` 和 `without_approval`。Windows x64 SQLite HTTP 消费者经具名 Fake 核对客户端的模型侧前缀、本地工具名、待审批原因与原调用 ID。清除本地工具的动态审批策略后，处理函数直接完成，原调用 ID 和结果交给模型续步。会话及工具套件共 37 项通过。证据见 `target/tmp/ai-s01-bedrock-event/mcp-approval-windows-final.log`。
   - [x] Windows x64 SQLite HTTP 消费者经具名 Fake 验证 `AgentTool` 流式审批。审批事件保留原因和调用 ID，批准前子 Agent 执行零次。恢复后以原调用 ID 先交付一次工具结果，随后交付父 Agent 文本；重复批准返回 `ApprovalConsumed`。调用 `without_approval` 清除要求后，委托在普通会话内直接执行一次。会话套件两项通过。日志见 `target/tmp/ai-s01-bedrock-event/child-stream-approval-windows.log`。
   - [x] `AgentTool` 补齐 `require_approval` 和 `without_approval`，对应固定 Laravel 的内置委托工具。Windows x64 SQLite HTTP 消费者通过具名 Agent 的 Fake 验证待审批项保留原因与调用 ID，审批前子 Agent 未执行。批准后执行一次，原调用 ID 与回答传入父 Agent 续步，重复批准返回 `ApprovalConsumed`。会话及工具套件共 37 项通过。日志见 `target/tmp/ai-s01-bedrock-event/child-approval-windows.log`。[子 Agent 工具契约](README.md#ai-03-子-agent-工具)

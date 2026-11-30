@@ -25,13 +25,14 @@ static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
 )];
 
 async fn assert_mcp_approval() -> &'static str {
-    use openrust_ai::{ApprovalResponse, McpServerTool, McpTool, Tool, ToolCall};
+    use openrust_ai::{ApprovalResponse, Decision, Decisions, McpServerTool, McpTool, Tool, ToolCall};
     use rmcp::{
         RoleClient,
         model::{CallToolResult, ContentBlock},
         service::serve_directly,
     };
     use std::sync::Arc;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
     struct McpAgent(Arc<dyn Tool>);
 
@@ -47,7 +48,7 @@ async fn assert_mcp_approval() -> &'static str {
 
     impl RemembersConversations for McpAgent {}
 
-    let (transport, _server) = tokio::io::duplex(4096);
+    let (transport, server) = tokio::io::duplex(4096);
     let client = serve_directly::<RoleClient, _, _, _, _>((), transport, None);
     let definition: rmcp::model::Tool = serde_json::from_value(json!({
         "name":"lookup", "inputSchema":{"type":"object"}
@@ -75,11 +76,13 @@ async fn assert_mcp_approval() -> &'static str {
     }).unwrap();
     let owner = ConversationParticipant::new("Customer", "McpApproval");
     let local = local.require_approval(Some("审核本地查询".into()));
+    let mut server = BufReader::new(server);
     for (tool, name, reason) in [
         (Arc::new(remote) as Arc<dyn Tool>, "mcp_tools_lookup", "审核远程查询"),
         (Arc::new(local) as Arc<dyn Tool>, "lookup", "审核本地查询"),
     ] {
-        let request = Box::pin(McpAgent(tool).for_participant(owner.clone())
+        let agent = McpAgent(tool);
+        let request = Box::pin(agent.for_participant(owner.clone())
             .prompt_with_approvals(name, PromptOptions::default())).await.unwrap();
         let ApprovalResponse::Pending(pending) = request.response else {
             panic!("工具应暂停等待审批");
@@ -87,6 +90,40 @@ async fn assert_mcp_approval() -> &'static str {
         assert_eq!(pending.approvals[0].id, "mcp-call");
         assert_eq!(pending.approvals[0].tool, name);
         assert_eq!(pending.approvals[0].reason.as_deref(), Some(reason));
+        if name == "mcp_tools_lookup" {
+            let mut line = String::new();
+            assert!(tokio::time::timeout(
+                std::time::Duration::from_millis(20),
+                server.read_line(&mut line),
+            ).await.is_err());
+            let peer = tokio::spawn(async move {
+                server.read_line(&mut line).await.unwrap();
+                let request: serde_json::Value = serde_json::from_str(&line).unwrap();
+                assert_eq!(request["method"], "tools/call");
+                assert_eq!(request["params"]["name"], "lookup");
+                assert_eq!(request["params"]["arguments"], json!({"key":"demo"}));
+                let response = json!({"jsonrpc":"2.0","id":request["id"],"result":{
+                    "content":[{"type":"text","text":"查到了"}]
+                }});
+                server.write_all(format!("{response}\n").as_bytes()).await.unwrap();
+                server
+            });
+            let resume = || agent.r#continue(&request.conversation_id, owner.clone());
+            let decisions = Decisions::new([("mcp-call", Decision::approve())]).unwrap();
+            let resumed = Box::pin(resume().resume_approval(&pending.id, decisions.clone()))
+                .await.unwrap();
+            assert!(matches!(resumed.response, ApprovalResponse::Completed(result) if result.text == "完成"));
+            assert!(matches!(
+                Box::pin(resume().resume_approval(&pending.id, decisions)).await,
+                Err(AiError::ApprovalConsumed)
+            ));
+            server = peer.await.unwrap();
+            let mut duplicate = String::new();
+            assert!(tokio::time::timeout(
+                std::time::Duration::from_millis(20),
+                server.read_line(&mut duplicate),
+            ).await.is_err());
+        }
     }
     let definition = serde_json::from_value(json!({
         "name":"lookup", "inputSchema":{"type":"object"}
