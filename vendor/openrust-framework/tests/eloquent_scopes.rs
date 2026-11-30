@@ -5,7 +5,7 @@ use openrust::{
         Bindings, Connection, DatabaseError, DatabaseManager, DatabaseResult, Value,
         eloquent::{
             Builder, Collection, EagerLoads, Model, ModelMetadata, ModelState, RelatedCollection,
-            Scope, SoftDeletingScope, relations::HasMany,
+            Scope, SoftDeletingScope, casts::Attribute, relations::HasMany,
         },
         query,
     },
@@ -118,6 +118,11 @@ impl Model for Timed {
         &META
     }
     state!();
+
+    fn attribute(name: &str) -> Option<Attribute> {
+        (name == "updated_on")
+            .then(|| Attribute::set(|_, _| Ok([("updated_on".into(), "normalized".into())].into())))
+    }
 }
 struct Extended(Arc<AtomicUsize>, Arc<AtomicUsize>);
 impl Scope<Item> for Extended {
@@ -982,6 +987,45 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     let mut missing = timed();
     missing.where_key(99);
     assert_eq!(missing.touch(&[]).await.unwrap(), Some(0));
+    let mut update = timed();
+    update.where_key(1);
+    assert_eq!(
+        update
+            .update([("created_at".into(), 31.into())].into())
+            .await
+            .unwrap(),
+        1
+    );
+    let mut increment = timed();
+    increment.where_key(2);
+    assert_eq!(
+        increment
+            .increment("created_at", 1, Default::default())
+            .await
+            .unwrap(),
+        1
+    );
+    let mut decrement = timed();
+    decrement.where_key(3);
+    assert_eq!(
+        decrement
+            .decrement(
+                "created_at",
+                1,
+                [("updated_on".into(), "explicit".into())].into()
+            )
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        db.table("parity_time_items")
+            .order_by("id", "asc")
+            .pluck("updated_on")
+            .await
+            .unwrap(),
+        ["normalized".into(), "normalized".into(), "explicit".into()]
+    );
     assert_eq!(ids(timed().latest(None).get().await.unwrap()), [3, 2, 1]);
     assert_eq!(
         ids(timed()

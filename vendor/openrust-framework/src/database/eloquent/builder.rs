@@ -3787,7 +3787,7 @@ impl<M: Model> Builder<'static, M> {
     pub fn update(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<u64>> {
         crate::database::events::with_query_caller(std::panic::Location::caller(), async move {
             let mut attributes = attributes;
-            self.add_updated_at(&mut attributes)?;
+            self.add_updated_at(&mut attributes).await?;
             self.scoped()?.0.update(attributes).await
         })
     }
@@ -3891,7 +3891,7 @@ impl<M: Model> Builder<'static, M> {
         mut extra: Attributes,
     ) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            self.add_updated_at(&mut extra)?;
+            self.add_updated_at(&mut extra).await?;
             self.scoped()?.0.increment_each(columns, extra).await
         })
     }
@@ -3916,19 +3916,28 @@ impl<M: Model> Builder<'static, M> {
         mut extra: Attributes,
     ) -> impl Future<Output = DatabaseResult<u64>> {
         with_query_caller(std::panic::Location::caller(), async move {
-            self.add_updated_at(&mut extra)?;
+            self.add_updated_at(&mut extra).await?;
             self.scoped()?.0.decrement_each(columns, extra).await
         })
     }
 
-    fn add_updated_at(&self, attributes: &mut Attributes) -> DatabaseResult<()> {
+    async fn add_updated_at(&self, attributes: &mut Attributes) -> DatabaseResult<()> {
         if let Some(column) = M::metadata().updated_at
             && !attributes.contains_key(column)
         {
-            attributes.insert(
-                column.into(),
-                timestamp(&self.connection, M::metadata().date_format)?,
-            );
+            let mut time = timestamp(&self.connection, M::metadata().date_format)?;
+            if M::attribute(column).is_some_and(|attribute| attribute.set.is_some())
+                || super::casts::cast_for::<M>(column, &self.casts).is_some()
+            {
+                let mut model = self.make_with_attributes(Attributes::new())?;
+                model
+                    .set_attribute_value_async(column, time.clone())
+                    .await?;
+                if let Some(value) = model.state().attributes.get(column) {
+                    time = value.clone();
+                }
+            }
+            attributes.insert(column.into(), time);
         }
         Ok(())
     }
