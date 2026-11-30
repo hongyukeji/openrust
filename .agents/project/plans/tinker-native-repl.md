@@ -42,6 +42,10 @@ Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续�
 
 求值 Cargo 工作区与应用工作区使用同级目录，求值工作区继承项目锁文件与本地补丁。第一次把应用放在求值工作区内时，Cargo 报告多个工作区根。移动后，Evcxr 无法推断会话变量的类型，显式声明 `tinker_application_probe::Session` 后通过。脚本和日志位于 `target/tmp/tinker-windows/static-app/`。此路径可继续验证正式 Artisan 装配，实际 Eloquent 读写、进程中断后的数据库副作用和正式启动性能仍待验收。 [Evcxr 求值和变量保存机制](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr/HOW_IT_WORKS.md) · [Rust 链接类型](https://doc.rust-lang.org/reference/linkage.html)
 
+同一 Windows 探针换用文件 SQLite，跨独立输入通过 Eloquent 新增、读取和更新 `NotebookEntry`。最初从各个求值 DLL 直接执行数据库方法时，新增和读取成功，更新触发进程异常 `0xc0000005`。探针在启动会话时保存数据库操作的函数指针，后续输入通过这些指针在启动应用的 DLL 中运行操作，复验通过。
+
+复验在一次新增提交后立即让求值进程以状态 17 退出。引擎恢复提示符，重新启动应用后读到已提交的记录。独立 SQLite 连接核对两行数据，并用触发器确认写入顺序恰好为新增、更新、新增。会话最终以状态 0 退出。证据为 `target/tmp/tinker-windows/static-app/` 下的 `verify-eloquent.log`、`verify-eloquent-cross-image.log` 和 `notebook.sqlite`。正式入口仍需验证任意用户表达式与应用模型的同一运行时，以及 Ctrl+C 期间的数据库副作用。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
