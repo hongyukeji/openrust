@@ -384,13 +384,8 @@ impl ScalarRule {
                     let text = standard_rules::text(value).expect("字符串或数值可格式化");
                     !text.contains('\0')
                         && parameters.iter().any(|format| {
-                            crate::support::calendar::parse_input_date(
-                                Value::String(text.clone()),
-                                Some(&format!("!{format}")),
-                                "UTC",
-                                crate::support::calendar::DateReference::Frozen(
-                                    jiff::Timestamp::UNIX_EPOCH,
-                                ),
+                            crate::support::calendar::parse_validation_date_format(
+                                &text, format, "UTC",
                             )
                             .ok()
                             .and_then(|date| date.format(format).ok())

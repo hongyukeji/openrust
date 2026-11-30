@@ -164,6 +164,23 @@ pub(crate) fn parse_input_date(
     )
 }
 
+/// 验证规则使用 PHP 原生格式，并从纪元初始化未指定的分量。
+pub(crate) fn parse_validation_date_format(
+    text: &str,
+    pattern: &str,
+    timezone: &str,
+) -> Result<InputDate> {
+    let size = text
+        .len()
+        .saturating_add(pattern.len())
+        .saturating_add(timezone.len());
+    if size >= MAX_CALENDAR_BYTES {
+        return Err(limit_error());
+    }
+    let zone = ResolvedTimezone::parse(timezone)?;
+    format::parse(text, &format!("!{pattern}"), civil::Civil::epoch(), &zone)
+}
+
 pub(crate) fn parse_date_with_jiff(
     value: Value,
     timezone: TimeZone,
@@ -293,7 +310,7 @@ fn parse_factory_format_with_zone(
         civil = zone.civil(CalendarInstant::from_timestamp(wall)?)?;
         civil.microsecond = 0;
     }
-    format::parse(text, pattern, civil, &zone)
+    format::parse(text, &format::expand_c(pattern), civil, &zone)
 }
 
 /// 年月日先共同归一化，再叠加固定子日时长；复用既有区间状态和时区解析。
@@ -393,7 +410,7 @@ fn parse_input_date_with_zone(
         if !frozen {
             civil.microsecond = 0;
         }
-        return format::parse(&text, pattern, civil, &zone);
+        return format::parse(&text, &format::expand_c(pattern), civil, &zone);
     }
     let utc = || ResolvedTimezone::parse("+00:00");
     let timestamp = |text| Ok(InputDate::new(timestamp::carbon_timestamp(text)?, utc()?));

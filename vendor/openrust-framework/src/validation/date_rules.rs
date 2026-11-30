@@ -40,16 +40,19 @@ impl DateContext {
         if !(value.is_string() || value.is_number()) {
             return None;
         }
-        let parse = |format: Option<&str>| {
+        let parse_unformatted = || {
             let reference = if self.frozen {
                 calendar::DateReference::Frozen(self.reference)
             } else {
                 calendar::DateReference::Wall(self.reference)
             };
-            calendar::parse_input_date(value.clone(), format, &self.timezone, reference).ok()
+            calendar::parse_input_date(value.clone(), None, &self.timezone, reference).ok()
         };
         format
-            .and_then(|format| parse(Some(&format!("!{format}"))))
-            .or_else(|| parse(None))
+            .and_then(|format| {
+                let text = super::standard_rules::text(value)?;
+                calendar::parse_validation_date_format(&text, format, &self.timezone).ok()
+            })
+            .or_else(parse_unformatted)
     }
 }

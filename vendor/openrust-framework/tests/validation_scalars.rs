@@ -52,6 +52,15 @@ async fn date_format_rejects_a_null_byte_even_when_the_format_contains_it() {
 }
 
 #[tokio::test]
+async fn date_format_uses_php_patterns_without_carbon_iso_expansion() {
+    let iso = "2024-02-29T13:00:00+00:00";
+    assert!(!validate(json!(iso), "date_format:c").await);
+    assert!(validate(json!(iso), r"date_format:c,Y-m-d\TH:i:sP").await);
+    assert!(validate(json!("2024 c"), r"date_format:Y \c").await);
+    assert!(!validate(json!("2024 c"), "date_format:Y c").await);
+}
+
+#[tokio::test]
 async fn date_format_requires_padded_minutes_and_seconds() {
     for rule in ["date_format:i", "date_format:s"] {
         assert!(!validate(json!("7"), rule).await, "{rule}");

@@ -122,7 +122,6 @@ pub(super) fn parse(
     if text.contains('\0') {
         return Err(invalid());
     }
-    let expanded = expand_c(pattern);
     let mut cursor = Cursor::new(text);
     let mut civil = now;
     let mut zone = default_zone.clone();
@@ -130,7 +129,7 @@ pub(super) fn parse(
     let mut seen_time = false;
     let mut weekday = None;
     let mut allow_extra = false;
-    let mut patterns = expanded.chars();
+    let mut patterns = pattern.chars();
     while let Some(token) = patterns.next() {
         if cursor.position == text.len() && !matches!(token, '!' | '|' | '+') {
             return Err(invalid());
@@ -396,7 +395,7 @@ fn reset_unset(civil: &mut Civil, mask: u16) {
         civil.microsecond = 0;
     }
 }
-fn expand_c(pattern: &str) -> String {
+pub(super) fn expand_c(pattern: &str) -> String {
     let mut out = String::with_capacity(pattern.len());
     let mut escaped = false;
     for value in pattern.chars() {
