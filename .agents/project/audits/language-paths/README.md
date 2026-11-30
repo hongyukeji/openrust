@@ -56,3 +56,7 @@ Rust 没有 PHP 默认参数，入口沿用既有 storagePath 的显式空字符
 ## Windows x64 原生复验
 
 Rust 1.95.0 在隔离源码上运行 `language_paths` 和 `test_app`。语言路径 3 项通过，覆盖默认及旧资源目录、外部自定义目录、加载器、包覆盖及 Artisan 发布。完整 `test_app` 首轮发现部分测试应用缺少 `app.locale`，且文件发布断言假设使用正斜线。测试夹具设置 `en` 并统一比较路径分隔符后，11 项通过，含 HTTP、Artisan、包发现、资源与迁移发布。另有一项部署夹具沿用原标记，由父测试启动。日志见 `target/tmp/validation-date-width/language-paths-win-verified.log`。Linux 原生复验继续单独跟踪。
+
+## Linux x86_64 容器复验
+
+在 Windows x64 的 Docker Desktop 中使用 Debian 12.14 和 Rust 1.95.0，按锁文件冷构建并执行同一隔离源码的 `language_paths` 与 `test_app`。语言路径 3 项及测试应用 12 项通过，包含 Linux 的拒绝通过应用符号链接发布用例。另有一项子进程夹具由父测试调用。证据见 `target/tmp/language-paths-linux/acceptance.log`，同目录的 `run.sh` 可复跑。独立 Linux 主机部署继续按目标平台验收。
