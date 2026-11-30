@@ -33,7 +33,7 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 正式候选复验须纳入这些变更和对应消费者。F08 的真实直连及独立供应商报表继续待验。
 
-Windows x64 使用 Rust 1.95.0 从固定源码 `e7263d273` 构建启用 `ai-gateway` 的 Release 主制品。配置缓存、18 语 Artisan 与 HTTP、路由矩阵及 43 项能力夹具均在同一份主制品上通过。对应源码的三语站点在根路径与 `/docs/` 均通过导航和浏览器验收。主制品 SHA-256 为 `8e7b52c84b2fa19b772d478051a135f6d8f27510b39522a3a7c226dd7a7f9b57`。证据位于 `target/tmp/ai-f09-e7263d273/`。该候选的独立 SDK 消费者复验仍待完成。
+Windows x64 使用 Rust 1.95.0 从固定源码 `e7263d273` 构建启用 `ai-gateway` 的 Release 主制品。配置缓存、18 语 Artisan 与 HTTP、路由矩阵及 43 项能力夹具均在同一份主制品上通过。对应源码的三语站点在根路径与 `/docs/` 均通过导航和浏览器验收。主制品 SHA-256 为 `8e7b52c84b2fa19b772d478051a135f6d8f27510b39522a3a7c226dd7a7f9b57`。证据位于 `target/tmp/ai-f09-e7263d273/`。同次构建的 Release SDK 库通过四个独立消费者的 54 个回环场景。Bedrock 普通流和工具流各 10 项，Mistral 普通与流式错误 28 项，Azure 毫秒级重试 6 项。库的 SHA-256 为 `56444108731d920dfd92b87d95bc56b771f276b15e3dd137882d8fea12ab0db0`。证据见 `target/tmp/ai-f09-e7263d273/sdk-s01/` 下的 `candidate-artifact-hashes.json`、`*-assertions.json` 和 `*-run.log`。
 
 以 SDK 和网关运行源码与 `08eaced10` 一致的隔离快照执行 Windows x64 Release 合并回归。SDK 的文本、工具及独立 Worker 共 64 项通过，网关 HTTP 与计数共 40 项通过。四个进程夹具由各自父用例启动。公共 HTTPS 图片夹具本轮按需跳过，相关实测见 G09。日志见 `target/tmp/ai-s01-bedrock-event/f10-current-release-regression.log`。
 
