@@ -218,14 +218,21 @@ async fn stream_metadata_distinguishes_buffered_and_streamed_bodies_and_propagat
         response.assert_streamed_content("wrong");
     });
     for mode in ["buffered", "replaced"] {
-        let response = app.get(&format!("/api/stream/{mode}")).await.unwrap();
+        let response = app
+            .get(&format!("/api/stream/{mode}"))
+            .await
+            .unwrap()
+            .with_exceptions([openrust::contracts::debug::SharedException::new(
+                std::io::Error::other("stream-response-diagnostic"),
+            )]);
         response.assert_not_streamed();
         fails(&response, |response| {
             response.assert_streamed();
         });
-        fails(&response, |response| {
-            response.streamed_content();
-        });
+        let failure = catch_unwind(AssertUnwindSafe(|| response.streamed_content())).unwrap_err();
+        let message = failure.downcast::<String>().unwrap();
+        assert!(message.contains("响应不是流响应或文件响应"));
+        assert!(message.contains("stream-response-diagnostic"));
     }
     let streamed_json = app.get("/api/stream/json").await.unwrap();
     streamed_json

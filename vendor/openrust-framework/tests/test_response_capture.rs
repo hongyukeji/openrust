@@ -47,12 +47,20 @@ fn delayed(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 fn app() -> TestApp {
     TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(|| {
-            Route::get("/size/{size}", sized)?;
-            Route::get("/pending", pending)?;
-            Route::get("/delayed", delayed)?;
-            Ok(())
-        }))
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({"locale": "en", "fallback_locale": "en"}),
+                )]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/size/{size}", sized)?;
+                Route::get("/pending", pending)?;
+                Route::get("/delayed", delayed)?;
+                Ok(())
+            }))
     })
     .unwrap()
 }

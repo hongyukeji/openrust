@@ -322,7 +322,11 @@ impl TestResponse {
 
     #[track_caller]
     pub fn streamed_content(&self) -> &[u8] {
-        assert!(self.response_kind.is_some(), "响应不是流响应或文件响应");
+        assert!(
+            self.response_kind.is_some(),
+            "响应不是流响应或文件响应\n{}",
+            self.response_diagnostic()
+        );
         &self.body
     }
 
