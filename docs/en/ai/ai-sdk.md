@@ -45,6 +45,8 @@ Use `agent(instructions).with_messages(history)` to include earlier turns. Build
 
 Use `Message::try_from(value)` to read a message from a JSON object. Supply a `role` of `user`, `assistant`, or `tool_result`, and a `content` string or `null`. The SDK represents `null` content as an empty string.
 
+When calling a `TextProvider` directly, use `AgentPrompt::contains` to check the current prompt text. Use `prompt.revise(text, None)` to change the text and keep the attachments, or pass `Some(attachments)` to replace them. Use `with_attachments` to replace only the attachments.
+
 In an HTTP route, return the default SDK SSE events with `agent(instructions).stream(prompt).await?.to_response()`. Use `into_stream()` to consume the events directly.
 
 Call `using_vercel_data_protocol(message_id)` before `to_response()` to return Vercel AI SDK UI text events. Call `using_agent_user_interaction_protocol(thread_id, run_id)` for AG-UI text events. Pass `None` to let the SDK provide IDs. Both formats include the end state and reported token usage. Use `using_protocol` to provide a custom renderer for the same Agent events.

@@ -119,6 +119,26 @@ pub struct AgentPrompt<'a> {
     pub structured_output: Option<StructuredOutput<'a>>,
 }
 
+impl<'a> AgentPrompt<'a> {
+    pub fn contains(&self, text: &str) -> bool {
+        !text.is_empty() && self.text.prompt.contains(text)
+    }
+
+    /// 使用新的提示词，可同时替换附件。
+    pub fn revise(mut self, prompt: &'a str, attachments: Option<&'a [Attachment]>) -> Self {
+        self.text.prompt = prompt;
+        if let Some(attachments) = attachments {
+            self.attachments = attachments;
+        }
+        self
+    }
+
+    pub fn with_attachments(mut self, attachments: &'a [Attachment]) -> Self {
+        self.attachments = attachments;
+        self
+    }
+}
+
 impl<'a> From<TextPrompt<'a>> for AgentPrompt<'a> {
     fn from(text: TextPrompt<'a>) -> Self {
         Self {

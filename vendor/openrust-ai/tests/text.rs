@@ -11,8 +11,9 @@ use openrust::{
     testing::TestApp,
 };
 use openrust_ai::{
-    Agent, Ai, AiError, AiManager, DocumentAttachment, Message, MessageRole, PromptOptions,
-    ProviderTarget, StreamEventData, agent, package_providers,
+    Agent, AgentPrompt, Ai, AiError, AiManager, DocumentAttachment, Message, MessageRole,
+    PromptOptions, ProviderTarget, StreamEventData, TextGenerationOptions, TextPrompt, agent,
+    package_providers,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -24,6 +25,70 @@ use tokio::{
 };
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
+
+#[tokio::test]
+async fn revised_agent_prompt_keeps_history_and_generation_options() -> TestResult {
+    let (url, requests) = upstream(
+        "POST",
+        "/private/v1/chat/completions",
+        vec![(200, json!({"choices":[{"message":{"content":"revised"}}]}))],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/revise", || async {
+                    let provider = Ai::text_provider(Some("deepseek")).unwrap();
+                    let history = [Message::user("Earlier")];
+                    let attachment =
+                        DocumentAttachment::from_bytes("report.pdf", b"%PDF-1.4".as_slice())
+                            .unwrap();
+                    let files = [attachment.into()];
+                    let mut prompt = AgentPrompt::from(TextPrompt {
+                        instructions: "Instructions",
+                        prompt: "Original input",
+                        model: provider.default_text_model().unwrap(),
+                        timeout: Some(Duration::from_secs(5)),
+                    })
+                    .with_attachments(&files);
+                    prompt.messages = &history;
+                    prompt.options = TextGenerationOptions {
+                        max_tokens: Some(16),
+                        ..Default::default()
+                    };
+                    assert!(prompt.contains("Original"));
+                    assert!(!prompt.contains("original"));
+                    assert!(!prompt.contains(""));
+                    let revised = prompt.revise("Revised input", None);
+                    assert_eq!(revised.attachments, &files);
+                    assert_eq!(revised.text.timeout, Some(Duration::from_secs(5)));
+                    let response = provider
+                        .generate(revised.revise("Revised input", Some(&[])))
+                        .await
+                        .unwrap();
+                    assert_eq!(response.text, "revised");
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "DEEPSEEK_URL={url}\nDEEPSEEK_API_KEY=local-fixture-key\nDEEPSEEK_MODEL=fixture-model\n"
+        ),
+    )?;
+    app.get("/revise").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests[0]["model"], "fixture-model");
+    assert_eq!(requests[0]["max_tokens"], 16);
+    assert_eq!(requests[0]["messages"][0]["content"], "Instructions");
+    assert_eq!(requests[0]["messages"][1]["content"], "Earlier");
+    assert_eq!(requests[0]["messages"][2]["content"], "Revised input");
+    Ok(())
+}
 
 #[test]
 fn message_conversion_validates_roles_and_accepts_null_content() -> TestResult {

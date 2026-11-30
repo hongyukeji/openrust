@@ -45,6 +45,8 @@ Artisan 使用應用程式目前的語言顯示連線和供應商診斷。可在
 
 使用 `Message::try_from(value)` 從 JSON 物件讀取訊息。`role` 可為 `user`、`assistant` 或 `tool_result`，`content` 可為字串或 `null`。SDK 將 `null` 內容表示為空字串。
 
+直接呼叫 `TextProvider` 時，可用 `AgentPrompt::contains` 檢查目前的提示詞。使用 `prompt.revise(text, None)` 可改寫提示詞並保留附件，傳入 `Some(attachments)` 可同時替換附件。只替換附件時使用 `with_attachments`。
+
 在 HTTP 路由中，可使用 `agent(instructions).stream(prompt).await?.to_response()` 回傳 SDK 的預設 SSE 事件。也可透過 `into_stream()` 消費事件。
 
 在 `to_response()` 之前呼叫 `using_vercel_data_protocol(message_id)` 可回傳 Vercel AI SDK UI 文字事件，呼叫 `using_agent_user_interaction_protocol(thread_id, run_id)` 可回傳 AG-UI 文字事件。傳入 `None` 時由 SDK 提供 ID。兩種格式都會附上結束狀態和上游回報的 Token 用量。應用程式可使用 `using_protocol` 自訂同一批 Agent 事件的輸出格式。
