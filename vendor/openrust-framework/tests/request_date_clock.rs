@@ -87,6 +87,34 @@ fn uri(input: &str, format: Option<&str>, timezone: Option<&str>) -> String {
 }
 
 #[tokio::test]
+async fn request_date_resets_only_named_timezones_from_the_input() -> TestResult {
+    let mut app = fixture()?;
+    for (input, format, expected) in [
+        (
+            "America/New_York 2024-04-03",
+            "e! Y-m-d",
+            "+09:00 Asia/Tokyo",
+        ),
+        ("UTC 2024-04-03", "e! Y-m-d", "+09:00 Asia/Tokyo"),
+        ("EST 2024-04-03", "e! Y-m-d", "-05:00 EST"),
+        ("+0530 2024-04-03", "O! Y-m-d", "+05:30 +05:30"),
+        (
+            "America/New_York 2024-04-03",
+            "e| Y-m-d",
+            "-04:00 America/New_York",
+        ),
+    ] {
+        app.get(&uri(input, Some(format), Some("Asia/Tokyo")))
+            .await?
+            .assert_ok()
+            .assert_exact_json(&serde_json::json!(format!(
+                "2024-04-03 00:00:00.000000 {expected}"
+            )));
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn request_date_matches_carbon_with_a_frozen_application_clock() -> TestResult {
     let mut app = fixture()?;
     app.travel_to(date("2024-12-31T23:41:22.123456Z"));

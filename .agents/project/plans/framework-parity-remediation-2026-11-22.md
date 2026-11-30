@@ -1637,3 +1637,5 @@ Validation 的 `json` 规则接受语法有效但超出有限浮点数范围的�
 使用独占 MySQL 8.4.13 实例和 `REQUIRE_MYSQL=1` 复跑 Windows x64 Validation HTTP 套件。首轮数据库夹具缺少语言配置，补齐英语和回退语言后 25 项通过，包含真实 HTTP 下的数据库写连接验证及 JSON 数字语法回归。隔离容器和匿名卷已回收。日志见 `target/tmp/eloquent-raw/validation-http-retest-mysql*.log`。
 
 显式日期格式 `!` 按 PHP 8.5.12 清除已读入的命名时区并恢复调用方时区，数字偏移和缩写继续生效。格式中的时区解析优先匹配缩写，UTC 按命名时区处理。首轮回归发现 EST 也存在于时区库，按固定扫描器的优先级修正后通过。Windows x64、Rust 1.95.0 的日期构造、格式匹配和 Validation 标量套件共 38 项通过。PHP 对照和回归日志见 `target/tmp/eloquent-raw/date-format-zone-reset*.log`。[固定 PHP 日期格式扫描器](https://raw.githubusercontent.com/php/php-src/php-8.5.12/ext/date/lib/parse_date.re)
+
+经 HTTP 测试应用复验时区重置，公开 `Request::date` 和 Request 门面得到一致的日期及偏移。指定 Asia/Tokyo 时，`!` 将输入的 America/New_York 和 UTC 重置为 Asia/Tokyo，保留 EST 和数字偏移。用 `|` 的对照保留命名时区。Windows x64、Rust 1.95.0 的日期构造、日期解析及请求日期套件共 20 项通过。日志见 `target/tmp/eloquent-raw/date-format-zone-reset-http.log`。
