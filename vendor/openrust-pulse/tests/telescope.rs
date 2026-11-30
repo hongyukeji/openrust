@@ -16,6 +16,36 @@ fn config(
     _: &openrust::config::Environment,
 ) -> Result<BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
     std::fs::write(root.join("metrics.sqlite"), []).unwrap();
+    let mut connection = json!({"driver":"sqlite","database":root.join("metrics.sqlite"),"max_connections":4,"busy_timeout":5000});
+    let driver = std::env::var("PULSE_TEST_DRIVER");
+    let url = match driver.as_deref() {
+        Ok("pgsql") => {
+            assert_eq!(std::env::var("REQUIRE_POSTGRES").as_deref(), Ok("1"));
+            Some(
+                std::env::var("TEST_POSTGRES_URL")
+                    .expect("isolated PostgreSQL fixture URL required"),
+            )
+        }
+        Ok("mysql") => {
+            assert_eq!(std::env::var("REQUIRE_MYSQL").as_deref(), Ok("1"));
+            Some(std::env::var("TEST_MYSQL_URL").expect("isolated MySQL fixture URL required"))
+        }
+        Ok("sqlite") | Err(std::env::VarError::NotPresent) => None,
+        driver => panic!("unexpected Pulse test driver {driver:?}"),
+    };
+    if let Some(url) = url {
+        let suffix = root
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_prefix("test-app-"))
+            .expect("TestApp 临时目录应带有独立后缀")
+            .to_ascii_lowercase();
+        connection = json!({
+            "url":url,
+            "prefix":format!("pt_{suffix}_"),
+            "prefix_indexes":driver.as_deref() == Ok("pgsql"),
+        });
+    }
     Ok(BTreeMap::from([
         (
             "app".into(),
@@ -23,7 +53,7 @@ fn config(
         ),
         (
             "database".into(),
-            json!({"default":"test","connections":{"test":{"driver":"sqlite","database":root.join("metrics.sqlite"),"max_connections":4,"busy_timeout":5000}}}),
+            json!({"default":"test","connections":{"test":connection}}),
         ),
         (
             "cache".into(),
