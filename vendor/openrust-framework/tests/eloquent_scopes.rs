@@ -326,6 +326,28 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let mut grouped = q()
+        .select(["id", "tenant"])
+        .group_by(&["id", "tenant"])
+        .having_not_null(&["tenant"])
+        .having_nested(|query| {
+            query
+                .having_between("tenant", [1.into(), 1.into()])
+                .or_having("id", "=", 2)
+        });
+    grouped.r#where("visible", "=", 1);
+    assert_eq!(ids(grouped.get().await.unwrap()), [1]);
+
+    let mut grouped = q()
+        .select_raw("count(*) as row_count", Vec::new())
+        .group_by_raw("tenant + ?", vec![3.into()])
+        .having_raw("count(*) > ?", vec![2.into()])
+        .or_having_raw("count(*) = ?", vec![1.into()]);
+    grouped.r#where("id", ">", 0);
+    let rows = grouped.get().await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get_attribute("row_count"), Some(&1.into()));
+
     let mut grouped = q().select(["id"]);
     grouped
         .r#where("id", "=", 0)

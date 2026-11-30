@@ -1180,6 +1180,131 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 按列分组。
+    #[must_use]
+    pub fn group_by(mut self, columns: &[&str]) -> Self {
+        self.query = self.query.group_by(columns);
+        self
+    }
+
+    /// 按带绑定参数的 SQL 表达式分组。
+    #[must_use]
+    pub fn group_by_raw(mut self, sql: &str, bindings: Vec<Value>) -> Self {
+        self.query = self.query.group_by_raw(sql, bindings);
+        self
+    }
+
+    /// 追加分组过滤条件。
+    #[must_use]
+    pub fn having(mut self, column: &str, operator: &str, value: impl Into<Value>) -> Self {
+        self.query = self.query.having(column, operator, value);
+        self
+    }
+
+    /// 用 OR 追加分组过滤条件。
+    #[must_use]
+    pub fn or_having(mut self, column: &str, operator: &str, value: impl Into<Value>) -> Self {
+        self.query = self.query.or_having(column, operator, value);
+        self
+    }
+
+    /// 追加分组范围条件。
+    #[must_use]
+    pub fn having_between(mut self, column: &str, bounds: [Value; 2]) -> Self {
+        self.query = self.query.having_between(column, bounds);
+        self
+    }
+
+    /// 追加分组范围条件。
+    #[must_use]
+    pub fn having_not_between(mut self, column: &str, bounds: [Value; 2]) -> Self {
+        self.query = self.query.having_not_between(column, bounds);
+        self
+    }
+
+    /// 追加分组范围条件。
+    #[must_use]
+    pub fn or_having_between(mut self, column: &str, bounds: [Value; 2]) -> Self {
+        self.query = self.query.or_having_between(column, bounds);
+        self
+    }
+
+    /// 追加分组范围条件。
+    #[must_use]
+    pub fn or_having_not_between(mut self, column: &str, bounds: [Value; 2]) -> Self {
+        self.query = self.query.or_having_not_between(column, bounds);
+        self
+    }
+
+    /// 追加分组空值条件。
+    #[must_use]
+    pub fn having_null(mut self, columns: &[&str]) -> Self {
+        self.query = self.query.having_null(columns);
+        self
+    }
+
+    /// 追加分组空值条件。
+    #[must_use]
+    pub fn having_not_null(mut self, columns: &[&str]) -> Self {
+        self.query = self.query.having_not_null(columns);
+        self
+    }
+
+    /// 追加分组空值条件。
+    #[must_use]
+    pub fn or_having_null(mut self, columns: &[&str]) -> Self {
+        self.query = self.query.or_having_null(columns);
+        self
+    }
+
+    /// 追加分组空值条件。
+    #[must_use]
+    pub fn or_having_not_null(mut self, columns: &[&str]) -> Self {
+        self.query = self.query.or_having_not_null(columns);
+        self
+    }
+
+    /// 追加一组带括号的分组过滤条件。
+    #[must_use]
+    pub fn having_nested(
+        mut self,
+        configure: impl FnOnce(query::Builder<'static>) -> query::Builder<'static>,
+    ) -> Self {
+        self.query = self.query.having_nested(configure);
+        self
+    }
+
+    /// 追加一组带括号的分组过滤条件。
+    #[must_use]
+    pub fn or_having_nested(
+        mut self,
+        configure: impl FnOnce(query::Builder<'static>) -> query::Builder<'static>,
+    ) -> Self {
+        self.query = self.query.or_having_nested(configure);
+        self
+    }
+
+    /// 加入已构造查询的 HAVING 条件组。
+    #[must_use]
+    pub fn add_nested_having_query(mut self, query: query::Builder<'_>, or: bool) -> Self {
+        self.query = self.query.add_nested_having_query(query, or);
+        self
+    }
+
+    /// 追加带绑定参数的 SQL 分组过滤条件。
+    #[must_use]
+    pub fn having_raw(mut self, sql: &str, bindings: Vec<Value>) -> Self {
+        self.query = self.query.having_raw(sql, bindings);
+        self
+    }
+
+    /// 追加带绑定参数的 SQL 分组过滤条件。
+    #[must_use]
+    pub fn or_having_raw(mut self, sql: &str, bindings: Vec<Value>) -> Self {
+        self.query = self.query.or_having_raw(sql, bindings);
+        self
+    }
+
     #[must_use]
     pub fn order_by(mut self, column: &str, direction: &str) -> Self {
         self.query = self.query.order_by(column, direction);
