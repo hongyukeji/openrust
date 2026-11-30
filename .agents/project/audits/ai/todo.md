@@ -517,6 +517,7 @@
   - [ ] 智谱 GLM。将 `openai-compatible` 连接指向 `https://open.bigmodel.cn/api/paas/v4`，用获准的 `ZAI_API_KEY` 和模型（官方示例 `glm-5.3`）复验 Chat Completions 普通、SSE 和结束用量。[智谱 OpenAI 兼容文档](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)
   - [ ] MiniMax。将 `openai-compatible` 连接指向 `https://api.minimax.io/v1`，用获准 API Key 和模型复验 Chat Completions 普通、SSE 与报告用量。官方 `MiniMax-M3.1-Flash` 需保留思考，按模型核对 `reasoning_split` 及 `stream_options.include_usage`。[MiniMax OpenAI SDK 文档](https://platform.minimax.io/docs/api-reference/text-openai-api)
     - [x] Windows x64 Release SDK 回环验证 MiniMax 具名连接出站携带 `reasoning_split: true` 和 `stream_options.include_usage: true`。SDK 在上游发送终帧前交付文本，随后保留用量帧的 4 输入和 2 输出 Token。DeepSeek 同批复验，文本套件 28 项通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-e12-chat-stream-usage-retry.log`。
+    - [x] Windows x64 Release SDK 经具名 MiniMax 兼容连接和 SQLite 会话验证流式工具续步。回环上游核对合并后的 `reasoning_content`、原调用 ID 和工具结果，下一轮普通请求也携带上一轮保存的助手推理。工具仅执行一次，推理字段未出现在 Vercel 文本流。DeepSeek 同批通过，工具套件 35 项通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-e12-minimax-tool-replay.log`。
 
 ## AI-07／GW-05 最终验收
 

@@ -3729,6 +3729,11 @@ async fn stop_middleware_preserves_completed_steps_and_usage() -> TestResult {
 
 #[tokio::test]
 async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestResult {
+    assert_openai_stream_tool_replay("deepseek", "chat").await?;
+    assert_openai_stream_tool_replay("minimax", "MiniMax-M3.1-Flash").await
+}
+
+async fn assert_openai_stream_tool_replay(provider: &str, model: &str) -> TestResult {
     fn continue_chat(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let id = request.route("id").unwrap().to_owned();
         Box::pin(async move {
@@ -3831,6 +3836,12 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
             .with_config(|base, env| {
                 let mut config = support::config(base, env)?;
                 let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["minimax"] = json!({
+                    "driver":"openai-compatible",
+                    "url":env.get_utf8("DEEPSEEK_URL")?,
+                    "key_env":"DEEPSEEK_API_KEY",
+                    "models":{"text":{"default":env.get_utf8("DEEPSEEK_MODEL")?}},
+                });
                 ai["conversations"]["generate_title"] = false.into();
                 config.insert("ai".into(), ai);
                 config.insert(
@@ -3908,7 +3919,7 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER=deepseek\nDEEPSEEK_URL={chat}\nDEEPSEEK_MODEL=chat\nDEEPSEEK_API_KEY=fixture-key\nOPENAI_URL={responses}\nOPENAI_MODEL=response\nOPENAI_API_KEY=fixture-key\n"
+            "AI_PROVIDER={provider}\nDEEPSEEK_URL={chat}\nDEEPSEEK_MODEL={model}\nDEEPSEEK_API_KEY=fixture-key\nOPENAI_URL={responses}\nOPENAI_MODEL=response\nOPENAI_API_KEY=fixture-key\n"
         ),
     )?;
     app.artisan(["migrate", "--force"])
@@ -3942,6 +3953,7 @@ async fn sdk_openai_streams_execute_tools_and_continue_with_same_call() -> TestR
         StatusCode::OK
     );
     let chat = chat_calls.await?;
+    assert!(chat.iter().all(|request| request["model"] == model));
     assert_eq!(chat[0]["stream_options"]["include_usage"], true);
     assert_eq!(
         chat[1]["messages"][1]["reasoning_content"],
