@@ -1126,13 +1126,32 @@ async fn verify_replication(config: Json, id: &str) {
             .all(|model| model.get_table() == "replica_articles_archive")
     );
     let children = HasMany::<ReplicaArticle, ReplicaArticle>::new("id", "parent_id");
+    db.statement(
+        "UPDATE replica_articles SET parent_id = 100 WHERE id = 2",
+        &[],
+    )
+    .await
+    .unwrap();
     refreshed.load_count("children", &children).await.unwrap();
-    assert!(
-        refreshed
-            .iter()
-            .all(|model| model.get_attribute("children_count") == Some(&0.into()))
+    assert_eq!(
+        refreshed[0].get_attribute("children_count"),
+        Some(&1.into())
     );
-    let mixed = openrust::database::eloquent::Collection::new(vec![
+    assert_eq!(
+        refreshed[1].get_attribute("children_count"),
+        Some(&0.into())
+    );
+    assert_eq!(
+        refreshed[2].get_attribute("children_count"),
+        Some(&1.into())
+    );
+    db.statement(
+        "UPDATE replica_articles SET parent_id = 1 WHERE id = 2",
+        &[],
+    )
+    .await
+    .unwrap();
+    let mut mixed = openrust::database::eloquent::Collection::new(vec![
         ReplicaArticle::from_state(archived.state().clone()),
         ReplicaArticle::from_state(source.state().clone()),
     ]);
@@ -1142,6 +1161,10 @@ async fn verify_replication(config: Json, id: &str) {
     ));
     assert!(matches!(
         mixed.fresh().await,
+        Err(DatabaseError::InvalidQuery("mixed model collection tables"))
+    ));
+    assert!(matches!(
+        mixed.load_count("children", &children).await,
         Err(DatabaseError::InvalidQuery("mixed model collection tables"))
     ));
     assert_eq!(
