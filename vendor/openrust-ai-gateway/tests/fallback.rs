@@ -153,8 +153,13 @@ async fn xai_credential_rejection_obeys_account_policy() -> TestResult {
                     "provider":"xai","model":"grok-fixture","endpoints":["responses"],
                     "fallbacks":[{"provider":"openai","model":"fallback-fixture"}]
                 });
+                gateway["models"]["xai-only"] = json!({
+                    "provider":"xai","model":"grok-fixture","endpoints":["responses"]
+                });
+                gateway["keys"]["caller"]["models"] = json!(["public", "xai-only"]);
                 if env.get("XAI_FALLBACK_FIXTURE").as_deref() == Some("true") {
-                    gateway["accounts"]["xai"] = json!({"fallback_on_unauthorized":true});
+                    gateway["accounts"]["xai"] =
+                        json!({"fallback_on_unauthorized":true,"cooldown_seconds":30});
                 }
                 Ok(values)
             })
@@ -185,6 +190,25 @@ async fn xai_credential_rejection_obeys_account_policy() -> TestResult {
                         .contains("upstream detail")
                 );
             }
+        }
+        if enabled {
+            let response = app
+                .call(
+                    http::Request::post("/v1/responses")
+                        .header("authorization", "Bearer caller-fixture")
+                        .header("content-type", "application/json")
+                        .body(Body::from(
+                            json!({"model":"xai-only","input":"auth"}).to_string(),
+                        ))?,
+                )
+                .await?;
+            assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+            assert_eq!(
+                response.json::<Value>()?["error"]["code"],
+                "upstream_unavailable"
+            );
+            let remaining: u32 = response.headers()["retry-after"].to_str()?.parse()?;
+            assert!((1..=30).contains(&remaining));
         }
         let log = fs::read_to_string(app.root().join("calls.log"))?;
         let rows: Vec<Value> = log
