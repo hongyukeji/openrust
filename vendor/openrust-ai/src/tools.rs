@@ -580,6 +580,7 @@ impl ToolRun {
             timeout: prompt.text.timeout,
             invocation_id: &self.invocation_id,
             tools: std::borrow::Cow::Borrowed(definitions),
+            replacement_tools: None,
         }
     }
 
@@ -703,13 +704,13 @@ impl ToolRun {
             validate_calls(&generated.response.tool_calls, &mut seen)?;
             let plan = plan_execution(
                 &generated.response.tool_calls,
-                tools,
+                generated.replacement_tools.as_ref().unwrap_or(tools),
                 Some(&generated.allowed),
                 final_step,
                 None,
             )?;
             if plan.requires_approval() {
-                let approval = plan.for_pause();
+                let approval = plan.for_pause(tools, generated.replacement_tools.as_ref())?;
                 let pending = self
                     .clone()
                     .pause(approvals, provider, prompt, generated, approval)
@@ -947,7 +948,27 @@ impl ExecutionPlan<'_> {
         !self.pending.is_empty()
     }
 
-    pub(crate) fn for_pause(self) -> ApprovalPlan {
+    pub(crate) fn for_pause(
+        self,
+        registered: &ToolHandlers,
+        replacements: Option<&ToolHandlers>,
+    ) -> AiResult<ApprovalPlan> {
+        // 审批恢复只会重新获取 Agent 声明的工具，不能替换成同名的其他实现。
+        if let Some(replacements) = replacements {
+            for (call, action) in self.calls.iter().zip(&self.actions) {
+                if matches!(action, ToolAction::Run { .. })
+                    && !registered.get(&call.name).is_some_and(|tool| {
+                        replacements
+                            .get(&call.name)
+                            .is_some_and(|replacement| Arc::ptr_eq(tool, replacement))
+                    })
+                {
+                    return Err(AiError::ApprovalNotResumable {
+                        pending: self.pending,
+                    });
+                }
+            }
+        }
         let invocation_ids = self
             .actions
             .into_iter()
@@ -956,10 +977,10 @@ impl ExecutionPlan<'_> {
                 _ => None,
             })
             .collect();
-        ApprovalPlan {
+        Ok(ApprovalPlan {
             pending: self.pending,
             invocation_ids,
-        }
+        })
     }
 
     fn apply_decisions(&mut self, decisions: &Decisions) -> AiResult<bool> {

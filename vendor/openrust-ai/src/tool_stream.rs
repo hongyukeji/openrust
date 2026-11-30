@@ -89,6 +89,7 @@ pub(crate) fn single_step_response(
                 result: crate::StepResult::Stream(stream),
                 model,
                 allowed: Default::default(),
+                replacement_tools: None,
                 choice: prompt.tool_choice.cloned(),
             }),
             approval_rejected: false,
@@ -166,7 +167,7 @@ fn events(
             return;
         }
         for step in first_step..=max_steps {
-            let PreparedStreamStep { result, model, allowed, choice } = match opened.take() {
+            let PreparedStreamStep { result, model, allowed, replacement_tools, choice } = match opened.take() {
                 Some(opened) => opened,
                 None => {
                     let request = prompt.as_prompt(0);
@@ -265,17 +266,19 @@ fn events(
             );
             observed.record(completed.model.clone(), completed.usage.clone(), completed.finish_reason, replay);
             let plan = || tools::plan_execution(
-                &completed.tool_calls, &registered, Some(&allowed), step == max_steps, None,
+                &completed.tool_calls, replacement_tools.as_ref().unwrap_or(&registered),
+                Some(&allowed), step == max_steps, None,
             );
             let execution = in_stream_scope(application.as_deref(), locale.as_deref(), async { plan() }).await??;
             if execution.requires_approval() {
-                let plan = execution.for_pause();
+                let plan = execution.for_pause(&registered, replacement_tools.as_ref())?;
                 let calls = completed.tool_calls.clone();
                 let pause = run.pause(
                     approvals.as_deref(), provider.as_ref(), prompt.as_prompt(0),
                     crate::middleware::CompletedStep {
                         response: completed,
                         allowed,
+                        replacement_tools,
                         requested_model: Some(model),
                     },
                     plan,

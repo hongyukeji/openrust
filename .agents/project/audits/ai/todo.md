@@ -458,6 +458,8 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] 补齐 `PendingStep::with_tools` 的应用工具替换。Windows x64 HTTP 回环验证普通请求执行同名替代实现，流式请求加入工具后回传原调用 ID，下一步恢复 Agent 工具清单。工具、UI 流和会话测试共 37 项通过，三语站点构建通过。[中间件契约](README.md#ai-03-单步-agent-中间件与-ai-04-模板)
+  - [ ] 核对中间件动态替换工具后的持久审批恢复。当前只允许从 Agent 注册工具重建待执行计划。
   - [x] 补齐公开 `PendingStep::with_max_tokens`。Windows x64 用真实 HTTP Agent 验证非流式逐步设置和清除上限、后续步沿用 Agent 默认值，以及流式请求覆写。工具和 UI 流共 35 项通过，三语文档构建和 12 项浏览器检查通过。[中间件契约](README.md#ai-03-单步-agent-中间件与-ai-04-模板)
   - [x] 补齐 `Message::try_from` 的 JSON 对象入口。Windows x64 验证三个角色、显式 `null` 及非法输入，通过 HTTP Agent 验证转换后的历史进入实际 Chat 请求。文本、会话和工具共 57 项通过，三语站点及浏览器检查通过。[消息契约](README.md#ai-02-多轮文本)
   - [x] Windows x64 HTTP 消费者经 `StreamableAgentResponse` 验证 `each` 暂停和继续、`then` 在完整消费后执行及晚注册时即刻执行，以及 `catch` 对类型化流错误只执行一次。成功回调核对正文、调用 ID 和 3／2 Token，失败回调收到脱敏的 `ProviderStatus(500)`。UI 流式套件通过，回环上游共处理六次请求。日志见 `target/tmp/ai-s01-chat/f01-stream-callbacks-windows.log`。

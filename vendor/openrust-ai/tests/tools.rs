@@ -3144,8 +3144,7 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
             .collect()
     }
 
-    #[derive(Default)]
-    struct RestrictLookup(Mutex<Vec<(usize, String)>>);
+    struct RestrictLookup(Mutex<Vec<(usize, String)>>, Arc<Lookup>);
 
     impl AgentMiddleware for RestrictLookup {
         fn handle<'a, 'step: 'a>(
@@ -3167,6 +3166,7 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
                             .with_instructions("Inspect the catalog")
                             .with_max_tokens(Some(32))
                             .with_provider_options(options(0.75))
+                            .with_tools(vec![self.1.clone()])?
                     }
                     1 => {
                         assert_eq!(step.usage.prompt_tokens, Some(2));
@@ -3210,7 +3210,9 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
             .with_routing(Routing::default().web(|| {
                 Route::get("/middleware", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
-                    let middleware = Arc::new(RestrictLookup::default());
+                    let replacement = Arc::new(Lookup(AtomicUsize::new(0)));
+                    let middleware =
+                        Arc::new(RestrictLookup(Mutex::default(), replacement.clone()));
                     let agent = agent("")
                         .with_tools(vec![tool.clone()])
                         .with_middleware(vec![middleware.clone()])
@@ -3226,7 +3228,8 @@ async fn agent_middleware_controls_each_step_without_replaying_disabled_tools() 
                     assert_eq!(response.text, "available (checked)");
                     assert_eq!(response.tool_results[1].id, "should_not_run");
                     assert!(response.tool_results[1].failed);
-                    assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                    assert_eq!(tool.0.load(Ordering::Relaxed), 0);
+                    assert_eq!(replacement.0.load(Ordering::Relaxed), 1);
                     assert!(matches!(
                         agent.stream("Check demo.").await,
                         Err(openrust_ai::AiError::StreamingMiddlewareNotSupported)
@@ -3273,10 +3276,10 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
     use futures_util::StreamExt;
     use openrust_ai::{AgentMiddleware, NextStreamStep, PendingStep, StepResult};
 
-    #[derive(Default)]
     struct Rewrite {
         calls: AtomicUsize,
         finished: Arc<AtomicUsize>,
+        lookup: Arc<Lookup>,
     }
 
     impl AgentMiddleware for Rewrite {
@@ -3289,6 +3292,9 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
                 self.calls.fetch_add(1, Ordering::Relaxed);
                 if step.prompt == "Stop fixture" {
                     return Ok(StepResult::stop());
+                }
+                if step.is_first_step() {
+                    return next.run(step.with_tools(vec![self.lookup.clone()])?).await;
                 }
                 let finished = self.finished.clone();
                 let step = step
@@ -3305,7 +3311,14 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
 
     let (url, requests) = http_fixture(
         "v1", "chat/completions", "authorization", "Bearer fixture-key",
-        vec![("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"streamed\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".into())],
+        vec![
+            ("text/event-stream", format!("data: {}\n\ndata: [DONE]\n\n", json!({
+                "choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_fixture","type":"function",
+                    "function":{"name":"lookup","arguments":"{\"sku\":\"demo\"}"}}]},
+                    "finish_reason":"tool_calls"}]
+            }))),
+            ("text/event-stream", "data: {\"choices\":[{\"delta\":{\"content\":\"streamed\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n".into()),
+        ],
     ).await;
     let mut app = TestApp::create(|builder| {
         builder
@@ -3313,9 +3326,14 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
             .with_config(support::config)
             .with_routing(Routing::default().web(|| {
                 Route::get("/stream-middleware", || async {
-                    let middleware = Arc::new(Rewrite::default());
-                    let prompt =
-                        agent("Original instructions").with_middleware(vec![middleware.clone()]);
+                    let middleware = Arc::new(Rewrite {
+                        calls: AtomicUsize::new(0),
+                        finished: Arc::new(AtomicUsize::new(0)),
+                        lookup: Arc::new(Lookup(AtomicUsize::new(0))),
+                    });
+                    let prompt = agent("Original instructions")
+                        .with_max_steps(2)
+                        .with_middleware(vec![middleware.clone()]);
                     for (input, expected) in [("Send fixture", "streamed"), ("Stop fixture", "")] {
                         let mut stream = prompt.stream(input).await.unwrap().into_stream();
                         let mut text = String::new();
@@ -3326,8 +3344,9 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
                         }
                         assert_eq!(text, expected);
                     }
-                    assert_eq!(middleware.calls.load(Ordering::Relaxed), 2);
+                    assert_eq!(middleware.calls.load(Ordering::Relaxed), 3);
                     assert_eq!(middleware.finished.load(Ordering::Relaxed), 1);
+                    assert_eq!(middleware.lookup.0.load(Ordering::Relaxed), 1);
                     "verified"
                 })?;
                 Ok(())
@@ -3341,11 +3360,14 @@ async fn streaming_middleware_rewrites_the_model_and_can_stop_before_dispatch() 
     )?;
     app.get("/stream-middleware").await?.assert_ok();
     let requests = requests.await?;
-    assert_eq!(requests.len(), 1);
-    assert_eq!(requests[0]["model"], "rewritten");
-    assert_eq!(requests[0]["max_tokens"], 24);
-    assert_eq!(requests[0]["messages"][0]["content"], "Use the fixture");
-    assert_eq!(requests[0]["messages"][1]["content"], "Send fixture");
+    assert_eq!(requests.len(), 2);
+    assert_eq!(requests[0]["tools"][0]["function"]["name"], "lookup");
+    assert!(requests[1].get("tools").is_none());
+    assert_eq!(requests[1]["model"], "rewritten");
+    assert_eq!(requests[1]["max_tokens"], 24);
+    assert_eq!(requests[1]["messages"][0]["content"], "Use the fixture");
+    assert_eq!(requests[1]["messages"][1]["content"], "Send fixture");
+    assert_eq!(requests[1]["messages"][3]["tool_call_id"], "call_fixture");
     Ok(())
 }
 

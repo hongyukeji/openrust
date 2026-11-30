@@ -9,7 +9,9 @@ use openrust::{
 use crate::{
     AgentPrompt, AiError, AiResult, Attachment, Message, ProviderOptions, StepEvent,
     StepEventStream, StepResponse, StructuredOutput, TextGenerationOptions, TextPrompt,
-    TextProvider, ToolChoice, ToolDefinition, ToolStep, Usage, events::StepObservation,
+    TextProvider, Tool, ToolChoice, ToolDefinition, ToolStep, Usage,
+    events::StepObservation,
+    tools::{self, ToolHandlers},
 };
 
 /// Agent 中间件可以读取、修改或拦截单个模型生成步骤。
@@ -119,6 +121,7 @@ pub struct PendingStep<'a> {
     pub timeout: Option<Duration>,
     pub invocation_id: &'a str,
     pub(crate) tools: Cow<'a, [ToolDefinition]>,
+    pub(crate) replacement_tools: Option<ToolHandlers>,
 }
 
 impl<'a> PendingStep<'a> {
@@ -168,6 +171,14 @@ impl<'a> PendingStep<'a> {
 
     pub fn tools(&self) -> &[ToolDefinition] {
         &self.tools
+    }
+
+    /// 替换当前步骤发送给模型并可执行的应用工具。
+    pub fn with_tools(mut self, tools: Vec<Arc<dyn Tool>>) -> AiResult<Self> {
+        let (definitions, handlers) = tools::prepare(tools)?;
+        self.tools = Cow::Owned(definitions);
+        self.replacement_tools = Some(handlers);
+        Ok(self)
     }
 
     pub fn only_tools(mut self, names: &[&str]) -> Self {
@@ -377,6 +388,7 @@ struct StreamStepContext<'a> {
     provider: &'a dyn TextProvider,
     model: String,
     allowed: BTreeSet<String>,
+    replacement_tools: Option<ToolHandlers>,
     choice: Option<ToolChoice>,
     attempted: bool,
 }
@@ -385,6 +397,7 @@ pub(crate) struct PreparedStreamStep {
     pub(crate) result: StepResult,
     pub(crate) model: String,
     pub(crate) allowed: BTreeSet<String>,
+    pub(crate) replacement_tools: Option<ToolHandlers>,
     pub(crate) choice: Option<ToolChoice>,
 }
 
@@ -397,6 +410,7 @@ pub(crate) async fn generate_stream_step(
         provider,
         model: step.model.to_string(),
         allowed: step.tools.iter().map(|tool| tool.name.clone()).collect(),
+        replacement_tools: None,
         choice: step.tool_choice.clone(),
         attempted: false,
     };
@@ -410,9 +424,11 @@ pub(crate) async fn generate_stream_step(
     let result = pipeline
         .then_with(&mut context, |step, context| {
             Box::pin(async move {
+                let mut step = step;
                 step.validate()?;
                 context.model = step.model.to_string();
                 context.allowed = step.tools.iter().map(|tool| tool.name.clone()).collect();
+                context.replacement_tools = step.replacement_tools.take();
                 context.choice = step.tool_choice.clone();
                 context.attempted = true;
                 crate::tool_stream::stream_step(
@@ -434,6 +450,7 @@ pub(crate) async fn generate_stream_step(
         result,
         model: context.model,
         allowed: context.allowed,
+        replacement_tools: context.replacement_tools,
         choice: context.choice,
     })
 }
@@ -441,6 +458,7 @@ pub(crate) async fn generate_stream_step(
 pub(crate) struct CompletedStep {
     pub(crate) response: StepResponse,
     pub(crate) allowed: BTreeSet<String>,
+    pub(crate) replacement_tools: Option<ToolHandlers>,
     pub(crate) requested_model: Option<String>,
 }
 
@@ -448,6 +466,7 @@ struct StepContext<'a> {
     provider: &'a dyn TextProvider,
     requested_model: Option<String>,
     allowed: BTreeSet<String>,
+    replacement_tools: Option<ToolHandlers>,
     observation: Option<StepObservation>,
 }
 
@@ -460,6 +479,7 @@ pub(crate) async fn generate_step(
         provider,
         requested_model: None,
         allowed: BTreeSet::new(),
+        replacement_tools: None,
         observation: None,
     };
     let mut pipeline = Pipeline::send(step);
@@ -472,7 +492,9 @@ pub(crate) async fn generate_step(
     let response = pipeline
         .then_with(&mut context, |step, context| {
             Box::pin(async move {
+                let mut step = step;
                 step.validate()?;
+                context.replacement_tools = step.replacement_tools.take();
                 let choice = step.tool_choice.as_ref();
                 context
                     .allowed
@@ -559,6 +581,7 @@ pub(crate) async fn generate_step(
     Ok(CompletedStep {
         response: response?,
         allowed: context.allowed,
+        replacement_tools: context.replacement_tools,
         requested_model: context.requested_model,
     })
 }
