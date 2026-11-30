@@ -199,6 +199,7 @@ async fn gemini_file_attachment_uses_owned_file_data() -> TestResult {
 
 async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
     use openrust::http::client::{Factory, Response as ClientResponse};
+    use openrust::support::facades::Config;
     use openrust_ai::{ConversationParticipant, RemembersConversations};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -227,7 +228,7 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
                     let file = openrust_ai::Files::get("report", Some("gemini"))
                         .await
                         .unwrap();
-                    let agent = agent("").with_messages([Message::user_with_attachments(
+                    let attached = agent("").with_messages([Message::user_with_attachments(
                         "Read the report",
                         [file.attachment().unwrap()],
                     )]);
@@ -237,10 +238,10 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
                             model: Some("fixture"),
                             ..Default::default()
                         };
-                        let reply = agent.prompt_with("Continue", options).await;
+                        let reply = attached.prompt_with("Continue", options).await;
                         if allowed {
                             assert_eq!(reply.unwrap().text, "ok");
-                            let mut stream = agent
+                            let mut stream = attached
                                 .stream_with("Continue", options)
                                 .await
                                 .unwrap()
@@ -261,7 +262,7 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
                         } else {
                             assert!(matches!(reply, Err(AiError::AttachmentsNotSupported)));
                             assert!(matches!(
-                                agent.stream_with("Continue", options).await,
+                                attached.stream_with("Continue", options).await,
                                 Err(AiError::AttachmentsNotSupported)
                             ));
                         }
@@ -289,6 +290,31 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
                             .text,
                         "ok"
                     );
+                    Config::set("ai.providers.gemini.key_env", "GEMINI_FILE_ROTATED_KEY".into())
+                        .unwrap();
+                    Ai::manager().unwrap().forget_instance("gemini");
+                    let options = file_options("gemini");
+                    assert!(matches!(
+                        Box::pin(resume().prompt_with("Follow up", options)).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    assert!(matches!(
+                        attached.stream_with("Continue", options).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    let refreshed = openrust_ai::Files::get("report", Some("gemini"))
+                        .await
+                        .unwrap();
+                    let refreshed = openrust_ai::agent("").with_messages([
+                        Message::user_with_attachments(
+                            "Read the report",
+                            [refreshed.attachment().unwrap()],
+                        ),
+                    ]);
+                    assert_eq!(
+                        refreshed.prompt_with("Continue", options).await.unwrap().text,
+                        "ok"
+                    );
                     "verified"
                 })?;
                 Ok(())
@@ -297,7 +323,7 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "GEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY=fixture-key\nGEMINI_FILE_TEST_INTERACTIONS={interactions}\n"
+            "GEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY=fixture-key\nGEMINI_FILE_ROTATED_KEY=rotated-key\nGEMINI_FILE_TEST_INTERACTIONS={interactions}\n"
         ),
     )?;
     app.artisan(["migrate", "--force"])
@@ -307,7 +333,10 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
     factory.fake(move |request| {
-        observed.fetch_add(1, Ordering::SeqCst);
+        let call = observed.fetch_add(1, Ordering::SeqCst);
+        let key = if call < 5 { "fixture-key" } else { "rotated-key" };
+        assert_eq!(request.headers()["x-goog-api-key"], key);
+        assert_eq!(request.url().path() == "/v1beta/files/report", matches!(call, 0 | 5));
         let body = match request.url().path() {
             "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE",
                 "uri":"https://generativelanguage.googleapis.com/v1beta/files/report"}),
@@ -351,7 +380,7 @@ async fn assert_gemini_file_attachment(interactions: bool) -> TestResult {
         Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
     });
     app.get("/gemini-file").await?.assert_ok();
-    assert_eq!(calls.load(Ordering::SeqCst), 5);
+    assert_eq!(calls.load(Ordering::SeqCst), 7);
     Ok(())
 }
 
