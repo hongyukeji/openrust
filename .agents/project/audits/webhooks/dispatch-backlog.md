@@ -9,3 +9,5 @@
 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 以真实 HTTP 生成两个不同的可恢复记录，再用真实 Artisan 验证空范围、精确批次、截断、最早时间、活跃领取排除、显式预演要求和无写回。独立 Worker 复验队列故障后恢复、并发扫描竞争、服务退出及独立租约。同时回归接收路由、缓存和持久重放。包契约、应用与包严格 Clippy、格式和三语文档通过。
 
 同一制品另复跑 SQLite 单节点，以及 PostgreSQL／MySQL 各搭配 database、Redis 8.10.3 队列与调度缓存的同主机双节点。五组实测真实 HTTP、独立 Worker、缓存、进程退出与接管、共享附件、限额和同步／异步派发。
+
+在 Windows x64 上使用 `d50065ec2` 叠加队列断连及出站预演修复的 Release，配置不可用的默认队列，复验普通 `webhook-client:recover --pretend`。SQLite 的批次上限为 1，报告 1 个候选。隔离 PostgreSQL 18.7 和 MySQL 8.4.13 的两个批次上限及空范围分别报告 1、2、0 个候选，与积压预览一致。SQLite 比对整库转储，另外两库逐轮比对接收记录、派发意图、投递及待处理和失败队列，数据一致。日志见 `target/tmp/native-win-d50065ec2/webhook-backlog/` 下的 `client-pretend.log`、`client-pretend-pg.log` 和 `client-pretend-mysql.log`。
