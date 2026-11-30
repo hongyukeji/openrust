@@ -384,3 +384,5 @@ Windows x64 九扩展 Release 候选 `d50065ec2` 在独立 SQLite 副本通过 `
 原生 Windows x64 九扩展候选 `d50065ec2` 在隔离 PostgreSQL 18.7 和 MySQL 8.4.13 上通过内容审核回调关联墓碑的迁移验收。未到期墓碑使清理报告 0，并阻止指定迁移回滚。两库逐项核对墓碑及迁移账本。夹具回拨到期时间后，Artisan 清理一条墓碑，随后回滚只移除墓碑表及对应迁移记录。重新迁移建成空表并恢复原账本，复跑报告无待迁移项。日志位于 `target/tmp/native-win-d50065ec2/tombstone/verify-rollback-*.log`。
 
 同一 Windows x64 候选在独立 SQLite 实例补验两个租户的到期墓碑。两个墓碑均到期时，Artisan 仍拒绝回滚。清理第一个租户后，第二个租户的墓碑继续阻止回滚，两次拒绝均保留原迁移账本。两个租户分别清理后，指定迁移成功回滚并重建空表，原账本恢复，复跑无待迁移项，SQLite 完整性检查通过。日志见 `target/tmp/native-win-d50065ec2/tombstone/verify-rollback-sqlite.log`。
+
+复用冻结提交 `6a7874a3c` 的九扩展 Release 镜像，在 Windows x64 Docker Desktop 的 Linux ARM64 仿真环境中补验并发清理。从空 SQLite 执行 58 项迁移。每轮四个独立 Artisan 容器各最多清理两条，三轮按到期顺序共移除 11 条到期墓碑，命令报告合计与数据库删除量一致。未到期墓碑及其他租户、其他应用的到期墓碑均保留，清空后并发重跑全部报告零条。日志见 `target/tmp/goal-extension-linux-current-release/moderation-tombstone-arm64.log`。真实供应商回调和跨物理主机验收仍按 CM-04 跟踪。
