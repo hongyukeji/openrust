@@ -1400,6 +1400,8 @@ TestResponse 的 JSON 全量无错误断言区分缺失的错误字段与显式�
 
 TestResponse 的 `streamed_content` 在普通响应或流内容被替换的响应上失败时，使用与其他响应断言相同的诊断，包含已捕获的异常。固定 Laravel 的该入口同样经响应诊断报告类型不符。首次加入 Windows x64 捕获回归时，三个夹具受默认语言配置影响，在读取响应流前失败。为捕获夹具显式配置 BCP 47 语言后，Rust 1.95.0 的三个响应集成目标通过 45 项，包括体积上限、超时取消和后续请求恢复。日志见 `target/tmp/test-response-header-contains/stream-diagnostic-rust.log`。
 
+TestResponse 的 `assert_location` 将合法 UTF-8 的 Location 交给原有 URL 生成器规范化。真实 HTTP 用例验证中文相对路径与应用绝对地址等价、不同中文路径失败、非法 UTF-8 失败及缺失头的空地址回退。Windows x64、Rust 1.95.0 的三个响应集成目标通过 45 项。日志见 `target/tmp/test-response-header-contains/utf8-location-rust.log`。
+
 Validation 的 ASCII 规则按固定上游接受可打印 ASCII 以及 TAB、LF、CR、0x10 和 0x13，拒绝 NUL、DEL 和非 ASCII 字符。Windows x64、Rust 1.95.0 的标量验证通过 9 项，真实 HTTP 定向验证通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-ascii-*.log。[固定 Laravel 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L159) 和 [portable-ascii 字节范围](https://github.com/voku/portable-ascii/blob/2.0.3/src/voku/helper/ASCII.php#L177)。
 
 Validation 的 ulid 入口复用 Str::is_ulid。Windows x64、Rust 1.95.0 的标量套件通过 10 项，新增用例逐字符核对固定字母表，验证首位上界、长度和非字符串输入。日志位于 target/tmp/moderation-win-02f9871d9/validation-ulid-alphabet.log。[固定上游验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L2573) 和 [Symfony ULID](https://github.com/symfony/uid/blob/v7.4.0/Ulid.php#L44)。

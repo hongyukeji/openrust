@@ -25,6 +25,12 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
                 http::HeaderValue::from_bytes(b"/\xff").unwrap(),
             ));
         }
+        if mode == "utf8-location" {
+            return Ok(Response::new(StatusCode::FOUND, Body::empty()).header(
+                http::header::LOCATION,
+                http::HeaderValue::from_bytes("/api/target/中文".as_bytes()).unwrap(),
+            ));
+        }
         if mode == "missing-location" {
             return Ok(Response::new(StatusCode::FOUND, Body::empty()));
         }
@@ -142,6 +148,11 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
     let opaque = app.get("/api/redirect/opaque-location").await.unwrap();
     fails(&opaque, |response| {
         response.assert_redirect(Some("http://example.test"));
+    });
+    let utf8 = app.get("/api/redirect/utf8-location").await.unwrap();
+    utf8.assert_redirect(Some("http://example.test/api/target/中文"));
+    fails(&utf8, |response| {
+        response.assert_location("/api/target/其他");
     });
     app.get("/api/redirect/missing-location")
         .await

@@ -27,7 +27,7 @@ impl TestResponse {
             .headers
             .get("location")
             .map(|header| {
-                header.to_str().unwrap_or_else(|_| {
+                std::str::from_utf8(header.as_bytes()).unwrap_or_else(|_| {
                     panic!(
                         "重定向地址无法读作 HTTP 头字段文本\n{}",
                         self.response_diagnostic()
