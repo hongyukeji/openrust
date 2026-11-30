@@ -1585,6 +1585,7 @@ async fn ark_count_uses_native_tokenization_for_literal_text_only() -> Result<()
 
 #[tokio::test]
 async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<(), TestError> {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let router = axum::Router::new().route(
@@ -1592,6 +1593,17 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
         axum::routing::post(|headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
             assert_eq!(headers["authorization"], "Bearer kimi-fixture");
             let body: Value = serde_json::from_slice(&bytes).unwrap();
+            if body["messages"][0]["content"].is_array() {
+                assert_eq!(body, json!({"model":"kimi-k3.1-pro","messages":[
+                    {"role":"user","content":[
+                        {"type":"text","text":"图片前"},
+                        {"type":"image_url","image_url":{"url":format!("data:image/png;base64,{PNG}")}},
+                        {"type":"text","text":"图片后"}
+                    ]}
+                ]}));
+                return ([(http::header::CONTENT_TYPE, "application/json")],
+                    json!({"data":{"total_tokens":42}}).to_string());
+            }
             if body["messages"][0]["role"] == "system" {
                 assert_eq!(body, json!({"model":"kimi-k3.1-pro","messages":[
                     {"role":"system","content":" 指令 "},
@@ -1665,10 +1677,42 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
         assert_eq!(response.status(), StatusCode::OK, "{path}");
         assert_eq!(response.headers()["token-count-scope"], "text-only");
         assert_eq!(response.json::<Value>()?["input_tokens"], 12);
+
+        for (invalid, expected) in [(false, StatusCode::OK), (true, StatusCode::BAD_REQUEST)] {
+            let body = if responses {
+                let url = if invalid {
+                    "https://example.invalid/image.png".into()
+                } else {
+                    format!("data:image/png;base64,{PNG}")
+                };
+                json!({"model":"kimi-count","input":[{"role":"user","content":[
+                    {"type":"input_text","text":"图片前"},
+                    {"type":"input_image","image_url":url},
+                    {"type":"input_text","text":"图片后"}
+                ]}]})
+            } else {
+                let mime = if invalid { "image/jpeg" } else { "image/png" };
+                json!({"model":"kimi-count","messages":[{"role":"user","content":[
+                    {"type":"text","text":"图片前"},
+                    {"type":"image","source":{"type":"base64","media_type":mime,"data":PNG}},
+                    {"type":"text","text":"图片后"}
+                ]}]})
+            };
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer kimi-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), expected, "{path}/{invalid}");
+            if !invalid {
+                assert_eq!(response.headers()["token-count-scope"], "text-and-images");
+                assert_eq!(response.json::<Value>()?["input_tokens"], 42);
+            }
+        }
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
     let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(rows.len(), 10);
+    assert_eq!(rows.len(), 12);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizers/estimate-token-count"
             && row["context"]["input_tokens"].is_null()

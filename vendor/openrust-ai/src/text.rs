@@ -26,6 +26,7 @@ use openrust::{
         HttpFuture,
         client::{self, Factory, Part, Response, WebSocket, WebSocketConfig},
     },
+    support::Str,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -455,6 +456,10 @@ pub trait TextProvider: Send + Sync {
         false
     }
 
+    fn relay_count_scope(&self, endpoint: TextEndpoint, _body: &Value) -> Option<&'static str> {
+        self.relay_count_is_text_only(endpoint).then_some("text-only")
+    }
+
     /// 是否必须在协议转换前拒绝多条消息或多个内容块。
     fn relay_count_requires_single_text_block(&self, endpoint: TextEndpoint) -> bool {
         self.relay_count_is_text_only(endpoint)
@@ -682,6 +687,12 @@ pub(crate) struct OpenAiTextProvider {
 }
 
 impl OpenAiTextProvider {
+    fn kimi_count(&self, endpoint: TextEndpoint) -> bool {
+        endpoint == TextEndpoint::CountResponseTokens
+            && matches!(self.protocol, OpenAiProtocol::ChatCompletions)
+            && self.connection.kimi_token_estimation()
+    }
+
     pub(crate) fn new(
         protocol: OpenAiProtocol,
         config: Value,
@@ -1470,13 +1481,26 @@ impl TextProvider for OpenAiTextProvider {
 
     fn supports_inline_media_count(&self, endpoint: TextEndpoint) -> bool {
         endpoint == TextEndpoint::CountResponseTokens
-            && matches!(self.protocol, OpenAiProtocol::Responses)
+            && (matches!(self.protocol, OpenAiProtocol::Responses) || self.kimi_count(endpoint))
+    }
+
+    fn relay_count_scope(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
+        self.relay_count_is_text_only(endpoint).then(|| {
+            if self.kimi_count(endpoint) && body["input"].as_array().is_some_and(|items| {
+                items.iter().any(|item| item["content"].as_array().is_some_and(|parts| {
+                    parts.iter().any(|part| part["type"] == "input_image")
+                }))
+            }) {
+                "text-and-images"
+            } else {
+                "text-only"
+            }
+        })
     }
 
     fn relay_count_requires_single_text_block(&self, endpoint: TextEndpoint) -> bool {
         self.relay_count_is_text_only(endpoint)
-            && !(matches!(self.protocol, OpenAiProtocol::ChatCompletions)
-                && self.connection.kimi_token_estimation())
+            && !self.kimi_count(endpoint)
     }
 
     fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {
@@ -1494,10 +1518,8 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
-        if self.relay_count_is_text_only(endpoint) && self.connection.kimi_token_estimation()
-            && matches!(self.protocol, OpenAiProtocol::ChatCompletions)
-        {
-            return kimi_count_messages(body).is_none().then_some("Kimi 计数仅接收文本消息和系统指令");
+        if self.kimi_count(endpoint) {
+            return kimi_count_messages(body).is_none().then_some("Kimi 计数仅接收文本消息、系统指令和用户消息中的内联图片");
         }
         (self.relay_count_is_text_only(endpoint) && literal_count_text(body).is_none())
             .then_some("裸文本计数仅接收单条用户文本")
@@ -1513,7 +1535,7 @@ impl TextProvider for OpenAiTextProvider {
             }
             if self.relay_count_is_text_only(endpoint) {
                 let xai = matches!(self.protocol, OpenAiProtocol::Xai);
-                let kimi = !xai && self.connection.kimi_token_estimation();
+                let kimi = self.kimi_count(endpoint);
                 let payload = if kimi {
                     let messages = kimi_count_messages(&body).ok_or(AiError::InvalidPrompt)?;
                     json!({"model":body["model"],"messages":messages})
@@ -2171,24 +2193,57 @@ fn kimi_count_messages(body: &Value) -> Option<Vec<Value>> {
             return None;
         }
         let content = &message["content"];
-        let text = if let Some(text) = content.as_str() {
-            text.to_owned()
+        let content = if content.is_string() {
+            content.clone()
         } else {
-            let mut text = String::new();
-            for part in content.as_array().filter(|parts| !parts.is_empty())? {
-                let kind = part["type"].as_str()?;
-                if !(kind == "input_text" || (role == "assistant" && kind == "output_text"))
-                    || part.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "text"))
-                {
-                    return None;
-                }
-                text.push_str(part["text"].as_str()?);
-            }
-            text
+            kimi_count_content(role, content.as_array().filter(|parts| !parts.is_empty())?)?
         };
-        messages.push(json!({"role":role,"content":text}));
+        messages.push(json!({"role":role,"content":content}));
     }
     Some(messages)
+}
+
+fn kimi_count_content(role: &str, parts: &[Value]) -> Option<Value> {
+    let mut content = Vec::with_capacity(parts.len());
+    let mut text = String::new();
+    let mut has_images = false;
+    for part in parts {
+        match part["type"].as_str()? {
+            "input_image" if role == "user" => {
+                let url = kimi_count_image_url(part)?;
+                content.push(json!({"type":"image_url","image_url":{"url":url}}));
+                has_images = true;
+            }
+            kind @ ("input_text" | "output_text") if kind == "input_text" || role == "assistant" => {
+                if part.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "text")) {
+                    return None;
+                }
+                let value = part["text"].as_str()?;
+                text.push_str(value);
+                content.push(json!({"type":"text","text":value}));
+            }
+            _ => return None,
+        }
+    }
+    Some(if has_images { Value::Array(content) } else { Value::String(text) })
+}
+
+fn kimi_count_image_url(part: &Value) -> Option<&str> {
+    if part.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "image_url" | "detail" | "file_id"))
+        || !part["file_id"].is_null()
+        || !matches!(part["detail"].as_str(), None | Some("auto"))
+    {
+        return None;
+    }
+    let url = part["image_url"].as_str()?;
+    let (mime, encoded) = url.strip_prefix("data:")?.split_once(";base64,")?;
+    if !matches!(mime, "image/png" | "image/jpeg")
+        || encoded.len() > crate::attachments::MAX_ATTACHMENT_BYTES.div_ceil(3) * 4
+    {
+        return None;
+    }
+    let image = crate::ImageAttachment::from_bytes(Str::from_base64(encoded).ok()?).ok()?;
+    (image.mime() == mime).then_some(url)
 }
 
 pub(crate) fn literal_count_text(body: &Value) -> Option<&str> {

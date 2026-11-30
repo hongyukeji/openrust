@@ -198,6 +198,8 @@ For Volcengine Ark, set `allow_text_token_count` to `true` on a public model usi
 
 For Kimi, use the `kimi` connection with `MOONSHOT_API_KEY` and enable `allow_text_token_count` on the public model. Both endpoints send system instructions and ordered text messages to Kimi’s `tokenizers/estimate-token-count` API and return its estimate with `Token-Count-Scope: text-only`. Use `KIMI_URL` to override the connection base URL. [Kimi Estimate Tokens](https://platform.kimi.ai/docs/api/estimate)
 
+Inline PNG and JPEG in user messages are supported with the same opt-in. Image requests return `Token-Count-Scope: text-and-images`. Use a Base64 data URL in Responses or a Base64 image source in Messages.
+
 For MiniMax conversation estimates, configure a named connection with `driver: "openai"`, `url: "https://api.minimax.io/v1"`, and `key_env: "MINIMAX_API_KEY"`. Map a public model to `MiniMax-M3.1-Flash` with the `responses/input_tokens` and `messages/count_tokens` endpoints. Both send the conversation history and system instructions to MiniMax’s Responses count endpoint. [MiniMax Estimate Input Tokens](https://platform.minimax.io/docs/api-reference/responses-input-tokens)
 
 Set `unversioned_paths` to `true` in `config/ai_gateway.rs` to enable the following aliases. They share authorization, limits, model aliases, and usage records with the corresponding `/v1` routes. Rebuild the route cache after changing the setting.

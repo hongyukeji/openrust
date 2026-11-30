@@ -1374,6 +1374,7 @@ async fn relay_request(
                 continue 'targets;
             }
         }
+        let count_scope = target.provider.relay_count_scope(upstream_endpoint, &payload);
         let charges = gateway
             .charge_plan(key, &name, target, upstream_endpoint, &payload)
             .map(|plan| {
@@ -1628,11 +1629,11 @@ async fn relay_request(
                 .await;
                 return response.map(|response| {
                     if response.status().is_success()
-                        && target.provider.relay_count_is_text_only(upstream_endpoint)
+                        && let Some(scope) = count_scope
                     {
                         response.header(
                             header::HeaderName::from_static("token-count-scope"),
-                            HeaderValue::from_static("text-only"),
+                            HeaderValue::from_static(scope),
                         )
                     } else {
                         response
