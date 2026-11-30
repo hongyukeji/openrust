@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "Die Rechnungskennung, Version oder der Zeitraum ist ungültig.",
+  "billing_report_entries_invalid": "Rechnungsposten sind ungültig oder doppelt vorhanden.",
+  "billing_report_revision_conflict": "Dieselbe Rechnungsversion enthält unterschiedliche Daten.",
   "billing_upstream_client_failed": "Der Client für den Organisationskostenbericht konnte nicht initialisiert werden.",
   "billing_upstream_fetch_failed": "Der OpenAI-Organisationskostenbericht konnte nicht abgerufen werden.",
   "billing_upstream_invalid": "Der OpenAI-Organisationskostenbericht enthält ein ungültiges Zeitintervall, Projekt oder einen ungültigen Betrag.",

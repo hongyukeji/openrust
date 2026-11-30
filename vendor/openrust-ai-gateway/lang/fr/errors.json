@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "L’identifiant, la révision ou la période de la facture est invalide.",
+  "billing_report_entries_invalid": "Des lignes de facture sont invalides ou en double.",
+  "billing_report_revision_conflict": "La même révision de facture contient des données différentes.",
   "billing_upstream_client_failed": "Impossible d’initialiser le client du rapport de coûts de l’organisation.",
   "billing_upstream_fetch_failed": "Impossible de récupérer le rapport de coûts de l’organisation OpenAI.",
   "billing_upstream_invalid": "Le rapport de coûts de l’organisation OpenAI contient une période, un projet ou un montant invalide.",

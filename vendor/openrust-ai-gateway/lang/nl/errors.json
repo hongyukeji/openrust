@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "De factuur-ID, revisie of periode is ongeldig.",
+  "billing_report_entries_invalid": "Factuurregels zijn ongeldig of dubbel.",
+  "billing_report_revision_conflict": "Dezelfde factuurrevisie bevat andere gegevens.",
   "billing_upstream_client_failed": "De client voor het kostenrapport van de organisatie kon niet worden geïnitialiseerd.",
   "billing_upstream_fetch_failed": "Het OpenAI-organisatiekostenrapport kon niet worden opgehaald.",
   "billing_upstream_invalid": "Het OpenAI-organisatiekostenrapport bevat een ongeldig tijdvak, project of bedrag.",

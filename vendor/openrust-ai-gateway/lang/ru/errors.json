@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "Недопустимый идентификатор, версия или временной интервал счёта.",
+  "billing_report_entries_invalid": "Строки счёта недопустимы или дублируются.",
+  "billing_report_revision_conflict": "Одна и та же версия счёта содержит разные данные.",
   "billing_upstream_client_failed": "Не удалось инициализировать клиент отчёта о расходах организации.",
   "billing_upstream_fetch_failed": "Не удалось получить отчёт о расходах организации OpenAI.",
   "billing_upstream_invalid": "Отчёт о расходах организации OpenAI содержит недопустимый интервал времени, проект или сумму.",

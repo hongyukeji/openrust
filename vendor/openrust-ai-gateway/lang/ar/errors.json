@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "معرّف الفاتورة أو إصدارها أو نطاقها الزمني غير صالح.",
+  "billing_report_entries_invalid": "بنود الفاتورة غير صالحة أو مكررة.",
+  "billing_report_revision_conflict": "يحتوي إصدار الفاتورة نفسه على بيانات مختلفة.",
   "billing_upstream_client_failed": "تعذّر تهيئة عميل تقرير تكاليف المؤسسة.",
   "billing_upstream_fetch_failed": "تعذّر جلب تقرير تكاليف المؤسسة من OpenAI.",
   "billing_upstream_invalid": "يتضمن تقرير تكاليف المؤسسة من OpenAI فترة زمنية أو مشروعًا أو مبلغًا غير صالح.",

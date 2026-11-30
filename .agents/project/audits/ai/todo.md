@@ -176,6 +176,7 @@
   - [x] OpenRouter 语音合成。使用 `OPENROUTER_AUDIO_MODEL` 选择语音模型并复用现有 OpenRouter Bearer 连接。Windows x64 回环经 `Audio::generate_with` 核对 `/audio/speech`、模型、音色、WAV 格式和返回字节。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-speech-windows.log`。正式模型实测见 E11。[OpenRouter Audio API](https://openrouter.ai/blog/announcements/announcing-audio-apis/)
   - [x] OpenRouter 语音转录。使用 `OPENROUTER_TRANSCRIPTION_MODEL` 配置模型。Windows x64 回环通过公开 `Transcription` 入口复用私有 Storage 中的 WAV，验证 multipart、语言、Bearer 认证、转录文本、时长和 Token 用量。说话人区分请求在出站前拒绝。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-transcription-windows.log`。正式模型实测见 E11。[OpenRouter 转录协议](https://openrouter.ai/blog/tutorials/transcription-on-openrouter/)
 - [ ] **S20 18 语运行时验收**。核对剩余工具 Schema、运维错误、HTTP／SSE 文案、应用覆写、回退、并发和 Worker 语言作用域。
+  - [x] 供应商账单标识、明细和同版本冲突的业务诊断接入 18 语资源，手动导入与 OpenAI 组织成本拉取共用映射。Windows x64 Release 实测手动导入的三条日语拒绝路径与组织报告拉取的英语版本冲突。
   - [x] 组织成本报表读取失败按命令语言显示。Windows x64 Release 的 Artisan 测试新增 19 次 HTTP Fake 读取失败，覆盖 18 种内置语言和瑞典语回退。扩展后的 76 次上游失败校验均通过，SQLite 保留 76 条断点，账单表为空。另经 Artisan 注入客户端初始化失败，验证日语、繁体中文及瑞典语回退英语，恢复客户端后发出一次请求并完成导入。
   - [x] Windows x64 Release 通过 Artisan 与 HTTP Fake 实测组织成本报表的 HTTP 429、无效正文和缺失分页游标。57 次失败覆盖 18 种内置语言、法语应用覆写与瑞典语回退英语。失败保留断点，未生成账单；已有断点恢复和版本更正测试同时通过。见[网关 Artisan 命令帮助](README.md#ai-07-网关-artisan-命令帮助)。
   - [x] OpenAI 组织成本报表的上游 HTTP 状态、无效报表和分页游标错误接入 18 语资源。Windows x64 Release 通过实际 Artisan 入口与 HTTP Fake 验证英语诊断、原样 HTTP 503 状态值，以及失败后从断点恢复并导入账单。18 语资源均通过键与占位符检查。见[网关 Artisan 命令帮助](README.md#ai-07-网关-artisan-命令帮助)。

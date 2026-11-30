@@ -165,6 +165,43 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     );
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 1);
     assert_eq!(initialize_calls.load(Ordering::Relaxed), 1);
+
+    let input = files.path().join("manual.json");
+    let command = [
+        "ai:gateway:billing:import",
+        input.to_str().unwrap(),
+        "--actor=fixture",
+    ];
+    let original = json!({
+        "source":"manual", "statement_id":"fixture", "revision":1,
+        "complete":false, "starts_at":0, "ends_at":1,
+    });
+    fs::write(&input, original.to_string())?;
+    app.artisan(command).await.assert_successful();
+    let mut invalid = original.clone();
+    invalid["revision"] = json!(0);
+    fs::write(&input, invalid.to_string())?;
+    app.app().set_locale("ja").await?;
+    let rejected = app.artisan(command).await;
+    assert_eq!(rejected.status, 1);
+    assert_eq!(rejected.stderr.trim(), "請求書 ID、改訂番号、または対象期間が無効です。");
+    let entry = json!({
+        "id":"item", "provider":"openai", "upstream_request_id":"request",
+        "currency":"USD", "amount":"0.25",
+    });
+    invalid = original.clone();
+    invalid["entries"] = json!([entry, entry]);
+    fs::write(&input, invalid.to_string())?;
+    let rejected = app.artisan(command).await;
+    assert_eq!(rejected.status, 1);
+    assert_eq!(rejected.stderr.trim(), "請求明細が無効または重複しています。");
+    invalid = original;
+    invalid["complete"] = json!(true);
+    fs::write(&input, invalid.to_string())?;
+    let rejected = app.artisan(command).await;
+    assert_eq!(rejected.status, 1);
+    assert_eq!(rejected.stderr.trim(), "同じ請求書の改訂番号に異なるデータが含まれています。");
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
     Ok(())
 }
 
@@ -354,7 +391,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     for _ in 0..2 {
         let conflict = app.artisan(revision()).await;
         assert_ne!(conflict.status, 0);
-        assert!(conflict.stderr.contains("同一账单版本的内容不同"), "{}", conflict.stderr);
+        assert_eq!(conflict.stderr.trim(), "The same bill revision contains different data.");
         assert_eq!(calls.load(Ordering::SeqCst), 16);
         assert_eq!(db.table("ai_gateway_cost_pull_checkpoints").count("*").await?, 1);
     }

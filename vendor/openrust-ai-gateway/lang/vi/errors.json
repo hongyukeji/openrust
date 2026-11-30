@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "Mã hóa đơn, bản sửa đổi hoặc khoảng thời gian không hợp lệ.",
+  "billing_report_entries_invalid": "Các mục hóa đơn không hợp lệ hoặc bị trùng.",
+  "billing_report_revision_conflict": "Cùng một bản sửa đổi hóa đơn chứa dữ liệu khác nhau.",
   "billing_upstream_client_failed": "Không thể khởi tạo trình khách báo cáo chi phí tổ chức.",
   "billing_upstream_fetch_failed": "Không thể lấy báo cáo chi phí tổ chức OpenAI.",
   "billing_upstream_invalid": "Báo cáo chi phí tổ chức OpenAI chứa khoảng thời gian, dự án hoặc số tiền không hợp lệ.",

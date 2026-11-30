@@ -283,10 +283,7 @@ pub(crate) async fn fetch_and_import(
     };
     let imported = super::import(connection, report, actor)
         .await
-        .map_err(|error| match error {
-            openrust::database::DatabaseError::InvalidQuery(reason) => ConsoleError::new(reason),
-            _ => ConsoleError::new(localized_error("billing_import_failed", "无法导入网关账单")),
-        })?;
+        .map_err(super::import_console_error)?;
     row()
         .r#where("version", "=", version.as_str())
         .delete()

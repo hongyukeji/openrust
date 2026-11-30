@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "बिल का पहचानकर्ता, संस्करण या समय सीमा अमान्य है।",
+  "billing_report_entries_invalid": "बिल की प्रविष्टियाँ अमान्य या दोहराई गई हैं।",
+  "billing_report_revision_conflict": "बिल के उसी संस्करण में अलग डेटा है।",
   "billing_upstream_client_failed": "संगठन लागत रिपोर्ट का क्लाइंट शुरू नहीं हो सका।",
   "billing_upstream_fetch_failed": "OpenAI संगठन लागत रिपोर्ट प्राप्त नहीं हो सकी।",
   "billing_upstream_invalid": "OpenAI संगठन लागत रिपोर्ट में अमान्य समय खंड, प्रोजेक्ट या राशि है।",

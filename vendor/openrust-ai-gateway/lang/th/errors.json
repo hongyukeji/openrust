@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "รหัสใบเรียกเก็บเงิน รุ่นแก้ไข หรือช่วงเวลาไม่ถูกต้อง",
+  "billing_report_entries_invalid": "รายการในใบเรียกเก็บเงินไม่ถูกต้องหรือซ้ำกัน",
+  "billing_report_revision_conflict": "ใบเรียกเก็บเงินรุ่นแก้ไขเดียวกันมีข้อมูลต่างกัน",
   "billing_upstream_client_failed": "ไม่สามารถเริ่มต้นไคลเอนต์รายงานต้นทุนองค์กรได้",
   "billing_upstream_fetch_failed": "ไม่สามารถดึงรายงานต้นทุนองค์กรของ OpenAI ได้",
   "billing_upstream_invalid": "รายงานต้นทุนองค์กรของ OpenAI มีช่วงเวลา โปรเจกต์ หรือจำนวนเงินที่ไม่ถูกต้อง",

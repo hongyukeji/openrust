@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "Pengidentifikasi, revisi, atau rentang waktu tagihan tidak valid.",
+  "billing_report_entries_invalid": "Entri tagihan tidak valid atau duplikat.",
+  "billing_report_revision_conflict": "Revisi tagihan yang sama berisi data berbeda.",
   "billing_upstream_client_failed": "Klien laporan biaya organisasi tidak dapat diinisialisasi.",
   "billing_upstream_fetch_failed": "Laporan biaya organisasi OpenAI tidak dapat diambil.",
   "billing_upstream_invalid": "Laporan biaya organisasi OpenAI berisi rentang waktu, proyek, atau jumlah yang tidak valid.",

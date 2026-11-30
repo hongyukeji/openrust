@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "The bill identifier, revision, or time window is invalid.",
+  "billing_report_entries_invalid": "Bill entries are invalid or duplicated.",
+  "billing_report_revision_conflict": "The same bill revision contains different data.",
   "billing_upstream_client_failed": "Unable to initialize the organization cost report client.",
   "billing_upstream_fetch_failed": "Unable to fetch the OpenAI organization cost report.",
   "billing_upstream_invalid": "The OpenAI organization cost report contains an invalid time bucket, project, or amount.",

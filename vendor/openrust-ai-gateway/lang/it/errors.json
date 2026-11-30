@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "L’identificativo, la revisione o l’intervallo temporale della fattura non è valido.",
+  "billing_report_entries_invalid": "Le voci della fattura non sono valide o sono duplicate.",
+  "billing_report_revision_conflict": "La stessa revisione della fattura contiene dati diversi.",
   "billing_upstream_client_failed": "Impossibile inizializzare il client del report dei costi dell’organizzazione.",
   "billing_upstream_fetch_failed": "Impossibile recuperare il report dei costi dell’organizzazione OpenAI.",
   "billing_upstream_invalid": "Il report dei costi dell’organizzazione OpenAI contiene un intervallo, un progetto o un importo non valido.",

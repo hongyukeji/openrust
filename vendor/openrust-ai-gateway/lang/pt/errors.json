@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "O identificador, a revisão ou o período da fatura é inválido.",
+  "billing_report_entries_invalid": "Os itens da fatura são inválidos ou duplicados.",
+  "billing_report_revision_conflict": "A mesma revisão da fatura contém dados diferentes.",
   "billing_upstream_client_failed": "Não foi possível inicializar o cliente do relatório de custos da organização.",
   "billing_upstream_fetch_failed": "Não foi possível obter o relatório de custos da organização da OpenAI.",
   "billing_upstream_invalid": "O relatório de custos da organização da OpenAI contém um intervalo, projeto ou valor inválido.",

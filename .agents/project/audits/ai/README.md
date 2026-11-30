@@ -1111,6 +1111,8 @@ OpenAI 组织成本报表的上游 HTTP 状态、无效报表和分页游标错�
 
 组织成本报表客户端初始化和读取失败接入 18 语资源。Windows x64 Release 的 Artisan 测试通过 HTTP Fake 注入包含内部诊断的读取错误，逐条核对 18 种内置语言和瑞典语回退英语，命令仅输出相应译文。上游错误矩阵共通过 76 次校验，保留 76 条断点，账单表为空。测试另外通过容器绑定注入客户端初始化失败，验证日语、繁体中文及瑞典语回退英语。三次失败共用一条断点且出站零次。恢复绑定后，命令发出一次请求，导入金额 0.25 USD，并删除该断点。首轮夹具把恢复响应放在会优先匹配的 Fake 之后，合并至同一个 Fake 后通过。证据见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-transport.log`、`windows-release-init.log` 和 `windows-release-init-retry.log`。
 
+手动账单导入和组织成本报表拉取共用三类可本地化的账单校验诊断。Windows x64 Release 验证手动导入在日语下拒绝无效版本、重复明细和同版本改动，数据库保留已导入的两份夹具账单。组织成本拉取用例验证英语版本冲突、断点保留及重启后幂等导入。证据见 `target/tmp/ai-s20-cost-upstream/windows-release-import-confirm.log`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。

@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use openrust::console::ConsoleError;
 use openrust::database::{
     Connection, DatabaseError, DatabaseResult, Row, Transaction, Value,
     query::{Builder, Record},
@@ -15,6 +16,28 @@ use crate::{
 
 const REPORTS: &str = "ai_gateway_cost_reports";
 const EVIDENCE: &str = "ai_gateway_cost_evidence";
+const INVALID_REPORT: &str = "AI 网关账单标识、版本或时间窗口无效";
+const INVALID_ENTRIES: &str = "AI 网关账单明细无效或重复";
+const REVISION_CONFLICT: &str = "AI 网关同一账单版本的内容不同";
+
+pub(crate) fn import_console_error(error: DatabaseError) -> ConsoleError {
+    use crate::localization::error as localized_error;
+
+    let message = match error {
+        DatabaseError::InvalidQuery(INVALID_REPORT) => {
+            localized_error("billing_report_metadata_invalid", INVALID_REPORT)
+        }
+        DatabaseError::InvalidQuery(INVALID_ENTRIES) => {
+            localized_error("billing_report_entries_invalid", INVALID_ENTRIES)
+        }
+        DatabaseError::InvalidQuery(REVISION_CONFLICT) => {
+            localized_error("billing_report_revision_conflict", REVISION_CONFLICT)
+        }
+        DatabaseError::InvalidQuery(reason) => reason.to_owned(),
+        _ => localized_error("billing_import_failed", "无法导入网关账单"),
+    };
+    ConsoleError::new(message)
+}
 
 pub(crate) mod openai_costs;
 mod pages;
@@ -109,9 +132,7 @@ impl CostReport {
             || self.ends_at <= self.starts_at
             || self.page.is_some_and(|page| !page.valid())
         {
-            return Err(DatabaseError::InvalidQuery(
-                "AI 网关账单标识、版本或时间窗口无效",
-            ));
+            return Err(DatabaseError::InvalidQuery(INVALID_REPORT));
         }
         let mut receipts = BTreeSet::new();
         let mut ids = BTreeSet::new();
@@ -124,7 +145,7 @@ impl CostReport {
                 || !ids.insert(&entry.id)
                 || !receipts.insert((&entry.provider, &entry.upstream_request_id, &entry.currency))
             {
-                return Err(DatabaseError::InvalidQuery("AI 网关账单明细无效或重复"));
+                return Err(DatabaseError::InvalidQuery(INVALID_ENTRIES));
             }
         }
         self.entries.sort_by(|left, right| left.id.cmp(&right.id));
@@ -263,7 +284,7 @@ async fn insert_report(
             .await?
             .ok_or(DatabaseError::InvalidQuery("AI 网关账单未保存"))?;
         if text(&existing, "content_hash")? != hash {
-            return Err(DatabaseError::InvalidQuery("AI 网关同一账单版本的内容不同"));
+            return Err(DatabaseError::InvalidQuery(REVISION_CONFLICT));
         }
         report_entries(transaction, &id).await?
     } else {

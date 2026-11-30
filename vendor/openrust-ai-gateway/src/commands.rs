@@ -134,15 +134,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let result = store
                     .import_cost_report(report, actor.into())
                     .await
-                    .map_err(|error| match error {
-                        openrust::database::DatabaseError::InvalidQuery(reason) => {
-                            ConsoleError::new(reason)
-                        }
-                        _ => ConsoleError::new(localized_error(
-                            "billing_import_failed",
-                            "无法导入网关账单",
-                        )),
-                    })?;
+                    .map_err(crate::reconciliation::import_console_error)?;
                 write_json(output, json!(result))?;
                 Ok(0)
             })

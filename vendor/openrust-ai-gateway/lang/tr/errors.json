@@ -1,4 +1,7 @@
 {
+  "billing_report_metadata_invalid": "Fatura kimliği, revizyonu veya zaman aralığı geçersiz.",
+  "billing_report_entries_invalid": "Fatura kalemleri geçersiz veya yinelenmiş.",
+  "billing_report_revision_conflict": "Aynı fatura revizyonu farklı veriler içeriyor.",
   "billing_upstream_client_failed": "Kuruluş maliyet raporu istemcisi başlatılamadı.",
   "billing_upstream_fetch_failed": "OpenAI kuruluş maliyet raporu alınamadı.",
   "billing_upstream_invalid": "OpenAI kuruluş maliyet raporu geçersiz bir zaman aralığı, proje veya tutar içeriyor.",
