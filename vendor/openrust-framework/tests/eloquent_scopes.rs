@@ -406,6 +406,47 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let ordered = || {
+        q().without_global_scopes()
+            .select(["id"])
+            .order_by("id", "asc")
+    };
+    assert_eq!(ids(ordered().skip(1).take(1).get().await.unwrap()), [2]);
+    assert_eq!(ids(ordered().for_page(2, 1).get().await.unwrap()), [2]);
+    assert_eq!(
+        ids(ordered()
+            .for_page_before_id(2, Some(3.into()), "id")
+            .get()
+            .await
+            .unwrap()),
+        [2, 1]
+    );
+    assert_eq!(
+        ids(ordered()
+            .reorder_desc("id")
+            .for_page_after_id(2, None, "id")
+            .get()
+            .await
+            .unwrap()),
+        [1, 2]
+    );
+    let page = q()
+        .select(["id"])
+        .for_page_after_id(1, Some(1.into()), "id");
+    assert!(page.get().await.unwrap().is_empty());
+    let mut page = q().select(["id"]);
+    page.r#where("id", "=", 2).or_where("id", "=", 1);
+    assert_eq!(
+        ids(page
+            .for_page_before_id(2, Some(2.into()), "id")
+            .get()
+            .await
+            .unwrap()),
+        [1]
+    );
+    let per_group = ordered().group_limit(1, "visible");
+    assert_eq!(ids(per_group.get().await.unwrap()), [1]);
+
     let joined = q()
         .without_global_scopes()
         .select(["parity_scope_items.id", "c.id as child_id"])

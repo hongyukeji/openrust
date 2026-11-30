@@ -1631,6 +1631,12 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 限制返回的模型数量。
+    #[must_use]
+    pub fn take(self, rows: u64) -> Self {
+        self.limit(rows)
+    }
+
     /// 返回底层查询当前的行数上限。
     pub fn get_limit(&self) -> Option<u64> {
         self.query.get_limit()
@@ -1639,6 +1645,50 @@ impl<'connection, M: Model> Builder<'connection, M> {
     #[must_use]
     pub fn offset(mut self, offset: u64) -> Self {
         self.query = self.query.offset(offset);
+        self
+    }
+
+    /// 跳过指定数量的模型。
+    #[must_use]
+    pub fn skip(self, rows: u64) -> Self {
+        self.offset(rows)
+    }
+
+    /// 按页码设置偏移量和行数上限。
+    #[must_use]
+    pub fn for_page(mut self, page: u64, per_page: u64) -> Self {
+        self.query = self.query.for_page(page, per_page);
+        self
+    }
+
+    /// 按指定列降序读取边界值之前的一页。
+    #[must_use]
+    pub fn for_page_before_id(
+        mut self,
+        per_page: u64,
+        last_id: Option<Value>,
+        column: &str,
+    ) -> Self {
+        self.query = self.query.for_page_before_id(per_page, last_id, column);
+        self
+    }
+
+    /// 按指定列升序读取边界值之后的一页。
+    #[must_use]
+    pub fn for_page_after_id(
+        mut self,
+        per_page: u64,
+        last_id: Option<Value>,
+        column: &str,
+    ) -> Self {
+        self.query = self.query.for_page_after_id(per_page, last_id, column);
+        self
+    }
+
+    /// 限制分区列的每个值所对应的模型数量。
+    #[must_use]
+    pub fn group_limit(mut self, limit: u64, column: &str) -> Self {
+        self.query = self.query.group_limit(limit, column);
         self
     }
 
