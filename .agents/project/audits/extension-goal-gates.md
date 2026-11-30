@@ -79,6 +79,8 @@ Windows x64 候选 `d50065ec2` 使用隔离 ElasticMQ 1.6.15 的标准和 FIFO �
 
 在 Windows x64 实机将候选制品及其 Artisan 子进程的 PATH 限为 System32，确认 `cl.exe`、`link.exe`、`cargo.exe` 和 `rustc.exe` 均不可由该路径解析。默认 EXE 根目录与显式 `APP_BASE_PATH` 两个场景各通过 58 项 SQLite 迁移及幂等复跑、缓存后的三次 HTTP 请求和 Ctrl+C 关停。直接枚举启动后的进程模块，两个场景均从 Windows 系统目录加载 25 个模块，其中包括 `VCRUNTIME140.dll`。证据见 `target/tmp/native-win-d50065ec2/root-path/verify-runtime-path.log`。本机安装了 MSVC，无工具链的干净 Windows 环境仍待复验。
 
+按 ZIP 内的 `main.exe` 复核运行库前置条件。二进制 SHA-256 与解包验收制品一致。PE 机器类型为 AMD64，栈保留 16 MiB，导入表含 `VCRUNTIME140.dll` 及 UCRT API 集。ZIP 未携带这些运行库或 VC Redistributable 安装器。`IsWow64Process2` 确认验收主机的原生机器类型为 AMD64，系统目录的 AMD64 `VCRUNTIME140.dll` 文件版本为 `14.52.37029.0`。首次读取宿主架构时未声明 Win32 函数参数类型，补齐后通过。证据见 `target/tmp/native-win-d50065ec2/root-path/runtime-imports.log`。当前会话仍无管理员令牌，服务管理器自动拉起与干净 Windows 安装仍待实测。
+
 同一九扩展 Windows x64 ZIP 候选 `d50065ec2`（SHA-256 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d500`）在原生 Windows x64 复验 HTTP 进程的 Ctrl+Break 关停。按 EXE 目录和显式 `APP_BASE_PATH` 分别解包运行，两种布局各完成 58 项 SQLite 迁移及幂等复跑。启用配置和路由缓存后，`/up`、`/` 和 `/api` 均返回 200。对每个 HTTP 进程在其独立控制台投递真实 `CTRL_BREAK_EVENT`，进程均以状态 0 退出。脚本及日志见 `target/tmp/native-win-d50065ec2/ctrl-break/`。最终交付快照继续按 REL-V01 复验。
 
 ### 先前环境复查
