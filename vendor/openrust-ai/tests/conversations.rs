@@ -38,6 +38,7 @@ async fn assert_fake_approvals() -> &'static str {
     struct Approver {
         registered: Arc<Review>,
         selected: Arc<Review>,
+        max_tokens: u32,
     }
     impl Agent for Approver {
         fn instructions(&self) -> &str {
@@ -51,6 +52,12 @@ async fn assert_fake_approvals() -> &'static str {
         }
         fn max_steps(&self) -> Option<usize> {
             Some(4)
+        }
+        fn generation_options(&self) -> openrust_ai::TextGenerationOptions {
+            openrust_ai::TextGenerationOptions {
+                max_tokens: Some(self.max_tokens),
+                ..Default::default()
+            }
         }
     }
     impl RemembersConversations for Approver {}
@@ -100,6 +107,8 @@ async fn assert_fake_approvals() -> &'static str {
         }
     }
     let fake = Approver::fake_with(|prompt| {
+        assert_eq!(prompt.text, "review");
+        assert_eq!(prompt.options.max_tokens, Some(32));
         let results: Vec<_> = prompt
             .steps
             .iter()
@@ -136,6 +145,12 @@ async fn assert_fake_approvals() -> &'static str {
     let approver = Approver {
         registered: registered.clone(),
         selected: registered.clone(),
+        max_tokens: 32,
+    };
+    let resumed_agent = Approver {
+        registered: registered.clone(),
+        selected: registered.clone(),
+        max_tokens: 64,
     };
     let first = Box::pin(
         approver
@@ -147,7 +162,7 @@ async fn assert_fake_approvals() -> &'static str {
     let ApprovalResponse::Pending(mut pending) = first.response else {
         panic!("应暂停等待审批")
     };
-    let resume = || approver.r#continue(&first.conversation_id, owner.clone());
+    let resume = || resumed_agent.r#continue(&first.conversation_id, owner.clone());
     for (call, decision) in [
         ("approve", Decision::approve()),
         (
@@ -180,6 +195,7 @@ async fn assert_fake_approvals() -> &'static str {
     }
     Box::pin(assert_streamed_fake_approval(
         &approver,
+        &resumed_agent,
         owner.clone(),
         &fake,
     ))
@@ -200,6 +216,7 @@ async fn assert_fake_approvals() -> &'static str {
     let approver = Approver {
         registered: registered.clone(),
         selected: replacement.clone(),
+        max_tokens: 32,
     };
     let invalid = Box::pin(
         approver
@@ -240,6 +257,7 @@ async fn assert_fake_approvals() -> &'static str {
 
 async fn assert_streamed_fake_approval<A: RemembersConversations>(
     agent: &A,
+    resumed_agent: &A,
     owner: ConversationParticipant,
     fake: &openrust_ai::FakeTextGateway,
 ) {
@@ -265,7 +283,7 @@ async fn assert_streamed_fake_approval<A: RemembersConversations>(
         }
     }
     let id = batch.unwrap();
-    let resume = || agent.r#continue(&streamed.conversation_id, owner.clone());
+    let resume = || resumed_agent.r#continue(&streamed.conversation_id, owner.clone());
     let resumed = Box::pin(resume().resume_approval_stream(
         &id,
         Decisions::new([("approve", Decision::approve())]).unwrap(),

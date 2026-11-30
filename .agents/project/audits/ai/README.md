@@ -139,6 +139,8 @@ Windows x64 回环验收覆盖结构化 JSON Schema、流分片、各轮报告�
 
 ## AI-02 多轮文本
 
+固定 Laravel 的 `AgentPrompt::revise` 在带审批决定时保留原提示词和附件。Rust 的普通和流式恢复入口接收审批 ID 和决定，从保存的快照构造供应商请求。Windows x64 SQLite HTTP 回归用上限为 64 Token 的同类型 Agent 实例恢复审批，Fake 在后续普通和流式步骤仍读取原提示词及 32 Token 上限。会话套件两项通过，日志见 `target/tmp/ai-f01-resumed-prompt/windows.log`。附件的跨进程恢复沿用审批归档章节的既有证据。[固定 Laravel AgentPrompt](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Prompts/AgentPrompt.php#L97-L155)
+
 固定 Laravel `AgentPrompt::prepend` 与 `append` 使用两个平台换行分隔段落。Rust 返回持有拼接文本的 `ComposedAgentPrompt`，通过 `as_prompt` 借用为现有供应商参数。两种方法都可链式调用。Windows x64 HTTP 回环验证两种调用顺序的结果一致，并核对出站文本前后段落、模型、指令、历史和输出上限。文本套件 22 项通过，日志见 `target/tmp/ai-f01-compose-prompt/windows.log`。[固定 Laravel AgentPrompt](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Prompts/AgentPrompt.php#L82-L95)
 
 固定 Laravel `AgentPrompt` 的 `contains`、`revise` 和 `withAttachments` 已映射到 Rust 的直接供应商调用入口。Rust 借用提示词与附件，`revise` 消费原值并保留其他字段。Windows x64 HTTP 回环验证改写后的文本、原指令和历史顺序、模型与输出上限，以及保留或清除附件。文本套件 22 项通过，三语站点构建通过。日志见 `target/tmp/ai-f01-agent-prompt/` 下的 `windows.log` 和 `docs-build.log`。[固定 Laravel AgentPrompt](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Prompts/AgentPrompt.php)
