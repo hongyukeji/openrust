@@ -236,6 +236,23 @@ impl Connection {
         self.request_with_headers(timeout, self.headers.clone())
     }
 
+    pub(crate) fn request_with_overrides(
+        &self,
+        timeout: Option<Duration>,
+        overrides: &HeaderMap,
+    ) -> AiResult<PendingRequest> {
+        let mut headers = self.headers.clone();
+        for (name, value) in overrides {
+            if reserved_header(name) || overrides.get_all(name).iter().count() > 1 {
+                return Err(AiError::InvalidConfiguration("embeddings.headers"));
+            }
+            let mut value = value.clone();
+            value.set_sensitive(true);
+            headers.insert(name.clone(), value);
+        }
+        self.request_with_headers(timeout, headers)
+    }
+
     fn request_with_headers(
         &self,
         timeout: Option<Duration>,
@@ -658,6 +675,16 @@ impl Connection {
         Self::post(self.request(timeout)?, endpoint, body, stream).await
     }
 
+    pub(crate) async fn send_embeddings(
+        &self,
+        body: &impl Serialize,
+        timeout: Duration,
+        headers: &HeaderMap,
+    ) -> AiResult<Response> {
+        let request = self.request_with_overrides(Some(timeout), headers)?;
+        Self::post(request, TextEndpoint::Embeddings, body, false).await
+    }
+
     async fn post(
         mut request: PendingRequest,
         endpoint: TextEndpoint,
@@ -689,12 +716,30 @@ pub(crate) fn validate_base_url(value: &str, field: &'static str) -> AiResult<()
 }
 
 fn configured_headers(headers: &BTreeMap<String, String>) -> AiResult<HeaderMap> {
-    let error = || AiError::InvalidConfiguration("providers.<name>.headers");
+    parse_headers(headers, "providers.<name>.headers")
+}
+
+pub(crate) fn parse_headers(
+    headers: &BTreeMap<String, String>,
+    field: &'static str,
+) -> AiResult<HeaderMap> {
+    let error = || AiError::InvalidConfiguration(field);
     let mut parsed = HeaderMap::new();
     for (name, value) in headers {
         let name = HeaderName::from_bytes(name.as_bytes()).map_err(|_| error())?;
-        if matches!(
-            name.as_str(),
+        if reserved_header(&name) || parsed.contains_key(&name) {
+            return Err(error());
+        }
+        let mut value: HeaderValue = value.parse().map_err(|_| error())?;
+        value.set_sensitive(true);
+        parsed.insert(name, value);
+    }
+    Ok(parsed)
+}
+
+fn reserved_header(name: &HeaderName) -> bool {
+    matches!(
+        name.as_str(),
             crate::request_context::INVOCATION_HEADER
                 | crate::request_context::MODEL_TURN_HEADER
                 | crate::request_context::PARENT_INVOCATION_HEADER
@@ -705,6 +750,7 @@ fn configured_headers(headers: &BTreeMap<String, String>) -> AiResult<HeaderMap>
                 | "api-key"
                 | "x-api-key"
                 | "x-goog-api-key"
+                | "xi-api-key"
                 | "anthropic-version"
                 | "accept"
                 | "accept-encoding"
@@ -717,13 +763,5 @@ fn configured_headers(headers: &BTreeMap<String, String>) -> AiResult<HeaderMap>
                 | "trailer"
                 | "transfer-encoding"
                 | "upgrade"
-        ) || parsed.contains_key(&name)
-        {
-            return Err(error());
-        }
-        let mut value: HeaderValue = value.parse().map_err(|_| error())?;
-        value.set_sensitive(true);
-        parsed.insert(name, value);
-    }
-    Ok(parsed)
+    )
 }

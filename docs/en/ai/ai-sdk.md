@@ -1127,6 +1127,8 @@ Use `with_provider_options(connection, options)` to send extra fields with a nam
 
 For mixed text and media, call `Embeddings::generate_multimodal_with_options(provider, prompt, Some(&options))`. Gemini adds the supplied fields to each batch entry. Set vector dimensions on `MultimodalEmbeddingsPrompt`.
 
+For OpenAI-compatible and Gemini text embeddings, use `with_headers(connection, headers)?` with a `BTreeMap<String, String>`. For Gemini multimodal embeddings, call `Embeddings::generate_multimodal_with_headers`. Call headers replace matching connection headers, and text vector caches distinguish their values. Queued text jobs store these values in the job payload. Set credentials on the named connection.
+
 Queue text embeddings with `queue()` or `queue_with(provider, model)`, then call `dispatch().await`. The job preserves input order, dimensions, timeout, and cache settings. Register named callbacks in both the producer and Worker with `Embeddings::register_queue_then` and `Embeddings::register_queue_catch`. Use `assert_queued`, `assert_not_queued`, and `assert_nothing_queued` with an Embeddings Fake to inspect dispatches.
 
 Use `response.len()` to count vectors, `response.first()` to borrow the first vector, or `for vector in &response` to iterate in input order. Iterating over the response by value moves out its vectors.

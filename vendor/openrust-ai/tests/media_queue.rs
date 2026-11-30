@@ -1,4 +1,4 @@
-use std::{error::Error, path::Path, time::Duration};
+use std::{collections::BTreeMap, error::Error, path::Path, time::Duration};
 
 use openrust::{
     database::{DatabaseManager, Value as SqlValue},
@@ -106,6 +106,10 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                                 "openai",
                                 serde_json::from_value(json!({"user":"embedding-worker"})).unwrap(),
                             )
+                            .with_headers("openai", BTreeMap::from([
+                                ("x-fixture-scope".into(), "worker-scope".into()),
+                            ]))
+                            .unwrap()
                             .queue()
                             .unwrap()
                     };
@@ -447,6 +451,7 @@ async fn receive_request_with_status(
     socket.read_line(&mut line).await?;
     assert_eq!(line.trim_end(), format!("{method} {path} HTTP/1.1"));
     let mut content_length = None;
+    let mut embedding_scope = None;
     loop {
         line.clear();
         assert_ne!(socket.read_line(&mut line).await?, 0);
@@ -460,6 +465,9 @@ async fn receive_request_with_status(
         if header.eq_ignore_ascii_case("x-api-key") {
             assert_eq!(value.trim(), "anthropic-fixture");
         }
+        if header.eq_ignore_ascii_case("x-fixture-scope") {
+            embedding_scope = Some(value.trim().to_owned());
+        }
     }
     let mut body = vec![0; content_length.unwrap_or_default()];
     socket.read_exact(&mut body).await?;
@@ -468,6 +476,9 @@ async fn receive_request_with_status(
     } else {
         serde_json::from_slice(&body)?
     };
+    let expected_scope = (path == "/v1/embeddings" && payload["input"][0] == "left")
+        .then_some("worker-scope");
+    assert_eq!(embedding_scope.as_deref(), expected_scope);
     let reply = reply.to_string();
     socket.get_mut().write_all(format!(
         "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",

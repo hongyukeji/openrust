@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use async_openai::types::embeddings::{CreateEmbeddingRequest, EmbeddingInput, EncodingFormat};
+use http::HeaderMap;
 use openrust::{
     http::{HttpFuture, client::Response},
     queue::{QueueError, QueueResult},
@@ -10,8 +11,8 @@ use serde::{Deserialize, Serialize};
 use crate::{
     Ai, AiError, AiResult, FakeEmbeddingGateway, MediaQueueCatch, MediaQueueThen,
     ProviderOptions, ProviderTarget, QueuedEmbeddingsResponse, RecordedEmbeddings, RecordedQueuedEmbeddings,
-    TextEndpoint, Usage,
-    connection::Connection,
+    Usage,
+    connection::{Connection, parse_headers},
     embedding_cache::{CacheOverride, EmbeddingCache},
     provider_options::apply_provider_options,
     text::validate,
@@ -55,13 +56,24 @@ impl Embeddings {
         prompt: MultimodalEmbeddingsPrompt<'_>,
         options: Option<&ProviderOptions>,
     ) -> AiResult<EmbeddingsResponse> {
+        Self::generate_multimodal_with_headers(provider, prompt, options, &BTreeMap::new()).await
+    }
+
+    /// 为选定的多模态向量连接设置本次调用的请求头。
+    pub async fn generate_multimodal_with_headers(
+        provider: Option<&str>,
+        prompt: MultimodalEmbeddingsPrompt<'_>,
+        options: Option<&ProviderOptions>,
+        headers: &BTreeMap<String, String>,
+    ) -> AiResult<EmbeddingsResponse> {
+        let headers = parse_headers(headers, "embeddings.headers")?;
         let manager = Ai::manager()?;
         if manager.embeddings_fake().is_some() {
             return Err(AiError::EndpointNotSupported);
         }
         manager
             .embedding_provider(provider)?
-            .multimodal_embeddings_with_options(prompt, options)
+            .multimodal_embeddings_with_headers(prompt, options, &headers)
             .await
     }
 
@@ -79,6 +91,7 @@ impl Embeddings {
             cache: None,
             providers: Vec::new(),
             provider_options: BTreeMap::new(),
+            headers: BTreeMap::new(),
         })
     }
     pub fn fake(
@@ -167,6 +180,7 @@ pub struct PendingEmbeddingsGeneration {
     cache: Option<CacheOverride>,
     providers: Vec<ProviderTarget>,
     provider_options: BTreeMap<String, ProviderOptions>,
+    headers: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 impl PendingEmbeddingsGeneration {
@@ -184,6 +198,17 @@ impl PendingEmbeddingsGeneration {
     ) -> Self {
         self.provider_options.insert(provider.into(), options);
         self
+    }
+
+    /// 为某条具名连接设置本次调用的附加请求头。
+    pub fn with_headers(
+        mut self,
+        provider: impl Into<String>,
+        headers: BTreeMap<String, String>,
+    ) -> AiResult<Self> {
+        parse_headers(&headers, "embeddings.headers")?;
+        self.headers.insert(provider.into(), headers);
+        Ok(self)
     }
 
     pub fn cache(mut self, seconds: Option<i64>, individually: Option<bool>) -> Self {
@@ -237,6 +262,7 @@ impl PendingEmbeddingsGeneration {
             cache: self.cache,
             providers,
             provider_options: self.provider_options,
+            headers: self.headers,
         }))
     }
 
@@ -247,6 +273,7 @@ impl PendingEmbeddingsGeneration {
         pending.cache = prompt.cache;
         pending.providers = prompt.providers;
         pending.provider_options = prompt.provider_options;
+        pending.headers = prompt.headers;
         Ok(pending)
     }
 
@@ -336,8 +363,13 @@ impl PendingEmbeddingsGeneration {
                 provider_options,
             });
         }
-        let options = self.provider_options.get(&manager.embedding_provider_name(provider)?)
+        let name = manager.embedding_provider_name(provider)?;
+        let options = self.provider_options.get(&name)
             .filter(|options| !options.is_empty());
+        let headers = self.headers.get(&name)
+            .map(|headers| parse_headers(headers, "embeddings.headers"))
+            .transpose()?
+            .unwrap_or_default();
         let provider = manager.embedding_provider(provider)?;
         let model = match model {
             Some(model) => model,
@@ -361,10 +393,11 @@ impl PendingEmbeddingsGeneration {
             manager.embedding_cache_config(),
             self.cache.clone(),
             provider.as_ref(),
+            &headers,
         )? {
-            return cache.generate(provider.as_ref(), prompt, options).await;
+            return cache.generate(provider.as_ref(), prompt, options, &headers).await;
         }
-        provider.embeddings_with_options(prompt, options).await
+        provider.embeddings_with_headers(prompt, options, &headers).await
     }
 }
 
@@ -454,6 +487,18 @@ pub trait EmbeddingProvider: Send + Sync {
         self.multimodal_embeddings(prompt)
     }
 
+    fn multimodal_embeddings_with_headers<'a>(
+        &'a self,
+        prompt: MultimodalEmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+        headers: &'a HeaderMap,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        if !headers.is_empty() {
+            return Box::pin(async { Err(AiError::InvalidConfiguration("embeddings.headers")) });
+        }
+        self.multimodal_embeddings_with_options(prompt, options)
+    }
+
     fn name(&self) -> &str;
     fn default_embeddings_model(&self) -> AiResult<&str>;
     fn default_embeddings_dimensions(&self) -> Option<usize>;
@@ -490,6 +535,19 @@ pub trait EmbeddingProvider: Send + Sync {
             return Box::pin(async { Err(AiError::InvalidProviderOptions) });
         }
         self.embeddings(prompt)
+    }
+
+    /// 支持调用级 HTTP 请求头的驱动可覆写此入口。
+    fn embeddings_with_headers<'a>(
+        &'a self,
+        prompt: EmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+        headers: &'a HeaderMap,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        if !headers.is_empty() {
+            return Box::pin(async { Err(AiError::InvalidConfiguration("embeddings.headers")) });
+        }
+        self.embeddings_with_options(prompt, options)
     }
 }
 
@@ -541,6 +599,15 @@ impl EmbeddingProvider for OpenAiEmbeddingProvider {
         prompt: EmbeddingsPrompt<'a>,
         options: Option<&'a ProviderOptions>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        Box::pin(async move { self.embeddings_with_headers(prompt, options, &HeaderMap::new()).await })
+    }
+
+    fn embeddings_with_headers<'a>(
+        &'a self,
+        prompt: EmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+        headers: &'a HeaderMap,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async move {
             if prompt.inputs.is_empty() || prompt.inputs.iter().any(|input| input.trim().is_empty())
             {
@@ -571,7 +638,7 @@ impl EmbeddingProvider for OpenAiEmbeddingProvider {
             apply_provider_options(&mut body, options, false)?;
             let response = self
                 .connection
-                .send(TextEndpoint::Embeddings, &body, false, Some(prompt.timeout))
+                .send_embeddings(&body, prompt.timeout, headers)
                 .await?;
             parse_embeddings(validate(Ok(response))?, self.name(), prompt)
         })

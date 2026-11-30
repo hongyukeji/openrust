@@ -1,4 +1,6 @@
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
+
+use http::HeaderMap;
 
 use openrust::{
     cache::{Cache, Repository, Ttl, Value as CacheValue},
@@ -53,6 +55,7 @@ impl EmbeddingCache {
         value: Option<Value>,
         options: Option<CacheOverride>,
         provider: &dyn EmbeddingProvider,
+        headers: &HeaderMap,
     ) -> AiResult<Option<Self>> {
         if options
             .as_ref()
@@ -81,9 +84,18 @@ impl EmbeddingCache {
         {
             return Err(AiError::InvalidConfiguration("caching.embeddings"));
         }
-        let Some(namespace) = provider.embeddings_cache_namespace()? else {
+        let Some(mut namespace) = provider.embeddings_cache_namespace()? else {
             return Ok(None);
         };
+        if !headers.is_empty() {
+            let normalized: BTreeMap<_, _> = headers
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_bytes()))
+                .collect();
+            let encoded = serde_json::to_vec(&normalized)
+                .map_err(|_| AiError::InvalidConfiguration("embeddings.headers"))?;
+            namespace.push_str(&format!(":headers:{:x}", Sha256::digest(encoded)));
+        }
         let repository = Cache::store(config.store.as_deref())
             .map_err(|_| AiError::EmbeddingCacheUnavailable)?;
         Ok(Some(Self {
@@ -101,13 +113,14 @@ impl EmbeddingCache {
         provider: &dyn EmbeddingProvider,
         prompt: EmbeddingsPrompt<'_>,
         options: Option<&ProviderOptions>,
+        headers: &HeaderMap,
     ) -> AiResult<EmbeddingsResponse> {
         let mut fingerprint = options.map(|options| Value::Object(options.clone()));
         if let Some(value) = &mut fingerprint {
             value.sort_all_objects();
         }
         if self.individually {
-            return self.generate_individual(provider, prompt, options, fingerprint.as_ref()).await;
+            return self.generate_individual(provider, prompt, options, headers, fingerprint.as_ref()).await;
         }
         let key = self.key(prompt, "batch", prompt.inputs, fingerprint.as_ref())?;
         let stored = self
@@ -125,7 +138,7 @@ impl EmbeddingCache {
                 model: entry.model,
             });
         }
-        let response = provider.embeddings_with_options(prompt, options).await?;
+        let response = provider.embeddings_with_headers(prompt, options, headers).await?;
         if !valid_batch(&response.embeddings, prompt) {
             return Err(AiError::InvalidResponse);
         }
@@ -146,6 +159,7 @@ impl EmbeddingCache {
         provider: &dyn EmbeddingProvider,
         prompt: EmbeddingsPrompt<'_>,
         options: Option<&ProviderOptions>,
+        headers: &HeaderMap,
         fingerprint: Option<&Value>,
     ) -> AiResult<EmbeddingsResponse> {
         let keys: Vec<_> = prompt
@@ -190,7 +204,7 @@ impl EmbeddingCache {
             inputs: &inputs,
             ..prompt
         };
-        let response = provider.embeddings_with_options(miss_prompt, options).await?;
+        let response = provider.embeddings_with_headers(miss_prompt, options, headers).await?;
         if !valid_batch(&response.embeddings, miss_prompt) {
             return Err(AiError::InvalidResponse);
         }

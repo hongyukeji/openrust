@@ -1442,6 +1442,7 @@ async fn read_request(
     assert_eq!(line.trim_end(), format!("{method} {path} HTTP/1.1"));
     let mut length = None;
     let mut authorized = false;
+    let mut fixture_scope = false;
     loop {
         line.clear();
         assert_ne!(socket.read_line(&mut line).await.unwrap(), 0);
@@ -1451,6 +1452,9 @@ async fn read_request(
         let (key, value) = line.split_once(':').unwrap();
         if key.eq_ignore_ascii_case("content-length") {
             length = Some(value.trim().parse().unwrap());
+        }
+        if key.eq_ignore_ascii_case("x-fixture-scope") {
+            fixture_scope = value.trim() == "gemini-media";
         }
         if key.eq_ignore_ascii_case("authorization") {
             authorized = value.trim() == "Bearer local-fixture-key";
@@ -1465,6 +1469,9 @@ async fn read_request(
         }
     }
     assert!(authorized);
+    if path.ends_with("gemini-embedding-2:batchEmbedContents") {
+        assert!(fixture_scope);
+    }
     if let Some(length) = length.filter(|length| *length > 0) {
         let mut body = vec![0; length];
         socket.read_exact(&mut body).await.unwrap();
@@ -1580,8 +1587,11 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
                         timeout: Duration::from_secs(10),
                     };
                     let options = serde_json::from_value(json!({"fixtureOption": true})).unwrap();
-                    let result = Embeddings::generate_multimodal_with_options(
-                        Some("gemini"), prompt, Some(&options),
+                    let headers = std::collections::BTreeMap::from([
+                        ("x-fixture-scope".into(), "gemini-media".into()),
+                    ]);
+                    let result = Embeddings::generate_multimodal_with_headers(
+                        Some("gemini"), prompt, Some(&options), &headers,
                     )
                     .await
                     .unwrap();

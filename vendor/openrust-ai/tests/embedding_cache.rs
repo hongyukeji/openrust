@@ -131,6 +131,7 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
                         "models":{"embeddings":{"default":"first-model","dimensions":2}}
                     });
                 }
+                ai["providers"]["backup"]["headers"] = json!({"x-fixture-scope":"configured"});
                 ai["caching"]["embeddings"]["store"] = "vectors".into();
                 configuration.insert("ai".into(), ai);
                 Ok(configuration)
@@ -166,7 +167,24 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
                                 .await.unwrap();
                             assert_eq!(result.usage.prompt_tokens, usage);
                         }
+                        for (name, value, usage) in [
+                            ("X-Fixture-Scope", "one", Some(3)),
+                            ("x-fixture-scope", "one", None),
+                            ("x-fixture-scope", "two", Some(3)),
+                        ] {
+                            let result = Embeddings::r#for(["normal"]).unwrap()
+                                .cache(Some(60), Some(individually))
+                                .with_headers("backup", BTreeMap::from([(name.into(), value.into())])).unwrap()
+                                .generate_with(Some("backup"), Some("second-model"))
+                                .await.unwrap();
+                            assert_eq!(result.usage.prompt_tokens, usage);
+                        }
                     }
+                    assert!(matches!(
+                        Embeddings::r#for(["normal"]).unwrap()
+                            .with_headers("backup", BTreeMap::from([("Authorization".into(), "invalid".into())])),
+                        Err(AiError::InvalidConfiguration("embeddings.headers")),
+                    ));
                     assert_eq!(
                         Embeddings::r#for(["normal"]).unwrap()
                             .with_provider_options("backup", serde_json::from_value(json!({"dimensions":8})).unwrap())
@@ -201,6 +219,8 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
                 if body["user"] == "one" {
                     assert_eq!(body["extra"], json!({"a":1,"b":2}));
                 }
+                let scope = request.headers()["x-fixture-scope"].to_str().unwrap();
+                assert!(matches!(scope, "configured" | "one" | "two"));
                 (StatusCode::OK, json!({"model":"second-model","data":[{"index":0,"embedding":[1.0,2.0]}],"usage":{"prompt_tokens":3}}))
             }
             _ => panic!("意外的上游连接"),
@@ -220,6 +240,8 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
     assert_eq!(*calls.lock().unwrap(), [
         "primary.fixture.invalid", "backup.fixture.invalid", "primary.fixture.invalid",
         "primary.fixture.invalid", "backup.fixture.invalid", "backup.fixture.invalid",
+        "backup.fixture.invalid", "backup.fixture.invalid",
+        "backup.fixture.invalid", "backup.fixture.invalid",
         "backup.fixture.invalid", "backup.fixture.invalid",
     ]);
     Ok(())

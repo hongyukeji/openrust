@@ -1,5 +1,6 @@
 use std::{
     collections::{BTreeMap, HashMap},
+    fmt,
     path::PathBuf,
     sync::{Arc, RwLock},
     time::Duration,
@@ -164,7 +165,7 @@ enum MediaPrompt {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordedQueuedEmbeddings {
     pub inputs: Vec<String>,
     pub dimensions: Option<usize>,
@@ -176,6 +177,24 @@ pub struct RecordedQueuedEmbeddings {
     pub providers: Vec<ProviderTarget>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub provider_options: BTreeMap<String, ProviderOptions>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) headers: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+impl fmt::Debug for RecordedQueuedEmbeddings {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("RecordedQueuedEmbeddings")
+            .field("inputs", &self.inputs)
+            .field("dimensions", &self.dimensions)
+            .field("timeout", &self.timeout)
+            .field("provider", &self.provider)
+            .field("model", &self.model)
+            .field("cache", &self.cache)
+            .field("providers", &self.providers)
+            .field("provider_options", &self.provider_options)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Serialize, Deserialize)]

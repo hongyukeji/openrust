@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use http::HeaderMap;
 use openrust::{http::HttpFuture, support::Str};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -53,6 +54,17 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
         options: Option<&'a ProviderOptions>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async move {
+            self.embeddings_with_headers(prompt, options, &HeaderMap::new()).await
+        })
+    }
+
+    fn embeddings_with_headers<'a>(
+        &'a self,
+        prompt: EmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+        headers: &'a HeaderMap,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        Box::pin(async move {
             if prompt.inputs.is_empty() || prompt.inputs.iter().any(|input| input.trim().is_empty())
             {
                 return Err(AiError::InvalidPrompt);
@@ -66,6 +78,7 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
                 prompt.dimensions,
                 prompt.timeout,
                 options,
+                headers,
             )
             .await
         })
@@ -82,6 +95,17 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
         &'a self,
         prompt: MultimodalEmbeddingsPrompt<'a>,
         options: Option<&'a ProviderOptions>,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        Box::pin(async move {
+            self.multimodal_embeddings_with_headers(prompt, options, &HeaderMap::new()).await
+        })
+    }
+
+    fn multimodal_embeddings_with_headers<'a>(
+        &'a self,
+        prompt: MultimodalEmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+        headers: &'a HeaderMap,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async move {
             let mut media_bytes = 0usize;
@@ -141,6 +165,7 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
                 prompt.dimensions,
                 prompt.timeout,
                 options,
+                headers,
             )
             .await
         })
@@ -155,6 +180,7 @@ impl GeminiEmbeddingProvider {
         output_dimensions: Option<usize>,
         timeout: std::time::Duration,
         options: Option<&ProviderOptions>,
+        headers: &HeaderMap,
     ) -> AiResult<EmbeddingsResponse> {
         let count = inputs.len();
         if count == 0 {
@@ -195,7 +221,7 @@ impl GeminiEmbeddingProvider {
             .collect::<AiResult<Vec<_>>>()?;
         let response = self
             .0
-            .request(Some(timeout))?
+            .request_with_overrides(Some(timeout), headers)?
             .post(
                 &format!("{resource}:batchEmbedContents"),
                 &json!({"requests":requests}),
