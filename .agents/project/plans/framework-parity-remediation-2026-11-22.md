@@ -1445,3 +1445,5 @@ BelongsToMany 的真实 HTTP 分批回归验证中间表标签水合。结果回
 显式日期格式按扫描顺序应用 `a`／`A`，并按 PHP 8.5.12 处理零点、24 小时进位、带点标记及在标记后重设小时。Windows x64 与 Rust 1.95.0 通过 Date、格式匹配、日期解析、真实 HTTP 请求和 Validation 五个目标共 35 项。请求测试应用补齐 BCP 47 语言配置 `en`，空响应直接核对解码得到的 JSON null。对照及回归日志位于 `target/tmp/validation-date-width/` 下的 `php-meridian.log` 和 `cargo-meridian-final.log`。[固定 PHP 格式扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L2263)
 
 显式日期格式在输入耗尽后只继续处理 `!`、`|` 和 `+`。格式空格在输入仍有数据时允许匹配零个空白字符。PHP 8.5.12 实测八组边界。Windows x64 与 Rust 1.95.0 的 Date 格式构造、格式匹配、真实 HTTP 请求和 Validation 共 32 项通过。日志见 `target/tmp/validation-date-width/` 下的 `php-format-exhausted.log` 和 `cargo-format-exhausted.log`。[固定 PHP 格式扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L2461)
+
+显式日期格式 `z` 在读取年内日序时立即归一化日期，后续格式符可以覆盖年、月或日分量。PHP 8.5.12 实测八组，包含闰年、跨年、后续字段覆盖及小时溢出。Windows x64 与 Rust 1.95.0 的日期构造、格式匹配、真实 HTTP 请求及 Validation 共 33 项通过。首轮触及 32 GB 构建停线，构建守卫持锁清理后重跑通过。对照及回归日志为 `target/tmp/validation-date-width/php-ordinal.log` 和 `cargo-ordinal-retry.log`。[固定 PHP 格式扫描器](https://github.com/php/php-src/blob/php-8.5.12/ext/date/lib/parse_date.re#L2177)

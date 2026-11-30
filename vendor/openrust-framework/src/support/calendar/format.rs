@@ -222,6 +222,7 @@ pub(super) fn parse(
                     .digits(1, 3)?
                     .checked_add(1)
                     .ok_or_else(range_error)?;
+                civil = civil.normalize()?;
                 mask |= MONTH | DAY;
             }
             'H' | 'G' | 'h' | 'g' => {

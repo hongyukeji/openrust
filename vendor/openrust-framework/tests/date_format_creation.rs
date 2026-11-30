@@ -156,6 +156,29 @@ async fn formatted_dates_require_remaining_input_for_space_tokens() {
 }
 
 #[tokio::test]
+async fn formatted_day_of_year_normalizes_before_later_fields() {
+    let factory = openrust::support::DateFactory::default();
+    factory.use_strict_mode(false);
+    let zone = DateValue::timezone("UTC").unwrap();
+    for (format, input, expected) in [
+        ("!Y-z-d", "2024-059-02", Some("2024-02-02 00:00:00")),
+        ("!Y-z-m", "2024-059-03", Some("2024-03-29 00:00:00")),
+        ("!Y-z Y", "2023-365 2020", Some("2020-01-01 00:00:00")),
+        ("!Y-z", "2024-059", Some("2024-02-29 00:00:00")),
+        ("!Y-z", "2023-365", Some("2024-01-01 00:00:00")),
+        ("z", "59", None),
+        ("!z", "59", Some("1970-03-01 00:00:00")),
+        ("!Y H z d", "2024 25 59 02", Some("2024-03-02 01:00:00")),
+    ] {
+        let date = factory
+            .raw_create_from_format(format, input, Some(zone.clone()))
+            .unwrap();
+        let actual = date.map(|date| date.format("Y-m-d H:i:s").unwrap());
+        assert_eq!(actual.as_deref(), expected, "{format}: {input}");
+    }
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;
