@@ -55,7 +55,10 @@ fn config(
         database["redis"] = json!({"client":"redis","options":{"prefix":prefix},"default":{"url":std::env::var("TEST_REDIS_URL").expect("isolated Redis URL required")}});
     }
     Ok(BTreeMap::from([
-        ("app".into(), json!({"env":"local","debug":true})),
+        (
+            "app".into(),
+            json!({"env":"local","debug":true,"locale":"en","fallback_locale":"en"}),
+        ),
         ("database".into(), database),
         ("session".into(), json!({"driver":"array"})),
         (
