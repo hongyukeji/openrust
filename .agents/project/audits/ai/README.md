@@ -33,6 +33,8 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 正式候选复验须纳入这些变更和对应消费者。F08 的真实直连及独立供应商报表继续待验。
 
+Windows x64 使用 Rust 1.95.0 从固定源码 `e7263d273` 构建启用 `ai-gateway` 的 Release 主制品。配置缓存、18 语 Artisan 与 HTTP、路由矩阵及 43 项能力夹具均在同一份主制品上通过。对应源码的三语站点在根路径与 `/docs/` 均通过导航和浏览器验收。主制品 SHA-256 为 `8e7b52c84b2fa19b772d478051a135f6d8f27510b39522a3a7c226dd7a7f9b57`。证据位于 `target/tmp/ai-f09-e7263d273/`。该候选的独立 SDK 消费者复验仍待完成。
+
 以 SDK 和网关运行源码与 `08eaced10` 一致的隔离快照执行 Windows x64 Release 合并回归。SDK 的文本、工具及独立 Worker 共 64 项通过，网关 HTTP 与计数共 40 项通过。四个进程夹具由各自父用例启动。公共 HTTPS 图片夹具本轮按需跳过，相关实测见 G09。日志见 `target/tmp/ai-s01-bedrock-event/f10-current-release-regression.log`。
 
 按 F08 已保存的 Matrix 输入和账本重跑两种校验。SDK 回环三轮分别报告 8 输入／2 输出 Token，无供应商金额。Sub2API 三轮以响应请求 ID 匹配管理账本，按计费分项和倍率复算实收共 0.000834 USD。本地 OpenRust 网关四次尝试逐次复算，总成本 0.048 USD、总应收 0.096 USD，均按夹具价表计算，待核对费用条目为零。F08 仍需授权供应商的 SDK 真实直连证据及同账期的独立报表。复跑日志见 `target/tmp/ai-f03-1d24ab7ba/f10-f08-offline-recheck.log`。
