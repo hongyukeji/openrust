@@ -36,6 +36,12 @@ Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续�
 
 同日在相同制品上复用 `tests/artisan_dev_windows.py` 的启动约定，创建 Evcxr 进程前调用 `SetConsoleCtrlHandler(NULL, FALSE)`，清除子进程继承的 Ctrl+C 忽略标志。ConPTY 输入 Ctrl+C 后恢复提示符。独立 Windows 控制台连续投递两次 `CTRL_C_EVENT`，每次都中断已开始的长求值，随后在新的 PID 正常求值。两种夹具均确认中断前写入的文件标记仍在，`:quit` 以 0 退出。实测日志为同目录的 `verify-reset.log`、`native-signal-reset.log` 和 `native-signal-repeat.log`。正式 Artisan 启动器接入后需沿用该信号设置，并以应用模型验证数据库副作用。 [Windows 控制台信号继承规则](https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler)
 
+#### Windows 静态应用库探针
+
+以 `f814e0fdbc23393b233314aa68c7e3a3afe4e8f5` 的隔离快照，在 Windows x64、Rust 1.95.0 和 Evcxr 0.21.1 下验证应用作为普通 `rlib` 依赖链接到 Evcxr 生成的求值 DLL。探针复用 `bootstrap::create_application`，以 SQLite 内存配置启动应用，在 REPL 变量中持有应用和 Tokio 运行时。后续两条独立输入分别比较容器与 App Facade 解析的单例是否为同一实例，并将同一计数器递增为 1、2。会话以状态 0 退出，使用已有编译缓存的整轮耗时 62.2 秒。
+
+求值 Cargo 工作区与应用工作区使用同级目录，求值工作区继承项目锁文件与本地补丁。第一次把应用放在求值工作区内时，Cargo 报告多个工作区根。移动后，Evcxr 无法推断会话变量的类型，显式声明 `tinker_application_probe::Session` 后通过。脚本和日志位于 `target/tmp/tinker-windows/static-app/`。此路径可继续验证正式 Artisan 装配，实际 Eloquent 读写、进程中断后的数据库副作用和正式启动性能仍待验收。 [Evcxr 求值和变量保存机制](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr/HOW_IT_WORKS.md) · [Rust 链接类型](https://doc.rust-lang.org/reference/linkage.html)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
