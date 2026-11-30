@@ -907,7 +907,21 @@ async fn azure_responses_file_attachment_stays_on_the_file_connection() -> TestR
 
 #[tokio::test]
 async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
-    const PDF: &[u8] = b"%PDF-1.7\nAzure file upload fixture\n%%EOF";
+    check_uploaded_pdf_id("azure", "/openai/v1", "vision-deployment", "assistants").await
+}
+
+#[tokio::test]
+async fn xai_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
+    check_uploaded_pdf_id("xai", "/v1", "grok-fixture", "user_data").await
+}
+
+async fn check_uploaded_pdf_id(
+    provider: &'static str,
+    prefix: &'static str,
+    model: &'static str,
+    expected_purpose: &'static str,
+) -> TestResult {
+    const PDF: &[u8] = b"%PDF-1.7\nFile upload fixture\n%%EOF";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let server = tokio::spawn(async move {
@@ -921,7 +935,7 @@ async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
             socket.read_line(&mut line).await.unwrap();
             assert_eq!(
                 line.trim_end(),
-                format!("POST /openai/v1/{endpoint} HTTP/1.1")
+                format!("POST {prefix}/{endpoint} HTTP/1.1")
             );
             let mut headers = http::HeaderMap::new();
             loop {
@@ -936,8 +950,12 @@ async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
                     http::HeaderValue::from_str(value.trim()).unwrap(),
                 );
             }
-            assert_eq!(headers["api-key"], "fixture-key");
-            assert!(!headers.contains_key("authorization"));
+            if provider == "azure" {
+                assert_eq!(headers["api-key"], "fixture-key");
+                assert!(!headers.contains_key("authorization"));
+            } else {
+                assert_eq!(headers["authorization"], "Bearer fixture-key");
+            }
             let length = headers["content-length"].to_str().unwrap().parse().unwrap();
             let mut body = vec![0; length];
             socket.read_exact(&mut body).await.unwrap();
@@ -957,17 +975,17 @@ async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
                     .iter()
                     .find(|(headers, _)| headers.contains("name=\"purpose\""))
                     .unwrap();
-                assert_eq!(*purpose, "assistants\r\n");
+                assert_eq!(*purpose, format!("{expected_purpose}\r\n"));
                 let (headers, file) = parts
                     .iter()
                     .find(|(headers, _)| headers.contains("name=\"file\"; filename=\"report.pdf\""))
                     .unwrap();
                 assert!(headers.contains("application/pdf"));
                 assert_eq!(file.strip_suffix("\r\n").unwrap().as_bytes(), PDF);
-                json!({"id":"file-uploaded","filename":"report.pdf","purpose":"assistants"})
+                json!({"id":"file-uploaded","filename":"report.pdf","purpose":expected_purpose})
             } else {
                 let body: Value = serde_json::from_slice(&body).unwrap();
-                assert_eq!(body["model"], "vision-deployment");
+                assert_eq!(body["model"], model);
                 assert_eq!(
                     body["input"][0]["content"][1],
                     json!({"type":"input_file","file_id":"file-uploaded"})
@@ -987,12 +1005,12 @@ async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
             .with_providers(package_providers())
             .with_config(support::config)
             .with_routing(Routing::default().web(|| {
-                Route::get("/azure-file-upload", || async {
+                Route::get("/file-upload", || async {
                     let upload = openrust_ai::FileUpload::from_bytes(PDF, "report.pdf")
                         .unwrap()
                         .with_mime_type("application/pdf")
                         .unwrap();
-                    let file = openrust_ai::Files::put(upload, Some("azure"))
+                    let file = openrust_ai::Files::put(upload, None)
                         .await
                         .unwrap();
                     let response = agent("")
@@ -1000,13 +1018,7 @@ async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
                             "Read the report",
                             [file.attachment().unwrap()],
                         )])
-                        .prompt_with(
-                            "Summarize",
-                            PromptOptions {
-                                provider: Some("azure"),
-                                ..Default::default()
-                            },
-                        )
+                        .prompt("Summarize")
                         .await
                         .unwrap();
                     assert_eq!(response.text, "ok");
@@ -1018,10 +1030,10 @@ async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AZURE_OPENAI_URL=http://{address}\nAZURE_OPENAI_API_KEY=fixture-key\nAZURE_OPENAI_DEPLOYMENT=vision-deployment\n"
+            "AI_PROVIDER={provider}\nAI_FILE_PROVIDER={provider}\nAZURE_OPENAI_URL=http://{address}\nAZURE_OPENAI_API_KEY=fixture-key\nAZURE_OPENAI_DEPLOYMENT=vision-deployment\nXAI_URL=http://{address}/v1\nXAI_API_KEY=fixture-key\nXAI_MODEL=grok-fixture\n"
         ),
     )?;
-    app.get("/azure-file-upload").await?.assert_ok();
+    app.get("/file-upload").await?.assert_ok();
     server.await?;
     Ok(())
 }
