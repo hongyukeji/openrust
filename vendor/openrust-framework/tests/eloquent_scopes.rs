@@ -1026,6 +1026,23 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     assert_eq!(projected.len(), 1);
     assert_eq!(projected[0].get_key(), None);
+    db.statement("insert into parity_scope_items values (0,1,1,null)", &[])
+        .await
+        .unwrap();
+    for empty_key in [Value::Bool(false), Value::Null] {
+        let models = q()
+            .find_many_or_fail(&[1.into(), empty_key, "".into()])
+            .await
+            .unwrap();
+        assert_eq!(models.len(), 2);
+    }
+    assert!(matches!(
+        q().find_many_or_fail(&[false.into(), 0.into()]).await,
+        Err(DatabaseError::ModelNotFound("parity_scope_items"))
+    ));
+    db.statement("delete from parity_scope_items where id = 0", &[])
+        .await
+        .unwrap();
     assert_eq!(q().find_sole(1).await.unwrap().get_key(), Some(&1.into()));
     assert_eq!(
         q().select(["tenant"])

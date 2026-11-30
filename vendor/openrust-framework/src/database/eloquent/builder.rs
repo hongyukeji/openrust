@@ -3730,10 +3730,16 @@ impl<M: Model> Builder<'static, M> {
     ) -> impl Future<Output = DatabaseResult<Collection<M>>> {
         with_query_caller(std::panic::Location::caller(), async move {
             let models = self.find_many(keys).await?;
-            let mut distinct = HashSet::new();
-            for key in keys {
-                distinct.insert(super::relations::relation::dictionary_key(Some(key))?);
-            }
+            let distinct: HashSet<_> = keys
+                .iter()
+                .cloned()
+                .map(|key| match string_key(key) {
+                    Value::Text(key) => key.into_bytes(),
+                    Value::Bytes(key) => key,
+                    Value::Null => Vec::new(),
+                    _ => unreachable!("主键应已转换为字符串"),
+                })
+                .collect();
             if models.len() != distinct.len() {
                 return Err(DatabaseError::ModelNotFound(M::metadata().table));
             }
