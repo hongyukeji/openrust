@@ -1266,6 +1266,8 @@ let result = Reranking::of(["配送", "換貨", "退貨"])?
     .await?;
 ```
 
+可用 `with_providers` 依序設定 `ProviderTarget`，在供應商發生可回退錯誤時嘗試備用重新排序連線。每條連線可指定自己的模型。向 `rerank_with` 明確傳入連線或模型時，該次呼叫使用單條連線。
+
 可用 `result.first()` 借用排名最高的結果，用 `result.len()` 取得結果數量，或用 `for ranked in &result` 依排名順序走訪。
 
 結果保留供應商回傳的排序順序。各項的 `index` 都指向原始文件位置，可用來取得輸入集合中的原始紀錄。

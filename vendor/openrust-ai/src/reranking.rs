@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::{
     AgentResponse, Ai, AiError, AiResult, FakeRerankingGateway, FakeRerankingResult,
-    RecordedReranking, TextEndpoint, TextPrompt, TextProvider, Usage,
+    ProviderTarget, RecordedReranking, TextEndpoint, TextPrompt, TextProvider, Usage,
     connection::Connection,
     embeddings::retrieval::RetrievalEmbeddingProtocol,
     text::{literal_count_text, transport_error, validate},
@@ -29,6 +29,7 @@ impl Reranking {
             documents,
             limit: None,
             timeout: Duration::from_secs(30),
+            providers: Vec::new(),
         })
     }
     pub fn fake(
@@ -74,9 +75,16 @@ pub struct PendingReranking {
     documents: Vec<String>,
     limit: Option<usize>,
     timeout: Duration,
+    providers: Vec<ProviderTarget>,
 }
 
 impl PendingReranking {
+    /// 按声明顺序尝试具名重排序连接。
+    pub fn with_providers(mut self, providers: impl IntoIterator<Item = ProviderTarget>) -> Self {
+        self.providers = providers.into_iter().collect();
+        self
+    }
+
     pub fn limit(mut self, limit: usize) -> Self {
         self.limit = Some(limit);
         self
@@ -93,6 +101,35 @@ impl PendingReranking {
 
     pub async fn rerank_with(
         self,
+        query: &str,
+        provider: Option<&str>,
+        model: Option<&str>,
+    ) -> AiResult<RerankingResponse> {
+        if provider.is_some() || model.is_some() || self.providers.is_empty() {
+            return self.rerank_attempt(query, provider, model).await;
+        }
+        let mut targets = self.providers.iter().peekable();
+        while let Some(target) = targets.next() {
+            let result = self
+                .rerank_attempt(query, Some(&target.provider), target.model.as_deref())
+                .await;
+            match result {
+                Err(error) if targets.peek().is_some() && error.allows_provider_failover() => {
+                    crate::events::dispatch_reranking_failover(crate::events::RerankingFailedOver {
+                        provider: target.provider.clone(),
+                        model: target.model.clone(),
+                        error,
+                    })
+                    .await;
+                }
+                result => return result,
+            }
+        }
+        unreachable!("非空重排序连接列表应返回最后一次尝试结果")
+    }
+
+    async fn rerank_attempt(
+        &self,
         query: &str,
         provider: Option<&str>,
         model: Option<&str>,
@@ -118,7 +155,7 @@ impl PendingReranking {
                     .and_then(|provider| provider.default_reranking_model().ok().map(str::to_owned))
             });
             return fake.respond(RecordedReranking {
-                documents: self.documents,
+                documents: self.documents.clone(),
                 query: query.into(),
                 limit,
                 timeout: self.timeout,

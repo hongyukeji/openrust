@@ -1266,6 +1266,8 @@ let result = Reranking::of(["Shipping", "Exchanges", "Returns"])?
     .await?;
 ```
 
+Set ordered `ProviderTarget` values with `with_providers` to try backup reranking connections after a retryable provider error. Each target can select its own model. Explicit provider or model arguments to `rerank_with` select a single connection.
+
 Use `result.first()` to borrow the top-ranked result, `result.len()` to count the results, or `for ranked in &result` to iterate in ranking order.
 
 Results keep the provider’s ranking order. Each `index` points to the document’s original position, so you can select the ranked items from the input collection.

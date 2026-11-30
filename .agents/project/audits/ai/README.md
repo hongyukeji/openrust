@@ -446,6 +446,8 @@ SQLite 普通及流式、PostgreSQL 18.7 普通、MySQL 8.4.13 流式以独立 A
 
 ## AI-05 Reranking Fake 与 Collection
 
+固定 Laravel 的重排序支持按连接顺序尝试供应商。Rust 使用 `PendingReranking::with_providers` 和 `ProviderTarget`。Windows x64 Release HTTP 夹具验证 429 切换及事件、401 直接终止、显式连接和模型选择，以及备用结果的原文索引。重排序三项及三语站点构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-reranking-failover.log` 和 `docs-reranking-failover.log`。[固定 Laravel 重排序入口](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingResponses/PendingReranking.php)
+
 固定 Laravel 的重排序响应支持首项、计数和顺序遍历。Rust 使用 `first`、`len`、`is_empty` 及借用和按值的 `IntoIterator`。Windows x64 Release HTTP 消费者验证首项及两种遍历保留上游排名和原文索引，原始记录投影沿用 `Reranks`。两项重排序测试及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-reranking-response.log` 与 `docs-reranking-response.log`。[固定 Laravel RerankingResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/RerankingResponse.php)
 
 `Reranking::fake` 可接收结果列表或完整响应，`fake_with` 接收闭包。默认使用框架 Collection 打乱输入索引并按限制返回，支持阻止意外调用及 Laravel 风格断言。Fake 使用应用内状态，在 SDK 的正常入口拦截并通过与供应商相同的索引和数量校验。包测试覆盖元数据、回调、随机结果、耗尽和无出站请求。

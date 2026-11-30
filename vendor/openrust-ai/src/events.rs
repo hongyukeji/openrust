@@ -275,6 +275,29 @@ pub(crate) async fn dispatch_embeddings_failover(event: EmbeddingsFailedOver) {
     }
 }
 
+/// 重排序发生可回退错误并切换到下一条连接。
+pub struct RerankingFailedOver {
+    pub provider: String,
+    pub model: Option<String>,
+    pub error: AiError,
+}
+
+impl RerankingFailedOver {
+    pub const NAME: &str = "ai.reranking.failed-over";
+}
+
+impl Event for RerankingFailedOver {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+}
+
+pub(crate) async fn dispatch_reranking_failover(event: RerankingFailedOver) {
+    if Events::dispatch(event).await.is_err() {
+        let _ = Log::warning("AI 供应商故障转移事件监听器失败", &Default::default());
+    }
+}
+
 pub struct ToolApprovalRequested {
     pub invocation_id: String,
     pub conversation_id: String,
