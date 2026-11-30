@@ -290,8 +290,20 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_json_is_array(&self, key: Option<&str>) -> &Self {
         let value = data_get(self.json_value(), key).unwrap_or(Value::Null);
+        self.check_json_is_array(key, &value)
+    }
+
+    /// 按显式路径段检查解码后的值是否为列表。
+    #[track_caller]
+    pub fn assert_json_is_array_at_segments(&self, segments: &[&str]) -> &Self {
+        let value = self.assertion_json_at_segments(segments);
+        self.check_json_is_array(segments, &value)
+    }
+
+    #[track_caller]
+    fn check_json_is_array(&self, key: impl std::fmt::Debug, value: &Value) -> &Self {
         assert!(
-            is_php_list(&value),
+            is_php_list(value),
             "JSON 路径 {key:?} 不是列表{}",
             self.response_diagnostic()
         );
@@ -301,8 +313,20 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_json_is_object(&self, key: Option<&str>) -> &Self {
         let value = data_get(self.json_value(), key).unwrap_or(Value::Null);
+        self.check_json_is_object(key, &value)
+    }
+
+    /// 按显式路径段检查解码后的值是否为关联对象。
+    #[track_caller]
+    pub fn assert_json_is_object_at_segments(&self, segments: &[&str]) -> &Self {
+        let value = self.assertion_json_at_segments(segments);
+        self.check_json_is_object(segments, &value)
+    }
+
+    #[track_caller]
+    fn check_json_is_object(&self, key: impl std::fmt::Debug, value: &Value) -> &Self {
         assert!(
-            value.is_object() && !is_php_list(&value),
+            value.is_object() && !is_php_list(value),
             "JSON 路径 {key:?} 不是关联对象{}",
             self.response_diagnostic()
         );

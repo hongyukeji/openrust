@@ -1015,6 +1015,10 @@ async fn json_read_and_assertions_accept_explicit_path_segments() {
         .assert_json_count_at_segments(2, &["rows", "*", "a.b"])
         .assert_json_count_at_segments(2, &[])
         .assert_json_path_at_segments(&["data", "a.b"], &json!([1, 2]))
+        .assert_json_is_array_at_segments(&["data", "a.b"])
+        .assert_json_is_array_at_segments(&["rows", "*", "a.b"])
+        .assert_json_is_object_at_segments(&[])
+        .assert_json_is_object_at_segments(&["rows", "0"])
         .assert_json_path_canonicalizing_at_segments(&["data", "a.b"], &json!([2, 1]))
         .assert_json_path_canonicalizing_at_segments(&["rows", "*", "a.b"], &json!([[2], [1]]))
         .assert_json_path_at_segments_where(&["rows", "*", "a.b", "0"], |value| {
@@ -1044,6 +1048,12 @@ async fn json_read_and_assertions_accept_explicit_path_segments() {
     });
     fails(&response, |response| {
         response.assert_json_count_at_segments(0, &["data", "missing"]);
+    });
+    fails(&response, |response| {
+        response.assert_json_is_object_at_segments(&["data", "a.b"]);
+    });
+    fails(&response, |response| {
+        response.assert_json_is_array_at_segments(&["data", "missing"]);
     });
     for expected in [json!([2, 2]), json!([2]), json!([3, 1])] {
         fails(&response, |response| {

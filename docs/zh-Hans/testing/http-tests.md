@@ -45,7 +45,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_json_fragment` 在文档任意位置搜索各键值片段，`assert_json_fragments` 检查多个片段。`assert_json_missing(&fragment, false)` 要求给出的每个键值对均不存在；`assert_json_missing_exact` 在至少一个键值对不存在时通过。
 
-`assert_json_path`、`assert_json_paths` 按点路径严格比较值和类型，缺失路径解析为 null。需要忽略列表顺序时使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批量路径预期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path`、`assert_json_missing_paths` 检查路径不存在，支持通配符。`assert_json_structure` 检查必需字段；`assert_exact_json_structure` 还拒绝声明层级中的额外字段。列表项目结构可写为 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 区分解码后的列表与关联结构；空对象按空列表处理。
+`assert_json_path`、`assert_json_paths` 按点路径严格比较值和类型，缺失路径解析为 null。需要忽略列表顺序时使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批量路径预期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path`、`assert_json_missing_paths` 检查路径不存在，支持通配符。`assert_json_structure` 检查必需字段；`assert_exact_json_structure` 还拒绝声明层级中的额外字段。列表项目结构可写为 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 区分解码后的列表与关联结构；空对象按空列表处理。 字段名含点号时，使用 `assert_json_is_array_at_segments` 或 `assert_json_is_object_at_segments`。
 
 用 `assert_json_with` 在类型化闭包中链式检查字段。用 `has_scope` 进入嵌套对象或列表，再用 `first` 或 `each` 检查列表项。根对象和嵌套层需要检查所有字段，也可以调用 `etc()` 允许当前层有额外字段。
 
