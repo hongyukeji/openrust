@@ -987,23 +987,21 @@ impl Predicate {
                 }
             }
             Self::Value(column, comparison, value) => {
+                let operator = operator(comparison, grammar)?;
+                if matches!(value, Value::Null) {
+                    let negated = match operator.as_str() {
+                        "=" | "is" => false,
+                        "!=" | "<>" | "is not" => true,
+                        _ if comparison == "<=>" => false,
+                        _ => return Err(DatabaseError::InvalidQuery("operator for null value")),
+                    };
+                    return Self::Null(column.clone(), negated).compile(grammar, sql, bindings);
+                }
                 if grammar.is_sql_server() && comparison == "<=>" {
-                    if matches!(value, Value::Null) {
-                        return Self::Null(column.clone(), false).compile(grammar, sql, bindings);
-                    }
                     let column = grammar.column(column)?;
                     sql.push_str(&format!("({column} is not null and {column} = ?)"));
                     bindings.push(value.clone());
                     return Ok(());
-                }
-                let operator = operator(comparison, grammar)?;
-                if matches!(value, Value::Null) && comparison != "<=>" {
-                    let negated = match operator.as_str() {
-                        "=" | "is" => false,
-                        "!=" | "<>" | "is not" => true,
-                        _ => return Err(DatabaseError::InvalidQuery("operator for null value")),
-                    };
-                    return Self::Null(column.clone(), negated).compile(grammar, sql, bindings);
                 }
                 sql.push_str(&format!("{} {operator} ?", grammar.column(column)?));
                 bindings.push(value.clone());

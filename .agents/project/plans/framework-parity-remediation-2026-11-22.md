@@ -1625,3 +1625,5 @@ Query Builder 的 `fetch_using` 对应固定 Laravel 获取行时改变结果表
 类型化取数用例可用 `FETCH_USING_TEST_URL` 指定隔离数据库，默认使用 SQLite 内存库。Windows x64、Rust 1.95.0 默认 Query 套件复跑 34 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 在独占容器中各通过该专项。两库覆盖缓冲结果、单行基数、事务游标逐行转换、转换失败及游标耗尽后的回滚。容器和匿名卷已回收。日志见 `target/tmp/eloquent-raw/mapped-query-{driver-test,postgres,mysql}*.log`。
 
 同一 Windows x64 测试制品经 TLS 连接独占 SQL Server 2022 CU28（16.0.4325.4），使用夹具 CA 校验服务端证书。类型化取数专项 1 项通过，覆盖缓冲读取、单行基数、事务游标逐行转换及转换错误传播，游标耗尽后正常回滚。隔离容器已回收。日志见 `target/tmp/eloquent-raw/mapped-query-sqlsrv/`。
+
+基础列值条件的 `<=> NULL` 按固定 Laravel Query Builder 的空值分支生成 `IS NULL`，无需绑定参数。用 Windows x64、Rust 1.95.0 运行 Query Builder 套件，34 项通过。SQLite 实测 SQL 文本、空绑定及结果计数。日志见 `target/tmp/eloquent-raw/where-null-safe.log`。[固定 Query Builder](https://raw.githubusercontent.com/laravel/framework/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)

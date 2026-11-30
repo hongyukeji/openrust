@@ -1782,6 +1782,9 @@ async fn verify_queries(db: Connection) {
         .await
         .unwrap();
     assert_eq!(ids, [3.into(), 2.into()]);
+    let mut null_safe = table().r#where("note", "<=>", Value::Null);
+    assert!(null_safe.to_sql().unwrap().ends_with("\"note\" is null"));
+    assert!(null_safe.get_bindings().unwrap().is_empty());
     assert_eq!(
         table()
             .r#where("note", "!=", Value::Null)
