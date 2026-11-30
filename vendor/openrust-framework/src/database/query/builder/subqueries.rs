@@ -102,7 +102,7 @@ impl Builder<'_> {
 
     pub(in crate::database) fn relation_qualifier(&self) -> &str {
         match &self.source {
-            Source::Table(table) => table.rsplit_once(" as ").map_or(table, |(_, alias)| alias),
+            Source::Table(table) => super::writes::table_alias(table).unwrap_or(table),
             Source::Query(_, alias) => alias,
             Source::Raw(expression) => &expression.sql,
         }

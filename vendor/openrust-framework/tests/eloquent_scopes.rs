@@ -406,6 +406,34 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let mut from_table = q().from("parity_scope_items AS selected");
+    assert_eq!(from_table.qualify_column("id"), "selected.id");
+    from_table.where_key(1);
+    assert_eq!(ids(from_table.get().await.unwrap()), [1]);
+
+    let mut source = db.table("parity_scope_items").r#where("visible", "=", 1);
+    let mut from_sub = q().from_sub(&mut source, "selected").unwrap();
+    assert_eq!(from_sub.qualify_column("id"), "selected.id");
+    from_sub.where_key(1);
+    assert_eq!(ids(from_sub.get().await.unwrap()), [1]);
+
+    let mut from_raw = q().from("parity_scope_items as old_source").from_raw(
+        "(select * from parity_scope_items where visible = ?) as parity_scope_items",
+        vec![1.into()],
+    );
+    from_raw.where_key(1);
+    assert_eq!(ids(from_raw.get().await.unwrap()), [1]);
+
+    let from_table = q()
+        .from_sub(&mut source, "selected")
+        .unwrap()
+        .from("parity_scope_items");
+    assert_eq!(from_table.qualify_column("id"), "parity_scope_items.id");
+    assert_eq!(
+        from_table.get_bindings().unwrap(),
+        [1.into(), 1.into(), 1.into()]
+    );
+
     let step = Arc::new(AtomicUsize::new(0));
     let before = step.clone();
     let after = step.clone();

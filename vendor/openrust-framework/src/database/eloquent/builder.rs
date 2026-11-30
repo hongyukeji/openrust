@@ -1062,6 +1062,29 @@ impl<'connection, M: Model> Builder<'connection, M> {
             .unwrap_or(M::metadata().table)
     }
 
+    /// 设置查询来源表，支持通过 AS 指定别名。
+    #[must_use]
+    pub fn from(mut self, table: &str) -> Self {
+        self.query = self.query.from(table);
+        self.table_alias = Some(self.query.relation_qualifier().to_owned());
+        self
+    }
+
+    /// 使用具名子查询作为模型查询来源。
+    pub fn from_sub(mut self, query: &mut query::Builder<'_>, alias: &str) -> DatabaseResult<Self> {
+        self.query = self.query.from_sub(query, alias)?;
+        self.table_alias = Some(alias.to_owned());
+        Ok(self)
+    }
+
+    /// 使用可信 SQL 作为查询来源，参数值通过 bindings 传递。
+    #[must_use]
+    pub fn from_raw(mut self, expression: &str, bindings: Vec<Value>) -> Self {
+        self.query = self.query.from_raw(expression, bindings);
+        self.table_alias = None;
+        self
+    }
+
     #[must_use]
     pub fn select(mut self, columns: impl IntoIterator<Item = impl Into<query::Column>>) -> Self {
         self.default_counts = false;
