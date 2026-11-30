@@ -950,6 +950,54 @@ async fn slow_queries_use_the_query_event_source_and_respect_the_location_switch
 }
 
 #[tokio::test]
+async fn slow_query_filter_matches_full_sql_before_limiting_the_stored_key() {
+    use openrust::contracts::foundation::Application as _;
+
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|root, env| {
+                let mut values = recorder_database_config(root, env)?;
+                values.get_mut("pulse").unwrap()["recorders"]["SlowQueries"] = json!({
+                    "threshold": 0,
+                    "location": false,
+                    "max_query_length": 9,
+                    "ignore": ["#pulse_source_probe$#"]
+                });
+                Ok(values)
+            })
+            .with_providers(vec![Box::new(PulseServiceProvider)])
+            .with_routing(Routing::default().api(routes))
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.get("/api/query-source").await.unwrap().assert_ok();
+    let config = app.app().config().unwrap();
+    config
+        .set("pulse.recorders.SlowQueries.ignore", json!([]))
+        .unwrap();
+    app.get("/api/query-source").await.unwrap().assert_ok();
+    config
+        .set("pulse.recorders.SlowQueries.max_query_length", json!(0))
+        .unwrap();
+    app.get("/api/query-source").await.unwrap().assert_ok();
+
+    let storage = app.app().make::<DatabaseStorage>().await.unwrap();
+    for sql in ["select 42...", "select 42 as pulse_source_probe"] {
+        let rows = storage
+            .connection()
+            .table("pulse_entries")
+            .r#where("type", "=", "slow_query")
+            .r#where("key", "=", json!([sql, null]).to_string())
+            .get()
+            .await
+            .unwrap();
+        assert_eq!(rows.len(), 1, "{sql}");
+    }
+}
+
+#[tokio::test]
 async fn provider_is_lazy_and_native_http_lifecycles_record_canonical_route_paths() {
     let mut app = app();
     app.boot().await.unwrap();

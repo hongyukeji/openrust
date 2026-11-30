@@ -323,3 +323,7 @@ HTTP 回归复用已有数据库夹具后，同一 Windows x64 测试制品在 S
 同一 Windows 构建扩展联动夹具后，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过两项，均核对 Vapor 的单次心跳与常驻模式的日志写入及重启信号。PostgreSQL 以表和索引前缀隔离两个应用。MySQL 首轮两个应用共用一个数据库时出现迁移冲突，复验为每个用例启动独立数据库，两项均通过。日志为同目录的 `telescope-matrix-sqlite.log`、`telescope-matrix-pgsql.log` 和 `telescope-matrix-mysql-*.log`。
 
 在隔离 MySQL 8.4.13 上复现两个命名边界。两个表使用相同的 Telescope 外键名时返回 1826。给 61 字符的 Pulse 聚合索引名加长前缀时返回 1059。两个联动夹具改用不同的两字符表前缀，同时启用 `prefix_indexes`。同一进程内的两项测试在共享一套 MySQL 数据库时均通过，SQLite 与 PostgreSQL 18.7 各复验两项通过。该批只调整夹具，日志为同目录的 `mysql-shared-ddl.log` 和 `telescope-shared-{sqlite,pgsql,mysql}.log`。
+
+## SlowQueries SQL 过滤与长度限制
+
+固定上游先按完整 SQL 匹配忽略规则，再应用 `max_query_length`。Windows x64 与 Rust 1.95.0 的真实 HTTP 路由执行同一条查询三次，核对命中忽略规则时无记录、长度设为 9 时只存一条 `select 42...`、设为 0 时只存一条完整 SQL。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过该测试和已有查询位置开关测试，共 6 项。隔离源码以 `caa28451d` 为基线，Pulse 源码与当次 HEAD 一致，另叠加已验证的框架日期解析改动及本用例。日志见 `target/tmp/validation-date-width/pulse-slow-query-limit*.log`。[固定 SlowQueries](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/SlowQueries.php#L45)
