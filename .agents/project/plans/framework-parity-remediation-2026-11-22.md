@@ -1539,3 +1539,5 @@ MySQL 的 UNION 查询将超时提示放在带括号的首个 SELECT 后。MySQL
 MySQL 分页的分组和 UNION 总数查询将超时提示应用到外层 SELECT。初次夹具用投影表达式触发延迟，部分查询未超时。改用参与筛选的延迟条件，并在取页用例显式传入总数以单独验证取页。MySQL 8.4.13 实测分组总数、UNION 总数及取页均返回 3024，普通 SELECT、exists、UNION ALL 和同一连接池后续查询回归通过。日志见 `target/tmp/test-response-header-contains/query-timeout-pagination-mysql.log`。
 
 MySQL 8.4.13 补验游标和事务内的只读查询超时，两条执行路径均返回服务端错误码 3024。超时后的同一事务仍能插入并读取数据，显式回滚移除了该插入，单连接池随后仍可查询。首轮夹具误用了回滚方法名，改用 roll_back(None) 后通过。日志见 `target/tmp/test-response-header-contains/query-timeout-cursor-transaction-mysql.log`。
+
+Eloquent Builder 开放列间比较、NULL、IN 和 BETWEEN 条件以及对应的 OR 与否定入口，复用 Query 条件。固定 Laravel 通过 Eloquent Builder 的动态转发提供这些方法。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 实测组合条件、空 NOT IN 及全局作用域约束 OR 分支。Windows x64、Rust 1.95.0 的默认模型测试共通过 3 项。日志见 `target/tmp/test-response-header-contains/eloquent-comparison-*.log`。

@@ -340,6 +340,28 @@ async fn model_date_predicates_respect_global_scopes() {
         .or_where_month("occurred_at", "=", 3)
         .or_where_year("occurred_at", "=", 2026);
     assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+
+    let mut predicates = q();
+    predicates
+        .where_column("id", "=", "tenant")
+        .where_null("deleted_at")
+        .where_in("id", vec![1.into(), 2.into()])
+        .where_between("id", [1.into(), 2.into()])
+        .where_not_in("id", vec![])
+        .where_not_between("id", [3.into(), 4.into()]);
+    assert_eq!(ids(predicates.get().await.unwrap()), [1]);
+
+    let mut alternatives = q();
+    alternatives
+        .where_not_null("deleted_at")
+        .or_where_not_null("deleted_at")
+        .or_where_column("id", "=", "tenant")
+        .or_where_null("deleted_at")
+        .or_where_in("id", vec![2.into()])
+        .or_where_not_in("id", vec![3.into()])
+        .or_where_between("id", [1.into(), 2.into()])
+        .or_where_not_between("id", [3.into(), 4.into()]);
+    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
 }
 
 #[tokio::test]

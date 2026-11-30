@@ -503,11 +503,11 @@ impl<M: Model> Builder<'static, M> {
     }
 }
 
-macro_rules! date_predicates {
-    ($($method:ident: $value:ty),+ $(,)?) => {
+macro_rules! forward_predicates {
+    ($($method:ident($($argument:ident: $value:ty),+)),+ $(,)?) => {
         $(
-            pub fn $method(&mut self, column: &str, operator: &str, value: $value) -> &mut Self {
-                self.predicates = mem::take(&mut self.predicates).$method(column, operator, value);
+            pub fn $method(&mut self, $($argument: $value),+) -> &mut Self {
+                self.predicates = mem::take(&mut self.predicates).$method($($argument),+);
                 self
             }
         )+
@@ -517,17 +517,31 @@ macro_rules! date_predicates {
 impl<'connection, M: Model> Builder<'connection, M> {
     crate::database::query::relative_date_methods!([&mut] self => &mut Self);
 
-    date_predicates! {
-        where_date: jiff::civil::Date,
-        or_where_date: jiff::civil::Date,
-        where_time: jiff::civil::Time,
-        or_where_time: jiff::civil::Time,
-        where_day: u32,
-        or_where_day: u32,
-        where_month: u32,
-        or_where_month: u32,
-        where_year: i32,
-        or_where_year: i32,
+    forward_predicates! {
+        where_date(column: &str, operator: &str, value: jiff::civil::Date),
+        or_where_date(column: &str, operator: &str, value: jiff::civil::Date),
+        where_time(column: &str, operator: &str, value: jiff::civil::Time),
+        or_where_time(column: &str, operator: &str, value: jiff::civil::Time),
+        where_day(column: &str, operator: &str, value: u32),
+        or_where_day(column: &str, operator: &str, value: u32),
+        where_month(column: &str, operator: &str, value: u32),
+        or_where_month(column: &str, operator: &str, value: u32),
+        where_year(column: &str, operator: &str, value: i32),
+        or_where_year(column: &str, operator: &str, value: i32),
+        where_column(column: &str, operator: &str, other: &str),
+        or_where_column(column: &str, operator: &str, other: &str),
+        where_null(column: &str),
+        or_where_null(column: &str),
+        where_not_null(column: &str),
+        or_where_not_null(column: &str),
+        where_in(column: &str, values: Vec<Value>),
+        or_where_in(column: &str, values: Vec<Value>),
+        where_not_in(column: &str, values: Vec<Value>),
+        or_where_not_in(column: &str, values: Vec<Value>),
+        where_between(column: &str, bounds: [Value; 2]),
+        or_where_between(column: &str, bounds: [Value; 2]),
+        where_not_between(column: &str, bounds: [Value; 2]),
+        or_where_not_between(column: &str, bounds: [Value; 2]),
     }
 
     pub fn r#where(&mut self, column: &str, operator: &str, value: impl Into<Value>) -> &mut Self {
@@ -537,16 +551,6 @@ impl<'connection, M: Model> Builder<'connection, M> {
 
     pub fn or_where(&mut self, column: &str, operator: &str, value: impl Into<Value>) -> &mut Self {
         self.predicates = mem::take(&mut self.predicates).or_where(column, operator, value);
-        self
-    }
-
-    pub fn where_in(&mut self, column: &str, values: Vec<Value>) -> &mut Self {
-        self.predicates = mem::take(&mut self.predicates).where_in(column, values);
-        self
-    }
-
-    pub fn where_null(&mut self, column: &str) -> &mut Self {
-        self.predicates = mem::take(&mut self.predicates).where_null(column);
         self
     }
 
