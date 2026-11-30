@@ -388,3 +388,5 @@ Windows x64、Rust 1.95.0 的 Provider 套件通过 38 项，外部 Redis 专项
 Windows x64 和 Rust 1.95.0 使用项目验收脚本启动隔离 PostgreSQL 18.7。真实 HTTP 路由调用 `Schema::connection("test").ensure_extension_exists("plpgsql", None)`，Telescope 仓储记录实际 `CREATE EXTENSION IF NOT EXISTS` 语句及应用调用的文件和行号。首轮迁移因测试应用缺少 `app.locale` 失败，补入 `en` 后扩展 DDL 和已有事务约束时机两项通过。日志位于 `target/tmp/validation-date-width/telescope-postgres-extension-final.log`。此项使用 PostgreSQL 自带的 PL/pgSQL 扩展。[固定 Schema Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Schema/Builder.php#L700)
 
 Windows x64、Rust 1.95.0 的完整 Watcher 测试组复验发现，出站客户端边界用例的独立测试应用也缺少 `app.locale`，导致三库迁移均在启动时失败。补入 `en` 后，SQLite、隔离 PostgreSQL 18.7 和 MySQL 8.4.13 分别执行 19、21 和 20 项适用用例，全部通过。测试运行器每库报告 22 项，其中仅针对其他数据库的用例按条件提前返回。日志位于 `target/tmp/validation-date-width/telescope-watchers-*-final.log`。
+
+复用 `f61af25af` 的 Linux AMD64 Release 应用，在独立 Artisan 进程中运行 `inspire`，随后从 SQLite 读取 Telescope 命令记录的 UUID 和内容。真实 HTTP 请求在路由缓存前后均返回同一 UUID 和完整命令内容，退出码为 0。无授权规则的生产环境对同一 UUID 返回 403，响应未包含记录 UUID 或命令。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-command.log`。
