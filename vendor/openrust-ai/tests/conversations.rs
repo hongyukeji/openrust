@@ -24,6 +24,78 @@ static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
     &migration::Definition,
 )];
 
+async fn assert_similarity_search_approval() -> &'static str {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use openrust_ai::{ApprovalResponse, Decision, Decisions, SimilaritySearch, Tool, ToolCall};
+
+    struct SearchAgent(Arc<SimilaritySearch>);
+
+    impl Agent for SearchAgent {
+        fn instructions(&self) -> &str {
+            "检索文档"
+        }
+
+        fn tools(&self) -> Vec<Arc<dyn Tool>> {
+            vec![self.0.clone()]
+        }
+    }
+
+    impl RemembersConversations for SearchAgent {}
+
+    let executions = Arc::new(AtomicUsize::new(0));
+    let observed = executions.clone();
+    let search = SimilaritySearch::using(move |query| {
+        observed.fetch_add(1, Ordering::Relaxed);
+        Box::pin(async move { Ok(vec![json!({"title":query})]) })
+    })
+    .require_approval(Some("审核检索".into()));
+    let agent = SearchAgent(Arc::new(search));
+    let fake = SearchAgent::fake_with(|prompt| {
+        if let Some(result) = prompt.steps.iter().flat_map(|step| &step.tool_results).next() {
+            assert_eq!(result.id, "search-call");
+            let (_, json) = result.text().split_once("\n\n").unwrap();
+            assert_eq!(serde_json::from_str::<serde_json::Value>(json).unwrap(),
+                serde_json::json!([{"title":"policy"}]));
+            return Ok("检索完成".into());
+        }
+        Ok(ToolCall {
+            id: "search-call".into(),
+            name: "SimilaritySearch".into(),
+            arguments: json!({"query":"policy"}).as_object().unwrap().clone(),
+            result_id: None,
+        }.into())
+    }).unwrap();
+    let owner = ConversationParticipant::new("Customer", "SearchApproval");
+    let first = Box::pin(agent.for_participant(owner.clone())
+        .prompt_with_approvals("检索", PromptOptions::default())).await.unwrap();
+    let ApprovalResponse::Pending(pending) = first.response else {
+        panic!("检索应暂停等待审批");
+    };
+    assert_eq!(pending.approvals.len(), 1);
+    assert_eq!(pending.approvals[0].id, "search-call");
+    assert_eq!(pending.approvals[0].reason.as_deref(), Some("审核检索"));
+    assert_eq!(executions.load(Ordering::Relaxed), 0);
+
+    let resumed_agent = SearchAgent(agent.0.clone());
+    let resume = || resumed_agent.r#continue(&first.conversation_id, owner.clone());
+    let decision = Decisions::new([("search-call", Decision::approve())]).unwrap();
+    let resumed = Box::pin(resume().resume_approval(&pending.id, decision.clone()))
+        .await.unwrap();
+    let ApprovalResponse::Completed(response) = resumed.response else {
+        panic!("审批后应完成检索");
+    };
+    assert_eq!(response.text, "检索完成");
+    let duplicate = Box::pin(resume().resume_approval(&pending.id, decision)).await;
+    assert!(matches!(duplicate, Err(AiError::ApprovalConsumed)));
+    assert_eq!(executions.load(Ordering::Relaxed), 1);
+    fake.assert_prompted_times(1);
+    "verified"
+}
+
 async fn assert_fake_approvals() -> &'static str {
     use openrust::http::HttpFuture;
     use openrust_ai::{
@@ -573,6 +645,7 @@ async fn assert_conversation_history(
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/approval-fake", assert_fake_approvals)?;
+                Route::get("/similarity-search-approval", assert_similarity_search_approval)?;
                 Route::get("/conversation-titles", assert_conversation_titles)?;
                 Route::get("/conversation-writes", assert_individual_conversation_writes)?;
                 Route::get("/conversation", || async {
@@ -784,6 +857,7 @@ async fn assert_conversation_history(
         .assert_successful();
     assert_eq!(app.get("/conversation").await?.status(), StatusCode::OK);
     app.get("/approval-fake").await?.assert_ok();
+    app.get("/similarity-search-approval").await?.assert_ok();
     assert_eq!(
         app.get("/conversation-writes").await?.status(),
         StatusCode::OK
