@@ -85,6 +85,8 @@ Windows x64 候选 `d50065ec2` 使用隔离 ElasticMQ 1.6.15 的标准和 FIFO �
 
 ### 先前环境复查
 
+同一 Windows x64 九扩展修复制品 `abdf59370` 在 SQL Server 2022 CU28 上通过原地升级复验。旧候选 `d50065ec2` 在独占 TLS 数据库留下 51 项迁移记录，远端租约表尚未创建。修复制品在同一个数据库只执行剩余 7 项，迁移总数达到 58，原有记录的 ID、迁移名及批次逐条相同。重跑无待迁移项，配置缓存、路由缓存和独立数据库 Worker 通过，三个 HTTP 入口返回 200，Ctrl+C 退出码为 0。验收使用夹具生成的迁移状态，应用业务数据升级继续按 REL-V01 复验。日志见 `target/tmp/native-win-abdf59370-sqlsrv/upgrade/`。
+
 Windows 11 x64 用 Rust 1.95.0 MSVC 从固定提交 `abdf59370c850246eeb259c99d2bcf137777c255` 锁定构建九扩展 Release 并重新打包。首轮触及 32 GB 停线，构建守卫清理后以相同配置重建通过。ZIP 完整性、AMD64 PE 标头及 11 份许可文件哈希核对通过。解包制品经 TLS 连接独占 SQL Server 2022 CU28（16.0.4325.4），发现九个扩展并完成 58 项迁移，重跑无待迁移项。配置和路由缓存通过，独立数据库 Worker 成功退出。直接查询确认待处理、失败和内容审核远端租约均为零。`/up`、`/` 和 `/api` 均返回 200，Ctrl+C 关停状态为 0。ZIP SHA-256 为 `149712e183e81056702c085d570c4e7f81020b12026c08f34f549843a57851b4`，EXE SHA-256 为 `b3358285393d1bd2c645629ac8f27bec97de52b027c6635df965e3d536457574`。独占容器已回收。日志见 `target/tmp/native-win-abdf59370-sqlsrv/`，最终交付组合继续按 REL-V01 复验。
 
 Windows x64 九扩展候选 `d50065ec2` 的 ZIP 在 SQL Server 2022 CU28（16.0.4325.4）上两次停在内容审核远端租约迁移，迁移表均保留 51 条记录。该迁移调用的 `exists()` 生成了 SQL Server 不支持的布尔投影。框架按固定 Laravel 的 SQL Server 方言改为限一行的存在查询。修复后，在同一版本的独占 TLS 数据库上，启用 `content-moderation` 的 Windows 开发构建完成 23 项迁移，租约表已创建，重复运行无待迁移项。事务内联表存在性及无匹配行的专项也通过。九扩展 Release 修复制品、其 HTTP 和 Worker 仍待组合复验。日志见 `target/tmp/native-win-d50065ec2/verify-sqlsrv*.log` 及 `target/tmp/eloquent-raw/sqlsrv-exists-*.log`。[固定 Laravel SQL Server 方言](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Grammars/SqlServerGrammar.php#L409)
