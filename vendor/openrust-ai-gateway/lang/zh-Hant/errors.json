@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "AI 閘道帳單未儲存",
+  "billing_entries_unsaved": "AI 閘道帳單明細未儲存",
+  "billing_totals_unsaved": "AI 閘道帳單彙總項目未儲存",
+  "billing_page_upload_unsaved": "AI 閘道帳單分批記錄未儲存",
   "billing_totals_invalid": "AI 閘道帳單彙總項目無效或重複",
   "billing_pages_required": "請繼續提交現有帳單版本缺少的分頁",
   "billing_page_metadata_conflict": "AI 閘道帳單分頁中繼資料與現有版本不一致",

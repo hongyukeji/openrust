@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "A fatura não foi salva.",
+  "billing_entries_unsaved": "Os itens da fatura não foram salvos.",
+  "billing_totals_unsaved": "Os totais da fatura não foram salvos.",
+  "billing_page_upload_unsaved": "O envio das páginas da fatura não foi salvo.",
   "billing_totals_invalid": "Os totais da fatura são inválidos ou duplicados.",
   "billing_pages_required": "Envie as páginas ausentes da revisão existente.",
   "billing_page_metadata_conflict": "Os metadados de paginação diferem dos da revisão existente da fatura.",

@@ -202,6 +202,51 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     assert_eq!(rejected.status, 1);
     assert_eq!(rejected.stderr.trim(), "同じ請求書の改訂番号に異なるデータが含まれています。");
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 2);
+
+    if db.get_driver_name() == "sqlite" {
+        let mut report = json!({
+            "source":"manual", "statement_id":"write-check", "revision":1,
+            "complete":false, "starts_at":0, "ends_at":1,
+            "entries":[entry],
+            "totals":[{"id":"usd","provider":"openai","currency":"USD","amount":"0.25"}],
+        });
+        let tables = [
+            "ai_gateway_cost_reports",
+            "ai_gateway_cost_evidence",
+            "ai_gateway_cost_totals",
+            "ai_gateway_cost_uploads",
+            "ai_gateway_cost_pages",
+        ];
+        let mut counts = Vec::new();
+        for table in tables {
+            counts.push(db.table(table).count("*").await?);
+        }
+        for (table, expected) in [
+            (tables[0], "請求書を保存できませんでした。"),
+            (tables[1], "請求明細を保存できませんでした。"),
+            (tables[2], "請求書の集計項目を保存できませんでした。"),
+            (tables[3], "請求書ページのアップロードを保存できませんでした。"),
+        ] {
+            if table == tables[3] {
+                report["page"] = json!({"number":1,"total":1});
+            }
+            fs::write(&input, report.to_string())?;
+            db.unprepared(&format!(
+                "CREATE TRIGGER omit_bill_write BEFORE INSERT ON {table} BEGIN SELECT RAISE(IGNORE); END"
+            )).await?;
+            let rejected = app.artisan(command).await;
+            db.unprepared("DROP TRIGGER omit_bill_write").await?;
+            assert_eq!(rejected.status, 1, "{table}");
+            assert_eq!(rejected.stderr.trim(), expected, "{table}");
+            for (tracked, before) in tables.into_iter().zip(counts.iter()) {
+                assert_eq!(db.table(tracked).count("*").await?, *before, "{table}: {tracked}");
+            }
+        }
+        app.artisan(command).await.assert_successful();
+        for (table, before) in tables.into_iter().zip(counts.iter()) {
+            assert_eq!(db.table(table).count("*").await?, *before + 1, "{table}");
+        }
+    }
     Ok(())
 }
 

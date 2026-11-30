@@ -19,6 +19,8 @@ const EVIDENCE: &str = "ai_gateway_cost_evidence";
 const INVALID_REPORT: &str = "AI 网关账单标识、版本或时间窗口无效";
 const INVALID_ENTRIES: &str = "AI 网关账单明细无效或重复";
 const REVISION_CONFLICT: &str = "AI 网关同一账单版本的内容不同";
+const REPORT_UNSAVED: &str = "AI 网关账单未保存";
+const ENTRIES_UNSAVED: &str = "AI 网关账单明细未保存";
 
 pub(crate) fn import_console_error(error: DatabaseError) -> ConsoleError {
     use crate::localization::error as localized_error;
@@ -44,6 +46,18 @@ pub(crate) fn import_console_error(error: DatabaseError) -> ConsoleError {
         }
         DatabaseError::InvalidQuery(pages::CONTENT_CONFLICT) => {
             localized_error("billing_page_content_conflict", pages::CONTENT_CONFLICT)
+        }
+        DatabaseError::InvalidQuery(REPORT_UNSAVED) => {
+            localized_error("billing_report_unsaved", REPORT_UNSAVED)
+        }
+        DatabaseError::InvalidQuery(ENTRIES_UNSAVED) => {
+            localized_error("billing_entries_unsaved", ENTRIES_UNSAVED)
+        }
+        DatabaseError::InvalidQuery(aggregate_costs::TOTALS_UNSAVED) => {
+            localized_error("billing_totals_unsaved", aggregate_costs::TOTALS_UNSAVED)
+        }
+        DatabaseError::InvalidQuery(pages::UPLOAD_UNSAVED) => {
+            localized_error("billing_page_upload_unsaved", pages::UPLOAD_UNSAVED)
         }
         DatabaseError::InvalidQuery(reason) => reason.to_owned(),
         _ => localized_error("billing_import_failed", "无法导入网关账单"),
@@ -294,7 +308,7 @@ async fn insert_report(
             .lock_for_update()
             .first()
             .await?
-            .ok_or(DatabaseError::InvalidQuery("AI 网关账单未保存"))?;
+            .ok_or(DatabaseError::InvalidQuery(REPORT_UNSAVED))?;
         if text(&existing, "content_hash")? != hash {
             return Err(DatabaseError::InvalidQuery(REVISION_CONFLICT));
         }
@@ -326,14 +340,22 @@ async fn insert_report(
                 ("amount".into(), String::from(entry.amount).into()),
                 ("state".into(), state.into()),
             ]);
-            if !transaction.table(EVIDENCE).insert(&[record]).await? {
-                return Err(DatabaseError::InvalidQuery("AI 网关账单明细未保存"));
-            }
+            transaction.table(EVIDENCE).insert(&[record]).await?;
             entries.push(ImportedEntry {
                 id: entry.id.clone(),
                 state: state.into(),
                 attempt_id,
             });
+        }
+        if !entries.is_empty()
+            && transaction
+                .table(EVIDENCE)
+                .r#where("report_id", "=", id.as_str())
+                .count("*")
+                .await?
+                != entries.len() as u64
+        {
+            return Err(DatabaseError::InvalidQuery(ENTRIES_UNSAVED));
         }
         entries
     };

@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "Fatura kaydedilmedi.",
+  "billing_entries_unsaved": "Fatura kalemleri kaydedilmedi.",
+  "billing_totals_unsaved": "Fatura toplamları kaydedilmedi.",
+  "billing_page_upload_unsaved": "Fatura sayfalarının yüklemesi kaydedilmedi.",
   "billing_totals_invalid": "Fatura toplamları geçersiz veya yinelenmiş.",
   "billing_pages_required": "Mevcut fatura revizyonunun eksik sayfalarını gönderin.",
   "billing_page_metadata_conflict": "Sayfalama üst verileri mevcut fatura revizyonundan farklı.",

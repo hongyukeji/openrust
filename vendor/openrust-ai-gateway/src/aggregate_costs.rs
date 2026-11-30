@@ -16,6 +16,7 @@ mod gemini_storage;
 
 const TABLE: &str = "ai_gateway_cost_totals";
 pub(crate) const INVALID_TOTALS: &str = "AI 网关账单汇总项无效或重复";
+pub(crate) const TOTALS_UNSAVED: &str = "AI 网关账单汇总项未保存";
 const TOKENS: &str = "tokens";
 const SPEECH_TO_TEXT: &str = "speech_to_text";
 const TEXT_TO_SPEECH: &str = "text_to_speech";
@@ -307,18 +308,24 @@ pub(crate) async fn save(
             storage: storage_comparison,
         };
         let snapshot = serde_json::to_string(&row).map_err(|_| DatabaseError::InvalidScalar)?;
-        if !transaction
+        transaction
             .table(TABLE)
             .insert(&[Record::from([
                 ("report_id".into(), report_id.into()),
                 ("entry_id".into(), row.id.as_str().into()),
                 ("result".into(), snapshot.into()),
             ])])
-            .await?
-        {
-            return Err(DatabaseError::InvalidQuery("AI 网关账单汇总项未保存"));
-        }
+            .await?;
         compared.push(row);
+    }
+    if transaction
+        .table(TABLE)
+        .r#where("report_id", "=", report_id)
+        .count("*")
+        .await?
+        != compared.len() as u64
+    {
+        return Err(DatabaseError::InvalidQuery(TOTALS_UNSAVED));
     }
     Ok(compared)
 }

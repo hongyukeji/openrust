@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "Die Rechnung wurde nicht gespeichert.",
+  "billing_entries_unsaved": "Rechnungsposten wurden nicht gespeichert.",
+  "billing_totals_unsaved": "Rechnungssummen wurden nicht gespeichert.",
+  "billing_page_upload_unsaved": "Der Upload der Rechnungsseiten wurde nicht gespeichert.",
   "billing_totals_invalid": "Rechnungssummen sind ungültig oder doppelt vorhanden.",
   "billing_pages_required": "Reichen Sie die fehlenden Seiten der bestehenden Rechnungsversion ein.",
   "billing_page_metadata_conflict": "Die Seitenmetadaten weichen von der bestehenden Rechnungsversion ab.",

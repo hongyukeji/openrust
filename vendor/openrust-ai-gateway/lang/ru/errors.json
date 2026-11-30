@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "Счёт не сохранён.",
+  "billing_entries_unsaved": "Строки счёта не сохранены.",
+  "billing_totals_unsaved": "Итоговые позиции счёта не сохранены.",
+  "billing_page_upload_unsaved": "Загрузка страниц счёта не сохранена.",
   "billing_totals_invalid": "Итоговые позиции счёта недопустимы или дублируются.",
   "billing_pages_required": "Отправьте недостающие страницы существующей версии счёта.",
   "billing_page_metadata_conflict": "Метаданные страниц не совпадают с существующей версией счёта.",

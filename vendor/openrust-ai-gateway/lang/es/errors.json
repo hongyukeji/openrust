@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "No se guardó la factura.",
+  "billing_entries_unsaved": "No se guardaron las partidas de la factura.",
+  "billing_totals_unsaved": "No se guardaron los totales de la factura.",
+  "billing_page_upload_unsaved": "No se guardó la carga de las páginas de la factura.",
   "billing_totals_invalid": "Los totales de la factura no son válidos o están duplicados.",
   "billing_pages_required": "Envía las páginas que faltan de la revisión existente.",
   "billing_page_metadata_conflict": "Los metadatos de paginación difieren de la revisión existente de la factura.",

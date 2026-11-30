@@ -10,6 +10,7 @@ const PAGES: &str = "ai_gateway_cost_pages";
 pub(super) const MISSING_PAGES: &str = "请继续提交现有账单版本的缺失分页";
 pub(super) const METADATA_CONFLICT: &str = "AI 网关账单分批元数据与现有版本不一致";
 pub(super) const CONTENT_CONFLICT: &str = "AI 网关同一账单分页的内容不同";
+pub(super) const UPLOAD_UNSAVED: &str = "AI 网关账单分批记录未保存";
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -54,7 +55,7 @@ pub(super) async fn import(
         .lock_for_update()
         .first()
         .await?
-        .ok_or(DatabaseError::InvalidQuery("AI 网关账单分批记录未保存"))?;
+        .ok_or(DatabaseError::InvalidQuery(UPLOAD_UNSAVED))?;
     let known_total = integer(&upload, "expected_pages")?.ok_or(DatabaseError::InvalidScalar)?;
     let declared_complete = flag(&upload, "complete")?;
     if report.page.is_none() && known_total == 0 {

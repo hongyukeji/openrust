@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "AI 网关账单未保存",
+  "billing_entries_unsaved": "AI 网关账单明细未保存",
+  "billing_totals_unsaved": "AI 网关账单汇总项未保存",
+  "billing_page_upload_unsaved": "AI 网关账单分批记录未保存",
   "billing_totals_invalid": "AI 网关账单汇总项无效或重复",
   "billing_pages_required": "请继续提交现有账单版本的缺失分页",
   "billing_page_metadata_conflict": "AI 网关账单分批元数据与现有版本不一致",

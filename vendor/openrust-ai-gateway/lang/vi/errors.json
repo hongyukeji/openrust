@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "Hóa đơn chưa được lưu.",
+  "billing_entries_unsaved": "Các mục chi tiết của hóa đơn chưa được lưu.",
+  "billing_totals_unsaved": "Các mục tổng hợp của hóa đơn chưa được lưu.",
+  "billing_page_upload_unsaved": "Lượt tải các trang hóa đơn lên chưa được lưu.",
   "billing_totals_invalid": "Các mục tổng hợp hóa đơn không hợp lệ hoặc bị trùng.",
   "billing_pages_required": "Hãy gửi các trang còn thiếu của bản sửa đổi hóa đơn hiện tại.",
   "billing_page_metadata_conflict": "Siêu dữ liệu phân trang khác với bản sửa đổi hóa đơn hiện tại.",

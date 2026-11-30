@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "لم تُحفظ الفاتورة.",
+  "billing_entries_unsaved": "لم تُحفظ بنود الفاتورة.",
+  "billing_totals_unsaved": "لم تُحفظ إجماليات الفاتورة.",
+  "billing_page_upload_unsaved": "لم يُحفظ رفع صفحات الفاتورة.",
   "billing_totals_invalid": "إجماليات الفاتورة غير صالحة أو مكررة.",
   "billing_pages_required": "أرسل الصفحات الناقصة من إصدار الفاتورة الحالي.",
   "billing_page_metadata_conflict": "بيانات تقسيم الصفحات تختلف عن إصدار الفاتورة الحالي.",

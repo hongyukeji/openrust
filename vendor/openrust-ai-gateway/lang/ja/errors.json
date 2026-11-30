@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "請求書を保存できませんでした。",
+  "billing_entries_unsaved": "請求明細を保存できませんでした。",
+  "billing_totals_unsaved": "請求書の集計項目を保存できませんでした。",
+  "billing_page_upload_unsaved": "請求書ページのアップロードを保存できませんでした。",
   "billing_totals_invalid": "請求書の集計項目が無効または重複しています。",
   "billing_pages_required": "既存の請求書の改訂番号に対し、不足しているページを送信してください。",
   "billing_page_metadata_conflict": "ページ情報が既存の請求書の改訂版と一致しません。",

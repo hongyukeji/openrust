@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "बिल सहेजा नहीं गया।",
+  "billing_entries_unsaved": "बिल की मदें सहेजी नहीं गईं।",
+  "billing_totals_unsaved": "बिल की कुल राशियाँ सहेजी नहीं गईं।",
+  "billing_page_upload_unsaved": "बिल के पृष्ठों का अपलोड सहेजा नहीं गया।",
   "billing_totals_invalid": "बिल की कुल राशियाँ अमान्य हैं या दोहराई गई हैं।",
   "billing_pages_required": "बिल के मौजूदा संस्करण के छूटे हुए पृष्ठ भेजें।",
   "billing_page_metadata_conflict": "पृष्ठों का मेटाडेटा बिल के मौजूदा संस्करण से अलग है।",

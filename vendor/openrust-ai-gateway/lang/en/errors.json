@@ -1,4 +1,8 @@
 {
+  "billing_report_unsaved": "The bill was not saved.",
+  "billing_entries_unsaved": "Bill line items were not saved.",
+  "billing_totals_unsaved": "Bill totals were not saved.",
+  "billing_page_upload_unsaved": "The bill page upload was not saved.",
   "billing_totals_invalid": "Bill totals are invalid or duplicated.",
   "billing_pages_required": "Submit the missing pages for the existing bill revision.",
   "billing_page_metadata_conflict": "The pagination metadata differs from the existing bill revision.",

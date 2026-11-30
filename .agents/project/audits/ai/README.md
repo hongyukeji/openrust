@@ -1123,6 +1123,8 @@ OpenAI 组织成本报表的上游 HTTP 状态、无效报表和分页游标错�
 
 账单汇总和分页导入的诊断接入 18 语资源。Windows x64 Release 经 Artisan 验证日语下重复汇总范围、缺少分页、分页总数冲突和同一页内容冲突均返回退出码 1。夹具随后读取分页进度、重放原始页、补齐缺页并导入更正版本，核对原版和更正版的汇总金额。证据见 `target/tmp/ai-s20-cost-upstream/windows-release-billing-pages.log`。
 
+账单导入在提交事务前检查明细和汇总的实际行数。Windows x64 Release 经 Artisan 先后让 SQLite 触发器跳过主记录、明细、汇总和分页上传记录的写入。四次调用均显示相应的日语诊断并返回退出码 1，五张账单表的行数与导入前一致。移除触发器后重试成功，五张表各增加一行。组织成本报表拉取和后台响应过期对账回归共三项通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-billing-write.log` 和 `windows-release-billing-write-expiry.log`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。
