@@ -782,6 +782,7 @@ async fn azure_uploaded_pdf_id_can_be_used_in_responses() -> TestResult {
 
 async fn check_responses_file_attachment(azure: bool) -> TestResult {
     use openrust::http::client::{Factory, Response as ClientResponse};
+    use openrust::support::facades::Config;
     use openrust_ai::{ConversationParticipant, RemembersConversations};
     use std::sync::atomic::{AtomicUsize, Ordering};
     static MIGRATIONS: &[openrust::database::migrations::MigrationEntry] =
@@ -878,6 +879,33 @@ async fn check_responses_file_attachment(azure: bool) -> TestResult {
                             .text,
                         "ok"
                     );
+                    Config::set("ai.providers.file-test.key_env", "FILE_TEST_ROTATED_KEY".into())
+                        .unwrap();
+                    Ai::manager().unwrap().forget_instance("file-test");
+                    assert!(matches!(
+                        Box::pin(continued().prompt_with("Follow up", options("file-test"))).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    let previous = openrust_ai::agent("").with_attachments([file.attachment().unwrap()]);
+                    assert!(matches!(
+                        previous.stream_with("Continue", options("file-test")).await,
+                        Err(AiError::AttachmentsNotSupported)
+                    ));
+                    let refreshed = openrust_ai::Files::get("file-fixture", Some("file-test"))
+                        .await
+                        .unwrap();
+                    assert_eq!(
+                        openrust_ai::agent("")
+                            .with_messages([Message::user_with_attachments(
+                                "Read the report",
+                                [refreshed.attachment().unwrap()],
+                            )])
+                            .prompt_with("Continue", options("file-test"))
+                            .await
+                            .unwrap()
+                            .text,
+                        "ok"
+                    );
                     "verified"
                 })?;
                 Ok(())
@@ -886,9 +914,9 @@ async fn check_responses_file_attachment(azure: bool) -> TestResult {
     fs::write(
         app.root().join(".env.testing"),
         if azure {
-            "FILE_TEST_PROVIDER=azure\nAZURE_OPENAI_URL=https://file.fixture.invalid\nAZURE_OPENAI_API_KEY=fixture-key\n"
+            "FILE_TEST_PROVIDER=azure\nAZURE_OPENAI_URL=https://file.fixture.invalid\nAZURE_OPENAI_API_KEY=fixture-key\nFILE_TEST_ROTATED_KEY=rotated-key\n"
         } else {
-            "FILE_TEST_PROVIDER=openai\nOPENAI_URL=https://file.fixture.invalid/v1\nOPENAI_API_KEY=fixture-key\n"
+            "FILE_TEST_PROVIDER=openai\nOPENAI_URL=https://file.fixture.invalid/v1\nOPENAI_API_KEY=fixture-key\nFILE_TEST_ROTATED_KEY=rotated-key\n"
         },
     )?;
     app.artisan(["migrate", "--force"])
@@ -899,18 +927,20 @@ async fn check_responses_file_attachment(azure: bool) -> TestResult {
     let observed = calls.clone();
     let prefix = if azure { "/openai/v1" } else { "/v1" };
     factory.fake(move |request| {
+        let call = observed.fetch_add(1, Ordering::SeqCst);
+        let key = if call < 5 { "fixture-key" } else { "rotated-key" };
         if azure {
-            assert_eq!(request.headers()["api-key"], "fixture-key");
+            assert_eq!(request.headers()["api-key"], key);
             assert!(!request.headers().contains_key("authorization"));
         } else {
-            assert_eq!(request.headers()["authorization"], "Bearer fixture-key");
+            assert_eq!(request.headers()["authorization"], format!("Bearer {key}"));
         }
-        let body = match observed.fetch_add(1, Ordering::SeqCst) {
-            0 => {
+        let body = match call {
+            0 | 5 => {
                 assert_eq!(request.url().path(), format!("{prefix}/files/file-fixture"));
                 json!({"id":"file-fixture","filename":"report.pdf"})
             }
-            call @ (1..=4) => {
+            1..=4 | 6 => {
                 assert_eq!(request.url().path(), format!("{prefix}/responses"));
                 let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
                 assert_eq!(body["input"][0]["content"][1], json!({"type":"input_file","file_id":"file-fixture"}));
@@ -930,7 +960,7 @@ async fn check_responses_file_attachment(azure: bool) -> TestResult {
         Some(Ok(ClientResponse::new(StatusCode::OK, http::HeaderMap::new(), body.to_string())))
     });
     app.get("/file-attachment").await?.assert_ok();
-    assert_eq!(calls.load(Ordering::SeqCst), 5);
+    assert_eq!(calls.load(Ordering::SeqCst), 7);
     Ok(())
 }
 
