@@ -491,7 +491,9 @@ System One 现已通过网关公开模型调用。SDK 直连、SDK 经网关和�
 
 `Agent::queue` 和 `queue_with` 使用框架 Payload、队列连接、重试及终态失败处理。具名 Agent 通过 `QueueableAgent` 指定稳定任务名，在应用服务提供者注册同一个 Worker 处理器。用 Serde 恢复 Agent 状态，调用正常 SDK 入口。Rust 的 `then` 与 `catch` 传注册名，由 Worker 解析为已编译的类型化函数。调用 `dispatch` 时提交，可在此前指定连接、队列名、延迟及任务策略。上游密钥由执行进程解析。
 
-独立 HTTP 与 Artisan 分别派发任务，独立 Artisan SQLite Worker 实测在同一进程里消费、503 重试后成功与耗尽后失败。核对任务表、终态失败表、成功回调原始模型和用量、失效回调名拒绝及上游认证来自 Worker。包测试、严格 Clippy 和三语站点及浏览器检查通过。该批实测具名文本 Agent 与 SQLite 队列。匿名与结构化 Agent、排队 Fake、其他能力排队及更多队列后端继续核对。
+独立 HTTP 与 Artisan 分别派发任务，独立 Artisan SQLite Worker 实测在同一进程里消费、503 重试后成功与耗尽后失败。核对任务表、终态失败表、成功回调原始模型和用量、失效回调名拒绝及上游认证来自 Worker。包测试、严格 Clippy 和三语站点及浏览器检查通过。该批实测具名文本 Agent 与 SQLite 队列。
+
+F01 在 Windows x64 Release 复用媒体 SQLite 队列夹具。HTTP 派发具名和匿名结构化 Agent 后，独立 Artisan Worker 从同一任务表消费两项任务。回环 OpenAI Responses 接口核对每项任务的模型、严格标记及必填 Schema，最后确认任务表和终态失败表为空。同步队列另有具名结构化 Agent 的排队 Fake 及成功、失败回调证据。其他能力和更多队列后端继续核对。见 [F01 验收清单](todo.md)。
 
 - [固定 Laravel Promptable](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Promptable.php) · [固定 Laravel InvokeAgent](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Jobs/InvokeAgent.php)
 

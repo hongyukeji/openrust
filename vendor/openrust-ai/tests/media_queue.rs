@@ -4,10 +4,12 @@ use openrust::{
     database::{DatabaseManager, Value as SqlValue},
     foundation::configuration::Routing,
     http::{HttpError, Response, StatusCode},
+    json_schema::{JsonSchema, JsonSchemaTypeFactory, types::ObjectType},
+    queue::QueueManager,
     support::facades::Route,
     testing::TestApp,
 };
-use openrust_ai::Image;
+use openrust_ai::{Agent, HasStructuredOutput, Image, PromptOptions, QueueableAgent, agent};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -16,6 +18,29 @@ use tokio::{
 };
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Notice;
+
+impl Agent for Notice {
+    fn instructions(&self) -> &str {
+        "Return the notice."
+    }
+}
+
+impl HasStructuredOutput for Notice {
+    fn schema(&self, schema: JsonSchemaTypeFactory) -> ObjectType {
+        schema.object([("notice", schema.string().required(true).into())])
+    }
+
+    fn strict_schema(&self) -> bool {
+        true
+    }
+}
+
+impl QueueableAgent for Notice {
+    const QUEUE_JOB: &'static str = "ai.test.worker.notice";
+}
 
 fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error + Send + Sync>> {
     let app = TestApp::create(|builder| {
@@ -41,6 +66,28 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                         .dispatch()
                         .await
                         .unwrap();
+                    let options = |model| PromptOptions {
+                        provider: Some("openai"),
+                        model: Some(model),
+                        timeout: Some(Duration::from_secs(10)),
+                    };
+                    Notice
+                        .queue_structured_with("Named notice", options("named-model"))
+                        .unwrap()
+                        .dispatch()
+                        .await
+                        .unwrap();
+                    agent("Return the notice.")
+                        .with_schema(JsonSchema::object([(
+                            "notice",
+                            JsonSchema::string().required(true).into(),
+                        )]))
+                        .strict()
+                        .queue_with("Anonymous notice", options("anonymous-model"))
+                        .unwrap()
+                        .dispatch()
+                        .await
+                        .unwrap();
                     Ok::<_, HttpError>(Response::empty(StatusCode::NO_CONTENT))
                 })?;
                 Ok(())
@@ -59,27 +106,39 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
 }
 
 #[tokio::test]
-#[ignore = "由媒体队列验收启动独立 Worker"]
+#[ignore = "由队列验收启动独立 Worker"]
 async fn media_worker_process_fixture() -> TestResult {
     let database = std::env::var("MEDIA_WORKER_DB")?;
     let mut app = app(
         Some(Path::new(&database)),
         &std::env::var("MEDIA_WORKER_UPSTREAM")?,
     )?;
-    app.artisan(["queue:work", "database", "--queue=media", "--once"])
-        .await
-        .assert_successful();
+    boot_and_register(&mut app).await?;
+    app.artisan([
+        "queue:work",
+        "database",
+        "--queue=media",
+        "--stop-when-empty",
+    ])
+    .await
+    .assert_successful();
+    Ok(())
+}
+
+async fn boot_and_register(app: &mut TestApp) -> TestResult {
+    app.boot().await?;
+    Notice::register_queue(app.app().make::<QueueManager>().await?.as_ref())?;
     Ok(())
 }
 
 #[tokio::test]
-async fn registered_media_job_is_consumed_by_a_separate_worker() -> TestResult {
+async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let upstream = format!("http://{}/v1", listener.local_addr()?);
     let mut app = app(None, &upstream)?;
     let database = app.root().join("media.sqlite");
     std::fs::File::create(&database)?;
-    app.boot().await?;
+    boot_and_register(&mut app).await?;
     let db = app
         .app()
         .make::<DatabaseManager>()
@@ -116,15 +175,39 @@ async fn registered_media_job_is_consumed_by_a_separate_worker() -> TestResult {
     };
     let payload: Value = serde_json::from_str(payload)?;
     assert_eq!(payload["name"], "ai.media.generate");
+    assert_eq!(db.table("jobs").count("*").await?, 3);
 
     let child = std::process::Command::new(std::env::current_exe()?)
         .args(["--ignored", "--exact", "media_worker_process_fixture"])
         .env("MEDIA_WORKER_DB", &database)
         .env("MEDIA_WORKER_UPSTREAM", &upstream)
         .spawn()?;
-    let request = receive_image_request(listener);
+    let requests = async {
+        let image = receive_request(&listener, "/v1/images/generations", json!({"data":[{"b64_json":
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRfoAAAAASUVORK5CYII="
+        }]})).await?;
+        assert_eq!(image["model"], "fixture-image");
+        assert_eq!(image["prompt"], "queue fixture");
+        for model in ["named-model", "anonymous-model"] {
+            let request = receive_request(
+                &listener,
+                "/v1/responses",
+                json!({"status":"completed","output":[{"type":"message","content":[
+                    {"type":"output_text","text":"{\"notice\":\"open\"}"}
+                ]}]}),
+            )
+            .await?;
+            assert_eq!(request["model"], model);
+            let format = &request["text"]["format"];
+            assert_eq!(format["type"], "json_schema");
+            assert_eq!(format["strict"], true);
+            assert_eq!(format["schema"]["required"], json!(["notice"]));
+            assert_eq!(format["schema"]["properties"]["notice"]["type"], "string");
+        }
+        Ok::<_, Box<dyn Error + Send + Sync>>(())
+    };
     let (received, exited) = tokio::join!(
-        request,
+        requests,
         tokio::task::spawn_blocking(move || {
             let mut child = child;
             child.wait()
@@ -137,12 +220,16 @@ async fn registered_media_job_is_consumed_by_a_separate_worker() -> TestResult {
     Ok(())
 }
 
-async fn receive_image_request(listener: TcpListener) -> TestResult {
+async fn receive_request(
+    listener: &TcpListener,
+    path: &str,
+    reply: Value,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let (socket, _) = timeout(Duration::from_secs(15), listener.accept()).await??;
     let mut socket = BufReader::new(socket);
     let mut line = String::new();
     socket.read_line(&mut line).await?;
-    assert_eq!(line.trim_end(), "POST /v1/images/generations HTTP/1.1");
+    assert_eq!(line.trim_end(), format!("POST {path} HTTP/1.1"));
     let mut content_length = None;
     loop {
         line.clear();
@@ -155,17 +242,13 @@ async fn receive_image_request(listener: TcpListener) -> TestResult {
             content_length = Some(value.trim().parse()?);
         }
     }
-    let mut body = vec![0; content_length.expect("媒体请求缺少正文")];
+    let mut body = vec![0; content_length.expect("上游请求缺少正文")];
     socket.read_exact(&mut body).await?;
     let payload: Value = serde_json::from_slice(&body)?;
-    assert_eq!(payload["model"], "fixture-image");
-    assert_eq!(payload["prompt"], "queue fixture");
-    let reply = json!({"data":[{"b64_json":
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRfoAAAAASUVORK5CYII="
-    }]}).to_string();
+    let reply = reply.to_string();
     socket.get_mut().write_all(format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",
         reply.len()
     ).as_bytes()).await?;
-    Ok(())
+    Ok(payload)
 }
