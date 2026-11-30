@@ -95,17 +95,27 @@ async fn query_timeout_applies_to_one_mysql_select() {
             .unwrap()
             .contains("MAX_EXECUTION_TIME")
     );
-    match timed.get().await {
-        Err(DatabaseError::Driver { source, .. }) => {
-            let source = source.as_database_error().unwrap();
-            assert_eq!(
-                source
-                    .downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                    .number(),
-                3024
-            );
+    let exists = db
+        .table("timeout_items")
+        .where_raw("sleep(?) = 0", vec![2.into()])
+        .timeout(Some(1))
+        .unwrap();
+    for result in [
+        timed.get().await.map(|_| ()),
+        exists.exists().await.map(|_| ()),
+    ] {
+        match result {
+            Err(DatabaseError::Driver { source, .. }) => {
+                let source = source.as_database_error().unwrap();
+                assert_eq!(
+                    source
+                        .downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                        .number(),
+                    3024
+                );
+            }
+            other => panic!("预期 MySQL 停止超时查询，实际为 {other:?}"),
         }
-        other => panic!("预期 MySQL 停止超时查询，实际为 {other:?}"),
     }
     assert_eq!(db.table("timeout_items").count("*").await.unwrap(), 1);
 }

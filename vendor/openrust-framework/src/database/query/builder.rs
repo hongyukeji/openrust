@@ -1309,9 +1309,9 @@ impl<'connection> Builder<'connection> {
 
     async fn exists_query(&mut self) -> DatabaseResult<bool> {
         self.apply_before_query_callbacks()?;
-        let (sql, bindings) = self.compile(None)?;
+        let (sql, bindings) = self.compile_select(None, None)?;
         let alias = self.grammar.column("exists")?;
-        let sql = format!("select exists({sql}) as {alias}");
+        let sql = self.apply_select_timeout(format!("select exists({sql}) as {alias}"));
         let rows = self.execute(&sql, &bindings).await?;
         match first_value(rows)? {
             Value::Integer(value) => Ok(value != 0),
@@ -1510,7 +1510,11 @@ impl<'connection> Builder<'connection> {
         aggregate: Option<(&str, &[Column])>,
         database: Option<&str>,
     ) -> DatabaseResult<(String, Vec<Value>)> {
-        let (mut sql, bindings) = self.compile_select(aggregate, database)?;
+        let (sql, bindings) = self.compile_select(aggregate, database)?;
+        Ok((self.apply_select_timeout(sql), bindings))
+    }
+
+    fn apply_select_timeout(&self, mut sql: String) -> String {
         if self.grammar.is_mysql()
             && !self.grammar.is_mariadb()
             && let Some(millis) = self.timeout_millis
@@ -1521,7 +1525,7 @@ impl<'connection> Builder<'connection> {
                 &format!(" /*+ MAX_EXECUTION_TIME({millis}) */"),
             );
         }
-        Ok((sql, bindings))
+        sql
     }
 
     fn compile_select(
