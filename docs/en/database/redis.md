@@ -37,6 +37,8 @@ When Redis returns `MOVED` or `ASK`, OpenRust follows the redirection for built-
 
 For TLS, use `rediss://` on every seed and make the issuing CA available to the process trust store. The client verifies certificates on discovered nodes and when following redirects. If Redis sends an empty endpoint, OpenRust reuses the hostname or IP of the node that replied and connects to the port in the redirect.
 
+For a private CA or client certificate, set `database.redis.options.tls`. Its optional `ca` points to a PEM CA file. Set both `cert` and `key` to PEM file paths for client authentication. These files apply to `rediss://` connections and clusters whose first seed uses `rediss://`. Use `rediss://` on every seed in a TLS cluster.
+
 ## Interacting With Redis
 
 Use the `Redis` facade inside the application scope. `Redis::get` returns optional bytes, and `Redis::set` writes bytes. These methods apply `REDIS_PREFIX`. Select another connection with `Redis::connection(Some("cache"))`.

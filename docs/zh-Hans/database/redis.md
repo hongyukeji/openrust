@@ -37,6 +37,8 @@ Redis 返回 `MOVED` 或 `ASK` 时，OpenRust 会为内置单键操作跟随重�
 
 启用 TLS 时，所有种子都使用 `rediss://`，并将签发证书的 CA 加入进程信任库。客户端连接发现的节点和跟随重定向时都会校验证书。Redis 返回空主机名时，框架沿用实际响应节点的主机名或 IP，并使用重定向给出的端口。
 
+使用私有 CA 或客户端证书时，在 `database.redis.options.tls` 中配置 PEM 文件路径。`ca` 可选，客户端认证需要同时配置 `cert` 和 `key`。文件适用于 `rediss://` 单节点连接，以及首个种子使用 `rediss://` 的集群。TLS 集群的每个种子都应使用 `rediss://`。
+
 ## 与 Redis 交互
 
 在应用作用域内使用 `Redis` 门面。`Redis::get` 返回可选字节值，`Redis::set` 写入字节，两者都会应用 `REDIS_PREFIX`。用 `Redis::connection(Some("cache"))` 选择其他连接。

@@ -66,6 +66,13 @@ async fn redis_cluster_metadata_and_queue_transport_use_public_horizon_consumers
         .collect();
     assert_eq!(nodes.len(), 3);
     let standalone_url = format!("{scheme}://:{password}@127.0.0.1:{standalone}/0");
+    let tls = std::env::var("HORIZON_CLUSTER_TEST_TLS_CA").ok().map(|ca| {
+        json!({
+            "ca": ca,
+            "cert": std::env::var("HORIZON_CLUSTER_TEST_TLS_CERT").unwrap(),
+            "key": std::env::var("HORIZON_CLUSTER_TEST_TLS_KEY").unwrap(),
+        })
+    });
     let run = uuid::Uuid::now_v7().simple().to_string();
 
     for (index, (metadata, transport, queue)) in [
@@ -96,7 +103,7 @@ async fn redis_cluster_metadata_and_queue_transport_use_public_horizon_consumers
             (
                 "database",
                 json!({"redis":{
-                    "options":{"cluster":"redis","prefix":global},
+                    "options":{"cluster":"redis","prefix":global,"tls":tls},
                     "standalone":{"url":standalone_url},
                     "shared":{"url":standalone_url},
                     "clusters":{"cluster": nodes, "shared": nodes},

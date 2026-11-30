@@ -342,3 +342,5 @@ Windows x64 的 SCM 验收尚缺管理员令牌。当前进程通过 `WindowsPri
 Windows x64、Rust 1.95.0 的开发测试制品在 Redis 8.12.0 上通过集群专项。隔离容器运行三个主节点和一个单节点，16384 个槽全部就绪。五种元数据与队列组合经 HTTP 验证阻塞领取与任务完成状态，并核对控制命令、孤儿进程记录、标签和指标隔离。Redis 8.12 首轮因集群总线保护配置中止。复验将总线留在独占容器内，宿主仅通过回环访问客户端端口。测试应用补齐英语和回退语言后通过。临时容器、网络和匿名卷已回收。日志见 `target/tmp/eloquent-raw/horizon-cluster-windows-*.log`。正式环境的 Redis 集群、Release 制品与 SCM 仍待联合验收。
 
 同一 Windows x64 开发测试入口以 `HORIZON_CLUSTER_TEST_TLS=1` 选择 `rediss`，并通过 `SSL_CERT_FILE` 信任本轮独立 CA。Redis 8.12.0 仅监听 TLS 客户端端口，三个主节点的集群总线也使用 TLS，16384 个槽全部就绪。五种元数据与队列组合均通过既有 HTTP 和仓储断言。首轮握手夹具在监听就绪前发起集群创建，改为逐节点通过 TLS PING 后再创建集群。容器、网络、匿名卷和测试私钥已回收。日志见 `target/tmp/eloquent-raw/horizon-cluster-tls-*.log`。正式证书、客户端双向认证和交付 Release 组合继续按目标环境验收。
+
+框架的 `database.redis.options.tls` 支持为单节点和集群的 `rediss` 连接加载 PEM CA及客户端证书和私钥，显式重定向沿用种子连接的 TLS 参数。复用锁定的 redis-rs 1.8.0 客户端和集群构造器。Windows x64 连接启用客户端证书校验的隔离 Redis 8.12.0，Horizon 五种元数据与队列组合通过。同一夹具复用了服务端和客户端证书。旧的明文组合也通过复跑。证书轮换、实际重定向与正式 Release 组合待目标环境验收。日志见 `target/tmp/eloquent-raw/horizon-cluster-mtls-*.log`。

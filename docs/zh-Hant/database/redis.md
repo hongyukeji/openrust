@@ -37,6 +37,8 @@ Redis 回傳 `MOVED` 或 `ASK` 時，OpenRust 會為內建單鍵操作跟隨重�
 
 啟用 TLS 時，所有種子都使用 `rediss://`，並將簽發憑證的 CA 加入程序信任庫。用戶端連線至探索到的節點和跟隨重新導向時都會驗證憑證。Redis 回傳空主機名稱時，框架沿用實際回應節點的主機名稱或 IP，並使用重新導向指定的連接埠。
 
+使用私有 CA 或用戶端憑證時，在 `database.redis.options.tls` 中設定 PEM 檔案路徑。`ca` 為選填，用戶端驗證需要同時設定 `cert` 和 `key`。檔案適用於 `rediss://` 單節點連線，以及第一個種子使用 `rediss://` 的叢集。TLS 叢集的每個種子都應使用 `rediss://`。
+
 ## 與 Redis 互動
 
 在應用程式作用域內使用 `Redis` 門面。`Redis::get` 回傳可選的位元組值，`Redis::set` 寫入位元組，兩者都會套用 `REDIS_PREFIX`。用 `Redis::connection(Some("cache"))` 選擇其他連線。

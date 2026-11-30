@@ -8,8 +8,8 @@ use std::{
 };
 
 use ::redis::{
-    Client, ConnectionAddr, ConnectionInfo, IntoConnectionInfo, ProtocolVersion,
-    aio::ConnectionManagerConfig, cluster::ClusterClient,
+    Client, ClientTlsConfig, ConnectionAddr, ConnectionInfo, IntoConnectionInfo, ProtocolVersion,
+    TlsCertificates, aio::ConnectionManagerConfig, cluster::ClusterClient,
 };
 use serde::Deserialize;
 
@@ -45,6 +45,37 @@ struct Settings {
     max_retries: usize,
     backoff_base: u64,
     backoff_cap: u64,
+}
+
+#[derive(Deserialize)]
+struct TlsFiles {
+    ca: Option<std::path::PathBuf>,
+    cert: Option<std::path::PathBuf>,
+    key: Option<std::path::PathBuf>,
+}
+
+fn tls_certificates(config: &serde_json::Value) -> RedisResult<Option<TlsCertificates>> {
+    let Some(files) = config
+        .pointer("/options/tls")
+        .filter(|value| !value.is_null())
+    else {
+        return Ok(None);
+    };
+    let files: TlsFiles =
+        serde_json::from_value(files.clone()).map_err(|_| RedisError::InvalidConfiguration)?;
+    let read = |path| std::fs::read(path).map_err(|_| RedisError::InvalidConfiguration);
+    let client_tls = match (files.cert, files.key) {
+        (Some(cert), Some(key)) => Some(ClientTlsConfig {
+            client_cert: read(cert)?,
+            client_key: read(key)?,
+        }),
+        (None, None) => None,
+        _ => return Err(RedisError::InvalidConfiguration),
+    };
+    Ok(Some(TlsCertificates {
+        client_tls,
+        root_cert: files.ca.map(read).transpose()?,
+    }))
 }
 
 impl Default for Settings {
@@ -155,7 +186,7 @@ impl RedisManager {
         } else if let Some(value) = direct {
             let settings: Settings = serde_json::from_value(value.clone())
                 .map_err(|_| RedisError::InvalidConfiguration)?;
-            settings.connect(prefix)?
+            settings.connect(&config, prefix)?
         } else if let Some(seeds) = config
             .get("clusters")
             .and_then(|clusters| clusters.get(name))
@@ -181,15 +212,22 @@ impl Factory for RedisManager {
 }
 
 impl Settings {
-    fn connect(self, prefix: String) -> RedisResult<Connection> {
+    fn connect(self, settings: &serde_json::Value, prefix: String) -> RedisResult<Connection> {
         let config = ConnectionManagerConfig::new()
             .set_number_of_retries(self.max_retries)
             .set_min_delay(Duration::from_millis(self.backoff_base))
             .set_max_delay(Duration::from_millis(self.backoff_cap))
             .set_connection_timeout(Some(Duration::from_secs(5)))
             .set_response_timeout(Some(Duration::from_secs(5)));
-        let client =
-            Client::open(self.connection_info()?).map_err(|_| RedisError::InvalidConfiguration)?;
+        let info = self.connection_info()?;
+        let client = match info.addr() {
+            ConnectionAddr::TcpTls { .. } => match tls_certificates(settings)? {
+                Some(certs) => Client::build_with_tls(info, certs),
+                None => Client::open(info),
+            },
+            _ => Client::open(info),
+        }
+        .map_err(|_| RedisError::InvalidConfiguration)?;
         Ok(Connection::new(client, config, prefix))
     }
 
@@ -289,15 +327,28 @@ fn cluster_connection(
             Ok(info.set_redis_settings(redis))
         })
         .collect::<RedisResult<Vec<_>>>()?;
-    let seed = seeds[0].clone();
-    let client = ClusterClient::builder(seeds)
+    let mut seed = seeds[0].clone();
+    let certs = if matches!(seed.addr(), ConnectionAddr::TcpTls { .. }) {
+        tls_certificates(config)?
+    } else {
+        None
+    };
+    let mut builder = ClusterClient::builder(seeds)
         // Network errors may arrive after a write committed. Only follow explicit redirects.
         .retries(0)
         .retry_wait_formula(EXPONENT_FACTOR, EXPONENT_BASE)
         .min_retry_wait(min_wait)
         .max_retry_wait(max_wait)
         .connection_timeout(Duration::from_secs(5))
-        .response_timeout(Duration::from_secs(5))
+        .response_timeout(Duration::from_secs(5));
+    if let Some(certs) = certs {
+        seed = Client::build_with_tls(seed, certs.clone())
+            .map_err(|_| RedisError::InvalidConfiguration)?
+            .get_connection_info()
+            .clone();
+        builder = builder.certs(certs);
+    }
+    let client = builder
         .build()
         .map_err(|_| RedisError::InvalidConfiguration)?;
     Ok(Connection::cluster(client, seed, retries, prefix))
