@@ -189,6 +189,9 @@ async fn date_comparison_wildcards_follow_each_rules_parameter_contract() {
         ("rows.*.start", "date_equals:rows.*.start", false),
         ("rows.0.start", "date_equals:rows.0.start", true),
         ("rows.0.start", "date_equals:dates.*", true),
+        ("rows.0.end", "after:dates.*", true),
+        ("rows.0.start", "after:dates.*", false),
+        ("rows.0.start", "after:missing.*", true),
     ] {
         let mut validator = Factory::default()
             .make(
