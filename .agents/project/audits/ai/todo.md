@@ -516,6 +516,7 @@
     - [x] Windows x64 Release 网关回环确认普通与 SSE Messages 复用具名连接的上游 Bearer 凭据，原生 Anthropic 分支继续发送 `x-api-key`。网关入口拒绝上游凭据，成功记录保留公开别名、上游模型与端点，各登记 4 输出 Token。首轮构建触及磁盘停线，重试后补齐测试应用的 SDK 配置，最终专项通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-gateway-messages-bearer-config.log`。
   - [ ] 智谱 GLM。将 `openai-compatible` 连接指向 `https://open.bigmodel.cn/api/paas/v4`，用获准的 `ZAI_API_KEY` 和模型（官方示例 `glm-5.3`）复验 Chat Completions 普通、SSE 和结束用量。[智谱 OpenAI 兼容文档](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)
   - [ ] MiniMax。将 `openai-compatible` 连接指向 `https://api.minimax.io/v1`，用获准 API Key 和模型复验 Chat Completions 普通、SSE 与报告用量。官方 `MiniMax-M3.1-Flash` 需保留思考，按模型核对 `reasoning_split` 及 `stream_options.include_usage`。[MiniMax OpenAI SDK 文档](https://platform.minimax.io/docs/api-reference/text-openai-api)
+    - [x] Windows x64 Release SDK 回环验证 MiniMax 具名连接出站携带 `reasoning_split: true` 和 `stream_options.include_usage: true`。SDK 在上游发送终帧前交付文本，随后保留用量帧的 4 输入和 2 输出 Token。DeepSeek 同批复验，文本套件 28 项通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-e12-chat-stream-usage-retry.log`。
 
 ## AI-07／GW-05 最终验收
 

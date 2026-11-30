@@ -2191,6 +2191,15 @@ async fn artisan_catalog_merges_config_and_survives_missing_upstream_listing() -
 
 #[tokio::test]
 async fn sdk_text_stream_reads_before_eof_and_keeps_upstream_usage() -> TestResult {
+    assert_chat_stream_usage("deepseek", "fixture-model", false).await?;
+    assert_chat_stream_usage("minimax", "MiniMax-M3.1-Flash", true).await
+}
+
+async fn assert_chat_stream_usage(
+    provider: &str,
+    model: &'static str,
+    reasoning_split: bool,
+) -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}/private/v1", listener.local_addr()?);
     let (received_delta, finish) = oneshot::channel();
@@ -2199,9 +2208,14 @@ async fn sdk_text_stream_reads_before_eof_and_keeps_upstream_usage() -> TestResu
         let (mut socket, request) =
             read_request(socket, "POST", "/private/v1/chat/completions").await;
         let request = request.unwrap();
-        assert_eq!(request["model"], "fixture-model");
+        assert_eq!(request["model"], model);
         assert_eq!(request["stream"], true);
         assert_eq!(request["stream_options"]["include_usage"], true);
+        if reasoning_split {
+            assert_eq!(request["reasoning_split"], true);
+        } else {
+            assert!(request.get("reasoning_split").is_none());
+        }
         socket
             .get_mut()
             .write_all(
@@ -2209,7 +2223,10 @@ async fn sdk_text_stream_reads_before_eof_and_keeps_upstream_usage() -> TestResu
             )
             .await
             .unwrap();
-        let frame = "data: {\"model\":\"fixture-model\",\"choices\":[{\"delta\":{\"content\":\"你好\"}}]}\r\n\r\n";
+        let frame = format!(
+            "data: {}\r\n\r\n",
+            json!({"model":model,"choices":[{"delta":{"content":"你好"}}]}),
+        );
         let split = frame.find('你').unwrap() + 1;
         let bytes = frame.as_bytes();
         socket.get_mut().write_all(&bytes[..split]).await.unwrap();
@@ -2221,23 +2238,44 @@ async fn sdk_text_stream_reads_before_eof_and_keeps_upstream_usage() -> TestResu
     let mut app = TestApp::create(|builder| {
         builder
             .with_providers(package_providers())
-            .with_config(support::config)
+            .with_config(|path, env| {
+                let mut config = support::config(path, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["minimax"] = json!({
+                    "driver":"openai-compatible",
+                    "url":env.get_utf8("CHAT_FIXTURE_URL")?,
+                    "key_env":"CHAT_FIXTURE_KEY",
+                    "chat_stream_usage":true,
+                });
+                config.insert("ai".into(), ai);
+                Ok(config)
+            })
     })?;
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER=deepseek\nDEEPSEEK_URL={url}\nDEEPSEEK_API_KEY=local-fixture-key\nDEEPSEEK_MODEL=fixture-model\n"
+            "DEEPSEEK_URL={url}\nDEEPSEEK_API_KEY=local-fixture-key\nCHAT_FIXTURE_URL={url}\nCHAT_FIXTURE_KEY=local-fixture-key\n"
         ),
     )?;
     app.boot().await?;
     let manager = app.app().container().make::<AiManager>()?;
+    let mut target = agent("回答问题");
+    if reasoning_split {
+        target = target.with_provider_options(
+            provider,
+            [("reasoning_split".into(), Value::Bool(true))]
+                .into_iter()
+                .collect(),
+        );
+    }
     let mut stream = manager
         .stream(
-            &Support,
+            &target,
             "验证",
             PromptOptions {
                 timeout: Some(Duration::from_secs(5)),
-                ..Default::default()
+                provider: Some(provider),
+                model: Some(model),
             },
         )
         .await?
