@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "Denetim için işlemi yapan kişiyi --actor ile belirtin.",
+  "billing_input_unreadable": "Dosya okunamadı.",
+  "billing_input_invalid": "Dosya bu komut için geçerli JSON verileri içermelidir.",
   "limit_exceeded": "--limit seçeneği en fazla :maximum olabilir.",
   "argument_required": ":name bağımsız değişkeni zorunludur.",
   "option_positive_integer": "--:name seçeneği pozitif bir tam sayı olmalıdır.",

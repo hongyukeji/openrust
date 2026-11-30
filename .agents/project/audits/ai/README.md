@@ -1089,6 +1089,8 @@ AI 服务提供者将 18 种 BCP 47 语言的默认工具文案作为包资源�
 
 九条网关运维命令共用 `ai-gateway::errors.limit_exceeded` 显示 `--limit` 上限。Windows x64 Release 在 SQLite 消费应用检查 180 次超限请求，覆盖 18 语、法语覆写和瑞典语回退英语。批文件清理使用 500，其他八条命令使用 100。相同制品验证九条命令接受恰好达到上限的值并返回 JSON。首轮边界验证缺少图片任务磁盘和应用密钥配置，补齐测试配置后全部通过。证据见 `target/tmp/ai-s20-limits/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-limits.json`。
 
+账单导入和费用调整共用操作者、文件读取及 JSON 输入提示。Windows x64 Release 通过两条公开 Artisan 命令复验缺少操作者、文件不存在、JSON 语法无效及结构不符。160 次调用覆盖 18 语、法语应用覆写及瑞典语回退英语，每次均返回退出码 1。诊断隐藏文件路径和内容，SQLite 网关表行数在调用前后相同。证据见 `target/tmp/ai-s20-billing-input/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-billing-input.json`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。

@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "Indiquez l’auteur de l’opération à des fins d’audit avec --actor.",
+  "billing_input_unreadable": "Impossible de lire le fichier.",
+  "billing_input_invalid": "Le fichier doit contenir des données JSON valides pour cette commande.",
   "limit_exceeded": "L’option --limit ne doit pas dépasser :maximum.",
   "argument_required": "L’argument :name est obligatoire.",
   "option_positive_integer": "L’option --:name doit être un entier positif.",

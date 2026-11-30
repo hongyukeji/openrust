@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "ऑडिट के लिए कार्रवाई करने वाले व्यक्ति को --actor से निर्दिष्ट करें।",
+  "billing_input_unreadable": "फ़ाइल पढ़ी नहीं जा सकी।",
+  "billing_input_invalid": "फ़ाइल में इस कमांड के लिए मान्य JSON डेटा होना चाहिए।",
   "limit_exceeded": "--limit विकल्प का मान अधिकतम :maximum हो सकता है।",
   "argument_required": ":name आर्ग्युमेंट ज़रूरी है।",
   "option_positive_integer": "--:name विकल्प एक धनात्मक पूर्णांक होना चाहिए।",

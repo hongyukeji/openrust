@@ -112,15 +112,25 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 let gateway = command_gateway()?;
                 let store = usage_store(&gateway)?;
-                let path =
-                    argument(input, "file").ok_or_else(|| ConsoleError::new("请指定账单文件"))?;
+                let path = required(input, "file")?;
                 let actor = argument(input, "actor")
                     .filter(|actor| !actor.is_empty())
-                    .ok_or_else(|| ConsoleError::new("请用 --actor 指定审计操作者"))?;
-                let file = std::fs::File::open(path)
-                    .map_err(|_| ConsoleError::new("无法读取供应商账单文件"))?;
-                let report = serde_json::from_reader(std::io::BufReader::new(file))
-                    .map_err(|_| ConsoleError::new("供应商账单 JSON 格式无效"))?;
+                    .ok_or_else(|| {
+                        ConsoleError::new(localized_error(
+                            "billing_actor_required",
+                            "请用 --actor 指定审计操作者",
+                        ))
+                    })?;
+                let file = std::fs::File::open(path).map_err(|_| {
+                    ConsoleError::new(localized_error("billing_input_unreadable", "无法读取文件"))
+                })?;
+                let report =
+                    serde_json::from_reader(std::io::BufReader::new(file)).map_err(|_| {
+                        ConsoleError::new(localized_error(
+                            "billing_input_invalid",
+                            "文件需要包含此命令支持的有效 JSON 数据",
+                        ))
+                    })?;
                 let result = store
                     .import_cost_report(report, actor.into())
                     .await
@@ -184,15 +194,25 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 let gateway = command_gateway()?;
                 let store = usage_store(&gateway)?;
-                let path = argument(input, "file")
-                    .ok_or_else(|| ConsoleError::new("请指定费用调整文件"))?;
+                let path = required(input, "file")?;
                 let actor = argument(input, "actor")
                     .filter(|actor| !actor.is_empty())
-                    .ok_or_else(|| ConsoleError::new("请用 --actor 指定审计操作者"))?;
-                let file = std::fs::File::open(path)
-                    .map_err(|_| ConsoleError::new("无法读取费用调整文件"))?;
-                let adjustment = serde_json::from_reader(std::io::BufReader::new(file))
-                    .map_err(|_| ConsoleError::new("费用调整 JSON 格式无效"))?;
+                    .ok_or_else(|| {
+                        ConsoleError::new(localized_error(
+                            "billing_actor_required",
+                            "请用 --actor 指定审计操作者",
+                        ))
+                    })?;
+                let file = std::fs::File::open(path).map_err(|_| {
+                    ConsoleError::new(localized_error("billing_input_unreadable", "无法读取文件"))
+                })?;
+                let adjustment =
+                    serde_json::from_reader(std::io::BufReader::new(file)).map_err(|_| {
+                        ConsoleError::new(localized_error(
+                            "billing_input_invalid",
+                            "文件需要包含此命令支持的有效 JSON 数据",
+                        ))
+                    })?;
                 let result = store
                     .apply_adjustment(adjustment, actor.into())
                     .await

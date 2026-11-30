@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "Informe com --actor quem executa a operação para fins de auditoria.",
+  "billing_input_unreadable": "Não foi possível ler o arquivo.",
+  "billing_input_invalid": "O arquivo deve conter dados JSON válidos para este comando.",
   "limit_exceeded": "A opção --limit não pode exceder :maximum.",
   "argument_required": "O argumento :name é obrigatório.",
   "option_positive_integer": "A opção --:name deve ser um número inteiro positivo.",

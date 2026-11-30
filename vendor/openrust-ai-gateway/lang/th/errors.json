@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "ใช้ --actor เพื่อระบุผู้ดำเนินการสำหรับบันทึกการตรวจสอบ",
+  "billing_input_unreadable": "ไม่สามารถอ่านไฟล์ได้",
+  "billing_input_invalid": "ไฟล์ต้องมีข้อมูล JSON ที่ถูกต้องสำหรับคำสั่งนี้",
   "limit_exceeded": "ค่าของตัวเลือก --limit ต้องไม่เกิน :maximum",
   "argument_required": "ต้องระบุอาร์กิวเมนต์ :name",
   "option_positive_integer": "ตัวเลือก --:name ต้องเป็นจำนวนเต็มบวก",

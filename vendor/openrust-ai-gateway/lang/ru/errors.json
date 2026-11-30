@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "Укажите исполнителя операции для аудита с помощью --actor.",
+  "billing_input_unreadable": "Не удалось прочитать файл.",
+  "billing_input_invalid": "Файл должен содержать допустимые для этой команды данные JSON.",
   "limit_exceeded": "Значение параметра --limit не должно превышать :maximum.",
   "argument_required": "Аргумент :name обязателен.",
   "option_positive_integer": "Параметр --:name должен быть положительным целым числом.",

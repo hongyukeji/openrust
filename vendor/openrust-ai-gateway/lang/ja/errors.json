@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "監査用の操作者を --actor で指定してください。",
+  "billing_input_unreadable": "ファイルを読み込めませんでした。",
+  "billing_input_invalid": "このコマンドに対応する有効な JSON データをファイルに指定してください。",
   "limit_exceeded": "オプション --limit には :maximum 以下の値を指定してください。",
   "argument_required": "引数 :name は必須です。",
   "option_positive_integer": "オプション --:name には正の整数を指定してください。",

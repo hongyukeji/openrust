@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "Specify the audit actor with --actor.",
+  "billing_input_unreadable": "Unable to read the file.",
+  "billing_input_invalid": "The file must contain valid JSON data for this command.",
   "limit_exceeded": "The --limit option must be at most :maximum.",
   "argument_required": "The :name argument is required.",
   "option_positive_integer": "The --:name option must be a positive integer.",

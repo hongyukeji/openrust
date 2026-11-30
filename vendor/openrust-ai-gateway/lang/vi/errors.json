@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "Dùng --actor để chỉ định người thực hiện cho mục đích kiểm toán.",
+  "billing_input_unreadable": "Không thể đọc tệp.",
+  "billing_input_invalid": "Tệp phải chứa dữ liệu JSON hợp lệ cho lệnh này.",
   "limit_exceeded": "Tùy chọn --limit không được vượt quá :maximum.",
   "argument_required": "Bắt buộc cung cấp đối số :name.",
   "option_positive_integer": "Tùy chọn --:name phải là số nguyên dương.",

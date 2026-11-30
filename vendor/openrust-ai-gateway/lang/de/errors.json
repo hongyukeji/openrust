@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "Geben Sie die ausführende Person für das Audit mit --actor an.",
+  "billing_input_unreadable": "Die Datei konnte nicht gelesen werden.",
+  "billing_input_invalid": "Die Datei muss für diesen Befehl gültige JSON-Daten enthalten.",
   "limit_exceeded": "Die Option --limit darf höchstens :maximum betragen.",
   "argument_required": "Das Argument :name fehlt.",
   "option_positive_integer": "Die Option --:name muss eine positive Ganzzahl sein.",

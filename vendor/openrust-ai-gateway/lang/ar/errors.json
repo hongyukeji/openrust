@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "حدّد منفّذ العملية لأغراض التدقيق باستخدام --actor.",
+  "billing_input_unreadable": "تعذّرت قراءة الملف.",
+  "billing_input_invalid": "يجب أن يحتوي الملف على بيانات JSON صالحة لهذا الأمر.",
   "limit_exceeded": "يجب ألا يتجاوز الخيار --limit القيمة :maximum.",
   "argument_required": "المعامل :name مطلوب.",
   "option_positive_integer": "يجب أن يكون الخيار --:name عددًا صحيحًا موجبًا.",

@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "请用 --actor 指定审计操作者",
+  "billing_input_unreadable": "无法读取文件",
+  "billing_input_invalid": "文件需要包含此命令支持的有效 JSON 数据",
   "limit_exceeded": "选项 --limit 不能超过 :maximum",
   "argument_required": "缺少参数 :name",
   "option_positive_integer": "选项 --:name 必须为正整数",

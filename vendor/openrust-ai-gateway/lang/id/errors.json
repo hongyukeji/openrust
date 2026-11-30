@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "Tentukan pelaku operasi untuk audit dengan --actor.",
+  "billing_input_unreadable": "Berkas tidak dapat dibaca.",
+  "billing_input_invalid": "Berkas harus berisi data JSON yang valid untuk perintah ini.",
   "limit_exceeded": "Nilai opsi --limit tidak boleh melebihi :maximum.",
   "argument_required": "Argumen :name wajib diisi.",
   "option_positive_integer": "Opsi --:name harus berupa bilangan bulat positif.",

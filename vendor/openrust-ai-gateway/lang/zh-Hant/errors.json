@@ -1,4 +1,7 @@
 {
+  "billing_actor_required": "請用 --actor 指定稽核操作者",
+  "billing_input_unreadable": "無法讀取檔案",
+  "billing_input_invalid": "檔案須包含此命令支援的有效 JSON 資料",
   "limit_exceeded": "選項 --limit 不能超過 :maximum",
   "argument_required": "缺少參數 :name",
   "option_positive_integer": "選項 --:name 必須為正整數",
