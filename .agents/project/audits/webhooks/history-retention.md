@@ -9,3 +9,5 @@
 ## 验收
 
 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过迁移、配置与路由缓存、真实 HTTP、Artisan 和独立 Worker。隔离 SQL 回拨留存时钟，验证键到期后的独立期限、业务保留、跨范围、尝试和重放依赖、共享正文尚在时保护原投递、正文释放后的清理、预演与游标。两次并发清理只删除一次。真实旧 Job 在历史投递删除且同键新投递登记后由独立 Worker 消费，新投递仍未领取。SQLite 的原有留存、幂等到期和重放回归通过。Rust 1.94.0 格式检查、发送包九项测试、六组三语示例与受影响目标严格 Clippy 通过。
+
+原生 Windows x64 用九扩展候选 `d50065ec2` 在独立 PostgreSQL 18.7 和 MySQL 8.4.13 实例执行 `webhook-server:prune --history=delivery --days=1 --limit=1`。两库预演均通过两页游标各报告一条候选，投递行逐行一致。实际执行两页各删除一条，复跑归零。保留标记、幂等键尚未标记到期、近期到期、其他范围以及仍有尝试记录的投递继续保留。证据见 `target/tmp/native-win-d50065ec2/outbound-retention/verify-history-*.log`。
