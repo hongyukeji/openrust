@@ -1857,6 +1857,13 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                     );
                     assert_eq!(result.usage.server_tool_calls, None);
                     assert_eq!(result.usage.cost_in_usd_ticks, None);
+                    let mut calls = 0;
+                    let result = result.then(|response| {
+                        calls += 1;
+                        assert_eq!(response.meta().model, "resolved-responses");
+                        assert_eq!(response.usage.total_tokens(), Some(9));
+                    });
+                    assert_eq!(calls, 1);
                     Response::json(
                         StatusCode::OK,
                         json!({"output": result.text, "meta": result.meta()}),

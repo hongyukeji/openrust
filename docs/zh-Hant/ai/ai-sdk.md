@@ -25,6 +25,8 @@ let response = agent("用繁體中文簡要回答。").prompt("如何申請退�
 let answer = response.text;
 ```
 
+使用 `AgentResponse::then` 可在同步回呼中查看已完成的文字回應，並繼續使用傳回的回應。
+
 SDK 的服務 Provider 會載入套件內的預設設定。需要自訂時，執行 `./artisan vendor:publish --tag=ai-config`，在 `config/mod.rs` 宣告 `mod ai;`，並在 `load` 的設定映射中加入 `("ai".to_owned(), ai::load(env)?),`。編輯 `config/ai.rs` 後重新建置應用程式。在應用程式測試中，使用 `Ai::fake::<YourAgent>(responses)` 安裝應用程式層級的替身，可檢查提示文字與呼叫次數。
 
 執行 `./artisan ai:models deepseek` 查看模型，或加上 `--json` 區分上游探索與本地設定。手動填寫的模型放在連線的 `models.text.ids`，清單會依原始 ID 合併並保留手填項目。用 `./artisan ai:prompt "請簡短回答" --provider=deepseek --model=deepseek-flash` 試呼叫所選模型。

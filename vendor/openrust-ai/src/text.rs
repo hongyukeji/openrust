@@ -103,6 +103,12 @@ impl AgentResponse {
         }
     }
 
+    /// 立即对当前响应执行一次回调，并返回该响应。
+    pub fn then(self, callback: impl FnOnce(&Self)) -> Self {
+        callback(&self);
+        self
+    }
+
     pub(crate) fn with_step(mut self, finish_reason: FinishReason) -> Self {
         self.steps.push(self.public_step(finish_reason));
         self

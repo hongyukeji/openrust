@@ -25,6 +25,8 @@ let response = agent("Answer briefly.").prompt("How do I request a refund?").awa
 let answer = response.text;
 ```
 
+Use `AgentResponse::then` to inspect a completed text response in a synchronous callback and keep using the returned response.
+
 The SDK service provider loads the package defaults. To customize them, run `./artisan vendor:publish --tag=ai-config`, add `mod ai;` to `config/mod.rs`, and add `("ai".to_owned(), ai::load(env)?),` to the configuration map in `load`. Rebuild after editing `config/ai.rs`. In application tests, use `Ai::fake::<YourAgent>(responses)` to replace an agent's responses and assert prompt content and counts.
 
 Run `./artisan ai:models deepseek` to list models, or add `--json` to distinguish discovered and configured entries. Add manual model IDs under the connection’s `models.text.ids`. The listing merges IDs and keeps manual entries when discovery fails. Run `./artisan ai:prompt "Reply briefly" --provider=deepseek --model=deepseek-flash` to test the selected model.
