@@ -52,8 +52,13 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
             .with_config(|_, env| {
                 let mut ai = openrust_ai::default_config(env)?;
                 ai["providers"]["other-anthropic"] = ai["providers"]["anthropic"].clone();
+                ai["caching"]["embeddings"]["store"] = "vectors".into();
+                ai["caching"]["embeddings"]["individually"] = true.into();
                 Ok([("app".into(), serde_json::json!({"locale":"en","fallback_locale":"en"})),
                     ("ai".into(), ai),
+                    ("cache".into(), json!({"default":"vectors","stores":{
+                        "vectors":{"driver":"array"}
+                    }})),
                     ("database".into(), json!({"default":"media","connections":{
                         "media":{"driver":"sqlite","database":env.get_utf8("MEDIA_QUEUE_DB")?}
                     }})),
@@ -77,14 +82,16 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                     assert!(
                         Embeddings::r#for(["bad"]).unwrap().dimensions(0).queue().is_err()
                     );
-                    let queued = Embeddings::r#for(["left", "right"])
-                        .unwrap()
-                        .dimensions(2)
-                        .timeout(Duration::from_secs(10))
-                        .cache(Some(0), None)
-                        .queue_with(Some("openai"), Some("worker-embedding"))
-                        .unwrap()
-                        .then("fixture-embeddings");
+                    let pending = || {
+                        Embeddings::r#for(["left", "right"])
+                            .unwrap()
+                            .dimensions(2)
+                            .timeout(Duration::from_secs(10))
+                            .cache(Some(60), Some(false))
+                            .queue_with(Some("openai"), Some("worker-embedding"))
+                            .unwrap()
+                    };
+                    let queued = pending().then("fixture-embeddings");
                     Embeddings::assert_nothing_queued();
                     queued.dispatch().await.unwrap();
                     Embeddings::assert_queued(|request| {
@@ -97,6 +104,11 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                     Embeddings::assert_not_queued(|request| request.inputs == ["bad"]);
                     Embeddings::assert_nothing_generated();
                     assert_eq!(fake.recorded_queued().len(), 1);
+                    pending()
+                        .then("fixture-embeddings-cache")
+                        .dispatch()
+                        .await
+                        .unwrap();
                     Embeddings::r#for(["invalid-response"])
                         .unwrap()
                         .dimensions(2)
@@ -185,6 +197,7 @@ async fn boot_and_register(app: &mut TestApp) -> TestResult {
     app.app()
         .scope(async {
             Embeddings::register_queue_then("fixture-embeddings", verify_embeddings)?;
+            Embeddings::register_queue_then("fixture-embeddings-cache", verify_cached_embeddings)?;
             Embeddings::register_queue_catch("fixture-embeddings-error", verify_embeddings_error)
         })
         .await?;
@@ -212,6 +225,17 @@ fn verify_embeddings_error(error: &QueueError) -> QueueFuture<'_, QueueResult<()
             Some(&openrust_ai::AiError::InvalidResponse),
         );
         std::fs::write(worker_marker("embeddings-failed"), b"ok")
+            .map_err(QueueError::execution)?;
+        Ok(())
+    })
+}
+
+fn verify_cached_embeddings(response: &EmbeddingsResponse) -> QueueFuture<'_, QueueResult<()>> {
+    Box::pin(async move {
+        assert_eq!(response.model, "worker-embedding");
+        assert_eq!(response.embeddings, [[1.0, 2.0], [3.0, 4.0]]);
+        assert_eq!(response.usage, openrust_ai::Usage::default());
+        std::fs::write(worker_marker("embeddings-cached"), b"ok")
             .map_err(QueueError::execution)?;
         Ok(())
     })
@@ -276,7 +300,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     };
     let payload: Value = serde_json::from_str(payload)?;
     assert_eq!(payload["name"], "ai.media.generate");
-    assert_eq!(db.table("jobs").count("*").await?, 7);
+    assert_eq!(db.table("jobs").count("*").await?, 8);
 
     let child = std::process::Command::new(std::env::current_exe()?)
         .args(["--ignored", "--exact", "media_worker_process_fixture"])
@@ -354,6 +378,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     assert!(exited??.success());
     assert_eq!(db.table("jobs").count("*").await?, 0);
     assert_eq!(std::fs::read(database.with_extension("embeddings-completed"))?, b"ok");
+    assert_eq!(std::fs::read(database.with_extension("embeddings-cached"))?, b"ok");
     assert_eq!(std::fs::read(database.with_extension("embeddings-failed"))?, b"ok");
     assert_eq!(db.table("failed_jobs").count("*").await?, 2);
     let failed = db
