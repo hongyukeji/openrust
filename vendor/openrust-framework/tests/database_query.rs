@@ -100,9 +100,27 @@ async fn query_timeout_applies_to_one_mysql_select() {
         .where_raw("sleep(?) = 0", vec![2.into()])
         .timeout(Some(1))
         .unwrap();
+    let mut union = db
+        .table("timeout_items")
+        .select(["id"])
+        .union_all(
+            &mut db
+                .table("timeout_items")
+                .select_raw("sleep(?) + id", vec![2.into()]),
+        )
+        .unwrap()
+        .timeout(Some(1))
+        .unwrap();
+    assert!(
+        union
+            .to_sql()
+            .unwrap()
+            .starts_with("(select /*+ MAX_EXECUTION_TIME(1000) */")
+    );
     for result in [
         timed.get().await.map(|_| ()),
         exists.exists().await.map(|_| ()),
+        union.get().await.map(|_| ()),
     ] {
         match result {
             Err(DatabaseError::Driver { source, .. }) => {

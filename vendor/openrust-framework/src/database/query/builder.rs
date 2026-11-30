@@ -1515,13 +1515,15 @@ impl<'connection> Builder<'connection> {
     }
 
     fn apply_select_timeout(&self, mut sql: String) -> String {
+        let first_statement = sql.trim_start_matches('(');
         if self.grammar.is_mysql()
             && !self.grammar.is_mariadb()
             && let Some(millis) = self.timeout_millis
-            && sql.starts_with("select ")
+            && first_statement.starts_with("select ")
         {
+            let hint_position = sql.len() - first_statement.len() + "select".len();
             sql.insert_str(
-                "select".len(),
+                hint_position,
                 &format!(" /*+ MAX_EXECUTION_TIME({millis}) */"),
             );
         }

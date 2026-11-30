@@ -1533,3 +1533,5 @@ PostgreSQL 18.7 的 TIME 参数增加独立连接层回归。Windows x64、Rust 
 Query Builder 和 Eloquent Builder 开放 timeout，可按秒为以 SELECT 开头的 MySQL 只读查询设置服务端时限。传入 None 恢复默认值。与固定 Laravel 一致，提示跟随查询副本并写在首个 SELECT 后。Rust 拒绝零值及超出毫秒表示范围的输入，其他方言不生成该提示。MySQL 8.4.13 实测服务端以 3024 中止超时查询，单连接池随后的查询通过。Windows x64、Rust 1.95.0 的默认查询及模型套件报告 32 项和 3 项通过，三语文档内容检查通过。日志见 `target/tmp/test-response-header-contains/query-timeout-*.log`。[MySQL 8.4 优化器提示](https://dev.mysql.com/doc/refman/8.4/en/optimizer-hints.html)
 
 MySQL 查询超时扩展到 exists 和委托它的不存在断言。固定 Laravel 的存在性编译先生成内部 SELECT，OpenRust 将提示放到最终外层 SELECT，遵循 MySQL 对首个 SELECT 的要求。MySQL 8.4.13 在同一测试中对普通查询和 exists 都返回 3024，随后单连接池的查询成功。日志见 `target/tmp/test-response-header-contains/query-timeout-exists-mysql.log`。[MySQL 8.4 优化器提示](https://dev.mysql.com/doc/refman/8.4/en/optimizer-hints.html)
+
+MySQL 的 UNION 查询将超时提示放在带括号的首个 SELECT 后。MySQL 8.4.13 实测第一分支立即返回、第二分支超时时，服务端中止整条 UNION ALL 并返回 3024。普通 SELECT 和 exists 的超时回归及单连接池后续查询同时通过，三语文档内容检查通过。日志见 `target/tmp/test-response-header-contains/query-timeout-union-mysql.log`。

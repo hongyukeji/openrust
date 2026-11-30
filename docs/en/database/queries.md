@@ -56,7 +56,7 @@ Use `lazy(count)`, `lazy_by_id(count, column, alias)` or `lazy_by_id_desc` to co
 
 Use `select_expression(expression, alias)` on Query Builder or an Eloquent query to append a trusted expression with bound values and a dialect-quoted alias.
 
-`timeout(Some(1))` sets a one-second server deadline for a MySQL read-only query whose SQL starts with `SELECT`. Pass `None` to restore the server default. The hint only applies to MySQL.
+`timeout(Some(1))` sets a one-second server deadline for MySQL read-only queries, including `exists()` and `UNION`. Pass `None` to restore the server default. The hint only applies to MySQL.
 
 ### Index hints {#index-hints}
 

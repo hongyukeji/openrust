@@ -56,7 +56,7 @@ async fn process_by_id(db: &Connection) -> DatabaseResult<bool> {
 
 在 Query Builder 或 Eloquent 查询上用 `select_expression(expression, alias)` 追加带绑定值的可信表达式，别名按数据库方言引用。
 
-`timeout(Some(1))` 为以 `SELECT` 开头的 MySQL 只读查询设置一秒服务端时限。传入 `None` 恢复服务端默认值。该提示仅在 MySQL 生效。
+`timeout(Some(1))` 为 MySQL 只读查询设置一秒服务端时限，支持 `exists()` 和 `UNION`。传入 `None` 恢复服务端默认值。该提示仅在 MySQL 生效。
 
 ### 索引提示 {#index-hints}
 
