@@ -125,7 +125,6 @@ pub(crate) async fn fetch_and_import(
     };
     let mut restart = restart;
     let (totals, version) = loop {
-        let restart_checkpoint = std::mem::take(&mut restart);
         let mut version = Str::ulid().to_string();
         let mut checkpoint = if let Some(saved) = row().first().await.map_err(storage_error)? {
             version = text(&saved, "version").map_err(storage_error)?;
@@ -147,16 +146,18 @@ pub(crate) async fn fetch_and_import(
             }
             empty
         };
-        if checkpoint.done {
-            break (checkpoint.totals, version);
-        }
-        if restart_checkpoint && checkpoint.cursor.is_some() {
-            row()
+        if restart && (checkpoint.done || checkpoint.cursor.is_some()) {
+            let removed = row()
                 .r#where("version", "=", version.as_str())
                 .delete()
                 .await
                 .map_err(storage_error)?;
+            restart = removed == 0;
             continue;
+        }
+        restart = false;
+        if checkpoint.done {
+            break (checkpoint.totals, version);
         }
         let parameters = [
             ("start_time".into(), day.to_string()),

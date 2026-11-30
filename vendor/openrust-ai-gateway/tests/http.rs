@@ -66,6 +66,8 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
             12 => (StatusCode::OK, "0.9", "usd", true),
             13 => (StatusCode::OK, "0.9", "usd", false),
             14 => (StatusCode::OK, "0.35", "usd", false),
+            15 => (StatusCode::OK, "0.9", "usd", false),
+            16 => (StatusCode::OK, "0.7", "usd", false),
             _ => panic!("意外的组织成本请求"),
         };
         let cursor = if next { r#""next""# } else { "null" };
@@ -189,6 +191,20 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         0
     );
     assert_eq!(calls.load(Ordering::SeqCst), 15);
+    let revision = || run.into_iter().chain(["--revision=4"]);
+    for _ in 0..2 {
+        let conflict = app.artisan(revision()).await;
+        assert_ne!(conflict.status, 0);
+        assert!(conflict.stderr.contains("同一账单版本的内容不同"), "{}", conflict.stderr);
+        assert_eq!(calls.load(Ordering::SeqCst), 16);
+        assert_eq!(db.table("ai_gateway_cost_pull_checkpoints").count("*").await?, 1);
+    }
+    let retry = app.artisan(revision().chain(["--restart"])).await;
+    retry.assert_successful();
+    assert_eq!(serde_json::from_str::<Value>(&retry.stdout)?["duplicate"], true);
+    assert_eq!(calls.load(Ordering::SeqCst), 17);
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 4);
+    assert_eq!(db.table("ai_gateway_cost_pull_checkpoints").count("*").await?, 0);
     let expected = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?
         .as_secs()
