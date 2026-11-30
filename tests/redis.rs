@@ -1576,10 +1576,18 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
     let source = std::env::var("TEST_REDIS_TLS_SOURCE").unwrap();
     let destination = std::env::var("TEST_REDIS_TLS_DESTINATION").unwrap();
     let seed = format!("rediss://:cluster-fixture@127.0.0.1:{port}/0");
+    let tls = std::env::var("TEST_REDIS_MTLS_CA").ok().map(|ca| {
+        json!({
+            "ca": ca,
+            "cert": std::env::var("TEST_REDIS_MTLS_CERT").unwrap(),
+            "key": std::env::var("TEST_REDIS_MTLS_KEY").unwrap(),
+        })
+    });
     let manager = RedisManager::new(Arc::new(openrust::config::Repository::new(
         [(
             "database".into(),
             json!({"redis":{
+                "options":{"tls":tls},
                 "direct":{"url":seed,"max_retries":0},
                 "clusters":{"tls":[{"url":"rediss://:cluster-fixture@127.0.0.2:1/0"},{"url":seed}]}
             }}),
@@ -1602,6 +1610,9 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
     assert_eq!(initial.unwrap(), None);
 
     let cli = |port: &str, args: &[&str]| {
+        let client_auth = tls
+            .as_ref()
+            .map(|_| ["--cert", "/tls/client.pem", "--key", "/tls/client.key"]);
         let result = Command::new("docker")
             .args(["exec", "-e", "REDISCLI_AUTH=cluster-fixture", &container])
             .args([
@@ -1613,6 +1624,7 @@ async fn redis_cluster_tls_follows_hostless_redirects() {
                 "-p",
                 port,
             ])
+            .args(client_auth.into_iter().flatten())
             .args(args)
             .output()
             .unwrap();
