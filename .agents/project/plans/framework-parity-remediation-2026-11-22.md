@@ -1535,3 +1535,5 @@ Query Builder 和 Eloquent Builder 开放 timeout，可按秒为以 SELECT 开�
 MySQL 查询超时扩展到 exists 和委托它的不存在断言。固定 Laravel 的存在性编译先生成内部 SELECT，OpenRust 将提示放到最终外层 SELECT，遵循 MySQL 对首个 SELECT 的要求。MySQL 8.4.13 在同一测试中对普通查询和 exists 都返回 3024，随后单连接池的查询成功。日志见 `target/tmp/test-response-header-contains/query-timeout-exists-mysql.log`。[MySQL 8.4 优化器提示](https://dev.mysql.com/doc/refman/8.4/en/optimizer-hints.html)
 
 MySQL 的 UNION 查询将超时提示放在带括号的首个 SELECT 后。MySQL 8.4.13 实测第一分支立即返回、第二分支超时时，服务端中止整条 UNION ALL 并返回 3024。普通 SELECT 和 exists 的超时回归及单连接池后续查询同时通过，三语文档内容检查通过。日志见 `target/tmp/test-response-header-contains/query-timeout-union-mysql.log`。
+
+MySQL 分页的分组和 UNION 总数查询将超时提示应用到外层 SELECT。初次夹具用投影表达式触发延迟，部分查询未超时。改用参与筛选的延迟条件，并在取页用例显式传入总数以单独验证取页。MySQL 8.4.13 实测分组总数、UNION 总数及取页均返回 3024，普通 SELECT、exists、UNION ALL 和同一连接池后续查询回归通过。日志见 `target/tmp/test-response-header-contains/query-timeout-pagination-mysql.log`。

@@ -299,7 +299,7 @@ impl Builder<'_> {
         let (sql, bindings) = if !grouped && !keep_inner_pagination {
             count.compile(Some(("count", columns)))?
         } else {
-            let (inner, inner_bindings) = count.compile(None)?;
+            let (inner, inner_bindings) = count.compile_select(None, None)?;
             let mut sql = String::from("select ");
             let mut bindings = Vec::new();
             count.compile_aggregate(
@@ -315,7 +315,7 @@ impl Builder<'_> {
             )?;
             sql.push_str(&format!(" from ({inner}) as aggregate_table"));
             bindings.extend(inner_bindings);
-            (sql, bindings)
+            (count.apply_select_timeout(sql), bindings)
         };
         let rows = self
             .execute_select(&sql, &bindings, count.use_write)

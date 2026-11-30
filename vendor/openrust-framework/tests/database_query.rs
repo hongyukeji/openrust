@@ -117,10 +117,51 @@ async fn query_timeout_applies_to_one_mysql_select() {
             .unwrap()
             .starts_with("(select /*+ MAX_EXECUTION_TIME(1000) */")
     );
-    for result in [
-        timed.get().await.map(|_| ()),
-        exists.exists().await.map(|_| ()),
-        union.get().await.map(|_| ()),
+    let mut grouped = db
+        .table("timeout_items")
+        .where_raw("sleep(?) = 0", vec![2.into()])
+        .group_by(&["id"])
+        .timeout(Some(1))
+        .unwrap();
+    let mut union_count = db
+        .table("timeout_items")
+        .select(["id"])
+        .union_all(
+            &mut db
+                .table("timeout_items")
+                .select(["id"])
+                .where_raw("sleep(?) = 0", vec![2.into()]),
+        )
+        .unwrap()
+        .timeout(Some(1))
+        .unwrap();
+    let page = db
+        .table("timeout_items")
+        .where_raw("sleep(?) = 0", vec![2.into()])
+        .timeout(Some(1))
+        .unwrap();
+    for (operation, result) in [
+        (
+            "grouped count",
+            grouped.get_count_for_pagination("*").await.map(|_| ()),
+        ),
+        (
+            "union count",
+            union_count.get_count_for_pagination("*").await.map(|_| ()),
+        ),
+        (
+            "page",
+            page.paginate_with(openrust::pagination::PageOptions {
+                per_page: Some(1),
+                total: Some(1),
+                ..Default::default()
+            })
+            .await
+            .map(|_| ()),
+        ),
+        ("select", timed.get().await.map(|_| ())),
+        ("exists", exists.exists().await.map(|_| ())),
+        ("union", union.get().await.map(|_| ())),
     ] {
         match result {
             Err(DatabaseError::Driver { source, .. }) => {
@@ -132,7 +173,7 @@ async fn query_timeout_applies_to_one_mysql_select() {
                     3024
                 );
             }
-            other => panic!("预期 MySQL 停止超时查询，实际为 {other:?}"),
+            other => panic!("{operation} 预期 MySQL 停止超时查询，实际为 {other:?}"),
         }
     }
     assert_eq!(db.table("timeout_items").count("*").await.unwrap(), 1);
