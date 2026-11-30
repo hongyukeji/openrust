@@ -4,6 +4,16 @@ use super::TestResponse;
 use crate::support::{Arr, MessageLookup, ViewErrorBag};
 use serde_json::Value;
 
+/// 批量会话断言中的字段预期。
+pub enum SessionExpectation<'a> {
+    /// 字段存在且值非空。
+    Present(&'a str),
+    /// 按 PHPUnit 的值比较规则检查字段。
+    Equals(&'a str, &'a Value),
+    /// 将字段值交给谓词，缺失字段以 JSON 空值传入。
+    Matches(&'a str, &'a dyn Fn(&Value) -> bool),
+}
+
 impl TestResponse {
     fn error_bags(&self) -> ViewErrorBag {
         let value = Arr::get(&self.session, "errors")
@@ -20,12 +30,7 @@ impl TestResponse {
     pub fn assert_session_has_all(&self, bindings: &Value) -> &Self {
         for (key, value) in selection(bindings) {
             if let Some(key) = key {
-                let actual = Arr::get(&self.session, &key).unwrap_or(&Value::Null);
-                assert!(
-                    super::json_assertions::phpunit_equal(actual, &value),
-                    "Session 字段 {key} 不匹配，实际 {actual}，预期 {value}{}",
-                    self.response_diagnostic()
-                );
+                self.assert_session_value(&key, &value);
             } else {
                 self.assert_session_has(&field_name(&value), None);
             }
@@ -39,10 +44,45 @@ impl TestResponse {
         &self,
         bindings: impl IntoIterator<Item = (&'a str, &'a dyn Fn(&Value) -> bool)>,
     ) -> &Self {
-        for (key, predicate) in bindings {
-            self.assert_session_has_where(key, predicate);
+        self.assert_session_has_all_with(
+            bindings
+                .into_iter()
+                .map(|(key, predicate)| SessionExpectation::Matches(key, predicate)),
+        )
+    }
+
+    /// 批量检查存在、值比较和谓词条件，值比较在其余条件通过后执行。
+    #[track_caller]
+    pub fn assert_session_has_all_with<'a>(
+        &self,
+        expectations: impl IntoIterator<Item = SessionExpectation<'a>>,
+    ) -> &Self {
+        let mut values = Vec::new();
+        for expectation in expectations {
+            match expectation {
+                SessionExpectation::Present(key) => {
+                    self.assert_session_has(key, None);
+                }
+                SessionExpectation::Equals(key, expected) => values.push((key, expected)),
+                SessionExpectation::Matches(key, predicate) => {
+                    self.assert_session_has_where(key, predicate);
+                }
+            }
+        }
+        for (key, expected) in values {
+            self.assert_session_value(key, expected);
         }
         self
+    }
+
+    #[track_caller]
+    fn assert_session_value(&self, key: &str, expected: &Value) {
+        let actual = Arr::get(&self.session, key).unwrap_or(&Value::Null);
+        assert!(
+            super::json_assertions::phpunit_equal(actual, expected),
+            "Session 字段 {key} 不匹配，实际 {actual}，预期 {expected}{}",
+            self.response_diagnostic()
+        );
     }
 
     #[track_caller]

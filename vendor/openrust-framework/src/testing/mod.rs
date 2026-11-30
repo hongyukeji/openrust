@@ -24,6 +24,7 @@ pub use database_migrations::DatabaseMigrationsOptions;
 pub use database_truncation::{DatabaseTruncationOptions, DatabaseTruncationTables};
 pub use facade_spy::{FacadeSpy, ReceivedCalls};
 pub use response::{ContentValues, HeaderExpectation, TestResponse};
+pub use session_assertions::SessionExpectation;
 pub use time::Wormhole;
 
 mod without_exception_handling;

@@ -2,7 +2,7 @@ use openrust::{
     foundation::configuration::Routing,
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     support::facades::Route,
-    testing::{TestApp, TestResponse},
+    testing::{SessionExpectation, TestApp, TestResponse},
 };
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -1630,6 +1630,12 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         ("missing", &serde_json::Value::is_null),
     ];
     first.assert_session_has_all_where(predicates);
+    first.assert_session_has_all_with([
+        SessionExpectation::Present("_old_input.profile.name"),
+        SessionExpectation::Equals("_old_input.email", &serde_json::json!(expected_email)),
+        SessionExpectation::Matches("errors", &serde_json::Value::is_object),
+        SessionExpectation::Equals("missing", &serde_json::Value::Null),
+    ]);
     first
         .assert_ok()
         .assert_session_has_input("email", Some(&serde_json::json!("ada@example.test")))
@@ -1688,6 +1694,17 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
     fails(&first, |response| {
         response.assert_session_has_where("errors", serde_json::Value::is_null);
     });
+    let predicate_ran = std::cell::Cell::new(false);
+    fails(&first, |response| {
+        response.assert_session_has_all_with([
+            SessionExpectation::Equals("_old_input.email", &serde_json::json!("wrong")),
+            SessionExpectation::Matches("errors", &|value| {
+                predicate_ran.set(true);
+                value.is_object()
+            }),
+        ]);
+    });
+    assert!(predicate_ran.get());
     fails(&first, |response| {
         let predicates: [(&str, &dyn Fn(&serde_json::Value) -> bool); 2] = [
             ("errors", &serde_json::Value::is_object),
