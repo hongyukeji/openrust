@@ -1942,7 +1942,9 @@ async fn request_upstream(
         || target.provider.relay_capacity_exceeded(status.as_u16())
         || matches!(
             status,
-            StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS
+            StatusCode::PAYMENT_REQUIRED
+                | StatusCode::REQUEST_TIMEOUT
+                | StatusCode::TOO_MANY_REQUESTS
         );
     let status = if status.is_client_error() || status.is_server_error() {
         status

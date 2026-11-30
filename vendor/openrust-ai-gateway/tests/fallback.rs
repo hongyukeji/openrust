@@ -108,6 +108,64 @@ async fn send(
 }
 
 #[tokio::test]
+async fn upstream_payment_required_switches_only_replayable_requests() -> TestResult {
+    let no_credit = (
+        "402 Payment Required",
+        "application/json",
+        r#"{"error":{"message":"private account balance"}}"#,
+    );
+    let (primary, primary_requests) = fixture("primary-key", "primary", vec![no_credit; 2]).await;
+    let (backup, backup_requests) = fixture("backup-key", "backup", vec![(
+        "200 OK", "application/json",
+        r#"{"model":"backup","choices":[{"message":{"content":"fallback"}}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#,
+    )]).await;
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(config)
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nDEEPSEEK_URL={primary}\nDEEPSEEK_API_KEY=primary-key\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\n"
+        ),
+    )?;
+    let mut payload = json!({"model":"public","messages":[{"role":"user","content":"hello"}]});
+    let response = send(&mut app, payload.clone()).await?;
+    response.assert_ok();
+    assert_eq!(
+        response.json::<Value>()?["choices"][0]["message"]["content"],
+        "fallback"
+    );
+    payload["tools"] = json!([{"type":"function","function":{"name":"lookup"}}]);
+    let response = send(&mut app, payload).await?;
+    assert_eq!(response.status(), StatusCode::PAYMENT_REQUIRED);
+    let error = response.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "upstream_error");
+    assert!(!error.to_string().contains("private account balance"));
+
+    primary_requests.await?;
+    backup_requests.await?;
+    let log = fs::read_to_string(app.root().join("calls.log"))?;
+    let attempts: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(attempts.len(), 3);
+    let first = &attempts[0]["context"];
+    let second = &attempts[1]["context"];
+    let third = &attempts[2]["context"];
+    assert_eq!(first["request_id"], second["request_id"]);
+    assert_ne!(first["request_id"], third["request_id"]);
+    assert_eq!(first["status"], 402);
+    assert_eq!(first["outcome"], "upstream_error");
+    assert_eq!(second["provider"], "openai");
+    assert_eq!(second["input_tokens"], 5);
+    assert_eq!(third["status"], 402);
+    Ok(())
+}
+
+#[tokio::test]
 async fn groq_flex_capacity_only_falls_back_for_groq_connections() -> TestResult {
     let capacity = (
         "498 Flex Tier Capacity Exceeded",
