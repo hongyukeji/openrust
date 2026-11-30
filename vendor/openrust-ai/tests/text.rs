@@ -567,6 +567,14 @@ fn gemini_file_history_survives_process_restart() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn anthropic_file_history_survives_process_restart() -> TestResult {
+    verify_file_history_restart(
+        "anthropic",
+        &["create", "resume", "resume-stream", "rotated", "changed-url", "changed-header"],
+    )
+}
+
 fn file_history_provider(protocol: &str) -> &str {
     match protocol {
         "interactions" => "gemini",
@@ -627,6 +635,8 @@ async fn responses_file_history_process_fixture() -> TestResult {
                     "original-project"
                 };
                 ai["providers"]["openai"]["headers"] = json!({"OpenAI-Project":project});
+                ai["providers"]["anthropic"]["headers"] =
+                    json!({"anthropic-workspace-id":project});
                 ai["providers"]["gemini"]["gemini_interactions"] =
                     (std::env::var("AI_FILE_HISTORY_PROTOCOL").as_deref() == Ok("interactions")).into();
                 config.insert("ai".into(), ai);
@@ -697,7 +707,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER={provider}\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\nGEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY={key}\nGEMINI_MODEL=fixture\nAZURE_OPENAI_URL={azure_url}\nAZURE_OPENAI_API_KEY={key}\nAZURE_OPENAI_DEPLOYMENT=vision-deployment\n",
+            "AI_PROVIDER={provider}\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\nANTHROPIC_URL={url}\nANTHROPIC_API_KEY={key}\nANTHROPIC_MODEL=fixture\nGEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY={key}\nGEMINI_MODEL=fixture\nAZURE_OPENAI_URL={azure_url}\nAZURE_OPENAI_API_KEY={key}\nAZURE_OPENAI_DEPLOYMENT=vision-deployment\n",
         ),
     )?;
     if phase == "create" {
@@ -722,9 +732,15 @@ async fn responses_file_history_process_fixture() -> TestResult {
         match protocol.as_str() {
             "gemini" | "interactions" => assert_eq!(request.headers()["x-goog-api-key"], "fixture-key"),
             "azure" => assert_eq!(request.headers()["api-key"], "fixture-key"),
+            "anthropic" => {
+                assert_eq!(request.headers()["x-api-key"], "fixture-key");
+                assert_eq!(request.headers()["anthropic-workspace-id"], "original-project");
+            }
             _ => assert_eq!(request.headers()["openai-project"], "original-project"),
         }
         let body = match request.url().path() {
+            "/v1/files/file-fixture" if protocol == "anthropic" =>
+                json!({"id":"file-fixture","filename":"report.pdf","mime_type":"application/pdf","downloadable":false}),
             "/v1/files/file-fixture" | "/openai/v1/files/file-fixture" =>
                 json!({"id":"file-fixture","filename":"report.pdf"}),
             "/v1beta/files/report" => json!({"name":"files/report","mimeType":"application/pdf","state":"ACTIVE",
@@ -759,6 +775,25 @@ async fn responses_file_history_process_fixture() -> TestResult {
                     ]);
                 }
                 json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"ok"}]}]})
+            }
+            "/v1/messages" if protocol == "anthropic" => {
+                let input: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+                assert_eq!(input["model"], "fixture");
+                assert_eq!(input["messages"][0]["content"][1], json!({
+                    "type":"document","source":{"type":"file","file_id":"file-fixture"}
+                }));
+                assert_eq!(input["stream"] == true, streaming);
+                if streaming {
+                    return sse(&[
+                        json!({"type":"message_start","message":{"model":"fixture","usage":{"input_tokens":2}}}),
+                        json!({"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}),
+                        json!({"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}}),
+                        json!({"type":"content_block_stop","index":0}),
+                        json!({"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":1}}),
+                        json!({"type":"message_stop"}),
+                    ]);
+                }
+                json!({"model":"fixture","content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn"})
             }
             path @ ("/v1/responses" | "/openai/v1/responses") => {
                 assert_eq!(path.starts_with("/openai/"), protocol == "azure");
