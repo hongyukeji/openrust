@@ -448,7 +448,8 @@
   - [ ] ElevenLabs 正式账号。
   - [ ] Azure OpenAI 正式部署与访问权限，复验 v1 Embeddings、图像生成和编辑及输入计数路径的实际可用性。
   - [ ] Cohere 正式模型的兼容 Chat 普通与流式文本，以及 OpenRouter 正式模型的图像、语音合成和转录。
-  - [x] Ollama 实际模型服务。官方 Windows x64 v0.40.19 便携包经 SHA-256 核对后，以隔离数据目录及无 API Key 的回环端点运行 `qwen2.5:0.5b`。固定源码 `0cb672fff` 的 Windows x64 Release 制品经 Artisan 确认 SDK 目录发现模型，CPU 上两次原生 `POST /api/chat` 均返回 200，普通提示得到 `4`，JSON Schema 提示得到 `{"value":4}`。首次 CUDA 冷启动触发 SDK 60 秒超时。流式、工具和附件沿用 S10、S12 的回环证据，仍缺真实模型实测。证据见 `target/tmp/ai-e11-ollama/` 下的 `sdk-models.log`、`sdk-chat-cpu.log`、`sdk-structured-cpu.log`、`serve-*.log` 和 `candidate-sha256.txt`。[官方发布包](https://github.com/ollama/ollama/releases/tag/v0.40.19) [Ollama Chat API](https://docs.ollama.com/api/chat)
+  - [x] Ollama 实际模型服务。官方 Windows x64 v0.40.19 便携包经 SHA-256 核对后，以隔离数据目录及无 API Key 的回环端点运行 `qwen2.5:0.5b`。固定源码 `0cb672fff` 的 Windows x64 Release 制品经 Artisan 确认 SDK 目录发现模型，CPU 上两次原生 `POST /api/chat` 均返回 200，普通提示得到 `4`，JSON Schema 提示得到 `{"value":4}`。首次 CUDA 冷启动触发 SDK 60 秒超时。证据见 `target/tmp/ai-e11-ollama/` 下的 `sdk-models.log`、`sdk-chat-cpu.log`、`sdk-structured-cpu.log` 和 `candidate-sha256.txt`。[官方发布包](https://github.com/ollama/ollama/releases/tag/v0.40.19) [Ollama Chat API](https://docs.ollama.com/api/chat)
+  - [x] Ollama 图片与流式工具。独立 Windows x64 SDK 消费者链接已构建的 Release 库，通过同版本 Ollama 在 CPU 上运行 `qwen3.5:0.8b`（摘要前缀 `de63045f2975`）。普通和 NDJSON 请求均从 PNG 附件识别出红色。流式工具仅执行一次，SDK 返回相同的调用与结果 ID，后续模型步骤引用工具提供的校验码，两步均有终态用量。四次原生 `POST /api/chat` 均为 200。探针、模型摘要及断言见 `target/tmp/ai-e11-ollama/` 下的 `ollama_consumer.rs`、`tags-multimodal.json`、`vision.json`、`tool.json`、`native-chat-status.log` 和 `sdk-multimodal-assertions.log`。[Qwen3.5 模型](https://ollama.com/library/qwen3.5:0.8b)
   - [ ] 供应商矩阵其余缺少实机证据的能力。
 - [ ] **E12 后续兼容候选**。沿用计划的候选范围，按实际账号和协议分别记录。
   - [ ] Kimi。
