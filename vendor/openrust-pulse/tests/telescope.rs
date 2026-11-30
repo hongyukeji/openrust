@@ -17,7 +17,10 @@ fn config(
 ) -> Result<BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
     std::fs::write(root.join("metrics.sqlite"), []).unwrap();
     Ok(BTreeMap::from([
-        ("app".into(), json!({"env":"testing","debug":true})),
+        (
+            "app".into(),
+            json!({"env":"testing","debug":true,"locale":"en","fallback_locale":"en"}),
+        ),
         (
             "database".into(),
             json!({"default":"test","connections":{"test":{"driver":"sqlite","database":root.join("metrics.sqlite"),"max_connections":4,"busy_timeout":5000}}}),
