@@ -2185,3 +2185,101 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
     assert_eq!(requests[0]["text"]["format"]["strict"], true);
     Ok(())
 }
+
+#[tokio::test]
+async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
+    use openrust::{
+        json_schema::{JsonSchema, JsonSchemaTypeFactory, types::ObjectType},
+        support::facades::Queue,
+    };
+    use openrust_ai::{HasStructuredOutput, QueueableAgent};
+
+    #[derive(serde::Serialize, serde::Deserialize)]
+    struct Notice;
+
+    impl Agent for Notice {
+        fn instructions(&self) -> &str {
+            "Return the notice."
+        }
+    }
+
+    impl QueueableAgent for Notice {
+        const QUEUE_JOB: &'static str = "ai.test.notice";
+    }
+
+    impl HasStructuredOutput for Notice {
+        fn schema(&self, schema: JsonSchemaTypeFactory) -> ObjectType {
+            schema.object([("notice", schema.string().required(true).into())])
+        }
+
+        fn strict_schema(&self) -> bool {
+            true
+        }
+    }
+
+    let output = json!({"status":"completed","output":[{"type":"message","content":[
+        {"type":"output_text","text":"{\"notice\":\"open\"}"}
+    ]}]});
+    let (url, server) = upstream(
+        "POST",
+        "/private/v1/responses",
+        vec![(200, output.clone()), (200, output)],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(|base, env| {
+                let mut cfg = support::config(base, env)?;
+                cfg.insert(
+                    "queue".into(),
+                    json!({"default":"sync","connections":{"sync":{"driver":"sync"}}}),
+                );
+                Ok(cfg)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/structured-queue", || async {
+                    Notice::register_queue(Queue::manager().unwrap().as_ref()).unwrap();
+                    let options = |model| PromptOptions {
+                        provider: Some("openai"),
+                        model: Some(model),
+                        timeout: None,
+                    };
+                    Notice
+                        .queue_structured_with("Named notice", options("named-model"))
+                        .unwrap()
+                        .dispatch()
+                        .await
+                        .unwrap();
+                    agent("Return the notice.")
+                        .with_schema(JsonSchema::object([(
+                            "notice",
+                            JsonSchema::string().required(true).into(),
+                        )]))
+                        .strict()
+                        .queue_with("Anonymous notice", options("anonymous-model"))
+                        .unwrap()
+                        .dispatch()
+                        .await
+                        .unwrap();
+                    Response::empty(StatusCode::OK)
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("OPENAI_URL={url}\nOPENAI_API_KEY=local-fixture-key\n"),
+    )?;
+    app.get("/structured-queue").await?.assert_ok();
+    let requests = server.await?;
+    for (request, model) in requests.iter().zip(["named-model", "anonymous-model"]) {
+        assert_eq!(request["model"], model);
+        let format = &request["text"]["format"];
+        assert_eq!(format["type"], "json_schema");
+        assert_eq!(format["strict"], true);
+        assert_eq!(format["schema"]["required"], json!(["notice"]));
+        assert_eq!(format["schema"]["properties"]["notice"]["type"], "string");
+    }
+    Ok(())
+}

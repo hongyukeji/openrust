@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] Windows x64 Release HTTP 集成测试通过 `QueueableAgent` 注册具名结构化 Agent，并经 `queue_structured_with` 和匿名 Agent 的 `with_schema(...).strict().queue_with` 分别派发。同步队列执行两项任务，回环 Responses 上游核对各自的模型、严格标记和必填字段。文本套件 23 项通过，另一个跨进程夹具按定义由父测试启动。日志见 `target/tmp/ai-s01-bedrock-event/f01-structured-queue-full-release.log`。
   - [x] Windows x64 Release HTTP 集成测试验证 `StructuredAgentResponse::decode`。经过回环 Chat 接口返回的嵌套对象可解码为应用定义的 Rust 类型，目标形状不匹配时返回 `InvalidStructuredResponse`。同一用例复验严格 Schema、上游非法 JSON、拒绝响应及显式 Responses 连接。日志见 `target/tmp/ai-s01-bedrock-event/f01-structured-decode-release.log`。
   - [x] Windows x64 Release HTTP 集成测试从包根实现只读 `ConversationStore`，通过 `Ai::set_conversation_store` 注册，并经 `Ai::conversation_store` 查询。测试覆盖最近会话、所有者的类型化分页及其他参与者查询返回空结果。会话套件三项通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-custom-conversation-store-final.log`。
   - [x] Windows x64 Release HTTP 集成测试从包根导入 `ModelCatalog` 和 `ModelInfo`，实现 `TextProvider::models` 并通过 `Ai::models` 查询具名驱动。目录保留模型名称、输入和输出模态及发现标记，模型 ID 与实际生成响应一致。音频套件三项通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-custom-model-catalog-release.log`。
