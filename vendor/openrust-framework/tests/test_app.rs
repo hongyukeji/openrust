@@ -130,6 +130,7 @@ async fn selects_local_testing_environment_on_http_and_artisan_first_boot()
                     "app".into(),
                     json!({
                         "env": env.get_utf8("APP_ENV")?,
+                        "locale": "en",
                         "label": env.get_utf8("T01_FIXTURE")?,
                     }),
                 )]
@@ -200,7 +201,9 @@ async fn dispatches_http_and_captures_artisan_output_without_leaking_state()
     }
 
     let mut fixture = TestApp::create(|builder| {
-        builder.with_routing(Routing::default().web(routes).commands(commands))
+        builder
+            .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+            .with_routing(Routing::default().web(routes).commands(commands))
     })?;
     fixture
         .get("/fixture")
@@ -214,7 +217,9 @@ async fn dispatches_http_and_captures_artisan_output_without_leaking_state()
     command.assert_successful().expects_output("fixture output");
     assert!(command.stderr.is_empty());
 
-    let mut other = TestApp::create(|builder| builder)?;
+    let mut other = TestApp::create(|builder| {
+        builder.with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+    })?;
     other
         .get("/fixture")
         .await?
@@ -293,6 +298,7 @@ async fn artisan_publishes_registered_package_assets_and_migrations()
     assert!(
         absent
             .stdout
+            .replace('\\', "/")
             .contains("File [config/fixture.rs] does not exist SKIPPED")
     );
     assert!(!config.exists());
@@ -308,7 +314,12 @@ async fn artisan_publishes_registered_package_assets_and_migrations()
     result.assert_successful();
     assert!(result.stdout.contains("Publishing [fixture] assets"));
     assert!(result.stdout.contains("Copying file [embedded"));
-    assert!(result.stdout.contains("to [config/fixture.rs]"));
+    assert!(
+        result
+            .stdout
+            .replace('\\', "/")
+            .contains("to [config/fixture.rs]")
+    );
     let skipped = test
         .artisan([
             "vendor:publish",
@@ -319,6 +330,7 @@ async fn artisan_publishes_registered_package_assets_and_migrations()
     assert!(
         skipped
             .stdout
+            .replace('\\', "/")
             .contains("File [config/fixture.rs] already exists SKIPPED")
     );
     assert_eq!(fs::read(&config)?, b"config");
@@ -764,6 +776,7 @@ async fn package_manifest_rebuilds_clears_and_uses_linked_providers()
 
     let mut app = TestApp::create(|builder| {
         builder
+            .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
             .with_packages(PackageManifest::new(ENTRIES))
             .with_routing(Routing::default())
     })?;
@@ -793,7 +806,11 @@ async fn package_manifest_rebuilds_clears_and_uses_linked_providers()
     app.get("/discovered").await?.assert_ok();
     assert!(!cache.exists());
 
-    let mut excluded = TestApp::create(|builder| builder.with_routing(Routing::default()))?;
+    let mut excluded = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
+            .with_routing(Routing::default())
+    })?;
     excluded
         .get("/discovered")
         .await?
@@ -836,7 +853,11 @@ async fn relative_test_requests_use_configured_origin_and_preserve_absolute_addr
             builder
                 .with_config(|root, _| {
                     let url = fs::read_to_string(root.join("test-url")).ok();
-                    Ok([("app".into(), json!({"env":"testing","url":url}))].into())
+                    Ok([(
+                        "app".into(),
+                        json!({"env":"testing","locale":"en","url":url}),
+                    )]
+                    .into())
                 })
                 .with_routing(Routing::default().api_prefix("").api(|| {
                     Route::get("/probe", probe)?;

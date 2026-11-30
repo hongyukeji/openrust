@@ -52,3 +52,7 @@ Rust 没有 PHP 默认参数，入口沿用既有 storagePath 的显式空字符
 用户追加“提交代码”，仅提交语言路径、消费者测试、对应三语说明与本记录。共享 lang_publish_command.rs 的已提交版本保留原四组英文模板，仅替换路径读取并保留 en 后缀；TranslationServiceProvider 保留既有 FileLoader::new，不夹带 with_defaults 和18语内置资源。三语本地化正文仅提交本批新增语言目录章节，当前交接仅提交本批条目。此前“不提交”描述保留为当时状态，不延伸为最新授权。其他模型字段、18语资源、配置及许可改动留在工作区，不推送。
 
 分块提交组合补验：使用实际索引中的 Rust 文件覆盖独立快照，3项路径消费者、5项发布回归和框架 all-targets 严格Clippy再次通过；日志 `commit-tests.log`、`commit-publish.log`、`commit-clippy.log`。该组合保留 HEAD 的四组英文模板、FileLoader::new，没有依赖未提交的 bundled 模块或语言资源。
+
+## Windows x64 原生复验
+
+Rust 1.95.0 在隔离源码上运行 `language_paths` 和 `test_app`。语言路径 3 项通过，覆盖默认及旧资源目录、外部自定义目录、加载器、包覆盖及 Artisan 发布。完整 `test_app` 首轮发现部分测试应用缺少 `app.locale`，且文件发布断言假设使用正斜线。测试夹具设置 `en` 并统一比较路径分隔符后，11 项通过，含 HTTP、Artisan、包发现、资源与迁移发布。另有一项部署夹具沿用原标记，由父测试启动。日志见 `target/tmp/validation-date-width/language-paths-win-verified.log`。Linux 原生复验继续单独跟踪。
