@@ -324,6 +324,19 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let mut grouped = q().select(["id"]);
+    grouped
+        .r#where("id", "=", 0)
+        .or_where_nested(|group| group.r#where("id", "=", 2).r#where("tenant", "=", 2))
+        .or_where_not(|group| group.r#where("id", "=", 2).r#where("tenant", "=", 2));
+    assert_eq!(ids(grouped.get().await.unwrap()), [1]);
+
+    let mut excluded = q().select(["id"]);
+    excluded
+        .r#where("id", "=", 0)
+        .or_where_nested(|group| group.r#where("id", "=", 1).r#where("tenant", "=", 2));
+    assert!(excluded.get().await.unwrap().is_empty());
+
     let mut equal = q().select(["id"]);
     equal
         .where_null_safe_equals("deleted_at", Value::Null)

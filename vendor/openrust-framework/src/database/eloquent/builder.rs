@@ -601,6 +601,15 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 用 OR 追加一组带括号的条件。
+    pub fn or_where_nested(
+        &mut self,
+        configure: impl FnOnce(query::Conditions) -> query::Conditions,
+    ) -> &mut Self {
+        self.predicates = mem::take(&mut self.predicates).or_where_nested(configure);
+        self
+    }
+
     /// 比较多列组成的行值。
     pub fn where_row_values(
         &mut self,
