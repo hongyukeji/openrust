@@ -1,18 +1,21 @@
+use std::sync::Arc;
+
 use futures_util::StreamExt;
 use openrust::{
     database::{Db, Value, migrations::MigrationEntry},
     filesystem::{Storage, Visibility},
     foundation::configuration::Routing,
-    http::{HttpError, Response, StatusCode},
+    http::{HttpError, HttpFuture, Response, StatusCode},
     json_schema::{JsonSchemaTypeFactory, types::ObjectType},
     pagination::Cursor,
     support::facades::{Config, Route},
     testing::TestApp,
 };
 use openrust_ai::{
-    Agent, AgentResponse, Ai, AiError, Attachment, ConversationMessageStatus,
-    ConversationParticipant, DocumentAttachment, HasStructuredOutput, Message, PromptOptions,
-    RemembersConversations, StreamEventData, Usage,
+    Agent, AgentResponse, Ai, AiError, AiResult, Attachment, ConversationMessageStatus,
+    ConversationPage, ConversationParticipant, ConversationStore, DocumentAttachment,
+    HasStructuredOutput, Message, PromptOptions, RemembersConversations, StoredMessage,
+    StreamEventData, Usage,
 };
 use serde_json::json;
 
@@ -23,6 +26,139 @@ static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
     "database/migrations/2026_01_11_000001_create_agent_conversation_tables.rs",
     &migration::Definition,
 )];
+
+struct ReadOnlyConversation {
+    owner: ConversationParticipant,
+}
+
+impl ConversationStore for ReadOnlyConversation {
+    fn conversation_belongs_to<'a>(
+        &'a self,
+        conversation: &'a str,
+        participant: &'a ConversationParticipant,
+    ) -> HttpFuture<'a, AiResult<bool>> {
+        Box::pin(async move { Ok(conversation == "notice" && participant == &self.owner) })
+    }
+
+    fn latest_conversation_id<'a>(
+        &'a self,
+        participant: &'a ConversationParticipant,
+        _agent: &'a str,
+    ) -> HttpFuture<'a, AiResult<Option<String>>> {
+        Box::pin(async move { Ok((participant == &self.owner).then(|| "notice".into())) })
+    }
+
+    fn get_latest_conversation_messages<'a>(
+        &'a self,
+        conversation: &'a str,
+        participant: &'a ConversationParticipant,
+        _limit: u64,
+    ) -> HttpFuture<'a, AiResult<Option<Vec<Message>>>> {
+        Box::pin(async move {
+            Ok(self
+                .conversation_belongs_to(conversation, participant)
+                .await?
+                .then(|| vec![Message::assistant("九点开放")]))
+        })
+    }
+
+    fn paginate_conversation_messages<'a>(
+        &'a self,
+        conversation: &'a str,
+        participant: &'a ConversationParticipant,
+        per_page: u64,
+        cursor: Option<&'a Cursor>,
+    ) -> HttpFuture<'a, AiResult<Option<ConversationPage>>> {
+        Box::pin(async move {
+            assert_eq!(per_page, 1);
+            assert!(cursor.is_none());
+            let Some(messages) = self
+                .get_latest_conversation_messages(conversation, participant, 1)
+                .await?
+            else {
+                return Ok(None);
+            };
+            Ok(Some(ConversationPage {
+                messages: messages
+                    .into_iter()
+                    .map(|message| StoredMessage {
+                        id: "notice-1".into(),
+                        agent: "support".into(),
+                        message,
+                        status: ConversationMessageStatus::Completed,
+                        usage: json!({}),
+                        meta: json!({}),
+                        steps: json!([]),
+                        created_at: 1,
+                    })
+                    .collect(),
+                next_cursor: None,
+                previous_cursor: None,
+            }))
+        })
+    }
+
+    fn store_turn<'a>(
+        &'a self,
+        _conversation: &'a str,
+        _participant: &'a ConversationParticipant,
+        _agent: &'a str,
+        _existing: bool,
+        _prompt: &'a str,
+        _response: &'a AgentResponse,
+    ) -> HttpFuture<'a, AiResult<bool>> {
+        Box::pin(async { Err(AiError::ConversationStorageUnavailable) })
+    }
+}
+
+#[tokio::test]
+async fn http_consumer_can_replace_conversation_store()
+-> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/notice-history", || async {
+                    let owner = ConversationParticipant::new("customer", 1);
+                    let other = ConversationParticipant::new("customer", 2);
+                    Ai::set_conversation_store(Arc::new(ReadOnlyConversation {
+                        owner: owner.clone(),
+                    }))
+                    .unwrap();
+                    let store = Ai::conversation_store().unwrap();
+                    let id = store
+                        .latest_conversation_id(&owner, "support")
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    let page = store
+                        .paginate_conversation_messages(&id, &owner, 1, None)
+                        .await
+                        .unwrap()
+                        .unwrap();
+                    assert!(
+                        store
+                            .paginate_conversation_messages(&id, &other, 1, None)
+                            .await
+                            .unwrap()
+                            .is_none()
+                    );
+                    Response::json(StatusCode::OK, json!(page))
+                })?;
+                Ok(())
+            }))
+    })?;
+    let response = app.get("/notice-history").await?;
+    response.assert_ok();
+    let page: serde_json::Value = response.json()?;
+    assert_eq!(page["messages"][0]["id"], "notice-1");
+    assert_eq!(page["messages"][0]["message"]["content"], "九点开放");
+    assert_eq!(page["messages"][0]["status"], "completed");
+    Ok(())
+}
 
 async fn assert_mcp_approval() -> &'static str {
     use openrust_ai::{ApprovalResponse, Decision, Decisions, McpServerTool, McpTool, Tool, ToolCall};
