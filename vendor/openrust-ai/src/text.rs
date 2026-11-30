@@ -1888,11 +1888,11 @@ where
 {
     let response = send().await?;
     let Some(seconds) = retry_after_seconds(endpoint, protocol, &response) else {
-        return validate_text_response(endpoint, response);
+        return validate_text_response(endpoint, protocol, response);
     };
     drop(response);
     tokio::time::sleep(Duration::from_secs(seconds)).await;
-    validate_text_response(endpoint, send().await?)
+    validate_text_response(endpoint, protocol, send().await?)
 }
 
 fn retry_after_seconds(
@@ -1930,8 +1930,19 @@ fn retry_after_seconds(
     Some(seconds)
 }
 
-fn validate_text_response(endpoint: TextEndpoint, response: Response) -> AiResult<Response> {
+fn validate_text_response(
+    endpoint: TextEndpoint,
+    protocol: Option<OpenAiProtocol>,
+    response: Response,
+) -> AiResult<Response> {
     let status = response.status().as_u16();
+    if status == 429
+        && matches!(protocol, Some(OpenAiProtocol::Mistral))
+        && let Ok(body) = response.json::<Value>()
+        && matches!(body["code"].as_str(), Some("3505" | "3801"))
+    {
+        return Err(AiError::ProviderOverloaded(status));
+    }
     if endpoint == TextEndpoint::Messages && status == 529 {
         return Err(AiError::ProviderOverloaded(status));
     }
@@ -2346,6 +2357,36 @@ mod retry_tests {
                 protocol.classify_capacity(error).allows_provider_failover(),
                 matches!(protocol, OpenAiProtocol::Groq)
             );
+        }
+    }
+
+    #[tokio::test]
+    async fn mistral_capacity_codes_distinguish_overload_from_rate_limit() {
+        for (protocol, code, expected) in [
+            (OpenAiProtocol::Mistral, "3505", AiError::ProviderOverloaded(429)),
+            (OpenAiProtocol::Mistral, "3801", AiError::ProviderOverloaded(429)),
+            (OpenAiProtocol::Mistral, "1300", AiError::ProviderRateLimited),
+            (OpenAiProtocol::ChatCompletions, "3505", AiError::ProviderRateLimited),
+        ] {
+            let calls = AtomicUsize::new(0);
+            let error =
+                send_with_retry_after(TextEndpoint::ChatCompletions, Some(protocol), || async {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    let mut headers = HeaderMap::new();
+                    headers.insert(http::header::RETRY_AFTER, HeaderValue::from_static("0"));
+                    Ok(Response::new(
+                        StatusCode::TOO_MANY_REQUESTS,
+                        headers,
+                        serde_json::json!({"code":code,"message":"private detail"}).to_string(),
+                    ))
+                })
+                .await
+                .err()
+                .expect("夹具始终返回 HTTP 429");
+            assert_eq!(calls.load(Ordering::Relaxed), 2);
+            assert_eq!(error, expected);
+            assert!(error.allows_provider_failover());
+            assert!(!error.to_string().contains("private detail"));
         }
     }
 
