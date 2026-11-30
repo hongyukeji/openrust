@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "选项 --limit 不能超过 :maximum",
   "argument_required": "缺少参数 :name",
   "option_positive_integer": "选项 --:name 必须为正整数",
   "gateway_disabled": "请启用 AI 网关",

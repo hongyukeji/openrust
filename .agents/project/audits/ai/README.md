@@ -1087,6 +1087,8 @@ AI 服务提供者将 18 种 BCP 47 语言的默认工具文案作为包资源�
 
 在共用参数校验中，网关命令通过 `ai-gateway::errors.argument_required` 和 `ai-gateway::errors.option_positive_integer` 渲染提示，按原值填入 `:name`。Windows x64 Release 在 `ai:gateway:billing:pull-openai`、`ai:gateway:images:run` 和 `ai:gateway:responses:recover` 验证未指定操作者、零值、非数字和溢出。80 次调用均核对译文及退出码 1，覆盖 18 种内置语言、法语覆写和瑞典语回退英语。相同制品另通过 100 项配置前置回归。沿用 `e7263d273` 隔离基线，叠加已验 SDK 用量及网关改动。证据见 `target/tmp/ai-s20-arguments/` 下的 `before.log`、`after.log`、`localized-artisan-arguments.json` 和 `config-regression.log`。
 
+九条网关运维命令共用 `ai-gateway::errors.limit_exceeded` 显示 `--limit` 上限。Windows x64 Release 在 SQLite 消费应用检查 180 次超限请求，覆盖 18 语、法语覆写和瑞典语回退英语。批文件清理使用 500，其他八条命令使用 100。相同制品验证九条命令接受恰好达到上限的值并返回 JSON。首轮边界验证缺少图片任务磁盘和应用密钥配置，补齐测试配置后全部通过。证据见 `target/tmp/ai-s20-limits/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-limits.json`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。

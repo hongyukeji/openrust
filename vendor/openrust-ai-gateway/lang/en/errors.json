@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "The --limit option must be at most :maximum.",
   "argument_required": "The :name argument is required.",
   "option_positive_integer": "The --:name option must be a positive integer.",
   "gateway_disabled": "Enable the AI gateway.",

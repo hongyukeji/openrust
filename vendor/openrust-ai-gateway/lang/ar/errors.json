@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "يجب ألا يتجاوز الخيار --limit القيمة :maximum.",
   "argument_required": "المعامل :name مطلوب.",
   "option_positive_integer": "يجب أن يكون الخيار --:name عددًا صحيحًا موجبًا.",
   "gateway_disabled": "فعّل بوابة الذكاء الاصطناعي.",

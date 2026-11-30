@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "ค่าของตัวเลือก --limit ต้องไม่เกิน :maximum",
   "argument_required": "ต้องระบุอาร์กิวเมนต์ :name",
   "option_positive_integer": "ตัวเลือก --:name ต้องเป็นจำนวนเต็มบวก",
   "gateway_disabled": "โปรดเปิดใช้งานเกตเวย์ AI",

@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "Значение параметра --limit не должно превышать :maximum.",
   "argument_required": "Аргумент :name обязателен.",
   "option_positive_integer": "Параметр --:name должен быть положительным целым числом.",
   "gateway_disabled": "Включите шлюз ИИ.",

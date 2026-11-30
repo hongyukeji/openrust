@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "--limit 옵션은 :maximum 이하여야 합니다.",
   "argument_required": ":name 인수는 필수입니다.",
   "option_positive_integer": "--:name 옵션은 양의 정수여야 합니다.",
   "gateway_disabled": "AI 게이트웨이를 활성화하세요.",

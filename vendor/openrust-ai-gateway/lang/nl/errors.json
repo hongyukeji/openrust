@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "De optie --limit mag maximaal :maximum zijn.",
   "argument_required": "Het argument :name is verplicht.",
   "option_positive_integer": "De optie --:name moet een positief geheel getal zijn.",
   "gateway_disabled": "Schakel de AI-gateway in.",

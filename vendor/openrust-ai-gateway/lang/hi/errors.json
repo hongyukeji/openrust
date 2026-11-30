@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "--limit विकल्प का मान अधिकतम :maximum हो सकता है।",
   "argument_required": ":name आर्ग्युमेंट ज़रूरी है।",
   "option_positive_integer": "--:name विकल्प एक धनात्मक पूर्णांक होना चाहिए।",
   "gateway_disabled": "एआई गेटवे चालू करें।",

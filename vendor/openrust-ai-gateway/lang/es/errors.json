@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "La opción --limit no puede superar :maximum.",
   "argument_required": "El argumento :name es obligatorio.",
   "option_positive_integer": "La opción --:name debe ser un entero positivo.",
   "gateway_disabled": "Activa la pasarela de IA.",

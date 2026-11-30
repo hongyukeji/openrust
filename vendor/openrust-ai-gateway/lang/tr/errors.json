@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "--limit seçeneği en fazla :maximum olabilir.",
   "argument_required": ":name bağımsız değişkeni zorunludur.",
   "option_positive_integer": "--:name seçeneği pozitif bir tam sayı olmalıdır.",
   "gateway_disabled": "Yapay zekâ ağ geçidini etkinleştirin.",

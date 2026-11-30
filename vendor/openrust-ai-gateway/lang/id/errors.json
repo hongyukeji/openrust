@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "Nilai opsi --limit tidak boleh melebihi :maximum.",
   "argument_required": "Argumen :name wajib diisi.",
   "option_positive_integer": "Opsi --:name harus berupa bilangan bulat positif.",
   "gateway_disabled": "Aktifkan gateway AI.",

@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "選項 --limit 不能超過 :maximum",
   "argument_required": "缺少參數 :name",
   "option_positive_integer": "選項 --:name 必須為正整數",
   "gateway_disabled": "請啟用 AI 閘道",

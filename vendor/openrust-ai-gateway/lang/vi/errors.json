@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "Tùy chọn --limit không được vượt quá :maximum.",
   "argument_required": "Bắt buộc cung cấp đối số :name.",
   "option_positive_integer": "Tùy chọn --:name phải là số nguyên dương.",
   "gateway_disabled": "Hãy bật cổng AI.",

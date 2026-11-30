@@ -1,4 +1,5 @@
 {
+  "limit_exceeded": "Die Option --limit darf höchstens :maximum betragen.",
   "argument_required": "Das Argument :name fehlt.",
   "option_positive_integer": "Die Option --:name muss eine positive Ganzzahl sein.",
   "gateway_disabled": "Aktivieren Sie das KI-Gateway.",

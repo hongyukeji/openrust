@@ -47,10 +47,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
             Box::pin(async move {
                 let gateway = command_gateway()?;
                 let store = usage_store(&gateway)?;
-                let limit = positive(input, "limit")?.unwrap_or(100);
-                if limit > 500 {
-                    return Err(ConsoleError::new("每批最多清理 500 个批文件"));
-                }
+                let limit = bounded_limit(input, 100, 500)?;
                 let report = store.prune_gemini_batch_files(
                     limit as u64,
                     input.matches().get_flag("pretend"),
@@ -71,10 +68,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let request = argument(input, "request-id").map(identifier).transpose()?;
                 let key = argument(input, "key-id").map(identifier).transpose()?;
                 let before = argument(input, "before").map(identifier).transpose()?;
-                let limit = positive(input, "limit")?.unwrap_or(50);
-                if limit > 100 {
-                    return Err(ConsoleError::new("每页最多返回 100 条用量记录"));
-                }
+                let limit = bounded_limit(input, 50, 100)?;
                 let invocation = argument(input, "invocation-id")
                     .map(identifier)
                     .transpose()?;
@@ -319,10 +313,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let scope = budget_scope(input)?;
                 let store = usage_store(&gateway)?;
                 let age = positive(input, "after")?.unwrap_or(300);
-                let limit = positive(input, "limit")?.unwrap_or(50);
-                if limit > 100 {
-                    return Err(ConsoleError::new("每次最多处理 100 条用量记录"));
-                }
+                let limit = bounded_limit(input, 50, 100)?;
                 let released = store
                     .recover_budget(scope, age, limit as u64)
                     .await
@@ -337,10 +328,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let limit = positive(input, "limit")?.unwrap_or(50);
-                if limit > 100 {
-                    return Err(ConsoleError::new("每次最多查询 100 条后台响应"));
-                }
+                let limit = bounded_limit(input, 50, 100)?;
                 let report =
                     crate::protocol::response_state::recover_background(&gateway, limit as u64)
                         .await
@@ -356,10 +344,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let limit = positive(input, "limit")?.unwrap_or(50);
-                if limit > 100 {
-                    return Err(ConsoleError::new("每次最多查询 100 条视频任务"));
-                }
+                let limit = bounded_limit(input, 50, 100)?;
                 let report = if input.option("ark") == Some(Value::Bool(true)) {
                     crate::protocol::ark_videos::recover(&gateway, limit as u64).await
                 } else {
@@ -377,10 +362,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let limit = positive(input, "limit")?.unwrap_or(10);
-                if limit > 100 {
-                    return Err(ConsoleError::new("每次最多执行 100 个图片任务"));
-                }
+                let limit = bounded_limit(input, 10, 100)?;
                 let processed = crate::protocol::image_tasks::run(&gateway, limit as u64)
                     .await
                     .map_err(|_| ConsoleError::new("无法执行异步图片任务"))?;
@@ -395,10 +377,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let limit = positive(input, "limit")?.unwrap_or(50);
-                if limit > 100 {
-                    return Err(ConsoleError::new("每次最多清理 100 个图片任务"));
-                }
+                let limit = bounded_limit(input, 50, 100)?;
                 let (removed, failed) = crate::protocol::image_tasks::prune(&gateway, limit as u64)
                     .await
                     .map_err(|_| ConsoleError::new("无法清理过期图片任务"))?;
@@ -413,10 +392,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
         AsyncCommandCallback::new(|_, input, output| {
             Box::pin(async move {
                 let gateway = command_gateway()?;
-                let limit = positive(input, "limit")?.unwrap_or(50);
-                if limit > 100 {
-                    return Err(ConsoleError::new("每次最多恢复 100 个图片任务"));
-                }
+                let limit = bounded_limit(input, 50, 100)?;
                 let recovered = crate::protocol::image_tasks::recover(&gateway, limit as u64)
                     .await
                     .map_err(|_| ConsoleError::new("无法恢复中断图片任务"))?;
@@ -522,10 +498,7 @@ impl Command for KeyCommand {
                 }
                 Kind::List => {
                     let before = argument(input, "before").map(identifier).transpose()?;
-                    let limit = positive(input, "limit")?.unwrap_or(50);
-                    if limit > 100 {
-                        return Err(ConsoleError::new("每页最多返回 100 个 Key"));
-                    }
+                    let limit = bounded_limit(input, 50, 100)?;
                     let keys = store
                         .list(before, limit as u64)
                         .await
@@ -578,6 +551,18 @@ fn positive(input: &Input, name: &str) -> Result<Option<i64>, ConsoleError> {
                 })
         })
         .transpose()
+}
+
+fn bounded_limit(input: &Input, default: i64, maximum: i64) -> Result<i64, ConsoleError> {
+    let limit = positive(input, "limit")?.unwrap_or(default);
+    if limit > maximum {
+        return Err(ConsoleError::new(error_with(
+            "limit_exceeded",
+            &[("maximum".into(), maximum.to_string())].into(),
+            &format!("选项 --limit 不能超过 {maximum}"),
+        )));
+    }
+    Ok(limit)
 }
 
 fn identifier(id: &str) -> Result<&str, ConsoleError> {
