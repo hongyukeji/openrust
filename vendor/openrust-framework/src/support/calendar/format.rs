@@ -132,6 +132,9 @@ pub(super) fn parse(
     let mut allow_extra = false;
     let mut patterns = expanded.chars();
     while let Some(token) = patterns.next() {
+        if cursor.position == text.len() && !matches!(token, '!' | '|' | '+') {
+            return Err(invalid());
+        }
         match token {
             '\\' => {
                 let expected = patterns.next().ok_or_else(invalid)?;
@@ -202,9 +205,6 @@ pub(super) fn parse(
                 weekday = Some(weekday_number(cursor.word()).ok_or_else(invalid)?);
             }
             'S' => {
-                if cursor.position == cursor.text.len() {
-                    return Err(invalid());
-                }
                 if cursor.rest().get(..2).is_some_and(|suffix| {
                     ["nd", "rd", "st", "th"]
                         .iter()

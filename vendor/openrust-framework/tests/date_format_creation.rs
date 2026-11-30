@@ -133,6 +133,29 @@ async fn formatted_meridians_apply_in_scan_order() {
 }
 
 #[tokio::test]
+async fn formatted_dates_require_remaining_input_for_space_tokens() {
+    let factory = openrust::support::DateFactory::default();
+    factory.use_strict_mode(false);
+    let zone = DateValue::timezone("UTC").unwrap();
+    for (format, input, expected) in [
+        ("!Y ", "2024", None),
+        ("!Y +", "2024", None),
+        ("!Y  !", "2024 ", None),
+        ("!Y ", "2024 ", Some("2024-01-01")),
+        ("!Y m", "202402", Some("2024-02-01")),
+        ("!Y+", "2024", Some("2024-01-01")),
+        ("!Y!", "2024", Some("1970-01-01")),
+        ("Y|", "2024", Some("2024-01-01")),
+    ] {
+        let date = factory
+            .raw_create_from_format(format, input, Some(zone.clone()))
+            .unwrap();
+        let actual = date.map(|date| date.format("Y-m-d").unwrap());
+        assert_eq!(actual.as_deref(), expected, "{format:?}: {input:?}");
+    }
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;
