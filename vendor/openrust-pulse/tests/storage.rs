@@ -29,10 +29,13 @@ fn fixture_config(
         }
         _ => panic!("unsupported isolated driver"),
     };
-    Ok(BTreeMap::from([(
-        "database".into(),
-        json!({"default":"testing","connections":{"testing":db}}),
-    )]))
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+        (
+            "database".into(),
+            json!({"default":"testing","connections":{"testing":db}}),
+        ),
+    ]))
 }
 
 struct Fixture {

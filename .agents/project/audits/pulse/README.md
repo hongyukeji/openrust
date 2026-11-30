@@ -315,3 +315,5 @@ HTTP 回归复用已有数据库夹具后，同一 Windows x64 测试制品在 S
 复用该 Windows x64、Rust 1.95.0 测试制品，以 `--test-threads=1` 重跑完整 Provider 套件。默认 SQLite 运行、PostgreSQL 18.7 夹具运行和 MySQL 8.4.13 夹具运行各通过 33 项。支持切换数据库的用例沿用各运行配置，其余用例使用各自的 SQLite 夹具。覆盖新阈值回退、HTTP 与队列 Recorder、异常上报、用户解析、仪表板授权和缓存。日志为同目录的 `provider-full-{sqlite,pgsql,mysql}.log`。
 
 同一 Windows x64 快照补验 Redis 8.12.0 缓存和摄取。首轮三个数据库组合均有四项测试在迁移阶段失败，错误源指向测试应用的 BCP 47 语言配置。夹具显式设置语言和回退语言为 `en` 后，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过六项。另用独占 Redis 通过一项流摄取测试，验证存储失败时条目保留、重试消费和保留期裁剪。日志为同目录的 `redis-cache-{sqlite,pgsql,mysql}.log` 和 `redis-ingest.log`。
+
+同一 Windows x64、Rust 1.95.0 快照再以数据库缓存和数据库存储分别运行完整测试目标。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过六项缓存测试和三项存储测试，覆盖心跳和重启信号、聚合和时间窗口、失败回滚、保留期及 PHP 兼容的批次键比较。存储夹具首轮在迁移初始化时报错，显式设置 `en` 语言和回退语言后通过。日志为同目录的 `database-cache-{sqlite,pgsql,mysql}.log` 和 `database-storage-fixed-{sqlite,pgsql,mysql}.log`。
