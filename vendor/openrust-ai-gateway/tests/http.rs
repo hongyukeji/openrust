@@ -17,7 +17,7 @@ type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
 async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult {
-    use openrust::http::client::{Factory, Response};
+    use openrust::http::client::{Factory, Request, Response};
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -38,7 +38,7 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     let factory = app.app().make::<Factory>().await?;
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
-    factory.fake(move |request| {
+    let cost_pages = move |request: &Request| {
         assert_eq!(request.url().host_str(), Some("api.openai.com"));
         assert_eq!(request.url().path(), "/v1/organization/costs");
         assert_eq!(request.headers()["authorization"], "Bearer cost-fixture");
@@ -75,7 +75,8 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
         } else { "" };
         let body = format!(r#"{{"data":[{{"start_time":86400,"end_time":172800,"results":[{{"project_id":"{project}","amount":{{"currency":"{currency}","value":{amount}}}}}{credit}]}}],"has_more":{next},"next_page":{cursor}}}"#);
         Some(Ok(Response::new(status, http::HeaderMap::new(), body)))
-    });
+    };
+    factory.fake(cost_pages.clone());
     let run = [
         "ai:gateway:billing:pull-openai",
         "86400",
@@ -98,6 +99,18 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
             .await?,
         1
     );
+    drop(db);
+    drop(factory);
+    drop(app);
+    let mut app = background_app_with_schedule(&env_file, &database, true)?;
+    app.boot().await?;
+    let factory = app.app().make::<Factory>().await?;
+    factory.fake(cost_pages);
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
     let imported = app.artisan(run).await;
     imported.assert_successful();
     let imported: Value = serde_json::from_str(&imported.stdout)?;

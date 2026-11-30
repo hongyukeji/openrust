@@ -456,6 +456,7 @@
   - [x] OpenAI 组织成本报表按项目和 UTC 日分页拉取，Windows 三库验证单日重试、重复导入和更正版本。
   - [x] Windows 三库验证 Artisan 调度器执行 `yesterday` 拉取并写入上一 UTC 日的报表。
   - [x] Windows 三库验证 OpenAI 组织成本分页断点在数据库保存，后续页失败后从原游标继续并只导入一次。
+  - [x] Windows x64 Release 在 OpenAI 组织成本第二页返回 503 后释放原应用，使用同一数据库引导新应用，再由 Artisan 从保存的游标继续。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过，并复验重复导入及更正。日志与制品摘要见 `target/tmp/ai-s01-bedrock-event/` 下的 `b10-openai-cost-restart-release*`。
   - [x] Windows 三库验证 OpenAI 组织成本接口重复返回分页游标时拒绝该页，保留最后有效断点，在供应商修正后恢复并只导入有效金额。
   - [x] Windows 三库验证 OpenAI 组织成本分页拒绝其他项目的数据，恢复后按原始 JSON 数值精确归集正负成本。
   - [ ] OpenAI 实机需要具备读取组织成本权限的凭据及可核对的项目账期。 [OpenAI 组织用量接口](https://developers.openai.com/api/reference/resources/admin/subresources/organization/subresources/usage)
