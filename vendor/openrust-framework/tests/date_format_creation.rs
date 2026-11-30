@@ -179,6 +179,28 @@ async fn formatted_day_of_year_normalizes_before_later_fields() {
 }
 
 #[tokio::test]
+async fn formatted_month_names_leave_literals_for_following_tokens() {
+    let factory = openrust::support::DateFactory::default();
+    factory.use_strict_mode(false);
+    let zone = DateValue::timezone("UTC").unwrap();
+    for (format, input, expected) in [
+        ("!Y-M-d", "2024-Jan.-01", None),
+        ("!Y-M.-d", "2024-Jan.-01", Some("2024-01-01")),
+        ("!Y-F.-d", "2024-September.-01", Some("2024-09-01")),
+        ("!Y-M-d", "2024-I-01", Some("2024-01-01")),
+        ("!Y-M-d", "2024-Sept-01", Some("2024-09-01")),
+        (r"!M\é", "Jané", Some("1970-01-01")),
+        ("!M", "Jané", None),
+    ] {
+        let date = factory
+            .raw_create_from_format(format, input, Some(zone.clone()))
+            .unwrap();
+        let actual = date.map(|date| date.format("Y-m-d").unwrap());
+        assert_eq!(actual.as_deref(), expected, "{format}: {input}");
+    }
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;

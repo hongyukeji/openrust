@@ -198,7 +198,12 @@ pub(super) fn parse(
                 mask |= DAY;
             }
             'M' | 'F' => {
-                civil.month = month_number(cursor.word()).ok_or_else(invalid)?;
+                let rest = cursor.rest();
+                let length = rest
+                    .find(|character: char| !character.is_ascii_alphabetic())
+                    .unwrap_or(rest.len());
+                civil.month = month_number(&rest[..length]).ok_or_else(invalid)?;
+                cursor.position += length;
                 mask |= MONTH;
             }
             'D' | 'l' => {
