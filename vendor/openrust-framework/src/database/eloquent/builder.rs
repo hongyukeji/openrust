@@ -1068,6 +1068,23 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self.select_relation_columns(columns)
     }
 
+    /// 为模型查询追加带绑定参数的 SQL 投影。
+    #[must_use]
+    pub fn select_raw(mut self, sql: &str, bindings: Vec<Value>) -> Self {
+        self.query = self.query.select_raw(sql, bindings);
+        self
+    }
+
+    /// 为模型查询追加带别名的标量子查询投影。
+    pub fn select_sub(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.select_sub(query, alias)?;
+        Ok(self)
+    }
+
     /// 为模型查询追加带别名的表达式。
     pub fn select_expression(
         mut self,
