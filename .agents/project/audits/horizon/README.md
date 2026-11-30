@@ -338,3 +338,5 @@ Rust 提供两个公开事件，监听器通过共享的 `SupervisorProcess` 查
 同一制品通过 `metadata_recovery_acceptance.py` 的四个 Redis 8.12.0 主从场景。短时中断并提升副本后，原 Master 恢复并处理待办任务，两个任务各完成一次。所有权记录缺失或已被替换时，原 Master 退出并保留未领取的任务。持续中断时，快速终止的 Master 和原 Worker 均退出，待办任务由独立 Worker 恢复。Windows 夹具在中断前保留原 Worker 的进程句柄，用系统等待确认退出。日志为同目录的 `horizon-release-promotion.log`。
 
 Windows x64 的 SCM 验收尚缺管理员令牌。当前进程通过 `WindowsPrincipal.IsInRole(Administrator)` 核对为 `False`。临时服务的注册、故障恢复和停止排空仍需在具备服务管理权限的隔离环境复验。
+
+Windows x64、Rust 1.95.0 的开发测试制品在 Redis 8.12.0 上通过集群专项。隔离容器运行三个主节点和一个单节点，16384 个槽全部就绪。五种元数据与队列组合经 HTTP 验证阻塞领取与任务完成状态，并核对控制命令、孤儿进程记录、标签和指标隔离。Redis 8.12 首轮因集群总线保护配置中止。复验将总线留在独占容器内，宿主仅通过回环访问客户端端口。测试应用补齐英语和回退语言后通过。临时容器、网络和匿名卷已回收。日志见 `target/tmp/eloquent-raw/horizon-cluster-windows-*.log`。正式环境的 Redis 集群、Release 制品与 SCM 仍待联合验收。

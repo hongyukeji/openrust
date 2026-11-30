@@ -80,7 +80,10 @@ async fn redis_cluster_metadata_and_queue_transport_use_public_horizon_consumers
         };
         let global = format!("transport-{run}-{index}:");
         let settings = BTreeMap::from([
-            ("app", json!({"env": "testing"})),
+            (
+                "app",
+                json!({"env": "testing", "locale": "en", "fallback_locale": "en"}),
+            ),
             (
                 "horizon",
                 json!({"use": metadata, "prefix": prefix, "environments":{"testing":{}}}),
