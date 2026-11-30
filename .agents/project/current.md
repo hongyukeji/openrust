@@ -6,6 +6,8 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 
 ## 正在推进与等待条件
 
+- Windows x64 实机已完成 `d50065ec2` 九扩展候选 ZIP 验收，Docker Desktop 已用固定 Linux ARM64 镜像验收 Compose。Redis 断连修复 `895e60019` 和仓库回归 `3904d5b9f` 分别在带修复的独立 Release 上验收。Windows 服务管理器自动拉起、无编译工具链的干净系统及最终交付组合仍待验证。[实机验收账本](audits/extension-goal-gates.md#实机与测试账号就绪复查)
+
 - 2026-11-27 Windows 接续完成 Controllers 固定教程 30 节。默认嵌套关系推断、中间件与授权属性、单例、多服务注入和生成器的实际验收见[账本](audits/controllers-tutorial/README.md)。Tinker 历史候选在本机缺失，Windows 完整应用动态库触及 PE 65535 导出上限。固定引擎和隔离求值已验，完整 Artisan 接线继续跟踪。[Tinker 接续计划](plans/tinker-native-repl.md)
 
 - Controllers 单动作类型注册、生成器和发布模板已验。真实 Artisan 生成的源码经过编译和 HTTP 验收，见[逐节对账](audits/controllers-tutorial/README.md)。控制器章其余入口保留；可选 Tinker 按接续计划独立验收。

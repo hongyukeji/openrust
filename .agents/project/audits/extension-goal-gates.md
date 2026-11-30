@@ -73,7 +73,7 @@ Windows x64 候选 `d50065ec2` 使用独占 Redis 8.12.0 作为队列和缓存�
 
 ### 先前环境复查
 
-- 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
+- 先前检查的 Windows 11 ARM64 虚机可执行 WSL 命令，当时未发现 Docker CLI、Docker Desktop 可执行文件或其服务。后续 Windows x64 实机的原生候选与 Docker Desktop 验收见本节上文。最终 Windows ARM64 Docker 环境单独复验。
 - macOS 本机钥匙串查询没有可用的 Developer ID Application 身份。已复验的是链接器 ad-hoc 签名。Developer ID 签名、公证和渠道分发需要对应身份及授权。
 - 对当前进程环境和项目 `.env` 核对指定设置是否非空，日志仅保留存在性。未发现 New Relic 摄取许可证、内容审核凭据目录、Stripe／Paddle 所核对的 API 和回调设置，以及显式 AWS 凭据、Profile 或 Web Identity 设置。真实队列、商户、审核供应商和 New Relic 租户继续按各模块计划验收。
 - 历史 Ubuntu 验收记录仍可定位到原生 x86_64 的源码和运行证据，当前没有同该隔离验收主机对应的已核实登录入口。待核对主机、登录用户与非交互 Docker 权限后复验较新扩展组合。
