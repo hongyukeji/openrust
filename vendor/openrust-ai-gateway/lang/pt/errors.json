@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Os parâmetros do ajuste de cobrança são inválidos.",
+  "billing_adjustment_conflict": "A mesma referência de ajuste contém dados diferentes.",
+  "billing_adjustment_charge_missing": "Não foi encontrada uma cobrança liquidada para ajustar.",
+  "billing_adjustment_currency_mismatch": "A moeda do ajuste difere da moeda da cobrança original.",
+  "billing_adjustment_report_missing": "Não foi encontrada uma fatura vinculada totalmente importada.",
   "billing_report_metadata_invalid": "O identificador, a revisão ou o período da fatura é inválido.",
   "billing_report_entries_invalid": "Os itens da fatura são inválidos ou duplicados.",
   "billing_report_revision_conflict": "A mesma revisão da fatura contém dados diferentes.",

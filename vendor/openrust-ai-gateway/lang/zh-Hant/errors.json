@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "AI 閘道費用調整參數無效",
+  "billing_adjustment_conflict": "AI 閘道同一費用調整憑據的內容不同",
+  "billing_adjustment_charge_missing": "找不到可調整的已結算費用",
+  "billing_adjustment_currency_mismatch": "費用調整幣別與原帳目不一致",
+  "billing_adjustment_report_missing": "找不到已完整匯入的關聯帳單",
   "billing_report_metadata_invalid": "AI 閘道帳單識別碼、版本或時間範圍無效",
   "billing_report_entries_invalid": "AI 閘道帳單明細無效或重複",
   "billing_report_revision_conflict": "AI 閘道同一帳單版本的內容不同",

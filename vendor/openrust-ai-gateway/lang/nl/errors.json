@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Ongeldige parameters voor de kostencorrectie.",
+  "billing_adjustment_conflict": "Dezelfde correctiereferentie bevat andere gegevens.",
+  "billing_adjustment_charge_missing": "Er zijn geen afgerekende kosten gevonden voor correctie.",
+  "billing_adjustment_currency_mismatch": "De correctievaluta wijkt af van de oorspronkelijke kostenvaluta.",
+  "billing_adjustment_report_missing": "Er is geen volledig geïmporteerde gekoppelde factuur gevonden.",
   "billing_report_metadata_invalid": "De factuur-ID, revisie of periode is ongeldig.",
   "billing_report_entries_invalid": "Factuurregels zijn ongeldig of dubbel.",
   "billing_report_revision_conflict": "Dezelfde factuurrevisie bevat andere gegevens.",

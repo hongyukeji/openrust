@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Ungültige Parameter für die Gebührenkorrektur.",
+  "billing_adjustment_conflict": "Dieselbe Korrekturreferenz enthält abweichende Daten.",
+  "billing_adjustment_charge_missing": "Es wurde keine abgerechnete Gebühr zur Korrektur gefunden.",
+  "billing_adjustment_currency_mismatch": "Die Korrekturwährung weicht von der ursprünglichen Gebührenwährung ab.",
+  "billing_adjustment_report_missing": "Es wurde keine vollständig importierte zugehörige Rechnung gefunden.",
   "billing_report_metadata_invalid": "Die Rechnungskennung, Version oder der Zeitraum ist ungültig.",
   "billing_report_entries_invalid": "Rechnungsposten sind ungültig oder doppelt vorhanden.",
   "billing_report_revision_conflict": "Dieselbe Rechnungsversion enthält unterschiedliche Daten.",

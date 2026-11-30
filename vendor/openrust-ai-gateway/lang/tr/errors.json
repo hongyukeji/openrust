@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Ağ geçidi ücret düzeltmesi parametreleri geçersiz.",
+  "billing_adjustment_conflict": "Aynı düzeltme referansı farklı veriler içeriyor.",
+  "billing_adjustment_charge_missing": "Düzeltilecek kesinleşmiş ücret bulunamadı.",
+  "billing_adjustment_currency_mismatch": "Düzeltme para birimi özgün ücretin para biriminden farklı.",
+  "billing_adjustment_report_missing": "Tamamen içe aktarılmış ilişkili fatura bulunamadı.",
   "billing_report_metadata_invalid": "Fatura kimliği, revizyonu veya zaman aralığı geçersiz.",
   "billing_report_entries_invalid": "Fatura kalemleri geçersiz veya yinelenmiş.",
   "billing_report_revision_conflict": "Aynı fatura revizyonu farklı veriler içeriyor.",

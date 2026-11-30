@@ -211,15 +211,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let result = store
                     .apply_adjustment(adjustment, actor.into())
                     .await
-                    .map_err(|error| match error {
-                        openrust::database::DatabaseError::InvalidQuery(reason) => {
-                            ConsoleError::new(reason)
-                        }
-                        _ => ConsoleError::new(localized_error(
-                            "billing_adjust_failed",
-                            "无法写入网关费用调整",
-                        )),
-                    })?;
+                    .map_err(crate::billing::adjustments::console_error)?;
                 write_json(output, json!(result))?;
                 Ok(0)
             })

@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Les paramètres de l’ajustement des frais sont invalides.",
+  "billing_adjustment_conflict": "La même référence d’ajustement contient des données différentes.",
+  "billing_adjustment_charge_missing": "Aucun frais réglé à ajuster n’a été trouvé.",
+  "billing_adjustment_currency_mismatch": "La devise de l’ajustement diffère de celle des frais d’origine.",
+  "billing_adjustment_report_missing": "Aucune facture associée entièrement importée n’a été trouvée.",
   "billing_report_metadata_invalid": "L’identifiant, la révision ou la période de la facture est invalide.",
   "billing_report_entries_invalid": "Des lignes de facture sont invalides ou en double.",
   "billing_report_revision_conflict": "La même révision de facture contient des données différentes.",

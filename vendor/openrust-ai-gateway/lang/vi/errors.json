@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Tham số điều chỉnh phí của cổng không hợp lệ.",
+  "billing_adjustment_conflict": "Cùng mã tham chiếu điều chỉnh chứa dữ liệu khác nhau.",
+  "billing_adjustment_charge_missing": "Không tìm thấy khoản phí đã quyết toán để điều chỉnh.",
+  "billing_adjustment_currency_mismatch": "Đơn vị tiền tệ điều chỉnh khác với khoản phí gốc.",
+  "billing_adjustment_report_missing": "Không tìm thấy hóa đơn liên kết đã được nhập đầy đủ.",
   "billing_report_metadata_invalid": "Mã hóa đơn, bản sửa đổi hoặc khoảng thời gian không hợp lệ.",
   "billing_report_entries_invalid": "Các mục hóa đơn không hợp lệ hoặc bị trùng.",
   "billing_report_revision_conflict": "Cùng một bản sửa đổi hóa đơn chứa dữ liệu khác nhau.",

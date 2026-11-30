@@ -4812,6 +4812,40 @@ async fn verify_billing_period(
             {"currency":"EUR","direction":"receivable","base":"0","debits":"0.4","credits":"0","net":"0.4","pending":0}
         ])
     );
+    let input = app.root().join("adjustment.json");
+    let command = [
+        "ai:gateway:billing:adjust",
+        input.to_str().unwrap(),
+        "--actor=fixture",
+    ];
+    let adjustment = json!({
+        "attempt_id":attempt, "direction":"cost", "kind":"debit",
+        "currency":"USD", "amount":"0.2", "reference":"locale-check", "reason":"fixture",
+    });
+    fs::write(&input, adjustment.to_string())?;
+    app.artisan(command).await.assert_successful();
+    app.app().set_locale("ja").await?;
+    for (field, value, message) in [
+        ("amount", json!("0"), "ゲートウェイの料金調整パラメータが無効です。"),
+        ("amount", json!("0.3"), "同じ調整参照番号に異なるデータが含まれています。"),
+        ("attempt_id", json!("0".repeat(26)), "調整できる精算済み料金が見つかりませんでした。"),
+        ("currency", json!("EUR"), "調整の通貨が元の料金の通貨と一致しません。"),
+        ("report_id", json!("a".repeat(64)), "インポートが完了した関連請求書が見つかりませんでした。"),
+    ] {
+        let mut rejected = adjustment.clone();
+        if matches!(field, "currency" | "report_id") {
+            rejected["reference"] = json!(field);
+        }
+        rejected[field] = value;
+        fs::write(&input, rejected.to_string())?;
+        let result = app.artisan(command).await;
+        assert_eq!(result.status, 1, "{field}");
+        assert_eq!(result.stderr.trim(), message, "{field}");
+    }
+    assert_eq!(
+        db.table("ai_gateway_charge_adjustments").count("*").await?,
+        5
+    );
     Ok(())
 }
 

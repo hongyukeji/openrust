@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "I parametri della rettifica dei costi non sono validi.",
+  "billing_adjustment_conflict": "Lo stesso riferimento di rettifica contiene dati diversi.",
+  "billing_adjustment_charge_missing": "Non è stato trovato alcun addebito liquidato da rettificare.",
+  "billing_adjustment_currency_mismatch": "La valuta della rettifica è diversa da quella dell’addebito originale.",
+  "billing_adjustment_report_missing": "Non è stata trovata alcuna fattura associata importata per intero.",
   "billing_report_metadata_invalid": "L’identificativo, la revisione o l’intervallo temporale della fattura non è valido.",
   "billing_report_entries_invalid": "Le voci della fattura non sono valide o sono duplicate.",
   "billing_report_revision_conflict": "La stessa revisione della fattura contiene dati diversi.",

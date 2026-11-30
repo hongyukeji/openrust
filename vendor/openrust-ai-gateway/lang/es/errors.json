@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Los parámetros del ajuste de cargos no son válidos.",
+  "billing_adjustment_conflict": "La misma referencia de ajuste contiene datos diferentes.",
+  "billing_adjustment_charge_missing": "No se encontró un cargo liquidado que pueda ajustarse.",
+  "billing_adjustment_currency_mismatch": "La moneda del ajuste difiere de la del cargo original.",
+  "billing_adjustment_report_missing": "No se encontró una factura vinculada importada por completo.",
   "billing_report_metadata_invalid": "El identificador, la revisión o el intervalo de la factura no es válido.",
   "billing_report_entries_invalid": "Las partidas de la factura no son válidas o están duplicadas.",
   "billing_report_revision_conflict": "La misma revisión de la factura contiene datos diferentes.",

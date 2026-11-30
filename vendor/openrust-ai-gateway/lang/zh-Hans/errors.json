@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "AI 网关费用调整参数无效",
+  "billing_adjustment_conflict": "AI 网关同一费用调整凭据的内容不同",
+  "billing_adjustment_charge_missing": "未找到可调整的已结算费用",
+  "billing_adjustment_currency_mismatch": "费用调整币种与原账目不一致",
+  "billing_adjustment_report_missing": "未找到已完整导入的关联账单",
   "billing_report_metadata_invalid": "AI 网关账单标识、版本或时间窗口无效",
   "billing_report_entries_invalid": "AI 网关账单明细无效或重复",
   "billing_report_revision_conflict": "AI 网关同一账单版本的内容不同",

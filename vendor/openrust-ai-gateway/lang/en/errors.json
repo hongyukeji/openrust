@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Invalid gateway charge adjustment parameters.",
+  "billing_adjustment_conflict": "The same adjustment reference has different data.",
+  "billing_adjustment_charge_missing": "No settled charge was found for adjustment.",
+  "billing_adjustment_currency_mismatch": "The adjustment currency differs from the original charge.",
+  "billing_adjustment_report_missing": "No fully imported linked bill was found.",
   "billing_report_metadata_invalid": "The bill identifier, revision, or time window is invalid.",
   "billing_report_entries_invalid": "Bill entries are invalid or duplicated.",
   "billing_report_revision_conflict": "The same bill revision contains different data.",

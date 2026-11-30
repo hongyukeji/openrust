@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "गेटवे शुल्क समायोजन के पैरामीटर अमान्य हैं।",
+  "billing_adjustment_conflict": "उसी समायोजन संदर्भ में अलग डेटा है।",
+  "billing_adjustment_charge_missing": "समायोजन के लिए कोई निपटाया हुआ शुल्क नहीं मिला।",
+  "billing_adjustment_currency_mismatch": "समायोजन की मुद्रा मूल शुल्क की मुद्रा से अलग है।",
+  "billing_adjustment_report_missing": "पूरी तरह आयात किया गया संबंधित बिल नहीं मिला।",
   "billing_report_metadata_invalid": "बिल का पहचानकर्ता, संस्करण या समय सीमा अमान्य है।",
   "billing_report_entries_invalid": "बिल की प्रविष्टियाँ अमान्य या दोहराई गई हैं।",
   "billing_report_revision_conflict": "बिल के उसी संस्करण में अलग डेटा है।",

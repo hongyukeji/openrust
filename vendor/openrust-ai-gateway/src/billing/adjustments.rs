@@ -1,8 +1,11 @@
 use std::collections::BTreeMap;
 
-use openrust::database::{
-    Connection, DatabaseError, DatabaseResult, Row, Value,
-    query::{Builder, Record},
+use openrust::{
+    console::ConsoleError,
+    database::{
+        Connection, DatabaseError, DatabaseResult, Row, Value,
+        query::{Builder, Record},
+    },
 };
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +17,36 @@ use crate::{
 use super::{Amount, TABLE as CHARGES};
 
 const TABLE: &str = "ai_gateway_charge_adjustments";
+const INVALID_INPUT: &str = "AI 网关费用调整参数无效";
+const REFERENCE_CONFLICT: &str = "AI 网关同一费用调整凭据的内容不同";
+const CHARGE_MISSING: &str = "未找到可调整的已结算费用";
+const CURRENCY_MISMATCH: &str = "费用调整币种与原账目不一致";
+const REPORT_MISSING: &str = "未找到已完整导入的关联账单";
+
+pub(crate) fn console_error(error: DatabaseError) -> ConsoleError {
+    use crate::localization::error as localized_error;
+
+    let message = match error {
+        DatabaseError::InvalidQuery(INVALID_INPUT) => {
+            localized_error("billing_adjustment_invalid", INVALID_INPUT)
+        }
+        DatabaseError::InvalidQuery(REFERENCE_CONFLICT) => {
+            localized_error("billing_adjustment_conflict", REFERENCE_CONFLICT)
+        }
+        DatabaseError::InvalidQuery(CHARGE_MISSING) => {
+            localized_error("billing_adjustment_charge_missing", CHARGE_MISSING)
+        }
+        DatabaseError::InvalidQuery(CURRENCY_MISMATCH) => {
+            localized_error("billing_adjustment_currency_mismatch", CURRENCY_MISMATCH)
+        }
+        DatabaseError::InvalidQuery(REPORT_MISSING) => {
+            localized_error("billing_adjustment_report_missing", REPORT_MISSING)
+        }
+        DatabaseError::InvalidQuery(reason) => reason.to_owned(),
+        _ => localized_error("billing_adjust_failed", "无法写入网关费用调整"),
+    };
+    ConsoleError::new(message)
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -111,7 +144,7 @@ impl Input {
                 id.len() != 64 || !id.bytes().all(|byte| byte.is_ascii_hexdigit())
             })
         {
-            return Err(DatabaseError::InvalidQuery("AI 网关费用调整参数无效"));
+            return Err(DatabaseError::InvalidQuery(INVALID_INPUT));
         }
         Ok(())
     }
@@ -182,9 +215,7 @@ pub(crate) async fn post(
                         .await?
                         .ok_or(DatabaseError::InvalidScalar)?;
                     if text(&row, "fingerprint")? != fingerprint {
-                        return Err(DatabaseError::InvalidQuery(
-                            "AI 网关同一费用调整凭据的内容不同",
-                        ));
+                        return Err(DatabaseError::InvalidQuery(REFERENCE_CONFLICT));
                     }
                     if inserted != 0 {
                         let query = transaction
@@ -210,12 +241,12 @@ pub(crate) async fn post(
                         let rows = with_evidence(query, &source)?.get().await?;
                         let origin = rows
                             .first()
-                            .ok_or(DatabaseError::InvalidQuery("未找到可调整的已结算费用"))?;
+                            .ok_or(DatabaseError::InvalidQuery(CHARGE_MISSING))?;
                         let actual = actual_costs(&rows)?.remove(&input.attempt_id);
                         let currency = optional_text(origin, "currency")?
                             .or_else(|| actual.and_then(|actual| actual.currency));
                         if currency.as_deref() != Some(input.currency.as_str()) {
-                            return Err(DatabaseError::InvalidQuery("费用调整币种与原账目不一致"));
+                            return Err(DatabaseError::InvalidQuery(CURRENCY_MISMATCH));
                         }
                         if let Some(report_id) = &input.report_id
                             && !transaction
@@ -225,7 +256,7 @@ pub(crate) async fn post(
                                 .exists()
                                 .await?
                         {
-                            return Err(DatabaseError::InvalidQuery("未找到已完整导入的关联账单"));
+                            return Err(DatabaseError::InvalidQuery(REPORT_MISSING));
                         }
                     }
                     Ok(Applied {

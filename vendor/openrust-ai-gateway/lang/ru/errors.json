@@ -1,4 +1,9 @@
 {
+  "billing_adjustment_invalid": "Недопустимые параметры корректировки начисления шлюза.",
+  "billing_adjustment_conflict": "Одна и та же ссылка на корректировку содержит разные данные.",
+  "billing_adjustment_charge_missing": "Не найдено рассчитанное начисление для корректировки.",
+  "billing_adjustment_currency_mismatch": "Валюта корректировки отличается от валюты исходного начисления.",
+  "billing_adjustment_report_missing": "Не найден полностью импортированный связанный счёт.",
   "billing_report_metadata_invalid": "Недопустимый идентификатор, версия или временной интервал счёта.",
   "billing_report_entries_invalid": "Строки счёта недопустимы или дублируются.",
   "billing_report_revision_conflict": "Одна и та же версия счёта содержит разные данные.",
