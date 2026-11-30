@@ -252,6 +252,29 @@ pub(crate) async fn dispatch_agent_failover(event: AgentFailedOver) {
     }
 }
 
+/// 向量生成发生可回退错误并切换到下一条连接。
+pub struct EmbeddingsFailedOver {
+    pub provider: String,
+    pub model: Option<String>,
+    pub error: AiError,
+}
+
+impl EmbeddingsFailedOver {
+    pub const NAME: &str = "ai.embeddings.failed-over";
+}
+
+impl Event for EmbeddingsFailedOver {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+}
+
+pub(crate) async fn dispatch_embeddings_failover(event: EmbeddingsFailedOver) {
+    if Events::dispatch(event).await.is_err() {
+        let _ = Log::warning("AI 供应商故障转移事件监听器失败", &Default::default());
+    }
+}
+
 pub struct ToolApprovalRequested {
     pub invocation_id: String,
     pub conversation_id: String,

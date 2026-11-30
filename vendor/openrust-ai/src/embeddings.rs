@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ai, AiError, AiResult, FakeEmbeddingGateway, MediaQueueCatch, MediaQueueThen,
-    QueuedEmbeddingsResponse, RecordedEmbeddings, RecordedQueuedEmbeddings, TextEndpoint, Usage,
+    ProviderTarget, QueuedEmbeddingsResponse, RecordedEmbeddings, RecordedQueuedEmbeddings,
+    TextEndpoint, Usage,
     connection::Connection,
     embedding_cache::{CacheOverride, EmbeddingCache},
     text::validate,
@@ -66,6 +67,7 @@ impl Embeddings {
             dimensions: None,
             timeout: Duration::from_secs(30),
             cache: None,
+            providers: Vec::new(),
         })
     }
     pub fn fake(
@@ -152,9 +154,16 @@ pub struct PendingEmbeddingsGeneration {
     dimensions: Option<usize>,
     timeout: Duration,
     cache: Option<CacheOverride>,
+    providers: Vec<ProviderTarget>,
 }
 
 impl PendingEmbeddingsGeneration {
+    /// 按声明顺序尝试具名向量连接。
+    pub fn with_providers(mut self, providers: impl IntoIterator<Item = ProviderTarget>) -> Self {
+        self.providers = providers.into_iter().collect();
+        self
+    }
+
     pub fn cache(mut self, seconds: Option<i64>, individually: Option<bool>) -> Self {
         let individually = if seconds.is_some_and(|seconds| seconds <= 0) {
             None
@@ -192,6 +201,11 @@ impl PendingEmbeddingsGeneration {
         model: Option<&str>,
     ) -> AiResult<QueuedEmbeddingsResponse> {
         self.validate(model)?;
+        let providers = if provider.is_none() && model.is_none() {
+            self.providers
+        } else {
+            Vec::new()
+        };
         Ok(QueuedEmbeddingsResponse::embeddings(RecordedQueuedEmbeddings {
             inputs: self.inputs,
             dimensions: self.dimensions,
@@ -199,6 +213,7 @@ impl PendingEmbeddingsGeneration {
             provider: provider.map(str::to_owned),
             model: model.map(str::to_owned),
             cache: self.cache,
+            providers,
         }))
     }
 
@@ -207,6 +222,7 @@ impl PendingEmbeddingsGeneration {
         pending.dimensions = prompt.dimensions;
         pending.timeout = prompt.timeout;
         pending.cache = prompt.cache;
+        pending.providers = prompt.providers;
         Ok(pending)
     }
 
@@ -227,6 +243,36 @@ impl PendingEmbeddingsGeneration {
         provider: Option<&str>,
         model: Option<&str>,
     ) -> AiResult<EmbeddingsResponse> {
+        if provider.is_some() || model.is_some() || self.providers.is_empty() {
+            return self.generate_attempt(provider, model).await;
+        }
+        let mut targets = self.providers.iter().peekable();
+        while let Some(target) = targets.next() {
+            let result = self
+                .generate_attempt(Some(&target.provider), target.model.as_deref())
+                .await;
+            match result {
+                Err(error) if targets.peek().is_some() && error.allows_provider_failover() => {
+                    crate::events::dispatch_embeddings_failover(
+                        crate::events::EmbeddingsFailedOver {
+                            provider: target.provider.clone(),
+                            model: target.model.clone(),
+                            error,
+                        },
+                    )
+                    .await;
+                }
+                result => return result,
+            }
+        }
+        unreachable!("非空向量连接列表应返回最后一次尝试结果")
+    }
+
+    async fn generate_attempt(
+        &self,
+        provider: Option<&str>,
+        model: Option<&str>,
+    ) -> AiResult<EmbeddingsResponse> {
         self.validate(model)?;
         let manager = Ai::manager()?;
         if let Some(fake) = manager.embeddings_fake() {
@@ -243,7 +289,7 @@ impl PendingEmbeddingsGeneration {
                     .map(str::to_owned)
             });
             return fake.respond(RecordedEmbeddings {
-                inputs: self.inputs,
+                inputs: self.inputs.clone(),
                 dimensions,
                 timeout: self.timeout,
                 provider: manager.embedding_provider_name(provider).ok(),
@@ -268,7 +314,7 @@ impl PendingEmbeddingsGeneration {
         };
         if let Some(cache) = EmbeddingCache::resolve(
             manager.embedding_cache_config(),
-            self.cache,
+            self.cache.clone(),
             provider.as_ref(),
         )? {
             return cache.generate(provider.as_ref(), prompt).await;

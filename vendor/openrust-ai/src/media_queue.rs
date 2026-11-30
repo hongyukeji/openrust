@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ai, AiError, AudioResponse, EmbeddingsResponse, ImageResponse, PendingAudioGeneration,
-    PendingEmbeddingsGeneration, PendingImageGeneration, RecordedAudio, Transcription,
+    PendingEmbeddingsGeneration, PendingImageGeneration, ProviderTarget, RecordedAudio, Transcription,
     TranscriptionResponse, embedding_cache::CacheOverride,
 };
 
@@ -172,6 +172,8 @@ pub struct RecordedQueuedEmbeddings {
     pub provider: Option<String>,
     pub model: Option<String>,
     pub(crate) cache: Option<CacheOverride>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub providers: Vec<ProviderTarget>,
 }
 
 #[derive(Serialize, Deserialize)]

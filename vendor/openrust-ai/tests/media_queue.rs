@@ -11,7 +11,7 @@ use openrust::{
 };
 use openrust_ai::{
     Agent, Embeddings, EmbeddingsResponse, Files, HasStructuredOutput, Image, PromptOptions,
-    QueueableAgent, agent,
+    ProviderTarget, QueueableAgent, agent,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -88,7 +88,8 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                             .dimensions(2)
                             .timeout(Duration::from_secs(10))
                             .cache(Some(60), Some(false))
-                            .queue_with(Some("openai"), Some("worker-embedding"))
+                            .with_providers([ProviderTarget::new("openai").with_model("worker-embedding")])
+                            .queue()
                             .unwrap()
                     };
                     let queued = pending().then("fixture-embeddings");
@@ -96,8 +97,7 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                     queued.dispatch().await.unwrap();
                     Embeddings::assert_queued(|request| {
                         request.inputs == ["left", "right"]
-                            && request.provider.as_deref() == Some("openai")
-                            && request.model.as_deref() == Some("worker-embedding")
+                            && request.providers == [ProviderTarget::new("openai").with_model("worker-embedding")]
                             && request.dimensions == Some(2)
                             && request.timeout == Duration::from_secs(10)
                     });

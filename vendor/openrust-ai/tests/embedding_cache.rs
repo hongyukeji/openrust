@@ -7,7 +7,7 @@ use openrust::{
     support::facades::Route,
     testing::TestApp,
 };
-use openrust_ai::{Ai, Embeddings};
+use openrust_ai::{Ai, AiError, Embeddings, ProviderTarget, events::EmbeddingsFailedOver};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -113,6 +113,84 @@ async fn upstream(
         requests
     });
     (url, task)
+}
+
+#[tokio::test]
+async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult {
+    use openrust::{http::client::{Factory, Response as ClientResponse}, support::facades::Event};
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|path, env| {
+                let mut configuration = config(path, env)?;
+                let mut ai = openrust_ai::default_config(env)?;
+                for name in ["primary", "backup"] {
+                    ai["providers"][name] = json!({
+                        "driver":"openai-compatible",
+                        "url":format!("https://{name}.fixture.invalid/v1"),
+                        "models":{"embeddings":{"default":"fixture","dimensions":2}}
+                    });
+                }
+                ai["caching"]["embeddings"]["store"] = "vectors".into();
+                configuration.insert("ai".into(), ai);
+                Ok(configuration)
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/probe", || async {
+                    let targets = || [
+                        ProviderTarget::new("primary").with_model("first-model"),
+                        ProviderTarget::new("backup").with_model("second-model"),
+                    ];
+                    for expected_usage in [Some(3), None] {
+                        let result = Embeddings::r#for(["normal"]).unwrap()
+                            .cache(Some(60), Some(false))
+                            .with_providers(targets()).generate().await.unwrap();
+                        assert_eq!(result.provider, "backup");
+                        assert_eq!(result.model, "second-model");
+                        assert_eq!(result.usage.prompt_tokens, expected_usage);
+                    }
+                    assert_eq!(
+                        Embeddings::r#for(["denied"]).unwrap().with_providers(targets()).generate().await,
+                        Err(AiError::ProviderAuthenticationFailed),
+                    );
+                    Ok::<_, HttpError>(Response::empty(StatusCode::OK))
+                })?;
+                Ok(())
+            }))
+    })?;
+    app.boot().await?;
+    let events = app.app().scope(async { Event::fake(&[EmbeddingsFailedOver::NAME]) }).await?;
+    let calls = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let observed = calls.clone();
+    app.app().make::<Factory>().await?.fake(move |request| {
+        let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+        let host = request.url().host_str().unwrap();
+        observed.lock().unwrap().push(host.to_owned());
+        let (status, response) = match host {
+            "primary.fixture.invalid" if body["input"][0] == "denied" => {
+                assert_eq!(body["model"], "first-model");
+                (StatusCode::UNAUTHORIZED, json!({}))
+            }
+            "primary.fixture.invalid" => {
+                assert_eq!(body["model"], "first-model");
+                (StatusCode::TOO_MANY_REQUESTS, json!({}))
+            }
+            "backup.fixture.invalid" => {
+                assert_eq!(body["model"], "second-model");
+                assert_eq!(body["input"], json!(["normal"]));
+                (StatusCode::OK, json!({"model":"second-model","data":[{"index":0,"embedding":[1.0,2.0]}],"usage":{"prompt_tokens":3}}))
+            }
+            _ => panic!("意外的上游连接"),
+        };
+        Some(Ok(ClientResponse::new(status, http::HeaderMap::new(), response.to_string())))
+    });
+    app.get("/probe").await?.assert_ok();
+    events.assert_dispatched_times(EmbeddingsFailedOver::NAME, 2);
+    assert_eq!(*calls.lock().unwrap(), [
+        "primary.fixture.invalid", "backup.fixture.invalid", "primary.fixture.invalid",
+        "primary.fixture.invalid",
+    ]);
+    Ok(())
 }
 
 #[tokio::test]

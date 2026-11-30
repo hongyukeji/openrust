@@ -1121,6 +1121,8 @@ let response = Embeddings::r#for(["配送", "退货"])?
 let vectors = response.embeddings;
 ```
 
+可用 `with_providers` 按顺序设置 `ProviderTarget`，在供应商发生可回退错误时尝试备用向量连接。每条连接可指定自己的模型。向 `generate_with` 或 `queue_with` 显式传入连接或模型时，该次调用使用单条连接。
+
 对文本向量使用 `queue()` 或 `queue_with(provider, model)`，再调用 `dispatch().await`。任务保留输入顺序、维数、超时及缓存设置。在派发应用和 Worker 中使用 `Embeddings::register_queue_then` 与 `Embeddings::register_queue_catch` 注册具名回调。安装 Embeddings Fake 后，可用 `assert_queued`、`assert_not_queued` 和 `assert_nothing_queued` 检查派发。
 
 可用 `response.len()` 获取向量数量，用 `response.first()` 借用首个向量，或用 `for vector in &response` 按输入顺序遍历。按值遍历会移出响应中的向量。

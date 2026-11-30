@@ -325,6 +325,8 @@ HTTP Kernel 和 TCP 上游覆盖全命中、部分命中、顺序、重复输入
 
 ## AI-05 Embeddings Fake
 
+固定 Laravel 的向量生成按连接顺序尝试供应商。Rust 使用 `PendingEmbeddingsGeneration::with_providers` 与既有 `ProviderTarget`，显式连接或模型参数选择单条连接。Windows x64 Release HTTP 消费者验证 429 切换到指定模型的备用连接，401 直接结束，备用连接的缓存批次复用，且只在实际切换时发出 `EmbeddingsFailedOver`。独立 SQLite Worker 恢复序列化的连接列表。向量缓存、Fake 和队列三套件五项通过，三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embedding-failover.log` 与 `docs-embedding-failover.log`。[固定 Laravel 向量生成](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingResponses/PendingEmbeddingsGeneration.php)
+
 固定 Laravel 向量生成支持排队及独立 Fake 断言。Rust 的文本向量使用 `queue` 或 `queue_with` 构建任务，经 `dispatch` 派发。任务复用 SDK 队列注册并保存缓存设置。Windows x64 Release HTTP 消费者验证 Fake 的排队记录与执行记录独立，SQLite 独立 Worker 核对两项向量任务及成功、失败回调。首轮用显示文本匹配队列错误失败，改为检查原始类型化错误后通过。测试与三语文档证据见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embeddings-queue-retry.log` 和 `docs-embeddings-queue.log`。[固定 Laravel 队列入口](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingResponses/PendingEmbeddingsGeneration.php)
 
 固定 Laravel 的 `EmbeddingsResponse` 支持计数和按输入顺序遍历。Rust 对应 `len`、`is_empty` 及借用和按值的 `IntoIterator`。Windows x64 Release HTTP 消费者用两个不同的向量核对顺序、首个向量和所有权行为。同批缓存与 Fake 套件三项通过，三语站点构建和渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embedding-response.log` 和 `docs-embedding-response.log`。[固定 Laravel EmbeddingsResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/EmbeddingsResponse.php)
