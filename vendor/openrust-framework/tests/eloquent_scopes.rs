@@ -315,7 +315,9 @@ async fn model_predicates_respect_global_scopes() {
     let db = connect();
     for sql in [
         "create table parity_scope_items (id integer primary key, visible integer, tenant integer, deleted_at varchar(64), occurred_at timestamp, preferences json, label varchar(24))",
+        "create table parity_scope_children (id integer primary key, parent_id integer, visible integer)",
         "insert into parity_scope_items (id,visible,tenant,deleted_at) values (1,1,1,null),(2,1,2,null)",
+        "insert into parity_scope_children values (10,1,1),(11,2,0)",
         "update parity_scope_items set occurred_at = '2026-03-09 12:34:56'",
         r#"update parity_scope_items set preferences = '{"tags":["blue"],"active":true}'"#,
         "update parity_scope_items set label = 'Blue' where id = 1",
@@ -342,6 +344,41 @@ async fn model_predicates_respect_global_scopes() {
         .where_raw("id = ? and tenant <> ?", vec![1.into(), 2.into()])
         .or_where_raw("id = ?", vec![2.into()]);
     assert_eq!(ids(raw.get().await.unwrap()), [1]);
+
+    let visible_children = |query: query::Builder<'static>| {
+        query
+            .from("parity_scope_children")
+            .where_column("parent_id", "=", "parity_scope_items.id")
+            .r#where("visible", "=", 1)
+    };
+    let children = || visible_children(db.table("parity_scope_children"));
+    let mut matched = q().select(["id"]);
+    matched
+        .where_exists(&mut children())
+        .unwrap()
+        .where_exists_with(visible_children, false, false)
+        .unwrap();
+    assert_eq!(ids(matched.get().await.unwrap()), [1]);
+
+    let mut excluded = q().select(["id"]);
+    excluded.where_not_exists(&mut children()).unwrap();
+    assert!(excluded.get().await.unwrap().is_empty());
+
+    let mut alternatives = q().select(["id"]);
+    alternatives
+        .r#where("id", "=", 0)
+        .or_where_exists(&mut children())
+        .unwrap()
+        .or_where_not_exists(&mut children())
+        .unwrap();
+    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+
+    let mut negated = q().select(["id"]).without_global_scopes();
+    negated
+        .r#where("id", "=", 0)
+        .add_where_exists_query(&mut children(), true, true)
+        .unwrap();
+    assert_eq!(ids(negated.get().await.unwrap()), [2]);
 
     let mut raw = q().select(["id"]);
     raw.where_raw("id = ? and tenant <> ?", vec![1.into(), 1.into()]);

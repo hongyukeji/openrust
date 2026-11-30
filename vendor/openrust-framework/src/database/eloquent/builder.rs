@@ -622,6 +622,55 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 追加子查询存在条件。
+    pub fn where_exists(&mut self, query: &mut query::Builder<'_>) -> DatabaseResult<&mut Self> {
+        self.add_where_exists_query(query, false, false)
+    }
+
+    /// 用 OR 追加子查询存在条件。
+    pub fn or_where_exists(&mut self, query: &mut query::Builder<'_>) -> DatabaseResult<&mut Self> {
+        self.add_where_exists_query(query, true, false)
+    }
+
+    /// 追加子查询不存在条件。
+    pub fn where_not_exists(
+        &mut self,
+        query: &mut query::Builder<'_>,
+    ) -> DatabaseResult<&mut Self> {
+        self.add_where_exists_query(query, false, true)
+    }
+
+    /// 用 OR 追加子查询不存在条件。
+    pub fn or_where_not_exists(
+        &mut self,
+        query: &mut query::Builder<'_>,
+    ) -> DatabaseResult<&mut Self> {
+        self.add_where_exists_query(query, true, true)
+    }
+
+    /// 在当前连接上配置子查询并追加存在条件。
+    pub fn where_exists_with(
+        &mut self,
+        configure: impl FnOnce(query::Builder<'static>) -> query::Builder<'static>,
+        or: bool,
+        negated: bool,
+    ) -> DatabaseResult<&mut Self> {
+        let mut query = configure(self.query.subquery(""));
+        self.add_where_exists_query(&mut query, or, negated)
+    }
+
+    /// 按指定的连接符和否定选项追加子查询存在条件。
+    pub fn add_where_exists_query(
+        &mut self,
+        query: &mut query::Builder<'_>,
+        or: bool,
+        negated: bool,
+    ) -> DatabaseResult<&mut Self> {
+        let expression = self.query.exists_expression(query, negated)?;
+        self.predicates.raw(or, expression);
+        Ok(self)
+    }
+
     /// 比较多列组成的行值。
     pub fn where_row_values(
         &mut self,
@@ -1688,8 +1737,7 @@ impl<M: Model> Builder<'static, M> {
     ) -> DatabaseResult<Self> {
         let mut related =
             relation.get_relation_existence_query(&self.connection, self.table_name())?;
-        self.predicates
-            .raw(or, self.query.exists_expression(&mut related, negated)?);
+        self.add_where_exists_query(&mut related, or, negated)?;
         Ok(self)
     }
 
