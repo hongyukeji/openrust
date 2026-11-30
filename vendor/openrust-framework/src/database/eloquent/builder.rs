@@ -1028,6 +1028,14 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     pub fn qualify_column(&self, column: &str) -> String {
+        let model_table = self.model_table.unwrap_or(M::metadata().table);
+        if let Some(alias) = &self.table_alias
+            && let Some(column) = column
+                .strip_prefix(model_table)
+                .and_then(|suffix| suffix.strip_prefix('.'))
+        {
+            return format!("{alias}.{column}");
+        }
         super::model::qualify_column(self.table_name(), column)
     }
 
@@ -1039,7 +1047,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
         super::model::qualify_column(table, column)
     }
 
-    /// 按原顺序补全列名的表限定，保留已限定列和绑定表达式。
+    /// 按原顺序补全列名的表限定，并将模型表前缀替换为当前别名。
     pub fn qualify_columns(
         &self,
         columns: impl IntoIterator<Item = impl Into<query::Column>>,

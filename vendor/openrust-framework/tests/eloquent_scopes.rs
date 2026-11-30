@@ -408,8 +408,21 @@ async fn model_predicates_respect_global_scopes() {
     let q = || Item::query_on(&db);
     let mut from_table = q().from("parity_scope_items AS selected");
     assert_eq!(from_table.qualify_column("id"), "selected.id");
+    assert_eq!(
+        from_table.qualify_column("parity_scope_items.id"),
+        "selected.id"
+    );
+    assert_eq!(
+        from_table.qualify_column("another_table.id"),
+        "another_table.id"
+    );
+    assert_eq!(
+        from_table.qualify_column("parity_scope_items_history.id"),
+        "parity_scope_items_history.id"
+    );
+    let columns = from_table.qualify_columns(["parity_scope_items.id", "tenant"]);
     from_table.where_key(1);
-    assert_eq!(ids(from_table.get().await.unwrap()), [1]);
+    assert_eq!(ids(from_table.select(columns).get().await.unwrap()), [1]);
 
     let mut source = db.table("parity_scope_items").r#where("visible", "=", 1);
     let mut from_sub = q().from_sub(&mut source, "selected").unwrap();
