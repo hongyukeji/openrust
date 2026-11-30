@@ -27,6 +27,7 @@ let answer = response.text;
 
 Use `AgentResponse::then` to inspect a completed text response in a synchronous callback and keep using the returned response.
 Use `StructuredAgentResponse::then` to inspect decoded data and model metadata in a synchronous callback. The method returns the structured response for further use.
+Convert a `StructuredAgentResponse` to compact JSON with `to_string()` or string formatting.
 
 To test reasoning summaries, pass `AgentResponse::fake_with_reasoning(reasoning, text).into()` to `Ai::fake_responses::<YourAgent>`. Pass an empty string for a response with only a reasoning summary.
 

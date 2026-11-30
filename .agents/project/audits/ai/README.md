@@ -215,6 +215,8 @@ OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini 的 Rust 消
 
 ## AI-02 结构化输出
 
+固定 Laravel 的结构化响应字符串转换由 Rust 的 `Display` 对应。格式化复用既有 `Serialize` 实现，从当前结构化字段生成紧凑 JSON。Windows x64 Release HTTP 消费者核对对象的紧凑输出，并验证应用新增含中文、引号和换行的字段后仍可解码。文本套件 28 项通过，三语站点通过构建和渲染检查。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-structured-display.log` 和 `docs-structured-display.log`。[固定 Laravel 结构化响应](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/StructuredAgentResponse.php#L48-L55)
+
 固定 Laravel 的 `StructuredAgentResponse` 继承同步 `then` 回调。Rust 在结构化响应类型上提供接受 `FnOnce(&Self)` 的方法，保留结构化数据的访问和返回类型。Windows x64 Release HTTP 消费者验证回调只执行一次，可解码应用类型并读取具名连接，回调后的响应继续通过原有解码校验。文本套件 28 项通过，三语站点构建和渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-structured-then.log` 和 `docs-structured-then.log`。[固定 Laravel 结构化响应](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/StructuredAgentResponse.php)
 
 `HasStructuredOutput`、匿名 Agent 的 `with_schema`、`StructuredAgentResponse` 与 `decode` 复用框架的 `JsonSchema`。Rust 普通及结构化调用分别拥有静态返回类型。OpenAI Chat Completions 和 Responses 使用 JSON Schema 请求，Anthropic 使用原生 `output_config.format`，Gemini GenerateContent 使用 `generationConfig.responseJsonSchema`。返回 JSON 对象，同时保留原始文本、模型和用量。SDK 流目前发出文本增量。接入方可解码为自己的类型；输出 Schema 的执行由原生模型协议处理。

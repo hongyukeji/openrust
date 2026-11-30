@@ -1,4 +1,4 @@
-use std::{ops::Deref, sync::Arc};
+use std::{fmt, ops::Deref, sync::Arc};
 
 use openrust::{
     http::HttpFuture,
@@ -336,5 +336,12 @@ impl Deref for StructuredAgentResponse {
 impl Serialize for StructuredAgentResponse {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         self.structured.serialize(serializer)
+    }
+}
+
+impl fmt::Display for StructuredAgentResponse {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let json = serde_json::to_string(self).map_err(|_| fmt::Error)?;
+        formatter.write_str(&json)
     }
 }

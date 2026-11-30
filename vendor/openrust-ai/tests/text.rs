@@ -2543,6 +2543,13 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
                     });
                     assert_eq!(calls, 1);
                     assert_eq!(good.structured["rows"][0]["name"], "sample");
+                    assert_eq!(good.to_string(), r#"{"rows":[{"name":"sample"}]}"#);
+                    let mut edited = good.clone();
+                    edited.structured.insert("note".into(), json!("引文 \"示例\"\n末行"));
+                    assert_eq!(
+                        serde_json::from_str::<Value>(&edited.to_string()).unwrap(),
+                        json!({"rows":[{"name":"sample"}],"note":"引文 \"示例\"\n末行"})
+                    );
                     let decoded = good.decode::<NoticeRows>().unwrap();
                     assert_eq!(decoded.rows[0].name, "sample");
                     assert!(matches!(

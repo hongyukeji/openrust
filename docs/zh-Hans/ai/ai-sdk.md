@@ -27,6 +27,7 @@ let answer = response.text;
 
 使用 `AgentResponse::then` 可在同步回调中查看已完成的文本响应，并继续使用返回的响应。
 使用 `StructuredAgentResponse::then` 可在同步回调中读取解码后的数据和模型元数据，再继续使用返回的结构化响应。
+使用 `to_string()` 或字符串格式化可将 `StructuredAgentResponse` 转为紧凑 JSON。
 
 测试推理摘要时，将 `AgentResponse::fake_with_reasoning(reasoning, text).into()` 传给 `Ai::fake_responses::<YourAgent>`。只需要推理摘要时，可传入空的回答文本。
 
