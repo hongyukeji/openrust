@@ -230,6 +230,19 @@ async fn groq_flex_capacity_only_falls_back_for_groq_connections() -> TestResult
 
 #[tokio::test]
 async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
+    sdk_gateway_fallback_billing("503 Service Unavailable", 503, "srf_").await
+}
+
+#[tokio::test]
+async fn sdk_gateway_fallback_preserves_payment_required_billing() -> TestResult {
+    sdk_gateway_fallback_billing("402 Payment Required", 402, "srf_balance_").await
+}
+
+async fn sdk_gateway_fallback_billing(
+    primary_status: &'static str,
+    expected_status: u16,
+    prefix: &'static str,
+) -> TestResult {
     use openrust::database::Value as SqlValue;
 
     let unavailable = ("503 Service Unavailable", "application/json", "{}");
@@ -238,7 +251,8 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
         "application/json",
         r#"{"model":"backup","choices":[{"message":{"content":"backup"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#,
     );
-    let (primary, first) = fixture("primary-key", "primary", vec![unavailable, unavailable]).await;
+    let primary_failure = (primary_status, "application/json", "{}");
+    let (primary, first) = fixture("primary-key", "primary", vec![primary_failure; 2]).await;
     let (backup, second) = fixture_with_headers(
         "backup-key",
         "backup",
@@ -260,11 +274,12 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
                 },
                 "downstream":{"public":{"currency":"USD","input":"2","output":"3"}}
             });
+            let prefix = env.get("FALLBACK_BILLING_PREFIX");
             let database = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                 (Some(url), _) => {
-                    json!({"driver":"pgsql","url":url,"prefix":"srf_","prefix_indexes":true})
+                    json!({"driver":"pgsql","url":url,"prefix":prefix,"prefix_indexes":true})
                 }
-                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":"srf_"}),
+                (_, Some(url)) => json!({"driver":"mysql","url":url,"prefix":prefix}),
                 _ => json!({"driver":"sqlite","database":path.join("sdk-retry.sqlite")}),
             };
             values.insert(
@@ -277,7 +292,7 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
     fs::write(
         gateway.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nDEEPSEEK_URL={primary}\nDEEPSEEK_API_KEY=primary-key\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\n"
+            "AI_GATEWAY_ENABLED=true\nDEEPSEEK_URL={primary}\nDEEPSEEK_API_KEY=primary-key\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\nFALLBACK_BILLING_PREFIX={prefix}\n"
         ),
     )?;
     gateway
@@ -362,6 +377,7 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
     for (pair, backup_outcome) in rows.chunks_exact(2).zip(["upstream_error", "completed"]) {
         let request_id = pair[0]["context"]["request_id"].as_str().unwrap();
         assert_eq!(pair[1]["context"]["request_id"], request_id);
+        assert_eq!(pair[0]["context"]["status"], expected_status);
         for (provider, outcome) in [("deepseek", "upstream_error"), ("openai", backup_outcome)] {
             let attempt = db
                 .table("ai_gateway_usage")
@@ -388,6 +404,17 @@ async fn sdk_does_not_repeat_an_exhausted_gateway_fallback() -> TestResult {
             };
             assert_eq!(receivable.get("state"), Some(&state.into()));
             assert_eq!(receivable.get("amount"), Some(&amount.into()));
+            if outcome == "completed" {
+                let cost = db
+                    .table("ai_gateway_charges")
+                    .r#where("attempt_id", "=", id.as_str())
+                    .r#where("direction", "=", "cost")
+                    .first()
+                    .await?
+                    .unwrap();
+                assert_eq!(cost.get("state"), Some(&"priced".into()));
+                assert_eq!(cost.get("amount"), Some(&"0.000009".into()));
+            }
         }
     }
     Ok(())
