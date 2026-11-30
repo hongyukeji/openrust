@@ -317,6 +317,12 @@ impl StructuredAgentResponse {
         serde_json::from_value(Value::Object(self.structured.clone()))
             .map_err(|_| AiError::InvalidStructuredResponse)
     }
+
+    /// 立即对当前结构化响应执行一次回调，并返回该响应。
+    pub fn then(self, callback: impl FnOnce(&Self)) -> Self {
+        callback(&self);
+        self
+    }
 }
 
 impl Deref for StructuredAgentResponse {

@@ -26,6 +26,7 @@ let answer = response.text;
 ```
 
 使用 `AgentResponse::then` 可在同步回调中查看已完成的文本响应，并继续使用返回的响应。
+使用 `StructuredAgentResponse::then` 可在同步回调中读取解码后的数据和模型元数据，再继续使用返回的结构化响应。
 
 SDK 的服务 Provider 会加载包内默认配置。需要自定义时，运行 `./artisan vendor:publish --tag=ai-config`，在 `config/mod.rs` 声明 `mod ai;`，并在 `load` 的配置映射中加入 `("ai".to_owned(), ai::load(env)?),`。编辑 `config/ai.rs` 后重新构建应用。在应用测试中，使用 `Ai::fake::<YourAgent>(responses)` 安装应用级替身，可校验提示内容和调用次数。
 

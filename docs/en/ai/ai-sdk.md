@@ -26,6 +26,7 @@ let answer = response.text;
 ```
 
 Use `AgentResponse::then` to inspect a completed text response in a synchronous callback and keep using the returned response.
+Use `StructuredAgentResponse::then` to inspect decoded data and model metadata in a synchronous callback. The method returns the structured response for further use.
 
 The SDK service provider loads the package defaults. To customize them, run `./artisan vendor:publish --tag=ai-config`, add `mod ai;` to `config/mod.rs`, and add `("ai".to_owned(), ai::load(env)?),` to the configuration map in `load`. Rebuild after editing `config/ai.rs`. In application tests, use `Ai::fake::<YourAgent>(responses)` to replace an agent's responses and assert prompt content and counts.
 

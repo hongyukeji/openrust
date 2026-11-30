@@ -2521,7 +2521,14 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
                         JsonSchema::array().items(nested).required(true).into(),
                     )]);
                     let agent = agent("Return rows.").with_schema(schema).strict();
-                    let good = agent.prompt("A row").await.unwrap();
+                    let mut calls = 0;
+                    let good = agent.prompt("A row").await.unwrap().then(|response| {
+                        calls += 1;
+                        let decoded = response.decode::<NoticeRows>().unwrap();
+                        assert_eq!(decoded.rows[0].name, "sample");
+                        assert_eq!(response.meta().provider, "deepseek");
+                    });
+                    assert_eq!(calls, 1);
                     assert_eq!(good.structured["rows"][0]["name"], "sample");
                     let decoded = good.decode::<NoticeRows>().unwrap();
                     assert_eq!(decoded.rows[0].name, "sample");

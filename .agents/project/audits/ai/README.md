@@ -213,6 +213,8 @@ OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini 的 Rust 消
 
 ## AI-02 结构化输出
 
+固定 Laravel 的 `StructuredAgentResponse` 继承同步 `then` 回调。Rust 在结构化响应类型上提供接受 `FnOnce(&Self)` 的方法，保留结构化数据的访问和返回类型。Windows x64 Release HTTP 消费者验证回调只执行一次，可解码应用类型并读取具名连接，回调后的响应继续通过原有解码校验。文本套件 28 项通过，三语站点构建和渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-structured-then.log` 和 `docs-structured-then.log`。[固定 Laravel 结构化响应](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/StructuredAgentResponse.php)
+
 `HasStructuredOutput`、匿名 Agent 的 `with_schema`、`StructuredAgentResponse` 与 `decode` 复用框架的 `JsonSchema`。Rust 普通及结构化调用分别拥有静态返回类型。OpenAI Chat Completions 和 Responses 使用 JSON Schema 请求，Anthropic 使用原生 `output_config.format`，Gemini GenerateContent 使用 `generationConfig.responseJsonSchema`。返回 JSON 对象，同时保留原始文本、模型和用量。SDK 流目前发出文本增量。接入方可解码为自己的类型；输出 Schema 的执行由原生模型协议处理。
 
 正常 HTTP Kernel 加本地协议服务验收四个适配器、深层对象和数组、严格标记、拒答、非 JSON 结果和 Responses 的结构化 SSE。独立 Artisan 用 `ai:prompt --schema=...` 验证实际 HTTP 请求及 JSON 输出。模型支持差异、Anthropic 合成工具降级、Gemini Interactions、流的结构化专用事件及其余高级选项仍待对应批次。
