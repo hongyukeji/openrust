@@ -163,6 +163,7 @@ async fn status_groups_preserve_boundaries_and_header_assertions_reject_missing_
         .assert_header("X-Probe", "present")
         .assert_header("X-Probe", "PRESENT")
         .assert_header_contains("X-Probe", "rese")
+        .assert_header_contains("X-Probe", ["", "PRESENT", "rese"])
         .assert_header("x-display", "café")
         .assert_header_contains("x-display", "FÉ")
         .assert_header_contains("x-opaque", "suffix")
@@ -183,6 +184,14 @@ async fn status_groups_preserve_boundaries_and_header_assertions_reject_missing_
             response.assert_header_contains("x-probe", value);
         });
     }
+    for values in [&[][..], ["", "second", "PRESENT"].as_slice()] {
+        fails(&response, |response| {
+            response.assert_header_contains("x-probe", values);
+        });
+    }
+    fails(&response, |response| {
+        response.assert_header_contains("x-missing", ["rese"]);
+    });
     fails(&response, |response| {
         response.assert_header_missing("X-Probe");
     });

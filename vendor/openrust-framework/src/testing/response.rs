@@ -478,17 +478,22 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_header_contains(&self, name: &str, value: &str) -> &Self {
+    pub fn assert_header_contains(&self, name: &str, values: impl Into<ContentValues>) -> &Self {
         self.assert_header(name, None);
+        let values = values.into().0;
         assert!(
-            !value.is_empty()
-                && self.headers.get(name).is_some_and(|actual| {
-                    actual
-                        .as_bytes()
-                        .windows(value.len())
-                        .any(|part| part == value.as_bytes())
-                }),
-            "响应头 {name} 不包含 {value}\n{}",
+            self.headers.get(name).is_some_and(|actual| {
+                values
+                    .iter()
+                    .filter(|value| !value.is_empty())
+                    .any(|value| {
+                        actual
+                            .as_bytes()
+                            .windows(value.len())
+                            .any(|part| part == value.as_bytes())
+                    })
+            }),
+            "响应头 {name} 不包含候选值 {values:?} 中的任何一项\n{}",
             self.response_diagnostic()
         );
         self

@@ -98,7 +98,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_location(uri)` 透過應用程式 URL 產生器正規化雙方位址。`assert_redirect_contains(uri)` 檢查非空且區分大小寫的子字串；`assert_redirect_back` 檢查上一頁位址。使用 `assert_redirect_back_with_errors(&keys, format, error_bag)` 或 `assert_redirect_back_without_errors` 同時檢查工作階段錯誤。`assert_redirect_to_route`、`assert_redirect_to_action` 接受明確的路由參數。`assert_redirect_to_signed_route(name, parameters, absolute)` 檢查真實簽章及到期時間；`name=None` 時不比較具名路由。
 
-`assert_header(name, value)` 比較值時忽略 ASCII 字母大小寫。`assert_header_contains(name, value)` 檢查非空且區分大小寫的子字串。
+`assert_header(name, value)` 比較值時忽略 ASCII 字母大小寫。`assert_header_contains(name, value)` 接受一個子字串或一組候選值。只要第一個同名回應標頭包含任一非空候選值，斷言就會通過，比對區分大小寫。
 
 `assert_streamed`、`assert_not_streamed` 檢查回應類型。`streamed_content`、`assert_streamed_content` 同時支援檔案回應。`assert_streamed_json_content` 比較編碼位元組，包括 Unicode 與斜線跳脫，不比較解碼後的 JSON。替換回應本文會清除原串流或檢視中繼資料。
 

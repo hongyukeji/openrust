@@ -98,7 +98,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_location(uri)` normalizes both addresses through the application URL generator. `assert_redirect_contains(uri)` checks a nonempty, case-sensitive substring; `assert_redirect_back` checks the previous address. Use `assert_redirect_back_with_errors(&keys, format, error_bag)` or `assert_redirect_back_without_errors` for session errors. `assert_redirect_to_route` and `assert_redirect_to_action` accept explicit route parameters. `assert_redirect_to_signed_route(name, parameters, absolute)` checks the actual signature and expiration; pass `None` to omit the named-route comparison.
 
-`assert_header(name, value)` ignores ASCII letter case in the value. `assert_header_contains(name, value)` checks a nonempty, case-sensitive substring.
+`assert_header(name, value)` ignores ASCII letter case in the value. `assert_header_contains(name, value)` accepts one substring or a list of candidates. It passes when any nonempty candidate occurs in the first header value. The match is case-sensitive.
 
 `assert_streamed` and `assert_not_streamed` check the response type. `streamed_content` and `assert_streamed_content` also accept file responses. `assert_streamed_json_content` compares encoded bytes, including Unicode and slash escaping; it does not compare decoded JSON. Replacing response content clears the original stream or view metadata.
 
