@@ -9,7 +9,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::{
-    AiError, AiResult, EmbeddingProvider, EmbeddingsPrompt, EmbeddingsResponse, Usage,
+    AiError, AiResult, EmbeddingProvider, EmbeddingsPrompt, EmbeddingsResponse, ProviderOptions, Usage,
     embeddings::{valid_vector, valid_vectors},
 };
 
@@ -100,11 +100,16 @@ impl EmbeddingCache {
         &self,
         provider: &dyn EmbeddingProvider,
         prompt: EmbeddingsPrompt<'_>,
+        options: Option<&ProviderOptions>,
     ) -> AiResult<EmbeddingsResponse> {
-        if self.individually {
-            return self.generate_individual(provider, prompt).await;
+        let mut fingerprint = options.map(|options| Value::Object(options.clone()));
+        if let Some(value) = &mut fingerprint {
+            value.sort_all_objects();
         }
-        let key = self.key(prompt, "batch", prompt.inputs)?;
+        if self.individually {
+            return self.generate_individual(provider, prompt, options, fingerprint.as_ref()).await;
+        }
+        let key = self.key(prompt, "batch", prompt.inputs, fingerprint.as_ref())?;
         let stored = self
             .repository
             .get(&key)
@@ -120,7 +125,7 @@ impl EmbeddingCache {
                 model: entry.model,
             });
         }
-        let response = provider.embeddings(prompt).await?;
+        let response = provider.embeddings_with_options(prompt, options).await?;
         if !valid_batch(&response.embeddings, prompt) {
             return Err(AiError::InvalidResponse);
         }
@@ -140,11 +145,13 @@ impl EmbeddingCache {
         &self,
         provider: &dyn EmbeddingProvider,
         prompt: EmbeddingsPrompt<'_>,
+        options: Option<&ProviderOptions>,
+        fingerprint: Option<&Value>,
     ) -> AiResult<EmbeddingsResponse> {
         let keys: Vec<_> = prompt
             .inputs
             .iter()
-            .map(|input| self.key(prompt, "input", input))
+            .map(|input| self.key(prompt, "input", input, fingerprint))
             .collect::<AiResult<_>>()?;
         let addresses: Vec<_> = keys.iter().map(String::as_str).collect();
         let stored = self
@@ -183,7 +190,7 @@ impl EmbeddingCache {
             inputs: &inputs,
             ..prompt
         };
-        let response = provider.embeddings(miss_prompt).await?;
+        let response = provider.embeddings_with_options(miss_prompt, options).await?;
         if !valid_batch(&response.embeddings, miss_prompt) {
             return Err(AiError::InvalidResponse);
         }
@@ -210,14 +217,19 @@ impl EmbeddingCache {
         prompt: EmbeddingsPrompt<'_>,
         kind: &str,
         inputs: &T,
+        options: Option<&Value>,
     ) -> AiResult<String> {
-        let payload = serde_json::to_vec(&(
+        let payload = (
             &self.namespace,
             prompt.model,
             prompt.dimensions,
             kind,
             inputs,
-        ))
+        );
+        let payload = match options {
+            Some(options) => serde_json::to_vec(&(payload, options)),
+            None => serde_json::to_vec(&payload),
+        }
         .map_err(|_| AiError::InvalidPrompt)?;
         Ok(format!("ai:embeddings:v1:{:x}", Sha256::digest(payload)))
     }

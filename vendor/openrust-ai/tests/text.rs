@@ -1474,6 +1474,53 @@ async fn read_request(
 }
 
 #[tokio::test]
+async fn gemini_text_embeddings_send_provider_options_per_batch_entry() -> TestResult {
+    use openrust_ai::Embeddings;
+
+    let (url, requests) = upstream(
+        "POST",
+        "/private/v1/models/gemini-embedding-001:batchEmbedContents",
+        vec![(200, json!({"embeddings":[{"values":[1.0,2.0]},{"values":[3.0,4.0]}]}))],
+    )
+    .await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/embedding-options", || async {
+                    let response = Embeddings::r#for(["left", "right"])
+                        .unwrap()
+                        .dimensions(2)
+                        .with_provider_options(
+                            "gemini",
+                            serde_json::from_value(json!({"taskType":"RETRIEVAL_QUERY"})).unwrap(),
+                        )
+                        .generate_with(Some("gemini"), Some("gemini-embedding-001"))
+                        .await
+                        .unwrap();
+                    assert_eq!(response.embeddings, [[1.0, 2.0], [3.0, 4.0]]);
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("GEMINI_URL={url}\nGEMINI_API_KEY=local-fixture-key\n"),
+    )?;
+    app.get("/embedding-options").await?.assert_ok();
+    assert_eq!(
+        requests.await?,
+        [json!({"requests":[
+            {"model":"models/gemini-embedding-001","taskType":"RETRIEVAL_QUERY","outputDimensionality":2,"content":{"parts":[{"text":"left"}]}},
+            {"model":"models/gemini-embedding-001","taskType":"RETRIEVAL_QUERY","outputDimensionality":2,"content":{"parts":[{"text":"right"}]}}
+        ]})]
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestResult {
     use openrust::support::Str;
     use openrust_ai::{

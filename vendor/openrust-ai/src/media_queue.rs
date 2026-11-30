@@ -1,5 +1,5 @@
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{Arc, RwLock},
     time::Duration,
@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ai, AiError, AudioResponse, EmbeddingsResponse, ImageResponse, PendingAudioGeneration,
-    PendingEmbeddingsGeneration, PendingImageGeneration, ProviderTarget, RecordedAudio, Transcription,
+    PendingEmbeddingsGeneration, PendingImageGeneration, ProviderOptions, ProviderTarget, RecordedAudio, Transcription,
     TranscriptionResponse, embedding_cache::CacheOverride,
 };
 
@@ -174,6 +174,8 @@ pub struct RecordedQueuedEmbeddings {
     pub(crate) cache: Option<CacheOverride>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub providers: Vec<ProviderTarget>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub provider_options: BTreeMap<String, ProviderOptions>,
 }
 
 #[derive(Serialize, Deserialize)]

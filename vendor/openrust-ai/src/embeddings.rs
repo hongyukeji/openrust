@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
 use async_openai::types::embeddings::{CreateEmbeddingRequest, EmbeddingInput, EncodingFormat};
 use openrust::{
@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     Ai, AiError, AiResult, FakeEmbeddingGateway, MediaQueueCatch, MediaQueueThen,
-    ProviderTarget, QueuedEmbeddingsResponse, RecordedEmbeddings, RecordedQueuedEmbeddings,
+    ProviderOptions, ProviderTarget, QueuedEmbeddingsResponse, RecordedEmbeddings, RecordedQueuedEmbeddings,
     TextEndpoint, Usage,
     connection::Connection,
     embedding_cache::{CacheOverride, EmbeddingCache},
+    provider_options::apply_provider_options,
     text::validate,
 };
 
@@ -68,6 +69,7 @@ impl Embeddings {
             timeout: Duration::from_secs(30),
             cache: None,
             providers: Vec::new(),
+            provider_options: BTreeMap::new(),
         })
     }
     pub fn fake(
@@ -155,12 +157,23 @@ pub struct PendingEmbeddingsGeneration {
     timeout: Duration,
     cache: Option<CacheOverride>,
     providers: Vec<ProviderTarget>,
+    provider_options: BTreeMap<String, ProviderOptions>,
 }
 
 impl PendingEmbeddingsGeneration {
     /// 按声明顺序尝试具名向量连接。
     pub fn with_providers(mut self, providers: impl IntoIterator<Item = ProviderTarget>) -> Self {
         self.providers = providers.into_iter().collect();
+        self
+    }
+
+    /// 仅向对应的具名连接发送附加字段。
+    pub fn with_provider_options(
+        mut self,
+        provider: impl Into<String>,
+        options: ProviderOptions,
+    ) -> Self {
+        self.provider_options.insert(provider.into(), options);
         self
     }
 
@@ -214,6 +227,7 @@ impl PendingEmbeddingsGeneration {
             model: model.map(str::to_owned),
             cache: self.cache,
             providers,
+            provider_options: self.provider_options,
         }))
     }
 
@@ -223,6 +237,7 @@ impl PendingEmbeddingsGeneration {
         pending.timeout = prompt.timeout;
         pending.cache = prompt.cache;
         pending.providers = prompt.providers;
+        pending.provider_options = prompt.provider_options;
         Ok(pending)
     }
 
@@ -297,14 +312,23 @@ impl PendingEmbeddingsGeneration {
             if let Some(attempted_model) = attempted_model {
                 attempted_model.clone_from(&model);
             }
+            let provider = manager.embedding_provider_name(provider).ok();
+            let provider_options = provider
+                .as_ref()
+                .and_then(|name| self.provider_options.get(name))
+                .cloned()
+                .unwrap_or_default();
             return fake.respond(RecordedEmbeddings {
                 inputs: self.inputs.clone(),
                 dimensions,
                 timeout: self.timeout,
-                provider: manager.embedding_provider_name(provider).ok(),
+                provider,
                 model,
+                provider_options,
             });
         }
+        let options = self.provider_options.get(&manager.embedding_provider_name(provider)?)
+            .filter(|options| !options.is_empty());
         let provider = manager.embedding_provider(provider)?;
         let model = match model {
             Some(model) => model,
@@ -329,9 +353,9 @@ impl PendingEmbeddingsGeneration {
             self.cache.clone(),
             provider.as_ref(),
         )? {
-            return cache.generate(provider.as_ref(), prompt).await;
+            return cache.generate(provider.as_ref(), prompt, options).await;
         }
-        provider.embeddings(prompt).await
+        provider.embeddings_with_options(prompt, options).await
     }
 }
 
@@ -435,6 +459,18 @@ pub trait EmbeddingProvider: Send + Sync {
         &'a self,
         prompt: EmbeddingsPrompt<'a>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>>;
+
+    /// 支持附加请求字段的驱动可覆写此入口。
+    fn embeddings_with_options<'a>(
+        &'a self,
+        prompt: EmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        if options.is_some_and(|options| !options.is_empty()) {
+            return Box::pin(async { Err(AiError::InvalidProviderOptions) });
+        }
+        self.embeddings(prompt)
+    }
 }
 
 pub(crate) struct OpenAiEmbeddingProvider {
@@ -477,12 +513,20 @@ impl EmbeddingProvider for OpenAiEmbeddingProvider {
         &'a self,
         prompt: EmbeddingsPrompt<'a>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        self.embeddings_with_options(prompt, None)
+    }
+
+    fn embeddings_with_options<'a>(
+        &'a self,
+        prompt: EmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async move {
             if prompt.inputs.is_empty() || prompt.inputs.iter().any(|input| input.trim().is_empty())
             {
                 return Err(AiError::InvalidPrompt);
             }
-            let body = if self.mistral {
+            let mut body = if self.mistral {
                 serde_json::json!({"model": prompt.model, "input": prompt.inputs})
             } else {
                 let dimensions = prompt
@@ -499,6 +543,12 @@ impl EmbeddingProvider for OpenAiEmbeddingProvider {
                 })
                 .map_err(|_| AiError::InvalidPrompt)?
             };
+            if options.is_some_and(|options| {
+                options.contains_key("dimensions") || options.contains_key("encoding_format")
+            }) {
+                return Err(AiError::InvalidProviderOptions);
+            }
+            apply_provider_options(&mut body, options, false)?;
             let response = self
                 .connection
                 .send(TextEndpoint::Embeddings, &body, false, Some(prompt.timeout))

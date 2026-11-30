@@ -102,6 +102,10 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                             .timeout(Duration::from_secs(10))
                             .cache(Some(60), Some(false))
                             .with_providers(embedding_targets())
+                            .with_provider_options(
+                                "openai",
+                                serde_json::from_value(json!({"user":"embedding-worker"})).unwrap(),
+                            )
                             .queue()
                             .unwrap()
                     };
@@ -113,6 +117,7 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                             && request.providers == embedding_targets()
                             && request.dimensions == Some(2)
                             && request.timeout == Duration::from_secs(10)
+                            && request.provider_options["openai"]["user"] == "embedding-worker"
                     });
                     Embeddings::assert_not_queued(|request| request.inputs == ["bad"]);
                     Embeddings::assert_nothing_generated();
@@ -336,6 +341,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         let primary = limited().await?;
         assert_eq!(primary["model"], "limited-model");
         assert_eq!(primary["input"], json!(["left", "right"]));
+        assert!(primary.get("user").is_none());
         let embeddings = receive_request(
             &listener,
             "POST",
@@ -349,6 +355,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         assert_eq!(embeddings["input"], json!(["left", "right"]));
         assert_eq!(embeddings["dimensions"], 2);
         assert_eq!(embeddings["model"], "worker-embedding");
+        assert_eq!(embeddings["user"], "embedding-worker");
         assert_eq!(limited().await?, primary);
         let invalid = receive_request(
             &listener, "POST", "/v1/embeddings",

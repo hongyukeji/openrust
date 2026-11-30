@@ -6,9 +6,10 @@ use serde_json::{Value, json};
 
 use crate::{
     AiError, AiResult, EmbeddingPart, EmbeddingProvider, EmbeddingsPrompt, EmbeddingsResponse,
-    MultimodalEmbeddingsPrompt, Usage,
+    MultimodalEmbeddingsPrompt, ProviderOptions, Usage,
     connection::Connection,
     embeddings::valid_vectors,
+    provider_options::apply_provider_options,
     text::{transport_error, validate},
 };
 
@@ -43,6 +44,14 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
         &'a self,
         prompt: EmbeddingsPrompt<'a>,
     ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
+        self.embeddings_with_options(prompt, None)
+    }
+
+    fn embeddings_with_options<'a>(
+        &'a self,
+        prompt: EmbeddingsPrompt<'a>,
+        options: Option<&'a ProviderOptions>,
+    ) -> HttpFuture<'a, AiResult<EmbeddingsResponse>> {
         Box::pin(async move {
             if prompt.inputs.is_empty() || prompt.inputs.iter().any(|input| input.trim().is_empty())
             {
@@ -56,6 +65,7 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
                 prompt.model,
                 prompt.dimensions,
                 prompt.timeout,
+                options,
             )
             .await
         })
@@ -122,6 +132,7 @@ impl EmbeddingProvider for GeminiEmbeddingProvider {
                 prompt.model,
                 prompt.dimensions,
                 prompt.timeout,
+                None,
             )
             .await
         })
@@ -135,6 +146,7 @@ impl GeminiEmbeddingProvider {
         model: &str,
         output_dimensions: Option<usize>,
         timeout: std::time::Duration,
+        options: Option<&ProviderOptions>,
     ) -> AiResult<EmbeddingsResponse> {
         let count = inputs.len();
         if count == 0 {
@@ -148,16 +160,24 @@ impl GeminiEmbeddingProvider {
             return Err(AiError::InvalidConfiguration("embeddings.dimensions"));
         }
         let model = self.normalize_embeddings_model(model)?;
+        if options.is_some_and(|options| {
+            ["content", "outputDimensionality", "output_dimensionality"]
+                .iter()
+                .any(|field| options.contains_key(*field))
+        }) {
+            return Err(AiError::InvalidProviderOptions);
+        }
         let resource = format!("models/{model}");
-        let requests: Vec<_> = inputs
+        let requests = inputs
             .map(|parts| {
                 let mut entry = json!({"model":resource, "content":{"parts":parts}});
                 if let Some(dimensions) = dimensions {
                     entry["outputDimensionality"] = dimensions.into();
                 }
-                entry
+                apply_provider_options(&mut entry, options, false)?;
+                Ok(entry)
             })
-            .collect();
+            .collect::<AiResult<Vec<_>>>()?;
         let response = self
             .0
             .request(Some(timeout))?

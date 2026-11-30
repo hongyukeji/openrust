@@ -330,6 +330,8 @@ Fake 作为模型步骤网关接入正常的 Agent 运行链。Artisan 和 HTTP 
 
 ## AI-05 Embeddings 缓存
 
+固定 Laravel 在每次向量尝试前解析供应商选项，整批与逐条缓存都按选项内容隔离。Rust 复用匿名 Agent 的具名连接写法 `with_provider_options(connection, options)`。OpenAI 兼容驱动和 Mistral 合并顶层附加字段，Gemini 合并每项请求的附加字段。自定义驱动通过 `EmbeddingProvider::embeddings_with_options` 接收选项。缓存保留无选项请求的原有键，非空选项中的对象键顺序不影响命中。排队记录保存各连接的选项，执行 Fake 记录当前连接的选项。调用级请求头和多模态向量的选项入口仍需核对。[固定 Laravel 向量生成](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingResponses/PendingEmbeddingsGeneration.php) · [Gemini 向量请求字段](https://ai.google.dev/gemini-api/docs/embeddings#task-types-embeddings-1)
+
 固定 `PendingEmbeddingsGeneration::cache` 的禁用、启用、有效期、指定 Cache Store 和整批／逐条两种模式均进入正常 SDK 入口。逐条命中只请求缺失输入并恢复原顺序，重复输入保持原位置。全命中没有上游用量，部分命中只记录实际调用量。缓存键覆盖具名连接、端点、凭证摘要、模型与维度，按需连接重建时不会复用其他连接的结果；自定义驱动可提供缓存隔离标识。
 
 HTTP Kernel 和 TCP 上游覆盖全命中、部分命中、顺序、重复输入、按调用关闭、整批与按需连接重建。独立 Artisan 与 HTTP 进程共享 File、Redis 8、SQLite、MySQL 8.4.13 及 PostgreSQL 18.7 的真实缓存，验证同一个模型只收到初始批次和缺失输入。Embeddings Fake、队列、附件输入与数据库向量检索仍待各自批次。

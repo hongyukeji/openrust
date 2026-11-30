@@ -39,6 +39,14 @@ fn application() -> Result<TestApp, Box<dyn Error + Send + Sync>> {
                         .dimensions(2)
                         .timeout(Duration::from_secs(5))
                         .cache(None, None)
+                        .with_provider_options(
+                            "openai",
+                            serde_json::from_value(json!({"user":"selected"})).unwrap(),
+                        )
+                        .with_provider_options(
+                            "other",
+                            serde_json::from_value(json!({"user":"unused"})).unwrap(),
+                        )
                         .generate_with(Some("openai"), Some("fixture"))
                         .await
                         .unwrap();
@@ -59,6 +67,7 @@ fn application() -> Result<TestApp, Box<dyn Error + Send + Sync>> {
                             && request.dimensions == Some(2)
                             && request.timeout == Duration::from_secs(5)
                             && request.provider.as_deref() == Some("openai")
+                            && request.provider_options["user"] == "selected"
                     });
                     let exhausted = Embeddings::r#for(["other"]).unwrap().generate().await;
                     assert_eq!(exhausted, Err(AiError::FakeExhausted));

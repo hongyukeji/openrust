@@ -10,7 +10,7 @@ use std::{
 use openrust::support::Str;
 
 use crate::{
-    AiError, AiResult, EmbeddingsResponse, RecordedQueuedEmbeddings, Usage,
+    AiError, AiResult, EmbeddingsResponse, ProviderOptions, RecordedQueuedEmbeddings, Usage,
     embeddings::valid_vectors,
 };
 
@@ -21,6 +21,7 @@ pub struct RecordedEmbeddings {
     pub timeout: Duration,
     pub provider: Option<String>,
     pub model: Option<String>,
+    pub provider_options: ProviderOptions,
 }
 
 type VectorBatch = Vec<Vec<f32>>;
