@@ -1,5 +1,6 @@
-use openrust::database::{
-    Connection, DatabaseError, DatabaseResult, Row, Transaction, Value, query::Record,
+use openrust::{
+    console::ConsoleError,
+    database::{Connection, DatabaseError, DatabaseResult, Row, Transaction, Value, query::Record},
 };
 use serde::Serialize;
 
@@ -12,6 +13,28 @@ use crate::{
 use super::TABLE as BUDGETS;
 
 const TABLE: &str = "ai_gateway_budget_settlements";
+const INVALID_INPUT: &str = "AI 网关预算核对的凭据或操作者无效";
+const RESERVATION_MISSING: &str = "未找到对应的 AI 网关预算预占";
+const CHARGE_MISSING: &str = "未找到对应的 AI 网关费用记录";
+
+pub(crate) fn console_error(error: DatabaseError) -> ConsoleError {
+    use crate::localization::error as localized_error;
+
+    let message = match error {
+        DatabaseError::InvalidQuery(INVALID_INPUT) => {
+            localized_error("budget_reconcile_input_invalid", INVALID_INPUT)
+        }
+        DatabaseError::InvalidQuery(RESERVATION_MISSING) => {
+            localized_error("budget_reservation_missing", RESERVATION_MISSING)
+        }
+        DatabaseError::InvalidQuery(CHARGE_MISSING) => {
+            localized_error("budget_charge_missing", CHARGE_MISSING)
+        }
+        DatabaseError::InvalidQuery(reason) => reason.to_owned(),
+        _ => localized_error("budget_reconcile_failed", "无法核对网关预算"),
+    };
+    ConsoleError::new(message)
+}
 
 #[derive(Serialize)]
 pub(crate) struct BudgetSettlement {
@@ -36,9 +59,7 @@ pub(crate) async fn reconcile(
     actor: String,
 ) -> DatabaseResult<BudgetSettlement> {
     if !valid(&reference, 128) || !valid(&actor, 128) {
-        return Err(DatabaseError::InvalidQuery(
-            "AI 网关预算核对的凭据或操作者无效",
-        ));
+        return Err(DatabaseError::InvalidQuery(INVALID_INPUT));
     }
     let source = connection.clone();
     connection
@@ -105,7 +126,7 @@ async fn reconcile_attempt(
         .lock_for_update()
         .first()
         .await?
-        .ok_or(DatabaseError::InvalidQuery("未找到对应的 AI 网关预算预占"))?;
+        .ok_or(DatabaseError::InvalidQuery(RESERVATION_MISSING))?;
     let direction_name = direction.as_str();
     let id =
         crate::session_affinity::key(&["budget_settlement", attempt, direction_name, reference]);
@@ -134,7 +155,7 @@ async fn reconcile_attempt(
         .await?;
     let charge = rows
         .first()
-        .ok_or(DatabaseError::InvalidQuery("未找到对应的 AI 网关费用记录"))?;
+        .ok_or(DatabaseError::InvalidQuery(CHARGE_MISSING))?;
     let actual = actual_costs(&rows)?.remove(attempt);
     if !finished
         && (integer(&usage, "dispatch_started_at")?.is_none()

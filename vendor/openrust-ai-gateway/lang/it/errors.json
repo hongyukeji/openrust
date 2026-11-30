@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "Il riferimento di riconciliazione o l’operatore indicato per l’audit non è valido.",
+  "budget_reservation_missing": "Non è stata trovata una riserva di budget corrispondente nel gateway.",
+  "budget_charge_missing": "Non è stato trovato un addebito corrispondente nel gateway.",
   "billing_adjustment_invalid": "I parametri della rettifica dei costi non sono validi.",
   "billing_adjustment_conflict": "Lo stesso riferimento di rettifica contiene dati diversi.",
   "billing_adjustment_charge_missing": "Non è stato trovato alcun addebito liquidato da rettificare.",

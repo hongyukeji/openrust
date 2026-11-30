@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "Die Abgleichreferenz oder die ausführende Person für das Audit ist ungültig.",
+  "budget_reservation_missing": "Es wurde keine passende Budgetreservierung des Gateways gefunden.",
+  "budget_charge_missing": "Es wurde keine passende Gebühr des Gateways gefunden.",
   "billing_adjustment_invalid": "Ungültige Parameter für die Gebührenkorrektur.",
   "billing_adjustment_conflict": "Dieselbe Korrekturreferenz enthält abweichende Daten.",
   "billing_adjustment_charge_missing": "Es wurde keine abgerechnete Gebühr zur Korrektur gefunden.",

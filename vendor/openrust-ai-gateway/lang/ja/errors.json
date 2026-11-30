@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "照合の参照番号または監査用の操作者が無効です。",
+  "budget_reservation_missing": "対応するゲートウェイの予算予約が見つかりませんでした。",
+  "budget_charge_missing": "対応するゲートウェイの料金記録が見つかりませんでした。",
   "billing_adjustment_invalid": "ゲートウェイの料金調整パラメータが無効です。",
   "billing_adjustment_conflict": "同じ調整参照番号に異なるデータが含まれています。",
   "billing_adjustment_charge_missing": "調整できる精算済み料金が見つかりませんでした。",

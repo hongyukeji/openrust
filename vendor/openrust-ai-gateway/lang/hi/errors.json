@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "मिलान का संदर्भ या ऑडिट के लिए दिया गया ऑपरेटर अमान्य है।",
+  "budget_reservation_missing": "गेटवे में संबंधित बजट आरक्षण नहीं मिला।",
+  "budget_charge_missing": "गेटवे में संबंधित शुल्क नहीं मिला।",
   "billing_adjustment_invalid": "गेटवे शुल्क समायोजन के पैरामीटर अमान्य हैं।",
   "billing_adjustment_conflict": "उसी समायोजन संदर्भ में अलग डेटा है।",
   "billing_adjustment_charge_missing": "समायोजन के लिए कोई निपटाया हुआ शुल्क नहीं मिला।",

@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "The reconciliation reference or audit actor is invalid.",
+  "budget_reservation_missing": "No matching gateway budget reservation was found.",
+  "budget_charge_missing": "No matching gateway charge was found.",
   "billing_adjustment_invalid": "Invalid gateway charge adjustment parameters.",
   "billing_adjustment_conflict": "The same adjustment reference has different data.",
   "billing_adjustment_charge_missing": "No settled charge was found for adjustment.",

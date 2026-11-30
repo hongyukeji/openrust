@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "Mutabakat referansı veya denetim için belirtilen işlem sahibi geçersiz.",
+  "budget_reservation_missing": "Eşleşen ağ geçidi bütçe rezervasyonu bulunamadı.",
+  "budget_charge_missing": "Eşleşen ağ geçidi ücreti bulunamadı.",
   "billing_adjustment_invalid": "Ağ geçidi ücret düzeltmesi parametreleri geçersiz.",
   "billing_adjustment_conflict": "Aynı düzeltme referansı farklı veriler içeriyor.",
   "billing_adjustment_charge_missing": "Düzeltilecek kesinleşmiş ücret bulunamadı.",

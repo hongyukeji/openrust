@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "La référence de rapprochement ou l’auteur de l’opération d’audit est invalide.",
+  "budget_reservation_missing": "Aucune réservation de budget correspondante n’a été trouvée dans la passerelle.",
+  "budget_charge_missing": "Aucun frais correspondant n’a été trouvé dans la passerelle.",
   "billing_adjustment_invalid": "Les paramètres de l’ajustement des frais sont invalides.",
   "billing_adjustment_conflict": "La même référence d’ajustement contient des données différentes.",
   "billing_adjustment_charge_missing": "Aucun frais réglé à ajuster n’a été trouvé.",

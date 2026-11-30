@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "ข้อมูลอ้างอิงการกระทบยอดหรือผู้ดำเนินการสำหรับการตรวจสอบไม่ถูกต้อง",
+  "budget_reservation_missing": "ไม่พบรายการกันงบประมาณที่ตรงกันในเกตเวย์",
+  "budget_charge_missing": "ไม่พบค่าใช้จ่ายที่ตรงกันในเกตเวย์",
   "billing_adjustment_invalid": "พารามิเตอร์การปรับค่าใช้จ่ายไม่ถูกต้อง",
   "billing_adjustment_conflict": "ข้อมูลของเลขอ้างอิงการปรับเดียวกันไม่ตรงกัน",
   "billing_adjustment_charge_missing": "ไม่พบค่าใช้จ่ายที่ชำระแล้วสำหรับปรับยอด",

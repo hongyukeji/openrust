@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "대사 참조 또는 감사용 작업 수행자가 유효하지 않습니다.",
+  "budget_reservation_missing": "일치하는 게이트웨이 예산 예약을 찾을 수 없습니다.",
+  "budget_charge_missing": "일치하는 게이트웨이 요금 기록을 찾을 수 없습니다.",
   "billing_adjustment_invalid": "게이트웨이 요금 조정 매개변수가 유효하지 않습니다.",
   "billing_adjustment_conflict": "같은 조정 참조에 다른 데이터가 있습니다.",
   "billing_adjustment_charge_missing": "조정할 정산 완료 요금을 찾을 수 없습니다.",

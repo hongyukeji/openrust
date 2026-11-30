@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "AI 閘道預算核對的憑據或操作者無效",
+  "budget_reservation_missing": "找不到對應的 AI 閘道預算預留",
+  "budget_charge_missing": "找不到對應的 AI 閘道費用記錄",
   "billing_adjustment_invalid": "AI 閘道費用調整參數無效",
   "billing_adjustment_conflict": "AI 閘道同一費用調整憑據的內容不同",
   "billing_adjustment_charge_missing": "找不到可調整的已結算費用",

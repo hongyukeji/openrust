@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "La referencia de conciliación o la persona indicada para la auditoría no es válida.",
+  "budget_reservation_missing": "No se encontró una reserva de presupuesto correspondiente en la pasarela.",
+  "budget_charge_missing": "No se encontró un cargo correspondiente en la pasarela.",
   "billing_adjustment_invalid": "Los parámetros del ajuste de cargos no son válidos.",
   "billing_adjustment_conflict": "La misma referencia de ajuste contiene datos diferentes.",
   "billing_adjustment_charge_missing": "No se encontró un cargo liquidado que pueda ajustarse.",

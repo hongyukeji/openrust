@@ -338,12 +338,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let result = store
                     .reconcile_budget(id, direction, reference, actor)
                     .await
-                    .map_err(|error| match error {
-                        openrust::database::DatabaseError::InvalidQuery(reason) => {
-                            ConsoleError::new(reason)
-                        }
-                        _ => ConsoleError::new(localized_error("budget_reconcile_failed", "无法核对网关预算")),
-                    })?;
+                    .map_err(crate::budget::settlements::console_error)?;
                 write_json(output, json!(result))?;
                 Ok(0)
             })

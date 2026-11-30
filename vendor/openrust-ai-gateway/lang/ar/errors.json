@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "مرجع المطابقة أو منفّذ عملية التدقيق غير صالح.",
+  "budget_reservation_missing": "لم يُعثر على حجز ميزانية مطابق في البوابة.",
+  "budget_charge_missing": "لم يُعثر على رسوم مطابقة في البوابة.",
   "billing_adjustment_invalid": "معلمات تسوية رسوم البوابة غير صالحة.",
   "billing_adjustment_conflict": "مرجع التسوية نفسه يحتوي على بيانات مختلفة.",
   "billing_adjustment_charge_missing": "لم يُعثر على رسوم مسوّاة قابلة للتعديل.",

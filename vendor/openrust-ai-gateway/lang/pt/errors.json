@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "A referência de conciliação ou o responsável pela auditoria é inválido.",
+  "budget_reservation_missing": "Não foi encontrada uma reserva de orçamento correspondente no gateway.",
+  "budget_charge_missing": "Não foi encontrada uma cobrança correspondente no gateway.",
   "billing_adjustment_invalid": "Os parâmetros do ajuste de cobrança são inválidos.",
   "billing_adjustment_conflict": "A mesma referência de ajuste contém dados diferentes.",
   "billing_adjustment_charge_missing": "Não foi encontrada uma cobrança liquidada para ajustar.",

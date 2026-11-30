@@ -4490,6 +4490,32 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert_eq!(balance["booked_within_limit"], "0.05");
         verify_paginated_invoice(&mut app, &invoice, dispatch).await?;
         verify_billing_period(&mut app, &db, attempt).await?;
+        let settlements = db.table("ai_gateway_budget_settlements").count("*").await?;
+        let unknown = "0".repeat(26);
+        let oversized = format!("--reference={}", "x".repeat(129));
+        let reconcile = "ai:gateway:budget:reconcile";
+        for (id, reference, expected) in [
+            (attempt, oversized.as_str(), "照合の参照番号または監査用の操作者が無効です。"),
+            (unknown.as_str(), "--reference=locale-check", "対応するゲートウェイの予算予約が見つかりませんでした。"),
+        ] {
+            let result = app.artisan([reconcile, id, "--direction=cost", reference, "--actor=fixture"]).await;
+            assert_eq!(result.status, 1);
+            assert_eq!(result.stderr.trim(), expected);
+        }
+        assert_eq!(
+            db.table("ai_gateway_charges")
+                .r#where("attempt_id", "=", attempt)
+                .r#where("direction", "=", "cost")
+                .delete()
+                .await?,
+            1
+        );
+        let missing = app.artisan([
+            reconcile, attempt, "--direction=cost", "--reference=locale-check", "--actor=fixture",
+        ]).await;
+        assert_eq!(missing.status, 1);
+        assert_eq!(missing.stderr.trim(), "対応するゲートウェイの料金記録が見つかりませんでした。");
+        assert_eq!(db.table("ai_gateway_budget_settlements").count("*").await?, settlements);
         return Ok(());
     }
     assert_eq!(

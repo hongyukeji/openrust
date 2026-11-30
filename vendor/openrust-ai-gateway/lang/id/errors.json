@@ -1,4 +1,7 @@
 {
+  "budget_reconcile_input_invalid": "Referensi rekonsiliasi atau pelaku audit tidak valid.",
+  "budget_reservation_missing": "Reservasi anggaran gateway yang sesuai tidak ditemukan.",
+  "budget_charge_missing": "Biaya gateway yang sesuai tidak ditemukan.",
   "billing_adjustment_invalid": "Parameter penyesuaian biaya gateway tidak valid.",
   "billing_adjustment_conflict": "Referensi penyesuaian yang sama memiliki data berbeda.",
   "billing_adjustment_charge_missing": "Tidak ditemukan biaya yang telah diselesaikan untuk disesuaikan.",
