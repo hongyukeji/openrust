@@ -2298,10 +2298,23 @@ impl<M: Model> Builder<'static, M> {
         self
     }
 
-    /// 在调用者事务内锁定读取；SQLite仍须先取得写锁。
-    pub fn lock_for_update(mut self) -> Self {
-        self.query = self.query.lock_for_update();
+    /// 使用写连接执行指定锁模式的模型查询。
+    #[must_use]
+    pub fn lock(mut self, lock: impl Into<query::QueryLock>) -> Self {
+        self.query = self.query.lock(lock);
         self
+    }
+
+    /// 在调用者事务内锁定读取，SQLite 仍须先取得写锁。
+    #[must_use]
+    pub fn lock_for_update(self) -> Self {
+        self.lock(query::QueryLock::Exclusive)
+    }
+
+    /// 在调用者事务内以共享模式锁定读取。
+    #[must_use]
+    pub fn shared_lock(self) -> Self {
+        self.lock(query::QueryLock::Shared)
     }
 
     pub(super) fn for_persisted_model(mut self, model: &M) -> DatabaseResult<Self> {

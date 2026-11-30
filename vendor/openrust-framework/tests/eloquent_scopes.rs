@@ -406,6 +406,34 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let locked = || q().select(["id"]);
+    let shared = locked().shared_lock().to_sql().unwrap();
+    let raw_clause = match db.get_driver_name() {
+        "pgsql" => {
+            assert!(shared.ends_with(" for share"));
+            "for no key update"
+        }
+        "mysql" | "mariadb" => {
+            assert!(shared.ends_with(" lock in share mode"));
+            "for update"
+        }
+        _ => "for update",
+    };
+    let mut tx = db.begin_transaction().await.unwrap();
+    let rows = locked()
+        .shared_lock()
+        .get_in_transaction(&mut tx)
+        .await
+        .unwrap();
+    assert_eq!(ids(rows), [1]);
+    let rows = locked()
+        .lock(raw_clause)
+        .get_in_transaction(&mut tx)
+        .await
+        .unwrap();
+    assert_eq!(ids(rows), [1]);
+    tx.roll_back(None).await.unwrap();
+
     let ordered = || {
         q().without_global_scopes()
             .select(["id"])
