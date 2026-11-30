@@ -341,3 +341,7 @@ HTTP 回归复用已有数据库夹具后，同一 Windows x64 测试制品在 S
 同一 Linux AMD64 Release 应用在 Debian Bookworm 容器和 SQLite 上通过配置缓存验收。`config:cache` 后由独立 Artisan 运行 Vapor 和常驻 `pulse:check`。Vapor 进程仍读取缓存中的 Pulse 服务器名称和 Telescope 启用状态，并写入聚合样本与命令记录。常驻进程响应 `pulse:restart` 后正常退出。`config:clear` 后，运行时环境指定的新服务器名称出现在 Pulse，关闭 Telescope 的设置也生效。日志见 `target/tmp/pulse-telescope-linux-release/release-app-config-cache.log`。
 
 同一 Linux AMD64 Release 在 Debian Bookworm 容器和 SQLite 上通过浏览器入口的 HTTP 检查。实际 `pulse:check --once` 写入服务器采样。`route:cache` 前后，`local` 环境的 Pulse 和 Telescope 页面、Pulse 服务器指标 JSON 及 Telescope 监控标签接口均返回 200，Pulse JSON 包含该制品写入的服务器数据。未配置生产授权时四个入口均返回 403。无效 Pulse 周期在本地返回 400，生产请求同样受到授权限制。证据见 `target/tmp/pulse-telescope-linux-release/release-dashboards.log`。
+
+### WSL2 用户级 systemd 的退出与重启
+
+复用 `f61af25af` 的 Linux AMD64 Release，在 Windows x64 的 Ubuntu 24.04 WSL2 下直接执行 ELF。用户级 systemd 255 以临时服务和 `Restart=always` 管理 `artisan pulse:check`，使用独立 SQLite 和文件缓存。首次运行写入一个 CPU 样本。独立 `pulse:restart` 发出共享信号后，systemd 启动新 PID 并写入第二个样本。向新主进程发送 SIGKILL 后，日志记录 `status=9/KILL`，systemd 再次启动新 PID 并写入第三个样本。显式停止后服务无活动 PID，日志恰有两次自动重启，SQLite 完整性检查通过，并保留成功的 `pulse:check` 与 `pulse:restart` Telescope 记录。首轮断言使用了当前日志级别未输出的状态消息，改为核对停止记录、活动 PID 和重启次数后整轮通过。脚本与日志见 `target/tmp/pulse-telescope-linux-release/wsl-systemd/`。独立 Linux 主机的系统级服务和 Windows SCM 继续按目标环境验收。
