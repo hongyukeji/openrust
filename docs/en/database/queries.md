@@ -155,7 +155,7 @@ Use `r#where(column, operator, value)` for `where`, since `where` is reserved in
 
 Call `merge_wheres(&other)` to append another Query Builder's WHERE predicates and bindings in order, without adding parentheses.
 
-`where_like` accepts a case-sensitivity flag. `where_date` and `where_time` use `jiff::civil::Date` and `jiff::civil::Time`. Use `to_sql()` and `get_bindings()` to inspect the SQL and parameters in execution order.
+`where_like` accepts a case-sensitivity flag. `where_date` and `where_time` use `jiff::civil::Date` and `jiff::civil::Time`. Use `to_sql()` and `get_bindings()` to inspect the SQL and parameters in execution order. Eloquent queries expose the same date and time predicates, including the `or_where_*` variants.
 
 ```rust
 use openrust::database::{Connection, DatabaseResult, Row, Value};

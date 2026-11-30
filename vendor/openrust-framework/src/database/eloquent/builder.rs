@@ -503,8 +503,32 @@ impl<M: Model> Builder<'static, M> {
     }
 }
 
+macro_rules! date_predicates {
+    ($($method:ident: $value:ty),+ $(,)?) => {
+        $(
+            pub fn $method(&mut self, column: &str, operator: &str, value: $value) -> &mut Self {
+                self.predicates = mem::take(&mut self.predicates).$method(column, operator, value);
+                self
+            }
+        )+
+    };
+}
+
 impl<'connection, M: Model> Builder<'connection, M> {
     crate::database::query::relative_date_methods!([&mut] self => &mut Self);
+
+    date_predicates! {
+        where_date: jiff::civil::Date,
+        or_where_date: jiff::civil::Date,
+        where_time: jiff::civil::Time,
+        or_where_time: jiff::civil::Time,
+        where_day: u32,
+        or_where_day: u32,
+        where_month: u32,
+        or_where_month: u32,
+        where_year: i32,
+        or_where_year: i32,
+    }
 
     pub fn r#where(&mut self, column: &str, operator: &str, value: impl Into<Value>) -> &mut Self {
         self.predicates = mem::take(&mut self.predicates).r#where(column, operator, value);

@@ -361,6 +361,26 @@ fn bind_postgres<'a, 'b: 'a>(
             query = query.bind(date);
             continue;
         }
+        if kind == Some("TIME") {
+            let time = match value {
+                Value::Null => None,
+                Value::Text(value) => {
+                    let format = if value.contains('.') {
+                        time::macros::format_description!("[hour]:[minute]:[second].[subsecond]")
+                    } else {
+                        time::macros::format_description!("[hour]:[minute]:[second]")
+                    };
+                    Some(
+                        time::Time::parse(value, format).map_err(|_| {
+                            DatabaseError::InvalidQuery("PostgreSQL time parameter")
+                        })?,
+                    )
+                }
+                _ => return Err(DatabaseError::InvalidQuery("PostgreSQL time parameter")),
+            };
+            query = query.bind(time);
+            continue;
+        }
         if kind == Some("TIMESTAMP") {
             let timestamp = match value {
                 Value::Null => None,

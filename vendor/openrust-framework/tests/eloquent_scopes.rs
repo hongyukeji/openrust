@@ -311,6 +311,38 @@ async fn model_query_forwards_insert_operations() {
 }
 
 #[tokio::test]
+async fn model_date_predicates_respect_global_scopes() {
+    let db = connect();
+    for sql in [
+        "create table parity_scope_items (id integer primary key, visible integer, tenant integer, deleted_at varchar(64), occurred_at timestamp)",
+        "insert into parity_scope_items (id,visible,tenant,deleted_at) values (1,1,1,null),(2,1,2,null)",
+        "update parity_scope_items set occurred_at = '2026-03-09 12:34:56'",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+    let q = || Item::query_on(&db);
+    let date = jiff::civil::Date::new(2026, 3, 9).unwrap();
+    let time = jiff::civil::Time::new(12, 34, 56, 0).unwrap();
+    let mut dated = q();
+    dated
+        .where_date("occurred_at", "=", date)
+        .where_time("occurred_at", "=", time)
+        .where_day("occurred_at", "=", 9)
+        .where_month("occurred_at", "=", 3)
+        .where_year("occurred_at", "=", 2026);
+    assert_eq!(ids(dated.get().await.unwrap()), [1]);
+    let mut alternatives = q();
+    alternatives
+        .r#where("id", "=", 0)
+        .or_where_date("occurred_at", "=", date)
+        .or_where_time("occurred_at", "=", time)
+        .or_where_day("occurred_at", "=", 9)
+        .or_where_month("occurred_at", "=", 3)
+        .or_where_year("occurred_at", "=", 2026);
+    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+}
+
+#[tokio::test]
 async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference() {
     let db = connect();
     for sql in [
