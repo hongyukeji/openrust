@@ -109,6 +109,7 @@ impl Message {
 }
 
 /// 当前文本提示词及本次调用随附的历史消息。
+#[derive(Clone)]
 pub struct AgentPrompt<'a> {
     pub text: TextPrompt<'a>,
     pub options: TextGenerationOptions,
@@ -136,6 +137,47 @@ impl<'a> AgentPrompt<'a> {
     pub fn with_attachments(mut self, attachments: &'a [Attachment]) -> Self {
         self.attachments = attachments;
         self
+    }
+
+    pub fn prepend(self, text: &str) -> ComposedAgentPrompt<'a> {
+        let composed = [text, self.text.prompt].join(PROMPT_PARAGRAPH_BREAK);
+        ComposedAgentPrompt {
+            prompt: self,
+            composed,
+        }
+    }
+
+    pub fn append(self, text: &str) -> ComposedAgentPrompt<'a> {
+        let composed = [self.text.prompt, text].join(PROMPT_PARAGRAPH_BREAK);
+        ComposedAgentPrompt {
+            prompt: self,
+            composed,
+        }
+    }
+}
+
+const PROMPT_PARAGRAPH_BREAK: &str = if cfg!(windows) { "\r\n\r\n" } else { "\n\n" };
+
+/// 持有拼接后的文本，可借用为供应商调用参数。
+pub struct ComposedAgentPrompt<'a> {
+    prompt: AgentPrompt<'a>,
+    composed: String,
+}
+
+impl ComposedAgentPrompt<'_> {
+    pub fn prepend(mut self, text: &str) -> Self {
+        self.composed = [text, &self.composed].join(PROMPT_PARAGRAPH_BREAK);
+        self
+    }
+
+    pub fn append(mut self, text: &str) -> Self {
+        self.composed.push_str(PROMPT_PARAGRAPH_BREAK);
+        self.composed.push_str(text);
+        self
+    }
+
+    pub fn as_prompt(&self) -> AgentPrompt<'_> {
+        self.prompt.clone().revise(&self.composed, None)
     }
 }
 

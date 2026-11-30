@@ -45,7 +45,7 @@ Use `agent(instructions).with_messages(history)` to include earlier turns. Build
 
 Use `Message::try_from(value)` to read a message from a JSON object. Supply a `role` of `user`, `assistant`, or `tool_result`, and a `content` string or `null`. The SDK represents `null` content as an empty string.
 
-When calling a `TextProvider` directly, use `AgentPrompt::contains` to check the current prompt text. Use `prompt.revise(text, None)` to change the text and keep the attachments, or pass `Some(attachments)` to replace them. Use `with_attachments` to replace only the attachments.
+When calling a `TextProvider` directly, use `AgentPrompt::contains` to check the current prompt text. Use `prompt.revise(text, None)` to change the text and keep the attachments, or pass `Some(attachments)` to replace them. Use `with_attachments` to replace only the attachments. Use `prompt.prepend(text)` or `prompt.append(text)` to add paragraphs to the prompt. Chain the methods and pass `composed.as_prompt()` to the provider.
 
 In an HTTP route, return the default SDK SSE events with `agent(instructions).stream(prompt).await?.to_response()`. Use `into_stream()` to consume the events directly.
 

@@ -139,6 +139,8 @@ Windows x64 回环验收覆盖结构化 JSON Schema、流分片、各轮报告�
 
 ## AI-02 多轮文本
 
+固定 Laravel `AgentPrompt::prepend` 与 `append` 使用两个平台换行分隔段落。Rust 返回持有拼接文本的 `ComposedAgentPrompt`，通过 `as_prompt` 借用为现有供应商参数。两种方法都可链式调用。Windows x64 HTTP 回环验证两种调用顺序的结果一致，并核对出站文本前后段落、模型、指令、历史和输出上限。文本套件 22 项通过，日志见 `target/tmp/ai-f01-compose-prompt/windows.log`。[固定 Laravel AgentPrompt](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Prompts/AgentPrompt.php#L82-L95)
+
 固定 Laravel `AgentPrompt` 的 `contains`、`revise` 和 `withAttachments` 已映射到 Rust 的直接供应商调用入口。Rust 借用提示词与附件，`revise` 消费原值并保留其他字段。Windows x64 HTTP 回环验证改写后的文本、原指令和历史顺序、模型与输出上限，以及保留或清除附件。文本套件 22 项通过，三语站点构建通过。日志见 `target/tmp/ai-f01-agent-prompt/` 下的 `windows.log` 和 `docs-build.log`。[固定 Laravel AgentPrompt](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Prompts/AgentPrompt.php)
 
 按固定 `Messages/Message.php`、`MessageRole.php` 和 `Prompts/AgentPrompt.php` 增加 User／Assistant 文本历史。应用可用 `AnonymousAgent::with_messages`，或实现 `Agent::messages`。历史与本次提示一起进入正常 `prompt` 和 `stream`，Fake 可断言历史。扩展 Provider 继续支持既有纯文本接口，接收历史时需实现新的 `AgentPrompt` 入口。

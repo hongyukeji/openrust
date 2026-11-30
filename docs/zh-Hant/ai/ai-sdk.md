@@ -45,7 +45,7 @@ Artisan 使用應用程式目前的語言顯示連線和供應商診斷。可在
 
 使用 `Message::try_from(value)` 從 JSON 物件讀取訊息。`role` 可為 `user`、`assistant` 或 `tool_result`，`content` 可為字串或 `null`。SDK 將 `null` 內容表示為空字串。
 
-直接呼叫 `TextProvider` 時，可用 `AgentPrompt::contains` 檢查目前的提示詞。使用 `prompt.revise(text, None)` 可改寫提示詞並保留附件，傳入 `Some(attachments)` 可同時替換附件。只替換附件時使用 `with_attachments`。
+直接呼叫 `TextProvider` 時，可用 `AgentPrompt::contains` 檢查目前的提示詞。使用 `prompt.revise(text, None)` 可改寫提示詞並保留附件，傳入 `Some(attachments)` 可同時替換附件。只替換附件時使用 `with_attachments`。 使用 `prompt.prepend(text)` 或 `prompt.append(text)` 在提示詞前後新增段落。可以鏈式呼叫，接著將 `composed.as_prompt()` 交給供應商。
 
 在 HTTP 路由中，可使用 `agent(instructions).stream(prompt).await?.to_response()` 回傳 SDK 的預設 SSE 事件。也可透過 `into_stream()` 消費事件。
 

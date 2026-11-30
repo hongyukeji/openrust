@@ -158,6 +158,7 @@ impl AgentResponse {
     }
 }
 
+#[derive(Clone)]
 pub struct TextPrompt<'a> {
     pub instructions: &'a str,
     pub prompt: &'a str,

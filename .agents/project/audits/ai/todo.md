@@ -459,7 +459,8 @@
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
   - [x] 补齐 `AgentPrompt::contains`、`revise` 和 `with_attachments`，Windows x64 回环通过公开 `TextProvider` 验证改写及原历史和生成选项，文本套件 22 项及三语站点构建通过。[提示词契约](README.md#ai-02-多轮文本)
-  - [ ] 核对 `AgentPrompt` 的前后拼接及整次调用的工具替换，并确认审批恢复时的改写约束。现有 `PendingStep::with_tools` 作用于单个生成步骤。
+  - [x] 补齐 `AgentPrompt` 的前后拼接。Windows x64 HTTP 回环核对实际出站段落及原生成选项，文本套件 22 项通过。[提示词契约](README.md#ai-02-多轮文本)
+  - [ ] 核对 `AgentPrompt` 整次调用的工具替换，并确认审批恢复时的改写约束。现有 `PendingStep::with_tools` 作用于单个生成步骤。
   - [x] 补齐 `PendingStep::with_tools` 的应用工具替换。Windows x64 HTTP 回环验证普通请求执行同名替代实现，流式请求加入工具后回传原调用 ID，下一步恢复 Agent 工具清单。工具、UI 流和会话测试共 37 项通过，三语站点构建通过。[中间件契约](README.md#ai-03-单步-agent-中间件与-ai-04-模板)
   - [x] 核对中间件替换工具后的审批契约。固定 Laravel 从 Agent 当前可用的工具重建待执行计划。Windows x64 SQLite HTTP 回归验证普通与流式入口均可审批中间件选用的注册实例，且拒绝同名临时实例，拒绝后两种实现均未额外执行。日志见 `target/tmp/ai-f01-step-approval/windows.log`。[中间件契约](README.md#ai-03-单步-agent-中间件与-ai-04-模板)
   - [x] 补齐公开 `PendingStep::with_max_tokens`。Windows x64 用真实 HTTP Agent 验证非流式逐步设置和清除上限、后续步沿用 Agent 默认值，以及流式请求覆写。工具和 UI 流共 35 项通过，三语文档构建和 12 项浏览器检查通过。[中间件契约](README.md#ai-03-单步-agent-中间件与-ai-04-模板)

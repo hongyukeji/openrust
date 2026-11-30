@@ -152,7 +152,7 @@ pub use media_queue::{
     QueuedMediaResponse, QueuedMediaSource, QueuedTranscriptionResponse, RecordedQueuedImage,
     RecordedQueuedTranscription,
 };
-pub use messages::{AgentPrompt, Message, MessageRole};
+pub use messages::{AgentPrompt, ComposedAgentPrompt, Message, MessageRole};
 pub use middleware::{
     AgentMiddleware, NextStep, NextStreamStep, PendingStep, StepResult, Stop, StopCondition,
 };

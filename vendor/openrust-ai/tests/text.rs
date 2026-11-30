@@ -11,9 +11,9 @@ use openrust::{
     testing::TestApp,
 };
 use openrust_ai::{
-    Agent, AgentPrompt, Ai, AiError, AiManager, DocumentAttachment, Message, MessageRole,
-    PromptOptions, ProviderTarget, StreamEventData, TextGenerationOptions, TextPrompt, agent,
-    package_providers,
+    Agent, AgentPrompt, Ai, AiError, AiManager, ComposedAgentPrompt, DocumentAttachment, Message,
+    MessageRole, PromptOptions, ProviderTarget, StreamEventData, TextGenerationOptions, TextPrompt,
+    agent, package_providers,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -64,10 +64,15 @@ async fn revised_agent_prompt_keeps_history_and_generation_options() -> TestResu
                     let revised = prompt.revise("Revised input", None);
                     assert_eq!(revised.attachments, &files);
                     assert_eq!(revised.text.timeout, Some(Duration::from_secs(5)));
-                    let response = provider
-                        .generate(revised.revise("Revised input", Some(&[])))
-                        .await
-                        .unwrap();
+                    let revised = revised.revise("Revised input", Some(&[]));
+                    let composed: ComposedAgentPrompt<'_> =
+                        revised.clone().prepend("Before").append("After");
+                    let reverse = revised.append("After").prepend("Before");
+                    assert_eq!(
+                        composed.as_prompt().text.prompt,
+                        reverse.as_prompt().text.prompt
+                    );
+                    let response = provider.generate(composed.as_prompt()).await.unwrap();
                     assert_eq!(response.text, "revised");
                     "verified"
                 })?;
@@ -86,7 +91,11 @@ async fn revised_agent_prompt_keeps_history_and_generation_options() -> TestResu
     assert_eq!(requests[0]["max_tokens"], 16);
     assert_eq!(requests[0]["messages"][0]["content"], "Instructions");
     assert_eq!(requests[0]["messages"][1]["content"], "Earlier");
-    assert_eq!(requests[0]["messages"][2]["content"], "Revised input");
+    let paragraph_break = if cfg!(windows) { "\r\n\r\n" } else { "\n\n" };
+    assert_eq!(
+        requests[0]["messages"][2]["content"],
+        ["Before", "Revised input", "After"].join(paragraph_break)
+    );
     Ok(())
 }
 
