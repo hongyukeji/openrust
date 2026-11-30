@@ -1,6 +1,9 @@
-use crate::database::DatabaseResult;
+use crate::database::{DatabaseResult, Value};
 
 use super::{Builder, Model};
+
+/// 接收位置参数的模型局部作用域。
+pub type NamedScope<M> = fn(&mut Builder<'_, M>, &[Value]) -> DatabaseResult<()>;
 
 /// Applies a named constraint to a model query.
 pub trait Scope<M: Model>: Send + Sync {

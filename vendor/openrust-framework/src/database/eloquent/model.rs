@@ -14,8 +14,8 @@ use crate::{
 };
 
 use super::{
-    Attributes, Builder, Collection, EagerLoads, Key, ModelMetadata, ModelState, RelationAggregate,
-    RelationAggregateQuery, Scope, Touches, VisibilityCondition,
+    Attributes, Builder, Collection, EagerLoads, Key, ModelMetadata, ModelState, NamedScope,
+    RelationAggregate, RelationAggregateQuery, Scope, Touches, VisibilityCondition,
     casts::{self, Attribute, AttributeCast, CastableEnum, CastableObject},
     concerns, persistence,
     relations::{ExistenceRelation, Relation},
@@ -83,6 +83,29 @@ pub trait Model: Sized + Send + Sync + 'static {
 
     fn global_scopes() -> &'static [(&'static str, &'static dyn Scope<Self>)] {
         &[]
+    }
+
+    /// 注册可按名称调用的局部作用域。
+    fn named_scopes() -> &'static [(&'static str, NamedScope<Self>)] {
+        &[]
+    }
+
+    /// 检查模型是否声明了指定的局部作用域。
+    fn has_named_scope(name: &str) -> bool {
+        Self::named_scopes().iter().any(|(scope, _)| *scope == name)
+    }
+
+    /// 在查询上调用指定的局部作用域。
+    fn call_named_scope(
+        query: &mut Builder<'_, Self>,
+        name: &str,
+        values: &[Value],
+    ) -> DatabaseResult<()> {
+        let (_, scope) = Self::named_scopes()
+            .iter()
+            .find(|(scope, _)| *scope == name)
+            .ok_or(DatabaseError::InvalidQuery("未注册的模型局部作用域"))?;
+        scope(query, values)
     }
 
     /// Declares the owners whose timestamps a dirty save should update.

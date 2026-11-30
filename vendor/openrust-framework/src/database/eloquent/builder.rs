@@ -933,8 +933,28 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     pub fn with_scope(&mut self, scope: &dyn Scope<M>) -> DatabaseResult<&mut Self> {
+        self.apply_local_scope(|query| scope.apply(query))
+    }
+
+    /// 检查查询模型是否声明了指定的局部作用域。
+    pub fn has_named_scope(&self, name: &str) -> bool {
+        M::has_named_scope(name)
+    }
+
+    /// 按给定顺序调用模型声明的局部作用域。
+    pub fn scopes(mut self, scopes: &[(&str, &[Value])]) -> DatabaseResult<Self> {
+        for &(name, values) in scopes {
+            self.apply_local_scope(|query| M::call_named_scope(query, name, values))?;
+        }
+        Ok(self)
+    }
+
+    fn apply_local_scope(
+        &mut self,
+        apply: impl FnOnce(&mut Self) -> DatabaseResult<()>,
+    ) -> DatabaseResult<&mut Self> {
         let previous = mem::take(&mut self.predicates);
-        if let Err(error) = scope.apply(self) {
+        if let Err(error) = apply(self) {
             self.predicates = previous;
             return Err(error);
         }

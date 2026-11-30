@@ -4,8 +4,8 @@ use openrust::{
     database::{
         Bindings, Connection, DatabaseError, DatabaseManager, DatabaseResult, Value,
         eloquent::{
-            Builder, Collection, EagerLoads, Model, ModelMetadata, ModelState, RelatedCollection,
-            Scope, SoftDeletingScope, casts::Attribute, relations::HasMany,
+            Builder, Collection, EagerLoads, Model, ModelMetadata, ModelState, NamedScope,
+            RelatedCollection, Scope, SoftDeletingScope, casts::Attribute, relations::HasMany,
         },
         query,
     },
@@ -65,6 +65,22 @@ impl Model for Item {
     state!();
     fn global_scopes() -> &'static [(&'static str, &'static dyn Scope<Self>)] {
         &[("visible", &Visible), ("tenant", &Tenant)]
+    }
+
+    fn named_scopes() -> &'static [(&'static str, NamedScope<Self>)] {
+        &[
+            ("candidate", |query, _| {
+                query.r#where("id", "=", 2).or_where("id", "=", 3);
+                Ok(())
+            }),
+            ("tenant_is", |query, values| {
+                let [tenant] = values else {
+                    return Err(DatabaseError::InvalidQuery("需要一个租户参数"));
+                };
+                query.r#where("tenant", "=", tenant.clone());
+                Ok(())
+            }),
+        ]
     }
 }
 impl Model for Child {
@@ -2099,6 +2115,38 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     );
     // 查询工厂通过公开模型入口生效，且不会泄漏到另一模型类型。
     assert_eq!(ids(Custom::query_on(&db).get().await.unwrap()), vec![2]);
+    assert!(q().has_named_scope("candidate"));
+    assert!(!q().has_named_scope("visible"));
+    assert!(!Custom::has_named_scope("candidate"));
+    let local = || {
+        let mut query = q().without_global_scopes();
+        query.r#where("visible", "=", 1);
+        query
+    };
+    assert_eq!(
+        ids(local()
+            .scopes(&[("candidate", &[])])
+            .unwrap()
+            .get()
+            .await
+            .unwrap()),
+        [2]
+    );
+    let result = local()
+        .scopes(&[("candidate", &[]), ("tenant_is", &[2.into()])])
+        .unwrap()
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(ids(result), [2]);
+    assert!(matches!(
+        local().scopes(&[("tenant_is", &[])]),
+        Err(DatabaseError::InvalidQuery("需要一个租户参数"))
+    ));
+    assert!(matches!(
+        local().scopes(&[("absent", &[])]),
+        Err(DatabaseError::InvalidQuery("未注册的模型局部作用域"))
+    ));
     let extends = Arc::new(AtomicUsize::new(0));
     let applies = Arc::new(AtomicUsize::new(0));
     let query = q()

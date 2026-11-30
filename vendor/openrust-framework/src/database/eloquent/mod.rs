@@ -61,7 +61,7 @@ pub use observer::Observer;
 pub use queueable::{ModelCollectionIdentifier, ModelIdentifier, QueueablePivot};
 pub use related_batch::{RelatedBatch, RelatedCollection, RelatedModels};
 pub use repository::{EloquentRepository, Repository};
-pub use scope::Scope;
+pub use scope::{NamedScope, Scope};
 pub use serialization::VisibilityCondition;
 pub use soft_deleting_scope::SoftDeletingScope;
 pub(crate) use strictness::ModelPolicies;
