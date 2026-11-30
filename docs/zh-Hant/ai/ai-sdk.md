@@ -964,6 +964,10 @@ fn should_request_approval(&self, request: &ToolRequest<'_>) -> Option<Approval>
 
 ### 工具審批後恢復對話 {#resume-tool-approval}
 
+`SimilaritySearch`、`AgentTool`、`McpTool` 和 `McpServerTool` 支援用 `require_approval(Some(reason))` 在執行前暫停，並在待審批請求中附上原因。用 `require_approval(None)` 可以請求審批而不附原因。呼叫 `without_approval()` 可清除審批要求。
+
+兩個 MCP 配接器都可透過 `with_approval` 根據目前的工具參數決定是否暫停。對同一個工具實例，每次設定審批都會取代先前的策略。
+
 用 `./artisan vendor:publish --tag=ai-migrations` 發布 AI 遷移，重新建置應用程式以註冊遷移檔案，再執行 `./artisan migrate --force`。實作 `RemembersConversations` 的 Agent 可透過 `prompt_with_approvals` 在執行目前批次的任何工具前暫停。
 
 ```rust

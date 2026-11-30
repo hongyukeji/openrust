@@ -964,6 +964,10 @@ fn should_request_approval(&self, request: &ToolRequest<'_>) -> Option<Approval>
 
 ### Resume a conversation after tool approval {#resume-tool-approval}
 
+`SimilaritySearch`, `AgentTool`, `McpTool`, and `McpServerTool` accept `require_approval(Some(reason))` to pause before execution and include the reason in the approval request. Use `require_approval(None)` to request approval without a reason. Call `without_approval()` to clear the requirement.
+
+On either MCP adapter, `with_approval` can decide whether to pause using the current tool arguments. Each approval configuration call replaces the previous policy for that tool instance.
+
 Publish the AI migrations with `./artisan vendor:publish --tag=ai-migrations`, rebuild the application to register the migration files, and run `./artisan migrate --force`. An agent that implements `RemembersConversations` can use `prompt_with_approvals` to pause before running any tool in the current batch.
 
 ```rust
