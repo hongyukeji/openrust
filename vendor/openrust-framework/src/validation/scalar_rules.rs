@@ -482,7 +482,7 @@ impl ScalarRule {
                     && !value.is_array()
                     && !value.is_object()
                     && standard_rules::text(value)
-                        .is_some_and(|text| serde_json::from_str::<Value>(&text).is_ok())
+                        .is_some_and(|text| standard_rules::json_syntax(&text))
             }
         })
     }

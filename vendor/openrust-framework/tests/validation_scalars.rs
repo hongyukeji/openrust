@@ -19,6 +19,29 @@ async fn validate(value: Value, rule: &str) -> bool {
 }
 
 #[tokio::test]
+async fn json_rule_checks_number_syntax_without_requiring_a_finite_float() {
+    for (document, expected) in [
+        ("1e400", true),
+        (r#"{"numbers":[-1e400,1e-99999],"text":"\"1e400"}"#, true),
+        ("1e", false),
+        ("--1", false),
+        ("01e400", false),
+        (r#"[1e400,"\ud800"]"#, false),
+        (r#"[1e400,"\uD834\uDD1E"]"#, true),
+    ] {
+        assert_eq!(
+            validate(json!(document), "json").await,
+            expected,
+            "{document}"
+        );
+    }
+    for (depth, expected) in [(127, true), (128, false)] {
+        let document = format!("{}1e400{}", "[".repeat(depth), "]".repeat(depth));
+        assert_eq!(validate(json!(document), "json").await, expected);
+    }
+}
+
+#[tokio::test]
 async fn scalar_rules_follow_fixed_php_attribute_method_fixtures_and_empty_value_scheduling() {
     let fixture: Value =
         serde_json::from_str(include_str!("reference/validation-scalars.json")).unwrap();

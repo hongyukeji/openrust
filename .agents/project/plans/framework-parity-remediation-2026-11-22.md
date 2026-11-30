@@ -1629,3 +1629,5 @@ Query Builder 的 `fetch_using` 对应固定 Laravel 获取行时改变结果表
 基础列值条件的 `<=> NULL` 按固定 Laravel Query Builder 的空值分支生成 `IS NULL`，无需绑定参数。用 Windows x64、Rust 1.95.0 运行 Query Builder 套件，34 项通过。SQLite 实测 SQL 文本、空绑定及结果计数。日志见 `target/tmp/eloquent-raw/where-null-safe.log`。[固定 Query Builder](https://raw.githubusercontent.com/laravel/framework/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)
 
 补充 `NULL_SAFE_WHERE_TEST_URL` 专项，在 Windows x64、Rust 1.95.0 上核对 `<=> NULL` 前后的绑定顺序。默认 Query Builder 套件 35 项通过，PostgreSQL 18.7、MySQL 8.4.13 和 SQL Server 2022 CU28（16.0.4325.4）各通过专项。同一用例核对 `IS NULL`、前后两个绑定的顺序和唯一匹配行。SQL Server 使用 TLS 并校验夹具 CA。隔离容器已回收。日志见 `target/tmp/eloquent-raw/null-safe-where-*`。
+
+Validation 的 `json` 规则接受语法有效但超出有限浮点数范围的数字，如 `1e400`。复用 serde_json 验证语法，再以替换数字记号后的文档复核字符串及容器深度。固定 Laravel 调用的 PHP 8.5.12 `json_validate` 对照 7 项一致，覆盖畸形数字及有效和无效的 Unicode 代理对。Windows x64、Rust 1.95.0 的标量套件 24 项通过，含既有 127 层通过、128 层拒绝边界。日志见 `target/tmp/eloquent-raw/validation-json-syntax*.log`。[固定 Laravel JSON 规则](https://raw.githubusercontent.com/laravel/framework/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php)

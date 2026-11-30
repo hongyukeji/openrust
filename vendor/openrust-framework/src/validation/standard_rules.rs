@@ -116,6 +116,33 @@ pub(super) fn text(value: &Value) -> Option<String> {
     }
 }
 
+pub(super) fn json_syntax(text: &str) -> bool {
+    if serde_json::from_str::<Value>(text).is_ok() {
+        return true;
+    }
+    // 忽略值的解析器会核对数字语法，但不检查数字能否表示或字符串的代理对。
+    if serde_json::from_str::<serde::de::IgnoredAny>(text).is_err() {
+        return false;
+    }
+    static TOKENS: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let tokens = TOKENS.get_or_init(|| {
+        regex::Regex::new(
+            r#""(?:[^"\\]|\\(?s:.))*"|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"#,
+        )
+        .expect("固定 JSON 字符串和数字格式")
+    });
+    let masked = tokens.replace_all(text, |captures: &regex::Captures<'_>| {
+        let token = &captures[0];
+        if token.starts_with('"') {
+            token.to_owned()
+        } else {
+            "0".to_owned()
+        }
+    });
+    // 完整解析仍检查字符串和现有的容器深度限制。
+    serde_json::from_str::<Value>(&masked).is_ok()
+}
+
 pub(super) fn date(value: &str) -> bool {
     crate::support::calendar::valid_date(value)
 }
