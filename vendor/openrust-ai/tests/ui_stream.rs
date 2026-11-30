@@ -10,7 +10,7 @@ use std::{
 
 use openrust::{
     foundation::configuration::Routing,
-    support::facades::{Event, Route},
+    support::facades::{Event, Lang, Route},
     testing::{TestApp, TestResponse},
 };
 use openrust_ai::{
@@ -99,15 +99,24 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                         .to_response()
                 })?;
                 Route::get("/ag-ui", || async {
-                    agent("")
-                        .stream("test")
-                        .await
-                        .unwrap()
-                        .using_agent_user_interaction_protocol(
-                            Some("thread".into()),
-                            Some("run".into()),
-                        )
-                        .to_response()
+                    Lang::with_locale("ja", async {
+                        agent("")
+                            .stream("test")
+                            .await
+                            .unwrap()
+                            .then(|_| assert_eq!(Lang::get_locale().unwrap(), "ja"))
+                            .catch(|error| {
+                                assert_eq!(Lang::get_locale().unwrap(), "ja");
+                                assert_eq!(*error, AiError::ProviderInsufficientCredits(429));
+                            })
+                            .using_agent_user_interaction_protocol(
+                                Some("thread".into()),
+                                Some("run".into()),
+                            )
+                    })
+                    .await
+                    .unwrap()
+                    .to_response()
                 })?;
                 Route::get("/stream-callbacks", || async {
                     let observed = Arc::new(AtomicUsize::new(0));

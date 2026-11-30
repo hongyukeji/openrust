@@ -6,7 +6,7 @@ use std::{
 use futures_util::StreamExt;
 use openrust::{
     foundation::Application,
-    support::facades::{App, Facade},
+    support::facades::{App, Facade, Lang},
 };
 
 use crate::{
@@ -362,7 +362,7 @@ type Callback = Box<dyn FnOnce(&StreamedAgentResponse) + Send>;
 #[derive(Default)]
 pub(super) struct CompletionCallbacks {
     app: Option<Arc<Application>>,
-    callbacks: Vec<Callback>,
+    callbacks: Vec<(Option<String>, Callback)>,
     completed: Option<StreamAttempt>,
     failed: Option<StreamAttempt>,
 }
@@ -372,7 +372,8 @@ impl CompletionCallbacks {
         if self.app.is_none() {
             self.app = App::get_facade_root().ok();
         }
-        self.callbacks.push(Box::new(callback));
+        self.callbacks
+            .push((Lang::get_locale().ok(), Box::new(callback)));
     }
 
     pub(super) fn observe(
@@ -413,8 +414,19 @@ impl CompletionCallbacks {
             if let Some(attempt) = self.completed {
                 attempt.complete(response.clone()).await;
             }
-            for callback in self.callbacks {
-                callback(&response);
+            for (locale, callback) in self.callbacks {
+                let mut callback = Some(callback);
+                if let Some(locale) = locale {
+                    let _ = Lang::with_locale(&locale, async {
+                        if let Some(callback) = callback.take() {
+                            callback(&response);
+                        }
+                    })
+                    .await;
+                }
+                if let Some(callback) = callback {
+                    callback(&response);
+                }
             }
         };
         if let Some(app) = self.app {

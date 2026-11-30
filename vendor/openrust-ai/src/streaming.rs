@@ -10,7 +10,7 @@ use openrust::{
     http::{Response, StatusCode, client::ResponseStream},
     support::{
         Str,
-        facades::{App, Facade},
+        facades::{App, Facade, Lang},
     },
 };
 use serde::Serialize;
@@ -309,17 +309,19 @@ impl StreamableAgentResponse {
     /// Registers a callback for the first error reported while consuming the stream.
     pub fn catch(mut self, callback: impl FnOnce(&AiError) + Send + 'static) -> Self {
         let app = App::get_facade_root().ok();
+        let locale = Lang::get_locale().ok();
         let mut source = self.events;
         self.events = Box::pin(async_stream::stream! {
             let mut callback = Some(callback);
             while let Some(event) = source.next().await {
-                if let Err(error) = &event
-                    && let Some(callback) = callback.take()
-                {
+                if let Err(error) = &event && callback.is_some() {
                     // HTTP 客户端读取正文时，路由的应用作用域可能已经退出。
-                    if let Some(app) = &app {
-                        app.scope(async { callback(error) }).await;
-                    } else {
+                    let _ = crate::tool_stream::in_stream_scope(app.as_deref(), locale.as_deref(), async {
+                        if let Some(callback) = callback.take() {
+                            callback(error);
+                        }
+                    }).await;
+                    if let Some(callback) = callback.take() {
                         callback(error);
                     }
                 }
