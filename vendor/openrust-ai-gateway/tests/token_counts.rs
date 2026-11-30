@@ -136,6 +136,7 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
             if env.get("MISTRAL_CALLER_KEY").is_some() {
                 gateway["models"]["mistral-public"] = json!({
                     "provider":"mistral","model":"mistral-private",
+                    "fallbacks":[{"provider":"openai","model":"openai-count-fixture"}],
                     "endpoints":["messages/count_tokens","responses/input_tokens"]
                 });
                 gateway["keys"]["mistral"] =
@@ -1575,6 +1576,13 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
                 assert_eq!(body["model"], "mistral-private");
                 assert!(body.get("store").is_none());
                 assert!(body.get("max_output_tokens").is_none());
+                if body["input"] == "limited" || body["input"][0]["content"] == "limited" {
+                    return (
+                        StatusCode::TOO_MANY_REQUESTS,
+                        [(http::header::CONTENT_TYPE, "application/json")],
+                        json!({"error":{"message":"fixture limit"}}).to_string(),
+                    );
+                }
                 if body["input"] == "forbidden" {
                     return (
                         StatusCode::FORBIDDEN,
@@ -1605,13 +1613,29 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
                 )
             },
         ),
+    ).route(
+        "/backup/v1/responses/input_tokens",
+        axum::routing::post(
+            |headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+                assert_eq!(headers["authorization"], "Bearer openai-fixture");
+                let body: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(body["model"], "openai-count-fixture");
+                assert!(
+                    body["input"] == "limited" || body["input"][0]["content"] == "limited"
+                );
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    json!({"object":"response.input_tokens","input_tokens":17}).to_string(),
+                )
+            },
+        ),
     );
     let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
     let mut app = app::<true>()?;
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nMISTRAL_URL=http://{address}/v1\nMISTRAL_API_KEY=mistral-fixture\nMISTRAL_CALLER_KEY=mistral-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
+            "AI_GATEWAY_ENABLED=true\nMISTRAL_URL=http://{address}/v1\nMISTRAL_API_KEY=mistral-fixture\nMISTRAL_CALLER_KEY=mistral-caller\nOPENAI_URL=http://{address}/backup/v1\nOPENAI_API_KEY=openai-fixture\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"
         ),
     )?;
     for (path, body, status, expected) in [
@@ -1639,6 +1663,18 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
             StatusCode::BAD_GATEWAY,
             Value::Null,
         ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":"limited"}),
+            StatusCode::OK,
+            json!({"object":"response.input_tokens","input_tokens":17}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"messages":[{"role":"user","content":"limited"}]}),
+            StatusCode::OK,
+            json!({"input_tokens":17}),
+        ),
     ] {
         let mut body = body;
         body["model"] = "mistral-public".into();
@@ -1657,7 +1693,17 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
-    assert_eq!(rows.len(), 4);
+    assert_eq!(rows.len(), 8);
+    for pair in rows[4..].chunks_exact(2) {
+        let primary = &pair[0]["context"];
+        let fallback = &pair[1]["context"];
+        assert_eq!(primary["provider"], "mistral");
+        assert_eq!(primary["status"], 429);
+        assert_eq!(fallback["provider"], "openai");
+        assert_eq!(fallback["status"], 200);
+        let request_id = primary["request_id"].as_str().unwrap();
+        assert_eq!(fallback["request_id"], request_id);
+    }
     assert!(
         rows.iter()
             .all(|row| row["context"]["input_tokens"].is_null()
