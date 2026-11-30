@@ -31,6 +31,21 @@ Windows x64 在固定源码 `ff2baec9c` 使用 Rust 1.95.0 和同一套 Cargo �
 | S01 连接切换与 B03 结算 | `openrust-ai-gateway/src/protocol.rs` 依据错误、账号策略与请求重放条件路由。其 `tests/fallback.rs` 核对 Groq、Anthropic、xAI、HTTP 402 及 SDK 经网关时的尝试和费用。 | `s01-xai-credential-cooldown-windows.log`、`b03-http-402-{sqlite,postgres,mysql}.log` |
 | S20 与 F09 语言验收 | 网关 `tests/http.rs`、`tests/token_counts.rs` 验证协议错误、应用覆写与请求语言隔离。SDK `tests/agent_tool_localization.rs` 和 `tests/ui_stream.rs` 验证工具 Schema 与延迟消费回调。三语页面记录已验收的切换边界。 | `s20-gateway-http-windows.log`、`s20-gemini-count-concurrent-windows.log`、`s20-sdk-tool-schema-windows.log`、`s20-stream-callback-locale-windows.log`、`f09-failover-docs-{build,browser,scope}.log` |
 
+### F01 公开事件契约
+
+SDK 通过 `openrust_ai::events` 公开以下事件。每个事件实现框架 `Event`，`name()` 返回对应的 `NAME`。监听器通过事件分发器读取类型化载荷。
+
+| 公开事件 | 载荷与触发条件 | 消费者证据 |
+| --- | --- | --- |
+| `PromptingAgent`、`AgentPrompted`、`AgentFailed` | 每次尝试的调用 ID 和 `AgentPromptSnapshot`。成功附 `AgentResponse`，失败附 `AiError`。 | [具名 Agent、Fake 和提示事件](#f01-具名-agent顺序-fake-和提示事件) |
+| `StreamingAgent`、`AgentStreamed` | 流开始和完整消费后的调用 ID 与快照。后者附 `StreamedAgentResponse`，流失败通过 `AgentFailed` 交付。 | [Agent 生成事件](#ai-02-agent-生成事件)，HTTP 生命周期日志 `target/tmp/ai-f03-1d24ab7ba/f01-stream-lifecycle.log` |
+| `StartingStep`、`StepCompleted`、`StepFailed` | 共用 `ModelStep`，包含调用 ID、零起始步骤编号、终步标记及提示快照。起始事件附已完成步骤，终态附本步响应或错误与耗时。 | [Agent 生成事件](#ai-02-agent-生成事件)中的 Artisan、HTTP 和 SQLite 审批恢复记录 |
+| `InvokingTool`、`ToolInvoked`、`ToolFailed` | 共用 `ToolInvocation`，包含 Agent 调用 ID、工具执行 ID、Agent 类型及实际传入的参数。终态附结果或错误与耗时。 | [工具执行事件](#ai-03-工具执行事件)中的 Artisan、HTTP 和独立审批恢复记录 |
+| `AgentFailedOver` | 调用 ID、Agent 类型、发生失败的连接和模型及类型化错误。符合切换条件时分派。 | [具名供应商故障转移](#ai-02-具名供应商故障转移)中的 HTTP 和 Artisan 路径 |
+| `ToolApprovalRequested`、`ToolApprovalResolved` | 调用、会话、审批 ID、Agent 与参与者。分别附已持久化的待审批项和恢复所得工具结果。 | [工具审批事件](#ai-03-框架级工具审批事件)中的普通、流式及 SQLite 恢复记录 |
+
+`AgentPromptSnapshot::as_prompt` 借用保存的提示参数。候选 `ac3e31b41` 后事件模块、Agent 和流式执行源码无差异。上述复核使用既有消费者证据。
+
 ### F01 内置工具审批公开契约
 
 | 包根公开类型 | 审批入口与消费者验收 |
