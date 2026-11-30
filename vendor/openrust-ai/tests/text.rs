@@ -11,8 +11,8 @@ use openrust::{
     testing::TestApp,
 };
 use openrust_ai::{
-    Agent, Ai, AiError, AiManager, DocumentAttachment, Message, PromptOptions, ProviderTarget,
-    StreamEventData, agent, package_providers,
+    Agent, Ai, AiError, AiManager, DocumentAttachment, Message, MessageRole, PromptOptions,
+    ProviderTarget, StreamEventData, agent, package_providers,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -24,6 +24,36 @@ use tokio::{
 };
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
+
+#[test]
+fn message_conversion_validates_roles_and_accepts_null_content() -> TestResult {
+    for role in [
+        MessageRole::User,
+        MessageRole::Assistant,
+        MessageRole::ToolResult,
+    ] {
+        let value = json!({"role": role.as_str(), "content": null});
+        let message = Message::try_from(value.clone())?;
+        assert_eq!(message, Message::new(role, ""));
+        assert_eq!(
+            serde_json::from_str::<Message>(&value.to_string())?,
+            message
+        );
+        assert_eq!(
+            json!(message),
+            json!({"role": role.as_str(), "content": ""})
+        );
+    }
+    for value in [
+        json!({"role": "system", "content": "text"}),
+        json!({"role": "user", "content": 1}),
+        json!({"role": "user"}),
+        json!(["user", "text"]),
+    ] {
+        assert!(Message::try_from(value).is_err());
+    }
+    Ok(())
+}
 
 #[tokio::test]
 async fn summary_traits_share_the_named_agent_and_preserve_prompt_options() -> TestResult {
@@ -1385,7 +1415,8 @@ async fn application_routes_call_both_openai_protocols() -> TestResult {
                 Route::get("/chat", || async {
                     let result = agent("请使用中文")
                         .with_messages([
-                            Message::user("之前的问题"),
+                            Message::try_from(json!({"role":"user","content":"之前的问题"}))
+                                .unwrap(),
                             Message::assistant("之前的回答"),
                         ])
                         .prompt("回应")

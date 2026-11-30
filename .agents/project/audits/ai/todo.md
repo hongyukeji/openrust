@@ -457,6 +457,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] 补齐 `Message::try_from` 的 JSON 对象入口。Windows x64 验证三个角色、显式 `null` 及非法输入，通过 HTTP Agent 验证转换后的历史进入实际 Chat 请求。文本、会话和工具共 57 项通过，三语站点及浏览器检查通过。[消息契约](README.md#ai-02-多轮文本)
   - [x] Windows x64 HTTP 消费者经 `StreamableAgentResponse` 验证 `each` 暂停和继续、`then` 在完整消费后执行及晚注册时即刻执行，以及 `catch` 对类型化流错误只执行一次。成功回调核对正文、调用 ID 和 3／2 Token，失败回调收到脱敏的 `ProviderStatus(500)`。UI 流式套件通过，回环上游共处理六次请求。日志见 `target/tmp/ai-s01-chat/f01-stream-callbacks-windows.log`。
   - [x] 从包根导入 `McpTool` 和 `McpServerTool`，用 RMCP 内存连接复验远程工具 Schema 转换失败时的空参数对象、有效本地引用与必填字段，以及本地服务工具构造时的 `InvalidSchema`。Windows x64 SDK 工具套件 31 项通过，Node.js 24 三语站点构建通过。日志见 `target/tmp/ai-s01-chat/` 下的 `f01-mcp-schema-windows.log` 和 `f01-mcp-docs-build.log`。
   - [x] Windows x64 复验 MCP 客户端 Schema 的缺失、远程和循环引用降级、有效引用的百分号编码及 JSON Pointer 转义，以及同级属性的覆写和必填字段。SDK 工具套件 31 项与框架 JSON Schema 套件 6 项通过。日志见 `target/tmp/ai-s01-chat/f01-mcp-schema-reference-windows.log`。

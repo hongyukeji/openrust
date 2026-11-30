@@ -141,6 +141,8 @@ Windows x64 回环验收覆盖结构化 JSON Schema、流分片、各轮报告�
 
 按固定 `Messages/Message.php`、`MessageRole.php` 和 `Prompts/AgentPrompt.php` 增加 User／Assistant 文本历史。应用可用 `AnonymousAgent::with_messages`，或实现 `Agent::messages`。历史与本次提示一起进入正常 `prompt` 和 `stream`，Fake 可断言历史。扩展 Provider 继续支持既有纯文本接口，接收历史时需实现新的 `AgentPrompt` 入口。
 
+F01 补齐固定基线 `Message::tryFrom` 的对象转换。Rust 应用从包根导入 `Message` 和 `MessageRole`，通过 `Message::try_from(serde_json::Value)` 校验角色和文本。沿用 `String` 及现有出站表示，显式 `null` 转为空字符串。测试覆盖三个角色、缺失或无效内容、未知角色及非对象输入，并从 HTTP 应用的 Agent 入口核对转换后的历史与最新提示按顺序发送到回环 Chat 服务。Windows x64 文本、会话和工具套件共 57 项通过。Node.js 24 三语站点构建、Chrome 桌面和移动端及两种部署路径的全导航检查通过。证据位于 `target/tmp/ai-f01-message/` 的 `windows.log`、`docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。[固定 Laravel Message](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Messages/Message.php)
+
 OpenAI Chat Completions、Responses、Anthropic Messages 和 Gemini 的 Rust 消费者均通过 HTTP Kernel 和本地 TCP 协议服务核对历史顺序与角色。独立 Artisan 用 `ai:prompt --messages=...` 验证历史进入 Anthropic 上游。会话持久化、工具结果角色、附件和结构化输出仍待对应批次。
 
 ## AI-02 结构化输出

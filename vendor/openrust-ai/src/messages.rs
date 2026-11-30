@@ -31,6 +31,7 @@ impl MessageRole {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Message {
     pub role: MessageRole,
+    #[serde(deserialize_with = "deserialize_message_content")]
     pub content: String,
     #[serde(skip)]
     pub attachments: Vec<Attachment>,
@@ -40,6 +41,23 @@ pub struct Message {
     pub tool_results: Vec<ToolResult>,
     #[serde(skip)]
     pub(crate) provider_replay: Option<ProviderReplay>,
+}
+
+impl TryFrom<Value> for Message {
+    type Error = serde_json::Error;
+
+    fn try_from(value: Value) -> Result<Self, Self::Error> {
+        if !value.is_object() {
+            return Err(serde::de::Error::custom("历史消息必须为 JSON 对象"));
+        }
+        serde_json::from_value(value)
+    }
+}
+
+fn deserialize_message_content<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    Option::<String>::deserialize(deserializer).map(Option::unwrap_or_default)
 }
 
 impl Message {
