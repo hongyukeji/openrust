@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "Abgelaufene Batch-Dateien konnten nicht bereinigt werden.",
+  "image_tasks_run_failed": "Asynchrone Bildaufgaben konnten nicht ausgeführt werden.",
+  "image_tasks_prune_failed": "Abgelaufene Bildaufgaben konnten nicht bereinigt werden.",
+  "image_tasks_recover_failed": "Unterbrochene Bildaufgaben konnten nicht wiederhergestellt werden.",
   "billing_report_id_invalid": "Die ID der Anbieterrechnung muss aus 64 Hexadezimalzeichen bestehen.",
   "billing_report_unreadable": "Die Anbieterrechnung konnte nicht gelesen werden.",
   "billing_report_not_found": "Die Anbieterrechnung wurde nicht gefunden.",

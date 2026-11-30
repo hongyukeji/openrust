@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "Süresi dolan toplu işlem dosyaları temizlenemedi.",
+  "image_tasks_run_failed": "Eşzamansız görüntü görevleri çalıştırılamadı.",
+  "image_tasks_prune_failed": "Süresi dolan görüntü görevleri temizlenemedi.",
+  "image_tasks_recover_failed": "Kesintiye uğrayan görüntü görevleri kurtarılamadı.",
   "billing_report_id_invalid": "Sağlayıcı faturası kimliği 64 onaltılık basamak içermelidir.",
   "billing_report_unreadable": "Sağlayıcı faturası kaydı okunamadı.",
   "billing_report_not_found": "Sağlayıcı faturası kaydı bulunamadı.",

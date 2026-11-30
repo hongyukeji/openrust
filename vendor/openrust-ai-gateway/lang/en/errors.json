@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "Unable to clean up expired batch files.",
+  "image_tasks_run_failed": "Unable to run asynchronous image tasks.",
+  "image_tasks_prune_failed": "Unable to clean up expired image tasks.",
+  "image_tasks_recover_failed": "Unable to recover interrupted image tasks.",
   "billing_report_id_invalid": "The supplier bill ID must contain 64 hexadecimal digits.",
   "billing_report_unreadable": "Unable to read the supplier bill record.",
   "billing_report_not_found": "The supplier bill record was not found.",

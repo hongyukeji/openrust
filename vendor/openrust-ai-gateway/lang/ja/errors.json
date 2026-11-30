@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "期限切れのバッチファイルをクリーンアップできませんでした。",
+  "image_tasks_run_failed": "非同期画像タスクを実行できませんでした。",
+  "image_tasks_prune_failed": "期限切れの画像タスクをクリーンアップできませんでした。",
+  "image_tasks_recover_failed": "中断された画像タスクを復旧できませんでした。",
   "billing_report_id_invalid": "プロバイダーの請求書 ID は 64 桁の 16 進数で指定してください。",
   "billing_report_unreadable": "プロバイダーの請求書レコードを読み取れませんでした。",
   "billing_report_not_found": "プロバイダーの請求書レコードが見つかりませんでした。",

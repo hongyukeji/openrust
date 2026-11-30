@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "समय-सीमा पार कर चुकी बैच फ़ाइलें साफ़ नहीं की जा सकीं।",
+  "image_tasks_run_failed": "असिंक्रोनस इमेज कार्य चलाए नहीं जा सके।",
+  "image_tasks_prune_failed": "समय-सीमा पार कर चुके इमेज कार्य साफ़ नहीं किए जा सके।",
+  "image_tasks_recover_failed": "बीच में रुके इमेज कार्य बहाल नहीं किए जा सके।",
   "billing_report_id_invalid": "प्रदाता के बिल की ID में 64 हेक्साडेसिमल अंक होने चाहिए।",
   "billing_report_unreadable": "प्रदाता के बिल का रिकॉर्ड पढ़ा नहीं जा सका।",
   "billing_report_not_found": "प्रदाता के बिल का रिकॉर्ड नहीं मिला।",

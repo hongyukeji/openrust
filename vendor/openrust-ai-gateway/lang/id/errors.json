@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "Berkas batch yang kedaluwarsa tidak dapat dibersihkan.",
+  "image_tasks_run_failed": "Tugas gambar asinkron tidak dapat dijalankan.",
+  "image_tasks_prune_failed": "Tugas gambar yang kedaluwarsa tidak dapat dibersihkan.",
+  "image_tasks_recover_failed": "Tugas gambar yang terhenti tidak dapat dipulihkan.",
   "billing_report_id_invalid": "ID tagihan penyedia harus berisi 64 digit heksadesimal.",
   "billing_report_unreadable": "Catatan tagihan penyedia tidak dapat dibaca.",
   "billing_report_not_found": "Catatan tagihan penyedia tidak ditemukan.",

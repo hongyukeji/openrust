@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "No se pudieron limpiar los archivos de lotes caducados.",
+  "image_tasks_run_failed": "No se pudieron ejecutar las tareas de imagen asíncronas.",
+  "image_tasks_prune_failed": "No se pudieron limpiar las tareas de imagen caducadas.",
+  "image_tasks_recover_failed": "No se pudieron recuperar las tareas de imagen interrumpidas.",
   "billing_report_id_invalid": "El ID de la factura del proveedor debe contener 64 dígitos hexadecimales.",
   "billing_report_unreadable": "No se pudo leer el registro de la factura del proveedor.",
   "billing_report_not_found": "No se encontró el registro de la factura del proveedor.",

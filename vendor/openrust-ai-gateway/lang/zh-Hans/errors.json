@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "无法清理已过期的批文件",
+  "image_tasks_run_failed": "无法执行异步图片任务",
+  "image_tasks_prune_failed": "无法清理过期图片任务",
+  "image_tasks_recover_failed": "无法恢复中断图片任务",
   "billing_report_id_invalid": "供应商账单 ID 必须为 64 位十六进制值",
   "billing_report_unreadable": "无法读取供应商账单记录",
   "billing_report_not_found": "未找到供应商账单记录",

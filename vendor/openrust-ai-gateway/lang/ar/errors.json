@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "تعذّر تنظيف ملفات الدفعات منتهية الصلاحية.",
+  "image_tasks_run_failed": "تعذّر تنفيذ مهام الصور غير المتزامنة.",
+  "image_tasks_prune_failed": "تعذّر تنظيف مهام الصور منتهية الصلاحية.",
+  "image_tasks_recover_failed": "تعذّرت استعادة مهام الصور المتوقفة.",
   "billing_report_id_invalid": "يجب أن يتكون معرّف فاتورة المورّد من 64 خانة سداسية عشرية.",
   "billing_report_unreadable": "تعذّرت قراءة سجل فاتورة المورّد.",
   "billing_report_not_found": "لم يُعثر على سجل فاتورة المورّد.",

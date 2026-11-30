@@ -51,7 +51,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let report = store.prune_gemini_batch_files(
                     limit as u64,
                     input.matches().get_flag("pretend"),
-                ).await.map_err(|_| ConsoleError::new("无法清理已过期的批文件"))?;
+                ).await.map_err(|_| ConsoleError::new(localized_error("batch_files_prune_failed", "无法清理已过期的批文件")))?;
                 write_json(output, json!({
                     "candidates":report.candidates, "removed":report.removed, "failed":report.failed
                 }))?;
@@ -412,7 +412,12 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let limit = bounded_limit(input, 10, 100)?;
                 let processed = crate::protocol::image_tasks::run(&gateway, limit as u64)
                     .await
-                    .map_err(|_| ConsoleError::new("无法执行异步图片任务"))?;
+                    .map_err(|_| {
+                        ConsoleError::new(localized_error(
+                            "image_tasks_run_failed",
+                            "无法执行异步图片任务",
+                        ))
+                    })?;
                 write_json(output, json!({"processed":processed}))?;
                 Ok(0)
             })
@@ -427,7 +432,12 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let limit = bounded_limit(input, 50, 100)?;
                 let (removed, failed) = crate::protocol::image_tasks::prune(&gateway, limit as u64)
                     .await
-                    .map_err(|_| ConsoleError::new("无法清理过期图片任务"))?;
+                    .map_err(|_| {
+                        ConsoleError::new(localized_error(
+                            "image_tasks_prune_failed",
+                            "无法清理过期图片任务",
+                        ))
+                    })?;
                 write_json(output, json!({"removed":removed, "failed":failed}))?;
                 Ok(i32::from(failed != 0))
             })
@@ -442,7 +452,12 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let limit = bounded_limit(input, 50, 100)?;
                 let recovered = crate::protocol::image_tasks::recover(&gateway, limit as u64)
                     .await
-                    .map_err(|_| ConsoleError::new("无法恢复中断图片任务"))?;
+                    .map_err(|_| {
+                        ConsoleError::new(localized_error(
+                            "image_tasks_recover_failed",
+                            "无法恢复中断图片任务",
+                        ))
+                    })?;
                 write_json(output, json!({"recovered":recovered}))?;
                 Ok(0)
             })

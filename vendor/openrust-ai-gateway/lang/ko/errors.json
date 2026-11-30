@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "만료된 배치 파일을 정리할 수 없습니다.",
+  "image_tasks_run_failed": "비동기 이미지 작업을 실행할 수 없습니다.",
+  "image_tasks_prune_failed": "만료된 이미지 작업을 정리할 수 없습니다.",
+  "image_tasks_recover_failed": "중단된 이미지 작업을 복구할 수 없습니다.",
   "billing_report_id_invalid": "공급업체 청구서 ID는 64자리 16진수여야 합니다.",
   "billing_report_unreadable": "공급업체 청구서 기록을 읽을 수 없습니다.",
   "billing_report_not_found": "공급업체 청구서 기록을 찾을 수 없습니다.",

@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "Impossibile rimuovere i file batch scaduti.",
+  "image_tasks_run_failed": "Impossibile eseguire le attività asincrone per le immagini.",
+  "image_tasks_prune_failed": "Impossibile rimuovere le attività per le immagini scadute.",
+  "image_tasks_recover_failed": "Impossibile recuperare le attività per le immagini interrotte.",
   "billing_report_id_invalid": "L’ID della fattura del fornitore deve contenere 64 cifre esadecimali.",
   "billing_report_unreadable": "Impossibile leggere il record della fattura del fornitore.",
   "billing_report_not_found": "Record della fattura del fornitore non trovato.",

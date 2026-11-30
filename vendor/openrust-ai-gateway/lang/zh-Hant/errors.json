@@ -1,4 +1,8 @@
 {
+  "batch_files_prune_failed": "無法清理已過期的批次檔案",
+  "image_tasks_run_failed": "無法執行非同步圖片任務",
+  "image_tasks_prune_failed": "無法清理過期圖片任務",
+  "image_tasks_recover_failed": "無法復原中斷的圖片任務",
   "billing_report_id_invalid": "供應商帳單 ID 須為 64 位十六進位值",
   "billing_report_unreadable": "無法讀取供應商帳單記錄",
   "billing_report_not_found": "找不到供應商帳單記錄",

@@ -1095,6 +1095,8 @@ AI 服务提供者将 18 种 BCP 47 语言的默认工具文案作为包资源�
 
 供应商账单查询与账期汇总按执行语言显示无效编号、查无记录、读取失败和汇总失败。Windows x64 Release 实测 63 位编号、含非十六进制字符的 64 位编号、有效编号在已迁移 SQLite 中查无记录，以及两条命令在未迁移库中的存储失败。100 次调用均返回退出码 1，覆盖 18 种内置语言、法语应用覆写及瑞典语回退英语。已迁移库的空账期返回结构化 JSON。证据见 `target/tmp/ai-s20-billing-report/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-billing-report.json`。
 
+批文件清理与图片任务执行、清理和恢复按执行语言显示存储失败。Windows x64 Release 使用未迁移的 SQLite 触发四条 Artisan 命令的失败路径。80 次调用均返回退出码 1，覆盖 18 种内置语言、法语应用覆写和瑞典语回退英语。四条命令在已迁移的空库均返回对应的 JSON 零计数。证据见 `target/tmp/ai-s20-image-operations/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-image-operations.json`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。
