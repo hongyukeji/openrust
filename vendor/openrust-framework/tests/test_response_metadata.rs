@@ -163,12 +163,18 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
         let response = app.get(&format!("/api/redirect/{mode}")).await.unwrap();
         response
             .assert_redirect_contains("/api/target/")
+            .assert_redirect_contains(["", "/API/target/", "/api/target/"])
             .assert_redirect_to_route("target", &params)
             .assert_redirect_to_action("TargetController@show", &params)
             .assert_location("http://example.test/api/target/a%20b");
         for uri in ["", "/API/target/", "wrong"] {
             fails(&response, |response| {
                 response.assert_redirect_contains(uri);
+            });
+        }
+        for candidates in [&[][..], &["", "/API/target/", "wrong"][..]] {
+            fails(&response, |response| {
+                response.assert_redirect_contains(candidates);
             });
         }
         fails(&response, |response| {

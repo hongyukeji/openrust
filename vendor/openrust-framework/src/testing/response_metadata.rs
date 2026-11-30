@@ -1,4 +1,4 @@
-use super::TestResponse;
+use super::{ContentValues, TestResponse};
 use crate::{
     contracts::routing::UrlGenerator as _,
     cookie::{Cookie, CookieError, CookieOptions, CookieValuePrefix, SameSite},
@@ -47,9 +47,9 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_redirect_contains(&self, uri: &str) -> &Self {
+    pub fn assert_redirect_contains(&self, values: impl Into<ContentValues>) -> &Self {
         self.assert_redirect(None)
-            .assert_header_contains("location", uri)
+            .assert_header_contains("location", values)
     }
 
     #[track_caller]

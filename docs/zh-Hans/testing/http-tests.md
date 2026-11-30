@@ -102,7 +102,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 ## 重定向、流、Cookie 与视图断言
 
-`assert_location(uri)` 通过应用 URL 生成器规范化双方地址。`assert_redirect_contains(uri)` 检查非空且区分大小写的子串；`assert_redirect_back` 检查上一页地址。使用 `assert_redirect_back_with_errors(&keys, format, error_bag)` 或 `assert_redirect_back_without_errors` 同时检查会话错误。`assert_redirect_to_route`、`assert_redirect_to_action` 接受显式路由参数。`assert_redirect_to_signed_route(name, parameters, absolute)` 检查真实签名和过期时间；`name=None` 时不比较具名路由。
+`assert_location(uri)` 通过应用 URL 生成器规范化双方地址。`assert_redirect_contains(values)` 匹配任一非空候选子串，区分大小写；`assert_redirect_back` 检查上一页地址。使用 `assert_redirect_back_with_errors(&keys, format, error_bag)` 或 `assert_redirect_back_without_errors` 同时检查会话错误。`assert_redirect_to_route`、`assert_redirect_to_action` 接受显式路由参数。`assert_redirect_to_signed_route(name, parameters, absolute)` 检查真实签名和过期时间；`name=None` 时不比较具名路由。
 
 `assert_header(name, value)` 比较值时忽略 ASCII 字母大小写。`assert_header_contains(name, value)` 接受一个子串或一组候选值。只要首个同名响应头包含任意一个非空候选值，断言就通过，匹配区分大小写。
 
