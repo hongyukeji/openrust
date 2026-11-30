@@ -311,12 +311,13 @@ async fn model_query_forwards_insert_operations() {
 }
 
 #[tokio::test]
-async fn model_date_predicates_respect_global_scopes() {
+async fn model_predicates_respect_global_scopes() {
     let db = connect();
     for sql in [
-        "create table parity_scope_items (id integer primary key, visible integer, tenant integer, deleted_at varchar(64), occurred_at timestamp)",
+        "create table parity_scope_items (id integer primary key, visible integer, tenant integer, deleted_at varchar(64), occurred_at timestamp, preferences json)",
         "insert into parity_scope_items (id,visible,tenant,deleted_at) values (1,1,1,null),(2,1,2,null)",
         "update parity_scope_items set occurred_at = '2026-03-09 12:34:56'",
+        r#"update parity_scope_items set preferences = '{"tags":["blue"],"active":true}'"#,
     ] {
         db.statement(sql, &[]).await.unwrap();
     }
@@ -340,6 +341,36 @@ async fn model_date_predicates_respect_global_scopes() {
         .or_where_month("occurred_at", "=", 3)
         .or_where_year("occurred_at", "=", 2026);
     assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+
+    let mut json_predicates = q().select(["id"]);
+    json_predicates
+        .where_json_contains("preferences->tags", json!("blue"))
+        .where_json_doesnt_contain("preferences->tags", json!("green"))
+        .where_json_contains_key("preferences->active")
+        .where_json_doesnt_contain_key("preferences->missing")
+        .where_json_length("preferences->tags", "=", 1)
+        .or_where_json_contains("preferences->tags", json!("blue"))
+        .or_where_json_doesnt_contain("preferences->tags", json!("green"))
+        .or_where_json_contains_key("preferences->active")
+        .or_where_json_doesnt_contain_key("preferences->missing")
+        .or_where_json_length("preferences->tags", "=", 1);
+    assert_eq!(ids(json_predicates.get().await.unwrap()), [1]);
+
+    let mut overlaps = q().select(["id"]);
+    overlaps
+        .where_json_overlaps("preferences->tags", json!(["blue", "green"]))
+        .where_json_doesnt_overlap("preferences->tags", json!(["green"]))
+        .or_where_json_overlaps("preferences->tags", json!(["blue"]))
+        .or_where_json_doesnt_overlap("preferences->tags", json!(["green"]));
+    let result = overlaps.get().await;
+    if db.get_driver_name() == "mysql" {
+        assert_eq!(ids(result.unwrap()), [1]);
+    } else {
+        assert!(matches!(
+            result,
+            Err(DatabaseError::UnsupportedOperation("JSON overlaps"))
+        ));
+    }
 
     let mut predicates = q();
     predicates

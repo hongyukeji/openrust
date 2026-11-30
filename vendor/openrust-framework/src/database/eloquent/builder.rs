@@ -542,6 +542,20 @@ impl<'connection, M: Model> Builder<'connection, M> {
         or_where_between(column: &str, bounds: [Value; 2]),
         where_not_between(column: &str, bounds: [Value; 2]),
         or_where_not_between(column: &str, bounds: [Value; 2]),
+        where_json_contains(selector: &str, value: serde_json::Value),
+        or_where_json_contains(selector: &str, value: serde_json::Value),
+        where_json_doesnt_contain(selector: &str, value: serde_json::Value),
+        or_where_json_doesnt_contain(selector: &str, value: serde_json::Value),
+        where_json_contains_key(selector: &str),
+        or_where_json_contains_key(selector: &str),
+        where_json_doesnt_contain_key(selector: &str),
+        or_where_json_doesnt_contain_key(selector: &str),
+        where_json_length(selector: &str, operator: &str, value: i64),
+        or_where_json_length(selector: &str, operator: &str, value: i64),
+        where_json_overlaps(selector: &str, value: impl Into<query::JsonOperand>),
+        or_where_json_overlaps(selector: &str, value: impl Into<query::JsonOperand>),
+        where_json_doesnt_overlap(selector: &str, value: impl Into<query::JsonOperand>),
+        or_where_json_doesnt_overlap(selector: &str, value: impl Into<query::JsonOperand>),
     }
 
     pub fn r#where(&mut self, column: &str, operator: &str, value: impl Into<Value>) -> &mut Self {
