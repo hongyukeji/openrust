@@ -92,6 +92,8 @@ SDK 通过 `openrust_ai::events` 公开以下事件。每个事件实现框架 `
 
 ### F01 具名 Agent、顺序 Fake 和提示事件
 
+固定 Laravel 的 `TextResponse::hasPendingApprovals` 检查待审批集合。Rust 的非流式会话以 `ApprovalResponse` 表示待审批批次或已完成的文本响应，应用可调用 `has_pending_approvals` 检查批次是否含有待审批调用。Windows x64 Release SQLite HTTP 消费者在工具执行前得到 `true`，批准并完成模型续步后得到 `false`。会话套件三项通过，三语站点构建和渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-buffered-approval.log` 和 `docs-buffered-approval.log`。[固定 Laravel TextResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/TextResponse.php#L127-L133)
+
 固定 Laravel 的 `AgentResponse` 继承 `TextResponse::__toString`，直接返回回答文本。Rust 对应 `AgentResponse` 的 `Display` 实现。Windows x64 Release HTTP 消费者通过回环 OpenAI Responses 使用格式化后的回答生成正文，并通过具名 Fake 核对中文、换行及独立的推理摘要。文本套件 28 项通过，三语站点构建和渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-text-display.log` 和 `docs-text-display.log`。[固定 Laravel TextResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/TextResponse.php#L126-L132)
 
 固定 Laravel 的 `fakeWithReasoning` 由 Rust 的 `AgentResponse::fake_with_reasoning` 对应。Rust 调用方显式传入回答文本，可传空字符串。通过已有 `From<AgentResponse>` 转换进入具名 Fake，复用普通和 SSE 响应路径。Windows x64 Release HTTP 测试核对普通摘要和回答，以及原生流推理增量先于回答。SDK 文本套件 28 项通过，三语站点构建及渲染检查通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-fake-reasoning.log` 和 `docs-fake-reasoning.log`。[固定 Laravel AgentResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/AgentResponse.php#L26-L34)
@@ -270,7 +272,7 @@ Anthropic Messages 与 Gemini GenerateContent 已接入同一个原生非流式�
 
 ## AI-03 单步 Agent 中间件与 AI-04 模板
 
-固定 Laravel 的 `Promptable::withTools` 可根据装配后的声明工具替换整次调用的工具。Rust 的具名 Agent 实现 `Agent::resolve_tools`，匿名 Agent 使用 `with_tool_resolver`。普通与流式 Ollama 回环验证具名 Agent 每次调用仅解析一次，调用内各步执行同一个替换实例，原实例执行次数为零。匿名流式用例验证解析器加入的工具进入出站定义，流截断时该工具不执行。匿名解析闭包不能序列化进入 Worker。Windows x64 文本、会话和工具共 58 项通过，三语站点构建通过。日志见 `target/tmp/ai-f01-run-tools/` 下的 `windows.log` 与 `docs-build.log`。审批恢复时的提示词改写约束仍待 F01 核对。[固定 Laravel Promptable](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Promptable.php#L327-L364)
+固定 Laravel 的 `Promptable::withTools` 可根据装配后的声明工具替换整次调用的工具。Rust 的具名 Agent 实现 `Agent::resolve_tools`，匿名 Agent 使用 `with_tool_resolver`。普通与流式 Ollama 回环验证具名 Agent 每次调用仅解析一次，调用内各步执行同一个替换实例，原实例执行次数为零。匿名流式用例验证解析器加入的工具进入出站定义，流截断时该工具不执行。匿名解析闭包不能序列化进入 Worker。Windows x64 文本、会话和工具共 58 项通过，三语站点构建通过。日志见 `target/tmp/ai-f01-run-tools/` 下的 `windows.log` 与 `docs-build.log`。审批恢复时的提示词改写约束已通过普通和流式会话回归，见 [多轮文本](#ai-02-多轮文本)。[固定 Laravel Promptable](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Promptable.php#L327-L364)
 
 固定 Laravel `PendingStep::withMaxTokens` 对应 Rust 的 `PendingStep::with_max_tokens(Option<u32>)`。Windows x64 通过 HTTP Agent 和回环 Chat 上游验证普通请求依次覆写、清除和恢复 Agent 默认上限，保留温度参数。流式请求也按中间件指定的上限出站。工具与 UI 流共 35 项通过，三语站点构建和 12 项浏览器检查通过。日志见 `target/tmp/ai-f01-step-max/` 下的 `windows.log`、`docs-build-final.log` 和 `docs-browser.log`。[固定 Laravel PendingStep](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingStep.php)
 

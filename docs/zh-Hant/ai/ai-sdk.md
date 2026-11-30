@@ -1007,7 +1007,7 @@ if let ApprovalResponse::Pending(pending) = result.response {
 }
 ```
 
-核准完成後，`ApprovalResponse::Completed(response)` 包含 `Box<AgentResponse>`，可直接透過 `response.steps` 讀取模型步驟。
+使用 `result.response.has_pending_approvals()` 可檢查非串流對話回應是否含有待審批的工具呼叫。核准完成後，`ApprovalResponse::Completed(response)` 包含 `Box<AgentResponse>`，可直接透過 `response.steps` 讀取模型步驟。
 
 保留對話 ID 和審批 ID。在同一已驗證的參與者和 Agent 下，用 `pending_approvals_for` 重新讀取待審批項目，再顯示給使用者。使用 `resume_approval` 提交每筆請求的決定。`Decisions::new` 支援逐項核准、拒絕或編輯參數，也可為其餘項目套用預設決定。
 

@@ -22,6 +22,13 @@ pub enum ApprovalResponse {
     Pending(PendingToolApprovals),
 }
 
+impl ApprovalResponse {
+    /// 判断本次会话响应是否包含需要审批的工具调用。
+    pub fn has_pending_approvals(&self) -> bool {
+        matches!(self, Self::Pending(batch) if !batch.approvals.is_empty())
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingToolApprovals {
     pub id: String,

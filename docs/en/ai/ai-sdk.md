@@ -1007,7 +1007,7 @@ if let ApprovalResponse::Pending(pending) = result.response {
 }
 ```
 
-After approval completes, `ApprovalResponse::Completed(response)` contains a boxed `AgentResponse`. Read `response.steps` from it.
+Use `result.response.has_pending_approvals()` to check whether a buffered conversation response contains tool calls awaiting approval. After approval completes, `ApprovalResponse::Completed(response)` contains a boxed `AgentResponse`. Read `response.steps` from it.
 
 Keep the conversation ID and approval ID. For the same authenticated participant and agent, use `pending_approvals_for` to reload the requests before showing them to the user. Call `resume_approval` with a decision for each request. `Decisions::new` accepts per-call approval, rejection or edited arguments and can apply a default to the remaining requests.
 

@@ -1007,7 +1007,7 @@ if let ApprovalResponse::Pending(pending) = result.response {
 }
 ```
 
-审批完成后，`ApprovalResponse::Completed(response)` 包含 `Box<AgentResponse>`，可直接通过 `response.steps` 读取模型步骤。
+使用 `result.response.has_pending_approvals()` 可检查非流式会话响应是否含有待审批的工具调用。审批完成后，`ApprovalResponse::Completed(response)` 包含 `Box<AgentResponse>`，可直接通过 `response.steps` 读取模型步骤。
 
 保留会话 ID 和审批 ID。在同一已认证参与者和 Agent 下，用 `pending_approvals_for` 重新读取待审批项，再展示给用户。使用 `resume_approval` 提交每条请求的决定。`Decisions::new` 支持逐项批准、拒绝或编辑参数，也可为剩余项应用默认决定。
 

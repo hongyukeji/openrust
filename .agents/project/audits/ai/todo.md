@@ -515,6 +515,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] 补齐非流式会话的 `ApprovalResponse::has_pending_approvals`。Windows x64 Release SQLite HTTP 消费者检查工具执行前处于待审批状态，批准并完成后清除该状态。会话套件和三语站点通过。
   - [x] 补齐 `StreamedAgentResponse` 的字符串格式化、同步 `then` 和 `has_pending_approvals`。Windows x64 Release HTTP 与 SQLite 会话消费者验证正常和待审批终态。流式 UI、会话及三语站点通过。见 [流式响应公开契约](README.md#f01-流式响应公开契约)。
   - [x] 补齐 `AgentResponse` 的字符串格式化。Windows x64 Release HTTP 消费者验证 Responses 上游和具名 Fake 均能原样格式化回答文本，保留中文及换行。文本套件和三语站点通过。
   - [x] 补齐 `StructuredAgentResponse` 的字符串格式化。Windows x64 Release HTTP 消费者验证 `to_string()` 返回紧凑 JSON，应用修改结构化字段后重新格式化可还原新增字段、引号和换行。文本套件和三语站点通过。

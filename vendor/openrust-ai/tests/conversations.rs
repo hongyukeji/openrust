@@ -401,6 +401,7 @@ async fn assert_child_agent_approval() -> &'static str {
     let owner = ConversationParticipant::new("Customer", "ChildApproval");
     let first = Box::pin(agent.for_participant(owner.clone())
         .prompt_with_approvals("委托", PromptOptions::default())).await.unwrap();
+    assert!(first.response.has_pending_approvals());
     let ApprovalResponse::Pending(pending) = first.response else {
         panic!("委托应暂停等待审批");
     };
@@ -414,6 +415,7 @@ async fn assert_child_agent_approval() -> &'static str {
     let decision = Decisions::new([("child-call", Decision::approve())]).unwrap();
     let resumed = Box::pin(resume().resume_approval(&pending.id, decision.clone()))
         .await.unwrap();
+    assert!(!resumed.response.has_pending_approvals());
     let ApprovalResponse::Completed(response) = resumed.response else {
         panic!("审批后应完成委托");
     };
