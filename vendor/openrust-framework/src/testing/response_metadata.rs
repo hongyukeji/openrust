@@ -12,6 +12,13 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
+/// `assert_view_has_all_with` 批量检查的单项视图预期。
+pub enum ViewExpectation<'a> {
+    Present(&'a str),
+    Equals(&'a str, &'a ViewValue),
+    Matches(&'a str, &'a dyn Fn(&ViewValue) -> bool),
+}
+
 impl TestResponse {
     fn assertion_time(&self) -> SystemTime {
         self.clock.now().unwrap_or_else(jiff::Timestamp::now).into()
@@ -451,6 +458,24 @@ impl TestResponse {
                 }
             }
             _ => panic!("视图预期必须为字段列表或对象{}", self.response_diagnostic()),
+        }
+        self
+    }
+
+    /// 按传入顺序检查字段存在、值比较及谓词。
+    #[track_caller]
+    pub fn assert_view_has_all_with<'a>(
+        &self,
+        expectations: impl IntoIterator<Item = ViewExpectation<'a>>,
+    ) -> &Self {
+        for expectation in expectations {
+            match expectation {
+                ViewExpectation::Present(key) => self.assert_view_has(key, None),
+                ViewExpectation::Equals(key, expected) => self.assert_view_has(key, Some(expected)),
+                ViewExpectation::Matches(key, predicate) => {
+                    self.assert_view_has_where(key, predicate)
+                }
+            };
         }
         self
     }

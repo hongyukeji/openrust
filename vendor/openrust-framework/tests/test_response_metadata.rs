@@ -4,7 +4,7 @@ use openrust::{
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode, StreamedJson},
     routing::{RouteGroup, RouteParameter, SignatureMode},
     support::facades::{Route, Url},
-    testing::{ResponseCaptureOptions, TestApp, TestResponse},
+    testing::{ResponseCaptureOptions, TestApp, TestResponse, ViewExpectation},
     view::ViewValue,
 };
 use serde_json::json;
@@ -459,6 +459,25 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     fails(&response, |response| {
         response.assert_view_has_all(&ViewValue::from(json!({"0":"user.other","01":"literal"})));
     });
+    let expected_name = "Ada";
+    response.assert_view_has_all_with([
+        ViewExpectation::Present("created"),
+        ViewExpectation::Equals("composed", &ViewValue::from("composer")),
+        ViewExpectation::Matches("user.name", &|value| value.as_str() == Some(expected_name)),
+        ViewExpectation::Matches("user.nil", &ViewValue::is_null),
+        ViewExpectation::Matches("user.other", &ViewValue::is_null),
+    ]);
+    let after_failure = std::cell::Cell::new(false);
+    fails(&response, |response| {
+        response.assert_view_has_all_with([
+            ViewExpectation::Matches("user.name", &ViewValue::is_null),
+            ViewExpectation::Matches("created", &|_| {
+                after_failure.set(true);
+                true
+            }),
+        ]);
+    });
+    assert!(!after_failure.get());
     for keys in [json!([2]), json!([1.5])] {
         fails(&response, |response| {
             response.assert_view_has_all(&ViewValue::from(keys));

@@ -113,6 +113,7 @@ test.with_response_capture(ResponseCaptureOptions {
 `assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing` 檢查欄位是否缺少。
 
 `assert_view_has_all(&bindings)` 支援在同一批中混用欄位選擇器和具名預期值。整數選擇器按十進位欄位名稱查找。
+使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中檢查欄位存在、值相等和述詞條件。斷言按傳入順序執行。
 
 `get_cookie(name, decrypt)` 回傳第一個同名的回應 Cookie 與解析後的屬性。讀取框架加密的 Cookie 時傳入 `true`。缺少 Cookie 時回傳 `Ok(None)`，值無效時回傳錯誤。
 
