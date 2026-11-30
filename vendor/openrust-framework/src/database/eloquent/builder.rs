@@ -3504,6 +3504,13 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 按查询顺序读取模型主键，沿用单列读取的作用域、转换和回调。
+    #[track_caller]
+    pub fn model_keys(self) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
+        let column = query::Column::Identifier(self.qualify_column(M::metadata().primary_key));
+        self.pluck(column)
+    }
+
     /// 注册在键控取值及模型转换完成后执行的回调。
     #[must_use]
     pub fn after_keyed_pluck(

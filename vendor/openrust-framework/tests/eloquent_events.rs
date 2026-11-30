@@ -1097,6 +1097,17 @@ async fn verify_replication(config: Json, id: &str) {
         .unwrap();
     assert_eq!(page.total(), 2);
     assert_eq!(page.items()[0].get_table(), "replica_articles_archive");
+    let mut archive_query = archive_template.new_query().unwrap();
+    archive_query.where_key(100_i64);
+    let keys = archive_query
+        .after_pluck(|mut keys| {
+            keys.push(101_i64.into());
+            Ok(keys)
+        })
+        .model_keys()
+        .await
+        .unwrap();
+    assert_eq!(keys, vec![100_i64.into(), 101_i64.into()]);
     let streamed: Vec<ReplicaArticle> = futures_util::TryStreamExt::try_collect(
         archive_template
             .new_query()
