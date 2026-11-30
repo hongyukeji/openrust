@@ -1,5 +1,7 @@
 # 出站恢复积压预览
 
+仓库回归 `tests/webhooks_backlog_acceptance.py` 接收启用了 `webhook-server` 的独立应用二进制路径，从空 SQLite 执行迁移并验证只读预览。Windows x64 上，原候选制品复现 `delivery.policy` 错误，修复后的 Release 返回预期候选及最早时间。预览前后的数据库内容一致。
+
 `DeliveryService::inspect_recovery_backlog` 与恢复扫描共用候选条件、范围过滤及排序。预览从主写库只读取 `available_at`，最多 `limit + 1` 条。候选包含可唤醒的投递，以及达到截止或预算、可由扫描收尾的投递。`oldest_available_at` 是候选中最早的已保存可用时间。它可以用于观察积压，无需读取 URL、正文、凭据、投递 ID 或异常详情。
 
 `webhook-server:recover --scope=<scope> --pretend --backlog` 返回同一份 JSON。必须显式预演。无需连接队列，不建立唤醒租约、不写尝试或改变投递状态。旧预演和实际恢复的结果字段继续保留。
