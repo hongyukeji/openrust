@@ -73,7 +73,7 @@ Use `assert_session_has_where` and `assert_session_has_input_where` for typed pr
 
 `assert_session_has_errors(&keys, format, error_bag)` accepts a field list or an object of exact messages. Use `None` for the default message format and `"default"` for the default bag. `assert_session_has_errors_in(error_bag, &keys, format)` selects the bag first. `assert_session_doesnt_have_errors` rejects selected errors; with an empty selection it requires no errors entry at all. `assert_session_has_no_errors` also checks that entry is absent.
 
-For exact messages, numbers and numeric strings are distinct. `assert_session_has_errors` converts boolean expectations to the strings `"1"` and `""` before matching. `assert_session_doesnt_have_errors` uses the original value.
+For exact messages, numbers and numeric strings are distinct. `assert_session_has_errors` converts boolean expectations to the strings `"1"` and `""` before matching. `assert_session_doesnt_have_errors` uses the original value. For an exact message binding with a wildcard field, pass the complete ordered message list for one matching field.
 
 `assert_valid(keys, error_bag, response_key)` accepts `None` to reject all errors, or `Some(&["email"])` to reject errors for selected fields. `assert_invalid(errors, error_bag, response_key)` checks supplied fields and message substrings. `assert_only_invalid` rejects unexpected error fields. These methods inspect JSON when the content type is exactly `application/json`, otherwise they inspect the session. Common arguments are `"default"` and `"errors"`.
 

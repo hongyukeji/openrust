@@ -956,6 +956,45 @@ async fn session_exact_errors_cast_only_boolean_expectations() {
 }
 
 #[tokio::test]
+async fn session_exact_errors_match_wildcard_message_groups() {
+    use serde_json::json;
+
+    let fixture = json!({
+        "body": "ok",
+        "session": {"errors": {"checkout": {
+            "items.0.name": ["required", "too short"],
+            "items.1.name": ["invalid"],
+        }}},
+    });
+    let response = app()
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let group = json!({"items.*.name": ["<li>required</li>", "<li>too short</li>"]});
+    let format = Some("<li>:message</li>");
+    response.assert_session_has_errors_in("checkout", &group, format);
+    fails(&response, |response| {
+        response.assert_session_doesnt_have_errors(&group, format, "checkout");
+    });
+    for messages in [
+        json!("<li>required</li>"),
+        json!(["<li>too short</li>", "<li>required</li>"]),
+        json!(["<li>required</li>", "<li>invalid</li>"]),
+    ] {
+        let binding = json!({"items.*.name": messages});
+        response.assert_session_doesnt_have_errors(&binding, format, "checkout");
+        fails(&response, |response| {
+            response.assert_session_has_errors_in("checkout", &binding, format);
+        });
+    }
+}
+
+#[tokio::test]
 async fn fluent_json_assertions_check_root_and_nested_interactions() {
     use openrust::testing::AssertableJson;
     use serde_json::json;

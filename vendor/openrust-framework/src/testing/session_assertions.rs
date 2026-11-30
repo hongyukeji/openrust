@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use super::TestResponse;
-use crate::support::{Arr, ViewErrorBag};
+use crate::support::{Arr, MessageLookup, ViewErrorBag};
 use serde_json::Value;
 
 impl TestResponse {
@@ -156,17 +156,14 @@ impl TestResponse {
         let bag = bags.get_bag(error_bag);
         for (key, value) in selection(keys) {
             if let Some(key) = key {
-                let expected = match &value {
-                    Value::Bool(true) => Some("1"),
-                    Value::Bool(false) => Some(""),
-                    value => value.as_str(),
+                let expected = match value {
+                    Value::Bool(true) => Value::from("1"),
+                    Value::Bool(false) => Value::from(""),
+                    value => value,
                 };
                 assert!(
-                    bag.get(&key, format)
-                        .into_messages()
-                        .iter()
-                        .any(|message| Some(message.as_str()) == expected),
-                    "Session 缺少错误 {key}: {value}{}",
+                    session_error_contains(bag.get(&key, format), &expected),
+                    "Session 缺少错误 {key}: {expected}{}",
                     self.response_diagnostic()
                 );
             } else {
@@ -207,10 +204,7 @@ impl TestResponse {
         for (key, value) in selected {
             if let Some(key) = key {
                 assert!(
-                    !bag.get(&key, format)
-                        .into_messages()
-                        .iter()
-                        .any(|message| value.as_str() == Some(message.as_str())),
+                    !session_error_contains(bag.get(&key, format), &value),
                     "Session 包含不应出现的错误 {key}: {value}{}",
                     self.response_diagnostic()
                 );
@@ -413,6 +407,17 @@ impl TestResponse {
             serde_json::to_value(bags.get_bag(error_bag).get_messages()).expect("错误消息可序列化");
         assert_only(&messages, errors.unwrap_or(&Value::Null));
         self
+    }
+}
+
+fn session_error_contains(lookup: MessageLookup, expected: &Value) -> bool {
+    match lookup {
+        MessageLookup::Exact(messages) => messages
+            .iter()
+            .any(|message| expected.as_str() == Some(message.as_str())),
+        MessageLookup::Wildcard(groups) => groups
+            .into_values()
+            .any(|messages| super::json_assertions::strict_equal(&Value::from(messages), expected)),
     }
 }
 
