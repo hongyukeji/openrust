@@ -89,15 +89,26 @@ impl Model for Custom {
 }
 impl Model for TableKey {
     fn metadata() -> &'static ModelMetadata {
-        static META: ModelMetadata = ModelMetadata::new("parity_default_keys")
-            .timestamps(None, None)
-            .unique_ids(&["table_key"]);
+        static META: ModelMetadata =
+            ModelMetadata::new("parity_default_keys").timestamps(None, None);
         &META
     }
     state!();
 
     fn new_unique_id(&self) -> DatabaseResult<Option<String>> {
         Ok(Some(self.get_table().to_owned()))
+    }
+
+    fn uses_unique_ids_for_instance(&self) -> bool {
+        !self.unique_ids_for_instance().is_empty()
+    }
+
+    fn unique_ids_for_instance(&self) -> &'static [&'static str] {
+        if self.get_table() == "parity_custom_keys" {
+            &["table_key"]
+        } else {
+            &[]
+        }
     }
 }
 impl Model for Timed {
@@ -1009,7 +1020,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         [1, 2, 3]
     );
     db.statement(
-        "create table parity_custom_keys (table_key varchar(64) primary key)",
+        "create table parity_custom_keys (table_key varchar(64) primary key, label varchar(64))",
         &[],
     )
     .await
@@ -1023,12 +1034,26 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .unwrap();
     assert_eq!(rows[0]["table_key"], "parity_custom_keys".into());
     assert!(query.fill_and_insert(rows).await.unwrap());
+    prototype
+        .new_query()
+        .unwrap()
+        .upsert(
+            vec![[("label".into(), "upserted".into())].into()],
+            &["table_key"],
+            Some(&["label"]),
+        )
+        .await
+        .unwrap();
     assert_eq!(
         db.table("parity_custom_keys")
             .pluck("table_key")
             .await
             .unwrap(),
         ["parity_custom_keys".into()]
+    );
+    assert_eq!(
+        db.table("parity_custom_keys").pluck("label").await.unwrap(),
+        ["upserted".into()]
     );
     assert_eq!(
         ids(q()

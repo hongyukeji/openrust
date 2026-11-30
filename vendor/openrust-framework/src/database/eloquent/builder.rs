@@ -3819,22 +3819,18 @@ impl<M: Model> Builder<'static, M> {
             {
                 columns.push(column.into());
             }
-            let ids = M::unique_ids();
-            let needs_ids = ids
-                .iter()
-                .any(|&column| rows.iter().any(|row| !row.contains_key(column)));
-            let model = needs_ids
-                .then(|| M::new_instance_on(&self.connection, Attributes::new()))
-                .transpose()?;
-            for row in &mut rows {
-                if let Some(model) = &model {
-                    for &column in ids {
+            let model = self.make_with_attributes(Attributes::new())?;
+            if model.uses_unique_ids_for_instance() {
+                for &column in model.unique_ids_for_instance() {
+                    for row in &mut rows {
                         if !row.contains_key(column) {
                             let id = model.new_unique_id()?;
                             row.insert(column.into(), id.map_or(Value::Null, Value::Text));
                         }
                     }
                 }
+            }
+            for row in &mut rows {
                 if let Some(time) = &timestamp {
                     for column in [metadata.created_at, metadata.updated_at]
                         .into_iter()
