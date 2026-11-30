@@ -272,6 +272,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] Kimi 文本估算支持系统指令及多轮历史。Windows x64 Release 回环核对 Responses 和 Messages 的消息顺序、角色、首尾空白及 `text-only` 范围头。网关区分仅接收单条消息的分词驱动和支持历史的 Kimi，保留 xAI、方舟及 Cohere 的单条限制。计数套件 17 项及三语文档通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-kimi-conversation.log` 和 `docs-kimi-conversation.log`。媒体与正式项目实机仍待验收。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
   - [x] Windows x64 Release 回环验证 MiniMax 具名 Responses 连接。两条公开计数入口保留系统指令与三条历史消息，转发真实模型并接受明确零。缺失计数返回 502，四条尝试的生成用量留空。计数套件 17 项及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-minimax-estimate.log` 和 `docs-minimax-estimate.log`。正式项目实机见 E12。[MiniMax 输入 Token 估算](https://platform.minimax.io/docs/api-reference/responses-input-tokens)
   - [x] Kimi 具名连接接入原生 `tokenizers/estimate-token-count`。Windows x64 Release 回环验证 Responses 与 Messages 均保留单条用户文本的首尾空白、转发实际模型、保留明确零、拒绝缺失或负数并记录原生端点。模型须启用 `allow_text_token_count`，超出单条用户文本范围时在出站前拒绝。计数套件 16 项及三语站点通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-kimi-estimate-after-cleanup.log`。实机及更广输入继续核对。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
   - [x] Windows x64 Release 回环验证 Responses 与 Messages 计数在主连接返回负数时直接返回协议对应的 502，在主连接返回 429 且备用连接缺失计数时也返回 502。上游诊断未出现在响应，两类无效回包均记录为 `invalid_upstream_response`，生成用量字段留空。计数套件 15 项通过。日志见 `target/tmp/ai-s01-bedrock-event/g08-count-invalid-release.log`。

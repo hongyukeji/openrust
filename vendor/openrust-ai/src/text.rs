@@ -450,9 +450,14 @@ pub trait TextProvider: Send + Sync {
         false
     }
 
-    /// 此计数仅覆盖裸文本，不含生成请求的协议包装。
+    /// 此计数仅覆盖文本输入，具体支持范围由驱动校验。
     fn relay_count_is_text_only(&self, _endpoint: TextEndpoint) -> bool {
         false
+    }
+
+    /// 是否必须在协议转换前拒绝多条消息或多个内容块。
+    fn relay_count_requires_single_text_block(&self, endpoint: TextEndpoint) -> bool {
+        self.relay_count_is_text_only(endpoint)
     }
 
     /// 原生计数可接收已转换的内联媒体输入。
@@ -1468,6 +1473,12 @@ impl TextProvider for OpenAiTextProvider {
             && matches!(self.protocol, OpenAiProtocol::Responses)
     }
 
+    fn relay_count_requires_single_text_block(&self, endpoint: TextEndpoint) -> bool {
+        self.relay_count_is_text_only(endpoint)
+            && !(matches!(self.protocol, OpenAiProtocol::ChatCompletions)
+                && self.connection.kimi_token_estimation())
+    }
+
     fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {
         if self.relay_count_is_text_only(endpoint) {
             if matches!(self.protocol, OpenAiProtocol::Xai) {
@@ -1483,6 +1494,11 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
+        if self.relay_count_is_text_only(endpoint) && self.connection.kimi_token_estimation()
+            && matches!(self.protocol, OpenAiProtocol::ChatCompletions)
+        {
+            return kimi_count_messages(body).is_none().then_some("Kimi 计数仅接收文本消息和系统指令");
+        }
         (self.relay_count_is_text_only(endpoint) && literal_count_text(body).is_none())
             .then_some("裸文本计数仅接收单条用户文本")
     }
@@ -1496,15 +1512,18 @@ impl TextProvider for OpenAiTextProvider {
                 return self.relay_alpha_search(body, None, None, None).await;
             }
             if self.relay_count_is_text_only(endpoint) {
-                let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
                 let xai = matches!(self.protocol, OpenAiProtocol::Xai);
                 let kimi = !xai && self.connection.kimi_token_estimation();
-                let payload = if xai {
-                    json!({"model":body["model"],"text":text})
-                } else if kimi {
-                    json!({"model":body["model"],"messages":[{"role":"user","content":text}]})
+                let payload = if kimi {
+                    let messages = kimi_count_messages(&body).ok_or(AiError::InvalidPrompt)?;
+                    json!({"model":body["model"],"messages":messages})
                 } else {
-                    json!({"model":body["model"],"text":[text]})
+                    let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
+                    if xai {
+                        json!({"model":body["model"],"text":text})
+                    } else {
+                        json!({"model":body["model"],"text":[text]})
+                    }
                 };
                 let response = self
                     .connection
@@ -2126,6 +2145,50 @@ fn ark_token_count(data: &Value) -> Option<usize> {
         && row["total_tokens"].as_u64() == u64::try_from(tokens.len()).ok()
         && tokens.iter().all(|token| token.as_u64().is_some()))
     .then_some(tokens.len())
+}
+
+fn kimi_count_messages(body: &Value) -> Option<Vec<Value>> {
+    if body.as_object()?.iter().any(|(key, value)| {
+        !value.is_null() && !matches!(key.as_str(), "model" | "input" | "instructions")
+    }) {
+        return None;
+    }
+    let mut messages = Vec::new();
+    if !body["instructions"].is_null() {
+        messages.push(json!({"role":"system","content":body["instructions"].as_str()?}));
+    }
+    if let Some(text) = body["input"].as_str() {
+        messages.push(json!({"role":"user","content":text}));
+        return Some(messages);
+    }
+    let input = body["input"].as_array().filter(|input| !input.is_empty())?;
+    for message in input {
+        let role = message["role"].as_str()?;
+        if !matches!(role, "system" | "user" | "assistant")
+            || message.get("type").is_some_and(|kind| kind != "message")
+            || message.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "role" | "content"))
+        {
+            return None;
+        }
+        let content = &message["content"];
+        let text = if let Some(text) = content.as_str() {
+            text.to_owned()
+        } else {
+            let mut text = String::new();
+            for part in content.as_array().filter(|parts| !parts.is_empty())? {
+                let kind = part["type"].as_str()?;
+                if !(kind == "input_text" || (role == "assistant" && kind == "output_text"))
+                    || part.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "text"))
+                {
+                    return None;
+                }
+                text.push_str(part["text"].as_str()?);
+            }
+            text
+        };
+        messages.push(json!({"role":role,"content":text}));
+    }
+    Some(messages)
 }
 
 pub(crate) fn literal_count_text(body: &Value) -> Option<&str> {

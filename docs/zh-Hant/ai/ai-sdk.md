@@ -196,7 +196,7 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 使用火山方舟時，為採用 `ark` 連線的公開模型設定 `allow_text_token_count: true`。兩條路徑都將單條使用者文字交給原生 `tokenization` API，並回傳 `Token-Count-Scope: text-only`。自訂 OpenAI 相容的方舟連線可在供應商設定中啟用 `ark_tokenization`。[方舟斷詞 API](https://docs.volcengine.com/docs/ark/tokenization-api)
 
-Kimi 使用 `kimi` 連線和 `MOONSHOT_API_KEY`，並在公開模型上啟用 `allow_text_token_count`。兩個入口都向 Kimi 的 `tokenizers/estimate-token-count` 傳送一則使用者訊息，並透過 `Token-Count-Scope: text-only` 標示估算範圍。可用 `KIMI_URL` 覆寫連線基礎網址。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
+Kimi 使用 `kimi` 連線和 `MOONSHOT_API_KEY`，並在公開模型上啟用 `allow_text_token_count`。兩個入口都向 Kimi 的 `tokenizers/estimate-token-count` 傳送系統指令及依原順序排列的文字訊息，並透過 `Token-Count-Scope: text-only` 標示估算範圍。可用 `KIMI_URL` 覆寫連線基礎網址。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
 
 使用 MiniMax 估算對話 Token 時，將具名連線設為 `driver: "openai"`、`url: "https://api.minimax.io/v1"` 和 `key_env: "MINIMAX_API_KEY"`。將公開模型對應至 `MiniMax-M3.1-Flash`，並啟用 `responses/input_tokens` 和 `messages/count_tokens`。兩個入口都將對話歷史和系統指令交給 MiniMax 的 Responses 計數端點。[MiniMax 輸入 Token 估算](https://platform.minimax.io/docs/api-reference/responses-input-tokens)
 

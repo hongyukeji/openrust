@@ -1313,7 +1313,7 @@ async fn relay_request(
             && target.provider.supports_chat_reasoning_replay();
         // Messages 转换会合并相邻文本块，裸文本计数必须在转换前校验。
         if endpoint == TextEndpoint::CountMessageTokens
-            && target.provider.relay_count_is_text_only(upstream_endpoint)
+            && target.provider.relay_count_requires_single_text_block(upstream_endpoint)
         {
             let Some([message]) = payload
                 .get("messages")

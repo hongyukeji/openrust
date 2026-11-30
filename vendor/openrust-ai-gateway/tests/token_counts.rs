@@ -1592,6 +1592,16 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
         axum::routing::post(|headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
             assert_eq!(headers["authorization"], "Bearer kimi-fixture");
             let body: Value = serde_json::from_slice(&bytes).unwrap();
+            if body["messages"][0]["role"] == "system" {
+                assert_eq!(body, json!({"model":"kimi-k3.1-pro","messages":[
+                    {"role":"system","content":" 指令 "},
+                    {"role":"user","content":" 第一轮 "},
+                    {"role":"assistant","content":" 回复 "},
+                    {"role":"user","content":" 第二轮 "},
+                ]}));
+                return ([(http::header::CONTENT_TYPE, "application/json")],
+                    json!({"data":{"total_tokens":12}}).to_string());
+            }
             let text = body["messages"][0]["content"].as_str().unwrap();
             assert_eq!(body, json!({"model":"kimi-k3.1-pro","messages":[{"role":"user","content":text}]}));
             let response = match text {
@@ -1614,18 +1624,17 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
         ("/v1/responses/input_tokens", true),
         ("/v1/messages/count_tokens", false),
     ] {
-        for (model, text, system, status, count) in [
-            ("kimi-count", "  原文 ", None, StatusCode::OK, Some(8)),
-            ("kimi-count", "zero", None, StatusCode::OK, Some(0)),
-            ("kimi-count", "negative", None, StatusCode::BAD_GATEWAY, None),
-            ("kimi-count", "missing", None, StatusCode::BAD_GATEWAY, None),
-            ("kimi-count", "blocked", Some("system"), StatusCode::BAD_REQUEST, None),
-            ("kimi-default", "blocked", None, StatusCode::BAD_REQUEST, None),
+        for (model, text, status, count) in [
+            ("kimi-count", "  原文 ", StatusCode::OK, Some(8)),
+            ("kimi-count", "zero", StatusCode::OK, Some(0)),
+            ("kimi-count", "negative", StatusCode::BAD_GATEWAY, None),
+            ("kimi-count", "missing", StatusCode::BAD_GATEWAY, None),
+            ("kimi-default", "blocked", StatusCode::BAD_REQUEST, None),
         ] {
             let body = if responses {
-                json!({"model":model,"input":text,"instructions":system})
+                json!({"model":model,"input":text})
             } else {
-                json!({"model":model,"messages":[{"role":"user","content":text}],"system":system})
+                json!({"model":model,"messages":[{"role":"user","content":text}]})
             };
             let request = http::Request::post(path)
                 .header("authorization", "Bearer kimi-caller")
@@ -1638,10 +1647,28 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
                 assert_eq!(response.json::<Value>()?["input_tokens"], count);
             }
         }
+        let history = json!([
+            {"role":"user","content":" 第一轮 "},
+            {"role":"assistant","content":" 回复 "},
+            {"role":"user","content":" 第二轮 "},
+        ]);
+        let body = if responses {
+            json!({"model":"kimi-count","input":history,"instructions":" 指令 "})
+        } else {
+            json!({"model":"kimi-count","messages":history,"system":" 指令 "})
+        };
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer kimi-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(response.headers()["token-count-scope"], "text-only");
+        assert_eq!(response.json::<Value>()?["input_tokens"], 12);
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
     let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(rows.len(), 8);
+    assert_eq!(rows.len(), 10);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizers/estimate-token-count"
             && row["context"]["input_tokens"].is_null()

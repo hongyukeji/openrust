@@ -196,7 +196,7 @@ Both endpoints also support Vertex AI and send `CountTokens` requests to the pub
 
 For Volcengine Ark, set `allow_text_token_count` to `true` on a public model using the `ark` provider. Both endpoints send a single user text to Ark’s native `tokenization` API and return `Token-Count-Scope: text-only`. A custom OpenAI-compatible Ark connection can enable `ark_tokenization` in its provider configuration. [Ark Tokenization API](https://docs.volcengine.com/docs/ark/tokenization-api)
 
-For Kimi, use the `kimi` connection with `MOONSHOT_API_KEY` and enable `allow_text_token_count` on the public model. Both endpoints send one user message to Kimi’s `tokenizers/estimate-token-count` API and return its estimate with `Token-Count-Scope: text-only`. Use `KIMI_URL` to override the connection base URL. [Kimi Estimate Tokens](https://platform.kimi.ai/docs/api/estimate)
+For Kimi, use the `kimi` connection with `MOONSHOT_API_KEY` and enable `allow_text_token_count` on the public model. Both endpoints send system instructions and ordered text messages to Kimi’s `tokenizers/estimate-token-count` API and return its estimate with `Token-Count-Scope: text-only`. Use `KIMI_URL` to override the connection base URL. [Kimi Estimate Tokens](https://platform.kimi.ai/docs/api/estimate)
 
 For MiniMax conversation estimates, configure a named connection with `driver: "openai"`, `url: "https://api.minimax.io/v1"`, and `key_env: "MINIMAX_API_KEY"`. Map a public model to `MiniMax-M3.1-Flash` with the `responses/input_tokens` and `messages/count_tokens` endpoints. Both send the conversation history and system instructions to MiniMax’s Responses count endpoint. [MiniMax Estimate Input Tokens](https://platform.minimax.io/docs/api-reference/responses-input-tokens)
 
