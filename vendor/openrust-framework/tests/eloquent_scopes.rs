@@ -1027,6 +1027,22 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
     assert_eq!(projected.len(), 1);
     assert_eq!(projected[0].get_key(), None);
     assert_eq!(q().find_sole(1).await.unwrap().get_key(), Some(&1.into()));
+    assert_eq!(
+        q().select(["tenant"])
+            .find_sole([1, 1, 2])
+            .await
+            .unwrap()
+            .get_key(),
+        None
+    );
+    assert!(matches!(
+        q().find_sole(Vec::<i64>::new()).await,
+        Err(DatabaseError::ModelNotFound("parity_scope_items"))
+    ));
+    assert!(matches!(
+        q().without_global_scope("tenant").find_sole([1, 2]).await,
+        Err(DatabaseError::MultipleModelsFound { count: 2, .. })
+    ));
     assert!(matches!(
         q().find_sole(2).await,
         Err(DatabaseError::ModelNotFound("parity_scope_items"))

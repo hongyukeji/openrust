@@ -3741,9 +3741,9 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
-    /// 按主键查询，要求恰有一条符合当前查询条件的记录。
+    /// 按单个主键或主键列表查询，要求恰有一条符合当前查询条件的记录。
     #[track_caller]
-    pub fn find_sole(mut self, key: impl Into<Value>) -> impl Future<Output = DatabaseResult<M>> {
+    pub fn find_sole(mut self, key: impl Into<Key>) -> impl Future<Output = DatabaseResult<M>> {
         with_query_caller(std::panic::Location::caller(), async move {
             self.where_key(key);
             self.sole().await
