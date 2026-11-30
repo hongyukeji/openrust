@@ -176,6 +176,7 @@
   - [x] OpenRouter 语音合成。使用 `OPENROUTER_AUDIO_MODEL` 选择语音模型并复用现有 OpenRouter Bearer 连接。Windows x64 回环经 `Audio::generate_with` 核对 `/audio/speech`、模型、音色、WAV 格式和返回字节。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-speech-windows.log`。正式模型实测见 E11。[OpenRouter Audio API](https://openrouter.ai/blog/announcements/announcing-audio-apis/)
   - [x] OpenRouter 语音转录。使用 `OPENROUTER_TRANSCRIPTION_MODEL` 配置模型。Windows x64 回环通过公开 `Transcription` 入口复用私有 Storage 中的 WAV，验证 multipart、语言、Bearer 认证、转录文本、时长和 Token 用量。说话人区分请求在出站前拒绝。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-transcription-windows.log`。正式模型实测见 E11。[OpenRouter 转录协议](https://openrouter.ai/blog/tutorials/transcription-on-openrouter/)
 - [ ] **S20 18 语运行时验收**。核对剩余工具 Schema、运维错误、HTTP／SSE 文案、应用覆写、回退、并发和 Worker 语言作用域。
+  - [x] 同一 Windows x64 Release 测试制品在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 分别通过三项回归，覆盖组织成本报表更正、本地化错误及后台响应过期后的账务核对。PostgreSQL 和 MySQL 每项使用独立临时数据库。写入触发器与历史缺行注入仍由 SQLite 用例验收。
   - [x] 账单重试时检查已保存版本的明细和汇总数量。Windows x64 Release 经 Artisan 实测历史版本分别缺少明细或汇总时拒绝重复导入并显示对应日语提示。另补验 SQLite 跳过分页写入时整笔回滚和正常重试。
   - [x] 账单主记录、明细、汇总和分页上传记录的未保存诊断接入 18 语资源。Windows x64 Release 经 Artisan 和 SQLite 触发器验证四条日语拒绝路径，五张账单表在每次拒绝后行数一致，解除触发后重试成功。
   - [x] 账单汇总和分页导入的四类诊断接入 18 语资源。Windows x64 Release 经 Artisan 验证日语下的重复汇总、缺少分页、分页元数据冲突及同页内容冲突。原有分页进度保留，后续补页和版本更正通过。见[网关 Artisan 命令帮助](README.md#ai-07-网关-artisan-命令帮助)。

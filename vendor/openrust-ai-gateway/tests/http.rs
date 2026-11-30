@@ -34,7 +34,14 @@ async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
     let database = files.path().join("costs.sqlite");
     fs::File::create(&database)?;
     let env_file = files.path().join("gateway.env");
-    fs::write(&env_file, "AI_GATEWAY_ENABLED=true\nOPENAI_ADMIN_API_KEY=fixture\nCALLER_GENERAL=general\nCALLER_LIMITED=limited\nCALLER_OTHER=other\n")?;
+    fs::write(
+        &env_file,
+        concat!(
+            "AI_GATEWAY_ENABLED=true\nOPENAI_ADMIN_API_KEY=fixture\n",
+            "CALLER_GENERAL=general\nCALLER_LIMITED=limited\nCALLER_OTHER=other\n",
+            "BACKGROUND_TEST_PREFIX=ocl_\n",
+        ),
+    )?;
     let mut app = background_app(&env_file, &database)?;
     let overrides = app.app().lang_path("vendor/ai-gateway/fr");
     fs::create_dir_all(&overrides)?;

@@ -1127,6 +1127,8 @@ OpenAI 组织成本报表的上游 HTTP 状态、无效报表和分页游标错�
 
 重放相同账单版本时核对已保存的明细与汇总数量。Windows x64 Release 通过 SQLite 构造分别缺少一行明细和汇总的历史版本，经 Artisan 检查日语诊断与退出码 1。测试也验证分页写入被跳过时整笔回滚，重试后五张账单表各新增一行。组织成本报表与后台响应过期对账三项回归通过。证据见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-billing-replay.log` 和 `windows-release-billing-replay-expiry.log`。
 
+账务三项回归经同一 Windows x64 Release 测试制品在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 通过，覆盖组织成本断点恢复与更正、命令本地化和后台响应过期对账。首轮复用 PostgreSQL 夹具库时，第二项迁移失败。改为每项启动独立临时数据库后通过，验收结束移除临时容器和数据卷。SQLite 专用夹具覆盖触发器跳过写入及历史缺行注入。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `billing-replay-release-*.log` 和 `windows-release-billing-replay-databases.log`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。
