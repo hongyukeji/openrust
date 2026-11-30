@@ -128,7 +128,7 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
                     ai["providers"][name] = json!({
                         "driver":"openai-compatible",
                         "url":format!("https://{name}.fixture.invalid/v1"),
-                        "models":{"embeddings":{"default":"fixture","dimensions":2}}
+                        "models":{"embeddings":{"default":"first-model","dimensions":2}}
                     });
                 }
                 ai["caching"]["embeddings"]["store"] = "vectors".into();
@@ -138,7 +138,7 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
             .with_routing(Routing::default().web(|| {
                 Route::get("/probe", || async {
                     let targets = || [
-                        ProviderTarget::new("primary").with_model("first-model"),
+                        ProviderTarget::new("primary"),
                         ProviderTarget::new("backup").with_model("second-model"),
                     ];
                     for expected_usage in [Some(3), None] {
@@ -186,6 +186,14 @@ async fn embeddings_fail_over_only_on_retryable_provider_errors() -> TestResult 
     });
     app.get("/probe").await?.assert_ok();
     events.assert_dispatched_times(EmbeddingsFailedOver::NAME, 2);
+    for event in events.dispatched(EmbeddingsFailedOver::NAME) {
+        let event = (event.as_ref() as &dyn std::any::Any)
+            .downcast_ref::<EmbeddingsFailedOver>()
+            .unwrap();
+        assert_eq!(event.provider, "primary");
+        assert_eq!(event.model.as_deref(), Some("first-model"));
+        assert_eq!(event.error, AiError::ProviderRateLimited);
+    }
     assert_eq!(*calls.lock().unwrap(), [
         "primary.fixture.invalid", "backup.fixture.invalid", "primary.fixture.invalid",
         "primary.fixture.invalid",

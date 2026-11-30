@@ -28,7 +28,7 @@ async fn reranking_failover_preserves_model_selection_and_terminal_errors() -> T
                     ai["providers"][name] = json!({
                         "driver":"cohere",
                         "url":format!("https://{name}.fixture.invalid/v2"),
-                        "models":{"reranking":{"default":"fixture"}}
+                        "models":{"reranking":{"default":"first-model"}}
                     });
                 }
                 Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"})),
@@ -38,7 +38,7 @@ async fn reranking_failover_preserves_model_selection_and_terminal_errors() -> T
                 Route::get("/probe", || async {
                     let pending = || {
                         Reranking::of(["first", "second"]).unwrap().limit(1).with_providers([
-                            ProviderTarget::new("primary").with_model("first-model"),
+                            ProviderTarget::new("primary"),
                             ProviderTarget::new("backup").with_model("second-model"),
                         ])
                     };
@@ -78,6 +78,13 @@ async fn reranking_failover_preserves_model_selection_and_terminal_errors() -> T
     });
     app.get("/probe").await?.assert_ok();
     events.assert_dispatched_times(RerankingFailedOver::NAME, 1);
+    let recorded = events.dispatched(RerankingFailedOver::NAME);
+    let event = (recorded[0].as_ref() as &dyn std::any::Any)
+        .downcast_ref::<RerankingFailedOver>()
+        .unwrap();
+    assert_eq!(event.provider, "primary");
+    assert_eq!(event.model.as_deref(), Some("first-model"));
+    assert_eq!(event.error, AiError::ProviderRateLimited);
     assert!(calls.lock().unwrap().iter().map(|(host, model)| (host.as_str(), model.as_str())).eq([
         ("primary.fixture.invalid", "first-model"), ("backup.fixture.invalid", "second-model"),
         ("primary.fixture.invalid", "first-model"), ("primary.fixture.invalid", "explicit"),

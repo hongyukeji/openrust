@@ -244,19 +244,24 @@ impl PendingEmbeddingsGeneration {
         model: Option<&str>,
     ) -> AiResult<EmbeddingsResponse> {
         if provider.is_some() || model.is_some() || self.providers.is_empty() {
-            return self.generate_attempt(provider, model).await;
+            return self.generate_attempt(provider, model, None).await;
         }
         let mut targets = self.providers.iter().peekable();
         while let Some(target) = targets.next() {
+            let mut attempted_model = None;
             let result = self
-                .generate_attempt(Some(&target.provider), target.model.as_deref())
+                .generate_attempt(
+                    Some(&target.provider),
+                    target.model.as_deref(),
+                    Some(&mut attempted_model),
+                )
                 .await;
             match result {
                 Err(error) if targets.peek().is_some() && error.allows_provider_failover() => {
                     crate::events::dispatch_embeddings_failover(
                         crate::events::EmbeddingsFailedOver {
                             provider: target.provider.clone(),
-                            model: target.model.clone(),
+                            model: attempted_model,
                             error,
                         },
                     )
@@ -272,6 +277,7 @@ impl PendingEmbeddingsGeneration {
         &self,
         provider: Option<&str>,
         model: Option<&str>,
+        attempted_model: Option<&mut Option<String>>,
     ) -> AiResult<EmbeddingsResponse> {
         self.validate(model)?;
         let manager = Ai::manager()?;
@@ -288,6 +294,9 @@ impl PendingEmbeddingsGeneration {
                     .and_then(|provider| provider.default_embeddings_model().ok())
                     .map(str::to_owned)
             });
+            if let Some(attempted_model) = attempted_model {
+                attempted_model.clone_from(&model);
+            }
             return fake.respond(RecordedEmbeddings {
                 inputs: self.inputs.clone(),
                 dimensions,
@@ -302,6 +311,9 @@ impl PendingEmbeddingsGeneration {
             None => provider.default_embeddings_model()?,
         };
         let model = provider.normalize_embeddings_model(model)?;
+        if let Some(attempted_model) = attempted_model {
+            *attempted_model = Some(model.to_owned());
+        }
         let prompt = EmbeddingsPrompt {
             inputs: &self.inputs,
             model,

@@ -106,18 +106,24 @@ impl PendingReranking {
         model: Option<&str>,
     ) -> AiResult<RerankingResponse> {
         if provider.is_some() || model.is_some() || self.providers.is_empty() {
-            return self.rerank_attempt(query, provider, model).await;
+            return self.rerank_attempt(query, provider, model, None).await;
         }
         let mut targets = self.providers.iter().peekable();
         while let Some(target) = targets.next() {
+            let mut attempted_model = None;
             let result = self
-                .rerank_attempt(query, Some(&target.provider), target.model.as_deref())
+                .rerank_attempt(
+                    query,
+                    Some(&target.provider),
+                    target.model.as_deref(),
+                    Some(&mut attempted_model),
+                )
                 .await;
             match result {
                 Err(error) if targets.peek().is_some() && error.allows_provider_failover() => {
                     crate::events::dispatch_reranking_failover(crate::events::RerankingFailedOver {
                         provider: target.provider.clone(),
-                        model: target.model.clone(),
+                        model: attempted_model,
                         error,
                     })
                     .await;
@@ -133,6 +139,7 @@ impl PendingReranking {
         query: &str,
         provider: Option<&str>,
         model: Option<&str>,
+        attempted_model: Option<&mut Option<String>>,
     ) -> AiResult<RerankingResponse> {
         if query.trim().is_empty() {
             return Err(AiError::InvalidPrompt);
@@ -154,6 +161,9 @@ impl PendingReranking {
                     .ok()
                     .and_then(|provider| provider.default_reranking_model().ok().map(str::to_owned))
             });
+            if let Some(attempted_model) = attempted_model {
+                attempted_model.clone_from(&model);
+            }
             return fake.respond(RecordedReranking {
                 documents: self.documents.clone(),
                 query: query.into(),
@@ -168,6 +178,9 @@ impl PendingReranking {
             Some(model) => model,
             None => provider.default_reranking_model()?,
         };
+        if let Some(attempted_model) = attempted_model {
+            *attempted_model = Some(model.to_owned());
+        }
         let response = provider
             .rerank(RerankingPrompt {
                 documents: &self.documents,

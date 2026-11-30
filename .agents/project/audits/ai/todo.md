@@ -523,6 +523,7 @@
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
   - [x] 重排序支持按具名连接列表回退及 `RerankingFailedOver`。Windows x64 Release HTTP 夹具验证 429 切换、401 终止、显式连接和模型覆盖，以及原始文档索引。重排序三项与三语站点通过。
+  - [x] 向量与重排序回退事件记录实际尝试的模型。Windows x64 Release HTTP 测试使用首选连接的默认模型，核对出站请求及两个事件的连接、模型与 429 错误。向量缓存和重排序共六项通过，日志见 `target/tmp/ai-s20-cost-upstream/windows-release-retrieval-event-model.log`。
   - [x] 文本向量生成支持按连接列表回退及 `EmbeddingsFailedOver`。Windows x64 Release HTTP 消费者验证 429 切换、401 结束、按连接选择模型及备用缓存复用。独立 SQLite Worker 恢复排队连接列表。三套件五项及三语文档通过。
   - [x] Windows x64 Release 独立 SQLite Worker 实测排队向量回退。两项相同任务的首选模型均返回 429，备用模型只收到一次请求。首次回调收到上游向量及 7 输入 Token，第二次回调使用同模型的缓存向量。排队 Fake 记录两个具名目标及其顺序。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-queued-embedding-failover-retry.log`。
   - [x] 补齐 `RerankingResponse` 的首项、计数与顺序遍历。Windows x64 Release HTTP 回环验证上游顺序、原文索引、借用和按值遍历。两项重排序测试和三语文档通过。
