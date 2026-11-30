@@ -1384,6 +1384,16 @@ F08 复核了三条链路保存的 Matrix 证据。SDK 回环三轮均报告 `ma
 
 本地网关的四次尝试均使用 `matrix-private`，每笔 8 输入和 2 输出 Token 对应成本 0.012 USD、应收 0.024 USD。普通工具两轮、结构化 SSE 和 Anthropic 转换合计成本 0.048 USD、应收 0.096 USD，无待定金额，每次尝试各一笔成本和应收。SDK 真实直连记录及独立供应商账单仍待授权环境核对。复核脚本及日志见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f08_matrix_verify.py` 和 `f08-matrix-verify.log`。
 
+复跑原始证据的协议和账务校验均通过。F08 按 Matrix 任务及其账期核对，保留以下证据边界。
+
+| 路径 | 已能复算 | 关闭 F08 所需证据 |
+| --- | --- | --- |
+| F05 SDK 直连 | 合成 Responses 服务的三轮模型、工具调用 ID 与用量。 | 真实供应商的同一 Matrix 任务记录，包含实际模型、请求标识、各轮用量及账期。 |
+| F06 授权 Sub2API | 三轮 `gpt-6.1-sol` 的组合字段关联及 0.000834 USD 下游实收。 | 对应上游账号或项目和账期的独立供应商成本记录。 |
+| F07 本地网关 | 四次夹具路由尝试的应用价表、成本和应收。 | 保留夹具价表口径，真实上游金额按供应商账单口径核对。 |
+
+DeepSeek 正式导出的四次请求与 0.00293336 CNY 成本用于该供应商的独立 [网关账单验收](#gw-04-deepseek-正式用量与小时账单)。该证据对应 `deepseek-flash` 的 Messages 小时报表，Matrix 实测使用 Sub2API 的 `gpt-6.1-sol` Responses。供应商报表只有汇总粒度时，保留实际账期与支持的关联粒度。复跑日志见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f08-current-evidence-matrix.log` 和 `f08-current-evidence-billing.log`。
+
 F02 使用包含 949ddfad6 迁移修复的 Windows x64 Release 网关，实测网关开关和无版本路径开关的四种组合。Artisan 在缓存前后返回相同的方法、路径及处理器。启用网关时共有 89 条默认路由记录，开启无版本路径后额外注册 39 条根路径，每条与对应 /v1 路径共享处理器。关闭网关时两种无版本路径设置均为零。另核对 Responses 取消在根路径和 Codex 路径可用，读取和删除资源仅位于 /v1。完整机器清单位于 target/tmp/ai-f03-1d24ab7ba/f02-route-matrix/evidence.json。逐端点的运行授权、归属和支持限制仍开放。
 
 预发布迁移沿用框架现有压缩迁移的建库思路，保留 Rust 源码和 Artisan 反向迁移。SDK 合并为会话、消息与审批一份迁移。网关按托管 Key、用量与配额、计费和资源分为四份，把后续加列和索引并入建表。逐表比对了 24 个表定义。Windows x64、Rust 1.95.0 和 SQLite 实测应用发布五份迁移、同名应用覆盖、三个独立数据库连接、二次运行及回滚。SDK 两条会话回归和三语站点与 Chrome 12 项通过。日志位于 target/tmp/ai-f03-1d24ab7ba/ai-squash-*.log。此前 40 份迁移的证据对应旧源码快照。曾应用拆分迁移的预发布开发库使用独立新库。
