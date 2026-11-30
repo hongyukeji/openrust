@@ -54,6 +54,8 @@ Use `lazy(count)`, `lazy_by_id(count, column, alias)` or `lazy_by_id_desc` to co
 
 `select` sets the projection and `add_select` extends it. Columns accept an `as` alias. Use `distinct()` to remove duplicate rows. The dialect quotes identifiers and applies the connection's table prefix. Pass a trusted expression explicitly with `select_raw` or `Db::raw`. Bind values separately and select identifiers from application-defined names.
 
+Use `select_expression(expression, alias)` on Query Builder or an Eloquent query to append a trusted expression with bound values and a dialect-quoted alias.
+
 ### Index hints {#index-hints}
 
 The last index hint on a query takes effect. MySQL and MariaDB support `use_index`, `force_index`, and `ignore_index`, with one name or a comma-separated list. SQL Server applies `force_index` to a single index and combines it with any row-lock hints on the same table. SQLite applies `force_index` to a single index other than `PRIMARY`. SQL Server and SQLite ignore the other two methods. PostgreSQL ignores all three. Use index names defined by the application.

@@ -417,6 +417,18 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         Value::from(10)
     );
     assert_eq!(hidden().raw_value("id", vec![]).await.unwrap(), Value::Null);
+    let projected = q()
+        .select(["id"])
+        .select_expression(
+            query::Expression::new("id + ?").with_bindings(vec![9.into()]),
+            "offset_id",
+        )
+        .unwrap()
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(projected.len(), 1);
+    assert_eq!(projected[0].get_attribute("offset_id"), Some(&10.into()));
     assert_eq!(
         q().order_by("id", "asc").implode("id", "|").await.unwrap(),
         "1"

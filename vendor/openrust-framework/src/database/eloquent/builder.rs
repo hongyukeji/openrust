@@ -776,6 +776,16 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self.select_relation_columns(columns)
     }
 
+    /// 为模型查询追加带别名的表达式。
+    pub fn select_expression(
+        mut self,
+        expression: query::Expression,
+        alias: &str,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.select_expression(expression, alias)?;
+        Ok(self)
+    }
+
     /// 对模型查询的投影去重。
     #[must_use]
     pub fn distinct(mut self) -> Self {

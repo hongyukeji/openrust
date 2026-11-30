@@ -54,6 +54,8 @@ async fn process_by_id(db: &Connection) -> DatabaseResult<bool> {
 
 用 `select` 指定傳回欄位，用 `add_select` 附加欄位。欄名支援 `as` 別名。`distinct()` 去除重複資料列。語法編譯器引用識別字並套用連線的資料表前綴。用 `select_raw` 或 `Db::raw` 明確傳入受信任的運算式。值個別繫結，識別字從應用程式預先定義的名稱中選擇。
 
+在 Query Builder 或 Eloquent 查詢上用 `select_expression(expression, alias)` 附加帶繫結值的受信任運算式，別名依資料庫方言引用。
+
 ### 索引提示 {#index-hints}
 
 同一查詢以最後設定的索引提示為準。MySQL 和 MariaDB 支援 `use_index`、`force_index` 及 `ignore_index`，可指定單一名稱或以逗號分隔的多個名稱。SQL Server 的 `force_index` 接收單一索引，並與同表的資料列鎖定提示合併。SQLite 的 `force_index` 對單一非 `PRIMARY` 索引生效。SQL Server 與 SQLite 忽略其餘兩種方法。PostgreSQL 忽略這三種提示。請使用應用程式定義的索引名稱。

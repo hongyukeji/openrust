@@ -134,8 +134,7 @@ impl Builder<'_> {
 
     pub fn select_sub(self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
         let query = self.subquery_expression(query)?;
-        let alias = self.grammar.column(alias)?;
-        Ok(self.select_raw(&format!("({}) as {alias}", query.sql), query.bindings))
+        self.select_expression(query, alias)
     }
 
     pub(in crate::database) fn select_exists(

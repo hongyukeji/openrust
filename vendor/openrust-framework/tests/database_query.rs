@@ -49,6 +49,37 @@ async fn query_metadata_reports_explicit_projection_and_outer_union_pagination()
 }
 
 #[tokio::test]
+async fn select_expression_preserves_alias_and_bindings() {
+    let driver = std::env::var("SELECT_EXPRESSION_DRIVER").unwrap_or_else(|_| "sqlite".into());
+    let db = match driver.as_str() {
+        "sqlite" => connection(json!({"driver":"sqlite","database":":memory:"})),
+        "pgsql" => connection(json!({"url":std::env::var("TEST_POSTGRES_URL").unwrap()})),
+        "mysql" => connection(json!({"url":std::env::var("TEST_MYSQL_URL").unwrap()})),
+        _ => panic!("未知验收驱动 {driver}"),
+    };
+    db.statement("create table projection_items (id bigint)", &[])
+        .await
+        .unwrap();
+    db.statement("insert into projection_items values (1), (2)", &[])
+        .await
+        .unwrap();
+    let query = db
+        .table("projection_items")
+        .select(["id"])
+        .r#where("id", "=", 2)
+        .select_expression(
+            Expression::new("id + ?").with_bindings(vec![40.into()]),
+            "adjusted score",
+        )
+        .unwrap();
+    assert_eq!(query.get_bindings().unwrap(), [40.into(), 2.into()]);
+    let rows = query.get().await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get("id"), Some(&2.into()));
+    assert_eq!(rows[0].get("adjusted score"), Some(&42.into()));
+}
+
+#[tokio::test]
 async fn query_can_dump_bound_sql_and_then_execute() {
     let db = connection(json!({"driver":"sqlite","database":":memory:"}));
     db.statement("create table items (name text)", &[])

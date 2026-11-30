@@ -54,6 +54,8 @@ async fn process_by_id(db: &Connection) -> DatabaseResult<bool> {
 
 用 `select` 指定返回列，用 `add_select` 追加列。列名支持 `as` 别名。`distinct()` 去除重复行。语法编译器引用标识符并应用连接的表前缀。用 `select_raw` 或 `Db::raw` 显式传入可信表达式。值单独绑定，标识符从应用预先定义的名称中选择。
 
+在 Query Builder 或 Eloquent 查询上用 `select_expression(expression, alias)` 追加带绑定值的可信表达式，别名按数据库方言引用。
+
 ### 索引提示 {#index-hints}
 
 同一查询以最后设置的索引提示为准。MySQL 和 MariaDB 支持 `use_index`、`force_index` 和 `ignore_index`，可指定单个或以逗号分隔的多个名称。SQL Server 的 `force_index` 接收一个索引，并与同表的行锁提示合并。SQLite 的 `force_index` 对单个非 `PRIMARY` 索引生效。SQL Server 和 SQLite 忽略其余两种方法。PostgreSQL 忽略这三种提示。请使用应用定义的索引名称。

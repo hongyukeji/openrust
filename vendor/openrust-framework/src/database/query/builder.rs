@@ -313,6 +313,15 @@ impl<'connection> Builder<'connection> {
         self.add_select([Expression::new(sql).with_bindings(bindings)])
     }
 
+    /// 追加带别名的表达式，保留独立绑定。
+    pub fn select_expression(self, expression: Expression, alias: &str) -> DatabaseResult<Self> {
+        let alias = self.grammar.column(alias)?;
+        Ok(self.select_raw(
+            &format!("({}) as {alias}", expression.sql),
+            expression.bindings,
+        ))
+    }
+
     pub fn distinct(mut self) -> Self {
         self.distinct = Distinct::All;
         self
