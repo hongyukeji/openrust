@@ -17,8 +17,8 @@ use openrust_ai::{
     TranscriptionProvider, TranscriptionResponse, TranscriptionUsage, Usage, agent,
 };
 use openrust_ai::{
-    AgentPrompt, FinishReason, StepResponse, StepTextGateway, Tool, ToolCall, ToolDefinition,
-    ToolRequest, ToolStep,
+    AgentPrompt, FinishReason, StepEvent, StepEventStream, StepResponse, StepTextGateway, Tool,
+    ToolCall, ToolDefinition, ToolRequest, ToolStep,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -103,6 +103,29 @@ impl StepTextGateway for CustomMediaProvider {
                 tool_calls,
                 provider_content: None,
             })
+        })
+    }
+
+    fn stream_text_step<'a>(
+        &'a self,
+        prompt: &'a AgentPrompt<'a>,
+        tools: &'a [ToolDefinition],
+        history: &'a [ToolStep],
+    ) -> HttpFuture<'a, AiResult<StepEventStream>> {
+        Box::pin(async move {
+            let response = self.generate_text_step(prompt, tools, history).await?;
+            let delta = response.text.clone().map(StepEvent::TextDelta);
+            let end = StepEvent::Finished {
+                reason: if history.is_empty() {
+                    "tool_calls"
+                } else {
+                    "stop"
+                }
+                .into(),
+                response: Box::new(response),
+            };
+            let events = delta.into_iter().chain([end]).map(Ok);
+            Ok(Box::pin(futures_util::stream::iter(events)) as StepEventStream)
         })
     }
 }
@@ -289,6 +312,28 @@ async fn custom_provider_uses_sdk_generation_entry_points()
                         })
                         .to_response()
                 })?;
+                Route::get("/custom-tool-stream", || async {
+                    agent("通知")
+                        .with_tools(vec![Arc::new(Notice)])
+                        .stream_with(
+                            "何时开放",
+                            PromptOptions {
+                                provider: Some("custom-media"),
+                                ..Default::default()
+                            },
+                        )
+                        .await
+                        .unwrap()
+                        .then(|completed| {
+                            let reply = &completed.response;
+                            assert_eq!(reply.text, "九点开放");
+                            assert_eq!(reply.model, "notice-revision");
+                            assert_eq!(reply.steps.len(), 2);
+                            assert_eq!(reply.usage.prompt_tokens, Some(6));
+                            assert_eq!(reply.usage.completion_tokens, Some(4));
+                        })
+                        .to_response()
+                })?;
                 Route::get("/custom-media", || async {
                     let manager = Ai::manager().unwrap();
                     manager.extend("custom-media", |_| Ok(Arc::new(CustomMediaProvider)));
@@ -345,6 +390,35 @@ async fn custom_provider_uses_sdk_generation_entry_points()
         .collect::<Result<_, _>>()?;
     assert_eq!(frames[2]["delta"], "请阅读");
     assert_eq!(frames[4]["usage"]["prompt_tokens"], 3);
+    assert!(body.ends_with("data: [DONE]\n\n"));
+    let response = app.get("/custom-tool-stream").await?;
+    response.assert_ok();
+    let body = std::str::from_utf8(response.streamed_content())?;
+    let frames: Vec<Value> = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter(|line| *line != "[DONE]")
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    let tool_frames: Vec<_> = frames
+        .iter()
+        .filter(|frame| matches!(frame["type"].as_str(), Some("tool_call" | "tool_result")))
+        .collect();
+    assert_eq!(tool_frames.len(), 2);
+    assert_eq!(tool_frames[0]["call"]["id"], "notice-call");
+    assert_eq!(tool_frames[1]["result"]["id"], "notice-call");
+    assert_eq!(tool_frames[1]["result"]["result"], "九点开放");
+    let step_usage: Vec<_> = frames
+        .iter()
+        .filter(|frame| frame["type"] == "stream_end")
+        .map(|frame| {
+            (
+                frame["usage"]["prompt_tokens"].as_u64(),
+                frame["usage"]["completion_tokens"].as_u64(),
+            )
+        })
+        .collect();
+    assert_eq!(step_usage, [(Some(3), Some(2)); 2]);
     assert!(body.ends_with("data: [DONE]\n\n"));
     Ok(())
 }

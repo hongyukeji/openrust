@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] Windows x64 Release HTTP 集成测试实现公开的 `StepTextGateway::stream_text_step`，经具名 Agent 的正常流式入口验证一次工具请求、原调用 ID 的结果回传和两次模型步骤。原生 SSE 每步各报告 3 输入和 2 输出 Token，完成回调汇总为 6 输入和 4 输出 Token，并保留实际模型。音频套件三项通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-custom-stream-step-release.log`。
   - [x] Windows x64 Release HTTP 集成测试从包根实现 `StepTextGateway::generate_text_step`，通过 `TextProvider::step_text_gateway` 进入具名 Agent 的工具循环。首步返回工具调用，次步收到同一调用 ID 及工具结果，最终响应保留供应商实际模型、两个步骤及合计 6 输入和 4 输出 Token。音频套件三项通过。证据见 `target/tmp/ai-s01-bedrock-event/f01-custom-step-release.log`。
   - [x] 公开 `StreamableAgentResponse::from_events`，补齐自定义 `TextProvider::stream_text` 构造响应的入口。Windows x64 Release HTTP 消费者验证默认 SSE 文本、结束用量和完成回调，音频与 UI 流共四项通过。三语文档站点构建通过。证据见 `target/tmp/ai-s01-bedrock-event/f01-custom-stream-release.log` 和 `target/tmp/ai-f01-approval-docs/custom-stream-build.log`。
   - [x] Windows x64 Release HTTP 集成测试通过 `AiManager::extend` 注册应用自定义驱动。具名 Agent 经公开 `TextProvider` 的默认派发调用 `generate_text`，核对指令、提示和默认模型，应用通过 `AgentResponse::meta` 读取连接和模型。同一驱动的合成、转录及音频套件共三项通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-custom-provider-release.log`。
