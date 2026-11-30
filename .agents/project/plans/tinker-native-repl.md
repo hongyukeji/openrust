@@ -46,6 +46,8 @@ Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续�
 
 复验在一次新增提交后立即让求值进程以状态 17 退出。引擎恢复提示符，重新启动应用后读到已提交的记录。独立 SQLite 连接核对两行数据，并用触发器确认写入顺序恰好为新增、更新、新增。会话最终以状态 0 退出。证据为 `target/tmp/tinker-windows/static-app/` 下的 `verify-eloquent.log`、`verify-eloquent-cross-image.log` 和 `notebook.sqlite`。正式入口仍需验证任意用户表达式与应用模型的同一运行时，以及 Ctrl+C 期间的数据库副作用。
 
+使用同一静态库探针和文件 SQLite，在独立 Windows 控制台送出两次真实 `CTRL_C_EVENT`。第一轮在 Eloquent 写入提交后发信号，第二轮在 `save_in_transaction` 成功且事务仍未提交时发信号。两轮都在写入后用标记文件同步，核对进程确已更换，并用独立 SQLite 连接在信号前后比对记录与触发器日志。已提交记录只出现一次，未提交记录及其触发器日志均未留下。重新初始化应用后，Eloquent 读到已提交记录，`:quit` 返回 0。脚本、日志和数据库分别为同目录的 `verify-database-signal.py`、`verify-database-signal.log` 和 `notebook-signal.sqlite`。正式 Artisan 启动器和面向任意应用模型的接口仍需端到端验收。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
