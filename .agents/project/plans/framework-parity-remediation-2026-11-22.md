@@ -1527,3 +1527,5 @@ Query Builder 和 Eloquent Builder 开放 select_expression，沿用固定 Larav
 Query Builder 的 merge_wheres 接收另一个查询并按原顺序追加 WHERE 条件和绑定。固定 Laravel 的 mergeWheres 保留原条件顺序与连接符。SQLite、PostgreSQL 18.7、MySQL 8.4.13 定向测试核对 AND／OR 的执行结果、双方的绑定覆盖、合并后追加的绑定及来源查询的投影绑定隔离。Windows x64、Rust 1.95.0 的默认 database_query 与 query_bindings 套件报告 30 项和 2 项通过，三语文档内容检查通过。日志见 `target/tmp/test-response-header-contains/merge-wheres-*.log`。[固定 Laravel Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)
 
 Eloquent Builder 开放日期、时间、日、月、年的 AND／OR 条件，委托已有 Query 条件，使全局作用域约束所有分支。PostgreSQL 首轮执行发现 TIME 参数缺少类型化绑定，新增解析和绑定后复验通过。测试夹具独立建表，避免日期列影响既有作用域用例。Windows x64、Rust 1.95.0 的默认查询和模型套件报告 30 项及 3 项通过，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 都通过日期条件及全局作用域专项。三语文档检查通过。日志见 `target/tmp/test-response-header-contains/eloquent-date-parts-*.log`。
+
+PostgreSQL 18.7 的 TIME 参数增加独立连接层回归。Windows x64、Rust 1.95.0 上，原生及模拟预处理都验证午夜、六位小数秒、NULL、无效时间拒绝和失败后的连接可用性。同次也通过既有 TIMESTAMP 双模式回归。日志见 `target/tmp/test-response-header-contains/postgres-time-prepare-modes.log`。

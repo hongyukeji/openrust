@@ -3251,6 +3251,47 @@ async fn timestamp_bindings_run_on_postgres_in_both_prepare_modes() {
 }
 
 #[tokio::test]
+async fn time_bindings_run_on_postgres_in_both_prepare_modes() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    for emulate in [false, true] {
+        let db = connection(json!({"url":url,"emulate_prepares":emulate}));
+        for (input, expected) in [
+            ("00:00:00".into(), "00:00:00".into()),
+            ("12:34:56.123456".into(), "12:34:56.123456".into()),
+            (Value::Null, Value::Null),
+        ] {
+            let rows = db
+                .select("select cast(cast(? as time) as text) as clock", &[input])
+                .await
+                .unwrap();
+            assert_eq!(
+                rows[0].get("clock"),
+                Some(&expected),
+                "emulate_prepares={emulate}"
+            );
+        }
+
+        let invalid = db
+            .select("select cast(? as time)", &["25:00:00".into()])
+            .await
+            .unwrap_err();
+        if emulate {
+            assert!(matches!(invalid, DatabaseError::Driver { .. }));
+        } else {
+            assert!(matches!(
+                invalid,
+                DatabaseError::InvalidQuery("PostgreSQL time parameter")
+            ));
+        }
+        let rows = db.select("select 1 as healthy", &[]).await.unwrap();
+        assert_eq!(rows[0].get("healthy"), Some(&1.into()));
+    }
+}
+
+#[tokio::test]
 async fn postgres_abandoned_transaction_does_not_poison_the_pool() {
     let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
         assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
