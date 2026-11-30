@@ -1714,7 +1714,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                 "output_tokens_details":{"reasoning_tokens":4}}}),
             final_output,
         ].into_iter().map(|response| ("application/json", response.to_string()))
-        .chain([frames, incomplete.clone(), incomplete].into_iter().map(|frames| (
+        .chain([frames.as_slice(), incomplete.as_slice(), incomplete.as_slice(), &incomplete[1..]].into_iter().map(|frames| (
             "text/event-stream",
             frames.iter().map(|frame| format!("data: {frame}\n\n")).collect(),
         )))
@@ -1802,7 +1802,11 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                     }
                     assert!(ended);
                     assert_eq!(&streamed, results);
-                    for tools in [Vec::new(), vec![tool.clone() as Arc<dyn Tool>]] {
+                    for (tools, expected_text) in [
+                        (Vec::new(), "partial"),
+                        (vec![tool.clone() as Arc<dyn Tool>], "partial"),
+                        (vec![tool.clone() as Arc<dyn Tool>], ""),
+                    ] {
                         let mut truncated = agent("").with_tools(tools).stream("truncate").await.unwrap().into_stream();
                         let mut partial = String::new();
                         let mut ends = 0;
@@ -1827,7 +1831,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                                 _ => {}
                             }
                         }
-                        assert_eq!(partial, "partial");
+                        assert_eq!(partial, expected_text);
                         assert_eq!(ends, 1);
                     }
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);

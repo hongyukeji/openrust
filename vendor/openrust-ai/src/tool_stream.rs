@@ -243,7 +243,9 @@ fn events(
                     for data in messages.delta(None, text.clone()).into_iter().flatten() {
                         yield event(&invocation_id, data);
                     }
-                } else if completed.tool_calls.is_empty() {
+                } else if completed.tool_calls.is_empty()
+                    && completed.finish_reason != crate::FinishReason::Length
+                {
                     Err(AiError::InvalidResponse)?;
                 }
             }
