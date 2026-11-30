@@ -2257,6 +2257,27 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 创建模型并抑制本次操作中的模型事件。
+    #[track_caller]
+    pub fn create_quietly(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.create(attributes))
+    }
+
+    /// 在本次创建操作中跳过批量赋值保护。
+    #[track_caller]
+    pub fn force_create(self, attributes: Attributes) -> impl Future<Output = DatabaseResult<M>> {
+        super::concerns::guards_attributes::unguarded(self.create(attributes))
+    }
+
+    /// 跳过批量赋值保护并抑制本次操作中的模型事件。
+    #[track_caller]
+    pub fn force_create_quietly(
+        self,
+        attributes: Attributes,
+    ) -> impl Future<Output = DatabaseResult<M>> {
+        M::without_events(self.force_create(attributes))
+    }
+
     /// 尝试创建模型，唯一键冲突时从写连接查找符合条件的现有模型。
     #[track_caller]
     pub fn create_or_first<'a>(

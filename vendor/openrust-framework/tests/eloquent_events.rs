@@ -590,6 +590,37 @@ async fn verify(config: Json, id: &str) {
         Article::register_model_event(&app, event, Record(log.clone())).unwrap();
     }
     let take = || std::mem::take(&mut *log.lock().unwrap());
+    let forced = Article::query_on(&db)
+        .with_attributes([("id".into(), 501.into())].into(), false)
+        .force_create([("title".into(), "forced".into())].into())
+        .await
+        .unwrap();
+    assert!(forced.state().exists());
+    assert_eq!(forced.get_key(), Some(&501.into()));
+    assert_eq!(take(), [Saving, Creating, Created, Saved]);
+
+    let quiet = Article::query_on(&db)
+        .force_create_quietly([("id".into(), 502.into()), ("title".into(), "cancel".into())].into())
+        .await
+        .unwrap();
+    assert!(quiet.state().exists());
+    assert_eq!(quiet.get_key(), Some(&502.into()));
+    assert!(take().is_empty());
+
+    let guarded = Article::query_on(&db)
+        .create_quietly(
+            [
+                ("id".into(), 900.into()),
+                ("title".into(), "guarded".into()),
+            ]
+            .into(),
+        )
+        .await
+        .unwrap();
+    assert!(guarded.state().exists());
+    assert_ne!(guarded.get_key(), Some(&900.into()));
+    assert!(take().is_empty());
+
     let article = |title: &str| {
         Article::query_on(&db)
             .make([("title".into(), title.into())].into())
