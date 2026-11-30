@@ -549,15 +549,24 @@ impl Builder<'_> {
         or: bool,
         negated: bool,
     ) -> DatabaseResult<Self> {
+        let expression = self.in_sub_expression(column, query, negated)?;
+        self.predicates.raw(or, expression);
+        Ok(self)
+    }
+
+    pub(in crate::database) fn in_sub_expression(
+        &self,
+        column: &str,
+        query: &mut Builder<'_>,
+        negated: bool,
+    ) -> DatabaseResult<Expression> {
         let query = self.subquery_expression(query)?;
         let column = self.grammar.column(column)?;
         let operator = if negated { "not in" } else { "in" };
-        self.predicates.raw(
-            or,
+        Ok(
             Expression::new(format!("{column} {operator} ({})", query.sql))
                 .with_bindings(query.bindings),
-        );
-        Ok(self)
+        )
     }
 
     pub fn where_sub(

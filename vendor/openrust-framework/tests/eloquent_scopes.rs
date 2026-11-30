@@ -380,6 +380,38 @@ async fn model_predicates_respect_global_scopes() {
         .unwrap();
     assert_eq!(ids(negated.get().await.unwrap()), [2]);
 
+    let parent_ids = |query: query::Builder<'static>| {
+        query
+            .from("parity_scope_children")
+            .select(["parent_id"])
+            .r#where("visible", "=", 1)
+    };
+    let parents = || parent_ids(db.table("parity_scope_children"));
+    let unscoped = || q().select(["id"]).without_global_scopes();
+    let mut included = unscoped();
+    included.where_in_sub("id", &mut parents()).unwrap();
+    assert_eq!(ids(included.get().await.unwrap()), [1]);
+
+    let mut excluded = unscoped();
+    excluded.where_not_in_sub("id", &mut parents()).unwrap();
+    assert_eq!(ids(excluded.get().await.unwrap()), [2]);
+
+    let mut from_closure = unscoped();
+    from_closure
+        .r#where("id", "=", 0)
+        .where_in_sub_with("id", parent_ids, true, true)
+        .unwrap();
+    assert_eq!(ids(from_closure.get().await.unwrap()), [2]);
+
+    let mut alternatives = q().select(["id"]);
+    alternatives
+        .r#where("id", "=", 0)
+        .or_where_in_sub("id", &mut parents())
+        .unwrap()
+        .or_where_not_in_sub("id", &mut parents())
+        .unwrap();
+    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+
     let mut raw = q().select(["id"]);
     raw.where_raw("id = ? and tenant <> ?", vec![1.into(), 1.into()]);
     assert!(raw.get().await.unwrap().is_empty());

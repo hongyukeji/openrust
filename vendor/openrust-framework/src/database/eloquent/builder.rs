@@ -671,6 +671,66 @@ impl<'connection, M: Model> Builder<'connection, M> {
         Ok(self)
     }
 
+    /// 检查列值是否在子查询结果中。
+    pub fn where_in_sub(
+        &mut self,
+        column: &str,
+        query: &mut query::Builder<'_>,
+    ) -> DatabaseResult<&mut Self> {
+        self.where_in_sub_boolean(column, query, false, false)
+    }
+
+    /// 检查列值是否不在子查询结果中。
+    pub fn where_not_in_sub(
+        &mut self,
+        column: &str,
+        query: &mut query::Builder<'_>,
+    ) -> DatabaseResult<&mut Self> {
+        self.where_in_sub_boolean(column, query, false, true)
+    }
+
+    /// 用 OR 检查列值是否在子查询结果中。
+    pub fn or_where_in_sub(
+        &mut self,
+        column: &str,
+        query: &mut query::Builder<'_>,
+    ) -> DatabaseResult<&mut Self> {
+        self.where_in_sub_boolean(column, query, true, false)
+    }
+
+    /// 用 OR 检查列值是否不在子查询结果中。
+    pub fn or_where_not_in_sub(
+        &mut self,
+        column: &str,
+        query: &mut query::Builder<'_>,
+    ) -> DatabaseResult<&mut Self> {
+        self.where_in_sub_boolean(column, query, true, true)
+    }
+
+    /// 在当前连接上配置 IN 或 NOT IN 子查询。
+    pub fn where_in_sub_with(
+        &mut self,
+        column: &str,
+        configure: impl FnOnce(query::Builder<'static>) -> query::Builder<'static>,
+        or: bool,
+        negated: bool,
+    ) -> DatabaseResult<&mut Self> {
+        let mut query = configure(self.query.subquery(""));
+        self.where_in_sub_boolean(column, &mut query, or, negated)
+    }
+
+    fn where_in_sub_boolean(
+        &mut self,
+        column: &str,
+        query: &mut query::Builder<'_>,
+        or: bool,
+        negated: bool,
+    ) -> DatabaseResult<&mut Self> {
+        let expression = self.query.in_sub_expression(column, query, negated)?;
+        self.predicates.raw(or, expression);
+        Ok(self)
+    }
+
     /// 比较多列组成的行值。
     pub fn where_row_values(
         &mut self,
