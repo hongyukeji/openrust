@@ -1048,7 +1048,7 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_json_overlaps("preferences->tags", json!(["blue"]))
         .or_where_json_doesnt_overlap("preferences->tags", json!(["green"]));
     let result = overlaps.get().await;
-    if db.get_driver_name() == "mysql" {
+    if matches!(db.get_driver_name(), "mysql" | "mariadb") {
         assert_eq!(ids(result.unwrap()), [1]);
     } else {
         assert!(matches!(
