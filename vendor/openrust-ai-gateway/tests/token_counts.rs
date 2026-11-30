@@ -192,6 +192,18 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                     "project":"fixture-project","location":"us-central1",
                     "storage_prefix":"gs://fixture-bucket/count/","key_env":"VERTEX_COUNT_TOKEN"}}}));
             }
+            if let Some(url) = env.get("MINIMAX_COUNT_URL") {
+                values.insert("ai".into(), json!({"providers":{"minimax-responses":{
+                    "driver":"openai","url":url,"key_env":"MINIMAX_API_KEY"
+                }}}));
+                let gateway = values.get_mut("ai_gateway").unwrap();
+                gateway["models"] = json!({"minimax-count":{
+                    "provider":"minimax-responses","model":"MiniMax-M3.1-Flash",
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                }});
+                gateway["keys"] =
+                    json!({"minimax":{"key_env":"MINIMAX_COUNT_KEY","models":["minimax-count"]}});
+            }
             if env.get("GEMINI_CACHE_COUNT_PEER").is_some() {
                 let connection = match (env.get("TEST_POSTGRES_URL"), env.get("TEST_MYSQL_URL")) {
                     (Some(url), _) => json!({"driver":"pgsql","url":url}),
@@ -2066,6 +2078,86 @@ async fn azure_count_uses_compatible_path_and_preserves_upstream_rejection() -> 
             assert!(!body.to_string().contains("private upstream detail"));
         }
     }
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn minimax_estimates_conversation_history_through_both_protocols() -> Result<(), TestError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/responses/input_tokens",
+        axum::routing::post(|headers: http::HeaderMap, body: axum::body::Bytes| async move {
+            assert_eq!(headers["authorization"], "Bearer minimax-fixture");
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(body["model"], "MiniMax-M3.1-Flash");
+            let result = if body["input"] == "missing" || body["input"][0]["content"] == "missing" {
+                json!({"object":"response.input_tokens"})
+            } else {
+                assert_eq!(body["instructions"], "Count the conversation");
+                assert_eq!(body["input"][0]["role"], "user");
+                assert_eq!(body["input"][0]["content"], "Question");
+                assert_eq!(body["input"][1]["role"], "assistant");
+                assert_eq!(body["input"][1]["content"], "Answer");
+                assert_eq!(body["input"][2]["role"], "user");
+                assert_eq!(body["input"][2]["content"], "Follow-up");
+                assert_eq!(body["input"].as_array().unwrap().len(), 3);
+                json!({"object":"response.input_tokens","input_tokens":0})
+            };
+            ([(http::header::CONTENT_TYPE, "application/json")], result.to_string())
+        }),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("AI_GATEWAY_ENABLED=true\nMINIMAX_COUNT_URL=http://{address}/v1\nMINIMAX_API_KEY=minimax-fixture\nMINIMAX_COUNT_KEY=minimax-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"),
+    )?;
+    let history = json!([
+        {"role":"user","content":"Question"},
+        {"role":"assistant","content":"Answer"},
+        {"role":"user","content":"Follow-up"},
+    ]);
+    for (path, body, expected) in [
+        (
+            "/v1/responses/input_tokens",
+            json!({"model":"minimax-count","instructions":"Count the conversation","input":history}),
+            json!({"object":"response.input_tokens","input_tokens":0}),
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"model":"minimax-count","system":"Count the conversation","messages":history}),
+            json!({"input_tokens":0}),
+        ),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer minimax-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert!(!response.headers().contains_key("token-count-scope"));
+        assert_eq!(response.json::<Value>()?, expected);
+    }
+    for (path, body) in [
+        ("/v1/responses/input_tokens", json!({"model":"minimax-count","input":"missing"})),
+        ("/v1/messages/count_tokens", json!({"model":"minimax-count","messages":[{"role":"user","content":"missing"}]})),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer minimax-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        assert_eq!(app.call(request).await?.status(), StatusCode::BAD_GATEWAY, "{path}");
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(rows.len(), 4);
+    assert!(rows.iter().all(|row| {
+        row["context"]["upstream_endpoint"] == "responses/input_tokens"
+            && row["context"]["input_tokens"].is_null()
+            && row["context"]["output_tokens"].is_null()
+    }));
     upstream.abort();
     Ok(())
 }

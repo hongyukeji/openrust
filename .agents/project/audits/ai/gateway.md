@@ -164,6 +164,8 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 ## GW-03／GW-05 输入 Token 计数与无版本路径
 
+MiniMax 通过具名 `openai` 驱动连接复用 Responses 原生计数转发。将公开模型的端点限定为 `responses/input_tokens` 和 `messages/count_tokens`。Windows x64 Release 回环验收验证 Bearer 凭据、实际模型、系统指令与原样有序历史，保留明确零并拒绝缺失计数，计数尝试的生成用量字段为空。正式项目实机见 E12。[MiniMax 输入 Token 估算](https://platform.minimax.io/docs/api-reference/responses-input-tokens)
+
 Kimi 连接通过 `allow_text_token_count` 对公开模型开放单条用户文本估算。两种公开协议复用已有范围验证，把实际模型与一条用户消息发送到 `tokenizers/estimate-token-count`，读取 `data.total_tokens`，按各自协议返回计数并标注 `Token-Count-Scope: text-only`。Windows x64 Release 回环覆盖明确零、负数、字段缺失及未启用估算，日志核对上游端点并确认生成 Token 字段为空。完整消息历史、媒体与真实项目留待后续验收。证据见 `target/tmp/ai-s20-cost-upstream/windows-release-kimi-estimate-after-cleanup.log`。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
 
 ### 近期计数与批次复验

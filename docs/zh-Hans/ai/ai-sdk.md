@@ -198,6 +198,8 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 Kimi 使用 `kimi` 连接和 `MOONSHOT_API_KEY`，并在公开模型上启用 `allow_text_token_count`。两个入口都向 Kimi 的 `tokenizers/estimate-token-count` 发送一条用户消息，并通过 `Token-Count-Scope: text-only` 标明估算范围。可用 `KIMI_URL` 覆盖连接基础地址。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
 
+使用 MiniMax 估算对话 Token 时，将具名连接设为 `driver: "openai"`、`url: "https://api.minimax.io/v1"` 和 `key_env: "MINIMAX_API_KEY"`。将公开模型映射到 `MiniMax-M3.1-Flash`，并启用 `responses/input_tokens` 和 `messages/count_tokens`。两个入口均将对话历史和系统指令交给 MiniMax 的 Responses 计数端点。[MiniMax 输入 Token 估算](https://platform.minimax.io/docs/api-reference/responses-input-tokens)
+
 在 `config/ai_gateway.rs` 将 `unversioned_paths` 设为 `true` 即可启用下列别名。别名与对应的 `/v1` 路由共用授权、限流、模型别名和用量记录。修改后请重新生成路由缓存。
 
 | 能力 | 无版本路径 |
