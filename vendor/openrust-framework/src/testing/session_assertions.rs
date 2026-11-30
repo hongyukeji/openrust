@@ -4,11 +4,11 @@ use super::TestResponse;
 use crate::support::{Arr, MessageLookup, ViewErrorBag};
 use serde_json::Value;
 
-/// 批量会话断言中的字段预期。
+/// 批量会话或闪存输入断言中的字段预期。
 pub enum SessionExpectation<'a> {
     /// 字段存在且值非空。
     Present(&'a str),
-    /// 按 PHPUnit 的值比较规则检查字段。
+    /// 按 PHPUnit 的规则比较值。闪存输入以空值表示检查字段存在。
     Equals(&'a str, &'a Value),
     /// 将字段值交给谓词，缺失字段以 JSON 空值传入。
     Matches(&'a str, &'a dyn Fn(&Value) -> bool),
@@ -157,6 +157,26 @@ impl TestResponse {
             } else {
                 self.assert_session_has_input(&field_name(&value), None);
             }
+        }
+        self
+    }
+
+    /// 按传入顺序检查闪存输入的字段存在、值比较和谓词条件。
+    #[track_caller]
+    pub fn assert_session_has_inputs_with<'a>(
+        &self,
+        expectations: impl IntoIterator<Item = SessionExpectation<'a>>,
+    ) -> &Self {
+        for expectation in expectations {
+            match expectation {
+                SessionExpectation::Present(key) => self.assert_session_has_input(key, None),
+                SessionExpectation::Equals(key, expected) => {
+                    self.assert_session_has_input(key, Some(expected))
+                }
+                SessionExpectation::Matches(key, predicate) => {
+                    self.assert_session_has_input_where(key, predicate)
+                }
+            };
         }
         self
     }

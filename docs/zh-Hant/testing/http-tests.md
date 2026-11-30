@@ -71,7 +71,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 ## 工作階段與驗證斷言
 
-用 `assert_session_has_where` 和 `assert_session_has_input_where` 對工作階段與快閃輸入傳入型別化條件。缺少鍵或明確空值時，條件會收到 `Value::Null`。 需要斷言工作階段值不符合條件時，使用 `assert_session_missing_where`。 使用 `assert_session_has_all_where` 可依序用各自的條件檢查多個工作階段欄位。 使用 `assert_session_has_all_with` 和 `SessionExpectation` 可在一次斷言中組合欄位存在、值比對和自訂條件。
+用 `assert_session_has_where` 和 `assert_session_has_input_where` 對工作階段與快閃輸入傳入型別化條件。缺少鍵或明確空值時，條件會收到 `Value::Null`。 需要斷言工作階段值不符合條件時，使用 `assert_session_missing_where`。 使用 `assert_session_has_all_where` 可依序用各自的條件檢查多個工作階段欄位。 使用 `assert_session_has_all_with` 和 `SessionExpectation` 可在一次斷言中組合欄位存在、值比對和自訂條件。 用 `assert_session_has_inputs_with` 組合檢查快閃輸入。快閃輸入的空值比對會檢查欄位是否存在且值非空。
 
 `assert_session_has(key, expected)` 在 `expected=None` 時檢查非 null 值，傳入具體值時使用寬鬆純量比較。`assert_session_has_all(&bindings)` 接受欄位清單或預期值物件；`assert_session_missing(key, unexpected)` 檢查不存在或值不同。`assert_session_has_input`、`assert_session_missing_input` 檢查快閃輸入。
 

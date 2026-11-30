@@ -1636,6 +1636,13 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         SessionExpectation::Matches("errors", &serde_json::Value::is_object),
         SessionExpectation::Equals("missing", &serde_json::Value::Null),
     ]);
+    first.assert_session_has_inputs_with([
+        SessionExpectation::Present("profile.name"),
+        SessionExpectation::Equals("email", &serde_json::json!(expected_email)),
+        SessionExpectation::Matches("email", &email_matches),
+        SessionExpectation::Matches("nullable", &serde_json::Value::is_null),
+        SessionExpectation::Matches("missing", &serde_json::Value::is_null),
+    ]);
     first
         .assert_ok()
         .assert_session_has_input("email", Some(&serde_json::json!("ada@example.test")))
@@ -1705,6 +1712,17 @@ async fn assertions_do_not_consume_flashed_input_and_named_errors_across_real_se
         ]);
     });
     assert!(predicate_ran.get());
+    predicate_ran.set(false);
+    fails(&first, |response| {
+        response.assert_session_has_inputs_with([
+            SessionExpectation::Equals("nullable", &serde_json::Value::Null),
+            SessionExpectation::Matches("email", &|value| {
+                predicate_ran.set(true);
+                email_matches(value)
+            }),
+        ]);
+    });
+    assert!(!predicate_ran.get());
     fails(&first, |response| {
         let predicates: [(&str, &dyn Fn(&serde_json::Value) -> bool); 2] = [
             ("errors", &serde_json::Value::is_object),
