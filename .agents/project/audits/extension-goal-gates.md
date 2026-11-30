@@ -87,6 +87,8 @@ Windows x64 候选 `d50065ec2` 使用隔离 ElasticMQ 1.6.15 的标准和 FIFO �
 
 Windows x64 九扩展修复制品 `abdf59370` 在独占 SQL Server 2022 CU28 TLS 数据库补验数据库队列消费。为已过截止时间的审核植入一条提交租约已过期的检查，`moderation:recover` 派发一条任务。领取前核对任务对应审核 ID、尝试次数为 0、尚无预留时间。独立 `queue:work database --once` 完成 `moderation.video.recover`，审核从 `Running` 版本 1 进入 `Expired` 版本 2，待办和失败任务均为 0。再次启动独立 Worker 后状态、版本及两表计数保持一致。该夹具验证审核恢复任务的数据库派发与消费，真实供应商交互及最终交付组合仍按各自账本验收。日志见 `target/tmp/native-win-abdf59370-sqlsrv/worker-sqlsrv/`。
 
+同一候选在独占 SQL Server TLS 数据库通过已领取任务的进程崩溃恢复。夹具用审核行锁阻塞 Windows Worker，确认数据库记录了一次尝试且 Worker 正在等待该锁后，强制结束进程。释放行锁后，原任务仍处于预留状态，审核为 `Running` 版本 1。20 秒队列租约到期前，替代 Worker 未领取任务。租约自然到期后，替代 Worker 按任务的一次尝试上限将同一 UUID 记入失败表。内容审核自身的派发租约到期前补派数为 0，自然到期后补派数为 1，新任务使用不同 UUID。独立 Worker 处理后审核进入 `Expired` 版本 2，复跑后待办为 0，失败表仅保留原记录。首轮夹具写错派发租约所属表，复验改用数据库时钟观察租约自然到期。复跑脚本和日志见 `target/tmp/native-win-abdf59370-sqlsrv/worker-sqlsrv-crash/`。
+
 Windows x64 九扩展修复制品 `abdf59370` 在独占 SQL Server 2022 CU28 TLS 数据库通过远端租约迁移回滚复验。使用 `migrate --step` 逐项建立 58 项迁移记录，再按批次单独回滚远端租约迁移。未过期租约触发预期的在途租约错误，租约和迁移记录保持原样。将夹具租约的到期时间置于过去后，回滚只移除租约表和对应迁移记录，其余 57 条记录的 ID、名称和批次逐条核对一致。再次迁移恢复到 58 项，租约表已重建且为空，重跑无待迁移项。首两轮夹具读取无输出的 SQL 写入日志时中止，改用可读取空文本的接口后整轮通过。日志见 `target/tmp/native-win-abdf59370-sqlsrv/rollback-lease/`。
 
 在同一对 Windows x64 九扩展候选上补验含业务记录的 SQL Server 2022 CU28 原地升级。旧制品停在第 52 项迁移后，向隔离库写入一条截止时间仍在将来的 `Running` 审核及一条带远端任务 ID 的 `Submitted` 检查。修复制品返回预期的在途任务提示，51 条迁移记录与审核数据逐项一致，远端租约表仍未创建。夹具将审核置为 `Cancelled` 并记录供应商已确认取消，随后修复制品执行剩余 7 项迁移。复核原有迁移 ID、名称和批次以及审核 ID、内容 ID、状态、版本、检查 ID 和远端任务 ID，均与重试前一致。重跑无待迁移项，独立 Worker 和三个 HTTP 入口通过，Ctrl+C 退出码为 0。首轮夹具的中文输出编码与日志检查不一致，统一使用 UTF-8 后整轮通过。日志见 `target/tmp/native-win-abdf59370-sqlsrv/upgrade-active/`。正式部署组合及真实供应商取消流程继续按各自账本验收。
