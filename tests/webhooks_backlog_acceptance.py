@@ -27,7 +27,7 @@ def verify(binary):
                    APP_KEY="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 
         def artisan(*args):
-            result = subprocess.run([binary, "artisan", *args], cwd=folder, env=env,
+            result = subprocess.run([binary, "artisan", "--no-ansi", *args], cwd=folder, env=env,
                                     capture_output=True, encoding="utf-8", timeout=60)
             assert result.returncode == 0, result.stdout + result.stderr
             return result.stdout
@@ -49,6 +49,11 @@ def verify(binary):
         before = snapshot()
         report = json.loads(artisan("webhook-server:recover", "--scope=acceptance", "--pretend", "--backlog"))
         assert report == {"candidates": 1, "oldest_available_at": now - 60, "has_more": False}, report
+        assert snapshot() == before
+        preview = artisan("webhook-server:recover", "--scope=acceptance", "--pretend")
+        payload, = [line[line.index("{"):] for line in preview.splitlines() if "{" in line]
+        report = json.loads(payload)
+        assert report == dict(candidates=1, queued=0, retired=0, skipped=0, failed=0), report
         assert snapshot() == before
     print("PASS 出站积压预览只读返回候选，应用未注册投递策略，默认队列不可用。")
 

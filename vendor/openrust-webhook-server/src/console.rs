@@ -8,8 +8,8 @@ use openrust::{
 };
 
 use crate::{
-    DeliveryRetention, DeliveryService, DeliveryStore, Error, IdempotencyKind, RetentionRecord,
-    delivery::RegisteredDeliveryPolicy,
+    DeliveryRetention, DeliveryService, DeliveryStore, Error, IdempotencyKind, RecoveryReport,
+    RetentionRecord, delivery::RegisteredDeliveryPolicy,
 };
 
 pub(super) fn register() -> Result<(), ConsoleError> {
@@ -263,13 +263,26 @@ impl Command for Recover {
                     .map_err(ConsoleError::from_source)?;
                 return Ok(0);
             }
+            if args.get_flag("pretend") {
+                let candidates = delivery_store(app, input)
+                    .await?
+                    .wake_ids(limit)
+                    .await
+                    .map_err(ConsoleError::from_source)?;
+                let report = RecoveryReport {
+                    candidates: candidates.len(),
+                    ..RecoveryReport::default()
+                };
+                output.info(&serde_json::to_string(&report).map_err(ConsoleError::from_source)?);
+                return Ok(0);
+            }
             let service = delivery_service(app, input).await?;
             let queue = app
                 .make::<QueueManager>()
                 .await
                 .map_err(ConsoleError::from_source)?;
             let report = service
-                .recover_due(&queue, limit, args.get_flag("pretend"))
+                .recover_due(&queue, limit, false)
                 .await
                 .map_err(ConsoleError::from_source)?;
             output.info(&serde_json::to_string(&report).map_err(ConsoleError::from_source)?);

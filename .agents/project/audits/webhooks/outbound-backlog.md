@@ -6,6 +6,8 @@
 
 `webhook-server:recover --scope=<scope> --pretend --backlog` 返回同一份 JSON。必须显式预演。无需连接队列，不建立唤醒租约、不写尝试或改变投递状态。旧预演和实际恢复的结果字段继续保留。
 
+普通 `--pretend` 也直接读取恢复候选，应用无需注册投递策略或连接队列。Windows x64 Release 的 SQLite 回归覆盖两种预览入口，确认普通预演保留原有报告字段，两条命令执行前后的数据库内容一致。修复前普通预演复现 `delivery.policy` 错误。验证日志见 `target/tmp/native-win-d50065ec2/webhook-backlog/pretend-fixed.log`。
+
 ## 验收
 
 SQLite、PostgreSQL 18.7 及 MySQL 8.4.13 搭配原生数据库队列，后二者另搭配 Redis 8.10.3。五组使用真实 HTTP 创建候选，Artisan 复验截断、最早时间、空范围、活跃唤醒窗口、到期收尾及队列不可用时只读预览。两个 Scheduler 在共享主写库协调唤醒，独立 Worker 实际投递并由 HTTP 收件端验签。队列丢失、退避、进程退出、有限补派和迁移回滚同次回归。
