@@ -10,11 +10,12 @@ use std::{
 
 use openrust::{
     foundation::configuration::Routing,
+    http::{Response, StatusCode},
     support::facades::{Event, Lang, Route},
     testing::{TestApp, TestResponse},
 };
 use openrust_ai::{
-    Agent, AiError, StreamEventData, agent,
+    Agent, AgentEventStream, AiError, StreamEventData, StreamProtocol, agent,
     events::{AgentFailed, AgentStreamed, StreamingAgent},
 };
 use serde_json::Value;
@@ -25,6 +26,25 @@ use tokio::{
 };
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
+
+struct TextProtocol;
+
+impl StreamProtocol for TextProtocol {
+    fn response(self: Box<Self>, mut events: AgentEventStream) -> Response {
+        use futures_util::StreamExt as _;
+
+        let body = async_stream::try_stream! {
+            while let Some(event) = events.next().await {
+                match event?.data {
+                    StreamEventData::TextDelta { delta, .. } => yield delta,
+                    StreamEventData::StreamEnd { .. } => yield "\n结束".to_owned(),
+                    _ => {}
+                }
+            }
+        };
+        Response::stream::<String, AiError>(StatusCode::ACCEPTED, body)
+    }
+}
 
 fn frames(response: &TestResponse) -> Result<Vec<Value>, Box<dyn Error + Send + Sync>> {
     Ok(std::str::from_utf8(response.streamed_content())?
@@ -46,7 +66,7 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
         let done = "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":3,\"output_tokens\":2}}}\n\n";
         let error = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\",\"message\":\"upstream secret\"}}}\n\n";
         let quota = "data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"insufficient_quota\",\"message\":\"upstream secret\"}}}\n\n";
-        for end in [done, done, error, quota, done, error] {
+        for end in [done, done, error, quota, done, error, done] {
             let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
                 .await
                 .unwrap()
@@ -90,6 +110,14 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                 .into())
             })
             .with_routing(Routing::default().web(|| {
+                Route::get("/custom-stream", || async {
+                    agent("")
+                        .stream("test")
+                        .await
+                        .unwrap()
+                        .using_protocol(TextProtocol)
+                        .to_response()
+                })?;
                 Route::get("/vercel", || async {
                     agent("")
                         .stream("test")
@@ -268,6 +296,9 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
     }
     app.get("/stream-callbacks").await?.assert_ok();
     app.get("/stream-callback-error").await?.assert_ok();
+    let custom = app.get("/custom-stream").await?;
+    assert_eq!(custom.status(), StatusCode::ACCEPTED);
+    assert_eq!(custom.streamed_content(), "hello\n结束".as_bytes());
     fixture.await?;
     Ok(())
 }
