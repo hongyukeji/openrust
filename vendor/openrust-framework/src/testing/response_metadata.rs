@@ -500,6 +500,18 @@ impl TestResponse {
         );
         self
     }
+
+    /// 断言列表中至少一个字段缺失。空列表也通过。
+    #[track_caller]
+    pub fn assert_view_missing_any(&self, keys: &[&str]) -> &Self {
+        let data = &self.view().data;
+        assert!(
+            keys.is_empty() || keys.iter().any(|key| view_path(data, key).is_none()),
+            "视图包含列表中的全部字段 {keys:?}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
 }
 
 fn view_path<'a>(data: &'a crate::view::ViewData, path: &str) -> Option<&'a ViewValue> {

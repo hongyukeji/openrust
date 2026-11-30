@@ -114,6 +114,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_view_has_all(&bindings)` 支援在同一批中混用欄位選擇器和具名預期值。整數選擇器按十進位欄位名稱查找。
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中檢查欄位存在、值相等和述詞條件。斷言按傳入順序執行。
+使用 `assert_view_missing_any` 檢查清單中是否至少缺少一個欄位。空清單通過，明確空值視為欄位存在。
 
 `get_cookie(name, decrypt)` 回傳第一個同名的回應 Cookie 與解析後的屬性。讀取框架加密的 Cookie 時傳入 `true`。缺少 Cookie 時回傳 `Ok(None)`，值無效時回傳錯誤。
 

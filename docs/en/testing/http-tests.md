@@ -114,6 +114,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_view_has_all(&bindings)` accepts field selectors and named expectations in the same batch. Integer selectors use their decimal field names.
 Use `assert_view_has_all_with` with `openrust::testing::ViewExpectation` to mix field presence, equality, and predicates in one batch. Assertions run in the order given.
+Use `assert_view_missing_any` to check whether at least one listed field is absent. An empty list passes, and a field set to null counts as present.
 
 `get_cookie(name, decrypt)` returns the first matching response cookie with its parsed attributes. Pass `true` for framework-encrypted cookies. A missing cookie returns `Ok(None)`, and invalid values return an error.
 

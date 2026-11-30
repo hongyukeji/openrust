@@ -492,10 +492,20 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     fails(&response, |response| {
         response.assert_view_missing("user.nil");
     });
+    response
+        .assert_view_missing_any(&[])
+        .assert_view_missing_any(&["user.nil", "user.other"])
+        .assert_view_missing_any(&["user.other", "created"]);
+    fails(&response, |response| {
+        response.assert_view_missing_any(&["created", "user.nil"]);
+    });
     fails(&response, |response| {
         response.assert_view_has_where("user.name", ViewValue::is_null);
     });
     let plain = app.get("/api/target/1").await.unwrap();
+    fails(&plain, |response| {
+        response.assert_view_missing_any(&[]);
+    });
     fails(&plain, |response| {
         response.assert_view_is("card");
     });
