@@ -13,6 +13,8 @@ Pulse 收集应用性能指标，提供慢请求、慢 SQL、慢任务、外部 
 
 支持 PostgreSQL、MySQL、MariaDB 与 SQLite。Provider 登记三张指标表的迁移，启动时不查询这些表。配置与模板归包；发布的 Rust 配置须接入应用编译型加载器并重新构建。已有文件默认保留，配置缓存命中后不重读包环境变量。
 
+多个应用共用一个 MySQL 数据库且均安装 Pulse 和 Telescope 时，请在迁移前为各应用的存储连接设置不同的短 `prefix`，并启用 `prefix_indexes`。例如分别使用 `v_` 和 `l_`。前缀使 Telescope 的外键名称互不冲突。Pulse 生成的聚合索引名称已占用 61 个字符，MySQL 允许的索引名总长度为 64 个字符。 [MySQL 标识符长度限制](https://dev.mysql.com/doc/refman/8.4/en/identifier-length.html)
+
 ## 配置 {#configuration}
 
 `PULSE_ENABLED` 控制采集。默认直接写入数据库；`PULSE_DB_CONNECTION` 选择指标连接，`PULSE_STORAGE_KEEP` 默认 `7 days`。`PULSE_INGEST_BUFFER` 默认 5000，超过时尝试入库；普通 HTTP、Artisan 和 Worker 生命周期结束时也会入库。进程被强制结束或任务取消不保证入库。

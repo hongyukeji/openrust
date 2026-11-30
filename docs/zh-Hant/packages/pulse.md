@@ -13,6 +13,8 @@ Pulse 收集應用程式效能指標，提供慢請求、慢 SQL、慢工作、�
 
 支援 PostgreSQL、MySQL、MariaDB 與 SQLite。Provider 註冊三張指標表的遷移，啟動時不查詢這些資料表。設定與範本歸屬套件；發佈的 Rust 設定須接入應用程式編譯型載入器並重新建置。既有檔案預設保留；命中設定快取後不重讀套件環境變數。
 
+多個應用程式共用同一個 MySQL 資料庫且都安裝 Pulse 和 Telescope 時，請在遷移前為各應用程式的儲存連線設定不同的短 `prefix`，並啟用 `prefix_indexes`。例如分別使用 `v_` 和 `l_`。前綴使 Telescope 的外鍵名稱互不衝突。Pulse 產生的彙總索引名稱已占用 61 個字元，MySQL 允許的索引名稱總長度為 64 個字元。 [MySQL 識別字長度限制](https://dev.mysql.com/doc/refman/8.4/en/identifier-length.html)
+
 ## 設定 {#configuration}
 
 `PULSE_ENABLED` 控制收集。預設直接寫入資料庫；`PULSE_DB_CONNECTION` 選擇指標連線，`PULSE_STORAGE_KEEP` 預設為 `7 days`。`PULSE_INGEST_BUFFER` 預設 5000，超過時嘗試寫入；一般 HTTP、Artisan 與 Worker 生命週期結束時也會寫入。程序被強制終止或工作取消不保證寫入。

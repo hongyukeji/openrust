@@ -13,6 +13,8 @@ Enable the application's `pulse` feature in `Cargo.toml`. When using `./artisan`
 
 PostgreSQL, MySQL, MariaDB and SQLite are supported. The Provider registers migrations for three metric tables without querying them at startup. Configuration and templates belong to the package. Published Rust configuration must be connected to the application's compiled loader and rebuilt. Existing files are preserved by default; cached configuration bypasses package environment reads.
 
+When multiple applications share a MySQL database and each installs Pulse and Telescope, set a distinct short `prefix` and enable `prefix_indexes` on each application's storage connection before migrating. For example, use `v_` for one application and `l_` for the other. The prefix gives Telescope's foreign keys distinct names. Pulse's generated aggregate index name uses 61 of MySQL's 64 allowed characters before the prefix is added. [MySQL identifier length limits](https://dev.mysql.com/doc/refman/8.4/en/identifier-length.html)
+
 ## Configuration {#configuration}
 
 `PULSE_ENABLED` controls collection. Metrics go directly to the database by default. `PULSE_DB_CONNECTION` selects the metric connection; `PULSE_STORAGE_KEEP` defaults to `7 days`. `PULSE_INGEST_BUFFER` defaults to 5000; exceeding it attempts ingestion. HTTP, Artisan and Worker lifecycle boundaries also ingest buffered data. Forced process termination or cancellation does not guarantee ingestion.
