@@ -541,6 +541,7 @@
   - [x] 授权 Sub2API 实例三轮按账本输入、输出及缓存分项复算，倍率为 1，标准与实际费用均为 0.000834 USD。
   - [ ] 2026-11-29 使用授权管理员账号复核 `gpt-6.1-sol` 账本和最近 100 条用量，接口返回费用分项、标准费用、实收费用及倍率。三个活跃上游均为 OpenAI OAuth 账号。SDK 直连 Matrix 证据使用合成上游。跨链路对账仍需同一任务的 SDK 真实直连记录及独立的供应商账单。字段清单见 E01 实测证据。
 - [ ] **F09 三语文档与能力矩阵**。对照同一正式候选核对配置、发布说明、支持及拒绝边界和 18 语运行时入口，完成站点与相关浏览器检查。
+  - [x] 三语 SDK 页面补齐 Groq Flex 短重试和网关余额不足、容量不足及 xAI 凭证拒绝的切换规则。Node.js 24 站点构建、Chrome 桌面与移动端 12 项检查，以及 `/` 和 `/docs/` 的三语全导航检查通过。日志见 `target/tmp/ai-s01-chat/f09-failover-docs-{build,browser,scope}.log`。
   - [x] 三语 SDK 页面补齐 Azure OpenAI 图像与向量部署、Cohere 文本和 OpenRouter 媒体预设。Node.js 24 站点构建、Chrome 12 组桌面和移动端检查通过，三语全导航在 `/` 与 `/docs/` 均通过。日志见 `target/tmp/ai-s01-chat/` 下的 `s19-docs-build.log`、`s19-docs-browser.log` 和 `s19-docs-scope.log`。
   - [x] Windows x64 Release 的 SDK 模型目录、Agent 生成和网关用量三项 Artisan 帮助在 18 语均与包资源一致。网关迁移三语说明通过站点构建和 Chrome 12 项检查。完整候选的能力与语言入口矩阵继续核对。
   - [x] 补齐七个网关运维命令的帮助摘要。Windows x64 开发构建通过 Artisan 的 18 语命令帮助矩阵，26 个命令共 468 项摘要均与包资源一致。

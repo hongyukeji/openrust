@@ -91,6 +91,8 @@ A confirmed connection setup failure, rate limit, insufficient credit, or suppor
 
 For built-in text protocols, the SDK retries the same request once when a rate limit or supported overload response supplies an integer `Retry-After` from 0 to 10 seconds. An exhausted quota or credit response goes directly to failover handling. The retry keeps the original invocation ID and emits a failover event only if the connection changes.
 
+The SDK applies this short retry to Groq Flex HTTP 498. An explicit `x-should-retry: false` suppresses the same-connection retry.
+
 Anthropic Messages can retry or fail over on HTTP 529 and fail over on credit errors recognized by the SDK. Applications can match `AiError::ProviderOverloaded` or `AiError::ProviderInsufficientCredits` to read the HTTP status. The error omits the upstream body.
 
 ### Agent prompt events {#agent-prompt-events}
@@ -224,6 +226,8 @@ Schedule::configure(|schedule| {
 Run [the scheduler](../digging-deeper/scheduling.md) on a process that shares the gateway’s private disk and usage database.
 
 Add `fallbacks` to a public model mapping to try backup connections in order. Each entry specifies `provider` and `model`, for example `[{"provider":"openai","model":"backup-model"}]`. The gateway can retry stateless requests after eligible upstream failures, including 429 and 5xx responses. It keeps the same public model and records each attempt under one request ID. Requests with tools or stored output, and streams already sent to the client, are excluded from replay.
+
+Eligible gateway failures include upstream HTTP 402, Groq Flex HTTP 498, and Anthropic Messages HTTP 400 when it explicitly reports a low credit balance. To allow failover for rejected credentials, set `accounts.<provider>.fallback_on_unauthorized = true`. This covers HTTP 401 and xAI HTTP 400 responses that explicitly reject the API key. If the account also has a cooldown, credential rejection activates it. The usage ledger records the original upstream status.
 
 Use `accounts.deepseek.cooldown_seconds = 30` in `config/ai_gateway.rs` to pause a named upstream connection after HTTP 429, 503, or 529. A valid upstream `Retry-After` takes precedence, up to 24 hours. The pause applies to every published model using that connection. When all eligible connections are cooling down, the gateway returns HTTP 503 with `Retry-After`. Set `account_cache_store` to a shared store such as `redis` to coordinate across gateway processes.
 

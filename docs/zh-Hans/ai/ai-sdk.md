@@ -91,6 +91,8 @@ let answer = responder.prompt("What can I do next?").await?;
 
 内置文本协议遇到限流或指定的过载状态时，如果上游的 `Retry-After` 是 0 到 10 秒的整数，SDK 会等待后重试当前请求一次。上游报告额度或余额耗尽时直接按故障转移规则处理。切换事件只记录连接切换，同连接重试沿用原调用 ID。
 
+Groq Flex 返回 HTTP 498 时也适用短重试。上游明确返回 `x-should-retry: false` 时跳过同连接重试。
+
 Anthropic Messages 的 HTTP 529 可触发重试或切换。Messages 返回SDK 可识别的额度错误时也可切换。发生这两类错误时，应用可分别匹配 `AiError::ProviderOverloaded` 和 `AiError::ProviderInsufficientCredits`，获取 HTTP 状态。原始错误正文不会进入应用错误。
 
 ### Agent 提示事件 {#agent-prompt-events}
@@ -224,6 +226,8 @@ Schedule::configure(|schedule| {
 运行[任务调度器](../digging-deeper/scheduling.md)的进程应与网关共用私有磁盘和用量数据库。
 
 公开模型映射可配置 `fallbacks`，依次尝试备用连接。每项填写 `provider` 和 `model`，例如 `[{"provider":"openai","model":"backup-model"}]`。无状态请求遇到上游 429、5xx 等可重试错误时，网关会尝试备用连接。客户端仍使用同一个公开名，每次尝试用同一个请求 ID 记录。带工具、要求存储输出或已经开始返回的流不参与重放。
+
+可触发网关切换的错误包括上游 HTTP 402、Groq Flex HTTP 498，以及明确报告余额不足的 Anthropic Messages HTTP 400。要允许凭证被拒后切换，在 `accounts.<provider>` 下启用 `fallback_on_unauthorized`。该开关覆盖 HTTP 401 和明确报告密钥无效的 xAI HTTP 400。账号配置了冷却期时，凭证被拒会触发冷却。用量账本记录原始上游状态。
 
 可在 `config/ai_gateway.rs` 中设置 `accounts.deepseek.cooldown_seconds = 30`，让具名上游连接在返回 HTTP 429、503 或 529 后进入冷却。上游有效的 `Retry-After` 优先，最长 24 小时。引用同一连接的所有公开模型共用冷却状态。可用连接都在冷却时，网关返回 HTTP 503 和 `Retry-After`。多进程部署可把 `account_cache_store` 指向共享缓存，例如 `redis`。
 

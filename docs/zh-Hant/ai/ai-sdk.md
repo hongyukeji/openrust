@@ -91,6 +91,8 @@ let answer = responder.prompt("What can I do next?").await?;
 
 內建文字協定遇到流量限制或指定的過載狀態時，如果上游的 `Retry-After` 是 0 到 10 秒的整數，SDK 會等待後重試目前請求一次。上游回報額度或餘額耗盡時直接依容錯移轉規則處理。切換事件只記錄連線切換，同一連線重試沿用原呼叫 ID。
 
+Groq Flex 回傳 HTTP 498 時也適用短重試。上游明確回傳 `x-should-retry: false` 時跳過同一連線的重試。
+
 Anthropic Messages 的 HTTP 529 可觸發重試或切換。Messages 傳回SDK 可辨識的額度錯誤時也可切換。發生這兩類錯誤時，應用程式可分別比對 `AiError::ProviderOverloaded` 和 `AiError::ProviderInsufficientCredits`，取得 HTTP 狀態。原始錯誤本文不會進入應用程式錯誤。
 
 ### Agent 提示事件 {#agent-prompt-events}
@@ -224,6 +226,8 @@ Schedule::configure(|schedule| {
 執行[工作排程器](../digging-deeper/scheduling.md)的程序應與閘道共用私有磁碟和用量資料庫。
 
 公開模型對應可設定 `fallbacks`，依序嘗試備用連線。每項填寫 `provider` 和 `model`，例如 `[{"provider":"openai","model":"backup-model"}]`。無狀態請求遇到上游 429、5xx 等可重試錯誤時，閘道會嘗試備用連線。用戶端仍使用同一個公開名稱，每次嘗試使用同一個請求 ID 記錄。帶有工具、要求儲存輸出或已開始回傳的串流不會重送。
+
+可觸發閘道切換的錯誤包括上游 HTTP 402、Groq Flex HTTP 498，以及明確回報餘額不足的 Anthropic Messages HTTP 400。若要允許憑證被拒後切換，請在 `accounts.<provider>` 下啟用 `fallback_on_unauthorized`。此設定涵蓋 HTTP 401 和明確回報金鑰無效的 xAI HTTP 400。帳號設有冷卻期時，憑證被拒會觸發冷卻。用量帳本記錄原始上游狀態。
 
 可在 `config/ai_gateway.rs` 中設定 `accounts.deepseek.cooldown_seconds = 30`，讓具名上游連線在回傳 HTTP 429、503 或 529 後進入冷卻。上游有效的 `Retry-After` 優先，最長 24 小時。使用同一連線的所有公開模型共用冷卻狀態。可用連線都在冷卻時，閘道回傳 HTTP 503 及 `Retry-After`。多程序部署可將 `account_cache_store` 指向共用快取，例如 `redis`。
 
