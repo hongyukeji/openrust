@@ -41,7 +41,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_json(&expected, false)` checks a recursive subset with loose scalar comparison; pass `true` for strict types. Array subset positions remain significant. `assert_exact_json` compares the complete document while ignoring associative key order; `assert_similar_json` also sorts lists recursively. `assert_json_count(count, key)` counts the whole document with `None` or a dot path with `Some("data")`. Use `assert_json_count_at_segments(2, &["data", "a.b"])` when a field name contains a literal dot.
 
-Use `json_at_segments` to read a field whose name contains a dot. Pass the same path segments to `assert_json_path_at_segments` for strict comparison or `assert_json_path_at_segments_where` for a predicate.
+Use `json_at_segments` to read a field whose name contains a dot. Pass the same path segments to `assert_json_path_at_segments` for strict comparison or `assert_json_path_at_segments_where` for a predicate. Use `assert_json_path_canonicalizing_at_segments` when the comparison should also ignore list order.
 
 `assert_json_fragment` searches each key/value fragment anywhere in the document; `assert_json_fragments` checks several fragments. `assert_json_missing(&fragment, false)` requires every supplied pair to be absent. `assert_json_missing_exact` succeeds when at least one pair is absent.
 

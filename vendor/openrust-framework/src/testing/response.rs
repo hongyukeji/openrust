@@ -376,7 +376,7 @@ impl TestResponse {
     }
 
     #[track_caller]
-    fn assertion_json_at_segments(&self, segments: &[&str]) -> serde_json::Value {
+    pub(super) fn assertion_json_at_segments(&self, segments: &[&str]) -> serde_json::Value {
         assert!(
             segments.len() <= crate::support::DATA_MAX_DEPTH,
             "JSON 路径深度超过支持范围{}",

@@ -95,8 +95,29 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_json_path_canonicalizing(&self, path: &str, expected: &Value) -> &Self {
         let actual = data_get(self.json_value(), Some(path)).unwrap_or(Value::Null);
+        self.check_json_path_canonicalizing(path, &actual, expected)
+    }
+
+    /// 按显式路径段比较 JSON 内容，忽略列表顺序。
+    #[track_caller]
+    pub fn assert_json_path_canonicalizing_at_segments(
+        &self,
+        segments: &[&str],
+        expected: &Value,
+    ) -> &Self {
+        let actual = self.assertion_json_at_segments(segments);
+        self.check_json_path_canonicalizing(format_args!("{segments:?}"), &actual, expected)
+    }
+
+    #[track_caller]
+    fn check_json_path_canonicalizing(
+        &self,
+        path: impl std::fmt::Display,
+        actual: &Value,
+        expected: &Value,
+    ) -> &Self {
         assert!(
-            canonical_equal(&actual, expected),
+            canonical_equal(actual, expected),
             "JSON 路径 {path} 的内容不匹配，实际 {actual}，预期 {expected}{}",
             self.response_diagnostic()
         );
