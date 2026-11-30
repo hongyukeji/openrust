@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "Specify the billing date as Unix seconds at midnight UTC.",
+  "billing_utc_day_complete": "Pulling an organization report requires a completed UTC day.",
+  "billing_pull_scope_invalid": "The project, upstream connection, or audit actor is invalid.",
+  "billing_openai_admin_key_required": "Configure OPENAI_ADMIN_API_KEY.",
+  "billing_start_invalid": "The billing period start must be a nonnegative Unix timestamp in seconds.",
+  "billing_end_invalid": "The billing period end must be later than its start.",
   "billing_actor_required": "Specify the audit actor with --actor.",
   "billing_input_unreadable": "Unable to read the file.",
   "billing_input_invalid": "The file must contain valid JSON data for this command.",

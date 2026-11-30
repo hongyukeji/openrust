@@ -157,16 +157,16 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                         * openai_costs::DAY,
                     day => day.parse::<i64>().ok()
                         .filter(|day| *day >= 0 && day % openai_costs::DAY == 0)
-                        .ok_or_else(|| ConsoleError::new("账期日期须为 UTC 午夜 Unix 秒"))?,
+                        .ok_or_else(|| ConsoleError::new(localized_error("billing_utc_midnight", "账期日期须为 UTC 午夜 Unix 秒")))?,
                 };
                 if day.checked_add(openai_costs::DAY).is_none_or(|end| end > current) {
-                    return Err(ConsoleError::new("组织报表拉取需要已结束的 UTC 日期"));
+                    return Err(ConsoleError::new(localized_error("billing_utc_day_complete", "组织报表拉取需要已结束的 UTC 日期")));
                 }
                 let project = required(input, "project")?;
                 let provider = required(input, "provider")?;
                 let actor = required(input, "actor")?;
                 if !valid(project, 128) || !valid(provider, 255) || !valid(actor, 128) {
-                    return Err(ConsoleError::new("无效的项目、上游连接或审计操作者"));
+                    return Err(ConsoleError::new(localized_error("billing_pull_scope_invalid", "无效的项目、上游连接或审计操作者")));
                 }
                 let revision = positive(input, "revision")?.unwrap_or(1);
                 let gateway = command_gateway()?;
@@ -175,7 +175,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     .map_err(|_| ConsoleError::new("无法读取组织成本凭据配置"))?;
                 let token = environment.get("OPENAI_ADMIN_API_KEY")
                     .filter(|token| !token.trim().is_empty())
-                    .ok_or_else(|| ConsoleError::new("请配置 OPENAI_ADMIN_API_KEY"))?;
+                    .ok_or_else(|| ConsoleError::new(localized_error("billing_openai_admin_key_required", "请配置 OPENAI_ADMIN_API_KEY")))?;
                 let result = store.pull_openai_cost_report(openai_costs::Pull {
                     token: &token, project, provider, day, revision,
                     complete: input.option("complete") == Some(Value::Bool(true)),
@@ -256,12 +256,22 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     .parse::<i64>()
                     .ok()
                     .filter(|time| *time >= 0)
-                    .ok_or_else(|| ConsoleError::new("账期起始时间须为非负 Unix 秒"))?;
+                    .ok_or_else(|| {
+                        ConsoleError::new(localized_error(
+                            "billing_start_invalid",
+                            "账期起始时间须为非负 Unix 秒",
+                        ))
+                    })?;
                 let end = required(input, "end")?
                     .parse::<i64>()
                     .ok()
                     .filter(|time| *time > start)
-                    .ok_or_else(|| ConsoleError::new("账期结束时间须晚于起始时间"))?;
+                    .ok_or_else(|| {
+                        ConsoleError::new(localized_error(
+                            "billing_end_invalid",
+                            "账期结束时间须晚于起始时间",
+                        ))
+                    })?;
                 let gateway = command_gateway()?;
                 let store = usage_store(&gateway)?;
                 let totals = store

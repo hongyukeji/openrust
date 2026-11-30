@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "Укажите дату расчёта в секундах Unix на полночь UTC.",
+  "billing_utc_day_complete": "Для получения отчёта организации нужны завершившиеся сутки по UTC.",
+  "billing_pull_scope_invalid": "Недопустимый проект, подключение к поставщику или исполнитель операции для аудита.",
+  "billing_openai_admin_key_required": "Настройте OPENAI_ADMIN_API_KEY.",
+  "billing_start_invalid": "Начало расчётного периода должно быть неотрицательным временем Unix в секундах.",
+  "billing_end_invalid": "Конец расчётного периода должен быть позже начала.",
   "billing_actor_required": "Укажите исполнителя операции для аудита с помощью --actor.",
   "billing_input_unreadable": "Не удалось прочитать файл.",
   "billing_input_invalid": "Файл должен содержать допустимые для этой команды данные JSON.",

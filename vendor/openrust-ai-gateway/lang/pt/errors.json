@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "Informe a data de faturamento em segundos Unix à meia-noite UTC.",
+  "billing_utc_day_complete": "A obtenção do relatório da organização exige um dia UTC já encerrado.",
+  "billing_pull_scope_invalid": "O projeto, a conexão com o provedor ou o responsável pela operação para fins de auditoria é inválido.",
+  "billing_openai_admin_key_required": "Configure OPENAI_ADMIN_API_KEY.",
+  "billing_start_invalid": "O início do período deve ser um timestamp Unix não negativo em segundos.",
+  "billing_end_invalid": "O fim do período deve ser posterior ao início.",
   "billing_actor_required": "Informe com --actor quem executa a operação para fins de auditoria.",
   "billing_input_unreadable": "Não foi possível ler o arquivo.",
   "billing_input_invalid": "O arquivo deve conter dados JSON válidos para este comando.",

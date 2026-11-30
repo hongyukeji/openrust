@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "ระบุวันที่เรียกเก็บเงินเป็นเวลา Unix หน่วยวินาที ณ เที่ยงคืน UTC",
+  "billing_utc_day_complete": "การดึงรายงานขององค์กรต้องใช้วันที่ตาม UTC ที่สิ้นสุดแล้ว",
+  "billing_pull_scope_invalid": "โปรเจกต์ การเชื่อมต่อผู้ให้บริการ หรือผู้ดำเนินการสำหรับการตรวจสอบไม่ถูกต้อง",
+  "billing_openai_admin_key_required": "กำหนดค่า OPENAI_ADMIN_API_KEY",
+  "billing_start_invalid": "เวลาเริ่มต้นรอบการเรียกเก็บเงินต้องเป็นเวลา Unix หน่วยวินาทีที่ไม่ติดลบ",
+  "billing_end_invalid": "เวลาสิ้นสุดรอบการเรียกเก็บเงินต้องอยู่หลังเวลาเริ่มต้น",
   "billing_actor_required": "ใช้ --actor เพื่อระบุผู้ดำเนินการสำหรับบันทึกการตรวจสอบ",
   "billing_input_unreadable": "ไม่สามารถอ่านไฟล์ได้",
   "billing_input_invalid": "ไฟล์ต้องมีข้อมูล JSON ที่ถูกต้องสำหรับคำสั่งนี้",

@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "يجب أن يكون التاريخ طابع Unix بالثواني عند منتصف الليل بتوقيت UTC.",
+  "billing_utc_day_complete": "يتطلب جلب تقرير المؤسسة يومًا منتهيًا بتوقيت UTC.",
+  "billing_pull_scope_invalid": "المشروع أو الاتصال بالموفر أو منفّذ العملية لأغراض التدقيق غير صالح.",
+  "billing_openai_admin_key_required": "اضبط OPENAI_ADMIN_API_KEY.",
+  "billing_start_invalid": "يجب أن تكون بداية الفترة طابع Unix غير سالب بالثواني.",
+  "billing_end_invalid": "يجب أن تكون نهاية الفترة بعد بدايتها.",
   "billing_actor_required": "حدّد منفّذ العملية لأغراض التدقيق باستخدام --actor.",
   "billing_input_unreadable": "تعذّرت قراءة الملف.",
   "billing_input_invalid": "يجب أن يحتوي الملف على بيانات JSON صالحة لهذا الأمر.",

@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "帳期日期須為 UTC 午夜 Unix 秒",
+  "billing_utc_day_complete": "擷取組織報表需要已結束的 UTC 日期",
+  "billing_pull_scope_invalid": "無效的專案、上游連線或稽核操作者",
+  "billing_openai_admin_key_required": "請設定 OPENAI_ADMIN_API_KEY",
+  "billing_start_invalid": "帳期起始時間須為非負 Unix 秒",
+  "billing_end_invalid": "帳期結束時間須晚於起始時間",
   "billing_actor_required": "請用 --actor 指定稽核操作者",
   "billing_input_unreadable": "無法讀取檔案",
   "billing_input_invalid": "檔案須包含此命令支援的有效 JSON 資料",

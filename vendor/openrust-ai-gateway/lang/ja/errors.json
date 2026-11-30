@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "請求日は UTC の午前 0 時を表す Unix 秒で指定してください。",
+  "billing_utc_day_complete": "組織レポートを取得するには、終了済みの UTC 日付を指定してください。",
+  "billing_pull_scope_invalid": "プロジェクト、上流接続、または監査用の操作者が無効です。",
+  "billing_openai_admin_key_required": "OPENAI_ADMIN_API_KEY を設定してください。",
+  "billing_start_invalid": "請求期間の開始時刻には 0 以上の Unix 秒を指定してください。",
+  "billing_end_invalid": "請求期間の終了時刻は開始時刻より後である必要があります。",
   "billing_actor_required": "監査用の操作者を --actor で指定してください。",
   "billing_input_unreadable": "ファイルを読み込めませんでした。",
   "billing_input_invalid": "このコマンドに対応する有効な JSON データをファイルに指定してください。",

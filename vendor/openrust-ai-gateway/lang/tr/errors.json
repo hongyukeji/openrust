@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "Fatura tarihini UTC gece yarısına karşılık gelen Unix saniyesi olarak belirtin.",
+  "billing_utc_day_complete": "Kuruluş raporunu almak için UTC gününün tamamlanmış olması gerekir.",
+  "billing_pull_scope_invalid": "Proje, sağlayıcı bağlantısı veya denetim için belirtilen işlem sahibi geçersiz.",
+  "billing_openai_admin_key_required": "OPENAI_ADMIN_API_KEY değerini yapılandırın.",
+  "billing_start_invalid": "Fatura dönemi başlangıcı negatif olmayan bir Unix saniyesi olmalıdır.",
+  "billing_end_invalid": "Fatura dönemi bitişi başlangıçtan sonra olmalıdır.",
   "billing_actor_required": "Denetim için işlemi yapan kişiyi --actor ile belirtin.",
   "billing_input_unreadable": "Dosya okunamadı.",
   "billing_input_invalid": "Dosya bu komut için geçerli JSON verileri içermelidir.",

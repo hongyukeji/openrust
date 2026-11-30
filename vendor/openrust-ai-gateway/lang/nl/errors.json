@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "Geef de factuurdatum op als Unix-seconden om middernacht UTC.",
+  "billing_utc_day_complete": "Voor het ophalen van een organisatierapport moet de UTC-dag zijn afgelopen.",
+  "billing_pull_scope_invalid": "Het project, de verbinding met de provider of de uitvoerder voor de audit is ongeldig.",
+  "billing_openai_admin_key_required": "Configureer OPENAI_ADMIN_API_KEY.",
+  "billing_start_invalid": "Het begin van de factuurperiode moet een niet-negatieve Unix-tijd in seconden zijn.",
+  "billing_end_invalid": "Het einde van de factuurperiode moet na het begin liggen.",
   "billing_actor_required": "Geef de uitvoerder voor de audit op met --actor.",
   "billing_input_unreadable": "Het bestand kon niet worden gelezen.",
   "billing_input_invalid": "Het bestand moet geldige JSON-gegevens voor deze opdracht bevatten.",

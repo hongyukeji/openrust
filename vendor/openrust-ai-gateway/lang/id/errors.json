@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "Tentukan tanggal penagihan sebagai detik Unix pada tengah malam UTC.",
+  "billing_utc_day_complete": "Pengambilan laporan organisasi memerlukan hari UTC yang telah berakhir.",
+  "billing_pull_scope_invalid": "Proyek, koneksi ke penyedia, atau pelaku audit tidak valid.",
+  "billing_openai_admin_key_required": "Konfigurasikan OPENAI_ADMIN_API_KEY.",
+  "billing_start_invalid": "Awal periode penagihan harus berupa detik Unix yang tidak negatif.",
+  "billing_end_invalid": "Akhir periode penagihan harus setelah awalnya.",
   "billing_actor_required": "Tentukan pelaku operasi untuk audit dengan --actor.",
   "billing_input_unreadable": "Berkas tidak dapat dibaca.",
   "billing_input_invalid": "Berkas harus berisi data JSON yang valid untuk perintah ini.",

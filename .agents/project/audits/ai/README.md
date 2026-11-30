@@ -1091,6 +1091,8 @@ AI 服务提供者将 18 种 BCP 47 语言的默认工具文案作为包资源�
 
 账单导入和费用调整共用操作者、文件读取及 JSON 输入提示。Windows x64 Release 通过两条公开 Artisan 命令复验缺少操作者、文件不存在、JSON 语法无效及结构不符。160 次调用覆盖 18 语、法语应用覆写及瑞典语回退英语，每次均返回退出码 1。诊断隐藏文件路径和内容，SQLite 网关表行数在调用前后相同。证据见 `target/tmp/ai-s20-billing-input/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-billing-input.json`。
 
+账期查询与 OpenAI 组织报表拉取按执行语言渲染本地输入错误。Windows x64 Release 校验非 UTC 午夜、未结束的 UTC 日期、无效项目、缺少管理凭据、无效起始时间和起止相同。120 次调用覆盖 18 种内置语言、法语应用覆写和瑞典语回退英语，均返回退出码 1。凭据提示保留 `OPENAI_ADMIN_API_KEY` 原名。SQLite 接受起始为 0、结束为 1 的账期。证据见 `target/tmp/ai-s20-billing-period/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-billing-period.json`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。

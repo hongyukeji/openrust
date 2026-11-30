@@ -1,4 +1,10 @@
 {
+  "billing_utc_midnight": "बिलिंग की तारीख UTC मध्यरात्रि के Unix सेकंड में दें।",
+  "billing_utc_day_complete": "संगठन की रिपोर्ट प्राप्त करने के लिए UTC दिन समाप्त होना चाहिए।",
+  "billing_pull_scope_invalid": "प्रोजेक्ट, अपस्ट्रीम कनेक्शन या ऑडिट के लिए दिया गया ऑपरेटर अमान्य है।",
+  "billing_openai_admin_key_required": "OPENAI_ADMIN_API_KEY कॉन्फ़िगर करें।",
+  "billing_start_invalid": "बिलिंग अवधि की शुरुआत शून्य या उससे अधिक Unix सेकंड में होनी चाहिए।",
+  "billing_end_invalid": "बिलिंग अवधि का अंत उसकी शुरुआत के बाद होना चाहिए।",
   "billing_actor_required": "ऑडिट के लिए कार्रवाई करने वाले व्यक्ति को --actor से निर्दिष्ट करें।",
   "billing_input_unreadable": "फ़ाइल पढ़ी नहीं जा सकी।",
   "billing_input_invalid": "फ़ाइल में इस कमांड के लिए मान्य JSON डेटा होना चाहिए।",
