@@ -326,6 +326,51 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let joined = q()
+        .without_global_scopes()
+        .select(["parity_scope_items.id", "c.id as child_id"])
+        .left_join_with("parity_scope_children as c", |join| {
+            join.on("parity_scope_items.id", "=", "c.parent_id")
+                .r#where("c.visible", "=", 1)
+        })
+        .order_by("parity_scope_items.id", "asc")
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(joined.len(), 2);
+    assert_eq!(joined[0].get_attribute("child_id"), Some(&10.into()));
+    assert_eq!(joined[1].get_attribute("child_id"), Some(&Value::Null));
+
+    let mut child_keys = db
+        .table("parity_scope_children")
+        .select(["parent_id", "id as child_id"])
+        .r#where("visible", "=", 1);
+    let mut joined = q()
+        .select(["parity_scope_items.id", "c.child_id"])
+        .join_sub(&mut child_keys, "c", |join| {
+            join.on("parity_scope_items.id", "=", "c.parent_id")
+                .r#where("c.child_id", ">", 9)
+        })
+        .unwrap();
+    joined.r#where("parity_scope_items.id", "=", 1);
+    let joined = joined.get().await.unwrap();
+    assert_eq!(joined.len(), 1);
+    assert_eq!(joined[0].get_attribute("child_id"), Some(&10.into()));
+
+    let joined = q()
+        .without_global_scopes()
+        .select(["c.id as child_id"])
+        .right_join_with("parity_scope_children as c", |join| {
+            join.on("parity_scope_items.id", "=", "c.parent_id")
+                .r#where("c.visible", "=", 1)
+        })
+        .order_by("c.id", "asc")
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(joined.len(), 2);
+    assert_eq!(joined[1].get_attribute("child_id"), Some(&11.into()));
+
     let mut grouped = q()
         .select(["id", "tenant"])
         .group_by(&["id", "tenant"])

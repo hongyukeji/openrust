@@ -1180,6 +1180,149 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 按列比较追加内连接。
+    #[must_use]
+    pub fn join(mut self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+        self.query = self.query.join(table, column, operator, other);
+        self
+    }
+
+    /// 通过闭包配置内连接条件。
+    #[must_use]
+    pub fn join_with(
+        mut self,
+        table: &str,
+        configure: impl FnOnce(query::JoinClause) -> query::JoinClause,
+    ) -> Self {
+        self.query = self.query.join_with(table, configure);
+        self
+    }
+
+    /// 按列与绑定值的比较追加内连接。
+    #[must_use]
+    pub fn join_where(
+        mut self,
+        table: &str,
+        column: &str,
+        operator: &str,
+        value: impl Into<Value>,
+    ) -> Self {
+        self.query = self.query.join_where(table, column, operator, value);
+        self
+    }
+
+    /// 追加具名子查询的内连接。
+    pub fn join_sub(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+        configure: impl FnOnce(query::JoinClause) -> query::JoinClause,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.join_sub(query, alias, configure)?;
+        Ok(self)
+    }
+
+    /// 按列比较追加左连接。
+    #[must_use]
+    pub fn left_join(mut self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+        self.query = self.query.left_join(table, column, operator, other);
+        self
+    }
+
+    /// 通过闭包配置左连接条件。
+    #[must_use]
+    pub fn left_join_with(
+        mut self,
+        table: &str,
+        configure: impl FnOnce(query::JoinClause) -> query::JoinClause,
+    ) -> Self {
+        self.query = self.query.left_join_with(table, configure);
+        self
+    }
+
+    /// 按列与绑定值的比较追加左连接。
+    #[must_use]
+    pub fn left_join_where(
+        mut self,
+        table: &str,
+        column: &str,
+        operator: &str,
+        value: impl Into<Value>,
+    ) -> Self {
+        self.query = self.query.left_join_where(table, column, operator, value);
+        self
+    }
+
+    /// 追加具名子查询的左连接。
+    pub fn left_join_sub(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+        configure: impl FnOnce(query::JoinClause) -> query::JoinClause,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.left_join_sub(query, alias, configure)?;
+        Ok(self)
+    }
+
+    /// 按列比较追加右连接。
+    #[must_use]
+    pub fn right_join(mut self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+        self.query = self.query.right_join(table, column, operator, other);
+        self
+    }
+
+    /// 通过闭包配置右连接条件。
+    #[must_use]
+    pub fn right_join_with(
+        mut self,
+        table: &str,
+        configure: impl FnOnce(query::JoinClause) -> query::JoinClause,
+    ) -> Self {
+        self.query = self.query.right_join_with(table, configure);
+        self
+    }
+
+    /// 按列与绑定值的比较追加右连接。
+    #[must_use]
+    pub fn right_join_where(
+        mut self,
+        table: &str,
+        column: &str,
+        operator: &str,
+        value: impl Into<Value>,
+    ) -> Self {
+        self.query = self.query.right_join_where(table, column, operator, value);
+        self
+    }
+
+    /// 追加具名子查询的右连接。
+    pub fn right_join_sub(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+        configure: impl FnOnce(query::JoinClause) -> query::JoinClause,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.right_join_sub(query, alias, configure)?;
+        Ok(self)
+    }
+
+    /// 追加交叉连接。
+    #[must_use]
+    pub fn cross_join(mut self, table: &str) -> Self {
+        self.query = self.query.cross_join(table);
+        self
+    }
+
+    /// 追加具名子查询的交叉连接。
+    pub fn cross_join_sub(
+        mut self,
+        query: &mut query::Builder<'_>,
+        alias: &str,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.cross_join_sub(query, alias)?;
+        Ok(self)
+    }
+
     /// 按列分组。
     #[must_use]
     pub fn group_by(mut self, columns: &[&str]) -> Self {

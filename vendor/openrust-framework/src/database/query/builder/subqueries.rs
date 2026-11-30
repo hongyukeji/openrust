@@ -248,11 +248,7 @@ impl Builder<'_> {
         operator: &str,
         second: impl Into<Value>,
     ) -> Self {
-        self.add_join(
-            Source::Table(table.into()),
-            JoinType::Right,
-            JoinClause::default().r#where(first, operator, second),
-        )
+        self.right_join_with(table, |join| join.r#where(first, operator, second))
     }
 
     pub fn join(self, table: &str, column: &str, operator: &str, other: &str) -> Self {
@@ -284,10 +280,19 @@ impl Builder<'_> {
     }
 
     pub fn right_join(self, table: &str, column: &str, operator: &str, other: &str) -> Self {
+        self.right_join_with(table, |join| join.on(column, operator, other))
+    }
+
+    /// 使用闭包组合右连接的 ON 条件。
+    pub fn right_join_with(
+        self,
+        table: &str,
+        configure: impl FnOnce(JoinClause) -> JoinClause,
+    ) -> Self {
         self.add_join(
             Source::Table(table.into()),
             JoinType::Right,
-            JoinClause::default().on(column, operator, other),
+            configure(JoinClause::default()),
         )
     }
 
