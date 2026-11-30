@@ -67,6 +67,10 @@ Windows x64 候选 `d50065ec2` 使用独占 Redis 8.12.0 作为队列和缓存�
 
 仓库内的 `tests/queue_worker_redis_disconnect.py` 可用独占 Redis 夹具重跑两种断连策略。Windows x64 下，原候选制品复现了重启轮询的存储错误退出，带修复的 Release 在两种配置下均通过，分别报告 `lost_connection` 和 `restart_signal`。验收输出见 `target/tmp/native-win-d50065ec2/worker-redis-restart-check/committed-fixture.log`。
 
+#### Windows 候选制品的运行时模块
+
+在 Windows x64 实机将候选制品及其 Artisan 子进程的 PATH 限为 System32，确认 `cl.exe`、`link.exe`、`cargo.exe` 和 `rustc.exe` 均不可由该路径解析。默认 EXE 根目录与显式 `APP_BASE_PATH` 两个场景各通过 58 项 SQLite 迁移及幂等复跑、缓存后的三次 HTTP 请求和 Ctrl+C 关停。直接枚举启动后的进程模块，两个场景均从 Windows 系统目录加载 25 个模块，其中包括 `VCRUNTIME140.dll`。证据见 `target/tmp/native-win-d50065ec2/root-path/verify-runtime-path.log`。本机安装了 MSVC，无工具链的干净 Windows 环境仍待复验。
+
 ### 先前环境复查
 
 - 当前 Windows 11 虚机为 ARM64。WSL 命令可用，Docker CLI、Docker Desktop 可执行文件及其服务均未发现。此前独立 ZIP 验收仍适用。Windows Docker Desktop 和原生 Windows x64 继续等待对应环境。
