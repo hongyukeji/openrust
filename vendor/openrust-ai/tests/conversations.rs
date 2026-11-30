@@ -24,6 +24,84 @@ static MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
     &migration::Definition,
 )];
 
+async fn assert_mcp_approval() -> &'static str {
+    use openrust_ai::{ApprovalResponse, McpServerTool, McpTool, Tool, ToolCall};
+    use rmcp::{
+        RoleClient,
+        model::{CallToolResult, ContentBlock},
+        service::serve_directly,
+    };
+    use std::sync::Arc;
+
+    struct McpAgent(Arc<dyn Tool>);
+
+    impl Agent for McpAgent {
+        fn instructions(&self) -> &str {
+            "查询目录"
+        }
+
+        fn tools(&self) -> Vec<Arc<dyn Tool>> {
+            vec![self.0.clone()]
+        }
+    }
+
+    impl RemembersConversations for McpAgent {}
+
+    let (transport, _server) = tokio::io::duplex(4096);
+    let client = serve_directly::<RoleClient, _, _, _, _>((), transport, None);
+    let definition: rmcp::model::Tool = serde_json::from_value(json!({
+        "name":"lookup", "inputSchema":{"type":"object"}
+    })).unwrap();
+    let remote = McpTool::new(client.peer().clone(), definition.clone())
+        .unwrap()
+        .require_approval(Some("审核远程查询".into()));
+    let local = McpServerTool::new(definition, |request| async move {
+        assert_eq!(request.name, "lookup");
+        assert_eq!(request.arguments.unwrap()["key"], "demo");
+        Ok(CallToolResult::success(vec![ContentBlock::text("查到了")]))
+    }).unwrap();
+    let fake = McpAgent::fake_with(|prompt| {
+        if let Some(result) = prompt.steps.iter().flat_map(|step| &step.tool_results).next() {
+            assert_eq!(result.id, "mcp-call");
+            assert_eq!(result.text(), "查到了");
+            return Ok("完成".into());
+        }
+        Ok(ToolCall {
+            id: "mcp-call".into(),
+            name: prompt.text.clone(),
+            arguments: json!({"key":"demo"}).as_object().unwrap().clone(),
+            result_id: None,
+        }.into())
+    }).unwrap();
+    let owner = ConversationParticipant::new("Customer", "McpApproval");
+    let local = local.require_approval(Some("审核本地查询".into()));
+    for (tool, name, reason) in [
+        (Arc::new(remote) as Arc<dyn Tool>, "mcp_tools_lookup", "审核远程查询"),
+        (Arc::new(local) as Arc<dyn Tool>, "lookup", "审核本地查询"),
+    ] {
+        let request = Box::pin(McpAgent(tool).for_participant(owner.clone())
+            .prompt_with_approvals(name, PromptOptions::default())).await.unwrap();
+        let ApprovalResponse::Pending(pending) = request.response else {
+            panic!("工具应暂停等待审批");
+        };
+        assert_eq!(pending.approvals[0].id, "mcp-call");
+        assert_eq!(pending.approvals[0].tool, name);
+        assert_eq!(pending.approvals[0].reason.as_deref(), Some(reason));
+    }
+    let definition = serde_json::from_value(json!({
+        "name":"lookup", "inputSchema":{"type":"object"}
+    })).unwrap();
+    let local = McpServerTool::new(definition, |_| async {
+        Ok(CallToolResult::success(vec![ContentBlock::text("查到了")]))
+    }).unwrap().with_approval(|_| panic!("已清除的动态审批不得执行")).without_approval();
+    let response = Box::pin(McpAgent(Arc::new(local)).for_participant(owner)
+        .prompt_with_approvals("lookup", PromptOptions::default())).await.unwrap();
+    assert!(matches!(response.response, ApprovalResponse::Completed(result) if result.text == "完成"));
+    fake.assert_prompted_times(3);
+    client.cancel().await.unwrap();
+    "verified"
+}
+
 async fn assert_similarity_search_approval() -> &'static str {
     use std::sync::{
         Arc,
@@ -802,6 +880,7 @@ async fn assert_conversation_history(
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/approval-fake", assert_fake_approvals)?;
+                Route::get("/mcp-approval", assert_mcp_approval)?;
                 Route::get("/child-agent-approval", assert_child_agent_approval)?;
                 Route::get("/similarity-search-approval", assert_similarity_search_approval)?;
                 Route::get("/conversation-titles", assert_conversation_titles)?;
@@ -1015,6 +1094,7 @@ async fn assert_conversation_history(
         .assert_successful();
     assert_eq!(app.get("/conversation").await?.status(), StatusCode::OK);
     app.get("/approval-fake").await?.assert_ok();
+    app.get("/mcp-approval").await?.assert_ok();
     app.get("/child-agent-approval").await?.assert_ok();
     app.get("/similarity-search-approval").await?.assert_ok();
     assert_eq!(

@@ -81,6 +81,16 @@ impl McpTool {
         self.approval = Some(Box::new(policy));
         self
     }
+
+    pub fn require_approval(self, reason: Option<String>) -> Self {
+        let approval = Approval::new(reason);
+        self.with_approval(move |_| Some(approval.clone()))
+    }
+
+    pub fn without_approval(mut self) -> Self {
+        self.approval = None;
+        self
+    }
 }
 
 impl Tool for McpTool {
@@ -143,6 +153,14 @@ impl McpServerTool {
         policy: impl Fn(&ToolRequest<'_>) -> Option<Approval> + Send + Sync + 'static,
     ) -> Self {
         Self(self.0.with_approval(policy))
+    }
+
+    pub fn require_approval(self, reason: Option<String>) -> Self {
+        Self(self.0.require_approval(reason))
+    }
+
+    pub fn without_approval(self) -> Self {
+        Self(self.0.without_approval())
     }
 }
 
