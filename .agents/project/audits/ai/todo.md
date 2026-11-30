@@ -564,6 +564,7 @@
   - [x] 离线交叉复核 F05、F06 和 F07 的 Matrix 记录，验证工具调用 ID 连续、结构化输出配置、三轮响应与 Sub2API 管理账本用量相符，以及本地网关每次尝试只记一笔成本和应收。证据见 `target/tmp/ai-f03-1d24ab7ba/f08-matrix-verify.log`。
   - [ ] 2026-11-29 使用授权管理员账号复核 `gpt-6.1-sol` 账本和最近 100 条用量，接口返回费用分项、标准费用、实收费用及倍率。三个活跃上游均为 OpenAI OAuth 账号。SDK 直连 Matrix 证据使用合成上游。跨链路对账仍需同一任务的 SDK 真实直连记录及独立的供应商账单。字段清单见 E01 实测证据。
 - [ ] **F09 三语文档与能力矩阵**。对照同一正式候选核对配置、发布说明、支持及拒绝边界和 18 语运行时入口，完成站点与相关浏览器检查。
+  - [x] 固定候选 `ac3e31b41` 通过 Windows x64 Release 构建与配置缓存。复验 26 个 Artisan 命令的 18 语帮助（468 项）、18 语 HTTP 鉴权文案和未知语言回退。四种路由开关组合在缓存前后一致，89 条默认路由及 39 条可选根路径符合三语文档。43 个回环夹具全部通过，首次运行缺共享 Matrix 样本，补齐后对同一 SHA-256 制品完整复跑。证据见 `target/tmp/ai-f09-ac3e31b41/` 下的 `release-sha256.txt`、`release-*.log` 和 `capabilities/run-summary.json`。
   - [x] 候选 `ac3e31b41` 的三语站点完成构建，六组导航各通过 21 个支持边界页面检查。浏览器脚本两次在 `/docs/` 版本菜单等待超时。测试等待 Vue 挂载后，原桌面悬停和移动端点击断言均保留，12 项全部通过。脚本修正见 `03f4f402e`。证据见 `target/tmp/ai-f09-ac3e31b41/` 下的 `docs-build.log`、`docs-browser-final.log` 和 `docs-scope.log`。
   - [x] 三语 SDK 文档同步 Bedrock 首个流内异常、Mistral 429 容量分类及 `retry-after-ms` 优先级。以 `46be971fb` 的隔离快照叠加三份文档改动，Node.js 24 构建和 Chrome 桌面与移动端 12 项通过，`/` 与 `/docs/` 下六组三语导航各通过 21 个支持边界页面检查。证据见 `target/tmp/ai-f09-failover-refresh/` 下的 `docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。后续 Release 制品仍待同一候选复验。
   - [x] 固定源码 `0cb672fff` 的三语站点通过 Node.js 24 构建和 Chrome 12 项桌面及移动端检查。根路径及 `/docs/` 的六组三语全导航均通过，各覆盖 21 个支持边界页面。验收日志见 `target/tmp/ai-f09-candidate/` 下的 `docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。
