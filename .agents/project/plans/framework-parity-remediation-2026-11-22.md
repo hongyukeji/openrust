@@ -1627,3 +1627,5 @@ Query Builder 的 `fetch_using` 对应固定 Laravel 获取行时改变结果表
 同一 Windows x64 测试制品经 TLS 连接独占 SQL Server 2022 CU28（16.0.4325.4），使用夹具 CA 校验服务端证书。类型化取数专项 1 项通过，覆盖缓冲读取、单行基数、事务游标逐行转换及转换错误传播，游标耗尽后正常回滚。隔离容器已回收。日志见 `target/tmp/eloquent-raw/mapped-query-sqlsrv/`。
 
 基础列值条件的 `<=> NULL` 按固定 Laravel Query Builder 的空值分支生成 `IS NULL`，无需绑定参数。用 Windows x64、Rust 1.95.0 运行 Query Builder 套件，34 项通过。SQLite 实测 SQL 文本、空绑定及结果计数。日志见 `target/tmp/eloquent-raw/where-null-safe.log`。[固定 Query Builder](https://raw.githubusercontent.com/laravel/framework/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)
+
+补充 `NULL_SAFE_WHERE_TEST_URL` 专项，在 Windows x64、Rust 1.95.0 上核对 `<=> NULL` 前后的绑定顺序。默认 Query Builder 套件 35 项通过，PostgreSQL 18.7、MySQL 8.4.13 和 SQL Server 2022 CU28（16.0.4325.4）各通过专项。同一用例核对 `IS NULL`、前后两个绑定的顺序和唯一匹配行。SQL Server 使用 TLS 并校验夹具 CA。隔离容器已回收。日志见 `target/tmp/eloquent-raw/null-safe-where-*`。

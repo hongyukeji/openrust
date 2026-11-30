@@ -23,6 +23,39 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn null_safe_null_comparison_preserves_adjacent_bindings() {
+    let config = match std::env::var("NULL_SAFE_WHERE_TEST_URL") {
+        Ok(url) => json!({"url":url}),
+        Err(std::env::VarError::NotPresent) => json!({"driver":"sqlite","database":":memory:"}),
+        Err(error) => panic!("无法读取空值比较测试数据库地址：{error}"),
+    };
+    let db = connection(config);
+    db.statement(
+        "create table null_safe_where_items (id bigint, score bigint)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "insert into null_safe_where_items values (1,null),(2,7),(3,null)",
+        &[],
+    )
+    .await
+    .unwrap();
+    let mut query = db
+        .table("null_safe_where_items")
+        .r#where("id", ">", 1)
+        .r#where("score", "<=>", Value::Null)
+        .r#where("id", "<", 4);
+    assert!(query.to_sql().unwrap().contains(" is null and "));
+    assert_eq!(
+        query.get_bindings().unwrap(),
+        [Value::from(1), Value::from(4)]
+    );
+    assert_eq!(query.pluck("id").await.unwrap(), [Value::from(3)]);
+}
+
+#[tokio::test]
 async fn fetch_using_maps_buffered_and_streamed_query_rows() {
     let config = match std::env::var("FETCH_USING_TEST_URL") {
         Ok(url) => json!({"url":url}),
