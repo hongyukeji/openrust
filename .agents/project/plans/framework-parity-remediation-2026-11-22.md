@@ -1631,3 +1631,5 @@ Query Builder 的 `fetch_using` 对应固定 Laravel 获取行时改变结果表
 补充 `NULL_SAFE_WHERE_TEST_URL` 专项，在 Windows x64、Rust 1.95.0 上核对 `<=> NULL` 前后的绑定顺序。默认 Query Builder 套件 35 项通过，PostgreSQL 18.7、MySQL 8.4.13 和 SQL Server 2022 CU28（16.0.4325.4）各通过专项。同一用例核对 `IS NULL`、前后两个绑定的顺序和唯一匹配行。SQL Server 使用 TLS 并校验夹具 CA。隔离容器已回收。日志见 `target/tmp/eloquent-raw/null-safe-where-*`。
 
 Validation 的 `json` 规则接受语法有效但超出有限浮点数范围的数字，如 `1e400`。复用 serde_json 验证语法，再以替换数字记号后的文档复核字符串及容器深度。固定 Laravel 调用的 PHP 8.5.12 `json_validate` 对照 7 项一致，覆盖畸形数字及有效和无效的 Unicode 代理对。Windows x64、Rust 1.95.0 的标量套件 24 项通过，含既有 127 层通过、128 层拒绝边界。日志见 `target/tmp/eloquent-raw/validation-json-syntax*.log`。[固定 Laravel JSON 规则](https://raw.githubusercontent.com/laravel/framework/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php)
+
+从实际 HTTP 表单请求复验 `json` 规则。合法的超范围数字以原始字符串进入已验证输入，非法数字和孤立的 Unicode 代理值返回 422 及字段错误。普通数字和超范围数字均在 127 层通过、128 层拒绝。首轮多组 HTTP 夹具缺少语言配置，为相关测试应用明确配置英语和回退语言后，Windows x64、Rust 1.95.0 的 HTTP 套件 25 项通过。依赖 MySQL 环境变量的分支本轮未连接数据库。日志见 `target/tmp/eloquent-raw/validation-json-syntax-http-clean.log`。

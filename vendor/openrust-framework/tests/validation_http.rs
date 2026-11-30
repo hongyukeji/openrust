@@ -693,8 +693,16 @@ async fn transport(
     kernel.handle_transport(incoming).await
 }
 
+fn configure_validation_app(
+    root: PathBuf,
+) -> openrust::foundation::configuration::ApplicationBuilder {
+    Application::configure(root).with_config(|_, _| {
+        Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+    })
+}
+
 async fn start(root: PathBuf) -> (SocketAddr, tokio::task::JoinHandle<()>) {
-    let app = Application::configure(root)
+    let app = configure_validation_app(root)
         .with_routing(Routing::default().api(register))
         .create()
         .unwrap();
@@ -2056,11 +2064,11 @@ async fn route_and_controller_arguments_resolve_form_requests_before_actions() {
     let root = std::env::temp_dir();
     let calls = Arc::new(AtomicUsize::new(0));
     let forms = Arc::new(AtomicUsize::new(0));
-    let default_app = Application::configure(root.clone())
+    let default_app = configure_validation_app(root.clone())
         .with_routing(Routing::default().api(inject_routes))
         .create()
         .unwrap();
-    let bound_app = Application::configure(root)
+    let bound_app = configure_validation_app(root)
         .with_providers(vec![Box::new(InjectionProvider {
             calls: calls.clone(),
             forms: forms.clone(),
@@ -2265,11 +2273,20 @@ async fn ascii_rule_checks_the_fixed_printable_and_control_byte_set_over_http() 
 }
 
 #[tokio::test]
-async fn json_rule_enforces_the_documented_depth_limit_over_http() {
+async fn json_rule_checks_number_syntax_and_depth_over_http() {
     let (address, server) = start(std::env::temp_dir()).await;
-    for (depth, status) in [(127, 200), (128, 422)] {
-        let document = format!("{}0{}", "[".repeat(depth), "]".repeat(depth));
-        send(
+    let nested =
+        |depth: usize, number: &str| format!("{}{number}{}", "[".repeat(depth), "]".repeat(depth));
+    for (document, status) in [
+        (r#"{"number":1e400,"text":"1e400"}"#.to_owned(), 200),
+        (r#"[1e400,"\ud800"]"#.to_owned(), 422),
+        ("[1e400,01]".to_owned(), 422),
+        (nested(127, "0"), 200),
+        (nested(128, "0"), 422),
+        (nested(127, "1e400"), 200),
+        (nested(128, "1e400"), 422),
+    ] {
+        let body = send(
             address,
             "/api/upload/json-text",
             json!({"value": document}),
@@ -2277,6 +2294,14 @@ async fn json_rule_enforces_the_documented_depth_limit_over_http() {
             status,
         )
         .await;
+        if status == 200 {
+            assert_eq!(body["input"]["value"], document);
+        } else {
+            assert_eq!(
+                body["errors"]["value"],
+                json!(["The value field must be a valid JSON string."])
+            );
+        }
     }
     server.abort();
 }
@@ -2543,7 +2568,7 @@ async fn registered_validation_extensions_reach_real_http_and_remain_app_isolate
     std::fs::create_dir_all(&root).unwrap();
     let mut servers = Vec::new();
     for allowed in ["A", "B"] {
-        let app = Application::configure(root.clone())
+        let app = configure_validation_app(root.clone())
             .with_providers(vec![Box::new(ExtensionProvider(allowed))])
             .with_routing(Routing::default().api(extension_routes))
             .create()
