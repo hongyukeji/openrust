@@ -404,6 +404,27 @@ impl TestResponse {
         Ok(self)
     }
 
+    /// 输出显式路径段对应的 JSON 值。
+    pub fn dump_at_segments(&self, segments: &[&str]) -> io::Result<&Self> {
+        self.dump_at_segments_to(io::stdout().lock(), segments)
+    }
+
+    pub fn dump_at_segments_to(
+        &self,
+        mut output: impl Write,
+        segments: &[&str],
+    ) -> io::Result<&Self> {
+        let value = self
+            .json::<serde_json::Value>()
+            .ok()
+            .filter(|_| segments.len() <= crate::support::DATA_MAX_DEPTH)
+            .and_then(|document| crate::support::data_read(&document, segments))
+            .unwrap_or(serde_json::Value::Null);
+        serde_json::to_writer_pretty(&mut output, &value)?;
+        output.write_all(b"\n")?;
+        Ok(self)
+    }
+
     /// 输出响应头，保留重复头及原始头值。
     pub fn dump_headers(&self) -> io::Result<&Self> {
         self.dump_headers_to(io::stdout().lock())
@@ -444,8 +465,18 @@ impl TestResponse {
 
     pub fn dd_json(&self, path: Option<&str>) -> Result<Infallible, HttpError> {
         let value = self.json_at(path).map_err(io::Error::from)?;
+        Self::dd_json_value(&value)
+    }
+
+    /// 输出显式路径段对应的 JSON 值并返回终止诊断。
+    pub fn dd_json_at_segments(&self, segments: &[&str]) -> Result<Infallible, HttpError> {
+        let value = self.json_at_segments(segments).map_err(io::Error::from)?;
+        Self::dd_json_value(&value)
+    }
+
+    fn dd_json_value(value: &serde_json::Value) -> Result<Infallible, HttpError> {
         diagnostic_error(|output| {
-            serde_json::to_writer_pretty(output, &value)?;
+            serde_json::to_writer_pretty(output, value)?;
             Ok(())
         })
     }

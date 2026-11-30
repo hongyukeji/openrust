@@ -59,6 +59,8 @@ Use `count_between` for an inclusive range, `has_all` or `has_any` for groups of
 
 Within a fluent assertion, use `dump(Some("field"))` to inspect a field or `dump(None)` to inspect the current scope. Use `dd()` to return a diagnostic error containing the current scope.
 
+Use `TestResponse::dump_at_segments` to inspect a JSON value by explicit path segments. `dd_json_at_segments` returns a diagnostic error containing the selected value.
+
 For a standalone JSON array or object fixture, start with `AssertableJson::from_value(&value)`. Use `from_response(&response)` to borrow the decoded response outside a closure. Call `interacted()` to check that all fields in a manually constructed scope were examined.
 
 Use `when` or `unless` to run assertions conditionally, and `when_else` or `unless_else` to supply an alternate branch. All callbacks use the current assertion scope.

@@ -59,6 +59,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 在闭包式断言中，用 `dump(Some("field"))` 查看指定字段，用 `dump(None)` 查看当前层。`dd()` 返回包含当前层 JSON 的诊断错误。
 
+用 `TestResponse::dump_at_segments` 按显式路径段查看 JSON 值。`dd_json_at_segments` 返回包含该值的终止诊断。
+
 用 `AssertableJson::from_value(&value)` 检查独立的 JSON 数组或对象夹具。用 `from_response(&response)` 在闭包外借用已解码的响应。对手动构造的断言层，调用 `interacted()` 检查是否已覆盖所有字段。
 
 用 `when` 或 `unless` 按条件执行断言，用 `when_else` 或 `unless_else` 提供另一个分支。闭包沿用当前断言层。

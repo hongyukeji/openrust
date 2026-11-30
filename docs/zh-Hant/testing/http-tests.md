@@ -59,6 +59,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 在閉包式斷言中，用 `dump(Some("field"))` 查看指定欄位，用 `dump(None)` 查看目前層級。`dd()` 回傳包含目前層級 JSON 的診斷錯誤。
 
+用 `TestResponse::dump_at_segments` 按明確路徑段查看 JSON 值。`dd_json_at_segments` 回傳包含該值的終止診斷。
+
 用 `AssertableJson::from_value(&value)` 檢查獨立的 JSON 陣列或物件測試資料。用 `from_response(&response)` 在閉包外借用已解碼的回應。對手動建立的斷言層，呼叫 `interacted()` 檢查是否已涵蓋所有欄位。
 
 用 `when` 或 `unless` 依條件執行斷言，用 `when_else` 或 `unless_else` 提供另一個分支。閉包沿用目前的斷言層級。

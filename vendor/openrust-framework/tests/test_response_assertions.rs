@@ -1033,6 +1033,20 @@ async fn json_read_and_assertions_accept_explicit_path_segments() {
         json!(null)
     );
     let items = response.collect_at_segments(&["data", "a.b"]).unwrap();
+    let mut output = Vec::new();
+    response
+        .dump_at_segments_to(&mut output, &["data", "a.b", "1"])
+        .unwrap();
+    assert_eq!(output, b"2\n");
+    assert!(matches!(
+        response.dd_json_at_segments(&["data", "a.b", "1"]),
+        Err(HttpError::DumpAndDie(output)) if output == "2"
+    ));
+    output.clear();
+    response
+        .dump_at_segments_to(&mut output, &["data", "missing"])
+        .unwrap();
+    assert_eq!(output, b"null\n");
     assert_eq!(items.get(0), Some(&json!(1)));
     assert_eq!(items.get(1), Some(&json!(2)));
     let data = response.collect_at_segments(&["data"]).unwrap();
