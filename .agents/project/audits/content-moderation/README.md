@@ -380,3 +380,5 @@ Windows x64 九扩展 Release 候选 `d50065ec2` 在独立 SQLite 副本通过 `
 同一 Windows x64 制品连接隔离的 PostgreSQL 18.7 和 MySQL 8.4.13，以独立 Artisan 进程执行迁移及 `moderation:prune-tombstones`。两库均拒绝上限 0 和 1001，三轮按到期顺序清理 2、1、0 条。直接查询两库核对每轮保留的记录，包括未到期摘要及其他租户的到期摘要。两个夹具均已清理。证据见 `target/tmp/native-win-d50065ec2/tombstone/verify-{pg,mysql}.log`。
 
 同一 `d50065ec2` Windows x64 制品在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 上复验并发清理。每轮四个独立 Artisan 进程在同一应用和租户下运行 `moderation:prune-tombstones --limit=2`。每个进程报告 0 至 2 条，逐轮报告合计与实际删除量一致，11 条到期记录均按到期顺序移除。清空后并发重跑均报告 0，未到期记录、其他租户及其他应用的到期记录均保留。脚本及 `concurrent-{sqlite,pg,mysql}.log` 位于同目录。验收使用同主机进程和隔离数据库，供应商真实回调仍按 CM-04 验收。
+
+原生 Windows x64 九扩展候选 `d50065ec2` 在隔离 PostgreSQL 18.7 和 MySQL 8.4.13 上通过内容审核回调关联墓碑的迁移验收。未到期墓碑使清理报告 0，并阻止指定迁移回滚。两库逐项核对墓碑及迁移账本。夹具回拨到期时间后，Artisan 清理一条墓碑，随后回滚只移除墓碑表及对应迁移记录。重新迁移建成空表并恢复原账本，复跑报告无待迁移项。日志位于 `target/tmp/native-win-d50065ec2/tombstone/verify-rollback-*.log`。
