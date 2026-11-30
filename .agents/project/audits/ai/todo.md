@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [ ] 流式响应的内置适配、回调和终态载荷已关联到 HTTP 消费者。待补独立应用实现 `StreamProtocol::response` 并调用 `using_protocol` 的验证。见 [流式响应公开契约](README.md#f01-流式响应公开契约)。
   - [x] 核对 `openrust_ai::events` 的 14 个框架事件和三个共享载荷，记录公开类型、触发条件、载荷和既有 HTTP／Artisan 消费者证据。见 [公开事件契约](README.md#f01-公开事件契约)。
   - [x] 核对固定候选之后的四个内置工具审批契约。Windows x64 开发制品复跑与 Rust 1.95.0 Release 优化构建均通过 SQLite HTTP 会话两项及工具 35 项。SDK 源码与隔离快照一致，测试辅助文件只存在换行差异。含变更的完整 F09 应用候选仍待复验。见 [内置工具审批公开契约](README.md#f01-内置工具审批公开契约)。
   - [x] 三语 SDK 指南补齐 `SimilaritySearch`、`AgentTool`、`McpTool` 和 `McpServerTool` 的固定与清除审批要求，并记录 MCP 动态策略的覆写行为。Node.js 24 站点构建通过，逐语确认三个审批方法已渲染。证据见 `target/tmp/ai-f01-approval-docs/` 下的 `build.log` 与 `rendered.log`。

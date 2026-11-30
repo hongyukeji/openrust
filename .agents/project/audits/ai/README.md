@@ -46,6 +46,19 @@ SDK 通过 `openrust_ai::events` 公开以下事件。每个事件实现框架 `
 
 `AgentPromptSnapshot::as_prompt` 借用保存的提示参数。候选 `ac3e31b41` 后事件模块、Agent 和流式执行源码无差异。上述复核使用既有消费者证据。
 
+### F01 流式响应公开契约
+
+| 包根公开入口 | 契约与消费者记录 |
+| --- | --- |
+| `AgentEventStream`、`StreamEvent`、`StreamEventData` | 每项是 `AiResult<StreamEvent>`，公开事件携带事件 ID、调用 ID 和时间戳。原生 SSE 保留这些字段，HTTP 工具和会话用例核对文本、工具调用、工具结果、审批及终态。 |
+| `ChildAgentActivity` | 父工具调用 ID 关联子事件、子任务完成或失败。工具消费者验证父工具结果在子活动之后交付。见 [子 Agent 工具](#ai-03-子-agent-工具)。 |
+| `StreamableAgentResponse::into_stream`、`each`、`to_response` | 原生事件流、可暂停的逐帧检查和默认 SSE。HTTP 夹具核对重复检查可读到已缓存事件，完整消费后仍可构建响应。 |
+| `StreamableAgentResponse::then`、`catch` | 完成回调接受聚合响应，失败回调接受首次类型化错误。HTTP 夹具验证提前和延后注册、释放路由作用域后回调的语言环境、成功与失败各自触发。见 [错误回调](#ai-02-流式错误回调)与[完成回调](#ai-02-流式完成回调)。 |
+| `StreamedAgentResponse`、`UrlCitation`、`ReasoningPart` | 终态保留响应、原始事件、调用与会话 ID、待审批项。`citations` 和 `reasoning` 从事件读取公开引文与推理文本。见 [网页引文](#ai-02-responses-文本流网页引文)与[推理摘要](#ai-02-responses-公开推理摘要)。 |
+| `VercelDataProtocol`、`AgentUserInteractionProtocol` | 两个构造器分别接收消息 ID、线程和运行 ID。HTTP 消费者经专用便捷方法验证 SSE 正常终态及错误脱敏。待补独立应用实现 `StreamProtocol::response` 并经 `using_protocol` 返回真实 HTTP 响应的直接证据。 |
+
+流式回调与协议的 Windows HTTP 记录见 `target/tmp/ai-s01-chat/f01-stream-callbacks-windows.log`。SDK 流式实现从 `ac3e31b41` 到本次审计的提交无差异。
+
 ### F01 内置工具审批公开契约
 
 | 包根公开类型 | 审批入口与消费者验收 |
