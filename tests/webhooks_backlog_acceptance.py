@@ -37,26 +37,42 @@ def verify(binary):
         artisan("migrate", "--force")
         now = int(time.time())
         scope = hashlib.sha256(b"acceptance").hexdigest()
+        other_scope = hashlib.sha256(b"other").hexdigest()
+        rows = [
+            ("ready", scope, "pending", now - 60, now + 3600, None, None),
+            ("expired", scope, "pending", now - 30, now - 1, None, now + 3600),
+            ("running-expired", scope, "running", now - 45, now + 3600, now - 1, None),
+            ("running-active", scope, "running", now - 120, now + 3600, now + 3600, None),
+            ("wake-reserved", scope, "pending", now - 150, now + 3600, None, now + 3600),
+            ("other", other_scope, "pending", now - 180, now + 3600, None, None),
+        ]
         with closing(sqlite3.connect(database)) as db, db:
-            db.execute("""
+            db.executemany("""
                 insert into webhook_deliveries
-                (id, scope_key, snapshot, digest, state, maximum_tries, timeout_seconds, available_at, deadline)
-                values ('fixture', ?, 'private-snapshot', 'digest', 'pending', 3, 10, ?, ?)
-                """, (scope, now - 60, now + 3600))
+                (id, scope_key, snapshot, digest, state, maximum_tries, timeout_seconds,
+                 available_at, deadline, lease_until, next_wake_at)
+                values (?, ?, 'private-snapshot', 'digest', ?, 3, 10, ?, ?, ?, ?)
+                """, rows)
 
         def snapshot():
             with closing(sqlite3.connect(database)) as db:
                 return tuple(db.iterdump())
 
         before = snapshot()
-        report = json.loads(artisan("webhook-server:recover", "--scope=acceptance", "--pretend", "--backlog"))
-        assert report == {"candidates": 1, "oldest_available_at": now - 60, "has_more": False}, report
-        assert snapshot() == before
-        preview = artisan("webhook-server:recover", "--scope=acceptance", "--pretend")
-        payload, = [line[line.index("{"):] for line in preview.splitlines() if "{" in line]
-        report = json.loads(payload)
-        assert report == dict(candidates=1, queued=0, retired=0, skipped=0, failed=0), report
-        assert snapshot() == before
+        for name, limit, count, oldest, has_more in (
+            ("acceptance", 2, 2, now - 60, True),
+            ("acceptance", 3, 3, now - 60, False),
+            ("empty", 3, 0, None, False),
+        ):
+            args = ("webhook-server:recover", f"--scope={name}", f"--limit={limit}", "--pretend")
+            report = json.loads(artisan(*args, "--backlog"))
+            assert report == dict(candidates=count, oldest_available_at=oldest, has_more=has_more), report
+            assert snapshot() == before
+            preview = artisan(*args)
+            payload, = [line[line.index("{"):] for line in preview.splitlines() if "{" in line]
+            report = json.loads(payload)
+            assert report == dict(candidates=count, queued=0, retired=0, skipped=0, failed=0), report
+            assert snapshot() == before
         error = artisan("webhook-server:recover", "--scope=acceptance", "--backlog", succeeds=False)
         assert "--pretend" in error, error
         assert snapshot() == before

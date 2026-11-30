@@ -21,3 +21,5 @@ SQLite、PostgreSQL 18.7 及 MySQL 8.4.13 搭配原生数据库队列，后二�
 包含 `c8b44a968` 修复的 Windows x64 Release 在隔离 PostgreSQL 18.7 和 MySQL 8.4.13 上分别验证了接收和发送积压预览。两库均核对显式预演要求、活跃租约排除、范围隔离、批次截断、最早可用时间和空范围。测试使用不可用的默认队列配置，逐轮查询确认 Webhook 记录、派发意图、投递和队列表内容一致。日志见 `target/tmp/native-win-d50065ec2/webhook-backlog/verify-pg.log` 和 `verify-mysql.log`。
 
 Windows x64 九扩展候选 `d50065ec2` 在应用未注册出站投递策略时，出站积压预览报 `delivery.policy`。修复后，Artisan 只用数据库查询生成预览。以该快照叠加队列断连修复和本批改动构建 Release，接收和发送两条入口均通过隔离 SQLite 验收。验证了显式预演要求、活动租约排除、范围隔离、有界数量与最早时间、队列不可用时的返回结果，并比对预览前后的数据库内容。日志见 `target/tmp/native-win-d50065ec2/webhook-backlog/verify-fixed.log`。
+
+Windows x64 MSVC 使用 Rust 1.95.0 在固定应用源码 `013360a62` 上构建启用双 Webhook 特性的原生开发制品。扩展后的 `tests/webhooks_backlog_acceptance.py` 从空 SQLite 执行迁移并调用独立 Artisan，验证待派发、到期收尾、过期领取租约、活跃租约、预留唤醒及范围隔离。普通预演与积压预览分别通过批次截断、恰好达到上限和空范围检查，逐次比对完整 SQLite 导出。实际恢复依然要求注册投递策略。日志见 `target/tmp/webhook-recovery-win/contracts-013360a62/backlog-artisan.log`。
