@@ -31,6 +31,8 @@ PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用�
 
 同一 `6a7874a3c` Linux ARM64 九扩展镜像在 Windows x64 Docker Desktop 上补验仅重启 Redis 8.12.0。使用 MySQL 8.4.13 数据库队列与 Redis 缓存。Artisan 写入队列暂停标记后重启 Redis，按容器启动时间确认应用进程继续运行。暂停标记从 Redis 持久卷恢复，独立 Artisan 恢复队列并删除该标记。配置与路由缓存前后及 Redis 重启后，直连和经 Nginx 的 18 次 HTTP 请求均返回 200。MySQL 保留 58 项迁移，待处理和失败任务均为 0，应用关停状态为 0，隔离容器和网络均已回收。首轮 Windows PowerShell 的 HTTP 夹具报空引用，改用 PowerShell 7 后通过。脚本及日志在 `target/tmp/compose-windows-redis-restart/`。最终交付快照及实际部署的后端仍按 REL-V01 验收。
 
+同一 `6a7874a3c` Linux ARM64 候选镜像在 Windows x64 Docker Desktop 上通过应用容器换址验收。旧应用正常关停，新容器使用不同的内网 IPv4 地址。保持 Nginx 进程运行，重新创建应用后约 7 秒经代理访问 `/up` 恢复为 200。随后直连和经 Nginx 访问 `/up`、`/`、`/api` 均为 200，MySQL 无待执行迁移，新应用以状态 0 关停。首轮代理已恢复，后续一次性 Artisan 容器争用了夹具指定的静态地址。改为在运行中的应用容器执行迁移检查后，整轮通过。脚本与日志位于 `target/tmp/compose-windows-backend-recreate/`。最终交付快照仍按 REL-V01 复验。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
