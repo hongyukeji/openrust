@@ -76,6 +76,13 @@ async fn lang_facade_can_add_literal_json_without_resolving_the_underlying_local
     };
     let root = tempfile::tempdir().unwrap();
     let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"locale":"en","fallback_locale":"en"}),
+            )]
+            .into())
+        })
         .create()
         .unwrap();
     app.boot().await.unwrap();
@@ -150,7 +157,10 @@ async fn literal_runtime_defaults_survive_configured_source_refresh_and_release(
     let mut app = Application::configure(root.path().to_owned())
         .with_providers(vec![Box::new(Register)])
         .booting(|app| {
-            app.config()?.set(
+            let config = app.config()?;
+            config.set("app.locale", serde_json::json!("en"))?;
+            config.set("app.fallback_locale", serde_json::json!("en"))?;
+            config.set(
                 "lang.resources",
                 serde_json::json!([{"locale":"en","group":"*","namespace":"*"}]),
             )?;

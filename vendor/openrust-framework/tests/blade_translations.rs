@@ -48,6 +48,13 @@ impl Root {
     }
     async fn kernel(&self) -> Kernel {
         let application = Application::configure(self.0.clone())
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({"locale":"en","fallback_locale":"en"}),
+                )]
+                .into())
+            })
             .with_routing(Routing::default().web(|| {
                 Route::get("/test", render)?;
                 Ok(())

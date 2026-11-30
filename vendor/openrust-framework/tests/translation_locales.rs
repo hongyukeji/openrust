@@ -229,6 +229,13 @@ async fn discovery_uses_selected_language_root_and_provider_registered_sources()
     write(root.path(), "resources/lang/en/messages.json");
     write(root.path(), "extra/ja/messages.json");
     let app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"locale":"en","fallback_locale":"en"}),
+            )]
+            .into())
+        })
         .with_providers(vec![Box::new(ExtraSource(root.path().join("extra")))])
         .with_middleware(|middleware| {
             middleware.locale_using(|_| Ok(Some("ja".into())));
@@ -259,6 +266,13 @@ async fn failed_explicit_configuration_retains_automatic_discovery() {
     let root = tempfile::tempdir().unwrap();
     write(root.path(), "lang/ja/messages.json");
     let app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"locale":"en","fallback_locale":"en"}),
+            )]
+            .into())
+        })
         .with_middleware(|middleware| {
             assert!(middleware.set_locale(&["zh_CN"]).is_err());
         })

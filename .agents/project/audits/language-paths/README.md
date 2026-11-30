@@ -64,3 +64,5 @@ Rust 1.95.0 在隔离源码上运行 `language_paths` 和 `test_app`。语言路
 Debian 12.14 x86_64 容器和 Rust 1.95.0 补验请求语言协商与默认翻译来源。首轮默认翻译来源测试因夹具缺少 `app.locale` 无法启动。补齐默认和回退语言 `en` 后，`default_localization_source` 2 项及 `request_languages` 11 项通过，涵盖动态来源原子刷新、加载失败、实际 HTTP 请求协商及应用语言隔离。日志见 `target/tmp/language-paths-linux/negotiation-retry.log`。
 
 Windows x64、Rust 1.95.0 在同一组隔离测试输入上复跑请求语言协商、默认翻译来源、语言路径和测试应用。四个目标分别通过 11、2、3 和 11 项，共 27 项。测试应用另有 1 项子进程夹具沿用原标记，由父测试调用。日志见 `target/tmp/validation-date-width/locale-negotiation-windows.log`。
+
+Windows x64 与 Rust 1.95.0 补验五组翻译入口。首轮 Blade 测试有 6 项因应用夹具缺少 `app.locale` 失败。为 Blade、运行时 JSON 和语言发现的测试应用设置默认及回退语言 `en` 后，Blade 7 项、复数选择 2 项、语言发现 12 项、运行时 JSON 3 项及验证错误翻译 1 项全部通过。用例覆盖缓存模板、真实 HTTP 渲染、运行时译文刷新，以及验证错误按指定语言翻译。日志见 `target/tmp/validation-date-width/locale-translation-windows-retry.log`。
