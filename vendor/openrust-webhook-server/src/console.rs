@@ -249,12 +249,12 @@ impl Command for Recover {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            let service = delivery_service(app, input).await?;
             let args = input.matches();
             let limit = *args.get_one::<u32>("limit").expect("默认批次大小");
             if args.get_flag("backlog") {
-                let report = service
-                    .inspect_recovery_backlog(limit)
+                let report = delivery_store(app, input)
+                    .await?
+                    .wake_backlog(limit)
                     .await
                     .map_err(ConsoleError::from_source)?;
                 let json = serde_json::to_string(&report).map_err(ConsoleError::from_source)?;
@@ -263,6 +263,7 @@ impl Command for Recover {
                     .map_err(ConsoleError::from_source)?;
                 return Ok(0);
             }
+            let service = delivery_service(app, input).await?;
             let queue = app
                 .make::<QueueManager>()
                 .await
