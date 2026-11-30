@@ -32,6 +32,8 @@
 
 Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续输入。为生成的求值包建立独立 Cargo 工作区并登记为成员。类型错误后，原变量仍为 41。捕获 panic 后继续求值得到 42，文件内容 `once:panic` 证实已执行的两段写入各发生一次。求值子进程主动以状态码 17 退出后，下一段表达式在新 PID 执行，控制台正常退出。脚本及日志在 `target/tmp/tinker-windows/failure-recovery/`。本次副作用证据来自文件，应用模型写入、Ctrl+C 和正式 Artisan 入口仍待验收。[固定引擎的子进程模型](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr/HOW_IT_WORKS.md)
 
+2026-11-30 在 Windows x64、Rust 1.95.0 和上游 Evcxr 0.21.1 MSVC 制品上补验运行中断。ConPTY 能交互求值得到 42，但写入 Ctrl+C 后未观察到新提示符。另用独立 Windows 控制台投递 `CTRL_C_EVENT`，同样未在 8 秒内观察到提示符。第三轮只结束本轮长求值写出的执行子进程 PID，Evcxr 报告子进程退出并恢复提示符。下一条表达式在新 PID 执行，原标记文件仍保留旧 PID，`:quit` 以 0 退出。脚本与日志见 `target/tmp/tinker-windows/ctrl-c/` 下的 `verify-conpty-evaluation.log`、`native-signal.log` 和 `terminate-worker.log`。这批验证了定向终止后的引擎恢复，正式 Artisan 集成仍需验证 Ctrl+C 从终端传递到求值进程，以及应用数据库副作用的处理。[固定上游信号处理](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr_repl/src/bin/evcxr.rs#L353)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
