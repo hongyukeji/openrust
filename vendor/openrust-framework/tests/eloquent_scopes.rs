@@ -361,6 +361,22 @@ async fn model_predicates_respect_global_scopes() {
     assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
 
     let mut ranges = q().select(["id"]);
+    let mut value_ranges = q().select(["id"]);
+    value_ranges
+        .where_value_between(1, ["tenant", "id"])
+        .where_value_not_between(3, ["tenant", "id"]);
+    assert_eq!(ids(value_ranges.get().await.unwrap()), [1]);
+
+    let mut alternative_ranges = q().select(["id"]);
+    alternative_ranges
+        .r#where("id", "=", 0)
+        .or_where_value_between(2, ["tenant", "id"])
+        .or_where_value_not_between(
+            query::Expression::new("id + ?").with_bindings(vec![1.into()]),
+            ["tenant", "id"],
+        );
+    assert_eq!(ids(alternative_ranges.get().await.unwrap()), [1]);
+
     let mut matching = q().select(["id"]);
     matching
         .where_any(&["id", "tenant"], "=", 1)

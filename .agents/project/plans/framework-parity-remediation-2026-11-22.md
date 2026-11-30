@@ -1553,3 +1553,5 @@ Eloquent Builder 开放 where_row_values 和 or_where_row_values，与 Query Bui
 Eloquent Builder 开放 where_any、where_all、where_none 和三个 OR 变体，复用 Query Builder 的分组规则。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的定向模型测试覆盖组合匹配、否定匹配、全局作用域对 OR 分支的约束。Windows x64、Rust 1.95.0 的默认模型套件 3 项通过。日志见 `target/tmp/test-response-header-contains/eloquent-group-predicates-*.log`。
 
 Eloquent Builder 开放 where_null_safe_equals、or_where_null_safe_equals 和显式操作数入口，沿用 Query Builder 的方言编译。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的模型测试验证双 NULL 匹配、NULL 与非空值不匹配、显式表达式及全局作用域对 OR 分支的约束。Windows x64、Rust 1.95.0 的默认模型套件通过 3 项。日志见 `target/tmp/test-response-header-contains/eloquent-null-safe-*.log`。
+
+Eloquent Builder 开放 where_value_between、where_value_not_between 及对应的 OR 入口，复用固定 Laravel whereValueBetween 对应的 Query 条件。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 实测绑定值、带参数的表达式、列边界、正反比较及全局作用域对 OR 分支的约束。Windows x64、Rust 1.95.0 的默认模型套件通过 3 项。日志见 `target/tmp/test-response-header-contains/eloquent-value-ranges-*.log`。
