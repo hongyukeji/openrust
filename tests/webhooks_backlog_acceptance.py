@@ -165,6 +165,29 @@ def verify(binary, receive=False, driver="sqlite"):
 
         if receive:
             verify_receive(artisan, insert, snapshot, now, scope, other_scope)
+
+        before_named = snapshot()
+        env["DB_CONNECTION"] = "missing-default-fixture"
+        try:
+            named_options = (f"--database={driver}", "--scope=acceptance", "--limit=2", "--pretend")
+            report = json.loads(artisan("webhook-server:recover", *named_options, "--backlog"))
+            assert report == dict(candidates=2, oldest_available_at=now - 60, has_more=True), report
+            assert snapshot() == before_named
+            preview = artisan("webhook-server:recover", *named_options)
+            payload, = [line[line.index("{"):] for line in preview.splitlines() if "{" in line]
+            report = json.loads(payload)
+            assert report == dict(candidates=2, queued=0, retired=0, skipped=0, failed=0), report
+            assert snapshot() == before_named
+            if receive:
+                report = json.loads(artisan("webhook-client:recover", *named_options, "--backlog"))
+                assert report == dict(ready=2, oldest_ready_at=now - 60, has_more=True), report
+                assert snapshot() == before_named
+                preview = artisan("webhook-client:recover", *named_options)
+                assert "可派发 2 条 Webhook 接收记录" in preview, preview
+                assert snapshot() == before_named
+        finally:
+            env["DB_CONNECTION"] = driver
+
         before_recovery = snapshot()
         env["QUEUE_CONNECTION"] = "database"
         error = artisan("webhook-server:recover", "--scope=acceptance", succeeds=False)
