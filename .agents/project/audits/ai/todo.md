@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] Windows x64 经公开 `Agent::prompt` 验证 Groq Flex 498 的短重试顺序。首次调用在同连接重试后成功，第二次在两次 498 后切换 DeepSeek。回环记录确认 Groq 收到四次请求，两对重试正文分别一致，备用连接只收到第二次调用的原消息。文本套件 20 项通过，另有一个文件历史子进程夹具由父用例调用。日志见 `target/tmp/ai-s01-chat/s01-groq-flex-consumer-windows.log`。
   - [x] SDK 将 Groq Flex 498 纳入现有短 `Retry-After` 规则。单测验证同连接最多重试一次、`x-should-retry: false` 和超限等待会跳过重试，以及其他协议的 498 无同连接重试和切换资格。Windows x64 SDK 单元测试 8 项、文本集成测试 19 项通过，另有一个文件历史子进程夹具由父用例调用。日志见 `target/tmp/ai-s01-chat/s01-groq-flex-retry-windows.log`。[Groq 错误代码](https://console.groq.com/docs/errors)
   - [x] 网关复用 SDK 的 Groq Flex 容量分类。Windows x64 回环验证 Groq HTTP 498 在下游输出前允许普通和 SSE Chat 请求切换到获授权的备用连接，无备用连接时返回脱敏的 498。DeepSeek 的 498 不触发切换。网关故障切换套件 7 项和 SDK Groq 工具专项 2 项通过。日志见 `target/tmp/ai-s01-chat/s01-groq-flex-{gateway,sdk}-windows.log`。[Groq 错误代码](https://console.groq.com/docs/errors)
   - [x] OpenRouter Chat Completions 普通流和工具流共 20 次 Windows x64 回环，覆盖顶层和选项内 429、503、402、401、400 两种载荷位置。Groq 回环验证 Flex 498 在输出文本后映射为 `ProviderOverloaded(498)`，未完成的供应商工具结果未交付。错误详情均脱敏。SDK 单元、文本、工具和 UI 流共 51 项通过，1 项跨进程夹具由父测试调用。日志见 `target/tmp/ai-s01-chat/s01-chat-provider-errors-current-windows.log`。[Groq 错误码](https://console.groq.com/docs/errors) · [OpenRouter 错误帧](https://openrouter.ai/docs/api_reference/errors-and-debugging#mid-stream-errors)

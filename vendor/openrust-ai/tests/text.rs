@@ -947,6 +947,15 @@ async fn upstream(
     path: &'static str,
     requests: Vec<(u16, Value)>,
 ) -> (String, JoinHandle<Vec<Value>>) {
+    upstream_with_headers(method, path, requests, "").await
+}
+
+async fn upstream_with_headers(
+    method: &'static str,
+    path: &'static str,
+    requests: Vec<(u16, Value)>,
+    headers: &'static str,
+) -> (String, JoinHandle<Vec<Value>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/private/v1/", listener.local_addr().unwrap());
     let server = tokio::spawn(async move {
@@ -960,7 +969,7 @@ async fn upstream(
             bodies.extend(body);
             let response = response.to_string();
             let wire = format!(
-                "HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                "HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n{response}",
                 response.len(),
             );
             socket.get_mut().write_all(wire.as_bytes()).await.unwrap();
@@ -1135,6 +1144,70 @@ async fn gemini_multimodal_embeddings_preserve_parts_and_batch_order() -> TestRe
             ]}}
         ]})]
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn groq_short_retry_precedes_provider_failover() -> TestResult {
+    let capacity = json!({"error":{"message":"private capacity diagnostic"}});
+    let recovered = json!({"model":"groq-fixture","choices":[{"message":{"content":"recovered"},"finish_reason":"stop"}]});
+    let (groq, groq_requests) = upstream_with_headers(
+        "POST",
+        "/private/v1/chat/completions",
+        vec![
+            (498, capacity.clone()),
+            (200, recovered),
+            (498, capacity.clone()),
+            (498, capacity),
+        ],
+        "Retry-After: 0\r\n",
+    )
+    .await;
+    let (backup, backup_requests) = upstream(
+        "POST",
+        "/private/v1/chat/completions",
+        vec![(200, json!({"model":"backup-fixture","choices":[{"message":{"content":"fallback"},"finish_reason":"stop"}]}))],
+    ).await;
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(package_providers())
+            .with_config(support::config)
+            .with_routing(Routing::default().web(|| {
+                Route::get("/groq-short-retry", || async {
+                    let agent = agent("").with_providers([
+                        ProviderTarget::new("groq"),
+                        ProviderTarget::new("deepseek"),
+                    ]);
+                    let recovered = agent.prompt("recover in Groq").await.unwrap();
+                    assert_eq!(recovered.text, "recovered");
+                    assert_eq!(recovered.provider, "groq");
+                    let fallback = agent.prompt("exhaust the retry").await.unwrap();
+                    assert_eq!(fallback.text, "fallback");
+                    assert_eq!(fallback.provider, "deepseek");
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "GROQ_URL={groq}\nGROQ_API_KEY=local-fixture-key\nGROQ_MODEL=groq-fixture\nDEEPSEEK_URL={backup}\nDEEPSEEK_API_KEY=local-fixture-key\nDEEPSEEK_MODEL=backup-fixture\n"
+        ),
+    )?;
+    app.get("/groq-short-retry").await?.assert_ok();
+    let requests = groq_requests.await?;
+    assert_eq!(requests.len(), 4);
+    assert_eq!(requests[0], requests[1]);
+    assert_eq!(requests[2], requests[3]);
+    assert_eq!(
+        requests[0]["messages"].as_array().unwrap().last().unwrap()["content"],
+        "recover in Groq"
+    );
+    let backup = backup_requests.await?;
+    assert_eq!(backup.len(), 1);
+    assert_eq!(backup[0]["messages"], requests[2]["messages"]);
+    assert_eq!(backup[0]["model"], "backup-fixture");
     Ok(())
 }
 
