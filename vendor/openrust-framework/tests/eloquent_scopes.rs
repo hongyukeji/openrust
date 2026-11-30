@@ -311,66 +311,17 @@ async fn model_query_forwards_insert_operations() {
 }
 
 #[tokio::test]
-async fn model_predicates_respect_global_scopes() {
+async fn model_dialect_join_variants() {
     let db = connect();
     for sql in [
-        "create table parity_scope_items (id integer primary key, visible integer, tenant integer, deleted_at varchar(64), occurred_at timestamp, preferences json, label varchar(24))",
+        "create table parity_scope_items (id integer primary key)",
         "create table parity_scope_children (id integer primary key, parent_id integer, visible integer)",
-        "insert into parity_scope_items (id,visible,tenant,deleted_at) values (1,1,1,null),(2,1,2,null)",
-        "insert into parity_scope_children values (10,1,1),(11,2,0)",
-        "update parity_scope_items set occurred_at = '2026-03-09 12:34:56'",
-        r#"update parity_scope_items set preferences = '{"tags":["blue"],"active":true}'"#,
-        "update parity_scope_items set label = 'Blue' where id = 1",
-        "update parity_scope_items set label = 'blue' where id = 2",
+        "insert into parity_scope_items values (1), (2)",
+        "insert into parity_scope_children values (10,1,1), (11,2,0)",
     ] {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
-    let joined = q()
-        .without_global_scopes()
-        .select(["parity_scope_items.id", "c.id as child_id"])
-        .left_join_with("parity_scope_children as c", |join| {
-            join.on("parity_scope_items.id", "=", "c.parent_id")
-                .r#where("c.visible", "=", 1)
-        })
-        .order_by("parity_scope_items.id", "asc")
-        .get()
-        .await
-        .unwrap();
-    assert_eq!(joined.len(), 2);
-    assert_eq!(joined[0].get_attribute("child_id"), Some(&10.into()));
-    assert_eq!(joined[1].get_attribute("child_id"), Some(&Value::Null));
-
-    let mut child_keys = db
-        .table("parity_scope_children")
-        .select(["parent_id", "id as child_id"])
-        .r#where("visible", "=", 1);
-    let mut joined = q()
-        .select(["parity_scope_items.id", "c.child_id"])
-        .join_sub(&mut child_keys, "c", |join| {
-            join.on("parity_scope_items.id", "=", "c.parent_id")
-                .r#where("c.child_id", ">", 9)
-        })
-        .unwrap();
-    joined.r#where("parity_scope_items.id", "=", 1);
-    let joined = joined.get().await.unwrap();
-    assert_eq!(joined.len(), 1);
-    assert_eq!(joined[0].get_attribute("child_id"), Some(&10.into()));
-
-    let joined = q()
-        .without_global_scopes()
-        .select(["c.id as child_id"])
-        .right_join_with("parity_scope_children as c", |join| {
-            join.on("parity_scope_items.id", "=", "c.parent_id")
-                .r#where("c.visible", "=", 1)
-        })
-        .order_by("c.id", "asc")
-        .get()
-        .await
-        .unwrap();
-    assert_eq!(joined.len(), 2);
-    assert_eq!(joined[1].get_attribute("child_id"), Some(&11.into()));
-
     let unscoped = || {
         q().without_global_scopes()
             .select(["parity_scope_items.id"])
@@ -437,6 +388,68 @@ async fn model_predicates_respect_global_scopes() {
             Err(DatabaseError::UnsupportedOperation("straight joins"))
         ));
     }
+}
+
+#[tokio::test]
+async fn model_predicates_respect_global_scopes() {
+    let db = connect();
+    for sql in [
+        "create table parity_scope_items (id integer primary key, visible integer, tenant integer, deleted_at varchar(64), occurred_at timestamp, preferences json, label varchar(24))",
+        "create table parity_scope_children (id integer primary key, parent_id integer, visible integer)",
+        "insert into parity_scope_items (id,visible,tenant,deleted_at) values (1,1,1,null),(2,1,2,null)",
+        "insert into parity_scope_children values (10,1,1),(11,2,0)",
+        "update parity_scope_items set occurred_at = '2026-03-09 12:34:56'",
+        r#"update parity_scope_items set preferences = '{"tags":["blue"],"active":true}'"#,
+        "update parity_scope_items set label = 'Blue' where id = 1",
+        "update parity_scope_items set label = 'blue' where id = 2",
+    ] {
+        db.statement(sql, &[]).await.unwrap();
+    }
+    let q = || Item::query_on(&db);
+    let joined = q()
+        .without_global_scopes()
+        .select(["parity_scope_items.id", "c.id as child_id"])
+        .left_join_with("parity_scope_children as c", |join| {
+            join.on("parity_scope_items.id", "=", "c.parent_id")
+                .r#where("c.visible", "=", 1)
+        })
+        .order_by("parity_scope_items.id", "asc")
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(joined.len(), 2);
+    assert_eq!(joined[0].get_attribute("child_id"), Some(&10.into()));
+    assert_eq!(joined[1].get_attribute("child_id"), Some(&Value::Null));
+
+    let mut child_keys = db
+        .table("parity_scope_children")
+        .select(["parent_id", "id as child_id"])
+        .r#where("visible", "=", 1);
+    let mut joined = q()
+        .select(["parity_scope_items.id", "c.child_id"])
+        .join_sub(&mut child_keys, "c", |join| {
+            join.on("parity_scope_items.id", "=", "c.parent_id")
+                .r#where("c.child_id", ">", 9)
+        })
+        .unwrap();
+    joined.r#where("parity_scope_items.id", "=", 1);
+    let joined = joined.get().await.unwrap();
+    assert_eq!(joined.len(), 1);
+    assert_eq!(joined[0].get_attribute("child_id"), Some(&10.into()));
+
+    let joined = q()
+        .without_global_scopes()
+        .select(["c.id as child_id"])
+        .right_join_with("parity_scope_children as c", |join| {
+            join.on("parity_scope_items.id", "=", "c.parent_id")
+                .r#where("c.visible", "=", 1)
+        })
+        .order_by("c.id", "asc")
+        .get()
+        .await
+        .unwrap();
+    assert_eq!(joined.len(), 2);
+    assert_eq!(joined[1].get_attribute("child_id"), Some(&11.into()));
 
     let mut grouped = q()
         .select(["id", "tenant"])
