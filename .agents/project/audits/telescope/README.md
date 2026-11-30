@@ -363,6 +363,10 @@ Windows x64、Rust 1.95.0 补验 Eloquent chunk_map 的 SQL 来源。真实 HTTP
 
 Windows x64、Rust 1.95.0 补验 Eloquent lazy_by_id_desc。实际 HTTP 路由按主键降序逐页读取两条记录，两次读取和结束探测共三条 SQL 均归到游标创建行。穿插在两次轮询之间的独立查询归到自身调用行。Watchers 默认套件报告 21 项通过，真实 PostgreSQL 18.7 与 MySQL 8.4.13 各通过 1 项专项。日志位于 target/tmp/moderation-win-02f9871d9/telescope-descending-*.log。
 
+### Windows x64 Release 的数据库调用来源复验
+
+复用 `97c136144` 批次中采用 Cargo Git checkout 路径重映射的 Windows x64 Release Watchers 制品。SQLite 执行 19 项适用用例，全部通过。PostgreSQL 18.7 的事务约束时机和 MySQL 8.4.13 的批量 Schema 清理各通过一项真实数据库专项，包含重映射后调用来源的文件与行号检查。首轮夹具漏传历史构建要求的 PostgreSQL 环境变量，MySQL 夹具的库名也与该构建约定不符。补齐变量并在独占 MySQL 实例建立预期数据库后通过。日志见 `target/tmp/telescope-release-win-97c136144/watchers-release-git-full-sqlite.log` 和同目录的 `watchers-release-git-ddl-*.log`。最终交付快照按发布矩阵复验。
+
 ## Worker 控制缓存键
 
 框架 `queue/worker_control.rs` 的重启通知、全局暂停和指定队列暂停分别采用 `framework/queue/restart`、`framework/queue/paused` 和 `framework/queue/paused:{connection}:{queue}`，去掉原 `openrust:queue:restart`、`openrust:queues:paused` 和 `openrust:queue:paused:…` 中的品牌段。这三项是框架内部缓存协议。运行中的命令和 Worker 使用同一套键，按未发布项目规则无需转换历史值。Telescope 的 CacheWatcher 同步使用新重启键，保留其上游互操作过滤键和必要的包路径识别。
