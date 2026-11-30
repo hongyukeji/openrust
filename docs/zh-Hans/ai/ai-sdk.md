@@ -49,6 +49,8 @@ Artisan 使用应用当前语言显示连接和供应商诊断。可在 `lang/ve
 
 在 HTTP 路由中，可使用 `agent(instructions).stream(prompt).await?.to_response()` 返回 SDK 的默认 SSE 事件。也可以通过 `into_stream()` 消费事件。
 
+自定义驱动实现 `TextProvider::stream_text` 时，可将 `AgentEventStream` 传入 `StreamableAgentResponse::from_events(events)`。同一流的事件应使用一致的调用 ID，成功时以 `StreamEnd` 或 `ToolApprovalRequest` 收尾。
+
 在 `to_response()` 之前调用 `using_vercel_data_protocol(message_id)` 可返回 Vercel AI SDK UI 文本事件，调用 `using_agent_user_interaction_protocol(thread_id, run_id)` 可返回 AG-UI 文本事件。传入 `None` 时由 SDK 提供 ID。两种格式都会附上结束状态和上游报告的 Token 用量。应用可用 `using_protocol` 自定义同一批 Agent 事件的输出格式。
 
 消费 `StreamableAgentResponse` 前可用 `.catch(|error| { /* 记录错误 */ })` 登记回调。流报告错误时，各回调按注册顺序执行一次，消费端仍收到流错误。连接与请求启动失败通过 `stream(...).await` 的结果处理。

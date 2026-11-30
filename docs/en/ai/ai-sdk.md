@@ -49,6 +49,8 @@ When calling a `TextProvider` directly, use `AgentPrompt::contains` to check the
 
 In an HTTP route, return the default SDK SSE events with `agent(instructions).stream(prompt).await?.to_response()`. Use `into_stream()` to consume the events directly.
 
+A custom `TextProvider::stream_text` implementation can return `StreamableAgentResponse::from_events(events)` with an `AgentEventStream`. Use a consistent invocation ID across events and end a successful stream with `StreamEnd` or `ToolApprovalRequest`.
+
 Call `using_vercel_data_protocol(message_id)` before `to_response()` to return Vercel AI SDK UI text events. Call `using_agent_user_interaction_protocol(thread_id, run_id)` for AG-UI text events. Pass `None` to let the SDK provide IDs. Both formats include the end state and reported token usage. Use `using_protocol` to provide a custom renderer for the same Agent events.
 
 Attach `.catch(|error| { /* record the error */ })` to a `StreamableAgentResponse` before consuming it. Each registered callback runs once when the stream reports an error, in registration order. The consumer still receives the stream error. Handle connection and request startup failures through the result of `stream(...).await`.

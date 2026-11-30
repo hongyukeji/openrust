@@ -11,9 +11,9 @@ use openrust::{
 };
 use openrust_ai::{
     Agent, AgentResponse, Ai, AiError, AiResult, Audio, AudioFormat, AudioPrompt, AudioProvider,
-    AudioResponse, PromptOptions, TextPrompt, TextProvider, ToAudio, Transcription,
-    TranscriptionAudio, TranscriptionPrompt, TranscriptionProvider, TranscriptionResponse,
-    TranscriptionUsage, Usage, agent,
+    AudioResponse, PromptOptions, StreamEvent, StreamEventData, StreamableAgentResponse,
+    TextPrompt, TextProvider, ToAudio, Transcription, TranscriptionAudio, TranscriptionPrompt,
+    TranscriptionProvider, TranscriptionResponse, TranscriptionUsage, Usage, agent,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -51,6 +51,49 @@ impl TextProvider for CustomMediaProvider {
                 TextProvider::name(self),
                 prompt.model,
             ))
+        })
+    }
+
+    fn stream_text<'a>(
+        &'a self,
+        prompt: TextPrompt<'a>,
+    ) -> HttpFuture<'a, AiResult<StreamableAgentResponse>> {
+        Box::pin(async move {
+            let events = [
+                StreamEventData::StreamStart {
+                    provider: TextProvider::name(self).into(),
+                    model: prompt.model.into(),
+                },
+                StreamEventData::TextStart {
+                    message_id: "notice".into(),
+                },
+                StreamEventData::TextDelta {
+                    message_id: "notice".into(),
+                    delta: prompt.prompt.into(),
+                },
+                StreamEventData::TextEnd {
+                    message_id: "notice".into(),
+                },
+                StreamEventData::StreamEnd {
+                    reason: "stop".into(),
+                    usage: Usage {
+                        prompt_tokens: Some(3),
+                        completion_tokens: Some(2),
+                        ..Default::default()
+                    },
+                },
+            ];
+            let events = events.into_iter().enumerate().map(|(index, data)| {
+                Ok(StreamEvent {
+                    id: format!("notice-{index}"),
+                    invocation_id: "custom-invocation".into(),
+                    timestamp: 0,
+                    data,
+                })
+            });
+            Ok(StreamableAgentResponse::from_events(Box::pin(
+                futures_util::stream::iter(events),
+            )))
         })
     }
 
@@ -145,6 +188,27 @@ async fn custom_provider_uses_sdk_generation_entry_points()
                 .into())
             })
             .with_routing(Routing::default().web(|| {
+                Route::get("/custom-text-stream", || async {
+                    Ai::manager()
+                        .unwrap()
+                        .extend("custom-media", |_| Ok(Arc::new(CustomMediaProvider)));
+                    agent("通知")
+                        .stream_with(
+                            "请阅读",
+                            PromptOptions {
+                                provider: Some("custom-media"),
+                                ..Default::default()
+                            },
+                        )
+                        .await
+                        .unwrap()
+                        .then(|completed| {
+                            assert_eq!(completed.response.text, "请阅读");
+                            assert_eq!(completed.response.meta().model, "custom-text");
+                            assert_eq!(completed.response.usage.completion_tokens, Some(2));
+                        })
+                        .to_response()
+                })?;
                 Route::get("/custom-media", || async {
                     let manager = Ai::manager().unwrap();
                     manager.extend("custom-media", |_| Ok(Arc::new(CustomMediaProvider)));
@@ -180,6 +244,18 @@ async fn custom_provider_uses_sdk_generation_entry_points()
             }))
     })?;
     app.get("/custom-media").await?.assert_ok();
+    let response = app.get("/custom-text-stream").await?;
+    response.assert_ok();
+    let body = std::str::from_utf8(response.streamed_content())?;
+    let frames: Vec<Value> = body
+        .lines()
+        .filter_map(|line| line.strip_prefix("data: "))
+        .filter(|line| *line != "[DONE]")
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(frames[2]["delta"], "请阅读");
+    assert_eq!(frames[4]["usage"]["prompt_tokens"], 3);
+    assert!(body.ends_with("data: [DONE]\n\n"));
     Ok(())
 }
 

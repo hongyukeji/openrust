@@ -127,7 +127,9 @@ fn replay_events(inspected: Vec<StreamEvent>, events: AgentEventStream) -> Agent
 }
 
 impl StreamableAgentResponse {
-    pub(crate) fn from_events(events: AgentEventStream) -> Self {
+    /// 从驱动提供的事件流构造响应。事件应沿用同一调用 ID，
+    /// 并在成功时以流结束或待审批事件收尾。
+    pub fn from_events(events: AgentEventStream) -> Self {
         Self {
             events,
             inspected: Vec::new(),

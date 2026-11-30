@@ -49,6 +49,8 @@ Artisan 使用應用程式目前的語言顯示連線和供應商診斷。可在
 
 在 HTTP 路由中，可使用 `agent(instructions).stream(prompt).await?.to_response()` 回傳 SDK 的預設 SSE 事件。也可透過 `into_stream()` 消費事件。
 
+自訂驅動實作 `TextProvider::stream_text` 時，可將 `AgentEventStream` 傳入 `StreamableAgentResponse::from_events(events)`。同一串流的事件應使用一致的呼叫 ID，成功時以 `StreamEnd` 或 `ToolApprovalRequest` 收尾。
+
 在 `to_response()` 之前呼叫 `using_vercel_data_protocol(message_id)` 可回傳 Vercel AI SDK UI 文字事件，呼叫 `using_agent_user_interaction_protocol(thread_id, run_id)` 可回傳 AG-UI 文字事件。傳入 `None` 時由 SDK 提供 ID。兩種格式都會附上結束狀態和上游回報的 Token 用量。應用程式可使用 `using_protocol` 自訂同一批 Agent 事件的輸出格式。
 
 消費 `StreamableAgentResponse` 前可用 `.catch(|error| { /* 記錄錯誤 */ })` 登記回呼。串流回報錯誤時，各回呼依註冊順序執行一次，消費端仍會收到串流錯誤。連線與請求啟動失敗透過 `stream(...).await` 的結果處理。
