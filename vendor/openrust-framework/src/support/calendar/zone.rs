@@ -56,6 +56,20 @@ impl ResolvedTimezone {
         &self.name
     }
 
+    pub(super) fn is_named_format_zone(&self) -> bool {
+        matches!(self.kind, ZoneKind::Named { .. }) || self.name == "UTC"
+    }
+
+    pub(super) fn parse_format_zone(name: &str) -> Result<Self> {
+        // 格式输入优先识别缩写，UTC 在上游按时区标识处理。
+        if !name.eq_ignore_ascii_case("UTC")
+            && let Some(zone) = Self::parse_abbreviation(name)
+        {
+            return Ok(zone);
+        }
+        Self::parse(name)
+    }
+
     /// 构造 UTC 时区。
     pub fn utc() -> Self {
         Self {
@@ -91,16 +105,17 @@ impl ResolvedTimezone {
                 },
             });
         }
-        if let Some((_, seconds)) = super::abbreviations::ABBREVIATIONS
+        Self::parse_abbreviation(name).ok_or_else(|| calendar_error("input_timezone_invalid"))
+    }
+
+    fn parse_abbreviation(name: &str) -> Option<Self> {
+        super::abbreviations::ABBREVIATIONS
             .iter()
             .find(|(key, _)| name.eq_ignore_ascii_case(key))
-        {
-            return Ok(Self {
+            .map(|(_, seconds)| Self {
                 name: name.to_ascii_uppercase(),
                 kind: ZoneKind::Fixed(*seconds),
-            });
-        }
-        Err(calendar_error("input_timezone_invalid"))
+            })
     }
     /// 查询指定时刻的 UTC 偏移秒数，包含历史 LMT 和无限期 POSIX 尾规则。
     pub fn offset_seconds(&self, instant: CalendarInstant) -> Result<i32> {

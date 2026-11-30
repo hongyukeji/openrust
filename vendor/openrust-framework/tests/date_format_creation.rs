@@ -290,6 +290,37 @@ async fn formatted_timezones_handle_parenthesized_names_and_offsets() {
 }
 
 #[tokio::test]
+async fn formatted_reset_restores_the_default_after_named_timezones() {
+    let factory = openrust::support::DateFactory::default();
+    let zone = DateValue::timezone("Asia/Tokyo").unwrap();
+    for (format, input, expected) in [
+        (
+            "e! Y-m-d",
+            "America/New_York 2024-04-03",
+            "Asia/Tokyo +09:00",
+        ),
+        ("e! Y-m-d", "Etc/UTC 2024-04-03", "Asia/Tokyo +09:00"),
+        ("e! Y-m-d", "UTC 2024-04-03", "Asia/Tokyo +09:00"),
+        ("e! Y-m-d", "GMT 2024-04-03", "GMT +00:00"),
+        ("e! Y-m-d", "EST 2024-04-03", "EST -05:00"),
+        ("e! Y-m-d", "+0530 2024-04-03", "+05:30 +05:30"),
+        (
+            "e| Y-m-d",
+            "America/New_York 2024-04-03",
+            "America/New_York -04:00",
+        ),
+        ("U! Y-m-d", "0 2024-04-03", "+00:00 +00:00"),
+    ] {
+        let date = factory
+            .raw_create_from_format(format, input, Some(zone.clone()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(date.format("Y-m-d H:i:s").unwrap(), "2024-04-03 00:00:00");
+        assert_eq!(date.format("e P").unwrap(), expected, "{format}, {input}");
+    }
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;

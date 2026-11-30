@@ -145,6 +145,9 @@ pub(super) fn parse(
             '!' => {
                 civil = Civil::epoch();
                 mask = ALL;
+                if zone.is_named_format_zone() {
+                    zone = default_zone.clone();
+                }
             }
             '|' => {
                 reset_unset(&mut civil, mask);
@@ -312,7 +315,7 @@ pub(super) fn parse(
                     .text
                     .get(start..cursor.position)
                     .ok_or_else(invalid)?;
-                zone = ResolvedTimezone::parse(name)?;
+                zone = ResolvedTimezone::parse_format_zone(name)?;
                 for _ in 0..parentheses {
                     if cursor.peek() != Some(')') {
                         break;
