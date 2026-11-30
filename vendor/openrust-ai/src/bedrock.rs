@@ -446,6 +446,10 @@ impl TextProvider for BedrockProvider {
     ) -> HttpFuture<'a, AiResult<StreamableAgentResponse>> {
         Box::pin(async move {
             let events = self.stream_text_step(&prompt, &[], &[]).await?;
+            let events = crate::StepResult::Stream(events)
+                .probe()
+                .await?
+                .into_stream();
             Ok(crate::tool_stream::single_step_response(
                 Arc::new(self.clone()),
                 prompt,
