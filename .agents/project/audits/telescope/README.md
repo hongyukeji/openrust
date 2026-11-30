@@ -398,3 +398,5 @@ Windows x64、Rust 1.95.0 的完整 Watcher 测试组复验发现，出站客户
 复用 `f61af25af` 的 Linux AMD64 Release 制品，在 Debian Bookworm 容器内对隔离应用源码执行 `telescope:install` 和 `telescope:publish`。检查配置模块与 Provider 各注册一次，重复安装和普通发布保留应用定制。`telescope:publish --force` 恢复内嵌配置模板，定制 Provider 和注册文件逐字节保留。验收覆盖源码脚手架和配置发布，安装后重新编译的目标应用仍按交付矩阵验收。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-install.log`。
 
 在 `f61af25af` 的隔离源码上实际执行 `telescope:install`，用 Rust 1.95.0 重新构建 Linux AMD64 Release 应用。新制品 SHA-256 为 `8101157252d7810aa8d388e680f21bc056fb7a56407ac2b7989792958864ec84`。从空 SQLite 执行六项迁移。生成的 Provider 在本地记录 `inspire`，生产环境按默认筛选规则不记录同一成功命令。路由缓存前后，本地 HTTP 详情均读到 SQLite 中同一条记录，无授权的生产请求均返回 403。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-installed-{build,runtime}.log`。
+
+安装后重建的 Linux AMD64 Release 制品使用独立 SQLite 和 Redis 8.12.0 缓存，通过多次独立 Artisan 进程验证 `telescope:pause` 与 `telescope:resume`。首次 `inspire` 写入一条记录，两次暂停后执行 `inspire` 的累计记录均为一条，两次恢复后累计记录分别为两条和三条。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-pause.log`。
