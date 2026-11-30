@@ -918,12 +918,15 @@ async fn custom_rules_respect_presence_nullable_bail_and_custom_messages() {
 }
 
 fn presence_config(url: &str, prefix: &str) -> BTreeMap<String, Value> {
-    BTreeMap::from([(
-        "database".into(),
-        json!({"default":"directory", "connections":{"directory":{
-            "url":url,"prefix":prefix,"read":{"url":"mysql://invalid:invalid@127.0.0.1:1/invalid","port":1}
-        }}}),
-    )])
+    BTreeMap::from([
+        ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+        (
+            "database".into(),
+            json!({"default":"directory", "connections":{"directory":{
+                "url":url,"prefix":prefix,"read":{"url":"mysql://invalid:invalid@127.0.0.1:1/invalid","port":1}
+            }}}),
+        ),
+    ])
 }
 
 #[tokio::test]
