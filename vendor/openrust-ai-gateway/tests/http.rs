@@ -914,14 +914,19 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         if matches!(attempt, 3 | 4) {
             assert!(!request.headers().contains_key(openrust_ai::INVOCATION_HEADER));
             let second_turn = attempt == 4;
-            let event = json!({"type":"response.completed","response":{
-                "id":format!("resp_search_{attempt}"),"object":"response","status":"completed","model":"grok-fixture","output":[],
+            let kind = if second_turn { "response.incomplete" } else { "response.completed" };
+            let status = if second_turn { "incomplete" } else { "completed" };
+            let mut event = json!({"type":kind,"response":{
+                "id":format!("resp_search_{attempt}"),"object":"response","status":status,"model":"grok-fixture","output":[],
                 "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":if second_turn {300000000} else {200000000},
                     "num_server_side_tools_used":if second_turn {3} else {2},
                     "server_side_tool_usage_details":{"document_search_calls":if second_turn {2} else {0},
                         "x_search_calls":if second_turn {0} else {1}}}
             }});
-            let frame = format!("event: response.completed\ndata: {event}\n\n");
+            if second_turn {
+                event["response"]["incomplete_details"] = json!({"reason":"max_output_tokens"});
+            }
+            let frame = format!("event: {kind}\ndata: {event}\n\n");
             let mut headers = http::HeaderMap::new();
             headers.insert(http::header::CONTENT_TYPE, http::HeaderValue::from_static("text/event-stream"));
             return Some(Ok(openrust::http::client::Response::new(StatusCode::OK, headers, frame.repeat(2))));
@@ -1010,7 +1015,13 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             )
             .await?;
         streamed.assert_ok();
-        assert!(!streamed.streamed_content().is_empty());
+        let content = streamed.streamed_content();
+        let streamed = std::str::from_utf8(&content)?;
+        let terminal = if turn == "0" { "response.completed" } else { "response.incomplete" };
+        assert!(streamed.contains(&format!("event: {terminal}")));
+        if turn == "1" {
+            assert!(streamed.contains("max_output_tokens"));
+        }
     }
     for (model, status) in [
         ("public-alpha", StatusCode::OK),
