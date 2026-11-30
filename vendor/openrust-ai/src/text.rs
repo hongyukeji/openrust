@@ -1887,19 +1887,19 @@ where
     F: std::future::Future<Output = AiResult<Response>>,
 {
     let response = send().await?;
-    let Some(seconds) = retry_after_seconds(endpoint, protocol, &response) else {
+    let Some(delay) = retry_after_delay(endpoint, protocol, &response) else {
         return validate_text_response(endpoint, protocol, response);
     };
     drop(response);
-    tokio::time::sleep(Duration::from_secs(seconds)).await;
+    tokio::time::sleep(delay).await;
     validate_text_response(endpoint, protocol, send().await?)
 }
 
-fn retry_after_seconds(
+fn retry_after_delay(
     endpoint: TextEndpoint,
     protocol: Option<OpenAiProtocol>,
     response: &Response,
-) -> Option<u64> {
+) -> Option<Duration> {
     if response
         .headers()
         .get("x-should-retry")
@@ -1915,19 +1915,25 @@ fn retry_after_seconds(
     {
         return None;
     }
-    let header = response
-        .headers()
-        .get(http::header::RETRY_AFTER)?
-        .to_str()
-        .ok()?;
-    if !header.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    let seconds = header.parse().ok().filter(|seconds| *seconds <= 10)?;
     if status == 429 && insufficient_credits(response, endpoint == TextEndpoint::Messages) {
         return None;
     }
-    Some(seconds)
+    let delay = if status == 429
+        && let Some(milliseconds) = retry_after_value(response, "retry-after-ms")
+    {
+        Duration::from_millis(milliseconds)
+    } else {
+        Duration::from_secs(retry_after_value(response, "retry-after")?)
+    };
+    (delay <= Duration::from_secs(10)).then_some(delay)
+}
+
+fn retry_after_value(response: &Response, name: &str) -> Option<u64> {
+    let value = response.headers().get(name)?.to_str().ok()?;
+    if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(value.parse().unwrap_or(u64::MAX))
 }
 
 fn validate_text_response(
@@ -2387,6 +2393,25 @@ mod retry_tests {
             assert_eq!(error, expected);
             assert!(error.allows_provider_failover());
             assert!(!error.to_string().contains("private detail"));
+        }
+    }
+
+    #[test]
+    fn rate_limit_retry_prefers_milliseconds_within_existing_bound() {
+        for (status, millis, seconds, body, expected) in [
+            (429, "120", "9", "{}", Some(Duration::from_millis(120))),
+            (429, "10000", "0", "{}", Some(Duration::from_secs(10))),
+            (429, "10001", "0", "{}", None),
+            (429, "18446744073709551616", "0", "{}", None),
+            (429, "invalid", "2", "{}", Some(Duration::from_secs(2))),
+            (429, "0", "0", r#"{"error":{"code":"insufficient_quota"}}"#, None),
+            (503, "120", "2", "{}", Some(Duration::from_secs(2))),
+        ] {
+            let mut headers = HeaderMap::new();
+            headers.insert("retry-after-ms", HeaderValue::from_static(millis));
+            headers.insert(http::header::RETRY_AFTER, HeaderValue::from_static(seconds));
+            let response = Response::new(StatusCode::from_u16(status).unwrap(), headers, body);
+            assert_eq!(retry_after_delay(TextEndpoint::Responses, None, &response), expected);
         }
     }
 
