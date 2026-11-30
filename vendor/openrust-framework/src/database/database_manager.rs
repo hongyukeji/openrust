@@ -15,7 +15,7 @@ use crate::{
     container::Container,
     contracts::{
         config::Repository,
-        container::Container as _,
+        container::{BindingResolutionError, Container as _},
         events::{Dispatcher as _, Event},
     },
     events::{Dispatcher, EventContext},
@@ -68,7 +68,18 @@ impl DatabaseManager {
 
     pub(super) fn localizer(&self) -> DatabaseResult<Arc<crate::localization::Localizer>> {
         if let Some(container) = self.container.upgrade() {
-            return container.get("lang").map_err(Into::into);
+            return container.get("lang").map_err(|error| match error {
+                BindingResolutionError::FactoryFailed { service, source } => {
+                    match source.downcast::<crate::localization::TranslationError>() {
+                        Ok(error) => DatabaseError::Translation(error),
+                        Err(source) => crate::localization::TranslationError::from(
+                            BindingResolutionError::FactoryFailed { service, source },
+                        )
+                        .into(),
+                    }
+                }
+                error => crate::localization::TranslationError::from(error).into(),
+            });
         }
         let locale = |key| match self.config.get(key) {
             None => Ok("en".to_owned()),

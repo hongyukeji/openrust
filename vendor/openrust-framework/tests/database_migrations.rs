@@ -18,6 +18,34 @@ use openrust::{
 };
 use serde_json::json;
 
+#[tokio::test]
+async fn migrate_reports_an_invalid_locale_before_creating_the_repository() {
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder.with_config(|root, _| {
+            let path = root.join("migrations.sqlite");
+            std::fs::write(&path, []).unwrap();
+            Ok(BTreeMap::from([
+                ("app".into(), json!({"env":"testing","locale":"en_US","fallback_locale":"en"})),
+                ("database".into(), json!({"default":"test","connections":{"test":{"driver":"sqlite","database":path}}})),
+            ]))
+        })
+    })
+    .unwrap();
+
+    let command = app.artisan(["migrate", "--force"]).await;
+    command.assert_exit_code(1);
+    assert!(command.stderr.contains("BCP 47"), "{}", command.stderr);
+    let db = app.app().make::<DatabaseManager>().await.unwrap();
+    assert!(
+        !db.connection(None)
+            .unwrap()
+            .get_schema_builder()
+            .has_table("migrations")
+            .await
+            .unwrap()
+    );
+}
+
 struct Definition {
     name: &'static str,
     fail: AtomicBool,
@@ -571,16 +599,20 @@ async fn destructive_migration_prohibition_is_local_to_the_application() {
 
     let create = |prohibit| {
         TestApp::create(|builder| {
-            let builder = builder.with_config(|_, _| {
-                Ok([(
-                    "database".into(),
-                    json!({
-                        "default": "sqlite",
-                        "connections": {"sqlite": {"driver": "sqlite", "database": ":memory:"}},
-                    }),
-                )]
+            let builder =
+                builder.with_config(|_, _| {
+                    Ok([
+                    ("app".into(), json!({"env":"testing","locale":"en","fallback_locale":"en"})),
+                    (
+                        "database".into(),
+                        json!({
+                            "default": "sqlite",
+                            "connections": {"sqlite": {"driver": "sqlite", "database": ":memory:"}},
+                        }),
+                    ),
+                ]
                 .into())
-            });
+                });
             if prohibit {
                 builder.with_providers(vec![Box::new(ProhibitDestructiveCommands)])
             } else {
