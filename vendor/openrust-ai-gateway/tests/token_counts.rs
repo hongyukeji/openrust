@@ -1576,7 +1576,8 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
                 assert_eq!(body["model"], "mistral-private");
                 assert!(body.get("store").is_none());
                 assert!(body.get("max_output_tokens").is_none());
-                if body["input"] == "limited" || body["input"][0]["content"] == "limited" {
+                let prompt = body["input"].as_str().or(body["input"][0]["content"].as_str());
+                if matches!(prompt, Some("limited" | "limited-invalid")) {
                     return (
                         StatusCode::TOO_MANY_REQUESTS,
                         [(http::header::CONTENT_TYPE, "application/json")],
@@ -1594,17 +1595,12 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
                 }
                 let result = if body["input"] == "direct" {
                     json!({"object":"response.input_tokens","input_tokens":0})
+                } else if prompt == Some("invalid") {
+                    json!({"object":"response.input_tokens","input_tokens":-1})
                 } else {
                     assert_eq!(body["input"][0]["role"], "user");
-                    match body["input"][0]["content"].as_str() {
-                        Some("converted") => {
-                            json!({"object":"response.input_tokens","input_tokens":11})
-                        }
-                        Some("invalid") => {
-                            json!({"object":"response.input_tokens","input_tokens":-1})
-                        }
-                        _ => panic!("unexpected request"),
-                    }
+                    assert_eq!(prompt, Some("converted"));
+                    json!({"object":"response.input_tokens","input_tokens":11})
                 };
                 (
                     StatusCode::OK,
@@ -1620,12 +1616,15 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
                 assert_eq!(headers["authorization"], "Bearer openai-fixture");
                 let body: Value = serde_json::from_slice(&bytes).unwrap();
                 assert_eq!(body["model"], "openai-count-fixture");
-                assert!(
-                    body["input"] == "limited" || body["input"][0]["content"] == "limited"
-                );
+                let prompt = body["input"].as_str().or(body["input"][0]["content"].as_str());
+                let count = match prompt {
+                    Some("limited") => json!({"input_tokens":17}),
+                    Some("limited-invalid") => json!({"diagnostic":"fixture private detail"}),
+                    _ => panic!("备用连接收到了意外的计数请求"),
+                };
                 (
                     [(http::header::CONTENT_TYPE, "application/json")],
-                    json!({"object":"response.input_tokens","input_tokens":17}).to_string(),
+                    count.to_string(),
                 )
             },
         ),
@@ -1665,6 +1664,12 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         ),
         (
             "/v1/responses/input_tokens",
+            json!({"input":"invalid"}),
+            StatusCode::BAD_GATEWAY,
+            Value::Null,
+        ),
+        (
+            "/v1/responses/input_tokens",
             json!({"input":"limited"}),
             StatusCode::OK,
             json!({"object":"response.input_tokens","input_tokens":17}),
@@ -1674,6 +1679,18 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
             json!({"messages":[{"role":"user","content":"limited"}]}),
             StatusCode::OK,
             json!({"input_tokens":17}),
+        ),
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":"limited-invalid"}),
+            StatusCode::BAD_GATEWAY,
+            Value::Null,
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"messages":[{"role":"user","content":"limited-invalid"}]}),
+            StatusCode::BAD_GATEWAY,
+            Value::Null,
         ),
     ] {
         let mut body = body;
@@ -1686,6 +1703,15 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         assert_eq!(response.status(), status, "{path}");
         if !expected.is_null() {
             assert_eq!(response.json::<Value>()?, expected);
+        } else if status == StatusCode::BAD_GATEWAY {
+            let body: Value = response.json()?;
+            assert!(body.get("input_tokens").is_none());
+            assert!(!body.to_string().contains("fixture private detail"));
+            if path.contains("/responses/") {
+                assert_eq!(body["error"]["code"], "invalid_upstream_response");
+            } else {
+                assert_eq!(body["error"]["type"], "api_error");
+            }
         }
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
@@ -1693,8 +1719,12 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         .lines()
         .map(serde_json::from_str)
         .collect::<Result<_, _>>()?;
-    assert_eq!(rows.len(), 8);
-    for pair in rows[4..].chunks_exact(2) {
+    assert_eq!(rows.len(), 13);
+    for row in &rows[3..5] {
+        assert_eq!(row["context"]["provider"], "mistral");
+        assert_eq!(row["context"]["outcome"], "invalid_upstream_response");
+    }
+    for pair in rows[5..].chunks_exact(2) {
         let primary = &pair[0]["context"];
         let fallback = &pair[1]["context"];
         assert_eq!(primary["provider"], "mistral");
@@ -1703,6 +1733,9 @@ async fn both_public_count_routes_use_mistral_native_counts() -> Result<(), Test
         assert_eq!(fallback["status"], 200);
         let request_id = primary["request_id"].as_str().unwrap();
         assert_eq!(fallback["request_id"], request_id);
+    }
+    for index in [10, 12] {
+        assert_eq!(rows[index]["context"]["outcome"], "invalid_upstream_response");
     }
     assert!(
         rows.iter()

@@ -232,6 +232,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] Windows x64 Release 回环验证 Responses 与 Messages 计数在主连接返回负数时直接返回协议对应的 502，在主连接返回 429 且备用连接缺失计数时也返回 502。上游诊断未出现在响应，两类无效回包均记录为 `invalid_upstream_response`，生成用量字段留空。计数套件 15 项通过。日志见 `target/tmp/ai-s01-bedrock-event/g08-count-invalid-release.log`。
   - [x] Windows x64 Release 回环验证 Responses 与 Messages 两条计数入口在 Mistral 返回 429 后使用 OpenAI 原生计数。每次切换的两条尝试日志共享请求 ID，生成输入和输出 Token 字段均为空。计数套件 15 项通过。日志见 `target/tmp/ai-s01-bedrock-event/g08-count-failover-final-release.log`。
   - [x] Windows x64 回环复验 Gemini 缓存删除后的计数。所有者重复使用已删除的缓存名时收到 404，直接使用上游缓存名或同时提交两种生成配置字段时收到 400。拒绝均发生在出站前。三库账本各保留一次计数及创建、删除记录。SQLite 全部 14 项通过，PostgreSQL 18.7 和 MySQL 8.4.13 各通过该用例。日志见 `target/tmp/ai-s01-chat/g08-gemini-cache-delete-{sqlite,postgres,mysql}.log`。
   - [x] 启用上下游价表后，在 Windows x64 的 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 复验 Gemini 缓存计数。响应仍报告 9 个总 Token 和 6 个缓存 Token，账本保留缓存关联，生成 Token 字段为空，计数前后费用条目一致。SQLite 计数套件 14 项通过，另外两库各通过该用例。日志见 `target/tmp/ai-s01-chat/g08-gemini-cache-billing-{sqlite,postgres,mysql}.log`。
