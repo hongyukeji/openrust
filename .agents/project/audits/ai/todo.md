@@ -11,6 +11,7 @@
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
+  - [x] 网关复用 SDK 的 xAI 凭证错误识别。Windows x64 回环验证只有启用 `fallback_on_unauthorized` 时，明确报告密钥无效的 HTTP 400 才切换至获授权的备用连接。主尝试保留原 400，普通参数错误和默认策略均直接返回脱敏 400。网关故障切换套件 11 项、SDK 文本套件 20 项通过。日志见 `target/tmp/ai-s01-chat/s01-xai-credential-gateway-windows.log`。
   - [x] Windows x64 回环验证 Anthropic Messages 的 HTTP 400 余额不足。带明确余额不足文案的请求切换至获授权的 OpenAI 备用连接，主尝试保留原 400，两次尝试共用请求 ID。权限不足的普通参数错误直接返回脱敏 400，未触发切换。网关故障切换套件 10 项通过，日志见 `target/tmp/ai-s01-chat/s01-anthropic-balance-gateway-windows.log`。
   - [x] 网关将上游 HTTP 402 纳入已有的请求切换规则。Windows x64 回环验证 DeepSeek 余额不足时，普通 Chat 请求切换到获授权的 OpenAI 连接，两次尝试沿用同一请求 ID，分别记录 402 与成功用量。带工具请求直接返回脱敏的 402。网关故障切换套件 8 项通过，日志见 `target/tmp/ai-s01-chat/s01-http-402-fallback-windows.log`。[OpenRouter 余额错误说明](https://learn.openrouter.ai/courses/first-request/when-a-request-fails)
   - [x] Windows x64 经公开 `Agent::prompt` 验证 Groq Flex 498 的短重试顺序。首次调用在同连接重试后成功，第二次在两次 498 后切换 DeepSeek。回环记录确认 Groq 收到四次请求，两对重试正文分别一致，备用连接只收到第二次调用的原消息。文本套件 20 项通过，另有一个文件历史子进程夹具由父用例调用。日志见 `target/tmp/ai-s01-chat/s01-groq-flex-consumer-windows.log`。

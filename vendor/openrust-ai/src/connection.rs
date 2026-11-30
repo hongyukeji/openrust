@@ -636,14 +636,7 @@ impl Connection {
                 .request(timeout)?
                 .distinguish_connection_setup_failure();
             let response = Self::post(request, endpoint, body, stream).await?;
-            if matches!(protocol, Some(OpenAiProtocol::Xai))
-                && response.status() == http::StatusCode::BAD_REQUEST
-                && response.json::<Value>().is_ok_and(|body| {
-                    body["error"]
-                        .as_str()
-                        .is_some_and(|error| error.starts_with("Incorrect API key"))
-                })
-            {
+            if protocol.is_some_and(|protocol| protocol.rejects_credential(&response)) {
                 return Err(AiError::ProviderAuthenticationFailed);
             }
             Ok(response)

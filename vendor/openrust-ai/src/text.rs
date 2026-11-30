@@ -420,6 +420,11 @@ pub trait TextProvider: Send + Sync {
         false
     }
 
+    /// 识别供应商通过非标准状态报告的凭证拒绝。
+    fn relay_rejects_credential(&self, _response: &Response) -> bool {
+        false
+    }
+
     /// 计数操作经供应商确认免费时，允许网关跳过货币预算预占。
     fn relay_count_is_free(&self, _endpoint: TextEndpoint) -> bool {
         false
@@ -628,6 +633,16 @@ pub(crate) enum OpenAiProtocol {
 }
 
 impl OpenAiProtocol {
+    pub(crate) fn rejects_credential(self, response: &Response) -> bool {
+        matches!(self, Self::Xai)
+            && response.status() == http::StatusCode::BAD_REQUEST
+            && response.json::<Value>().is_ok_and(|body| {
+                body["error"]
+                    .as_str()
+                    .is_some_and(|error| error.starts_with("Incorrect API key"))
+            })
+    }
+
     fn endpoint(self) -> TextEndpoint {
         match self {
             Self::ChatCompletions | Self::Mistral | Self::Groq => TextEndpoint::ChatCompletions,
@@ -1057,6 +1072,10 @@ impl OpenAiProtocol {
 }
 
 impl TextProvider for OpenAiTextProvider {
+    fn relay_rejects_credential(&self, response: &Response) -> bool {
+        self.protocol.rejects_credential(response)
+    }
+
     fn relay_capacity_exceeded(&self, status: u16) -> bool {
         self.protocol.capacity_exceeded(status)
     }

@@ -108,6 +108,104 @@ async fn send(
 }
 
 #[tokio::test]
+async fn xai_credential_rejection_obeys_account_policy() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new()
+        .route(
+            "/xai/v1/responses",
+            axum::routing::post(|bytes: axum::body::Bytes| async move {
+                let request: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(request["model"], "grok-fixture");
+                let diagnostic = if request["input"] == "invalid" {
+                    "Invalid parameter: upstream detail"
+                } else {
+                    "Incorrect API key: upstream detail"
+                };
+                (
+                    http::StatusCode::BAD_REQUEST,
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    json!({"error":diagnostic}).to_string(),
+                )
+            }),
+        )
+        .route(
+            "/backup/v1/responses",
+            axum::routing::post(|bytes: axum::body::Bytes| async move {
+                let request: Value = serde_json::from_slice(&bytes).unwrap();
+                assert_eq!(request["model"], "fallback-fixture");
+                assert_eq!(request["input"], "auth");
+                (
+                    [(http::header::CONTENT_TYPE, "application/json")],
+                    r#"{"model":"fallback-fixture","status":"completed","output":[]}"#,
+                )
+            }),
+        );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    for enabled in [false, true] {
+        let mut app = TestApp::create(|builder| {
+            let mut providers = openrust_ai::package_providers();
+            providers.extend(openrust_ai_gateway::package_providers());
+            builder.with_providers(providers).with_config(|base, env| {
+                let mut values = config(base, env)?;
+                let gateway = values.get_mut("ai_gateway").unwrap();
+                gateway["models"]["public"] = json!({
+                    "provider":"xai","model":"grok-fixture","endpoints":["responses"],
+                    "fallbacks":[{"provider":"openai","model":"fallback-fixture"}]
+                });
+                if env.get("XAI_FALLBACK_FIXTURE").as_deref() == Some("true") {
+                    gateway["accounts"]["xai"] = json!({"fallback_on_unauthorized":true});
+                }
+                Ok(values)
+            })
+        })?;
+        fs::write(
+            app.root().join(".env.testing"),
+            format!(
+                "AI_GATEWAY_ENABLED=true\nXAI_URL=http://{address}/xai/v1\nXAI_API_KEY=fixture-xai\nOPENAI_URL=http://{address}/backup/v1\nOPENAI_API_KEY=fixture-openai\nCALLER_KEY=caller-fixture\nXAI_FALLBACK_FIXTURE={enabled}\n"
+            ),
+        )?;
+        for input in ["invalid", "auth"] {
+            let req = http::Request::post("/v1/responses")
+                .header("authorization", "Bearer caller-fixture")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    json!({"model":"public","input":input}).to_string(),
+                ))?;
+            let response = app.call(req).await?;
+            if enabled && input == "auth" {
+                response.assert_ok();
+                assert_eq!(response.json::<Value>()?["model"], "public");
+            } else {
+                assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+                assert!(
+                    !response
+                        .json::<Value>()?
+                        .to_string()
+                        .contains("upstream detail")
+                );
+            }
+        }
+        let log = fs::read_to_string(app.root().join("calls.log"))?;
+        let rows: Vec<Value> = log
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<Result<_, _>>()?;
+        assert_eq!(rows.len(), if enabled { 3 } else { 2 });
+        assert_eq!(rows[1]["context"]["status"], 400);
+        if enabled {
+            assert_eq!(rows[2]["context"]["provider"], "openai");
+            assert_eq!(
+                rows[1]["context"]["request_id"],
+                rows[2]["context"]["request_id"]
+            );
+        }
+    }
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn anthropic_low_balance_switches_without_retrying_other_bad_requests() -> TestResult {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;

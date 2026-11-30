@@ -1932,7 +1932,8 @@ async fn request_upstream(
         call.observe_final_cost(&data);
     }
     call.outcome("upstream_error");
-    let credential_rejected = status == StatusCode::UNAUTHORIZED
+    let credential_rejected = (status == StatusCode::UNAUTHORIZED
+        || target.provider.relay_rejects_credential(&upstream))
         && target
             .account
             .as_ref()
@@ -1958,15 +1959,14 @@ async fn request_upstream(
     let response = protocol
         .error(status, "upstream_error", "上游拒绝或未能处理该请求")
         .map(|response| response.with_headers(headers));
-    let pause_until = match status.as_u16() {
-        401 | 429 | 503 | 529 if status != StatusCode::UNAUTHORIZED || credential_rejected => {
-            target
-                .account
-                .as_ref()
-                .and_then(|account| account.cooldown.as_ref())
-                .and_then(|policy| policy.deadline(upstream.headers()))
-        }
-        _ => None,
+    let pause_until = if credential_rejected || matches!(status.as_u16(), 429 | 503 | 529) {
+        target
+            .account
+            .as_ref()
+            .and_then(|account| account.cooldown.as_ref())
+            .and_then(|policy| policy.deadline(upstream.headers()))
+    } else {
+        None
     };
     Err(UpstreamFailure {
         retryable,
