@@ -8,6 +8,8 @@
 
 普通 `--pretend` 也直接读取恢复候选，应用无需注册投递策略或连接队列。Windows x64 Release 的 SQLite 回归覆盖两种预览入口，确认普通预演保留原有报告字段，两条命令执行前后的数据库内容一致。修复前普通预演复现 `delivery.policy` 错误。验证日志见 `target/tmp/native-win-d50065ec2/webhook-backlog/pretend-fixed.log`。
 
+包含 `74cb7fcb6` 修复的同一 Windows x64 Release 在隔离 PostgreSQL 18.7 与 MySQL 8.4.13 上复验。普通预演在两个批次上限及空范围下分别报告 1、2、0 个候选，与出站积压预览一致。两库逐轮比对接收记录、派发意图、投递、待处理与失败队列，结果一致。该批使用不可用的默认队列和未注册出站投递策略的独立应用。日志见 `target/tmp/native-win-d50065ec2/webhook-backlog/pretend-pg.log` 和 `pretend-mysql.log`。
+
 ## 验收
 
 SQLite、PostgreSQL 18.7 及 MySQL 8.4.13 搭配原生数据库队列，后二者另搭配 Redis 8.10.3。五组使用真实 HTTP 创建候选，Artisan 复验截断、最早时间、空范围、活跃唤醒窗口、到期收尾及队列不可用时只读预览。两个 Scheduler 在共享主写库协调唤醒，独立 Worker 实际投递并由 HTTP 收件端验签。队列丢失、退避、进程退出、有限补派和迁移回滚同次回归。
