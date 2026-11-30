@@ -311,3 +311,5 @@ SQLite 的两项 Telescope 联动用例通过。写入应用自己的 `.env.test
 在 `f65248bec` 的隔离快照上叠加 HTTP 回归，用 Windows x64 和 Rust 1.95.0 运行实际 `openrust-pulse` 包。阈值解析测试五项通过，HTTP Recorder 定向测试一项通过。实际应用执行迁移后处理请求，首条匹配规则值为 `null`，后续规则阈值高于本次耗时。Recorder 采用 100 毫秒的默认值，将含终止中间件和嵌套延迟回调的慢请求写入 SQLite。日志为 `target/tmp/pulse-threshold-null/isolated-package.log` 和 `http-recorder.log`。前轮构建触及磁盘停线，相关进程退出后持锁清理释放 39826714624 字节，Cargo 锁文件保留。
 
 HTTP 回归复用已有数据库夹具后，同一 Windows x64 测试制品在 SQLite、隔离 PostgreSQL 18.7 和 MySQL 8.4.13 上各通过一项。三库均通过实际应用迁移、HTTP 响应与慢请求持久化断言。日志位于同目录的 `http-recorder-matrix-{sqlite,pgsql,mysql}.log`。
+
+复用该 Windows x64、Rust 1.95.0 测试制品，以 `--test-threads=1` 重跑完整 Provider 套件。默认 SQLite 运行、PostgreSQL 18.7 夹具运行和 MySQL 8.4.13 夹具运行各通过 33 项。支持切换数据库的用例沿用各运行配置，其余用例使用各自的 SQLite 夹具。覆盖新阈值回退、HTTP 与队列 Recorder、异常上报、用户解析、仪表板授权和缓存。日志为同目录的 `provider-full-{sqlite,pgsql,mysql}.log`。
