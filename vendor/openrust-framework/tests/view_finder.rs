@@ -502,7 +502,9 @@ async fn layouts_and_composers_isolate_concurrent_http_requests() {
         let extra_components = path.join("extra-components");
         let mut application = Application::configure(path)
             .with_config(|_, _| {
-                Ok([("auth".to_owned(), serde_json::json!({
+                Ok([("app".to_owned(), serde_json::json!({
+                    "locale":"en", "fallback_locale":"en"
+                })), ("auth".to_owned(), serde_json::json!({
                 "defaults":{"guard":"web"},
                 "guards":{"web":{"driver":"view-default"}, "alternate":{"driver":"view-alternate"}}
             }))].into())
