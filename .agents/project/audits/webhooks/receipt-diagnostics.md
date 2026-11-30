@@ -7,3 +7,5 @@ Webhook 计划的运维入口包括按接收 ID 查询和分页。复用出站�
 ## 验收
 
 SQLite、PostgreSQL 18.7、MySQL 8.4.13 在真实 HTTP 接收、独立 Artisan 和 Worker 中验证收到、处理中、延期、完成、停止、租约过期和重试失败等状态。带授权的测试 HTTP 入口返回与 Artisan 相同的摘要和尝试页。错误范围及无权限拒绝、未知记录、具名数据库、分页边界和超大游标通过。注入保存在数据库中的异常内容，确认查询只报告存在标志。失败回调、缓存、旧令牌、接管及跨后端恢复随原接收套件回归。接收包契约、应用和包的严格 Clippy、三语文档构建与浏览器检查均通过。
+
+Windows x64 使用固定源码 `013360a62` 的双 Webhook 开发制品，在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 上补验接收诊断。独立 Artisan 从预置记录读取失败摘要及两代处理尝试，核对每页一条时的续页游标、范围隔离和异常内容脱敏。每次查询前后比对持久记录一致。日志见 `target/tmp/webhook-recovery-win/contracts-013360a62/receipt-inspect-*.log`。

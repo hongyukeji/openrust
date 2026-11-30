@@ -54,6 +54,46 @@ def verify_receive(artisan, insert, snapshot, now, scope, other_scope):
     assert snapshot() == before
     print("PASS 接收预演按范围只读统计待补派记录。")
 
+    receipt = "00000000-0000-0000-0000-000000000001"
+    private_marker = "fixture-private-exception"
+    insert("""
+        insert into webhook_calls
+        (id, scope, scope_key, name, revision, url, method, headers, raw_body, created_at, exception)
+        values (?, 'acceptance', ?, 'fixture', 'v1', 'http://localhost/', 'POST', '{}', '', ?, ?)
+        """, [(receipt, scope, now, private_marker)])
+    insert("""
+        insert into webhook_processing_attempts
+        (id, call_id, generation, started_at, finished_at, outcome)
+        values (?, ?, ?, ?, ?, ?)
+        """, [
+            ("inspect-first", receipt, 1, now - 30, now - 20, "expired"),
+            ("inspect-second", receipt, 2, now - 10, now - 1, "failed"),
+        ])
+    before = snapshot()
+    args = ("webhook-client:inspect", receipt)
+    raw = artisan(*args, "--scope=acceptance")
+    summary = json.loads(raw)
+    assert summary["id"] == receipt and summary["state"] == "failed", summary
+    assert summary["has_exception"] is True and private_marker not in raw, raw
+    assert snapshot() == before
+    for options, expected in (
+        (("--scope=acceptance", "--limit=1"), dict(
+            data=[dict(generation=1, started_at=now - 30, finished_at=now - 20, outcome="expired")],
+            next_after=1,
+        )),
+        (("--scope=acceptance", "--after=1", "--limit=1"), dict(
+            data=[dict(generation=2, started_at=now - 10, finished_at=now - 1, outcome="failed")],
+            next_after=None,
+        )),
+        (("--scope=other",), dict(data=[], next_after=None)),
+    ):
+        page = json.loads(artisan(*args, "--attempts", *options))
+        assert page == expected, page
+        assert snapshot() == before
+    assert json.loads(artisan(*args, "--scope=other")) is None
+    assert snapshot() == before
+    print("PASS 独立 Artisan 只读查询接收摘要和处理尝试。")
+
 
 def verify(binary, receive=False, driver="sqlite"):
     temporary = Path(__file__).resolve().parents[1] / "target/tmp"
@@ -114,7 +154,11 @@ def verify(binary, receive=False, driver="sqlite"):
                 ("failed_jobs", "id"),
             ]
             if receive:
-                tables += [("webhook_calls", "id"), ("webhook_dispatch_intents", "call_id")]
+                tables += [
+                    ("webhook_calls", "id"),
+                    ("webhook_dispatch_intents", "call_id"),
+                    ("webhook_processing_attempts", "id"),
+                ]
             return sql("".join(f"select * from {table} order by {key};\n" for table, key in tables))
 
         def artisan(*args, succeeds=True):
