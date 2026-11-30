@@ -59,7 +59,7 @@ fn fixture() -> TestResult<TestApp> {
             .with_config(|_, _| {
                 Ok([(
                     "app".into(),
-                    serde_json::json!({"env": "testing", "timezone": "Asia/Tokyo"}),
+                    serde_json::json!({"env": "testing", "timezone": "Asia/Tokyo", "locale": "en"}),
                 )]
                 .into())
             })
@@ -167,10 +167,12 @@ async fn request_date_matches_carbon_with_a_frozen_application_clock() -> TestRe
             "{input:?}, {format:?}"
         );
     }
-    app.get(&uri(" ", None, None))
-        .await?
-        .assert_ok()
-        .assert_exact_json(&serde_json::Value::Null);
+    let response = app.get(&uri(" ", None, None)).await?;
+    response.assert_ok();
+    assert_eq!(
+        response.json::<serde_json::Value>()?,
+        serde_json::Value::Null
+    );
     app.get(&uri("not a date", None, None))
         .await?
         .assert_status(StatusCode::BAD_REQUEST);
@@ -246,7 +248,12 @@ async fn actual_request_date_instance_and_facade_consume_factory_strictness_and_
                 String::from_utf8_lossy(response.body())
             );
         } else {
-            response.assert_ok().assert_exact_json(&case["result"]);
+            response.assert_ok();
+            assert_eq!(
+                response.json::<serde_json::Value>()?,
+                case["result"],
+                "{case}"
+            );
         }
     }
     Ok(())

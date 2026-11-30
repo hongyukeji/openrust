@@ -129,7 +129,6 @@ pub(super) fn parse(
     let mut mask = 0u16;
     let mut seen_time = false;
     let mut weekday = None;
-    let mut meridian = None;
     let mut allow_extra = false;
     let mut patterns = expanded.chars();
     while let Some(token) = patterns.next() {
@@ -145,7 +144,10 @@ pub(super) fn parse(
                 civil = Civil::epoch();
                 mask = ALL;
             }
-            '|' => reset_unset(&mut civil, mask),
+            '|' => {
+                reset_unset(&mut civil, mask);
+                mask = ALL;
+            }
             '+' => allow_extra = true,
             ' ' => cursor.whitespace(),
             '?' => cursor.skip_byte()?,
@@ -225,7 +227,7 @@ pub(super) fn parse(
             'H' | 'G' | 'h' | 'g' => {
                 start_time(&mut civil, &mut seen_time, mask);
                 civil.hour = cursor.digits(1, 2)?;
-                if matches!(token, 'h' | 'g') && (civil.hour == 0 || civil.hour > 12) {
+                if matches!(token, 'h' | 'g') && civil.hour > 12 {
                     return Err(invalid());
                 }
                 mask |= HOUR;
@@ -250,12 +252,16 @@ pub(super) fn parse(
                 mask |= MICRO;
             }
             'a' | 'A' => {
-                let word = cursor.word().replace('.', "").to_ascii_lowercase();
-                meridian = Some(match word.as_str() {
-                    "am" => false,
-                    "pm" => true,
-                    _ => return Err(invalid()),
-                });
+                if mask & HOUR == 0 {
+                    return Err(invalid());
+                }
+                start_time(&mut civil, &mut seen_time, mask);
+                let pm = parse_meridian(&mut cursor)?;
+                civil.hour += match (pm, civil.hour) {
+                    (false, 12) => -12,
+                    (true, hour) if hour != 12 => 12,
+                    _ => 0,
+                };
             }
             'U' => {
                 let seconds = cursor.signed(24)?;
@@ -305,17 +311,27 @@ pub(super) fn parse(
     if cursor.position != cursor.text.len() && !allow_extra {
         return Err(invalid());
     }
-    if let Some(pm) = meridian {
-        if mask & HOUR == 0 {
-            return Err(invalid());
-        }
-        civil.hour = civil.hour % 12 + if pm { 12 } else { 0 };
-    }
     if let Some(target) = weekday {
         civil = civil.normalize()?;
         civil.day += (target - civil.weekday()?).rem_euclid(7);
     }
     Ok(InputDate::new(zone.resolve(civil, None)?, zone))
+}
+
+fn parse_meridian(cursor: &mut Cursor<'_>) -> Result<bool> {
+    let remaining = cursor.rest().as_bytes();
+    let start = remaining
+        .iter()
+        .position(|byte| matches!(byte, b'a' | b'A' | b'p' | b'P'))
+        .ok_or_else(invalid)?;
+    let pm = matches!(remaining[start], b'p' | b'P');
+    let length = match &remaining[start + 1..] {
+        [b'm' | b'M', ..] => 2,
+        [b'.', b'm' | b'M', b'.', ..] => 4,
+        _ => return Err(invalid()),
+    };
+    cursor.position += start + length;
+    Ok(pm)
 }
 
 fn start_time(civil: &mut Civil, seen: &mut bool, mask: u16) {

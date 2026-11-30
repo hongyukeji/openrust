@@ -105,6 +105,34 @@ async fn formatted_minutes_and_seconds_require_two_digits() {
 }
 
 #[tokio::test]
+async fn formatted_meridians_apply_in_scan_order() {
+    let factory = openrust::support::DateFactory::default();
+    factory.use_strict_mode(false);
+    let zone = DateValue::timezone("UTC").unwrap();
+    for (format, input, expected) in [
+        ("!h:i A", "00:15 AM", Some("1970-01-01 00:15:00")),
+        ("!g:i a", "0:15 pm", Some("1970-01-01 12:15:00")),
+        ("!H:i A", "13:15 AM", Some("1970-01-01 13:15:00")),
+        ("!H:i A", "13:15 PM", Some("1970-01-02 01:15:00")),
+        ("!A h:i", "PM 03:30", Some("1970-01-01 03:30:00")),
+        ("A h:i", "PM 03:30", None),
+        ("|a", "pm", Some("1970-01-01 12:00:00")),
+        ("!h A H", "03 PM 20", Some("1970-01-01 20:00:00")),
+        ("!h A!", "03 PM", Some("1970-01-01 00:00:00")),
+        ("!h AX", "03 PM+2024", Some("2024-01-01 15:00:00")),
+        ("!h a", "03 _p.m.", Some("1970-01-01 15:00:00")),
+        ("!h a", "03 p.m", None),
+        ("!h a", "13 pm", None),
+    ] {
+        let date = factory
+            .raw_create_from_format(format, input, Some(zone.clone()))
+            .unwrap();
+        let actual = date.map(|date| date.format("Y-m-d H:i:s").unwrap());
+        assert_eq!(actual.as_deref(), expected, "{format}: {input}");
+    }
+}
+
+#[tokio::test]
 async fn application_and_standalone_factories_own_strict_mode_and_accept_numeric_units() {
     let a = app().await;
     let b = app().await;
