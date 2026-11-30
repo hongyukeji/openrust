@@ -136,7 +136,7 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
             .with_config(|root, env| {
                 let mut values = config(root, env)?;
                 values.get_mut("pulse").unwrap()["recorders"] = json!({
-                    "SlowRequests":{"threshold":100},
+                    "SlowRequests":{"threshold":[["#terminal$#",null],["#.*#",i64::MAX],["default",100]]},
                     "UserRequests":{}
                 });
                 Ok(values)

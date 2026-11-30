@@ -307,3 +307,5 @@ SQLite 的两项 Telescope 联动用例通过。写入应用自己的 `.env.test
 ## 慢操作阈值的空配置回退
 
 固定 Pulse 在首个匹配规则值为 `null` 时使用 `default`，缺省或空的 `default` 回退至 1000 毫秒。原生 Recorder 阈值解析已对齐。Windows x64 上使用 Rust 1.95.0，通过包含生产阈值解析源码与仓库测试入口的隔离夹具复测。修复前新增断言复现配置错误，修复后五项通过，覆盖首条空规则、默认值、缺省值及非法非空值。日志见 `target/tmp/pulse-threshold-null/{baseline,fixed}.log`。 [固定 Thresholds](https://github.com/laravel/pulse/blob/33cc6fc68cd3052aa06227e88e8d933dd3d70a51/src/Recorders/Concerns/Thresholds.php)
+
+在 `f65248bec` 的隔离快照上叠加 HTTP 回归，用 Windows x64 和 Rust 1.95.0 运行实际 `openrust-pulse` 包。阈值解析测试五项通过，HTTP Recorder 定向测试一项通过。实际应用执行迁移后处理请求，首条匹配规则值为 `null`，后续规则阈值高于本次耗时。Recorder 采用 100 毫秒的默认值，将含终止中间件和嵌套延迟回调的慢请求写入 SQLite。日志为 `target/tmp/pulse-threshold-null/isolated-package.log` 和 `http-recorder.log`。前轮构建触及磁盘停线，相关进程退出后持锁清理释放 39826714624 字节，Cargo 锁文件保留。
