@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "Het bereik van de aanroeper moet uit 64 hexadecimale cijfers bestaan.",
+  "billing_import_failed": "De factuur van de gateway kon niet worden geïmporteerd.",
+  "billing_adjust_failed": "De kostencorrectie van de gateway kon niet worden opgeslagen.",
+  "budget_balance_failed": "Het budgetsaldo van de gateway kon niet worden gelezen.",
+  "budget_reconcile_failed": "Het budget van de gateway kon niet worden afgestemd.",
   "key_name_invalid": "Ongeldige sleutelnaam.",
   "key_group_missing": "De gatewaygroep is niet geconfigureerd.",
   "key_expiry_too_long": "De geldigheidsduur van de sleutel is te lang.",

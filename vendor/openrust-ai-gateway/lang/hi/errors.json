@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "कॉलर के स्कोप में 64 हेक्साडेसिमल अंक होने चाहिए।",
+  "billing_import_failed": "गेटवे का बिल आयात नहीं किया जा सका।",
+  "billing_adjust_failed": "गेटवे का शुल्क समायोजन सहेजा नहीं जा सका।",
+  "budget_balance_failed": "गेटवे के बजट की शेष राशि पढ़ी नहीं जा सकी।",
+  "budget_reconcile_failed": "गेटवे के बजट का मिलान नहीं किया जा सका।",
   "key_name_invalid": "कुंजी का नाम अमान्य है।",
   "key_group_missing": "गेटवे समूह कॉन्फ़िगर नहीं है।",
   "key_expiry_too_long": "कुंजी की वैधता अवधि बहुत लंबी है।",

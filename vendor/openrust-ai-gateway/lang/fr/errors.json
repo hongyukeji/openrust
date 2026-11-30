@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "La portée de l’appelant doit comporter 64 chiffres hexadécimaux.",
+  "billing_import_failed": "Impossible d’importer la facture de la passerelle.",
+  "billing_adjust_failed": "Impossible d’enregistrer l’ajustement des frais de la passerelle.",
+  "budget_balance_failed": "Impossible de lire le solde du budget de la passerelle.",
+  "budget_reconcile_failed": "Impossible de rapprocher le budget de la passerelle.",
   "key_name_invalid": "Nom de clé invalide.",
   "key_group_missing": "Le groupe de la passerelle n’est pas configuré.",
   "key_expiry_too_long": "La durée de validité de la clé est trop longue.",

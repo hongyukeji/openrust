@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "Der Geltungsbereich des Aufrufers muss aus 64 Hexadezimalzeichen bestehen.",
+  "billing_import_failed": "Die Gateway-Rechnung konnte nicht importiert werden.",
+  "billing_adjust_failed": "Die Gebührenkorrektur des Gateways konnte nicht gespeichert werden.",
+  "budget_balance_failed": "Der Budgetsaldo des Gateways konnte nicht gelesen werden.",
+  "budget_reconcile_failed": "Das Gateway-Budget konnte nicht abgeglichen werden.",
   "key_name_invalid": "Ungültiger Schlüsselname.",
   "key_group_missing": "Die Gateway-Gruppe ist nicht konfiguriert.",
   "key_expiry_too_long": "Die Gültigkeitsdauer des Schlüssels ist zu lang.",

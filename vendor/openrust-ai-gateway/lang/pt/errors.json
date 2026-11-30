@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "O escopo do chamador deve conter 64 dígitos hexadecimais.",
+  "billing_import_failed": "Não foi possível importar a fatura do gateway.",
+  "billing_adjust_failed": "Não foi possível gravar o ajuste de cobrança do gateway.",
+  "budget_balance_failed": "Não foi possível ler o saldo do orçamento do gateway.",
+  "budget_reconcile_failed": "Não foi possível conciliar o orçamento do gateway.",
   "key_name_invalid": "Nome de chave inválido.",
   "key_group_missing": "O grupo do gateway não está configurado.",
   "key_expiry_too_long": "O prazo de validade da chave é longo demais.",

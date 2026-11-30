@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "El ámbito del invocador debe contener 64 dígitos hexadecimales.",
+  "billing_import_failed": "No se pudo importar la factura de la pasarela.",
+  "billing_adjust_failed": "No se pudo guardar el ajuste de cargos de la pasarela.",
+  "budget_balance_failed": "No se pudo leer el saldo del presupuesto de la pasarela.",
+  "budget_reconcile_failed": "No se pudo conciliar el presupuesto de la pasarela.",
   "key_name_invalid": "Nombre de clave no válido.",
   "key_group_missing": "El grupo de la pasarela no está configurado.",
   "key_expiry_too_long": "El período de validez de la clave es demasiado largo.",

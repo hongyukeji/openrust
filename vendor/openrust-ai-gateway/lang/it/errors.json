@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "L’ambito del chiamante deve contenere 64 cifre esadecimali.",
+  "billing_import_failed": "Impossibile importare la fattura del gateway.",
+  "billing_adjust_failed": "Impossibile salvare la rettifica dei costi del gateway.",
+  "budget_balance_failed": "Impossibile leggere il saldo del budget del gateway.",
+  "budget_reconcile_failed": "Impossibile riconciliare il budget del gateway.",
   "key_name_invalid": "Nome della chiave non valido.",
   "key_group_missing": "Il gruppo del gateway non è configurato.",
   "key_expiry_too_long": "La durata di validità della chiave è troppo lunga.",

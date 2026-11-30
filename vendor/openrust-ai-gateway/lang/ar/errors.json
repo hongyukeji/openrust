@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "يجب أن يتكون نطاق المستدعي من 64 خانة سداسية عشرية.",
+  "billing_import_failed": "تعذّر استيراد فاتورة البوابة.",
+  "billing_adjust_failed": "تعذّرت كتابة تسوية رسوم البوابة.",
+  "budget_balance_failed": "تعذّرت قراءة رصيد ميزانية البوابة.",
+  "budget_reconcile_failed": "تعذّرت مطابقة ميزانية البوابة.",
   "key_name_invalid": "اسم المفتاح غير صالح.",
   "key_group_missing": "مجموعة البوابة غير مهيأة.",
   "key_expiry_too_long": "مدة صلاحية المفتاح طويلة جدًا.",

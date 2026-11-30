@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "Phạm vi của bên gọi phải có 64 chữ số thập lục phân.",
+  "billing_import_failed": "Không thể nhập hóa đơn của cổng.",
+  "billing_adjust_failed": "Không thể lưu khoản điều chỉnh phí của cổng.",
+  "budget_balance_failed": "Không thể đọc số dư ngân sách của cổng.",
+  "budget_reconcile_failed": "Không thể đối soát ngân sách của cổng.",
   "key_name_invalid": "Tên khóa không hợp lệ.",
   "key_group_missing": "Nhóm cổng chưa được cấu hình.",
   "key_expiry_too_long": "Thời hạn hiệu lực của khóa quá dài.",

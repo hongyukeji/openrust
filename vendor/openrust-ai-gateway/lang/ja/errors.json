@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "呼び出し元のスコープには 64 桁の 16 進数を指定してください。",
+  "billing_import_failed": "ゲートウェイの請求書をインポートできませんでした。",
+  "billing_adjust_failed": "ゲートウェイの料金調整を書き込めませんでした。",
+  "budget_balance_failed": "ゲートウェイの予算残高を読み取れませんでした。",
+  "budget_reconcile_failed": "ゲートウェイ予算を照合できませんでした。",
   "key_name_invalid": "キー名が無効です。",
   "key_group_missing": "ゲートウェイのグループが設定されていません。",
   "key_expiry_too_long": "キーの有効期間が長すぎます。",

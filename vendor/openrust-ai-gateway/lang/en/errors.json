@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "The caller scope must contain 64 hexadecimal digits.",
+  "billing_import_failed": "Unable to import the gateway bill.",
+  "billing_adjust_failed": "Unable to write the gateway charge adjustment.",
+  "budget_balance_failed": "Unable to read the gateway budget balance.",
+  "budget_reconcile_failed": "Unable to reconcile the gateway budget.",
   "key_name_invalid": "Invalid key name.",
   "key_group_missing": "The gateway group is not configured.",
   "key_expiry_too_long": "The key expiry is too far in the future.",

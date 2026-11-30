@@ -176,6 +176,7 @@
   - [x] OpenRouter 语音合成。使用 `OPENROUTER_AUDIO_MODEL` 选择语音模型并复用现有 OpenRouter Bearer 连接。Windows x64 回环经 `Audio::generate_with` 核对 `/audio/speech`、模型、音色、WAV 格式和返回字节。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-speech-windows.log`。正式模型实测见 E11。[OpenRouter Audio API](https://openrouter.ai/blog/announcements/announcing-audio-apis/)
   - [x] OpenRouter 语音转录。使用 `OPENROUTER_TRANSCRIPTION_MODEL` 配置模型。Windows x64 回环通过公开 `Transcription` 入口复用私有 Storage 中的 WAV，验证 multipart、语言、Bearer 认证、转录文本、时长和 Token 用量。说话人区分请求在出站前拒绝。音频套件 3 项通过，日志见 `target/tmp/ai-s01-chat/s19-openrouter-transcription-windows.log`。正式模型实测见 E11。[OpenRouter 转录协议](https://openrouter.ai/blog/tutorials/transcription-on-openrouter/)
 - [ ] **S20 18 语运行时验收**。核对剩余工具 Schema、运维错误、HTTP／SSE 文案、应用覆写、回退、并发和 Worker 语言作用域。
+  - [x] 调用方作用域校验，以及账单导入、费用调整、预算余额查询和预算核对的存储失败按命令语言显示。Windows x64 Release 通过 100 次 Artisan 失败校验，覆盖 18 种内置语言、法语覆写及瑞典语回退。配置预算的分组也通过已迁移 SQLite 上的余额查询。见[网关 Artisan 命令帮助](README.md#ai-07-网关-artisan-命令帮助)。
   - [x] 托管 Key 的输入、状态与存储错误，以及预算未配置、尝试 ID 无效和费用方向无效按命令语言渲染。Windows x64 Release 通过 200 次 Artisan 校验，覆盖 18 种内置语言、法语覆写和瑞典语回退。SQLite 上的 Key 创建、撤销和列表也通过。见[网关 Artisan 命令帮助](README.md#ai-07-网关-artisan-命令帮助)。
   - [x] 用量查询、预算预占恢复、后台响应恢复及 xAI 和方舟视频任务恢复的存储失败按命令语言渲染。Windows x64 Release 通过 100 次 Artisan 失败校验，覆盖 18 种内置语言、法语覆写及瑞典语回退。五条执行路径在已迁移的 SQLite 空库均成功返回 JSON。见[网关 Artisan 命令帮助](README.md#ai-07-网关-artisan-命令帮助)。
   - [x] 批文件清理与图片任务执行、清理、恢复的存储失败按命令语言渲染。Windows x64 Release 通过 80 次 Artisan 校验，覆盖未迁移 SQLite、18 种内置语言、法语覆写和瑞典语回退。四条命令在已迁移空库均成功返回 JSON。见[网关 Artisan 命令帮助](README.md#ai-07-网关-artisan-命令帮助)。

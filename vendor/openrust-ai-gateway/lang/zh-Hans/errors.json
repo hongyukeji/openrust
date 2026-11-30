@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "调用方作用域必须为 64 位十六进制值",
+  "billing_import_failed": "无法导入网关账单",
+  "billing_adjust_failed": "无法写入网关费用调整",
+  "budget_balance_failed": "无法读取网关预算余额",
+  "budget_reconcile_failed": "无法核对网关预算",
   "key_name_invalid": "Key 名称无效",
   "key_group_missing": "网关分组未配置",
   "key_expiry_too_long": "Key 有效期过长",

@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "Cakupan pemanggil harus berisi 64 digit heksadesimal.",
+  "billing_import_failed": "Tagihan gateway tidak dapat diimpor.",
+  "billing_adjust_failed": "Penyesuaian biaya gateway tidak dapat disimpan.",
+  "budget_balance_failed": "Saldo anggaran gateway tidak dapat dibaca.",
+  "budget_reconcile_failed": "Anggaran gateway tidak dapat direkonsiliasi.",
   "key_name_invalid": "Nama kunci tidak valid.",
   "key_group_missing": "Grup gateway belum dikonfigurasi.",
   "key_expiry_too_long": "Masa berlaku kunci terlalu panjang.",

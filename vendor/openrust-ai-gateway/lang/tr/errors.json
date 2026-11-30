@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "Çağıranın kapsamı 64 onaltılık basamak içermelidir.",
+  "billing_import_failed": "Ağ geçidi faturası içe aktarılamadı.",
+  "billing_adjust_failed": "Ağ geçidi ücret düzeltmesi kaydedilemedi.",
+  "budget_balance_failed": "Ağ geçidi bütçe bakiyesi okunamadı.",
+  "budget_reconcile_failed": "Ağ geçidi bütçesi mutabakatı yapılamadı.",
   "key_name_invalid": "Anahtar adı geçersiz.",
   "key_group_missing": "Ağ geçidi grubu yapılandırılmamış.",
   "key_expiry_too_long": "Anahtarın geçerlilik süresi çok uzun.",

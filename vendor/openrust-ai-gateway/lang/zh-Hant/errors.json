@@ -1,4 +1,9 @@
 {
+  "usage_scope_invalid": "呼叫端範圍須為 64 位十六進位值",
+  "billing_import_failed": "無法匯入閘道帳單",
+  "billing_adjust_failed": "無法寫入閘道費用調整",
+  "budget_balance_failed": "無法讀取閘道預算餘額",
+  "budget_reconcile_failed": "無法核對閘道預算",
   "key_name_invalid": "金鑰名稱無效",
   "key_group_missing": "尚未設定閘道群組",
   "key_expiry_too_long": "金鑰有效期過長",

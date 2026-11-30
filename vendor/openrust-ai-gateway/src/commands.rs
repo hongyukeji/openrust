@@ -77,7 +77,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                         if scope.len() == 64 && scope.bytes().all(|byte| byte.is_ascii_hexdigit()) {
                             Ok(scope.to_ascii_lowercase())
                         } else {
-                            Err(ConsoleError::new("调用方作用域必须为 64 位十六进制值"))
+                            Err(ConsoleError::new(localized_error("usage_scope_invalid", "调用方作用域必须为 64 位十六进制值")))
                         }
                     })
                     .transpose()?;
@@ -138,7 +138,10 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                         openrust::database::DatabaseError::InvalidQuery(reason) => {
                             ConsoleError::new(reason)
                         }
-                        _ => ConsoleError::new("无法导入网关账单"),
+                        _ => ConsoleError::new(localized_error(
+                            "billing_import_failed",
+                            "无法导入网关账单",
+                        )),
                     })?;
                 write_json(output, json!(result))?;
                 Ok(0)
@@ -220,7 +223,10 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                         openrust::database::DatabaseError::InvalidQuery(reason) => {
                             ConsoleError::new(reason)
                         }
-                        _ => ConsoleError::new("无法写入网关费用调整"),
+                        _ => ConsoleError::new(localized_error(
+                            "billing_adjust_failed",
+                            "无法写入网关费用调整",
+                        )),
                     })?;
                 write_json(output, json!(result))?;
                 Ok(0)
@@ -318,10 +324,12 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     ))
                 })?;
                 let store = usage_store(&gateway)?;
-                let balance = store
-                    .budget_balance(scope, budget)
-                    .await
-                    .map_err(|_| ConsoleError::new("无法读取网关预算余额"))?;
+                let balance = store.budget_balance(scope, budget).await.map_err(|_| {
+                    ConsoleError::new(localized_error(
+                        "budget_balance_failed",
+                        "无法读取网关预算余额",
+                    ))
+                })?;
                 write_json(output, json!(balance))?;
                 Ok(0)
             })
@@ -350,7 +358,7 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                         openrust::database::DatabaseError::InvalidQuery(reason) => {
                             ConsoleError::new(reason)
                         }
-                        _ => ConsoleError::new("无法核对网关预算"),
+                        _ => ConsoleError::new(localized_error("budget_reconcile_failed", "无法核对网关预算")),
                     })?;
                 write_json(output, json!(result))?;
                 Ok(0)

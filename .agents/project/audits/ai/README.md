@@ -1101,6 +1101,8 @@ AI 服务提供者将 18 种 BCP 47 语言的默认工具文案作为包资源�
 
 托管 Key 与预算操作按命令语言显示无效名称和编号、未配置分组、有效期溢出、轮换冲突、撤销目标缺失、存储不可用、预算未配置和无效费用方向。Windows x64 Release 在已迁移和未迁移的 SQLite 夹具上运行 200 次失败校验，每次均返回退出码 1。覆盖 18 种内置语言、法语覆写和瑞典语回退英语。已迁移库还验证 Key 创建、撤销和列表。证据见 `target/tmp/ai-s20-key-budget/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-key-budget.json`。
 
+用量查询的调用方作用域校验，以及账单导入、费用调整、预算余额查询和预算核对的存储错误按命令语言显示。Windows x64 Release 用已迁移 SQLite 验证无效作用域，用未迁移 SQLite 触发四类存储失败。100 次调用均返回退出码 1，覆盖 18 种内置语言、法语应用覆写和瑞典语回退英语。同一制品在已迁移库返回分组的 USD 预算余额。证据见 `target/tmp/ai-s20-accounting-storage/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-accounting-storage.json`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。
