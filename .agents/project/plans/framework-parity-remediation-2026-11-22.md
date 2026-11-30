@@ -1543,3 +1543,5 @@ MySQL 8.4.13 补验游标和事务内的只读查询超时，两条执行路径�
 Eloquent Builder 开放列间比较、NULL、IN 和 BETWEEN 条件以及对应的 OR 与否定入口，复用 Query 条件。固定 Laravel 通过 Eloquent Builder 的动态转发提供这些方法。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 实测组合条件、空 NOT IN 及全局作用域约束 OR 分支。Windows x64、Rust 1.95.0 的默认模型测试共通过 3 项。日志见 `target/tmp/test-response-header-contains/eloquent-comparison-*.log`。
 
 Eloquent Builder 开放 JSON 包含、键存在、长度和重叠条件，包含对应的 OR 与否定入口。方法委托已有 Query 条件，模型全局作用域覆盖全部分支。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的定向模型查询均通过。重叠条件在 MySQL 执行，在 SQLite 和 PostgreSQL 返回既有的不支持错误。Windows x64、Rust 1.95.0 的默认模型套件通过 3 项。日志见 `target/tmp/test-response-header-contains/eloquent-json-*.log`。
+
+Eloquent Builder 开放 where_like、or_where_like、where_not_like 和 or_where_not_like，转发大小写选项并复用各方言的 Query 条件。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 定向查询验证大小写匹配、否定及全局作用域对 OR 分支的约束。Windows x64、Rust 1.95.0 的默认模型套件通过 3 项。日志见 `target/tmp/test-response-header-contains/eloquent-like-*.log`。

@@ -314,10 +314,12 @@ async fn model_query_forwards_insert_operations() {
 async fn model_predicates_respect_global_scopes() {
     let db = connect();
     for sql in [
-        "create table parity_scope_items (id integer primary key, visible integer, tenant integer, deleted_at varchar(64), occurred_at timestamp, preferences json)",
+        "create table parity_scope_items (id integer primary key, visible integer, tenant integer, deleted_at varchar(64), occurred_at timestamp, preferences json, label varchar(24))",
         "insert into parity_scope_items (id,visible,tenant,deleted_at) values (1,1,1,null),(2,1,2,null)",
         "update parity_scope_items set occurred_at = '2026-03-09 12:34:56'",
         r#"update parity_scope_items set preferences = '{"tags":["blue"],"active":true}'"#,
+        "update parity_scope_items set label = 'Blue' where id = 1",
+        "update parity_scope_items set label = 'blue' where id = 2",
     ] {
         db.statement(sql, &[]).await.unwrap();
     }
@@ -355,6 +357,19 @@ async fn model_predicates_respect_global_scopes() {
         .or_where_json_doesnt_contain_key("preferences->missing")
         .or_where_json_length("preferences->tags", "=", 1);
     assert_eq!(ids(json_predicates.get().await.unwrap()), [1]);
+
+    let mut insensitive = q().select(["id"]);
+    insensitive
+        .where_like("label", "b%", false)
+        .where_not_like("label", "b%", true);
+    assert_eq!(ids(insensitive.get().await.unwrap()), [1]);
+
+    let mut alternatives = q().select(["id"]);
+    alternatives
+        .where_like("label", "b%", true)
+        .or_where_like("label", "b%", false)
+        .or_where_not_like("label", "z%", true);
+    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
 
     let mut overlaps = q().select(["id"]);
     overlaps
