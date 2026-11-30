@@ -114,7 +114,8 @@ impl Model for TableKey {
 impl Model for Timed {
     fn metadata() -> &'static ModelMetadata {
         static META: ModelMetadata = ModelMetadata::new("parity_time_items")
-            .timestamps(Some("created_on"), Some("updated_on"));
+            .timestamps(Some("created_on"), Some("updated_on"))
+            .soft_deletes("deleted_on");
         &META
     }
     state!();
@@ -957,7 +958,7 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         [4, 3, 2, 1]
     );
     for sql in [
-        "create table parity_time_items (id integer primary key, created_on integer, created_at integer, updated_on varchar(32), touched_on varchar(32), checked_on varchar(32))",
+        "create table parity_time_items (id integer primary key, created_on integer, created_at integer, updated_on varchar(32), touched_on varchar(32), checked_on varchar(32), deleted_on varchar(32))",
         "insert into parity_time_items (id,created_on,created_at) values (1,10,30),(2,20,20),(3,30,10)",
     ] {
         db.statement(sql, &[]).await.unwrap();
@@ -1116,6 +1117,27 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
             .get()
             .await
             .unwrap()),
+        [1, 2, 3]
+    );
+    db.table("parity_time_items")
+        .r#where("id", "=", 2)
+        .update([("updated_on".into(), "before deletion".into())].into())
+        .await
+        .unwrap();
+    assert_eq!(joined_update().delete().await.unwrap(), 1);
+    assert_eq!(joined_update().delete().await.unwrap(), 0);
+    assert_eq!(
+        db.scalar(
+            "select count(*) from parity_time_items where id = 2 and deleted_on is not null and updated_on = ?",
+            &["normalized".into()],
+        )
+        .await
+        .unwrap(),
+        1.into()
+    );
+    assert_eq!(joined_update().only_trashed().restore().await.unwrap(), 1);
+    assert_eq!(
+        ids(timed().order_by("id", "asc").get().await.unwrap()),
         [1, 2, 3]
     );
     db.statement(

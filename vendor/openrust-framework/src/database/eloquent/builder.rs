@@ -739,6 +739,14 @@ impl<'connection, M: Model> Builder<'connection, M> {
         super::model::qualify_column(self.table_name(), column)
     }
 
+    pub(super) fn qualify_query_column(&self, column: &str) -> String {
+        let table = self
+            .query
+            .write_table_reference()
+            .unwrap_or_else(|_| self.table_name());
+        super::model::qualify_column(table, column)
+    }
+
     /// 按原顺序补全列名的表限定，保留已限定列和绑定表达式。
     pub fn qualify_columns(
         &self,
@@ -1018,7 +1026,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self = self.with_trashed();
         self.trashed = Trashed::Without;
         if let Some(column) = M::metadata().deleted_at {
-            self.where_null(&self.qualify_column(column));
+            self.where_null(&self.qualify_query_column(column));
         }
         self
     }
@@ -1029,7 +1037,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self.trashed = Trashed::Only;
         // 不支持软删除的模型仍在执行时显式报错。
         if let Some(column) = M::metadata().deleted_at {
-            let column = self.qualify_column(column);
+            let column = self.qualify_query_column(column);
             self.predicates = mem::take(&mut self.predicates).where_not_null(&column);
         }
         self
@@ -3923,7 +3931,7 @@ impl<M: Model> Builder<'static, M> {
 
     async fn add_updated_at(&self, attributes: &mut Attributes) -> DatabaseResult<()> {
         if let Some(column) = M::metadata().updated_at {
-            let qualified_column = format!("{}.{column}", self.query.write_table_reference()?);
+            let qualified_column = self.qualify_query_column(column);
             let explicit = attributes.remove(column);
             if attributes.contains_key(&qualified_column) {
                 return Ok(());
@@ -3966,9 +3974,9 @@ impl<M: Model> Builder<'static, M> {
                 return callback(self).await;
             }
             if let Some(column) = M::metadata().deleted_at {
-                let attributes =
-                    soft_deletes::deletion_attributes(M::metadata(), column, &self.connection)?;
-                return self.scoped()?.0.update(attributes).await;
+                let time = timestamp(&self.connection, M::metadata().date_format)?;
+                let column = self.qualify_query_column(column);
+                return self.update(Attributes::from([(column, time)])).await;
             }
             self.scoped()?.0.delete().await
         })
@@ -3983,8 +3991,8 @@ impl<M: Model> Builder<'static, M> {
             if matches!(self.trashed, Trashed::Exclude) {
                 self = self.with_trashed();
             }
-            self.update(Attributes::from([(column.into(), Value::Null)]))
-                .await
+            let column = self.qualify_query_column(column);
+            self.update(Attributes::from([(column, Value::Null)])).await
         })
     }
 
