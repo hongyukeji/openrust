@@ -22,6 +22,13 @@ use tokio::{
 
 type TestResult = Result<(), Box<dyn Error + Send + Sync>>;
 
+fn embedding_targets() -> [ProviderTarget; 2] {
+    [
+        ProviderTarget::new("limited-embeddings").with_model("limited-model"),
+        ProviderTarget::new("openai").with_model("worker-embedding"),
+    ]
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Notice;
 
@@ -52,6 +59,12 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
             .with_config(|_, env| {
                 let mut ai = openrust_ai::default_config(env)?;
                 ai["providers"]["other-anthropic"] = ai["providers"]["anthropic"].clone();
+                let mut limited = ai["providers"]["openai"].clone();
+                let upstream = env
+                    .get_utf8("OPENAI_URL")?
+                    .expect("未配置队列测试上游");
+                limited["url"] = format!("{}/limited", upstream.trim_end_matches('/')).into();
+                ai["providers"]["limited-embeddings"] = limited;
                 ai["caching"]["embeddings"]["store"] = "vectors".into();
                 ai["caching"]["embeddings"]["individually"] = true.into();
                 Ok([("app".into(), serde_json::json!({"locale":"en","fallback_locale":"en"})),
@@ -88,7 +101,7 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                             .dimensions(2)
                             .timeout(Duration::from_secs(10))
                             .cache(Some(60), Some(false))
-                            .with_providers([ProviderTarget::new("openai").with_model("worker-embedding")])
+                            .with_providers(embedding_targets())
                             .queue()
                             .unwrap()
                     };
@@ -97,7 +110,7 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                     queued.dispatch().await.unwrap();
                     Embeddings::assert_queued(|request| {
                         request.inputs == ["left", "right"]
-                            && request.providers == [ProviderTarget::new("openai").with_model("worker-embedding")]
+                            && request.providers == embedding_targets()
                             && request.dimensions == Some(2)
                             && request.timeout == Duration::from_secs(10)
                     });
@@ -313,6 +326,16 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         }]})).await?;
         assert_eq!(image["model"], "fixture-image");
         assert_eq!(image["prompt"], "queue fixture");
+        let limited = || receive_request_with_status(
+            &listener,
+            "POST",
+            "/v1/limited/embeddings",
+            "429 Too Many Requests",
+            json!({"error":{"message":"fixture rate limit"}}),
+        );
+        let primary = limited().await?;
+        assert_eq!(primary["model"], "limited-model");
+        assert_eq!(primary["input"], json!(["left", "right"]));
         let embeddings = receive_request(
             &listener,
             "POST",
@@ -326,6 +349,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         assert_eq!(embeddings["input"], json!(["left", "right"]));
         assert_eq!(embeddings["dimensions"], 2);
         assert_eq!(embeddings["model"], "worker-embedding");
+        assert_eq!(limited().await?, primary);
         let invalid = receive_request(
             &listener, "POST", "/v1/embeddings",
             json!({"model":"worker-embedding","data":[],"usage":{"prompt_tokens":1,"total_tokens":1}}),
@@ -400,6 +424,16 @@ async fn receive_request(
     path: &str,
     reply: Value,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
+    receive_request_with_status(listener, method, path, "200 OK", reply).await
+}
+
+async fn receive_request_with_status(
+    listener: &TcpListener,
+    method: &str,
+    path: &str,
+    status: &str,
+    reply: Value,
+) -> Result<Value, Box<dyn Error + Send + Sync>> {
     let (socket, _) = timeout(Duration::from_secs(15), listener.accept()).await??;
     let mut socket = BufReader::new(socket);
     let mut line = String::new();
@@ -429,7 +463,7 @@ async fn receive_request(
     };
     let reply = reply.to_string();
     socket.get_mut().write_all(format!(
-        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",
+        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",
         reply.len()
     ).as_bytes()).await?;
     Ok(payload)
