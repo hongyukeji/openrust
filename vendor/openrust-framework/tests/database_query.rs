@@ -140,7 +140,27 @@ async fn query_timeout_applies_to_one_mysql_select() {
         .where_raw("sleep(?) = 0", vec![2.into()])
         .timeout(Some(1))
         .unwrap();
+    let cursor = db
+        .table("timeout_items")
+        .where_raw("sleep(?) = 0", vec![2.into()])
+        .timeout(Some(1))
+        .unwrap()
+        .cursor();
+    let assert_timeout = |operation: &str, result: Result<(), DatabaseError>| match result {
+        Err(DatabaseError::Driver { source, .. }) => {
+            let source = source.as_database_error().unwrap();
+            assert_eq!(
+                source
+                    .downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
+                    .number(),
+                3024,
+                "{operation}"
+            );
+        }
+        other => panic!("{operation} 预期 MySQL 停止超时查询，实际为 {other:?}"),
+    };
     for (operation, result) in [
+        ("cursor", cursor.try_collect::<Vec<_>>().await.map(|_| ())),
         (
             "grouped count",
             grouped.get_count_for_pagination("*").await.map(|_| ()),
@@ -163,19 +183,26 @@ async fn query_timeout_applies_to_one_mysql_select() {
         ("exists", exists.exists().await.map(|_| ())),
         ("union", union.get().await.map(|_| ())),
     ] {
-        match result {
-            Err(DatabaseError::Driver { source, .. }) => {
-                let source = source.as_database_error().unwrap();
-                assert_eq!(
-                    source
-                        .downcast_ref::<sqlx::mysql::MySqlDatabaseError>()
-                        .number(),
-                    3024
-                );
-            }
-            other => panic!("{operation} 预期 MySQL 停止超时查询，实际为 {other:?}"),
-        }
+        assert_timeout(operation, result);
     }
+    let mut transaction = db.begin_transaction().await.unwrap();
+    let transactional = transaction
+        .table("timeout_items")
+        .where_raw("sleep(?) = 0", vec![2.into()])
+        .timeout(Some(1))
+        .unwrap()
+        .get()
+        .await;
+    assert_timeout("transaction", transactional.map(|_| ()));
+    transaction
+        .statement("insert into timeout_items values (2)", &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        transaction.table("timeout_items").count("*").await.unwrap(),
+        2
+    );
+    transaction.roll_back(None).await.unwrap();
     assert_eq!(db.table("timeout_items").count("*").await.unwrap(), 1);
 }
 
