@@ -1,4 +1,6 @@
 {
+  "argument_required": "Аргумент :name обязателен.",
+  "option_positive_integer": "Параметр --:name должен быть положительным целым числом.",
   "gateway_disabled": "Включите шлюз ИИ.",
   "usage_recording_disabled": "Учёт использования шлюза отключён.",
   "managed_keys_disabled": "Управление ключами шлюза через базу данных отключено.",

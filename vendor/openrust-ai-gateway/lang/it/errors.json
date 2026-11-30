@@ -1,4 +1,6 @@
 {
+  "argument_required": "L’argomento :name è obbligatorio.",
+  "option_positive_integer": "L’opzione --:name deve essere un numero intero positivo.",
   "gateway_disabled": "Attiva il gateway di IA.",
   "usage_recording_disabled": "La registrazione dell’utilizzo del gateway è disattivata.",
   "managed_keys_disabled": "La gestione delle chiavi del gateway tramite il database è disattivata.",

@@ -1,4 +1,6 @@
 {
+  "argument_required": "Bắt buộc cung cấp đối số :name.",
+  "option_positive_integer": "Tùy chọn --:name phải là số nguyên dương.",
   "gateway_disabled": "Hãy bật cổng AI.",
   "usage_recording_disabled": "Tính năng ghi lại mức sử dụng cổng đang tắt.",
   "managed_keys_disabled": "Tính năng quản lý khóa của cổng bằng cơ sở dữ liệu đang tắt.",

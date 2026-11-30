@@ -1,4 +1,6 @@
 {
+  "argument_required": "El argumento :name es obligatorio.",
+  "option_positive_integer": "La opción --:name debe ser un entero positivo.",
   "gateway_disabled": "Activa la pasarela de IA.",
   "usage_recording_disabled": "El registro de uso de la pasarela está desactivado.",
   "managed_keys_disabled": "La gestión de claves de la pasarela mediante la base de datos está desactivada.",

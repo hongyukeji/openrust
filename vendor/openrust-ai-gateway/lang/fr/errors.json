@@ -1,4 +1,6 @@
 {
+  "argument_required": "L’argument :name est obligatoire.",
+  "option_positive_integer": "L’option --:name doit être un entier positif.",
   "gateway_disabled": "Activez la passerelle IA.",
   "usage_recording_disabled": "L’enregistrement de l’utilisation de la passerelle est désactivé.",
   "managed_keys_disabled": "La gestion des clés de la passerelle en base de données est désactivée.",

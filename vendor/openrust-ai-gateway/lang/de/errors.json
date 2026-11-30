@@ -1,4 +1,6 @@
 {
+  "argument_required": "Das Argument :name fehlt.",
+  "option_positive_integer": "Die Option --:name muss eine positive Ganzzahl sein.",
   "gateway_disabled": "Aktivieren Sie das KI-Gateway.",
   "usage_recording_disabled": "Die Nutzungserfassung des Gateways ist deaktiviert.",
   "managed_keys_disabled": "Die datenbankgestützte Schlüsselverwaltung ist deaktiviert.",

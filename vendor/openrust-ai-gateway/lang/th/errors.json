@@ -1,4 +1,6 @@
 {
+  "argument_required": "ต้องระบุอาร์กิวเมนต์ :name",
+  "option_positive_integer": "ตัวเลือก --:name ต้องเป็นจำนวนเต็มบวก",
   "gateway_disabled": "โปรดเปิดใช้งานเกตเวย์ AI",
   "usage_recording_disabled": "ปิดใช้งานการบันทึกปริมาณการใช้งานเกตเวย์อยู่",
   "managed_keys_disabled": "ปิดใช้งานการจัดการคีย์เกตเวย์ผ่านฐานข้อมูลอยู่",

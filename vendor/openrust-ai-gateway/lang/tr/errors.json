@@ -1,4 +1,6 @@
 {
+  "argument_required": ":name bağımsız değişkeni zorunludur.",
+  "option_positive_integer": "--:name seçeneği pozitif bir tam sayı olmalıdır.",
   "gateway_disabled": "Yapay zekâ ağ geçidini etkinleştirin.",
   "usage_recording_disabled": "Ağ geçidi kullanım kaydı devre dışı.",
   "managed_keys_disabled": "Veritabanı üzerinden ağ geçidi anahtar yönetimi devre dışı.",

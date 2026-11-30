@@ -1,4 +1,6 @@
 {
+  "argument_required": "缺少参数 :name",
+  "option_positive_integer": "选项 --:name 必须为正整数",
   "gateway_disabled": "请启用 AI 网关",
   "usage_recording_disabled": "未启用网关用量记录",
   "managed_keys_disabled": "未启用数据库托管 Key",

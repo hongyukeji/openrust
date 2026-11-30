@@ -1,4 +1,6 @@
 {
+  "argument_required": "Argumen :name wajib diisi.",
+  "option_positive_integer": "Opsi --:name harus berupa bilangan bulat positif.",
   "gateway_disabled": "Aktifkan gateway AI.",
   "usage_recording_disabled": "Pencatatan penggunaan gateway dinonaktifkan.",
   "managed_keys_disabled": "Pengelolaan kunci gateway melalui basis data dinonaktifkan.",

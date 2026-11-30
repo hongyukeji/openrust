@@ -1,4 +1,6 @@
 {
+  "argument_required": "Het argument :name is verplicht.",
+  "option_positive_integer": "De optie --:name moet een positief geheel getal zijn.",
   "gateway_disabled": "Schakel de AI-gateway in.",
   "usage_recording_disabled": "Registratie van gatewaygebruik is uitgeschakeld.",
   "managed_keys_disabled": "Beheer van gatewaysleutels via de database is uitgeschakeld.",

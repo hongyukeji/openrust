@@ -1,4 +1,6 @@
 {
+  "argument_required": "引数 :name は必須です。",
+  "option_positive_integer": "オプション --:name には正の整数を指定してください。",
   "gateway_disabled": "AI ゲートウェイを有効にしてください。",
   "usage_recording_disabled": "ゲートウェイの使用量記録は無効です。",
   "managed_keys_disabled": "データベースによるゲートウェイキー管理は無効です。",

@@ -1,4 +1,6 @@
 {
+  "argument_required": "缺少參數 :name",
+  "option_positive_integer": "選項 --:name 必須為正整數",
   "gateway_disabled": "請啟用 AI 閘道",
   "usage_recording_disabled": "未啟用閘道用量記錄",
   "managed_keys_disabled": "未啟用資料庫託管金鑰",

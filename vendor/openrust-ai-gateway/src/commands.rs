@@ -17,7 +17,7 @@ use crate::{
     billing::adjustments::Direction,
     budget::BudgetScope,
     gateway::Gateway,
-    localization::{NAMESPACE, error as localized_error},
+    localization::{NAMESPACE, error as localized_error, error_with},
     managed_keys::{KeyRecord, PREFIX, now},
     usage::UsageStore,
 };
@@ -553,7 +553,13 @@ fn argument<'a>(input: &'a Input, name: &str) -> Option<&'a str> {
 }
 
 fn required<'a>(input: &'a Input, name: &str) -> Result<&'a str, ConsoleError> {
-    argument(input, name).ok_or_else(|| ConsoleError::new(format!("缺少参数 {name}")))
+    argument(input, name).ok_or_else(|| {
+        ConsoleError::new(error_with(
+            "argument_required",
+            &[("name".into(), name.into())].into(),
+            &format!("缺少参数 {name}"),
+        ))
+    })
 }
 
 fn positive(input: &Input, name: &str) -> Result<Option<i64>, ConsoleError> {
@@ -563,7 +569,13 @@ fn positive(input: &Input, name: &str) -> Result<Option<i64>, ConsoleError> {
                 .parse::<i64>()
                 .ok()
                 .filter(|number| *number > 0)
-                .ok_or_else(|| ConsoleError::new(format!("选项 --{name} 必须为正整数")))
+                .ok_or_else(|| {
+                    ConsoleError::new(error_with(
+                        "option_positive_integer",
+                        &[("name".into(), name.into())].into(),
+                        &format!("选项 --{name} 必须为正整数"),
+                    ))
+                })
         })
         .transpose()
 }

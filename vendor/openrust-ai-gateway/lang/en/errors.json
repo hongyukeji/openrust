@@ -1,4 +1,6 @@
 {
+  "argument_required": "The :name argument is required.",
+  "option_positive_integer": "The --:name option must be a positive integer.",
   "gateway_disabled": "Enable the AI gateway.",
   "usage_recording_disabled": "Gateway usage recording is disabled.",
   "managed_keys_disabled": "Database-backed gateway key management is disabled.",

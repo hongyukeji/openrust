@@ -1,4 +1,6 @@
 {
+  "argument_required": "المعامل :name مطلوب.",
+  "option_positive_integer": "يجب أن يكون الخيار --:name عددًا صحيحًا موجبًا.",
   "gateway_disabled": "فعّل بوابة الذكاء الاصطناعي.",
   "usage_recording_disabled": "تسجيل استخدام البوابة غير مفعّل.",
   "managed_keys_disabled": "إدارة مفاتيح البوابة عبر قاعدة البيانات غير مفعّلة.",

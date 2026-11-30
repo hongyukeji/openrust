@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use openrust::support::facades::Lang;
 
 pub(crate) const NAMESPACE: &str = "ai-gateway";
@@ -19,8 +21,16 @@ pub(crate) const RESOURCES: &[(&str, &str)] = resources!(
 );
 
 pub(crate) fn error(key: &str, fallback: &str) -> String {
+    error_with(key, &BTreeMap::new(), fallback)
+}
+
+pub(crate) fn error_with(
+    key: &str,
+    replacements: &BTreeMap<String, String>,
+    fallback: &str,
+) -> String {
     let key = format!("{NAMESPACE}::errors.{key}");
-    Lang::get(&key, &Default::default(), None)
+    Lang::get(&key, replacements, None)
         .ok()
         .filter(|line| line != &key)
         .unwrap_or_else(|| fallback.to_owned())
