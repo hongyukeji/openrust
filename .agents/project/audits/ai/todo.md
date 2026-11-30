@@ -468,6 +468,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] `AgentTool` 补齐 `require_approval` 和 `without_approval`，对应固定 Laravel 的内置委托工具。Windows x64 SQLite HTTP 消费者通过具名 Agent 的 Fake 验证待审批项保留原因与调用 ID，审批前子 Agent 未执行。批准后执行一次，原调用 ID 与回答传入父 Agent 续步，重复批准返回 `ApprovalConsumed`。会话及工具套件共 37 项通过。日志见 `target/tmp/ai-s01-bedrock-event/child-approval-windows.log`。[子 Agent 工具契约](README.md#ai-03-子-agent-工具)
   - [x] Windows x64 SQLite HTTP 消费者用具名 Agent 和文本 Fake 验证 `SimilaritySearch` 的持久化审批。待审批项保留原因与调用 ID，检索尚未执行。使用新 Agent 实例批准后，检索执行一次，原调用 ID 和结果传入模型续步。重复批准返回 `ApprovalConsumed`，执行计数仍为一。会话套件两项通过。日志见 `target/tmp/ai-s01-bedrock-event/similarity-resume-windows.log`。
   - [x] `SimilaritySearch` 补齐 `require_approval` 与 `without_approval`。Windows x64 HTTP 消费者验证审批原因与调用 ID 进入待审批结果、审批前检索执行零次、取消要求后检索执行一次且回传原工具调用 ID。工具套件 35 项通过。证据见 `target/tmp/ai-s01-bedrock-event/similarity-approval-windows.log`。[相似度搜索契约](README.md#ai-03-相似度搜索工具)
   - [x] 补齐 `AgentPrompt::contains`、`revise` 和 `with_attachments`，Windows x64 回环通过公开 `TextProvider` 验证改写及原历史和生成选项，文本套件 22 项及三语站点构建通过。[提示词契约](README.md#ai-02-多轮文本)

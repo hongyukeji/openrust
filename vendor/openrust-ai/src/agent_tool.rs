@@ -9,7 +9,7 @@ use serde_json::Value;
 use tokio::sync::mpsc;
 
 use crate::{
-    Agent, AiError, AiResult, HasStructuredOutput, StreamableAgentResponse, Tool, ToolRequest,
+    Agent, AiError, AiResult, Approval, HasStructuredOutput, StreamableAgentResponse, Tool, ToolRequest,
     localization,
     streaming::{ChildAgentActivity, StreamEventData, StreamResponse},
 };
@@ -34,6 +34,7 @@ pub trait CanActAsTool: Agent + Sized {
             prompt: prompt_text::<Self>,
             stream: stream_text::<Self>,
             structured: false,
+            approval: None,
         }
     }
 }
@@ -66,6 +67,7 @@ pub struct AgentTool<A> {
     prompt: PromptAgent<A>,
     stream: StreamAgent<A>,
     structured: bool,
+    approval: Option<Approval>,
 }
 
 impl<A: Agent> AgentTool<A> {
@@ -81,11 +83,22 @@ impl<A: Agent> AgentTool<A> {
             prompt: prompt_text::<A>,
             stream: stream_text::<A>,
             structured: false,
+            approval: None,
         }
     }
 
     pub fn agent(&self) -> &A {
         &self.agent
+    }
+
+    pub fn require_approval(mut self, reason: Option<String>) -> Self {
+        self.approval = Some(Approval::new(reason));
+        self
+    }
+
+    pub fn without_approval(mut self) -> Self {
+        self.approval = None;
+        self
     }
 }
 
@@ -99,6 +112,10 @@ impl<A: HasStructuredOutput> AgentTool<A> {
 }
 
 impl<A: Agent> Tool for AgentTool<A> {
+    fn should_request_approval(&self, _: &ToolRequest<'_>) -> Option<Approval> {
+        self.approval.clone()
+    }
+
     fn name(&self) -> &str {
         &self.name
     }

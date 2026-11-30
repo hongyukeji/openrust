@@ -971,6 +971,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用独立 Artisan、真实 HTTP 和
 
 ## AI-03 子 Agent 工具
 
+应用可用 `AgentTool::require_approval` 为委托添加审批要求并提供原因，用 `without_approval` 清除要求。普通会话恢复读取持久化审批，在批准后以原工具调用 ID 将子 Agent 回答交给父 Agent。Windows x64 SQLite HTTP 消费者经具名 Fake 验证重复批准不会再次执行子 Agent。旧版 `origin/v0.x` 中未找到对应工具。固定基线的 `LoadSkill` 只实现 `Tool`。
+
 `AgentTool` 将具名子 Agent 注册为普通工具，默认使用类型名。实现固定 Laravel `CanActAsTool` 对应的方法后，通过 `into_tool()` 指定名称与说明。`task` 按框架 JSON Schema 声明为必填字符串。子 Agent 使用自己的连接、模型、指令和消息，父 Agent 只提交独立任务。结构化子 Agent 可用 `with_structured_output()` 返回 JSON 文本。当前工具结果在子 Agent 完成后交付，子 Agent 流式活动与父子调用追踪仍待验收。
 
 独立 Artisan 验证显式工具名、普通子 Agent 与父工具续接。真实 HTTP 验证默认名、结构化结果和非法参数，断言非法调用没有向子连接出站。父应用用 Responses 协议，子 Agent 用独立 Chat 兼容连接，握手凭证、模型和父历史隔离由实际 TCP 请求验证。SDK 与网关包测试、严格 Clippy 和三语文档验收通过。

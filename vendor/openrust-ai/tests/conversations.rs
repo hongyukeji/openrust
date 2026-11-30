@@ -96,6 +96,85 @@ async fn assert_similarity_search_approval() -> &'static str {
     "verified"
 }
 
+async fn assert_child_agent_approval() -> &'static str {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    use openrust_ai::{AgentTool, ApprovalResponse, Decision, Decisions, Tool, ToolCall};
+
+    struct Child;
+    impl Agent for Child {
+        fn instructions(&self) -> &str {
+            "执行委托"
+        }
+    }
+
+    struct ParentAgent(Arc<AgentTool<Child>>);
+
+    impl Agent for ParentAgent {
+        fn instructions(&self) -> &str {
+            "委托文档"
+        }
+
+        fn tools(&self) -> Vec<Arc<dyn Tool>> {
+            vec![self.0.clone()]
+        }
+    }
+
+    impl RemembersConversations for ParentAgent {}
+
+    let executions = Arc::new(AtomicUsize::new(0));
+    let observed = executions.clone();
+    let child = Child::fake_with(move |prompt| {
+        observed.fetch_add(1, Ordering::Relaxed);
+        assert_eq!(prompt.text, "检查");
+        Ok("子任务完成".into())
+    }).unwrap();
+    let tool = AgentTool::new(Child).require_approval(Some("审核委托".into()));
+    let agent = ParentAgent(Arc::new(tool));
+    let fake = ParentAgent::fake_with(|prompt| {
+        if let Some(result) = prompt.steps.iter().flat_map(|step| &step.tool_results).next() {
+            assert_eq!(result.id, "child-call");
+            assert_eq!(result.text(), "子任务完成");
+            return Ok("委托完成".into());
+        }
+        Ok(ToolCall {
+            id: "child-call".into(),
+            name: "Child".into(),
+            arguments: json!({"task":"检查"}).as_object().unwrap().clone(),
+            result_id: None,
+        }.into())
+    }).unwrap();
+    let owner = ConversationParticipant::new("Customer", "ChildApproval");
+    let first = Box::pin(agent.for_participant(owner.clone())
+        .prompt_with_approvals("委托", PromptOptions::default())).await.unwrap();
+    let ApprovalResponse::Pending(pending) = first.response else {
+        panic!("委托应暂停等待审批");
+    };
+    assert_eq!(pending.approvals.len(), 1);
+    assert_eq!(pending.approvals[0].id, "child-call");
+    assert_eq!(pending.approvals[0].reason.as_deref(), Some("审核委托"));
+    assert_eq!(executions.load(Ordering::Relaxed), 0);
+
+    let resumed_agent = ParentAgent(agent.0.clone());
+    let resume = || resumed_agent.r#continue(&first.conversation_id, owner.clone());
+    let decision = Decisions::new([("child-call", Decision::approve())]).unwrap();
+    let resumed = Box::pin(resume().resume_approval(&pending.id, decision.clone()))
+        .await.unwrap();
+    let ApprovalResponse::Completed(response) = resumed.response else {
+        panic!("审批后应完成委托");
+    };
+    assert_eq!(response.text, "委托完成");
+    let duplicate = Box::pin(resume().resume_approval(&pending.id, decision)).await;
+    assert!(matches!(duplicate, Err(AiError::ApprovalConsumed)));
+    assert_eq!(executions.load(Ordering::Relaxed), 1);
+    fake.assert_prompted_times(1);
+    child.assert_prompted_times(1);
+    "verified"
+}
+
 async fn assert_fake_approvals() -> &'static str {
     use openrust::http::HttpFuture;
     use openrust_ai::{
@@ -645,6 +724,7 @@ async fn assert_conversation_history(
             })
             .with_routing(Routing::default().web(|| {
                 Route::get("/approval-fake", assert_fake_approvals)?;
+                Route::get("/child-agent-approval", assert_child_agent_approval)?;
                 Route::get("/similarity-search-approval", assert_similarity_search_approval)?;
                 Route::get("/conversation-titles", assert_conversation_titles)?;
                 Route::get("/conversation-writes", assert_individual_conversation_writes)?;
@@ -857,6 +937,7 @@ async fn assert_conversation_history(
         .assert_successful();
     assert_eq!(app.get("/conversation").await?.status(), StatusCode::OK);
     app.get("/approval-fake").await?.assert_ok();
+    app.get("/child-agent-approval").await?.assert_ok();
     app.get("/similarity-search-approval").await?.assert_ok();
     assert_eq!(
         app.get("/conversation-writes").await?.status(),
