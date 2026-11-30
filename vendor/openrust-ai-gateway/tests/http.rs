@@ -16,6 +16,90 @@ use tokio::{
 type TestResult<T = ()> = Result<T, Box<dyn Error + Send + Sync>>;
 
 #[tokio::test]
+async fn openai_cost_pull_localizes_upstream_failures() -> TestResult {
+    use openrust::http::client::{Factory, Request, Response};
+
+    let files = tempfile::tempdir()?;
+    let database = files.path().join("costs.sqlite");
+    fs::File::create(&database)?;
+    let env_file = files.path().join("gateway.env");
+    fs::write(&env_file, "AI_GATEWAY_ENABLED=true\nOPENAI_ADMIN_API_KEY=fixture\nCALLER_GENERAL=general\nCALLER_LIMITED=limited\nCALLER_OTHER=other\n")?;
+    let mut app = background_app(&env_file, &database)?;
+    let overrides = app.app().lang_path("vendor/ai-gateway/fr");
+    fs::create_dir_all(&overrides)?;
+    let french = "Le service de coûts a renvoyé le code :status.";
+    fs::write(
+        overrides.join("errors.json"),
+        json!({"billing_upstream_status": french}).to_string(),
+    )?;
+    app.artisan(["migrate", "--force"]).await.assert_successful();
+    app.app().make::<Factory>().await?.fake(|request: &Request| {
+        assert_eq!(request.url().host_str(), Some("api.openai.com"));
+        assert_eq!(request.url().path(), "/v1/organization/costs");
+        let parameters: BTreeMap<_, _> = request.url().query_pairs().collect();
+        let (status, body) = match parameters["project_ids[]"].as_ref() {
+            "status" => (StatusCode::TOO_MANY_REQUESTS, "private upstream diagnostic"),
+            "invalid" => (StatusCode::OK, "private upstream diagnostic"),
+            "cursor" => (StatusCode::OK, r#"{"data":[],"has_more":true,"next_page":null}"#),
+            project => panic!("意外的测试项目 {project}"),
+        };
+        Some(Ok(Response::new(status, http::HeaderMap::new(), body)))
+    });
+
+    for (revision, locale) in [
+        "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
+        "vi", "zh-Hans", "zh-Hant", "sv",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        app.app().set_locale(locale).await?;
+        let resource_locale = if locale == "sv" { "en" } else { locale };
+        let resources: Value = serde_json::from_slice(&fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("lang")
+                .join(resource_locale)
+                .join("errors.json"),
+        )?)?;
+        let revision = format!("--revision={}", revision + 1);
+        for (project, key) in [
+            ("status", "billing_upstream_status"),
+            ("invalid", "billing_upstream_invalid"),
+            ("cursor", "billing_upstream_cursor_invalid"),
+        ] {
+            let expected = if locale == "fr" && project == "status" {
+                french
+            } else {
+                resources[key].as_str().unwrap()
+            };
+            let result = app
+                .artisan([
+                    "ai:gateway:billing:pull-openai", "86400", project, "openai",
+                    "--actor=fixture", &revision,
+                ])
+                .await;
+            assert_eq!(result.status, 1, "{locale} {project}");
+            assert_eq!(
+                result.stderr.trim(),
+                expected.replace(":status", "429"),
+                "{locale} {project}"
+            );
+        }
+    }
+    let db = app
+        .app()
+        .make::<openrust::database::DatabaseManager>()
+        .await?
+        .connection(None)?;
+    assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 0);
+    assert_eq!(
+        db.table("ai_gateway_cost_pull_checkpoints").count("*").await?,
+        57
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult {
     use openrust::http::client::{Factory, Request, Response};
     use std::sync::{
