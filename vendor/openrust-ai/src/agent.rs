@@ -89,6 +89,11 @@ pub trait Agent: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// 选择整次调用使用的工具，包含已装配的技能加载工具。
+    fn resolve_tools(&self, declared: Vec<Arc<dyn Tool>>) -> Vec<Arc<dyn Tool>> {
+        declared
+    }
+
     fn skills(&self) -> Vec<crate::SkillSource> {
         Vec::new()
     }
@@ -322,10 +327,13 @@ pub trait Agent: Send + Sync + 'static {
     }
 }
 
+type ToolResolver = dyn Fn(Vec<Arc<dyn Tool>>) -> Vec<Arc<dyn Tool>> + Send + Sync;
+
 pub struct AnonymousAgent {
     state: AnonymousAgentState,
     attachments: Vec<Attachment>,
     tools: Vec<Arc<dyn Tool>>,
+    tool_resolver: Option<Arc<ToolResolver>>,
     skills: Vec<crate::SkillSource>,
     middleware: Vec<Arc<dyn AgentMiddleware>>,
 }
@@ -376,6 +384,7 @@ impl AnonymousAgent {
         serializer: S,
     ) -> Result<S::Ok, S::Error> {
         if !self.tools.is_empty()
+            || self.tool_resolver.is_some()
             || !self.skills.is_empty()
             || !self.middleware.is_empty()
             || self
@@ -418,6 +427,7 @@ impl AnonymousAgent {
             state,
             attachments: Vec::new(),
             tools: Vec::new(),
+            tool_resolver: None,
             skills: Vec::new(),
             middleware: Vec::new(),
         }
@@ -454,6 +464,15 @@ impl AnonymousAgent {
 
     pub fn with_tools(mut self, tools: Vec<Arc<dyn Tool>>) -> Self {
         self.tools = tools;
+        self.tool_resolver = None;
+        self
+    }
+
+    pub fn with_tool_resolver(
+        mut self,
+        resolve: impl Fn(Vec<Arc<dyn Tool>>) -> Vec<Arc<dyn Tool>> + Send + Sync + 'static,
+    ) -> Self {
+        self.tool_resolver = Some(Arc::new(resolve));
         self
     }
 
@@ -531,6 +550,13 @@ impl Agent for AnonymousAgent {
 
     fn tools(&self) -> Vec<Arc<dyn Tool>> {
         self.tools.clone()
+    }
+
+    fn resolve_tools(&self, declared: Vec<Arc<dyn Tool>>) -> Vec<Arc<dyn Tool>> {
+        match &self.tool_resolver {
+            Some(resolve) => resolve(declared),
+            None => declared,
+        }
     }
 
     fn skills(&self) -> Vec<crate::SkillSource> {

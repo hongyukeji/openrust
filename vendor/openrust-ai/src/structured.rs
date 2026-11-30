@@ -253,6 +253,10 @@ impl Agent for StructuredAnonymousAgent {
         self.agent.tools()
     }
 
+    fn resolve_tools(&self, declared: Vec<Arc<dyn Tool>>) -> Vec<Arc<dyn Tool>> {
+        self.agent.resolve_tools(declared)
+    }
+
     fn skills(&self) -> Vec<crate::SkillSource> {
         self.agent.skills()
     }

@@ -1064,6 +1064,8 @@ Use `step.with_max_tokens(Some(512))` to set the output token limit for the curr
 
 Use `step.with_tools(tools)?` to replace the application tools for the current step. Supply a `Vec<Arc<dyn Tool>>`, or an empty vector to disable all application tools. Later steps start with the Agent's tools. If the step pauses for approval, each tool waiting to run must come from the Agent's registered tools so it can be recovered after a restart.
 
+To select tools for the entire invocation, implement `Agent::resolve_tools` or set `with_tool_resolver` on an anonymous Agent. The resolver receives the declared tools after skill loading is configured. Its return value supplies the tools for each step unless middleware replaces them.
+
 Implement `handle` for buffered calls and `handle_stream` for streaming calls. The generated middleware stub includes both. In `handle_stream`, `NextStreamStep::run` returns a `StepResult` that keeps the upstream stream live. Use `StepResult::then` to inspect the terminal response or `StepResult::from_response` to supply a response from middleware. A middleware that defines only `handle` returns `StreamingMiddlewareNotSupported` on a streaming call.
 
 Call `result.response().await` to inspect a complete step before returning it. This buffers that step and preserves its events for the caller. Return `StepResult::stop()` before `next.run` to end the stream with a cancellation status. The response retains the steps and usage already produced.

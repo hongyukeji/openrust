@@ -1064,6 +1064,8 @@ Agent 和工具分别生成到 `app/ai/agents` 和 `app/ai/tools`。在父模块
 
 使用 `step.with_tools(tools)?` 替换当前步骤的应用工具。传入 `Vec<Arc<dyn Tool>>`，传入空向量可禁用本步的所有应用工具。后续步骤仍从 Agent 声明的工具开始。若本步因审批暂停，每个待执行工具都须来自 Agent 已注册的工具，以便重启后恢复。
 
+为整次调用选择工具时，实现 `Agent::resolve_tools`，或在匿名 Agent 上使用 `with_tool_resolver`。解析器接收装配技能加载器后的声明工具，其返回值用于每个步骤，中间件可以再次替换本步工具。
+
 非流式调用实现 `handle`，流式调用实现 `handle_stream`。生成的中间件模板包含两个入口。在 `handle_stream` 中，`NextStreamStep::run` 返回持续读取上游的 `StepResult`。用 `StepResult::then` 读取终帧响应，也可用 `StepResult::from_response` 由中间件直接返回结果。只实现 `handle` 的中间件用于流式调用时会返回 `StreamingMiddlewareNotSupported`。
 
 可在返回前用 `result.response().await` 读取完整步骤。这会缓冲该步并将事件保留给调用方。要结束流，在调用 `next.run` 前返回 `StepResult::stop()`，流会以取消状态结束，响应保留已经产生的步骤和用量。

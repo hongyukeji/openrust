@@ -199,6 +199,8 @@ Anthropic Messages 与 Gemini GenerateContent 已接入同一个原生非流式�
 
 ## AI-03 单步 Agent 中间件与 AI-04 模板
 
+固定 Laravel 的 `Promptable::withTools` 可根据装配后的声明工具替换整次调用的工具。Rust 的具名 Agent 实现 `Agent::resolve_tools`，匿名 Agent 使用 `with_tool_resolver`。普通与流式 Ollama 回环验证具名 Agent 每次调用仅解析一次，调用内各步执行同一个替换实例，原实例执行次数为零。匿名流式用例验证解析器加入的工具进入出站定义，流截断时该工具不执行。匿名解析闭包不能序列化进入 Worker。Windows x64 文本、会话和工具共 58 项通过，三语站点构建通过。日志见 `target/tmp/ai-f01-run-tools/` 下的 `windows.log` 与 `docs-build.log`。审批恢复时的提示词改写约束仍待 F01 核对。[固定 Laravel Promptable](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Promptable.php#L327-L364)
+
 固定 Laravel `PendingStep::withMaxTokens` 对应 Rust 的 `PendingStep::with_max_tokens(Option<u32>)`。Windows x64 通过 HTTP Agent 和回环 Chat 上游验证普通请求依次覆写、清除和恢复 Agent 默认上限，保留温度参数。流式请求也按中间件指定的上限出站。工具与 UI 流共 35 项通过，三语站点构建和 12 项浏览器检查通过。日志见 `target/tmp/ai-f01-step-max/` 下的 `windows.log`、`docs-build-final.log` 和 `docs-browser.log`。[固定 Laravel PendingStep](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/PendingStep.php)
 
 `PendingStep::withTools` 的应用工具替换对应 Rust 的 `PendingStep::with_tools(Vec<Arc<dyn Tool>>)`。普通 HTTP 回环验证同名替代实现仅执行一次，流式回环验证首次出站加入新工具、回传工具结果并在下一步恢复原工具清单。Windows x64 工具、UI 流和会话测试共 37 项通过，三语站点构建通过。日志见 `target/tmp/ai-f01-step-tools/` 下的 `windows-retry.log`、`conversations.log` 和 `docs-build.log`。

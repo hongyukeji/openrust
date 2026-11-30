@@ -345,7 +345,11 @@ async fn ollama_replays_streamed_thinking_and_named_results_in_persisted_history
 async fn check_ollama_history<const STREAM: bool>() -> TestResult {
     use futures_util::StreamExt;
 
-    struct Catalog(Arc<Lookup>);
+    struct Catalog {
+        declared: Arc<Lookup>,
+        replacement: Arc<Lookup>,
+        resolutions: AtomicUsize,
+    }
 
     impl Agent for Catalog {
         fn instructions(&self) -> &str {
@@ -353,7 +357,13 @@ async fn check_ollama_history<const STREAM: bool>() -> TestResult {
         }
 
         fn tools(&self) -> Vec<Arc<dyn Tool>> {
-            vec![self.0.clone()]
+            vec![self.declared.clone()]
+        }
+
+        fn resolve_tools(&self, declared: Vec<Arc<dyn Tool>>) -> Vec<Arc<dyn Tool>> {
+            assert_eq!(declared[0].name(), "lookup");
+            self.resolutions.fetch_add(1, Ordering::Relaxed);
+            vec![self.replacement.clone()]
         }
     }
 
@@ -419,7 +429,11 @@ async fn check_ollama_history<const STREAM: bool>() -> TestResult {
             .with_routing(Routing::default().web(|| {
                 Route::get("/ollama", || async {
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
-                    let catalog = Catalog(tool.clone());
+                    let catalog = Catalog {
+                        declared: Arc::new(Lookup(AtomicUsize::new(0))),
+                        replacement: tool.clone(),
+                        resolutions: AtomicUsize::new(0),
+                    };
                     let owner = ConversationParticipant::new("Customer", "account-a");
                     let session = catalog.for_participant(owner.clone());
                     let id = if STREAM {
@@ -469,6 +483,8 @@ async fn check_ollama_history<const STREAM: bool>() -> TestResult {
                         .unwrap();
                     assert_eq!(other_model.response.text, "confirmed again");
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                    assert_eq!(catalog.declared.0.load(Ordering::Relaxed), 0);
+                    assert_eq!(catalog.resolutions.load(Ordering::Relaxed), 3);
                     Ok::<_, HttpError>(Response::empty(StatusCode::OK))
                 })?;
                 Ok(())
@@ -539,12 +555,13 @@ async fn ollama_truncated_stream_never_executes_tools() -> TestResult {
                 Route::get("/ollama-truncated", || async {
                     use futures_util::StreamExt;
                     let tool = Arc::new(Lookup(AtomicUsize::new(0)));
-                    let mut events = agent("")
-                        .with_tools(vec![tool.clone()])
-                        .stream("Check demo.")
-                        .await
-                        .unwrap()
-                        .into_stream();
+                    let replacement = tool.clone();
+                    let agent = agent("").with_tool_resolver(move |declared| {
+                        assert!(declared.is_empty());
+                        vec![replacement.clone()]
+                    });
+                    assert!(serde_json::to_value(&agent).is_err());
+                    let mut events = agent.stream("Check demo.").await.unwrap().into_stream();
                     assert!(matches!(
                         events.next().await,
                         Some(Ok(event)) if matches!(event.data, StreamEventData::StreamStart { .. })
@@ -579,7 +596,9 @@ async fn ollama_truncated_stream_never_executes_tools() -> TestResult {
         ),
     )?;
     assert_eq!(app.get("/ollama-truncated").await?.status(), StatusCode::OK);
-    assert_eq!(requests.await?[0]["stream"], true);
+    let requests = requests.await?;
+    assert_eq!(requests[0]["stream"], true);
+    assert_eq!(requests[0]["tools"][0]["function"]["name"], "lookup");
     Ok(())
 }
 

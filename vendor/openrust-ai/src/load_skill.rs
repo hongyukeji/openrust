@@ -156,6 +156,10 @@ impl Tool for LoadSkill {
 }
 
 pub(crate) fn tools_for(agent: &impl Agent) -> AiResult<Vec<Arc<dyn Tool>>> {
+    Ok(agent.resolve_tools(declared_tools(agent)?))
+}
+
+fn declared_tools(agent: &impl Agent) -> AiResult<Vec<Arc<dyn Tool>>> {
     let mut tools = agent.tools();
     let sources = agent.skills();
     if sources.is_empty() {
