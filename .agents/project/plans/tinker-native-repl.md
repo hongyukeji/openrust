@@ -48,6 +48,8 @@ Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续�
 
 使用同一静态库探针和文件 SQLite，在独立 Windows 控制台送出两次真实 `CTRL_C_EVENT`。第一轮在 Eloquent 写入提交后发信号，第二轮在 `save_in_transaction` 成功且事务仍未提交时发信号。两轮都在写入后用标记文件同步，核对进程确已更换，并用独立 SQLite 连接在信号前后比对记录与触发器日志。已提交记录只出现一次，未提交记录及其触发器日志均未留下。重新初始化应用后，Eloquent 读到已提交记录，`:quit` 返回 0。脚本、日志和数据库分别为同目录的 `verify-database-signal.py`、`verify-database-signal.log` 和 `notebook-signal.sqlite`。正式 Artisan 启动器和面向任意应用模型的接口仍需端到端验收。
 
+在同一 Windows 探针中公开 `NotebookEntry` 和通用 `Session::evaluate`，每条输入通过自己的 Tokio 运行时在同一个应用作用域执行用户编写的 Future。直接调用 Eloquent 新增及查询成功，更新所在的求值进程仍以 `0xc0000005` 退出。独立 SQLite 连接执行完整性检查通过，确认记录已更新为 `final`，触发器恰好记录一次新增和一次更新。更换每次求值的 Tokio 运行时仍会触发此故障，正式入口仍需为任意用户表达式提供可安全复用的应用执行环境。探针不得自动重放崩溃时的写入。脚本及证据位于同目录的 `verify-native-model.py`、`verify-native-model.log` 和 `notebook-native-model.sqlite`。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
