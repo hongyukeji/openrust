@@ -406,6 +406,38 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let step = Arc::new(AtomicUsize::new(0));
+    let before = step.clone();
+    let after = step.clone();
+    let mut tx = db.begin_transaction().await.unwrap();
+    let models = q()
+        .before_query(move |query| {
+            assert_eq!(before.fetch_add(1, Ordering::SeqCst), 0);
+            Ok(query.select(["id"]).r#where("id", ">", 0))
+        })
+        .before_query(|query| {
+            assert_eq!(query.get_columns(), ["id"]);
+            Ok(query.order_by_desc("id"))
+        })
+        .after_query(move |models| {
+            assert_eq!(after.fetch_add(1, Ordering::SeqCst), 1);
+            Ok(models)
+        })
+        .get_in_transaction(&mut tx)
+        .await
+        .unwrap();
+    assert_eq!(ids(models), [1]);
+    assert_eq!(step.load(Ordering::SeqCst), 2);
+    assert!(matches!(
+        q().before_query(|_| Err(DatabaseError::InvalidQuery("验收回调")))
+            .after_query(|_| panic!("查询失败后执行了模型回调"))
+            .get_in_transaction(&mut tx)
+            .await,
+        Err(DatabaseError::InvalidQuery("验收回调"))
+    ));
+    assert_eq!(ids(q().get_in_transaction(&mut tx).await.unwrap()), [1]);
+    tx.roll_back(None).await.unwrap();
+
     let locked = || q().select(["id"]);
     let shared = locked().shared_lock().to_sql().unwrap();
     let raw_clause = match db.get_driver_name() {

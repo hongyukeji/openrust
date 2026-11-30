@@ -3575,6 +3575,19 @@ impl<M: Model> Builder<'static, M> {
         self
     }
 
+    /// 注册在底层查询执行前按顺序执行的回调。
+    #[must_use]
+    pub fn before_query(
+        mut self,
+        callback: impl for<'a> Fn(query::Builder<'a>) -> DatabaseResult<query::Builder<'a>>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.query = self.query.before_query(callback);
+        self
+    }
+
     /// 注册在模型集合生成后按顺序执行的回调。
     #[must_use]
     pub fn after_query(
