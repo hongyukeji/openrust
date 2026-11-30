@@ -55,6 +55,11 @@ try {
 
                     const chapter = "/getting-started/installation.html?keep=1#intro";
                     await page.goto(base + language + chapter);
+                    await page.waitForFunction(
+                        () => Boolean(document.querySelector("#app")?.__vue_app__),
+                        undefined,
+                        { timeout: 30000 },
+                    );
                     if (mobile) await page.locator(".VPNavBarHamburger").click();
                     const nav = page.locator(mobile ? ".VPNavScreen" : ".VPNavBar");
                     const version = nav.getByRole("button", { name: "master", exact: true });
