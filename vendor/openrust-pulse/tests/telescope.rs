@@ -13,7 +13,7 @@ use serde_json::json;
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 fn config(
     root: &std::path::Path,
-    _: &openrust::config::Environment,
+    prefix: &str,
 ) -> Result<BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
     std::fs::write(root.join("metrics.sqlite"), []).unwrap();
     let mut connection = json!({"driver":"sqlite","database":root.join("metrics.sqlite"),"max_connections":4,"busy_timeout":5000});
@@ -34,16 +34,11 @@ fn config(
         driver => panic!("unexpected Pulse test driver {driver:?}"),
     };
     if let Some(url) = url {
-        let suffix = root
-            .file_name()
-            .and_then(|name| name.to_str())
-            .and_then(|name| name.strip_prefix("test-app-"))
-            .expect("TestApp 临时目录应带有独立后缀")
-            .to_ascii_lowercase();
+        // MySQL 外键名在库内唯一，Pulse 的约定索引名需要为前缀保留空间。
         connection = json!({
             "url":url,
-            "prefix":format!("pt_{suffix}_"),
-            "prefix_indexes":driver.as_deref() == Ok("pgsql"),
+            "prefix":prefix,
+            "prefix_indexes":true,
         });
     }
     Ok(BTreeMap::from([
@@ -104,9 +99,15 @@ impl ServiceProvider for ProbeProvider {
         })
     }
 }
-fn application() -> TestApp {
+type ConfigLoader =
+    fn(
+        &std::path::Path,
+        &openrust::config::Environment,
+    ) -> Result<BTreeMap<String, serde_json::Value>, openrust::config::ConfigError>;
+
+fn application(load: ConfigLoader) -> TestApp {
     TestApp::create(|b| {
-        b.with_config(config).with_providers(vec![
+        b.with_config(load).with_providers(vec![
             Box::new(openrust_pulse::PulseServiceProvider),
             Box::new(openrust_telescope::TelescopeServiceProvider),
             Box::new(ProbeProvider),
@@ -117,7 +118,7 @@ fn application() -> TestApp {
 
 #[tokio::test]
 async fn vapor_check_runs_one_beat_and_flushes_telescope_before_exit() {
-    let mut app = application();
+    let mut app = application(|root, _| config(root, "v_"));
     std::fs::write(
         app.root().join(".env.testing"),
         "VAPOR_SSM_PATH=/pulse/test\n",
@@ -158,7 +159,7 @@ async fn vapor_check_runs_one_beat_and_flushes_telescope_before_exit() {
 
 #[tokio::test]
 async fn long_running_check_stores_telescope_each_iteration_and_exits_on_shared_restart() {
-    let mut app = application();
+    let mut app = application(|root, _| config(root, "l_"));
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();

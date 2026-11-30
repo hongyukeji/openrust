@@ -321,3 +321,5 @@ HTTP 回归复用已有数据库夹具后，同一 Windows x64 测试制品在 S
 复用该 Windows x64、Rust 1.95.0 隔离快照，启用 Pulse 的 `telescope` feature 重跑 SQLite 联动测试。测试应用显式设置 `en` 语言和回退语言后，原先在迁移阶段失败的两项均通过。Vapor 模式的 `pulse:check` 只发一次心跳并在退出前写入 Telescope 日志。常驻模式在收到共享缓存重启信号前已写入日志，收到信号后正常退出。日志为同目录的 `telescope-link-baseline.log` 和 `telescope-link-fixed.log`。
 
 同一 Windows 构建扩展联动夹具后，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过两项，均核对 Vapor 的单次心跳与常驻模式的日志写入及重启信号。PostgreSQL 以表和索引前缀隔离两个应用。MySQL 首轮两个应用共用一个数据库时出现迁移冲突，复验为每个用例启动独立数据库，两项均通过。日志为同目录的 `telescope-matrix-sqlite.log`、`telescope-matrix-pgsql.log` 和 `telescope-matrix-mysql-*.log`。
+
+在隔离 MySQL 8.4.13 上复现两个命名边界。两个表使用相同的 Telescope 外键名时返回 1826。给 61 字符的 Pulse 聚合索引名加长前缀时返回 1059。两个联动夹具改用不同的两字符表前缀，同时启用 `prefix_indexes`。同一进程内的两项测试在共享一套 MySQL 数据库时均通过，SQLite 与 PostgreSQL 18.7 各复验两项通过。该批只调整夹具，日志为同目录的 `mysql-shared-ddl.log` 和 `telescope-shared-{sqlite,pgsql,mysql}.log`。
