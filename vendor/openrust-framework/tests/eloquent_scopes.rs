@@ -324,6 +324,22 @@ async fn model_predicates_respect_global_scopes() {
         db.statement(sql, &[]).await.unwrap();
     }
     let q = || Item::query_on(&db);
+    let mut equal = q().select(["id"]);
+    equal
+        .where_null_safe_equals("deleted_at", Value::Null)
+        .where_null_safe_equals_operands("id", query::Expression::new("tenant"), false);
+    assert_eq!(ids(equal.get().await.unwrap()), [1]);
+
+    let mut different = q().select(["id"]);
+    different.where_null_safe_equals("deleted_at", "2026-03-09");
+    assert!(different.get().await.unwrap().is_empty());
+
+    let mut alternatives = q().select(["id"]);
+    alternatives
+        .r#where("id", "=", 0)
+        .or_where_null_safe_equals("deleted_at", Value::Null);
+    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+
     let date = jiff::civil::Date::new(2026, 3, 9).unwrap();
     let time = jiff::civil::Time::new(12, 34, 56, 0).unwrap();
     let mut dated = q();
