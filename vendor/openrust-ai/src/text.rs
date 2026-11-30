@@ -1527,8 +1527,10 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
-        if self.conversation_tokenizer(endpoint).is_some() {
-            return tokenizer_messages(body).is_none().then_some("计数仅接收文本消息、系统指令和用户消息中的内联图片");
+        if let Some(path) = self.conversation_tokenizer(endpoint) {
+            return tokenizer_payload(body, path == "tokenizer")
+                .is_none()
+                .then_some("计数请求包含不支持的消息、附件或工具字段");
         }
         (self.relay_count_is_text_only(endpoint) && literal_count_text(body).is_none())
             .then_some("裸文本计数仅接收单条用户文本")
@@ -1545,9 +1547,8 @@ impl TextProvider for OpenAiTextProvider {
             if self.relay_count_is_text_only(endpoint) {
                 let xai = matches!(self.protocol, OpenAiProtocol::Xai);
                 let tokenizer = self.conversation_tokenizer(endpoint);
-                let payload = if tokenizer.is_some() {
-                    let messages = tokenizer_messages(&body).ok_or(AiError::InvalidPrompt)?;
-                    json!({"model":body["model"],"messages":messages})
+                let payload = if let Some(path) = tokenizer {
+                    tokenizer_payload(&body, path == "tokenizer").ok_or(AiError::InvalidPrompt)?
                 } else {
                     let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
                     if xai {
@@ -2177,12 +2178,46 @@ fn ark_token_count(data: &Value) -> Option<usize> {
     .then_some(tokens.len())
 }
 
-fn tokenizer_messages(body: &Value) -> Option<Vec<Value>> {
+fn tokenizer_payload(body: &Value, accepts_tools: bool) -> Option<Value> {
     if body.as_object()?.iter().any(|(key, value)| {
-        !value.is_null() && !matches!(key.as_str(), "model" | "input" | "instructions")
+        !value.is_null()
+            && !(matches!(key.as_str(), "model" | "input" | "instructions")
+                || (accepts_tools && key == "tools"))
     }) {
         return None;
     }
+    let mut payload = json!({"model":body["model"],"messages":tokenizer_messages(body)?});
+    if let Some(tools) = body.get("tools").filter(|tools| !tools.is_null()) {
+        let tools = tools.as_array()?.iter().map(tokenizer_function).collect::<Option<Vec<_>>>()?;
+        if tools.len() > 128 {
+            return None;
+        }
+        payload["tools"] = tools.into();
+    }
+    Some(payload)
+}
+
+fn tokenizer_function(tool: &Value) -> Option<Value> {
+    if tool["type"] != "function"
+        || tool.as_object()?.keys().any(|key| {
+            !matches!(key.as_str(), "type" | "name" | "parameters" | "description" | "strict")
+        })
+        || !(tool["strict"].is_null() || tool["strict"] == false)
+    {
+        return None;
+    }
+    let name = tool["name"].as_str().filter(|name| !name.is_empty())?;
+    if tool["parameters"]["type"] != "object" {
+        return None;
+    }
+    let mut function = json!({"name":name,"parameters":tool["parameters"]});
+    if let Some(description) = tool.get("description").filter(|value| !value.is_null()) {
+        function["description"] = description.as_str()?.into();
+    }
+    Some(json!({"type":"function","function":function}))
+}
+
+fn tokenizer_messages(body: &Value) -> Option<Vec<Value>> {
     let mut messages = Vec::new();
     if !body["instructions"].is_null() {
         messages.push(json!({"role":"system","content":body["instructions"].as_str()?}));

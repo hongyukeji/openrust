@@ -272,6 +272,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] GLM 原生计数接入客户端函数定义。Windows x64 Release 回环通过 Responses 的 `parameters` 与 Messages 的 `input_schema` 核对原生函数名、描述及对象 Schema，保留供应商返回的计数。显式严格模式在出站前拒绝。计数套件 18 项与三语文档通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-glm-tools.log` 和 `docs-glm-tools.log`。正式项目及工具历史仍待核对。
   - [x] GLM 具名连接接入原生 `tokenizer`。Windows x64 Release 回环在 Responses 和 Messages 验证 `glm-5.3` 的系统指令与有序文本历史，以及 `glm-4.6v` 的内联 PNG 和图文顺序。两条入口均返回 `usage.total_tokens`，保留明确零，缺失或负数时返回 502。计数尝试的生成用量留空。计数套件 18 项及三语文档通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-glm-tokenizer.log` 和 `docs-glm-tokenizer.log`。视频、文件、工具与正式项目实机仍待核对。[GLM 文本分词器](https://docs.bigmodel.cn/api-reference/模型-api/文本分词器)
   - [x] 补验 Kimi 内联 JPEG。Windows x64 Release 回环在 Responses 和 Messages 两条入口核对 JPEG 原始字节、图文顺序和独立的估算值。两条入口均拒绝 MIME 与内容不符的图片，Responses 另验证拒绝远程 URL 和数字型 `detail`。计数套件 17 项通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-kimi-jpeg.log`。
   - [x] Kimi 原生估算支持用户消息中的内联 PNG 和 JPEG。Windows x64 Release 回环在 Responses 与 Messages 两条入口验证 PNG 字节、图文顺序及 `text-and-images` 范围头。远程图片和图片声明与字节不一致时在出站前拒绝。计数套件 17 项及三语文档构建和渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-kimi-image-j3.log` 和 `docs-kimi-image-retry.log`。正式项目实机见 E12。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)

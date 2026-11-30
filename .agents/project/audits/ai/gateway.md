@@ -164,6 +164,8 @@ Messages 现在可在保留原生优先级的情况下选择 Responses 或 Chat-
 
 ## GW-03／GW-05 输入 Token 计数与无版本路径
 
+GLM 两条公开计数入口可将客户端函数的名称、描述与对象 Schema 转换为原生 `tools[].function`。Windows x64 Release 回环确认供应商计数原样返回，显式严格模式在出站前拒绝。证据见 `target/tmp/ai-s20-cost-upstream/windows-release-glm-tools.log`。[GLM 文本分词器](https://docs.bigmodel.cn/api-reference/模型-api/文本分词器)
+
 GLM 连接通过 `allow_text_token_count` 开放原生对话分词。两条公开计数入口将文本历史或用户消息中的内联图片转为原生 `messages`，读取 `usage.total_tokens`。Windows x64 Release 回环验证两种协议的模型、鉴权、文本空白、图文顺序、明确零与无效计数。正式项目需获准的 `ZAI_API_KEY` 和模型权限。[GLM 文本分词器](https://docs.bigmodel.cn/api-reference/模型-api/文本分词器)
 
 MiniMax 通过具名 `openai` 驱动连接复用 Responses 原生计数转发。将公开模型的端点限定为 `responses/input_tokens` 和 `messages/count_tokens`。Windows x64 Release 回环验收验证 Bearer 凭据、实际模型、系统指令与原样有序历史，保留明确零并拒绝缺失计数，计数尝试的生成用量字段为空。正式项目实机见 E12。[MiniMax 输入 Token 估算](https://platform.minimax.io/docs/api-reference/responses-input-tokens)

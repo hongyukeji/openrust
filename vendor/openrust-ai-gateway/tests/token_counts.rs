@@ -1778,6 +1778,14 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
                 Some("missing") => json!({"prompt_tokens":12}),
                 Some("negative") => json!({"total_tokens":-1}),
                 Some("zero") => json!({"total_tokens":0}),
+                Some("with tools") => {
+                    assert_eq!(body["tools"], json!([{"type":"function","function":{
+                        "name":"lookup","description":"Find a record","parameters":{
+                            "type":"object","properties":{"id":{"type":"string"}},"required":["id"]
+                        }
+                    }}]));
+                    json!({"total_tokens":36})
+                }
                 Some(" 指令 ") => {
                     assert_eq!(body["messages"], json!([
                         {"role":"system","content":" 指令 "},
@@ -1846,10 +1854,32 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
         assert_eq!(response.status(), StatusCode::OK, "{path}");
         assert_eq!(response.headers()["token-count-scope"], "text-and-images");
         assert_eq!(response.json::<Value>()?["input_tokens"], 23);
+        let schema = json!({"type":"object","properties":{"id":{"type":"string"}},"required":["id"]});
+        let mut body = if responses {
+            json!({"model":"glm-count","input":"with tools","tools":[
+                {"type":"function","name":"lookup","description":"Find a record","parameters":schema}
+            ]})
+        } else {
+            json!({"model":"glm-count","messages":[{"role":"user","content":"with tools"}],"tools":[
+                {"name":"lookup","description":"Find a record","input_schema":schema}
+            ]})
+        };
+        for (strict, expected) in [(false, StatusCode::OK), (true, StatusCode::BAD_REQUEST)] {
+            body["tools"][0]["strict"] = strict.into();
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer glm-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), expected, "{path}/{strict}");
+            if !strict {
+                assert_eq!(response.json::<Value>()?["input_tokens"], 36);
+            }
+        }
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
     let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(rows.len(), 10);
+    assert_eq!(rows.len(), 12);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizer"
             && row["context"]["input_tokens"].is_null()

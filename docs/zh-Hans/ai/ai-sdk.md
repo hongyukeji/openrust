@@ -204,6 +204,8 @@ Kimi 使用 `kimi` 连接和 `MOONSHOT_API_KEY`，并在公开模型上启用 `a
 
 GLM 计数使用 `glm` 连接与 `ZAI_API_KEY`，并在公开模型上启用 `allow_text_token_count`。两个计数入口均将有序对话消息发往 GLM 的 `tokenizer` 端点，并返回 `usage.total_tokens`。可通过 `ZAI_URL` 覆盖基础地址。[GLM 文本分词器](https://docs.bigmodel.cn/api-reference/模型-api/文本分词器)
 
+GLM 计数也接收以 JSON 对象定义参数的客户端函数。Responses 使用 `parameters`，Messages 使用 `input_schema`。网关拒绝显式启用严格模式。
+
 在 `config/ai_gateway.rs` 将 `unversioned_paths` 设为 `true` 即可启用下列别名。别名与对应的 `/v1` 路由共用授权、限流、模型别名和用量记录。修改后请重新生成路由缓存。
 
 | 能力 | 无版本路径 |
