@@ -959,7 +959,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
             return Err(error);
         }
         let scope = mem::take(&mut self.predicates);
-        self.predicates = previous.where_nested(|_| scope);
+        self.predicates = previous.append_local_scope(scope);
         Ok(self)
     }
 

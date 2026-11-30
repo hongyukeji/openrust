@@ -80,6 +80,10 @@ impl Model for Item {
                 query.r#where("tenant", "=", tenant.clone());
                 Ok(())
             }),
+            ("alternative", |query, _| {
+                query.or_where("id", "=", 3).r#where("tenant", "=", 1);
+                Ok(())
+            }),
         ]
     }
 }
@@ -2139,6 +2143,29 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         .await
         .unwrap();
     assert_eq!(ids(result), [2]);
+    let mut alternative = q().without_global_scopes();
+    alternative.r#where("id", "=", 2);
+    assert_eq!(
+        ids(alternative
+            .scopes(&[("alternative", &[])])
+            .unwrap()
+            .order_by("id", "asc")
+            .get()
+            .await
+            .unwrap()),
+        [2, 3]
+    );
+    let mut prior_or = q().without_global_scopes();
+    prior_or.r#where("id", "=", 1).or_where("id", "=", 2);
+    assert_eq!(
+        ids(prior_or
+            .scopes(&[("tenant_is", &[2.into()])])
+            .unwrap()
+            .get()
+            .await
+            .unwrap()),
+        [2]
+    );
     assert!(matches!(
         local().scopes(&[("tenant_is", &[])]),
         Err(DatabaseError::InvalidQuery("需要一个租户参数"))

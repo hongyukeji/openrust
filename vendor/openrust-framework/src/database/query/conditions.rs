@@ -120,6 +120,28 @@ impl Conditions {
         self.0.is_empty()
     }
 
+    pub(in crate::database) fn append_local_scope(self, scope: Self) -> Self {
+        if scope.is_empty() {
+            return self;
+        }
+        let mut combined = Self::default();
+        for mut conditions in [self, scope] {
+            if conditions
+                .0
+                .iter()
+                .any(|(boolean, _)| matches!(boolean, Boolean::Or))
+            {
+                let boolean = conditions.0[0].0;
+                combined
+                    .0
+                    .push((boolean, Predicate::Group(conditions, false)));
+            } else {
+                combined.0.append(&mut conditions.0);
+            }
+        }
+        combined
+    }
+
     pub(crate) fn qualify_columns(&mut self, table: &str) {
         let qualify = |column: &mut String| {
             let name = column
