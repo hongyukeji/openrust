@@ -158,6 +158,24 @@ pub(crate) fn openai(
                     Some("response.failed" | "error") => {
                         Err(responses_stream_error(&data))?;
                     }
+                    Some("response.incomplete")
+                        if matches!(protocol, OpenAiProtocol::Xai)
+                            && data["response"]["incomplete_details"]["reason"] == "max_output_tokens" =>
+                    {
+                        let terminal = &data["response"];
+                        let response = StepResponse {
+                            model: terminal["model"].as_str().map(str::to_owned),
+                            finish_reason: crate::FinishReason::Length,
+                            usage: Usage::from_xai_responses(&terminal["usage"]),
+                            ..StepResponse::stop()
+                        };
+                        // 截断帧可能包含未完成的函数调用，不能安排执行。
+                        yield StepEvent::Finished {
+                            response: Box::new(response),
+                            reason: "max_output_tokens".into(),
+                        };
+                        return;
+                    }
                     Some("response.incomplete") => Err(AiError::InvalidResponse)?,
                     _ => {
                         if let Some(part) = ReasoningPart::from_openai_frame(&data) {
