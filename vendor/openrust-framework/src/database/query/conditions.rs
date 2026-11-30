@@ -506,16 +506,12 @@ macro_rules! predicate_methods {
         }
 
         pub fn where_row_values(mut self, columns: &[&str], operator: &str, values: Vec<Value>) -> $crate::database::DatabaseResult<Self> {
-            if columns.len() != values.len() { return Err($crate::database::DatabaseError::InvalidQuery("row value count")); }
-            if !super::conditions::valid_operator(operator) { return Err($crate::database::DatabaseError::InvalidQuery("comparison operator")); }
-            self.conditions().row_values(false, columns, operator, values);
+            self.conditions().row_values(false, columns, operator, values)?;
             Ok(self)
         }
 
         pub fn or_where_row_values(mut self, columns: &[&str], operator: &str, values: Vec<Value>) -> $crate::database::DatabaseResult<Self> {
-            if columns.len() != values.len() { return Err($crate::database::DatabaseError::InvalidQuery("row value count")); }
-            if !super::conditions::valid_operator(operator) { return Err($crate::database::DatabaseError::InvalidQuery("comparison operator")); }
-            self.conditions().row_values(true, columns, operator, values);
+            self.conditions().row_values(true, columns, operator, values)?;
             Ok(self)
         }
 
@@ -721,13 +717,19 @@ impl Conditions {
         self.push(or, Predicate::IntegerInRaw(column.into(), values, negated));
     }
 
-    pub(super) fn row_values(
+    pub(in crate::database) fn row_values(
         &mut self,
         or: bool,
         columns: &[&str],
         operator: &str,
         values: Vec<Value>,
-    ) {
+    ) -> DatabaseResult<()> {
+        if columns.len() != values.len() {
+            return Err(DatabaseError::InvalidQuery("row value count"));
+        }
+        if !valid_operator(operator) {
+            return Err(DatabaseError::InvalidQuery("comparison operator"));
+        }
         self.push(
             or,
             Predicate::RowValues(
@@ -736,6 +738,7 @@ impl Conditions {
                 values,
             ),
         );
+        Ok(())
     }
 
     fn push(&mut self, or: bool, predicate: Predicate) {

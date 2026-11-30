@@ -1547,3 +1547,5 @@ Eloquent Builder 开放 JSON 包含、键存在、长度和重叠条件，包含
 Eloquent Builder 开放 where_like、or_where_like、where_not_like 和 or_where_not_like，转发大小写选项并复用各方言的 Query 条件。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 定向查询验证大小写匹配、否定及全局作用域对 OR 分支的约束。Windows x64、Rust 1.95.0 的默认模型套件通过 3 项。日志见 `target/tmp/test-response-header-contains/eloquent-like-*.log`。
 
 Eloquent Builder 开放以列为上下界的 BETWEEN 条件及整数 IN 条件，同时提供 OR 和否定入口。方法沿用 Query Builder 的类型化条件。SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 的定向模型测试验证列边界、否定比较、空整数 NOT IN 和全局作用域对 OR 分支的约束。Windows x64、Rust 1.95.0 的默认模型套件通过 3 项。日志见 `target/tmp/test-response-header-contains/eloquent-column-ranges-*.log`。
+
+Eloquent Builder 开放 where_row_values 和 or_where_row_values，与 Query Builder 共用列数和运算符校验。校验在修改条件前执行，失败后调用者可继续使用已有查询。SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 的模型用例验证实际多列比较、两种参数错误、原条件保留及全局作用域约束 OR 分支。Windows x64、Rust 1.95.0 的默认 Query 和 Eloquent 套件报告 32 项和 3 项通过。日志见 `target/tmp/test-response-header-contains/eloquent-row-values-*.log`。

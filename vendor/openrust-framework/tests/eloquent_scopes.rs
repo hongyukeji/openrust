@@ -358,6 +358,28 @@ async fn model_predicates_respect_global_scopes() {
     excluded.where_not_between_columns("id", ["id", "id"]);
     assert!(excluded.get().await.unwrap().is_empty());
 
+    let mut tuples = q().select(["id"]);
+    tuples.r#where("id", "=", 0);
+    assert!(matches!(
+        tuples.where_row_values(&["id", "tenant"], "=", vec![1.into()]),
+        Err(DatabaseError::InvalidQuery("row value count"))
+    ));
+    assert!(matches!(
+        tuples.or_where_row_values(&["id", "tenant"], "invalid", vec![1.into(), 1.into()]),
+        Err(DatabaseError::InvalidQuery("comparison operator"))
+    ));
+    tuples
+        .where_row_values(&["id", "tenant"], "=", vec![1.into(), 1.into()])
+        .unwrap();
+    assert!(tuples.get().await.unwrap().is_empty());
+
+    let mut alternatives = q().select(["id"]);
+    alternatives.r#where("id", "=", 0);
+    alternatives
+        .or_where_row_values(&["id", "tenant"], "<=", vec![2.into(), 2.into()])
+        .unwrap();
+    assert_eq!(ids(alternatives.get().await.unwrap()), [1]);
+
     let mut json_predicates = q().select(["id"]);
     json_predicates
         .where_json_contains("preferences->tags", json!("blue"))

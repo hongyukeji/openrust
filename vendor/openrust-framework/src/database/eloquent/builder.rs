@@ -588,6 +588,30 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 比较多列组成的行值。
+    pub fn where_row_values(
+        &mut self,
+        columns: &[&str],
+        operator: &str,
+        values: Vec<Value>,
+    ) -> DatabaseResult<&mut Self> {
+        self.predicates
+            .row_values(false, columns, operator, values)?;
+        Ok(self)
+    }
+
+    /// 用 OR 追加多列行值比较。
+    pub fn or_where_row_values(
+        &mut self,
+        columns: &[&str],
+        operator: &str,
+        values: Vec<Value>,
+    ) -> DatabaseResult<&mut Self> {
+        self.predicates
+            .row_values(true, columns, operator, values)?;
+        Ok(self)
+    }
+
     /// 用 AND 加入一组取反的条件。
     pub fn where_not(
         &mut self,
