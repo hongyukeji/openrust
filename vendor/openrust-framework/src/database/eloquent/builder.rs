@@ -3852,6 +3852,29 @@ impl<M: Model> Builder<'static, M> {
         })
     }
 
+    /// 批量更新时间列。列列表为空时使用模型的默认更新时间列。
+    /// 模型未配置默认更新时间列时返回 `None`。
+    #[track_caller]
+    pub fn touch(self, columns: &[&str]) -> impl Future<Output = DatabaseResult<Option<u64>>> {
+        with_query_caller(std::panic::Location::caller(), async move {
+            let metadata = M::metadata();
+            let columns = if columns.is_empty() {
+                let Some(column) = metadata.updated_at.as_ref() else {
+                    return Ok(None);
+                };
+                std::slice::from_ref(column)
+            } else {
+                columns
+            };
+            let time = timestamp(&self.connection, metadata.date_format)?;
+            let attributes = columns
+                .iter()
+                .map(|&column| (column.into(), time.clone()))
+                .collect();
+            self.scoped()?.0.update(attributes).await.map(Some)
+        })
+    }
+
     #[track_caller]
     pub fn increment(
         self,

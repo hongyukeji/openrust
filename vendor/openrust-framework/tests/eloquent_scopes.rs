@@ -102,8 +102,8 @@ impl Model for TableKey {
 }
 impl Model for Timed {
     fn metadata() -> &'static ModelMetadata {
-        static META: ModelMetadata =
-            ModelMetadata::new("parity_time_items").timestamps(Some("created_on"), None);
+        static META: ModelMetadata = ModelMetadata::new("parity_time_items")
+            .timestamps(Some("created_on"), Some("updated_on"));
         &META
     }
     state!();
@@ -941,12 +941,36 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         [4, 3, 2, 1]
     );
     for sql in [
-        "create table parity_time_items (id integer primary key, created_on integer, created_at integer)",
-        "insert into parity_time_items values (1,10,30),(2,20,20),(3,30,10)",
+        "create table parity_time_items (id integer primary key, created_on integer, created_at integer, updated_on varchar(32), touched_on varchar(32), checked_on varchar(32))",
+        "insert into parity_time_items (id,created_on,created_at) values (1,10,30),(2,20,20),(3,30,10)",
     ] {
         db.statement(sql, &[]).await.unwrap();
     }
     let timed = || Timed::query_on(&db);
+    assert_eq!(q().touch(&[]).await.unwrap(), None);
+    let mut default_touch = timed();
+    default_touch.where_key(1);
+    assert_eq!(default_touch.touch(&[]).await.unwrap(), Some(1));
+    let mut explicit_touch = timed();
+    explicit_touch.where_key(2);
+    assert_eq!(
+        explicit_touch
+            .touch(&["touched_on", "checked_on"])
+            .await
+            .unwrap(),
+        Some(1)
+    );
+    let changed_rows = db
+        .scalar(
+            "select count(*) from parity_time_items where (id = 1 and updated_on is not null and touched_on is null and checked_on is null) or (id = 2 and updated_on is null and touched_on = checked_on)",
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(changed_rows, 2.into());
+    let mut missing = timed();
+    missing.where_key(99);
+    assert_eq!(missing.touch(&[]).await.unwrap(), Some(0));
     assert_eq!(ids(timed().latest(None).get().await.unwrap()), [3, 2, 1]);
     assert_eq!(
         ids(timed()
