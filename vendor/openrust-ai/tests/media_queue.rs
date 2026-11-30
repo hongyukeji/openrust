@@ -9,7 +9,7 @@ use openrust::{
     support::facades::Route,
     testing::TestApp,
 };
-use openrust_ai::{Agent, HasStructuredOutput, Image, PromptOptions, QueueableAgent, agent};
+use openrust_ai::{Agent, Files, HasStructuredOutput, Image, PromptOptions, QueueableAgent, agent};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -47,7 +47,10 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
         builder
             .with_providers(openrust_ai::package_providers())
             .with_config(|_, env| {
+                let mut ai = openrust_ai::default_config(env)?;
+                ai["providers"]["other-anthropic"] = ai["providers"]["anthropic"].clone();
                 Ok([("app".into(), serde_json::json!({"locale":"en","fallback_locale":"en"})),
+                    ("ai".into(), ai),
                     ("database".into(), json!({"default":"media","connections":{
                         "media":{"driver":"sqlite","database":env.get_utf8("MEDIA_QUEUE_DB")?}
                     }})),
@@ -88,6 +91,19 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
                         .dispatch()
                         .await
                         .unwrap();
+                    let file = Files::get("file-report", Some("anthropic")).await.unwrap();
+                    for provider in ["anthropic", "other-anthropic"] {
+                        agent("Read the report.")
+                            .with_attachments([file.attachment().unwrap()])
+                            .queue_with("Read this PDF", PromptOptions {
+                                provider: Some(provider),
+                                model: Some("fixture-claude"),
+                                ..Default::default()
+                            })
+                            .dispatch()
+                            .await
+                            .unwrap();
+                    }
                     Ok::<_, HttpError>(Response::empty(StatusCode::NO_CONTENT))
                 })?;
                 Ok(())
@@ -98,7 +114,7 @@ fn app(database: Option<&Path>, upstream: &str) -> Result<TestApp, Box<dyn Error
     std::fs::write(
         app.root().join(".env.testing"),
         format!(
-            "MEDIA_QUEUE_DB=\"{}\"\nOPENAI_URL={upstream}\nOPENAI_API_KEY=media-fixture\n",
+            "MEDIA_QUEUE_DB=\"{}\"\nOPENAI_URL={upstream}\nOPENAI_API_KEY=media-fixture\nANTHROPIC_URL={upstream}\nANTHROPIC_API_KEY=anthropic-fixture\n",
             database.to_str().unwrap().replace('\\', "/")
         ),
     )?;
@@ -119,6 +135,7 @@ async fn media_worker_process_fixture() -> TestResult {
         "database",
         "--queue=media",
         "--stop-when-empty",
+        "--tries=1",
     ])
     .await
     .assert_successful();
@@ -168,14 +185,24 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         })
         .await?;
     let request = http::Request::post("/dispatch").body(openrust::http::Body::empty())?;
-    assert_eq!(app.call(request).await?.status(), StatusCode::NO_CONTENT);
+    let (dispatched, metadata) = tokio::join!(
+        app.call(request),
+        receive_request(
+            &listener,
+            "GET",
+            "/v1/files/file-report",
+            json!({"id":"file-report","filename":"report.pdf","mime_type":"application/pdf"})
+        ),
+    );
+    metadata?;
+    assert_eq!(dispatched?.status(), StatusCode::NO_CONTENT);
     let row = db.table("jobs").first().await?.expect("任务已入队");
     let Some(SqlValue::Text(payload)) = row.get("payload") else {
         panic!("队列载荷缺失");
     };
     let payload: Value = serde_json::from_str(payload)?;
     assert_eq!(payload["name"], "ai.media.generate");
-    assert_eq!(db.table("jobs").count("*").await?, 3);
+    assert_eq!(db.table("jobs").count("*").await?, 5);
 
     let child = std::process::Command::new(std::env::current_exe()?)
         .args(["--ignored", "--exact", "media_worker_process_fixture"])
@@ -183,7 +210,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         .env("MEDIA_WORKER_UPSTREAM", &upstream)
         .spawn()?;
     let requests = async {
-        let image = receive_request(&listener, "/v1/images/generations", json!({"data":[{"b64_json":
+        let image = receive_request(&listener, "POST", "/v1/images/generations", json!({"data":[{"b64_json":
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRfoAAAAASUVORK5CYII="
         }]})).await?;
         assert_eq!(image["model"], "fixture-image");
@@ -191,6 +218,7 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
         for model in ["named-model", "anonymous-model"] {
             let request = receive_request(
                 &listener,
+                "POST",
                 "/v1/responses",
                 json!({"status":"completed","output":[{"type":"message","content":[
                     {"type":"output_text","text":"{\"notice\":\"open\"}"}
@@ -204,6 +232,22 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
             assert_eq!(format["schema"]["required"], json!(["notice"]));
             assert_eq!(format["schema"]["properties"]["notice"]["type"], "string");
         }
+        let message = receive_request(
+            &listener,
+            "POST",
+            "/v1/messages",
+            json!({"model":"fixture-claude","content":[{"type":"text","text":"Read"}],
+                "stop_reason":"end_turn"}),
+        )
+        .await?;
+        assert_eq!(message["model"], "fixture-claude");
+        assert_eq!(
+            message["messages"][0]["content"],
+            json!([
+                {"type":"text","text":"Read this PDF"},
+                {"type":"document","source":{"type":"file","file_id":"file-report"}},
+            ])
+        );
         Ok::<_, Box<dyn Error + Send + Sync>>(())
     };
     let (received, exited) = tokio::join!(
@@ -216,12 +260,22 @@ async fn media_and_structured_agent_jobs_are_consumed_by_a_separate_worker() -> 
     received?;
     assert!(exited??.success());
     assert_eq!(db.table("jobs").count("*").await?, 0);
-    assert_eq!(db.table("failed_jobs").count("*").await?, 0);
+    assert_eq!(db.table("failed_jobs").count("*").await?, 1);
+    let failed = db
+        .table("failed_jobs")
+        .first()
+        .await?
+        .expect("跨连接任务应失败");
+    let Some(SqlValue::Text(error)) = failed.get("exception") else {
+        panic!("终态错误缺失");
+    };
+    assert!(error.contains(&openrust_ai::AiError::AttachmentsNotSupported.to_string()));
     Ok(())
 }
 
 async fn receive_request(
     listener: &TcpListener,
+    method: &str,
     path: &str,
     reply: Value,
 ) -> Result<Value, Box<dyn Error + Send + Sync>> {
@@ -229,7 +283,7 @@ async fn receive_request(
     let mut socket = BufReader::new(socket);
     let mut line = String::new();
     socket.read_line(&mut line).await?;
-    assert_eq!(line.trim_end(), format!("POST {path} HTTP/1.1"));
+    assert_eq!(line.trim_end(), format!("{method} {path} HTTP/1.1"));
     let mut content_length = None;
     loop {
         line.clear();
@@ -241,10 +295,17 @@ async fn receive_request(
         if header.eq_ignore_ascii_case("content-length") {
             content_length = Some(value.trim().parse()?);
         }
+        if header.eq_ignore_ascii_case("x-api-key") {
+            assert_eq!(value.trim(), "anthropic-fixture");
+        }
     }
-    let mut body = vec![0; content_length.expect("上游请求缺少正文")];
+    let mut body = vec![0; content_length.unwrap_or_default()];
     socket.read_exact(&mut body).await?;
-    let payload: Value = serde_json::from_slice(&body)?;
+    let payload = if method == "GET" {
+        Value::Null
+    } else {
+        serde_json::from_slice(&body)?
+    };
     let reply = reply.to_string();
     socket.get_mut().write_all(format!(
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{reply}",
