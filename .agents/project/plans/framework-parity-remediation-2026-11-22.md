@@ -1404,6 +1404,8 @@ TestResponse 的 `assert_location` 将合法 UTF-8 的 Location 交给原有 URL
 
 TestResponse 新增 `assert_json_count_at_segments`，对应固定 Laravel JSON 计数断言的数组路径参数，复用框架路径读取规则。真实 HTTP 用例验证带点字段、通配段、根节点及缺失路径。固定 Laravel 的 `data_get` 在 PHP 8.5.12 上通过五组对照。Windows x64、Rust 1.95.0 的三个响应集成目标共通过 46 项，三语内容检查通过。日志见 `target/tmp/test-response-header-contains/json-count-segments-*.log`。
 
+TestResponse 新增 `json_at_segments`、`assert_json_path_at_segments` 和 `assert_json_path_at_segments_where`，对应固定 Laravel JSON 读取和路径断言的数组参数。沿用上一批验证的路径读取规则。真实 HTTP 用例覆盖带点字段、通配段、缺失路径读取为空值，以及字符串与数字严格区分。Windows x64、Rust 1.95.0 的三个响应集成目标共通过 46 项，三语内容检查通过。日志见 `target/tmp/test-response-header-contains/json-path-segments-rust.log`。
+
 Validation 的 ASCII 规则按固定上游接受可打印 ASCII 以及 TAB、LF、CR、0x10 和 0x13，拒绝 NUL、DEL 和非 ASCII 字符。Windows x64、Rust 1.95.0 的标量验证通过 9 项，真实 HTTP 定向验证通过 1 项。日志位于 target/tmp/moderation-win-02f9871d9/validation-ascii-*.log。[固定 Laravel 验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L159) 和 [portable-ascii 字节范围](https://github.com/voku/portable-ascii/blob/2.0.3/src/voku/helper/ASCII.php#L177)。
 
 Validation 的 ulid 入口复用 Str::is_ulid。Windows x64、Rust 1.95.0 的标量套件通过 10 项，新增用例逐字符核对固定字母表，验证首位上界、长度和非字符串输入。日志位于 target/tmp/moderation-win-02f9871d9/validation-ulid-alphabet.log。[固定上游验证规则](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Validation/Concerns/ValidatesAttributes.php#L2573) 和 [Symfony ULID](https://github.com/symfony/uid/blob/v7.4.0/Ulid.php#L44)。

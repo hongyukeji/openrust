@@ -41,6 +41,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_json(&expected, false)` 按遞迴子集及寬鬆純量比較檢查 JSON；傳入 `true` 要求嚴格型別。陣列子集仍按位置比對。`assert_exact_json` 檢查完整內容，忽略關聯鍵順序；`assert_similar_json` 還會遞迴排序清單。`assert_json_count(count, key)` 在 `key=None` 時檢查整個文件的項目數，`Some("data")` 檢查對應點路徑。 欄位名稱本身含點號時，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。
 
+欄位名稱含點號時，可透過 `json_at_segments` 讀取。相同的路徑段可傳給 `assert_json_path_at_segments` 做嚴格比較，或傳給 `assert_json_path_at_segments_where` 做述詞檢查。
+
 `assert_json_fragment` 在文件任意位置搜尋各鍵值片段，`assert_json_fragments` 檢查多個片段。`assert_json_missing(&fragment, false)` 要求給出的每個鍵值對均不存在；`assert_json_missing_exact` 在至少一個鍵值對不存在時通過。
 
 `assert_json_path`、`assert_json_paths` 按點路徑嚴格比較值和型別，缺失路徑解析為 null。需要忽略清單順序時使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批次路徑預期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path`、`assert_json_missing_paths` 檢查路徑不存在，支援萬用字元。`assert_json_structure` 檢查必要欄位；`assert_exact_json_structure` 還拒絕宣告層級中的額外欄位。清單項目結構可寫為 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 區分解碼後的清單與關聯結構；空物件按空清單處理。

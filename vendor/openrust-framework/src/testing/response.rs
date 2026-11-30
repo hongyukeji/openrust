@@ -102,8 +102,29 @@ impl TestResponse {
     pub fn assert_json_path(&self, path: &str, expected: &serde_json::Value) -> &Self {
         let actual = crate::support::data_get(self.json_value(), Some(path))
             .unwrap_or(serde_json::Value::Null);
+        self.check_json_path(path, &actual, expected)
+    }
+
+    /// 严格比较显式路径段对应的值，段内的点号按字段名处理。
+    #[track_caller]
+    pub fn assert_json_path_at_segments(
+        &self,
+        segments: &[&str],
+        expected: &serde_json::Value,
+    ) -> &Self {
+        let actual = self.assertion_json_at_segments(segments);
+        self.check_json_path(format_args!("{segments:?}"), &actual, expected)
+    }
+
+    #[track_caller]
+    fn check_json_path(
+        &self,
+        path: impl std::fmt::Display,
+        actual: &serde_json::Value,
+        expected: &serde_json::Value,
+    ) -> &Self {
         assert!(
-            super::json_assertions::strict_equal(&actual, expected),
+            super::json_assertions::strict_equal(actual, expected),
             "JSON 路径 {path} 不匹配，实际 {actual}，预期 {expected}{}",
             self.response_diagnostic()
         );
@@ -118,8 +139,29 @@ impl TestResponse {
     ) -> &Self {
         let actual = crate::support::data_get(self.json_value(), Some(path))
             .unwrap_or(serde_json::Value::Null);
+        self.check_json_path_where(path, &actual, predicate)
+    }
+
+    /// 用谓词检查显式路径段对应的值。
+    #[track_caller]
+    pub fn assert_json_path_at_segments_where(
+        &self,
+        segments: &[&str],
+        predicate: impl FnOnce(&serde_json::Value) -> bool,
+    ) -> &Self {
+        let actual = self.assertion_json_at_segments(segments);
+        self.check_json_path_where(format_args!("{segments:?}"), &actual, predicate)
+    }
+
+    #[track_caller]
+    fn check_json_path_where(
+        &self,
+        path: impl std::fmt::Display,
+        actual: &serde_json::Value,
+        predicate: impl FnOnce(&serde_json::Value) -> bool,
+    ) -> &Self {
         assert!(
-            predicate(&actual),
+            predicate(actual),
             "JSON 路径 {path} 未满足断言条件{}",
             self.response_diagnostic()
         );
@@ -319,6 +361,28 @@ impl TestResponse {
     pub fn json_at(&self, path: Option<&str>) -> Result<serde_json::Value, serde_json::Error> {
         let document = self.decode_response_json()?;
         Ok(crate::support::data_get(document, path).unwrap_or(serde_json::Value::Null))
+    }
+
+    /// 读取显式路径段对应的值，段内的点号按字段名处理。
+    pub fn json_at_segments(
+        &self,
+        segments: &[&str],
+    ) -> Result<serde_json::Value, serde_json::Error> {
+        let document = self.decode_response_json()?;
+        Ok((segments.len() <= crate::support::DATA_MAX_DEPTH)
+            .then(|| crate::support::data_read(document, segments))
+            .flatten()
+            .unwrap_or(serde_json::Value::Null))
+    }
+
+    #[track_caller]
+    fn assertion_json_at_segments(&self, segments: &[&str]) -> serde_json::Value {
+        assert!(
+            segments.len() <= crate::support::DATA_MAX_DEPTH,
+            "JSON 路径深度超过支持范围{}",
+            self.response_diagnostic()
+        );
+        crate::support::data_read(self.json_value(), segments).unwrap_or(serde_json::Value::Null)
     }
 
     /// 输出响应正文。JSON 可通过路径选取并缩进显示。

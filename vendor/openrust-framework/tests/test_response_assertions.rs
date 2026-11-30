@@ -995,7 +995,7 @@ async fn session_exact_errors_match_wildcard_message_groups() {
 }
 
 #[tokio::test]
-async fn json_count_accepts_explicit_path_segments() {
+async fn json_read_and_assertions_accept_explicit_path_segments() {
     use serde_json::json;
     let mut app = app();
     let body = json!({"data":{"a.b":[1,2],"a":{"b":[3]}}, "rows":[{"a.b":[1]},{"a.b":[2]}]});
@@ -1013,7 +1013,22 @@ async fn json_count_accepts_explicit_path_segments() {
         .assert_json_count(1, Some("data.a.b"))
         .assert_json_count_at_segments(2, &["data", "a.b"])
         .assert_json_count_at_segments(2, &["rows", "*", "a.b"])
-        .assert_json_count_at_segments(2, &[]);
+        .assert_json_count_at_segments(2, &[])
+        .assert_json_path_at_segments(&["data", "a.b"], &json!([1, 2]))
+        .assert_json_path_at_segments_where(&["rows", "*", "a.b", "0"], |value| {
+            value == &json!([1, 2])
+        });
+    assert_eq!(
+        response.json_at_segments(&["data", "a.b"]).unwrap(),
+        json!([1, 2])
+    );
+    assert_eq!(
+        response.json_at_segments(&["missing"]).unwrap(),
+        json!(null)
+    );
+    fails(&response, |response| {
+        response.assert_json_path_at_segments(&["data", "a.b", "0"], &json!("1"));
+    });
     fails(&response, |response| {
         response.assert_json_count_at_segments(0, &["data", "missing"]);
     });

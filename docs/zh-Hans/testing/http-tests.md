@@ -41,6 +41,8 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_json(&expected, false)` 按递归子集及宽松标量比较检查 JSON；传入 `true` 要求严格类型。数组子集仍按位置匹配。`assert_exact_json` 检查完整内容，忽略关联键顺序；`assert_similar_json` 还会递归排序列表。`assert_json_count(count, key)` 在 `key=None` 时检查整个文档的项目数，`Some("data")` 检查对应点路径。 字段名本身含点号时，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。
 
+字段名含点号时，可通过 `json_at_segments` 读取。同样的路径段可传给 `assert_json_path_at_segments` 做严格比较，或传给 `assert_json_path_at_segments_where` 做谓词检查。
+
 `assert_json_fragment` 在文档任意位置搜索各键值片段，`assert_json_fragments` 检查多个片段。`assert_json_missing(&fragment, false)` 要求给出的每个键值对均不存在；`assert_json_missing_exact` 在至少一个键值对不存在时通过。
 
 `assert_json_path`、`assert_json_paths` 按点路径严格比较值和类型，缺失路径解析为 null。需要忽略列表顺序时使用 `assert_json_path_canonicalizing` 或 `assert_json_paths_canonicalizing`。批量路径预期使用 `serde_json::Map<String, Value>`。`assert_json_missing_path`、`assert_json_missing_paths` 检查路径不存在，支持通配符。`assert_json_structure` 检查必需字段；`assert_exact_json_structure` 还拒绝声明层级中的额外字段。列表项目结构可写为 `{"data":{"*":["id"]}}`。`assert_json_is_array(key)`、`assert_json_is_object(key)` 区分解码后的列表与关联结构；空对象按空列表处理。
