@@ -60,3 +60,5 @@ Rust 1.95.0 在隔离源码上运行 `language_paths` 和 `test_app`。语言路
 ## Linux x86_64 容器复验
 
 在 Windows x64 的 Docker Desktop 中使用 Debian 12.14 和 Rust 1.95.0，按锁文件冷构建并执行同一隔离源码的 `language_paths` 与 `test_app`。语言路径 3 项及测试应用 12 项通过，包含 Linux 的拒绝通过应用符号链接发布用例。另有一项子进程夹具由父测试调用。证据见 `target/tmp/language-paths-linux/acceptance.log`，同目录的 `run.sh` 可复跑。独立 Linux 主机部署继续按目标平台验收。
+
+Debian 12.14 x86_64 容器和 Rust 1.95.0 补验请求语言协商与默认翻译来源。首轮默认翻译来源测试因夹具缺少 `app.locale` 无法启动。补齐默认和回退语言 `en` 后，`default_localization_source` 2 项及 `request_languages` 11 项通过，涵盖动态来源原子刷新、加载失败、实际 HTTP 请求协商及应用语言隔离。日志见 `target/tmp/language-paths-linux/negotiation-retry.log`。

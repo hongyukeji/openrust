@@ -104,7 +104,10 @@ fn fixture(root: &std::path::Path, updates: Arc<Updates>, resources: Value) -> A
     Application::configure(root.to_owned())
         .with_providers(vec![Box::new(Register(updates, extra))])
         .booting(move |app| {
-            app.config()?.set("lang.resources", resources.clone())?;
+            let config = app.config()?;
+            config.set("app.locale", json!("en"))?;
+            config.set("app.fallback_locale", json!("en"))?;
+            config.set("lang.resources", resources.clone())?;
             Ok(())
         })
         .create()
