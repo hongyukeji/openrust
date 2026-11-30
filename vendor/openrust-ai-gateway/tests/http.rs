@@ -917,7 +917,8 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             let event = json!({"type":"response.completed","response":{
                 "id":format!("resp_search_{attempt}"),"object":"response","status":"completed","model":"grok-fixture","output":[],
                 "usage":{"input_tokens":10,"output_tokens":2,"cost_in_usd_ticks":if second_turn {300000000} else {200000000},
-                    "num_server_side_tools_used":if second_turn {3} else {2}}
+                    "num_server_side_tools_used":if second_turn {3} else {2},
+                    "server_side_tool_usage_details":{"document_search_calls":if second_turn {2} else {0}}}
             }});
             let frame = format!("event: response.completed\ndata: {event}\n\n");
             let mut headers = http::HeaderMap::new();
@@ -935,7 +936,8 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
                 StatusCode::OK,
                 json!({"status":"completed","model":"grok-fixture","output":[],
                 "usage":{"input_tokens":10,"output_tokens":2,"num_server_side_tools_used":1,
-                    "server_side_tool_usage_details":{"x_posts_fetched":5,"x_users_fetched":0}}}),
+                    "server_side_tool_usage_details":{"x_posts_fetched":5,"x_users_fetched":0,
+                        "document_search_calls":-1}}}),
             ),
             _ => (
                 StatusCode::BAD_REQUEST,
@@ -1107,7 +1109,8 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             );
             assert_eq!(
                 usage["resource_usage"],
-                json!({"num_server_side_tools_used":turn+2})
+                json!({"num_server_side_tools_used":turn+2,
+                    "document_search_calls":if turn == 0 {0} else {2}})
             );
         } else if usage["outcome"] == "completed" {
             assert_eq!(receivable["amount"], "0.03");
