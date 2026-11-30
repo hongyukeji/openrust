@@ -2188,11 +2188,17 @@ async fn structured_prompt_sends_nested_schema_and_rejects_invalid_results() -> 
 
 #[tokio::test]
 async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use openrust::{
         json_schema::{JsonSchema, JsonSchemaTypeFactory, types::ObjectType},
+        queue::QueueError,
         support::facades::Queue,
     };
-    use openrust_ai::{HasStructuredOutput, QueueableAgent};
+    use openrust_ai::{AgentQueueCatch, AgentQueueThen, HasStructuredOutput, QueueableAgent};
+
+    static COMPLETED: AtomicUsize = AtomicUsize::new(0);
+    static FAILED: AtomicUsize = AtomicUsize::new(0);
 
     #[derive(serde::Serialize, serde::Deserialize)]
     struct Notice;
@@ -2205,6 +2211,30 @@ async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
 
     impl QueueableAgent for Notice {
         const QUEUE_JOB: &'static str = "ai.test.notice";
+
+        fn queued_then(name: &str) -> Option<AgentQueueThen<Self>> {
+            (name == "completed").then_some(|_, response| {
+                Box::pin(async move {
+                    assert_eq!(response.model, "named-model");
+                    assert_eq!(serde_json::from_str::<Value>(&response.text).unwrap(), json!({"notice":"open"}));
+                    COMPLETED.fetch_add(1, Ordering::Relaxed);
+                    Ok(())
+                })
+            })
+        }
+
+        fn queued_catch(name: &str) -> Option<AgentQueueCatch<Self>> {
+            (name == "failed").then_some(|_, error| {
+                Box::pin(async move {
+                    let QueueError::Execution { source } = error else {
+                        panic!("应返回生成失败");
+                    };
+                    assert_eq!(source.downcast_ref::<AiError>(), Some(&AiError::InvalidStructuredResponse));
+                    FAILED.fetch_add(1, Ordering::Relaxed);
+                    Ok(())
+                })
+            })
+        }
     }
 
     impl HasStructuredOutput for Notice {
@@ -2248,6 +2278,8 @@ async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
                     Notice
                         .queue_structured_with("Named notice", options("named-model"))
                         .unwrap()
+                        .then("completed")
+                        .catch("failed")
                         .dispatch()
                         .await
                         .unwrap();
@@ -2303,6 +2335,21 @@ async fn structured_agent_queue_preserves_schema_and_options() -> TestResult {
                         invoked[0].schema.as_ref().unwrap()["required"],
                         json!(["notice"])
                     );
+                    Notice::fake(["invalid JSON".to_owned()]).unwrap();
+                    let failed = Notice
+                        .queue_structured_with("Invalid notice", options("fake-model"))
+                        .unwrap()
+                        .then("completed")
+                        .catch("failed")
+                        .dispatch()
+                        .await;
+                    assert!(matches!(
+                        failed,
+                        Err(QueueError::Execution { source })
+                            if source.downcast_ref::<AiError>() == Some(&AiError::InvalidStructuredResponse)
+                    ));
+                    assert_eq!(COMPLETED.load(Ordering::Relaxed), 1);
+                    assert_eq!(FAILED.load(Ordering::Relaxed), 1);
                     Response::empty(StatusCode::OK)
                 })?;
                 Ok(())
