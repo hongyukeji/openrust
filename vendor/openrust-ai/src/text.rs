@@ -687,10 +687,17 @@ pub(crate) struct OpenAiTextProvider {
 }
 
 impl OpenAiTextProvider {
-    fn kimi_count(&self, endpoint: TextEndpoint) -> bool {
-        endpoint == TextEndpoint::CountResponseTokens
-            && matches!(self.protocol, OpenAiProtocol::ChatCompletions)
-            && self.connection.kimi_token_estimation()
+    fn conversation_tokenizer(&self, endpoint: TextEndpoint) -> Option<&'static str> {
+        if endpoint != TextEndpoint::CountResponseTokens
+            || !matches!(self.protocol, OpenAiProtocol::ChatCompletions)
+        {
+            return None;
+        }
+        if self.connection.kimi_token_estimation() {
+            Some("tokenizers/estimate-token-count")
+        } else {
+            self.connection.glm_tokenizer().then_some("tokenizer")
+        }
     }
 
     pub(crate) fn new(
@@ -1475,18 +1482,19 @@ impl TextProvider for OpenAiTextProvider {
         endpoint == TextEndpoint::CountResponseTokens
             && (matches!(self.protocol, OpenAiProtocol::Xai)
                 || (matches!(self.protocol, OpenAiProtocol::ChatCompletions)
-                    && (self.connection.ark_tokenization()
-                        || self.connection.kimi_token_estimation())))
+                    && self.connection.ark_tokenization())
+                || self.conversation_tokenizer(endpoint).is_some())
     }
 
     fn supports_inline_media_count(&self, endpoint: TextEndpoint) -> bool {
         endpoint == TextEndpoint::CountResponseTokens
-            && (matches!(self.protocol, OpenAiProtocol::Responses) || self.kimi_count(endpoint))
+            && (matches!(self.protocol, OpenAiProtocol::Responses)
+                || self.conversation_tokenizer(endpoint).is_some())
     }
 
     fn relay_count_scope(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
         self.relay_count_is_text_only(endpoint).then(|| {
-            if self.kimi_count(endpoint) && body["input"].as_array().is_some_and(|items| {
+            if self.conversation_tokenizer(endpoint).is_some() && body["input"].as_array().is_some_and(|items| {
                 items.iter().any(|item| item["content"].as_array().is_some_and(|parts| {
                     parts.iter().any(|part| part["type"] == "input_image")
                 }))
@@ -1500,15 +1508,16 @@ impl TextProvider for OpenAiTextProvider {
 
     fn relay_count_requires_single_text_block(&self, endpoint: TextEndpoint) -> bool {
         self.relay_count_is_text_only(endpoint)
-            && !self.kimi_count(endpoint)
+            && self.conversation_tokenizer(endpoint).is_none()
     }
 
     fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {
+        if let Some(path) = self.conversation_tokenizer(endpoint) {
+            return path;
+        }
         if self.relay_count_is_text_only(endpoint) {
             if matches!(self.protocol, OpenAiProtocol::Xai) {
                 "tokenize-text"
-            } else if self.connection.kimi_token_estimation() {
-                "tokenizers/estimate-token-count"
             } else {
                 "tokenization"
             }
@@ -1518,8 +1527,8 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
-        if self.kimi_count(endpoint) {
-            return kimi_count_messages(body).is_none().then_some("Kimi 计数仅接收文本消息、系统指令和用户消息中的内联图片");
+        if self.conversation_tokenizer(endpoint).is_some() {
+            return tokenizer_messages(body).is_none().then_some("计数仅接收文本消息、系统指令和用户消息中的内联图片");
         }
         (self.relay_count_is_text_only(endpoint) && literal_count_text(body).is_none())
             .then_some("裸文本计数仅接收单条用户文本")
@@ -1535,9 +1544,9 @@ impl TextProvider for OpenAiTextProvider {
             }
             if self.relay_count_is_text_only(endpoint) {
                 let xai = matches!(self.protocol, OpenAiProtocol::Xai);
-                let kimi = self.kimi_count(endpoint);
-                let payload = if kimi {
-                    let messages = kimi_count_messages(&body).ok_or(AiError::InvalidPrompt)?;
+                let tokenizer = self.conversation_tokenizer(endpoint);
+                let payload = if tokenizer.is_some() {
+                    let messages = tokenizer_messages(&body).ok_or(AiError::InvalidPrompt)?;
                     json!({"model":body["model"],"messages":messages})
                 } else {
                     let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
@@ -1568,10 +1577,9 @@ impl TextProvider for OpenAiTextProvider {
                                 .all(|token| token["token_id"].as_u64().is_some())
                         })
                         .map(Vec::len)
-                } else if kimi {
-                    data["data"]["total_tokens"]
-                        .as_u64()
-                        .and_then(|count| usize::try_from(count).ok())
+                } else if let Some(path) = tokenizer {
+                    let field = if path == "tokenizer" { "usage" } else { "data" };
+                    data[field]["total_tokens"].as_u64().and_then(|count| usize::try_from(count).ok())
                 } else {
                     ark_token_count(&data)
                 }
@@ -2169,7 +2177,7 @@ fn ark_token_count(data: &Value) -> Option<usize> {
     .then_some(tokens.len())
 }
 
-fn kimi_count_messages(body: &Value) -> Option<Vec<Value>> {
+fn tokenizer_messages(body: &Value) -> Option<Vec<Value>> {
     if body.as_object()?.iter().any(|(key, value)| {
         !value.is_null() && !matches!(key.as_str(), "model" | "input" | "instructions")
     }) {
@@ -2196,21 +2204,21 @@ fn kimi_count_messages(body: &Value) -> Option<Vec<Value>> {
         let content = if content.is_string() {
             content.clone()
         } else {
-            kimi_count_content(role, content.as_array().filter(|parts| !parts.is_empty())?)?
+            tokenizer_content(role, content.as_array().filter(|parts| !parts.is_empty())?)?
         };
         messages.push(json!({"role":role,"content":content}));
     }
     Some(messages)
 }
 
-fn kimi_count_content(role: &str, parts: &[Value]) -> Option<Value> {
+fn tokenizer_content(role: &str, parts: &[Value]) -> Option<Value> {
     let mut content = Vec::with_capacity(parts.len());
     let mut text = String::new();
     let mut has_images = false;
     for part in parts {
         match part["type"].as_str()? {
             "input_image" if role == "user" => {
-                let url = kimi_count_image_url(part)?;
+                let url = tokenizer_image_url(part)?;
                 content.push(json!({"type":"image_url","image_url":{"url":url}}));
                 has_images = true;
             }
@@ -2228,7 +2236,7 @@ fn kimi_count_content(role: &str, parts: &[Value]) -> Option<Value> {
     Some(if has_images { Value::Array(content) } else { Value::String(text) })
 }
 
-fn kimi_count_image_url(part: &Value) -> Option<&str> {
+fn tokenizer_image_url(part: &Value) -> Option<&str> {
     if part.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "image_url" | "detail" | "file_id"))
         || !part["file_id"].is_null()
         || !(part["detail"].is_null() || part["detail"] == "auto")

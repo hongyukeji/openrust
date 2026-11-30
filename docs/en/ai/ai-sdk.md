@@ -202,6 +202,8 @@ Inline PNG and JPEG in user messages are supported with the same opt-in. Image r
 
 For MiniMax conversation estimates, configure a named connection with `driver: "openai"`, `url: "https://api.minimax.io/v1"`, and `key_env: "MINIMAX_API_KEY"`. Map a public model to `MiniMax-M3.1-Flash` with the `responses/input_tokens` and `messages/count_tokens` endpoints. Both send the conversation history and system instructions to MiniMax’s Responses count endpoint. [MiniMax Estimate Input Tokens](https://platform.minimax.io/docs/api-reference/responses-input-tokens)
 
+For GLM, bind the public model to the `glm` connection, set `ZAI_API_KEY`, and enable `allow_text_token_count`. Both public count endpoints send ordered conversation messages to the GLM `tokenizer` endpoint and return `usage.total_tokens`. Use `ZAI_URL` to override the base URL. [GLM Tokenizer](https://docs.bigmodel.cn/api-reference/模型-api/文本分词器)
+
 Set `unversioned_paths` to `true` in `config/ai_gateway.rs` to enable the following aliases. They share authorization, limits, model aliases, and usage records with the corresponding `/v1` routes. Rebuild the route cache after changing the setting.
 
 | Protocol | Unversioned paths |

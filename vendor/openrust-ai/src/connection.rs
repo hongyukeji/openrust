@@ -104,6 +104,8 @@ struct Configuration {
     #[serde(default)]
     kimi_token_estimation: bool,
     #[serde(default)]
+    glm_tokenizer: bool,
+    #[serde(default)]
     alpha_search: AlphaSearchProtocol,
     #[serde(default)]
     models: Models,
@@ -178,6 +180,10 @@ impl Connection {
 
     pub(crate) fn kimi_token_estimation(&self) -> bool {
         self.config.kimi_token_estimation
+    }
+
+    pub(crate) fn glm_tokenizer(&self) -> bool {
+        self.config.glm_tokenizer
     }
 
     pub(crate) fn new(

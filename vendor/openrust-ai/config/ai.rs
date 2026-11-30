@@ -42,6 +42,14 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         "KIMI_MODEL",
     )?;
     kimi["kimi_token_estimation"] = true.into();
+    let mut glm = provider(
+        "openai-compatible",
+        "ZAI_URL",
+        "https://open.bigmodel.cn/api/paas/v4",
+        "ZAI_API_KEY",
+        "ZAI_MODEL",
+    )?;
+    glm["glm_tokenizer"] = true.into();
 
     let mut openai = provider(
         "openai",
@@ -201,7 +209,7 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         }
     };
 
-    Ok(json!({
+    let mut config = json!({
         "default": env.get_utf8("AI_PROVIDER")?,
         "conversations": {
             "connection": env.get_utf8("AI_CONVERSATIONS_CONNECTION")?,
@@ -268,5 +276,7 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
                 "models": {"classification": {"default": env.get_utf8("TYPESAFE_CLASSIFICATION_MODEL")?}}
             },
         }
-    }))
+    });
+    config["providers"]["glm"] = glm;
+    Ok(config)
 }

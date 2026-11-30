@@ -171,6 +171,18 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["models"]["kimi-default"] = json!({"provider":"kimi","model":"kimi-k3.1-pro"});
                 gateway["keys"]["kimi"] = json!({"key_env":"KIMI_COUNT_KEY","models":["kimi-count","kimi-default"]});
             }
+            if env.get("GLM_COUNT_KEY").is_some() {
+                gateway["models"]["glm-count"] = json!({
+                    "provider":"glm","model":"glm-5.3","allow_text_token_count":true,
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                });
+                gateway["models"]["glm-image-count"] = json!({
+                    "provider":"glm","model":"glm-4.6v","allow_text_token_count":true,
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                });
+                gateway["keys"]["glm"] =
+                    json!({"key_env":"GLM_COUNT_KEY","models":["glm-count","glm-image-count"]});
+            }
             if env.get("COHERE_COUNT_KEY").is_some() {
                 gateway["models"]["cohere-count"] = json!({"provider":"cohere","model":"command-fixture",
                     "allow_text_token_count":true,"endpoints":["messages/count_tokens","responses/input_tokens"]});
@@ -1736,6 +1748,110 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
     assert_eq!(rows.len(), 14);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizers/estimate-token-count"
+            && row["context"]["input_tokens"].is_null()
+            && row["context"]["output_tokens"].is_null()
+    }));
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), TestError> {
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/api/paas/v4/tokenizer",
+        axum::routing::post(|headers: http::HeaderMap, bytes: axum::body::Bytes| async move {
+            assert_eq!(headers["authorization"], "Bearer glm-fixture");
+            let body: Value = serde_json::from_slice(&bytes).unwrap();
+            if body["model"] == "glm-4.6v" {
+                assert_eq!(body["messages"], json!([{"role":"user","content":[
+                    {"type":"text","text":"描述图片"},
+                    {"type":"image_url","image_url":{"url":format!("data:image/png;base64,{PNG}")}}
+                ]}]));
+                let usage = json!({"prompt_tokens":3,"image_tokens":20,"total_tokens":23});
+                return ([(http::header::CONTENT_TYPE, "application/json")], json!({"usage":usage}).to_string());
+            }
+            assert_eq!(body["model"], "glm-5.3");
+            let usage = match body["messages"][0]["content"].as_str() {
+                Some("missing") => json!({"prompt_tokens":12}),
+                Some("negative") => json!({"total_tokens":-1}),
+                Some("zero") => json!({"total_tokens":0}),
+                Some(" 指令 ") => {
+                    assert_eq!(body["messages"], json!([
+                        {"role":"system","content":" 指令 "},
+                        {"role":"user","content":" 第一轮 "},
+                        {"role":"assistant","content":" 回复 "},
+                        {"role":"user","content":" 第二轮 "}
+                    ]));
+                    json!({"prompt_tokens":10,"total_tokens":12})
+                }
+                _ => panic!("意外的分词请求"),
+            };
+            ([(http::header::CONTENT_TYPE, "application/json")], json!({"usage":usage}).to_string())
+        }),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("AI_GATEWAY_ENABLED=true\nZAI_URL=http://{address}/api/paas/v4\nZAI_API_KEY=glm-fixture\nGLM_COUNT_KEY=glm-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"),
+    )?;
+    let history = json!([
+        {"role":"user","content":" 第一轮 "},
+        {"role":"assistant","content":" 回复 "},
+        {"role":"user","content":" 第二轮 "},
+    ]);
+    for (path, responses) in [
+        ("/v1/responses/input_tokens", true),
+        ("/v1/messages/count_tokens", false),
+    ] {
+        for (text, count) in [("history", Some(12)), ("zero", Some(0)), ("missing", None), ("negative", None)] {
+            let body = match (responses, text) {
+                (true, "history") => json!({"model":"glm-count","input":history,"instructions":" 指令 "}),
+                (false, "history") => json!({"model":"glm-count","messages":history,"system":" 指令 "}),
+                (true, _) => json!({"model":"glm-count","input":text}),
+                (false, _) => json!({"model":"glm-count","messages":[{"role":"user","content":text}]}),
+            };
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer glm-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            if let Some(count) = count {
+                assert_eq!(response.status(), StatusCode::OK, "{path}/{text}");
+                assert_eq!(response.headers()["token-count-scope"], "text-only");
+                assert_eq!(response.json::<Value>()?["input_tokens"], count);
+            } else {
+                assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{path}/{text}");
+            }
+        }
+        let body = if responses {
+            json!({"model":"glm-image-count","input":[{"role":"user","content":[
+                {"type":"input_text","text":"描述图片"},
+                {"type":"input_image","image_url":format!("data:image/png;base64,{PNG}")}
+            ]}]})
+        } else {
+            json!({"model":"glm-image-count","messages":[{"role":"user","content":[
+                {"type":"text","text":"描述图片"},
+                {"type":"image","source":{"type":"base64","media_type":"image/png","data":PNG}}
+            ]}]})
+        };
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer glm-caller")
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(response.headers()["token-count-scope"], "text-and-images");
+        assert_eq!(response.json::<Value>()?["input_tokens"], 23);
+    }
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(rows.len(), 10);
+    assert!(rows.iter().all(|row| {
+        row["context"]["upstream_endpoint"] == "tokenizer"
             && row["context"]["input_tokens"].is_null()
             && row["context"]["output_tokens"].is_null()
     }));
