@@ -134,7 +134,7 @@ async fn request_recorders_include_termination_and_nested_deferred_work() {
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|root, env| {
-                let mut values = config(root, env)?;
+                let mut values = recorder_database_config(root, env)?;
                 values.get_mut("pulse").unwrap()["recorders"] = json!({
                     "SlowRequests":{"threshold":[["#terminal$#",null],["#.*#",i64::MAX],["default",100]]},
                     "UserRequests":{}
