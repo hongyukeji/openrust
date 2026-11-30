@@ -1940,6 +1940,9 @@ async fn request_upstream(
     let retryable = credential_rejected
         || status.is_server_error()
         || target.provider.relay_capacity_exceeded(status.as_u16())
+        || target
+            .provider
+            .relay_insufficient_credits(endpoint, &upstream)
         || matches!(
             status,
             StatusCode::PAYMENT_REQUIRED

@@ -415,6 +415,11 @@ pub trait TextProvider: Send + Sync {
         false
     }
 
+    /// 识别供应商通过非标准状态报告的余额不足。
+    fn relay_insufficient_credits(&self, _endpoint: TextEndpoint, _response: &Response) -> bool {
+        false
+    }
+
     /// 计数操作经供应商确认免费时，允许网关跳过货币预算预占。
     fn relay_count_is_free(&self, _endpoint: TextEndpoint) -> bool {
         false

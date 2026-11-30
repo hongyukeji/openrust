@@ -108,6 +108,89 @@ async fn send(
 }
 
 #[tokio::test]
+async fn anthropic_low_balance_switches_without_retrying_other_bad_requests() -> TestResult {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let router = axum::Router::new().route(
+        "/v1/messages",
+        axum::routing::post(|headers: http::HeaderMap, body: axum::body::Bytes| async move {
+            assert_eq!(headers["x-api-key"], "anthropic-primary-key");
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            let detail = match body["messages"][0]["content"][0]["text"].as_str()
+                .or_else(|| body["messages"][0]["content"].as_str()) {
+                Some("balance") => "Your credit balance is too low to access the Anthropic API.",
+                Some("invalid") => "Insufficient permissions for this field.",
+                request => panic!("未知夹具输入：{request:?}"),
+            };
+            (
+                http::StatusCode::BAD_REQUEST,
+                [(http::header::CONTENT_TYPE, "application/json")],
+                json!({"type":"error","error":{"type":"invalid_request_error","message":detail}}).to_string(),
+            )
+        }),
+    );
+    let primary = tokio::spawn(async move { axum::serve(listener, router).await });
+    let (backup, backup_requests) = fixture("backup-key", "backup", vec![(
+        "200 OK",
+        "application/json",
+        r#"{"model":"backup","choices":[{"message":{"content":"fallback"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":2}}"#,
+    )]).await;
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut values = config(base, env)?;
+            values.get_mut("ai_gateway").unwrap()["models"]["public"] = json!({
+                "provider":"anthropic", "model":"primary", "endpoints":["chat/completions"],
+                "fallbacks":[{"provider":"openai","model":"backup"}]
+            });
+            Ok(values)
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!(
+            "AI_GATEWAY_ENABLED=true\nANTHROPIC_URL=http://{address}/v1\nANTHROPIC_API_KEY=anthropic-primary-key\nOPENAI_URL={backup}\nOPENAI_API_KEY=backup-key\nCALLER_KEY=caller-fixture\n"
+        ),
+    )?;
+    let response = send(
+        &mut app,
+        json!({"model":"public","messages":[{"role":"user","content":"balance"}]}),
+    )
+    .await?;
+    response.assert_ok();
+    assert_eq!(
+        response.json::<Value>()?["choices"][0]["message"]["content"],
+        "fallback"
+    );
+    let response = send(
+        &mut app,
+        json!({"model":"public","messages":[{"role":"user","content":"invalid"}]}),
+    )
+    .await?;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let error = response.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "upstream_error");
+    assert!(!error.to_string().contains("Insufficient permissions"));
+    backup_requests.await?;
+    let log = fs::read_to_string(app.root().join("calls.log"))?;
+    let attempts: Vec<Value> = log
+        .lines()
+        .map(serde_json::from_str)
+        .collect::<Result<_, _>>()?;
+    assert_eq!(attempts.len(), 3);
+    assert_eq!(attempts[0]["context"]["status"], 400);
+    assert_eq!(
+        attempts[0]["context"]["request_id"],
+        attempts[1]["context"]["request_id"]
+    );
+    assert_eq!(attempts[1]["context"]["provider"], "openai");
+    assert_eq!(attempts[2]["context"]["status"], 400);
+    primary.abort();
+    Ok(())
+}
+
+#[tokio::test]
 async fn upstream_payment_required_switches_only_replayable_requests() -> TestResult {
     let no_credit = (
         "402 Payment Required",

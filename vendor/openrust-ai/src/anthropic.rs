@@ -243,6 +243,19 @@ fn supports_sampling(model: &str) -> bool {
 }
 
 impl TextProvider for AnthropicTextProvider {
+    fn relay_insufficient_credits(&self, endpoint: TextEndpoint, response: &Response) -> bool {
+        endpoint == TextEndpoint::Messages
+            && response.status() == http::StatusCode::BAD_REQUEST
+            && response.json::<Value>().is_ok_and(|body| {
+                body["error"]["type"] == "invalid_request_error"
+                    && body["error"]["message"].as_str().is_some_and(|message| {
+                        message
+                            .to_ascii_lowercase()
+                            .contains("credit balance is too low")
+                    })
+            })
+    }
+
     fn name(&self) -> &str {
         self.0.name()
     }
