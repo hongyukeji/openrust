@@ -5546,11 +5546,21 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
         env: &Environment,
     ) -> Result<BTreeMap<String, Value>, ConfigError> {
         let mut configuration = config(base, env)?;
+        let mut ai = openrust_ai::default_config(env)?;
+        ai["providers"]["kimi-messages"] = json!({
+            "driver":"anthropic",
+            "auth":"bearer",
+            "key_env":"KIMI_FIXTURE_KEY",
+            "url":env.get_utf8("KIMI_FIXTURE_URL")?
+        });
+        configuration.insert("ai".into(), ai);
         let gateway = configuration.get_mut("ai_gateway").unwrap();
-        gateway["models"] =
-            json!({"claude-public":{"provider":"anthropic","model":"claude-private"}});
+        gateway["models"] = json!({
+            "claude-public":{"provider":"anthropic","model":"claude-private"},
+            "kimi-public":{"provider":"kimi-messages","model":"kimi-private"}
+        });
         gateway["keys"] = json!({
-            "caller":{"key_env":"CALLER_GENERAL","models":["claude-public"]},
+            "caller":{"key_env":"CALLER_GENERAL","models":["claude-public","kimi-public"]},
             "restricted":{"key_env":"CALLER_RESTRICTED","models":[]}
         });
         gateway["unversioned_paths"] = json!(true);
@@ -5558,7 +5568,8 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     }
 
     let upstream = TcpListener::bind("127.0.0.1:0").await?;
-    let url = format!("http://{}/anthropic/v1", upstream.local_addr()?);
+    let address = upstream.local_addr()?;
+    let url = format!("http://{address}/anthropic/v1");
     let task = tokio::spawn(async move {
         let message = json!({
             "id":"msg_local", "type":"message", "model":"claude-private",
@@ -5587,7 +5598,11 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
             ("/anthropic/v1/messages", false, "application/json", message.to_string()),
             ("/anthropic/v1/messages", true, "text/event-stream", events.clone()),
             ("/anthropic/v1/messages", false, "application/json", message.to_string()),
-            ("/anthropic/v1/messages", true, "text/event-stream", events),
+            ("/anthropic/v1/messages", true, "text/event-stream", events.clone()),
+            ("/kimi/anthropic/v1/messages", false, "application/json",
+                message.to_string().replace("claude-private", "kimi-private")),
+            ("/kimi/anthropic/v1/messages", true, "text/event-stream",
+                events.replace("claude-private", "kimi-private")),
         ] {
             let (socket, _) = timeout(Duration::from_secs(5), upstream.accept()).await.unwrap().unwrap();
             let mut socket = BufReader::new(socket);
@@ -5603,14 +5618,21 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
                 let (key, value) = line.split_once(':').unwrap();
                 headers.insert(key.to_ascii_lowercase(), value.trim().to_owned());
             }
-            assert_eq!(headers["x-api-key"], "anthropic-upstream");
             assert_eq!(headers["anthropic-version"], "2023-06-01");
-            assert!(!headers.contains_key("authorization"));
+            let expected_model = if path.starts_with("/kimi/") {
+                assert_eq!(headers["authorization"], "Bearer kimi-upstream");
+                assert!(!headers.contains_key("x-api-key"));
+                "kimi-private"
+            } else {
+                assert_eq!(headers["x-api-key"], "anthropic-upstream");
+                assert!(!headers.contains_key("authorization"));
+                "claude-private"
+            };
             if method == "POST" {
                 let mut body = vec![0; headers["content-length"].parse().unwrap()];
                 socket.read_exact(&mut body).await.unwrap();
                 let body: Value = serde_json::from_slice(&body).unwrap();
-                assert_eq!(body["model"], "claude-private");
+                assert_eq!(body["model"], expected_model);
                 if body["max_tokens"] == 120 {
                     assert_eq!(body["system"], "Keep it brief");
                     assert!(body.get("store").is_none());
@@ -5689,7 +5711,7 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_GATEWAY_ENABLED=true\nAI_PROVIDER=anthropic\nANTHROPIC_URL={url}\nANTHROPIC_MODEL=claude-private\nANTHROPIC_API_KEY=anthropic-upstream\nCALLER_GENERAL=anthropic-caller\nCALLER_RESTRICTED=restricted-caller\n"
+            "AI_GATEWAY_ENABLED=true\nAI_PROVIDER=anthropic\nANTHROPIC_URL={url}\nANTHROPIC_MODEL=claude-private\nANTHROPIC_API_KEY=anthropic-upstream\nCALLER_GENERAL=anthropic-caller\nCALLER_RESTRICTED=restricted-caller\nKIMI_FIXTURE_URL=http://{address}/kimi/anthropic/v1\nKIMI_FIXTURE_KEY=kimi-upstream\n",
         ),
     )?;
     assert_eq!(app.get("/sdk-native").await?.status(), StatusCode::OK);
@@ -5852,6 +5874,38 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
             assert_eq!(body["content"][0]["text"], "こんにちは");
         }
     }
+    let kimi_request = |stream| json!({
+        "model":"kimi-public","max_tokens":100,"stream":stream,
+        "messages":[{"role":"user","content":"Hi!"}]
+    });
+    let denied = send(
+        &mut app,
+        "/v1/messages",
+        Some("Bearer kimi-upstream"),
+        Some(kimi_request(false)),
+    )
+    .await?;
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+    for stream in [false, true] {
+        let reply = send(
+            &mut app,
+            "/v1/messages",
+            bearer,
+            Some(kimi_request(stream)),
+        )
+        .await?;
+        reply.assert_ok();
+        if stream {
+            let frames = std::str::from_utf8(reply.streamed_content())?;
+            assert!(frames.contains("event: message_stop"));
+            assert!(frames.contains("kimi-public"));
+            assert!(!frames.contains("kimi-private"));
+        } else {
+            let body = reply.json::<Value>()?;
+            assert_eq!(body["model"], "kimi-public");
+            assert_eq!(body["usage"]["output_tokens"], 4);
+        }
+    }
     task.await?;
     let log = fs::read_to_string(app.root().join("gateway.log"))?;
     let rows: Vec<Value> = log
@@ -5862,10 +5916,15 @@ async fn anthropic_native_routes_and_sdk_share_transport() -> TestResult {
     assert_eq!(rows[2]["context"]["upstream_endpoint"], "messages");
     assert_eq!(rows[3]["context"]["input_tokens"], 6);
     assert_eq!(rows[3]["context"]["output_tokens"], 4);
-    assert_eq!(rows.len(), 6);
+    assert_eq!(rows.len(), 8);
     for row in &rows[4..] {
         assert_eq!(row["context"]["endpoint"], "messages");
         assert_eq!(row["context"]["output_tokens"], 4);
+    }
+    for row in &rows[6..] {
+        assert_eq!(row["context"]["model"], "kimi-public");
+        assert_eq!(row["context"]["upstream_model"], "kimi-private");
+        assert_eq!(row["context"]["upstream_endpoint"], "messages");
     }
     let rejected = send(
         &mut app,

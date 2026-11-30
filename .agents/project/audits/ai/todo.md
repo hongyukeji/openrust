@@ -513,6 +513,7 @@
 - [ ] **E12 后续兼容候选**。沿用计划的候选范围，按实际账号和协议分别记录。
   - [ ] Kimi。官方 `kimi-k3.1-pro` 示例分三条线路，分别为 `POST https://api.moonshot.ai/v1/chat/completions`、`POST https://api.moonshot.ai/v1/responses` 与 `POST https://api.moonshot.ai/anthropic/v1/messages`。用同一获准项目的 `MOONSHOT_API_KEY` 分别验证普通、流式和报告用量。[Kimi 快速开始](https://platform.kimi.ai/docs/get-your-api-key) · [Messages 契约](https://platform.kimi.ai/docs/api/messages)
     - [x] SDK 的 `anthropic` 具名连接支持 `auth: "bearer"`。Windows x64 Release HTTP 消费者验证 Kimi 兼容 Messages 路径、Bearer 鉴权、版本头、文本及报告用量。原生 Anthropic 的 `x-api-key` 路径同批通过。文本套件 28 项通过，三语文档通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-messages-bearer.log` 与 `docs-messages-bearer.log`。
+    - [x] Windows x64 Release 网关回环确认普通与 SSE Messages 复用具名连接的上游 Bearer 凭据，原生 Anthropic 分支继续发送 `x-api-key`。网关入口拒绝上游凭据，成功记录保留公开别名、上游模型与端点，各登记 4 输出 Token。首轮构建触及磁盘停线，重试后补齐测试应用的 SDK 配置，最终专项通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-gateway-messages-bearer-config.log`。
   - [ ] 智谱 GLM。将 `openai-compatible` 连接指向 `https://open.bigmodel.cn/api/paas/v4`，用获准的 `ZAI_API_KEY` 和模型（官方示例 `glm-5.3`）复验 Chat Completions 普通、SSE 和结束用量。[智谱 OpenAI 兼容文档](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction)
   - [ ] MiniMax。将 `openai-compatible` 连接指向 `https://api.minimax.io/v1`，用获准 API Key 和模型复验 Chat Completions 普通、SSE 与报告用量。官方 `MiniMax-M3.1-Flash` 需保留思考，按模型核对 `reasoning_split` 及 `stream_options.include_usage`。[MiniMax OpenAI SDK 文档](https://platform.minimax.io/docs/api-reference/text-openai-api)
 
