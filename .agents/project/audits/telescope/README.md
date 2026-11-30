@@ -392,3 +392,5 @@ Windows x64、Rust 1.95.0 的完整 Watcher 测试组复验发现，出站客户
 复用 `f61af25af` 的 Linux AMD64 Release 应用，在独立 Artisan 进程中运行 `inspire`，随后从 SQLite 读取 Telescope 命令记录的 UUID 和内容。真实 HTTP 请求在路由缓存前后均返回同一 UUID 和完整命令内容，退出码为 0。无授权规则的生产环境对同一 UUID 返回 403，响应未包含记录 UUID 或命令。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-command.log`。
 
 同一 Linux AMD64 Release 应用在独立 SQLite 库通过保留期清理验收。用真实 Artisan 生成两条命令记录，将其中一条和一条异常夹具回填为历史时间。`telescope:prune --hours=.5 --keep-exceptions` 删除一条历史命令，近期命令与历史异常均保留。随后缓存路由并启动新 HTTP 进程，近期命令详情返回 200，已清理命令详情返回 404，无授权的生产请求仍返回 403。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-prune.log`。
+
+同一 Linux AMD64 Release 应用在 PostgreSQL 18.7 与 MySQL 8.4.13 上通过独立 Artisan 清理验收。两库分别从空库迁移，以 `inspire` 生成近期命令，再写入历史命令和历史异常及各自标签。`telescope:prune --hours=.5 --keep-exceptions` 删除一条历史命令并级联删除其标签，近期命令和历史异常及异常标签均保留。第二次执行报告删除零条。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-prune-{pgsql,mysql}.log`。
