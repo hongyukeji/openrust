@@ -1311,6 +1311,37 @@ impl<'connection, M: Model> Builder<'connection, M> {
         self
     }
 
+    /// 按指定列降序排列模型。
+    #[must_use]
+    pub fn order_by_desc(mut self, column: &str) -> Self {
+        self.query = self.query.order_by_desc(column);
+        self
+    }
+
+    /// 追加带参数的 SQL 排序表达式。
+    #[must_use]
+    pub fn order_by_raw(mut self, sql: &str, bindings: Vec<Value>) -> Self {
+        self.query = self.query.order_by_raw(sql, bindings);
+        self
+    }
+
+    /// 按标量子查询的结果排列模型。
+    pub fn order_by_sub(
+        mut self,
+        query: &mut query::Builder<'_>,
+        direction: &str,
+    ) -> DatabaseResult<Self> {
+        self.query = self.query.order_by_sub(query, direction)?;
+        Ok(self)
+    }
+
+    /// 追加当前数据库的随机排序。
+    #[must_use]
+    pub fn in_random_order(mut self, seed: Option<i64>) -> Self {
+        self.query = self.query.in_random_order(seed);
+        self
+    }
+
     /// 按创建时间降序排列，也可指定列或表达式。
     #[must_use]
     pub fn latest(self, column: Option<query::Column>) -> Self {
@@ -1346,6 +1377,13 @@ impl<'connection, M: Model> Builder<'connection, M> {
     #[must_use]
     pub fn reorder(mut self) -> Self {
         self.query = self.query.reorder();
+        self
+    }
+
+    /// 清除已有排序并按指定列降序排列。
+    #[must_use]
+    pub fn reorder_desc(mut self, column: &str) -> Self {
+        self.query = self.query.reorder_desc(column);
         self
     }
 

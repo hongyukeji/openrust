@@ -137,6 +137,16 @@ impl Builder<'_> {
         self.select_expression(query, alias)
     }
 
+    /// 按标量子查询的结果排序。
+    pub fn order_by_sub(self, query: &mut Builder<'_>, direction: &str) -> DatabaseResult<Self> {
+        let direction = direction.to_ascii_lowercase();
+        if !matches!(direction.as_str(), "asc" | "desc") {
+            return Err(DatabaseError::InvalidQuery("order direction"));
+        }
+        let query = self.subquery_expression(query)?;
+        Ok(self.order_by_raw(&format!("({}) {direction}", query.sql), query.bindings))
+    }
+
     /// 追加具名子查询，首次选列时一并选取查询来源的全部列。
     pub fn add_select_sub(self, query: &mut Builder<'_>, alias: &str) -> DatabaseResult<Self> {
         let mut builder = self;

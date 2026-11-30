@@ -463,6 +463,39 @@ async fn model_predicates_respect_global_scopes() {
     };
     let parents = || parent_ids(db.table("parity_scope_children"));
     let unscoped = || q().select(["id"]).without_global_scopes();
+    let child_order = || {
+        db.table("parity_scope_children")
+            .select(["parity_scope_children.id"])
+            .where_column("parent_id", "=", "parity_scope_items.id")
+            .r#where("visible", ">=", 0)
+    };
+    let mut ordered = unscoped().order_by_sub(&mut child_order(), "DESC").unwrap();
+    ordered.r#where("id", ">", 0);
+    assert_eq!(ids(ordered.get().await.unwrap()), [2, 1]);
+
+    assert!(matches!(
+        unscoped().order_by_sub(&mut child_order(), "unknown"),
+        Err(DatabaseError::InvalidQuery("order direction"))
+    ));
+    let reset_order = || {
+        let mut scoped = unscoped()
+            .order_by_raw("id + ?", vec![10.into()])
+            .order_by_sub(&mut child_order(), "asc")
+            .unwrap()
+            .reorder_desc("id");
+        scoped.r#where("id", ">", 0);
+        scoped
+    };
+    assert_eq!(reset_order().get_bindings().unwrap(), [0.into()]);
+    assert_eq!(ids(reset_order().get().await.unwrap()), [2, 1]);
+    assert_eq!(
+        ids(unscoped().order_by_desc("id").get().await.unwrap()),
+        [2, 1]
+    );
+    let mut random_ids = ids(unscoped().in_random_order(Some(42)).get().await.unwrap());
+    random_ids.sort_unstable();
+    assert_eq!(random_ids, [1, 2]);
+
     let mut included = unscoped();
     included.where_in_sub("id", &mut parents()).unwrap();
     assert_eq!(ids(included.get().await.unwrap()), [1]);
