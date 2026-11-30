@@ -147,7 +147,7 @@ async fn native_reranking_drivers_preserve_original_indexes() -> TestResult {
                     assert_eq!(first.provider, "cohere");
                     assert_eq!(first.model, "cohere-default");
                     assert_eq!(first.usage.prompt_tokens, Some(17));
-                    assert_eq!(documents[first.results[0].index], "Returns");
+                    assert_eq!(documents[first.first().unwrap().index], "Returns");
                     for provider in ["jina", "voyageai", "openrouter"] {
                         let reranked = Reranking::of(documents)
                             .unwrap()
@@ -157,15 +157,11 @@ async fn native_reranking_drivers_preserve_original_indexes() -> TestResult {
                             .unwrap();
                         assert_eq!(reranked.provider, provider);
                         assert_eq!(reranked.model, "actual");
-                        assert_eq!(
-                            reranked
-                                .results
-                                .iter()
-                                .map(|item| item.index)
-                                .collect::<Vec<_>>(),
-                            [2, 0]
-                        );
+                        assert_eq!(reranked.len(), 2);
+                        assert!(!reranked.is_empty());
+                        assert!((&reranked).into_iter().map(|item| item.index).eq([2, 0]));
                         assert_eq!(reranked.usage.prompt_tokens, Some(18));
+                        assert!(reranked.into_iter().map(|item| item.index).eq([2, 0]));
                     }
                     assert_eq!(
                         Reranking::of(documents)

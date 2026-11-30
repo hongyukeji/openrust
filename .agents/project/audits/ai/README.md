@@ -444,6 +444,8 @@ SQLite 普通及流式、PostgreSQL 18.7 普通、MySQL 8.4.13 流式以独立 A
 
 ## AI-05 Reranking Fake 与 Collection
 
+固定 Laravel 的重排序响应支持首项、计数和顺序遍历。Rust 使用 `first`、`len`、`is_empty` 及借用和按值的 `IntoIterator`。Windows x64 Release HTTP 消费者验证首项及两种遍历保留上游排名和原文索引，原始记录投影沿用 `Reranks`。两项重排序测试及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-reranking-response.log` 与 `docs-reranking-response.log`。[固定 Laravel RerankingResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/RerankingResponse.php)
+
 `Reranking::fake` 可接收结果列表或完整响应，`fake_with` 接收闭包。默认使用框架 Collection 打乱输入索引并按限制返回，支持阻止意外调用及 Laravel 风格断言。Fake 使用应用内状态，在 SDK 的正常入口拦截并通过与供应商相同的索引和数量校验。包测试覆盖元数据、回调、随机结果、耗尽和无出站请求。
 
 `Reranks` 为框架 Collection 提供 `rerank` 与 `rerank_with`，应用用闭包选择条目中的文本，返回原始条目和上游排名顺序。独立 HTTP 通过 TCP 模拟 Voyage 验证条目关联，独立 Artisan 验证 Fake 拦截、记录和耗尽。固定 Laravel 的字段路径及多字段提取、`RankedDocument` 的文档与序列化契约、`RerankingUsage` 和供应商专用选项继续保留为待核对项。Bedrock 见下文。

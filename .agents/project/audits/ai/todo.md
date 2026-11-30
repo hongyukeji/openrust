@@ -518,6 +518,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] 补齐 `RerankingResponse` 的首项、计数与顺序遍历。Windows x64 Release HTTP 回环验证上游顺序、原文索引、借用和按值遍历。两项重排序测试和三语文档通过。
   - [x] 补齐 `EmbeddingsResponse` 的向量计数与顺序遍历。Windows x64 Release HTTP 消费者验证首项、借用及按值遍历，缓存、Azure 路径和 Fake 套件共三项通过。三语站点通过。
   - [x] 补齐文本向量生成的队列入口、排队 Fake 断言及具名成功与失败回调。Windows x64 Release HTTP 派发、独立 SQLite Worker 和回环上游验证输入顺序、维数、指定模型、向量重排及类型化失败。三语文档通过。
   - [x] 独立 SQLite Worker 复验向量队列缓存。应用派发两项采用同一批量缓存配置的任务，回环上游收到一次批量请求，首次回调保留 7 输入 Token，第二次回调从缓存读取值和模型。图像及结构化 Agent 同批继续消费。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-embeddings-worker-cache.log`。

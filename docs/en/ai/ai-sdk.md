@@ -1264,6 +1264,8 @@ let result = Reranking::of(["Shipping", "Exchanges", "Returns"])?
     .await?;
 ```
 
+Use `result.first()` to borrow the top-ranked result, `result.len()` to count the results, or `for ranked in &result` to iterate in ranking order.
+
 Results keep the provider’s ranking order. Each `index` points to the document’s original position, so you can select the ranked items from the input collection.
 
 Import `Reranks` to call `collection.rerank(|item| item.title.clone(), query).await?`. The result contains the original items in ranked order. Use `rerank_with` and `RerankingOptions` to change the result limit, timeout, connection, or model.

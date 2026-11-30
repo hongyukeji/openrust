@@ -191,6 +191,38 @@ pub struct RerankingResponse {
     pub model: String,
 }
 
+impl RerankingResponse {
+    pub fn first(&self) -> Option<&RankedDocument> {
+        self.results.first()
+    }
+
+    pub fn len(&self) -> usize {
+        self.results.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.results.is_empty()
+    }
+}
+
+impl<'a> IntoIterator for &'a RerankingResponse {
+    type Item = &'a RankedDocument;
+    type IntoIter = std::slice::Iter<'a, RankedDocument>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.results.iter()
+    }
+}
+
+impl IntoIterator for RerankingResponse {
+    type Item = RankedDocument;
+    type IntoIter = std::vec::IntoIter<RankedDocument>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.results.into_iter()
+    }
+}
+
 pub trait RerankingProvider: Send + Sync {
     fn name(&self) -> &str;
     fn default_reranking_model(&self) -> AiResult<&str>;

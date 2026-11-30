@@ -1264,6 +1264,8 @@ let result = Reranking::of(["配送", "换货", "退货"])?
     .await?;
 ```
 
+可用 `result.first()` 借用排名最高的结果，用 `result.len()` 获取结果数量，或用 `for ranked in &result` 按排名顺序遍历。
+
 结果保持供应商返回的排序顺序。每项的 `index` 都指向原始文档位置，可用来取回输入集合中的原始记录。
 
 导入 `Reranks` 后，可调用 `collection.rerank(|item| item.title.clone(), query).await?`，按相关度返回集合中的原始条目。需要覆盖返回条数、超时、连接或模型时，使用 `rerank_with` 和 `RerankingOptions`。

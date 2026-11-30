@@ -1264,6 +1264,8 @@ let result = Reranking::of(["配送", "換貨", "退貨"])?
     .await?;
 ```
 
+可用 `result.first()` 借用排名最高的結果，用 `result.len()` 取得結果數量，或用 `for ranked in &result` 依排名順序走訪。
+
 結果保留供應商回傳的排序順序。各項的 `index` 都指向原始文件位置，可用來取得輸入集合中的原始紀錄。
 
 匯入 `Reranks` 後，可呼叫 `collection.rerank(|item| item.title.clone(), query).await?`，依相關性回傳集合中的原始項目。需要覆寫回傳筆數、逾時、連線或模型時，使用 `rerank_with` 和 `RerankingOptions`。
