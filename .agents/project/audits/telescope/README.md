@@ -390,3 +390,5 @@ Windows x64 和 Rust 1.95.0 使用项目验收脚本启动隔离 PostgreSQL 18.7
 Windows x64、Rust 1.95.0 的完整 Watcher 测试组复验发现，出站客户端边界用例的独立测试应用也缺少 `app.locale`，导致三库迁移均在启动时失败。补入 `en` 后，SQLite、隔离 PostgreSQL 18.7 和 MySQL 8.4.13 分别执行 19、21 和 20 项适用用例，全部通过。测试运行器每库报告 22 项，其中仅针对其他数据库的用例按条件提前返回。日志位于 `target/tmp/validation-date-width/telescope-watchers-*-final.log`。
 
 复用 `f61af25af` 的 Linux AMD64 Release 应用，在独立 Artisan 进程中运行 `inspire`，随后从 SQLite 读取 Telescope 命令记录的 UUID 和内容。真实 HTTP 请求在路由缓存前后均返回同一 UUID 和完整命令内容，退出码为 0。无授权规则的生产环境对同一 UUID 返回 403，响应未包含记录 UUID 或命令。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-command.log`。
+
+同一 Linux AMD64 Release 应用在独立 SQLite 库通过保留期清理验收。用真实 Artisan 生成两条命令记录，将其中一条和一条异常夹具回填为历史时间。`telescope:prune --hours=.5 --keep-exceptions` 删除一条历史命令，近期命令与历史异常均保留。随后缓存路由并启动新 HTTP 进程，近期命令详情返回 200，已清理命令详情返回 404，无授权的生产请求仍返回 403。日志见 `target/tmp/pulse-telescope-linux-release/release-telescope-prune.log`。
