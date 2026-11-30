@@ -12,6 +12,8 @@
 
 ## 流式读取结果 {#streaming-results}
 
+可在 Query Builder 调用 `get`、`first`、`sole` 或 `cursor` 前用 `fetch_using(|row| ...)` 将返回行转换为应用类型。闭包返回 `DatabaseResult`，游标在读取每一行时执行转换。
+
 在查询上调用 `cursor()` 逐行读取结果。首次轮询时开始查询，`try_next` 读取并解码一行，错误会由流返回。连接和查询游标沿用已配置的读写路由。丢弃非事务游标会释放连接租约。
 
 ```rust

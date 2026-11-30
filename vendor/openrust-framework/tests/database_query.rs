@@ -23,6 +23,63 @@ fn connection(config: Json) -> Connection {
 }
 
 #[tokio::test]
+async fn fetch_using_maps_buffered_and_streamed_query_rows() {
+    let db = connection(json!({"driver":"sqlite","database":":memory:"}));
+    db.statement("create table fetch_items (id integer)", &[])
+        .await
+        .unwrap();
+    db.statement("insert into fetch_items values (1), (2)", &[])
+        .await
+        .unwrap();
+    let query = || db.table("fetch_items").order_by("id", "asc");
+    let id = |row: openrust::database::Row| match row.get("id") {
+        Some(Value::Integer(id)) => Ok(*id),
+        _ => Err(DatabaseError::InvalidQuery("expected integer id")),
+    };
+    assert_eq!(query().fetch_using(id).get().await.unwrap(), [1, 2]);
+    assert_eq!(query().fetch_using(id).first().await.unwrap(), Some(1));
+    assert_eq!(
+        query()
+            .r#where("id", "=", 2)
+            .fetch_using(id)
+            .sole()
+            .await
+            .unwrap(),
+        2
+    );
+    assert!(matches!(
+        query().fetch_using(id).sole().await,
+        Err(DatabaseError::MultipleRecordsFound { count: 2 })
+    ));
+    assert_eq!(
+        query()
+            .r#where("id", "=", 0)
+            .fetch_using(id)
+            .first()
+            .await
+            .unwrap(),
+        None
+    );
+    let mut transaction = db.begin_transaction().await.unwrap();
+    let mut rows = transaction
+        .table("fetch_items")
+        .order_by("id", "asc")
+        .fetch_using(|row| match id(row)? {
+            2 => Err(DatabaseError::InvalidQuery("mapper rejected row")),
+            id => Ok(id),
+        })
+        .cursor();
+    assert_eq!(rows.try_next().await.unwrap(), Some(1));
+    assert!(matches!(
+        rows.try_next().await,
+        Err(DatabaseError::InvalidQuery("mapper rejected row"))
+    ));
+    assert_eq!(rows.try_next().await.unwrap(), None);
+    drop(rows);
+    transaction.roll_back(None).await.unwrap();
+}
+
+#[tokio::test]
 async fn dynamic_where_binds_in_order_and_preserves_boolean_precedence() {
     let db = connection(json!({"driver":"sqlite","database":":memory:"}));
     db.statement(

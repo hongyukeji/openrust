@@ -1,6 +1,6 @@
 use std::{fmt::Write as _, sync::Arc};
 
-use futures_util::TryStreamExt as _;
+use futures_util::{StreamExt as _, TryStreamExt as _};
 
 use crate::database::{
     Connection, DatabaseCursor, DatabaseError, DatabaseResult, Row, Transaction, Value,
@@ -31,6 +31,49 @@ enum Executor<'connection> {
     Connection(Connection),
     Transaction(&'connection mut Transaction),
     Detached(Connection),
+}
+
+/// 使用调用方提供的转换函数读取查询结果。
+pub struct MappedQuery<'connection, F> {
+    query: Builder<'connection>,
+    mapper: F,
+}
+
+impl<'connection, F, T> MappedQuery<'connection, F>
+where
+    F: FnMut(Row) -> DatabaseResult<T>,
+{
+    #[track_caller]
+    pub fn get(self) -> impl Future<Output = DatabaseResult<Vec<T>>> {
+        let rows = self.query.get();
+        async move { rows.await?.into_iter().map(self.mapper).collect() }
+    }
+
+    #[track_caller]
+    pub fn first(self) -> impl Future<Output = DatabaseResult<Option<T>>> {
+        let row = self.query.first();
+        async move { row.await?.map(self.mapper).transpose() }
+    }
+
+    #[track_caller]
+    pub fn sole(mut self) -> impl Future<Output = DatabaseResult<T>> {
+        let row = self.query.sole();
+        async move { (self.mapper)(row.await?) }
+    }
+
+    #[track_caller]
+    pub fn cursor(self) -> DatabaseCursor<'connection, T>
+    where
+        F: Send + 'connection,
+        T: 'connection,
+    {
+        let mut mapper = self.mapper;
+        Box::pin(
+            self.query
+                .cursor()
+                .map(move |row| row.and_then(&mut mapper)),
+        )
+    }
 }
 
 impl Executor<'_> {
@@ -221,6 +264,17 @@ impl<'connection> Builder<'connection> {
     }
 
     predicate_methods!();
+
+    /// 为查询指定行转换函数，可用于一次性取数或逐行游标读取。
+    pub fn fetch_using<F, T>(self, mapper: F) -> MappedQuery<'connection, F>
+    where
+        F: FnMut(Row) -> DatabaseResult<T>,
+    {
+        MappedQuery {
+            query: self,
+            mapper,
+        }
+    }
 
     /// 按动态方法名追加等值条件，保留 And 与 Or 的连接顺序。
     pub fn dynamic_where(mut self, method: &str, values: Vec<Value>) -> DatabaseResult<Self> {

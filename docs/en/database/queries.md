@@ -12,6 +12,8 @@ Use `count("*")`, `min("column")`, `max("column")`, `sum("column")`, or `avg("co
 
 ## Streaming Results {#streaming-results}
 
+Use `fetch_using(|row| ...)` as the final Query Builder step before `get`, `first`, `sole`, or `cursor` to convert each returned row into an application type. The closure returns a `DatabaseResult`, and a cursor applies it as each row is read.
+
 Call `cursor()` on a query to stream rows. The first poll starts the query. `try_next` reads and decodes one row, and errors are reported through the stream. Connection and query cursors use the configured read route or writer. Dropping a nontransactional cursor releases its lease.
 
 ```rust

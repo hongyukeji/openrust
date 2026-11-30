@@ -12,6 +12,8 @@
 
 ## 串流讀取結果 {#streaming-results}
 
+可在 Query Builder 呼叫 `get`、`first`、`sole` 或 `cursor` 前用 `fetch_using(|row| ...)` 將傳回的資料列轉換成應用程式型別。閉包回傳 `DatabaseResult`，游標在讀取每一列時執行轉換。
+
 在查詢上呼叫 `cursor()` 逐列讀取結果。首次輪詢時開始查詢，`try_next` 讀取並解碼一列，錯誤由串流傳回。連線和查詢遊標沿用已設定的讀寫路由。捨棄非交易遊標會釋放連線租約。
 
 ```rust
