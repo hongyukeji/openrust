@@ -541,6 +541,7 @@
   - [x] 合并迁移后的 Windows x64 Release 应用编译五份发布迁移。制品重新发布的源码与编译输入逐份摘要一致。SQLite 验证 24 张表、账本唯一登记、重复执行、回滚和重新应用。
   - [x] Windows x64 的迁移集成测试在 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过五份迁移发布、应用、重跑、回滚和重新应用。测试分别为 SDK 会话、网关 Key 和网关用量配置连接，并核对表归属、自定义会话表名及关键字段。证据见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `f04-merged-migrations-*.log`。
   - [x] 固定源码 `0cb672fff` 的同一 Windows x64 Release 制品在独立应用目录发布两份配置、四份模板和六份迁移，全部与固定源码的 SHA-256 一致，并生成四种 Agent、Tool 与中间件类型。SQLite 的五份网关迁移通过应用、重跑、回滚和重新应用，恢复 21 张网关表及 `result_keys` 列。SDK 会话迁移源码已发布，需由应用编译后应用，沿用前述独立消费者验收。证据见 `target/tmp/ai-f09-candidate/publish-b85a667b/`。
+  - [x] 以同一源码基线构建独立 Release 消费者，编译上一项制品发布的 SDK 配置、会话迁移和四种生成类型。六个编译输入与发布目录的 SHA-256 一致。SQLite 会话迁移通过应用、重跑、回滚和重新应用，恢复三张会话与审批表。回环 HTTP 三次 Responses 请求验证生成工具回传原调用 ID、普通输出累计 16 个输入 Token、结构化输出为 `{"value":"matrix"}`。日志见 `target/tmp/ai-f09-candidate/publish-b85a667b/` 下的 `consumer-build.log`、`consumer-migrations.log` 和 `consumer-http.log`。
 - [x] **F05 SDK 直连链路**。独立 Windows x64 Release 应用通过 Responses 执行 Matrix 合成任务，保存工具调用与结果、普通和结构化输出及逐回合用量。
 - [x] **F06 现有 Sub2API 链路**。Windows 客户端在授权实例 v0.2.26 的 OpenAI 分组通过 `gpt-6.1-sol` Responses 执行 Matrix 合成任务。包含真实工具调用及原调用 ID 回传、普通文本和流式结构化输出。管理账本找到对应三笔，实收合计 0.000834 USD。证据见 `target/tmp/ai-f03-1d24ab7ba/f06-sub2api-live-evidence.json`。
   - 既有授权实例已验证 v0.2.23、OpenAI 分组与 gpt-6.1-sol 的工具续轮、流式及结构化输出，并有六笔历史费用记录。[实例验收](README.md#gw-01-授权-sub2api-实例实测)
