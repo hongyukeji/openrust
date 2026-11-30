@@ -543,6 +543,23 @@ async fn sql_server_scalar_subquery_null_safe_comparison_preserves_each_binding_
         let result = async {
             db.statement(&format!("insert into {table} values (1), (2), (3)"), &[])
                 .await?;
+            let mut transaction = db.begin_transaction().await?;
+            let matching = transaction
+                .table(&format!("{table} as i"))
+                .join(&format!("{table} as j"), "i.id", "=", "j.id")
+                .select_raw("?", vec![99.into()])
+                .r#where("j.id", "=", 2)
+                .exists()
+                .await?;
+            assert!(matching);
+            assert!(
+                transaction
+                    .table(&table)
+                    .r#where("id", "=", 9)
+                    .doesnt_exist()
+                    .await?
+            );
+            transaction.roll_back(None).await?;
             outer.pluck("i.id").await
         }
         .await;

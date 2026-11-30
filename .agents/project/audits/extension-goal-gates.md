@@ -85,6 +85,8 @@ Windows x64 候选 `d50065ec2` 使用隔离 ElasticMQ 1.6.15 的标准和 FIFO �
 
 ### 先前环境复查
 
+Windows x64 九扩展候选 `d50065ec2` 的 ZIP 在 SQL Server 2022 CU28（16.0.4325.4）上两次停在内容审核远端租约迁移，迁移表均保留 51 条记录。该迁移调用的 `exists()` 生成了 SQL Server 不支持的布尔投影。框架按固定 Laravel 的 SQL Server 方言改为限一行的存在查询。修复后，在同一版本的独占 TLS 数据库上，启用 `content-moderation` 的 Windows 开发构建完成 23 项迁移，租约表已创建，重复运行无待迁移项。事务内联表存在性及无匹配行的专项也通过。九扩展 Release 修复制品、其 HTTP 和 Worker 仍待组合复验。日志见 `target/tmp/native-win-d50065ec2/verify-sqlsrv*.log` 及 `target/tmp/eloquent-raw/sqlsrv-exists-*.log`。[固定 Laravel SQL Server 方言](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Grammars/SqlServerGrammar.php#L409)
+
 - 先前检查的 Windows 11 ARM64 虚机可执行 WSL 命令，当时未发现 Docker CLI、Docker Desktop 可执行文件或其服务。后续 Windows x64 实机的原生候选与 Docker Desktop 验收见本节上文。最终 Windows ARM64 Docker 环境单独复验。
 - macOS 本机钥匙串查询没有可用的 Developer ID Application 身份。已复验的是链接器 ad-hoc 签名。Developer ID 签名、公证和渠道分发需要对应身份及授权。
 - 对当前进程环境和项目 `.env` 核对指定设置是否非空，日志仅保留存在性。未发现 New Relic 摄取许可证、内容审核凭据目录、Stripe／Paddle 所核对的 API 和回调设置，以及显式 AWS 凭据、Profile 或 Web Identity 设置。真实队列、商户、审核供应商和 New Relic 租户继续按各模块计划验收。

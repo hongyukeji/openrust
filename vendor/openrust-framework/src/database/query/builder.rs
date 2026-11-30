@@ -1320,6 +1320,14 @@ impl<'connection> Builder<'connection> {
 
     async fn exists_query(&mut self) -> DatabaseResult<bool> {
         self.apply_before_query_callbacks()?;
+        if self.grammar.is_sql_server() {
+            let query = self
+                .snapshot()
+                .select([Expression::new("1 as [exists]")])
+                .limit(1);
+            let (sql, bindings) = query.compile_select(None, None)?;
+            return Ok(!self.execute(&sql, &bindings).await?.is_empty());
+        }
         let (sql, bindings) = self.compile_select(None, None)?;
         let alias = self.grammar.column("exists")?;
         let sql = self.apply_select_timeout(format!("select exists({sql}) as {alias}"));
