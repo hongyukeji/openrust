@@ -701,7 +701,7 @@ impl<'connection, M: Model> Builder<'connection, M> {
     }
 
     fn key_condition(&mut self, value: Key, or: bool, not: bool) -> &mut Self {
-        let column = self.qualify_column(M::metadata().primary_key);
+        let column = self.qualify_query_column(M::metadata().primary_key);
         let integer =
             M::from_state(ModelState::default()).get_key_type() == super::ModelKeyType::Integer;
         let configure = |group: query::Conditions| match value {
@@ -3542,7 +3542,8 @@ impl<M: Model> Builder<'static, M> {
     /// 按查询顺序读取模型主键，沿用单列读取的作用域、转换和回调。
     #[track_caller]
     pub fn model_keys(self) -> impl Future<Output = DatabaseResult<Vec<Value>>> {
-        let column = query::Column::Identifier(self.qualify_column(M::metadata().primary_key));
+        let column =
+            query::Column::Identifier(self.qualify_query_column(M::metadata().primary_key));
         self.pluck(column)
     }
 

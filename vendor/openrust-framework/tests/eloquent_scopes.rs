@@ -1047,6 +1047,19 @@ async fn model_scopes_query_replacement_and_eager_loads_follow_fixed_reference()
         )
     };
     assert_eq!(
+        joined_update().model_keys().await.unwrap(),
+        [Value::Integer(2)]
+    );
+    assert_eq!(
+        joined_update()
+            .select(["target.id"])
+            .find_sole([1, 2, 3])
+            .await
+            .unwrap()
+            .get_key(),
+        Some(&Value::Integer(2))
+    );
+    assert_eq!(
         joined_update()
             .update(
                 [
