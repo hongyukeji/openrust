@@ -34,6 +34,8 @@ Windows x64 的 Evcxr 0.21.1 和 Rust 1.95.0 验证了求值故障后的继续�
 
 2026-11-30 在 Windows x64、Rust 1.95.0 和上游 Evcxr 0.21.1 MSVC 制品上补验运行中断。ConPTY 能交互求值得到 42，但写入 Ctrl+C 后未观察到新提示符。另用独立 Windows 控制台投递 `CTRL_C_EVENT`，同样未在 8 秒内观察到提示符。第三轮只结束本轮长求值写出的执行子进程 PID，Evcxr 报告子进程退出并恢复提示符。下一条表达式在新 PID 执行，原标记文件仍保留旧 PID，`:quit` 以 0 退出。脚本与日志见 `target/tmp/tinker-windows/ctrl-c/` 下的 `verify-conpty-evaluation.log`、`native-signal.log` 和 `terminate-worker.log`。这批验证了定向终止后的引擎恢复，正式 Artisan 集成仍需验证 Ctrl+C 从终端传递到求值进程，以及应用数据库副作用的处理。[固定上游信号处理](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr_repl/src/bin/evcxr.rs#L353)
 
+同日在相同制品上复用 `tests/artisan_dev_windows.py` 的启动约定，创建 Evcxr 进程前调用 `SetConsoleCtrlHandler(NULL, FALSE)`，清除子进程继承的 Ctrl+C 忽略标志。ConPTY 输入 Ctrl+C 后恢复提示符。独立 Windows 控制台连续投递两次 `CTRL_C_EVENT`，每次都中断已开始的长求值，随后在新的 PID 正常求值。两种夹具均确认中断前写入的文件标记仍在，`:quit` 以 0 退出。实测日志为同目录的 `verify-reset.log`、`native-signal-reset.log` 和 `native-signal-repeat.log`。正式 Artisan 启动器接入后需沿用该信号设置，并以应用模型验证数据库副作用。 [Windows 控制台信号继承规则](https://learn.microsoft.com/en-us/windows/console/setconsolectrlhandler)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
