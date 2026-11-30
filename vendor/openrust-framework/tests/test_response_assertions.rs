@@ -995,6 +995,31 @@ async fn session_exact_errors_match_wildcard_message_groups() {
 }
 
 #[tokio::test]
+async fn json_count_accepts_explicit_path_segments() {
+    use serde_json::json;
+    let mut app = app();
+    let body = json!({"data":{"a.b":[1,2],"a":{"b":[3]}}, "rows":[{"a.b":[1]},{"a.b":[2]}]});
+    let fixture = json!({"body": body.to_string(), "content_type": "application/json"});
+    let response = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    response
+        .assert_json_count(1, Some("data.a.b"))
+        .assert_json_count_at_segments(2, &["data", "a.b"])
+        .assert_json_count_at_segments(2, &["rows", "*", "a.b"])
+        .assert_json_count_at_segments(2, &[]);
+    fails(&response, |response| {
+        response.assert_json_count_at_segments(0, &["data", "missing"]);
+    });
+}
+
+#[tokio::test]
 async fn fluent_json_assertions_check_root_and_nested_interactions() {
     use openrust::testing::AssertableJson;
     use serde_json::json;

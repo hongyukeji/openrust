@@ -39,7 +39,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 ## JSON assertions
 
-`assert_json(&expected, false)` checks a recursive subset with loose scalar comparison; pass `true` for strict types. Array subset positions remain significant. `assert_exact_json` compares the complete document while ignoring associative key order; `assert_similar_json` also sorts lists recursively. `assert_json_count(count, key)` counts the whole document with `None` or a dot path with `Some("data")`.
+`assert_json(&expected, false)` checks a recursive subset with loose scalar comparison; pass `true` for strict types. Array subset positions remain significant. `assert_exact_json` compares the complete document while ignoring associative key order; `assert_similar_json` also sorts lists recursively. `assert_json_count(count, key)` counts the whole document with `None` or a dot path with `Some("data")`. Use `assert_json_count_at_segments(2, &["data", "a.b"])` when a field name contains a literal dot.
 
 `assert_json_fragment` searches each key/value fragment anywhere in the document; `assert_json_fragments` checks several fragments. `assert_json_missing(&fragment, false)` requires every supplied pair to be absent. `assert_json_missing_exact` succeeds when at least one pair is absent.
 

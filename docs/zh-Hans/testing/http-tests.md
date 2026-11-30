@@ -39,7 +39,7 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 ## JSON 断言
 
-`assert_json(&expected, false)` 按递归子集及宽松标量比较检查 JSON；传入 `true` 要求严格类型。数组子集仍按位置匹配。`assert_exact_json` 检查完整内容，忽略关联键顺序；`assert_similar_json` 还会递归排序列表。`assert_json_count(count, key)` 在 `key=None` 时检查整个文档的项目数，`Some("data")` 检查对应点路径。
+`assert_json(&expected, false)` 按递归子集及宽松标量比较检查 JSON；传入 `true` 要求严格类型。数组子集仍按位置匹配。`assert_exact_json` 检查完整内容，忽略关联键顺序；`assert_similar_json` 还会递归排序列表。`assert_json_count(count, key)` 在 `key=None` 时检查整个文档的项目数，`Some("data")` 检查对应点路径。 字段名本身含点号时，使用 `assert_json_count_at_segments(2, &["data", "a.b"])`。
 
 `assert_json_fragment` 在文档任意位置搜索各键值片段，`assert_json_fragments` 检查多个片段。`assert_json_missing(&fragment, false)` 要求给出的每个键值对均不存在；`assert_json_missing_exact` 在至少一个键值对不存在时通过。
 

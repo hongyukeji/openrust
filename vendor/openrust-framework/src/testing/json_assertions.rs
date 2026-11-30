@@ -44,12 +44,34 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_json_count(&self, count: usize, key: Option<&str>) -> &Self {
-        let value = data_get(self.json_value(), key).unwrap_or(Value::Null);
-        let actual = match &value {
-            Value::Array(items) => items.len(),
-            Value::Object(items) => items.len(),
+        let value = data_get(self.json_value(), key);
+        self.check_json_count(count, value, key)
+    }
+
+    /// 按显式路径段计数，段内的点号按字段名处理。
+    #[track_caller]
+    pub fn assert_json_count_at_segments(&self, count: usize, segments: &[&str]) -> &Self {
+        assert!(
+            segments.len() <= crate::support::DATA_MAX_DEPTH,
+            "JSON 路径深度超过支持范围{}",
+            self.response_diagnostic()
+        );
+        let value = crate::support::data_read(self.json_value(), segments);
+        self.check_json_count(count, value, segments)
+    }
+
+    #[track_caller]
+    fn check_json_count(
+        &self,
+        count: usize,
+        value: Option<Value>,
+        path: impl std::fmt::Debug,
+    ) -> &Self {
+        let actual = match value {
+            Some(Value::Array(items)) => items.len(),
+            Some(Value::Object(items)) => items.len(),
             _ => panic!(
-                "JSON 路径 {key:?} 不是可计数的数组或对象{}",
+                "JSON 路径 {path:?} 不是可计数的数组或对象{}",
                 self.response_diagnostic()
             ),
         };

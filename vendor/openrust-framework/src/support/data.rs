@@ -2,7 +2,7 @@
 
 use serde_json::{Map, Value};
 
-pub(super) fn read(value: &Value, parts: &[&str]) -> Option<Value> {
+pub(crate) fn read(value: &Value, parts: &[&str]) -> Option<Value> {
     let Some((&part, rest)) = parts.split_first() else {
         return Some(value.clone());
     };
