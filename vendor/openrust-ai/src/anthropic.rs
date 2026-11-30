@@ -182,7 +182,7 @@ impl AnthropicTextProvider {
                 &body,
                 stream,
                 prompt.text.timeout,
-                false,
+                None,
             )
             .await
     }
@@ -402,7 +402,7 @@ impl StepTextGateway for AnthropicTextProvider {
                     &body,
                     false,
                     prompt.text.timeout,
-                    false,
+                    None,
                 )
                 .await?
                 .json()
@@ -432,7 +432,7 @@ impl StepTextGateway for AnthropicTextProvider {
                     &body,
                     true,
                     prompt.text.timeout,
-                    false,
+                    None,
                 )
                 .await?;
             if !crate::streaming::is_event_stream(&response) {

@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::{
     AiError, AiResult, ModelCatalog, TextEndpoint, TextModelTier,
     models::ListedModel,
-    text::{send_with_retry_after, transport_error},
+    text::{OpenAiProtocol, send_with_retry_after, transport_error},
 };
 
 #[derive(Default, Deserialize)]
@@ -629,14 +629,14 @@ impl Connection {
         body: &impl Serialize,
         stream: bool,
         timeout: Option<Duration>,
-        xai: bool,
+        protocol: Option<OpenAiProtocol>,
     ) -> AiResult<Response> {
-        send_with_retry_after(endpoint, || async {
+        send_with_retry_after(endpoint, protocol, || async {
             let request = self
                 .request(timeout)?
                 .distinguish_connection_setup_failure();
             let response = Self::post(request, endpoint, body, stream).await?;
-            if xai
+            if matches!(protocol, Some(OpenAiProtocol::Xai))
                 && response.status() == http::StatusCode::BAD_REQUEST
                 && response.json::<Value>().is_ok_and(|body| {
                     body["error"]

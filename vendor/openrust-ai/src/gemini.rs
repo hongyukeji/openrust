@@ -75,7 +75,7 @@ impl GeminiTextProvider {
         body: &Value,
         timeout: Option<Duration>,
     ) -> AiResult<Response> {
-        send_with_retry_after(endpoint, || async {
+        send_with_retry_after(endpoint, None, || async {
             let (request, path) = self.model_request(endpoint, model, timeout)?;
             request
                 .distinguish_connection_setup_failure()

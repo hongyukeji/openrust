@@ -1029,7 +1029,7 @@ impl OpenAiTextProvider {
                 body,
                 stream,
                 timeout,
-                matches!(self.protocol, OpenAiProtocol::Xai),
+                Some(self.protocol),
             )
             .await
             .map_err(|error| self.protocol.classify_capacity(error))
@@ -1855,13 +1855,14 @@ fn schema_format(output: &StructuredOutput<'_>) -> ResponseFormatJsonSchema {
 /// 按上游给出的短等待时间重试一次当前文本请求。
 pub(crate) async fn send_with_retry_after<F>(
     endpoint: TextEndpoint,
+    protocol: Option<OpenAiProtocol>,
     send: impl Fn() -> F,
 ) -> AiResult<Response>
 where
     F: std::future::Future<Output = AiResult<Response>>,
 {
     let response = send().await?;
-    let Some(seconds) = retry_after_seconds(endpoint, &response) else {
+    let Some(seconds) = retry_after_seconds(endpoint, protocol, &response) else {
         return validate_text_response(endpoint, response);
     };
     drop(response);
@@ -1869,7 +1870,11 @@ where
     validate_text_response(endpoint, send().await?)
 }
 
-fn retry_after_seconds(endpoint: TextEndpoint, response: &Response) -> Option<u64> {
+fn retry_after_seconds(
+    endpoint: TextEndpoint,
+    protocol: Option<OpenAiProtocol>,
+    response: &Response,
+) -> Option<u64> {
     if response
         .headers()
         .get("x-should-retry")
@@ -1880,6 +1885,7 @@ fn retry_after_seconds(endpoint: TextEndpoint, response: &Response) -> Option<u6
     let status = response.status().as_u16();
     if status != 429
         && !crate::error::provider_overloaded(status)
+        && !protocol.is_some_and(|protocol| protocol.capacity_exceeded(status))
         && !(endpoint == TextEndpoint::Messages && status == 529)
     {
         return None;
@@ -2282,10 +2288,47 @@ mod retry_tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     #[tokio::test]
+    async fn flex_capacity_honors_short_retry_only_for_groq() {
+        for (protocol, retry_after, disposition, expected_calls) in [
+            (OpenAiProtocol::Groq, "0", None, 2),
+            (OpenAiProtocol::Groq, "0", Some("false"), 1),
+            (OpenAiProtocol::Groq, "11", None, 1),
+            (OpenAiProtocol::ChatCompletions, "0", None, 1),
+        ] {
+            let calls = AtomicUsize::new(0);
+            let error =
+                send_with_retry_after(TextEndpoint::ChatCompletions, Some(protocol), || async {
+                    calls.fetch_add(1, Ordering::Relaxed);
+                    let mut headers = HeaderMap::new();
+                    headers.insert(
+                        http::header::RETRY_AFTER,
+                        HeaderValue::from_static(retry_after),
+                    );
+                    if let Some(disposition) = disposition {
+                        headers.insert("x-should-retry", HeaderValue::from_static(disposition));
+                    }
+                    Ok(Response::new(
+                        StatusCode::from_u16(498).unwrap(),
+                        headers,
+                        "{}",
+                    ))
+                })
+                .await
+                .err()
+                .expect("夹具始终返回容量错误");
+            assert_eq!(calls.load(Ordering::Relaxed), expected_calls);
+            assert_eq!(
+                protocol.classify_capacity(error).allows_provider_failover(),
+                matches!(protocol, OpenAiProtocol::Groq)
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn explicit_no_retry_overrides_retry_after() {
         for (disposition, expected_calls) in [(Some("false"), 1), (None, 2)] {
             let calls = AtomicUsize::new(0);
-            let result = send_with_retry_after(TextEndpoint::ChatCompletions, || async {
+            let result = send_with_retry_after(TextEndpoint::ChatCompletions, None, || async {
                 let index = calls.fetch_add(1, Ordering::Relaxed);
                 let mut headers = HeaderMap::new();
                 headers.insert(http::header::RETRY_AFTER, HeaderValue::from_static("0"));
@@ -2316,7 +2359,7 @@ mod retry_tests {
             (json!({"error":{"code":"slow_down"}}), 2),
         ] {
             let calls = AtomicUsize::new(0);
-            let error = send_with_retry_after(TextEndpoint::Responses, || async {
+            let error = send_with_retry_after(TextEndpoint::Responses, None, || async {
                 calls.fetch_add(1, Ordering::Relaxed);
                 let mut headers = HeaderMap::new();
                 headers.insert(http::header::RETRY_AFTER, HeaderValue::from_static("0"));
