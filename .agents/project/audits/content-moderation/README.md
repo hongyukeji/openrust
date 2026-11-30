@@ -388,3 +388,5 @@ Windows x64 九扩展 Release 候选 `d50065ec2` 在独立 SQLite 副本通过 `
 复用冻结提交 `6a7874a3c` 的九扩展 Release 镜像，在 Windows x64 Docker Desktop 的 Linux ARM64 仿真环境中补验并发清理。从空 SQLite 执行 58 项迁移。每轮四个独立 Artisan 容器各最多清理两条，三轮按到期顺序共移除 11 条到期墓碑，命令报告合计与数据库删除量一致。未到期墓碑及其他租户、其他应用的到期墓碑均保留，清空后并发重跑全部报告零条。日志见 `target/tmp/goal-extension-linux-current-release/moderation-tombstone-arm64.log`。真实供应商回调和跨物理主机验收仍按 CM-04 跟踪。
 
 同一 Linux ARM64 候选在独立 SQLite 库补验迁移回滚门禁。两个租户均有到期墓碑时，回滚被拒绝。仅清理第一个租户后仍拒绝，两次均保留墓碑和迁移账本。分别清理两个租户后，指定回滚只移除墓碑表及对应迁移记录。重新迁移恢复空表和原有 58 项账本，重跑无待迁移项，SQLite 完整性检查通过。首轮夹具沿用了后来调整过的 Windows 包路径，导致迁移被跳过。改用冻结镜像登记的路径后全轮通过。日志见 `target/tmp/goal-extension-linux-current-release/moderation-tombstone-rollback-arm64.log`。
+
+同一 ARM64 仿真候选在隔离 PostgreSQL 18.7 和 MySQL 8.4.13 上各完成 58 项迁移。先清理第二个租户的到期墓碑。第一个租户未到期的墓碑仍保留，清理返回零，指定回滚失败且保留原迁移账本。夹具将剩余墓碑设为到期后，清理返回一条，指定回滚只移除墓碑表及相应记录。重新迁移在两库都恢复了空表和完整账本，重复执行无待迁移项。两套数据库容器和隔离网络均已回收。日志见 `target/tmp/goal-extension-linux-current-release/moderation-tombstone-rollback-arm64-{pgsql,mysql}.log`。
