@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "OpenAI 组织成本报表包含无效时间桶、项目或金额",
+  "billing_upstream_status": "OpenAI 组织成本接口返回 :status",
+  "billing_upstream_cursor_invalid": "OpenAI 组织成本报表分页游标无效",
   "billing_checkpoint_storage_failed": "无法保存或读取组织成本分页断点",
   "billing_checkpoint_invalid": "组织成本分页断点内容无效",
   "usage_scope_invalid": "调用方作用域必须为 64 位十六进制值",

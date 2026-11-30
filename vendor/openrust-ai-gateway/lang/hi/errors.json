@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "OpenAI संगठन लागत रिपोर्ट में अमान्य समय खंड, प्रोजेक्ट या राशि है।",
+  "billing_upstream_status": "OpenAI संगठन लागत एंडपॉइंट ने HTTP :status लौटाया।",
+  "billing_upstream_cursor_invalid": "OpenAI संगठन लागत रिपोर्ट का पृष्ठ कर्सर अमान्य है।",
   "billing_checkpoint_storage_failed": "संगठन लागत रिपोर्ट की पुनर्प्राप्ति स्थिति सहेजी या पढ़ी नहीं जा सकी।",
   "billing_checkpoint_invalid": "संगठन लागत रिपोर्ट की पुनर्प्राप्ति स्थिति में अमान्य डेटा है।",
   "usage_scope_invalid": "कॉलर के स्कोप में 64 हेक्साडेसिमल अंक होने चाहिए।",

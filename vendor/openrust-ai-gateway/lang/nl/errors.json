@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "Het OpenAI-organisatiekostenrapport bevat een ongeldig tijdvak, project of bedrag.",
+  "billing_upstream_status": "Het endpoint voor OpenAI-organisatiekosten retourneerde HTTP :status.",
+  "billing_upstream_cursor_invalid": "De pagineringscursor van het OpenAI-organisatiekostenrapport is ongeldig.",
   "billing_checkpoint_storage_failed": "Het hervattingspunt van het kostenrapport van de organisatie kon niet worden opgeslagen of gelezen.",
   "billing_checkpoint_invalid": "Het hervattingspunt van het kostenrapport van de organisatie bevat ongeldige gegevens.",
   "usage_scope_invalid": "Het bereik van de aanroeper moet uit 64 hexadecimale cijfers bestaan.",

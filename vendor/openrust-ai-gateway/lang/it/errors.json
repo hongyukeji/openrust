@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "Il report dei costi dell’organizzazione OpenAI contiene un intervallo, un progetto o un importo non valido.",
+  "billing_upstream_status": "L’endpoint dei costi dell’organizzazione OpenAI ha restituito HTTP :status.",
+  "billing_upstream_cursor_invalid": "Il cursore di paginazione del report dei costi dell’organizzazione OpenAI non è valido.",
   "billing_checkpoint_storage_failed": "Impossibile salvare o leggere il punto di ripresa del report dei costi dell’organizzazione.",
   "billing_checkpoint_invalid": "Il punto di ripresa del report dei costi dell’organizzazione contiene dati non validi.",
   "usage_scope_invalid": "L’ambito del chiamante deve contenere 64 cifre esadecimali.",

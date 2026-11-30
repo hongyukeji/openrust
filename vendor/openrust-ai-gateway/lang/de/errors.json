@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "Der OpenAI-Organisationskostenbericht enthält ein ungültiges Zeitintervall, Projekt oder einen ungültigen Betrag.",
+  "billing_upstream_status": "Der Endpunkt für OpenAI-Organisationskosten hat HTTP :status zurückgegeben.",
+  "billing_upstream_cursor_invalid": "Der Seitencursor des OpenAI-Organisationskostenberichts ist ungültig.",
   "billing_checkpoint_storage_failed": "Der Fortsetzungspunkt für den Organisationskostenbericht konnte nicht gespeichert oder gelesen werden.",
   "billing_checkpoint_invalid": "Der Fortsetzungspunkt für den Organisationskostenbericht enthält ungültige Daten.",
   "usage_scope_invalid": "Der Geltungsbereich des Aufrufers muss aus 64 Hexadezimalzeichen bestehen.",

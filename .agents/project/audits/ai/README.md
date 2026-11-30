@@ -1105,6 +1105,8 @@ AI 服务提供者将 18 种 BCP 47 语言的默认工具文案作为包资源�
 
 OpenAI 组织成本拉取按执行语言显示分页断点读写失败、断点内容无效及账单导入失败。Windows x64 Release 通过未迁移的 SQLite、损坏的断点和已完成断点后的本地导入失败验证三类提示。60 次调用覆盖 18 种内置语言、法语应用覆写和瑞典语回退英语，均返回退出码 1。后两类失败均保留原断点记录。证据见 `target/tmp/ai-s20-cost-checkpoints/` 下的 `before.log`、`build.log`、`after.log` 和 `localized-artisan-checkpoints.json`。
 
+OpenAI 组织成本报表的上游 HTTP 状态、无效报表和分页游标错误使用命令语言。Windows x64 Release 通过 `openai_cost_pull_retries_a_day_and_imports_corrections` 的 Artisan 夹具验证英语文案、HTTP 503 原值、重复游标、非本项目报表、断点恢复和更正版本导入。18 语资源均包含三条诊断及对应的状态占位符。运行日志见 `target/tmp/ai-s20-cost-upstream/windows-release.log`。
+
 ### AI-02 流式 UI 错误文案
 
 Vercel 和 AG-UI 在构造 HTTP 响应时解析当前语言，异步消费正文期间使用该译文。上游错误仍以通用提示显示，Vercel 的 `error`、`errorText` 和 `[DONE]` 以及 AG-UI 的 `RUN_ERROR`、`message` 和运行标识沿用协议约定。应用可覆写 `ai::errors.stream`。

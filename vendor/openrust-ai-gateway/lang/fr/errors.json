@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "Le rapport de coûts de l’organisation OpenAI contient une période, un projet ou un montant invalide.",
+  "billing_upstream_status": "Le point d’accès aux coûts de l’organisation OpenAI a renvoyé HTTP :status.",
+  "billing_upstream_cursor_invalid": "Le curseur de pagination du rapport de coûts de l’organisation OpenAI est invalide.",
   "billing_checkpoint_storage_failed": "Impossible d’enregistrer ou de lire le point de reprise du rapport de coûts de l’organisation.",
   "billing_checkpoint_invalid": "Le point de reprise du rapport de coûts de l’organisation contient des données invalides.",
   "usage_scope_invalid": "La portée de l’appelant doit comporter 64 chiffres hexadécimaux.",

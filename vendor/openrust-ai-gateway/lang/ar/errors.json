@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "يتضمن تقرير تكاليف المؤسسة من OpenAI فترة زمنية أو مشروعًا أو مبلغًا غير صالح.",
+  "billing_upstream_status": "أعادت نقطة نهاية تكاليف المؤسسة من OpenAI حالة HTTP :status.",
+  "billing_upstream_cursor_invalid": "مؤشر ترقيم صفحات تقرير تكاليف المؤسسة من OpenAI غير صالح.",
   "billing_checkpoint_storage_failed": "تعذّر حفظ نقطة استئناف تقرير تكاليف المؤسسة أو قراءتها.",
   "billing_checkpoint_invalid": "محتوى نقطة الاستئناف لتقرير تكاليف المؤسسة غير صالح.",
   "usage_scope_invalid": "يجب أن يتكون نطاق المستدعي من 64 خانة سداسية عشرية.",

@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "Báo cáo chi phí tổ chức OpenAI chứa khoảng thời gian, dự án hoặc số tiền không hợp lệ.",
+  "billing_upstream_status": "Điểm cuối chi phí tổ chức OpenAI trả về HTTP :status.",
+  "billing_upstream_cursor_invalid": "Con trỏ phân trang của báo cáo chi phí tổ chức OpenAI không hợp lệ.",
   "billing_checkpoint_storage_failed": "Không thể lưu hoặc đọc điểm tiếp tục của báo cáo chi phí tổ chức.",
   "billing_checkpoint_invalid": "Điểm tiếp tục của báo cáo chi phí tổ chức chứa dữ liệu không hợp lệ.",
   "usage_scope_invalid": "Phạm vi của bên gọi phải có 64 chữ số thập lục phân.",

@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "OpenAI 조직 비용 보고서에 유효하지 않은 시간 구간, 프로젝트 또는 금액이 있습니다.",
+  "billing_upstream_status": "OpenAI 조직 비용 엔드포인트가 HTTP :status를 반환했습니다.",
+  "billing_upstream_cursor_invalid": "OpenAI 조직 비용 보고서의 페이지 커서가 유효하지 않습니다.",
   "billing_checkpoint_storage_failed": "조직 비용 보고서의 재개 지점을 저장하거나 읽을 수 없습니다.",
   "billing_checkpoint_invalid": "조직 비용 보고서의 재개 지점에 유효하지 않은 데이터가 있습니다.",
   "usage_scope_invalid": "호출자 범위는 64자리 16진수여야 합니다.",

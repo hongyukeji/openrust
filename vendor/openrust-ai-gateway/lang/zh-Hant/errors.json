@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "OpenAI 組織成本報表包含無效的時間區段、專案或金額",
+  "billing_upstream_status": "OpenAI 組織成本端點回傳 HTTP :status",
+  "billing_upstream_cursor_invalid": "OpenAI 組織成本報表的分頁游標無效",
   "billing_checkpoint_storage_failed": "無法儲存或讀取組織成本分頁中斷點",
   "billing_checkpoint_invalid": "組織成本分頁中斷點內容無效",
   "usage_scope_invalid": "呼叫端範圍須為 64 位十六進位值",

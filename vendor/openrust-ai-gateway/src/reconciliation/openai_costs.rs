@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
 use crate::{
-    aggregate_costs::CostTotal, billing::Amount, localization::error as localized_error,
+    aggregate_costs::CostTotal,
+    billing::Amount,
+    localization::{error as localized_error, error_with},
     managed_keys::text,
 };
 
@@ -67,7 +69,10 @@ pub(crate) struct Pull<'a> {
 }
 
 fn invalid() -> ConsoleError {
-    ConsoleError::new("OpenAI 组织成本报表包含无效时间桶、项目或金额")
+    ConsoleError::new(localized_error(
+        "billing_upstream_invalid",
+        "OpenAI 组织成本报表包含无效时间桶、项目或金额",
+    ))
 }
 
 // 按供应商 JSON 原始数字计算，避免经过二进制浮点数。
@@ -195,9 +200,11 @@ pub(crate) async fn fetch_and_import(
             .await
             .map_err(|_| ConsoleError::new("无法读取 OpenAI 组织成本报表"))?;
         if !response.status().is_success() {
-            return Err(ConsoleError::new(format!(
-                "OpenAI 组织成本接口返回 {}",
-                response.status().as_u16()
+            let status = response.status().as_u16();
+            return Err(ConsoleError::new(error_with(
+                "billing_upstream_status",
+                &[("status".into(), status.to_string())].into(),
+                &format!("OpenAI 组织成本接口返回 {status}"),
             )));
         }
         let page: Page = response.json().map_err(|_| invalid())?;
@@ -233,7 +240,12 @@ pub(crate) async fn fetch_and_import(
             {
                 checkpoint.cursor = Some(next);
             }
-            _ => return Err(ConsoleError::new("OpenAI 组织成本报表分页游标无效")),
+            _ => {
+                return Err(ConsoleError::new(localized_error(
+                    "billing_upstream_cursor_invalid",
+                    "OpenAI 组织成本报表分页游标无效",
+                )));
+            }
         }
         let payload = serde_json::to_string(&checkpoint).map_err(|_| invalid())?;
         row()

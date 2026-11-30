@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "OpenAI kuruluş maliyet raporu geçersiz bir zaman aralığı, proje veya tutar içeriyor.",
+  "billing_upstream_status": "OpenAI kuruluş maliyetleri uç noktası HTTP :status döndürdü.",
+  "billing_upstream_cursor_invalid": "OpenAI kuruluş maliyet raporunun sayfalama imleci geçersiz.",
   "billing_checkpoint_storage_failed": "Kuruluş maliyet raporunun devam noktası kaydedilemedi veya okunamadı.",
   "billing_checkpoint_invalid": "Kuruluş maliyet raporunun devam noktası geçersiz veri içeriyor.",
   "usage_scope_invalid": "Çağıranın kapsamı 64 onaltılık basamak içermelidir.",

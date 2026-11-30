@@ -1,4 +1,7 @@
 {
+  "billing_upstream_invalid": "รายงานต้นทุนองค์กรของ OpenAI มีช่วงเวลา โปรเจกต์ หรือจำนวนเงินที่ไม่ถูกต้อง",
+  "billing_upstream_status": "ปลายทางต้นทุนองค์กรของ OpenAI ส่งคืน HTTP :status",
+  "billing_upstream_cursor_invalid": "เคอร์เซอร์แบ่งหน้าของรายงานต้นทุนองค์กรของ OpenAI ไม่ถูกต้อง",
   "billing_checkpoint_storage_failed": "ไม่สามารถบันทึกหรืออ่านจุดดำเนินการต่อของรายงานต้นทุนองค์กรได้",
   "billing_checkpoint_invalid": "จุดดำเนินการต่อของรายงานต้นทุนองค์กรมีข้อมูลไม่ถูกต้อง",
   "usage_scope_invalid": "ขอบเขตของผู้เรียกต้องมีเลขฐานสิบหก 64 หลัก",

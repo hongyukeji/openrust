@@ -89,6 +89,10 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     ];
     let failed = app.artisan(run).await;
     assert_ne!(failed.status, 0);
+    assert_eq!(
+        failed.stderr.trim(),
+        "The OpenAI organization costs endpoint returned HTTP 503."
+    );
     let db = app
         .app()
         .make::<openrust::database::DatabaseManager>()
@@ -155,7 +159,10 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     assert_eq!(calls.load(Ordering::SeqCst), 11);
     let cycle = app.artisan(run.into_iter().chain(["--revision=4"])).await;
     assert_ne!(cycle.status, 0);
-    assert!(cycle.stderr.contains("分页游标无效"), "{}", cycle.stderr);
+    assert_eq!(
+        cycle.stderr.trim(),
+        "The OpenAI organization cost report pagination cursor is invalid."
+    );
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 3);
     assert_eq!(
         db.table("ai_gateway_cost_pull_checkpoints")
@@ -165,10 +172,9 @@ async fn openai_cost_pull_retries_a_day_and_imports_corrections() -> TestResult 
     );
     let foreign = app.artisan(run.into_iter().chain(["--revision=4"])).await;
     assert_ne!(foreign.status, 0);
-    assert!(
-        foreign.stderr.contains("无效时间桶、项目或金额"),
-        "{}",
-        foreign.stderr
+    assert_eq!(
+        foreign.stderr.trim(),
+        "The OpenAI organization cost report contains an invalid time bucket, project, or amount."
     );
     assert_eq!(db.table("ai_gateway_cost_reports").count("*").await?, 3);
     assert_eq!(
