@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "Het ID van de leveranciersfactuur moet uit 64 hexadecimale cijfers bestaan.",
+  "billing_report_unreadable": "De leveranciersfactuur kon niet worden gelezen.",
+  "billing_report_not_found": "De leveranciersfactuur is niet gevonden.",
+  "billing_period_total_failed": "De totalen voor de factureringsperiode konden niet worden berekend.",
   "billing_utc_midnight": "Geef de factuurdatum op als Unix-seconden om middernacht UTC.",
   "billing_utc_day_complete": "Voor het ophalen van een organisatierapport moet de UTC-dag zijn afgelopen.",
   "billing_pull_scope_invalid": "Het project, de verbinding met de provider of de uitvoerder voor de audit is ongeldig.",

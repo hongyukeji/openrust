@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "ID tagihan penyedia harus berisi 64 digit heksadesimal.",
+  "billing_report_unreadable": "Catatan tagihan penyedia tidak dapat dibaca.",
+  "billing_report_not_found": "Catatan tagihan penyedia tidak ditemukan.",
+  "billing_period_total_failed": "Total periode penagihan tidak dapat dihitung.",
   "billing_utc_midnight": "Tentukan tanggal penagihan sebagai detik Unix pada tengah malam UTC.",
   "billing_utc_day_complete": "Pengambilan laporan organisasi memerlukan hari UTC yang telah berakhir.",
   "billing_pull_scope_invalid": "Proyek, koneksi ke penyedia, atau pelaku audit tidak valid.",

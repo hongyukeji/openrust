@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "Die ID der Anbieterrechnung muss aus 64 Hexadezimalzeichen bestehen.",
+  "billing_report_unreadable": "Die Anbieterrechnung konnte nicht gelesen werden.",
+  "billing_report_not_found": "Die Anbieterrechnung wurde nicht gefunden.",
+  "billing_period_total_failed": "Die Summen für den Abrechnungszeitraum konnten nicht berechnet werden.",
   "billing_utc_midnight": "Geben Sie das Datum als Unix-Zeit in Sekunden um Mitternacht UTC an.",
   "billing_utc_day_complete": "Für den Abruf des Organisationsberichts muss der UTC-Tag abgeschlossen sein.",
   "billing_pull_scope_invalid": "Projekt, Anbieter-Verbindung oder ausführende Person für das Audit ist ungültig.",

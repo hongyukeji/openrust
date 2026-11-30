@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "공급업체 청구서 ID는 64자리 16진수여야 합니다.",
+  "billing_report_unreadable": "공급업체 청구서 기록을 읽을 수 없습니다.",
+  "billing_report_not_found": "공급업체 청구서 기록을 찾을 수 없습니다.",
+  "billing_period_total_failed": "청구 기간의 합계를 계산할 수 없습니다.",
   "billing_utc_midnight": "청구 날짜는 UTC 자정의 Unix 초로 지정하세요.",
   "billing_utc_day_complete": "조직 보고서를 가져오려면 종료된 UTC 날짜를 지정해야 합니다.",
   "billing_pull_scope_invalid": "프로젝트, 업스트림 연결 또는 감사용 작업 수행자가 유효하지 않습니다.",

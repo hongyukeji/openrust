@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "プロバイダーの請求書 ID は 64 桁の 16 進数で指定してください。",
+  "billing_report_unreadable": "プロバイダーの請求書レコードを読み取れませんでした。",
+  "billing_report_not_found": "プロバイダーの請求書レコードが見つかりませんでした。",
+  "billing_period_total_failed": "請求期間の合計を計算できませんでした。",
   "billing_utc_midnight": "請求日は UTC の午前 0 時を表す Unix 秒で指定してください。",
   "billing_utc_day_complete": "組織レポートを取得するには、終了済みの UTC 日付を指定してください。",
   "billing_pull_scope_invalid": "プロジェクト、上流接続、または監査用の操作者が無効です。",

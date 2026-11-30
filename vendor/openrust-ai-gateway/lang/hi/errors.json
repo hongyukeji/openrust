@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "प्रदाता के बिल की ID में 64 हेक्साडेसिमल अंक होने चाहिए।",
+  "billing_report_unreadable": "प्रदाता के बिल का रिकॉर्ड पढ़ा नहीं जा सका।",
+  "billing_report_not_found": "प्रदाता के बिल का रिकॉर्ड नहीं मिला।",
+  "billing_period_total_failed": "बिलिंग अवधि के कुल की गणना नहीं हो सकी।",
   "billing_utc_midnight": "बिलिंग की तारीख UTC मध्यरात्रि के Unix सेकंड में दें।",
   "billing_utc_day_complete": "संगठन की रिपोर्ट प्राप्त करने के लिए UTC दिन समाप्त होना चाहिए।",
   "billing_pull_scope_invalid": "प्रोजेक्ट, अपस्ट्रीम कनेक्शन या ऑडिट के लिए दिया गया ऑपरेटर अमान्य है।",

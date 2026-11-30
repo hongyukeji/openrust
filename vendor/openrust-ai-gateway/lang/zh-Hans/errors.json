@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "供应商账单 ID 必须为 64 位十六进制值",
+  "billing_report_unreadable": "无法读取供应商账单记录",
+  "billing_report_not_found": "未找到供应商账单记录",
+  "billing_period_total_failed": "无法计算账期合计",
   "billing_utc_midnight": "账期日期须为 UTC 午夜 Unix 秒",
   "billing_utc_day_complete": "组织报表拉取需要已结束的 UTC 日期",
   "billing_pull_scope_invalid": "无效的项目、上游连接或审计操作者",

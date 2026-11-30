@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "Sağlayıcı faturası kimliği 64 onaltılık basamak içermelidir.",
+  "billing_report_unreadable": "Sağlayıcı faturası kaydı okunamadı.",
+  "billing_report_not_found": "Sağlayıcı faturası kaydı bulunamadı.",
+  "billing_period_total_failed": "Fatura dönemi toplamları hesaplanamadı.",
   "billing_utc_midnight": "Fatura tarihini UTC gece yarısına karşılık gelen Unix saniyesi olarak belirtin.",
   "billing_utc_day_complete": "Kuruluş raporunu almak için UTC gününün tamamlanmış olması gerekir.",
   "billing_pull_scope_invalid": "Proje, sağlayıcı bağlantısı veya denetim için belirtilen işlem sahibi geçersiz.",

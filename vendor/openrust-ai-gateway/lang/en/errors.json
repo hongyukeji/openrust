@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "The supplier bill ID must contain 64 hexadecimal digits.",
+  "billing_report_unreadable": "Unable to read the supplier bill record.",
+  "billing_report_not_found": "The supplier bill record was not found.",
+  "billing_period_total_failed": "Unable to calculate the billing period totals.",
   "billing_utc_midnight": "Specify the billing date as Unix seconds at midnight UTC.",
   "billing_utc_day_complete": "Pulling an organization report requires a completed UTC day.",
   "billing_pull_scope_invalid": "The project, upstream connection, or audit actor is invalid.",

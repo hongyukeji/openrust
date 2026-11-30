@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "El ID de la factura del proveedor debe contener 64 dígitos hexadecimales.",
+  "billing_report_unreadable": "No se pudo leer el registro de la factura del proveedor.",
+  "billing_report_not_found": "No se encontró el registro de la factura del proveedor.",
+  "billing_period_total_failed": "No se pudieron calcular los totales del período de facturación.",
   "billing_utc_midnight": "Indica la fecha de facturación en segundos Unix a medianoche UTC.",
   "billing_utc_day_complete": "Para obtener un informe de la organización, el día UTC debe haber terminado.",
   "billing_pull_scope_invalid": "El proyecto, la conexión al proveedor o el responsable para la auditoría no es válido.",

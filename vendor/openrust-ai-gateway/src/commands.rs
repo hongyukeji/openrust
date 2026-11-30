@@ -236,12 +236,27 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                 let store = usage_store(&gateway)?;
                 let id = argument(input, "id")
                     .filter(|id| id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                    .ok_or_else(|| ConsoleError::new("供应商账单 ID 必须为 64 位十六进制值"))?;
+                    .ok_or_else(|| {
+                        ConsoleError::new(localized_error(
+                            "billing_report_id_invalid",
+                            "供应商账单 ID 必须为 64 位十六进制值",
+                        ))
+                    })?;
                 let report = store
                     .cost_report(id.to_ascii_lowercase())
                     .await
-                    .map_err(|_| ConsoleError::new("无法读取供应商账单记录"))?
-                    .ok_or_else(|| ConsoleError::new("未找到供应商账单记录"))?;
+                    .map_err(|_| {
+                        ConsoleError::new(localized_error(
+                            "billing_report_unreadable",
+                            "无法读取供应商账单记录",
+                        ))
+                    })?
+                    .ok_or_else(|| {
+                        ConsoleError::new(localized_error(
+                            "billing_report_not_found",
+                            "未找到供应商账单记录",
+                        ))
+                    })?;
                 write_json(output, json!(report))?;
                 Ok(0)
             })
@@ -274,10 +289,12 @@ pub(crate) fn register() -> Result<(), ConsoleError> {
                     })?;
                 let gateway = command_gateway()?;
                 let store = usage_store(&gateway)?;
-                let totals = store
-                    .billing_period(start, end)
-                    .await
-                    .map_err(|_| ConsoleError::new("无法计算账期合计"))?;
+                let totals = store.billing_period(start, end).await.map_err(|_| {
+                    ConsoleError::new(localized_error(
+                        "billing_period_total_failed",
+                        "无法计算账期合计",
+                    ))
+                })?;
                 write_json(output, json!({"start":start,"end":end,"totals":totals}))?;
                 Ok(0)
             })

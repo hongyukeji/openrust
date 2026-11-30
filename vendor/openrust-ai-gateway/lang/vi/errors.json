@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "Mã hóa đơn của nhà cung cấp phải có 64 chữ số thập lục phân.",
+  "billing_report_unreadable": "Không thể đọc bản ghi hóa đơn của nhà cung cấp.",
+  "billing_report_not_found": "Không tìm thấy bản ghi hóa đơn của nhà cung cấp.",
+  "billing_period_total_failed": "Không thể tính tổng cho kỳ thanh toán.",
   "billing_utc_midnight": "Chỉ định ngày thanh toán bằng số giây Unix tại nửa đêm UTC.",
   "billing_utc_day_complete": "Chỉ có thể lấy báo cáo tổ chức cho ngày UTC đã kết thúc.",
   "billing_pull_scope_invalid": "Dự án, kết nối nhà cung cấp hoặc người thực hiện cho mục đích kiểm toán không hợp lệ.",

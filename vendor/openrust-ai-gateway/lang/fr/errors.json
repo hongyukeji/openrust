@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "L’identifiant de la facture du fournisseur doit comporter 64 chiffres hexadécimaux.",
+  "billing_report_unreadable": "Impossible de lire la facture du fournisseur.",
+  "billing_report_not_found": "La facture du fournisseur est introuvable.",
+  "billing_period_total_failed": "Impossible de calculer les totaux de la période de facturation.",
   "billing_utc_midnight": "Indiquez la date de facturation en secondes Unix à minuit UTC.",
   "billing_utc_day_complete": "La récupération du rapport d’organisation exige une journée UTC terminée.",
   "billing_pull_scope_invalid": "Le projet, la connexion au fournisseur ou l’auteur de l’opération d’audit est invalide.",

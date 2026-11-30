@@ -1,4 +1,8 @@
 {
+  "billing_report_id_invalid": "供應商帳單 ID 須為 64 位十六進位值",
+  "billing_report_unreadable": "無法讀取供應商帳單記錄",
+  "billing_report_not_found": "找不到供應商帳單記錄",
+  "billing_period_total_failed": "無法計算帳期合計",
   "billing_utc_midnight": "帳期日期須為 UTC 午夜 Unix 秒",
   "billing_utc_day_complete": "擷取組織報表需要已結束的 UTC 日期",
   "billing_pull_scope_invalid": "無效的專案、上游連線或稽核操作者",
