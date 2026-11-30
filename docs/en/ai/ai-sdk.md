@@ -97,6 +97,10 @@ For built-in text protocols, the SDK retries the same request once when a rate l
 
 The SDK applies this short retry to Groq Flex HTTP 498. An explicit `x-should-retry: false` suppresses the same-connection retry.
 
+On HTTP 429, a valid `retry-after-ms` takes precedence over `Retry-After`. A delay above 10 seconds skips the same-connection retry. The Mistral driver classifies HTTP 429 codes `3505` and `3801` as model overload.
+
+For Bedrock ConverseStream, a retryable exception in the first upstream event can trigger failover. An exception after text has been delivered preserves that text and returns a classified error.
+
 Anthropic Messages can retry or fail over on HTTP 529 and fail over on credit errors recognized by the SDK. Applications can match `AiError::ProviderOverloaded` or `AiError::ProviderInsufficientCredits` to read the HTTP status. The error omits the upstream body.
 
 ### Agent prompt events {#agent-prompt-events}

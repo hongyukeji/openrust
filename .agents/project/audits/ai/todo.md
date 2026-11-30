@@ -564,6 +564,7 @@
   - [x] 离线交叉复核 F05、F06 和 F07 的 Matrix 记录，验证工具调用 ID 连续、结构化输出配置、三轮响应与 Sub2API 管理账本用量相符，以及本地网关每次尝试只记一笔成本和应收。证据见 `target/tmp/ai-f03-1d24ab7ba/f08-matrix-verify.log`。
   - [ ] 2026-11-29 使用授权管理员账号复核 `gpt-6.1-sol` 账本和最近 100 条用量，接口返回费用分项、标准费用、实收费用及倍率。三个活跃上游均为 OpenAI OAuth 账号。SDK 直连 Matrix 证据使用合成上游。跨链路对账仍需同一任务的 SDK 真实直连记录及独立的供应商账单。字段清单见 E01 实测证据。
 - [ ] **F09 三语文档与能力矩阵**。对照同一正式候选核对配置、发布说明、支持及拒绝边界和 18 语运行时入口，完成站点与相关浏览器检查。
+  - [x] 三语 SDK 文档同步 Bedrock 首个流内异常、Mistral 429 容量分类及 `retry-after-ms` 优先级。以 `46be971fb` 的隔离快照叠加三份文档改动，Node.js 24 构建和 Chrome 桌面与移动端 12 项通过，`/` 与 `/docs/` 下六组三语导航各通过 21 个支持边界页面检查。证据见 `target/tmp/ai-f09-failover-refresh/` 下的 `docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。后续 Release 制品仍待同一候选复验。
   - [x] 固定源码 `0cb672fff` 的三语站点通过 Node.js 24 构建和 Chrome 12 项桌面及移动端检查。根路径及 `/docs/` 的六组三语全导航均通过，各覆盖 21 个支持边界页面。验收日志见 `target/tmp/ai-f09-candidate/` 下的 `docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。
   - [x] 同一固定源码 `0cb672fff` 的 Windows x64 Release 制品通过配置缓存、26 个 Artisan 命令的 18 语帮助矩阵（468 项）、18 语 HTTP 鉴权文案和未知语言回退。四种运行时路由开关组合在缓存前后一致，启用时有 89 条默认路由及 39 条可选根路径，39 条别名逐条匹配三语 SDK 页面。构建、制品 SHA-256 和复验日志见 `target/tmp/ai-f09-candidate/`。
   - [x] 同一制品通过 43 个回环验收夹具，覆盖 Responses 持久状态、压缩、后台结算和 WebSocket 重连，模型目录、计数、异步图片、Gemini 缓存与批次、Vertex 批次及 xAI 媒体来源拒绝。复跑修正了三个旧夹具的取消状态查询顺序、图片结果用量与 WebSocket 制品路径。逐项日志与结果索引见 `target/tmp/ai-f09-candidate/capabilities/verified-fixtures.json`。

@@ -97,6 +97,10 @@ let answer = responder.prompt("What can I do next?").await?;
 
 Groq Flex 回傳 HTTP 498 時也適用短重試。上游明確回傳 `x-should-retry: false` 時跳過同一連線的重試。
 
+對於 HTTP 429，有效的 `retry-after-ms` 優先於 `Retry-After`。等待時間超過 10 秒時跳過同一連線的重試。Mistral 驅動將 HTTP 429 的 `3505` 和 `3801` 歸為模型過載。
+
+Bedrock ConverseStream 的第一個上游事件若為可重試例外，可觸發容錯移轉。已交付文字後發生例外時，SDK 保留已交付的文字並傳回分類錯誤。
+
 Anthropic Messages 的 HTTP 529 可觸發重試或切換。Messages 傳回SDK 可辨識的額度錯誤時也可切換。發生這兩類錯誤時，應用程式可分別比對 `AiError::ProviderOverloaded` 和 `AiError::ProviderInsufficientCredits`，取得 HTTP 狀態。原始錯誤本文不會進入應用程式錯誤。
 
 ### Agent 提示事件 {#agent-prompt-events}
