@@ -26,10 +26,12 @@ def verify(binary):
                    DB_CONNECTION="sqlite", DB_DATABASE=str(database), QUEUE_CONNECTION="unavailable-fixture",
                    APP_KEY="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")
 
-        def artisan(*args):
+        def artisan(*args, succeeds=True):
             result = subprocess.run([binary, "artisan", "--no-ansi", *args], cwd=folder, env=env,
                                     capture_output=True, encoding="utf-8", timeout=60)
-            assert result.returncode == 0, result.stdout + result.stderr
+            assert (result.returncode == 0) == succeeds, result.stdout + result.stderr
+            if not succeeds:
+                return result.stderr
             return result.stdout
 
         artisan("migrate", "--force")
@@ -55,7 +57,15 @@ def verify(binary):
         report = json.loads(payload)
         assert report == dict(candidates=1, queued=0, retired=0, skipped=0, failed=0), report
         assert snapshot() == before
-    print("PASS 出站积压预览只读返回候选，应用未注册投递策略，默认队列不可用。")
+        error = artisan("webhook-server:recover", "--scope=acceptance", "--backlog", succeeds=False)
+        assert "--pretend" in error, error
+        assert snapshot() == before
+
+        env["QUEUE_CONNECTION"] = "database"
+        error = artisan("webhook-server:recover", "--scope=acceptance", succeeds=False)
+        assert "delivery.policy" in error, error
+        assert snapshot() == before
+    print("PASS 出站预演只读返回候选，实际恢复要求应用注册投递策略。")
 
 
 if __name__ == "__main__":
