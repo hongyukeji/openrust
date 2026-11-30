@@ -575,6 +575,14 @@ fn anthropic_file_history_survives_process_restart() -> TestResult {
     )
 }
 
+#[test]
+fn xai_file_history_survives_process_restart() -> TestResult {
+    verify_file_history_restart(
+        "xai",
+        &["create", "resume", "resume-stream", "rotated", "changed-url"],
+    )
+}
+
 #[tokio::test]
 async fn openrouter_workspace_files_are_not_prompt_attachments() -> TestResult {
     let (url, server) = upstream(
@@ -692,6 +700,15 @@ async fn responses_file_history_process_fixture() -> TestResult {
                         let protocol = std::env::var("AI_FILE_HISTORY_PROTOCOL").unwrap();
                         let provider = file_history_provider(&protocol);
                         let id = if provider == "gemini" { "report" } else { "file-fixture" };
+                        if provider == "xai" {
+                            let page = openrust_ai::Files::list(None, 1, Some(provider)).await.unwrap();
+                            assert_eq!(page.files[0].id(), id);
+                            assert_eq!(page.next_cursor.as_deref(), Some("page-two"));
+                            let last = openrust_ai::Files::list(page.next_cursor.as_deref(), 1, Some(provider))
+                                .await.unwrap();
+                            assert!(last.files.is_empty());
+                            assert_eq!(last.next_cursor, None);
+                        }
                         let file = openrust_ai::Files::get(id, Some(provider)).await.unwrap();
                         let first = Box::pin(FileConversation(vec![file.attachment().unwrap()])
                             .for_participant(owner).prompt("Read the report")).await.unwrap();
@@ -745,7 +762,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
     fs::write(
         app.root().join(".env.testing"),
         format!(
-            "AI_PROVIDER={provider}\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\nANTHROPIC_URL={url}\nANTHROPIC_API_KEY={key}\nANTHROPIC_MODEL=fixture\nGEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY={key}\nGEMINI_MODEL=fixture\nAZURE_OPENAI_URL={azure_url}\nAZURE_OPENAI_API_KEY={key}\nAZURE_OPENAI_DEPLOYMENT=vision-deployment\n",
+            "AI_PROVIDER={provider}\nOPENAI_URL={url}\nOPENAI_API_KEY={key}\nOPENAI_MODEL=fixture\nXAI_URL={url}\nXAI_API_KEY={key}\nXAI_MODEL=fixture\nANTHROPIC_URL={url}\nANTHROPIC_API_KEY={key}\nANTHROPIC_MODEL=fixture\nGEMINI_URL=https://gemini.fixture.invalid/v1beta\nGEMINI_API_KEY={key}\nGEMINI_MODEL=fixture\nAZURE_OPENAI_URL={azure_url}\nAZURE_OPENAI_API_KEY={key}\nAZURE_OPENAI_DEPLOYMENT=vision-deployment\n",
         ),
     )?;
     if phase == "create" {
@@ -759,6 +776,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
     let calls = Arc::new(AtomicUsize::new(0));
     let observed = calls.clone();
     let streaming = phase == "resume-stream";
+    let xai = protocol == "xai";
     factory.fake(move |request| {
         let sse = |frames: &[Value]| {
             let mut headers = http::HeaderMap::new();
@@ -770,6 +788,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
         match protocol.as_str() {
             "gemini" | "interactions" => assert_eq!(request.headers()["x-goog-api-key"], "fixture-key"),
             "azure" => assert_eq!(request.headers()["api-key"], "fixture-key"),
+            "xai" => assert_eq!(request.headers()["authorization"], "Bearer fixture-key"),
             "anthropic" => {
                 assert_eq!(request.headers()["x-api-key"], "fixture-key");
                 assert_eq!(request.headers()["anthropic-workspace-id"], "original-project");
@@ -777,6 +796,15 @@ async fn responses_file_history_process_fixture() -> TestResult {
             _ => assert_eq!(request.headers()["openai-project"], "original-project"),
         }
         let body = match request.url().path() {
+            "/v1/files" if xai => {
+                let page = request.url().query_pairs().into_owned().collect::<std::collections::HashMap<_, _>>();
+                assert_eq!(page["limit"], "1");
+                match page.get("pagination_token").map(String::as_str) {
+                    None => json!({"data":[{"id":"file-fixture","filename":"report.pdf"}],"pagination_token":"page-two"}),
+                    Some("page-two") => json!({"data":[],"pagination_token":"end"}),
+                    _ => panic!("意外的 xAI 文件分页令牌"),
+                }
+            }
             "/v1/files/file-fixture" if protocol == "anthropic" =>
                 json!({"id":"file-fixture","filename":"report.pdf","mime_type":"application/pdf","downloadable":false}),
             "/v1/files/file-fixture" | "/openai/v1/files/file-fixture" =>
@@ -857,6 +885,7 @@ async fn responses_file_history_process_fixture() -> TestResult {
     assert_eq!(
         calls.load(Ordering::SeqCst),
         match phase.as_str() {
+            "create" if xai => 4,
             "create" => 2,
             "resume" | "resume-stream" => 1,
             "rotated" | "changed-url" | "changed-header" => 0,

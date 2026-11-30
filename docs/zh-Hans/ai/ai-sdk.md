@@ -1421,6 +1421,8 @@ Gemini 返回类似 `files/policy` 的资源名。`Files::get` 和 `Files::delet
 
 使用 Anthropic Messages 时，可对 `Files::get` 或 `Files::put` 返回的文件调用 `attachment()`。SDK 将 PDF 和纯文本作为文档块发送，将 JPEG、PNG、GIF 和 WebP 作为图片块发送。提示和续聊须使用同一具名 Anthropic 连接。
 
+使用 xAI Responses 时，在具名 xAI 连接上调用 `Files::get` 或 `Files::put`，再对返回的文件调用 `attachment()`。普通请求和续聊均通过 `input_file` 发送文件 ID。xAI 可为此类请求调用附件搜索工具。
+
 测试中用 `Files::fake([])?` 在内存中上传、查询和删除文件。可以传入字节响应序列，也可以用 `fake_with` 根据请求 ID 生成内容。在替身上启用 `prevent_stray_operations(true)`，拒绝未配置的查询。可用 `assert_stored`、`assert_not_stored`、`assert_deleted` 和 `assert_not_deleted` 断言操作。`Files::fake_id("policy.txt")` 返回确定的测试 ID。
 
 ## Gemini 上下文缓存 {#gemini-caches}

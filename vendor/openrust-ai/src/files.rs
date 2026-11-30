@@ -422,26 +422,31 @@ pub trait FileProvider: Send + Sync {
     }
 }
 
-pub(crate) struct OpenAiFileProvider(pub(crate) Arc<Connection>);
+pub(crate) struct OpenAiFileProvider {
+    pub(crate) connection: Arc<Connection>,
+    pub(crate) xai: bool,
+}
 pub(crate) const RESPONSES_FILE_SCOPE: &str = "responses-file-attachment";
+pub(crate) const XAI_FILE_SCOPE: &str = "xai-file-attachment";
 
 impl FileProvider for OpenAiFileProvider {
     fn name(&self) -> &str {
-        self.0.name()
+        self.connection.name()
     }
 
     fn resource_scope(&self) -> Option<&Arc<()>> {
-        Some(self.0.resource_scope())
+        Some(self.connection.resource_scope())
     }
 
     fn attachment_scope(&self) -> AiResult<Option<String>> {
-        self.0.request_namespace(RESPONSES_FILE_SCOPE).map(Some)
+        let scope = if self.xai { XAI_FILE_SCOPE } else { RESPONSES_FILE_SCOPE };
+        self.connection.request_namespace(scope).map(Some)
     }
 
     fn get_file<'a>(&'a self, id: &'a str) -> HttpFuture<'a, AiResult<FileInfo>> {
         Box::pin(async move {
             let path = file_path(id)?;
-            validate(self.0.request(None)?.get(&path).await)?
+            validate(self.connection.request(None)?.get(&path).await)?
                 .json()
                 .map_err(|_| AiError::InvalidResponse)
         })
@@ -450,9 +455,9 @@ impl FileProvider for OpenAiFileProvider {
     fn put_file(&self, file: FileUpload) -> HttpFuture<'_, AiResult<FileInfo>> {
         Box::pin(async move {
             let (part, purpose) = file.into_part()?;
-            let purpose = purpose.as_deref().unwrap_or(self.0.default_file_purpose());
+            let purpose = purpose.as_deref().unwrap_or(self.connection.default_file_purpose());
             let response = self
-                .0
+                .connection
                 .request(None)?
                 .attach("file", part)
                 .post("files", &serde_json::json!({"purpose": purpose}))
@@ -466,7 +471,7 @@ impl FileProvider for OpenAiFileProvider {
     fn delete_file<'a>(&'a self, id: &'a str) -> HttpFuture<'a, AiResult<bool>> {
         Box::pin(async move {
             let path = file_path(id)?;
-            let response = self.0.request(None)?.send(Method::DELETE, &path).await;
+            let response = self.connection.request(None)?.send(Method::DELETE, &path).await;
             let response: Deleted = validate(response)?
                 .json()
                 .map_err(|_| AiError::InvalidResponse)?;
@@ -480,7 +485,7 @@ impl FileProvider for OpenAiFileProvider {
     fn file_contents<'a>(&'a self, id: &'a str) -> HttpFuture<'a, AiResult<Bytes>> {
         Box::pin(async move {
             let path = format!("{}/content", file_path(id)?);
-            let response = self.0.request(None)?.stream().get(&path).await;
+            let response = self.connection.request(None)?.stream().get(&path).await;
             read_file_contents(validate(response)?).await
         })
     }
@@ -494,21 +499,41 @@ impl FileProvider for OpenAiFileProvider {
             let mut query = vec![("limit".into(), limit.to_string())];
             if let Some(after) = after {
                 validate_id(after)?;
-                query.push(("after".into(), after.into()));
+                let parameter = if self.xai { "pagination_token" } else { "after" };
+                query.push((parameter.into(), after.into()));
             }
             let response = self
-                .0
+                .connection
                 .request(None)?
                 .with_query_parameters(query)
                 .get("files")
                 .await;
-            let page: OpenAiPage<FileInfo> = validate(response)?
+            let response = validate(response)?;
+            if self.xai {
+                let page: XaiFilePage = response.json().map_err(|_| AiError::InvalidResponse)?;
+                if page.data.len() > usize::from(limit) {
+                    return Err(AiError::InvalidResponse);
+                }
+                let next_cursor = if page.data.len() == usize::from(limit) {
+                    Some(page.pagination_token.ok_or(AiError::InvalidResponse)?)
+                } else {
+                    None
+                };
+                return Ok(ProviderFilePage { data: page.data, next_cursor });
+            }
+            let page: OpenAiPage<FileInfo> = response
                 .json()
                 .map_err(|_| AiError::InvalidResponse)?;
             let (data, next_cursor) = page.decode(after, limit, |file| &file.id)?;
             Ok(ProviderFilePage { data, next_cursor })
         })
     }
+}
+
+#[derive(Deserialize)]
+struct XaiFilePage {
+    data: Vec<FileInfo>,
+    pagination_token: Option<String>,
 }
 
 fn parse_timestamp(value: Option<String>) -> AiResult<Option<u64>> {

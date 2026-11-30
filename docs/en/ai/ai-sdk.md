@@ -1421,6 +1421,8 @@ When calling the shared gateway, send inline attachments using the endpoint’s 
 
 With Anthropic Messages, call `attachment()` on a file returned by `Files::get` or `Files::put`. The SDK sends PDF and plain-text files as document blocks and JPEG, PNG, GIF, and WebP files as image blocks. Use the same named Anthropic connection when prompting or resuming a conversation.
 
+With xAI Responses, use `Files::get` or `Files::put` on the named xAI connection and call `attachment()` on the returned file. The SDK sends its ID in an `input_file` part, including when resuming a conversation. xAI may invoke its attachment-search tool for these requests.
+
 In tests, call `Files::fake([])?` for in-memory uploads, lookups, and deletes. Pass a sequence of byte responses or use `fake_with` to generate bytes from the requested ID. Enable `prevent_stray_operations(true)` on the fake to reject unconfigured lookups. Use `assert_stored`, `assert_not_stored`, `assert_deleted`, and `assert_not_deleted` to check operations. `Files::fake_id("policy.txt")` returns the deterministic test ID.
 
 ## Gemini context caching {#gemini-caches}

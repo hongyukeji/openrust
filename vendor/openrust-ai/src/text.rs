@@ -949,14 +949,16 @@ impl OpenAiTextProvider {
                 .flat_map(|message| &message.attachments),
         ) {
             if let Attachment::ProviderFile(file) = attachment {
-                if !matches!(self.protocol, OpenAiProtocol::Responses) {
-                    return Err(AiError::AttachmentsNotSupported);
-                }
+                let namespace = match self.protocol {
+                    OpenAiProtocol::Responses => crate::files::RESPONSES_FILE_SCOPE,
+                    OpenAiProtocol::Xai => crate::files::XAI_FILE_SCOPE,
+                    _ => return Err(AiError::AttachmentsNotSupported),
+                };
                 let connection_scope = match &scope {
                     Some(scope) => scope,
                     None => scope.insert(
                         self.connection
-                            .request_namespace(crate::files::RESPONSES_FILE_SCOPE)?,
+                            .request_namespace(namespace)?,
                     ),
                 };
                 if &file.scope != connection_scope {
@@ -1331,14 +1333,21 @@ impl TextProvider for OpenAiTextProvider {
                 protocol: WorkspaceFileProtocol::OpenRouter,
             }));
         }
-        (matches!(self.protocol, OpenAiProtocol::Responses) || self.connection.files_configured())
-            .then(|| Arc::new(OpenAiFileProvider(self.connection.clone())) as Arc<dyn FileProvider>)
+        let xai = matches!(self.protocol, OpenAiProtocol::Xai);
+        (xai || matches!(self.protocol, OpenAiProtocol::Responses) || self.connection.files_configured())
+            .then(|| Arc::new(OpenAiFileProvider {
+                connection: self.connection.clone(),
+                xai,
+            }) as Arc<dyn FileProvider>)
     }
 
     fn store_provider(&self) -> Option<Arc<dyn StoreProvider>> {
         (matches!(self.protocol, OpenAiProtocol::Responses) || self.connection.stores_configured())
             .then(|| {
-                Arc::new(OpenAiFileProvider(self.connection.clone())) as Arc<dyn StoreProvider>
+                Arc::new(OpenAiFileProvider {
+                    connection: self.connection.clone(),
+                    xai: false,
+                }) as Arc<dyn StoreProvider>
             })
     }
 
