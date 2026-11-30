@@ -1771,6 +1771,9 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                     );
                     assert_eq!(response.steps[1].usage.server_tool_calls, Some(0));
                     assert_eq!(response.steps[1].usage.cost_in_usd_ticks, Some(67890));
+                    let earlier = &response.steps[0].usage;
+                    let combined = response.steps[1].usage.clone().combine(earlier);
+                    assert_eq!(combined, response.usage);
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
                     let plain = agent("").prompt("check").await.unwrap();
                     let search = plain.usage.xai_search_usage.as_ref().unwrap();

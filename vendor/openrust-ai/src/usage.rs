@@ -91,7 +91,8 @@ impl Usage {
         })
     }
 
-    pub(crate) fn combine(self, previous: &Self) -> Self {
+    /// 合并两个模型步骤的用量。上游总量、工具次数与费用需两步均报告才能累计。
+    pub fn combine(self, previous: &Self) -> Self {
         Self {
             prompt_tokens: known_sum(previous.prompt_tokens, self.prompt_tokens),
             completion_tokens: known_sum(previous.completion_tokens, self.completion_tokens),

@@ -157,6 +157,8 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 文本 `Usage` 提供提示与输出 Token 总量，并保留上游报告的缓存读取、缓存写入和推理计数。提示总量包含缓存计数，输出总量包含推理计数。可用 `total_tokens()` 和 `uncached_input_tokens()` 根据已知计数求总量与未缓存输入量，流式响应同样带上实际报告的计数。
 
+使用 `later.combine(&earlier)` 合并两个步骤报告的用量。缓存和推理计数保留任一步报告的值。Token 总量、工具次数和费用需要两步均报告对应值才会累计。
+
 ## 模型网关 {#model-gateway}
 
 在应用 `Cargo.toml` 的 `[features].default` 中加入 `ai-gateway`，并设置 `AI_GATEWAY_ENABLED=true`。网关的服务 Provider 会加载包内默认配置。运行 `./artisan vendor:publish --tag=ai-gateway-config`，在 `config/mod.rs` 声明 `mod ai_gateway;`，并在 `load` 的配置映射中加入 `("ai_gateway".to_owned(), ai_gateway::load(env)?),`。在 `config/ai_gateway.rs` 的 `models` 和 `keys` 中填写发布关系及下游 Key 的权限，再重新构建应用：

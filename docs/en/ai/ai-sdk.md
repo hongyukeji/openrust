@@ -157,6 +157,8 @@ Responses provide text, the connection, the model, and input and output token co
 
 For text, `Usage` exposes the total prompt and completion tokens and any cache-read, cache-write, or reasoning counters reported by the provider. Cache tokens are included in the prompt total, and reasoning tokens in the completion total. `total_tokens()` and `uncached_input_tokens()` derive totals when the required counts are available. Stream formats carry the same reported counters.
 
+Use `later.combine(&earlier)` to merge the reported usage from two steps. Each cache and reasoning counter keeps any reported value. Token totals, tool counts, and costs require both steps to report the corresponding value.
+
 ## Model gateway {#model-gateway}
 
 Add `ai-gateway` to `[features].default` in your application’s `Cargo.toml` and set `AI_GATEWAY_ENABLED=true`. The gateway service provider loads the package defaults. To configure public models and client permissions, run `./artisan vendor:publish --tag=ai-gateway-config`. Add `mod ai_gateway;` to `config/mod.rs` and add `("ai_gateway".to_owned(), ai_gateway::load(env)?),` to the configuration map in `load`. Update `models` and `keys` in `config/ai_gateway.rs` with your public model mappings and client permissions, then rebuild the application.

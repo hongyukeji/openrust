@@ -1019,6 +1019,8 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用独立 Artisan、真实 HTTP 和
 
 `Usage` 保留已报告的缓存读取、缓存写入与推理 Token。按固定 Laravel `TextUsage` 语义，提示总量包含缓存，输出总量包含推理。Anthropic 增加原始输入计数之外的两类缓存。Gemini 增加候选输出之外的推理量。OpenAI 两种协议保持上游总量并保留可用明细。流中的部分计数更新按同一步骤合并，跨工具步骤累计。生成或存储旧用量时缺少明细仍可读取，序列化会省略未报告的明细。
 
+固定 Laravel 的 `TextUsage::add` 支持应用汇总两步用量。OpenRust 从包根导出的 `Usage::combine` 复用 SDK 跨步累计规则。缓存和推理计数保留任一步报告的值。输入与输出总量、工具次数、xAI 搜索分项和费用各自需要两步均报告。Windows x64 Release HTTP 消费者用 xAI Responses 回环执行两步工具往返，验证由应用合并的用量等于 SDK 自动汇总的用量。工具套件 35 项通过，三语站点构建并渲染该方法。证据见 `target/tmp/ai-f01-usage-combine/` 下的 `windows-release.log`、`tools-release.log` 和 `docs-rendered.log`。
+
 独立 Artisan 通过四种本地 TCP 协议验证总量、缓存和推理字段。真实 HTTP 验证 Vercel 流及拆帧字段合并，Chat 与 Responses 还实际执行两步工具回合并核对累计用量。SDK 与网关包测试、严格 Clippy 和三语文档验收通过。
 
 - [固定 Laravel TextUsage](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/Data/TextUsage.php) · [固定 Laravel Anthropic 用量](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Gateway/Anthropic/Concerns/ParsesTextResponses.php)

@@ -157,6 +157,8 @@ let control = live.connect_live_sideband(&call.id).await?;
 
 文字 `Usage` 提供提示與輸出 Token 總量，並保留上游回報的快取讀取、快取寫入和推理計數。提示總量包含快取計數，輸出總量包含推理計數。可用 `total_tokens()` 和 `uncached_input_tokens()` 根據已知計數取得總量與未快取輸入量，串流回應同樣帶上實際回報的計數。
 
+使用 `later.combine(&earlier)` 合併兩個步驟回報的用量。快取和推理計數保留任一步回報的值。Token 總量、工具次數和費用需要兩步均回報對應值才會累計。
+
 ## 模型閘道 {#model-gateway}
 
 在應用程式 `Cargo.toml` 的 `[features].default` 中加入 `ai-gateway`，並設定 `AI_GATEWAY_ENABLED=true`。閘道的服務 Provider 會載入套件內的預設設定。執行 `./artisan vendor:publish --tag=ai-gateway-config`，在 `config/mod.rs` 宣告 `mod ai_gateway;`，並在 `load` 的設定映射中加入 `("ai_gateway".to_owned(), ai_gateway::load(env)?),`。在 `config/ai_gateway.rs` 的 `models` 和 `keys` 中填寫發佈關係及下游 Key 的權限，然後重新建置應用程式：
