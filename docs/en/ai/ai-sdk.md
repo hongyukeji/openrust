@@ -65,6 +65,7 @@ Attach `.catch(|error| { /* record the error */ })` to a `StreamableAgentRespons
 Use `stream.each(|event| { inspect(event); true }).await?` to visit events and keep the response for later use. Returning `false` pauses the visit. Later consumption through `each`, `into_stream`, or `to_response` replays the inspected events with their original IDs and reads any remaining events from the same upstream request.
 
 Register `stream.then(callback)` to receive a `StreamedAgentResponse` when consumption completes. It carries the combined text and usage, tool calls and results, and original events. A stream that pauses for approval also includes its saved approval batch. Register a callback after a complete `each` visit to receive the result immediately.
+On the completed response, `to_string()` returns the combined text, `has_pending_approvals()` checks whether any tool calls await approval, and `then` runs a synchronous callback and returns the response.
 
 Read `result.response.steps` in the callback for each step’s text, public reasoning, citations, tool calls and results. Each step carries the model, usage, and finish reason reported by the provider. If the provider leaves the model unspecified, the step uses the model from its start event. A step paused for approval includes its tool calls and any reported usage. The response uses the last step’s model and includes reported usage from the paused step.
 

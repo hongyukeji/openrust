@@ -154,7 +154,8 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                         .await
                         .unwrap()
                         .then(move |result| {
-                            assert_eq!(result.response.text, "hello");
+                            assert_eq!(result.to_string(), "hello");
+                            assert!(!result.has_pending_approvals());
                             assert_eq!(result.response.usage.prompt_tokens, Some(3));
                             assert_eq!(result.response.usage.completion_tokens, Some(2));
                             assert!(
@@ -185,10 +186,14 @@ async fn vercel_and_agent_ui_stream_text_tokens_and_mask_failures() -> TestResul
                     assert_eq!(observed.load(Ordering::Relaxed), 1);
                     let complete = observed.clone();
                     let stream = stream.then(move |result| {
-                        assert_eq!(result.response.text, "hello");
+                        let result = result.clone().then(|response| {
+                            assert_eq!(response.to_string(), "hello");
+                            complete.fetch_add(1, Ordering::Relaxed);
+                        });
+                        assert_eq!(result.to_string(), "hello");
                         complete.fetch_add(1, Ordering::Relaxed);
                     });
-                    assert_eq!(observed.load(Ordering::Relaxed), 2);
+                    assert_eq!(observed.load(Ordering::Relaxed), 3);
                     stream.to_response()
                 })?;
                 Route::get("/stream-callback-error", || async {

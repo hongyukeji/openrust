@@ -431,7 +431,17 @@ async fn assert_child_agent_approval() -> &'static str {
     )
     .await
     .unwrap();
-    let mut events = streamed.response.into_stream();
+    let completed_batch = Arc::new(std::sync::OnceLock::new());
+    let observed_batch = completed_batch.clone();
+    let mut events = streamed
+        .response
+        .then(move |result| {
+            assert!(result.has_pending_approvals());
+            let pending = result.pending_approvals.as_ref().unwrap();
+            assert_eq!(pending.approvals[0].id, "child-call");
+            observed_batch.set(pending.id.clone()).unwrap();
+        })
+        .into_stream();
     let mut batch = None;
     while let Some(event) = events.next().await {
         match event.unwrap().data {
@@ -452,6 +462,7 @@ async fn assert_child_agent_approval() -> &'static str {
     assert_eq!(executions.load(Ordering::Relaxed), 1);
 
     let id = batch.unwrap();
+    assert_eq!(completed_batch.get(), Some(&id));
     let resume = || resumed_agent.r#continue(&streamed.conversation_id, owner.clone());
     let decision = Decisions::new([("child-call", Decision::approve())]).unwrap();
     let resumed = Box::pin(resume().resume_approval_stream(&id, decision.clone()))

@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeMap,
+    fmt,
     sync::{Arc, Mutex},
 };
 
@@ -26,7 +27,26 @@ pub struct StreamedAgentResponse {
     pub pending_approvals: Option<PendingToolApprovals>,
 }
 
+impl fmt::Display for StreamedAgentResponse {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(&self.response, formatter)
+    }
+}
+
 impl StreamedAgentResponse {
+    /// 在已聚合的响应上立即执行回调，并返回同一响应。
+    pub fn then(self, callback: impl FnOnce(&Self)) -> Self {
+        callback(&self);
+        self
+    }
+
+    /// 判断终态是否包含需要审批的工具调用。
+    pub fn has_pending_approvals(&self) -> bool {
+        self.pending_approvals
+            .as_ref()
+            .is_some_and(|batch| !batch.approvals.is_empty())
+    }
+
     pub fn citations(&self) -> impl Iterator<Item = &UrlCitation> {
         self.events.iter().filter_map(|event| match &event.data {
             StreamEventData::Citation { citation, .. } => Some(citation),

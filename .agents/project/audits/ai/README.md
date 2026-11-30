@@ -73,6 +73,7 @@ SDK 通过 `openrust_ai::events` 公开以下事件。每个事件实现框架 `
 | `StreamableAgentResponse::into_stream`、`each`、`to_response` | 原生事件流、可暂停的逐帧检查和默认 SSE。HTTP 夹具核对重复检查可读到已缓存事件，完整消费后仍可构建响应。 |
 | `StreamableAgentResponse::then`、`catch` | 完成回调接受聚合响应，失败回调接受首次类型化错误。HTTP 夹具验证提前和延后注册、释放路由作用域后回调的语言环境、成功与失败各自触发。见 [错误回调](#ai-02-流式错误回调)与[完成回调](#ai-02-流式完成回调)。 |
 | `StreamedAgentResponse`、`UrlCitation`、`ReasoningPart` | 终态保留响应、原始事件、调用与会话 ID、待审批项。`citations` 和 `reasoning` 从事件读取公开引文与推理文本。见 [网页引文](#ai-02-responses-文本流网页引文)与[推理摘要](#ai-02-responses-公开推理摘要)。 |
+| `StreamedAgentResponse` 的 `Display`、`then`、`has_pending_approvals` | 对应固定 Laravel 流式完成响应继承的契约。Rust 格式化委托给聚合后的 `AgentResponse`，同步回调借用当前值并归还所有权，审批检查判断批次内是否存在待审批调用。Windows x64 Release HTTP 消费者核对正常终态文本、同步回调及未待审批状态。SQLite 会话消费者核对审批终态的批次 ID 和调用 ID 与事件一致。四项测试和三语站点构建及渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-streamed-response.log` 和 `docs-streamed-response.log`。[固定 Laravel StreamedAgentResponse](https://github.com/laravel/ai/blob/1d269f2359aa166aaf10b212151bf556dd86a02e/src/Responses/StreamedAgentResponse.php) |
 | `VercelDataProtocol`、`AgentUserInteractionProtocol` | 两个构造器分别接收消息 ID、线程和运行 ID。HTTP 消费者经专用便捷方法验证 SSE 正常终态及错误脱敏。 |
 | `StreamProtocol::response`、`using_protocol` | SDK 集成测试从包根导入 trait，用独立测试应用的 HTTP 路由装配自定义协议。回环上游的文本增量和终态由协议编码，HTTP Kernel 返回由协议指定的 202 状态和正文。Windows x64 Release 流式 UI 测试通过。日志见 `target/tmp/ai-s01-bedrock-event/f01-stream-protocol-release.log`。 |
 
