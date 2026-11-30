@@ -252,7 +252,10 @@ fn events(
             for message_id in messages.open_ids() {
                 yield event(&invocation_id, StreamEventData::TextEnd { message_id });
             }
-            if let Some(choice) = choice {
+            if let Some(choice) = choice
+                && (completed.finish_reason != crate::FinishReason::Length
+                    || !completed.tool_calls.is_empty())
+            {
                 choice.validate_calls(&completed.tool_calls)?;
             }
             tools::validate_calls(&completed.tool_calls, &mut seen)?;

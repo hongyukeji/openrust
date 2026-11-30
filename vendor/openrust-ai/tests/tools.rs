@@ -1807,7 +1807,11 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                         (vec![tool.clone() as Arc<dyn Tool>], "partial"),
                         (vec![tool.clone() as Arc<dyn Tool>], ""),
                     ] {
-                        let mut truncated = agent("").with_tools(tools).stream("truncate").await.unwrap().into_stream();
+                        let mut agent = agent("").with_tools(tools);
+                        if expected_text.is_empty() {
+                            agent = agent.with_tool_choice(openrust_ai::ToolChoice::Required);
+                        }
+                        let mut truncated = agent.stream("truncate").await.unwrap().into_stream();
                         let mut partial = String::new();
                         let mut ends = 0;
                         while let Some(event) = truncated.next().await {
@@ -1862,6 +1866,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
     );
     assert_eq!(requests[1]["input"][4]["type"], "function_call_output");
     assert_eq!(requests[1]["input"][4]["call_id"], "call_fixture");
+    assert_eq!(requests.last().unwrap()["tool_choice"], "required");
     Ok(())
 }
 
