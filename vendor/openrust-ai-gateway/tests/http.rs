@@ -3753,6 +3753,24 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         assert_eq!(error["error"]["code"], "model_not_found", "{path}");
         assert_eq!(error["error"]["message"], "モデルを利用できません。", "{path}");
     }
+    for (model, count, message) in [
+        ("fixture-image", 0, "画像の最大枚数を確定できません。"),
+        ("unpriced-image", 1, "リクエストの最大費用を確定できません。"),
+    ] {
+        let request = http::Request::post("/v1/images/generations/async")
+            .header("authorization", "Bearer first-caller")
+            .header("accept-language", "ja")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({"model":model,"prompt":"budget fixture","n":count}).to_string(),
+            ))?;
+        let denied = app.call(request).await?;
+        assert_eq!(denied.status(), StatusCode::BAD_REQUEST, "{model}");
+        let error = denied.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "budget_unbounded", "{model}");
+        assert_eq!(error["error"]["message"], message, "{model}");
+    }
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
     let response = send(
         &mut app,
         "/v1/images/generations/async",
@@ -6084,6 +6102,12 @@ fn background_app_with_schedule(
                 gateway["groups"]["images"] = json!({"models":["fixture-image"],"budget":budget});
                 gateway["keys"]["general"]["group"] = "images".into();
                 gateway["accounts"]["openai"]["budget"] = budget;
+                if background_prefix.as_deref() == Some("igs_") {
+                    gateway["models"]["unpriced-image"] = json!({"provider":"openai",
+                        "model":"unpriced-image","endpoints":["images/generations"]});
+                    gateway["groups"]["images"]["models"].as_array_mut().unwrap().push("unpriced-image".into());
+                    gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("unpriced-image".into());
+                }
                 if background_prefix.as_deref() == Some("ige_") {
                     gateway["accounts"]["openai"]["budget"]["daily_limit"] = "0.10".into();
                 }

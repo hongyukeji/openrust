@@ -212,11 +212,17 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
         })
         .collect();
     if budgets.is_empty() {
-        return PROTOCOL.error(
-            StatusCode::BAD_REQUEST,
-            "budget_unbounded",
-            budget_error.unwrap_or("无法确认图片任务预算"),
-        );
+        let message = match budget_error {
+            Some(crate::budget::IMAGE_COUNT_UNKNOWN) => crate::localization::error(
+                "image_budget_count_unknown",
+                crate::budget::IMAGE_COUNT_UNKNOWN,
+            ),
+            Some(crate::budget::COST_UNKNOWN) => {
+                crate::localization::error("image_budget_cost_unknown", crate::budget::COST_UNKNOWN)
+            }
+            message => message.unwrap_or("无法确认图片任务预算").into(),
+        };
+        return PROTOCOL.error(StatusCode::BAD_REQUEST, "budget_unbounded", &message);
     }
     if budgets.iter().all(|budget| budget.exceeds_daily_limit()) {
         return PROTOCOL.error(

@@ -1,4 +1,6 @@
 {
+  "image_budget_count_unknown": "无法确认图片生成数量上限",
+  "image_budget_cost_unknown": "无法确认此上游请求的货币费用上限",
   "image_task_not_found": "未找到图片任务",
   "image_task_storage_unavailable": "图片任务存储暂不可用",
   "image_task_daily_budget_exceeded": "图片任务费用上限超出每日预算",

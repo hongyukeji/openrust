@@ -1,4 +1,6 @@
 {
+  "image_budget_count_unknown": "Không thể xác định số lượng hình ảnh tối đa.",
+  "image_budget_cost_unknown": "Không thể xác định chi phí tối đa của yêu cầu.",
   "image_task_not_found": "Không tìm thấy tác vụ hình ảnh.",
   "image_task_storage_unavailable": "Bộ lưu trữ tác vụ hình ảnh tạm thời không khả dụng.",
   "image_task_daily_budget_exceeded": "Chi phí tối đa của tác vụ hình ảnh vượt ngân sách hằng ngày.",

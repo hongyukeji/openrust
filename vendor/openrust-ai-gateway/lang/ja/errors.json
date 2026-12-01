@@ -1,4 +1,6 @@
 {
+  "image_budget_count_unknown": "画像の最大枚数を確定できません。",
+  "image_budget_cost_unknown": "リクエストの最大費用を確定できません。",
   "image_task_not_found": "画像タスクが見つかりません。",
   "image_task_storage_unavailable": "画像タスクのストレージは一時的に利用できません。",
   "image_task_daily_budget_exceeded": "画像タスクの最大費用が日次予算を超えています。",

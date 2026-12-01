@@ -1,4 +1,6 @@
 {
+  "image_budget_count_unknown": "चित्रों की अधिकतम संख्या निर्धारित नहीं की जा सकी।",
+  "image_budget_cost_unknown": "अनुरोध की अधिकतम लागत निर्धारित नहीं की जा सकी।",
   "image_task_not_found": "छवि कार्य नहीं मिला।",
   "image_task_storage_unavailable": "छवि कार्यों का स्टोरेज अस्थायी रूप से उपलब्ध नहीं है।",
   "image_task_daily_budget_exceeded": "इमेज कार्य की अधिकतम लागत दैनिक बजट से अधिक है।",

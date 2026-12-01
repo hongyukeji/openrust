@@ -20,6 +20,8 @@ const TABLE: &str = "ai_gateway_budgets";
 const MAX_BUDGET_ATOMS: i64 = i64::MAX / 4;
 pub(crate) const DENIED: &str = "AI 网关分组货币预算不足";
 pub(crate) const ACCOUNT_DENIED: &str = "AI 网关上游连接成本预算不足";
+pub(crate) const IMAGE_COUNT_UNKNOWN: &str = "无法确认图片生成数量上限";
+pub(crate) const COST_UNKNOWN: &str = "无法确认此上游请求的货币费用上限";
 
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -173,7 +175,7 @@ impl Budget {
                     payload["n"]
                         .as_i64()
                         .filter(|count| *count > 0)
-                        .ok_or("无法确认图片生成数量上限")?
+                        .ok_or(IMAGE_COUNT_UNKNOWN)?
                 }
             } else if endpoint.is_embedding() || bounded_speech {
                 0
@@ -217,7 +219,7 @@ impl Budget {
             }));
         }
         match self.unknown {
-            Unknown::Reject => Err("无法确认此上游请求的货币费用上限"),
+            Unknown::Reject => Err(COST_UNKNOWN),
             Unknown::Monitor => Ok(None),
         }
     }

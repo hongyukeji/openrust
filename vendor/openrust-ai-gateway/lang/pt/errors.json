@@ -1,4 +1,6 @@
 {
+  "image_budget_count_unknown": "Não foi possível determinar a quantidade máxima de imagens.",
+  "image_budget_cost_unknown": "Não foi possível determinar o custo máximo da solicitação.",
   "image_task_not_found": "A tarefa de imagem não foi encontrada.",
   "image_task_storage_unavailable": "O armazenamento de tarefas de imagem está temporariamente indisponível.",
   "image_task_daily_budget_exceeded": "O custo máximo da tarefa de imagem excede o orçamento diário.",
