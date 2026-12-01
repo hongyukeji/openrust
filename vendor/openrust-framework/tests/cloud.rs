@@ -717,6 +717,11 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
     let task = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
     let mut cfg = config();
     cfg["connections"]["cloud"]["connection"]["endpoint"] = format!("http://{address}").into();
+    cfg["connections"]["fifo"] = json!({
+        "driver":"sqs", "queue":"https://sqs.test/account/events.fifo",
+        "endpoint":format!("http://{address}"), "region":"us-east-1",
+        "key":"test", "secret":"test"
+    });
     let mut app = app("1", cfg).await;
     let seen = Arc::new(AtomicUsize::new(0));
     app.app()
@@ -742,7 +747,48 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
         .await
         .assert_successful();
     assert_eq!(seen.load(Ordering::SeqCst), 1);
+    let manager = app.app().container().make::<QueueManager>().unwrap();
+    manager
+        .register_deduplicator("business-key", |body, queue| {
+            assert_eq!(queue, "https://sqs.test/account/events.fifo");
+            let payload: Payload = serde_json::from_str(body).unwrap();
+            Ok(Some(payload.data()["key"].as_str().unwrap().to_owned()))
+        })
+        .unwrap();
+    manager
+        .register_deduplicator("content", |_, _| Ok(None))
+        .unwrap();
+    let fifo = manager.connection(Some("fifo")).unwrap();
+    let job = Payload::new("cloud-marker", json!({"key":"order-17"})).unwrap();
+    let named = job
+        .clone()
+        .with_deduplication_id("replaced")
+        .with_deduplicator("business-key");
+    let restored: Payload = serde_json::from_str(&serde_json::to_string(&named).unwrap()).unwrap();
+    fifo.push(&restored, None).await.unwrap();
+    fifo.push(&restored, None).await.unwrap();
+    fifo.push(&job.clone().with_deduplicator("content"), None)
+        .await
+        .unwrap();
+    let missing = job.with_deduplicator("missing");
+    assert!(matches!(
+        fifo.push(&missing, None).await,
+        Err(openrust::queue::QueueError::UnknownDeduplicator(name)) if name == "missing"
+    ));
+    fifo.push(&missing, Some("https://sqs.test/account/standard"))
+        .await
+        .unwrap();
     let calls = &state.lock().unwrap().calls;
+    let fifo_sends: Vec<_> = calls
+        .iter()
+        .filter(|(action, body)| {
+            action == "SendMessage" && body["QueueUrl"] == "https://sqs.test/account/events.fifo"
+        })
+        .collect();
+    assert_eq!(fifo_sends.len(), 3);
+    assert_eq!(fifo_sends[0].1["MessageDeduplicationId"], "order-17");
+    assert_eq!(fifo_sends[1].1["MessageDeduplicationId"], "order-17");
+    assert!(fifo_sends[2].1.get("MessageDeduplicationId").is_none());
     assert!(calls.iter().any(|(name, _)| name == "SendMessage"));
     assert!(calls.iter().any(|(name, _)| name == "ReceiveMessage"));
     assert_eq!(
@@ -756,6 +802,8 @@ async fn real_sqs_protocol_forwards_metrics_publish_reservation_and_settlement()
         body["QueueUrl"].as_str().is_some_and(|q| {
             q == "https://sqs.test/account/default-env"
                 || q == "https://sqs.test/account/priority-env"
+                || q == "https://sqs.test/account/events.fifo"
+                || q == "https://sqs.test/account/standard"
         })
     }));
     task.abort();

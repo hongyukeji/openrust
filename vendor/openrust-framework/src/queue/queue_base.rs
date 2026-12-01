@@ -12,10 +12,13 @@ use crate::{
 
 use super::{JobContext, Payload, QueueError, QueueManager, QueueResult, events::JobQueued};
 
+pub type Deduplicator = fn(&str, &str) -> QueueResult<Option<String>>;
+
 /// The application-scoped registry shared by queue drivers.
 pub struct Queue {
     owner: Weak<Container>,
     handlers: RwLock<HashMap<String, Arc<dyn JobHandler>>>,
+    deduplicators: RwLock<HashMap<String, Deduplicator>>,
 }
 
 impl Queue {
@@ -47,7 +50,33 @@ impl Queue {
         Self {
             owner,
             handlers: RwLock::default(),
+            deduplicators: RwLock::default(),
         }
+    }
+
+    pub fn register_deduplicator(&self, name: &str, callback: Deduplicator) -> QueueResult<()> {
+        use std::collections::hash_map::Entry;
+        if name.trim().is_empty() {
+            return Err(QueueError::InvalidConfiguration);
+        }
+        let mut callbacks = self
+            .deduplicators
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Entry::Vacant(entry) = callbacks.entry(name.into()) else {
+            return Err(QueueError::InvalidConfiguration);
+        };
+        entry.insert(callback);
+        Ok(())
+    }
+
+    pub(super) fn deduplicator(&self, name: &str) -> QueueResult<Deduplicator> {
+        self.deduplicators
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(name)
+            .copied()
+            .ok_or_else(|| QueueError::UnknownDeduplicator(name.into()))
     }
 
     pub fn register(&self, name: &str, handler: Arc<dyn JobHandler>) -> QueueResult<()> {

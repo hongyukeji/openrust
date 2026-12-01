@@ -210,6 +210,14 @@ impl QueueManager {
         self.registry.register(name, handler)
     }
 
+    pub fn register_deduplicator(
+        &self,
+        name: &str,
+        callback: super::Deduplicator,
+    ) -> QueueResult<()> {
+        self.registry.register_deduplicator(name, callback)
+    }
+
     /// 注册 Redis 投递的扩展元数据生成器。相同键以最后一次注册为准。
     pub fn register_redis_payload_metadata(
         &self,

@@ -213,6 +213,7 @@ impl SqsQueue {
         let url = self.url(queue)?;
         let id = send(
             self.client().await,
+            &self.registry,
             &url,
             payload,
             delay,
@@ -232,7 +233,15 @@ impl SqsQueue {
         let mut bytes = 0;
         let mut start = 0;
         for (index, payload) in payloads.iter().enumerate() {
-            let entry = prepare_message(&url, payload, None, true, self.overflow.as_ref()).await?;
+            let entry = prepare_message(
+                &self.registry,
+                &url,
+                payload,
+                None,
+                true,
+                self.overflow.as_ref(),
+            )
+            .await?;
             let size = entry.message_body().len();
             if entries.len() == 10 || bytes + size > PAYLOAD_LIMIT {
                 self.send_batch_chunk(&url, std::mem::take(&mut entries), &payloads[start..index])
@@ -550,7 +559,16 @@ impl Reservation for SqsReservation {
                 .map(|name| queue_url(name, &self.options))
                 .transpose()?;
             let url = url.as_deref().unwrap_or(&self.url);
-            let id = send(&self.client, url, next, delay, true, self.overflow.as_ref()).await?;
+            let id = send(
+                &self.client,
+                &self.registry,
+                url,
+                next,
+                delay,
+                true,
+                self.overflow.as_ref(),
+            )
+            .await?;
             self.registry
                 .observe_queued(&self.connection, url, &id, next)
                 .await;
@@ -592,13 +610,22 @@ impl Reservation for SqsReservation {
 
 async fn send(
     client: &Client,
+    registry: &Queue,
     url: &str,
     payload: &Payload,
     delay: Option<Delay>,
     stable_deduplication: bool,
     overflow: Option<&OverflowStore>,
 ) -> QueueResult<String> {
-    let entry = prepare_message(url, payload, delay, stable_deduplication, overflow).await?;
+    let entry = prepare_message(
+        registry,
+        url,
+        payload,
+        delay,
+        stable_deduplication,
+        overflow,
+    )
+    .await?;
     // A send error can mean the service accepted the message without returning a response.
     let result = client
         .send_message()
@@ -617,6 +644,7 @@ async fn send(
 }
 
 async fn prepare_message(
+    registry: &Queue,
     url: &str,
     payload: &Payload,
     delay: Option<Delay>,
@@ -630,7 +658,11 @@ async fn prepare_message(
     }
     let mut command = SendMessageBatchRequestEntry::builder().id("0");
     if url.ends_with(".fifo") {
-        let deduplication = match &payload.sqs_deduplication {
+        let id = match &payload.sqs_deduplicator {
+            Some(name) => Some(registry.deduplicator(name)?(&body, url)?.unwrap_or_default()),
+            None => payload.sqs_deduplication.clone(),
+        };
+        let deduplication = match id {
             value
                 if value.as_ref().map_or(stable_deduplication, |id| {
                     id.is_empty() && overflow.is_some()
@@ -646,7 +678,7 @@ async fn prepare_message(
                         .collect(),
                 )
             }
-            Some(value) => (!value.is_empty()).then(|| value.clone()),
+            Some(value) => (!value.is_empty()).then_some(value),
             None => Some(super::new_id()?),
         };
         command = command
@@ -729,6 +761,7 @@ impl Reservation for AgentReservation {
                 .unwrap_or_else(|| self.url.clone());
             let id = send(
                 self.queue.client().await,
+                &self.queue.registry,
                 &url,
                 next,
                 delay,

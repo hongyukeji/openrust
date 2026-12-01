@@ -43,7 +43,7 @@ use std::{
 
 pub use database_queue::DatabaseQueue;
 pub use facade::QueueFacade;
-pub use queue_base::Queue;
+pub use queue_base::{Deduplicator, Queue};
 pub use queue_manager::QueueManager;
 pub use queue_service_provider::QueueServiceProvider;
 pub use redis_queue::RedisQueue;
@@ -76,6 +76,7 @@ pub enum QueueError {
     UnknownJob(String),
     UnknownBatchCallback(String),
     UnknownChainCallback(String),
+    UnknownDeduplicator(String),
     ChainedBatchFailed(String),
     LostReservation,
     Backend {
@@ -113,6 +114,7 @@ impl std::fmt::Display for QueueError {
             Self::UnknownChainCallback(name) => {
                 write!(f, "chain callback {name:?} is not registered")
             }
+            Self::UnknownDeduplicator(name) => write!(f, "未注册队列去重回调 {name:?}"),
             Self::ChainedBatchFailed(cause) => write!(f, "chained batch job failed: {cause}"),
             Self::UnknownJob(name) => write!(f, "queued job {name:?} is not registered"),
             Self::InvalidConfiguration => f.write_str("invalid queue configuration"),
@@ -233,6 +235,8 @@ pub struct Payload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sqs_deduplication: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    sqs_deduplicator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     unique_lock: Option<unique_job::UniqueJobLock>,
     #[serde(
         default,
@@ -293,6 +297,7 @@ impl Payload {
             delete_when_missing_models: false,
             sqs_group: None,
             sqs_deduplication: None,
+            sqs_deduplicator: None,
             unique_lock: None,
             context: Default::default(),
             trace_context: None,
@@ -329,6 +334,14 @@ impl Payload {
     /// An empty ID selects the FIFO queue's content-based deduplication.
     pub fn with_deduplication_id(mut self, id: impl Into<String>) -> Self {
         self.sqs_deduplication = Some(id.into());
+        self.sqs_deduplicator = None;
+        self
+    }
+
+    /// 选择应用注册的 SQS FIFO 去重回调。
+    pub fn with_deduplicator(mut self, name: impl Into<String>) -> Self {
+        self.sqs_deduplicator = Some(name.into());
+        self.sqs_deduplication = None;
         self
     }
 

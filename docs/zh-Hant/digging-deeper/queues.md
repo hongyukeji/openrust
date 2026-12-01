@@ -184,6 +184,8 @@ pub fn queueable_membership<U: Model, R: Model>() -> QueueablePivot {
 
 FIFO 可使用 `Payload::on_group` 和 `with_deduplication_id` 設定穩定識別碼。空白的去重 ID 使用佇列的內容去重設定。逐訊息延遲適用於標準佇列。SQS 可見性逾時控制重新投遞，Worker 逾時應短於可見期。
 
+用 `QueueManager::register_deduplicator` 註冊具名回呼，再在酬載上用 `with_deduplicator` 選擇它。SQS FIFO 會傳入序列化工作和解析後的佇列 URL。傳回穩定 ID，或傳回 `None` 使用內容去重。在所有可能將工作加入佇列的程序中使用同名註冊，包括派送鏈後繼工作的 Worker。
+
 設定 `SQS_OVERFLOW_ENABLED=true` 後，序列化大小達到 1 MiB 的承載資料存入快取，SQS 訊息攜帶指標。透過 `SQS_OVERFLOW_STORE` 讓生產者與 Worker 使用同一個共用快取。設定 `SQS_OVERFLOW_ALWAYS=true` 後，小型工作也使用指標。工作釋放後保留承載資料，成功確認後預設刪除。可設定 `SQS_OVERFLOW_DELETE_AFTER_PROCESSING=false` 保留。
 
 選用的 `SQS_OVERFLOW_TTL_SECONDS` 應涵蓋投遞延遲、重試與從無法投遞的佇列重新投遞所需的時間。到期機制可回收傳送結果不明或 FIFO 去重留下的承載資料。設定 `SQS_OVERFLOW_FLUSH_ON_CLEAR=true` 後，清空佇列會清空所選快取。僅對該佇列獨占的快取啟用，例如獨立的 Redis 資料庫。

@@ -184,6 +184,8 @@ pub fn queueable_membership<U: Model, R: Model>() -> QueueablePivot {
 
 FIFO 可用 `Payload::on_group` 和 `with_deduplication_id` 设置稳定标识。空的去重 ID 使用队列的内容去重配置。逐消息延时适用于标准队列。SQS 可见性超时控制重投递，Worker 超时应短于可见期。
 
+用 `QueueManager::register_deduplicator` 注册具名回调，再在载荷上用 `with_deduplicator` 选择它。SQS FIFO 会传入序列化任务和解析后的队列 URL。返回稳定 ID，或返回 `None` 使用内容去重。在所有可能入队的进程中使用同名注册，包括派发链后继的 Worker。
+
 设置 `SQS_OVERFLOW_ENABLED=true` 后，序列化大小达到 1 MiB 的载荷存入缓存，SQS 消息携带指针。通过 `SQS_OVERFLOW_STORE` 让生产者和 Worker 使用同一个共享缓存。设置 `SQS_OVERFLOW_ALWAYS=true` 后，小任务也使用指针。任务释放后保留载荷，成功确认后默认删除。可设置 `SQS_OVERFLOW_DELETE_AFTER_PROCESSING=false` 保留。
 
 可选的 `SQS_OVERFLOW_TTL_SECONDS` 应覆盖投递延迟、重试和从死信队列重新投递所需的时间。过期机制可以回收发送结果不明或 FIFO 去重留下的载荷。设置 `SQS_OVERFLOW_FLUSH_ON_CLEAR=true` 后，清空队列会清空所选缓存。仅对该队列独占的缓存开启，例如独立的 Redis 数据库。
