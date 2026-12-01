@@ -1,13 +1,17 @@
 use std::sync::{Arc, RwLock};
 
 use crate::{
+    container::ServiceKey,
     contracts::{
-        config::Repository, container::Container as _, events::Dispatcher as _,
+        auth::Authenticatable,
+        config::Repository,
+        container::{BindingResolutionError, Container as _},
+        events::Dispatcher as _,
         foundation::Application as _,
     },
     events::{Delivery, Dispatcher},
     foundation::Application,
-    http::HttpFuture,
+    http::{HttpFuture, request_context},
     support::{ProviderResult, ServiceProvider},
 };
 
@@ -26,6 +30,26 @@ impl ServiceProvider for AuthServiceProvider {
                 Ok(Arc::new(AuthManager::new(app_container.clone(), config)))
             })?;
             container.alias("auth", crate::container::ServiceKey::typed::<AuthManager>())?;
+            container
+                .bind_if_async::<dyn Authenticatable, _>(|container| {
+                    Box::pin(async move {
+                        let manager = container.make_async::<AuthManager>().await?;
+                        let missing = || BindingResolutionError::NotBound {
+                            service: ServiceKey::typed::<dyn Authenticatable>(),
+                        };
+                        let mut request = request_context::borrow_for_resolution(container)
+                            .ok_or_else(missing)?;
+                        manager
+                            .user(&mut request)
+                            .await
+                            .map_err(|source| BindingResolutionError::FactoryFailed {
+                                service: "auth",
+                                source: Box::new(source),
+                            })?
+                            .ok_or_else(missing)
+                    })
+                })
+                .await?;
             #[cfg(feature = "sanctum")]
             container.singleton::<crate::sanctum::Sanctum, _>(|container| {
                 Ok(Arc::new(crate::sanctum::Sanctum::configured(

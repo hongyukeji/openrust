@@ -215,7 +215,39 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/resolve/{id}", resolve_auth)?;
     router.get("/cancel/{id}", resolve_auth)?;
     router.get("/invalid-guard/{id}", invalid_guard)?;
+    router.get("/resolver/{id}", resolver_probe)?;
     Ok(router)
+}
+
+fn resolver_probe(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        use openrust::support::facades::{Auth, Gate, Request as RequestFacade};
+        let id = |person: Option<Arc<dyn Authenticatable>>| {
+            person.map(|person| person.get_auth_identifier().to_string())
+        };
+        let container = Container::get_instance();
+        let resolved = id(request.user(None).await?);
+        let (facade_user, injected) = request
+            .with_container(async {
+                Ok::<_, HttpError>((
+                    id(RequestFacade::user(Some("api")).await?),
+                    container.make_async::<dyn Authenticatable>().await?,
+                ))
+            })
+            .await?;
+        assert_eq!(id(Some(injected)), resolved);
+        let gate = Gate::allows(request, "application-user", &[]).await?;
+        let direct = Auth::guard(request, None)?
+            .id()
+            .await?
+            .map(|identifier| identifier.to_string());
+        Auth::should_use(request, "api")?;
+        let selected = id(request.user(None).await?);
+        Response::json(
+            StatusCode::OK,
+            json!([resolved, facade_user, gate, direct, selected]),
+        )
+    })
 }
 
 fn invalid_guard(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -331,6 +363,38 @@ async fn server(label: &'static str) -> (SocketAddr, tokio::task::JoinHandle<()>
         .container()
         .make::<AuthManager>()
         .unwrap();
+    if label == "custom" {
+        auth.resolve_users_using(openrust::http::UserResolver(Arc::new(|request, guard| {
+            Box::pin(async move {
+                let path = request.path();
+                Ok(Some(Arc::new(Identity(format!(
+                    "resolved-{}-{}",
+                    guard.unwrap_or("default"),
+                    path.rsplit('/').next().unwrap()
+                ))) as Arc<dyn Authenticatable>))
+            })
+        })));
+    }
+    kernel
+        .get_application()
+        .container()
+        .make::<openrust::auth::access::GateRegistry>()
+        .unwrap()
+        .define("application-user", |person, _| {
+            Box::pin(async move {
+                Ok(
+                    if person
+                        .get_auth_identifier()
+                        .to_string()
+                        .starts_with("resolved-")
+                    {
+                        openrust::auth::access::Response::allow()
+                    } else {
+                        openrust::auth::access::Response::deny("")
+                    },
+                )
+            })
+        });
     for (driver, name) in [("header-web", "web"), ("header-api", "api")] {
         auth.via_request(driver, move |request| {
             Box::pin(async move {
@@ -445,6 +509,51 @@ async fn authentication_attributes_use_the_live_request_and_selected_guard() {
         json!(["web", "first-web-four", "first-api-four"])
     );
     send(first, "/invalid-guard/one", 500).await;
+    for task in [a, b] {
+        task.abort();
+        assert!(task.await.unwrap_err().is_cancelled());
+    }
+}
+
+#[tokio::test]
+async fn application_user_resolver_is_shared_by_request_gate_and_container() {
+    let (custom, a) = server("custom").await;
+    let (ordinary, b) = server("ordinary").await;
+    let (first, second, independent) = tokio::join!(
+        send(custom, "/resolver/one", 200),
+        send(custom, "/resolver/two", 200),
+        send(ordinary, "/resolver/one", 200),
+    );
+    assert_eq!(
+        first,
+        json!([
+            "resolved-default-one",
+            "resolved-api-one",
+            true,
+            "custom-web-one",
+            "custom-api-one"
+        ])
+    );
+    assert_eq!(
+        second,
+        json!([
+            "resolved-default-two",
+            "resolved-api-two",
+            true,
+            "custom-web-two",
+            "custom-api-two"
+        ])
+    );
+    assert_eq!(
+        independent,
+        json!([
+            "ordinary-web-one",
+            "ordinary-api-one",
+            false,
+            "ordinary-web-one",
+            "ordinary-api-one"
+        ])
+    );
     for task in [a, b] {
         task.abort();
         assert!(task.await.unwrap_err().is_cancelled());

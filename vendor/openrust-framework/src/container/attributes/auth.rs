@@ -2,7 +2,7 @@ use crate::{
     auth::{AuthError, AuthManager, AuthResult},
     container::{CallFuture, ServiceKey},
     contracts::{
-        auth::{Factory as _, Guard},
+        auth::{Authenticatable, Factory as _, Guard},
         container::{BindingResolutionError, Container as _},
     },
     http::{Request, request_context},
@@ -143,12 +143,18 @@ async fn resolve_user(
     let mut request = request_context::borrow_for_resolution(container)
         .ok_or_else(|| missing_request(parameter))?;
     let user = manager
-        .user_for_guard(&mut request, guard)
+        .resolve_user(&mut request, guard)
         .await
         .map_err(resolution_failed)?;
-    Ok(user
-        .map_or_else(ParameterValue::null, ParameterValue::service)
-        .into())
+    let value = user.map_or_else(
+        || {
+            let mut guest = ParameterValue::null();
+            guest.service_key = Some(ServiceKey::typed::<dyn Authenticatable>());
+            guest
+        },
+        ParameterValue::service,
+    );
+    Ok(value.into())
 }
 
 fn missing_request(parameter: AttributeParameter) -> BindingResolutionError {

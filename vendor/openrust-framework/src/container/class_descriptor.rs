@@ -161,7 +161,10 @@ impl ConstructorParam {
 
     fn constructor_attribute(&self, value: Option<Argument>) -> Result<Option<Argument>> {
         match value {
-            Some(Argument::One(value)) if value.is_null() => Ok(None),
+            // 带服务类型的空值是属性给出的解析结果。
+            Some(Argument::One(value)) if value.is_null() && value.service_key.is_none() => {
+                Ok(None)
+            }
             Some(Argument::Many(_)) if !self.variadic => {
                 Err(BindingResolutionError::InvalidAttributeArguments {
                     parameter: self.name,

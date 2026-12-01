@@ -277,13 +277,16 @@ async fn start(
 ) {
     let mut app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
-            Ok([(
-                "auth".into(),
-                json!({
-                    "defaults":{"guard":"test"},
-                    "guards":{"test":{"driver":"header"}}
-                }),
-            )]
+            Ok([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                (
+                    "auth".into(),
+                    json!({
+                        "defaults":{"guard":"test"},
+                        "guards":{"test":{"driver":"header"}}
+                    }),
+                ),
+            ]
             .into())
         })
         .with_routing(Routing::default().api(api))
@@ -502,13 +505,16 @@ async fn gate_evaluated_delivers_original_arguments_and_raw_result_over_http() {
 
     let app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
-            Ok([(
-                "auth".into(),
-                json!({
-                    "defaults": {"guard": "test"},
-                    "guards": {"test": {"driver": "event-test"}}
-                }),
-            )]
+            Ok([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                (
+                    "auth".into(),
+                    json!({
+                        "defaults": {"guard": "test"},
+                        "guards": {"test": {"driver": "event-test"}}
+                    }),
+                ),
+            ]
             .into())
         })
         .with_routing(Routing::default().api(|| {

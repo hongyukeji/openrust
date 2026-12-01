@@ -234,7 +234,7 @@ impl Request {
             return (resolver.0)(self, guard).await;
         }
         crate::support::facades::Auth::manager()?
-            .user_for_guard(self, guard)
+            .resolve_user(self, guard)
             .await
     }
 

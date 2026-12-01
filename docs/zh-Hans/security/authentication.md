@@ -184,3 +184,5 @@ let current = Auth::user(request).await?;
 此入口对应固定基线的 `AuthManager::forgetGuards`。Rust 将缓存放在传入请求中，保留 `should_use` 选择、应用默认驱动及正在解析的重入保护；已缓存的用户或访客会按需重新解析，不影响其他请求或应用。也可直接调用 `AuthManager::forget_guards`。此操作本身不会退出会话、轮换 CSRF／Cookie 或撤销令牌；账户 Action 显式完成这些变更后再清理缓存。
 
 `Auth::has_resolved_guards(request)` 检查认证管理器是否已为当前请求构造守卫。守卫构造成功后即返回 `true`，调用 `forget_guards` 后恢复为 `false`。也可直接通过 `AuthManager` 检查。
+
+用类型化的 `UserResolver` 调用 `Auth::resolve_users_using` 或 `AuthManager::resolve_users_using`，可注册应用共享的用户解析回调。Request 和 Gate 共享此回调，请求借给容器时也可异步注入 `dyn Authenticatable`。回调接收当前可变请求和指定守卫。Request 优先使用本请求设置的回调，`should_use` 为当前请求恢复基于守卫的身份解析。

@@ -115,7 +115,7 @@ Route::post("/profile", || async {
 
 `session(|store| ...)`／`get_session(|store| ...)` 在一次安全借用内访问 Store；不要把引用带出回调。`route()` 返回可拥有的 `ResolvedRoute`，包含名称、元数据、参数和模型绑定；按名称读取参数或模型用 `route_parameter(name)`。`UserResolver` 和 `RouteResolver` 是显式类型的请求级回调。用户解析器接收可变请求及可选 Guard，返回异步 `HttpFuture<AuthResult<...>>`，可等待业务查询。`set_json` 只接受对象或数组，校验失败时保留原输入。`when_has`、`when_filled`、`when_missing`、`when_enum` 在分支未选中时返回 `None`，并在执行业务回调前释放内部请求借用。
 
-在 HTTP 请求中，`get_user_resolver()` 返回请求自定义解析器或当前应用的守卫解析器。传入 `None` 可使用该请求选定的守卫。
+在 HTTP 请求中，`get_user_resolver()` 返回请求自定义解析器或当前应用的用户解析器。使用内置解析器时，传入 `None` 可使用该请求选定的守卫。
 
 `instance()` 和通用 `Facade::get_facade_root()` 返回 `RequestHandle`。用 `with`、`with_mut`、`with_async` 在受保护的借用内访问实例；句柄可在同一 HTTP 请求的多次借用之间复用，包括构造注入，但仅在请求被借出时可访问；HTTP 请求结束后失效。容器的 `request` 名称和 `RequestHandle` 类型也解析到当前句柄，不缓存跨请求状态。`Facade::swap(Arc::new(RequestHandle::from_request(request)))` 替换当前借用的请求，适用于显式重建和测试，不修改其他请求的容器绑定。
 

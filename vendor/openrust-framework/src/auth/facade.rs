@@ -3,7 +3,7 @@ use std::sync::Arc;
 use crate::{
     container::ServiceKey,
     contracts::auth::{Authenticatable, Factory, Guard},
-    http::Request,
+    http::{Request, UserResolver},
     support::facades::Facade,
 };
 
@@ -57,6 +57,16 @@ impl Auth {
     pub fn forget_guards(request: &mut Request) -> AuthResult<()> {
         Self::manager()?.forget_guards(request);
         Ok(())
+    }
+
+    /// 注册当前应用的用户解析回调。
+    pub fn resolve_users_using(resolver: UserResolver) -> AuthResult<()> {
+        Self::manager()?.resolve_users_using(resolver);
+        Ok(())
+    }
+
+    pub fn user_resolver() -> AuthResult<UserResolver> {
+        Ok(Self::manager()?.user_resolver())
     }
 
     pub fn guard<'a>(

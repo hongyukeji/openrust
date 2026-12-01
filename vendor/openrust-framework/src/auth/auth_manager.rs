@@ -14,7 +14,7 @@ use crate::{
         hashing::Hasher,
     },
     database::{DatabaseManager, eloquent::Model},
-    http::Request,
+    http::{Request, UserResolver},
 };
 
 use super::{
@@ -43,6 +43,7 @@ type ModelSerializer = fn(&dyn Authenticatable) -> AuthResult<serde_json::Map<St
 
 #[derive(Default)]
 struct Extensions {
+    user_resolver: Option<UserResolver>,
     session_validators: Vec<(String, Arc<SessionValidator>)>,
     providers: HashMap<String, Arc<ProviderFactory>>,
     models: HashMap<String, (&'static str, Arc<ProviderFactory>)>,
@@ -421,6 +422,27 @@ impl AuthManager {
         <Self as Factory>::should_use(self, request, name)
     }
 
+    /// 注册所属应用的用户解析回调。
+    pub fn resolve_users_using(&self, resolver: UserResolver) -> &Self {
+        let previous = self
+            .extensions
+            .write()
+            .expect("auth extensions lock")
+            .user_resolver
+            .replace(resolver);
+        drop(previous);
+        self
+    }
+
+    /// 返回应用用户解析器，调用时读取当前回调与请求的守卫选择。
+    pub fn user_resolver(self: &Arc<Self>) -> UserResolver {
+        let manager = self.clone();
+        UserResolver(Arc::new(move |request, guard| {
+            let manager = manager.clone();
+            Box::pin(async move { manager.resolve_user(request, guard).await })
+        }))
+    }
+
     pub fn session_guard<'a>(
         &self,
         request: &'a mut Request,
@@ -438,7 +460,26 @@ impl AuthManager {
         &self,
         request: &mut Request,
     ) -> AuthResult<Option<Arc<dyn Authenticatable>>> {
-        self.user_for_guard(request, None).await
+        self.resolve_user(request, None).await
+    }
+
+    pub(crate) async fn resolve_user(
+        &self,
+        request: &mut Request,
+        guard: Option<&str>,
+    ) -> AuthResult<Option<Arc<dyn Authenticatable>>> {
+        if !AuthContext::get(request).is_some_and(|context| context.selected.is_some()) {
+            let resolver = self
+                .extensions
+                .read()
+                .expect("auth extensions lock")
+                .user_resolver
+                .clone();
+            if let Some(resolver) = resolver {
+                return (resolver.0)(request, guard).await;
+            }
+        }
+        self.user_for_guard(request, guard).await
     }
 
     /// Reads an already resolved identity from the current HTTP request scope.
