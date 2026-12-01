@@ -547,10 +547,15 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         axum::routing::get(move |ws: WebSocketUpgrade| {
             let connection = observed.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             async move {
-                if connection != 0 {
+                if connection == 1 {
                     return StatusCode::TOO_MANY_REQUESTS.into_response();
                 }
-                ws.on_upgrade(|mut socket| async move {
+                ws.on_upgrade(move |mut socket| async move {
+                    if connection == 2 {
+                        let _ = socket.recv().await;
+                        let _ = socket.recv().await;
+                        return;
+                    }
                     for item_type in ["message", "message", "function_call_output", "message"] {
                         let Some(Ok(Message::Text(frame))) = socket.recv().await else {
                             return;
@@ -566,6 +571,13 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
                             .await
                             .unwrap();
                     }
+                    socket
+                        .send(Message::Text(
+                            r#"{"type":"error","error":{"message":"private upstream diagnostic"}}"#
+                                .into(),
+                        ))
+                        .await
+                        .unwrap();
                     let _ = socket.recv().await;
                 })
             }
@@ -631,6 +643,15 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         let event: Value = serde_json::from_str(message.to_text()?)?;
         assert_eq!(event["response"]["model"], "voice");
     }
+    let message = timeout(Duration::from_secs(5), client.next()).await?.unwrap()?;
+    let error: Value = serde_json::from_str(message.to_text()?)?;
+    assert_eq!(
+        error,
+        json!({"type":"error","error":{
+            "code":"upstream_error",
+            "message":"上流サービスが Realtime イベントを拒否しました。"
+        }})
+    );
     let budget = app.artisan(["ai:gateway:budget:show", "voice"]).await;
     budget.assert_successful();
     assert_eq!(
@@ -743,6 +764,43 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         serde_json::from_str::<Value>(&after_rejection.stdout)?,
         budget
     );
+    if db.get_driver_name() == "sqlite" {
+        let mut client = Factory::new()?
+            .pending_request()
+            .with_token("first-caller")
+            .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("fr"))
+            .connect_websocket(
+                &format!("ws://{address}/v1/realtime?model=voice"),
+                WebSocketConfig::default(),
+            )
+            .await?;
+        let charges = db.table("ai_gateway_charges").count("*").await?;
+        db.unprepared(concat!(
+            "CREATE TRIGGER reject_realtime_usage BEFORE UPDATE ON ai_gateway_usage ",
+            "BEGIN SELECT RAISE(ABORT, 'private storage diagnostic'); END"
+        )).await?;
+        client.send(WebSocketMessage::Text(
+            json!({"type":"conversation.item.create","item":{
+                "type":"message","content":[{"type":"input_text","text":"fixture"}]
+            }}).to_string().into(),
+        )).await?;
+        let message = timeout(Duration::from_secs(5), client.next()).await?.unwrap()?;
+        let error: Value = serde_json::from_str(message.to_text()?)?;
+        assert_eq!(
+            error,
+            json!({"type":"error","error":{
+                "code":"usage_unavailable",
+                "message":"Impossible d’enregistrer l’utilisation de la session Realtime."
+            }})
+        );
+        assert!(matches!(
+            timeout(Duration::from_secs(5), client.next()).await?,
+            Some(Ok(WebSocketMessage::Close(_)))
+        ));
+        db.unprepared("DROP TRIGGER reject_realtime_usage").await?;
+        assert_eq!(db.table("ai_gateway_charges").count("*").await?, charges);
+        assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 3);
+    }
     server.abort();
     upstream.abort();
     Ok(())
