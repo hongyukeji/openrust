@@ -6,4 +6,6 @@
 
 ## 验收
 
+Windows x64 使用 SQLite 拓扑验收制品，启用 `FIXTURE_SEND_CONCURRENCY=1` 复跑通过。两个独立应用目录共享出站范围与端点上限。容量用尽时速率扣减回滚，Worker 崩溃后由另一进程接手。日志见 `target/tmp/webhook-recovery-win/send-win-concurrency-sqlite.log`。 [制品记录](topology.md#windows-x64-固定源码数据库队列复验)
+
 SQLite、PostgreSQL 18.7、MySQL 8.4.13 用两个独立节点目录、真实 HTTP、Artisan 迁移、配置／路由缓存及独立 Worker 实测范围上限、端点上限及跨范围隔离。两个节点同时争同一端点名额，只允许一个实际建立 HTTP 连接。占满后仍保留速率与领域尝试预算。完成后已有任务可再领。主动终止 Worker 后，未过期的名额仍占用。隔离库提前推进过期时点后，另一节点继续投递，旧尝试留为 Unknown。短截止的测试比对实际保存名额与领取租约。带未结算记录时拒绝迁移回滚，全部结算后可回滚重跑。另复测原发送速率、普通发送与 SQLite 接收套件。包测试、严格 Clippy、格式和三语站点渲染通过。

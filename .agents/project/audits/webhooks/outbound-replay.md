@@ -10,6 +10,8 @@
 
 ## 验收范围
 
+Windows x64 使用同一 SQLite 拓扑验收制品，启用 `FIXTURE_SEND_REPLAY=1` 复跑通过。覆盖人工重放授权、并发代次、凭据轮换、独立重试预算和原尝试历史。日志见 `target/tmp/webhook-recovery-win/send-win-replay-sqlite.log`。 [制品记录](topology.md#windows-x64-固定源码数据库队列复验)
+
 Rust 1.94.0 隔离源码叠加 `eef630f3d` 的 Webhook 实现及本批文件。使用 SQLite、PostgreSQL 18.7、MySQL 8.4.13 的隔离数据库、实际 HTTP、Artisan、恢复扫描和独立 Worker。覆盖跨范围、无策略、操作者与申请限流拒绝、并发代次、活动冲突、保持原历史、实际 HMAC 凭据轮换、发送前撤销和批准的凭据引用变更、独立尝试与截止时间、成功项高权限、正文失效以及迁移保护。出站定时恢复和具名 Job 回归通过，SQLite 接收回归包含 136 个真实 HTTP 请求和 83 次独立 Worker。八个包测试、三语六组编译示例、全仓格式与双特性 workspace/all-targets 严格 Clippy 通过。记录在 `target/tmp/webhooks-outbound-replay/`。
 
 本批覆盖已终结失败及显式获准的成功项。[端点当前许可](endpoints.md)已在后续批次接入。取消后恢复、批量重放、复制为新消息、保留期清理及多主机部署验收仍开放。WH-04／WH-05 仍在推进。
