@@ -285,10 +285,34 @@ impl Middleware for RequiresBoundPost {
 
 fn lookup(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        let snapshot = (request.get_route_resolver().unwrap().0)();
+        let facade_snapshot = request
+            .with_container(async { openrust::support::facades::Request::get_route_resolver() })
+            .await?
+            .map(|resolver| (resolver.0)())
+            .unwrap();
+        assert_eq!(snapshot.name, facade_snapshot.name);
+        assert_eq!(snapshot.parameters, facade_snapshot.parameters);
+        assert_eq!(
+            snapshot.metadata.as_ref().unwrap().uri,
+            facade_snapshot.metadata.as_ref().unwrap().uri
+        );
+        let key = if request.route_model::<Post>("post").is_some() {
+            "post"
+        } else {
+            "explicit"
+        };
         let post = request
-            .route_model::<Post>("post")
-            .or_else(|| request.route_model::<Post>("explicit"))
+            .route_model::<Post>(key)
             .ok_or(HttpError::NotFound)?;
+        for resolved in [snapshot, facade_snapshot] {
+            assert_eq!(
+                resolved.parameters.get(key).map(String::as_str),
+                request.route(key)
+            );
+            let bound = resolved.models.get(key).unwrap().downcast::<Post>()?;
+            assert!(std::ptr::eq(bound.as_ref(), post));
+        }
         let Some(DbValue::Text(slug)) = post.get_attribute("slug") else {
             return Err(HttpError::InvalidRequest);
         };
@@ -702,7 +726,13 @@ async fn verify(config: Value) {
     let root = tempfile::tempdir().unwrap();
     let application = || {
         Application::configure(root.path().to_owned())
-            .with_config(|_, _| Ok([("app".into(), json!({"key":"a".repeat(32)}))].into()))
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    json!({"key":"a".repeat(32), "locale":"en", "fallback_locale":"en"}),
+                )]
+                .into())
+            })
             .with_providers(vec![Box::new(ResourceProvider)])
             .with_routing(Routing::default().api(api).web(web))
             .create()
