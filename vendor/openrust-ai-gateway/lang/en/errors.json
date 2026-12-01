@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "The image task could not be completed.",
+  "image_task_interrupted": "The image task was interrupted. Its result is pending verification.",
   "image_task_input_invalid": "An image task requires a prompt and valid non-streaming input.",
   "image_task_multipart_invalid": "Image editing requires valid source image and mask fields.",
   "image_budget_count_unknown": "Unable to determine the maximum image count.",

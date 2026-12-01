@@ -694,12 +694,29 @@ pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
         };
         let owner = key.usage_owner().invocation_scope("image-tasks");
         match store.image_task(id, &owner).await {
-            Ok(Some(task)) => Response::json(StatusCode::OK, task).map(|response| {
-                response.header(
-                    http::header::CACHE_CONTROL,
-                    "no-store".parse().expect("固定缓存指令"),
-                )
-            }),
+            Ok(Some(mut task)) => {
+                // 用读取请求的语言展示已保存的终态。
+                let message = match task["error"]["code"].as_str() {
+                    Some("image_task_failed") => Some(crate::localization::error(
+                        "image_task_failed",
+                        "图片任务未能完成",
+                    )),
+                    Some("image_task_interrupted") => Some(crate::localization::error(
+                        "image_task_interrupted",
+                        "图片任务执行中断，结果待核对",
+                    )),
+                    _ => None,
+                };
+                if let Some(message) = message {
+                    task["error"]["message"] = message.into();
+                }
+                Response::json(StatusCode::OK, task).map(|response| {
+                    response.header(
+                        http::header::CACHE_CONTROL,
+                        "no-store".parse().expect("固定缓存指令"),
+                    )
+                })
+            }
             Ok(None) => not_found(),
             Err(_) => PROTOCOL.error(
                 StatusCode::SERVICE_UNAVAILABLE,

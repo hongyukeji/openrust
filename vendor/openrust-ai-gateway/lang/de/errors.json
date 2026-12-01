@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "Die Bildaufgabe konnte nicht abgeschlossen werden.",
+  "image_task_interrupted": "Die Bildaufgabe wurde unterbrochen. Das Ergebnis muss noch geprüft werden.",
   "image_task_input_invalid": "Die Bildaufgabe erfordert eine Eingabeaufforderung und gültige Eingabedaten ohne Streaming.",
   "image_task_multipart_invalid": "Für die Bildbearbeitung sind gültige Felder für das Originalbild und die Maske erforderlich.",
   "image_budget_count_unknown": "Die maximale Anzahl der Bilder lässt sich nicht bestimmen.",

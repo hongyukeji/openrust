@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "De afbeeldingstaak kon niet worden voltooid.",
+  "image_task_interrupted": "De afbeeldingstaak is onderbroken. Het resultaat moet nog worden geverifieerd.",
   "image_task_input_invalid": "Een afbeeldingstaak vereist een prompt en geldige invoer zonder streaming.",
   "image_task_multipart_invalid": "Voor beeldbewerking zijn geldige velden voor de bronafbeelding en het masker vereist.",
   "image_budget_count_unknown": "Het maximale aantal afbeeldingen kan niet worden bepaald.",

@@ -4108,11 +4108,17 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             recovered
         );
     }
-    let task = send(&mut app, &location, Some("Bearer first-caller"), None)
-        .await?
-        .json::<Value>()?;
+    let request = http::Request::get(location.as_str())
+        .header("authorization", "Bearer first-caller")
+        .header("accept-language", "ja")
+        .body(Body::empty())?;
+    let task = app.call(request).await?.json::<Value>()?;
     assert_eq!(task["status"], "failed", "{task}");
     assert_eq!(task["error"]["code"], "image_task_interrupted");
+    assert_eq!(
+        task["error"]["message"],
+        "画像タスクの実行が中断されました。結果は確認待ちです。"
+    );
     assert!(!directory.exists());
     let result = app.artisan(["ai:gateway:images:run"]).await;
     result.assert_successful();
@@ -4515,11 +4521,21 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
     assert_eq!(downloads.load(std::sync::atomic::Ordering::SeqCst), 1);
     for rejected in [denied, oversized] {
         let location = rejected.headers()["location"].to_str()?;
-        let task = send(&mut app, location, token, None)
-            .await?
-            .json::<Value>()?;
-        assert_eq!(task["status"], "failed");
-        assert_eq!(task["error"]["code"], "image_task_failed");
+        for (locale, message) in [
+            ("ja", "画像タスクを完了できませんでした。"),
+            ("en", "The image task could not be completed."),
+        ] {
+            let request = http::Request::get(location)
+                .header("authorization", token.unwrap())
+                .header("accept-language", locale)
+                .body(Body::empty())?;
+            let response = app.call(request).await?;
+            response.assert_ok();
+            let task = response.json::<Value>()?;
+            assert_eq!(task["status"], "failed");
+            assert_eq!(task["error"]["code"], "image_task_failed");
+            assert_eq!(task["error"]["message"], message);
+        }
         assert_eq!(
             send(&mut app, &format!("{location}/files/0"), token, None)
                 .await?

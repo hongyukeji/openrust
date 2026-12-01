@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "La tâche d’image n’a pas pu aboutir.",
+  "image_task_interrupted": "La tâche d’image a été interrompue. Son résultat reste à vérifier.",
   "image_task_input_invalid": "Une tâche d’image exige une instruction et une entrée valide sans diffusion en continu.",
   "image_task_multipart_invalid": "La retouche d’image exige des champs valides pour l’image source et le masque.",
   "image_budget_count_unknown": "Impossible de déterminer le nombre maximal d’images.",

@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "Não foi possível concluir a tarefa de imagem.",
+  "image_task_interrupted": "A tarefa de imagem foi interrompida. O resultado aguarda verificação.",
   "image_task_input_invalid": "Uma tarefa de imagem requer um prompt e uma entrada válida sem streaming.",
   "image_task_multipart_invalid": "A edição de imagens requer campos válidos para a imagem original e a máscara.",
   "image_budget_count_unknown": "Não foi possível determinar a quantidade máxima de imagens.",

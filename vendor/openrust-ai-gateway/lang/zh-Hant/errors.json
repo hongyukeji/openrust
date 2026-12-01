@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "圖片任務未能完成",
+  "image_task_interrupted": "圖片任務執行中斷，結果待核對",
   "image_task_input_invalid": "圖片任務需要提示詞和有效的非串流輸入",
   "image_task_multipart_invalid": "圖片編輯需要有效的原圖和遮罩欄位",
   "image_budget_count_unknown": "無法確認圖片生成數量上限",

@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "L’attività di immagine non è stata completata.",
+  "image_task_interrupted": "L’attività di immagine è stata interrotta. Il risultato è in attesa di verifica.",
   "image_task_input_invalid": "L’attività di immagine richiede un prompt e un input valido senza streaming.",
   "image_task_multipart_invalid": "La modifica delle immagini richiede campi validi per l’immagine originale e la maschera.",
   "image_budget_count_unknown": "Impossibile determinare il numero massimo di immagini.",

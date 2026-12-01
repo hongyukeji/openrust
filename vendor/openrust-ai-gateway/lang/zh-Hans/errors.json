@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "图片任务未能完成",
+  "image_task_interrupted": "图片任务执行中断，结果待核对",
   "image_task_input_invalid": "图片任务需要提示词和有效的非流式输入",
   "image_task_multipart_invalid": "图片编辑需要有效的原图和遮罩字段",
   "image_budget_count_unknown": "无法确认图片生成数量上限",

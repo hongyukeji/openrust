@@ -1,4 +1,6 @@
 {
+  "image_task_failed": "No se pudo completar la tarea de imagen.",
+  "image_task_interrupted": "La tarea de imagen se interrumpió. Su resultado está pendiente de verificación.",
   "image_task_input_invalid": "La tarea de imagen requiere una indicación y datos de entrada válidos sin transmisión en directo.",
   "image_task_multipart_invalid": "Para editar imágenes se requieren campos válidos para la imagen original y la máscara.",
   "image_budget_count_unknown": "No se puede determinar el número máximo de imágenes.",
