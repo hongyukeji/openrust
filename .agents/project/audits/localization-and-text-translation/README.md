@@ -33,8 +33,9 @@
 
 - `lang.loader` 是应用 Provider 替换入口，`dyn Loader` 为同一绑定。应用启动在所有普通 Provider 的 boot 后读取声明，文件路径注册先完成。空列表不会解析持有数据库连接的来源。
 - `lang.resources` 声明精确语言、组和可选命名空间。`Lang::refresh_default_source` 和 `Localizer::refresh_default_source` 锁外读取整批，校验后交换来源快照。竞争中的旧刷新返回 `CatalogChanged`。运行时词条层独立，刷新失败与来源删除均不覆盖它。
-- 数据库包迁到 `openrust-localization-database`。既有结构、JSON、SQL 升级脚本未改动。新增的可选发布资源沿用 `create_language_lines_table` 后缀，并按现有 Artisan 发布规则保留已发布文件。原包没有自动登记迁移，已有应用继续使用自己的迁移标识。
-- 定向框架 11 项通过，覆盖启动顺序、错误、并发刷新、词条删除与回到文件模式。数据库 9 项各自在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 通过，含独立应用真实 TCP、现有 JSON 数据语义与升级脚本。SQLite 另编译通过 4 项包文档用例。
+- 数据库包迁到 `openrust-localization-database`。全新安装使用可选发布资源 `create_language_lines_table`，Artisan 发布时保留已发布文件。框架尚未发布且用户确认无需迁移旧数据，`4c99c8341` 已移除三库旧数据盘点和升级脚本。
+- 迁包批次的框架 11 项通过，覆盖启动顺序、错误、并发刷新、词条删除与回到文件模式。当时的数据库 9 项在三库各自通过，覆盖独立应用真实 TCP、JSON 数据语义及当时保留的升级脚本。SQLite 另编译通过 4 项包文档用例。
+- 移除旧脚本后，`7868d1ff5` 在 Windows x64、Rust 1.95.0 下复验 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7，`database_loader` 各通过 8 项。最终交付组合的首次安装继续按 REL-V01 验收。[全新数据库复验记录](../03-07/locale-bcp47-2026-11-22.md#未发布扩展的全新数据库复验)
 - `tests/localization_database_acceptance.py` 三库全部通过，实跑独立 HTTP、Artisan 和数据库 Worker。发布迁移、重复发布、`migrate`、`lang:publish`、缺表启动失败、HTTP 刷新失败保留旧值、删词回退及缓存重启均有断言。MySQL／PostgreSQL 使用项目隔离容器与 REQUIRE 门禁。
 - 格式、工作区严格 Clippy、含可选 feature 的消费者严格 Clippy、三语构建、两挂载 Chrome 12 组和数据库章节额外 6 组均通过。日志见 `target/tmp/localization-translate/l10n-02-*`。
 
