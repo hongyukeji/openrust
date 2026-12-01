@@ -62,6 +62,8 @@ Windows x64 另验单线程会话。应用和 Tokio 运行时在同一个专用�
 
 Windows x64 的跨输入事务探针已准备独立 SQLite 夹具，依次通过三条 REPL 输入开启事务、保存 Eloquent 模型并提交，再以独立连接核对落库和触发器记录。三次运行均在应用编译阶段触及 32 GB 磁盘停线，包括关闭增量和调试信息的一轮，构建守卫均以状态 75 退出。最后一轮持锁清理约 8.95 GB，可用空间恢复至约 48.95 GB。脚本和日志位于 `target/tmp/tinker-windows/static-app/verify-native-model-transaction*`。跨输入事务仍待取得实际运行结果，继续前需降低该探针的构建峰值或在满足项目停线的目标环境复验。
 
+Windows x64 使用固定 Evcxr 0.21.1 和 Rust 1.95.0，在应用基线 `f814e0fdb` 的静态库探针上完成跨输入事务验收。求值编译采用 `opt-level=1`、16 个代码生成单元、禁用增量和剥离调试信息，完成构建。首轮无法推断会话变量类型，显式声明 `Transaction` 后复验通过。独立 REPL 输入依次开启事务、保存 Eloquent 模型、提交及重新读取。SQLite 独立连接校验完整性通过，确认只保存一条 `draft` 记录且触发器仅记录一次新增。复用编译缓存的复验耗时 109.8 秒，以状态 0 退出。日志见 `target/tmp/tinker-windows/static-app/verify-native-model-transaction-typed.log`，正式 Artisan 入口仍待验证。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
