@@ -56,10 +56,25 @@ impl PendingChain {
         self
     }
 
+    /// 设置链上各任务可覆盖的默认连接。
+    pub fn all_on_connection(self, name: impl Into<String>) -> Self {
+        self.on_connection(name)
+    }
+
+    /// 设置链上各任务可覆盖的默认队列。
+    pub fn all_on_queue(self, name: impl Into<String>) -> Self {
+        self.on_queue(name)
+    }
+
     /// Delays the first job in the chain.
     pub fn delay(mut self, delay: Delay) -> Self {
         self.options.delay = Some(delay);
         self
+    }
+
+    /// 将链构建器指定的首任务延迟设为零。
+    pub fn without_delay(self) -> Self {
+        self.delay(std::time::Duration::ZERO.into())
     }
 
     pub fn prepend(mut self, job: Payload) -> Self {

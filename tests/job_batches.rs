@@ -639,7 +639,7 @@ fn routed_chain_route(request: &mut Request) -> HttpFuture<'_, Result<Response, 
             selected,
         );
         let chain = if kind == "head" {
-            Bus::chain([middle, job(source, "chain", "last")?])
+            Bus::chain([middle.without_delay(), job(source, "chain", "last")?])
                 .delay(Delay::For(Duration::from_secs(3600)))
         } else {
             Bus::chain([
@@ -647,10 +647,12 @@ fn routed_chain_route(request: &mut Request) -> HttpFuture<'_, Result<Response, 
                 middle,
                 job(source, "chain", "last")?,
             ])
+            .delay(Delay::For(Duration::from_secs(3600)))
+            .without_delay()
         };
         chain
-            .on_connection(source)
-            .on_queue("chain")
+            .all_on_connection(source)
+            .all_on_queue("chain")
             .catch("chain.failed")
             .dispatch()
             .await?;
@@ -840,6 +842,7 @@ async fn exercise(mysql: Option<&str>) {
     assert!(redis_port.is_some() || std::env::var_os("REQUIRE_REDIS").is_none());
     let redis_prefix = format!("openrust-batch-test:{}:", uuid_suffix());
     let mut settings = json!({
+        "app": {"locale":"en", "fallback_locale":"en"},
         "database": {"default":"batch", "connections":{"batch":connection},
             "redis":{"default":{"port":redis_port.unwrap_or(6379)},"options":{"prefix":redis_prefix}}},
         "logging": {"default":"single","channels":{"single":{"driver":"single","path":"batch.log","locking":true}}},

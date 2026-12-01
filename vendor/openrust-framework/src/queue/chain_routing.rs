@@ -29,6 +29,11 @@ impl Payload {
         self
     }
 
+    /// 将该任务的延迟显式设为零，覆盖链构建器为首任务指定的延迟。
+    pub fn without_delay(self) -> Self {
+        self.delay(std::time::Duration::ZERO.into())
+    }
+
     pub(crate) fn with_chain_route(mut self, defaults: &DispatchOptions) -> Self {
         self.chain_route = Some(Box::new(ChainRoute {
             connection: defaults.connection.clone(),

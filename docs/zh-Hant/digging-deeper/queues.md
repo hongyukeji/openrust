@@ -565,6 +565,8 @@ fn report_chain(prepare: Payload, generate: Payload, publish: Payload) -> Pendin
 
 使用 `PendingChain::on_connection` 和 `on_queue` 設定工作鏈的預設目標。在工作承載資料上呼叫同名方法可覆寫該工作的目標。後續工作仍使用鏈的預設值，除非它也設定了覆寫。後續工作的延遲從前一項成功時開始計算。第一個工作的延遲優先於鏈建構器的延遲。
 
+`all_on_connection` 和 `all_on_queue` 也可設定鏈的預設目標。在鏈建構器上呼叫 `without_delay()` 會將首項工作的預設延遲設為零。在工作酬載上呼叫則將該工作的延遲設為零。
+
 ```rust
 use openrust::queue::{Delay, Payload};
 

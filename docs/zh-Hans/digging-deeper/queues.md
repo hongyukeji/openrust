@@ -565,6 +565,8 @@ fn report_chain(prepare: Payload, generate: Payload, publish: Payload) -> Pendin
 
 用 `PendingChain::on_connection` 和 `on_queue` 设置任务链的默认目标。在任务载荷上调用同名方法可覆盖该任务的目标。后继任务仍使用链的默认值，除非它也设置了覆盖。后继任务的延迟从前项成功时开始计算。首任务的延迟优先于链构建器的延迟。
 
+`all_on_connection` 和 `all_on_queue` 也可设置链的默认目标。在链构建器上调用 `without_delay()` 会将首任务的默认延迟设为零。在任务载荷上调用则将该任务的延迟设为零。
+
 ```rust
 use openrust::queue::{Delay, Payload};
 

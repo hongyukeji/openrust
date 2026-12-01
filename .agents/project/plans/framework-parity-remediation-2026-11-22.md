@@ -1324,6 +1324,8 @@ C50 补验真实 HTTP 下 Session 门面的五个阻塞配置读取入口。同�
 
 C50 配置缓存补验通过。Windows x64、Rust 1.95.0 下，根应用真实 Artisan 生成并更新包含会话阻塞选项的缓存，源环境修改后新进程仍读取缓存中的 7 秒租约，重新生成后缓存更新为 19 秒。框架 HTTP 夹具独立装载预置缓存，断言不调用源配置加载器，并核对五个门面读取入口、全局锁超时、并发更新和错误释放。两个定向测试通过。首轮修正测试环境写入调用缺少的租约参数。日志见 `target/tmp/eloquent-raw/session-config-cache-final.log`。
 
+C51 的任务链公开 `all_on_connection` 和 `all_on_queue`，沿用已有链默认目标及逐任务覆盖。`PendingChain::without_delay` 和 `Payload::without_delay` 显式设置零延迟，沿用首任务自身延迟优先的规则。旧版未找到对应入口。Windows x64、Rust 1.95.0 下，SQLite 任务链和加入 Redis 8.12.0 的复跑各通过一项 HTTP 与 Artisan Worker 综合测试，覆盖目标覆盖、后继恢复链默认目标、清零及后继延迟。首轮迁移夹具缺少语言配置，补齐后通过。三语内容检查通过。C51 的事务派发和去重回调继续跟踪。日志见 `target/tmp/eloquent-raw/queue-chain-defaults-{final,redis}.log`。[固定 Laravel Queueable](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Bus/Queueable.php#L157)
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。
