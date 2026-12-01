@@ -216,7 +216,9 @@ fn events(
                         continue;
                     }
                     StepEvent::Citation { part, citation } => {
-                        yield event(&invocation_id, messages.citation(part.as_ref(), citation));
+                        if let Some(data) = messages.citation(part.as_ref(), citation) {
+                            yield event(&invocation_id, data);
+                        }
                         continue;
                     }
                     StepEvent::Reasoning(part) => {

@@ -461,10 +461,16 @@ impl StreamableAgentResponse {
                     }
                 }
                 for citation in part.citations {
-                    if !matches!(protocol, TextEndpoint::Messages | TextEndpoint::GeminiStreamGenerateContent)
-                        || cited_urls.insert(citation.url.clone())
+                    if (!matches!(protocol, TextEndpoint::Messages | TextEndpoint::GeminiStreamGenerateContent)
+                        || cited_urls.insert(citation.url.clone()))
+                        && let Some(data) = messages.citation(part.output_part.as_ref(), citation)
                     {
-                        yield event(&invocation, messages.citation(part.output_part.as_ref(), citation));
+                        yield event(&invocation, data);
+                    }
+                }
+                for (output_part, citation) in part.terminal_citations {
+                    if let Some(data) = messages.citation(output_part.as_ref(), citation) {
+                        yield event(&invocation, data);
                     }
                 }
                 if let Some(part) = part.reasoning {
@@ -553,11 +559,35 @@ pub(crate) fn output_part(value: &Value) -> Option<OutputPart> {
         .map(|(item, index)| (item.to_owned(), index))
 }
 
+pub(crate) fn response_citations(
+    response: &Value,
+) -> impl Iterator<Item = (Option<OutputPart>, UrlCitation)> + '_ {
+    response["output"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|item| item["type"] == "message")
+        .flat_map(|item| {
+            item["content"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .filter(|(_, content)| content["type"] == "output_text")
+                .flat_map(move |(index, content)| {
+                    let part = item["id"].as_str().map(|id| (id.to_owned(), index as u64));
+                    UrlCitation::from_annotations(&content["annotations"])
+                        .map(move |citation| (part.clone(), citation))
+                })
+        })
+}
+
 #[derive(Default)]
 pub(crate) struct TextMessages {
     indexed: BTreeMap<OutputPart, TextMessage>,
     anonymous: Option<TextMessage>,
     last_anonymous_id: Option<String>,
+    citations: HashSet<(String, UrlCitation)>,
 }
 
 struct TextMessage {
@@ -592,7 +622,7 @@ impl TextMessages {
         &mut self,
         part: Option<&OutputPart>,
         citation: UrlCitation,
-    ) -> StreamEventData {
+    ) -> Option<StreamEventData> {
         let message_id = if part.is_none()
             && self.anonymous.is_none()
             && let Some(previous) = &self.last_anonymous_id
@@ -601,10 +631,12 @@ impl TextMessages {
         } else {
             self.get(part).id.clone()
         };
-        StreamEventData::Citation {
-            message_id,
-            citation,
-        }
+        self.citations
+            .insert((message_id.clone(), citation.clone()))
+            .then_some(StreamEventData::Citation {
+                message_id,
+                citation,
+            })
     }
 
     fn get(&mut self, part: Option<&OutputPart>) -> &mut TextMessage {
@@ -650,6 +682,7 @@ struct Part {
     delta: Option<String>,
     output_part: Option<OutputPart>,
     citations: Vec<UrlCitation>,
+    terminal_citations: Vec<(Option<OutputPart>, UrlCitation)>,
     provider_tool_results: Vec<crate::ProviderToolResult>,
     provider_content: Option<Value>,
     anthropic_frame: Option<Value>,
@@ -730,6 +763,7 @@ impl TextEndpoint {
                     }
                     Some("response.completed" | "response.incomplete") => Ok(Part {
                         model,
+                        terminal_citations: response_citations(response).collect(),
                         provider_tool_results: if value["type"] == "response.completed"
                             || (xai
                                 && response["incomplete_details"]["reason"] == "max_output_tokens")

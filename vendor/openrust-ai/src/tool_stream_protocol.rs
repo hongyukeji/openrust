@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::{
     AiError, AiResult, ReasoningPart, StepEvent, StepEventStream, StepResponse, UrlCitation, Usage,
-    streaming::output_part,
+    streaming::{output_part, response_citations},
     text::{
         OpenAiProtocol, chat_completion_error, chat_error, responses_stream_error, transport_error,
     },
@@ -149,7 +149,11 @@ pub(crate) fn openai(
                         }
                     }
                     Some("response.completed") => {
+                        let citations = response_citations(&data["response"]).collect::<Vec<_>>();
                         let response = tool_protocol::responses_step(data["response"].take(), matches!(protocol, OpenAiProtocol::Xai))?;
+                        for (part, citation) in citations {
+                            yield StepEvent::Citation { part, citation };
+                        }
                         let reason = if response.tool_calls.is_empty() { "stop" } else { "tool_calls" };
                         yield StepEvent::Finished { response: Box::new(response), reason: reason.into() };
                         return;
@@ -163,6 +167,9 @@ pub(crate) fn openai(
                             && data["response"]["incomplete_details"]["reason"] == "max_output_tokens" =>
                     {
                         let response = tool_protocol::xai_truncated_step(&data["response"])?;
+                        for (part, citation) in response_citations(&data["response"]) {
+                            yield StepEvent::Citation { part, citation };
+                        }
                         yield StepEvent::Finished {
                             response: Box::new(response),
                             reason: "max_output_tokens".into(),

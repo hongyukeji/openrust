@@ -1707,6 +1707,20 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
     terminal_text["response"]["output"].as_array_mut().unwrap().push(
         json!({"type":"message","content":[{"type":"output_text","text":"terminal text"}]}),
     );
+    let citation = json!({"type":"url_citation","url":"https://example.com/fixture",
+        "title":"Fixture","start_index":0,"end_index":4});
+    let second_citation = json!({"type":"url_citation","url":"https://example.com/fixture",
+        "title":"Fixture","start_index":4,"end_index":7});
+    let mut annotated = incomplete[1].clone();
+    annotated["response"]["output"].as_array_mut().unwrap().push(json!({
+        "type":"message","id":"msg_fixture","content":[{"type":"output_text","text":"partial",
+            "annotations":[citation,second_citation]}]
+    }));
+    let annotated = [
+        json!({"type":"response.output_text.delta","item_id":"msg_fixture","content_index":0,"delta":"partial"}),
+        json!({"type":"response.output_text.annotation.added","item_id":"msg_fixture","content_index":0,"annotation":citation}),
+        annotated,
+    ];
     let replies = [
             json!({"status":"completed","output":[reasoning,native,function],
                 "usage":{"input_tokens":10,"output_tokens":3,"total_tokens":17,"cost_in_usd_ticks":12345,
@@ -1721,7 +1735,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                 "output_tokens_details":{"reasoning_tokens":4}}}),
             final_output,
         ].into_iter().map(|response| ("application/json", response.to_string()))
-        .chain([frames.as_slice(), incomplete.as_slice(), incomplete.as_slice(), &incomplete[1..],
+        .chain([frames.as_slice(), annotated.as_slice(), annotated.as_slice(), &incomplete[1..],
             std::slice::from_ref(&terminal_text)].into_iter().map(|frames| (
             "text/event-stream",
             frames.iter().map(|frame| format!("data: {frame}\n\n")).collect(),
@@ -1827,9 +1841,19 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                         let mut partial = String::new();
                         let mut ends = 0;
                         let mut results = 0;
+                        let mut text_id = None;
+                        let mut citation_spans = Vec::new();
                         while let Some(event) = truncated.next().await {
                             match event.unwrap().data {
-                                StreamEventData::TextDelta { delta, .. } => partial.push_str(&delta),
+                                StreamEventData::TextDelta { message_id, delta } => {
+                                    text_id = Some(message_id);
+                                    partial.push_str(&delta);
+                                }
+                                StreamEventData::Citation { message_id, citation } => {
+                                    assert_eq!(Some(&message_id), text_id.as_ref());
+                                    assert_eq!(citation.url, "https://example.com/fixture");
+                                    citation_spans.push((citation.start_index, citation.end_index));
+                                }
                                 StreamEventData::ToolCall { .. } | StreamEventData::ToolResult { .. } =>
                                     panic!("截断的调用不能执行"),
                                 StreamEventData::ProviderToolResult { result } => {
@@ -1860,6 +1884,11 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                             }
                         }
                         assert_eq!(partial, expected_text);
+                        if expected_text == "partial" {
+                            assert_eq!(citation_spans, [(Some(0), Some(4)), (Some(4), Some(7))]);
+                        } else {
+                            assert!(citation_spans.is_empty());
+                        }
                         assert_eq!(results, 1);
                         assert_eq!(ends, 1);
                     }
