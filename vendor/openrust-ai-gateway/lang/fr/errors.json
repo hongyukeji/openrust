@@ -1,4 +1,5 @@
 {
+  "response_stateless_required": "Ce point d’accès accepte uniquement les requêtes sans état et les outils autorisés.",
   "upstream_busy": "La connexion au fournisseur a atteint sa limite de requêtes simultanées.",
   "response_usage_storage_failed": "Les données d’utilisation de la réponse en arrière-plan ne peuvent pas être enregistrées pour le moment.",
   "upstream_timeout": "Le délai de la requête au fournisseur a expiré.",

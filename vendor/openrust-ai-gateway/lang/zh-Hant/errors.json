@@ -1,4 +1,5 @@
 {
+  "response_stateless_required": "此端點僅支援無狀態請求和獲准的工具",
   "upstream_busy": "上游連線的並行請求數已達上限",
   "response_usage_storage_failed": "目前無法儲存背景回應的用量",
   "upstream_timeout": "上游請求逾時",

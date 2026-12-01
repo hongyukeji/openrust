@@ -1,4 +1,5 @@
 {
+  "response_stateless_required": "Bu uç nokta yalnızca durum bilgisi tutmayan istekleri ve izin verilen araçları destekler.",
   "upstream_busy": "Sağlayıcı bağlantısı eşzamanlı istek sınırına ulaştı.",
   "response_usage_storage_failed": "Arka plan yanıtının kullanım verileri şu anda kaydedilemiyor.",
   "upstream_timeout": "Sağlayıcıya gönderilen istek zaman aşımına uğradı.",

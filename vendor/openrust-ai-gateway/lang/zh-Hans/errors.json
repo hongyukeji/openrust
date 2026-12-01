@@ -1,4 +1,5 @@
 {
+  "response_stateless_required": "此端点仅支持无状态请求和获准的工具",
   "upstream_busy": "上游连接并发槽位已满",
   "response_usage_storage_failed": "后台响应用量暂无法持久化",
   "upstream_timeout": "上游请求超时",

@@ -740,16 +740,23 @@ async fn native_and_bridged_counts_share_keys_and_unversioned_limits() -> Result
     ] {
         let mut data = data;
         data["model"] = "openai-public".into();
-        let result = app
-            .call(request(
-                "/v1/responses/input_tokens",
-                "authorization",
-                "Bearer caller-fixture",
-                data,
-            )?)
-            .await?;
+        let mut request = request(
+            "/v1/responses/input_tokens",
+            "authorization",
+            "Bearer caller-fixture",
+            data,
+        )?;
+        request.headers_mut().insert("accept-language", "ja".parse()?);
+        let result = app.call(request).await?;
         assert_eq!(result.status(), StatusCode::BAD_REQUEST);
-        assert_eq!(result.json::<Value>()?["error"]["code"], code);
+        let error = result.json::<Value>()?;
+        assert_eq!(error["error"]["code"], code);
+        if code == "unsupported_state" {
+            assert_eq!(
+                error["error"]["message"],
+                "このエンドポイントは、ステートレスなリクエストと許可されたツールのみをサポートします。"
+            );
+        }
     }
 
     for (path, header, key, model, count) in [

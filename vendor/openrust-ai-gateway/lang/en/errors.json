@@ -1,4 +1,5 @@
 {
+  "response_stateless_required": "This endpoint supports only stateless requests and authorized tools.",
   "upstream_busy": "The upstream connection has reached its concurrent request limit.",
   "response_usage_storage_failed": "Background response usage cannot be stored right now.",
   "upstream_timeout": "The upstream request timed out.",

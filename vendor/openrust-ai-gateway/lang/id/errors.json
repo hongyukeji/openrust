@@ -1,4 +1,5 @@
 {
+  "response_stateless_required": "Endpoint ini hanya mendukung permintaan tanpa status dan alat yang diizinkan.",
   "upstream_busy": "Koneksi ke penyedia telah mencapai batas permintaan serentak.",
   "response_usage_storage_failed": "Penggunaan respons latar belakang tidak dapat disimpan saat ini.",
   "upstream_timeout": "Waktu tunggu permintaan ke penyedia habis.",

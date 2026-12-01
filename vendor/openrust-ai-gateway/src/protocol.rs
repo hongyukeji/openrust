@@ -965,7 +965,10 @@ async fn relay_request(
             return protocol.error(
                 StatusCode::BAD_REQUEST,
                 "unsupported_state",
-                "此端点仅支持无状态请求和获准的工具",
+                &crate::localization::error(
+                    "response_stateless_required",
+                    "此端点仅支持无状态请求和获准的工具",
+                ),
             );
         }
         let inline_tool_lists = data
