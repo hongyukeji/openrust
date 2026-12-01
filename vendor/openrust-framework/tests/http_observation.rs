@@ -13,7 +13,7 @@ use openrust::{
         http::{Kernel, events::RequestHandled},
     },
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode},
-    routing::{Router, RoutingError},
+    routing::{Router, RoutingError, events::RouteMatched},
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -60,6 +60,7 @@ fn slow(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 fn routes(_: &Application) -> Result<Router, RoutingError> {
     let mut router = Router::new();
     router.get("/ok", ok)?.name("observed");
+    router.get("/matched/{id}", ok)?.name("observed.parameter");
     router.get("/error", error)?;
     router.get("/stream", stream)?;
     router.get("/slow", slow)?;
@@ -67,6 +68,13 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
 }
 async fn kernel() -> (Kernel, Arc<Dispatcher>) {
     let app = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"locale":"en","fallback_locale":"en"}),
+            )]
+            .into())
+        })
         .with_routing(Routing::new(routes))
         .create()
         .unwrap();
@@ -250,6 +258,44 @@ impl Listener for Reject {
         Box::pin(async { Err(openrust::events::EventError::InvalidPayload) })
     }
 }
+
+#[tokio::test]
+async fn route_matched_exposes_bound_parameters_and_skips_unmatched_requests() {
+    let (kernel, dispatcher) = kernel().await;
+    let fake = dispatcher.fake(&[RouteMatched::NAME]);
+    for (method, path, status) in [
+        ("GET", "/matched/ada%20lovelace", StatusCode::OK),
+        ("POST", "/matched/ada", StatusCode::METHOD_NOT_ALLOWED),
+        ("GET", "/missing", StatusCode::NOT_FOUND),
+    ] {
+        assert_eq!(
+            kernel.handle(&mut request(method, path)).await.status(),
+            status
+        );
+    }
+    let events = fake.dispatched(RouteMatched::NAME);
+    assert_eq!(events.len(), 1);
+    let event = events[0].downcast_ref::<RouteMatched>().unwrap();
+    assert_eq!(event.route_name.as_deref(), Some("observed.parameter"));
+    assert_eq!(event.route.uri, "/matched/{id}");
+    assert_eq!(event.request.uri.path(), "/matched/ada%20lovelace");
+    assert_eq!(event.parameters, [("id".into(), "ada lovelace".into())]);
+}
+
+#[tokio::test]
+async fn route_matched_listener_errors_prevent_the_route_handler() {
+    let (kernel, dispatcher) = kernel().await;
+    dispatcher
+        .listen(RouteMatched::NAME, Arc::new(Reject), Delivery::Sync)
+        .unwrap();
+    let mut incoming = request("GET", "/ok");
+    assert_eq!(
+        kernel.handle(&mut incoming).await.status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+    assert!(!incoming.attributes().get("handler_started").is_some());
+}
+
 #[tokio::test]
 async fn handled_listener_errors_are_rendered_once_without_recursive_dispatch() {
     let (kernel, dispatcher) = kernel().await;

@@ -71,6 +71,8 @@ Use `Route::fallback(handler)?.name("missing")?;` to name the fallback. `Router:
 
 A handler can explicitly return another named route's response. `respond_with_route` binds that route against the same request URI, runs its middleware and replaces the request's current route parameters and name; it does not generate a redirect or substitute the target URI.
 
+Listen for `openrust::routing::events::RouteMatched` to observe the selected route before its middleware runs. The event contains request metadata, route metadata and the decoded route parameters before model binding.
+
 ```rust
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},

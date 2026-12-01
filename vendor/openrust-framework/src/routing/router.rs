@@ -11,12 +11,14 @@ use serde::Serialize;
 
 use crate::{
     contracts::routing::{Handler, Registrar, UrlRoutable},
+    contracts::{container::Container as _, events::Dispatcher as _},
     http::{HttpError, HttpFuture, Method, Next, Request, Response, StatusCode},
 };
 
 use super::{
     BindingContext, MiddlewareEntry, Route, RouteGroup, RoutingError,
     binding::{self, Resolver},
+    events::RouteMatched,
     middleware::MiddlewareRegistry,
     route_pattern::constraint,
     static_mount::StaticMount,
@@ -787,6 +789,32 @@ impl Router {
                 .iter()
                 .map(|item| item.middleware_type_name().to_owned())
                 .collect();
+        }
+        if let Some(container) = crate::support::facades::current_container() {
+            let events = container.make::<crate::events::Dispatcher>()?;
+            if events.observes(RouteMatched::NAME) {
+                let mut parts = request.parts().clone();
+                parts.uri = request.uri().clone();
+                let route = parts
+                    .extensions
+                    .get::<super::RouteMetadata>()
+                    .expect("已匹配路由包含元数据")
+                    .clone();
+                events
+                    .dispatch(
+                        Arc::new(RouteMatched {
+                            route,
+                            request: parts,
+                            route_name: request.route_name.clone(),
+                            parameters: request.route_parameters().to_vec(),
+                        }),
+                        &mut crate::events::EventContext::new(),
+                    )
+                    .await
+                    .map_err(|error| HttpError::Internal {
+                        source: Box::new(error),
+                    })?;
+            }
         }
         request.route_terminators.extend(
             middleware

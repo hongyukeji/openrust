@@ -71,6 +71,8 @@ Route::fallback(NotFoundController::show)?;
 
 處理器可以明確傳回另一條命名路由的回應。`respond_with_route` 使用同一個請求 URI 重新綁定目標路由、執行其路由中介軟體，並取代請求的目前路由參數與名稱；不會產生重新導向，也不會將請求 URI 改成目標路徑。
 
+監聽 `openrust::routing::events::RouteMatched` 可以在路由中介軟體執行前觀察選中的路由。事件包含請求中繼資料、路由中繼資料及模型繫結前已解碼的路由參數。
+
 ```rust
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},

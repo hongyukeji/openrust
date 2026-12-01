@@ -5,6 +5,7 @@ pub(crate) mod console;
 mod controller_dispatcher;
 mod controller_middleware;
 mod error;
+pub mod events;
 mod form_request_handler;
 pub mod middleware;
 mod model_response;
