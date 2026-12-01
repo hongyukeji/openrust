@@ -124,6 +124,8 @@ Windows x64 MSVC 的兼容 Evcxr 0.21.1 已从固定源码和仓库补丁构建�
 
 七个 `ra-ap-rustc_*` 0.121.0 归档的 `Cargo.toml.orig` 声明同一个 Rust 源码提交 `d2baa49a106fad06fbf6202fb6ea8a0b3d2767cc`，该提交包含 MIT 和 Apache 许可原文。`line-index` 0.1.2 的归档修订已检出，根目录包含这两份许可。`pulldown-cmark-to-cmark` 10.0.4 的固定修订在清单中声明 Apache-2.0，根目录没有独立文本。`evcxr_input` 1.0.0 归档记录的提交无法从当前 Evcxr 远端获取。后两项与 `la-arena` 0.3.1 的许可来源继续复核。 [固定 Rust MIT 许可](https://raw.githubusercontent.com/rust-lang/rust/d2baa49a106fad06fbf6202fb6ea8a0b3d2767cc/LICENSE-MIT) · [固定 Rust Apache 许可](https://raw.githubusercontent.com/rust-lang/rust/d2baa49a106fad06fbf6202fb6ea8a0b3d2767cc/LICENSE-APACHE)
 
+后续逐文件比较确认，`evcxr_input` 1.0.0 的归档实现与 Evcxr v0.21.1 检出中的 `src/lib.rs` 一致（忽略 Windows 行尾）。归档仍按其清单声明的 Apache-2.0 登记。`pulldown-cmark-to-cmark` 10.0.4 的实现与归档标注的固定提交一致。该提交附带的独立许可文本适用于 CommonMark 测试数据，库代码的 Apache-2.0 声明在清单中。`la-arena` 的两个候选 rust-analyzer 检出均声明相同版本和许可，两个实现文件与归档有差异，精确修订仍待追溯。比对证据见 `target/tmp/tinker-execute-engine/remaining-notice-source-check.log`。[固定 pulldown-cmark-to-cmark 清单](https://github.com/Byron/pulldown-cmark-to-cmark/blob/5f6ec453d5c44d45d09100749d1c1e2891e05bf7/Cargo.toml)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
