@@ -10,4 +10,6 @@
 
 真实回环 HTTP 验证固定地址连通、Host 保留、重定向保留 307、拒绝连接其他端口、中间件修改及 Host 覆盖，并验证响应上限。TLS 夹具验证固定连接保留 SNI、自签名证书在默认配置下被拒绝。HTTP Client 四组共 38 个测试、Webhook Server 八个测试均通过。独立 Artisan 在配置缓存前后分别准备 JSON、GET、原始二进制及具名签名／退避快照，并拒绝回环目的地。签名由 Python 独立 HMAC 核对。现有真实接收 HTTP、SQLite Worker、配置发布和许可证回归通过。全仓格式、双特性 workspace/all-targets 严格 Clippy、三语示例及文档站浏览器通过。日志在 `target/tmp/webhooks-send-builder`。
 
-此后[持久领取与首次安全投递](first-delivery.md)已接入。WS-08 的 [TLS、mTLS 与自定义 CA](outbound-tls.md)与[具名 SOCKS5](outbound-proxy.md)已接入，普通 CONNECT 代理仍待验。WS-09 至 WS-12 的任务扩展、Builder 派发变体、事件和失败钩子见后续记录。WH-04 保持开放。
+此后已接入持久领取与首次安全投递。WS-08 的专项证据覆盖 TLS、mTLS、具名 SOCKS5、固定地址 HTTP CONNECT 和 HTTPS CONNECT。WS-09 至 WS-12 的任务扩展、Builder 派发变体、事件和失败钩子见后续记录。WH-04 保持开放。 [首次投递](first-delivery.md) · [TLS](outbound-tls.md) · [SOCKS5](outbound-proxy.md) · [HTTP CONNECT](http-connect.md) · [HTTPS CONNECT](https-connect.md)
+
+Windows x64 用修复后 SQLite 拓扑批次的同一制品执行当前 `webhooks_send_acceptance.py`，返回 0。回环 HTTP 核对签名及原文字节，同轮验证事务回滚、重复领取、重试预算、端点撤销、超时、Worker 崩溃恢复、Builder 分支、投递事件和自定义 Job。日志见 `target/tmp/webhook-recovery-win/send-direct-win-sqlite.log`。本轮运行默认出站套件，代理和 TLS 使用各自的专项证据。 [制品记录](topology.md#windows-x64-固定源码数据库队列复验)
