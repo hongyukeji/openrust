@@ -69,6 +69,8 @@ Windows x64 Docker Desktop 在两个隔离 Compose 项目上运行同一 ARM64 �
 
 在 Windows x64 Docker Desktop 上，用仿真运行的 `6a7874a3c` Linux ARM64 九扩展镜像迁移空 SQLite 库。通过独立 Artisan 派发一条内容审核恢复任务后，将同一数据卷交给 `d0608dddd` Linux AMD64 九扩展镜像。新镜像确认无待执行迁移，逐条比较 58 项迁移的 ID、名称和批次均一致。新 Worker 启动前，同一任务的 ID、队列、载荷、尝试次数和预留状态均与交接前一致。独立 Worker 首次运行将审核推进到 `Expired`、版本 `2`，第二次运行后状态及版本保持一致，待处理和失败队列均为空，SQLite 完整性检查通过。旧镜像及新镜像缓存前后共 9 次 HTTP 检查返回 200，三个应用进程均响应 SIGTERM 并以状态 0 退出。脚本、SQLite 快照及日志见 `target/tmp/worker-release-linux-amd64/sqlite-upgrade/`。
 
+同一 `d0608dddd` AMD64 候选在禁用容器网络的独立 Artisan 中读取旧 `6a7874a3c` ARM64 候选的 SQLite Webhook 诊断夹具。两份镜像的接收失败摘要、处理尝试页和出站尝试传输诊断逐字节一致，核对异常存在标志和 1234 微秒传输耗时。AMD64 的收发查询在其他范围均返回 `null`。首轮夹具误将范围外查询视为命令失败，按现有 JSON 契约修正断言后通过。夹具库哈希与原件一致。证据见 `target/tmp/worker-release-linux-amd64/webhook-diagnostics/`。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
