@@ -1344,6 +1344,8 @@ C53 补齐普通和事务 Pipeline 的 `via`。固定基线默认方法名为 ha
 
 C54 补齐 RateLimiter 实例与门面的 `reset_attempts`、`retries_left`、`clean_rate_limiter_key`。计数归零复用入额锁，保留原到期时间。`clear` 清除整个窗口。键清理沿用 Rust 已持久化的 SHA-256 缓存键，区分重音字符及对应的 ASCII 字符。旧版未找到具名入口。Windows x64、Rust 1.95.0 的内存缓存 HTTP 集成测试通过，覆盖计数重置、重复重置、剩余次数下限、时间窗口保留和整窗清除。三语内容检查通过。Redis、数据库、文件存储和并发重置复验待续。日志见 `target/tmp/eloquent-raw/rate-limiter-helpers.log`。[固定 Laravel RateLimiter](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Cache/RateLimiter.php#L196)
 
+C54 补验共享缓存的并发重置与过期。Windows x64、Rust 1.95.0 下，同一 HTTP 内核集成用例在文件缓存、SQLite、PostgreSQL 18.7、MySQL 8.4.13 和 Redis 8.12.0 上各通过一项。两个并发请求中仅一个成功重置，原窗口保持，窗口内重新计数，过期后恢复全部额度。隔离容器及匿名卷已回收。日志见 `target/tmp/eloquent-raw/rate-limiter-reset-{file,sqlite,postgres,mysql,redis}.log`。
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

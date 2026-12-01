@@ -10,7 +10,7 @@ use openrust::{
     events::{Delivery, Dispatcher, EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, HttpError, Request, StatusCode},
-    support::facades::{App, Cache, Route},
+    support::facades::{App, Cache, RateLimiter, Route},
 };
 use serde_json::{Value as Json, json};
 use std::{
@@ -318,6 +318,24 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
     Route::get("/macro-isolated", || async {
         Ok::<_, HttpError>(json!(Cache::has_macro("isolated").map_err(http_error)?))
     })?;
+    Route::get("/limiter-hit", || async {
+        Ok::<_, HttpError>(json!(
+            RateLimiter::hit("shared:é", 2).await.map_err(http_error)?
+        ))
+    })?;
+    Route::get("/limiter-reset", || async {
+        Ok::<_, HttpError>(json!(
+            RateLimiter::reset_attempts("shared:é")
+                .await
+                .map_err(http_error)?
+        ))
+    })?;
+    Route::get("/limiter-state", || async {
+        Ok::<_, HttpError>(json!({
+            "left": RateLimiter::retries_left("shared:é", 3).await.map_err(http_error)?,
+            "wait": RateLimiter::available_in("shared:é").await.map_err(http_error)?,
+        }))
+    })?;
     Ok(())
 }
 
@@ -346,7 +364,7 @@ async fn kernel(label: &str) -> (tempfile::TempDir, Kernel) {
     let config = BTreeMap::from([
         (
             "app".to_owned(),
-            json!({"name":label,"env":"testing","locale":"en","supported_locales":[]}),
+            json!({"name":label,"env":"testing","locale":"en","fallback_locale":"en","supported_locales":[]}),
         ),
         (
             "cache".to_owned(),
@@ -415,6 +433,30 @@ async fn call(kernel: &Kernel, path: &str) -> Json {
         .unwrap();
     assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
     serde_json::from_slice(&body).unwrap()
+}
+
+#[tokio::test]
+async fn rate_limiter_resets_once_across_concurrent_requests_and_retains_window() {
+    let (_root, kernel) = kernel("limiter").await;
+    assert_eq!(call(&kernel, "limiter-hit").await, 1);
+    let (first, second) = tokio::join!(
+        call(&kernel, "limiter-reset"),
+        call(&kernel, "limiter-reset")
+    );
+    assert!(matches!(
+        (first.as_bool(), second.as_bool()),
+        (Some(true), Some(false)) | (Some(false), Some(true))
+    ));
+    let state = call(&kernel, "limiter-state").await;
+    assert_eq!(state["left"], 3);
+    assert!(state["wait"].as_u64().unwrap() > 0);
+    assert_eq!(call(&kernel, "limiter-hit").await, 1);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(
+        call(&kernel, "limiter-state").await,
+        json!({"left":3,"wait":0})
+    );
+    assert_eq!(call(&kernel, "limiter-reset").await, false);
 }
 
 #[tokio::test]
