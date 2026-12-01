@@ -1616,14 +1616,14 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             let gateway = values.get_mut("ai_gateway").unwrap();
             gateway["models"]["public-responses"] = json!({
                 "provider":"xai","model":"grok-fixture",
-                "endpoints":["web_search","x_search","responses"],
+                "endpoints":["web_search","x_search","responses","tts","realtime"],
                 "server_tools":["web_search","x_search"]
             });
             gateway["models"]["public-alpha"] = json!({"provider":"openai","model":"alpha-fixture",
                 "endpoints":["alpha/search"],"server_tools":["web_search"]});
             gateway["models"]["public-search-alternate"] = json!({
                 "provider":"xai","model":"grok-fixture",
-                "endpoints":["web_search"],"server_tools":["web_search"]
+                "endpoints":["web_search","tts","realtime"],"server_tools":["web_search"]
             });
             gateway["keys"]["ambiguous"] = json!({
                 "key_env":"CALLER_AMBIGUOUS","models":["public-responses","public-search-alternate"]
@@ -1762,16 +1762,23 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             "複数のモデルが利用可能です。公開モデル名を指定してください。",
         ),
     ] {
-        let request = http::Request::post("/v1/web_search")
-            .header("authorization", format!("Bearer {token}"))
-            .header("accept-language", "ja")
-            .header("content-type", "application/json")
-            .body(Body::from(r#"{"query":"fixture"}"#))?;
-        let reply = app.call(request).await?;
-        assert_eq!(reply.status(), status);
-        let error = reply.json::<Value>()?;
-        assert_eq!(error["error"]["code"], code);
-        assert_eq!(error["error"]["message"], expected);
+        for request in [
+            http::Request::post("/v1/web_search")
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"query":"fixture"}"#))?,
+            http::Request::post("/v1/custom-voices").body(Body::empty())?,
+            http::Request::get("/v1/realtime").body(Body::empty())?,
+        ] {
+            let mut request = request;
+            let path = request.uri().path().to_owned();
+            request.headers_mut().insert("authorization", format!("Bearer {token}").parse()?);
+            request.headers_mut().insert("accept-language", "ja".parse()?);
+            let reply = app.call(request).await?;
+            assert_eq!(reply.status(), status, "{path}");
+            let error = reply.json::<Value>()?;
+            assert_eq!(error["error"]["code"], code, "{path}");
+            assert_eq!(error["error"]["message"], expected, "{path}");
+        }
     }
     assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 0);
     for (endpoint, expected) in [
