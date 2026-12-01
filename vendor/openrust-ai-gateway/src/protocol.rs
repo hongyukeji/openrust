@@ -970,7 +970,10 @@ async fn relay_request(
             .into_iter()
             .flatten()
             .filter(|item| {
-                item["type"] == "additional_tools" || item["type"] == "configuration_update"
+                matches!(
+                    item["type"].as_str(),
+                    Some("additional_tools" | "configuration_update" | "tool_search_output")
+                )
             })
             .filter_map(|item| item.get("tools"));
         for tools in data.get("tools").into_iter().chain(inline_tool_lists) {

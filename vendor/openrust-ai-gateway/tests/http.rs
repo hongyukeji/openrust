@@ -1547,11 +1547,15 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
             "AI_GATEWAY_ENABLED=true\nOPENAI_URL=http://{address}/private/v1\nOPENAI_API_KEY=fixture\nCALLER_GENERAL=first-caller\nCALLER_OTHER=other-caller\nCALLER_LIMITED=limited-caller\n"
         ),
     )?;
-    let request = |model, ids: &[&str]| {
-        json!({
-            "model":model,"input":"fixture",
-            "tools":[{"type":"file_search","vector_store_ids":ids,"max_num_results":2}]
-        })
+    let request = |model, ids: &[&str], tool_search_output| {
+        let tools = json!([{"type":"file_search","vector_store_ids":ids,"max_num_results":2}]);
+        if tool_search_output {
+            json!({"model":model,"input":[
+                {"type":"tool_search_output","call_id":"call_fixture","execution":"client","tools":tools}
+            ]})
+        } else {
+            json!({"model":model,"input":"fixture","tools":tools})
+        }
     };
     for (caller, model, ids, status) in [
         (
@@ -1580,17 +1584,25 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
         ),
     ] {
         let authorization = format!("Bearer {caller}");
-        let response = timeout(
-            Duration::from_secs(3),
-            send(
-                &mut app,
-                "/v1/responses",
-                Some(&authorization),
-                Some(request(model, ids)),
-            ),
-        )
-        .await??;
-        assert_eq!(response.status(), status);
+        for tool_search_output in [false, true] {
+            let response = timeout(
+                Duration::from_secs(3),
+                send(
+                    &mut app,
+                    "/v1/responses",
+                    Some(&authorization),
+                    Some(request(model, ids, tool_search_output)),
+                ),
+            )
+            .await??;
+            assert_eq!(response.status(), status, "{model} {tool_search_output}");
+            if status == StatusCode::BAD_REQUEST {
+                assert_eq!(
+                    response.json::<Value>()?["error"]["code"],
+                    "unsupported_state"
+                );
+            }
+        }
     }
     let upstream = tokio::spawn(async move {
         let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
@@ -1618,7 +1630,7 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
         let body: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(body["model"], "private-responses");
         assert_eq!(
-            body["tools"],
+            body["input"][0]["tools"],
             json!([{"type":"file_search",
             "vector_store_ids":["vs_fixture_general"],"max_num_results":2}])
         );
@@ -1638,7 +1650,7 @@ async fn openai_file_search_requires_the_public_models_collection_grant() -> Tes
         &mut app,
         "/v1/responses",
         Some("Bearer first-caller"),
-        Some(request("public-responses", &["vs_fixture_general"])),
+        Some(request("public-responses", &["vs_fixture_general"], true)),
     )
     .await?;
     result.assert_ok();

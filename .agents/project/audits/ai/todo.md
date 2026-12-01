@@ -238,6 +238,7 @@
   - [x] Windows HTTP 验证原生 Responses 拒绝未绑定的 MCP 审批及调用条目、代码解释器容器和 Shell 容器引用。
   - [x] Windows x64 HTTP 验证 Responses 拒绝通过截图 `file_id` 引用未绑定的上游文件，返回 400 `unsupported_state` 且未触发上游连接。HTTP 和计数套件共 40 项通过。[持久响应与归属续接](gateway.md#responses-持久响应与归属续接)
   - [x] Windows x64 Release 回环验证 Responses 拒绝客户端提交的 `mcp_list_tools`，返回 400 `unsupported_state`，上游未收到连接。该条目可能使供应商复用工具目录，沿用 MCP 条目的共享资源归属检查。 [持久响应与归属续接](gateway.md#responses-持久响应与归属续接)
+  - [x] `tool_search_output.tools` 与顶层工具共用 Responses 权限检查。Windows x64 Release 回环验证拒绝跨模型、跨 Key 和混合集合，原生上游收到获准的嵌套文件搜索定义。 [持久响应与归属续接](gateway.md#responses-持久响应与归属续接)
   - [ ] 仅返回 404 的生产上游过期信号、生产报价与账单、供应商实机条目回放及其他共享资源继续按协议核对。
 - [ ] **G05 Responses 上游 WebSocket**。验证上游握手、复用、断线、取消、续接和终态。
   - [x] SDK 具名 OpenAI Responses 连接通过 Windows 回环握手，验证路径、认证、项目头、正常终态和主动关闭。
