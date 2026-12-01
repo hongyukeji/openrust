@@ -11,3 +11,5 @@
 - SQLite、PostgreSQL 18.7、MySQL 8.4.13 以真实 Artisan 迁移、配置和路由缓存、HTTP 提交及独立 Worker 验证。三库通过 IPv4 HTTPS CONNECT 代理映射。修复后 PostgreSQL 通过 IPv6 代理与域名目标组合，MySQL 通过 IPv6 字面目标、IP 排除直连和目标 CA 错误拒绝。
 - SQLite 修复后复测 IPv4 域名和 IPv6 IP 目标各经 HTTP CONNECT、HTTPS CONNECT 及 SOCKS5 的投递。另验 IPv4 IP 目标经 HTTPS CONNECT。夹具核对代理认证、目标数字地址、TLS 名称、IP 目标无 DNS SNI、原始正文和签名。对象配置及 Builder 都能选择 `https` 代理。错误凭据、未知许可、不同代理 CA／名称、重定向和退出代理的路径各有断言。
 - Rust 包与应用消费者严格 Clippy、映射及发布契约测试、许可固定检查、三语文档构建和根／子路径 Chrome 检查通过。未使用外部代理账号。代理跳的客户端证书认证和真实跨主机部署保持开放。
+
+Windows x64 使用 SQLite 拓扑验收制品运行当前出站脚本。本机 IPv6 字面目标分别经 HTTP CONNECT、HTTPS CONNECT 和 SOCKS5 投递，域名目标经 IPv6 HTTPS CONNECT 投递，四组均通过 HTTP、Artisan 和独立 Worker。夹具核对固定数字目标、原始正文与签名，IPv6 字面目标通过 IP SAN 校验且不发送 DNS SNI。日志见 `target/tmp/webhook-recovery-win/send-win-ipv6-*.log`。 [制品记录](topology.md#windows-x64-固定源码数据库队列复验)
