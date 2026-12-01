@@ -316,6 +316,7 @@
   - [x] xAI 裸文本计数须按公开模型显式启用。两条入口均返回计数范围头，拒绝带系统指令的估算请求。
   - [x] Windows 回环核对 xAI 单个纯文本块的两种协议格式、首尾空白及多块输入拒绝，阻止 Messages 路径在计数前合并文本。
   - [x] Windows 回环验证 DeepSeek、Groq 和 OpenRouter 的现有生成预设在两个计数入口均于出站前拒绝，且不会产生生成用量。
+  - [x] 核对腾讯云 TokenHub 与百度千帆生成预设的计数边界。复用 Windows x64 Release 计数套件，确认两条入口即使启用文本计数也在出站前返回 400，且无生成用量。TokenHub 公开 API 指引未列请求前计数路由，旧混元单文本 `GetTokenCount` 已列为预下线。千帆公开指引提供按模型分词文件和模板执行的本地计算方法。账号及模型实机能力归 E05、E06 验收。 [TokenHub API 指引](https://cloud.tencent.com/document/product/1823/130078) · [混元 API 更新历史](https://cloud.tencent.com/document/product/1729/101849) · [千帆模型 Token 计算](https://cloud.baidu.com/doc/qianfan/s/ymh4sv71t)
   - [ ] 剩余供应商映射、其他估算条件和实机计数继续核对。
 - [ ] **G09 异步图片生成**。验证提交、状态、结果、过期和归属。
   - [x] Windows 三库使用任务记录夹具验证轮询状态、创建 Key 隔离和到期拒绝。
