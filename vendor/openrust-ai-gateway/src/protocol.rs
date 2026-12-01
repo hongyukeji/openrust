@@ -1539,7 +1539,7 @@ async fn relay_request(
                     .error(
                         StatusCode::TOO_MANY_REQUESTS,
                         "budget_exceeded",
-                        "分组货币预算不足",
+                        &crate::localization::error("group_budget_exceeded", "分组货币预算不足"),
                     )
                     .map(|response| {
                         response.header(header::RETRY_AFTER, HeaderValue::from(retry_after))

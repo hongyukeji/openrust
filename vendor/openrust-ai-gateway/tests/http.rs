@@ -1824,13 +1824,20 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             gateway["keys"]["ambiguous"] = json!({
                 "key_env":"CALLER_AMBIGUOUS","models":["public-responses","public-search-alternate"]
             });
+            gateway["groups"]["search-budget"] = json!({
+                "models":["public-responses"],
+                "budget":{"currency":"USD","daily_limit":"0.01","max_output_tokens":5}
+            });
+            gateway["keys"]["search-budget"] = json!({
+                "key_env":"CALLER_SEARCH_BUDGET","group":"search-budget"
+            });
             gateway["models"]["public-alpha-bridge"] = json!({"provider":"alpha-bridge","model":"alpha-fixture",
                 "endpoints":["alpha/search"],"server_tools":["web_search"]});
             gateway["keys"]["general"]["models"] = json!(["public-responses","public-alpha","public-alpha-bridge"]);
             gateway["usage"] = json!({"enabled":true,"connection":"fixture"});
             gateway["billing"] = json!({"enabled":true,"version":"search-fixture",
                 "upstream":{
-                    "xai":{"grok-fixture":{"currency":"USD","input":"1","output":"1"}},
+                    "xai":{"grok-fixture":{"currency":"USD","input":"1","output":"1","input_token_limit":20000}},
                     "openai":{"alpha-fixture":{"currency":"USD","input":"1","output":"1"}},
                     "alpha-bridge":{"alpha-fixture":{"currency":"USD","input":"1","output":"1"}}
                 },
@@ -1855,7 +1862,7 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_AMBIGUOUS=ambiguous-caller\nXAI_API_KEY=fixture\nXAI_URL=https://xai.fixture.invalid/v1\nOPENAI_API_KEY=fixture\nOPENAI_URL=https://alpha.fixture.invalid/v1\n",
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=first-caller\nCALLER_LIMITED=limited-caller\nCALLER_AMBIGUOUS=ambiguous-caller\nCALLER_SEARCH_BUDGET=search-budget-caller\nXAI_API_KEY=fixture\nXAI_URL=https://xai.fixture.invalid/v1\nOPENAI_API_KEY=fixture\nOPENAI_URL=https://alpha.fixture.invalid/v1\n",
     )?;
     app.artisan(["migrate", "--force"])
         .await
@@ -2013,6 +2020,23 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         assert_eq!(error["error"]["code"], code, "{path}");
         assert_eq!(error["error"]["message"], message, "{path}");
     }
+    let request = http::Request::post("/v1/responses")
+        .header("authorization", "Bearer search-budget-caller")
+        .header("accept-language", "ja")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"model":"public-responses","input":"fixture","max_output_tokens":5}"#))?;
+    let denied = app.call(request).await?;
+    assert_eq!(
+        denied.status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "{}",
+        String::from_utf8_lossy(denied.body()),
+    );
+    assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
+    let error = denied.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "budget_exceeded");
+    assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
+    assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 0);
     for (endpoint, expected) in [
         ("web_search", StatusCode::OK),
         ("x_search", StatusCode::OK),
