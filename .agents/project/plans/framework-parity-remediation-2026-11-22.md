@@ -1622,6 +1622,8 @@ TestResponse 的 Cookie 过期解析在非正数 Max-Age 与已过期的显式 E
 
 TestResponse 的三个具名响应头断言接受 Symfony HeaderBag 的下划线与连字符别名。Rust 先按原名称查询，以支持响应中同时出现两种写法时逐个断言，并通过 `headers()` 提供原始字段。Windows x64、Rust 1.95.0 的三个响应集成目标共 46 项通过，覆盖双向别名、首个同名值、缺失断言和同形字段并存。旧版未找到对应 TestResponse 入口。三语内容检查通过。日志见 `target/tmp/eloquent-raw/header-name-alias.log`。[固定 Symfony HeaderBag](https://github.com/symfony/http-foundation/blob/v7.4.0/HeaderBag.php#L63)
 
+TestResponse 的 `assert_json_missing_path` 直接按段匹配展开后的键，消除每次通配断言的正则编译。保留固定 Laravel 的匹配边界，完整星号段匹配任意非空字段名，局部星号按字面匹配，并保留末尾单个换行符的等价处理。Windows x64、Rust 1.95.0 的三个响应集成目标共 46 项通过，真实 HTTP 增加字段后缀、段中换行和局部星号反例。旧版未找到对应入口。日志见 `target/tmp/eloquent-raw/json-path-segment-match.log`。[固定 AssertableJsonString](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/AssertableJsonString.php#L224)
+
 Query Builder 与 Eloquent Builder 开放 `dynamic_where`。按固定 Laravel 的 `And`／`Or` 分词和等值条件顺序生成查询，复用现有列命名、绑定及空值比较。公开 Rust 入口要求 `where` 前缀，缺少方法名或参数时返回错误，保留已有的模型查询条件，多余参数按上游行为忽略。旧版未找到对应入口。Windows x64、Rust 1.95.0 的 Query 和 Eloquent 套件分别报告 33 和 4 项通过。SQLite 实测 OR 优先级、绑定顺序、空值及模型全局作用域，三语内容检查通过。日志见 `target/tmp/eloquent-raw/dynamic-where.log`。[固定 Query Builder](https://raw.githubusercontent.com/laravel/framework/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)
 
 以上动态 WHERE 模型用例在 Windows x64 上另连接两个独立容器进行复验。PostgreSQL 18.7 和 MySQL 8.4.13 各通过 `model_predicates_respect_global_scopes` 1 项，实测缺少参数时报错且不改变查询、后续动态条件的 OR 分支受全局作用域约束，以及空值按 `IS NULL` 处理。验收后容器及其匿名卷均已回收。版本与测试日志见 `target/tmp/eloquent-raw/dynamic-where-{postgres,mysql}*.log`。

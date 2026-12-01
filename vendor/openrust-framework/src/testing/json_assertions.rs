@@ -196,20 +196,7 @@ impl TestResponse {
     pub fn assert_json_missing_path(&self, path: &str) -> &Self {
         let actual = self.json_value();
         let exists = if path.contains('*') {
-            let pattern = path
-                .split('.')
-                .map(|part| {
-                    if part == "*" {
-                        "[^.]+".to_owned()
-                    } else {
-                        regex::escape(part)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join("\\.");
-            // PHP 的 PCRE 行尾锚点也匹配末尾单个换行符之前。
-            let pattern = regex::Regex::new(&format!(r"^{pattern}(?:\.|\n?\z)"))
-                .expect("JSON 路径正则表达式");
+            let segments: Vec<_> = path.split('.').collect();
             Arr::dot(&json_root_array(actual))
                 .unwrap_or_else(|error| {
                     panic!(
@@ -218,7 +205,7 @@ impl TestResponse {
                     )
                 })
                 .keys()
-                .any(|key| pattern.is_match(key))
+                .any(|key| json_path_matches_prefix(&segments, key))
         } else {
             Arr::has(actual, path)
         };
@@ -332,6 +319,23 @@ impl TestResponse {
         );
         self
     }
+}
+
+fn json_path_matches_prefix(segments: &[&str], key: &str) -> bool {
+    let mut key_segments = key.split('.').peekable();
+    segments.iter().enumerate().all(|(index, &expected)| {
+        let Some(actual) = key_segments.next() else {
+            return false;
+        };
+        if expected == "*" {
+            return !actual.is_empty();
+        }
+        // PHP 的 PCRE 行尾锚点也匹配末尾单个换行符之前。
+        actual == expected
+            || (index + 1 == segments.len()
+                && key_segments.peek().is_none()
+                && actual.strip_suffix('\n') == Some(expected))
+    })
 }
 
 pub(super) fn strict_equal(left: &Value, right: &Value) -> bool {

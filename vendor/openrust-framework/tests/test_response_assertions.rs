@@ -515,6 +515,8 @@ async fn json_missing_wildcard_path_matches_before_one_final_line_feed() {
         ("name\r\n", false),
         ("name\n\n", false),
         ("name.extra", true),
+        ("name\n.extra", false),
+        ("nameSuffix", false),
     ] {
         let body = serde_json::json!({ "items": [{ (key): true }] });
         let fixture = serde_json::json!({ "body": body.to_string() });
@@ -535,6 +537,7 @@ async fn json_missing_wildcard_path_matches_before_one_final_line_feed() {
         } else {
             response.assert_json_missing_path("items.*.name");
         }
+        response.assert_json_missing_path("items.*.na*e");
     }
 }
 
