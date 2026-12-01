@@ -30,7 +30,7 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 | S06 xAI Responses 截断 | SDK `streaming.rs`、`streaming/citations.rs`、`tool_protocol.rs`、`tool_stream.rs` 和 `tool_stream_protocol.rs`。`tests/tools.rs` 经 `Agent::stream` 比较普通流与工具流。 | `windows-release-s06-terminal-text-citations.log` 的工具和 UI 流共 36 项通过，覆盖截断终帧中的正文、引用、已完成供应商工具结果及计费字段。 |
 | S12 Gemini 签名回放 | SDK `gemini.rs`、`gemini/interactions.rs`、`provider_replay.rs` 和 `streaming.rs`。`tests/tools.rs` 经普通和流式 Agent 持久会话续轮。 | `windows-release-s12-gemini-signed-text.log` 的 36 项工具测试同时运行 GenerateContent 与 Interactions 回放用例。 |
 
-最终候选需使用同一源码版本复验上述消费者、18 语入口及三语站点。供应商权限与正式账单按 E04 至 E12、F08 跟踪。F08 的本地四次结算继续沿用 `0098e5351` 的复算记录。
+固定源码 `4cbe5f593` 包含上述 AI 改动。Windows x64 Release 主程序通过配置缓存、18 语 468 项命令帮助、18 语 HTTP 鉴权及回退、路由缓存矩阵和 43 个网关回环夹具。同次构建的 SDK 库通过 Bedrock、Mistral 和 Azure 的四个独立消费者，共 54 个场景。同源码三语站点通过 12 项浏览器检查及两个部署前缀的完整导航。本地 Matrix 四次尝试复算为 0.048 USD 成本及 0.096 USD 应收。制品、摘要与日志见 `target/tmp/ai-f09-docs-4cbe5f593/`。G04、G08、S06 和 S12 表中所列的新分支另由各专项 Release 验收覆盖。供应商权限与正式账单按 E04 至 E12、F08 跟踪。
 
 对照 `7e2dc3851` 与 `2312588c3`，运行源码增量涉及 SDK 10 个文件及网关 1 个文件。以下 Windows x64 Release 专项已通过，各日志位于 `target/tmp/ai-s20-cost-upstream/`。
 

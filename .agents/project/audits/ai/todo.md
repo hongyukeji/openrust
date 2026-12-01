@@ -705,6 +705,7 @@
   - HTTP 响应头与管理账本的请求标识不同。按同一 Key、两分钟窗口、模型、流式标记和逐轮输入及输出 Token 唯一匹配。三轮 Token 分别为 72／20、106／6、49／12，实收分别为 0.000344、0.000272 和 0.000218 USD。
 - [x] **F07 外部客户端经 OpenRust 网关链路**。Windows curl 8.22.0 经本地 Release 网关执行同一 Matrix 任务，验证发现、选型、鉴权、协议转换、流式结果及 Artisan 逐请求用量。保留已完成的 Codex 和 DSH 分项证据。
 - [ ] **F08 三链路账务核对**。逐回合与尝试复算实际模型、上游成本、下游应收、待核对金额和扣费次数。
+  - [x] 固定源码 `4cbe5f593` 的 Windows x64 Release 主程序重跑本地 Matrix。四次尝试逐笔按费率快照复算，成本 0.048 USD、应收 0.096 USD，无待定金额。见 `target/tmp/ai-f09-docs-4cbe5f593/f08-billing-verify.log`。
   - [x] 将 `0098e5351` 的只读 SQLite 原始账本与 Artisan 导出按尝试 ID 和费用方向逐笔对照。四次尝试、四笔成本和四笔应收的模型、用量、费率快照、金额与状态一致，无调整或待定金额。复算合计 0.048 USD 成本及 0.096 USD 应收，日志见 `target/tmp/ai-f09-0098e5351/f08-sqlite-crosscheck.log`。
   - [x] 固定源码 `0098e5351` 的 Windows x64 Release 网关复跑本地 Matrix 账务。四次尝试各有一笔成本和一笔应收，按记录费率复算合计 0.048 USD 成本及 0.096 USD 应收，无待核对金额。日志见 `target/tmp/ai-f09-0098e5351/f08-billing-verify.log`。
   - [x] 复跑 Matrix 和网关账务校验，核实 Sub2API 三轮在保留记录中各有一条组合字段匹配。HTTP 响应请求 ID 与管理账本请求 ID 三轮均不同，关联依据为 Key、两分钟窗口、模型、流式标记和输入／输出 Token。保留的管理账本支持 0.000834 USD 实收复算，独立供应商成本仍待账单核对。见 `target/tmp/ai-f03-1d24ab7ba/f08-correlation-audit.json`。
@@ -713,7 +714,7 @@
   - [x] 离线交叉复核 F05、F06 和 F07 的 Matrix 记录，验证工具调用 ID 连续、结构化输出配置、三轮响应与 Sub2API 管理账本用量相符，以及本地网关每次尝试只记一笔成本和应收。证据见 `target/tmp/ai-f03-1d24ab7ba/f08-matrix-verify.log`。
   - [ ] 2026-11-29 使用授权管理员账号复核 `gpt-6.1-sol` 账本和最近 100 条用量，接口返回费用分项、标准费用、实收费用及倍率。三个活跃上游均为 OpenAI OAuth 账号。SDK 直连 Matrix 证据使用合成上游。跨链路对账仍需同一任务的 SDK 真实直连记录及独立的供应商账单。字段清单见 E01 实测证据。
 - [x] **F09 三语文档与能力矩阵**。固定候选 `ac3e31b41` 的 Windows x64 验收已核对配置、三语发布说明、支持与拒绝边界、18 语运行时入口和浏览器结果。见[关闭复核](README.md#f10-候选关闭复核)及下列证据。
-  - [x] 固定源码 `4cbe5f593` 的三语站点通过锁定依赖构建。每种语言检查 116 个导航章节与 118 个 Markdown 文件，桌面和移动端共 12 项通过。根路径与 `/docs/` 下的三语导航及各 21 个支持范围页面通过。日志见 `target/tmp/ai-f09-docs-4cbe5f593/`。同源码的 SDK 和网关 Release 制品仍待复验。
+  - [x] 固定源码 `4cbe5f593` 的三语站点通过锁定依赖构建。每种语言检查 116 个导航章节与 118 个 Markdown 文件，桌面和移动端共 12 项通过。根路径与 `/docs/` 下的三语导航及各 21 个支持范围页面通过。同源码 Release 主程序通过配置缓存、18 语 468 项命令帮助、18 语 HTTP 鉴权与回退、路由缓存矩阵和 43 个网关回环夹具。同次构建的 SDK 库通过四个独立消费者的 54 个场景。日志和制品摘要见 `target/tmp/ai-f09-docs-4cbe5f593/`。
   - [x] 四个独立消费者链接同一候选构建的 Release SDK 库，经公开入口复验 54 个回环场景。Bedrock 普通流和工具流各 10 项，Mistral 普通与流式错误 28 项，Azure 普通与流式毫秒重试 6 项。三语发布说明与 SDK 页面逐份核对，与候选快照的 SHA-256 一致。库和主制品摘要及逐项断言见 `target/tmp/ai-f09-ac3e31b41/sdk-s01/` 下的 `candidate-artifact-hashes.json`、`*-assertions.json` 和 `*-run.log`。
   - [x] 固定候选 `ac3e31b41` 通过 Windows x64 Release 构建与配置缓存。复验 26 个 Artisan 命令的 18 语帮助（468 项）、18 语 HTTP 鉴权文案和未知语言回退。四种路由开关组合在缓存前后一致，89 条默认路由及 39 条可选根路径符合三语文档。43 个回环夹具全部通过，首次运行缺共享 Matrix 样本，补齐后对同一 SHA-256 制品完整复跑。证据见 `target/tmp/ai-f09-ac3e31b41/` 下的 `release-sha256.txt`、`release-*.log` 和 `capabilities/run-summary.json`。
   - [x] 候选 `ac3e31b41` 的三语站点完成构建，六组导航各通过 21 个支持边界页面检查。浏览器脚本两次在 `/docs/` 版本菜单等待超时。测试等待 Vue 挂载后，原桌面悬停和移动端点击断言均保留，12 项全部通过。脚本修正见 `03f4f402e`。证据见 `target/tmp/ai-f09-ac3e31b41/` 下的 `docs-build.log`、`docs-browser-final.log` 和 `docs-scope.log`。
