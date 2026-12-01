@@ -726,6 +726,7 @@
   - HTTP 响应头与管理账本的请求标识不同。按同一 Key、两分钟窗口、模型、流式标记和逐轮输入及输出 Token 唯一匹配。三轮 Token 分别为 72／20、106／6、49／12，实收分别为 0.000344、0.000272 和 0.000218 USD。
 - [x] **F07 外部客户端经 OpenRust 网关链路**。Windows curl 8.22.0 经本地 Release 网关执行同一 Matrix 任务，验证发现、选型、鉴权、协议转换、流式结果及 Artisan 逐请求用量。保留已完成的 Codex 和 DSH 分项证据。
 - [ ] **F08 三链路账务核对**。逐回合与尝试复算实际模型、上游成本、下游应收、待核对金额和扣费次数。
+  - [x] 固定源码 `bcfc7f7a4` 的 Windows x64 Release 主程序通过本地 Matrix 复算。四次尝试各记录一笔成本和一笔应收，合计 0.048 USD 成本、0.096 USD 应收，无待定金额。日志见 `target/tmp/ai-f10-bcfc7f7a4/f08-billing-verify.log`。
   - [x] 将 `4cbe5f593` 留存的只读 SQLite 账本和同次 Artisan 导出按尝试 ID 与费用方向逐笔交叉核对。四次尝试的报告模型、端点、用量和状态一致，八笔费用的费率快照、版本、金额和状态一致，无调整或待定金额。成本合计 0.048 USD，应收合计 0.096 USD。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f08-sqlite-crosscheck.log`。
   - [x] 固定源码 `4cbe5f593` 的 Windows x64 Release 主程序重跑本地 Matrix。四次尝试逐笔按费率快照复算，成本 0.048 USD、应收 0.096 USD，无待定金额。见 `target/tmp/ai-f09-docs-4cbe5f593/f08-billing-verify.log`。
   - [x] 将 `0098e5351` 的只读 SQLite 原始账本与 Artisan 导出按尝试 ID 和费用方向逐笔对照。四次尝试、四笔成本和四笔应收的模型、用量、费率快照、金额与状态一致，无调整或待定金额。复算合计 0.048 USD 成本及 0.096 USD 应收，日志见 `target/tmp/ai-f09-0098e5351/f08-sqlite-crosscheck.log`。
@@ -799,6 +800,7 @@
   - [x] Windows x64 Release 复验 xAI 三种视频任务的带操作名称和通用下载路径。回环上游返回允许来源的公开 HTTPS MP4，六次网关下载均为 200，文件字节与直取样本完全一致，响应带 `video/mp4`、`private, no-store` 和 `nosniff`。每项仍只结算一次。媒体站请求头待受控 HTTPS 媒体源复验。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-74288ec6/evidence.json`。
   - [x] Windows x64 Release 验证媒体来源拒绝边界。回环供应商分别返回相似域名、HTTP 地址和含用户名的 HTTPS 地址。状态查询仅返回时长，两类下载路径共六次返回 404，响应不泄露媒体地址，每项只结算一次。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-8aa47e51/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
+  - [x] 固定源码 `bcfc7f7a4` 的 Windows x64 Release 主程序通过配置缓存、18 语 468 项 Artisan 命令帮助、18 语 HTTP 鉴权与回退、89 条默认路由和 39 条根路径别名的缓存对照，以及 43 项网关回环夹具。同一制品通过 190 条持久 Responses 创建拒绝检查，实测零出站请求。同次构建的 SDK 库经四个独立消费者通过 54 个 Bedrock、Mistral 和 Azure 场景。制品摘要、运行日志和断言见 `target/tmp/ai-f10-bcfc7f7a4/`。
   - [x] 固定源码 `bcfc7f7a4` 的三语站点通过 VitePress 构建与 12 项桌面和移动端浏览器检查。根路径及 `/docs/` 均逐页核对三语导航，每种语言和路径通过 21 个支持范围页面。见 `target/tmp/ai-f10-bcfc7f7a4/` 下的 `docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。
   - [x] 固定源码 `bcfc7f7a4` 的 Windows x64 开发构建通过网关 HTTP 27 项、输入计数 19 项及单独运行的公共 HTTPS 图片 1 项。HTTP 覆盖持久 Responses 新增的 190 项创建拒绝检查及读取、取消、过期、上游故障和用量存储回归。HTTPS 夹具经 Worker 转存后核对原 Key 的下载字节。首轮触及 32 GB 停线，守卫持锁清理后从同一归档重跑通过。日志见 `target/tmp/ai-f09-docs-4cbe5f593/` 下的 `f10-bcfc7f7a4-gateway-retry.log` 和 `f10-bcfc7f7a4-https-image.log`。
   - [x] 固定候选 `4cbe5f593` 的网关 HTTP 与输入计数套件在 Windows x64 开发构建分别通过 26 项和 19 项。HTTP 有三个按标记跳过的入口，公共 HTTPS 图片未复跑，两个子进程入口由相应父用例调用。回归覆盖 G04 工具归属和 G08 的 DashScope、Kimi、GLM 与 MiniMax。首轮受磁盘停线中止，持锁清理后在另一项目构建结束时复跑成功。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f10-gateway-http-counts-retry.log`。
