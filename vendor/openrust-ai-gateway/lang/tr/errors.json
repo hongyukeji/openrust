@@ -1,4 +1,5 @@
 {
+  "realtime_budget_unbounded": "Geçerli bütçe veya kota, Realtime oturumunun kullanımını ayırmaya izin vermiyor.",
   "realtime_usage_storage_unavailable": "Realtime oturumu kullanım verilerinin depolandığı alan geçici olarak kullanılamıyor.",
   "realtime_upstream_handshake_timeout": "Sağlayıcıyla Realtime el sıkışması zaman aşımına uğradı.",
   "group_budget_exceeded": "Grubun bütçesi yetersiz.",

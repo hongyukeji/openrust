@@ -1,4 +1,5 @@
 {
+  "realtime_budget_unbounded": "El presupuesto o la cuota actuales no permiten reservar el uso de una sesión de Realtime.",
   "realtime_usage_storage_unavailable": "El almacenamiento del uso de la sesión de Realtime no está disponible temporalmente.",
   "realtime_upstream_handshake_timeout": "Se agotó el tiempo de espera de la negociación de Realtime con el proveedor.",
   "group_budget_exceeded": "El presupuesto del grupo es insuficiente.",

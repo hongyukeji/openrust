@@ -610,6 +610,28 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let router = axum::Router::new()
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
     let server = tokio::spawn(async move { axum::serve(listener, router).await });
+    let unpriced = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
+        .connect_websocket(
+            &format!("ws://{address}/v1/realtime?model=voice-unpriced"),
+            WebSocketConfig::default(),
+        )
+        .await;
+    match unpriced {
+        Err(openrust::http::client::Error::RequestFailed(response)) => {
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            let error = response.json::<Value>()?;
+            assert_eq!(error["error"]["code"], "budget_unbounded");
+            assert_eq!(
+                error["error"]["message"],
+                "現在の予算またはクォータでは Realtime セッションの使用量を予約できません。"
+            );
+        }
+        _ => panic!("未配置费率的实时会话应在出站前被拒绝"),
+    }
+    assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 0);
     let mut client = Factory::new()?
         .pending_request()
         .with_token("first-caller")
@@ -5878,7 +5900,9 @@ fn background_app_with_schedule(
                 let gateway = values.get_mut("ai_gateway").unwrap();
                 gateway["models"]["voice"] =
                     json!({"provider":"voice","model":"private-voice","endpoints":["realtime"]});
-                gateway["keys"]["general"]["models"].as_array_mut().unwrap().push("voice".into());
+                gateway["models"]["voice-unpriced"] = gateway["models"]["voice"].clone();
+                gateway["keys"]["general"]["models"].as_array_mut().unwrap()
+                    .extend(["voice".into(), "voice-unpriced".into()]);
             }
             values.get_mut("ai_gateway").unwrap()["unversioned_paths"] = json!(true);
             let app = values.get_mut("app").unwrap();
@@ -5945,7 +5969,7 @@ fn background_app_with_schedule(
                 gateway["billing"]["downstream"]["voice"] =
                     json!({"currency":"USD","input":"0","output":"0","audio_per_hour":"36",
                         "realtime_text_per_event":"0.004","realtime_max_text_events":2});
-                gateway["groups"]["voice"] = json!({"models":["voice"],
+                gateway["groups"]["voice"] = json!({"models":["voice","voice-unpriced"],
                     "budget":{"currency":"USD","daily_limit":"37","max_output_tokens":5}});
                 gateway["keys"]["general"]["group"] = "voice".into();
             }

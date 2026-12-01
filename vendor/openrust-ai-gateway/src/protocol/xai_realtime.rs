@@ -246,7 +246,10 @@ async fn connect(request: &mut Request) -> HttpResult {
         HTTP.error(
             StatusCode::BAD_REQUEST,
             "budget_unbounded",
-            "当前预算或配额无法预占 Realtime 会话用量",
+            &crate::localization::error(
+                "realtime_budget_unbounded",
+                "当前预算或配额无法预占 Realtime 会话用量",
+            ),
         )
     } else {
         account_state_unavailable(HTTP)
