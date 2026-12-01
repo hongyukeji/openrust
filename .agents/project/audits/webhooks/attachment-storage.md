@@ -18,3 +18,5 @@ Windows 本地驱动在写入任何正文前，通过文件句柄为暂存文件
 Windows x64、Rust 1.95.0 的 filesystem_local 六项测试、严格 Clippy 和 Rustfmt 通过。SQLite 路由套件的附件阶段通过七次真实 HTTP 和三次独立 Worker，核对磁盘 DACL、原文字节、并发去重、篡改拒绝、回滚和崩溃补偿。整套通过 139 次真实 HTTP 和 86 次独立 Worker。日志位于 target/tmp/eloquent-hydration-win/windows-private-final-*.log 和 target/tmp/webhook-recovery-win/private-acl-routes-final-sqlite.log。
 
 同批 PostgreSQL 18.7 和 MySQL 8.4.13 路由复验均退出 0。两库各通过 139 次真实 HTTP 和 86 次独立 Worker，其中附件阶段各执行七次 HTTP 和三次 Worker。Windows 夹具直接读取 DACL 验证继承保护及所有者和 SYSTEM 的访问项。跨库日志位于 target/tmp/webhook-recovery-win/private-acl-routes-final-postgres.log 和 private-acl-routes-final-mysql.log。
+
+当前 Windows x64 权限实现经 Rust 1.95.0 MSVC 单独编译复验。在同一目录中创建继承权限的对照文件，并用生产函数写入暂存附件。将附件重命名为最终名称后重新打开，Win32 `GetSecurityDescriptorControl` 确认私有附件带有 `SE_DACL_PROTECTED`，对照文件未设置该标志。私有权限识别与原始字节校验均通过。脚本和日志见 `target/tmp/webhook-recovery-win/windows-acl-replay.rs` 和 `windows-acl-rename-replay.log`。最终制品的 HTTP 与独立 Worker 仍按拓扑账本复验。 [Windows 安全描述符控制位](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-control)
