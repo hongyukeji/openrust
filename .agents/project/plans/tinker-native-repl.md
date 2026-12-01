@@ -122,6 +122,8 @@ Windows x64 MSVC 的兼容 Evcxr 0.21.1 已从固定源码和仓库补丁构建�
 
 同一 Windows x64 标准 Release 引擎通过交互复验。两次 EOF 和一次 `:quit` 退出各保存一条历史。会话在类型错误后保留变量值 41，捕获 panic 后再次求值得到 42。求值进程以状态 17 退出后，下一条输入在不同 PID 执行，整个会话以状态 0 退出。夹具确认两段文件写入各执行一次。证据见 `target/tmp/tinker-execute-engine/standard-interactive-history.log` 和 `standard-interactive-recovery.log`。
 
+七个 `ra-ap-rustc_*` 0.121.0 归档的 `Cargo.toml.orig` 声明同一个 Rust 源码提交 `d2baa49a106fad06fbf6202fb6ea8a0b3d2767cc`，该提交包含 MIT 和 Apache 许可原文。`line-index` 0.1.2 的归档修订已检出，根目录包含这两份许可。`pulldown-cmark-to-cmark` 10.0.4 的固定修订在清单中声明 Apache-2.0，根目录没有独立文本。`evcxr_input` 1.0.0 归档记录的提交无法从当前 Evcxr 远端获取。后两项与 `la-arena` 0.3.1 的许可来源继续复核。 [固定 Rust MIT 许可](https://raw.githubusercontent.com/rust-lang/rust/d2baa49a106fad06fbf6202fb6ea8a0b3d2767cc/LICENSE-MIT) · [固定 Rust Apache 许可](https://raw.githubusercontent.com/rust-lang/rust/d2baa49a106fad06fbf6202fb6ea8a0b3d2767cc/LICENSE-APACHE)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
