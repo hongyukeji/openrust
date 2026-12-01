@@ -116,6 +116,8 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_view_has_all(&bindings)` accepts field selectors and named expectations in the same batch. A selector can itself be a list or a map of bindings. Integer selectors use their decimal field names.
 Use `assert_view_has_all_with` with `openrust::testing::ViewExpectation` to mix field presence, equality, and predicates in one batch. Assertions run in the order given.
+
+`offset_get("user.name")` reads a literal top-level view or JSON key. `ResponseOffset` distinguishes a view value, a JSON value, and a byte. An explicit null is returned as a value, and a missing key returns `None`. `offset_exists` returns false for both. For a JSON string, numeric offsets return a byte and negative offsets count from the end.
 Use `assert_view_missing_any` to check whether at least one listed field is absent. An empty list passes, and a field set to null counts as present.
 Bind an Eloquent model with `ViewValue::from_model(&model)?`, then use `assert_view_has_model("record", &expected)` to compare its primary key, table, and connection. The template reads the model's serialized attributes from the read-only snapshot. An expected snapshot passed to `assert_view_has` uses the same identity comparison.
 Bind an Eloquent collection with `ViewValue::from_model_collection(&records)?`. The template can iterate over the snapshot in collection order. `assert_view_has_model_collection("records", &expected)` checks the collection size and compares model identities at the same keys, regardless of insertion order. The same comparison applies when you pass an expected collection snapshot to `assert_view_has`.

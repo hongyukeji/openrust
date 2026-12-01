@@ -23,7 +23,58 @@ pub enum ViewExpectation<'a> {
     Matches(&'a str, &'a dyn Fn(&ViewValue) -> bool),
 }
 
+/// 测试响应的只读顶层值。JSON 字符串的下标按字节读取。
+#[derive(Debug, PartialEq)]
+pub enum ResponseOffset<'a> {
+    Json(&'a Value),
+    View(&'a ViewValue),
+    Byte(u8),
+}
+
 impl TestResponse {
+    /// 使用字面键读取视图数据或 JSON 顶层值，区分空值与缺失键。
+    #[track_caller]
+    pub fn offset_get(&self, key: &str) -> Option<ResponseOffset<'_>> {
+        if let Some(view) = &self.original_view {
+            return view.data.get(key).map(ResponseOffset::View);
+        }
+
+        match self.json_value() {
+            Value::Object(values) => values.get(key).map(ResponseOffset::Json),
+            Value::Array(values) if crate::support::data_integer_key(key) => values
+                .get(key.parse::<usize>().ok()?)
+                .map(ResponseOffset::Json),
+            Value::String(value) => {
+                let offset = key
+                    .trim_matches(|ch: char| ch.is_ascii_whitespace() || ch == '\u{000b}')
+                    .parse::<isize>()
+                    .ok()?;
+                let index = if offset < 0 {
+                    value.len().checked_sub(offset.unsigned_abs())?
+                } else {
+                    offset.unsigned_abs()
+                };
+                value
+                    .as_bytes()
+                    .get(index)
+                    .copied()
+                    .map(ResponseOffset::Byte)
+            }
+            _ => None,
+        }
+    }
+
+    /// 按 `isset` 语义判断顶层键是否存在且值非空。
+    #[track_caller]
+    pub fn offset_exists(&self, key: &str) -> bool {
+        match self.offset_get(key) {
+            Some(ResponseOffset::View(value)) => !value.is_null(),
+            Some(ResponseOffset::Json(value)) => !value.is_null(),
+            Some(ResponseOffset::Byte(_)) => true,
+            None => false,
+        }
+    }
+
     fn assertion_time(&self) -> SystemTime {
         self.clock.now().unwrap_or_else(jiff::Timestamp::now).into()
     }

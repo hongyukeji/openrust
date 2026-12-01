@@ -5,7 +5,7 @@ use openrust::{
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode, StreamedJson},
     routing::{RouteGroup, RouteParameter, SignatureMode},
     support::facades::{Route, Url},
-    testing::{ResponseCaptureOptions, TestApp, TestResponse, ViewExpectation},
+    testing::{ResponseCaptureOptions, ResponseOffset, TestApp, TestResponse, ViewExpectation},
     view::ViewValue,
 };
 use serde_json::json;
@@ -168,6 +168,8 @@ fn page() -> openrust::view::View {
             ViewValue::from_model_collection(&Collection::<CardRecord>::new(Vec::new())).unwrap(),
         )
         .with("empty_json", json!([]))
+        .with("offset", json!({"nested": "inner"}))
+        .with("offset.nested", "top-level")
         .with("01", "literal")
         .with("1", ViewValue::Null)
         .with("-4", "negative")
@@ -185,9 +187,83 @@ fn app() -> TestApp {
     router.get("/stream/{mode}",stream)?;
     router.get("/cookies",cookie_response)?;
     router.get("/view",page)?;
+    router.get("/offset/{kind}",offset_response)?;
     Ok(())
 })))).unwrap()
 }
+
+fn offset_response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let value = match request.route("kind").unwrap() {
+            "array" => json!([false, null]),
+            "string" => json!("aé"),
+            "invalid" => return Ok(Response::from("{invalid")),
+            _ => json!({"nested": {"key": "nested"}, "nested.key": "literal", "null": null}),
+        };
+        Response::json(StatusCode::OK, value)
+    })
+}
+
+#[tokio::test]
+async fn response_offsets_read_literal_top_level_keys_and_preserve_null() {
+    let mut app = app();
+    app.boot().await.unwrap();
+    let views = app.app().base_path().join("resources/views");
+    std::fs::create_dir_all(&views).unwrap();
+    std::fs::write(views.join("card.blade.html"), "{{ $user['name'] }}").unwrap();
+
+    let object = app.get("/api/offset/object").await.unwrap();
+    assert_eq!(
+        object.offset_get("nested.key"),
+        Some(ResponseOffset::Json(&json!("literal")))
+    );
+    assert_eq!(
+        object.offset_get("null"),
+        Some(ResponseOffset::Json(&json!(null)))
+    );
+    assert!(!object.offset_exists("null"));
+    assert_eq!(object.offset_get("missing"), None);
+
+    let array = app.get("/api/offset/array").await.unwrap();
+    assert_eq!(
+        array.offset_get("0"),
+        Some(ResponseOffset::Json(&json!(false)))
+    );
+    assert!(array.offset_exists("0"));
+    assert!(!array.offset_exists("1"));
+    assert_eq!(array.offset_get("01"), None);
+    assert_eq!(array.offset_get("-1"), None);
+
+    let string = app.get("/api/offset/string").await.unwrap();
+    assert_eq!(string.offset_get(" +01 "), Some(ResponseOffset::Byte(0xc3)));
+    assert_eq!(string.offset_get("-1"), Some(ResponseOffset::Byte(0xa9)));
+    assert_eq!(
+        string.offset_get("\u{000b}1\u{000b}"),
+        Some(ResponseOffset::Byte(0xc3))
+    );
+    assert!(!string.offset_exists("\u{00a0}1\u{00a0}"));
+    assert_eq!(string.offset_get("3"), None);
+    assert_eq!(string.offset_get("text"), None);
+
+    let view = app.get("/api/view").await.unwrap();
+    assert_eq!(
+        view.offset_get("offset.nested"),
+        Some(ResponseOffset::View(&ViewValue::from("top-level")))
+    );
+    assert_eq!(
+        view.offset_get("1"),
+        Some(ResponseOffset::View(&ViewValue::Null))
+    );
+    assert!(!view.offset_exists("1"));
+    assert!(view.offset_exists("01"));
+    assert_eq!(view.offset_get("user.nil"), None);
+
+    let invalid = app.get("/api/offset/invalid").await.unwrap();
+    fails(&invalid, |response| {
+        response.offset_exists("key");
+    });
+}
+
 fn fails(response: &TestResponse, assertion: impl FnOnce(&TestResponse)) {
     assert!(catch_unwind(AssertUnwindSafe(|| assertion(response))).is_err());
 }

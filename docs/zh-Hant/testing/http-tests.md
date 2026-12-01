@@ -114,6 +114,8 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing` 檢查欄位是否缺少。
 
+`offset_get("user.name")` 按字面鍵讀取檢視或 JSON 的頂層值。`ResponseOffset` 區分檢視值、JSON 值和位元組。明確空值仍作為值傳回，缺少的鍵傳回 `None`，兩種情況的 `offset_exists` 都傳回 false。對 JSON 字串使用數字索引時傳回一個位元組，負索引從尾端計數。
+
 `assert_view_has_all(&bindings)` 支援在同一批中混用欄位選擇器和具名預期值。選擇器本身也可以是清單或繫結物件。整數選擇器按十進位欄位名稱查找。
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中檢查欄位存在、值相等和述詞條件。斷言按傳入順序執行。
 使用 `assert_view_missing_any` 檢查清單中是否至少缺少一個欄位。空清單通過，明確空值視為欄位存在。

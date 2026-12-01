@@ -114,6 +114,8 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 读取 creator 和 composer 执行后的原始视图数据，包括共享数据。使用 `assert_view_has_where` 对视图字段传入类型化条件，支持点号路径。缺失字段和显式空值都向条件传入 `ViewValue::Null`。用 `assert_view_missing` 检查字段缺失。
 
+`offset_get("user.name")` 按字面键读取视图或 JSON 的顶层值。`ResponseOffset` 区分视图值、JSON 值和字节。显式空值仍作为值返回，缺失键返回 `None`，两种情况的 `offset_exists` 均返回 false。对 JSON 字符串使用数字下标时返回一个字节，负下标从末尾计数。
+
 `assert_view_has_all(&bindings)` 支持在同一批中混用字段选择器和具名预期值。选择器本身也可以是列表或绑定对象。整数选择器按十进制字段名查找。
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中检查字段存在、值相等和谓词条件。断言按传入顺序执行。
 使用 `assert_view_missing_any` 检查列表中是否至少缺少一个字段。空列表通过，显式空值视为字段存在。

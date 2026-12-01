@@ -1705,3 +1705,5 @@ Validation 的 `json` 规则接受语法有效但超出有限浮点数范围的�
 显式日期格式中的数字时区偏移按 PHP 8.5.12 扫描到的字符宽度解释，覆盖紧凑数字、小时和分钟分隔、秒级偏移及不支持的长度。PHP 对照 9 组，Windows x64、Rust 1.95.0 的日期构造、格式匹配、请求日期和 Validation 标量套件共 43 项通过。日志见 `target/tmp/eloquent-raw/date-format-offset-width*.log`。[固定 PHP 时区偏移扫描器](https://raw.githubusercontent.com/php/php-src/php-8.5.12/ext/date/lib/parse_date.re)
 
 固定 Laravel 的 `TestResponse` 数组下标按响应类型读取视图数据或 JSON 顶层值。PHP 8.5.12 已执行固定源码的方法体，覆盖字面点号、空键、前导零、数字键、空值及布尔假值。存在性使用 `isset` 语义，空值的下标读取仍得到空值。赋值及删除均抛出 `LogicException`。OpenRust 现有 `view_data`、JSON 路径和解码方法分别覆盖部分行为，统一的只读下标入口仍待实现和真实 HTTP 验收。对照脚本及日志见 `target/tmp/test-response-parity/response-offset.php` 和 `response-offset.log`。[固定 TestResponse](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Testing/TestResponse.php#L2031)
+
+OpenRust 已提供 `offset_get` 和 `offset_exists`。只读 Rust 返回值保留视图与 JSON 值的原生类型，并按字节处理 JSON 字符串的数字下标。Windows x64、Rust 1.95.0 的低优化构建通过响应元数据套件 10 项。HTTP 用例覆盖字面点号、空值、负下标、UTF-8 字节及无效 JSON。首轮夹具缺少视图模板，补齐后复验通过。三语内容检查通过。日志见 `target/tmp/test-response-offset/verify-retry.log`。
