@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream moet een booleaanse waarde zijn.",
+  "response_cursor_nonnegative": "starting_after moet een niet-negatief geheel getal zijn.",
+  "response_query_invalid": "De queryparameters voor de respons zijn ongeldig of komen dubbel voor.",
+  "response_cursor_requires_stream": "starting_after vereist hervatting van de stream.",
   "response_not_found": "De respons is niet beschikbaar.",
   "billing_openai_credentials_unreadable": "De configuratie van de toegangsgegevens voor organisatiekosten kon niet worden gelezen.",
   "managed_key_generation_failed": "Er konden geen toegangsgegevens voor de gateway worden gegenereerd.",

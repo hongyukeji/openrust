@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream은 불리언 값이어야 합니다.",
+  "response_cursor_nonnegative": "starting_after는 음이 아닌 정수여야 합니다.",
+  "response_query_invalid": "응답 쿼리 매개변수가 잘못되었거나 중복되었습니다.",
+  "response_cursor_requires_stream": "starting_after를 사용하려면 스트림을 재개해야 합니다.",
   "response_not_found": "응답을 사용할 수 없습니다.",
   "billing_openai_credentials_unreadable": "조직 비용 조회에 필요한 인증 정보 설정을 읽을 수 없습니다.",
   "managed_key_generation_failed": "게이트웨이 인증 정보를 생성할 수 없습니다.",

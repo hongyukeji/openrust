@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream は真偽値で指定してください。",
+  "response_cursor_nonnegative": "starting_after は非負の整数で指定してください。",
+  "response_query_invalid": "レスポンスのクエリパラメーターが無効か、重複しています。",
+  "response_cursor_requires_stream": "starting_after を使うにはストリームの再開が必要です。",
   "response_not_found": "レスポンスを利用できません。",
   "billing_openai_credentials_unreadable": "組織コスト用の認証情報の設定を読み取れませんでした。",
   "managed_key_generation_failed": "ゲートウェイの認証情報を生成できませんでした。",

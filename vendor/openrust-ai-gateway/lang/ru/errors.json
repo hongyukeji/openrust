@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream должен иметь логическое значение.",
+  "response_cursor_nonnegative": "starting_after должен быть неотрицательным целым числом.",
+  "response_query_invalid": "Параметры запроса ответа недействительны или повторяются.",
+  "response_cursor_requires_stream": "Для starting_after требуется возобновление потока.",
   "response_not_found": "Ответ недоступен.",
   "billing_openai_credentials_unreadable": "Не удалось прочитать настройки учётных данных для получения сведений о расходах организации.",
   "managed_key_generation_failed": "Не удалось сгенерировать учётные данные шлюза.",

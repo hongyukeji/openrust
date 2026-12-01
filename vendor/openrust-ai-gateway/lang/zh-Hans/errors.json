@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream 须为布尔值",
+  "response_cursor_nonnegative": "starting_after 须为非负整数",
+  "response_query_invalid": "响应查询参数无效或重复",
+  "response_cursor_requires_stream": "starting_after 需要流式续读",
   "response_not_found": "响应不可用",
   "billing_openai_credentials_unreadable": "无法读取组织成本凭据配置",
   "managed_key_generation_failed": "无法生成网关凭证",

@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream phải là giá trị boolean.",
+  "response_cursor_nonnegative": "starting_after phải là số nguyên không âm.",
+  "response_query_invalid": "Các tham số truy vấn phản hồi không hợp lệ hoặc bị trùng lặp.",
+  "response_cursor_requires_stream": "starting_after yêu cầu tiếp tục luồng.",
   "response_not_found": "Không thể truy cập phản hồi.",
   "billing_openai_credentials_unreadable": "Không thể đọc cấu hình thông tin xác thực để truy xuất chi phí của tổ chức.",
   "managed_key_generation_failed": "Không thể tạo thông tin xác thực cho cổng.",

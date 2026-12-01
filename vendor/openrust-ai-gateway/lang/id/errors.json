@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream harus berupa nilai boolean.",
+  "response_cursor_nonnegative": "starting_after harus berupa bilangan bulat nonnegatif.",
+  "response_query_invalid": "Parameter kueri respons tidak valid atau duplikat.",
+  "response_cursor_requires_stream": "starting_after memerlukan pelanjutan aliran.",
   "response_not_found": "Respons tidak tersedia.",
   "billing_openai_credentials_unreadable": "Konfigurasi kredensial biaya organisasi tidak dapat dibaca.",
   "managed_key_generation_failed": "Kredensial gateway tidak dapat dibuat.",

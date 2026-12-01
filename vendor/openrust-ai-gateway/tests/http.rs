@@ -4305,19 +4305,25 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
             "0.15"
         );
     }
-    for query in [
-        "starting_after=1",
-        "stream=true&starting_after=-1",
-        "stream=true&stream=false",
-        "stream=true&starting_after=1&%73tarting_after=2",
-        "stream=true&starting_after=18446744073709551616",
-        "stream=false&starting_after=1",
+    for (query, message) in [
+        ("stream=maybe", "stream は真偽値で指定してください。"),
+        ("starting_after=1", "starting_after を使うにはストリームの再開が必要です。"),
+        ("stream=true&starting_after=-1", "starting_after は非負の整数で指定してください。"),
+        ("stream=true&stream=false", "レスポンスのクエリパラメーターが無効か、重複しています。"),
+        ("stream=true&starting_after=1&%73tarting_after=2", "レスポンスのクエリパラメーターが無効か、重複しています。"),
+        ("stream=true&starting_after=18446744073709551616", "starting_after は非負の整数で指定してください。"),
+        ("stream=false&starting_after=1", "starting_after を使うにはストリームの再開が必要です。"),
     ] {
         let invalid = format!("/v1/responses/{id}?{query}");
-        assert_eq!(
-            send(&mut app, &invalid, token, None).await?.status(),
-            StatusCode::BAD_REQUEST
-        );
+        let request = http::Request::get(invalid)
+            .header("authorization", token.unwrap())
+            .header("accept-language", "ja")
+            .body(Body::empty())?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let error = response.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "unsupported_parameter");
+        assert_eq!(error["error"]["message"], message);
     }
     if !streaming {
         let unsupported = format!("/v1/responses/{id}?stream=true");

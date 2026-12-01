@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream deve essere un valore booleano.",
+  "response_cursor_nonnegative": "starting_after deve essere un numero intero non negativo.",
+  "response_query_invalid": "I parametri di query della risposta non sono validi o sono duplicati.",
+  "response_cursor_requires_stream": "starting_after richiede la ripresa del flusso.",
   "response_not_found": "La risposta non è disponibile.",
   "billing_openai_credentials_unreadable": "Impossibile leggere la configurazione delle credenziali per i costi dell’organizzazione.",
   "managed_key_generation_failed": "Impossibile generare una credenziale del gateway.",

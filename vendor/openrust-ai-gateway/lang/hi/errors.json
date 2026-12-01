@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream का मान बूलियन होना चाहिए।",
+  "response_cursor_nonnegative": "starting_after का मान गैर-ऋणात्मक पूर्णांक होना चाहिए।",
+  "response_query_invalid": "प्रतिक्रिया के क्वेरी पैरामीटर अमान्य या दोहराए गए हैं।",
+  "response_cursor_requires_stream": "starting_after के लिए स्ट्रीम फिर से शुरू करना ज़रूरी है।",
   "response_not_found": "प्रतिक्रिया उपलब्ध नहीं है।",
   "billing_openai_credentials_unreadable": "संगठन की लागत के लिए क्रेडेंशियल कॉन्फ़िगरेशन पढ़ा नहीं जा सका।",
   "managed_key_generation_failed": "गेटवे क्रेडेंशियल जनरेट नहीं किया जा सका।",

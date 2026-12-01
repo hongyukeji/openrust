@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream 須為布林值",
+  "response_cursor_nonnegative": "starting_after 須為非負整數",
+  "response_query_invalid": "回應查詢參數無效或重複",
+  "response_cursor_requires_stream": "starting_after 需要串流續讀",
   "response_not_found": "回應無法使用",
   "billing_openai_credentials_unreadable": "無法讀取組織成本憑證設定",
   "managed_key_generation_failed": "無法產生閘道憑證",

@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream muss ein boolescher Wert sein.",
+  "response_cursor_nonnegative": "starting_after muss eine nichtnegative Ganzzahl sein.",
+  "response_query_invalid": "Die Abfrageparameter der Antwort sind ungültig oder doppelt vorhanden.",
+  "response_cursor_requires_stream": "starting_after erfordert die Fortsetzung des Streams.",
   "response_not_found": "Die Antwort ist nicht verfügbar.",
   "billing_openai_credentials_unreadable": "Die Konfiguration der Zugangsdaten für Organisationskosten konnte nicht gelesen werden.",
   "managed_key_generation_failed": "Die Gateway-Zugangsdaten konnten nicht erzeugt werden.",

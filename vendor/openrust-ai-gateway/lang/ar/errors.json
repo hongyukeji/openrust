@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "يجب أن تكون قيمة stream منطقية.",
+  "response_cursor_nonnegative": "يجب أن تكون قيمة starting_after عددًا صحيحًا غير سالب.",
+  "response_query_invalid": "معاملات استعلام الاستجابة غير صالحة أو مكررة.",
+  "response_cursor_requires_stream": "يتطلب starting_after استئناف البث.",
   "response_not_found": "الاستجابة غير متاحة.",
   "billing_openai_credentials_unreadable": "تعذر قراءة إعدادات بيانات اعتماد تكاليف المؤسسة.",
   "managed_key_generation_failed": "تعذر إنشاء بيانات اعتماد للبوابة.",

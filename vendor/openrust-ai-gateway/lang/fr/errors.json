@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream doit être un booléen.",
+  "response_cursor_nonnegative": "starting_after doit être un entier positif ou nul.",
+  "response_query_invalid": "Les paramètres de requête de la réponse sont invalides ou en double.",
+  "response_cursor_requires_stream": "starting_after nécessite la reprise du flux.",
   "response_not_found": "La réponse est indisponible.",
   "billing_openai_credentials_unreadable": "Impossible de lire la configuration des identifiants pour les coûts de l’organisation.",
   "managed_key_generation_failed": "Impossible de générer un identifiant de passerelle.",

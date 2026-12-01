@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream ต้องเป็นค่าบูลีน",
+  "response_cursor_nonnegative": "starting_after ต้องเป็นจำนวนเต็มที่ไม่ติดลบ",
+  "response_query_invalid": "พารามิเตอร์คิวรีของการตอบกลับไม่ถูกต้องหรือซ้ำกัน",
+  "response_cursor_requires_stream": "ต้องสตรีมต่อจึงจะใช้ starting_after ได้",
   "response_not_found": "ไม่สามารถเข้าถึงการตอบกลับได้",
   "billing_openai_credentials_unreadable": "ไม่สามารถอ่านการกำหนดค่าข้อมูลรับรองสำหรับค่าใช้จ่ายขององค์กรได้",
   "managed_key_generation_failed": "ไม่สามารถสร้างข้อมูลรับรองของเกตเวย์ได้",

@@ -1,4 +1,8 @@
 {
+  "response_stream_boolean": "stream bir Boole değeri olmalıdır.",
+  "response_cursor_nonnegative": "starting_after negatif olmayan bir tam sayı olmalıdır.",
+  "response_query_invalid": "Yanıt sorgu parametreleri geçersiz veya yinelenmiş.",
+  "response_cursor_requires_stream": "starting_after, akışın devam ettirilmesini gerektirir.",
   "response_not_found": "Yanıt kullanılamıyor.",
   "billing_openai_credentials_unreadable": "Kuruluş maliyetlerine ilişkin kimlik bilgisi yapılandırması okunamadı.",
   "managed_key_generation_failed": "Ağ geçidi kimlik bilgisi oluşturulamadı.",

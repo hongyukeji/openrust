@@ -329,7 +329,7 @@ enum Resource {
     InputItems,
 }
 
-fn stream_cursor(query: &str) -> Result<Option<Option<u64>>, &'static str> {
+fn stream_cursor(query: &str) -> Result<Option<Option<u64>>, (&'static str, &'static str)> {
     let mut streaming = None;
     let mut cursor = None;
     for (key, value) in url::form_urlencoded::parse(query.as_bytes()) {
@@ -338,19 +338,21 @@ fn stream_cursor(query: &str) -> Result<Option<Option<u64>>, &'static str> {
                 streaming = Some(match value.as_ref() {
                     "true" => true,
                     "false" => false,
-                    _ => return Err("stream 须为布尔值"),
+                    _ => return Err(("response_stream_boolean", "stream 须为布尔值")),
                 });
             }
             "starting_after" if cursor.is_none() => {
-                cursor = Some(value.parse().map_err(|_| "starting_after 须为非负整数")?);
+                cursor = Some(value.parse().map_err(|_| {
+                    ("response_cursor_nonnegative", "starting_after 须为非负整数")
+                })?);
             }
-            _ => return Err("响应查询参数无效或重复"),
+            _ => return Err(("response_query_invalid", "响应查询参数无效或重复")),
         }
     }
     match (streaming, cursor) {
         (Some(true), cursor) => Ok(Some(cursor)),
         (_, None) => Ok(None),
-        _ => Err("starting_after 需要流式续读"),
+        _ => Err(("response_cursor_requires_stream", "starting_after 需要流式续读")),
     }
 }
 
@@ -364,8 +366,12 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
     let resume = match resource {
         Resource::Get => match stream_cursor(query_string) {
             Ok(resume) => resume,
-            Err(message) => {
-                return PROTOCOL.error(StatusCode::BAD_REQUEST, "unsupported_parameter", message);
+            Err((key, fallback)) => {
+                return PROTOCOL.error(
+                    StatusCode::BAD_REQUEST,
+                    "unsupported_parameter",
+                    &crate::localization::error(key, fallback),
+                );
             }
         },
         Resource::InputItems => None,
