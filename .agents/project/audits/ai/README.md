@@ -162,7 +162,7 @@ Windows x64 在应用夹具显式配置语言后，通过嵌入 Fake 的应用�
 | `GeminiBatches::for_connection`、`generate`、`embed`、`get`、`list`、`cancel`、`delete`、`download` | 同一消费者核对两类创建、批次分页和 `GeminiBatch::state`。独立读取验证错配批次被拒绝，下载路径再次读取原任务并根据 `output_file` 选择同源文件，消费者核对流式 JSONL 字节。 |
 | `VertexBatchJobs`、`VertexBatchObjects`、`VertexBatchProvider` | `with_endpoint` 的独立消费者核对项目与地域、创建／读取／取消／删除，以及对象路径、上传、下载、列表游标和重复删除。HTTP 路由经 `Ai::text_provider` 取得具名 `VertexBatchProvider`，校验 `submit` 和 `get` 的任务归属。 |
 
-这些入口的实现和测试文件与固定候选 `4cbe5f593` 一致。复用 Windows x64 开发日志中的三项通过记录，见 `target/tmp/ai-f03-1d24ab7ba/f01-current-gemini_sdk_acceptance.log` 与 `f01-current-vertex_batch_jobs.log`。具体资源适配器已经过上述应用入口。自定义连接实现 `GeminiCacheGateway` 或 `GeminiBatchGateway` 后经公开资源入口消费，仍待独立验收。正式 Gemini 和 Vertex 项目见 E10、E11。
+既有资源消费者复用 Windows x64 开发日志中的三项通过记录，见 `target/tmp/ai-f03-1d24ab7ba/f01-current-gemini_sdk_acceptance.log` 与 `f01-current-vertex_batch_jobs.log`。新增自定义驱动消费者通过 `AiManager::extend` 注册同时实现 `GeminiCacheGateway` 和 `GeminiBatchGateway` 的类型。实际 HTTP Kernel 核对两个能力的资源范围、缓存创建及用量、批任务提交及状态、非法任务名拒绝和 JSONL 下载。Windows x64 开发构建中，自定义驱动和原生连接两项均通过。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f01-custom-gemini.log`。正式 Gemini 和 Vertex 项目见 E10、E11。
 
 ### F01 媒体生成、Fake 与 Worker
 

@@ -545,7 +545,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
-  - [x] 回填 `GeminiCaches`、`GeminiBatches` 与 Vertex 批任务和对象存储的逐入口裁决。核对实现及测试文件与 `4cbe5f593` 一致，复用三项 Windows x64 消费者通过记录。自定义 Gemini 资源 trait 的应用消费仍待验证。 [资源契约](README.md#f01-gemini-和-vertex-资源契约)
+  - [x] 回填 `GeminiCaches`、`GeminiBatches` 与 Vertex 批任务和对象存储的逐入口裁决，复用三项 Windows x64 消费者通过记录。新增自定义 Gemini 资源驱动经公开 SDK 的消费测试，同批两项通过。 [资源契约](README.md#f01-gemini-和-vertex-资源契约)
   - [x] 文本向量支持按具名连接传递供应商选项。Windows x64 Release HTTP 夹具验证 OpenAI 兼容字段、Gemini 单项 `taskType`、保留字段拒绝、整批和逐条缓存隔离及执行 Fake。独立 SQLite Worker 验证备用连接恢复选项、首选连接未收到该选项及重复任务复用缓存。11 项测试及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embedding-provider-options.log`、`windows-release-gemini-embedding-provider-options.log` 和 `docs-embedding-provider-options*.log`。[向量契约](README.md#ai-05-embeddings-缓存)
   - [x] 多模态向量入口可传递具名供应商选项。Windows x64 Release 回环验证各项附加字段、媒体及批次顺序、禁止嵌套字段覆盖 SDK 维数。文本和多模态向量两项及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-multimodal-embedding-options.log` 与 `docs-multimodal-embedding-options*.log`。
   - [x] 补齐 OpenAI 兼容和 Gemini 文本向量及 Gemini 多模态向量的调用级请求头。Windows x64 Release 验证同名连接头覆盖、保留认证头拒绝、请求头大小写等价、两种缓存隔离、独立 SQLite Worker 恢复和跨连接隔离。四套件 34 项与三语文档构建和渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embedding-headers.log` 和 `docs-embedding-headers*.log`。[向量契约](README.md#ai-05-embeddings-缓存)

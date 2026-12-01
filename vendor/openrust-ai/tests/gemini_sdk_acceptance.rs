@@ -1,14 +1,176 @@
-use std::{error::Error, time::Duration};
+use std::{error::Error, sync::Arc, time::Duration};
 
 use futures_util::StreamExt;
-use openrust::{foundation::configuration::Routing, support::facades::Route, testing::TestApp};
-use openrust_ai::{AiError, GeminiBatches, GeminiCacheExpiration, GeminiCaches};
+use openrust::{
+    foundation::configuration::Routing,
+    http::{HttpFuture, StatusCode, client::Response},
+    support::facades::Route,
+    testing::TestApp,
+};
+use openrust_ai::{
+    AgentResponse, Ai, AiError, AiResult, GeminiBatchGateway, GeminiBatchRequest, GeminiBatches,
+    GeminiCacheExpiration, GeminiCacheGateway, GeminiCacheRequest, GeminiCaches, TextPrompt,
+    TextProvider,
+};
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     net::TcpListener,
     time::timeout,
 };
+
+struct CustomGeminiResources;
+
+impl TextProvider for CustomGeminiResources {
+    fn name(&self) -> &str {
+        "custom-gemini"
+    }
+
+    fn default_text_model(&self) -> AiResult<&str> {
+        Ok("demo")
+    }
+
+    fn generate_text<'a>(&'a self, _: TextPrompt<'a>) -> HttpFuture<'a, AiResult<AgentResponse>> {
+        Box::pin(async { Err(AiError::EndpointNotSupported) })
+    }
+
+    fn gemini_cache_gateway(&self) -> Option<&dyn GeminiCacheGateway> {
+        Some(self)
+    }
+
+    fn gemini_batch_gateway(&self) -> Option<&dyn GeminiBatchGateway> {
+        Some(self)
+    }
+}
+
+impl GeminiCacheGateway for CustomGeminiResources {
+    fn cache_scope(&self) -> AiResult<String> {
+        Ok("custom-cache-scope".into())
+    }
+
+    fn send_cache<'a>(
+        &'a self,
+        request: GeminiCacheRequest<'a>,
+    ) -> HttpFuture<'a, AiResult<Response>> {
+        Box::pin(async move {
+            let GeminiCacheRequest::Create { model, content } = request else {
+                panic!("意外的缓存请求");
+            };
+            assert_eq!(model, "demo");
+            assert_eq!(content, &json!({"ttl":"60s"}));
+            let body = json!({"name":"cachedContents/custom","model":"models/demo",
+                "expireTime":"2030-01-01T00:00:00Z","usageMetadata":{"totalTokenCount":42}});
+            Ok(Response::new(
+                StatusCode::OK,
+                Default::default(),
+                body.to_string(),
+            ))
+        })
+    }
+}
+
+impl GeminiBatchGateway for CustomGeminiResources {
+    fn batch_scope(&self) -> AiResult<String> {
+        Ok("custom-batch-scope".into())
+    }
+
+    fn send_batch<'a>(
+        &'a self,
+        request: GeminiBatchRequest<'a>,
+    ) -> HttpFuture<'a, AiResult<Response>> {
+        Box::pin(async move {
+            let body = match request {
+                GeminiBatchRequest::Generate { model, batch } => {
+                    assert_eq!(model, "demo");
+                    assert_eq!(batch, &json!({"displayName":"fixture"}));
+                    json!({"name":"batches/custom","metadata":{"state":"JOB_STATE_PENDING"}})
+                        .to_string()
+                }
+                GeminiBatchRequest::Get { name } => {
+                    assert_eq!(name, "batches/custom");
+                    json!({"name":"batches/custom","done":true,
+                        "response":{"responsesFile":"files/custom-result"}})
+                    .to_string()
+                }
+                GeminiBatchRequest::Download { file } => {
+                    assert_eq!(file, "files/custom-result");
+                    "{\"index\":0}\n".into()
+                }
+                _ => panic!("意外的批任务请求"),
+            };
+            Ok(Response::new(StatusCode::OK, Default::default(), body))
+        })
+    }
+}
+
+#[tokio::test]
+async fn custom_provider_dispatches_gemini_resource_requests()
+-> Result<(), Box<dyn Error + Send + Sync>> {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(openrust_ai::package_providers())
+            .with_config(|_, _| {
+                Ok([
+                    ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
+                    (
+                        "ai".into(),
+                        json!({"providers":{"custom":{"driver":"custom-gemini"}}}),
+                    ),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(|| {
+                Route::get("/custom-gemini-resources", || async {
+                    Ai::manager()
+                        .unwrap()
+                        .extend("custom-gemini", |_| Ok(Arc::new(CustomGeminiResources)));
+                    let provider = Ai::text_provider(Some("custom")).unwrap();
+                    assert_eq!(
+                        provider
+                            .gemini_cache_gateway()
+                            .unwrap()
+                            .cache_scope()
+                            .unwrap(),
+                        "custom-cache-scope"
+                    );
+                    assert_eq!(
+                        provider
+                            .gemini_batch_gateway()
+                            .unwrap()
+                            .batch_scope()
+                            .unwrap(),
+                        "custom-batch-scope"
+                    );
+
+                    let caches = GeminiCaches::for_connection("custom").unwrap();
+                    let item = caches.create("demo", &json!({"ttl":"60s"})).await.unwrap();
+                    assert_eq!(item.name, "cachedContents/custom");
+                    assert_eq!(item.usage_metadata.unwrap()["totalTokenCount"], 42);
+
+                    let batches = GeminiBatches::for_connection("custom").unwrap();
+                    let job = batches
+                        .generate("demo", &json!({"displayName":"fixture"}))
+                        .await
+                        .unwrap();
+                    assert_eq!(job.state(), Some("JOB_STATE_PENDING"));
+                    assert!(matches!(
+                        batches.download("not-a-batch").await,
+                        Err(AiError::InvalidPrompt)
+                    ));
+                    let mut stream = batches.download(&job.name).await.unwrap();
+                    assert_eq!(
+                        stream.next().await.unwrap().unwrap().as_ref(),
+                        b"{\"index\":0}\n"
+                    );
+                    assert!(stream.next().await.is_none());
+                    "verified"
+                })?;
+                Ok(())
+            }))
+    })?;
+    app.get("/custom-gemini-resources").await?.assert_ok();
+    Ok(())
+}
 
 #[tokio::test]
 async fn named_gemini_connection_supports_caches_and_batches()
