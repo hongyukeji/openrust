@@ -691,6 +691,8 @@ SQLite、PostgreSQL 18.7 与 MySQL 8.4.13 通过独立 HTTP 服务和上游协�
 
 G04 复核 OpenAI 截图文件引用。网关拒绝 `computer_call_output` 中通过 `file_id` 引用上游文件的截图。Windows x64 的 HTTP 夹具收到 400 `unsupported_state`，回环上游没有收到连接。同用例复验未绑定的 MCP 项与容器引用。HTTP 和计数套件共 40 项通过，公共 HTTPS 图片用例沿用 G09 证据。日志见 `target/tmp/ai-g04-screenshot/windows.log`。[OpenAI Responses 创建契约](https://developers.openai.com/api/reference/resources/responses/methods/create)
 
+G04 补验 MCP 工具列表的归属边界。OpenAI 在请求上下文已有 `mcp_list_tools` 时会复用工具列表。网关在 `protocol/resources.rs` 将客户端直接提交的列表与 MCP 审批及调用一起视为未绑定条目。Windows x64 Release HTTP 用例 `openai_responses_rejects_unbound_hosted_resource_items` 验证客户端收到 400 `unsupported_state`，且回环上游未收到连接。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-g04-mcp-discovery.log`。 [OpenAI MCP 工具发现](https://developers.openai.com/api/docs/guides/tools-connectors-mcp#step-1-listing-available-tools)
+
 ### xAI Responses 有状态续接
 
 xAI 原生 Responses 模型也可通过 `responses_state: true` 开放持久响应。HTTP 创建传 `store: true` 后，网关为上游 UUID 签发与调用方、模型、连接及上游凭据指纹绑定的公开 ID。后继请求仅发送本轮输入并把公开父 ID 还原为上游 UUID。

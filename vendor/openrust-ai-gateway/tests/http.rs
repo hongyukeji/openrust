@@ -1490,6 +1490,7 @@ async fn openai_responses_rejects_unbound_hosted_resource_items() -> TestResult 
         json!({"type":"mcp_approval_response","approval_request_id":"mcpr_fixture","approve":true}),
         json!({"type":"mcp_approval_request","id":"mcpr_fixture","server_label":"fixture","name":"fixture","arguments":"{}"}),
         json!({"type":"mcp_call","id":"mcp_fixture","approval_request_id":"mcpr_fixture","server_label":"fixture","name":"fixture","arguments":"{}"}),
+        json!({"type":"mcp_list_tools","id":"mcpl_fixture","server_label":"fixture","tools":[{"name":"fixture","input_schema":{"type":"object"}}]}),
         json!({"type":"code_interpreter_call","id":"ci_fixture","container_id":"cntr_fixture","code":"1 + 1","outputs":[],"status":"completed"}),
         json!({"type":"shell_call","id":"sh_fixture","call_id":"call_fixture","action":{"commands":["echo fixture"]},"environment":{"type":"container_reference","container_id":"cntr_fixture"}}),
         json!({"type":"computer_call_output","call_id":"call_fixture","output":{"type":"computer_screenshot","file_id":"file_fixture"}}),

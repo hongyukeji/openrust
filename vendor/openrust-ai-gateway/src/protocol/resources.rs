@@ -14,7 +14,12 @@ pub(super) fn openai_references(value: &Value) -> bool {
                 Some("computer_call_output") => present(&value["output"]["file_id"]),
                 Some("computer_screenshot") => present(&value["file_id"]),
                 Some("file") => present(&value["file"]["file_id"]),
-                Some("mcp_approval_request" | "mcp_approval_response" | "mcp_call") => true,
+                Some(
+                    "mcp_approval_request"
+                    | "mcp_approval_response"
+                    | "mcp_call"
+                    | "mcp_list_tools",
+                ) => true,
                 Some("code_interpreter_call") => present(&value["container_id"]),
                 Some("shell_call") => {
                     let environment = &value["environment"];
