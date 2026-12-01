@@ -65,6 +65,10 @@ Windows x64 Docker Desktop 在两个隔离 Compose 项目上运行同一 ARM64 �
 
 夹具复验采用固定回环端口，解决 Docker 随机端口在重启后被重新分配的问题。补齐从镜像取出 ELF 后所需的应用资源，并对 WSL 挂载盘上的 SQLite 并发读取短暂错误执行限时重试。最终结果及 systemd 日志见 `target/tmp/worker-release-linux-amd64/systemd-final-retry.log` 和 `systemd-7wX0P4XR/journal.log`，构建及许可日志在同批目录。原生 Linux 主机的系统级服务及 Windows 服务管理器仍按 REL-V01 验收。
 
+#### Linux ARM64 至 AMD64 的 SQLite 队列接续
+
+在 Windows x64 Docker Desktop 上，用仿真运行的 `6a7874a3c` Linux ARM64 九扩展镜像迁移空 SQLite 库。通过独立 Artisan 派发一条内容审核恢复任务后，将同一数据卷交给 `d0608dddd` Linux AMD64 九扩展镜像。新镜像确认无待执行迁移，逐条比较 58 项迁移的 ID、名称和批次均一致。新 Worker 启动前，同一任务的 ID、队列、载荷、尝试次数和预留状态均与交接前一致。独立 Worker 首次运行将审核推进到 `Expired`、版本 `2`，第二次运行后状态及版本保持一致，待处理和失败队列均为空，SQLite 完整性检查通过。旧镜像及新镜像缓存前后共 9 次 HTTP 检查返回 200，三个应用进程均响应 SIGTERM 并以状态 0 退出。脚本、SQLite 快照及日志见 `target/tmp/worker-release-linux-amd64/sqlite-upgrade/`。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
