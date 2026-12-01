@@ -147,7 +147,11 @@ async fn submit(
     {
         Ok(attempt) => attempt,
         Err(UsageAdmission::BudgetLimited(retry)) => {
-            return budget_exceeded("budget_exceeded", "分组货币预算不足", retry);
+            return budget_exceeded(
+                "budget_exceeded",
+                &crate::localization::error("group_budget_exceeded", "分组货币预算不足"),
+                retry,
+            );
         }
         Err(UsageAdmission::AccountBudgetLimited(retry)) => {
             return budget_exceeded("account_budget_exceeded", "上游连接成本预算不足", retry);

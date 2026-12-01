@@ -354,6 +354,7 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             .call(
                 http::Request::post(path)
                     .header("authorization", "Bearer video-a")
+                    .header("accept-language", "ja")
                     .header("content-type", "application/json")
                     .body(Body::from(
                         json!({"model":"video","prompt":"A square","duration":5}).to_string(),
@@ -361,7 +362,12 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
             )
             .await?;
         assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(denied.json::<Value>()?["error"]["code"], code);
+        assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
+        let error = denied.json::<Value>()?;
+        assert_eq!(error["error"]["code"], code);
+        if code == "budget_exceeded" {
+            assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
+        }
     }
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 4);
     upstream.await??;

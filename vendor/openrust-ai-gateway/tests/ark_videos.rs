@@ -209,11 +209,16 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         ("ark-a", "budget_exceeded"),
         ("ark-b", "account_budget_exceeded"),
     ] {
-        let denied = app
-            .call(request("POST", tasks.into(), key, &payload)?)
-            .await?;
+        let mut request = request("POST", tasks.into(), key, &payload)?;
+        request.headers_mut().insert("accept-language", "ja".parse()?);
+        let denied = app.call(request).await?;
         assert_eq!(denied.status(), StatusCode::TOO_MANY_REQUESTS);
-        assert_eq!(denied.json::<Value>()?["error"]["code"], code);
+        assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
+        let error = denied.json::<Value>()?;
+        assert_eq!(error["error"]["code"], code);
+        if code == "budget_exceeded" {
+            assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
+        }
     }
     for (name, flag, reserved) in [("team", None, "3"), ("ark", Some("--account"), "1.6")] {
         let balance = app
