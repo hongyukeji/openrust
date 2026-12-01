@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "Model Realtime tidak tersedia.",
+  "realtime_upstream_rate_limited": "Penyedia telah mencapai batas sesi Realtime.",
   "realtime_event_invalid": "Peristiwa atau sumber daya Realtime ini tidak tersedia.",
   "realtime_text_limit": "Sesi Realtime telah mencapai batas peristiwa teks.",
   "realtime_upstream_event_rejected": "Penyedia menolak peristiwa Realtime.",

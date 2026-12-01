@@ -745,6 +745,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let rejected = Factory::new()?
         .pending_request()
         .with_token("first-caller")
+        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("fr"))
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice"),
             WebSocketConfig::default(),
@@ -753,7 +754,12 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     match rejected {
         Err(openrust::http::client::Error::RequestFailed(response)) => {
             assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-            assert_eq!(response.json::<Value>()?["error"]["code"], "upstream_error");
+            let error = response.json::<Value>()?;
+            assert_eq!(error["error"]["code"], "upstream_error");
+            assert_eq!(
+                error["error"]["message"],
+                "Le fournisseur a atteint sa limite de sessions Realtime."
+            );
         }
         _ => panic!("第二次出站握手应由上游拒绝"),
     }
@@ -1864,6 +1870,12 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
             StatusCode::BAD_REQUEST,
             "invalid_request",
             "Realtime の model が無効です。",
+        ),
+        (
+            "/v1/realtime?model=missing",
+            StatusCode::NOT_FOUND,
+            "model_not_found",
+            "Realtime モデルを利用できません。",
         ),
         (
             "/v1/realtime?model=public-responses",

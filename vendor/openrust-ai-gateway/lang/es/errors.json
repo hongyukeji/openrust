@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "El modelo de Realtime no está disponible.",
+  "realtime_upstream_rate_limited": "El proveedor alcanzó su límite de sesiones de Realtime.",
   "realtime_event_invalid": "Este evento o recurso de Realtime no está disponible.",
   "realtime_text_limit": "La sesión de Realtime alcanzó su límite de eventos de texto.",
   "realtime_upstream_event_rejected": "El proveedor rechazó el evento de Realtime.",

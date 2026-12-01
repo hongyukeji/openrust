@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "Модель Realtime недоступна.",
+  "realtime_upstream_rate_limited": "Поставщик достиг лимита сеансов Realtime.",
   "realtime_event_invalid": "Это событие или ресурс Realtime недоступны.",
   "realtime_text_limit": "Достигнут предел текстовых событий сеанса Realtime.",
   "realtime_upstream_event_rejected": "Поставщик отклонил событие Realtime.",

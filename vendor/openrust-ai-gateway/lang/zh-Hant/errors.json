@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "Realtime 模型無法使用",
+  "realtime_upstream_rate_limited": "上游即時工作階段已達限額",
   "realtime_event_invalid": "此即時事件或資源無法使用",
   "realtime_text_limit": "即時工作階段的文字事件數已達上限",
   "realtime_upstream_event_rejected": "上游拒絕即時事件",

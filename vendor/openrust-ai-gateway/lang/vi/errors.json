@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "Mô hình Realtime không khả dụng.",
+  "realtime_upstream_rate_limited": "Nhà cung cấp đã đạt giới hạn phiên Realtime.",
   "realtime_event_invalid": "Sự kiện hoặc tài nguyên Realtime này không khả dụng.",
   "realtime_text_limit": "Phiên Realtime đã đạt giới hạn sự kiện văn bản.",
   "realtime_upstream_event_rejected": "Nhà cung cấp đã từ chối sự kiện Realtime.",

@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "Realtime 모델을 사용할 수 없습니다.",
+  "realtime_upstream_rate_limited": "공급자의 Realtime 세션 한도에 도달했습니다.",
   "realtime_event_invalid": "이 Realtime 이벤트 또는 리소스를 사용할 수 없습니다.",
   "realtime_text_limit": "Realtime 세션이 텍스트 이벤트 한도에 도달했습니다.",
   "realtime_upstream_event_rejected": "공급자가 Realtime 이벤트를 거부했습니다.",

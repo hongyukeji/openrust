@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "Realtime modeli kullanılamıyor.",
+  "realtime_upstream_rate_limited": "Sağlayıcı Realtime oturumu sınırına ulaştı.",
   "realtime_event_invalid": "Bu Realtime olayı veya kaynağı kullanılamıyor.",
   "realtime_text_limit": "Realtime oturumu metin olayı sınırına ulaştı.",
   "realtime_upstream_event_rejected": "Sağlayıcı Realtime olayını reddetti.",

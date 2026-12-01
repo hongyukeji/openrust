@@ -476,7 +476,7 @@ fn not_found() -> HttpResult {
     HTTP.error(
         StatusCode::NOT_FOUND,
         "model_not_found",
-        "Realtime 模型不可用",
+        &crate::localization::error("realtime_model_unavailable", "Realtime 模型不可用"),
     )
 }
 
@@ -498,7 +498,10 @@ fn upstream_error(error: AiError) -> HttpResult {
         error if error.provider_status() == Some(429) => HTTP.error(
             StatusCode::TOO_MANY_REQUESTS,
             "upstream_error",
-            "上游实时会话达到限额",
+            &crate::localization::error(
+                "realtime_upstream_rate_limited",
+                "上游实时会话达到限额",
+            ),
         ),
         _ => HTTP.error(
             StatusCode::BAD_GATEWAY,

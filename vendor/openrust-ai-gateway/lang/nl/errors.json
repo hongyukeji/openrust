@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "Het Realtime-model is niet beschikbaar.",
+  "realtime_upstream_rate_limited": "De aanbieder heeft de limiet voor Realtime-sessies bereikt.",
   "realtime_event_invalid": "Deze Realtime-gebeurtenis of bron is niet beschikbaar.",
   "realtime_text_limit": "De Realtime-sessie heeft de limiet voor tekstgebeurtenissen bereikt.",
   "realtime_upstream_event_rejected": "De aanbieder heeft de Realtime-gebeurtenis geweigerd.",

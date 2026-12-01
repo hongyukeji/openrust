@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "نموذج Realtime غير متاح.",
+  "realtime_upstream_rate_limited": "بلغ المزوّد الحد الأقصى لجلسات Realtime.",
   "realtime_event_invalid": "حدث Realtime هذا أو مورده غير متاح.",
   "realtime_text_limit": "بلغت جلسة Realtime الحد الأقصى للأحداث النصية.",
   "realtime_upstream_event_rejected": "رفض المزوّد حدث Realtime.",

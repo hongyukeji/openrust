@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "Realtime モデルを利用できません。",
+  "realtime_upstream_rate_limited": "上流サービスの Realtime セッションが上限に達しました。",
   "realtime_event_invalid": "この Realtime イベントまたはリソースは利用できません。",
   "realtime_text_limit": "Realtime セッションのテキストイベント数が上限に達しました。",
   "realtime_upstream_event_rejected": "上流サービスが Realtime イベントを拒否しました。",

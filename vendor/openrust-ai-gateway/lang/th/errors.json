@@ -1,4 +1,6 @@
 {
+  "realtime_model_unavailable": "ไม่สามารถใช้โมเดล Realtime ได้",
+  "realtime_upstream_rate_limited": "ผู้ให้บริการถึงขีดจำกัดเซสชัน Realtime แล้ว",
   "realtime_event_invalid": "ไม่สามารถใช้เหตุการณ์หรือทรัพยากร Realtime นี้ได้",
   "realtime_text_limit": "เซสชัน Realtime ถึงขีดจำกัดเหตุการณ์ข้อความแล้ว",
   "realtime_upstream_event_rejected": "ผู้ให้บริการปฏิเสธเหตุการณ์ Realtime",
