@@ -51,6 +51,12 @@ Redis 重新启动后，AOF 重放恢复队列暂停标记，独立 Artisan 恢�
 
 同一 `ae9daeff4` Linux ARM64 镜像沿用默认断连退出策略，在 Windows x64 Docker Desktop 上复验 Redis 8.12.0 异常退出。内嵌 Worker 报告 `Lost connection` 后停止。应用容器保持 `running`，重启计数为零，Nginx 继续运行。Redis 恢复后，AOF 重放保留队列暂停标记，独立 Artisan 恢复队列。此时直连和经 Nginx 的六次 HTTP 请求均返回 200，但 `moderation:recover` 派发的单条任务在 8 秒观测窗口内持续待处理。显式重启应用后，新 Worker 将审核推进到 `Expired`、版本 `2`，待处理和失败队列均为空。全轮 24 次 HTTP 检查通过，应用以状态 0 关停，隔离容器和网络已回收。证据见 `target/tmp/compose-fixed-worker-release/default-policy/`。默认策略下的内嵌 Worker 自动恢复仍待处理，健康路由当前只能证明 HTTP 进程可用。
 
+#### 内嵌 Worker 默认断连恢复修复
+
+内嵌 `queue:work` 因断连停止时向应用运行器返回状态 1，进程管理器据此接手。独立 Artisan 继续按固定 Laravel 契约以状态 0 报告 `lost_connection`。从 `ae9daeff400c03f5e070daf1f78c873d0055efd0` 叠加本批 `work_command.rs`（Git blob `66710f6a430587a77dde37b0cf7bd52796585071`），用生产 Dockerfile、Rust 1.95.0 和锁定依赖构建 Linux ARM64 九扩展 Release。镜像索引为 `sha256:8833e1ee67e59cd5c488fe059e651bafabfc779e37e0ec780f4b74859ff0350f`。
+
+Windows x64 Docker Desktop 在两个隔离 Compose 项目上运行同一 ARM64 仿真镜像，使用 MySQL 8.4.13 数据库队列和 Redis 8.12.0 缓存。默认策略下 Redis 强制退出 137，同批独立 Artisan Worker 以状态 0 报告 `lost_connection`。应用运行器报告嵌入命令以状态 1 退出，Docker 重启策略自动拉起原容器，重启计数为 1。AOF 恢复暂停标记，独立 Artisan 恢复队列，替代 Worker 实际完成一条内容审核恢复任务。禁用断连退出时，应用进程持续运行，原 Worker 在 Redis 恢复后完成同一用例。两批待处理和失败队列均为空，分别通过 18 次和 24 次 HTTP 检查，并以状态 0 关停。构建和运行证据见 `target/tmp/compose-managed-worker-restart/`。最终制品与 Windows 服务管理器仍按 REL-V01 验收。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。

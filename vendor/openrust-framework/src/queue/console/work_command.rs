@@ -9,9 +9,9 @@ use crate::{
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
     queue::{
-        QueueFuture, QueueManager, QueueResult, Worker, WorkerOptions,
+        QueueFuture, QueueManager, QueueResult, Worker, WorkerOptions, WorkerStopReason,
         job_popper::WorkerReservationGuard,
-        worker::WorkerCadence,
+        worker::{WorkerCadence, WorkerStatus},
         worker_options::MEBIBYTE,
         worker_signals::{WorkerSignalState, WorkerSignals},
     },
@@ -196,7 +196,8 @@ impl Command for WorkCommand {
             let mut status = WorkerOutput::new(output, args, timezone);
             let shutdown = CancellationToken::new();
             let result = crate::foundation::cloud::worker::scope(&container,connection.clone(),&queues,async { if let Some(shutdown) = input.shutdown() {
-                worker
+                let mut lost_connection = false;
+                let result = worker
                     .daemon_with_status(
                         &*connection,
                         &queues,
@@ -204,10 +205,20 @@ impl Command for WorkCommand {
                         &cadence,
                         shutdown,
                         |event| {
+                            lost_connection = matches!(
+                                &event,
+                                WorkerStatus::Stopped(event)
+                                    if event.reason == WorkerStopReason::LostConnection
+                            );
                             status.write(event);
                         },
                     )
-                    .await
+                    .await;
+                // 让应用运行器获知内嵌 Worker 已停止，交由进程管理器重新拉起。
+                result.map(|(processed, exit_code)| {
+                    let exit_code = if lost_connection { 1 } else { exit_code };
+                    (processed, exit_code)
+                })
             } else if once {
                 let listener = crate::console::monitor_signals(shutdown.clone()).map_err(crate::queue::backend)?;
                 let result = worker
