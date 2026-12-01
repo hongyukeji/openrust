@@ -70,6 +70,8 @@ Windows x64 的固定 Evcxr 0.21.1 制品在独立求值工作区中验证了历
 
 从固定 Evcxr 0.21.1 源码构建 Windows x64 Release，使用 Rust 1.95.0 和锁定依赖。隔离修复让 REPL 在读到 `:quit` 后结束输入循环，沿用 EOF 已有的历史保存逻辑。三次独立进程共用一个历史文件，两次 EOF 及一次 `:quit` 都以状态 0 退出，三次求值输入均在历史中恰好出现一次。修复样本、构建和探针日志见 `target/tmp/tinker-windows/history-fix/`。正式 Artisan 入口仍需接入并在真实终端复验。
 
+可选 `openrust-tinker` 包经包发现注册 `artisan tinker`。开发者可用 `--workspace` 指定已配置的独立 Cargo 求值工作区，用 `--engine` 选择 Evcxr 可执行文件。Linux AMD64 Release 的命令验收覆盖包发现、缺失工作区报错、应用根目录及求值目录传递、`--plain` 参数、继承标准输入与子进程退出码 17。验收替身首轮收到 PowerShell 写入的 CRLF，按行协议处理行尾后通过。证据见 `target/tmp/tinker-artisan-entry/verify-retry.log`。工作区生成、真实引擎、应用模型和终端行为继续按下节验收。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。

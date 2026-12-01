@@ -6193,6 +6193,7 @@ dependencies = [
  "openrust-settings",
  "openrust-socialite",
  "openrust-telescope",
+ "openrust-tinker",
  "openrust-translate",
  "openrust-web3",
  "openrust-webhook-client",
@@ -6767,6 +6768,15 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid 1.29.2",
+]
+
+[[package]]
+name = "openrust-tinker"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "openrust-framework",
+ "tokio",
 ]
 
 [[package]]
