@@ -975,17 +975,22 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         providers.extend(openrust_ai_gateway::package_providers());
         builder.with_providers(providers).with_config(|base, env| {
             let mut values = config(base, env)?;
-            values.get_mut("ai_gateway").unwrap()["models"]["public-responses"]["endpoints"] =
-                json!([
-                    "responses", "responses/compact", "responses/input_tokens",
-                    "messages", "messages/count_tokens", "chat/completions",
-                ]);
+            let gateway = values.get_mut("ai_gateway").unwrap();
+            gateway["models"]["public-responses"]["endpoints"] = json!([
+                "responses", "responses/compact", "responses/input_tokens",
+                "messages", "messages/count_tokens", "chat/completions",
+            ]);
+            gateway["models"]["public-gemini"] = json!({
+                "provider":"gemini", "model":"private-gemini", "endpoints":["countTokens"]
+            });
+            gateway["keys"]["general"]["models"] =
+                json!(["public-chat", "public-responses", "public-gemini"]);
             Ok(values)
         })
     })?;
     fs::write(
         app.root().join(".env.testing"),
-        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=caller-fixture\nCALLER_LIMITED=limited-fixture\nOPENAI_API_KEY=upstream-fixture\n",
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=caller-fixture\nCALLER_LIMITED=limited-fixture\nOPENAI_API_KEY=upstream-fixture\nGEMINI_API_KEY=gemini-fixture\n",
     )?;
     app.boot().await?;
     app.app().make::<Factory>().await?.fake(|_| {
@@ -1162,6 +1167,19 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             }
             assert_eq!(errors[0], errors[1], "{locale} {header}");
         }
+        for model in ["missing", "public-gemini"] {
+            let request = http::Request::get(format!("/v1beta/models/{model}"))
+                .header("x-goog-api-key", "limited-fixture")
+                .header("accept-language", locale)
+                .body(Body::empty())?;
+            let reply = app.call(request).await?;
+            assert_eq!(reply.status(), StatusCode::NOT_FOUND, "{locale} {model}");
+            assert_eq!(
+                reply.json::<Value>()?,
+                json!({"error":{"code":404,"status":"NOT_FOUND","message":messages["model_unavailable"]}}),
+                "{locale} {model}",
+            );
+        }
     }
     for (header, token, kind) in [
         ("authorization", "Bearer caller-fixture", "object"),
@@ -1176,6 +1194,18 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         assert_eq!(model["id"], "public-responses");
         assert_eq!(model[kind], "model");
     }
+    let request = http::Request::get("/v1beta/models/public-gemini")
+        .header("x-goog-api-key", "caller-fixture")
+        .body(Body::empty())?;
+    let reply = app.call(request).await?;
+    reply.assert_ok();
+    assert_eq!(
+        reply.json::<Value>()?,
+        json!({
+            "name":"models/public-gemini", "displayName":"public-gemini",
+            "supportedGenerationMethods":["countTokens"]
+        })
+    );
     Ok(())
 }
 
