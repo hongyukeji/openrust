@@ -28,30 +28,33 @@
       "anchor": "tinker",
       "status": "deferred_optional_extension",
       "evidence": [
-        "accepted-artisan-optional-repl.json"
+        "accepted-artisan-optional-repl.json",
+        "../../plans/tinker-native-repl.md"
       ],
       "remaining": [
-        "可选原生 REPL 的安装、会话和注册／访问策略尚未实现。"
+        "应用模型接入、单次求值、访问策略和交付平台矩阵仍待核对。"
       ]
     },
     {
       "anchor": "installation",
       "status": "deferred_optional_extension",
       "evidence": [
-        "accepted-artisan-optional-repl.json"
+        "accepted-artisan-optional-repl.json",
+        "../../plans/tinker-native-repl.md"
       ],
       "remaining": [
-        "可选原生 REPL 的安装、会话和注册／访问策略尚未实现。"
+        "生成项目和独立部署的扩展开关、引擎交付及标准 Release 验收仍待核对。"
       ]
     },
     {
       "anchor": "usage",
       "status": "deferred_optional_extension",
       "evidence": [
-        "accepted-artisan-optional-repl.json"
+        "accepted-artisan-optional-repl.json",
+        "../../plans/tinker-native-repl.md"
       ],
       "remaining": [
-        "可选原生 REPL 的安装、会话和注册／访问策略尚未实现。"
+        "正式入口的应用模型、数据库副作用以及单次求值状态仍待核对。"
       ]
     },
     {
@@ -61,7 +64,7 @@
         "accepted-artisan-optional-repl.json"
       ],
       "remaining": [
-        "可选原生 REPL 的安装、会话和注册／访问策略尚未实现。"
+        "会话内 Artisan 命令的默认和可配置允许清单及拒绝行为仍待验收。"
       ]
     },
     {
@@ -71,7 +74,7 @@
         "accepted-artisan-optional-repl.json"
       ],
       "remaining": [
-        "可选原生 REPL 的安装、会话和注册／访问策略尚未实现。"
+        "应用类型的短名、冲突和排除配置仍待验收。"
       ]
     },
     {
