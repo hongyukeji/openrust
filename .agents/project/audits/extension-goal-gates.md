@@ -59,6 +59,12 @@ Windows x64 Docker Desktop 在两个隔离 Compose 项目上运行同一 ARM64 �
 
 同一 ARM64 镜像在独立 PostgreSQL 18.7 数据库队列上复验默认断连策略。Redis 8.12.0 异常退出后，独立 Artisan Worker 以状态 0 报告 `lost_connection`，Docker 自动重启应用一次，Nginx 持续运行。Redis 重放 AOF 恢复暂停标记，独立 Artisan 恢复队列，替代内嵌 Worker 将实际派发的一条审核恢复任务推进到 `Expired`、版本 `2`。待处理和失败队列均为空，58 项迁移重跑无待办，18 次 HTTP 检查均返回 200，应用正常退出。隔离容器和网络已回收，证据见 `target/tmp/compose-managed-worker-restart/postgres/`。
 
+#### WSL2 用户级 systemd 的 Worker 自动恢复
+
+用 Windows x64 Docker Desktop 从冻结提交 `d0608dddde243b624bb94bd012807b57fefe88bd` 构建 Linux AMD64 九扩展 Release。构建使用项目生产 Dockerfile、Rust 1.95.0 和锁定依赖。镜像索引为 `sha256:e27ee41348853fca62adb71817913c62d473bd6f0b40b111b36be9db9d61aa4a`，11 份许可及版权文件与源码或工具链原件 SHA-256 一致。取出镜像中的 ELF，在 Ubuntu 24.04 WSL2 中由用户级 systemd 255 以 `Restart=on-failure` 启动，使用独立 SQLite 数据库队列和 Redis 8.12.0 缓存。Redis 被强制终止后，日志记录 `Lost connection` 及应用退出状态 1。systemd 自动拉起新 PID，替代 Worker 处理一条实际审核恢复任务，审核变为 `Expired`、版本 `2`，待处理与失败队列均为空。SQLite 完整性检查通过，配置和路由缓存下三个 HTTP 入口均返回 200，显式停止后服务无活动 PID。
+
+夹具复验采用固定回环端口，解决 Docker 随机端口在重启后被重新分配的问题。补齐从镜像取出 ELF 后所需的应用资源，并对 WSL 挂载盘上的 SQLite 并发读取短暂错误执行限时重试。最终结果及 systemd 日志见 `target/tmp/worker-release-linux-amd64/systemd-final-retry.log` 和 `systemd-7wX0P4XR/journal.log`，构建及许可日志在同批目录。原生 Linux 主机的系统级服务及 Windows 服务管理器仍按 REL-V01 验收。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
