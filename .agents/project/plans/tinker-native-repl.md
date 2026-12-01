@@ -76,6 +76,10 @@ Linux AMD64 Release 使用 Rust 1.95.0，经实际 `artisan tinker` 启动从固
 
 Linux AMD64 的真实伪终端复现了 Ctrl+C 同时结束 Artisan 和求值子进程的问题。Tinker 入口使用 Artisan 的信号订阅让父进程继续等待，Evcxr 从前台进程组接收 SIGINT 并中止正在运行的求值。通过标记文件确认长求值已开始，再从伪终端输入 Ctrl+C。随后重新求值成功，`:quit` 返回 0，新输入恰好保存一次。夹具使用终端的括号粘贴模式提交长表达式，并等到提示符恢复后发送退出命令。脚本及结果见 `target/tmp/tinker-artisan-entry/pty-probe.py` 和 `pty-final.log`。Windows 的正式入口信号仍待复验。
 
+2026-12-01 在 Windows x64、Rust 1.95.0 上使用冻结源码 `fb1a7cdff57423dfde633ff0e54023406a71d57b`，其 Tinker 命令包含 `43ffe04de` 的信号处理。两次使用 `cargo build --locked --release --features tinker --bin main` 均触及 32 GB 磁盘停线。首轮进入应用构建后停止，当时仍有项目构建进程占用。第二轮改为单任务，仍在框架编译阶段以状态 75 退出。守卫持锁清理释放 7,384,829,952 字节，可用空间恢复至 47,427,584,000 字节。标准 Release 产物和原生伪终端验收仍待完成。两轮日志位于 `target/tmp/tinker-artisan-win/` 的 `build.log` 和 `build-retry.log`。
+
+同日在 Windows Chrome 中运行 `docs/tests/check_artisan_tutorial.mjs`。隔离副本的英语、简体中文、繁体中文 Artisan 正文与当前源码逐文件哈希一致，三语在两个站点基路径及两种视口下的 12 组浏览器检查均通过。日志见 `target/tmp/tinker-artisan-win/docs-check/artisan-browser-recheck.log`。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
