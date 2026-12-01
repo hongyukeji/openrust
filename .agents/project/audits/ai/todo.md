@@ -782,6 +782,7 @@
   - [x] Windows x64 Release 复验 xAI 三种视频任务的带操作名称和通用下载路径。回环上游返回允许来源的公开 HTTPS MP4，六次网关下载均为 200，文件字节与直取样本完全一致，响应带 `video/mp4`、`private, no-store` 和 `nosniff`。每项仍只结算一次。媒体站请求头待受控 HTTPS 媒体源复验。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-74288ec6/evidence.json`。
   - [x] Windows x64 Release 验证媒体来源拒绝边界。回环供应商分别返回相似域名、HTTP 地址和含用户名的 HTTPS 地址。状态查询仅返回时长，两类下载路径共六次返回 404，响应不泄露媒体地址，每项只结算一次。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-8aa47e51/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
+  - [x] 固定候选 `4cbe5f593` 的网关 HTTP 与输入计数套件在 Windows x64 开发构建分别通过 26 项和 19 项。HTTP 有三个按标记跳过的入口，公共 HTTPS 图片未复跑，两个子进程入口由相应父用例调用。回归覆盖 G04 工具归属和 G08 的 DashScope、Kimi、GLM 与 MiniMax。首轮受磁盘停线中止，持锁清理后在另一项目构建结束时复跑成功。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f10-gateway-http-counts-retry.log`。
   - [x] 固定候选 `4cbe5f593` 的 SDK 工具和 UI 流在 Windows x64 开发构建共 37 项通过，直接复验 xAI 截断流中的正文、引用、供应商工具结果与用量，以及 Gemini 两种协议的签名回放。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f10-sdk-tools-ui.log`。优化构建的专项结果按 S06 和 S12 各自保留。
   - [x] 以 `3b7a0c888` 对照候选 `0098e5351`，将 G04、G08、S06 和 S12 的运行源码及公开消费者关联到 Windows x64 Release 专项日志，并重新核对旧候选主程序及四个库的 SHA-256。最新改动的同候选复验和 F08 正式账单仍待完成。 [关闭复核](README.md#f10-候选关闭复核)
   - [x] 固定源码 `0098e5351` 的 Windows x64 Release 主程序通过配置缓存、18 语 468 项命令帮助、HTTP 鉴权与回退、路由缓存矩阵及 43 项网关回环夹具。同次构建的 SDK 库通过四个独立消费者的 54 个场景。固定源码的三语站点以锁定依赖通过 12 项浏览器检查及两个部署前缀的三语完整导航。制品、摘要和日志见 `target/tmp/ai-f09-0098e5351/`。
