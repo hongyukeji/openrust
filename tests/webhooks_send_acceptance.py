@@ -1460,20 +1460,22 @@ def exercise(binary, env, log, receiver, driver, sql):
         assert '"failed"' in send(original)
         replay = ("webhook-server:replay", original, "--scope", SCOPE,
                   "--actor=fixture-operator", "--reason=test-endpoint")
+        # 保留绑定端点的凭据引用，单独验证端点暂停和恢复对重放的影响。
+        replay_env = env | {"FIXTURE_REPLAY_KEEP_ORIGINAL": "1"}
         endpoint("pause", "replay")
-        command(*replay, success=False)
+        command(*replay, current=replay_env, success=False)
         endpoint("resume", "replay")
-        result = command(*replay)
+        result = command(*replay, current=replay_env)
         replayed_id = json.loads(re.search(r"\{[^\n]+\}", result)[0])["delivery_id"]
         enqueue(replayed_id)
         endpoint("pause", "replay")
-        command(*worker)
+        command(*worker, current=replay_env)
         assert read(replayed_id) == "pending\t0"
         endpoint("resume", "replay")
-        assert '"succeeded"' in send(replayed_id)
+        assert '"succeeded"' in send(replayed_id, current=replay_env)
         captured("endpoint-replay-source", 2)
         endpoint("delete", "replay")
-        command(*replay, success=False)
+        command(*replay, current=replay_env, success=False)
 
         command("migrate:rollback", "--path=vendor/openrust-webhook-server/database/migrations/"
                 "2026_11_25_000000_create_webhook_endpoints_table.rs", "--force", success=False)

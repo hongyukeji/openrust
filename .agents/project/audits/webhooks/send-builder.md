@@ -13,3 +13,5 @@
 此后已接入持久领取与首次安全投递。WS-08 的专项证据覆盖 TLS、mTLS、具名 SOCKS5、固定地址 HTTP CONNECT 和 HTTPS CONNECT。WS-09 至 WS-12 的任务扩展、Builder 派发变体、事件和失败钩子见后续记录。WH-04 保持开放。 [首次投递](first-delivery.md) · [TLS](outbound-tls.md) · [SOCKS5](outbound-proxy.md) · [HTTP CONNECT](http-connect.md) · [HTTPS CONNECT](https-connect.md)
 
 Windows x64 用修复后 SQLite 拓扑批次的同一制品执行当前 `webhooks_send_acceptance.py`，返回 0。回环 HTTP 核对签名及原文字节，同轮验证事务回滚、重复领取、重试预算、端点撤销、超时、Worker 崩溃恢复、Builder 分支、投递事件和自定义 Job。日志见 `target/tmp/webhook-recovery-win/send-direct-win-sqlite.log`。本轮运行默认出站套件，代理和 TLS 使用各自的专项证据。 [制品记录](topology.md#windows-x64-固定源码数据库队列复验)
+
+同一 Windows x64 SQLite 制品通过调度恢复、端点许可、共享限流、订阅扇出、留存、投递历史、幂等键到期和诊断八项专项。扇出、留存、投递历史与幂等键到期首轮断言失败，随后用原脚本复跑通过，首轮原因尚未确定。旧幂等键绑定专项需要生成旧数据的制品，本轮缺少该输入。日志为 `target/tmp/webhook-recovery-win/send-win-*-sqlite.log`。 [端点夹具修正](endpoints.md#实际验收)
