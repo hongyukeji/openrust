@@ -330,6 +330,7 @@
   - [x] 核对腾讯云 TokenHub 与百度千帆生成预设的计数边界。复用 Windows x64 Release 计数套件，确认两条入口即使启用文本计数也在出站前返回 400，且无生成用量。TokenHub 公开 API 指引未列请求前计数路由，旧混元单文本 `GetTokenCount` 已列为预下线。千帆公开指引提供按模型分词文件和模板执行的本地计算方法。账号及模型实机能力归 E05、E06 验收。 [TokenHub API 指引](https://cloud.tencent.com/document/product/1823/130078) · [混元 API 更新历史](https://cloud.tencent.com/document/product/1729/101849) · [千帆模型 Token 计算](https://cloud.baidu.com/doc/qianfan/s/ymh4sv71t)
   - [ ] 剩余供应商映射、其他估算条件和实机计数继续核对。
 - [ ] **G09 异步图片生成**。验证提交、状态、结果、过期和归属。
+  - [x] 固定候选 `4cbe5f593` 的 Windows x64 网关开发制品单独运行公共 HTTPS 图片用例。异步生成夹具返回 HTTPS 地址，Artisan Worker 完成下载和转存，原 Key 通过任务路径读取 PNG，返回字节与独立 HTTPS 请求一致。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f10-gateway-https-image.log`。
   - [x] Windows 三库使用任务记录夹具验证轮询状态、创建 Key 隔离和到期拒绝。
   - [x] JSON 生成经异步提交、Artisan 后台执行及私有图片读取，Windows 三库验证实际出站、重复执行和跨 Key 拒绝。
   - [x] Windows 三库验证到期拒绝下载、Artisan 清理私有对象及任务行、重复清理和保留生成用量。
