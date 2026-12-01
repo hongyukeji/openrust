@@ -125,6 +125,9 @@ async fn custom_provider_dispatches_gemini_resource_requests()
                         .unwrap()
                         .extend("custom-gemini", |_| Ok(Arc::new(CustomGeminiResources)));
                     let provider = Ai::text_provider(Some("custom")).unwrap();
+                    let catalog = Ai::models(Some("custom")).await.unwrap();
+                    assert!(catalog.models.is_empty());
+                    assert_eq!(catalog.discovery_error, Some(AiError::ModelsNotSupported));
                     assert_eq!(
                         provider
                             .gemini_cache_gateway()
