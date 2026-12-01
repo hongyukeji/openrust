@@ -30,7 +30,7 @@ non_upper_case_globals = "deny"
 workspace = true
 
 # 独立钱包工具的发布构建。
-[profile.vanity-release]
+[profile.evm-wallet-vanity-release]
 inherits = "release"
 opt-level = "s"
 lto = "thin"

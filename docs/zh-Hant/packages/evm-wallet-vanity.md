@@ -140,7 +140,7 @@ cargo run --features evm-wallet-vanity -- artisan vendor:publish --tag=evm-walle
 在與部署目標相同的系統及 CPU 架構上建置最直接。以下命令分別建置獨立工具和啟用 Web3 的完整應用。
 
 ```sh
-cargo +1.95.0 build --locked --profile vanity-release -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
+cargo +1.95.0 build --locked --profile evm-wallet-vanity-release -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
 cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,evm-wallet-vanity
 cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --estimate
 ```
@@ -151,7 +151,7 @@ cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 -
 | Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
 | macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
 
-獨立工具使用以縮小體積為目的的 `vanity-release` 建置設定，產物位於 `target/vanity-release/`。指定 `--target` 時位於 `target/<目標>/vanity-release/`。完整應用程式的產物位於 `target/release/`。獨立套件包含程式、授權條款和 `.env.example`。完整應用套件也需保留用到的 `resources/views/` 和 `public/` 路徑。部署後在執行檔旁設定 `.env`。
+獨立工具使用以縮小體積為目的的 `evm-wallet-vanity-release` 建置設定，產物位於 `target/evm-wallet-vanity-release/`。指定 `--target` 時位於 `target/<目標>/evm-wallet-vanity-release/`。完整應用程式的產物位於 `target/release/`。獨立套件包含程式、授權條款和 `.env.example`。完整應用套件也需保留用到的 `resources/views/` 和 `public/` 路徑。部署後在執行檔旁設定 `.env`。
 
 ```powershell
 .\main.exe artisan evm:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --count=1
@@ -164,12 +164,12 @@ cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 -
 
 ```powershell
 $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-cargo +1.95.0 build --locked --profile vanity-release --target x86_64-pc-windows-msvc -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
+cargo +1.95.0 build --locked --profile evm-wallet-vanity-release --target x86_64-pc-windows-msvc -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
 Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
 
 $package = 'target/tmp/evm-wallet-vanity-windows-x64'
 New-Item -ItemType Directory -Path $package
-Copy-Item target/x86_64-pc-windows-msvc/vanity-release/evm-wallet-vanity.exe, LICENSE -Destination $package
+Copy-Item target/x86_64-pc-windows-msvc/evm-wallet-vanity-release/evm-wallet-vanity.exe, LICENSE -Destination $package
 ```
 
 將上方的範例設定儲存為封裝目錄中的 `.env`，再將「Windows 按兩下啟動」的三個步驟儲存到同目錄的 `README.txt`。封裝目錄只放 EXE、範例設定、說明及授權條款。測試產生的 `wallets/` 和 `storage/` 含有錢包資料，請留在本機。
@@ -195,7 +195,7 @@ platform=linux-x64
 dist="dist/evm-wallet-vanity/$platform"
 mkdir -p "$dist"
 tar -czf "$dist/evm-wallet-vanity-$platform.tar.gz" \
-    -C target/vanity-release evm-wallet-vanity -C ../.. LICENSE .env.example
+    -C target/evm-wallet-vanity-release evm-wallet-vanity -C ../.. LICENSE .env.example
 ```
 
 相依需求與部署約定請見 [部署指南](../getting-started/deployment.md) 與 [Web3 擴充啟用說明](web3.md)。

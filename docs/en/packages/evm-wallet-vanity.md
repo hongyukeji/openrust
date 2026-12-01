@@ -140,7 +140,7 @@ The standalone tool saves encrypted keys and checkpoints at `storage/app/evm-wal
 Use a build machine with the same operating system and CPU architecture as the deployment target. These commands build the standalone tool and the full Web3-enabled application.
 
 ```sh
-cargo +1.95.0 build --locked --profile vanity-release -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
+cargo +1.95.0 build --locked --profile evm-wallet-vanity-release -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
 cargo +1.95.0 build --locked --release -p openrust --bin main --features standalone,evm-wallet-vanity
 cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --estimate
 ```
@@ -151,7 +151,7 @@ cargo run --features evm-wallet-vanity -- artisan evm:wallet:vanity --prefix=8 -
 | Linux | `x86_64-unknown-linux-gnu` | `aarch64-unknown-linux-gnu` |
 | macOS | `x86_64-apple-darwin` | `aarch64-apple-darwin` |
 
-The standalone build uses the size-optimized `vanity-release` profile. Its output is in `target/vanity-release/`, or `target/<target>/vanity-release/` when you pass `--target`. The full application uses `target/release/`. Include the executable, license and `.env.example` in the standalone package. For the full application, also preserve the paths to any `resources/views/` and `public/` resources it uses. Configure `.env` beside the executable after deployment.
+The standalone build uses the size-optimized `evm-wallet-vanity-release` profile. Its output is in `target/evm-wallet-vanity-release/`, or `target/<target>/evm-wallet-vanity-release/` when you pass `--target`. The full application uses `target/release/`. Include the executable, license and `.env.example` in the standalone package. For the full application, also preserve the paths to any `resources/views/` and `public/` resources it uses. Configure `.env` beside the executable after deployment.
 
 ```powershell
 .\main.exe artisan evm:wallet:vanity --prefix=8 --suffix=88 --exclude=4 --count=1
@@ -164,12 +164,12 @@ Run these commands from the project root on Windows x64. The release build stati
 
 ```powershell
 $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS = '-C target-feature=+crt-static'
-cargo +1.95.0 build --locked --profile vanity-release --target x86_64-pc-windows-msvc -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
+cargo +1.95.0 build --locked --profile evm-wallet-vanity-release --target x86_64-pc-windows-msvc -p openrust-evm-wallet-vanity --bin evm-wallet-vanity --no-default-features --features standalone
 Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS
 
 $package = 'target/tmp/evm-wallet-vanity-windows-x64'
 New-Item -ItemType Directory -Path $package
-Copy-Item target/x86_64-pc-windows-msvc/vanity-release/evm-wallet-vanity.exe, LICENSE -Destination $package
+Copy-Item target/x86_64-pc-windows-msvc/evm-wallet-vanity-release/evm-wallet-vanity.exe, LICENSE -Destination $package
 ```
 
 Save the sample settings above as `.env` in the package directory. Copy the three steps under “Launch by double-clicking on Windows” into `README.txt` in the same directory. Include only the EXE, sample configuration, instructions, and license. Keep any `wallets/` and `storage/` directories created during testing on your own machine because they contain wallet data.
@@ -195,7 +195,7 @@ platform=linux-x64
 dist="dist/evm-wallet-vanity/$platform"
 mkdir -p "$dist"
 tar -czf "$dist/evm-wallet-vanity-$platform.tar.gz" \
-    -C target/vanity-release evm-wallet-vanity -C ../.. LICENSE .env.example
+    -C target/evm-wallet-vanity-release evm-wallet-vanity -C ../.. LICENSE .env.example
 ```
 
 See the [deployment guide](../getting-started/deployment.md) and [Web3 setup guide](web3.md) for dependencies and setup.
