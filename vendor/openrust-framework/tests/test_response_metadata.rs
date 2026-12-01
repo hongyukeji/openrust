@@ -209,6 +209,29 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
         .unwrap()
         .assert_redirect(Some("http://example.test"));
     let params = [RouteParameter::named("id", "a b")];
+    let response = app
+        .get("/api/redirect/route")
+        .await
+        .unwrap()
+        .with_exceptions([openrust::contracts::debug::SharedException::new(
+            std::io::Error::other("redirect-generation-diagnostic"),
+        )]);
+    let checks: [(&str, fn(&TestResponse) -> &TestResponse); 2] = [
+        ("无法生成预期路由", |response| {
+            response.assert_redirect_to_route("missing", &[])
+        }),
+        ("无法生成预期动作地址", |response| {
+            response.assert_redirect_to_action("MissingController@show", &[])
+        }),
+    ];
+    for (expected, check) in checks {
+        let failure = catch_unwind(AssertUnwindSafe(|| check(&response)))
+            .unwrap_err()
+            .downcast::<String>()
+            .unwrap();
+        assert!(failure.contains(expected));
+        assert!(failure.contains("redirect-generation-diagnostic"));
+    }
     for mode in ["route", "action"] {
         let response = app.get(&format!("/api/redirect/{mode}")).await.unwrap();
         response

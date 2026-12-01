@@ -7,7 +7,7 @@ use crate::{
         eloquent::{Collection, Model, model_identity},
     },
     http::{Body, Request, ResponseKind},
-    routing::{RouteParameter, SignatureMode, SignatureQueryFilter},
+    routing::{RouteParameter, SignatureMode, SignatureQueryFilter, UrlResult},
     view::ViewValue,
 };
 use serde_json::Value;
@@ -28,8 +28,16 @@ impl TestResponse {
         self.clock.now().unwrap_or_else(jiff::Timestamp::now).into()
     }
 
+    #[track_caller]
     fn urls(&self) -> &crate::routing::UrlGenerator {
-        self.urls.as_ref().expect("响应没有 URL 生成器快照")
+        self.urls
+            .as_ref()
+            .unwrap_or_else(|| panic!("响应没有 URL 生成器快照\n{}", self.response_diagnostic()))
+    }
+
+    #[track_caller]
+    fn redirect_url(&self, result: UrlResult<String>, message: &str) -> String {
+        result.unwrap_or_else(|error| panic!("{message}，{error}\n{}", self.response_diagnostic()))
     }
 
     #[track_caller]
@@ -47,10 +55,8 @@ impl TestResponse {
             })
             .unwrap_or_default();
         assert_eq!(
-            self.urls().to(uri, &[], None).expect("预期重定向地址无效"),
-            self.urls()
-                .to(location, &[], None)
-                .expect("实际重定向地址无效"),
+            self.redirect_url(self.urls().to(uri, &[], None), "预期重定向地址无效"),
+            self.redirect_url(self.urls().to(location, &[], None), "实际重定向地址无效"),
             "重定向地址不匹配\n{}",
             self.response_diagnostic()
         );
@@ -65,7 +71,7 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_redirect_back(&self) -> &Self {
-        let previous = self.urls().previous(None).expect("无法生成上一个请求地址");
+        let previous = self.redirect_url(self.urls().previous(None), "无法生成上一个请求地址");
         self.assert_redirect(Some(&previous))
     }
 
@@ -87,10 +93,10 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_redirect_to_route(&self, name: &str, parameters: &[RouteParameter<'_>]) -> &Self {
-        let target = self
-            .urls()
-            .route(name, parameters, true)
-            .expect("无法生成预期路由");
+        let target = self.redirect_url(
+            self.urls().route(name, parameters, true),
+            "无法生成预期路由",
+        );
         self.assert_redirect(Some(&target))
     }
 
@@ -100,10 +106,10 @@ impl TestResponse {
         action: &str,
         parameters: &[RouteParameter<'_>],
     ) -> &Self {
-        let target = self
-            .urls()
-            .action(action, parameters, true)
-            .expect("无法生成预期动作地址");
+        let target = self.redirect_url(
+            self.urls().action(action, parameters, true),
+            "无法生成预期动作地址",
+        );
         self.assert_redirect(Some(&target))
     }
 
