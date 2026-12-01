@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Realtime सत्र के उपयोग का भंडारण अस्थायी रूप से अनुपलब्ध है।",
+  "realtime_upstream_handshake_timeout": "प्रदाता से Realtime हैंडशेक का समय समाप्त हो गया।",
   "group_budget_exceeded": "समूह का मौद्रिक बजट अपर्याप्त है।",
   "realtime_upstream_handshake_failed": "प्रदाता से Realtime हैंडशेक विफल रहा।",
   "realtime_model_unavailable": "Realtime मॉडल उपलब्ध नहीं है।",

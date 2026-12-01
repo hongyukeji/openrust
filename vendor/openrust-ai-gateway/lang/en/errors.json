@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Realtime session usage storage is temporarily unavailable.",
+  "realtime_upstream_handshake_timeout": "The upstream Realtime handshake timed out.",
   "group_budget_exceeded": "The group has insufficient monetary budget.",
   "realtime_upstream_handshake_failed": "The upstream Realtime handshake failed.",
   "realtime_model_unavailable": "The Realtime model is unavailable.",

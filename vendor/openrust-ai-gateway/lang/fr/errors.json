@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Le stockage des données d’utilisation de la session Realtime est temporairement indisponible.",
+  "realtime_upstream_handshake_timeout": "La négociation Realtime avec le fournisseur a expiré.",
   "group_budget_exceeded": "Le budget du groupe est insuffisant.",
   "realtime_upstream_handshake_failed": "La négociation Realtime avec le fournisseur a échoué.",
   "realtime_model_unavailable": "Le modèle Realtime est indisponible.",

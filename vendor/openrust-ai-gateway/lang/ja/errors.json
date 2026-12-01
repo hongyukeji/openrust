@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Realtime セッションの使用量ストレージは現在利用できません。",
+  "realtime_upstream_handshake_timeout": "上流サービスとの Realtime ハンドシェイクがタイムアウトしました。",
   "group_budget_exceeded": "グループの予算が不足しています。",
   "realtime_upstream_handshake_failed": "上流サービスとの Realtime ハンドシェイクに失敗しました。",
   "realtime_model_unavailable": "Realtime モデルを利用できません。",

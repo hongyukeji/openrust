@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "De opslag van gebruiksgegevens voor de Realtime-sessie is tijdelijk niet beschikbaar.",
+  "realtime_upstream_handshake_timeout": "De Realtime-handshake met de aanbieder heeft de time-out overschreden.",
   "group_budget_exceeded": "Het groepsbudget is ontoereikend.",
   "realtime_upstream_handshake_failed": "De Realtime-handshake met de aanbieder is mislukt.",
   "realtime_model_unavailable": "Het Realtime-model is niet beschikbaar.",

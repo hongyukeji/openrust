@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Хранилище данных об использовании сеанса Realtime временно недоступно.",
+  "realtime_upstream_handshake_timeout": "Истекло время ожидания установки соединения Realtime с поставщиком.",
   "group_budget_exceeded": "Бюджета группы недостаточно.",
   "realtime_upstream_handshake_failed": "Не удалось установить соединение Realtime с поставщиком.",
   "realtime_model_unavailable": "Модель Realtime недоступна.",

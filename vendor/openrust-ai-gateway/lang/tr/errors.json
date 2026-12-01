@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Realtime oturumu kullanım verilerinin depolandığı alan geçici olarak kullanılamıyor.",
+  "realtime_upstream_handshake_timeout": "Sağlayıcıyla Realtime el sıkışması zaman aşımına uğradı.",
   "group_budget_exceeded": "Grubun bütçesi yetersiz.",
   "realtime_upstream_handshake_failed": "Sağlayıcıyla Realtime el sıkışması başarısız oldu.",
   "realtime_model_unavailable": "Realtime modeli kullanılamıyor.",

@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "ที่จัดเก็บข้อมูลการใช้งานเซสชัน Realtime ไม่พร้อมใช้งานชั่วคราว",
+  "realtime_upstream_handshake_timeout": "การจับมือ Realtime กับผู้ให้บริการหมดเวลา",
   "group_budget_exceeded": "งบประมาณของกลุ่มไม่เพียงพอ",
   "realtime_upstream_handshake_failed": "การจับมือ Realtime กับผู้ให้บริการล้มเหลว",
   "realtime_model_unavailable": "ไม่สามารถใช้โมเดล Realtime ได้",

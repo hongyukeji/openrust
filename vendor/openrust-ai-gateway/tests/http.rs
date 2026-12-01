@@ -799,6 +799,37 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         budget
     );
     if db.get_driver_name() == "sqlite" {
+        let before = db.table("ai_gateway_usage").count("*").await?;
+        db.unprepared(concat!(
+            "CREATE TRIGGER reject_realtime_admission BEFORE INSERT ON ai_gateway_usage ",
+            "BEGIN SELECT RAISE(ABORT, 'private storage diagnostic'); END"
+        )).await?;
+        let unavailable = Factory::new()?
+            .pending_request()
+            .with_token("first-caller")
+            .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
+            .connect_websocket(
+                &format!("ws://{address}/v1/realtime?model=voice"),
+                WebSocketConfig::default(),
+            )
+            .await;
+        db.unprepared("DROP TRIGGER reject_realtime_admission").await?;
+        match unavailable {
+            Err(openrust::http::client::Error::RequestFailed(response)) => {
+                assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+                assert_eq!(response.json::<Value>()?["error"], json!({
+                    "type":"server_error","code":"usage_unavailable","param":null,
+                    "message":"Realtime セッションの使用量ストレージは現在利用できません。"
+                }));
+            }
+            _ => panic!("用量登记失败应返回 503"),
+        }
+        assert_eq!(db.table("ai_gateway_usage").count("*").await?, before);
+        assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 3);
+        let after_storage_failure = app.artisan(["ai:gateway:budget:show", "voice"]).await;
+        after_storage_failure.assert_successful();
+        assert_eq!(serde_json::from_str::<Value>(&after_storage_failure.stdout)?, budget);
+
         let mut client = Factory::new()?
             .pending_request()
             .with_token("first-caller")

@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Realtime 세션 사용량 저장소를 일시적으로 사용할 수 없습니다.",
+  "realtime_upstream_handshake_timeout": "공급자와의 Realtime 핸드셰이크 시간이 초과되었습니다.",
   "group_budget_exceeded": "그룹 예산이 부족합니다.",
   "realtime_upstream_handshake_failed": "공급자와의 Realtime 핸드셰이크에 실패했습니다.",
   "realtime_model_unavailable": "Realtime 모델을 사용할 수 없습니다.",

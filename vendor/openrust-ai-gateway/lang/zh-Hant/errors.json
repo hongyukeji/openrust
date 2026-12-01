@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "即時工作階段的用量儲存暫時無法使用",
+  "realtime_upstream_handshake_timeout": "上游即時工作階段交握逾時",
   "group_budget_exceeded": "群組的貨幣預算不足",
   "realtime_upstream_handshake_failed": "上游即時工作階段交握失敗",
   "realtime_model_unavailable": "Realtime 模型無法使用",

@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Der Speicher für Realtime-Sitzungsnutzungsdaten ist vorübergehend nicht verfügbar.",
+  "realtime_upstream_handshake_timeout": "Der Realtime-Verbindungsaufbau zum Anbieter hat das Zeitlimit überschritten.",
   "group_budget_exceeded": "Das Gruppenbudget reicht nicht aus.",
   "realtime_upstream_handshake_failed": "Der Realtime-Verbindungsaufbau zum Anbieter ist fehlgeschlagen.",
   "realtime_model_unavailable": "Das Realtime-Modell ist nicht verfügbar.",

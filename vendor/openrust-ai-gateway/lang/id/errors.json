@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Penyimpanan penggunaan sesi Realtime untuk sementara tidak tersedia.",
+  "realtime_upstream_handshake_timeout": "Waktu tunggu jabat tangan Realtime dengan penyedia habis.",
   "group_budget_exceeded": "Anggaran dana grup tidak mencukupi.",
   "realtime_upstream_handshake_failed": "Jabat tangan Realtime dengan penyedia gagal.",
   "realtime_model_unavailable": "Model Realtime tidak tersedia.",

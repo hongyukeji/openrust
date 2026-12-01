@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "تخزين بيانات استخدام جلسة Realtime غير متاح مؤقتًا.",
+  "realtime_upstream_handshake_timeout": "انتهت مهلة مصافحة Realtime مع المزوّد.",
   "group_budget_exceeded": "ميزانية المجموعة المالية غير كافية.",
   "realtime_upstream_handshake_failed": "فشلت مصافحة Realtime مع المزوّد.",
   "realtime_model_unavailable": "نموذج Realtime غير متاح.",

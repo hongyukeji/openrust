@@ -1,4 +1,6 @@
 {
+  "realtime_usage_storage_unavailable": "Kho lưu dữ liệu sử dụng phiên Realtime tạm thời không khả dụng.",
+  "realtime_upstream_handshake_timeout": "Bắt tay Realtime với nhà cung cấp đã hết thời gian chờ.",
   "group_budget_exceeded": "Ngân sách của nhóm không đủ.",
   "realtime_upstream_handshake_failed": "Bắt tay Realtime với nhà cung cấp thất bại.",
   "realtime_model_unavailable": "Mô hình Realtime không khả dụng.",

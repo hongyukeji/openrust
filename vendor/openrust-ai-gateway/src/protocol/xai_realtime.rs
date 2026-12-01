@@ -484,7 +484,10 @@ fn usage_unavailable() -> HttpResult {
     HTTP.error(
         StatusCode::SERVICE_UNAVAILABLE,
         "usage_unavailable",
-        "实时会话用量存储暂不可用",
+        &crate::localization::error(
+            "realtime_usage_storage_unavailable",
+            "实时会话用量存储暂不可用",
+        ),
     )
 }
 
@@ -493,7 +496,10 @@ fn upstream_error(error: AiError) -> HttpResult {
         AiError::Timeout => HTTP.error(
             StatusCode::GATEWAY_TIMEOUT,
             "upstream_timeout",
-            "上游实时会话握手超时",
+            &crate::localization::error(
+                "realtime_upstream_handshake_timeout",
+                "上游实时会话握手超时",
+            ),
         ),
         error if error.provider_status() == Some(429) => HTTP.error(
             StatusCode::TOO_MANY_REQUESTS,
