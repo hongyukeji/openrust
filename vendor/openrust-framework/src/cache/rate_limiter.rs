@@ -52,7 +52,7 @@ impl RateLimiter {
     ) -> CacheResult<super::rate_limiting::Attempt<T>> {
         use super::rate_limiting::Attempt;
         let quota = Quota {
-            key: counters::key("manual", "", key),
+            key: Self::clean_rate_limiter_key(key),
             max: max_attempts,
             decay: decay_seconds,
             charge: false,
@@ -71,7 +71,7 @@ impl RateLimiter {
     /// 原子扣减一次额度。达到限额时返回距离下次可用的秒数。
     pub async fn reserve(&self, key: &str, max: u64, decay: u64) -> CacheResult<Option<u64>> {
         let quota = Quota {
-            key: counters::key("manual", "", key),
+            key: Self::clean_rate_limiter_key(key),
             max,
             decay,
             charge: true,
@@ -88,7 +88,7 @@ impl RateLimiter {
     pub async fn hit(&self, key: &str, decay_seconds: u64) -> CacheResult<u64> {
         let repository = self.repository()?;
         let quota = Quota {
-            key: counters::key("manual", "", key),
+            key: Self::clean_rate_limiter_key(key),
             max: i64::MAX as u64,
             decay: decay_seconds,
             charge: true,
@@ -102,7 +102,7 @@ impl RateLimiter {
     pub async fn attempts(&self, key: &str) -> CacheResult<u64> {
         Ok(counters::snapshot(
             self.repository()?.as_ref(),
-            &counters::key("manual", "", key),
+            &Self::clean_rate_limiter_key(key),
         )
         .await?
         .count)
@@ -116,10 +116,28 @@ impl RateLimiter {
         Ok(max_attempts.saturating_sub(self.attempts(key).await?))
     }
 
+    pub async fn retries_left(&self, key: &str, max_attempts: u64) -> CacheResult<u64> {
+        self.remaining(key, max_attempts).await
+    }
+
+    /// 重置手动限流计数并保留当前窗口。
+    pub async fn reset_attempts(&self, key: &str) -> CacheResult<bool> {
+        counters::reset_attempts(
+            self.repository()?.as_ref(),
+            &Self::clean_rate_limiter_key(key),
+        )
+        .await
+    }
+
+    /// 将原始手动限流键映射到稳定的缓存键。
+    pub fn clean_rate_limiter_key(key: &str) -> String {
+        counters::key("manual", "", key)
+    }
+
     pub async fn available_in(&self, key: &str) -> CacheResult<u64> {
         Ok(counters::snapshot(
             self.repository()?.as_ref(),
-            &counters::key("manual", "", key),
+            &Self::clean_rate_limiter_key(key),
         )
         .await?
         .remaining_seconds)
@@ -128,7 +146,7 @@ impl RateLimiter {
     pub async fn clear(&self, key: &str) -> CacheResult<()> {
         counters::clear(
             self.repository()?.as_ref(),
-            &counters::key("manual", "", key),
+            &Self::clean_rate_limiter_key(key),
         )
         .await
     }

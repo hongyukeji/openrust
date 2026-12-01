@@ -157,6 +157,20 @@ impl RateLimiter {
         Self::get_facade_root()?.remaining(key, max_attempts).await
     }
 
+    pub async fn retries_left(key: &str, max_attempts: u64) -> crate::cache::CacheResult<u64> {
+        Self::get_facade_root()?
+            .retries_left(key, max_attempts)
+            .await
+    }
+
+    pub async fn reset_attempts(key: &str) -> crate::cache::CacheResult<bool> {
+        Self::get_facade_root()?.reset_attempts(key).await
+    }
+
+    pub fn clean_rate_limiter_key(key: &str) -> String {
+        crate::cache::RateLimiter::clean_rate_limiter_key(key)
+    }
+
     pub async fn available_in(key: &str) -> crate::cache::CacheResult<u64> {
         Self::get_facade_root()?.available_in(key).await
     }

@@ -103,6 +103,23 @@ pub(crate) async fn clear(repository: &dyn Repository, key: &str) -> CacheResult
     finish(result, locks).await
 }
 
+pub(crate) async fn reset_attempts(repository: &dyn Repository, key: &str) -> CacheResult<bool> {
+    let locks = acquire(repository, [key]).await?;
+    let result = async {
+        let Some(mut counter) = read(repository, key, millis()?).await? else {
+            return Ok(false);
+        };
+        if counter.count == 0 {
+            return Ok(false);
+        }
+        counter.count = 0;
+        write_counter(repository, key, counter).await?;
+        Ok(true)
+    }
+    .await;
+    finish(result, locks).await
+}
+
 pub(crate) async fn admit(repository: &dyn Repository, quotas: &[Quota]) -> CacheResult<Admission> {
     validate(quotas)?;
     let keys: BTreeSet<_> = quotas.iter().map(|quota| quota.key.as_str()).collect();
@@ -171,17 +188,7 @@ async fn apply(repository: &dyn Repository, quotas: &[Quota]) -> CacheResult<Adm
             .count
             .checked_add(1)
             .ok_or(CacheError::InvalidValue)?;
-        let value =
-            Value::Json(serde_json::to_value(*counter).map_err(|_| CacheError::InvalidValue)?);
-        let until = UNIX_EPOCH
-            .checked_add(Duration::from_millis(counter.expires))
-            .ok_or(CacheError::InvalidValue)?;
-        if !repository
-            .put(&quota.key, &value, Some(Ttl::Until(until)))
-            .await?
-        {
-            return Err(CacheError::InvalidValue);
-        }
+        write_counter(repository, &quota.key, *counter).await?;
     }
     Ok(Admission::Allowed(
         quotas
@@ -194,4 +201,19 @@ async fn apply(repository: &dyn Repository, quotas: &[Quota]) -> CacheResult<Adm
             })
             .collect(),
     ))
+}
+
+async fn write_counter(
+    repository: &dyn Repository,
+    key: &str,
+    counter: Counter,
+) -> CacheResult<()> {
+    let value = Value::Json(serde_json::to_value(counter).map_err(|_| CacheError::InvalidValue)?);
+    let until = UNIX_EPOCH
+        .checked_add(Duration::from_millis(counter.expires))
+        .ok_or(CacheError::InvalidValue)?;
+    if !repository.put(key, &value, Some(Ttl::Until(until))).await? {
+        return Err(CacheError::InvalidValue);
+    }
+    Ok(())
 }

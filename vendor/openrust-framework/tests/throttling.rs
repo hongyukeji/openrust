@@ -175,7 +175,13 @@ fn downstream(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
 fn manual(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
-        let key = "manual-probe";
+        let key = "manual-probe:é";
+        let normalized = RateLimiter::clean_rate_limiter_key(key);
+        assert!(normalized.is_ascii());
+        assert_ne!(
+            normalized,
+            RateLimiter::clean_rate_limiter_key("manual-probe:e")
+        );
         RateLimiter::clear(key).await?;
         let Attempt::Executed(value) = RateLimiter::attempt(key, 1, async { Ok(7) }, 30).await?
         else {
@@ -188,8 +194,15 @@ fn manual(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         assert!(RateLimiter::too_many_attempts(key, 1).await?);
         assert!(RateLimiter::available_in(key).await? > 0);
         let remaining = RateLimiter::remaining(key, 2).await?;
+        assert_eq!(RateLimiter::retries_left(key, 0).await?, 0);
+        assert_eq!(RateLimiter::retries_left(key, 2).await?, remaining);
+        assert!(RateLimiter::reset_attempts(key).await?);
+        assert!(!RateLimiter::reset_attempts(key).await?);
+        assert_eq!(RateLimiter::retries_left(key, 2).await?, 2);
+        assert!(RateLimiter::available_in(key).await? > 0);
         RateLimiter::clear(key).await?;
         assert_eq!(RateLimiter::attempts(key).await?, 0);
+        assert_eq!(RateLimiter::available_in(key).await?, 0);
         Response::json(StatusCode::OK, json!({"value":value,"remaining":remaining}))
     })
 }
@@ -264,6 +277,7 @@ async fn start(redis: bool) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     let app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
             let mut config = std::collections::BTreeMap::from([
+                ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
                 (
                     "cache".into(),
                     json!({"default":"array","stores":{"array":{"driver":"array"}}}),
