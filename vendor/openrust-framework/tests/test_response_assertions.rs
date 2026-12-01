@@ -571,17 +571,37 @@ async fn json_canonicalizing_paths_compare_associative_values_recursively() {
 
 #[tokio::test]
 async fn json_canonicalizing_paths_use_php_regular_sort_for_mixed_values() {
+    use serde_json::json;
+
     let mut app = app();
-    for (actual, expected) in [
-        (serde_json::json!([1, "10"]), serde_json::json!(["1", 10])),
-        (serde_json::json!([1, "01"]), serde_json::json!(["01", 1])),
+    for (actual, expected, passes) in [
+        (json!([1, "10"]), json!(["1", 10]), true),
+        (json!([1, "01"]), json!(["01", 1]), true),
+        (json!([2, "10", "1a"]), json!(["1a", 10, "2"]), true),
+        (json!([[1, 10], [2, 3]]), json!([["2", 3], [1, "10"]]), true),
         (
-            serde_json::json!([2, "10", "1a"]),
-            serde_json::json!(["1a", 10, "2"]),
+            json!([null, false, 10, "2"]),
+            json!(["10", 2, null, false]),
+            true,
         ),
+        (json!([false, "0", 0]), json!([0, false, "0"]), true),
+        (json!([null, false, ""]), json!(["", null, false]), true),
+        (json!([null]), json!([false]), true),
+        (json!([null]), json!([0]), true),
+        (json!([null]), json!(["0"]), false),
+        (json!([null]), json!([""]), true),
+        (json!([false]), json!([""]), true),
+        (json!([false]), json!(["0"]), true),
+        (json!([false]), json!(["00"]), false),
+        (json!([0]), json!(["00"]), true),
+        (json!(["0"]), json!(["00"]), false),
+        (json!([true]), json!([1]), true),
+        (json!([true]), json!(["false"]), true),
+        (json!([[], false, null]), json!([null, [], false]), false),
         (
-            serde_json::json!([[1, 10], [2, 3]]),
-            serde_json::json!([["2", 3], [1, "10"]]),
+            json!([[1, false], [null, "02"]]),
+            json!([[2, null], [1, false]]),
+            false,
         ),
     ] {
         let body = serde_json::json!({ "values": actual });
@@ -595,9 +615,14 @@ async fn json_canonicalizing_paths_use_php_regular_sort_for_mixed_values() {
             )
             .await
             .unwrap();
-        response
-            .assert_ok()
-            .assert_json_path_canonicalizing("values", &expected);
+        response.assert_ok();
+        if passes {
+            response.assert_json_path_canonicalizing("values", &expected);
+        } else {
+            fails(&response, |response| {
+                response.assert_json_path_canonicalizing("values", &expected);
+            });
+        }
     }
 }
 
