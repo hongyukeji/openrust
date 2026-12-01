@@ -1,4 +1,5 @@
 {
+  "public_model_required": "يتوفر أكثر من نموذج. حدد اسم نموذج عام.",
   "request_json_object_required": "يجب أن يكون نص الطلب كائن JSON.",
   "model_required": "يجب تحديد نموذج.",
   "model_unavailable": "النموذج غير متاح.",

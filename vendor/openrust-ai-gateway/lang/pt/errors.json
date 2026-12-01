@@ -1,4 +1,5 @@
 {
+  "public_model_required": "Há vários modelos disponíveis. Especifique um nome de modelo público.",
   "request_json_object_required": "O corpo da solicitação deve ser um objeto JSON.",
   "model_required": "É necessário especificar um modelo.",
   "model_unavailable": "O modelo está indisponível.",

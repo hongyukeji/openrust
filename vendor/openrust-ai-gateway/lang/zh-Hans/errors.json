@@ -1,4 +1,5 @@
 {
+  "public_model_required": "多个可用模型需要指定公开模型名称",
   "request_json_object_required": "请求正文必须是 JSON 对象",
   "model_required": "必须指定模型",
   "model_unavailable": "模型不可用",

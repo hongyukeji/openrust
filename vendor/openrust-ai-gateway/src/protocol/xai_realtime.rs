@@ -57,7 +57,7 @@ async fn connect(request: &mut Request) -> HttpResult {
         Some(Value::String(name)) if !name.is_empty() => name,
         None => match implicit_model(&gateway, &key, ENDPOINT) {
             Ok(name) => name,
-            Err((status, code, message)) => return HTTP.error(status, code, message),
+            Err((status, code, message)) => return HTTP.error(status, code, &message),
         },
         _ => {
             return HTTP.error(

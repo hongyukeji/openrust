@@ -1,4 +1,5 @@
 {
+  "public_model_required": "複数のモデルが利用可能です。公開モデル名を指定してください。",
   "request_json_object_required": "リクエスト本文は JSON オブジェクトで指定してください。",
   "model_required": "モデルを指定してください。",
   "model_unavailable": "モデルを利用できません。",

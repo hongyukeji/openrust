@@ -1,4 +1,5 @@
 {
+  "public_model_required": "Mehrere Modelle sind verfügbar. Geben Sie einen öffentlichen Modellnamen an.",
   "request_json_object_required": "Der Anfrageinhalt muss ein JSON-Objekt sein.",
   "model_required": "Ein Modell muss angegeben werden.",
   "model_unavailable": "Das Modell ist nicht verfügbar.",

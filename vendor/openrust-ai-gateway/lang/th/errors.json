@@ -1,4 +1,5 @@
 {
+  "public_model_required": "มีหลายโมเดลให้เลือก โปรดระบุชื่อโมเดลสาธารณะ",
   "request_json_object_required": "เนื้อหาคำขอต้องเป็นออบเจ็กต์ JSON",
   "model_required": "ต้องระบุโมเดล",
   "model_unavailable": "ไม่สามารถใช้โมเดลได้",

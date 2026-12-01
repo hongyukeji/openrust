@@ -1,4 +1,5 @@
 {
+  "public_model_required": "Доступно несколько моделей. Укажите публичное имя модели.",
   "request_json_object_required": "Тело запроса должно быть объектом JSON.",
   "model_required": "Необходимо указать модель.",
   "model_unavailable": "Модель недоступна.",

@@ -87,7 +87,7 @@ async fn create(request: &mut Request) -> HttpResult {
         Ok(Some(Value::String(name))) if !name.is_empty() => name,
         Ok(None) => match implicit_model(&gateway, &key, SPEECH) {
             Ok(name) => name.to_owned(),
-            Err((status, code, message)) => return PROTOCOL.error(status, code, message),
+            Err((status, code, message)) => return PROTOCOL.error(status, code, &message),
         },
         _ => return invalid("model 无效"),
     };

@@ -1,4 +1,5 @@
 {
+  "public_model_required": "有多個可用模型，請指定公開模型名稱",
   "request_json_object_required": "請求正文必須是 JSON 物件",
   "model_required": "必須指定模型",
   "model_unavailable": "模型無法使用",

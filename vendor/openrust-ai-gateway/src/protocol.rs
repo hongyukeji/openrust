@@ -597,19 +597,23 @@ fn implicit_model<'a>(
     gateway: &'a Gateway,
     key: &Key,
     endpoint: TextEndpoint,
-) -> Result<&'a str, (StatusCode, &'static str, &'static str)> {
+) -> Result<&'a str, (StatusCode, &'static str, String)> {
     let mut allowed = gateway
         .models
         .iter()
         .filter(|(name, model)| key.allows_model(name) && model.supports_for(endpoint, key));
     let Some((name, _)) = allowed.next() else {
-        return Err((StatusCode::NOT_FOUND, "model_not_found", "模型不可用"));
+        return Err((
+            StatusCode::NOT_FOUND,
+            "model_not_found",
+            crate::localization::error("model_unavailable", "模型不可用"),
+        ));
     };
     if allowed.next().is_some() {
         return Err((
             StatusCode::BAD_REQUEST,
             "missing_model",
-            "多个可用模型需要指定公开模型名称",
+            crate::localization::error("public_model_required", "多个可用模型需要指定公开模型名称"),
         ));
     }
     Ok(name)
@@ -728,7 +732,7 @@ async fn relay_request(
         if (endpoint.is_xai_voice() || endpoint.is_xai_search()) && !data.contains_key("model") {
             match implicit_model(&gateway, key, endpoint) {
                 Ok(model) => Some(model.to_owned()),
-                Err((status, code, message)) => return protocol.error(status, code, message),
+                Err((status, code, message)) => return protocol.error(status, code, &message),
             }
         } else {
             None

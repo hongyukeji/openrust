@@ -1,4 +1,5 @@
 {
+  "public_model_required": "Ada beberapa model yang tersedia. Tentukan nama model publik.",
   "request_json_object_required": "Isi permintaan harus berupa objek JSON.",
   "model_required": "Model harus ditentukan.",
   "model_unavailable": "Model tidak tersedia.",

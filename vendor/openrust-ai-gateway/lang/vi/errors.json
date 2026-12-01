@@ -1,4 +1,5 @@
 {
+  "public_model_required": "Có nhiều mô hình khả dụng. Hãy chỉ định tên mô hình công khai.",
   "request_json_object_required": "Nội dung yêu cầu phải là một đối tượng JSON.",
   "model_required": "Phải chỉ định mô hình.",
   "model_unavailable": "Mô hình không khả dụng.",
