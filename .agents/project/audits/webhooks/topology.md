@@ -102,3 +102,5 @@ Windows 的 curl 无法打开仍持有删除句柄的临时正文，回环 HTTP 
 以现存滚动升级制品 `2a6a06277` 运行当前 SQLite／file 缓存拓扑脚本，两次均在私有磁盘附件入口收到 HTTP 500，未执行到调度锁检查。Git 祖先核对表明该制品早于 Windows 私有附件修复 `618e142f8`，上文通过的拓扑制品 `21d3ada55` 包含该修复。日志分别见 `topology-canonical-env-file-cache-win-sqlite.log` 和 `topology-file-cache-diagnostic-win-sqlite.log`。本次结果归属旧制品。最终快照复跑应使用含 Windows 私有附件修复的制品。
 
 使用 Rust 1.95.0 MSVC 直接编译当前框架的 `windows_permissions.rs`，并复用现有 Windows 依赖产物。Windows x64 实测继承 ACL 的文件未被识别为私有，按生产函数写入私有 ACL 后，关闭并重开附件仍能验证权限和原始二进制正文。首轮直连链接缺少 `windows.0.52.0.lib` 的搜索路径，加入锁定依赖的原生库目录后通过。脚本和日志见 `target/tmp/webhook-recovery-win/windows-acl-replay.rs` 与 `windows-acl-replay.log`。本轮覆盖本地文件权限函数，最终制品的 HTTP 和 Worker 拓扑仍待复跑。
+
+Windows x64 以 Rust 1.95.0 MSVC 直接编译当前两个 Webhook 包与 `webhooks_app` 验收夹具，链接已有框架和第三方依赖，为两个包生成验收清单。使用现有拓扑脚本复跑 SQLite 数据库队列和 file 缓存。通过实际 HTTP 私有附件、独立 Worker、崩溃恢复和同步／异步投递。两个本机 Artisan 调度进程竞争文件锁，只扫描和入队一次。验收夹具 SHA-256 为 `b0286927e3a1fe019bfdf65202e8a1e192674e020c400261565ea77fdc738b72`。构建脚本和结果见 `target/tmp/webhook-recovery-win/` 下的 `build-topology-direct.ps1`、`topology-direct-build.log` 和 `topology-direct-file-cache-win-sqlite.log`。最终 Release 及跨主机组合仍按发布门禁验收。
