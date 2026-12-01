@@ -257,6 +257,7 @@
   - [x] Windows x64 Release 回环验证 Responses 拒绝客户端提交的 `mcp_list_tools`，返回 400 `unsupported_state`，上游未收到连接。该条目可能使供应商复用工具目录，沿用 MCP 条目的共享资源归属检查。 [持久响应与归属续接](gateway.md#responses-持久响应与归属续接)
   - [x] `tool_search_output.tools` 与顶层工具共用 Responses 权限检查。Windows x64 Release 回环验证拒绝跨模型、跨 Key 和混合集合，原生上游收到获准的嵌套文件搜索定义。 [持久响应与归属续接](gateway.md#responses-持久响应与归属续接)
   - [x] 固定候选 `4cbe5f593` 的 Release 主程序经独立 HTTP 客户端复验工具归属。未经绑定的 `mcp_list_tools`、跨模型与跨 Key 的文件集合、混合集合共九次在出站前拒绝。两次获准请求分别转发顶层和嵌套工具，Artisan 均登记 4 输入／2 输出 Token。日志见 `target/tmp/ai-f09-docs-4cbe5f593/release-g04-tool-grants.log`。
+  - [x] 固定源码 `bcfc7f7a4` 的 Windows x64 Release 主程序经独立 HTTP 客户端复验五条拒绝路径。跨 Key 读取响应或条目列表返回 404，重复分页参数、未签名游标和超范围分页值返回 400。18 种语言及瑞典语回退共 95 次拒绝均匹配错误码和文案，且无新增上游请求。同一测试通过签名分页、同响应条目回放和删除，账本保留三次生成尝试。日志见 `target/tmp/ai-f10-bcfc7f7a4/release-scoped-response-locales.log`。
   - [ ] 仅返回 404 的生产上游过期信号、生产报价与账单、供应商实机条目回放及其他共享资源继续按协议核对。
 - [ ] **G05 Responses 上游 WebSocket**。验证上游握手、复用、断线、取消、续接和终态。
   - [x] SDK 具名 OpenAI Responses 连接通过 Windows 回环握手，验证路径、认证、项目头、正常终态和主动关闭。
