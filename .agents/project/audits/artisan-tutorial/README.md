@@ -1064,6 +1064,8 @@ SQLite 和 MySQL 8.4.13 各三组终端通过，覆盖 HTTP、日志、查询、
 
 后续启用可选 `tinker` feature 后，真实 Artisan 已能启动 Evcxr。Linux AMD64 验证命令发现、会话和终端信号。Windows x64 低优化构建验证默认工作区、本地补丁、预载、历史、并发互斥及原生终端中断。五节各自的待验范围见[逐节清单](section-map.json)，运行证据见 [Tinker 接续计划](../../plans/tinker-native-repl.md)。
 
+Windows x64 复验了两份未启用 Tinker 的现有制品。九扩展 Release `abdf59370` 提供部署对照，另一个开发二进制的 Cargo 指纹声明可选 `tinker`，实际只启用 `chat` 和 `reverb`。两份制品在隔离应用目录内均将 `tinker` 列为 `Planned`，`help tinker` 返回 0，直接调用返回 1，`env` 返回 0。应用根目录中没有生成求值工作区或 Tinker 历史目录。日志保存在 `target/tmp/tinker-linux-default-4e25597f6/` 下的 `release-pg1hqwfv/` 与 `optional-disabled-uk36r8l2/`。最终发布快照仍需按选定特性复验。
+
 ### Windows 原生命令信号复验
 
 以 f9bda6d6f 为基线，Windows x64 与 Rust 1.95.0 在独立控制台子进程内发送真实 Ctrl+C 和 Ctrl+Break。独立 Artisan 命令及真实 HTTP 请求均验证六次回调的顺序、嵌套命令退出、手动解除和重新注册。独立 Artisan 同时验证无效批次、取消、异常与后续应用。首次运行因继承 Ctrl+C 忽略标志超时，子进程显式清除后通过。定向严格 Clippy 与 Rustfmt 通过。证据位于 target/tmp/eloquent-hydration-win/artisan-windows-signals-*。[Windows 控制台事件](https://learn.microsoft.com/en-us/windows/console/generateconsolectrlevent)
