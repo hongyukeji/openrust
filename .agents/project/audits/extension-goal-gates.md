@@ -37,6 +37,8 @@ PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用�
 
 同一 `6a7874a3c` Linux ARM64 候选在 Windows x64 Docker Desktop 上通过 PostgreSQL 18.7 非正常退出恢复。夹具以 `pg_stat_activity` 确认写入事务仍未提交后，仅向隔离的 PostgreSQL 容器发送 SIGKILL，观察到退出码 137，再用 Compose 拉起数据库。PostgreSQL 日志确认自动重放 WAL。已提交记录保留，未提交记录未写入，58 项迁移无需重跑，待办及失败任务均为零。应用与 Nginx 在数据库中止及恢复期间保持原启动时间。配置与路由缓存前后及数据库恢复后的 18 次直连和代理请求均返回 200。独立 Artisan Worker 单次运行成功，应用以状态 0 关停。隔离容器和网络均已回收。脚本及日志见 `target/tmp/compose-windows-postgres-crash/`。
 
+同一 `6a7874a3c` Linux ARM64 候选在 Windows x64 Docker Desktop 上补验 Redis 8.12.0 异常退出。使用空 MySQL 8.4.13 数据库、数据库队列和 Redis 缓存。Artisan 写入队列暂停标记，`WAITAOF` 确认本机 AOF 已同步，Redis 收到 SIGKILL 后退出码为 137。Compose 拉起 Redis 后，日志确认重放 AOF，原暂停标记仍在，独立 Artisan 恢复队列并删除标记。旧候选的内嵌 Worker 遇到缓存断连后退出 1，Compose 自动拉起同一应用容器的新进程，Nginx 进程持续运行。首轮夹具要求应用进程保持运行，复验记录实际退出和拉起行为。配置及路由缓存前后、故障恢复后的直连和代理 HTTP 共 18 次返回 200。MySQL 初次迁移 58 项，恢复后重复迁移无待执行项，应用关停退出 0，隔离容器和网络均已清理。脚本及日志见 `target/tmp/compose-windows-redis-crash-verify/`。含 Worker 断连策略修复 `895e60019` 的最终制品仍需在这一拓扑复验。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
