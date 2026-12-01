@@ -47,6 +47,10 @@ PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用�
 
 Redis 重新启动后，AOF 重放恢复队列暂停标记，独立 Artisan 恢复队列并删除该标记。随后 `moderation:recover` 派发一条真实数据库任务，原内嵌 Worker 将审核推进到 `Expired`、版本 `2`，待处理和失败队列均为空。旧镜像上的无故障对照也通过同一任务探针。本批 24 次 HTTP 请求均返回 200，MySQL 的 58 项迁移重复执行无待办，应用以状态 0 关停，隔离容器和网络均已回收。构建、无故障对照和运行证据见 `target/tmp/compose-fixed-worker-release/`。本批覆盖禁用断连退出的配置，最终交付快照及其余平台仍按 REL-V01 验收。
 
+#### 内嵌 Worker 默认断连退出
+
+同一 `ae9daeff4` Linux ARM64 镜像沿用默认断连退出策略，在 Windows x64 Docker Desktop 上复验 Redis 8.12.0 异常退出。内嵌 Worker 报告 `Lost connection` 后停止。应用容器保持 `running`，重启计数为零，Nginx 继续运行。Redis 恢复后，AOF 重放保留队列暂停标记，独立 Artisan 恢复队列。此时直连和经 Nginx 的六次 HTTP 请求均返回 200，但 `moderation:recover` 派发的单条任务在 8 秒观测窗口内持续待处理。显式重启应用后，新 Worker 将审核推进到 `Expired`、版本 `2`，待处理和失败队列均为空。全轮 24 次 HTTP 检查通过，应用以状态 0 关停，隔离容器和网络已回收。证据见 `target/tmp/compose-fixed-worker-release/default-policy/`。默认策略下的内嵌 Worker 自动恢复仍待处理，健康路由当前只能证明 HTTP 进程可用。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
