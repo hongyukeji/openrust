@@ -4317,6 +4317,9 @@ async fn recover_after_checkpoint_process_exit(
 
 #[tokio::test]
 async fn async_image_edit_preserves_original_and_mask() -> TestResult {
+    use openrust::contracts::http::Kernel;
+    use std::sync::Arc;
+
     const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGPg2S9/4D8DAAjEAqoqtepMAAAAAElFTkSuQmCC";
     const SECOND_PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRfoAAAAASUVORK5CYII=";
     let listener = TcpListener::bind("127.0.0.1:0").await?;
@@ -4537,23 +4540,54 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         4
     );
     assert_eq!(downloads.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let reader = background_app(&env_file, &database)?;
+    let overrides = reader.app().lang_path("vendor/ai-gateway/fr");
+    fs::create_dir_all(&overrides)?;
+    let french = "Le traitement de cette image a échoué.";
+    fs::write(
+        overrides.join("errors.json"),
+        json!({"image_task_failed":french}).to_string(),
+    )?;
+    let mut kernel = reader.http_kernel();
+    kernel.bootstrap().await?;
+    let kernel = Arc::new(kernel);
     for rejected in [denied, oversized] {
         let location = rejected.headers()["location"].to_str()?;
-        for (locale, message) in [
-            ("ja", "画像タスクを完了できませんでした。"),
-            ("en", "The image task could not be completed."),
+        let mut reads = Vec::new();
+        for locale in [
+            "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th",
+            "tr", "vi", "zh-Hans", "zh-Hant", "sv",
         ] {
+            let resource_locale = if locale == "sv" { "en" } else { locale };
+            let catalog: Value = serde_json::from_slice(&fs::read(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("lang")
+                    .join(resource_locale)
+                    .join("errors.json"),
+            )?)?;
+            let message = if locale == "fr" {
+                french.to_owned()
+            } else {
+                catalog["image_task_failed"].as_str().unwrap().to_owned()
+            };
             let request = http::Request::get(location)
                 .header("authorization", token.unwrap())
                 .header("accept-language", locale)
-                .body(Body::empty())?;
-            let response = app.call(request).await?;
-            response.assert_ok();
-            let task = response.json::<Value>()?;
-            assert_eq!(task["status"], "failed");
-            assert_eq!(task["error"]["code"], "image_task_failed");
-            assert_eq!(task["error"]["message"], message);
+                .body(axum::body::Body::empty())?;
+            let kernel = Arc::clone(&kernel);
+            reads.push(async move {
+                let response = kernel.handle_transport(request).await;
+                assert_eq!(response.status(), StatusCode::OK, "{locale}");
+                assert_eq!(response.headers()["cache-control"], "no-store", "{locale}");
+                let body = axum::body::to_bytes(response.into_body(), 8192).await?;
+                let task: Value = serde_json::from_slice(&body)?;
+                assert_eq!(task["status"], "failed", "{locale}");
+                assert_eq!(task["error"]["code"], "image_task_failed", "{locale}");
+                assert_eq!(task["error"]["message"], message, "{locale}");
+                Ok::<_, Box<dyn Error + Send + Sync>>(())
+            });
         }
+        futures_util::future::try_join_all(reads).await?;
         assert_eq!(
             send(&mut app, &format!("{location}/files/0"), token, None)
                 .await?
