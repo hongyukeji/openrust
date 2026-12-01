@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "Nhà cung cấp không thể xử lý yêu cầu về phản hồi đã lưu.",
+  "response_upstream_invalid": "Nhà cung cấp không trả về tài nguyên phản hồi đã lưu hợp lệ.",
   "response_operation_query_unsupported": "Thao tác này trên phản hồi không hỗ trợ tham số truy vấn.",
   "response_gone": "Không thể truy xuất phản hồi từ nhà cung cấp nữa.",
   "response_cancel_requires_background": "Chỉ có thể hủy phản hồi chạy nền.",

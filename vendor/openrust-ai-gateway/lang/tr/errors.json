@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "Sağlayıcı, saklanan yanıt isteğini işleyemedi.",
+  "response_upstream_invalid": "Sağlayıcı, geçerli bir saklanan yanıt kaynağı döndürmedi.",
   "response_operation_query_unsupported": "Bu yanıt işlemi sorgu parametrelerini desteklemez.",
   "response_gone": "Sağlayıcının yanıtı artık kullanılamıyor.",
   "response_cancel_requires_background": "Yalnızca arka plan yanıtları iptal edilebilir.",

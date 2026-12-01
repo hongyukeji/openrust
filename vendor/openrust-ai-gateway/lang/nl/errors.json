@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "De aanbieder kon het verzoek voor de opgeslagen respons niet verwerken.",
+  "response_upstream_invalid": "De aanbieder heeft geen geldige bron voor de opgeslagen respons teruggestuurd.",
   "response_operation_query_unsupported": "Deze bewerking op de respons ondersteunt geen queryparameters.",
   "response_gone": "De respons van de aanbieder is niet meer beschikbaar.",
   "response_cancel_requires_background": "Alleen achtergrondresponsen kunnen worden geannuleerd.",

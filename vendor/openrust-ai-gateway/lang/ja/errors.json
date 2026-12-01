@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "上流サービスは保存済みレスポンスのリクエストを処理できませんでした。",
+  "response_upstream_invalid": "上流サービスは有効な保存済みレスポンスリソースを返しませんでした。",
   "response_operation_query_unsupported": "このレスポンス操作はクエリパラメーターに対応していません。",
   "response_gone": "上流のレスポンスは取得できなくなりました。",
   "response_cancel_requires_background": "バックグラウンドレスポンスのみキャンセルできます。",

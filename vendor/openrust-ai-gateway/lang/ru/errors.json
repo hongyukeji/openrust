@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "Поставщик не смог обработать запрос к сохранённому ответу.",
+  "response_upstream_invalid": "Поставщик не вернул допустимый ресурс сохранённого ответа.",
   "response_operation_query_unsupported": "Для этой операции с ответом не поддерживаются параметры запроса.",
   "response_gone": "Ответ поставщика больше недоступен.",
   "response_cancel_requires_background": "Отменить можно только фоновые ответы.",

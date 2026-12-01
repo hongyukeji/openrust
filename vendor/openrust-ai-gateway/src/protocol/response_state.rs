@@ -550,7 +550,10 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
                     StatusCode::BAD_GATEWAY
                 },
                 "upstream_error",
-                "上游未能处理持久响应请求",
+                &crate::localization::error(
+                    "response_upstream_failed",
+                    "上游未能处理持久响应请求",
+                ),
             );
         }
         _ => {}
@@ -1155,7 +1158,7 @@ fn malformed() -> HttpResult {
     PROTOCOL.error(
         StatusCode::BAD_GATEWAY,
         "invalid_upstream_response",
-        "上游未返回有效的持久响应资源",
+        &crate::localization::error("response_upstream_invalid", "上游未返回有效的持久响应资源"),
     )
 }
 

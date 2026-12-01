@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "Penyedia tidak dapat memproses permintaan respons tersimpan.",
+  "response_upstream_invalid": "Penyedia tidak mengembalikan sumber daya respons tersimpan yang valid.",
   "response_operation_query_unsupported": "Operasi respons ini tidak mendukung parameter kueri.",
   "response_gone": "Respons dari penyedia tidak lagi tersedia.",
   "response_cancel_requires_background": "Hanya respons latar belakang yang dapat dibatalkan.",

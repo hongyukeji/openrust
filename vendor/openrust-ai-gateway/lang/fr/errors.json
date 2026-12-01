@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "Le fournisseur n’a pas pu traiter la demande de réponse enregistrée.",
+  "response_upstream_invalid": "Le fournisseur n’a pas renvoyé de ressource de réponse enregistrée valide.",
   "response_operation_query_unsupported": "Cette opération sur la réponse ne prend pas en charge les paramètres de requête.",
   "response_gone": "La réponse du fournisseur n’est plus disponible.",
   "response_cancel_requires_background": "Seules les réponses en arrière-plan peuvent être annulées.",

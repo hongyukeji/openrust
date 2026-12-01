@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "Il fornitore non ha potuto elaborare la richiesta relativa alla risposta salvata.",
+  "response_upstream_invalid": "Il fornitore non ha restituito una risorsa valida per la risposta salvata.",
   "response_operation_query_unsupported": "Questa operazione sulla risposta non supporta parametri di query.",
   "response_gone": "La risposta del fornitore non è più disponibile.",
   "response_cancel_requires_background": "È possibile annullare solo le risposte in background.",

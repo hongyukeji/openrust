@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "تعذّر على المزوّد معالجة طلب الاستجابة المحفوظة.",
+  "response_upstream_invalid": "لم يُرجع المزوّد مورد استجابة محفوظة صالحًا.",
   "response_operation_query_unsupported": "لا تدعم عملية الاستجابة هذه معاملات الاستعلام.",
   "response_gone": "لم تعد الاستجابة متاحة لدى المزوّد.",
   "response_cancel_requires_background": "لا يمكن إلغاء سوى الاستجابات التي تعمل في الخلفية.",

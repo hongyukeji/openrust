@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "O provedor não conseguiu processar a solicitação da resposta armazenada.",
+  "response_upstream_invalid": "O provedor não retornou um recurso válido para a resposta armazenada.",
   "response_operation_query_unsupported": "Esta operação de resposta não aceita parâmetros de consulta.",
   "response_gone": "A resposta do provedor não está mais disponível.",
   "response_cancel_requires_background": "Só é possível cancelar respostas em segundo plano.",

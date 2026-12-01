@@ -1009,6 +1009,7 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
 #[tokio::test]
 async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult {
     use openrust::http::client::{Factory, Response};
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
     const ROOT: &str = "6622e6fd-731d-9e8d-a8f1-9d721316e2a5";
@@ -1038,11 +1039,26 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     let factory = app.app().make::<Factory>().await?;
     let requests = Arc::new(Mutex::new(Vec::new()));
     let observed = requests.clone();
+    let reads = AtomicUsize::new(0);
     factory.fake(move |request| {
         assert_eq!(request.headers()["authorization"], "Bearer fixture");
         let path = request.url().path();
         let payload = if request.method() == http::Method::GET {
             assert_eq!(path, format!("/v1/responses/{ROOT}"));
+            let failure = match reads.fetch_add(1, Ordering::Relaxed) {
+                0 => None,
+                1 => Some(StatusCode::TOO_MANY_REQUESTS),
+                2 => Some(StatusCode::OK),
+                _ => panic!("意外的上游响应读取请求"),
+            };
+            if let Some(status) = failure {
+                return Some(Ok(Response::new(
+                    status,
+                    http::HeaderMap::new(),
+                    json!({"id":"private-other-id","error":{"message":"private upstream diagnostic"}})
+                        .to_string(),
+                )));
+            }
             json!({"id":ROOT,"model":"grok-fixture","status":"completed","output":[]})
         } else {
             assert_eq!(path, "/v1/responses");
@@ -1089,6 +1105,32 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     let resource = send(&mut app, &format!("/v1/responses/{id}"), caller, None).await?;
     resource.assert_ok();
     assert_eq!(resource.json::<Value>()?["id"], id);
+
+    for (status, code, message) in [
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            "upstream_error",
+            "上流サービスは保存済みレスポンスのリクエストを処理できませんでした。",
+        ),
+        (
+            StatusCode::BAD_GATEWAY,
+            "invalid_upstream_response",
+            "上流サービスは有効な保存済みレスポンスリソースを返しませんでした。",
+        ),
+    ] {
+        let request = http::Request::get(format!("/v1/responses/{id}"))
+            .header("authorization", caller.unwrap())
+            .header("accept-language", "ja")
+            .body(Body::empty())?;
+        let reply = app.call(request).await?;
+        assert_eq!(reply.status(), status);
+        let error = reply.json::<Value>()?;
+        assert_eq!(error["error"]["code"], code);
+        assert_eq!(error["error"]["message"], message);
+        let body = String::from_utf8_lossy(reply.body());
+        assert!(!body.contains("private upstream diagnostic"));
+        assert!(!body.contains("private-other-id"));
+    }
 
     for (locale, message) in [
         ("ja", "レスポンスを利用できません。"),

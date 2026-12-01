@@ -1,4 +1,6 @@
 {
+  "response_upstream_failed": "上游未能处理持久响应请求",
+  "response_upstream_invalid": "上游未返回有效的持久响应资源",
   "response_operation_query_unsupported": "此响应操作不支持查询参数",
   "response_gone": "上游响应已不可获取",
   "response_cancel_requires_background": "只有后台响应可取消",
