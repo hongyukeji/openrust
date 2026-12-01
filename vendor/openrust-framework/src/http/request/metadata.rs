@@ -348,6 +348,10 @@ impl Request {
             .get::<std::sync::Arc<ResolvedRoutes>>()
             .map(|state| state.resolver.clone())
     }
+    pub(crate) fn clear_route_resolver(&mut self) {
+        self.extensions_mut()
+            .remove::<std::sync::Arc<ResolvedRoutes>>();
+    }
     pub(super) fn custom_resolved_route(&self) -> Option<&super::ResolvedRoute> {
         let state = self.extensions().get::<std::sync::Arc<ResolvedRoutes>>()?;
         Some(state.values.get_or_init(|| (state.resolver.0)()))

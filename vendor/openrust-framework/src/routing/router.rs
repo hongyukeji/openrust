@@ -737,6 +737,7 @@ impl Router {
         parameters: Vec<(String, String)>,
     ) -> Result<Response, HttpError> {
         // 命名分发会替换当前路由；不保留原路由参数、模型、域名和终结器。
+        request.clear_route_resolver();
         request.route_terminators.clear();
         request
             .extensions_mut()

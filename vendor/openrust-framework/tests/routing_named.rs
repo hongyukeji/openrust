@@ -4,7 +4,10 @@ use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::http::{Kernel as _, Middleware},
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{Body, HttpError, HttpFuture, Next, Request, Response, StatusCode},
+    http::{
+        Body, HttpError, HttpFuture, Next, Request, ResolvedRoute, Response, RouteResolver,
+        StatusCode,
+    },
     routing::{RouteMetadata, Router, RoutingError},
     support::facades::{Config, Facade, Route},
 };
@@ -59,7 +62,13 @@ fn report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             &current.container().make::<Router>()?
         ));
         let app = Config::get("app.name")?.unwrap();
+        let resolved = request
+            .with_container(async { openrust::support::facades::Request::route() })
+            .await?
+            .unwrap();
         let metadata = request.parts().extensions.get::<RouteMetadata>().unwrap();
+        assert_eq!(resolved.name.as_deref(), Some(named));
+        assert_eq!(resolved.metadata.unwrap().uri, metadata.uri);
         assert!(!metadata.uri.contains("to-"));
         Ok(Response::json(
             StatusCode::OK,
@@ -77,7 +86,15 @@ fn to_fallback(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErr
     Box::pin(Route::respond_with_route("named-fallback", request))
 }
 fn to_target(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
-    Box::pin(Route::respond_with_route("target", request))
+    Box::pin(async move {
+        request.set_route_resolver(RouteResolver(Arc::new(|| ResolvedRoute {
+            name: Some("previous".into()),
+            parameters: [("old".into(), "previous".into())].into(),
+            ..ResolvedRoute::default()
+        })));
+        assert_eq!(request.route("old"), Some("previous"));
+        Route::respond_with_route("target", request).await
+    })
 }
 fn unknown(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(Route::respond_with_route("absent", request))
@@ -125,7 +142,7 @@ fn application(root: &Path) -> Application {
         .with_config(|base, _| {
             Ok(BTreeMap::from([(
                 "app".into(),
-                serde_json::json!({"name":base.file_name().unwrap().to_str().unwrap()}),
+                serde_json::json!({"name":base.file_name().unwrap().to_str().unwrap(),"locale":"en","fallback_locale":"en"}),
             )]))
         })
         .with_routing(Routing::new(routes))
@@ -378,6 +395,12 @@ async fn named_dispatch_replaces_terminators_and_cancellation_releases_runtime_s
     let root = tempfile::tempdir().unwrap();
     let lifecycle = Arc::new(Lifecycle::default());
     let app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok(BTreeMap::from([(
+                "app".into(),
+                serde_json::json!({"locale":"en","fallback_locale":"en"}),
+            )]))
+        })
         .with_providers(vec![Box::new(LifecycleProvider(lifecycle.clone()))])
         .with_routing(Routing::new(lifecycle_routes))
         .create()
