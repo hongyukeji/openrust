@@ -390,3 +390,5 @@ Windows x64 九扩展 Release 候选 `d50065ec2` 在独立 SQLite 副本通过 `
 同一 Linux ARM64 候选在独立 SQLite 库补验迁移回滚门禁。两个租户均有到期墓碑时，回滚被拒绝。仅清理第一个租户后仍拒绝，两次均保留墓碑和迁移账本。分别清理两个租户后，指定回滚只移除墓碑表及对应迁移记录。重新迁移恢复空表和原有 58 项账本，重跑无待迁移项，SQLite 完整性检查通过。首轮夹具沿用了后来调整过的 Windows 包路径，导致迁移被跳过。改用冻结镜像登记的路径后全轮通过。日志见 `target/tmp/goal-extension-linux-current-release/moderation-tombstone-rollback-arm64.log`。
 
 同一 ARM64 仿真候选在隔离 PostgreSQL 18.7 和 MySQL 8.4.13 上各完成 58 项迁移。先清理第二个租户的到期墓碑。第一个租户未到期的墓碑仍保留，清理返回零，指定回滚失败且保留原迁移账本。夹具将剩余墓碑设为到期后，清理返回一条，指定回滚只移除墓碑表及相应记录。重新迁移在两库都恢复了空表和完整账本，重复执行无待迁移项。两套数据库容器和隔离网络均已回收。日志见 `target/tmp/goal-extension-linux-current-release/moderation-tombstone-rollback-arm64-{pgsql,mysql}.log`。
+
+在 Windows x64 Docker Desktop 上，用 `d0608dddd` Linux AMD64 九扩展 Release 镜像和两份独立 SQLite 库复验墓碑清理与回滚。四个并发 Artisan 进程每轮各最多清理两条，三轮按到期顺序共移除 11 条，未到期墓碑及其他租户、其他应用的墓碑均保留。再次并发执行全部报告零条。另一个库的指定迁移在任一租户仍有墓碑时拒绝回滚，并保留迁移记录与数据。分别清理两个租户后，指定回滚成功，重新迁移建成空表并恢复全部 58 项记录。重跑无待迁移项，SQLite 完整性检查通过。脚本及日志见 `target/tmp/worker-release-linux-amd64/tombstones/`。
