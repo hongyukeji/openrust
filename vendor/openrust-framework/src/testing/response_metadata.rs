@@ -538,13 +538,13 @@ impl TestResponse {
         match bindings {
             ViewValue::Array(keys) => {
                 for key in keys {
-                    self.assert_view_has(&self.view_key(key), None);
+                    self.assert_view_selector(key);
                 }
             }
             ViewValue::Object(fields) => {
                 for (key, value) in fields {
                     if crate::support::data_integer_key(key) {
-                        self.assert_view_has(&self.view_key(value), None);
+                        self.assert_view_selector(value);
                     } else {
                         self.assert_view_has(key, Some(value));
                     }
@@ -553,6 +553,18 @@ impl TestResponse {
             _ => panic!("视图预期必须为字段列表或对象{}", self.response_diagnostic()),
         }
         self
+    }
+
+    #[track_caller]
+    fn assert_view_selector(&self, selector: &ViewValue) {
+        match selector {
+            ViewValue::Array(_) | ViewValue::Object(_) => {
+                self.assert_view_has_all(selector);
+            }
+            _ => {
+                self.assert_view_has(&self.view_key(selector), None);
+            }
+        }
     }
 
     /// 按传入顺序检查字段存在、值比较及谓词。

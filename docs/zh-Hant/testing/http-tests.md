@@ -112,7 +112,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing` 檢查欄位是否缺少。
 
-`assert_view_has_all(&bindings)` 支援在同一批中混用欄位選擇器和具名預期值。整數選擇器按十進位欄位名稱查找。
+`assert_view_has_all(&bindings)` 支援在同一批中混用欄位選擇器和具名預期值。選擇器本身也可以是清單或繫結物件。整數選擇器按十進位欄位名稱查找。
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中檢查欄位存在、值相等和述詞條件。斷言按傳入順序執行。
 使用 `assert_view_missing_any` 檢查清單中是否至少缺少一個欄位。空清單通過，明確空值視為欄位存在。
 用 `ViewValue::from_model(&model)?` 綁定 Eloquent 模型，再用 `assert_view_has_model("record", &expected)` 比較主鍵、資料表名稱和連線。範本從唯讀快照讀取模型的序列化屬性。把模型快照作為預期值傳入 `assert_view_has` 時，也使用相同的身分比較。

@@ -589,6 +589,10 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     response
         .assert_view_has_all(&ViewValue::from(json!(["created", "shared"])))
         .assert_view_has_all(&ViewValue::from(json!([1, -4, "01"])))
+        .assert_view_has_all(&ViewValue::from(json!([
+            "created",
+            ["shared", {"0": -4, "01": "literal"}, []]
+        ])))
         .assert_view_has_all(&ViewValue::from(json!({"0": 1, "-2": -4, "01": "literal"})))
         .assert_view_has_all(&ViewValue::from(json!({"composed":"composer"})))
         .assert_view_has_all(&ViewValue::from(
@@ -616,7 +620,12 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         ]);
     });
     assert!(!after_failure.get());
-    for keys in [json!([2]), json!([1.5])] {
+    for keys in [
+        json!([2]),
+        json!([1.5]),
+        json!([["user.other"]]),
+        json!({"0": {"composed": "wrong"}}),
+    ] {
         fails(&response, |response| {
             response.assert_view_has_all(&ViewValue::from(keys));
         });

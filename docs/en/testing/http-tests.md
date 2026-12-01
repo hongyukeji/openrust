@@ -112,7 +112,7 @@ These are capture limits for the in-process test tool. Use a running listener an
 
 `assert_view_is`, `assert_view_has`, `assert_view_has_all`, `assert_view_missing` and `view_data` inspect the original view data after creators and composers, including shared data. Use `assert_view_has_where` for a typed predicate on a view field, including a dotted path. The predicate receives `ViewValue::Null` for missing fields and explicit null values. Use `assert_view_missing` to check that the field is absent.
 
-`assert_view_has_all(&bindings)` accepts field selectors and named expectations in the same batch. Integer selectors use their decimal field names.
+`assert_view_has_all(&bindings)` accepts field selectors and named expectations in the same batch. A selector can itself be a list or a map of bindings. Integer selectors use their decimal field names.
 Use `assert_view_has_all_with` with `openrust::testing::ViewExpectation` to mix field presence, equality, and predicates in one batch. Assertions run in the order given.
 Use `assert_view_missing_any` to check whether at least one listed field is absent. An empty list passes, and a field set to null counts as present.
 Bind an Eloquent model with `ViewValue::from_model(&model)?`, then use `assert_view_has_model("record", &expected)` to compare its primary key, table, and connection. The template reads the model's serialized attributes from the read-only snapshot. An expected snapshot passed to `assert_view_has` uses the same identity comparison.

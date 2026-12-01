@@ -112,7 +112,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 读取 creator 和 composer 执行后的原始视图数据，包括共享数据。使用 `assert_view_has_where` 对视图字段传入类型化条件，支持点号路径。缺失字段和显式空值都向条件传入 `ViewValue::Null`。用 `assert_view_missing` 检查字段缺失。
 
-`assert_view_has_all(&bindings)` 支持在同一批中混用字段选择器和具名预期值。整数选择器按十进制字段名查找。
+`assert_view_has_all(&bindings)` 支持在同一批中混用字段选择器和具名预期值。选择器本身也可以是列表或绑定对象。整数选择器按十进制字段名查找。
 使用 `assert_view_has_all_with` 和 `openrust::testing::ViewExpectation` 在同一批中检查字段存在、值相等和谓词条件。断言按传入顺序执行。
 使用 `assert_view_missing_any` 检查列表中是否至少缺少一个字段。空列表通过，显式空值视为字段存在。
 用 `ViewValue::from_model(&model)?` 绑定 Eloquent 模型，再用 `assert_view_has_model("record", &expected)` 比较主键、表名和连接。模板从只读快照读取模型的序列化属性。把模型快照作为预期值传入 `assert_view_has` 时，也使用同样的身份比较。
