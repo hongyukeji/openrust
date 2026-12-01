@@ -1,4 +1,5 @@
 {
+  "response_not_found": "De respons is niet beschikbaar.",
   "billing_openai_credentials_unreadable": "De configuratie van de toegangsgegevens voor organisatiekosten kon niet worden gelezen.",
   "managed_key_generation_failed": "Er konden geen toegangsgegevens voor de gateway worden gegenereerd.",
   "billing_report_unsaved": "De factuur is niet opgeslagen.",

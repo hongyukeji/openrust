@@ -1,4 +1,5 @@
 {
+  "response_not_found": "Không thể truy cập phản hồi.",
   "billing_openai_credentials_unreadable": "Không thể đọc cấu hình thông tin xác thực để truy xuất chi phí của tổ chức.",
   "managed_key_generation_failed": "Không thể tạo thông tin xác thực cho cổng.",
   "billing_report_unsaved": "Hóa đơn chưa được lưu.",

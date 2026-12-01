@@ -1,4 +1,5 @@
 {
+  "response_not_found": "Respons tidak tersedia.",
   "billing_openai_credentials_unreadable": "Konfigurasi kredensial biaya organisasi tidak dapat dibaca.",
   "managed_key_generation_failed": "Kredensial gateway tidak dapat dibuat.",
   "billing_report_unsaved": "Tagihan tidak disimpan.",

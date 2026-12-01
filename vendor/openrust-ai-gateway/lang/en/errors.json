@@ -1,4 +1,5 @@
 {
+  "response_not_found": "The response is unavailable.",
   "billing_openai_credentials_unreadable": "Unable to read the organization cost credential configuration.",
   "managed_key_generation_failed": "Unable to generate a gateway credential.",
   "billing_report_unsaved": "The bill was not saved.",

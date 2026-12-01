@@ -1,4 +1,5 @@
 {
+  "response_not_found": "प्रतिक्रिया उपलब्ध नहीं है।",
   "billing_openai_credentials_unreadable": "संगठन की लागत के लिए क्रेडेंशियल कॉन्फ़िगरेशन पढ़ा नहीं जा सका।",
   "managed_key_generation_failed": "गेटवे क्रेडेंशियल जनरेट नहीं किया जा सका।",
   "billing_report_unsaved": "बिल सहेजा नहीं गया।",

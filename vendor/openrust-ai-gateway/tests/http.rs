@@ -1090,6 +1090,22 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     resource.assert_ok();
     assert_eq!(resource.json::<Value>()?["id"], id);
 
+    for (locale, message) in [
+        ("ja", "レスポンスを利用できません。"),
+        ("fr", "La réponse est indisponible."),
+        ("en", "The response is unavailable."),
+    ] {
+        let request = http::Request::get(format!("/v1/responses/{id}"))
+            .header("authorization", "Bearer other-caller")
+            .header("accept-language", locale)
+            .body(Body::empty())?;
+        let reply = app.call(request).await?;
+        assert_eq!(reply.status(), StatusCode::NOT_FOUND);
+        let error = reply.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "response_not_found");
+        assert_eq!(error["error"]["message"], message);
+    }
+
     let continuation = |parent: &str, store| {
         json!({
             "model":"public-responses","input":"more","previous_response_id":parent,"store":store

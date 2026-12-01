@@ -1,4 +1,5 @@
 {
+  "response_not_found": "Yanıt kullanılamıyor.",
   "billing_openai_credentials_unreadable": "Kuruluş maliyetlerine ilişkin kimlik bilgisi yapılandırması okunamadı.",
   "managed_key_generation_failed": "Ağ geçidi kimlik bilgisi oluşturulamadı.",
   "billing_report_unsaved": "Fatura kaydedilmedi.",

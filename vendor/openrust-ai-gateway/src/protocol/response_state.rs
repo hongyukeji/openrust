@@ -1138,5 +1138,9 @@ fn malformed() -> HttpResult {
 }
 
 fn not_found() -> HttpResult {
-    PROTOCOL.error(StatusCode::NOT_FOUND, "response_not_found", "响应不可用")
+    PROTOCOL.error(
+        StatusCode::NOT_FOUND,
+        "response_not_found",
+        &crate::localization::error("response_not_found", "响应不可用"),
+    )
 }

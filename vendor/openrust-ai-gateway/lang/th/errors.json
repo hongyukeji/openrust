@@ -1,4 +1,5 @@
 {
+  "response_not_found": "ไม่สามารถเข้าถึงการตอบกลับได้",
   "billing_openai_credentials_unreadable": "ไม่สามารถอ่านการกำหนดค่าข้อมูลรับรองสำหรับค่าใช้จ่ายขององค์กรได้",
   "managed_key_generation_failed": "ไม่สามารถสร้างข้อมูลรับรองของเกตเวย์ได้",
   "billing_report_unsaved": "ไม่ได้บันทึกใบเรียกเก็บเงิน",

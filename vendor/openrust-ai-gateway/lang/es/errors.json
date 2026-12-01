@@ -1,4 +1,5 @@
 {
+  "response_not_found": "La respuesta no está disponible.",
   "billing_openai_credentials_unreadable": "No se pudo leer la configuración de credenciales para los costes de la organización.",
   "managed_key_generation_failed": "No se pudo generar una credencial de la pasarela.",
   "billing_report_unsaved": "No se guardó la factura.",

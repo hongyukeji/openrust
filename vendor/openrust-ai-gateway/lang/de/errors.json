@@ -1,4 +1,5 @@
 {
+  "response_not_found": "Die Antwort ist nicht verfügbar.",
   "billing_openai_credentials_unreadable": "Die Konfiguration der Zugangsdaten für Organisationskosten konnte nicht gelesen werden.",
   "managed_key_generation_failed": "Die Gateway-Zugangsdaten konnten nicht erzeugt werden.",
   "billing_report_unsaved": "Die Rechnung wurde nicht gespeichert.",

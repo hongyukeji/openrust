@@ -1,4 +1,5 @@
 {
+  "response_not_found": "La réponse est indisponible.",
   "billing_openai_credentials_unreadable": "Impossible de lire la configuration des identifiants pour les coûts de l’organisation.",
   "managed_key_generation_failed": "Impossible de générer un identifiant de passerelle.",
   "billing_report_unsaved": "La facture n’a pas été enregistrée.",

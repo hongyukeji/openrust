@@ -1,4 +1,5 @@
 {
+  "response_not_found": "A resposta não está disponível.",
   "billing_openai_credentials_unreadable": "Não foi possível ler a configuração das credenciais de custos da organização.",
   "managed_key_generation_failed": "Não foi possível gerar uma credencial do gateway.",
   "billing_report_unsaved": "A fatura não foi salva.",
