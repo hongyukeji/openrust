@@ -1,8 +1,12 @@
 //! Typed asynchronous pipelines shared by HTTP handlers and Artisan commands.
 
-use std::{future::Future, pin::Pin};
+use std::{future::Future, pin::Pin, sync::Arc};
 
-use crate::database::{DatabaseError, DatabaseResult, Db, Transaction};
+use crate::{
+    container::Container,
+    database::{DatabaseError, DatabaseResult, Db, Transaction},
+    support::facades::scope,
+};
 
 pub type PipelineFuture<'a, R, E> = Pin<Box<dyn Future<Output = Result<R, E>> + Send + 'a>>;
 pub type PipelinePipe<T, R, E, C = ()> =
@@ -44,6 +48,7 @@ pub struct Pipeline<T, E, R = T, C = ()> {
     value: T,
     pipes: Vec<PipelinePipe<T, R, E, C>>,
     finalizer: Option<Box<dyn FnOnce() + Send>>,
+    container: Option<Arc<Container>>,
 }
 
 impl<T, E, R, C> Pipeline<T, E, R, C> {
@@ -52,7 +57,14 @@ impl<T, E, R, C> Pipeline<T, E, R, C> {
             value,
             pipes: Vec::new(),
             finalizer: None,
+            container: None,
         }
+    }
+
+    /// 指定执行阶段、终点和回调所用的应用容器。
+    pub fn set_container(mut self, container: Arc<Container>) -> Self {
+        self.container = Some(container);
+        self
     }
 
     /// Replaces the configured stages.
@@ -85,15 +97,26 @@ impl<T, E, R, C> Pipeline<T, E, R, C> {
         context: &mut C,
         destination: impl for<'a> FnOnce(T, &'a mut C) -> PipelineFuture<'a, R, E> + Send + 'static,
     ) -> Result<R, E> {
-        let (value, pipes, finalizer) = (self.value, self.pipes, self.finalizer);
-        let _finalizer = Finalizer(finalizer);
-        Next {
-            remaining: pipes.into_iter(),
-            destination: Box::new(destination),
-            context,
+        let Self {
+            value,
+            pipes,
+            finalizer,
+            container,
+        } = self;
+        let run = async {
+            let _finalizer = Finalizer(finalizer);
+            Next {
+                remaining: pipes.into_iter(),
+                destination: Box::new(destination),
+                context,
+            }
+            .run(value)
+            .await
+        };
+        match container {
+            Some(container) => scope(container, run).await,
+            None => run.await,
         }
-        .run(value)
-        .await
     }
 }
 
@@ -132,6 +155,11 @@ pub struct TransactionalPipeline<T, R = T> {
 }
 
 impl<T: Send + 'static, R: Send + 'static> TransactionalPipeline<T, R> {
+    pub fn set_container(mut self, container: Arc<Container>) -> Self {
+        self.pipeline = self.pipeline.set_container(container);
+        self
+    }
+
     pub fn through(
         mut self,
         pipes: impl IntoIterator<Item = PipelinePipe<T, R, DatabaseError, Transaction>>,
@@ -162,6 +190,18 @@ impl<T: Send + 'static, R: Send + 'static> TransactionalPipeline<T, R> {
     }
 
     pub async fn then(
+        mut self,
+        destination: impl for<'a> FnOnce(T, &'a mut Transaction) -> PipelineFuture<'a, R, DatabaseError>
+        + Send
+        + 'static,
+    ) -> DatabaseResult<R> {
+        match self.pipeline.container.take() {
+            Some(container) => scope(container, self.run_transaction(destination)).await,
+            None => self.run_transaction(destination).await,
+        }
+    }
+
+    async fn run_transaction(
         mut self,
         destination: impl for<'a> FnOnce(T, &'a mut Transaction) -> PipelineFuture<'a, R, DatabaseError>
         + Send

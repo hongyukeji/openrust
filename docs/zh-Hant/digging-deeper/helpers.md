@@ -280,6 +280,8 @@ Date::reset_macros()?;
 
 `.within_transaction(None)` 使用預設連線，`.within_transaction(Some("audit"))` 選擇具名連線。此呼叫僅設定管線；`.then(...)` 或 `.then_return()` 才開啟交易並執行。終點回呼接收 `(value, &mut Transaction)`。`finally` 在提交或回復後執行一次，執行中恐慌或被取消時也會執行。
 
+用 `set_container(Arc<Container>)` 指定階段、終點和收尾回呼執行時的應用程式作用域。交易管線也在執行時從該作用域解析資料庫連線。
+
 ```rust
 use openrust::support::facades::Pipeline;
 use std::convert::Infallible;

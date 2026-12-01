@@ -1,6 +1,9 @@
 use std::sync::{Arc, Mutex};
 
-use openrust::pipeline::{Pipeline, PipelinePipe};
+use openrust::{
+    container::Container,
+    pipeline::{Pipeline, PipelinePipe},
+};
 
 #[tokio::test]
 async fn executes_in_nested_order_and_transforms_the_destination() {
@@ -8,9 +11,12 @@ async fn executes_in_nested_order_and_transforms_the_destination() {
     let first = Arc::clone(&calls);
     let second = Arc::clone(&calls);
     let finally = Arc::clone(&calls);
+    let container = Arc::new(Container::default());
+    let stage_container = container.clone();
     let pipes: Vec<PipelinePipe<i32, String, &'static str>> = vec![
         Box::new(move |value, next| {
             Box::pin(async move {
+                assert!(Arc::ptr_eq(&Container::get_instance(), &stage_container));
                 first.lock().unwrap().push("first in");
                 let result = next.run(value + 1).await?;
                 first.lock().unwrap().push("first out");
@@ -26,14 +32,20 @@ async fn executes_in_nested_order_and_transforms_the_destination() {
             })
         }),
     ];
+    let final_container = container.clone();
     let result = Pipeline::<_, _, String>::send(20)
+        .set_container(container.clone())
         .pipe(|_, _| Box::pin(async { panic!("through replaces previous stages") }))
         .through(pipes)
         .finally(move |original| {
+            assert!(Arc::ptr_eq(&Container::get_instance(), &final_container));
             assert_eq!(original, 20);
             finally.lock().unwrap().push("finally");
         })
-        .then(|value| Ok(value.to_string()))
+        .then(move |value| {
+            assert!(Arc::ptr_eq(&Container::get_instance(), &container));
+            Ok(value.to_string())
+        })
         .await;
     assert_eq!(result, Ok("42".to_string()));
     assert_eq!(

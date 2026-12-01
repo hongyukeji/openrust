@@ -280,6 +280,8 @@ Date::reset_macros()?;
 
 `.within_transaction(None)` 使用默认连接，`.within_transaction(Some("audit"))` 选择具名连接。该调用仅配置管道；`.then(...)` 或 `.then_return()` 才开启事务并执行。终点回调接收 `(value, &mut Transaction)`。`finally` 在提交或回滚后执行一次，执行中恐慌或被取消时也会执行。
 
+用 `set_container(Arc<Container>)` 指定阶段、终点和收尾回调执行时的应用作用域。事务管道也在执行时从该作用域解析数据库连接。
+
 ```rust
 use openrust::support::facades::Pipeline;
 use std::convert::Infallible;

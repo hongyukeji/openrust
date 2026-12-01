@@ -280,6 +280,8 @@ For database work, use `Pipeline<T, DatabaseError, R, Transaction>` and `within_
 
 Use `.within_transaction(None)` for the default connection or `.within_transaction(Some("audit"))` for a named connection. This only configures the pipeline; `.then(...)` or `.then_return()` opens the transaction and executes it. The destination receives `(value, &mut Transaction)`. `finally` runs once after commit or rollback, and also when execution panics or is cancelled.
 
+Use `set_container(Arc<Container>)` to select the application scope for the stages, destination, and final callback. A transactional pipeline also resolves its connection in that scope when it runs.
+
 ```rust
 use openrust::support::facades::Pipeline;
 use std::convert::Infallible;

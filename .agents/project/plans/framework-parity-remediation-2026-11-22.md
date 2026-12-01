@@ -1338,6 +1338,8 @@ C52 已补查询、URL 编码表单和 multipart 表单的字段数配置，以�
 
 C52 补验默认应用与实际 Nginx 反向代理。Windows x64、Rust 1.95.0 的根应用通过真实 Artisan 读回三个环境变量，正文上限 1024 字节、字段上限 2 个、multipart 文本上限 4 字节。直连与经 Nginx 1.30.8 各通过七个 HTTP 检查，边界输入返回 200，应用超限返回 JSON 413。额外发送声明 8 MiB 加 1 字节且带 Expect 的请求，Nginx 在收到正文前返回自己的 413。隔离复用项目代理配置，仅改上游地址。默认桥接上的 Docker DNS 不可用，改用独占自定义桥接后通过。日志与复验夹具见 `target/tmp/eloquent-raw/request-limits-nginx-bridge.log` 和 `target/tmp/eloquent-raw/verify-request-limits-nginx.py`。
 
+C53 补齐普通与事务 Pipeline 的 `set_container`。显式容器在执行时提供阶段、终点与收尾回调的应用作用域，事务连接也在该作用域解析。Windows x64、Rust 1.95.0 下，普通及 SQLite 事务管道共 4 项通过，覆盖容器身份、无外层应用门面时的连接解析，以及顺序、回滚和取消。三语内容检查通过。动态方法选择入口 `via` 仍待裁决。日志见 `target/tmp/eloquent-raw/pipeline-container-final.log`。[固定 Laravel Pipeline](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Pipeline/Pipeline.php#L270)
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

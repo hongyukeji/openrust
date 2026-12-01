@@ -1,6 +1,8 @@
 use openrust::{
+    container::Container,
     database::{DatabaseError, Db, Transaction, Value},
     pipeline::Pipeline,
+    support::facades::{App, Facade as _},
     testing::TestApp,
 };
 use serde_json::json;
@@ -132,10 +134,21 @@ async fn transactional_pipeline_defers_execution_and_commits_or_rolls_back_on_se
             Value::Integer(2)
         );
         assert_eq!(
-            Pipeline::send(8)
-                .within_transaction(Some("audit"))
-                .then_return()
-                .await?,
+            {
+                let container = Container::get_instance();
+                let choice = container.clone();
+                let pipeline = Pipeline::send(8)
+                    .within_transaction(Some("audit"))
+                    .set_container(container)
+                    .pipe(move |value, mut next| {
+                        Box::pin(async move {
+                            assert!(Arc::ptr_eq(&Container::get_instance(), &choice));
+                            assert_eq!(next.context().get_connection().get_name(), "audit");
+                            next.run(value).await
+                        })
+                    });
+                App::set_facade_application(None, pipeline.then_return()).await?
+            },
             8
         );
         assert_eq!(
