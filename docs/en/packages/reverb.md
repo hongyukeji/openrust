@@ -39,7 +39,7 @@ serde_json::json!({
 
 The bundle replaces the default trust roots for that connection; the server certificate chain and host name still have to match. An unreadable, invalid, or empty bundle fails when the connection is resolved. Omit `verify` or use `true` for platform trust. `false` disables certificate verification and should only be used for isolated local debugging. Other Guzzle client options are not exposed through this setting.
 
-Set `REVERB_SCALING_ENABLED=true` on each instance. Nodes for one app use the same `REVERB_APP_ID`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `REVERB_SCALING_CHANNEL`, and Redis connection settings. Use `REDIS_URL` or the separate Redis settings. Give different apps distinct IDs on a shared scaling channel. All nodes on a scaling channel should run the same OpenRust Reverb version.
+A single instance can broadcast locally without a configured Redis address. For multiple instances, give each node the same `REDIS_URL` or set `REDIS_HOST` and its connection settings. Reverb enables cross-node forwarding automatically. An explicit `REVERB_SCALING_ENABLED` value overrides automatic selection. Nodes for one app share the same app credentials and scaling channel and should run the same OpenRust Reverb version. Give different apps distinct IDs on a shared scaling channel.
 
 New presence subscriptions receive the cluster-wide member list and count. A user with multiple sockets counts once, and other subscribers see that user's first join and last leave. Graceful exits remove the sockets when Redis is reachable. After an abrupt exit, a surviving node with subscribers prunes expired sockets using a 10-second lease and a roughly 2-second check. A new subscription also removes expired entries before returning the roster.
 
@@ -83,3 +83,9 @@ Use `echo.private("orders.42")` for private channels and `echo.join("rooms.42")`
 The `reverb` Cargo feature also registers the `pusher` broadcast driver. Set `BROADCAST_CONNECTION=pusher`, `PUSHER_APP_ID`, `PUSHER_APP_KEY`, `PUSHER_APP_SECRET`, and `PUSHER_APP_CLUSTER`. The default publishing endpoint is `https://api-{cluster}.pusher.com:443`. A Pusher-compatible test endpoint can override `PUSHER_HOST`, `PUSHER_PORT`, and `PUSHER_SCHEME`.
 
 For hosted Pusher Channels, configure Echo with `broadcaster: "pusher"`, the public key, and the cluster. Use the application's `/broadcasting/auth` and channel rules for private and presence subscriptions.
+
+## Chat starter {#chat-starter}
+
+Enable the application's `chat` Cargo feature, configure the existing web login, and run application migrations. Set `REVERB_ENABLED=true`, `BROADCAST_CONNECTION=reverb`, the Reverb credentials, and its public address. Sign in and open `/chat` from the welcome page to use rooms, direct text messages, platform messages, and paginated history.
+
+Use `artisan chat:send <user-id> "<message>"` for platform messages. Clients use `GET /chat/directory`, `POST /chat/rooms`, and `GET` or `POST /chat/messages/{kind}/{id}`. Requests use the web session and writes require a CSRF token. For multiple nodes, share the application database, sessions, Reverb credentials, and Redis endpoint. After reconnecting, clients fetch history from the database.

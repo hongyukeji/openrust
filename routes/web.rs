@@ -7,6 +7,8 @@ use crate::app::http::controllers::{
 pub(crate) fn register() -> Result<(), RoutingError> {
     Route::get("/", HomeController::index)?.name("home")?;
     Route::post("/locale", LocaleController::store)?;
+    #[cfg(feature = "chat")]
+    crate::app::chat::routes()?;
 
     Route::static_disk("web")?;
     Route::static_disk("public")?;

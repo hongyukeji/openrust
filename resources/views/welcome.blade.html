@@ -417,6 +417,9 @@ THE SOFTWARE.
         <main>
             <section class="introduction" aria-labelledby="welcome-heading">
                 <h1 id="welcome-heading">{{ __('welcome.heading') }}</h1>
+                @if($chat_enabled ?? false)
+                    <p><a href="/chat">Chat · 聊天室</a></p>
+                @endif
                 <p>{{ __('welcome.description', ['name' => config('app.name')]) }}</p>
 
                 <ul class="steps">

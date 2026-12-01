@@ -39,7 +39,7 @@ serde_json::json!({
 
 該憑證包取代此連線的預設信任根，伺服器憑證鏈和主機名稱仍須相符。憑證包無法讀取、無效或為空時，解析連線立即失敗。省略 `verify` 或設為 `true` 使用平台信任；`false` 關閉憑證校驗，僅適合隔離的本機除錯。此設定尚未提供其他 Guzzle 用戶端選項。
 
-在各執行個體設定 `REVERB_SCALING_ENABLED=true`。同一應用程式的節點共用 `REVERB_APP_ID`、`REVERB_APP_KEY`、`REVERB_APP_SECRET`、`REVERB_SCALING_CHANNEL` 和 Redis 連線設定。可以使用 `REDIS_URL` 或分別設定 Redis 參數。不同應用程式共用擴展頻道時應使用不同的應用程式 ID。同一擴展頻道的節點應執行相同版本的 OpenRust Reverb。
+單一執行個體未設定 Redis 位址時可直接處理本機廣播。部署多個執行個體時，各節點使用同一個 `REDIS_URL`，或設定 `REDIS_HOST` 與相關連線參數，Reverb 會自動啟用跨節點轉送。明確設定 `REVERB_SCALING_ENABLED` 可以覆寫自動選擇。同一應用程式的節點共用應用程式憑證與擴展頻道，並使用相同版本的 OpenRust Reverb。多個應用程式共用擴展頻道時須使用不同的應用程式 ID。
 
 訂閱在線頻道時，用戶端會收到全域成員清單和人數。同一使用者建立多個連線仍只計一人，其他訂閱者只會看到該使用者首次加入與最後一次離開。Redis 可用時，節點正常結束會移除其連線。節點異常結束後，仍有訂閱者的節點大約每 2 秒檢查一次，清理已逾 10 秒租期的連線。新訂閱傳回成員清單前也會清理過期連線。
 
@@ -83,3 +83,9 @@ echo.channel("news").listen(".article.updated", event => console.log(event))
 `reverb` Cargo 特性也會註冊 `pusher` 廣播驅動。設定 `BROADCAST_CONNECTION=pusher`、`PUSHER_APP_ID`、`PUSHER_APP_KEY`、`PUSHER_APP_SECRET` 和 `PUSHER_APP_CLUSTER`。預設發布端點為 `https://api-{cluster}.pusher.com:443`。連接相容 Pusher 的測試端點時，可覆寫 `PUSHER_HOST`、`PUSHER_PORT` 和 `PUSHER_SCHEME`。
 
 使用託管 Pusher Channels 時，將 Echo 的 `broadcaster` 設為 `"pusher"`，並傳入公開 Key 和 Cluster。私人與在線頻道仍透過應用程式的 `/broadcasting/auth` 和頻道規則授權。
+
+## 聊天室起步頁 {#chat-starter}
+
+啟用應用程式的 `chat` Cargo feature，設定既有的 Web 登入並執行應用程式遷移。設定 `REVERB_ENABLED=true`、`BROADCAST_CONNECTION=reverb`、應用程式憑證與 Reverb 公開位址。登入後從歡迎頁開啟 `/chat`，即可使用公開房間、一對一文字私訊、平台訊息與歷史分頁。
+
+平台可用 `artisan chat:send <使用者ID> "<訊息>"` 發送訊息。用戶端可以呼叫 `GET /chat/directory`、`POST /chat/rooms`，以及 `GET` 或 `POST /chat/messages/{kind}/{id}`。請求沿用 Web 工作階段，寫入需提供 CSRF 權杖。多節點共用應用程式資料庫、工作階段、Reverb 憑證與 Redis 端點。重新連線後會從資料庫補查訊息。

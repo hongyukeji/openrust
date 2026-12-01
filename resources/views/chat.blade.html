@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>聊天室</title>
+<style>
+  :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; background: #edf3f5; color: #172f39; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0 auto; max-width: 1150px; padding: clamp(12px, 4vw, 42px); }
+  h1, h2, p { margin: 0; }
+  h1 { font-size: 1.45rem; }
+  h2 { font-size: 1.1rem; }
+  header, form, .toolbar { display: flex; align-items: center; gap: 10px; }
+  header { justify-content: space-between; margin-bottom: 14px; }
+  main { display: grid; grid-template-columns: 270px minmax(0, 1fr); border: 1px solid #cbdde1; border-radius: 18px; background: white; overflow: hidden; }
+  aside { padding: 16px; background: #f5f9fa; }
+  aside h2 { margin-top: 18px; }
+  aside ul, #messages { list-style: none; padding: 0; }
+  aside ul { max-height: 180px; overflow-y: auto; }
+  aside li + li { margin-top: 4px; }
+  aside li button { width: 100%; text-align: left; }
+  section { padding: 18px; min-width: 0; }
+  button, input, textarea { font: inherit; border: 1px solid #b9cdd2; border-radius: 8px; padding: 7px 10px; }
+  input, textarea { flex: 1; width: 100%; min-width: 0; }
+  button { background: white; color: #165362; cursor: pointer; }
+  button[aria-current=true], button[type=submit] { background: #145969; color: white; border-color: #145969; }
+  button:disabled { opacity: .5; cursor: default; }
+  #messages { height: clamp(200px, 57vh, 650px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .message { background: #edf4f6; border-radius: 10px; padding: 8px 12px; width: fit-content; max-width: 90%; overflow-wrap: anywhere; }
+  .message.mine { align-self: flex-end; background: #d9eef1; }
+  .message p { white-space: pre-wrap; }
+  .message small, #connection { color: #466776; }
+  #error { min-height: 1.5em; color: #9c2531; margin-top: 8px; }
+  @media (max-width: 660px) { main { grid-template-columns: 1fr; } aside ul { max-height: 92px; } #messages { height: 40vh; } }
+</style>
+<body data-user="{{ $user_id }}" data-key="{{ $reverb_key }}" data-host="{{ $reverb_host }}" data-port="{{ $reverb_port }}" data-path="{{ $reverb_path }}">
+<header><h1>聊天室</h1><span id="connection" role="status">正在连接</span></header>
+<main>
+  <aside>
+    <button id="platform" type="button">平台消息</button>
+    <h2>房间</h2>
+    <form id="create-room"><input name="name" aria-label="房间名称" placeholder="新房间名称" maxlength="80" required><button type="submit">创建</button></form>
+    <ul id="rooms"></ul>
+    <h2>私信</h2>
+    <form id="search"><input name="q" aria-label="搜索用户或房间" placeholder="搜索用户或房间" maxlength="80"><button type="submit">搜索</button></form>
+    <ul id="users"></ul>
+  </aside>
+  <section>
+    <div class="toolbar"><h2 id="title">平台消息</h2><button id="older" type="button" hidden>更早的消息</button></div>
+    <ol id="messages" aria-label="消息列表"></ol>
+    <form id="compose" hidden>
+      @csrf
+      <textarea name="body" aria-label="消息内容" placeholder="输入消息" rows="2" maxlength="2000" required></textarea>
+      <button type="submit">发送</button>
+    </form>
+    <p id="error" role="status"></p>
+  </section>
+</main>
+<script src="/vendor/chat/pusher.min.js" integrity="sha384-yz6oLe92Sren05O3WPhu8DK05E9PEkh7kTQJ819acmwKwcCMwJXGu9Kta5wYhfaJ"></script>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const { user, key, host, port, path } = document.body.dataset;
+  const composer = byId("compose");
+  const messages = byId("messages");
+  const csrf = composer.elements._token.value;
+  const labels = new Map();
+  const rendered = new Map();
+  let active;
+  let nextBefore;
+  let pusher;
+  let roomChannel;
+  let directoryRequest = 0;
+
+  async function api(url, data) {
+    const headers = { Accept: "application/json" };
+    const options = { headers, cache: "no-store" };
+    if (data !== undefined) {
+      options.method = "POST";
+      headers["Content-Type"] = "application/json";
+      headers["X-CSRF-TOKEN"] = csrf;
+      options.body = JSON.stringify(data);
+    }
+    const response = await fetch(url, options);
+    if (response.status === 401) throw new Error("会话已过期，请重新登录。");
+    if (!response.ok) throw new Error("请求失败，请重试。");
+    return response.json();
+  }
+
+  function report(error) {
+    byId("error").textContent = error.message;
+  }
+
+  function render(rows, prepend) {
+    const fragment = document.createDocumentFragment();
+    for (const message of rows) {
+      if (rendered.has(message.id)) continue;
+      const item = document.createElement("li");
+      item.className = message.sender_id === user ? "message mine" : "message";
+      const author = message.sender_id === user ? "我" : labels.get(message.sender_id) || (message.sender_id ? "用户 " + message.sender_id : "平台");
+      const meta = document.createElement("small");
+      meta.textContent = author + " · " + new Date(message.sent_at).toLocaleString();
+      const body = document.createElement("p");
+      body.textContent = message.body;
+      item.append(meta, body);
+      fragment.append(item);
+      rendered.set(message.id, item);
+    }
+    if (prepend) messages.prepend(fragment);
+    else messages.append(fragment);
+  }
+
+  async function loadHistory(older = false) {
+    const selection = active;
+    if (!selection) return;
+    const before = older ? nextBefore : null;
+    if (older && !before) return;
+    const result = await api(selection.url + (before ? "?before=" + encodeURIComponent(before) : ""));
+    if (selection !== active) return;
+    const empty = rendered.size === 0;
+    const previousHeight = messages.scrollHeight;
+    const stickToBottom = messages.scrollHeight - messages.scrollTop - messages.clientHeight < 60;
+    if (!older && !empty && result.messages.length && !result.messages.some((message) => rendered.has(message.id))) {
+      // 断线期间超过一页时重新定位到最新页，更早消息继续通过历史分页读取。
+      rendered.clear();
+      messages.replaceChildren();
+      nextBefore = result.next_before;
+    }
+    render(result.messages, older);
+    if (older || empty) nextBefore = result.next_before;
+    byId("older").hidden = !nextBefore;
+    if (older) messages.scrollTop += messages.scrollHeight - previousHeight;
+    else if (stickToBottom || empty) messages.scrollTop = messages.scrollHeight;
+  }
+
+  function refresh() {
+    loadHistory().catch(report);
+  }
+
+  function show(kind, id, name) {
+    active = { kind, id, url: "/chat/messages/" + kind + "/" + id };
+    nextBefore = null;
+    rendered.clear();
+    messages.replaceChildren();
+    byId("older").hidden = true;
+    byId("title").textContent = name;
+    byId("error").textContent = "";
+    composer.hidden = kind === "platform";
+    for (const button of document.querySelectorAll("[data-chat]")) {
+      button.setAttribute("aria-current", String(button.dataset.chat === kind + ":" + id));
+    }
+    if (roomChannel) pusher.unsubscribe(roomChannel.name);
+    roomChannel = kind === "room" && pusher ? pusher.subscribe("private-chat.rooms." + id) : null;
+    if (roomChannel) {
+      roomChannel.bind("pusher:subscription_succeeded", refresh);
+      roomChannel.bind("chat.message.created", refresh);
+    }
+    refresh();
+  }
+
+  async function directory(query = "") {
+    const request = ++directoryRequest;
+    const result = await api("/chat/directory?q=" + encodeURIComponent(query));
+    if (request !== directoryRequest) return;
+    for (const entry of result.users) labels.set(entry.id, entry.name);
+    for (const [list, kind] of [["rooms", "room"], ["users", "direct"]]) {
+      const target = byId(list);
+      target.replaceChildren();
+      for (const entry of result[list]) {
+        const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = entry.name;
+        button.dataset.chat = kind + ":" + entry.id;
+        button.setAttribute("aria-current", String(active.kind === kind && active.id === entry.id));
+        button.addEventListener("click", () => show(kind, entry.id, entry.name));
+        item.append(button);
+        target.append(item);
+      }
+    }
+  }
+
+  function submit(form, handler) {
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const button = form.querySelector("button");
+      if (button.disabled) return;
+      button.disabled = true;
+      byId("error").textContent = "";
+      try { await handler(new FormData(form)); }
+      catch (error) { report(error); }
+      finally { button.disabled = false; }
+    });
+  }
+
+  submit(composer, async (data) => {
+    const selection = active;
+    const value = data.get("body");
+    const input = composer.elements.body;
+    await api(selection.url, { body: value });
+    if (selection === active && input.value === value) input.value = "";
+    refresh();
+  });
+  submit(byId("create-room"), async (data) => {
+    const room = await api("/chat/rooms", { name: data.get("name") });
+    byId("create-room").reset();
+    show("room", room.id, room.name);
+    await directory();
+  });
+  submit(byId("search"), async (data) => directory(data.get("q")));
+  byId("platform").dataset.chat = "platform:" + user;
+  byId("platform").addEventListener("click", () => show("platform", user, "平台消息"));
+  byId("older").addEventListener("click", () => loadHistory(true).catch(report));
+
+  if (key && window.Pusher) {
+    pusher = new Pusher(key, {
+      cluster: "mt1",
+      wsHost: host || location.hostname,
+      wsPort: Number(port) || 80,
+      wssPort: Number(port) || 443,
+      wsPath: path,
+      forceTLS: location.protocol === "https:",
+      enabledTransports: ["ws", "wss"],
+      channelAuthorization: { endpoint: "/broadcasting/auth", headers: { "X-CSRF-TOKEN": csrf } },
+    });
+    pusher.connection.bind("state_change", ({ current }) => {
+      byId("connection").textContent = current === "connected" ? "实时连接" : "正在重连 · 定时刷新";
+    });
+    const personal = pusher.subscribe("private-chat.users." + user);
+    personal.bind("chat.message.created", (event) => {
+      if (event.conversation === "platform:" + user && active.kind !== "platform") {
+        byId("platform").textContent = "平台消息 · 有新消息";
+      }
+      if (event.conversation.startsWith("direct:") && !event.conversation.split(":").slice(1).includes(active.id)) {
+        byId("connection").textContent = "实时连接 · 有新私信";
+      }
+      refresh();
+    });
+    personal.bind("pusher:subscription_succeeded", refresh);
+  } else {
+    byId("connection").textContent = "定时刷新";
+  }
+  show("platform", user, "平台消息");
+  directory().catch(report);
+  setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+</script>
+</body>
+</html>

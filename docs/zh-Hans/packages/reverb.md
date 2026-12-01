@@ -39,7 +39,7 @@ serde_json::json!({
 
 该证书包替换此连接的默认信任根，服务端证书链和主机名仍须匹配。证书包不可读、无效或为空时，解析连接立即失败。省略 `verify` 或设为 `true` 使用平台信任；`false` 关闭证书校验，仅适合隔离的本地调试。此配置尚未提供其他 Guzzle 客户端选项。
 
-在各实例设置 `REVERB_SCALING_ENABLED=true`。同一应用的节点共用 `REVERB_APP_ID`、`REVERB_APP_KEY`、`REVERB_APP_SECRET`、`REVERB_SCALING_CHANNEL` 和 Redis 连接配置。可以使用 `REDIS_URL` 或分别设置 Redis 参数。不同应用共用扩展频道时应使用不同的应用 ID。同一个扩展频道的节点应运行相同版本的 OpenRust Reverb。
+单实例没有配置 Redis 地址时可直接处理本机广播。部署多个实例时，各节点使用同一个 `REDIS_URL`，或设置 `REDIS_HOST` 与相关连接参数，Reverb 会自动启用跨节点转发。显式设置 `REVERB_SCALING_ENABLED` 可以覆盖自动选择。同一应用的节点共用应用凭据和扩展频道，使用相同版本的 OpenRust Reverb。多个应用共用扩展频道时须使用不同的应用 ID。
 
 订阅在线频道时，客户端收到全局成员列表和人数。同一用户建立多条连接仍只计一人，其他订阅者只会看到该用户的首次加入和最后一次离开。Redis 可用时，节点正常退出会移除其连接。节点异常退出后，仍有订阅者的节点大约每 2 秒检查一次，清理 10 秒租期已到期的连接。新订阅返回成员列表前也会清理过期连接。
 
@@ -83,3 +83,29 @@ echo.channel("news").listen(".article.updated", event => console.log(event))
 `reverb` Cargo 特性也注册 `pusher` 广播驱动。设置 `BROADCAST_CONNECTION=pusher`、`PUSHER_APP_ID`、`PUSHER_APP_KEY`、`PUSHER_APP_SECRET` 和 `PUSHER_APP_CLUSTER`。默认发布端点为 `https://api-{cluster}.pusher.com:443`。连接兼容 Pusher 的测试端点时，可覆盖 `PUSHER_HOST`、`PUSHER_PORT` 和 `PUSHER_SCHEME`。
 
 使用托管 Pusher Channels 时，将 Echo 的 `broadcaster` 设为 `"pusher"`，并传入公开 Key 与 Cluster。私有和在线频道仍通过应用的 `/broadcasting/auth` 和频道规则授权。
+
+## 聊天室起步页 {#chat-starter}
+
+应用启用 `chat` Cargo feature 后提供 `/chat` 和配套 JSON 接口。使用应用现有的 Web 会话登录。如果尚未接入登录，可先安装并配置 [Fortify](fortify.md)。给应用运行 `artisan migrate` 后，用以下环境配置启动本地 HTTP 与 Reverb 监听器。示例凭据仅供本机开发。
+
+```dotenv
+REVERB_ENABLED=true
+BROADCAST_CONNECTION=reverb
+REVERB_APP_ID=chat-dev
+REVERB_APP_KEY=chat-dev-key
+REVERB_APP_SECRET=chat-dev-secret
+REVERB_HOST=127.0.0.1
+REVERB_PORT=8080
+REVERB_SCHEME=http
+```
+
+在浏览器登录后打开 `/chat`。登录用户可创建和进入公共房间，搜索用户并发送一对一文字消息。平台可运行 `artisan chat:send <用户ID> "<消息>"`，收件人在页面的「平台消息」中查看。三类消息均有持久历史。页面从固定版本的 pusher-js 接收 WebSocket 提示，连接恢复后重新查询历史，并定时补查。
+
+| 入口 | 行为 |
+| --- | --- |
+| `GET /chat/directory?q=...` | 搜索登录用户可见的房间和用户名 |
+| `POST /chat/rooms` | 以 JSON `name` 创建公共房间 |
+| `GET /chat/messages/{kind}/{id}?before=...` | 读取房间、私信或当前用户的平台消息。类型为 `room`、`direct` 或 `platform` |
+| `POST /chat/messages/{kind}/{id}` | 以 JSON `body` 发送房间消息或私信 |
+
+HTTP 接口使用现有 Web 会话，写入请求需发送 CSRF 头。部署多节点时共用应用数据库、会话和 Reverb 凭据，配置同一个 Redis 地址即可自动启用跨节点广播。

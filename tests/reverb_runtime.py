@@ -44,6 +44,24 @@ def command(env, *arguments):
     return subprocess.run([binary, "artisan", *arguments], env=env, capture_output=True, text=True, timeout=10)
 
 
+def verify_scaling_selection(base):
+    key = "reverb.servers.reverb.scaling.enabled"
+    env = {name: value for name, value in os.environ.items()
+           if name not in {"REDIS_URL", "REDIS_HOST", "REVERB_SCALING_ENABLED"}}
+    env.update(APP_BASE_PATH=str(base))
+    for values, expected in [
+        ({}, "false"),
+        ({"REDIS_URL": "", "REDIS_HOST": "(null)"}, "false"),
+        ({"REDIS_URL": "redis://127.0.0.1:6379/0"}, "true"),
+        ({"REDIS_HOST": "127.0.0.1"}, "true"),
+        ({"REDIS_HOST": "127.0.0.1", "REVERB_SCALING_ENABLED": "false"}, "false"),
+        ({"REVERB_SCALING_ENABLED": "true"}, "true"),
+    ]:
+        result = command(dict(env, **values), "config:show", key)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.split()[-1] == expected, result.stdout
+
+
 async def verify(base):
     http, reverb, standalone = [socket_port() for _ in range(3)]
     env = dict(os.environ, APP_BASE_PATH=str(base), APP_HOST="127.0.0.1",
@@ -143,8 +161,9 @@ async def verify_redis(base, redis_url):
     env = dict(os.environ, APP_BASE_PATH=str(base), CACHE_STORE="file",
                REVERB_SERVER_HOST="127.0.0.1", REVERB_APP_KEY="probe",
                REVERB_APP_SECRET="probe-secret", REVERB_APP_ID="42",
-               REVERB_SCALING_ENABLED="true", REVERB_SCALING_CHANNEL=f"reverb-acceptance-{uuid.uuid4().hex}",
+               REVERB_SCALING_CHANNEL=f"reverb-acceptance-{uuid.uuid4().hex}",
                REDIS_URL=redis_url, REDIS_TIMEOUT="3")
+    env.pop("REVERB_SCALING_ENABLED", None)
     processes = [
         subprocess.Popen([binary, "artisan", "reverb:start", f"--port={port}"], env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -519,6 +538,7 @@ async def verify_cluster(base, redis_url, mysql_url):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory(prefix="openrust-reverb-") as directory:
+        verify_scaling_selection(Path(directory))
         asyncio.run(verify(Path(directory)))
         if redis_url := os.environ.get("REVERB_TEST_REDIS_URL"):
             asyncio.run(verify_redis(Path(directory), redis_url))

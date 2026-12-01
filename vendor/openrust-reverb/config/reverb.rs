@@ -2,6 +2,13 @@ use openrust::config::{ConfigError, Environment, Value};
 use serde_json::json;
 
 pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
+    let redis_url = get(env, "REDIS_URL", Value::Null)?;
+    let redis_host = get(env, "REDIS_HOST", Value::Null)?;
+    // 仅显式提供 Redis 地址时自动启用扩展，默认回环地址不参与判断。
+    let scaling_enabled = [&redis_url, &redis_host]
+        .into_iter()
+        .filter_map(Value::as_str)
+        .any(|address| !address.trim().is_empty());
     Ok(json!({
         /*
         |--------------------------------------------------------------------------
@@ -32,11 +39,11 @@ pub(super) fn load(env: &Environment) -> Result<Value, ConfigError> {
                 "options": {"tls": {}},
                 "max_request_size": get(env, "REVERB_MAX_REQUEST_SIZE", 10_000)?,
                 "scaling": {
-                    "enabled": get(env, "REVERB_SCALING_ENABLED", false)?,
+                    "enabled": get(env, "REVERB_SCALING_ENABLED", scaling_enabled)?,
                     "channel": get(env, "REVERB_SCALING_CHANNEL", "reverb")?,
                     "server": {
-                        "url": get(env, "REDIS_URL", Value::Null)?,
-                        "host": get(env, "REDIS_HOST", "127.0.0.1")?,
+                        "url": redis_url.as_str().filter(|url| !url.trim().is_empty()),
+                        "host": redis_host.as_str().filter(|host| !host.trim().is_empty()).unwrap_or("127.0.0.1"),
                         "port": get(env, "REDIS_PORT", 6379)?,
                         "username": get(env, "REDIS_USERNAME", Value::Null)?,
                         "password": get(env, "REDIS_PASSWORD", Value::Null)?,

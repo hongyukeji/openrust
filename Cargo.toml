@@ -54,6 +54,7 @@ doc = false
 standalone = []
 sanctum = ["openrust/sanctum", "openrust-fortify?/sanctum"]
 reverb = ["dep:openrust-reverb"]
+chat = ["reverb", "fortify"]
 pail = ["dep:openrust-pail"]
 tinker = ["dep:openrust-tinker"]
 passport = ["dep:openrust-passport"]

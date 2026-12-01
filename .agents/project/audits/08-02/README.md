@@ -78,3 +78,11 @@ Chrome 使用 Echo 2.2.6 和 pusher-js 8.6.0，通过实际代理验证 `reverb`
 同一二进制复跑内嵌 HTTP、独立 Artisan、签名发布和三应用的全局在线成员、应用隔离、客户端事件、退出清理及 Redis 重启。首轮重启用例因 Docker 重分配随机宿主端口导致客户端仍访问旧端口。另用独立实例确认端口会变，固定回环映射后复验通过。MySQL 8.4.13 与 Redis 均为独立测试实例。日志保存在 `target/tmp/reverb-user-redis-partition/`。正式域名证书、选定代理和跨物理节点部署仍按目标环境验收。
 
 工作区格式检查、主应用与 Reverb 扩展全目标严格 Clippy、三项签名及用户认证契约测试通过。三语站点构建及根路径与 `/docs/` 下的 Reverb 页面浏览器检查通过。验收容器、隔离源码与文档产物已清理。
+
+## 聊天室起步页与自动扩展
+
+聊天室为应用的可选 `chat` 特性。它沿用 Laravel 广播的每用户私有频道与频道授权方式，借鉴 Filament 5.x 的数据库通知和 WebSocket 触发查询设计。Redis 延续 Reverb 的跨节点转发，聊天历史统一由 SQL 提供。客户端使用上游 pusher-js 8.6.0 的固定发布文件及 MIT 许可，本地提供资源。 [Laravel 广播](https://laravel.com/framework/docs/13.x/broadcasting#authorizing-channels) · [Filament 数据库通知](https://filamentphp.com/docs/5.x/notifications/database-notifications#using-echo-to-receive-new-database-notifications-with-websockets) · [pusher-js v8.6.0](https://github.com/pusher/pusher-js/tree/v8.6.0)
+
+上游 Reverb 用显式开关启用扩展。本项目支持同名开关覆盖，同时在提供非空 Redis URL 或主机且开关未设置时自动扩展。单节点默认采用进程内路由，客户端收到创建事件或重新订阅时从数据库读取历史。
+
+Windows Rust 1.95.0 隔离构建通过。真实 SQLite 迁移、欢迎页入口、同源客户端资源、访客请求拒绝、平台 CLI 写入和单节点实时事件通过。通过隔离登录路由调用真实 Web Session Guard，三名用户分别验证聊天室渲染、公开房间消息、双向可查私信和实时定向投递，以及第三方频道授权、私信查询、平台发信与跨用户读取限制。两独立 Reverb Artisan 进程通过隔离 Redis 8 镜像验收环境地址自动扩展、定向发送、在线成员、缓存频道和用户跨节点重连。配置检查覆盖未配置、空值、URL、主机和两种显式开关。浏览器手动交互及生产多机仍待验收。

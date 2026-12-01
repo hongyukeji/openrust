@@ -53,7 +53,7 @@ impl HomeController {
 
     async fn welcome(request: &mut Request) -> Result<Response, HttpError> {
         let locale = App::current_locale()?;
-        let page = view("welcome");
+        let page = view("welcome").with("chat_enabled", cfg!(feature = "chat"));
         let mut headers = HeaderMap::new();
         headers.insert("content-language", locale.parse()?);
         Response::view(StatusCode::OK, page, headers, request).await

@@ -105,6 +105,10 @@ fn generate_migrations(root: &Path, output: &Path) -> io::Result<()> {
 
         let relative = format!("{MIGRATIONS}/{stem}.rs");
         let source = source_path(&path)?;
+        if stem == "2026_12_01_000000_create_chat_tables" {
+            writeln!(modules, "#[cfg(feature = \"chat\")]").unwrap();
+            writeln!(entries, "        #[cfg(feature = \"chat\")]").unwrap();
+        }
         writeln!(modules, "#[path = {source:?}]\nmod migration_{stem};").unwrap();
         writeln!(
             entries,
