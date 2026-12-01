@@ -1569,6 +1569,9 @@ impl TextProvider for OpenAiTextProvider {
                 let data = response
                     .json::<Value>()
                     .map_err(|_| AiError::InvalidResponse)?;
+                if tokenizer == Some("tokenizers/estimate-token-count") && !data["error"].is_null() {
+                    return Err(AiError::InvalidResponse);
+                }
                 let count = if xai {
                     data["token_ids"]
                         .as_array()

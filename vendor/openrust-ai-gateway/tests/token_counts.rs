@@ -1638,8 +1638,10 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
                 assert_eq!(body["messages"], json!([
                     {"role":"user","content":"Lookup"},
                     {"role":"assistant","content":null,"tool_calls":[
-                        {"id":"call_kimi","type":"function","function":{"name":"lookup","arguments":"{}"}}
+                        {"id":"call_kimi","type":"function","function":{"name":"lookup","arguments":"{}"}},
+                        {"id":"call_other","type":"function","function":{"name":"lookup","arguments":"{}"}}
                     ]},
+                    {"role":"tool","tool_call_id":"call_other","content":"second"},
                     {"role":"tool","tool_call_id":"call_kimi","content":" found "}
                 ]));
                 return ([(http::header::CONTENT_TYPE, "application/json")],
@@ -1652,6 +1654,7 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
                 "zero" => json!({"data":{"total_tokens":0}}),
                 "negative" => json!({"data":{"total_tokens":-1}}),
                 "missing" => json!({"data":{}}),
+                "conflicting" => json!({"data":{"total_tokens":8},"error":{"message":"private upstream detail"}}),
                 _ => panic!("意外的计数输入"),
             };
             ([(http::header::CONTENT_TYPE, "application/json")], response.to_string())
@@ -1672,6 +1675,7 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
             ("kimi-count", "zero", StatusCode::OK, Some(0)),
             ("kimi-count", "negative", StatusCode::BAD_GATEWAY, None),
             ("kimi-count", "missing", StatusCode::BAD_GATEWAY, None),
+            ("kimi-count", "conflicting", StatusCode::BAD_GATEWAY, None),
             ("kimi-default", "blocked", StatusCode::BAD_REQUEST, None),
         ] {
             let body = if responses {
@@ -1688,6 +1692,8 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
             if let Some(count) = count {
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
                 assert_eq!(response.json::<Value>()?["input_tokens"], count);
+            } else if text == "conflicting" {
+                assert!(!response.json::<Value>()?.to_string().contains("private upstream detail"));
             }
         }
         let history = json!([
@@ -1714,15 +1720,19 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
                 json!({"model":"kimi-count","input":[
                     {"role":"user","content":"Lookup"},
                     {"type":"function_call","name":"lookup","call_id":"call_kimi","arguments":"{}"},
+                    {"type":"function_call","name":"lookup","call_id":"call_other","arguments":"{}"},
+                    {"type":"function_call_output","call_id":"call_other","output":"second"},
                     {"type":"function_call_output","call_id":call_id,"output":" found "}
                 ]})
             } else {
                 json!({"model":"kimi-count","messages":[
                     {"role":"user","content":"Lookup"},
                     {"role":"assistant","content":[
-                        {"type":"tool_use","name":"lookup","id":"call_kimi","input":{}}
+                        {"type":"tool_use","name":"lookup","id":"call_kimi","input":{}},
+                        {"type":"tool_use","name":"lookup","id":"call_other","input":{}}
                     ]},
                     {"role":"user","content":[
+                        {"type":"tool_result","tool_use_id":"call_other","content":"second"},
                         {"type":"tool_result","tool_use_id":call_id,"content":" found "}
                     ]}
                 ]})
@@ -1787,7 +1797,7 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
     let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(rows.len(), 16);
+    assert_eq!(rows.len(), 18);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizers/estimate-token-count"
             && row["context"]["input_tokens"].is_null()
