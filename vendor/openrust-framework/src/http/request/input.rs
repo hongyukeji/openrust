@@ -12,7 +12,7 @@ use super::{query, variables::VariableBag};
 
 mod mutation;
 
-const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const DEFAULT_BODY_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TEXT_FIELD_BYTES: usize = 1024 * 1024;
 const MAX_FIELDS: usize = 1024;
 
@@ -695,17 +695,18 @@ impl Request {
 
     /// Returns a bounded copy-on-write view of the original body bytes.
     pub async fn body_bytes(&mut self) -> Result<Bytes, HttpError> {
-        if let Some(bytes) = self.prepare_body_read(MAX_BODY_BYTES)? {
+        let limit = self.body_limit;
+        if let Some(bytes) = self.prepare_body_read(limit)? {
             return Ok(bytes);
         }
-        let result = collect(self.take_body(), MAX_BODY_BYTES).await;
+        let result = collect(self.take_body(), limit).await;
         self.finish_body_read(result)
     }
 
     /// 有界读取原始正文并复用缓存；较小限制同样适用于已读取的正文。
     /// 不提高框架的全局上限；流读取失败后原始正文不可重试。
     pub async fn body_bytes_with_limit(&mut self, limit: usize) -> Result<Bytes, HttpError> {
-        let limit = limit.min(MAX_BODY_BYTES);
+        let limit = limit.min(self.body_limit);
         if let Some(bytes) = self.prepare_body_read(limit)? {
             return Ok(bytes);
         }
@@ -752,7 +753,13 @@ impl Request {
     }
 
     pub(crate) fn declared_body_exceeds_limit(&self) -> bool {
-        self.declared_body_exceeds(self.streaming_body_limit.unwrap_or(MAX_BODY_BYTES))
+        self.declared_body_exceeds(self.streaming_body_limit.unwrap_or(self.body_limit))
+    }
+
+    pub(crate) fn configure_body_limit(&mut self, configured: Option<u64>) {
+        self.body_limit = configured
+            .and_then(|bytes| usize::try_from(bytes).ok())
+            .unwrap_or(DEFAULT_BODY_BYTES);
     }
 
     /// 读取路由已显式启用的一次性字节流，并对实际读取字节执行上限。

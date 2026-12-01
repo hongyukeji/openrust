@@ -55,6 +55,8 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         */
         "env": get(env, "APP_ENV", "production")?,
         "debug": get(env, "APP_DEBUG", false)?,
+        // 请求缓冲与输入解析的正文上限，单位为字节。
+        "request_body_limit": get(env, "APP_REQUEST_BODY_LIMIT", 8 * 1024 * 1024)?,
 
         /*
         |--------------------------------------------------------------------------

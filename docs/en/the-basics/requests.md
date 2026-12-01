@@ -57,7 +57,7 @@ OpenRust preserves the body bytes for subsequent reads after successful collecti
 
 ### Request Boundaries {#request-boundaries}
 
-The kernel rejects a path with invalid UTF-8 after percent decoding with HTTP 400. A declared `Content-Length` over 8 MiB returns HTTP 413 before the framework reads the body. When the framework collects a body for input parsing or `body_bytes()`, the actual bytes are also capped at 8 MiB, including chunked requests.
+The kernel rejects a path with invalid UTF-8 after percent decoding with HTTP 400. A declared `Content-Length` above the configured limit returns HTTP 413 before the framework reads the body. The application setting `app.request_body_limit` takes a byte count. In the default application, set it with `APP_REQUEST_BODY_LIMIT`. Buffered input, including chunked requests, uses this limit. Streaming routes use their explicit limit. The bundled Nginx configuration defaults to 8 MiB. Adjust `client_max_body_size` if you raise the limit for requests sent through that proxy.
 
 ### Typed Input Values
 
@@ -162,7 +162,7 @@ With repeated `Accept` header fields, the first field is used, as in the pinned 
 
 The HTTP server passes each owned transport request to `Kernel::handle_transport`, which constructs the framework request with `Request::from(native)`. The kernel applies trusted proxies and method overrides within that request’s lifecycle.
 
-For interoperability with Rust HTTP libraries, convert an owned `http::Request<Body>` using `Request::from(native)` and move it back with `into()`. Ownership conversion moves the current body stream along with its headers, protocol version and extensions. Inside a route, use `request.to_http_request().await?` for an independent native request with a buffered body. It uses the same 8 MiB limit as framework input, and the body remains available to the framework request.
+For interoperability with Rust HTTP libraries, convert an owned `http::Request<Body>` using `Request::from(native)` and move it back with `into()`. Ownership conversion moves the current body stream along with its headers, protocol version and extensions. Inside a route, use `request.to_http_request().await?` for an independent native request with a buffered body. It uses the application's buffered body limit, and the body remains available to the framework request.
 
 The native request uses the transport URI from `original_uri()` and the effective method from `method()`, including any method override. Use `uri()` for the framework URI after trusted-proxy processing and `get_real_method()` for the original method. `version()` and `extensions()` read the corresponding transport metadata.
 

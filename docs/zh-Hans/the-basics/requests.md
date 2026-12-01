@@ -57,7 +57,7 @@ OpenRust 成功读取正文后保留原始字节，供后续读取。默认上�
 
 ### 请求边界 {#request-boundaries}
 
-路径经百分号解码后若不是有效 UTF-8，HTTP 内核返回 400。声明的 `Content-Length` 超过 8 MiB 时，框架在读取正文前返回 HTTP 413。框架为输入解析或 `body_bytes()` 收集正文时，实际读取量也以 8 MiB 为上限，包括分块传输的请求。
+路径经百分号解码后若不是有效 UTF-8，HTTP 内核返回 400。声明的 `Content-Length` 超过配置上限时，框架在读取正文前返回 HTTP 413。`app.request_body_limit` 以字节为单位，默认应用可通过 `APP_REQUEST_BODY_LIMIT` 设置。缓冲读取包含分块传输的请求，流式路由使用显式指定的上限。随项目提供的 Nginx 配置默认为 8 MiB，提高经代理的请求上限时需同步调整 `client_max_body_size`。
 
 ### 类型化输入
 
@@ -162,7 +162,7 @@ let ips = Request::ips()?; // Vec<std::net::IpAddr>
 
 HTTP 服务将每个原生请求交给 `Kernel::handle_transport`，由它调用 `Request::from(native)` 建立框架请求。可信代理处理和方法覆盖都在本次请求的生命周期内执行。
 
-与 Rust HTTP 库互操作时，用 `Request::from(native)` 接收拥有所有权的 `http::Request<Body>`，用 `into()` 转回原生请求。所有权转换会移动当前正文流、请求头、协议版本和扩展。在路由中用 `request.to_http_request().await?` 创建带缓冲正文的独立原生请求。它使用框架输入的 8 MiB 限额，框架请求仍可读取正文。
+与 Rust HTTP 库互操作时，用 `Request::from(native)` 接收拥有所有权的 `http::Request<Body>`，用 `into()` 转回原生请求。所有权转换会移动当前正文流、请求头、协议版本和扩展。在路由中用 `request.to_http_request().await?` 创建带缓冲正文的独立原生请求。它使用应用的缓冲正文上限，框架请求仍可读取正文。
 
 原生请求携带 `original_uri()` 返回的传输 URI，以及 `method()` 返回的生效方法，包括方法覆盖后的结果。用 `uri()` 读取可信代理处理后的框架 URI，用 `get_real_method()` 读取原始方法。`version()` 和 `extensions()` 读取对应的传输元数据。
 

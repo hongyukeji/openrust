@@ -92,6 +92,57 @@ async fn zero_budget_accepts_only_an_empty_body() {
 use futures_util::StreamExt as _;
 
 #[tokio::test]
+async fn application_body_budget_applies_to_declared_and_streamed_bodies() {
+    use openrust::{
+        contracts::http::Kernel as _,
+        foundation::{Application, configuration::Routing, http::Kernel},
+        http::{HttpFuture, Response, StatusCode},
+        routing::{Router, RoutingError},
+    };
+    use serde_json::json;
+
+    fn echo(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let bytes = request.body_bytes().await?;
+            Response::json(StatusCode::OK, json!(bytes.len()))
+        })
+    }
+    fn routes(_: &Application) -> Result<Router, RoutingError> {
+        let mut router = Router::new();
+        router.post("/", echo)?;
+        Ok(router)
+    }
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"locale":"en", "fallback_locale":"en", "request_body_limit":8}),
+            )]
+            .into())
+        })
+        .with_routing(Routing::new(routes))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let mut declared = request(Body::empty(), Some("9"));
+    declared.set_method(http::Method::POST);
+    assert_eq!(
+        kernel.handle(&mut declared).await.status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    for (chunks, status) in [(2, StatusCode::OK), (3, StatusCode::PAYLOAD_TOO_LARGE)] {
+        let body = Body::from_stream(stream::iter(
+            (0..chunks).map(|_| Ok::<_, std::io::Error>(vec![b'x'; 4])),
+        ));
+        let mut streamed = request(body, None);
+        streamed.set_method(http::Method::POST);
+        assert_eq!(kernel.handle(&mut streamed).await.status(), status);
+    }
+}
+
+#[tokio::test]
 async fn cancelled_read_never_turns_a_consumed_stream_into_an_empty_retry() {
     let body = Body::from_stream(stream::once(std::future::pending::<
         Result<Vec<u8>, std::io::Error>,

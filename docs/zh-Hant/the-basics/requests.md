@@ -57,7 +57,7 @@ OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。預�
 
 ### 請求邊界 {#request-boundaries}
 
-路徑經百分號解碼後若不是有效 UTF-8，HTTP 核心回傳 400。宣告的 `Content-Length` 超過 8 MiB 時，框架在讀取本文前回傳 HTTP 413。框架為輸入解析或 `body_bytes()` 收集本文時，實際讀取量也以 8 MiB 為上限，包括分塊傳輸的請求。
+路徑經百分號解碼後若不是有效 UTF-8，HTTP 核心回傳 400。宣告的 `Content-Length` 超過設定上限時，框架在讀取本文前回傳 HTTP 413。`app.request_body_limit` 以位元組為單位，預設應用程式可透過 `APP_REQUEST_BODY_LIMIT` 設定。緩衝讀取包含分塊傳輸的請求，串流路由使用明確指定的上限。專案隨附的 Nginx 設定預設為 8 MiB，提高經代理的請求上限時需同步調整 `client_max_body_size`。
 
 ### 型別化輸入
 
@@ -162,7 +162,7 @@ let ips = Request::ips()?; // Vec<std::net::IpAddr>
 
 HTTP 伺服器將每個原生請求交給 `Kernel::handle_transport`，由它呼叫 `Request::from(native)` 建立框架請求。受信任代理與方法覆寫都在本次請求的生命週期內處理。
 
-與 Rust HTTP 函式庫互操作時，用 `Request::from(native)` 接收擁有所有權的 `http::Request<Body>`，用 `into()` 轉回原生請求。所有權轉換會移動目前的本文串流、請求標頭、協定版本和擴充資料。在路由中用 `request.to_http_request().await?` 建立具有緩衝本文的獨立原生請求。它採用框架輸入的 8 MiB 限額，框架請求仍可讀取本文。
+與 Rust HTTP 函式庫互操作時，用 `Request::from(native)` 接收擁有所有權的 `http::Request<Body>`，用 `into()` 轉回原生請求。所有權轉換會移動目前的本文串流、請求標頭、協定版本和擴充資料。在路由中用 `request.to_http_request().await?` 建立具有緩衝本文的獨立原生請求。它採用應用程式的緩衝本文上限，框架請求仍可讀取本文。
 
 原生請求攜帶 `original_uri()` 傳回的傳輸 URI，以及 `method()` 傳回的生效方法，包含方法覆寫後的結果。用 `uri()` 讀取可信代理處理後的框架 URI，用 `get_real_method()` 讀取原始方法。`version()` 和 `extensions()` 讀取對應的傳輸中繼資料。
 
