@@ -1334,6 +1334,8 @@ C51 完成具名去重回调的独立 Worker 复验。Windows x64、Rust 1.95.0 
 
 C52 的缓冲正文上限可通过 `app.request_body_limit` 配置，默认应用读取 `APP_REQUEST_BODY_LIMIT`，默认值为 8 MiB。固定 Laravel 从 PHP 的 post_max_size 读取声明正文上限，Rust 同时约束读取到的实际字节。显式流式路由采用自己的上限。三语文档记录 Nginx 对应设置。Windows x64、Rust 1.95.0 的请求正文套件 7 项通过，覆盖应用内核的自定义 Content-Length 拒绝、无声明长度的分块输入边界、提前终止及部分读取。首轮构建触及磁盘停线，经项目守卫清理后重跑通过。三语内容检查通过。字段和文本上限、默认应用环境变量运行验收及真实反向代理复验待续。日志见 `target/tmp/eloquent-raw/request-configurable-body-limit-retry.log`。[固定 Laravel ValidatePostSize](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Http/Middleware/ValidatePostSize.php#L18)
 
+C52 已补查询、URL 编码表单和 multipart 表单的字段数配置，以及 multipart 单个文本字段的字节上限。默认分别为 1024 个字段和 1 MiB，multipart 文件部分计入字段数。PHP 的 max_input_vars 按来源截断多余字段，OpenRust 沿用超限返回 413 的行为。Windows x64、Rust 1.95.0 下，请求正文和查询套件共 11 项通过，应用内核覆盖字段边界、重复键计数及多字节文本。三语内容检查通过。默认应用环境变量和实际反向代理仍待运行验收。日志见 `target/tmp/eloquent-raw/request-configurable-field-limits.log`。[PHP 输入变量限制](https://www.php.net/manual/en/info.configuration.php#ini.max-input-vars)
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

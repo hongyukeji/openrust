@@ -57,6 +57,8 @@ pub(super) fn load(env: &Environment) -> Result<Loaded<'_>, ConfigError> {
         "debug": get(env, "APP_DEBUG", false)?,
         // 请求缓冲与输入解析的正文上限，单位为字节。
         "request_body_limit": get(env, "APP_REQUEST_BODY_LIMIT", 8 * 1024 * 1024)?,
+        "request_field_limit": get(env, "APP_REQUEST_FIELD_LIMIT", 1024)?,
+        "request_multipart_text_limit": get(env, "APP_REQUEST_MULTIPART_TEXT_LIMIT", 1024 * 1024)?,
 
         /*
         |--------------------------------------------------------------------------

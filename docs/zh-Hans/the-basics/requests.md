@@ -59,6 +59,8 @@ OpenRust 成功读取正文后保留原始字节，供后续读取。默认上�
 
 路径经百分号解码后若不是有效 UTF-8，HTTP 内核返回 400。声明的 `Content-Length` 超过配置上限时，框架在读取正文前返回 HTTP 413。`app.request_body_limit` 以字节为单位，默认应用可通过 `APP_REQUEST_BODY_LIMIT` 设置。缓冲读取包含分块传输的请求，流式路由使用显式指定的上限。随项目提供的 Nginx 配置默认为 8 MiB，提高经代理的请求上限时需同步调整 `client_max_body_size`。
 
+`APP_REQUEST_FIELD_LIMIT` 默认 1024，分别限制查询字符串、URL 编码表单和 multipart 表单中的字段数。multipart 文件部分计入字段数。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 默认每个 multipart 文本部分 1 MiB，以字节计。超限时返回 HTTP 413。对应的应用配置键为 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
+
 ### 类型化输入
 
 用 `request.integer("page").await?`、`request.float("price").await?`、`request.boolean("remember").await?` 或 `request.string("name").await?` 读取。缺失时分别使用 `0`、`0.0`、`false` 和空字符串。自定义默认值用 `integer_or("page", 1)`、`float_or("price", 1.25)`、`boolean_or("remember", true)` 或 `string_or("name", "访客")`，再加 `.await?`。显式 null 不会被普通默认值替换，而是按原有规则转换。

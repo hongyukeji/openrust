@@ -59,6 +59,8 @@ OpenRust preserves the body bytes for subsequent reads after successful collecti
 
 The kernel rejects a path with invalid UTF-8 after percent decoding with HTTP 400. A declared `Content-Length` above the configured limit returns HTTP 413 before the framework reads the body. The application setting `app.request_body_limit` takes a byte count. In the default application, set it with `APP_REQUEST_BODY_LIMIT`. Buffered input, including chunked requests, uses this limit. Streaming routes use their explicit limit. The bundled Nginx configuration defaults to 8 MiB. Adjust `client_max_body_size` if you raise the limit for requests sent through that proxy.
 
+`APP_REQUEST_FIELD_LIMIT` defaults to 1024 fields and applies separately to the query string, URL-encoded form, and multipart form. Multipart file parts count toward the field limit. `APP_REQUEST_MULTIPART_TEXT_LIMIT` defaults to 1 MiB per multipart text part and measures bytes. Both limits return HTTP 413 when exceeded. Their application keys are `app.request_field_limit` and `app.request_multipart_text_limit`.
+
 ### Typed Input Values
 
 Use `request.integer("page").await?`, `request.float("price").await?`, `request.boolean("remember").await?`, or `request.string("name").await?`. Missing values use `0`, `0.0`, `false`, and an empty string respectively. Custom defaults use `integer_or("page", 1)`, `float_or("price", 1.25)`, `boolean_or("remember", true)`, or `string_or("name", "Guest")`, followed by `.await?`. Defaults do not replace explicit null; ordinary conversions still apply to present values.

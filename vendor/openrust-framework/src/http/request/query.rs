@@ -5,31 +5,39 @@ use crate::http::HttpError;
 use super::variables::VariableBag;
 
 const MAX_QUERY_BYTES: usize = 16 * 1024;
-const MAX_FIELDS: usize = 1024;
+pub(super) const DEFAULT_FIELD_LIMIT: usize = 1024;
 
 pub(crate) fn parse(raw: &str) -> Result<Value, HttpError> {
+    parse_with_limit(raw, DEFAULT_FIELD_LIMIT)
+}
+
+pub(super) fn parse_with_limit(raw: &str, field_limit: usize) -> Result<Value, HttpError> {
     if raw.len() > MAX_QUERY_BYTES {
         return Err(HttpError::PayloadTooLarge);
     }
-    parse_form(raw.split('\0').next().unwrap_or_default())
+    parse_form_with_limit(raw.split('\0').next().unwrap_or_default(), field_limit)
 }
 
 pub(crate) fn parse_uri(raw: &str) -> Result<Value, HttpError> {
     if raw.len() > MAX_QUERY_BYTES {
         return Err(HttpError::PayloadTooLarge);
     }
-    parse_pairs(raw, QueryMode::Uri)
+    parse_pairs(raw, QueryMode::Uri, DEFAULT_FIELD_LIMIT)
 }
 
 pub(crate) fn parse_form(raw: &str) -> Result<Value, HttpError> {
-    parse_pairs(raw, QueryMode::Form)
+    parse_form_with_limit(raw, DEFAULT_FIELD_LIMIT)
+}
+
+pub(super) fn parse_form_with_limit(raw: &str, field_limit: usize) -> Result<Value, HttpError> {
+    parse_pairs(raw, QueryMode::Form, field_limit)
 }
 
 pub(super) fn parse_canonical(raw: &str) -> Result<Value, HttpError> {
     if raw.len() > MAX_QUERY_BYTES {
         return Err(HttpError::PayloadTooLarge);
     }
-    parse_pairs(raw, QueryMode::Canonical)
+    parse_pairs(raw, QueryMode::Canonical, DEFAULT_FIELD_LIMIT)
 }
 
 enum QueryMode {
@@ -38,11 +46,11 @@ enum QueryMode {
     Canonical,
 }
 
-fn parse_pairs(raw: &str, mode: QueryMode) -> Result<Value, HttpError> {
+fn parse_pairs(raw: &str, mode: QueryMode, field_limit: usize) -> Result<Value, HttpError> {
     let form_encoding = !matches!(mode, QueryMode::Uri);
     let mut bag = VariableBag::default();
     for (count, pair) in raw.split('&').filter(|pair| !pair.is_empty()).enumerate() {
-        if count >= MAX_FIELDS {
+        if count >= field_limit {
             return Err(HttpError::PayloadTooLarge);
         }
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));

@@ -143,6 +143,85 @@ async fn application_body_budget_applies_to_declared_and_streamed_bodies() {
 }
 
 #[tokio::test]
+async fn application_field_budgets_cover_query_form_and_multipart() {
+    use openrust::{
+        contracts::http::Kernel as _,
+        foundation::{Application, configuration::Routing, http::Kernel},
+        http::{HttpFuture, Response, StatusCode},
+        routing::{Router, RoutingError},
+    };
+    use serde_json::json;
+
+    fn input(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+        Box::pin(async move {
+            request.input(None).await?;
+            Ok(Response::empty(StatusCode::NO_CONTENT))
+        })
+    }
+    fn routes(_: &Application) -> Result<Router, RoutingError> {
+        let mut router = Router::new();
+        router.post("/", input)?;
+        Ok(router)
+    }
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({
+                    "locale":"en", "fallback_locale":"en",
+                    "request_field_limit":2, "request_multipart_text_limit":4
+                }),
+            )]
+            .into())
+        })
+        .with_routing(Routing::new(routes))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let multipart = |fields: &[&str]| {
+        fields
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                format!(
+                    "--test\r\nContent-Disposition: form-data; name=\"f{index}\"\r\n\r\n{value}\r\n"
+                )
+            })
+            .collect::<String>()
+            + "--test--\r\n"
+    };
+    let form = "application/x-www-form-urlencoded";
+    let parts = "multipart/form-data; boundary=test";
+    for (uri, media, body, accepted) in [
+        ("/?a=1&b=2", form, "a=1&b=2".into(), true),
+        ("/?a=1&b=2&c=3", form, String::new(), false),
+        ("/", form, "a=1&a=2&a=3".into(), false),
+        ("/", parts, multipart(&["éé", "abcd"]), true),
+        ("/", parts, multipart(&["ééx"]), false),
+        ("/", parts, multipart(&["a", "b", "c"]), false),
+    ] {
+        let mut request = Request::from(
+            http::Request::post(uri)
+                .header("content-type", media)
+                .body(Body::from(body))
+                .unwrap(),
+        );
+        let expected = if accepted {
+            StatusCode::NO_CONTENT
+        } else {
+            StatusCode::PAYLOAD_TOO_LARGE
+        };
+        assert_eq!(
+            kernel.handle(&mut request).await.status(),
+            expected,
+            "{uri} {media}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn cancelled_read_never_turns_a_consumed_stream_into_an_empty_retry() {
     let body = Body::from_stream(stream::once(std::future::pending::<
         Result<Vec<u8>, std::io::Error>,

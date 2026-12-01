@@ -59,6 +59,8 @@ OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。預�
 
 路徑經百分號解碼後若不是有效 UTF-8，HTTP 核心回傳 400。宣告的 `Content-Length` 超過設定上限時，框架在讀取本文前回傳 HTTP 413。`app.request_body_limit` 以位元組為單位，預設應用程式可透過 `APP_REQUEST_BODY_LIMIT` 設定。緩衝讀取包含分塊傳輸的請求，串流路由使用明確指定的上限。專案隨附的 Nginx 設定預設為 8 MiB，提高經代理的請求上限時需同步調整 `client_max_body_size`。
 
+`APP_REQUEST_FIELD_LIMIT` 預設為 1024，分別限制查詢字串、URL 編碼表單和 multipart 表單中的欄位數。multipart 檔案部分計入欄位數。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 預設每個 multipart 文字部分為 1 MiB，以位元組計。超出上限會傳回 HTTP 413。對應的應用程式設定鍵為 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
+
 ### 型別化輸入
 
 用 `request.integer("page").await?`、`request.float("price").await?`、`request.boolean("remember").await?` 或 `request.string("name").await?` 讀取。缺少值時分別使用 `0`、`0.0`、`false` 和空字串。自訂預設值用 `integer_or("page", 1)`、`float_or("price", 1.25)`、`boolean_or("remember", true)` 或 `string_or("name", "訪客")`，再加 `.await?`。明確的 null 不會被一般預設值取代，而是依原有規則轉換。

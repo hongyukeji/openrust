@@ -72,6 +72,8 @@ pub struct Request {
     session: Option<crate::session::Store>,
     raw_input: input::RawBody,
     pub(crate) body_limit: usize,
+    field_limit: usize,
+    multipart_text_limit: usize,
     pub(crate) streaming_body_limit: Option<usize>,
     payload_input: Option<Result<input::Payload, input::InputFailure>>,
     form_input: Option<serde_json::Value>,
@@ -112,6 +114,8 @@ impl Request {
             session: None,
             raw_input: input::RawBody::Unread,
             body_limit: input::DEFAULT_BODY_BYTES,
+            field_limit: query::DEFAULT_FIELD_LIMIT,
+            multipart_text_limit: input::DEFAULT_MULTIPART_TEXT_BYTES,
             streaming_body_limit: None,
             payload_input: None,
             form_input: None,
@@ -198,7 +202,8 @@ impl Request {
         if let Some(values) = self.query_input.as_ref().or_else(|| self.query_cache.get()) {
             return Ok(values);
         }
-        let parsed = query::parse(self.uri().query().unwrap_or_default())?;
+        let parsed =
+            query::parse_with_limit(self.uri().query().unwrap_or_default(), self.field_limit)?;
         Ok(self.query_cache.get_or_init(|| parsed))
     }
 

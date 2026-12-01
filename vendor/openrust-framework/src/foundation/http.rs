@@ -418,12 +418,11 @@ impl http::Kernel for Kernel {
                 let previous_exceptions = request
                     .exceptions
                     .replace(Arc::downgrade(&self.application.container_handle()));
-                request.configure_body_limit(
+                request.configure_input_limits(
                     self.application
                         .config()
                         .ok()
-                        .and_then(|config| config.get("app.request_body_limit"))
-                        .and_then(|value| value.as_u64()),
+                        .and_then(|config| config.get("app")),
                 );
                 if let Some(router) = &self.routes {
                     router.prepare_streaming_body(request);

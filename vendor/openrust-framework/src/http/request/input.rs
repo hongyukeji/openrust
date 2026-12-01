@@ -13,8 +13,7 @@ use super::{query, variables::VariableBag};
 mod mutation;
 
 pub(super) const DEFAULT_BODY_BYTES: usize = 8 * 1024 * 1024;
-const MAX_TEXT_FIELD_BYTES: usize = 1024 * 1024;
-const MAX_FIELDS: usize = 1024;
+pub(super) const DEFAULT_MULTIPART_TEXT_BYTES: usize = 1024 * 1024;
 
 #[derive(Clone, Copy)]
 pub(super) enum InputFailure {
@@ -756,10 +755,23 @@ impl Request {
         self.declared_body_exceeds(self.streaming_body_limit.unwrap_or(self.body_limit))
     }
 
-    pub(crate) fn configure_body_limit(&mut self, configured: Option<u64>) {
-        self.body_limit = configured
-            .and_then(|bytes| usize::try_from(bytes).ok())
-            .unwrap_or(DEFAULT_BODY_BYTES);
+    pub(crate) fn configure_input_limits(&mut self, config: Option<Value>) {
+        let limit = |name, default| {
+            config
+                .as_ref()
+                .and_then(|config| config.get(name))
+                .and_then(Value::as_u64)
+                .and_then(|value| usize::try_from(value).ok())
+                .unwrap_or(default)
+        };
+        self.body_limit = limit("request_body_limit", DEFAULT_BODY_BYTES);
+        let fields = limit("request_field_limit", query::DEFAULT_FIELD_LIMIT);
+        if fields != self.field_limit {
+            self.query_cache.take();
+        }
+        self.field_limit = fields;
+        self.multipart_text_limit =
+            limit("request_multipart_text_limit", DEFAULT_MULTIPART_TEXT_BYTES);
     }
 
     /// 读取路由已显式启用的一次性字节流，并对实际读取字节执行上限。
@@ -872,7 +884,7 @@ impl Request {
             "application/x-www-form-urlencoded" => {
                 let bytes = self.body_bytes().await?;
                 let raw = std::str::from_utf8(&bytes).map_err(|_| InputFailure::Invalid)?;
-                let fields = query::parse_form(raw)?;
+                let fields = query::parse_form_with_limit(raw, self.field_limit)?;
                 Ok(Payload::fields(fields))
             }
             "multipart/form-data" => {
@@ -880,7 +892,13 @@ impl Request {
                 let boundary =
                     multer::parse_boundary(self.header("content-type")?.unwrap_or_default())
                         .map_err(multipart_error)?;
-                parse_multipart(bytes, &boundary).await
+                parse_multipart(
+                    bytes,
+                    &boundary,
+                    self.field_limit,
+                    self.multipart_text_limit,
+                )
+                .await
             }
             _ => Ok(Payload::fields(empty())),
         }
@@ -923,7 +941,12 @@ fn parse_json(raw: &[u8]) -> Result<Value, InputFailure> {
     }
 }
 
-async fn parse_multipart(bytes: Bytes, boundary: &str) -> Result<Payload, InputFailure> {
+async fn parse_multipart(
+    bytes: Bytes,
+    boundary: &str,
+    field_limit: usize,
+    text_limit: usize,
+) -> Result<Payload, InputFailure> {
     let stream = stream::once(async move { Ok::<_, std::io::Error>(bytes) });
     let mut multipart = multer::Multipart::new(stream, boundary);
     let mut fields = VariableBag::default();
@@ -933,7 +956,7 @@ async fn parse_multipart(bytes: Bytes, boundary: &str) -> Result<Payload, InputF
     let mut count = 0;
     while let Some(field) = multipart.next_field().await.map_err(multipart_error)? {
         count += 1;
-        if count > MAX_FIELDS {
+        if count > field_limit {
             return Err(InputFailure::Limit);
         }
         let name = field.name().ok_or(InputFailure::Invalid)?.to_owned();
@@ -949,7 +972,7 @@ async fn parse_multipart(bytes: Bytes, boundary: &str) -> Result<Payload, InputF
                 files.push(UploadedFile::from_bytes(filename, media, bytes));
             }
         } else {
-            if bytes.len() > MAX_TEXT_FIELD_BYTES {
+            if bytes.len() > text_limit {
                 return Err(InputFailure::Limit);
             }
             let value = String::from_utf8(bytes.to_vec()).map_err(|_| InputFailure::Invalid)?;
