@@ -56,4 +56,6 @@
 
 使用 f5935e555e7c3a2e151ccecc2638ad4e6511d1fd 的双特性夹具，在 Windows x64、Rust 1.95.0 和 SQLite 上执行路由套件。故意退出的 HTTP 子进程在 Windows 上返回连接重置。脚本现在同时识别连接重置和无响应断开，并继续核对约定的退出码和事务持久状态。复跑通过原子入队两个退出点、处理租约、已签名事件去重、待关联延期和唤醒、摘要去重、无签名提示及验签证据。
 
-全套在私有附件阶段停于暂存记录数量检查。当前 Windows 本地存储驱动拒绝带显式可见性的写入，而附件存储显式请求私有可见性。复验还需满足 Windows 上的私有存储契约。原始失败和复跑记录分别位于 target/tmp/webhook-recovery-win/routes-sqlite.log 和 routes-sqlite-retry.log。其余路由套件和跨库复跑保持待验。
+该制品在私有附件阶段停于暂存记录数量检查。当时的 Windows 本地存储驱动拒绝带显式可见性的写入，而附件存储显式请求私有可见性。原始失败和复跑记录分别位于 `target/tmp/webhook-recovery-win/routes-sqlite.log` 和 `routes-sqlite-retry.log`。后续三库复验见[私有附件验收](attachment-storage.md#windows-本地私有附件)。
+
+使用 [Windows SQLite 拓扑复验](topology.md#windows-x64-固定源码数据库队列复验)的同一修复后制品执行当前 `webhooks_routes_acceptance.py`，整套返回 0，覆盖 139 次真实 HTTP 和 86 次独立 Worker。私有附件阶段通过 7 次 HTTP 和 3 次 Worker，同轮验证租约接管、去重、延期、丢失任务恢复和受控重放。日志见 `target/tmp/webhook-recovery-win/routes-direct-win-sqlite.log`。最终 Release 与目标平台组合继续按交付门禁复验。
