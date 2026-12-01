@@ -967,6 +967,62 @@ async fn send(
 }
 
 #[tokio::test]
+async fn responses_create_localizes_state_validation_before_forwarding() -> TestResult {
+    use openrust::http::client::Factory;
+
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(config)
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=caller-fixture\nCALLER_LIMITED=limited-fixture\nOPENAI_API_KEY=upstream-fixture\n",
+    )?;
+    app.boot().await?;
+    app.app().make::<Factory>().await?.fake(|_| {
+        panic!("无效的 Responses 请求不应转发");
+    });
+    let cases = [
+        (json!({"background":"true"}), "response_background_boolean"),
+        (json!({"background":true,"background_options":{"unknown":true}}), "response_background_options_unknown"),
+        (json!({"background":true,"background_options":{"completion_window":"1h"}}), "response_completion_window_invalid"),
+        (json!({"background":true,"background_options":{"continuation_id":""}}), "response_continuation_id_invalid"),
+        (json!({"background":false,"background_options":{}}), "response_background_options_invalid"),
+        (json!({"background":true,"background_options":{"completion_window":"2h"},"stream":true}), "response_completion_window_stream"),
+        (json!({"background":true,"background_options":{"completion_window":"8h"},"service_tier":"priority"}), "response_completion_window_tier"),
+        (json!({"store":"true"}), "response_store_boolean"),
+        (json!({"previous_response_id":"upstream-private-id"}), "response_previous_id_invalid"),
+        (json!({"store":true}), "response_state_disabled"),
+    ];
+    let catalogs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("lang");
+    for locale in [
+        "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
+        "vi", "zh-Hans", "zh-Hant", "sv",
+    ] {
+        let catalog = if locale == "sv" { "en" } else { locale };
+        let messages: Value =
+            serde_json::from_slice(&fs::read(catalogs.join(catalog).join("errors.json"))?)?;
+        for (fields, key) in &cases {
+            let mut body = json!({"model":"public-responses","input":"fixture"});
+            body.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+            let request = http::Request::post("/v1/responses")
+                .header("authorization", "Bearer caller-fixture")
+                .header("accept-language", locale)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let reply = app.call(request).await?;
+            assert_eq!(reply.status(), StatusCode::BAD_REQUEST, "{locale} {key}");
+            let error = reply.json::<Value>()?;
+            assert_eq!(error["error"]["code"], "unsupported_state", "{locale} {key}");
+            let expected = messages[*key].as_str().filter(|msg| !msg.is_empty()).unwrap();
+            assert_eq!(error["error"]["message"], expected, "{locale} {key}");
+        }
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> TestResult {
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();

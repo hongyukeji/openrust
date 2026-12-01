@@ -755,8 +755,12 @@ async fn relay_request(
     let state = if endpoint == TextEndpoint::Responses {
         match response_state::prepare(&data, model.responses_state) {
             Ok(state) => state,
-            Err(message) => {
-                return protocol.error(StatusCode::BAD_REQUEST, "unsupported_state", message);
+            Err((key, fallback)) => {
+                return protocol.error(
+                    StatusCode::BAD_REQUEST,
+                    "unsupported_state",
+                    &crate::localization::error(key, fallback),
+                );
             }
         }
     } else {

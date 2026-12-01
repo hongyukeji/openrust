@@ -61,11 +61,11 @@ pub(super) struct Context {
 pub(super) fn prepare(
     data: &Map<String, Value>,
     enabled: bool,
-) -> Result<Option<State>, &'static str> {
+) -> Result<Option<State>, (&'static str, &'static str)> {
     let background = match data.get("background") {
         None | Some(Value::Null | Value::Bool(false)) => false,
         Some(Value::Bool(true)) => true,
-        _ => return Err("background 须为布尔值"),
+        _ => return Err(("response_background_boolean", "background 须为布尔值")),
     };
     let completion_window = match data.get("background_options") {
         None | Some(Value::Null) => None,
@@ -74,50 +74,68 @@ pub(super) fn prepare(
                 .keys()
                 .any(|key| !matches!(key.as_str(), "completion_window" | "continuation_id"))
             {
-                return Err("background_options 包含未知选项");
+                return Err((
+                    "response_background_options_unknown",
+                    "background_options 包含未知选项",
+                ));
             }
             let window = match options.get("completion_window") {
                 None | Some(Value::Null) => None,
                 Some(Value::String(window)) if window == "soonest" => None,
                 Some(Value::String(window)) if window == "2h" => Some("2h"),
                 Some(Value::String(window)) if window == "8h" => Some("8h"),
-                _ => return Err("completion_window 须为 soonest、2h 或 8h"),
+                _ => return Err((
+                    "response_completion_window_invalid",
+                    "completion_window 须为 soonest、2h 或 8h",
+                )),
             };
             if options
                 .get("continuation_id")
                 .is_some_and(|id| !id.is_null() && id.as_str().is_none_or(str::is_empty))
             {
-                return Err("continuation_id 须为非空字符串");
+                return Err(("response_continuation_id_invalid", "continuation_id 须为非空字符串"));
             }
             window
         }
-        _ => return Err("background_options 须为对象且要求 background=true"),
+        _ => return Err((
+            "response_background_options_invalid",
+            "background_options 须为对象且要求 background=true",
+        )),
     };
     if completion_window.is_some() {
         if data.get("stream") == Some(&Value::Bool(true)) {
-            return Err("2h 和 8h 完成时间窗仅支持非流式请求");
+            return Err((
+                "response_completion_window_stream",
+                "2h 和 8h 完成时间窗仅支持非流式请求",
+            ));
         }
         if data.get("service_tier").is_some_and(|tier| {
             !tier.is_null() && !matches!(tier.as_str(), Some("default" | "auto"))
         }) {
-            return Err("2h 和 8h 完成时间窗要求标准服务层级");
+            return Err((
+                "response_completion_window_tier",
+                "2h 和 8h 完成时间窗要求标准服务层级",
+            ));
         }
     }
     let store = match data.get("store") {
         None | Some(Value::Null) => background,
         Some(Value::Bool(value)) => *value,
-        _ => return Err("store 须为布尔值"),
+        _ => return Err(("response_store_boolean", "store 须为布尔值")),
     };
     let previous = match data.get("previous_response_id") {
         None | Some(Value::Null) => None,
         Some(Value::String(id)) if token(id).is_some() => Some(id.clone()),
-        _ => return Err("previous_response_id 须使用当前网关签发的标识"),
+        _ => return Err((
+            "response_previous_id_invalid",
+            "previous_response_id 须使用当前网关签发的标识",
+        )),
     };
     if !store && !background && previous.is_none() {
         return Ok(None);
     }
     if !enabled {
-        return Err("此公开模型未启用 Responses 持久状态");
+        return Err(("response_state_disabled", "此公开模型未启用 Responses 持久状态"));
     }
     Ok(Some(State {
         store,
