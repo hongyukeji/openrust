@@ -134,6 +134,8 @@ Windows x64 MSVC 的兼容 Evcxr 0.21.1 已从固定源码和仓库补丁构建�
 
 Windows x64 Release 构建日志和 Cargo 产物确认实际编译了 MPL-2.0 依赖 `option-ext` 0.2.0。已按锁文件验明 crates.io 源码归档，将原归档、归档中的完整许可证和源码获取说明打成独立验收 ZIP，解包校验通过。包与校验日志位于 `target/tmp/tinker-execute-engine/`，分别为 `option-ext-0.2.0-source-validation.zip` 和 `option-ext-source-validation.log`。最终交付包需将可执行文件与相应源码获取说明一并复验。 [MPL 2.0 第 3.2 节](https://www.mozilla.org/en-US/MPL/2.0/#distribution-of-executable-form)
 
+固定引擎源码在 Windows MSVC 目标上用 Cargo 锁定离线解析。普通依赖树有 237 个包，加入构建依赖后有 240 个，新增 `autocfg`、`cc` 和 `shlex`。三者以及 `mimalloc`、`libmimalloc-sys` 的归档 SHA-256 均与锁文件一致。构建输出声明静态链接 `mimalloc`，并产出 `mimalloc.lib`。已从锁定的 sys crate 提取 Rust 封装及内嵌 C 源码各自的许可证。依赖树、归档校验及许可原文见 `target/tmp/tinker-execute-engine/` 下的 `windows-edges-*.txt`、`windows-build-archive-verification.log` 和 `windows-native-notices/`。最终 ZIP 内的完整许可清单仍待核对。
+
 将同一 ZIP 解压到独立目录，以解包后的 `evcxr.exe` 在 Windows x64 和 Rust 1.95.0 上运行仓库内单次求值脚本，10 项全部通过。MSVC `dumpbin /DEPENDENTS /IMPORTS` 确认 PE 导入 `VCRUNTIME140.dll` 和 Windows UCRT API 集，验收机 System32 的 `VCRUNTIME140.dll` 为 `14.52.37029.0`。导入清单和逐项输出见 `target/tmp/tinker-execute-engine/packaged-execute/`。干净目标机的运行库前置条件仍待核对。本机 D 盘验收前可用约 33.47 GB，距 32 GB 停线约 1.47 GB。此前 Windows Artisan 标准 Release 在编译阶段触线，本轮保留该条目，待具备足够磁盘余量后复验。
 
 Linux AMD64 Debian Bookworm 容器从固定提交 `4e25597f6` 使用 Rust 1.95.0、`standalone tinker` 和标准 Release 构建真实 Artisan，耗时 7 分 52 秒。使用上游 Evcxr 0.21.1 通过 `workspace_acceptance.py`，覆盖默认工作区的本地 Cargo 补丁、预载、两次历史各保存一条，以及正常退出和引擎缺失时的清理。构建和行为日志见 `target/tmp/tinker-linux-default-4e25597f6/` 的 `build.log`、`workspace.log` 和 `evidence/`。
