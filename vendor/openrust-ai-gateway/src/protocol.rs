@@ -1888,13 +1888,13 @@ async fn request_upstream(
                     StatusCode::GATEWAY_TIMEOUT,
                     "timeout",
                     "upstream_timeout",
-                    "上游请求超时",
+                    &crate::localization::error("upstream_timeout", "上游请求超时"),
                 ),
                 _ => (
                     StatusCode::BAD_GATEWAY,
                     "upstream_error",
                     "upstream_error",
-                    "上游连接失败",
+                    &crate::localization::error("upstream_connection_failed", "上游连接失败"),
                 ),
             };
             call.outcome(outcome);

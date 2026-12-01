@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "प्रदाता को भेजे गए अनुरोध का समय समाप्त हो गया।",
+  "upstream_connection_failed": "प्रदाता से कनेक्शन विफल रहा।",
   "response_background_boolean": "background का मान बूलियन होना चाहिए।",
   "response_background_options_unknown": "background_options में एक अज्ञात विकल्प है।",
   "response_completion_window_invalid": "completion_window का मान soonest, 2h या 8h होना चाहिए।",

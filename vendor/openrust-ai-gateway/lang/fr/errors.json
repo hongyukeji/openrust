@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "Le délai de la requête au fournisseur a expiré.",
+  "upstream_connection_failed": "La connexion au fournisseur a échoué.",
   "response_background_boolean": "background doit être un booléen.",
   "response_background_options_unknown": "background_options contient une option inconnue.",
   "response_completion_window_invalid": "completion_window doit valoir soonest, 2h ou 8h.",

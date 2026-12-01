@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "上游请求超时",
+  "upstream_connection_failed": "上游连接失败",
   "response_background_boolean": "background 须为布尔值",
   "response_background_options_unknown": "background_options 包含未知选项",
   "response_completion_window_invalid": "completion_window 须为 soonest、2h 或 8h",

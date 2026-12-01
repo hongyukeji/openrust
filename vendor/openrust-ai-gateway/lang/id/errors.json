@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "Waktu tunggu permintaan ke penyedia habis.",
+  "upstream_connection_failed": "Koneksi ke penyedia gagal.",
   "response_background_boolean": "background harus berupa nilai boolean.",
   "response_background_options_unknown": "background_options berisi opsi yang tidak dikenal.",
   "response_completion_window_invalid": "completion_window harus bernilai soonest, 2h, atau 8h.",

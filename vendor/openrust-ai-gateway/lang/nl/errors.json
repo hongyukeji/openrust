@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "De aanvraag bij de aanbieder heeft de time-out overschreden.",
+  "upstream_connection_failed": "De verbinding met de aanbieder is mislukt.",
   "response_background_boolean": "background moet een booleaanse waarde zijn.",
   "response_background_options_unknown": "background_options bevat een onbekende optie.",
   "response_completion_window_invalid": "completion_window moet soonest, 2h of 8h zijn.",

@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "انتهت مهلة الطلب إلى المزوّد.",
+  "upstream_connection_failed": "تعذّر الاتصال بالمزوّد.",
   "response_background_boolean": "يجب أن تكون background قيمة منطقية.",
   "response_background_options_unknown": "تحتوي background_options على خيار غير معروف.",
   "response_completion_window_invalid": "يجب أن تكون قيمة completion_window هي soonest أو 2h أو 8h.",

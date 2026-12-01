@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "คำขอไปยังผู้ให้บริการหมดเวลา",
+  "upstream_connection_failed": "เชื่อมต่อกับผู้ให้บริการไม่สำเร็จ",
   "response_background_boolean": "background ต้องเป็นค่าบูลีน",
   "response_background_options_unknown": "background_options มีตัวเลือกที่ไม่รู้จัก",
   "response_completion_window_invalid": "completion_window ต้องเป็น soonest, 2h หรือ 8h",

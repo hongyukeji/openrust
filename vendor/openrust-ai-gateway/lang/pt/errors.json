@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "O tempo limite da solicitação ao provedor foi excedido.",
+  "upstream_connection_failed": "A conexão com o provedor falhou.",
   "response_background_boolean": "background deve ser um valor booleano.",
   "response_background_options_unknown": "background_options contém uma opção desconhecida.",
   "response_completion_window_invalid": "completion_window deve ser soonest, 2h ou 8h.",

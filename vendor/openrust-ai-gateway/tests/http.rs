@@ -1064,7 +1064,7 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
 
 #[tokio::test]
 async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult {
-    use openrust::http::client::{Factory, Response};
+    use openrust::http::client::{Error as ClientError, Factory, Response};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -1105,6 +1105,8 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
                 0 => None,
                 1 => Some(StatusCode::TOO_MANY_REQUESTS),
                 2 => Some(StatusCode::OK),
+                3 => return Some(Err(ClientError::Timeout)),
+                4 => return Some(Err(ClientError::Connection)),
                 _ => panic!("意外的上游响应读取请求"),
             };
             if let Some(status) = failure {
@@ -1172,6 +1174,16 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
             StatusCode::BAD_GATEWAY,
             "invalid_upstream_response",
             "上流サービスは有効な保存済みレスポンスリソースを返しませんでした。",
+        ),
+        (
+            StatusCode::GATEWAY_TIMEOUT,
+            "upstream_timeout",
+            "上流サービスへのリクエストがタイムアウトしました。",
+        ),
+        (
+            StatusCode::BAD_GATEWAY,
+            "upstream_error",
+            "上流サービスへの接続に失敗しました。",
         ),
     ] {
         let request = http::Request::get(format!("/v1/responses/{id}"))

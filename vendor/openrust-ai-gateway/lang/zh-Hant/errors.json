@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "上游請求逾時",
+  "upstream_connection_failed": "上游連線失敗",
   "response_background_boolean": "background 須為布林值",
   "response_background_options_unknown": "background_options 包含未知選項",
   "response_completion_window_invalid": "completion_window 須為 soonest、2h 或 8h",

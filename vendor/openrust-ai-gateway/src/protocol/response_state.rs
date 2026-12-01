@@ -539,10 +539,16 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
             return PROTOCOL.error(
                 StatusCode::GATEWAY_TIMEOUT,
                 "upstream_timeout",
-                "上游请求超时",
+                &crate::localization::error("upstream_timeout", "上游请求超时"),
             );
         }
-        Err(_) => return PROTOCOL.error(StatusCode::BAD_GATEWAY, "upstream_error", "上游连接失败"),
+        Err(_) => {
+            return PROTOCOL.error(
+                StatusCode::BAD_GATEWAY,
+                "upstream_error",
+                &crate::localization::error("upstream_connection_failed", "上游连接失败"),
+            );
+        }
     };
     match reply.status() {
         StatusCode::NOT_FOUND => return not_found(),

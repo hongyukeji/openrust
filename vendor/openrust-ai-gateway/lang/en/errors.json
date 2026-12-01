@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "The upstream request timed out.",
+  "upstream_connection_failed": "The upstream connection failed.",
   "response_background_boolean": "background must be a boolean.",
   "response_background_options_unknown": "background_options contains an unknown option.",
   "response_completion_window_invalid": "completion_window must be soonest, 2h, or 8h.",

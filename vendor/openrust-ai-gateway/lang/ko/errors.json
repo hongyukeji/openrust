@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "공급자 요청의 대기 시간이 초과되었습니다.",
+  "upstream_connection_failed": "공급자에 연결하지 못했습니다.",
   "response_background_boolean": "background는 불리언 값이어야 합니다.",
   "response_background_options_unknown": "background_options에 알 수 없는 옵션이 포함되어 있습니다.",
   "response_completion_window_invalid": "completion_window는 soonest, 2h 또는 8h여야 합니다.",

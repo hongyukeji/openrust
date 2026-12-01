@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "Yêu cầu gửi đến nhà cung cấp đã hết thời gian chờ.",
+  "upstream_connection_failed": "Không thể kết nối với nhà cung cấp.",
   "response_background_boolean": "background phải là giá trị boolean.",
   "response_background_options_unknown": "background_options chứa một tùy chọn không xác định.",
   "response_completion_window_invalid": "completion_window phải là soonest, 2h hoặc 8h.",

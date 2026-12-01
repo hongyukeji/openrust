@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "Die Anfrage an den Anbieter hat das Zeitlimit überschritten.",
+  "upstream_connection_failed": "Die Verbindung zum Anbieter ist fehlgeschlagen.",
   "response_background_boolean": "background muss ein boolescher Wert sein.",
   "response_background_options_unknown": "background_options enthält eine unbekannte Option.",
   "response_completion_window_invalid": "completion_window muss soonest, 2h oder 8h sein.",

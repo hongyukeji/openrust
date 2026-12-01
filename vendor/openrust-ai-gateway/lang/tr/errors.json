@@ -1,4 +1,6 @@
 {
+  "upstream_timeout": "Sağlayıcıya gönderilen istek zaman aşımına uğradı.",
+  "upstream_connection_failed": "Sağlayıcıya bağlanılamadı.",
   "response_background_boolean": "background bir Boole değeri olmalıdır.",
   "response_background_options_unknown": "background_options bilinmeyen bir seçenek içeriyor.",
   "response_completion_window_invalid": "completion_window soonest, 2h veya 8h olmalıdır.",
