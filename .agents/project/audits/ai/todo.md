@@ -74,6 +74,7 @@
   - [x] SDK 的 `ProviderTool` 支持将浏览器搜索和代码执行映射为 Groq 的 `browser_search` 和 `code_interpreter`。Windows x64 文本与工具测试共 29 项通过。回环验收覆盖单独声明、与本地函数共同声明、续步保留工具和调用 ID，以及不支持的模型和域名过滤在出站前被拒绝。流式事件、工具结果和授权账户实机验收继续待办。日志见 `target/tmp/ai-f03-1d24ab7ba/s05-groq-builtins-windows.log`。[Groq 内置工具契约](https://console.groq.com/docs/tool-use/built-in-tools)
 - [ ] **S06 原生供应商工具结果与用量**。验证公开结果、引用、调用次数及费用的数据来源和关联。
   - [x] Windows x64 Release 回环验证 xAI 普通流和工具流补发只在截断终帧出现的网页引用。引用关联原文本消息，相同 URL 的不同位置分别保留，增量帧和终帧重复报告的引用只交付一次。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-s06-terminal-citations.log`。 [xAI Responses 流式契约](https://docs.x.ai/developers/model-capabilities/text/streaming)
+  - [x] Windows x64 Release 回环验证 xAI 正文和网页引用同时只出现在截断终帧。普通 Agent 流和带本地函数的流先发送正文，再按同一消息 ID 发送引用，最终只发送一次用量终态。已有正文增量时不会重发终帧正文。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-s06-terminal-text-citations.log`。
   - [x] xAI 达到输出 Token 上限时，普通 Agent 流和带本地函数的 Agent 流均交付终帧中标记完成的供应商工具结果。Windows x64 Release 回环验证原输出位置、调用 ID、来源、终态用量，以及仍在进行的工具结果不交付。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-s06-xai-truncated-results.log`。 [xAI 工具用量与调用](https://docs.x.ai/developers/tools/tool-usage-details)
   - [x] Windows x64 Release 回环验证 xAI 工具流仅在截断终态提供文本时，SDK 从响应消息交付文本及用量。截断帧里的函数调用不进入执行或历史回放。工具及 UI 流套件共 36 项通过。日志见 `target/tmp/ai-s01-bedrock-event/s06-xai-terminal-text-release.log`。
   - [x] Windows x64 Release 验证 xAI 流请求显式发送 `tool_choice: required`，模型在首个文本增量前达到输出上限时仍交付一次带搜索用量和费用的终态，未执行截断的本地调用。工具套件 35 项通过。日志见 `target/tmp/ai-s01-bedrock-event/s06-xai-required-incomplete-release.log`。

@@ -431,6 +431,7 @@ impl StreamableAgentResponse {
             let mut messages = TextMessages::default();
             let mut reasoning = TextMessages::default();
             let mut cited_urls = HashSet::new();
+            let mut has_text = false;
             let mut started = false;
             let mut resolved_model = None;
             let mut reason = None;
@@ -456,6 +457,7 @@ impl StreamableAgentResponse {
                     });
                 }
                 if let Some(delta) = part.delta.filter(|delta| !delta.is_empty()) {
+                    has_text = true;
                     for data in messages.delta(part.output_part.as_ref(), delta).into_iter().flatten() {
                         yield event(&invocation, data);
                     }
@@ -466,6 +468,13 @@ impl StreamableAgentResponse {
                         && let Some(data) = messages.citation(part.output_part.as_ref(), citation)
                     {
                         yield event(&invocation, data);
+                    }
+                }
+                if !has_text {
+                    for (output_part, text) in part.terminal_text {
+                        for data in messages.delta(output_part.as_ref(), text).into_iter().flatten() {
+                            yield event(&invocation, data);
+                        }
                     }
                 }
                 for (output_part, citation) in part.terminal_citations {
@@ -559,9 +568,9 @@ pub(crate) fn output_part(value: &Value) -> Option<OutputPart> {
         .map(|(item, index)| (item.to_owned(), index))
 }
 
-pub(crate) fn response_citations(
+fn response_text_parts(
     response: &Value,
-) -> impl Iterator<Item = (Option<OutputPart>, UrlCitation)> + '_ {
+) -> impl Iterator<Item = (Option<OutputPart>, &Value)> + '_ {
     response["output"]
         .as_array()
         .into_iter()
@@ -574,12 +583,29 @@ pub(crate) fn response_citations(
                 .flatten()
                 .enumerate()
                 .filter(|(_, content)| content["type"] == "output_text")
-                .flat_map(move |(index, content)| {
+                .map(move |(index, content)| {
                     let part = item["id"].as_str().map(|id| (id.to_owned(), index as u64));
-                    UrlCitation::from_annotations(&content["annotations"])
-                        .map(move |citation| (part.clone(), citation))
+                    (part, content)
                 })
         })
+}
+
+pub(crate) fn response_text(
+    response: &Value,
+) -> impl Iterator<Item = (Option<OutputPart>, String)> + '_ {
+    response_text_parts(response).filter_map(|(part, content)| {
+        let text = content["text"].as_str().filter(|text| !text.is_empty())?;
+        Some((part, text.to_owned()))
+    })
+}
+
+pub(crate) fn response_citations(
+    response: &Value,
+) -> impl Iterator<Item = (Option<OutputPart>, UrlCitation)> + '_ {
+    response_text_parts(response).flat_map(|(part, content)| {
+        UrlCitation::from_annotations(&content["annotations"])
+            .map(move |citation| (part.clone(), citation))
+    })
 }
 
 #[derive(Default)]
@@ -683,6 +709,7 @@ struct Part {
     output_part: Option<OutputPart>,
     citations: Vec<UrlCitation>,
     terminal_citations: Vec<(Option<OutputPart>, UrlCitation)>,
+    terminal_text: Vec<(Option<OutputPart>, String)>,
     provider_tool_results: Vec<crate::ProviderToolResult>,
     provider_content: Option<Value>,
     anthropic_frame: Option<Value>,
@@ -764,6 +791,7 @@ impl TextEndpoint {
                     Some("response.completed" | "response.incomplete") => Ok(Part {
                         model,
                         terminal_citations: response_citations(response).collect(),
+                        terminal_text: response_text(response).collect(),
                         provider_tool_results: if value["type"] == "response.completed"
                             || (xai
                                 && response["incomplete_details"]["reason"] == "max_output_tokens")

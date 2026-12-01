@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::{
     AiError, AiResult, ReasoningPart, StepEvent, StepEventStream, StepResponse, UrlCitation, Usage,
-    streaming::{output_part, response_citations},
+    streaming::{output_part, response_citations, response_text},
     text::{
         OpenAiProtocol, chat_completion_error, chat_error, responses_stream_error, transport_error,
     },
@@ -27,6 +27,7 @@ pub(crate) fn openai(
         let mut thinking = String::new();
         let mut reasoning_open = false;
         let mut reasoning_id = 0;
+        let mut has_responses_text = false;
         let mut groq_citations: BTreeMap<String, UrlCitation> = BTreeMap::new();
         let mut groq_tools = BTreeMap::<u64, serde_json::Map<String, Value>>::new();
         while let Some(frame) = source.next().await {
@@ -131,6 +132,7 @@ pub(crate) fn openai(
                     Some("response.output_text.delta") => {
                         let delta = data["delta"].as_str().ok_or(AiError::InvalidResponse)?;
                         if !delta.is_empty() {
+                            has_responses_text = true;
                             if let Some(part) = output_part(&data) {
                                 yield StepEvent::TextPartDelta { part, delta: delta.into() };
                             } else {
@@ -149,8 +151,17 @@ pub(crate) fn openai(
                         }
                     }
                     Some("response.completed") => {
+                        let text = if has_responses_text { Vec::new() } else {
+                            response_text(&data["response"]).collect()
+                        };
                         let citations = response_citations(&data["response"]).collect::<Vec<_>>();
                         let response = tool_protocol::responses_step(data["response"].take(), matches!(protocol, OpenAiProtocol::Xai))?;
+                        for (part, delta) in text {
+                            yield match part {
+                                Some(part) => StepEvent::TextPartDelta { part, delta },
+                                None => StepEvent::TextDelta(delta),
+                            };
+                        }
                         for (part, citation) in citations {
                             yield StepEvent::Citation { part, citation };
                         }
@@ -167,6 +178,14 @@ pub(crate) fn openai(
                             && data["response"]["incomplete_details"]["reason"] == "max_output_tokens" =>
                     {
                         let response = tool_protocol::xai_truncated_step(&data["response"])?;
+                        if !has_responses_text {
+                            for (part, delta) in response_text(&data["response"]) {
+                                yield match part {
+                                    Some(part) => StepEvent::TextPartDelta { part, delta },
+                                    None => StepEvent::TextDelta(delta),
+                                };
+                            }
+                        }
                         for (part, citation) in response_citations(&data["response"]) {
                             yield StepEvent::Citation { part, citation };
                         }

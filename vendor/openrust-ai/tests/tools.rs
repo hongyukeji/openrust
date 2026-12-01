@@ -1703,12 +1703,14 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                     "document_search_calls":1,"x_search_calls":0,"x_posts_fetched":0}}
         }}),
     ];
-    let mut terminal_text = incomplete[1].clone();
-    terminal_text["response"]["output"].as_array_mut().unwrap().push(
-        json!({"type":"message","content":[{"type":"output_text","text":"terminal text"}]}),
-    );
     let citation = json!({"type":"url_citation","url":"https://example.com/fixture",
         "title":"Fixture","start_index":0,"end_index":4});
+    let mut terminal_text = incomplete[1].clone();
+    terminal_text["response"]["output"].as_array_mut().unwrap().push(
+        json!({"type":"message","id":"msg_terminal","content":[
+            {"type":"output_text","text":"terminal text","annotations":[citation]}
+        ]}),
+    );
     let second_citation = json!({"type":"url_citation","url":"https://example.com/fixture",
         "title":"Fixture","start_index":4,"end_index":7});
     let mut annotated = incomplete[1].clone();
@@ -1736,7 +1738,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
             final_output,
         ].into_iter().map(|response| ("application/json", response.to_string()))
         .chain([frames.as_slice(), annotated.as_slice(), annotated.as_slice(), &incomplete[1..],
-            std::slice::from_ref(&terminal_text)].into_iter().map(|frames| (
+            std::slice::from_ref(&terminal_text), std::slice::from_ref(&terminal_text)].into_iter().map(|frames| (
             "text/event-stream",
             frames.iter().map(|frame| format!("data: {frame}\n\n")).collect(),
         )))
@@ -1831,6 +1833,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                         (Vec::new(), "partial"),
                         (vec![tool.clone() as Arc<dyn Tool>], "partial"),
                         (vec![tool.clone() as Arc<dyn Tool>], ""),
+                        (Vec::new(), "terminal text"),
                         (vec![tool.clone() as Arc<dyn Tool>], "terminal text"),
                     ] {
                         let mut agent = agent("").with_tools(tools);
@@ -1884,11 +1887,11 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                             }
                         }
                         assert_eq!(partial, expected_text);
-                        if expected_text == "partial" {
-                            assert_eq!(citation_spans, [(Some(0), Some(4)), (Some(4), Some(7))]);
-                        } else {
-                            assert!(citation_spans.is_empty());
-                        }
+                        assert_eq!(citation_spans.as_slice(), match expected_text {
+                            "partial" => &[(Some(0), Some(4)), (Some(4), Some(7))][..],
+                            "terminal text" => &[(Some(0), Some(4))],
+                            _ => &[],
+                        });
                         assert_eq!(results, 1);
                         assert_eq!(ends, 1);
                     }
@@ -1920,7 +1923,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
     );
     assert_eq!(requests[1]["input"][4]["type"], "function_call_output");
     assert_eq!(requests[1]["input"][4]["call_id"], "call_fixture");
-    assert_eq!(requests[requests.len() - 2]["tool_choice"], "required");
+    assert_eq!(requests[requests.len() - 3]["tool_choice"], "required");
     Ok(())
 }
 
