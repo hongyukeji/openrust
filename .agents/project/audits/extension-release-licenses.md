@@ -232,4 +232,6 @@ Windows x64 的 Docker 29.9.3 使用仓库原 Dockerfile、冻结提交 6a7874a3
 
 同一含 Worker 自动恢复修复的 ARM64 候选在 Windows x64 Docker Desktop 仿真环境下补验内嵌 Reverb。显式启用 Reverb，客户端通过回环端口完成 WebSocket 连接和订阅，签名发布请求获得成功响应，订阅者收到预期事件及数据。发送 SIGTERM 后容器退出 0。首轮遗漏 `REVERB_ENABLED=true`，补入后复验通过。日志见 `target/tmp/compose-managed-worker-restart/reverb.log` 和同目录的 `reverb-container.log`。
 
+同一 ARM64 候选启用 New Relic Provider，在独立 SQLite 环境执行 `migrate --force`、`inspire` 和真实 HTTP 请求。`/up` 与 `/api` 返回 200，应用响应 SIGTERM 并退出 0。独占容器网络内的本地 OTLP Collector 解码出 `artisan inspire`、`GET /api` 两类 Span，以及 `artisan.command.duration` 和 `http.server.request.duration` 指标。证据见 `target/tmp/compose-managed-worker-restart/otlp-collector.log`。真实 New Relic 租户摄取及查询仍待供应商环境验收。
+
 在 Windows x64 的 Docker Desktop 中复用上述冻结镜像，以 Linux ARM64 仿真、禁用容器网络及独立 SQLite 完成迁移。每次调用启动新容器，通过 `webhook-client:inspect` 验证失败摘要、异常脱敏及尝试页，通过 `webhook-server:inspect --transport=1` 验证持久耗时。两端均验证其他范围不可读取，SQLite 导出一致。原计划验证 `pulse:check`，该九扩展镜像未启用 Pulse 与 Telescope，Artisan 命令清单已核对。Pulse 的 Linux 优化构建验收仍需包含两包的制品。日志见 `target/tmp/goal-extension-linux-current-release/pulse-vapor-dc48c929/`。
