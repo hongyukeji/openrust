@@ -726,6 +726,7 @@
   - HTTP 响应头与管理账本的请求标识不同。按同一 Key、两分钟窗口、模型、流式标记和逐轮输入及输出 Token 唯一匹配。三轮 Token 分别为 72／20、106／6、49／12，实收分别为 0.000344、0.000272 和 0.000218 USD。
 - [x] **F07 外部客户端经 OpenRust 网关链路**。Windows curl 8.22.0 经本地 Release 网关执行同一 Matrix 任务，验证发现、选型、鉴权、协议转换、流式结果及 Artisan 逐请求用量。保留已完成的 Codex 和 DSH 分项证据。
 - [ ] **F08 三链路账务核对**。逐回合与尝试复算实际模型、上游成本、下游应收、待核对金额和扣费次数。
+  - [x] 将 `4cbe5f593` 留存的只读 SQLite 账本和同次 Artisan 导出按尝试 ID 与费用方向逐笔交叉核对。四次尝试的报告模型、端点、用量和状态一致，八笔费用的费率快照、版本、金额和状态一致，无调整或待定金额。成本合计 0.048 USD，应收合计 0.096 USD。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f08-sqlite-crosscheck.log`。
   - [x] 固定源码 `4cbe5f593` 的 Windows x64 Release 主程序重跑本地 Matrix。四次尝试逐笔按费率快照复算，成本 0.048 USD、应收 0.096 USD，无待定金额。见 `target/tmp/ai-f09-docs-4cbe5f593/f08-billing-verify.log`。
   - [x] 将 `0098e5351` 的只读 SQLite 原始账本与 Artisan 导出按尝试 ID 和费用方向逐笔对照。四次尝试、四笔成本和四笔应收的模型、用量、费率快照、金额与状态一致，无调整或待定金额。复算合计 0.048 USD 成本及 0.096 USD 应收，日志见 `target/tmp/ai-f09-0098e5351/f08-sqlite-crosscheck.log`。
   - [x] 固定源码 `0098e5351` 的 Windows x64 Release 网关复跑本地 Matrix 账务。四次尝试各有一笔成本和一笔应收，按记录费率复算合计 0.048 USD 成本及 0.096 USD 应收，无待核对金额。日志见 `target/tmp/ai-f09-0098e5351/f08-billing-verify.log`。
