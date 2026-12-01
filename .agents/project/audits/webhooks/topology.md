@@ -25,7 +25,7 @@
 
 ## 单机 file 缓存 {#local-file-cache}
 
-使用同一个 Rust 1.94.0 制品，设置 `OPENRUST_TEST_WEBHOOK_TOPOLOGY_FILE_CACHE=1`，分别在内嵌 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 启动一个 HTTP 节点，以 database 队列和同一应用目录下的 file 缓存运行。每库由两个独立 `schedule:run` 进程在同一分钟竞争，只有一个进程执行恢复扫描并推送唯一任务。独立 Worker 完成发送，真实收件端验签。各库同时复跑缓存前后同步、接收记录、HTTP／Worker 退出恢复及共享投递额度。file 缓存覆盖依据为当前应用的本地文件目录与同一主机的进程，跨主机配置见上表。
+使用同一个 Rust 1.94.0 制品，分别在内嵌 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 启动一个 HTTP 节点，以 database 队列和同一应用目录下的 file 缓存运行。当前验收脚本使用 `TEST_WEBHOOK_TOPOLOGY_FILE_CACHE=1` 选择该场景。每库由两个独立 `schedule:run` 进程在同一分钟竞争，只有一个进程执行恢复扫描并推送唯一任务。独立 Worker 完成发送，真实收件端验签。各库同时复跑缓存前后同步、接收记录、HTTP／Worker 退出恢复及共享投递额度。file 缓存覆盖依据为当前应用的本地文件目录与同一主机的进程，跨主机配置见上表。
 
 ## 同制品扩缩容 {#replica-scaling}
 
@@ -98,3 +98,5 @@ Windows 的 curl 无法打开仍持有删除句柄的临时正文，回环 HTTP 
 同一固定源码与 Windows x64 制品在 PostgreSQL 18.7 和 MySQL 8.4.13 上均通过 Redis 8.12.0 队列及缓存验收。主写库失联时拒绝新接收和登记，恢复后原 HTTP 进程继续工作。Redis 失联期间保留持久收件，调度选举拒绝运行且队列无数据库回退，恢复后任务各领取一次。两组均验证同主机 2→3→1 扩缩容、投递身份和独立 Worker 交接。日志为 `target/tmp/webhook-recovery-win/topology-21d3ada55-{postgres,mysql}-redis.log`。物理跨主机仍按 WH-V27 跟踪。
 
 拓扑验收入口会在隔离快照内自动创建 `target/tmp`。使用从 `21d3ada55` 提取的测试目录和同一版本的 Windows x64 制品，在启动前不存在 `target` 的快照中复验。SQLite 的 HTTP、独立 Artisan／Worker、退出恢复和双调度器文件锁均通过。日志为 `target/tmp/webhook-recovery-win/topology-fresh-tests-sqlite.log`。
+
+以现存滚动升级制品 `2a6a06277` 运行当前 SQLite／file 缓存拓扑脚本，两次均在私有磁盘附件入口收到 HTTP 500，未执行到调度锁检查。Git 祖先核对表明该制品早于 Windows 私有附件修复 `618e142f8`，上文通过的拓扑制品 `21d3ada55` 包含该修复。日志分别见 `topology-canonical-env-file-cache-win-sqlite.log` 和 `topology-file-cache-diagnostic-win-sqlite.log`。本次结果归属旧制品。最终快照复跑应使用含 Windows 私有附件修复的制品。
