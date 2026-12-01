@@ -130,6 +130,8 @@ Windows x64 MSVC 的兼容 Evcxr 0.21.1 已从固定源码和仓库补丁构建�
 
 已打包 Windows x64 标准引擎的本地验收 ZIP，包含 `evcxr.exe`、Evcxr 上游许可、仓库补丁及构建和校验信息。ZIP 完整性检查通过，解包后确认 PE 架构为 x64，可执行文件 SHA-256 与受测文件一致，运行 `--version` 得到 0.21.1。ZIP 的 SHA-256 为 `8c3e60c444dfeafcd655b7fa81760456d713a52a7e297a4c7676228c7a9740ad`。包和复核日志见 `target/tmp/tinker-execute-engine/evcxr-0.21.1-openrust-windows-x64-validation.zip` 与 `standard-artifact-replay.log`。正式分发所需的第三方许可复核仍开放。
 
+补验 `la-arena` 0.3.1 的发布来源。已定位 rust-analyzer 的发布提交 `a0467c546c1e412cd1b35257f8d5ae08f79072d6`，核对锁定归档的 SHA-256。归档的原始 Cargo 清单和两份 Rust 源文件与该提交一致，忽略行尾差异。该提交的 MIT 和 Apache-2.0 许可文本及校验记录保存在 `target/tmp/tinker-execute-engine/notice-provenance/la-arena-0.3.1/`。 [rust-analyzer 发布提交](https://github.com/rust-lang/rust-analyzer/commit/a0467c546c1e412cd1b35257f8d5ae08f79072d6)
+
 将同一 ZIP 解压到独立目录，以解包后的 `evcxr.exe` 在 Windows x64 和 Rust 1.95.0 上运行仓库内单次求值脚本，10 项全部通过。MSVC `dumpbin /DEPENDENTS /IMPORTS` 确认 PE 导入 `VCRUNTIME140.dll` 和 Windows UCRT API 集，验收机 System32 的 `VCRUNTIME140.dll` 为 `14.52.37029.0`。导入清单和逐项输出见 `target/tmp/tinker-execute-engine/packaged-execute/`。干净目标机的运行库前置条件仍待核对。本机 D 盘验收前可用约 33.47 GB，距 32 GB 停线约 1.47 GB。此前 Windows Artisan 标准 Release 在编译阶段触线，本轮保留该条目，待具备足够磁盘余量后复验。
 
 Linux AMD64 Debian Bookworm 容器从固定提交 `4e25597f6` 使用 Rust 1.95.0、`standalone tinker` 和标准 Release 构建真实 Artisan，耗时 7 分 52 秒。使用上游 Evcxr 0.21.1 通过 `workspace_acceptance.py`，覆盖默认工作区的本地 Cargo 补丁、预载、两次历史各保存一条，以及正常退出和引擎缺失时的清理。构建和行为日志见 `target/tmp/tinker-linux-default-4e25597f6/` 的 `build.log`、`workspace.log` 和 `evidence/`。
