@@ -6,6 +6,37 @@ use openrust::{
 };
 
 #[tokio::test]
+async fn via_selects_a_typed_stage_method() {
+    fn handle(value: i32) -> i32 {
+        value + 1
+    }
+    fn double(value: i32) -> i32 {
+        value * 2
+    }
+
+    for (method, expected) in [
+        (None, Ok(4)),
+        (Some("double"), Ok(6)),
+        (Some("missing"), Err("unknown method")),
+    ] {
+        let mut pipeline = Pipeline::send(3).pipe(|value, next| {
+            Box::pin(async move {
+                let value = match next.method() {
+                    "handle" => handle(value),
+                    "double" => double(value),
+                    _ => return Err("unknown method"),
+                };
+                next.run(value).await
+            })
+        });
+        if let Some(method) = method {
+            pipeline = pipeline.via(method);
+        }
+        assert_eq!(pipeline.then_return().await, expected);
+    }
+}
+
+#[tokio::test]
 async fn executes_in_nested_order_and_transforms_the_destination() {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let first = Arc::clone(&calls);

@@ -282,6 +282,8 @@ Date::reset_macros()?;
 
 用 `set_container(Arc<Container>)` 指定階段、終點和收尾回呼執行時的應用程式作用域。交易管線也在執行時從該作用域解析資料庫連線。
 
+`via("normalize")` 設定階段透過 `next.method()` 讀取的方法名稱，預設為 `handle`。階段可依名稱呼叫對應的型別化 Rust 方法，並為不支援的名稱傳回自己的錯誤。
+
 ```rust
 use openrust::support::facades::Pipeline;
 use std::convert::Infallible;

@@ -1340,6 +1340,8 @@ C52 补验默认应用与实际 Nginx 反向代理。Windows x64、Rust 1.95.0 �
 
 C53 补齐普通与事务 Pipeline 的 `set_container`。显式容器在执行时提供阶段、终点与收尾回调的应用作用域，事务连接也在该作用域解析。Windows x64、Rust 1.95.0 下，普通及 SQLite 事务管道共 4 项通过，覆盖容器身份、无外层应用门面时的连接解析，以及顺序、回滚和取消。三语内容检查通过。动态方法选择入口 `via` 仍待裁决。日志见 `target/tmp/eloquent-raw/pipeline-container-final.log`。[固定 Laravel Pipeline](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Pipeline/Pipeline.php#L270)
 
+C53 补齐普通和事务 Pipeline 的 `via`。固定基线默认方法名为 handle。Rust 将选定名称传给阶段的 `Next::method`，由阶段分派到编译时已知的方法或返回错误。Windows x64、Rust 1.95.0 下普通及 SQLite 事务管道共 5 项通过，覆盖默认方法、显式方法、未知名称及事务阶段读取。三语内容检查通过。日志见 `target/tmp/eloquent-raw/pipeline-via.log`。[固定 Laravel Pipeline](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Pipeline/Pipeline.php#L103)
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

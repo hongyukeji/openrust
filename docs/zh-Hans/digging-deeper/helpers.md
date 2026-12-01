@@ -282,6 +282,8 @@ Date::reset_macros()?;
 
 用 `set_container(Arc<Container>)` 指定阶段、终点和收尾回调执行时的应用作用域。事务管道也在执行时从该作用域解析数据库连接。
 
+`via("normalize")` 设置阶段通过 `next.method()` 读取的方法名，默认为 `handle`。阶段可按名称调用对应的类型化 Rust 方法，并为不支持的名称返回自己的错误。
+
 ```rust
 use openrust::support::facades::Pipeline;
 use std::convert::Infallible;

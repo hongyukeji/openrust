@@ -29,11 +29,17 @@ pub struct Next<'a, T, R, E, C = ()> {
     remaining: std::vec::IntoIter<PipelinePipe<T, R, E, C>>,
     destination: Destination<T, R, E, C>,
     context: &'a mut C,
+    method: &'a str,
 }
 
 impl<'a, T, R, E, C> Next<'a, T, R, E, C> {
     pub fn context(&mut self) -> &mut C {
         self.context
+    }
+
+    /// 返回管道为支持方法选择的阶段指定的方法名。
+    pub fn method(&self) -> &str {
+        self.method
     }
 
     pub fn run(mut self, value: T) -> PipelineFuture<'a, R, E> {
@@ -49,6 +55,7 @@ pub struct Pipeline<T, E, R = T, C = ()> {
     pipes: Vec<PipelinePipe<T, R, E, C>>,
     finalizer: Option<Box<dyn FnOnce() + Send>>,
     container: Option<Arc<Container>>,
+    method: Box<str>,
 }
 
 impl<T, E, R, C> Pipeline<T, E, R, C> {
@@ -58,12 +65,19 @@ impl<T, E, R, C> Pipeline<T, E, R, C> {
             pipes: Vec::new(),
             finalizer: None,
             container: None,
+            method: "handle".into(),
         }
     }
 
     /// 指定执行阶段、终点和回调所用的应用容器。
     pub fn set_container(mut self, container: Arc<Container>) -> Self {
         self.container = Some(container);
+        self
+    }
+
+    /// 指定阶段通过 `Next::method` 读取的方法名。
+    pub fn via(mut self, method: impl Into<Box<str>>) -> Self {
+        self.method = method.into();
         self
     }
 
@@ -102,6 +116,7 @@ impl<T, E, R, C> Pipeline<T, E, R, C> {
             pipes,
             finalizer,
             container,
+            method,
         } = self;
         let run = async {
             let _finalizer = Finalizer(finalizer);
@@ -109,6 +124,7 @@ impl<T, E, R, C> Pipeline<T, E, R, C> {
                 remaining: pipes.into_iter(),
                 destination: Box::new(destination),
                 context,
+                method: &method,
             }
             .run(value)
             .await
@@ -155,6 +171,11 @@ pub struct TransactionalPipeline<T, R = T> {
 }
 
 impl<T: Send + 'static, R: Send + 'static> TransactionalPipeline<T, R> {
+    pub fn via(mut self, method: impl Into<Box<str>>) -> Self {
+        self.pipeline = self.pipeline.via(method);
+        self
+    }
+
     pub fn set_container(mut self, container: Arc<Container>) -> Self {
         self.pipeline = self.pipeline.set_container(container);
         self

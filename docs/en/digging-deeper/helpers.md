@@ -282,6 +282,8 @@ Use `.within_transaction(None)` for the default connection or `.within_transacti
 
 Use `set_container(Arc<Container>)` to select the application scope for the stages, destination, and final callback. A transactional pipeline also resolves its connection in that scope when it runs.
 
+`via("normalize")` sets the name that stages read through `next.method()`. The default is `handle`. A stage can match that name and call the corresponding typed Rust method, or return its own error for an unsupported name.
+
 ```rust
 use openrust::support::facades::Pipeline;
 use std::convert::Infallible;

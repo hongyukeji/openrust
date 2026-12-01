@@ -140,8 +140,10 @@ async fn transactional_pipeline_defers_execution_and_commits_or_rolls_back_on_se
                 let pipeline = Pipeline::send(8)
                     .within_transaction(Some("audit"))
                     .set_container(container)
+                    .via("verify")
                     .pipe(move |value, mut next| {
                         Box::pin(async move {
+                            assert_eq!(next.method(), "verify");
                             assert!(Arc::ptr_eq(&Container::get_instance(), &choice));
                             assert_eq!(next.context().get_connection().get_name(), "audit");
                             next.run(value).await
