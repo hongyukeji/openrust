@@ -278,5 +278,8 @@ pub fn load(env: &Environment) -> Result<Value, ConfigError> {
         }
     });
     config["providers"]["glm"] = glm;
+    if let Some(url) = env.get_utf8("DASHSCOPE_TOKENIZER_URL")? {
+        config["providers"]["qwen"]["dashscope_tokenizer_url"] = url.into();
+    }
     Ok(config)
 }

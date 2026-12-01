@@ -183,6 +183,14 @@ fn app<const ALIASES: bool>() -> Result<TestApp, TestError> {
                 gateway["keys"]["glm"] =
                     json!({"key_env":"GLM_COUNT_KEY","models":["glm-count","glm-image-count"]});
             }
+            if env.get("QWEN_COUNT_KEY").is_some() {
+                gateway["models"]["qwen-count"] = json!({
+                    "provider":"qwen","model":"qwen-plus","allow_text_token_count":true,
+                    "endpoints":["messages/count_tokens","responses/input_tokens"]
+                });
+                gateway["keys"]["qwen-count"] =
+                    json!({"key_env":"QWEN_COUNT_KEY","models":["qwen-count"]});
+            }
             if env.get("COHERE_COUNT_KEY").is_some() {
                 gateway["models"]["cohere-count"] = json!({"provider":"cohere","model":"command-fixture",
                     "allow_text_token_count":true,"endpoints":["messages/count_tokens","responses/input_tokens"]});
@@ -1965,6 +1973,74 @@ async fn glm_tokenizer_preserves_history_and_counts_total_input() -> Result<(), 
             && row["context"]["input_tokens"].is_null()
             && row["context"]["output_tokens"].is_null()
     }));
+    upstream.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(), TestError> {
+    use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
+
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    let request_count = Arc::new(AtomicUsize::new(0));
+    let router = axum::Router::new().route(
+        "/api/v1/tokenizer",
+        axum::routing::post({
+            let request_count = Arc::clone(&request_count);
+            move |headers: http::HeaderMap, bytes: axum::body::Bytes| {
+                request_count.fetch_add(1, Ordering::SeqCst);
+                async move {
+                    assert_eq!(headers["authorization"], "Bearer qwen-count-fixture");
+                    let body: Value = serde_json::from_slice(&bytes).unwrap();
+                    let usage = if body["input"]["messages"][0]["content"] == "invalid" {
+                        json!({"total_tokens":2})
+                    } else {
+                        assert_eq!(body, json!({
+                            "model":"qwen-plus","input":{"messages":[
+                                {"role":"system","content":" 指令 "},
+                                {"role":"user","content":" 原文 "}
+                            ]},"parameters":{}
+                        }));
+                        json!({"input_tokens":0,"total_tokens":7})
+                    };
+                    ([(http::header::CONTENT_TYPE, "application/json")], json!({"usage":usage}).to_string())
+                }
+            }
+        }),
+    );
+    let upstream = tokio::spawn(async move { axum::serve(listener, router).await });
+    let mut app = app::<false>()?;
+    fs::write(
+        app.root().join(".env.testing"),
+        format!("AI_GATEWAY_ENABLED=true\nQWEN_URL=http://{address}/compatible-mode/v1\nDASHSCOPE_TOKENIZER_URL=http://{address}/api/v1\nDASHSCOPE_API_KEY=qwen-count-fixture\nQWEN_COUNT_KEY=qwen-caller\nCALLER_KEY=caller-fixture\nBEDROCK_CALLER_KEY=bedrock-caller\n"),
+    )?;
+    for (path, responses) in [
+        ("/v1/responses/input_tokens", true),
+        ("/v1/messages/count_tokens", false),
+    ] {
+        for invalid in [false, true] {
+            let body = match (responses, invalid) {
+                (true, false) => json!({"model":"qwen-count","input":" 原文 ","instructions":" 指令 "}),
+                (false, false) => json!({"model":"qwen-count","messages":[{"role":"user","content":" 原文 "}],"system":" 指令 "}),
+                (true, true) => json!({"model":"qwen-count","input":"invalid"}),
+                (false, true) => json!({"model":"qwen-count","messages":[{"role":"user","content":"invalid"}]}),
+            };
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer qwen-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            if invalid {
+                assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{path}");
+            } else {
+                assert_eq!(response.status(), StatusCode::OK, "{path}");
+                assert_eq!(response.headers()["token-count-scope"], "text-only");
+                assert_eq!(response.json::<Value>()?["input_tokens"], 0);
+            }
+        }
+    }
+    assert_eq!(request_count.load(Ordering::SeqCst), 4);
     upstream.abort();
     Ok(())
 }

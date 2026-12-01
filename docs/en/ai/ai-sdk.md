@@ -206,6 +206,8 @@ For MiniMax conversation estimates, configure a named connection with `driver: "
 
 For GLM, bind the public model to the `glm` connection, set `ZAI_API_KEY`, and enable `allow_text_token_count`. Both public count endpoints send ordered conversation messages to the GLM `tokenizer` endpoint and return `usage.total_tokens`. Use `ZAI_URL` to override the base URL. [GLM Tokenizer](https://docs.bigmodel.cn/api-reference/模型-api/文本分词器)
 
+For Qwen, set `DASHSCOPE_TOKENIZER_URL` to the workspace’s native DashScope API base ending in `/api/v1`, and enable `allow_text_token_count` on the public model. Both count endpoints send ordered text messages to `/tokenizer` and return `usage.input_tokens`. The Chat Completions base is configured separately with `QWEN_URL`. [DashScope Tokenization SDK](https://dashscope.github.io/dashscope-sdk-python/reference/resources/#tokenization)
+
 GLM count requests also accept client function definitions with a JSON object schema. Use `parameters` in Responses and `input_schema` in Messages. Explicit strict mode is rejected by the gateway.
 
 Set `unversioned_paths` to `true` in `config/ai_gateway.rs` to enable the following aliases. They share authorization, limits, model aliases, and usage records with the corresponding `/v1` routes. Rebuild the route cache after changing the setting.

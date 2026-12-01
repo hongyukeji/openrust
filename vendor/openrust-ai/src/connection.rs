@@ -105,6 +105,7 @@ struct Configuration {
     kimi_token_estimation: bool,
     #[serde(default)]
     glm_tokenizer: bool,
+    dashscope_tokenizer_url: Option<String>,
     #[serde(default)]
     alpha_search: AlphaSearchProtocol,
     #[serde(default)]
@@ -186,6 +187,10 @@ impl Connection {
         self.config.glm_tokenizer
     }
 
+    pub(crate) fn dashscope_tokenizer_url(&self) -> Option<&str> {
+        self.config.dashscope_tokenizer_url.as_deref()
+    }
+
     pub(crate) fn new(
         config: Value,
         environment: Arc<Environment>,
@@ -211,6 +216,9 @@ impl Connection {
             })?;
         }
         validate_base_url(&config.url, "providers.<name>.url")?;
+        if let Some(url) = &config.dashscope_tokenizer_url {
+            validate_base_url(url, "providers.<name>.dashscope_tokenizer_url")?;
+        }
         let oauth = match (
             &config.oauth_client_credentials,
             &config.oauth_refresh_token,

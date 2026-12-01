@@ -206,6 +206,8 @@ Kimi 也可估算已完成的用戶端函式歷史。傳入每次呼叫及其結
 
 GLM 計數使用 `glm` 連線與 `ZAI_API_KEY`，並在公開模型上啟用 `allow_text_token_count`。兩個計數入口都將依序排列的對話訊息傳送至 GLM 的 `tokenizer` 端點，並回傳 `usage.total_tokens`。可透過 `ZAI_URL` 覆寫基礎網址。[GLM 文字斷詞器](https://docs.bigmodel.cn/api-reference/模型-api/文本分词器)
 
+Qwen 計數使用 `DASHSCOPE_TOKENIZER_URL` 指定工作空間的 DashScope 原生 API 基礎網址，以 `/api/v1` 結尾，並在公開模型上啟用 `allow_text_token_count`。兩個計數入口都將依序排列的文字訊息傳送到 `/tokenizer` 並回傳 `usage.input_tokens`。Chat Completions 基礎網址透過 `QWEN_URL` 另行設定。[DashScope 斷詞 SDK](https://dashscope.github.io/dashscope-sdk-python/reference/resources/#tokenization)
+
 GLM 計數也接受以 JSON 物件定義參數的用戶端函式。Responses 使用 `parameters`，Messages 使用 `input_schema`。閘道拒絕明確啟用嚴格模式。
 
 在 `config/ai_gateway.rs` 將 `unversioned_paths` 設為 `true` 即可啟用下列別名。別名與對應的 `/v1` 路由共用授權、限流、模型別名和用量記錄。修改後請重新產生路由快取。

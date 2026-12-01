@@ -686,17 +686,35 @@ pub(crate) struct OpenAiTextProvider {
     connection: Arc<Connection>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ConversationTokenizer {
+    Kimi,
+    Glm,
+    DashScope,
+}
+
+impl ConversationTokenizer {
+    fn path(self) -> &'static str {
+        match self {
+            Self::Kimi => "tokenizers/estimate-token-count",
+            Self::Glm | Self::DashScope => "tokenizer",
+        }
+    }
+}
+
 impl OpenAiTextProvider {
-    fn conversation_tokenizer(&self, endpoint: TextEndpoint) -> Option<&'static str> {
+    fn conversation_tokenizer(&self, endpoint: TextEndpoint) -> Option<ConversationTokenizer> {
         if endpoint != TextEndpoint::CountResponseTokens
             || !matches!(self.protocol, OpenAiProtocol::ChatCompletions)
         {
             return None;
         }
         if self.connection.kimi_token_estimation() {
-            Some("tokenizers/estimate-token-count")
+            Some(ConversationTokenizer::Kimi)
+        } else if self.connection.glm_tokenizer() {
+            Some(ConversationTokenizer::Glm)
         } else {
-            self.connection.glm_tokenizer().then_some("tokenizer")
+            self.connection.dashscope_tokenizer_url().map(|_| ConversationTokenizer::DashScope)
         }
     }
 
@@ -1489,7 +1507,10 @@ impl TextProvider for OpenAiTextProvider {
     fn supports_inline_media_count(&self, endpoint: TextEndpoint) -> bool {
         endpoint == TextEndpoint::CountResponseTokens
             && (matches!(self.protocol, OpenAiProtocol::Responses)
-                || self.conversation_tokenizer(endpoint).is_some())
+                || matches!(
+                    self.conversation_tokenizer(endpoint),
+                    Some(ConversationTokenizer::Kimi | ConversationTokenizer::Glm)
+                ))
     }
 
     fn relay_count_scope(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
@@ -1512,8 +1533,8 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_endpoint_name(&self, endpoint: TextEndpoint) -> &'static str {
-        if let Some(path) = self.conversation_tokenizer(endpoint) {
-            return path;
+        if let Some(tokenizer) = self.conversation_tokenizer(endpoint) {
+            return tokenizer.path();
         }
         if self.relay_count_is_text_only(endpoint) {
             if matches!(self.protocol, OpenAiProtocol::Xai) {
@@ -1527,8 +1548,8 @@ impl TextProvider for OpenAiTextProvider {
     }
 
     fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
-        if let Some(path) = self.conversation_tokenizer(endpoint) {
-            return tokenizer_payload(body, path)
+        if let Some(tokenizer) = self.conversation_tokenizer(endpoint) {
+            return tokenizer_payload(body, tokenizer)
                 .is_none()
                 .then_some("计数请求包含不支持的消息、附件或工具字段");
         }
@@ -1547,8 +1568,8 @@ impl TextProvider for OpenAiTextProvider {
             if self.relay_count_is_text_only(endpoint) {
                 let xai = matches!(self.protocol, OpenAiProtocol::Xai);
                 let tokenizer = self.conversation_tokenizer(endpoint);
-                let payload = if let Some(path) = tokenizer {
-                    tokenizer_payload(&body, path).ok_or(AiError::InvalidPrompt)?
+                let payload = if let Some(tokenizer) = tokenizer {
+                    tokenizer_payload(&body, tokenizer).ok_or(AiError::InvalidPrompt)?
                 } else {
                     let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
                     if xai {
@@ -1557,9 +1578,12 @@ impl TextProvider for OpenAiTextProvider {
                         json!({"model":body["model"],"text":[text]})
                     }
                 };
-                let response = self
-                    .connection
-                    .request(None)?
+                let mut request = self.connection.request(None)?;
+                if tokenizer == Some(ConversationTokenizer::DashScope) {
+                    let url = self.connection.dashscope_tokenizer_url().ok_or(AiError::InvalidPrompt)?;
+                    request = request.base_url(url);
+                }
+                let response = request
                     .post(self.relay_endpoint_name(endpoint), &payload)
                     .await
                     .map_err(transport_error)?;
@@ -1569,7 +1593,7 @@ impl TextProvider for OpenAiTextProvider {
                 let data = response
                     .json::<Value>()
                     .map_err(|_| AiError::InvalidResponse)?;
-                if tokenizer == Some("tokenizers/estimate-token-count") && !data["error"].is_null() {
+                if tokenizer == Some(ConversationTokenizer::Kimi) && !data["error"].is_null() {
                     return Err(AiError::InvalidResponse);
                 }
                 let count = if xai {
@@ -1581,9 +1605,13 @@ impl TextProvider for OpenAiTextProvider {
                                 .all(|token| token["token_id"].as_u64().is_some())
                         })
                         .map(Vec::len)
-                } else if let Some(path) = tokenizer {
-                    let field = if path == "tokenizer" { "usage" } else { "data" };
-                    data[field]["total_tokens"].as_u64().and_then(|count| usize::try_from(count).ok())
+                } else if let Some(tokenizer) = tokenizer {
+                    let count = match tokenizer {
+                        ConversationTokenizer::Kimi => &data["data"]["total_tokens"],
+                        ConversationTokenizer::Glm => &data["usage"]["total_tokens"],
+                        ConversationTokenizer::DashScope => &data["usage"]["input_tokens"],
+                    };
+                    count.as_u64().and_then(|count| usize::try_from(count).ok())
                 } else {
                     ark_token_count(&data)
                 }
@@ -2181,8 +2209,8 @@ fn ark_token_count(data: &Value) -> Option<usize> {
     .then_some(tokens.len())
 }
 
-fn tokenizer_payload(body: &Value, path: &str) -> Option<Value> {
-    let accepts_tools = path == "tokenizer";
+fn tokenizer_payload(body: &Value, tokenizer: ConversationTokenizer) -> Option<Value> {
+    let accepts_tools = tokenizer == ConversationTokenizer::Glm;
     if body.as_object()?.iter().any(|(key, value)| {
         !value.is_null()
             && !(matches!(key.as_str(), "model" | "input" | "instructions")
@@ -2190,7 +2218,11 @@ fn tokenizer_payload(body: &Value, path: &str) -> Option<Value> {
     }) {
         return None;
     }
-    let messages = tokenizer_messages(body, path == "tokenizers/estimate-token-count")?;
+    let messages = tokenizer_messages(body, tokenizer == ConversationTokenizer::Kimi)?;
+    if tokenizer == ConversationTokenizer::DashScope {
+        return messages.iter().all(|message| message["content"].is_string())
+            .then(|| json!({"model":body["model"],"input":{"messages":messages},"parameters":{}}));
+    }
     let mut payload = json!({"model":body["model"],"messages":messages});
     if let Some(tools) = body.get("tools").filter(|tools| !tools.is_null()) {
         let tools = tools.as_array()?.iter().map(tokenizer_function).collect::<Option<Vec<_>>>()?;
