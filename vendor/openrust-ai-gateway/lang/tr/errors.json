@@ -1,4 +1,5 @@
 {
+  "image_task_daily_budget_exceeded": "Görsel görevinin azami maliyeti günlük bütçeyi aşıyor.",
   "upstream_account_budget_exceeded": "Sağlayıcı hesabının maliyet bütçesi yetersiz.",
   "realtime_budget_unbounded": "Geçerli bütçe veya kota, Realtime oturumunun kullanımını ayırmaya izin vermiyor.",
   "realtime_usage_storage_unavailable": "Realtime oturumu kullanım verilerinin depolandığı alan geçici olarak kullanılamıyor.",

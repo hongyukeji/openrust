@@ -1,4 +1,5 @@
 {
+  "image_task_daily_budget_exceeded": "ค่าใช้จ่ายสูงสุดของงานภาพเกินงบประมาณรายวัน",
   "upstream_account_budget_exceeded": "งบประมาณค่าใช้จ่ายของบัญชีผู้ให้บริการไม่เพียงพอ",
   "realtime_budget_unbounded": "งบประมาณหรือโควตาปัจจุบันไม่สามารถสำรองการใช้งานเซสชัน Realtime ได้",
   "realtime_usage_storage_unavailable": "ที่จัดเก็บข้อมูลการใช้งานเซสชัน Realtime ไม่พร้อมใช้งานชั่วคราว",

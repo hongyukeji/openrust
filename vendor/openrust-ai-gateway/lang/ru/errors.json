@@ -1,4 +1,5 @@
 {
+  "image_task_daily_budget_exceeded": "Максимальная стоимость задания с изображением превышает дневной бюджет.",
   "upstream_account_budget_exceeded": "Бюджета затрат аккаунта поставщика недостаточно.",
   "realtime_budget_unbounded": "Текущий бюджет или квота не позволяет зарезервировать использование сеанса Realtime.",
   "realtime_usage_storage_unavailable": "Хранилище данных об использовании сеанса Realtime временно недоступно.",

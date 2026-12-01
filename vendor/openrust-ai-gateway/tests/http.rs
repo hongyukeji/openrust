@@ -4423,11 +4423,17 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             )
             .body(Body::from(body))
     };
-    let impossible = app.call(multipart_request("5")?).await?;
+    let mut impossible_request = multipart_request("5")?;
+    impossible_request
+        .headers_mut()
+        .insert(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"));
+    let impossible = app.call(impossible_request).await?;
     assert_eq!(impossible.status(), StatusCode::TOO_MANY_REQUESTS);
+    let error = impossible.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "budget_exceeded");
     assert_eq!(
-        impossible.json::<Value>()?["error"]["code"],
-        "budget_exceeded"
+        error["error"]["message"],
+        "画像タスクの最大費用が日次予算を超えています。"
     );
     assert_eq!(
         app.call(multipart_request("0")?).await?.status(),
@@ -4479,20 +4485,18 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             png.as_slice()
         );
     }
-    let over_budget = send(
-        &mut app,
-        path,
-        token,
-        Some(json!({
+    let over_budget = http::Request::post(path)
+        .header("authorization", token.unwrap())
+        .header("accept-language", "ja")
+        .header("content-type", "application/json")
+        .body(Body::from(json!({
             "model":"fixture-image","prompt":"over budget","image":image,"mask":image,"n":3
-        })),
-    )
-    .await?;
+        }).to_string()))?;
+    let over_budget = app.call(over_budget).await?;
     assert_eq!(over_budget.status(), StatusCode::TOO_MANY_REQUESTS);
-    assert_eq!(
-        over_budget.json::<Value>()?["error"]["code"],
-        "budget_exceeded"
-    );
+    let error = over_budget.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "budget_exceeded");
+    assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
     let repeated = app.artisan(["ai:gateway:images:run"]).await;
     repeated.assert_successful();
     assert_eq!(

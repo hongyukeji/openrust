@@ -1,4 +1,5 @@
 {
+  "image_task_daily_budget_exceeded": "Il costo massimo dell’attività di immagine supera il budget giornaliero.",
   "upstream_account_budget_exceeded": "Il budget dei costi dell’account del fornitore è insufficiente.",
   "realtime_budget_unbounded": "Il budget o la quota attuale non consente di riservare l’utilizzo della sessione Realtime.",
   "realtime_usage_storage_unavailable": "L’archivio dei dati di utilizzo della sessione Realtime è temporaneamente indisponibile.",

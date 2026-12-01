@@ -218,7 +218,10 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
         return PROTOCOL.error(
             StatusCode::TOO_MANY_REQUESTS,
             "budget_exceeded",
-            "图片任务费用上限超出每日预算",
+            &crate::localization::error(
+                "image_task_daily_budget_exceeded",
+                "图片任务费用上限超出每日预算",
+            ),
         );
     }
     let id = format!("imgtask_{}", Str::ulid());
@@ -253,10 +256,13 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
                 break;
             }
             Err(DatabaseError::InvalidQuery(crate::budget::DENIED)) => {
-                limited = Some(("budget_exceeded", "分组预算不足"));
+                limited = Some((
+                    "budget_exceeded",
+                    crate::localization::error("group_budget_exceeded", "分组预算不足"),
+                ));
             }
             Err(DatabaseError::InvalidQuery(crate::budget::ACCOUNT_DENIED)) => {
-                limited.get_or_insert(("upstream_budget_exceeded", "上游账户预算不足"));
+                limited.get_or_insert_with(|| ("upstream_budget_exceeded", "上游账户预算不足".into()));
             }
             _ => {
                 limited = None;
@@ -267,7 +273,7 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
     if !queued {
         let _ = disk.delete_directory(&directory(&id)).await;
         return match limited {
-            Some((code, message)) => PROTOCOL.error(StatusCode::TOO_MANY_REQUESTS, code, message),
+            Some((code, message)) => PROTOCOL.error(StatusCode::TOO_MANY_REQUESTS, code, &message),
             None => unavailable(),
         };
     }

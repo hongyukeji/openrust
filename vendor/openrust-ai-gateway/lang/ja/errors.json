@@ -1,4 +1,5 @@
 {
+  "image_task_daily_budget_exceeded": "画像タスクの最大費用が日次予算を超えています。",
   "upstream_account_budget_exceeded": "上流アカウントのコスト予算が不足しています。",
   "realtime_budget_unbounded": "現在の予算またはクォータでは Realtime セッションの使用量を予約できません。",
   "realtime_usage_storage_unavailable": "Realtime セッションの使用量ストレージは現在利用できません。",
