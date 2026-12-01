@@ -280,6 +280,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] 固定候选 `4cbe5f593` 的 Windows x64 Release 主程序在两个公开入口复验 MiniMax。原生 Responses 上游收到真实模型、系统指令及有序历史，两条入口均接受明确零并拒绝缺失计数。Artisan 登记四次尝试，生成用量留空且费用表为空。首轮夹具将跨协议请求的完整 JSON 对象误当成直通格式，改为逐项核对角色和内容后通过。日志见 `target/tmp/ai-f09-docs-4cbe5f593/release-g08-minimax.log`。
   - [x] 固定候选 `4cbe5f593` 的 Windows x64 Release 主程序在两个公开入口复验 Kimi 与 GLM。核对原生路径、鉴权、模型映射、有序文本历史、Kimi 业务错误、GLM 缺失计数及函数 Schema。Artisan 登记十次分词尝试，生成用量留空且费用表为空。日志见 `target/tmp/ai-f09-docs-4cbe5f593/release-g08-kimi-glm.log`。
   - [x] 固定候选 `4cbe5f593` 的 Windows x64 Release 主程序通过 DashScope 回环。独立 HTTP 客户端调用两个公开入口，核对系统指令与原文空白、明确零、缺失计数及 HTTP 200 业务错误。Artisan 登记六次分词尝试，生成用量留空且费用表为空。日志见 `target/tmp/ai-f09-docs-4cbe5f593/release-g08-dashscope.log`。
   - [x] DashScope 分词的成功状态与业务错误分别校验。Windows x64 Release 回环验证两条入口对 HTTP 200 且同时包含业务错误码与输入计数的回包返回 502，并隐藏上游诊断。六条尝试均记录原生端点，生成用量留空。计数套件 19 项通过，日志见 `target/tmp/ai-s20-cost-upstream/windows-release-dashscope-errors.log`。[DashScope SDK 错误处理](https://github.com/dashscope/dashscope-sdk-python/blob/main/dashscope/errors.py)
