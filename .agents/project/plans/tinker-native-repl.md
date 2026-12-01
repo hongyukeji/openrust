@@ -132,7 +132,9 @@ Windows x64 MSVC 的兼容 Evcxr 0.21.1 已从固定源码和仓库补丁构建�
 
 将同一 ZIP 解压到独立目录，以解包后的 `evcxr.exe` 在 Windows x64 和 Rust 1.95.0 上运行仓库内单次求值脚本，10 项全部通过。MSVC `dumpbin /DEPENDENTS /IMPORTS` 确认 PE 导入 `VCRUNTIME140.dll` 和 Windows UCRT API 集，验收机 System32 的 `VCRUNTIME140.dll` 为 `14.52.37029.0`。导入清单和逐项输出见 `target/tmp/tinker-execute-engine/packaged-execute/`。干净目标机的运行库前置条件仍待核对。本机 D 盘验收前可用约 33.47 GB，距 32 GB 停线约 1.47 GB。此前 Windows Artisan 标准 Release 在编译阶段触线，本轮保留该条目，待具备足够磁盘余量后复验。
 
-Linux AMD64 Debian Bookworm 容器从固定提交 `4e25597f6` 使用 Rust 1.95.0、`standalone tinker` 和标准 Release 构建真实 Artisan，耗时 7 分 52 秒。使用上游 Evcxr 0.21.1 通过 `workspace_acceptance.py`，覆盖默认工作区的本地 Cargo 补丁、预载、两次历史各保存一条，以及正常退出和引擎缺失时的清理。构建和行为日志见 `target/tmp/tinker-linux-default-4e25597f6/` 的 `build.log`、`workspace.log` 和 `evidence/`。默认工作区的真实 Eloquent 模型仍待运行，事务夹具已准备在同目录的 `verify-default-model.py`。
+Linux AMD64 Debian Bookworm 容器从固定提交 `4e25597f6` 使用 Rust 1.95.0、`standalone tinker` 和标准 Release 构建真实 Artisan，耗时 7 分 52 秒。使用上游 Evcxr 0.21.1 通过 `workspace_acceptance.py`，覆盖默认工作区的本地 Cargo 补丁、预载、两次历史各保存一条，以及正常退出和引擎缺失时的清理。构建和行为日志见 `target/tmp/tinker-linux-default-4e25597f6/` 的 `build.log`、`workspace.log` 和 `evidence/`。
+
+同一 Linux Release 制品通过 `artisan tinker --engine … --plain` 的默认工作区接入隔离应用适配层。不同输入分别验证容器与 Facade 的单例身份、计数 1 和 2，以及开启事务、保存 Eloquent 模型、提交和重新读取。独立只读 SQLite 连接确认完整性为 `ok`，模型表只有一条 `draft` 记录，触发器只记录一次 INSERT。进程返回 0，临时工作区已清理。验收使用用户预载和独占的求值编译缓存，含冷编译约 6 分 56 秒。脚本和证据见同目录的 `verify-default-model.py`、`model-build.log` 和 `model-evidence/`。Windows 默认工作区模型、正式应用适配入口和三语用法仍待验收。
 
 ## 正式交付与验收
 
