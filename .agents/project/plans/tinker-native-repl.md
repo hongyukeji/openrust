@@ -100,6 +100,8 @@ Windows x64 的低优化 Artisan 使用固定 Evcxr 0.21.1 和隔离应用适配
 
 Windows x64 的 Evcxr 0.21.1 隔离原型增加 `--execute`，将引擎识别的运行失败传给进程退出码。以 Rust 1.95.0 低优化构建，十项通过。普通表达式、用户自行捕获的 panic、普通 stderr 和包含 IDE 状态字符的 stdout 返回 0。编译错误、未捕获的 panic、经 `?` 提前返回、预载 panic 及提前退出的求值进程返回 1。预载失败阻止用户代码执行。多行求值在 panic 前追加的文件记录恰好出现一次。隔离源码和日志见 `target/tmp/tinker-execute-engine/` 的 `source/` 和 `verify.log`。Artisan 接入、引擎分发及真实数据库副作用仍待验收。
 
+Windows x64 的真实 `artisan tinker --execute` 已通过上述十项验收。Artisan 将原始代码作为单个参数传给兼容引擎，并沿用引擎退出码，不解析普通输出中的状态字符。预载失败时用户代码未执行，panic 前的文件写入恰好执行一次。三语内容检查通过。构建与用例日志见 `target/tmp/tinker-execute-engine/artisan-build.log` 和 `artisan-verify.log`。本次使用低优化构建、显式工作区及带单次求值扩展的 Evcxr 0.21.1。兼容引擎的分发和数据库写入后失败仍待复验。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。

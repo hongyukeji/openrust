@@ -48,6 +48,14 @@ impl TinkerCommand {
                         .help("Evcxr 可执行文件的路径"),
                 )
                 .arg(
+                    Arg::new("execute")
+                        .long("execute")
+                        .value_name("CODE")
+                        .allow_hyphen_values(true)
+                        .conflicts_with("plain")
+                        .help("执行一次 Rust 代码并返回求值状态，需要支持 --execute 的 Evcxr"),
+                )
+                .arg(
                     Arg::new("plain")
                         .long("plain")
                         .action(ArgAction::SetTrue)
@@ -87,7 +95,9 @@ impl Command for TinkerCommand {
                 .env("EVCXR_TMPDIR", workspace.root.join("eval"))
                 .env("EVCXR_CONFIG_DIR", &workspace.config)
                 .kill_on_drop(true);
-            if args.get_flag("plain") {
+            if let Some(code) = args.get_one::<String>("execute") {
+                process.arg("--disable-readline").arg("--execute").arg(code);
+            } else if args.get_flag("plain") {
                 process.arg("--disable-readline");
             }
             #[cfg(any(unix, windows))]

@@ -48,6 +48,8 @@ cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 
 默认会话从 `storage/framework/tinker` 读取 Evcxr 启动文件，并将命令历史保存到该目录。同一个应用一次可运行一个默认会话。使用自定义工作区时，通过 `--workspace` 指向包含 `eval` 和 `config` 目录的工作区，并在该工作区的 `Cargo.toml` 中将 `eval` 登记为成员。从标准输入逐行执行时使用 `--plain`。应用模型接入、命令允许列表和类型别名仍在计划中。
 
+使用 `--execute '21 * 2'` 执行一次求值并返回引擎退出状态。此选项需要支持 `--execute` 的 Evcxr 构建，与 `--plain` 互斥。
+
 在 Linux 上，如果 Evcxr 报告生成的库无法加载 `libstd`，请先将当前 Rust 工具链的库目录加入搜索路径，再启动控制台。
 
 ```sh

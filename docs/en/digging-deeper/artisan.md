@@ -48,6 +48,8 @@ cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 
 The default session reads Evcxr startup files and stores command history in `storage/framework/tinker`. Run one default session at a time for an application. To use your own workspace, pass `--workspace` with a directory containing a `Cargo.toml` that lists `eval` as a member, plus `eval` and `config` directories. Use `--plain` for line-based standard input. Application model integration, command allowlists and type aliases remain planned.
 
+Use `--execute '21 * 2'` to evaluate once and return the engine's exit status. This option requires an Evcxr build that supports `--execute` and cannot be combined with `--plain`.
+
 On Linux, if Evcxr reports that a generated library cannot load `libstd`, add the active Rust toolchain's library directory before starting the console.
 
 ```sh

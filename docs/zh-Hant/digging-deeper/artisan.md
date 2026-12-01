@@ -48,6 +48,8 @@ cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 
 預設工作階段會從 `storage/framework/tinker` 讀取 Evcxr 啟動檔案，並將指令歷程儲存至該目錄。同一個應用程式一次可執行一個預設工作階段。使用自訂工作區時，透過 `--workspace` 指向包含 `eval` 和 `config` 目錄的工作區，並在該工作區的 `Cargo.toml` 中將 `eval` 登記為成員。從標準輸入逐行執行時使用 `--plain`。應用程式模型整合、指令允許清單和型別別名仍在規劃中。
 
+使用 `--execute '21 * 2'` 執行一次求值並傳回引擎結束狀態。此選項需要支援 `--execute` 的 Evcxr 建置版本，與 `--plain` 互斥。
+
 在 Linux 上，如果 Evcxr 回報產生的程式庫無法載入 `libstd`，請先將目前 Rust 工具鏈的程式庫目錄加入搜尋路徑，再啟動主控台。
 
 ```sh
