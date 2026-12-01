@@ -425,6 +425,7 @@
 ## GW-04 账号运营与账务
 
 - [ ] **B01 上游 OAuth 凭证生命周期**。按适用的账号验证取得、刷新、过期、撤销、重启和凭证隔离。
+  - [x] 固定候选 `4cbe5f593` 的 Windows x64 SDK 开发构建通过 5 项 OAuth 回归，覆盖具名连接的凭据隔离、访问令牌过期、刷新轮换、重启后的拒绝和结果不确定状态、重复撤销及并发 401。跨进程入口由所属父用例启动。日志见 `target/tmp/ai-f09-docs-4cbe5f593/b01-sdk-oauth.log`。
   - [x] Windows HTTP 回环对照刷新端点的 `invalid_client`、`invalid_grant` 和 503。连接重启后可用原刷新令牌恢复 `invalid_client`。遇到 `invalid_grant` 或结果不确定的 503 时，重启后沿用持久失效状态，仍在监听的上游未收到重复刷新。OAuth 套件 5 项通过，日志见 `target/tmp/ai-s01-chat/b01-oauth-uncertain-refresh-windows.log`。
   - [x] Windows HTTP 回环通过独立测试进程复验 OAuth 重启。各进程使用同一加密状态目录和连接配置，轮换后的刷新令牌可继续使用，`invalid_grant` 和主动撤销状态在重启后仍生效。OAuth 套件 4 项通过，另一个子进程入口由主测试启动。日志见 `target/tmp/ai-s01-chat/b01-oauth-process-restart-windows.log`。
   - [x] Windows HTTP 回环验证客户端凭据和轮换刷新令牌两种模式下的并发 401。旧令牌的请求在新令牌到达后才返回 401，下一次请求仍使用缓存的新令牌。新令牌自身返回 401 后，下次调用才重新申请令牌。OAuth 套件 4 项通过，日志见 `target/tmp/ai-s01-chat/b01-oauth-late-unauthorized-windows.log`。
