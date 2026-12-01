@@ -1,4 +1,5 @@
 {
+  "upstream_account_budget_exceeded": "上游連線的成本預算不足",
   "realtime_budget_unbounded": "目前的預算或配額無法預留 Realtime 工作階段的用量",
   "realtime_usage_storage_unavailable": "即時工作階段的用量儲存暫時無法使用",
   "realtime_upstream_handshake_timeout": "上游即時工作階段交握逾時",

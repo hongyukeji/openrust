@@ -1,4 +1,5 @@
 {
+  "upstream_account_budget_exceeded": "O orçamento de custos da conta do provedor é insuficiente.",
   "realtime_budget_unbounded": "O orçamento ou a cota atual não permite reservar o uso de uma sessão do Realtime.",
   "realtime_usage_storage_unavailable": "O armazenamento de uso da sessão do Realtime está temporariamente indisponível.",
   "realtime_upstream_handshake_timeout": "O tempo limite da negociação inicial do Realtime com o provedor foi excedido.",

@@ -154,7 +154,14 @@ async fn submit(
             );
         }
         Err(UsageAdmission::AccountBudgetLimited(retry)) => {
-            return budget_exceeded("account_budget_exceeded", "上游连接成本预算不足", retry);
+            return budget_exceeded(
+                "account_budget_exceeded",
+                &crate::localization::error(
+                    "upstream_account_budget_exceeded",
+                    "上游连接成本预算不足",
+                ),
+                retry,
+            );
         }
         Err(_) => return unavailable(),
     };

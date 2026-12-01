@@ -1,4 +1,5 @@
 {
+  "upstream_account_budget_exceeded": "प्रदाता खाते का लागत बजट अपर्याप्त है।",
   "realtime_budget_unbounded": "मौजूदा बजट या कोटे में Realtime सत्र का उपयोग आरक्षित नहीं किया जा सकता।",
   "realtime_usage_storage_unavailable": "Realtime सत्र के उपयोग का भंडारण अस्थायी रूप से अनुपलब्ध है।",
   "realtime_upstream_handshake_timeout": "प्रदाता से Realtime हैंडशेक का समय समाप्त हो गया।",

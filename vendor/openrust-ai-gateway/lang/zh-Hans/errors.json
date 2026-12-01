@@ -1,4 +1,5 @@
 {
+  "upstream_account_budget_exceeded": "上游连接成本预算不足",
   "realtime_budget_unbounded": "当前预算或配额无法预占 Realtime 会话用量",
   "realtime_usage_storage_unavailable": "实时会话用量存储暂不可用",
   "realtime_upstream_handshake_timeout": "上游实时会话握手超时",

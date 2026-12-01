@@ -216,9 +216,12 @@ async fn ark_aliases_preserve_task_ownership() -> Result<(), Box<dyn Error + Sen
         assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
         let error = denied.json::<Value>()?;
         assert_eq!(error["error"]["code"], code);
-        if code == "budget_exceeded" {
-            assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
-        }
+        let message = if code == "budget_exceeded" {
+            "グループの予算が不足しています。"
+        } else {
+            "上流アカウントのコスト予算が不足しています。"
+        };
+        assert_eq!(error["error"]["message"], message);
     }
     for (name, flag, reserved) in [("team", None, "3"), ("ark", Some("--account"), "1.6")] {
         let balance = app

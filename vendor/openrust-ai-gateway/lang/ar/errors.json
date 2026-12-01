@@ -1,4 +1,5 @@
 {
+  "upstream_account_budget_exceeded": "ميزانية التكلفة للحساب لدى المزوّد غير كافية.",
   "realtime_budget_unbounded": "لا تسمح الميزانية أو الحصة الحالية بحجز استخدام جلسة Realtime.",
   "realtime_usage_storage_unavailable": "تخزين بيانات استخدام جلسة Realtime غير متاح مؤقتًا.",
   "realtime_upstream_handshake_timeout": "انتهت مهلة مصافحة Realtime مع المزوّد.",

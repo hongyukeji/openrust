@@ -365,9 +365,12 @@ async fn video_tasks_are_bound_to_the_creating_key_and_operation()
         assert!(denied.headers().contains_key(http::header::RETRY_AFTER));
         let error = denied.json::<Value>()?;
         assert_eq!(error["error"]["code"], code);
-        if code == "budget_exceeded" {
-            assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
-        }
+        let message = if code == "budget_exceeded" {
+            "グループの予算が不足しています。"
+        } else {
+            "上流アカウントのコスト予算が不足しています。"
+        };
+        assert_eq!(error["error"]["message"], message);
     }
     assert_eq!(db.table("ai_gateway_usage").count("*").await?, 4);
     upstream.await??;
