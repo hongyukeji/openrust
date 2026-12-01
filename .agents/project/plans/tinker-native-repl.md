@@ -130,6 +130,8 @@ Windows x64 MSVC 的兼容 Evcxr 0.21.1 已从固定源码和仓库补丁构建�
 
 已打包 Windows x64 标准引擎的本地验收 ZIP，包含 `evcxr.exe`、Evcxr 上游许可、仓库补丁及构建和校验信息。ZIP 完整性检查通过，解包后确认 PE 架构为 x64，可执行文件 SHA-256 与受测文件一致，运行 `--version` 得到 0.21.1。ZIP 的 SHA-256 为 `8c3e60c444dfeafcd655b7fa81760456d713a52a7e297a4c7676228c7a9740ad`。包和复核日志见 `target/tmp/tinker-execute-engine/evcxr-0.21.1-openrust-windows-x64-validation.zip` 与 `standard-artifact-replay.log`。正式分发所需的第三方许可复核仍开放。
 
+将同一 ZIP 解压到独立目录，以解包后的 `evcxr.exe` 在 Windows x64 和 Rust 1.95.0 上运行仓库内单次求值脚本，10 项全部通过。MSVC `dumpbin /DEPENDENTS /IMPORTS` 确认 PE 导入 `VCRUNTIME140.dll` 和 Windows UCRT API 集，验收机 System32 的 `VCRUNTIME140.dll` 为 `14.52.37029.0`。导入清单和逐项输出见 `target/tmp/tinker-execute-engine/packaged-execute/`。干净目标机的运行库前置条件仍待核对。本机 D 盘验收前可用约 33.47 GB，距 32 GB 停线约 1.47 GB。此前 Windows Artisan 标准 Release 在编译阶段触线，本轮保留该条目，待具备足够磁盘余量后复验。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
