@@ -1336,6 +1336,8 @@ C52 的缓冲正文上限可通过 `app.request_body_limit` 配置，默认应�
 
 C52 已补查询、URL 编码表单和 multipart 表单的字段数配置，以及 multipart 单个文本字段的字节上限。默认分别为 1024 个字段和 1 MiB，multipart 文件部分计入字段数。PHP 的 max_input_vars 按来源截断多余字段，OpenRust 沿用超限返回 413 的行为。Windows x64、Rust 1.95.0 下，请求正文和查询套件共 11 项通过，应用内核覆盖字段边界、重复键计数及多字节文本。三语内容检查通过。默认应用环境变量和实际反向代理仍待运行验收。日志见 `target/tmp/eloquent-raw/request-configurable-field-limits.log`。[PHP 输入变量限制](https://www.php.net/manual/en/info.configuration.php#ini.max-input-vars)
 
+C52 补验默认应用与实际 Nginx 反向代理。Windows x64、Rust 1.95.0 的根应用通过真实 Artisan 读回三个环境变量，正文上限 1024 字节、字段上限 2 个、multipart 文本上限 4 字节。直连与经 Nginx 1.30.8 各通过七个 HTTP 检查，边界输入返回 200，应用超限返回 JSON 413。额外发送声明 8 MiB 加 1 字节且带 Expect 的请求，Nginx 在收到正文前返回自己的 413。隔离复用项目代理配置，仅改上游地址。默认桥接上的 Docker DNS 不可用，改用独占自定义桥接后通过。日志与复验夹具见 `target/tmp/eloquent-raw/request-limits-nginx-bridge.log` 和 `target/tmp/eloquent-raw/verify-request-limits-nginx.py`。
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。
