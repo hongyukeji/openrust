@@ -582,6 +582,19 @@ mod acceptance {
     impl ServiceProvider for Provider {
         fn boot<'a>(&'a mut self, _: &'a Application) -> HttpFuture<'a, ProviderResult> {
             Box::pin(async move {
+                Queue::manager()?.register_deduplicator("chain-fifo", |body, url| {
+                    let payload: Payload =
+                        serde_json::from_str(body).map_err(QueueError::execution)?;
+                    assert_eq!(payload.data(), "external-chain-tail");
+                    assert!(url.ends_with(".fifo"));
+                    let base = PathBuf::from(std::env::var_os("APP_BASE_PATH").unwrap());
+                    std::fs::write(
+                        base.join("fifo-deduplicator.pid"),
+                        std::process::id().to_string(),
+                    )
+                    .map_err(QueueError::execution)?;
+                    Ok(Some("external-chain-tail".into()))
+                })?;
                 if std::env::var_os("QUEUE_CLEAR_TEST_PROHIBITED").is_some() {
                     ClearCommand::prohibit(true)?;
                 }
@@ -737,19 +750,25 @@ mod acceptance {
             let driver = request.route("driver").unwrap();
             let queue = match driver {
                 "sqs" => std::env::var("TEST_SQS_URL").unwrap(),
+                "sqs-fifo" => std::env::var("TEST_SQS_FIFO_CHAIN_URL").unwrap(),
                 "sqs-recovery" => format!("{}-recovery", std::env::var("TEST_SQS_URL").unwrap()),
                 "beanstalkd" => format!("openrust-chain-{}", std::process::id()),
                 _ => unreachable!(),
             };
             let head = Payload::new("hard-timeout-probe", "external-chain-head")?;
             let tail = Payload::new("hard-timeout-probe", "external-chain-tail")?
-                .on_connection(if driver == "sqs-recovery" {
+                .on_connection(if matches!(driver, "sqs-recovery" | "sqs-fifo") {
                     "sqs"
                 } else {
                     driver
                 })
                 .on_queue(queue)
                 .delay(Delay::For(Duration::from_secs(4)));
+            let tail = if driver == "sqs-fifo" {
+                tail.with_deduplicator("chain-fifo").without_delay()
+            } else {
+                tail
+            };
             Bus::chain([head, tail])
                 .on_connection("database")
                 .on_queue("external-chain")
@@ -855,6 +874,7 @@ mod acceptance {
                 let queue_name = env.get_utf8("RUNNER_TEST_QUEUE")?.unwrap_or("default");
                 let Value::Object(config) = json!({
                     "app": {"env": env.get_utf8("APP_ENV")?.unwrap_or("testing"),
+                        "locale":"en", "fallback_locale":"en",
                         "host": "127.0.0.1",
                         "port": env.get_utf8("APP_PORT")?.unwrap_or("0").parse::<u16>().unwrap(),
                         "disabled_runners": env.get_utf8("APP_DISABLED_RUNNERS")?.unwrap_or_default()
@@ -3106,6 +3126,40 @@ mod acceptance {
             .unwrap();
         let manager = app.container().make::<QueueManager>().unwrap();
         let queue = manager.connection(None).unwrap();
+        if let Ok(destination) = std::env::var("TEST_SQS_FIFO_CHAIN_URL") {
+            if backend == "sqlite" {
+                request_probe(&root.0, "/external-chain/sqs-fifo").await;
+                let marker = root.0.join("fifo-deduplicator.pid");
+                assert!(!marker.exists());
+                let (status, lines) = artisan(
+                    &root.0,
+                    &["database", "--queue=external-chain", "--stop-when-empty"],
+                    false,
+                )
+                .await;
+                assert_eq!(status, Some(0), "{lines:?}");
+                let callback_pid = std::fs::read_to_string(marker).unwrap();
+                let head_pid =
+                    std::fs::read_to_string(root.0.join("external-chain-head.pid")).unwrap();
+                assert_eq!(callback_pid, head_pid);
+                assert_ne!(callback_pid, std::process::id().to_string());
+                let sqs = manager.connection(Some("sqs")).unwrap();
+                assert_eq!(sqs.size(Some(&destination)).await.unwrap(), 1);
+                let (status, lines) = artisan(
+                    &root.0,
+                    &["sqs", &format!("--queue={destination}"), "--once"],
+                    false,
+                )
+                .await;
+                assert_eq!(status, Some(0), "{lines:?}");
+                let tail_pid =
+                    std::fs::read_to_string(root.0.join("external-chain-tail.pid")).unwrap();
+                assert_ne!(tail_pid, callback_pid);
+                assert_eq!(sqs.size(Some(&destination)).await.unwrap(), 0);
+                eprintln!("SQS FIFO chain deduplicator ran in an independent Artisan worker");
+            }
+            return;
+        }
         if std::env::var_os("TEST_SQS_URL").is_some() {
             if backend == "mysql" {
                 let redis = app
