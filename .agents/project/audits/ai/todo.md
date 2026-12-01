@@ -8,6 +8,43 @@
 - 已验收的 `vendor/` 迁移、会话和审批附件私有 Storage、跨进程审批恢复及 xAI 转录时长与脱敏费用保留原证据。xAI 转录计费的本地三库验收提交为 `d0a3954d6`，正式费用见 E09。
 - OpenRust 自有 AI HTTP 接口及路由前缀按计划暂缓。网关保留 `/v1/usage` 和自有账务入口，旧 Sub2API 专用计费路由的移除见[验收记录](gateway.md#gw-05-sub2api-专用计费入口移除)。
 
+## 先行使用与恢复点
+
+可先使用固定源码 `bcfc7f7a4` 的 Windows x64 Release `target/tmp/ai-f10-bcfc7f7a4/main.exe`。已重新核对 SHA-256 与 `release-sha256.txt` 一致，配置缓存可以登记 `POST /v1/responses`，Artisan 可以加载 `ai:prompt`。本次用同一制品复跑回环 Matrix，验证模型发现、下游 Key 授权、双回合工具调用、结构化 SSE、Messages 转发及四笔尝试用量。独立 SQLite 与 Artisan 导出一致，日志见 `target/tmp/ai-f10-bcfc7f7a4/ready-smoke.log`。
+
+在仓库根以 PowerShell 7 运行以下命令。先在当前会话设置 `OPENAI_API_KEY`、项目已获准的 `OPENAI_MODEL` 和独立的下游 `AI_GATEWAY_LOCAL_KEY`。需要自定义上游时同时设置 `OPENAI_URL`。
+
+```powershell
+$exe = (Resolve-Path 'target/tmp/ai-f10-bcfc7f7a4/main.exe').Path
+$runtime = New-Item -ItemType Directory -Force 'target/tmp/ai-local-runtime'
+$env:APP_BASE_PATH = (Resolve-Path 'target/tmp/ai-f10-207960a42/source').Path
+$env:APP_HOST = '127.0.0.1'
+$env:APP_PORT = '8000'
+$env:APP_DISABLED_RUNNERS = 'queue,schedule,reverb,grpc'
+$env:AI_GATEWAY_ENABLED = 'true'
+$env:APP_CONFIG_CACHE = Join-Path $runtime.FullName 'config.json'
+$env:APP_ROUTES_CACHE = Join-Path $runtime.FullName 'routes.json'
+$env:APP_PACKAGES_CACHE = Join-Path $runtime.FullName 'packages.json'
+& $exe artisan config:cache
+if ($LASTEXITCODE -ne 0) { throw '生成配置缓存失败' }
+$config = Get-Content -LiteralPath $env:APP_CONFIG_CACHE -Raw | ConvertFrom-Json -AsHashtable
+$config['ai_gateway']['models'] = @{'local-chat' = @{provider = 'openai'; model = $env:OPENAI_MODEL}}
+$config['ai_gateway']['keys'] = @{local = @{key_env = 'AI_GATEWAY_LOCAL_KEY'; models = @('local-chat')}}
+$config | ConvertTo-Json -Depth 100 | Set-Content -LiteralPath $env:APP_CONFIG_CACHE -Encoding utf8NoBOM
+& $exe artisan ai:prompt '只回答 OK' --provider=openai
+& $exe
+```
+
+服务启动后，在另一个配置了同一下游 Key 的 PowerShell 窗口验证完整 HTTP 调用。
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/v1/responses -Method Post -Headers @{Authorization = "Bearer $env:AI_GATEWAY_LOCAL_KEY"} -ContentType 'application/json' -Body '{"model":"local-chat","input":"只回答 OK","store":false}'
+```
+
+没有供应商凭据也可在仓库根以 `python -B target/tmp/ai-f10-bcfc7f7a4/f08_gateway.py` 复跑核心链路。应用源码集成时，SDK 使用 `ai` feature，网关使用包含 SDK 的 `ai-gateway` feature。长期配置按[三语文档中的中文 SDK 指南](../../../../docs/zh-Hans/ai/ai-sdk.md#model-gateway)发布到应用配置。
+
+设备上的本地验收已完成上述范围。真实上游调用需供应商凭据和模型权限，独立账单对账还需同一任务的真实直连记录和供应商账单。恢复后先完成 `207960a42` 新候选运行验收和 SDK 模型目录默认分支测试，再使用真实授权条件复验各 E 项与 F08。该候选默认 Release 构建已三次触及磁盘停线，降低依赖优化级别的运行验证排队已撤销，具体恢复条件见 F10。
+
 ## AI SDK
 
 - [ ] **S01 剩余供应商错误分类**。逐家核对限流、过载、余额不足、鉴权和参数错误的类型、脱敏及回退决策。
