@@ -1146,6 +1146,16 @@ AI 服务提供者将 18 种 BCP 47 语言的默认工具文案作为包资源�
 
 模型选择自身的缺参、模型 ID 校验、连接选择和环境变量写入限制使用同一语言资源。实际 Artisan 逐语言核对退出码、原样模型 ID、环境变量名、错误路径无写入及成功保存。真实 HTTP 并发通过 `Artisan::call` 实测缺参的译文、法语覆写和未知语言回退。供应商及框架底层错误文案随各自入口继续核对。
 
+### F01 模型目录公开契约
+
+| 公开入口与类型 | 源码裁决与消费证据 |
+| --- | --- |
+| `openrust_ai::Ai::models(Option<&str>) → AiResult<ModelCatalog>` | Facade 解析调用指定的具名连接或默认连接，调用其 `TextProvider::models`。自定义驱动可覆写该方法。HTTP 消费者在同一具名驱动生成文本并列出对应模型，核对名称和双向模态。未覆写的 trait 默认实现返回空目录，`discovery_error` 为 `ModelsNotSupported`，该默认分支已核对源码。 |
+| `openrust_ai::ModelCatalog` | 公开字段为 `models: Vec<ModelInfo>` 和 `discovery_error: Option<AiError>`。OpenAI 兼容实现合并配置与远端发现，按原始 ID 排序，同 ID 保留首条发现记录，保留大小写有别的 ID。远端 404 时仍返回已配置模型，错误字段保留 HTTP 状态并屏蔽上游诊断。通过 `ai:models test --json` 消费验证。 |
+| `openrust_ai::ModelInfo` | 公开字段为 `id`、`name`、`input_modalities`、`output_modalities`、`configured` 和 `discovered`。支持克隆、相等比较及序列化。目录只采用远端实际返回的名称和模态。自定义驱动的 HTTP 消费者验证发现标记与双向模态，Artisan JSON 验证配置与发现标记、原始 ID 和名称。 |
+
+Windows x64 Release 结果复用 `target/tmp/ai-s01-bedrock-event/f01-custom-model-catalog-release.log` 和 `target/tmp/ai-s20-cost-upstream/windows-release-text-display.log`。源码及两个消费者位于 `vendor/openrust-ai/src/{facade,models,text}.rs` 和 `vendor/openrust-ai/tests/{audio,text}.rs`。固定候选 `bcfc7f7a4` 到 `207960a42` 的 SDK crate 文件无差异。
+
 ### AI-07 Artisan 命令帮助
 
 `ai:models`、`ai:prompt`、`ai:select-model`、`make:agent`、`make:tool` 和 `make:agent-middleware` 通过包语言资源提供 18 语命令与参数说明。框架在生成帮助时读取当前语言，应用可覆写包译文。当前语言的通用参数说明优先于回退语言的单命令说明。

@@ -596,6 +596,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] 核对模型目录的 Facade、提供者 trait、公开类型与字段。复用 Windows x64 Release 自定义驱动 HTTP 和 `ai:models` 消费者证据，覆盖模态与名称、配置合并、大小写有别的模型 ID 和远端 404 回退。trait 默认分支有源码裁决。见 [模型目录公开契约](README.md#f01-模型目录公开契约)。
   - [x] 固定源码 `bcfc7f7a4` 的 Windows x64 Cargo 开发构建补验四个 MCP 用例，涵盖引用降级、`allOf`、对象 `oneOf` 以及标量 `oneOf`、`anyOf` 和 `const`。全套首轮遇到 Windows 测试线程栈溢出，沿用 `RUST_MIN_STACK=8388608` 后 36 项全部通过。日志见 `target/tmp/ai-f10-bcfc7f7a4/f10-mcp-tools.log` 和 `f10-mcp-tools-full-retry.log`。
   - [x] 四个独立消费者链接 `bcfc7f7a4` 构建的 Windows x64 Release SDK 库，共通过六项测试。覆盖 `Files` 与 `Stores` 的具名 Fake、原生 OpenAI 分页及部分删除错误，自定义与原生 Gemini 的缓存和批任务，以及 Vertex 批任务的项目与区域、对象存储前缀。构建及运行日志见 `target/tmp/ai-f10-bcfc7f7a4/f01-resource-consumers/`。
   - [x] 固定候选 `4cbe5f593` 的 Windows x64 开发构建复跑 OpenAI `Files` 与 `Stores` 原生驱动和 Fake 消费者。两项均通过，覆盖具名连接隔离、分页、成员移除后的源文件删除失败及保留上游状态。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f01-openai-files-stores.log`。
