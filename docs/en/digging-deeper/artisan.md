@@ -48,6 +48,12 @@ cargo run --features tinker --bin main -- artisan tinker --workspace /path/to/re
 
 Use `--plain` to run with line-based standard input. Automatic workspace setup, application model integration, command allowlists and type aliases remain planned.
 
+On Linux, if Evcxr reports that a generated library cannot load `libstd`, add the active Rust toolchain's library directory before starting the console.
+
+```sh
+export LD_LIBRARY_PATH="$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+```
+
 ## Source and Release Entrypoints {#source-and-release-entrypoints}
 
 The source `artisan` script changes to the application directory and forwards its arguments unchanged to Cargo. Spaces, empty arguments and non-ASCII text are preserved. The script returns the command's exit status.

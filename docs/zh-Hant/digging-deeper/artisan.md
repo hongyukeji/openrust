@@ -48,6 +48,12 @@ cargo run --features tinker --bin main -- artisan tinker --workspace /path/to/re
 
 從標準輸入逐行執行時使用 `--plain`。自動工作區設定、應用程式模型整合、命令允許清單和型別別名仍在規劃中。
 
+在 Linux 上，如果 Evcxr 回報產生的程式庫無法載入 `libstd`，請先將目前 Rust 工具鏈的程式庫目錄加入搜尋路徑，再啟動主控台。
+
+```sh
+export LD_LIBRARY_PATH="$(rustc --print target-libdir)${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+```
+
 ## 原始碼與發布入口 {#source-and-release-entrypoints}
 
 原始碼 `artisan` 腳本先進入應用目錄，再將參數原樣交給 Cargo，保留空格、空參數和非 ASCII 文字。腳本回傳命令的結束碼。
