@@ -30,6 +30,8 @@ async fn health_route_responds() -> Result<(), Box<dyn std::error::Error + Send 
 
 `assert_see`、`assert_dont_see` 接受字符串或字符串列表，并显式指定是否 HTML 转义。`assert_see_html`、`assert_dont_see_html` 搜索原始 HTML；`assert_see_in_order`、`assert_see_html_in_order` 要求值按顺序出现。`assert_see_text`、`assert_dont_see_text`、`assert_see_text_in_order` 移除标签、解码 HTML401 实体并归一空白后匹配。HTML 顺序断言也会解码实体。文本及顺序断言要求正文为有效 UTF-8。
 
+响应头断言先查找原名称，也接受下划线与连字符互作别名。用 `headers()` 查看原始名称。
+
 ```rust
 response.assert_successful().assert_header_missing("x-error");
 response.assert_see(["Ada", "Bob"], true);

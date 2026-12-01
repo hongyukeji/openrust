@@ -564,10 +564,7 @@ impl TestResponse {
         name: &str,
         expected: impl Into<HeaderExpectation<'a>>,
     ) -> &Self {
-        let actual = self
-            .headers
-            .get(name)
-            .unwrap_or_else(|| panic!("响应缺少头 {name}\n{}", self.response_diagnostic()));
+        let actual = self.assertion_header(name);
         if let Some(expected) = expected.into().0 {
             assert!(
                 std::str::from_utf8(actual.as_bytes()).is_ok_and(|actual| {
@@ -583,20 +580,18 @@ impl TestResponse {
 
     #[track_caller]
     pub fn assert_header_contains(&self, name: &str, values: impl Into<ContentValues>) -> &Self {
-        self.assert_header(name, None);
+        let actual = self.assertion_header(name);
         let values = values.into().0;
         assert!(
-            self.headers.get(name).is_some_and(|actual| {
-                values
-                    .iter()
-                    .filter(|value| !value.is_empty())
-                    .any(|value| {
-                        actual
-                            .as_bytes()
-                            .windows(value.len())
-                            .any(|part| part == value.as_bytes())
-                    })
-            }),
+            values
+                .iter()
+                .filter(|value| !value.is_empty())
+                .any(|value| {
+                    actual
+                        .as_bytes()
+                        .windows(value.len())
+                        .any(|part| part == value.as_bytes())
+                }),
             "响应头 {name} 不包含候选值 {values:?} 中的任何一项\n{}",
             self.response_diagnostic()
         );
@@ -606,11 +601,38 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_header_missing(&self, name: &str) -> &Self {
         assert!(
-            !self.headers.contains_key(name),
+            self.header_for_assertion(name).is_none(),
             "响应包含不应出现的头 {name}\n{}",
             self.response_diagnostic()
         );
         self
+    }
+
+    #[track_caller]
+    fn assertion_header(&self, name: &str) -> &http::HeaderValue {
+        self.header_for_assertion(name)
+            .unwrap_or_else(|| panic!("响应缺少头 {name}\n{}", self.response_diagnostic()))
+    }
+
+    fn header_for_assertion(&self, name: &str) -> Option<&http::HeaderValue> {
+        self.headers.get(name).or_else(|| {
+            let normalize = |byte: u8| {
+                if byte == b'_' {
+                    b'-'
+                } else {
+                    byte.to_ascii_lowercase()
+                }
+            };
+            self.headers
+                .keys()
+                .find(|key| {
+                    key.as_str()
+                        .bytes()
+                        .map(normalize)
+                        .eq(name.bytes().map(normalize))
+                })
+                .and_then(|key| self.headers.get(key))
+        })
     }
 
     #[track_caller]

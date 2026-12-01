@@ -22,6 +22,9 @@ fn response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
         .header("x-probe".parse().unwrap(), "present".parse().unwrap());
         let headers = &mut response.parts_mut().headers;
         headers.append("x-probe", "second".parse().unwrap());
+        headers.insert("x_legacy", "legacy".parse().unwrap());
+        headers.insert("x-dual", "dashed".parse().unwrap());
+        headers.insert("x_dual", "underscored".parse().unwrap());
         headers.insert(
             "x-display",
             http::HeaderValue::from_bytes("CAFÉ".as_bytes()).unwrap(),
@@ -169,7 +172,13 @@ async fn status_groups_preserve_boundaries_and_header_assertions_reject_missing_
         .assert_header_contains("x-opaque", "suffix")
         .assert_header("x-probe", &String::from("present"))
         .assert_header("x-probe", None)
+        .assert_header("X_Probe", "present")
+        .assert_header_contains("x_probe", "rese")
+        .assert_header("X-Legacy", "legacy")
+        .assert_header("x-dual", "dashed")
+        .assert_header("x_dual", "underscored")
         .assert_header_missing("x-missing");
+    assert!(response.headers().get("x-legacy").is_none());
     fails(&response, |response| {
         response.assert_header("missing", None);
     });
@@ -194,6 +203,12 @@ async fn status_groups_preserve_boundaries_and_header_assertions_reject_missing_
     });
     fails(&response, |response| {
         response.assert_header_missing("X-Probe");
+    });
+    fails(&response, |response| {
+        response.assert_header_missing("X-Legacy");
+    });
+    fails(&response, |response| {
+        response.assert_header_contains("x_probe", "second");
     });
 }
 

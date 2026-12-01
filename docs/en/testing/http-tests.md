@@ -30,6 +30,8 @@ Use `assert_successful`, `assert_client_error`, and `assert_server_error` for st
 
 `assert_see` and `assert_dont_see` accept a string or string list and an explicit HTML escaping flag. `assert_see_html` and `assert_dont_see_html` search raw HTML. `assert_see_in_order` and `assert_see_html_in_order` require the values in order. The `assert_see_text`, `assert_dont_see_text`, and `assert_see_text_in_order` variants remove tags, decode HTML401 entities, and normalize whitespace before matching. Ordered HTML matching decodes entities. Text and ordered assertions require valid UTF-8.
 
+Header assertions try the original name first and accept underscores as aliases for hyphens. Use `headers()` to inspect the original header names.
+
 ```rust
 response.assert_successful().assert_header_missing("x-error");
 response.assert_see(["Ada", "Bob"], true);
