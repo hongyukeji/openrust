@@ -976,7 +976,10 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         builder.with_providers(providers).with_config(|base, env| {
             let mut values = config(base, env)?;
             values.get_mut("ai_gateway").unwrap()["models"]["public-responses"]["endpoints"] =
-                json!(["responses", "responses/compact", "responses/input_tokens"]);
+                json!([
+                    "responses", "responses/compact", "responses/input_tokens",
+                    "messages", "messages/count_tokens",
+                ]);
             Ok(values)
         })
     })?;
@@ -1006,6 +1009,24 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         (json!({"background":true}), "response_stateless_required"),
     ];
     let protocol_errors = [
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":[{"role":"user","content":[{"type":"input_file","file_id":"fixture"}]}]}),
+            "unsupported_count_input",
+            "response_count_input_unsupported",
+        ),
+        (
+            "/v1/messages",
+            json!({"messages":[{"role":"user","content":"fixture"}],"max_tokens":32,"container":"fixture"}),
+            "invalid_request_error",
+            "messages_inline_attachments_required",
+        ),
+        (
+            "/v1/messages/count_tokens",
+            json!({"messages":[{"role":"user","content":[{"type":"document","source":{"type":"file","file_id":"fixture"}}]}]}),
+            "invalid_request_error",
+            "messages_inline_attachments_required",
+        ),
         (
             "/v1/responses/input_tokens",
             json!({"input":[{"type":"compaction","encrypted_content":"fixture"}]}),
@@ -1077,7 +1098,8 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             let reply = app.call(request).await?;
             assert_eq!(reply.status(), StatusCode::BAD_REQUEST, "{path} {locale} {key}");
             let error = reply.json::<Value>()?;
-            assert_eq!(error["error"]["code"], code, "{locale} {key}");
+            let error_kind = if path.starts_with("/v1/messages") { "type" } else { "code" };
+            assert_eq!(error["error"][error_kind], code, "{path} {locale} {key}");
             let expected = messages[key].as_str().filter(|msg| !msg.is_empty()).unwrap();
             assert_eq!(error["error"]["message"], expected, "{locale} {key}");
         }

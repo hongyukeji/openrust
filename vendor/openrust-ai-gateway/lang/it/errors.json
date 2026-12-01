@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "L’input da conteggiare esula dall’ambito supportato dal modello attuale.",
+  "messages_inline_attachments_required": "Questo endpoint accetta solo richieste senza stato e allegati incorporati.",
   "response_compact_upstream_invalid": "Il fornitore non ha restituito un contesto di compattazione valido.",
   "response_compact_context_unsupported": "Questo endpoint non accetta questo contesto di compattazione.",
   "response_tools_unsupported": "Il modello attuale non supporta gli strumenti Responses richiesti.",

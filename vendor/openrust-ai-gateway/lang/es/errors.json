@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "La entrada para el recuento está fuera del alcance admitido por el modelo actual.",
+  "messages_inline_attachments_required": "Este endpoint solo admite solicitudes sin estado y archivos adjuntos en línea.",
   "response_compact_upstream_invalid": "El proveedor no devolvió un contexto de compactación válido.",
   "response_compact_context_unsupported": "Este endpoint no acepta este contexto de compactación.",
   "response_tools_unsupported": "El modelo actual no admite las herramientas de Responses solicitadas.",

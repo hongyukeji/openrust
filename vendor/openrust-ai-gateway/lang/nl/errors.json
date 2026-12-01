@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "De te tellen invoer valt buiten het bereik van het huidige model.",
+  "messages_inline_attachments_required": "Dit eindpunt ondersteunt alleen statusloze verzoeken en inline bijlagen.",
   "response_compact_upstream_invalid": "De aanbieder heeft geen geldige compactiecontext teruggestuurd.",
   "response_compact_context_unsupported": "Dit eindpunt accepteert deze compactiecontext niet.",
   "response_tools_unsupported": "Het huidige model ondersteunt de aangevraagde Responses-hulpmiddelen niet.",

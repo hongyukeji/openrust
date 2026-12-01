@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "A entrada para contagem está fora do escopo aceito pelo modelo atual.",
+  "messages_inline_attachments_required": "Este endpoint aceita apenas solicitações sem estado e anexos embutidos.",
   "response_compact_upstream_invalid": "O provedor não retornou um contexto de compactação válido.",
   "response_compact_context_unsupported": "Este endpoint não aceita este contexto de compactação.",
   "response_tools_unsupported": "O modelo atual não oferece suporte às ferramentas de Responses solicitadas.",

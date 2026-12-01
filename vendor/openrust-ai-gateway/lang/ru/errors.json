@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "Входные данные для подсчёта выходят за пределы возможностей текущей модели.",
+  "messages_inline_attachments_required": "Эта конечная точка поддерживает только запросы без состояния и встроенные вложения.",
   "response_compact_upstream_invalid": "Поставщик не вернул допустимый контекст сжатия.",
   "response_compact_context_unsupported": "Эта конечная точка не принимает указанный контекст сжатия.",
   "response_tools_unsupported": "Текущая модель не поддерживает запрошенные инструменты Responses.",

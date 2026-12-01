@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "Die Zähleingabe liegt außerhalb des vom aktuellen Modell unterstützten Umfangs.",
+  "messages_inline_attachments_required": "Dieser Endpunkt unterstützt nur zustandslose Anfragen und eingebettete Anhänge.",
   "response_compact_upstream_invalid": "Der Anbieter hat keinen gültigen Komprimierungskontext zurückgegeben.",
   "response_compact_context_unsupported": "Dieser Endpunkt akzeptiert diesen Komprimierungskontext nicht.",
   "response_tools_unsupported": "Das aktuelle Modell unterstützt die angeforderten Responses-Werkzeuge nicht.",

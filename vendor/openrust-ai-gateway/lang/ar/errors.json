@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "يتجاوز مُدخل العد النطاق الذي يدعمه النموذج الحالي.",
+  "messages_inline_attachments_required": "تدعم نقطة النهاية هذه الطلبات عديمة الحالة والمرفقات المضمّنة فقط.",
   "response_compact_upstream_invalid": "لم يُرجع المزوّد سياق ضغط صالحًا.",
   "response_compact_context_unsupported": "لا تقبل نقطة النهاية هذه سياق الضغط المحدد.",
   "response_tools_unsupported": "لا يدعم النموذج الحالي أدوات Responses المطلوبة.",

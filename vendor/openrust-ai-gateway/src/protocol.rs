@@ -1028,7 +1028,10 @@ async fn relay_request(
                 return protocol.error(
                     StatusCode::BAD_REQUEST,
                     "unsupported_count_input",
-                    "计数输入超出当前模型支持的范围",
+                    &crate::localization::error(
+                        "response_count_input_unsupported",
+                        "计数输入超出当前模型支持的范围",
+                    ),
                 );
             }
         }
@@ -1066,7 +1069,10 @@ async fn relay_request(
         return protocol.error(
             StatusCode::BAD_REQUEST,
             "unsupported_state",
-            "此端点仅支持无状态请求及内联附件",
+            &crate::localization::error(
+                "messages_inline_attachments_required",
+                "此端点仅支持无状态请求及内联附件",
+            ),
         );
     }
     let gemini_count_envelope = if endpoint == TextEndpoint::GeminiCountTokens {

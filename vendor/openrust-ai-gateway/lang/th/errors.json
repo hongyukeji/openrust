@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "อินพุตสำหรับการนับอยู่นอกขอบเขตที่โมเดลปัจจุบันรองรับ",
+  "messages_inline_attachments_required": "ปลายทางนี้รองรับเฉพาะคำขอแบบไม่เก็บสถานะและไฟล์แนบแบบอินไลน์",
   "response_compact_upstream_invalid": "ผู้ให้บริการไม่ได้ส่งบริบทการบีบอัดที่ถูกต้องกลับมา",
   "response_compact_context_unsupported": "ปลายทางนี้ไม่รองรับบริบทการบีบอัดนี้",
   "response_tools_unsupported": "โมเดลปัจจุบันไม่รองรับเครื่องมือ Responses ที่ขอ",

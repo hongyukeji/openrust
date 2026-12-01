@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "カウント対象の入力は現在のモデルの対応範囲外です。",
+  "messages_inline_attachments_required": "このエンドポイントは、ステートレスなリクエストとインライン添付のみをサポートします。",
   "response_compact_upstream_invalid": "上流サービスは有効な圧縮コンテキストを返しませんでした。",
   "response_compact_context_unsupported": "このエンドポイントでは、この圧縮コンテキストを使用できません。",
   "response_tools_unsupported": "現在のモデルは、指定された Responses ツールをサポートしていません。",

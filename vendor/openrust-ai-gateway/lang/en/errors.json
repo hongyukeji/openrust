@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "The count input is outside the scope supported by the current model.",
+  "messages_inline_attachments_required": "This endpoint supports only stateless requests and inline attachments.",
   "response_compact_upstream_invalid": "The upstream service did not return a valid compaction context.",
   "response_compact_context_unsupported": "This endpoint does not accept this compaction context.",
   "response_tools_unsupported": "The current model does not support the requested Responses tools.",

@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "Sayım girdisi geçerli modelin desteklediği kapsamın dışındadır.",
+  "messages_inline_attachments_required": "Bu uç nokta yalnızca durum bilgisi tutmayan istekleri ve satır içi ekleri destekler.",
   "response_compact_upstream_invalid": "Sağlayıcı geçerli bir sıkıştırma bağlamı döndürmedi.",
   "response_compact_context_unsupported": "Bu uç nokta bu sıkıştırma bağlamını kabul etmez.",
   "response_tools_unsupported": "Geçerli model, istenen Responses araçlarını desteklemez.",

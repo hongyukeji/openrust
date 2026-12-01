@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "Đầu vào cần đếm nằm ngoài phạm vi hỗ trợ của mô hình hiện tại.",
+  "messages_inline_attachments_required": "Điểm cuối này chỉ hỗ trợ yêu cầu không lưu trạng thái và tệp đính kèm nội tuyến.",
   "response_compact_upstream_invalid": "Nhà cung cấp không trả về ngữ cảnh nén hợp lệ.",
   "response_compact_context_unsupported": "Điểm cuối này không chấp nhận ngữ cảnh nén này.",
   "response_tools_unsupported": "Mô hình hiện tại không hỗ trợ các công cụ Responses được yêu cầu.",

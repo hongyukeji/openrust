@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "计数输入超出当前模型支持的范围",
+  "messages_inline_attachments_required": "此端点仅支持无状态请求及内联附件",
   "response_compact_upstream_invalid": "上游未返回有效的压缩上下文",
   "response_compact_context_unsupported": "此端点不接收该压缩上下文",
   "response_tools_unsupported": "当前模型不支持所请求的 Responses 工具",

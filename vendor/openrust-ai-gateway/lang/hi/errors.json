@@ -1,4 +1,6 @@
 {
+  "response_count_input_unsupported": "गिनती का इनपुट मौजूदा मॉडल के समर्थित दायरे से बाहर है।",
+  "messages_inline_attachments_required": "यह एंडपॉइंट केवल स्टेटलेस अनुरोधों और इनलाइन अटैचमेंट का समर्थन करता है।",
   "response_compact_upstream_invalid": "प्रदाता ने मान्य संपीड़न संदर्भ नहीं लौटाया।",
   "response_compact_context_unsupported": "यह एंडपॉइंट इस संपीड़न संदर्भ को स्वीकार नहीं करता।",
   "response_tools_unsupported": "वर्तमान मॉडल अनुरोधित Responses टूल का समर्थन नहीं करता।",
