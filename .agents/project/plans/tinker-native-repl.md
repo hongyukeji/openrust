@@ -114,6 +114,8 @@ Windows x64 的默认工作区使用兼容 Evcxr 执行 `--execute '21 * 2'`，�
 
 Windows x64 MSVC 的锁定引擎依赖树包含 237 条不同的普通依赖许可声明，均有声明。已选取六个归档按 `Cargo.lock` 验证 SHA-256。`clipboard-win` 5.4.1 的归档未包含许可证文件，从归档 `.cargo_vcs_info.json` 指向的固定提交取得 Boost Software License 1.0 原文。其余五个抽查归档均包含相应的许可证文件。完整制品的依赖许可与声明仍待复核。清单和归档核查见 `target/tmp/tinker-execute-engine/windows-declared-dependency-licenses.txt`、`windows-license-archive-check.log`。[固定 clipboard-win 许可证](https://raw.githubusercontent.com/DoumanAsh/clipboard-win/3b27cf2bfd1adcfa6e0264eb51c1025ddaf0f342/LICENSE)
 
+随后按同一依赖树的包名及版本逐一与 `Cargo.lock` 配对，校验全部 235 个注册表归档的 SHA-256。其余两个包来自固定 Evcxr 检出。归档名称扫描有 46 项未发现独立许可文件，已按各归档记载的上游仓库和修订登记，其中 28 项来自同一个 rust-analyzer 提交，部分归档只记载仓库。扫描记录和来源索引见 `target/tmp/tinker-execute-engine/windows-normal-dependency-archives.log` 与 `windows-missing-notice-provenance.log`。制品的许可文本及原生构建依赖继续随发版验收。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
