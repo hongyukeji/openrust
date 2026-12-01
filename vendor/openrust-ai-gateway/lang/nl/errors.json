@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "De queryparameters voor invoeritems komen dubbel voor.",
+  "response_items_cursor_invalid": "after moet verwijzen naar een invoeritem uit deze respons.",
+  "response_items_includes_exceeded": "Er zijn te veel include-velden opgegeven.",
+  "response_items_query_invalid": "De queryparameters voor invoeritems zijn ongeldig.",
   "response_stream_boolean": "stream moet een booleaanse waarde zijn.",
   "response_cursor_nonnegative": "starting_after moet een niet-negatief geheel getal zijn.",
   "response_query_invalid": "De queryparameters voor de respons zijn ongeldig of komen dubbel voor.",

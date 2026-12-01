@@ -451,8 +451,12 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
     let query = if resource == Resource::InputItems {
         match items_query(request, &crypt, &binding) {
             Ok(query) => query,
-            Err(message) => {
-                return PROTOCOL.error(StatusCode::BAD_REQUEST, "invalid_request", message);
+            Err((key, fallback)) => {
+                return PROTOCOL.error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    &crate::localization::error(key, fallback),
+                );
             }
         }
     } else {
@@ -1035,7 +1039,7 @@ fn items_query(
     request: &Request,
     crypt: &Encrypter,
     binding: &Binding,
-) -> Result<Vec<(String, String)>, &'static str> {
+) -> Result<Vec<(String, String)>, (&'static str, &'static str)> {
     let mut query = Vec::<(String, String)>::new();
     let mut includes = 0;
     for (name, value) in
@@ -1043,12 +1047,14 @@ fn items_query(
     {
         let name = name.as_ref();
         if name != "include" && name != "include[]" && query.iter().any(|(key, _)| key == name) {
-            return Err("输入条目查询参数重复");
+            return Err(("response_items_query_duplicate", "输入条目查询参数重复"));
         }
         match name {
             "after" => {
-                let item = open_cursor(crypt, binding, &value)
-                    .ok_or("after 须使用此响应的输入条目标识")?;
+                let item = open_cursor(crypt, binding, &value).ok_or((
+                    "response_items_cursor_invalid",
+                    "after 须使用此响应的输入条目标识",
+                ))?;
                 query.push((name.into(), item.into()));
             }
             "limit"
@@ -1076,11 +1082,11 @@ fn items_query(
             {
                 includes += 1;
                 if includes > 8 {
-                    return Err("include 字段过多");
+                    return Err(("response_items_includes_exceeded", "include 字段过多"));
                 }
                 query.push(("include".into(), value.into_owned()));
             }
-            _ => return Err("输入条目查询参数无效"),
+            _ => return Err(("response_items_query_invalid", "输入条目查询参数无效")),
         }
     }
     Ok(query)

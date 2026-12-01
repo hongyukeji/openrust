@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "Die Abfrageparameter für Eingabeelemente sind doppelt vorhanden.",
+  "response_items_cursor_invalid": "after muss auf ein Eingabeelement dieser Antwort verweisen.",
+  "response_items_includes_exceeded": "Es wurden zu viele include-Felder angegeben.",
+  "response_items_query_invalid": "Die Abfrageparameter für Eingabeelemente sind ungültig.",
   "response_stream_boolean": "stream muss ein boolescher Wert sein.",
   "response_cursor_nonnegative": "starting_after muss eine nichtnegative Ganzzahl sein.",
   "response_query_invalid": "Die Abfrageparameter der Antwort sind ungültig oder doppelt vorhanden.",

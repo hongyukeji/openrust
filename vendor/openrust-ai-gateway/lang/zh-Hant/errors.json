@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "輸入項目查詢參數重複",
+  "response_items_cursor_invalid": "after 須使用此回應的輸入項目識別碼",
+  "response_items_includes_exceeded": "include 欄位過多",
+  "response_items_query_invalid": "輸入項目查詢參數無效",
   "response_stream_boolean": "stream 須為布林值",
   "response_cursor_nonnegative": "starting_after 須為非負整數",
   "response_query_invalid": "回應查詢參數無效或重複",

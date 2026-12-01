@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "Les paramètres de requête des éléments d’entrée sont en double.",
+  "response_items_cursor_invalid": "after doit référencer un élément d’entrée de cette réponse.",
+  "response_items_includes_exceeded": "Trop de champs include ont été spécifiés.",
+  "response_items_query_invalid": "Les paramètres de requête des éléments d’entrée sont invalides.",
   "response_stream_boolean": "stream doit être un booléen.",
   "response_cursor_nonnegative": "starting_after doit être un entier positif ou nul.",
   "response_query_invalid": "Les paramètres de requête de la réponse sont invalides ou en double.",

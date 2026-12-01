@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "معاملات استعلام عناصر الإدخال مكررة.",
+  "response_items_cursor_invalid": "يجب أن يشير after إلى عنصر إدخال في هذه الاستجابة.",
+  "response_items_includes_exceeded": "عدد حقول include أكبر من المسموح به.",
+  "response_items_query_invalid": "معاملات استعلام عناصر الإدخال غير صالحة.",
   "response_stream_boolean": "يجب أن تكون قيمة stream منطقية.",
   "response_cursor_nonnegative": "يجب أن تكون قيمة starting_after عددًا صحيحًا غير سالب.",
   "response_query_invalid": "معاملات استعلام الاستجابة غير صالحة أو مكررة.",

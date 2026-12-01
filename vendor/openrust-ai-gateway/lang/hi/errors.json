@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "इनपुट आइटम के क्वेरी पैरामीटर दोहराए गए हैं।",
+  "response_items_cursor_invalid": "after में इसी प्रतिक्रिया के किसी इनपुट आइटम का संदर्भ होना चाहिए।",
+  "response_items_includes_exceeded": "बहुत अधिक include फ़ील्ड दिए गए हैं।",
+  "response_items_query_invalid": "इनपुट आइटम के क्वेरी पैरामीटर अमान्य हैं।",
   "response_stream_boolean": "stream का मान बूलियन होना चाहिए।",
   "response_cursor_nonnegative": "starting_after का मान गैर-ऋणात्मक पूर्णांक होना चाहिए।",
   "response_query_invalid": "प्रतिक्रिया के क्वेरी पैरामीटर अमान्य या दोहराए गए हैं।",

@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "入力項目のクエリパラメーターが重複しています。",
+  "response_items_cursor_invalid": "after にはこのレスポンスの入力項目を指定してください。",
+  "response_items_includes_exceeded": "include フィールドが多すぎます。",
+  "response_items_query_invalid": "入力項目のクエリパラメーターが無効です。",
   "response_stream_boolean": "stream は真偽値で指定してください。",
   "response_cursor_nonnegative": "starting_after は非負の整数で指定してください。",
   "response_query_invalid": "レスポンスのクエリパラメーターが無効か、重複しています。",

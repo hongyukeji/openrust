@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "Los parámetros de consulta de los elementos de entrada están duplicados.",
+  "response_items_cursor_invalid": "after debe hacer referencia a un elemento de entrada de esta respuesta.",
+  "response_items_includes_exceeded": "Se especificaron demasiados campos include.",
+  "response_items_query_invalid": "Los parámetros de consulta de los elementos de entrada son inválidos.",
   "response_stream_boolean": "stream debe ser un valor booleano.",
   "response_cursor_nonnegative": "starting_after debe ser un entero no negativo.",
   "response_query_invalid": "Los parámetros de consulta de la respuesta son inválidos o están duplicados.",

@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "พารามิเตอร์คิวรีของรายการอินพุตซ้ำกัน",
+  "response_items_cursor_invalid": "after ต้องอ้างถึงรายการอินพุตของการตอบกลับนี้",
+  "response_items_includes_exceeded": "ระบุฟิลด์ include มากเกินไป",
+  "response_items_query_invalid": "พารามิเตอร์คิวรีของรายการอินพุตไม่ถูกต้อง",
   "response_stream_boolean": "stream ต้องเป็นค่าบูลีน",
   "response_cursor_nonnegative": "starting_after ต้องเป็นจำนวนเต็มที่ไม่ติดลบ",
   "response_query_invalid": "พารามิเตอร์คิวรีของการตอบกลับไม่ถูกต้องหรือซ้ำกัน",

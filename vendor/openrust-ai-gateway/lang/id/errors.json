@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "Parameter kueri item masukan duplikat.",
+  "response_items_cursor_invalid": "after harus merujuk ke item masukan dari respons ini.",
+  "response_items_includes_exceeded": "Terlalu banyak kolom include yang ditentukan.",
+  "response_items_query_invalid": "Parameter kueri item masukan tidak valid.",
   "response_stream_boolean": "stream harus berupa nilai boolean.",
   "response_cursor_nonnegative": "starting_after harus berupa bilangan bulat nonnegatif.",
   "response_query_invalid": "Parameter kueri respons tidak valid atau duplikat.",

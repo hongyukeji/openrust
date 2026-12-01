@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "The input item query parameters are duplicated.",
+  "response_items_cursor_invalid": "after must reference an input item from this response.",
+  "response_items_includes_exceeded": "Too many include fields were specified.",
+  "response_items_query_invalid": "The input item query parameters are invalid.",
   "response_stream_boolean": "stream must be a boolean.",
   "response_cursor_nonnegative": "starting_after must be a nonnegative integer.",
   "response_query_invalid": "The response query parameters are invalid or duplicated.",

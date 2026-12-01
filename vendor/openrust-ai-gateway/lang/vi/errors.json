@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "Các tham số truy vấn mục đầu vào bị trùng lặp.",
+  "response_items_cursor_invalid": "after phải tham chiếu đến một mục đầu vào của phản hồi này.",
+  "response_items_includes_exceeded": "Đã chỉ định quá nhiều trường include.",
+  "response_items_query_invalid": "Các tham số truy vấn mục đầu vào không hợp lệ.",
   "response_stream_boolean": "stream phải là giá trị boolean.",
   "response_cursor_nonnegative": "starting_after phải là số nguyên không âm.",
   "response_query_invalid": "Các tham số truy vấn phản hồi không hợp lệ hoặc bị trùng lặp.",

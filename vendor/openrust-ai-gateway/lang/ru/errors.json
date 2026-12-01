@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "Параметры запроса элементов ввода повторяются.",
+  "response_items_cursor_invalid": "after должен ссылаться на элемент ввода этого ответа.",
+  "response_items_includes_exceeded": "Указано слишком много полей include.",
+  "response_items_query_invalid": "Параметры запроса элементов ввода недействительны.",
   "response_stream_boolean": "stream должен иметь логическое значение.",
   "response_cursor_nonnegative": "starting_after должен быть неотрицательным целым числом.",
   "response_query_invalid": "Параметры запроса ответа недействительны или повторяются.",

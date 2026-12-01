@@ -4769,6 +4769,23 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert_eq!(balance["booked_within_limit"], "0.09");
     }
     if !streaming && !recovery {
+        let excess = ["include=reasoning.encrypted_content"; 9].join("&");
+        for (query, message) in [
+            ("limit=1&limit=2", "入力項目のクエリパラメーターが重複しています。"),
+            ("after=msg_fixture", "after にはこのレスポンスの入力項目を指定してください。"),
+            (excess.as_str(), "include フィールドが多すぎます。"),
+            ("limit=0", "入力項目のクエリパラメーターが無効です。"),
+        ] {
+            let request = http::Request::get(format!("{path}/input_items?{query}"))
+                .header("authorization", token.unwrap())
+                .header("accept-language", "ja")
+                .body(Body::empty())?;
+            let response = app.call(request).await?;
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            let error = response.json::<Value>()?;
+            assert_eq!(error["error"]["code"], "invalid_request");
+            assert_eq!(error["error"]["message"], message);
+        }
         let items = send(&mut app, &format!("{path}/input_items"), token, None).await?;
         items.assert_ok();
         let items = items.json::<Value>()?;

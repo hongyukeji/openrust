@@ -1,4 +1,8 @@
 {
+  "response_items_query_duplicate": "输入条目查询参数重复",
+  "response_items_cursor_invalid": "after 须使用此响应的输入条目标识",
+  "response_items_includes_exceeded": "include 字段过多",
+  "response_items_query_invalid": "输入条目查询参数无效",
   "response_stream_boolean": "stream 须为布尔值",
   "response_cursor_nonnegative": "starting_after 须为非负整数",
   "response_query_invalid": "响应查询参数无效或重复",
