@@ -108,6 +108,8 @@ Windows x64 的低优化 Artisan 通过 `--execute` 运行隔离 Eloquent 应用
 
 Windows x64 通过真实 `artisan tinker --workspace ... --plain` 在独立原生控制台连续验证两次 Ctrl+C。低优化构建和隔离应用适配层分别在 Eloquent 写入已提交和事务仍打开时写入进程标记。两次中断后 Evcxr 都更换了求值进程。重新启动应用后读回已提交记录，`:quit` 返回 0。独立只读 SQLite 连接确认完整性为 `ok`，仅有一条已提交记录和一次 INSERT 审计，未提交的写入已回滚。脚本、日志与数据库在 `target/tmp/tinker-artisan-win/`，分别为 `verify-artisan-transaction-signal.py`、`verify-artisan-transaction-signal.log` 和 `notebook-artisan-transaction-signal.sqlite`。默认工作区的应用模型接入和标准 Release 仍待验收。
 
+Windows x64 的默认工作区使用兼容 Evcxr 执行 `--execute '21 * 2'`，输出 42、返回 0，并清理临时工作区。组合 `--plain` 和 `--execute` 时，Artisan 报参数冲突并返回 1。首轮夹具误将冲突退出码预期为 2，修正后重试触及 32 GB 停线，上游未修补引擎的对照尚未执行。同一时段的守卫事件记录持锁清理释放 15,102,271,488 字节。脚本和日志位于 `target/tmp/tinker-artisan-win/`，文件名为 `verify-execute-default.py`、`verify-execute-default.log` 和 `verify-execute-default-retry.log`。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
