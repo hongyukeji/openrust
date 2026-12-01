@@ -40,6 +40,14 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 核心命令列表把 `tinker` 标为 `Planned`。交互式应用 Shell 单列为可选扩展，安装、命令执行、允许列表和类型别名均属于扩展范围。
 
+启用可选的 `tinker` feature 后，可以用当前启动器打开已配置的 Evcxr 工作区。该工作区的 `Cargo.toml` 需要将 `eval` 登记为成员，目录中需要有 `eval` 和 `config`。Evcxr 从 `config/prelude.rs` 加载启动代码。通过 `--engine` 指定 Evcxr 可执行文件，或提前将其加入 PATH。
+
+```sh
+cargo run --features tinker --bin main -- artisan tinker --workspace /path/to/repl-workspace --engine /path/to/evcxr
+```
+
+从标准输入逐行执行时使用 `--plain`。自动工作区配置、应用模型接入、命令允许列表和类型别名仍在计划中。
+
 ## 源码与发布入口 {#source-and-release-entrypoints}
 
 源码 `artisan` 脚本先进入应用目录，再将参数原样交给 Cargo，保留空格、空参数和非 ASCII 文本。脚本返回命令的退出码。

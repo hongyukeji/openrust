@@ -40,6 +40,14 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 The core command catalog lists `tinker` as `Planned`. The interactive application shell is tracked as an optional extension. Installation, command execution, allowlists and type aliases are part of that extension.
 
+Enable the optional `tinker` feature to run the current launcher with a prepared Evcxr workspace. The workspace needs a `Cargo.toml` with `eval` as a member and local `eval` and `config` directories. Evcxr loads startup code from `config/prelude.rs`. Supply the Evcxr executable with `--engine` or put it on your PATH.
+
+```sh
+cargo run --features tinker --bin main -- artisan tinker --workspace /path/to/repl-workspace --engine /path/to/evcxr
+```
+
+Use `--plain` to run with line-based standard input. Automatic workspace setup, application model integration, command allowlists and type aliases remain planned.
+
 ## Source and Release Entrypoints {#source-and-release-entrypoints}
 
 The source `artisan` script changes to the application directory and forwards its arguments unchanged to Cargo. Spaces, empty arguments and non-ASCII text are preserved. The script returns the command's exit status.
