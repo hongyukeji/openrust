@@ -35,6 +35,8 @@ PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用�
 
 同一 `6a7874a3c` Linux ARM64 九扩展候选在 Windows x64 Docker Desktop 上补验仅重启 PostgreSQL 18.7。运行组合为 PostgreSQL 数据库队列及 Redis 缓存。按容器启动时间确认应用与 Nginx 均持续运行，只有 PostgreSQL 重新启动。重启后，探针写入的已提交记录仍可读，迁移、待办任务和失败任务分别为 58、0 和 0。配置与路由缓存前后及 PostgreSQL 重启后，直连和经 Nginx 的 `/up`、`/`、`/api` 共 18 次请求均返回 200。独立 Artisan 确认无待执行迁移，Worker 单次执行成功，应用关停状态为 0。隔离容器和网络均已回收。脚本与日志见 `target/tmp/compose-windows-postgres-restart/`。最终交付快照与实际部署仍需按 REL-V01 验收。
 
+同一 `6a7874a3c` Linux ARM64 候选在 Windows x64 Docker Desktop 上通过 PostgreSQL 18.7 非正常退出恢复。夹具以 `pg_stat_activity` 确认写入事务仍未提交后，仅向隔离的 PostgreSQL 容器发送 SIGKILL，观察到退出码 137，再用 Compose 拉起数据库。PostgreSQL 日志确认自动重放 WAL。已提交记录保留，未提交记录未写入，58 项迁移无需重跑，待办及失败任务均为零。应用与 Nginx 在数据库中止及恢复期间保持原启动时间。配置与路由缓存前后及数据库恢复后的 18 次直连和代理请求均返回 200。独立 Artisan Worker 单次运行成功，应用以状态 0 关停。隔离容器和网络均已回收。脚本及日志见 `target/tmp/compose-windows-postgres-crash/`。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
