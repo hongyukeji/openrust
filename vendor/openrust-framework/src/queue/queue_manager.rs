@@ -597,10 +597,11 @@ impl QueueManager {
     async fn dispatch_inner(
         &self,
         mut payload: Payload,
-        options: DispatchOptions,
+        mut options: DispatchOptions,
         mut transaction: Option<&mut Transaction>,
         require_database_transaction: bool,
     ) -> QueueResult<DispatchResult> {
+        options.after_commit = options.after_commit.or(payload.dispatch_after_commit());
         let configured = self.resolve(options.connection.as_deref())?;
         if require_database_transaction
             && !matches!(

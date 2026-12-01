@@ -192,6 +192,8 @@ Set `SQS_OVERFLOW_ENABLED=true` to store serialized payloads of 1 MiB or more in
 
 Pass the active transaction as the last argument of `Queue::dispatch`. A connection with `after_commit` enabled dispatches only after the outer commit. Set `DispatchOptions.after_commit` to override the connection setting. Rolling back discards deferred dispatch. With immediate dispatch, a database queue on the same connection writes within the transaction, and a sync handler can access it via `JobContext::transaction`.
 
+Use `after_commit()` and `before_commit()` on `DispatchOptions` or a `Payload` to select when a job is dispatched. Explicit dispatch options take precedence over the payload. For a chain, pass the transaction to `PendingChain::dispatch_in_transaction`. The head job can override the chain setting.
+
 ## Running the queue worker
 
 Use `./artisan queue:work database --stop-when-empty` to process pending jobs and exit. `--once` attempts one job. Use `--tries`, `--backoff` and `--timeout` to configure the worker. A job can override these values in `JobOptions`. On SIGTERM, the worker stops taking new jobs and finishes the current attempt.

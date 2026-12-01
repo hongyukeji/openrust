@@ -1326,6 +1326,8 @@ C50 配置缓存补验通过。Windows x64、Rust 1.95.0 下，根应用真实 A
 
 C51 的任务链公开 `all_on_connection` 和 `all_on_queue`，沿用已有链默认目标及逐任务覆盖。`PendingChain::without_delay` 和 `Payload::without_delay` 显式设置零延迟，沿用首任务自身延迟优先的规则。旧版未找到对应入口。Windows x64、Rust 1.95.0 下，SQLite 任务链和加入 Redis 8.12.0 的复跑各通过一项 HTTP 与 Artisan Worker 综合测试，覆盖目标覆盖、后继恢复链默认目标、清零及后继延迟。首轮迁移夹具缺少语言配置，补齐后通过。三语内容检查通过。C51 的事务派发和去重回调继续跟踪。日志见 `target/tmp/eloquent-raw/queue-chain-defaults-{final,redis}.log`。[固定 Laravel Queueable](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Bus/Queueable.php#L157)
 
+C51 的事务派发已补 `before_commit` 与 `after_commit`，以及任务链的 `dispatch_in_transaction`。直接派发的显式选项优先于任务载荷。链首任务的显式选项优先于链设置。沿用现有事务回调及同连接数据库队列写入。Windows x64、Rust 1.95.0 的 SQLite 队列定向测试通过，覆盖显式覆盖、提交前事务内可见、回滚清理及提交后派发。首轮构建触及磁盘停线，守卫清理后重跑通过。三语内容检查通过。去重回调仍待接续。日志见 `target/tmp/eloquent-raw/queue-transaction-options-retry.log`。[固定 Laravel Queueable](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Bus/Queueable.php#L211)
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

@@ -192,6 +192,8 @@ FIFO 可用 `Payload::on_group` 和 `with_deduplication_id` 设置稳定标识�
 
 将活动事务作为 `Queue::dispatch` 的最后一个参数。连接开启 `after_commit` 时，任务在最外层提交后派发。可以通过 `DispatchOptions.after_commit` 覆盖连接配置。回滚会丢弃待派发任务。立即派发时，同一连接的数据库队列在事务内写入，sync 处理器可用 `JobContext::transaction` 访问当前事务。
 
+在 `DispatchOptions` 或 `Payload` 上调用 `after_commit()` 或 `before_commit()` 可设置派发时机。显式派发选项优先于载荷设置。派发任务链时，将事务传给 `PendingChain::dispatch_in_transaction`。首任务可覆盖链设置。
+
 ## 运行队列 Worker
 
 运行 `./artisan queue:work database --stop-when-empty` 处理待执行任务并退出。`--once` 尝试一个任务。用 `--tries`、`--backoff` 和 `--timeout` 配置 Worker，任务可通过 `JobOptions` 覆盖。收到 SIGTERM 时，Worker 停止领取新任务并完成当前尝试。

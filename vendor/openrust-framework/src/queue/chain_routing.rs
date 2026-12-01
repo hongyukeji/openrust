@@ -11,6 +11,8 @@ pub(super) struct JobDispatch {
     connection: Option<String>,
     queue: Option<String>,
     pub(super) delay: Option<Delay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    after_commit: Option<bool>,
 }
 
 impl Payload {
@@ -34,6 +36,22 @@ impl Payload {
         self.delay(std::time::Duration::ZERO.into())
     }
 
+    pub fn after_commit(mut self) -> Self {
+        self.dispatch_options.get_or_insert_default().after_commit = Some(true);
+        self
+    }
+
+    pub fn before_commit(mut self) -> Self {
+        self.dispatch_options.get_or_insert_default().after_commit = Some(false);
+        self
+    }
+
+    pub(super) fn dispatch_after_commit(&self) -> Option<bool> {
+        self.dispatch_options
+            .as_deref()
+            .and_then(|job| job.after_commit)
+    }
+
     pub(crate) fn with_chain_route(mut self, defaults: &DispatchOptions) -> Self {
         self.chain_route = Some(Box::new(ChainRoute {
             connection: defaults.connection.clone(),
@@ -50,7 +68,7 @@ impl Payload {
                 .or(defaults.connection),
             queue: job.and_then(|job| job.queue.clone()).or(defaults.queue),
             delay: job.and_then(|job| job.delay).or(defaults.delay),
-            after_commit: defaults.after_commit,
+            after_commit: self.dispatch_after_commit().or(defaults.after_commit),
         }
     }
 

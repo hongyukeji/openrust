@@ -1,6 +1,7 @@
 use std::collections::{HashSet, VecDeque};
 
 use crate::{
+    database::Transaction,
     queue::{
         Delay, DispatchOptions, DispatchResult, Payload, QueueError, QueueFuture, QueueResult,
     },
@@ -77,6 +78,16 @@ impl PendingChain {
         self.delay(std::time::Duration::ZERO.into())
     }
 
+    pub fn after_commit(mut self) -> Self {
+        self.options = self.options.after_commit();
+        self
+    }
+
+    pub fn before_commit(mut self) -> Self {
+        self.options = self.options.before_commit();
+        self
+    }
+
     pub fn prepend(mut self, job: Payload) -> Self {
         self.jobs.push_front(job);
         self
@@ -120,7 +131,21 @@ impl PendingChain {
         self.dispatch_if(!condition.evaluate()).await
     }
 
-    pub async fn dispatch(mut self) -> QueueResult<DispatchResult> {
+    pub async fn dispatch(self) -> QueueResult<DispatchResult> {
+        self.dispatch_with_transaction(None).await
+    }
+
+    pub async fn dispatch_in_transaction(
+        self,
+        transaction: &mut Transaction,
+    ) -> QueueResult<DispatchResult> {
+        self.dispatch_with_transaction(Some(transaction)).await
+    }
+
+    async fn dispatch_with_transaction(
+        mut self,
+        transaction: Option<&mut Transaction>,
+    ) -> QueueResult<DispatchResult> {
         let mut ids = HashSet::with_capacity(self.jobs.len());
         if self
             .jobs
@@ -140,6 +165,6 @@ impl PendingChain {
             .with_chain_route(&self.options)
             .with_chain(self.jobs, self.catches);
         let options = head.first_chain_options(self.options);
-        queue.dispatch(head, options, None).await
+        queue.dispatch(head, options, transaction).await
     }
 }

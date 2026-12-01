@@ -192,6 +192,8 @@ FIFO 可使用 `Payload::on_group` 和 `with_deduplication_id` 設定穩定識�
 
 將使用中的交易作為 `Queue::dispatch` 的最後一個參數。連線啟用 `after_commit` 時，工作於最外層提交後派送。可以使用 `DispatchOptions.after_commit` 覆寫連線設定。復原會捨棄待派送工作。立即派送時，同一連線的資料庫佇列在交易內寫入，sync 處理器可使用 `JobContext::transaction` 存取目前交易。
 
+在 `DispatchOptions` 或 `Payload` 上呼叫 `after_commit()` 或 `before_commit()` 可設定派送時機。明確的派送選項優先於酬載設定。派送工作鏈時，將交易傳給 `PendingChain::dispatch_in_transaction`。首項工作可覆寫鏈設定。
+
 ## 執行佇列 Worker
 
 執行 `./artisan queue:work database --stop-when-empty` 處理待執行工作並結束。`--once` 嘗試一個工作。使用 `--tries`、`--backoff` 和 `--timeout` 設定 Worker，工作可透過 `JobOptions` 覆寫。收到 SIGTERM 時，Worker 停止領取新工作並完成目前嘗試。

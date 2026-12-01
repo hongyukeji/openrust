@@ -6,6 +6,7 @@ use std::{
 
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
+    bus::Bus,
     contracts::{
         container::Container as _,
         foundation::Application as _,
@@ -20,7 +21,7 @@ use openrust::{
         QueueManager, QueueResult,
     },
     routing::{Router, RoutingError},
-    support::facades::Queue,
+    support::facades::{App, Facade as _, Queue},
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -138,6 +139,9 @@ async fn application(
     table: &str,
 ) -> (Application, Arc<QueueManager>, Connection, Arc<Handler>) {
     let mut app = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| {
+            Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+        })
         .with_routing(Routing::new(routes))
         .create()
         .unwrap();
@@ -342,6 +346,37 @@ async fn verify_database(db_config: Value) {
         })
         .await
         .unwrap();
+    App::set_facade_application(Some(&app), async {
+        let mut transaction = db.begin_transaction().await.unwrap();
+        let result = Bus::chain([payload().before_commit(), payload()])
+            .on_connection("after")
+            .after_commit()
+            .dispatch_in_transaction(&mut transaction)
+            .await
+            .unwrap();
+        assert!(matches!(result, DispatchResult::Queued(_)));
+        assert_eq!(transaction.table(&table).count("*").await.unwrap(), 1);
+        transaction.roll_back(None).await.unwrap();
+        assert_eq!(
+            manager.connection(None).unwrap().size(None).await.unwrap(),
+            0
+        );
+
+        let mut transaction = db.begin_transaction().await.unwrap();
+        let result = Bus::chain([payload(), payload()])
+            .after_commit()
+            .dispatch_in_transaction(&mut transaction)
+            .await
+            .unwrap();
+        assert_eq!(result, DispatchResult::Deferred);
+        assert_eq!(transaction.table(&table).count("*").await.unwrap(), 0);
+        transaction.roll_back(None).await.unwrap();
+        assert_eq!(
+            manager.connection(None).unwrap().size(None).await.unwrap(),
+            0
+        );
+    })
+    .await;
     let (address, server) = start(app).await;
     assert_eq!(request(address, "sync").await, "sync");
     let id = request(address, "database").await;
@@ -365,6 +400,19 @@ async fn verify_database(db_config: Value) {
         connection: Some("after".into()),
         ..Default::default()
     };
+    let mut transaction = db.begin_transaction().await.unwrap();
+    let inserted = manager
+        .dispatch(
+            payload().after_commit(),
+            deferred().before_commit(),
+            Some(&mut transaction),
+        )
+        .await
+        .unwrap();
+    assert!(matches!(inserted, DispatchResult::Queued(_)));
+    assert_eq!(transaction.table(&table).count("*").await.unwrap(), 1);
+    transaction.roll_back(None).await.unwrap();
+    assert_eq!(queue.size(None).await.unwrap(), 0);
     let mut transaction = db.begin_transaction().await.unwrap();
     assert_eq!(
         manager

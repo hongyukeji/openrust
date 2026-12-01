@@ -544,6 +544,18 @@ pub struct DispatchOptions {
     pub after_commit: Option<bool>,
 }
 
+impl DispatchOptions {
+    pub fn after_commit(mut self) -> Self {
+        self.after_commit = Some(true);
+        self
+    }
+
+    pub fn before_commit(mut self) -> Self {
+        self.after_commit = Some(false);
+        self
+    }
+}
+
 #[derive(Debug, Eq, PartialEq)]
 pub enum DispatchResult {
     Completed,
