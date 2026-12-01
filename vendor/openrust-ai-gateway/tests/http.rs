@@ -820,6 +820,44 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         serde_json::from_str::<Value>(&after_rejection.stdout)?,
         budget
     );
+    let factory = app.app().make::<Factory>().await?;
+    let inject_timeout = Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let pending_timeout = inject_timeout.clone();
+    factory.fake(move |request| {
+        if request.url().path() == "/v1/realtime"
+            && pending_timeout.swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            Some(Err(openrust::http::client::Error::Timeout))
+        } else {
+            None
+        }
+    });
+    let timed_out = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
+        .connect_websocket(
+            &format!("ws://{address}/v1/realtime?model=voice"),
+            WebSocketConfig::default(),
+        )
+        .await;
+    match timed_out {
+        Err(openrust::http::client::Error::RequestFailed(response)) => {
+            assert_eq!(response.status(), StatusCode::GATEWAY_TIMEOUT);
+            let error = response.json::<Value>()?;
+            assert_eq!(error["error"]["code"], "upstream_timeout");
+            assert_eq!(
+                error["error"]["message"],
+                "上流サービスとの Realtime ハンドシェイクがタイムアウトしました。"
+            );
+        }
+        _ => panic!("上游握手超时应返回 504"),
+    }
+    assert!(!inject_timeout.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 3);
+    let after_timeout = app.artisan(["ai:gateway:budget:show", "voice"]).await;
+    after_timeout.assert_successful();
+    assert_eq!(serde_json::from_str::<Value>(&after_timeout.stdout)?, budget);
     if db.get_driver_name() == "sqlite" {
         let before = db.table("ai_gateway_usage").count("*").await?;
         db.unprepared(concat!(
