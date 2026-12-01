@@ -71,7 +71,9 @@ Windows x64 用 Rust 1.95.0 从固定源码 `7e2dc3851` 构建启用 `ai-gateway
 
 以 SDK 和网关运行源码与 `08eaced10` 一致的隔离快照执行 Windows x64 Release 合并回归。SDK 的文本、工具及独立 Worker 共 64 项通过，网关 HTTP 与计数共 40 项通过。四个进程夹具由各自父用例启动。公共 HTTPS 图片夹具本轮按需跳过，相关实测见 G09。日志见 `target/tmp/ai-s01-bedrock-event/f10-current-release-regression.log`。
 
-按 F08 已保存的 Matrix 输入和账本重跑两种校验。SDK 回环三轮分别报告 8 输入／2 输出 Token，无供应商金额。Sub2API 三轮以响应请求 ID 匹配管理账本，按计费分项和倍率复算实收共 0.000834 USD。本地 OpenRust 网关四次尝试逐次复算，总成本 0.048 USD、总应收 0.096 USD，均按夹具价表计算，待核对费用条目为零。F08 仍需授权供应商的 SDK 真实直连证据及同账期的独立报表。复跑日志见 `target/tmp/ai-f03-1d24ab7ba/f10-f08-offline-recheck.log`。
+按 F08 已保存的 Matrix 输入和账本重跑两种校验。SDK 回环三轮各报告 8 输入／2 输出 Token，未返回供应商金额。Sub2API 三轮的 HTTP 请求 ID 与管理账本请求 ID 均不同。保留的管理记录按 Key、两分钟窗口、实际模型、流式标记和输入／输出 Token 唯一关联三轮调用。关联后保存的 `response_request_id` 用于逐轮复算，按费用分项和倍率得到实收 0.000834 USD。关联证据见 `target/tmp/ai-f03-1d24ab7ba/f08-correlation-audit.json`。
+
+固定候选 `0098e5351` 的 SQLite 原始账本与 Artisan 导出按尝试 ID 和费用方向交叉核对。四次尝试和八条费用的绑定、模型、端点、用量、费率快照、金额及状态均一致，无费用调整和待定金额。按夹具价表逐笔复算合计 0.048 USD 成本及 0.096 USD 应收。证据见 `target/tmp/ai-f09-0098e5351/f08-sqlite-crosscheck.log` 和 `f08-matrix-after-sqlite-crosscheck.log`。F08 仍需授权供应商的 SDK 真实直连证据及同账期的独立报表。
 
 Windows x64 在固定源码 `ff2baec9c` 使用 Rust 1.95.0 和同一套 Cargo 特性组合运行 SDK 与网关的开发测试。`cargo test --locked --no-fail-fast -p openrust-ai -p openrust-ai-gateway` 退出码为 0，SDK 97 项、网关 69 项通过。七个标记忽略的入口中，六个由相应父用例启动，公共 HTTPS 图片夹具已有 G09 三库证据。首轮 SDK 的五项 OAuth 用例等待回环请求超时，同一二进制独立复跑和最终合并复跑均通过，首次超时原因未确定。日志在 `target/tmp/ai-merged-ff2baec9c/` 下，分别为 `cargo-test-retry.log`、`oauth-direct-all.log` 和 `cargo-test-final.log`。
 
