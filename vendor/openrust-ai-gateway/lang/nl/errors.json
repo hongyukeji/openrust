@@ -1,4 +1,5 @@
 {
+  "chat_inline_attachments_required": "Chat Completions accepteert alleen inlinebestanden en inlineaudio.",
   "response_count_input_unsupported": "De te tellen invoer valt buiten het bereik van het huidige model.",
   "messages_inline_attachments_required": "Dit eindpunt ondersteunt alleen statusloze verzoeken en inline bijlagen.",
   "response_compact_upstream_invalid": "De aanbieder heeft geen geldige compactiecontext teruggestuurd.",

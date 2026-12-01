@@ -978,7 +978,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             values.get_mut("ai_gateway").unwrap()["models"]["public-responses"]["endpoints"] =
                 json!([
                     "responses", "responses/compact", "responses/input_tokens",
-                    "messages", "messages/count_tokens",
+                    "messages", "messages/count_tokens", "chat/completions",
                 ]);
             Ok(values)
         })
@@ -1009,6 +1009,18 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         (json!({"background":true}), "response_stateless_required"),
     ];
     let protocol_errors = [
+        (
+            "/v1/chat/completions",
+            json!({"messages":[{"role":"user","content":[{"type":"file","file":{"file_id":"fixture"}}]}]}),
+            "unsupported_state",
+            "chat_inline_attachments_required",
+        ),
+        (
+            "/v1/chat/completions",
+            json!({"messages":[{"role":"assistant","audio":{"id":"fixture"}},{"role":"user","content":"fixture"}]}),
+            "unsupported_state",
+            "chat_inline_attachments_required",
+        ),
         (
             "/v1/responses/input_tokens",
             json!({"input":[{"role":"user","content":[{"type":"input_file","file_id":"fixture"}]}]}),

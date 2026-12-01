@@ -1054,7 +1054,10 @@ async fn relay_request(
         return protocol.error(
             StatusCode::BAD_REQUEST,
             "unsupported_state",
-            "Chat Completions 仅接收内联文件及音频",
+            &crate::localization::error(
+                "chat_inline_attachments_required",
+                "Chat Completions 仅接收内联文件及音频",
+            ),
         );
     }
     if matches!(protocol, Protocol::Anthropic)

@@ -1,4 +1,5 @@
 {
+  "chat_inline_attachments_required": "Chat Completions accepts only inline files and audio.",
   "response_count_input_unsupported": "The count input is outside the scope supported by the current model.",
   "messages_inline_attachments_required": "This endpoint supports only stateless requests and inline attachments.",
   "response_compact_upstream_invalid": "The upstream service did not return a valid compaction context.",
