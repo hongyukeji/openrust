@@ -550,8 +550,12 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
                 if connection == 1 {
                     return StatusCode::TOO_MANY_REQUESTS.into_response();
                 }
+                if connection == 2 {
+                    return (StatusCode::INTERNAL_SERVER_ERROR, "private upstream diagnostic")
+                        .into_response();
+                }
                 ws.on_upgrade(move |mut socket| async move {
-                    if connection == 2 {
+                    if connection == 3 {
                         let _ = socket.recv().await;
                         let _ = socket.recv().await;
                         return;
@@ -661,6 +665,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let concurrent = Factory::new()?
         .pending_request()
         .with_token("first-caller")
+        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice"),
             WebSocketConfig::default(),
@@ -669,10 +674,10 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     match concurrent {
         Err(openrust::http::client::Error::RequestFailed(response)) => {
             assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
-            assert_eq!(
-                response.json::<Value>()?["error"]["code"],
-                "budget_exceeded"
-            );
+            let error = response.json::<Value>()?;
+            assert_eq!(error["error"]["code"], "budget_exceeded");
+            assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
+            assert!(response.headers().contains_key(http::header::RETRY_AFTER));
         }
         _ => panic!("并发实时会话应因预算不足而被拒绝"),
     }
@@ -764,6 +769,29 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         _ => panic!("第二次出站握手应由上游拒绝"),
     }
     assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let failed = Factory::new()?
+        .pending_request()
+        .with_token("first-caller")
+        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("fr"))
+        .connect_websocket(
+            &format!("ws://{address}/v1/realtime?model=voice"),
+            WebSocketConfig::default(),
+        )
+        .await;
+    match failed {
+        Err(openrust::http::client::Error::RequestFailed(response)) => {
+            assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+            let error = response.json::<Value>()?;
+            assert_eq!(error["error"]["code"], "upstream_error");
+            assert_eq!(
+                error["error"]["message"],
+                "La négociation Realtime avec le fournisseur a échoué."
+            );
+            assert!(!error.to_string().contains("private upstream diagnostic"));
+        }
+        _ => panic!("上游握手失败应返回 502"),
+    }
+    assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 3);
     let after_rejection = app.artisan(["ai:gateway:budget:show", "voice"]).await;
     after_rejection.assert_successful();
     assert_eq!(
@@ -805,7 +833,7 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
         ));
         db.unprepared("DROP TRIGGER reject_realtime_usage").await?;
         assert_eq!(db.table("ai_gateway_charges").count("*").await?, charges);
-        assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 3);
+        assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 4);
     }
     server.abort();
     upstream.abort();

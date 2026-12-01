@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "Het groepsbudget is ontoereikend.",
+  "realtime_upstream_handshake_failed": "De Realtime-handshake met de aanbieder is mislukt.",
   "realtime_model_unavailable": "Het Realtime-model is niet beschikbaar.",
   "realtime_upstream_rate_limited": "De aanbieder heeft de limiet voor Realtime-sessies bereikt.",
   "realtime_event_invalid": "Deze Realtime-gebeurtenis of bron is niet beschikbaar.",

@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "グループの予算が不足しています。",
+  "realtime_upstream_handshake_failed": "上流サービスとの Realtime ハンドシェイクに失敗しました。",
   "realtime_model_unavailable": "Realtime モデルを利用できません。",
   "realtime_upstream_rate_limited": "上流サービスの Realtime セッションが上限に達しました。",
   "realtime_event_invalid": "この Realtime イベントまたはリソースは利用できません。",

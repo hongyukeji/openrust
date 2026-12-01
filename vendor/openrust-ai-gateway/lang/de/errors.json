@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "Das Gruppenbudget reicht nicht aus.",
+  "realtime_upstream_handshake_failed": "Der Realtime-Verbindungsaufbau zum Anbieter ist fehlgeschlagen.",
   "realtime_model_unavailable": "Das Realtime-Modell ist nicht verfügbar.",
   "realtime_upstream_rate_limited": "Der Anbieter hat sein Limit für Realtime-Sitzungen erreicht.",
   "realtime_event_invalid": "Dieses Realtime-Ereignis oder diese Ressource ist nicht verfügbar.",

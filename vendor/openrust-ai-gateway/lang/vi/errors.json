@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "Ngân sách của nhóm không đủ.",
+  "realtime_upstream_handshake_failed": "Bắt tay Realtime với nhà cung cấp thất bại.",
   "realtime_model_unavailable": "Mô hình Realtime không khả dụng.",
   "realtime_upstream_rate_limited": "Nhà cung cấp đã đạt giới hạn phiên Realtime.",
   "realtime_event_invalid": "Sự kiện hoặc tài nguyên Realtime này không khả dụng.",

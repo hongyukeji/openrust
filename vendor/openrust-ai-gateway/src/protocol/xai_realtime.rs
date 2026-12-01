@@ -153,7 +153,7 @@ async fn connect(request: &mut Request) -> HttpResult {
                     .error(
                         StatusCode::TOO_MANY_REQUESTS,
                         "budget_exceeded",
-                        "分组货币预算不足",
+                        &crate::localization::error("group_budget_exceeded", "分组货币预算不足"),
                     )
                     .map(|response| {
                         response.header(
@@ -506,7 +506,10 @@ fn upstream_error(error: AiError) -> HttpResult {
         _ => HTTP.error(
             StatusCode::BAD_GATEWAY,
             "upstream_error",
-            "上游实时会话握手失败",
+            &crate::localization::error(
+                "realtime_upstream_handshake_failed",
+                "上游实时会话握手失败",
+            ),
         ),
     }
 }

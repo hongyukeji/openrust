@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "分组货币预算不足",
+  "realtime_upstream_handshake_failed": "上游实时会话握手失败",
   "realtime_model_unavailable": "Realtime 模型不可用",
   "realtime_upstream_rate_limited": "上游实时会话达到限额",
   "realtime_event_invalid": "该实时事件或资源不可用",

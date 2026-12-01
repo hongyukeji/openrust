@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "그룹 예산이 부족합니다.",
+  "realtime_upstream_handshake_failed": "공급자와의 Realtime 핸드셰이크에 실패했습니다.",
   "realtime_model_unavailable": "Realtime 모델을 사용할 수 없습니다.",
   "realtime_upstream_rate_limited": "공급자의 Realtime 세션 한도에 도달했습니다.",
   "realtime_event_invalid": "이 Realtime 이벤트 또는 리소스를 사용할 수 없습니다.",

@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "समूह का मौद्रिक बजट अपर्याप्त है।",
+  "realtime_upstream_handshake_failed": "प्रदाता से Realtime हैंडशेक विफल रहा।",
   "realtime_model_unavailable": "Realtime मॉडल उपलब्ध नहीं है।",
   "realtime_upstream_rate_limited": "प्रदाता के Realtime सत्रों की सीमा पूरी हो गई है।",
   "realtime_event_invalid": "यह Realtime इवेंट या संसाधन उपलब्ध नहीं है।",

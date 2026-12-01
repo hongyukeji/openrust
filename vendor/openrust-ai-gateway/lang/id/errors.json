@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "Anggaran dana grup tidak mencukupi.",
+  "realtime_upstream_handshake_failed": "Jabat tangan Realtime dengan penyedia gagal.",
   "realtime_model_unavailable": "Model Realtime tidak tersedia.",
   "realtime_upstream_rate_limited": "Penyedia telah mencapai batas sesi Realtime.",
   "realtime_event_invalid": "Peristiwa atau sumber daya Realtime ini tidak tersedia.",

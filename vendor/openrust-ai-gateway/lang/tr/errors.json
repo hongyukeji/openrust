@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "Grubun bütçesi yetersiz.",
+  "realtime_upstream_handshake_failed": "Sağlayıcıyla Realtime el sıkışması başarısız oldu.",
   "realtime_model_unavailable": "Realtime modeli kullanılamıyor.",
   "realtime_upstream_rate_limited": "Sağlayıcı Realtime oturumu sınırına ulaştı.",
   "realtime_event_invalid": "Bu Realtime olayı veya kaynağı kullanılamıyor.",

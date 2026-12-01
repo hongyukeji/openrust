@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "El presupuesto del grupo es insuficiente.",
+  "realtime_upstream_handshake_failed": "Falló la negociación inicial de Realtime con el proveedor.",
   "realtime_model_unavailable": "El modelo de Realtime no está disponible.",
   "realtime_upstream_rate_limited": "El proveedor alcanzó su límite de sesiones de Realtime.",
   "realtime_event_invalid": "Este evento o recurso de Realtime no está disponible.",

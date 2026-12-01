@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "Бюджета группы недостаточно.",
+  "realtime_upstream_handshake_failed": "Не удалось установить соединение Realtime с поставщиком.",
   "realtime_model_unavailable": "Модель Realtime недоступна.",
   "realtime_upstream_rate_limited": "Поставщик достиг лимита сеансов Realtime.",
   "realtime_event_invalid": "Это событие или ресурс Realtime недоступны.",

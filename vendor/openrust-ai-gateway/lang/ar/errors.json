@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "ميزانية المجموعة المالية غير كافية.",
+  "realtime_upstream_handshake_failed": "فشلت مصافحة Realtime مع المزوّد.",
   "realtime_model_unavailable": "نموذج Realtime غير متاح.",
   "realtime_upstream_rate_limited": "بلغ المزوّد الحد الأقصى لجلسات Realtime.",
   "realtime_event_invalid": "حدث Realtime هذا أو مورده غير متاح.",

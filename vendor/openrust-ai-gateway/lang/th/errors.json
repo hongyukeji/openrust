@@ -1,4 +1,6 @@
 {
+  "group_budget_exceeded": "งบประมาณของกลุ่มไม่เพียงพอ",
+  "realtime_upstream_handshake_failed": "การจับมือ Realtime กับผู้ให้บริการล้มเหลว",
   "realtime_model_unavailable": "ไม่สามารถใช้โมเดล Realtime ได้",
   "realtime_upstream_rate_limited": "ผู้ให้บริการถึงขีดจำกัดเซสชัน Realtime แล้ว",
   "realtime_event_invalid": "ไม่สามารถใช้เหตุการณ์หรือทรัพยากร Realtime นี้ได้",
