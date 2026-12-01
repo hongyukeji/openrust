@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "この Realtime イベントまたはリソースは利用できません。",
+  "realtime_text_limit": "Realtime セッションのテキストイベント数が上限に達しました。",
+  "realtime_upstream_event_rejected": "上流サービスが Realtime イベントを拒否しました。",
+  "realtime_usage_storage_failed": "Realtime セッションの使用量を保存できません。",
   "realtime_query_invalid": "Realtime では model クエリパラメーターのみを指定できます。",
   "realtime_model_invalid": "Realtime の model が無効です。",
   "realtime_upgrade_required": "Realtime には WebSocket で接続してください。",

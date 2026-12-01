@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "حدث Realtime هذا أو مورده غير متاح.",
+  "realtime_text_limit": "بلغت جلسة Realtime الحد الأقصى للأحداث النصية.",
+  "realtime_upstream_event_rejected": "رفض المزوّد حدث Realtime.",
+  "realtime_usage_storage_failed": "تعذّر حفظ بيانات استخدام جلسة Realtime.",
   "realtime_query_invalid": "يقبل Realtime معامل الاستعلام model فقط.",
   "realtime_model_invalid": "نموذج Realtime غير صالح.",
   "realtime_upgrade_required": "اتصل بـ Realtime باستخدام WebSocket.",

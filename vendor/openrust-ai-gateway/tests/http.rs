@@ -597,11 +597,22 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let mut client = Factory::new()?
         .pending_request()
         .with_token("first-caller")
+        .with_header(http::header::ACCEPT_LANGUAGE, http::HeaderValue::from_static("ja"))
         .connect_websocket(
             &format!("ws://{address}/v1/realtime?model=voice"),
             WebSocketConfig::default(),
         )
         .await?;
+    client
+        .send(WebSocketMessage::Text(r#"{"type":"unsupported.fixture"}"#.into()))
+        .await?;
+    let rejected = timeout(Duration::from_secs(5), client.next()).await?.unwrap()?;
+    let rejected: Value = serde_json::from_str(rejected.to_text()?)?;
+    assert_eq!(rejected["error"]["code"], "invalid_realtime_event");
+    assert_eq!(
+        rejected["error"]["message"],
+        "この Realtime イベントまたはリソースは利用できません。"
+    );
     for item in [
         json!({"type":"message","content":[{"type":"input_text","text":"one"}]}),
         json!({"type":"message","content":[{"type":"input_audio","audio":"AAAA"}]}),
@@ -652,9 +663,11 @@ async fn realtime_preserves_forwarded_text_and_cumulative_audio_on_disconnect() 
     let message = timeout(Duration::from_secs(5), client.next())
         .await?
         .unwrap()?;
+    let error: Value = serde_json::from_str(message.to_text()?)?;
+    assert_eq!(error["error"]["code"], "realtime_text_limit");
     assert_eq!(
-        serde_json::from_str::<Value>(message.to_text()?)?["error"]["code"],
-        "realtime_text_limit"
+        error["error"]["message"],
+        "Realtime セッションのテキストイベント数が上限に達しました。"
     );
     let usage = app.artisan(["ai:gateway:usage:list"]).await;
     usage.assert_successful();

@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "Это событие или ресурс Realtime недоступны.",
+  "realtime_text_limit": "Достигнут предел текстовых событий сеанса Realtime.",
+  "realtime_upstream_event_rejected": "Поставщик отклонил событие Realtime.",
+  "realtime_usage_storage_failed": "Не удалось сохранить данные об использовании сеанса Realtime.",
   "realtime_query_invalid": "Realtime принимает только параметр запроса model.",
   "realtime_model_invalid": "Указана недопустимая модель Realtime.",
   "realtime_upgrade_required": "Подключитесь к Realtime через WebSocket.",

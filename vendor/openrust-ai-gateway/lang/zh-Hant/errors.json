@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "此即時事件或資源無法使用",
+  "realtime_text_limit": "即時工作階段的文字事件數已達上限",
+  "realtime_upstream_event_rejected": "上游拒絕即時事件",
+  "realtime_usage_storage_failed": "無法儲存即時工作階段用量",
   "realtime_query_invalid": "Realtime 僅接受 model 查詢參數",
   "realtime_model_invalid": "Realtime 的 model 無效",
   "realtime_upgrade_required": "請使用 WebSocket 連線至 Realtime",

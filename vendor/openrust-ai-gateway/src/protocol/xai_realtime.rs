@@ -203,7 +203,16 @@ async fn connect(request: &mut Request) -> HttpResult {
             gateway: gateway.clone(),
             key: key.clone(),
             text_limit,
+            // WebSocket 回调脱离请求作用域，使用握手期间解析的文案。
+            invalid_event: crate::localization::error("realtime_event_invalid", "该实时事件或资源不可用"),
+            text_limit_reached: crate::localization::error("realtime_text_limit", "实时会话文本事件已达上限"),
+            upstream_event_rejected: crate::localization::error(
+                "realtime_upstream_event_rejected",
+                "上游拒绝实时事件",
+            ),
         };
+        let usage_storage_failed =
+            crate::localization::error("realtime_usage_storage_failed", "无法保存实时会话用量");
         return Ok(Response::from(
             upgrade
                 .max_frame_size(MAX_BYTES)
@@ -223,7 +232,7 @@ async fn connect(request: &mut Request) -> HttpResult {
                     if !settled || end == "usage_unavailable" {
                         let _ = send_client(
                             &mut client,
-                            error_event("usage_unavailable", "无法保存实时会话用量"),
+                            error_event("usage_unavailable", &usage_storage_failed),
                         )
                         .await;
                     }
@@ -250,6 +259,9 @@ struct Session {
     gateway: Arc<Gateway>,
     key: Arc<Key>,
     text_limit: Option<u64>,
+    invalid_event: String,
+    text_limit_reached: String,
+    upstream_event_rejected: String,
 }
 
 impl Session {
@@ -358,7 +370,7 @@ async fn bridge(
                     Some(Ok(Message::Text(text))) => match session.client_event(text.as_str()).await {
                         Some((text, text_input)) => (WebSocketMessage::Text(text.into()), text_input),
                         None => {
-                            if !send_client(client, error_event("invalid_realtime_event", "该实时事件或资源不可用")).await {
+                            if !send_client(client, error_event("invalid_realtime_event", &session.invalid_event)).await {
                                 return "client_disconnected";
                             }
                             continue;
@@ -369,7 +381,7 @@ async fn bridge(
                     _ => return "client_disconnected",
                 };
                 if text_input && session.text_limit.is_some_and(|limit| forwarded_text_inputs >= limit) {
-                    if !send_client(client, error_event("realtime_text_limit", "实时会话文本事件已达上限")).await {
+                    if !send_client(client, error_event("realtime_text_limit", &session.text_limit_reached)).await {
                         return "client_disconnected";
                     }
                     continue;
@@ -398,7 +410,7 @@ async fn bridge(
                             if !call.persist_observation().await { return "usage_unavailable"; }
                         }
                         if event["type"] == "error" {
-                            error_event("upstream_error", "上游拒绝实时事件")
+                            error_event("upstream_error", &session.upstream_event_rejected)
                         } else {
                             alias_event(&mut event, &session.public_model);
                             Message::Text(event.to_string().into())

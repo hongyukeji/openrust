@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "Dieses Realtime-Ereignis oder diese Ressource ist nicht verfügbar.",
+  "realtime_text_limit": "Die Realtime-Sitzung hat das Limit für Textereignisse erreicht.",
+  "realtime_upstream_event_rejected": "Der Anbieter hat das Realtime-Ereignis abgelehnt.",
+  "realtime_usage_storage_failed": "Die Nutzungsdaten der Realtime-Sitzung konnten nicht gespeichert werden.",
   "realtime_query_invalid": "Realtime akzeptiert nur den Abfrageparameter model.",
   "realtime_model_invalid": "Das Realtime-Modell ist ungültig.",
   "realtime_upgrade_required": "Stellen Sie die Verbindung zu Realtime über WebSocket her.",

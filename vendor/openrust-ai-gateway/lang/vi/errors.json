@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "Sự kiện hoặc tài nguyên Realtime này không khả dụng.",
+  "realtime_text_limit": "Phiên Realtime đã đạt giới hạn sự kiện văn bản.",
+  "realtime_upstream_event_rejected": "Nhà cung cấp đã từ chối sự kiện Realtime.",
+  "realtime_usage_storage_failed": "Không thể lưu dữ liệu sử dụng phiên Realtime.",
   "realtime_query_invalid": "Realtime chỉ chấp nhận tham số truy vấn model.",
   "realtime_model_invalid": "Mô hình Realtime không hợp lệ.",
   "realtime_upgrade_required": "Hãy kết nối với Realtime qua WebSocket.",

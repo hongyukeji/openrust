@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "Deze Realtime-gebeurtenis of bron is niet beschikbaar.",
+  "realtime_text_limit": "De Realtime-sessie heeft de limiet voor tekstgebeurtenissen bereikt.",
+  "realtime_upstream_event_rejected": "De aanbieder heeft de Realtime-gebeurtenis geweigerd.",
+  "realtime_usage_storage_failed": "Het gebruik van de Realtime-sessie kon niet worden opgeslagen.",
   "realtime_query_invalid": "Realtime accepteert alleen de queryparameter model.",
   "realtime_model_invalid": "Het Realtime-model is ongeldig.",
   "realtime_upgrade_required": "Maak via WebSocket verbinding met Realtime.",

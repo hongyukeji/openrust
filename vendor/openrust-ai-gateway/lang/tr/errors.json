@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "Bu Realtime olayı veya kaynağı kullanılamıyor.",
+  "realtime_text_limit": "Realtime oturumu metin olayı sınırına ulaştı.",
+  "realtime_upstream_event_rejected": "Sağlayıcı Realtime olayını reddetti.",
+  "realtime_usage_storage_failed": "Realtime oturumunun kullanım verileri kaydedilemedi.",
   "realtime_query_invalid": "Realtime yalnızca model sorgu parametresini kabul eder.",
   "realtime_model_invalid": "Realtime modeli geçersiz.",
   "realtime_upgrade_required": "Realtime'a WebSocket üzerinden bağlanın.",

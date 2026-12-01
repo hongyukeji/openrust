@@ -1,4 +1,8 @@
 {
+  "realtime_event_invalid": "Este evento ou recurso do Realtime está indisponível.",
+  "realtime_text_limit": "A sessão do Realtime atingiu o limite de eventos de texto.",
+  "realtime_upstream_event_rejected": "O provedor rejeitou o evento do Realtime.",
+  "realtime_usage_storage_failed": "Não foi possível salvar o uso da sessão do Realtime.",
   "realtime_query_invalid": "Realtime aceita apenas o parâmetro de consulta model.",
   "realtime_model_invalid": "O modelo do Realtime é inválido.",
   "realtime_upgrade_required": "Conecte-se ao Realtime via WebSocket.",
