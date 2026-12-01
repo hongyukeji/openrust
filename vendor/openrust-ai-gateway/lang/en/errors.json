@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "Only background responses can be cancelled.",
+  "response_resume_requires_background_stream": "Only background responses created in streaming mode can be resumed.",
+  "response_pending": "Check the background response's final status or cancel it first.",
   "response_items_query_duplicate": "The input item query parameters are duplicated.",
   "response_items_cursor_invalid": "after must reference an input item from this response.",
   "response_items_includes_exceeded": "Too many include fields were specified.",

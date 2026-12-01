@@ -1106,6 +1106,16 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
         assert_eq!(error["error"]["message"], message);
     }
 
+    let cancel = http::Request::post(format!("/v1/responses/{id}/cancel"))
+        .header("authorization", caller.unwrap())
+        .header("accept-language", "ja")
+        .body(Body::empty())?;
+    let rejected = app.call(cancel).await?;
+    assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+    let error = rejected.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "unsupported_state");
+    assert_eq!(error["error"]["message"], "バックグラウンドレスポンスのみキャンセルできます。");
+
     let continuation = |parent: &str, store| {
         json!({
             "model":"public-responses","input":"more","previous_response_id":parent,"store":store
@@ -4212,6 +4222,15 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     let id = created["id"].as_str().unwrap();
     assert_ne!(id, "resp_fixture");
     if cancellation {
+        let pending_delete = http::Request::delete(format!("/v1/responses/{id}"))
+            .header("authorization", token.unwrap())
+            .header("accept-language", "ja")
+            .body(Body::empty())?;
+        let rejected = app.call(pending_delete).await?;
+        assert_eq!(rejected.status(), StatusCode::CONFLICT);
+        let error = rejected.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "response_pending");
+        assert_eq!(error["error"]["message"], "先にバックグラウンドレスポンスの最終状態を確認するか、キャンセルしてください。");
         for (name, flag) in [("team", None), ("openai", Some("--account"))] {
             let balance = app
                 .artisan(["ai:gateway:budget:show", name].into_iter().chain(flag))
@@ -4326,11 +4345,15 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
         assert_eq!(error["error"]["message"], message);
     }
     if !streaming {
-        let unsupported = format!("/v1/responses/{id}?stream=true");
-        assert_eq!(
-            send(&mut app, &unsupported, token, None).await?.status(),
-            StatusCode::BAD_REQUEST
-        );
+        let request = http::Request::get(format!("/v1/responses/{id}?stream=true"))
+            .header("authorization", token.unwrap())
+            .header("accept-language", "ja")
+            .body(Body::empty())?;
+        let rejected = app.call(request).await?;
+        assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+        let error = rejected.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "unsupported_state");
+        assert_eq!(error["error"]["message"], "ストリーミングモードで作成したバックグラウンドレスポンスのみ再開できます。");
     }
     let path = if streaming {
         format!("/v1/responses/{id}?stream=true&starting_after=1")

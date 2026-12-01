@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "Nur Hintergrundantworten können abgebrochen werden.",
+  "response_resume_requires_background_stream": "Nur im Streaming-Modus erstellte Hintergrundantworten können fortgesetzt werden.",
+  "response_pending": "Prüfen Sie zuerst den Endstatus der Hintergrundantwort oder brechen Sie sie ab.",
   "response_items_query_duplicate": "Die Abfrageparameter für Eingabeelemente sind doppelt vorhanden.",
   "response_items_cursor_invalid": "after muss auf ein Eingabeelement dieser Antwort verweisen.",
   "response_items_includes_exceeded": "Es wurden zu viele include-Felder angegeben.",

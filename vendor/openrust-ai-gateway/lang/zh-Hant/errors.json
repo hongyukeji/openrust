@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "只有背景回應可取消",
+  "response_resume_requires_background_stream": "只有以串流模式建立的背景回應可繼續讀取",
+  "response_pending": "請先查詢背景回應的最終狀態或取消回應",
   "response_items_query_duplicate": "輸入項目查詢參數重複",
   "response_items_cursor_invalid": "after 須使用此回應的輸入項目識別碼",
   "response_items_includes_exceeded": "include 欄位過多",

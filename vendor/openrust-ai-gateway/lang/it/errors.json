@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "È possibile annullare solo le risposte in background.",
+  "response_resume_requires_background_stream": "È possibile riprendere solo le risposte in background create in modalità streaming.",
+  "response_pending": "Controlla prima lo stato finale della risposta in background oppure annullala.",
   "response_items_query_duplicate": "I parametri di query degli elementi di input sono duplicati.",
   "response_items_cursor_invalid": "after deve fare riferimento a un elemento di input di questa risposta.",
   "response_items_includes_exceeded": "Sono stati specificati troppi campi include.",

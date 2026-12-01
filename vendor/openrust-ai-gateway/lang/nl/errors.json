@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "Alleen achtergrondresponsen kunnen worden geannuleerd.",
+  "response_resume_requires_background_stream": "Alleen achtergrondresponsen die in streamingmodus zijn aangemaakt, kunnen worden hervat.",
+  "response_pending": "Controleer eerst de eindstatus van de achtergrondrespons of annuleer deze.",
   "response_items_query_duplicate": "De queryparameters voor invoeritems komen dubbel voor.",
   "response_items_cursor_invalid": "after moet verwijzen naar een invoeritem uit deze respons.",
   "response_items_includes_exceeded": "Er zijn te veel include-velden opgegeven.",

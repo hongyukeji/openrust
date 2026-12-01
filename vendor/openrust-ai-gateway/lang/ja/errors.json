@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "バックグラウンドレスポンスのみキャンセルできます。",
+  "response_resume_requires_background_stream": "ストリーミングモードで作成したバックグラウンドレスポンスのみ再開できます。",
+  "response_pending": "先にバックグラウンドレスポンスの最終状態を確認するか、キャンセルしてください。",
   "response_items_query_duplicate": "入力項目のクエリパラメーターが重複しています。",
   "response_items_cursor_invalid": "after にはこのレスポンスの入力項目を指定してください。",
   "response_items_includes_exceeded": "include フィールドが多すぎます。",

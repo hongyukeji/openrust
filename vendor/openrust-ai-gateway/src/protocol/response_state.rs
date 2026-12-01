@@ -412,7 +412,7 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
         return PROTOCOL.error(
             StatusCode::BAD_REQUEST,
             "unsupported_state",
-            "只有后台响应可取消",
+            &crate::localization::error("response_cancel_requires_background", "只有后台响应可取消"),
         );
     }
     let background_store = if binding.attempt.is_some() {
@@ -427,7 +427,10 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
         return PROTOCOL.error(
             StatusCode::BAD_REQUEST,
             "unsupported_state",
-            "只有流式创建的后台响应可续读",
+            &crate::localization::error(
+                "response_resume_requires_background_stream",
+                "只有流式创建的后台响应可续读",
+            ),
         );
     }
     if resource == Resource::Delete
@@ -442,7 +445,7 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
                 return PROTOCOL.error(
                     StatusCode::CONFLICT,
                     "response_pending",
-                    "请先查询后台响应终态或取消响应",
+                    &crate::localization::error("response_pending", "请先查询后台响应终态或取消响应"),
                 );
             }
             Err(_) => return storage_error(),

@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "Отменить можно только фоновые ответы.",
+  "response_resume_requires_background_stream": "Возобновить можно только фоновые ответы, созданные в режиме потоковой передачи.",
+  "response_pending": "Сначала проверьте итоговое состояние фонового ответа или отмените его.",
   "response_items_query_duplicate": "Параметры запроса элементов ввода повторяются.",
   "response_items_cursor_invalid": "after должен ссылаться на элемент ввода этого ответа.",
   "response_items_includes_exceeded": "Указано слишком много полей include.",

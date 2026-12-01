@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "Seules les réponses en arrière-plan peuvent être annulées.",
+  "response_resume_requires_background_stream": "Seules les réponses en arrière-plan créées en mode de diffusion peuvent être reprises.",
+  "response_pending": "Vérifiez d’abord l’état final de la réponse en arrière-plan ou annulez-la.",
   "response_items_query_duplicate": "Les paramètres de requête des éléments d’entrée sont en double.",
   "response_items_cursor_invalid": "after doit référencer un élément d’entrée de cette réponse.",
   "response_items_includes_exceeded": "Trop de champs include ont été spécifiés.",

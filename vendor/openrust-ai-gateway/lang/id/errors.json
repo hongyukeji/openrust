@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "Hanya respons latar belakang yang dapat dibatalkan.",
+  "response_resume_requires_background_stream": "Hanya respons latar belakang yang dibuat dalam mode streaming yang dapat dilanjutkan.",
+  "response_pending": "Periksa dahulu status akhir respons latar belakang atau batalkan respons itu.",
   "response_items_query_duplicate": "Parameter kueri item masukan duplikat.",
   "response_items_cursor_invalid": "after harus merujuk ke item masukan dari respons ini.",
   "response_items_includes_exceeded": "Terlalu banyak kolom include yang ditentukan.",

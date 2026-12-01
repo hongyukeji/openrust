@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "لا يمكن إلغاء سوى الاستجابات التي تعمل في الخلفية.",
+  "response_resume_requires_background_stream": "لا يمكن استئناف سوى استجابات الخلفية التي أُنشئت في وضع البث.",
+  "response_pending": "تحقق من الحالة النهائية لاستجابة الخلفية أو ألغها أولًا.",
   "response_items_query_duplicate": "معاملات استعلام عناصر الإدخال مكررة.",
   "response_items_cursor_invalid": "يجب أن يشير after إلى عنصر إدخال في هذه الاستجابة.",
   "response_items_includes_exceeded": "عدد حقول include أكبر من المسموح به.",

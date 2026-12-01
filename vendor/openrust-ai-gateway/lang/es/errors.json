@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "Solo se pueden cancelar las respuestas en segundo plano.",
+  "response_resume_requires_background_stream": "Solo se pueden reanudar las respuestas en segundo plano creadas en modo de transmisión.",
+  "response_pending": "Consulta primero el estado final de la respuesta en segundo plano o cancélala.",
   "response_items_query_duplicate": "Los parámetros de consulta de los elementos de entrada están duplicados.",
   "response_items_cursor_invalid": "after debe hacer referencia a un elemento de entrada de esta respuesta.",
   "response_items_includes_exceeded": "Se especificaron demasiados campos include.",

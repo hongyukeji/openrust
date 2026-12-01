@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "ยกเลิกได้เฉพาะการตอบกลับที่ทำงานเบื้องหลัง",
+  "response_resume_requires_background_stream": "สตรีมต่อได้เฉพาะการตอบกลับเบื้องหลังที่สร้างในโหมดสตรีม",
+  "response_pending": "ตรวจสอบสถานะสุดท้ายของการตอบกลับเบื้องหลังหรือยกเลิกก่อน",
   "response_items_query_duplicate": "พารามิเตอร์คิวรีของรายการอินพุตซ้ำกัน",
   "response_items_cursor_invalid": "after ต้องอ้างถึงรายการอินพุตของการตอบกลับนี้",
   "response_items_includes_exceeded": "ระบุฟิลด์ include มากเกินไป",

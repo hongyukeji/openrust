@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "只有后台响应可取消",
+  "response_resume_requires_background_stream": "只有流式创建的后台响应可续读",
+  "response_pending": "请先查询后台响应终态或取消响应",
   "response_items_query_duplicate": "输入条目查询参数重复",
   "response_items_cursor_invalid": "after 须使用此响应的输入条目标识",
   "response_items_includes_exceeded": "include 字段过多",

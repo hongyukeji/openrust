@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "Yalnızca arka plan yanıtları iptal edilebilir.",
+  "response_resume_requires_background_stream": "Yalnızca akış modunda oluşturulan arka plan yanıtları sürdürülebilir.",
+  "response_pending": "Önce arka plan yanıtının son durumunu kontrol edin veya yanıtı iptal edin.",
   "response_items_query_duplicate": "Girdi öğesi sorgu parametreleri yinelenmiş.",
   "response_items_cursor_invalid": "after bu yanıttaki bir girdi öğesine başvurmalıdır.",
   "response_items_includes_exceeded": "Çok fazla include alanı belirtildi.",

@@ -1,4 +1,7 @@
 {
+  "response_cancel_requires_background": "केवल पृष्ठभूमि प्रतिक्रियाएँ रद्द की जा सकती हैं।",
+  "response_resume_requires_background_stream": "केवल स्ट्रीमिंग मोड में बनाई गई पृष्ठभूमि प्रतिक्रियाएँ फिर से शुरू की जा सकती हैं।",
+  "response_pending": "पहले पृष्ठभूमि प्रतिक्रिया की अंतिम स्थिति जाँचें या उसे रद्द करें।",
   "response_items_query_duplicate": "इनपुट आइटम के क्वेरी पैरामीटर दोहराए गए हैं।",
   "response_items_cursor_invalid": "after में इसी प्रतिक्रिया के किसी इनपुट आइटम का संदर्भ होना चाहिए।",
   "response_items_includes_exceeded": "बहुत अधिक include फ़ील्ड दिए गए हैं।",
