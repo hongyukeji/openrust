@@ -98,6 +98,8 @@ Windows x64 另用真实 Artisan 和上游 Evcxr 0.21.1 验证默认工作区的
 
 Windows x64 的低优化 Artisan 使用固定 Evcxr 0.21.1 和隔离应用适配层，通过真实 `artisan tinker --workspace ... --plain` 完成模型验收。关闭求值依赖优化后，启动预载成功，应用容器和 Facade 解析同一单例，跨输入计数依次为 1 和 2。后续独立输入开启 SQLite 事务、保存模型、提交并读回 `draft`。命令以状态 0 退出，共耗时 1312.6 秒。另用只读 SQLite 连接确认完整性为 `ok`，模型表只有一条记录，触发器只记录一次 INSERT。证据见 `target/tmp/tinker-artisan-win/verify-artisan-model-reduced.log` 和 `notebook-artisan-model-reduced.sqlite`。默认工作区的应用模型接入、事务中断和标准 Release 仍待验收。
 
+Windows x64 的 Evcxr 0.21.1 隔离原型增加 `--execute`，将引擎识别的运行失败传给进程退出码。以 Rust 1.95.0 低优化构建，十项通过。普通表达式、用户自行捕获的 panic、普通 stderr 和包含 IDE 状态字符的 stdout 返回 0。编译错误、未捕获的 panic、经 `?` 提前返回、预载 panic 及提前退出的求值进程返回 1。预载失败阻止用户代码执行。多行求值在 panic 前追加的文件记录恰好出现一次。隔离源码和日志见 `target/tmp/tinker-execute-engine/` 的 `source/` 和 `verify.log`。Artisan 接入、引擎分发及真实数据库副作用仍待验收。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
