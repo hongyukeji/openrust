@@ -154,6 +154,16 @@ Windows x64 在应用夹具显式配置语言后，通过嵌入 Fake 的应用�
 
 修复其余 SDK 夹具的语言装配后，在 Windows x64 和 Rust 1.95.0 上完整运行 SDK 与网关的包内测试。SDK 47 项、网关 55 项通过。五个按定义忽略的测试中，四个子进程入口由主测试调用，公共 HTTPS 图片夹具待实际端点。证据位于 target/tmp/ai-f03-1d24ab7ba/ai-all-regression-bounded.log。该结果用于本地包回归，F01 和 F02 继续逐项核对公开入口。
 
+### F01 Gemini 和 Vertex 资源契约
+
+| 包根公开入口 | 已核实消费者与剩余范围 |
+| --- | --- |
+| `GeminiCaches::for_connection`、`create`、`get`、`list`、`update`、`delete` | 独立 HTTP 消费者经具名 Gemini 连接走完生命周期。确认拒绝其他驱动和冲突的过期字段，保留模型、页令牌和 `GeminiCacheExpiration::ExpireTime` 更新值。缓存读写用量与 `Ttl` 更新另见显式缓存的独立 Artisan 证据。 |
+| `GeminiBatches::for_connection`、`generate`、`embed`、`get`、`list`、`cancel`、`delete`、`download` | 同一消费者核对两类创建、批次分页和 `GeminiBatch::state`。独立读取验证错配批次被拒绝，下载路径再次读取原任务并根据 `output_file` 选择同源文件，消费者核对流式 JSONL 字节。 |
+| `VertexBatchJobs`、`VertexBatchObjects`、`VertexBatchProvider` | `with_endpoint` 的独立消费者核对项目与地域、创建／读取／取消／删除，以及对象路径、上传、下载、列表游标和重复删除。HTTP 路由经 `Ai::text_provider` 取得具名 `VertexBatchProvider`，校验 `submit` 和 `get` 的任务归属。 |
+
+这些入口的实现和测试文件与固定候选 `4cbe5f593` 一致。复用 Windows x64 开发日志中的三项通过记录，见 `target/tmp/ai-f03-1d24ab7ba/f01-current-gemini_sdk_acceptance.log` 与 `f01-current-vertex_batch_jobs.log`。具体资源适配器已经过上述应用入口。自定义连接实现 `GeminiCacheGateway` 或 `GeminiBatchGateway` 后经公开资源入口消费，仍待独立验收。正式 Gemini 和 Vertex 项目见 E10、E11。
+
 ### F01 媒体生成、Fake 与 Worker
 
 | 公开类型与入口 | Windows x64 消费者证据 |
