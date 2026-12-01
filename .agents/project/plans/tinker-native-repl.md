@@ -64,6 +64,8 @@ Windows x64 的跨输入事务探针已准备独立 SQLite 夹具，依次通过
 
 Windows x64 使用固定 Evcxr 0.21.1 和 Rust 1.95.0，在应用基线 `f814e0fdb` 的静态库探针上完成跨输入事务验收。求值编译采用 `opt-level=1`、16 个代码生成单元、禁用增量和剥离调试信息，完成构建。首轮无法推断会话变量类型，显式声明 `Transaction` 后复验通过。独立 REPL 输入依次开启事务、保存 Eloquent 模型、提交及重新读取。SQLite 独立连接校验完整性通过，确认只保存一条 `draft` 记录且触发器仅记录一次新增。复用编译缓存的复验耗时 109.8 秒，以状态 0 退出。日志见 `target/tmp/tinker-windows/static-app/verify-native-model-transaction-typed.log`，正式 Artisan 入口仍待验证。
 
+同一 Windows x64 探针使用 Evcxr 的 `init.evcxr` 和 `prelude.rs` 自动加载应用依赖、启动会话和导入模型。标准输入只包含用户求值与退出命令。用前两次输入解析容器和 Facade 的同一单例，计数依次为 1 和 2，随后跨输入开启 SQLite 事务、保存模型、提交并重新读取。独立查询确认只有一条记录和一次新增，SQLite 完整性检查通过。复用编译缓存时耗时 90.8 秒，进程退出 0。脚本和日志见 `target/tmp/tinker-windows/static-app/verify-native-model-startup.py` 及同名日志。正式命令仍需把隔离工作区和启动文件接入 Artisan，并验证终端信号和历史。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
