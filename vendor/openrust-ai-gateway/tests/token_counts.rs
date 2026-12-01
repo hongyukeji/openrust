@@ -1993,18 +1993,23 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
                 async move {
                     assert_eq!(headers["authorization"], "Bearer qwen-count-fixture");
                     let body: Value = serde_json::from_slice(&bytes).unwrap();
-                    let usage = if body["input"]["messages"][0]["content"] == "invalid" {
-                        json!({"total_tokens":2})
-                    } else {
-                        assert_eq!(body, json!({
-                            "model":"qwen-plus","input":{"messages":[
-                                {"role":"system","content":" 指令 "},
-                                {"role":"user","content":" 原文 "}
-                            ]},"parameters":{}
-                        }));
-                        json!({"input_tokens":0,"total_tokens":7})
+                    let reply = match body["input"]["messages"][0]["content"].as_str() {
+                        Some("missing") => json!({"usage":{"total_tokens":2}}),
+                        Some("error") => json!({
+                            "code":"InvalidParameter","message":"private upstream detail",
+                            "usage":{"input_tokens":3}
+                        }),
+                        _ => {
+                            assert_eq!(body, json!({
+                                "model":"qwen-plus","input":{"messages":[
+                                    {"role":"system","content":" 指令 "},
+                                    {"role":"user","content":" 原文 "}
+                                ]},"parameters":{}
+                            }));
+                            json!({"usage":{"input_tokens":0,"total_tokens":7}})
+                        }
                     };
-                    ([(http::header::CONTENT_TYPE, "application/json")], json!({"usage":usage}).to_string())
+                    ([(http::header::CONTENT_TYPE, "application/json")], reply.to_string())
                 }
             }
         }),
@@ -2019,20 +2024,21 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
         ("/v1/responses/input_tokens", true),
         ("/v1/messages/count_tokens", false),
     ] {
-        for invalid in [false, true] {
-            let body = match (responses, invalid) {
-                (true, false) => json!({"model":"qwen-count","input":" 原文 ","instructions":" 指令 "}),
-                (false, false) => json!({"model":"qwen-count","messages":[{"role":"user","content":" 原文 "}],"system":" 指令 "}),
-                (true, true) => json!({"model":"qwen-count","input":"invalid"}),
-                (false, true) => json!({"model":"qwen-count","messages":[{"role":"user","content":"invalid"}]}),
+        for text in ["valid", "missing", "error"] {
+            let body = match (responses, text) {
+                (true, "valid") => json!({"model":"qwen-count","input":" 原文 ","instructions":" 指令 "}),
+                (false, "valid") => json!({"model":"qwen-count","messages":[{"role":"user","content":" 原文 "}],"system":" 指令 "}),
+                (true, _) => json!({"model":"qwen-count","input":text}),
+                (false, _) => json!({"model":"qwen-count","messages":[{"role":"user","content":text}]}),
             };
             let request = http::Request::post(path)
                 .header("authorization", "Bearer qwen-caller")
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))?;
             let response = app.call(request).await?;
-            if invalid {
-                assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{path}");
+            if text != "valid" {
+                assert_eq!(response.status(), StatusCode::BAD_GATEWAY, "{path}/{text}");
+                assert!(!response.json::<Value>()?.to_string().contains("private upstream detail"));
             } else {
                 assert_eq!(response.status(), StatusCode::OK, "{path}");
                 assert_eq!(response.headers()["token-count-scope"], "text-only");
@@ -2040,7 +2046,15 @@ async fn qwen_counts_text_at_the_configured_native_dashscope_url() -> Result<(),
             }
         }
     }
-    assert_eq!(request_count.load(Ordering::SeqCst), 4);
+    assert_eq!(request_count.load(Ordering::SeqCst), 6);
+    let log = fs::read_to_string(app.root().join("usage.log"))?;
+    let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(rows.len(), 6);
+    assert!(rows.iter().all(|row| {
+        row["context"]["upstream_endpoint"] == "tokenizer"
+            && row["context"]["input_tokens"].is_null()
+            && row["context"]["output_tokens"].is_null()
+    }));
     upstream.abort();
     Ok(())
 }

@@ -1596,6 +1596,12 @@ impl TextProvider for OpenAiTextProvider {
                 if tokenizer == Some(ConversationTokenizer::Kimi) && !data["error"].is_null() {
                     return Err(AiError::InvalidResponse);
                 }
+                if tokenizer == Some(ConversationTokenizer::DashScope)
+                    && !data["code"].is_null()
+                    && data["code"] != ""
+                {
+                    return Err(AiError::InvalidResponse);
+                }
                 let count = if xai {
                     data["token_ids"]
                         .as_array()

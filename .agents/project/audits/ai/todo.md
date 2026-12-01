@@ -272,6 +272,7 @@
   - [ ] 使用开放 `response.steer` 的授权 OpenAI 项目复验转向、后继恢复及账务。
   - 协议与本地调用边界见 [Responses WebSocket 实时转向审计](gateway.md#responses-websocket-实时转向审计)。
 - [ ] **G08 剩余输入 Token 计数**。在两条入口逐家核对原生计数、转换和估算条件。
+  - [x] DashScope 分词的成功状态与业务错误分别校验。Windows x64 Release 回环验证两条入口对 HTTP 200 且同时包含业务错误码与输入计数的回包返回 502，并隐藏上游诊断。六条尝试均记录原生端点，生成用量留空。计数套件 19 项通过，日志见 `target/tmp/ai-s20-cost-upstream/windows-release-dashscope-errors.log`。[DashScope SDK 错误处理](https://github.com/dashscope/dashscope-sdk-python/blob/main/dashscope/errors.py)
   - [x] Qwen 可单独配置 DashScope 原生分词基础地址。Windows x64 Release 回环验证两条公开计数入口使用指定的 `/api/v1/tokenizer`，保留模型、系统指令与文本空白，并读取明确的 `usage.input_tokens`。缺失输入计数时返回 502。计数套件 19 项及三语文档通过，日志见 `target/tmp/ai-s20-cost-upstream/windows-release-dashscope-tokenizer.log` 和 `docs-dashscope-tokenizer.log`。正式工作空间实机见 E04。[DashScope 分词 SDK](https://dashscope.github.io/dashscope-sdk-python/reference/resources/#tokenization)
   - [x] Kimi 计数回环验证并行函数历史。两条入口均将两个调用并入同一助手消息，并按输入顺序传递逆序返回的结果。供应商 HTTP 200 回包同时含错误与计数时，网关返回 502 并隐藏上游诊断。Windows x64 Release 计数套件 18 项通过。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-kimi-count-errors.log`。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate)
   - [x] Kimi 计数接入已完成的客户端函数历史。Windows x64 Release 回环验证 Responses 和 Messages 的调用 ID、函数参数与结果文本进入原生助手与工具消息。结果 ID 不匹配时在出站前返回 400。计数套件 18 项及三语文档通过，日志见 `target/tmp/ai-s20-cost-upstream/windows-release-kimi-tool-history.log` 和 `docs-kimi-tool-history.log`。正式项目实机仍待验收。[Kimi Token 估算](https://platform.kimi.ai/docs/api/estimate) · [Kimi Chat 工具消息](https://platform.kimi.ai/docs/api/chat)
