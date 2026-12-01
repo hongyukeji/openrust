@@ -92,6 +92,8 @@ Linux AMD64 的真实伪终端复现了 Ctrl+C 同时结束 Artisan 和求值子
 
 Windows x64 的模型夹具在 `b27bb1cdd` 低优化 Artisan 和 Evcxr 0.21.1 上复用求值缓存，并将标准输出与错误输出写入文件。本轮再次在框架编译期间触及 32 GB 停线，以状态 75 退出。SQLite 只读连接核对完整性为 `ok`，模型和触发器表均为空。项目构建进程退出后，守卫事件记录持锁清理释放 9,408,110,592 字节，后续复核可用约 47.43 GB，验收数据库和日志仍在。见 `target/tmp/tinker-artisan-win/` 的 `verify-artisan-model-cached.log`、`model-cached-stderr.log` 和 `model-cached-cleanup.log`。该模型路径下一轮需要降低求值依赖的优化和编译峰值，或在有足够空间的 Windows 目标环境复验。
 
+Windows x64 使用上游 Evcxr 0.21.1 制品复核单次求值的状态。六个独立进程均返回 0。IDE 模式把普通表达式与发生 panic 的表达式都标为 U+0091，把类型错误、求值进程退出和未知命令标为 U+0092。用户代码也可在标准输出中打印这两个字符。单次求值需要从引擎取得独立于普通输出的错误状态，并保留交互模式的 panic 恢复行为。测试脚本与结果见 `target/tmp/tinker-artisan-win/verify-evcxr-ide-status.py` 和 `verify-evcxr-upstream-ide-status-recheck.log`。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
