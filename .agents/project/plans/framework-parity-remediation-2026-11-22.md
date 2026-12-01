@@ -1314,6 +1314,8 @@ C47 的 `AuthManager::has_resolved_guards` 和 Auth 门面已接入。固定 Lar
 
 C47 已补应用级 `resolve_users_using` 和 `user_resolver`。沿用固定 Laravel 共享 Request、Gate 和 Authenticatable 契约的机制，以及旧版的异步回调。共享回调接收活动请求及可选守卫，Request 自定义回调优先，`should_use` 仅在该请求恢复默认守卫解析。容器采用非单例异步绑定，身份属性保留带类型的访客空值。Windows x64、Rust 1.95.0 四套测试报告 29 项通过，其中 MySQL 和 PostgreSQL 两项缺连接变量跳过实际库访问。真实 HTTP 覆盖两个应用、并发请求、具名守卫、Gate 和容器注入。首轮补齐授权夹具语言配置，随后修正访客属性二次解析。三语内容检查通过。日志见 `target/tmp/eloquent-raw/auth-application-resolver-guest.log`。[固定 Laravel AuthManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Auth/AuthManager.php#L228) [固定 Laravel AuthServiceProvider](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Auth/AuthServiceProvider.php#L38)
 
+使用 `5a0710b67` 对应的 Windows x64 测试制品完成两项实库复验。PostgreSQL 18.7 和 MySQL 8.4.13 分别在独占容器中通过 HTTP 授权套件，对照访客拒绝、所有者和编辑者权限、并发请求、隐藏资源与控制器授权。每库显式启用连接必填门禁，容器和匿名卷均已回收。跨库用例走默认守卫，自定义应用解析器由上一批独立 HTTP 用例覆盖。日志见 `target/tmp/eloquent-raw/auth-application-resolver-{postgres,mysql}.log`。
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。
