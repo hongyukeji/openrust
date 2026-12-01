@@ -88,6 +88,8 @@ Linux AMD64 的真实伪终端复现了 Ctrl+C 同时结束 Artisan 和求值子
 
 默认工作区已接入 `artisan tinker`。Windows x64 使用 Rust 1.95.0、低优化构建和 Evcxr 0.21.1，从真实 Artisan 入口连续运行两次。验收覆盖离线加载本地 Cargo 补丁、预载代码、两条历史各保存一次、正常退出及引擎启动失败时清理临时工作区。隔离检查另覆盖两种 TOML 补丁表写法、复制锁文件和同应用会话互斥。三语站点构建和 Artisan 浏览器 12 组检查通过。运行脚本为 `vendor/openrust-tinker/tests/workspace_acceptance.py`，运行日志见 `target/tmp/tinker-artisan-win/verify-generated-workspace.log`。模型夹具的冷编译重试超过 30 分钟，后续复用构建缓存并以文件记录子进程输出。
 
+包含默认工作区实现的 `b27bb1cdd` 低优化构建也通过 Windows x64 原生 ConPTY 回归。显式 `--workspace` 路径在长求值写入标记后收到 Ctrl+C，Evcxr 更换求值进程并继续执行。标记保留，`:quit` 返回 0，中断后的输入只写入一次历史。日志见 `target/tmp/tinker-artisan-win/terminal-after-generation.log`。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
