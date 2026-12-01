@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "Die Bildaufgabe erfordert eine Eingabeaufforderung und gültige Eingabedaten ohne Streaming.",
+  "image_task_multipart_invalid": "Für die Bildbearbeitung sind gültige Felder für das Originalbild und die Maske erforderlich.",
   "image_budget_count_unknown": "Die maximale Anzahl der Bilder lässt sich nicht bestimmen.",
   "image_budget_cost_unknown": "Die maximale Gebühr für die Anfrage lässt sich nicht bestimmen.",
   "image_task_not_found": "Die Bildaufgabe wurde nicht gefunden.",

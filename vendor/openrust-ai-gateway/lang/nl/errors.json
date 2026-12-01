@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "Een afbeeldingstaak vereist een prompt en geldige invoer zonder streaming.",
+  "image_task_multipart_invalid": "Voor beeldbewerking zijn geldige velden voor de bronafbeelding en het masker vereist.",
   "image_budget_count_unknown": "Het maximale aantal afbeeldingen kan niet worden bepaald.",
   "image_budget_cost_unknown": "De maximale kosten van het verzoek kunnen niet worden bepaald.",
   "image_task_not_found": "De afbeeldingstaak is niet gevonden.",

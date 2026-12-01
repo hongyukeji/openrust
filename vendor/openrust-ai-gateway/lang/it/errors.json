@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "L’attività di immagine richiede un prompt e un input valido senza streaming.",
+  "image_task_multipart_invalid": "La modifica delle immagini richiede campi validi per l’immagine originale e la maschera.",
   "image_budget_count_unknown": "Impossibile determinare il numero massimo di immagini.",
   "image_budget_cost_unknown": "Impossibile determinare il costo massimo della richiesta.",
   "image_task_not_found": "Attività di immagine non trovata.",

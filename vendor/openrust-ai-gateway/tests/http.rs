@@ -4407,16 +4407,33 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
         impossible.json::<Value>()?["error"]["code"],
         "budget_exceeded"
     );
-    let invalid = send(
-        &mut app,
-        path,
-        token,
-        Some(json!({
-            "model":"fixture-image","prompt":"fixture","image":{"file_id":"other"}
-        })),
-    )
-    .await?;
-    assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+    for (content_type, body, code, message) in [
+        (
+            "application/json",
+            json!({"model":"fixture-image","prompt":"fixture","image":{"file_id":"other"}})
+                .to_string(),
+            "invalid_request",
+            "画像タスクにはプロンプトと有効な非ストリーミング入力が必要です。",
+        ),
+        (
+            "multipart/form-data; boundary=fixture",
+            "--fixture\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nfixture\r\n--fixture--\r\n"
+                .to_owned(),
+            "invalid_multipart",
+            "画像編集には有効な元画像とマスクのフィールドが必要です。",
+        ),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", token.unwrap())
+            .header("accept-language", "ja")
+            .header("content-type", content_type)
+            .body(Body::from(body))?;
+        let invalid = app.call(request).await?;
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        let error = invalid.json::<Value>()?;
+        assert_eq!(error["error"]["code"], code);
+        assert_eq!(error["error"]["message"], message);
+    }
     let image = format!("data:image/png;base64,{PNG}");
     let json = send(
         &mut app,

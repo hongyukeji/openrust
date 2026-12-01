@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "Tác vụ hình ảnh yêu cầu câu lệnh và dữ liệu đầu vào hợp lệ không dùng chế độ truyền phát.",
+  "image_task_multipart_invalid": "Chỉnh sửa hình ảnh yêu cầu các trường hình ảnh nguồn và mặt nạ hợp lệ.",
   "image_budget_count_unknown": "Không thể xác định số lượng hình ảnh tối đa.",
   "image_budget_cost_unknown": "Không thể xác định chi phí tối đa của yêu cầu.",
   "image_task_not_found": "Không tìm thấy tác vụ hình ảnh.",

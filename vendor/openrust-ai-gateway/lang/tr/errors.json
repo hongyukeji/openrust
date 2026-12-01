@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "Görsel görevi için bir istem ve akışsız, geçerli girdi gerekir.",
+  "image_task_multipart_invalid": "Görsel düzenleme için geçerli kaynak görsel ve maske alanları gerekir.",
   "image_budget_count_unknown": "En fazla kaç görsel üretileceği belirlenemiyor.",
   "image_budget_cost_unknown": "İsteğin azami maliyeti belirlenemiyor.",
   "image_task_not_found": "Görsel görevi bulunamadı.",

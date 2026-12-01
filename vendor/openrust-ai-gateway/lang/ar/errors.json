@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "تتطلب مهمة الصور مطالبة ومدخلات صالحة من دون بث.",
+  "image_task_multipart_invalid": "يتطلب تحرير الصور حقولًا صالحة للصورة الأصلية والقناع.",
   "image_budget_count_unknown": "تعذر تحديد الحد الأقصى لعدد الصور.",
   "image_budget_cost_unknown": "تعذر تحديد الحد الأقصى لتكلفة الطلب.",
   "image_task_not_found": "لم يتم العثور على مهمة الصور.",

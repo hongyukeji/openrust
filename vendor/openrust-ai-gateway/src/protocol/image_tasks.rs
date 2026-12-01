@@ -127,7 +127,10 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
             return PROTOCOL.error(
                 StatusCode::BAD_REQUEST,
                 "invalid_multipart",
-                "图片编辑需要有效的原图和遮罩字段",
+                &crate::localization::error(
+                    "image_task_multipart_invalid",
+                    "图片编辑需要有效的原图和遮罩字段",
+                ),
             );
         };
         (
@@ -169,7 +172,10 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
         return PROTOCOL.error(
             StatusCode::BAD_REQUEST,
             "invalid_request",
-            "图片任务需要提示词和有效的非流式输入",
+            &crate::localization::error(
+                "image_task_input_invalid",
+                "图片任务需要提示词和有效的非流式输入",
+            ),
         );
     }
     let endpoint = if edit {

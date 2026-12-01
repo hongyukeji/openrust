@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "画像タスクにはプロンプトと有効な非ストリーミング入力が必要です。",
+  "image_task_multipart_invalid": "画像編集には有効な元画像とマスクのフィールドが必要です。",
   "image_budget_count_unknown": "画像の最大枚数を確定できません。",
   "image_budget_cost_unknown": "リクエストの最大費用を確定できません。",
   "image_task_not_found": "画像タスクが見つかりません。",

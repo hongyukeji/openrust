@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "La tarea de imagen requiere una indicación y datos de entrada válidos sin transmisión en directo.",
+  "image_task_multipart_invalid": "Para editar imágenes se requieren campos válidos para la imagen original y la máscara.",
   "image_budget_count_unknown": "No se puede determinar el número máximo de imágenes.",
   "image_budget_cost_unknown": "No se puede determinar el coste máximo de la solicitud.",
   "image_task_not_found": "No se encontró la tarea de imagen.",

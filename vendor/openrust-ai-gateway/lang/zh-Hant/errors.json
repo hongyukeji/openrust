@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "圖片任務需要提示詞和有效的非串流輸入",
+  "image_task_multipart_invalid": "圖片編輯需要有效的原圖和遮罩欄位",
   "image_budget_count_unknown": "無法確認圖片生成數量上限",
   "image_budget_cost_unknown": "無法確認此上游請求的費用上限",
   "image_task_not_found": "找不到圖片任務",

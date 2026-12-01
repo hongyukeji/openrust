@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "An image task requires a prompt and valid non-streaming input.",
+  "image_task_multipart_invalid": "Image editing requires valid source image and mask fields.",
   "image_budget_count_unknown": "Unable to determine the maximum image count.",
   "image_budget_cost_unknown": "Unable to determine the maximum cost of the request.",
   "image_task_not_found": "The image task was not found.",

@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "Une tâche d’image exige une instruction et une entrée valide sans diffusion en continu.",
+  "image_task_multipart_invalid": "La retouche d’image exige des champs valides pour l’image source et le masque.",
   "image_budget_count_unknown": "Impossible de déterminer le nombre maximal d’images.",
   "image_budget_cost_unknown": "Impossible de déterminer le coût maximal de la requête.",
   "image_task_not_found": "La tâche d’image est introuvable.",

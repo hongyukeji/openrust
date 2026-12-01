@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "Tugas gambar memerlukan prompt dan input non-streaming yang valid.",
+  "image_task_multipart_invalid": "Penyuntingan gambar memerlukan kolom gambar sumber dan mask yang valid.",
   "image_budget_count_unknown": "Jumlah maksimum gambar tidak dapat ditentukan.",
   "image_budget_cost_unknown": "Biaya maksimum permintaan tidak dapat ditentukan.",
   "image_task_not_found": "Tugas gambar tidak ditemukan.",

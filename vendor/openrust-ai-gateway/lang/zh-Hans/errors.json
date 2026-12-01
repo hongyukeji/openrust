@@ -1,4 +1,6 @@
 {
+  "image_task_input_invalid": "图片任务需要提示词和有效的非流式输入",
+  "image_task_multipart_invalid": "图片编辑需要有效的原图和遮罩字段",
   "image_budget_count_unknown": "无法确认图片生成数量上限",
   "image_budget_cost_unknown": "无法确认此上游请求的货币费用上限",
   "image_task_not_found": "未找到图片任务",
