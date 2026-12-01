@@ -66,6 +66,8 @@ Windows x64 使用固定 Evcxr 0.21.1 和 Rust 1.95.0，在应用基线 `f814e0f
 
 同一 Windows x64 探针使用 Evcxr 的 `init.evcxr` 和 `prelude.rs` 自动加载应用依赖、启动会话和导入模型。标准输入只包含用户求值与退出命令。用前两次输入解析容器和 Facade 的同一单例，计数依次为 1 和 2，随后跨输入开启 SQLite 事务、保存模型、提交并重新读取。独立查询确认只有一条记录和一次新增，SQLite 完整性检查通过。复用编译缓存时耗时 90.8 秒，进程退出 0。脚本和日志见 `target/tmp/tinker-windows/static-app/verify-native-model-startup.py` 及同名日志。正式命令仍需把隔离工作区和启动文件接入 Artisan，并验证终端信号和历史。
 
+Windows x64 的固定 Evcxr 0.21.1 制品在独立求值工作区中验证了历史写入。使用 EOF 正常结束两次会话，各自输入在同一 `history.txt` 中恰好出现一次。第三次执行一条表达式后使用 `:quit`，进程退出 0，但历史文件的内容保持在前两次的状态。固定引擎的 `:quit` 直接调用 `process::exit(0)`，历史写入在 REPL 循环返回后执行。正式入口的历史验收需覆盖 EOF 和 `:quit` 两条退出路径。脚本和结果见 `target/tmp/tinker-windows/history-probe/probe.py` 和 `probe-retry.log`。首轮求值目录未登记到独立工作区，登记后复验通过。[Evcxr 历史保存](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr_repl/src/bin/evcxr.rs#L308-L349) · [Evcxr 退出命令](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr/src/command_context.rs#L557-L560)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
