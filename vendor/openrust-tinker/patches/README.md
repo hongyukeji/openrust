@@ -1,8 +1,8 @@
 # Evcxr 兼容补丁
 
-`evcxr-0.21.1.patch` 基于 Evcxr v0.21.1，包含 `:quit` 的历史保存修正和 `--execute` 的求值退出码。上游源码按 MIT 或 Apache-2.0 许可提供。 [Evcxr v0.21.1 源码](https://github.com/evcxr/evcxr/tree/v0.21.1)
+`evcxr-0.21.1.patch` 基于 Evcxr v0.21.1 的提交 `ace31b6c59c8b1280148424c4e3ee72eb5a71b72`，包含 `:quit` 的历史保存修正和 `--execute` 的求值退出码。上游源码按 MIT 或 Apache-2.0 许可提供。 [固定 Evcxr 源码](https://github.com/evcxr/evcxr/tree/ace31b6c59c8b1280148424c4e3ee72eb5a71b72)
 
-在 v0.21.1 源码目录执行以下命令。将补丁路径替换为实际路径。
+在该提交的源码目录执行以下命令。将补丁路径替换为实际路径。
 
 ```sh
 git apply --check /path/to/evcxr-0.21.1.patch

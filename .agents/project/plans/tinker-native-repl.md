@@ -110,6 +110,8 @@ Windows x64 通过真实 `artisan tinker --workspace ... --plain` 在独立原�
 
 Windows x64 的默认工作区使用兼容 Evcxr 执行 `--execute '21 * 2'`，输出 42、返回 0，并清理临时工作区。组合 `--plain` 和 `--execute` 时，Artisan 报参数冲突并返回 1。首轮夹具误将冲突退出码预期为 2，修正后重试触及 32 GB 停线，上游未修补引擎的对照尚未执行。同一时段的守卫事件记录持锁清理释放 15,102,271,488 字节。脚本和日志位于 `target/tmp/tinker-artisan-win/`，文件名为 `verify-execute-default.py`、`verify-execute-default.log` 和 `verify-execute-default-retry.log`。
 
+兼容引擎补丁已在干净的上游 v0.21.1 检出中验证。上游标签指向 `ace31b6c59c8b1280148424c4e3ee72eb5a71b72`，`git apply --check` 和应用补丁均通过。行尾归一化后，两份修改源码、`Cargo.lock` 及双许可证文件与此前 Windows x64 已验引擎的源码一致。证据见 `target/tmp/tinker-execute-engine/pinned-upstream.log`。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
