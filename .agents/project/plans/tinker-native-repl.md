@@ -118,6 +118,8 @@ Windows x64 MSVC 的锁定引擎依赖树包含 237 条不同的普通依赖许�
 
 已从归档指向的固定修订检出 rust-analyzer、Chalk 和 Salsa，取得分别对应 28、4、2 个归档的上游 MIT 与 Apache 许可文本。六份文件的修订和 SHA-256 见 `target/tmp/tinker-execute-engine/windows-upstream-notice-checksums.txt`。其余归档的许可来源及制品级核对继续随发布验收。
 
+Windows x64 MSVC 的兼容 Evcxr 0.21.1 已从固定源码和仓库补丁构建标准 Release。Rust 1.95.0 执行 `cargo build --locked --release -p evcxr_repl --bin evcxr` 成功，耗时 20 分 41 秒。优化后的引擎通过全部 10 项单次求值回归。可执行文件为 25,947,136 字节，SHA-256 为 `9a5fb5a1afd6f1a847653b2c1ee35b8c390b2f4cd1b3a6e91c0c3ddd76c2957c`。日志见 `target/tmp/tinker-execute-engine/standard-release-build.log` 和 `standard-release-verify.log`。Windows Artisan 自身的标准 Release、默认工作区的应用模型接入和最终制品许可仍待验收。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
