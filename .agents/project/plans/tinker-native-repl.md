@@ -102,6 +102,10 @@ Windows x64 的 Evcxr 0.21.1 隔离原型增加 `--execute`，将引擎识别的
 
 Windows x64 的真实 `artisan tinker --execute` 已通过上述十项验收。Artisan 将原始代码作为单个参数传给兼容引擎，并沿用引擎退出码，不解析普通输出中的状态字符。预载失败时用户代码未执行，panic 前的文件写入恰好执行一次。三语内容检查通过。构建与用例日志见 `target/tmp/tinker-execute-engine/artisan-build.log` 和 `artisan-verify.log`。本次使用低优化构建、显式工作区及带单次求值扩展的 Evcxr 0.21.1。兼容引擎的分发和数据库写入后失败仍待复验。
 
+Windows x64 的低优化 Artisan 通过 `--execute` 运行隔离 Eloquent 应用适配层。代码提交一次模型写入后触发 panic，Artisan 返回 1。独立只读 SQLite 连接核对完整性为 `ok`，模型表有一条 `committed-once` 记录，触发器仅记录一次 INSERT。脚本和日志见 `target/tmp/tinker-artisan-win/verify-model-execute.py` 与 `verify-model-execute.log`。
+
+兼容引擎的两个修改文件已作为 v0.21.1 源码补丁保留。将补丁应用到未修改的上游文件后，复核源码与已验引擎一致，Windows 转换的行尾除外。目标平台标准构建和制品分发仍待验收。 [补丁及构建命令](../../../vendor/openrust-tinker/patches/README.md)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
