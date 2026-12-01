@@ -230,7 +230,7 @@ impl Request {
         &mut self,
         guard: Option<&str>,
     ) -> crate::auth::AuthResult<Option<Arc<dyn crate::contracts::auth::Authenticatable>>> {
-        if let Some(resolver) = self.get_user_resolver() {
+        if let Some(resolver) = self.extensions().get::<UserResolver>().cloned() {
             return (resolver.0)(self, guard).await;
         }
         crate::support::facades::Auth::manager()?

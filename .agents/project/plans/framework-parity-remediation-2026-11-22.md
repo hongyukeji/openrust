@@ -1308,6 +1308,8 @@ Windows x64 与 Rust 1.95.0 在 `fafd55a25` 隔离快照上复验 `test_response
 
 Windows x64、Rust 1.95.0 下补验显式和隐式 Eloquent 模型绑定。实际 HTTP 处理器从注入的请求和 Request 门面获取的路由快照均含路由名称、URI、原始参数，以及与请求模型访问器相同的模型实例。模型绑定、命名路由和 HTTP 观测三套集成测试共 11 项通过。日志见 `target/tmp/eloquent-raw/route-resolver-model-binding-final.log`。
 
+HTTP 请求的 `get_user_resolver` 优先返回请求自定义回调，否则返回绑定当前应用认证管理器的异步回调，调用时按传入的守卫名称或该请求选定的守卫取用户。旧版未找到公开入口。Windows x64、Rust 1.95.0 的请求容器属性、Request 门面和认证扩展共 22 项通过。并发 HTTP 用例调用实例和门面返回的回调，核对默认和具名守卫的身份及未知守卫错误。首轮 HTTP 夹具返回 500，补齐应用与回退语言后复跑通过。三语内容检查通过。日志见 `target/tmp/eloquent-raw/default-user-resolver-retry.log`。[固定 Laravel AuthServiceProvider](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Auth/AuthServiceProvider.php#L78)
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

@@ -101,6 +101,16 @@ impl AuthProbe {
             };
             let guard_id = self.0.bind(request)?.id().await?.map(|id| id.to_string());
             assert_eq!(guard_id, id(&self.1));
+            let instance_resolver = request.get_user_resolver().unwrap();
+            let facade_resolver = request
+                .with_container(async { openrust::support::facades::Request::get_user_resolver() })
+                .await?
+                .unwrap();
+            for resolver in [instance_resolver, facade_resolver] {
+                assert_eq!(id(&(resolver.0)(request, None).await?), id(&self.1));
+                assert_eq!(id(&(resolver.0)(request, Some("api")).await?), id(&self.2));
+                assert!((resolver.0)(request, Some("missing")).await.is_err());
+            }
             if self.0.name() == "api"
                 && let (Some(default), Some(api)) = (&self.1, &self.2)
             {
@@ -285,16 +295,22 @@ async fn transport(
 async fn server(label: &'static str) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     let app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
-            Ok([(
-                "auth".into(),
-                json!({
-                    "defaults": {"guard": "web"},
-                    "guards": {
-                        "web": {"driver": "header-web"},
-                        "api": {"driver": "header-api"}
-                    }
-                }),
-            )]
+            Ok([
+                (
+                    "app".into(),
+                    json!({"locale": "en", "fallback_locale": "en"}),
+                ),
+                (
+                    "auth".into(),
+                    json!({
+                        "defaults": {"guard": "web"},
+                        "guards": {
+                            "web": {"driver": "header-web"},
+                            "api": {"driver": "header-api"}
+                        }
+                    }),
+                ),
+            ]
             .into())
         })
         .with_middleware(move |middleware| {

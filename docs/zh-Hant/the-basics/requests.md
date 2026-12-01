@@ -109,11 +109,13 @@ Route::post("/profile", || async {
 | 型別化輸入 | `integer`、`string`、`r#enum`、`date`、`interval`、`clamp` |
 | 內容協商 | `accepts`、`prefers`、`get_format`、`get_preferred_format` |
 | 工作階段與快閃 | `session`、`old`、`flash`、`flash_only`、`flush` |
-| 使用者與路由 | `user`、`route`、`route_parameter`、`set_user_resolver`、`set_route_resolver` |
+| 使用者與路由 | `user`、`route`、`route_parameter`、`get_user_resolver`、`set_user_resolver`、`set_route_resolver` |
 | 驗證與簽章 | `validate`、`validate_with_bag`、`has_valid_signature` |
 | 擴充 | `r#macro`、`mixin`、`has_macro`、`flush_macros`、`call` |
 
 `session(|store| ...)`／`get_session(|store| ...)` 在一次安全借用內存取 Store，引用不得離開回呼。`route()` 回傳可擁有的 `ResolvedRoute`，包含名稱、中繼資料、參數及模型繫結；具名參數或模型用 `route_parameter(name)`。`UserResolver`／`RouteResolver` 為明確型別的請求級回呼。使用者解析器接收可變請求與可選 Guard，回傳非同步 `HttpFuture<AuthResult<...>>`，可等待業務查詢。`set_json` 僅接受物件或陣列，驗證失敗時保留原輸入。條件輸入回呼在分支未選中時回傳 `None`，並先釋放內部借用再執行業務回呼。
+
+在 HTTP 請求中，`get_user_resolver()` 會傳回請求自訂解析器或目前應用程式的守衛解析器。傳入 `None` 可使用該請求選定的守衛。
 
 `instance()` 及 `Facade::get_facade_root()` 回傳 `RequestHandle`，以 `with`、`with_mut`、`with_async` 存取實例；句柄可在同一 HTTP 請求的多次借用之間重用，包括建構注入，但僅在請求被借出時可存取；HTTP 請求結束後失效。容器的 `request` 名稱與 `RequestHandle` 型別也解析到目前句柄，不跨請求快取。`Facade::swap(Arc::new(RequestHandle::from_request(request)))` 替換目前借用的請求，供明確重建或測試使用，不會改動其他請求的容器繫結。
 

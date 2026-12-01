@@ -332,8 +332,20 @@ impl Request {
     pub fn set_user_resolver(&mut self, callback: super::UserResolver) {
         self.parts.extensions.insert(callback);
     }
+    /// 返回请求自定义解析器，或返回当前应用的认证守卫解析器。
     pub fn get_user_resolver(&self) -> Option<super::UserResolver> {
-        self.extensions().get::<super::UserResolver>().cloned()
+        self.extensions()
+            .get::<super::UserResolver>()
+            .cloned()
+            .or_else(|| {
+                let manager = crate::support::facades::Auth::manager().ok()?;
+                Some(super::UserResolver(std::sync::Arc::new(
+                    move |request, guard| {
+                        let manager = manager.clone();
+                        Box::pin(async move { manager.user_for_guard(request, guard).await })
+                    },
+                )))
+            })
     }
     pub fn set_route_resolver(&mut self, callback: super::RouteResolver) {
         self.parts

@@ -109,11 +109,13 @@ Register a controller action without a request argument using `ControllerDispatc
 | Typed input | `integer`, `string`, `r#enum`, `date`, `interval`, `clamp` |
 | Content negotiation | `accepts`, `prefers`, `get_format`, `get_preferred_format` |
 | Session and flash | `session`, `old`, `flash`, `flash_only`, `flush` |
-| Users and routes | `user`, `route`, `route_parameter`, `set_user_resolver`, `set_route_resolver` |
+| Users and routes | `user`, `route`, `route_parameter`, `get_user_resolver`, `set_user_resolver`, `set_route_resolver` |
 | Validation and signatures | `validate`, `validate_with_bag`, `has_valid_signature` |
 | Extensions | `r#macro`, `mixin`, `has_macro`, `flush_macros`, `call` |
 
 `session(|store| ...)` and `get_session(|store| ...)` access the Store within one protected borrow; references cannot escape. `route()` returns an owned `ResolvedRoute` containing its name, metadata, parameters and model bindings. Use `route_parameter(name)` for a named parameter or model. `UserResolver` and `RouteResolver` are typed, request-local callbacks. A user resolver receives the mutable request and optional guard and returns an asynchronous `HttpFuture<AuthResult<...>>`, so it can await application lookups. `set_json` accepts only an object or array and preserves the previous input when validation fails. Conditional input callbacks return `None` for an unselected branch and release their internal borrow before invoking application code.
+
+In an HTTP request, `get_user_resolver()` returns the request override or the current application's guard resolver. Pass `None` to use the request's selected guard.
 
 `instance()` and `Facade::get_facade_root()` return a `RequestHandle` supporting `with`, `with_mut` and `with_async`. A handle can be reused across lending boundaries within the same HTTP request, including constructor injection, but is accessible only while that request is lent. It becomes invalid when the HTTP request ends. The container's `request` name and `RequestHandle` type resolve the current handle without caching it across requests. `Facade::swap(Arc::new(RequestHandle::from_request(request)))` replaces the current borrowed request for explicit reconstruction or tests, without replacing other requests' container bindings.
 
