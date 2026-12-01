@@ -547,6 +547,7 @@
 ## AI-07／GW-05 最终验收
 
 - [ ] **F01 SDK 公开契约清单**。逐类型核对导入、方法、trait、Fake、事件和实际消费者，并回填裁决。
+  - [x] 固定候选 `4cbe5f593` 的 Windows x64 开发构建复跑 OpenAI `Files` 与 `Stores` 原生驱动和 Fake 消费者。两项均通过，覆盖具名连接隔离、分页、成员移除后的源文件删除失败及保留上游状态。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f01-openai-files-stores.log`。
   - [x] 回填 `GeminiCaches`、`GeminiBatches` 与 Vertex 批任务和对象存储的逐入口裁决，复用三项 Windows x64 消费者通过记录。新增自定义 Gemini 资源驱动经公开 SDK 的消费测试，同批两项通过。 [资源契约](README.md#f01-gemini-和-vertex-资源契约)
   - [x] 文本向量支持按具名连接传递供应商选项。Windows x64 Release HTTP 夹具验证 OpenAI 兼容字段、Gemini 单项 `taskType`、保留字段拒绝、整批和逐条缓存隔离及执行 Fake。独立 SQLite Worker 验证备用连接恢复选项、首选连接未收到该选项及重复任务复用缓存。11 项测试及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-embedding-provider-options.log`、`windows-release-gemini-embedding-provider-options.log` 和 `docs-embedding-provider-options*.log`。[向量契约](README.md#ai-05-embeddings-缓存)
   - [x] 多模态向量入口可传递具名供应商选项。Windows x64 Release 回环验证各项附加字段、媒体及批次顺序、禁止嵌套字段覆盖 SDK 维数。文本和多模态向量两项及三语文档构建与渲染通过。日志见 `target/tmp/ai-s20-cost-upstream/` 下的 `windows-release-multimodal-embedding-options.log` 与 `docs-multimodal-embedding-options*.log`。
