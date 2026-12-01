@@ -57,3 +57,7 @@ PHP 依赖不能直接链接 Rust；本包只增加对现有 framework、serde_j
 Windows x64 MSVC、Rust 1.95.0 下，隔离 SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 均通过 `tests/localization_database_acceptance.py`。该流程核对迁移发布内容和重复发布、Artisan 建表和迁移状态、启用数据库源前的缺表错误、HTTP 刷新及失败后的词条保留、配置缓存和独立队列 Worker。
 
 验收脚本显式设置测试语言和回退语言为 `en`，按 UTF-8 读取 Artisan 输出。默认测试栈曾在执行队列作业时溢出，重新链接消费者时使用正式主程序相同的 16 MiB PE 栈。隔离源码基线为 `2279795e5`，其中本地化扩展生产代码及迁移模板与当前提交一致。命令为 `cargo rustc --locked --features localization-database --test localization_database_app -- -C link-arg=/STACK:16777216`，日志见 `target/tmp/moderation-win-02f9871d9/localization-publish-*-msvc.log`。最终发行快照的组合验收见 REL-V01。
+
+## Linux AMD64 与 ARM64 候选的迁移发布
+
+Windows x64 Docker Desktop 使用 `d0608dddd` Linux AMD64 九扩展镜像及[含 Worker 自动恢复修复的 Linux ARM64 九扩展镜像](../extension-goal-gates.md#内嵌-worker-默认断连恢复修复)，两份镜像分别在禁用网络并绑定隔离应用根目录的容器中运行 `artisan vendor:publish --tag=localization-database-migrations`。首次发布均生成一份 `language_lines` 建表模板，SHA-256 与冻结源码一致。对文件加入定制后重复发布，文件哈希保留定制值。加 `--force` 再发布时恢复模板原始哈希，目录仍只有一份迁移。日志见 `target/tmp/worker-release-linux-amd64/localization-publish/`。最终 Linux 交付快照的数据库 Loader、HTTP 刷新及独立 Worker 仍按 REL-V01 验收。
