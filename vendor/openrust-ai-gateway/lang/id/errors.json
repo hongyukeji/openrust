@@ -1,4 +1,5 @@
 {
+  "response_compact_upstream_invalid": "Penyedia tidak mengembalikan konteks kompaksi yang valid.",
   "response_compact_context_unsupported": "Endpoint ini tidak menerima konteks kompaksi ini.",
   "response_tools_unsupported": "Model saat ini tidak mendukung alat Responses yang diminta.",
   "response_compact_sync_required": "Kompaksi mandiri hanya mendukung respons sinkron.",

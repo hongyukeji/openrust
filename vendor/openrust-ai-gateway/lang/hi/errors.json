@@ -1,4 +1,5 @@
 {
+  "response_compact_upstream_invalid": "प्रदाता ने मान्य संपीड़न संदर्भ नहीं लौटाया।",
   "response_compact_context_unsupported": "यह एंडपॉइंट इस संपीड़न संदर्भ को स्वीकार नहीं करता।",
   "response_tools_unsupported": "वर्तमान मॉडल अनुरोधित Responses टूल का समर्थन नहीं करता।",
   "response_compact_sync_required": "अलग से किया गया संपीड़न केवल सिंक्रोनस प्रतिक्रियाओं का समर्थन करता है।",

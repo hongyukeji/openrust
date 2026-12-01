@@ -1,4 +1,5 @@
 {
+  "response_compact_upstream_invalid": "Der Anbieter hat keinen gültigen Komprimierungskontext zurückgegeben.",
   "response_compact_context_unsupported": "Dieser Endpunkt akzeptiert diesen Komprimierungskontext nicht.",
   "response_tools_unsupported": "Das aktuelle Modell unterstützt die angeforderten Responses-Werkzeuge nicht.",
   "response_compact_sync_required": "Die eigenständige Komprimierung unterstützt nur synchrone Antworten.",

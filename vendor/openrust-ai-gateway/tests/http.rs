@@ -1086,6 +1086,73 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
 }
 
 #[tokio::test]
+async fn compact_localizes_invalid_upstream_responses() -> TestResult {
+    use openrust::http::client::{Factory, Response};
+
+    let mut app = TestApp::create(|builder| {
+        let mut providers = openrust_ai::package_providers();
+        providers.extend(openrust_ai_gateway::package_providers());
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut values = config(base, env)?;
+            values.get_mut("app").unwrap()["key"] = "01234567890123456789012345678901".into();
+            values.get_mut("ai_gateway").unwrap()["models"]["public-responses"]["endpoints"] =
+                json!(["responses/compact"]);
+            Ok(values)
+        })
+    })?;
+    fs::write(
+        app.root().join(".env.testing"),
+        "AI_GATEWAY_ENABLED=true\nCALLER_GENERAL=caller-fixture\nCALLER_LIMITED=limited-fixture\nOPENAI_API_KEY=upstream-fixture\n",
+    )?;
+    app.boot().await?;
+    app.app().make::<Factory>().await?.fake(|request| {
+        assert_eq!(request.url().path(), "/v1/responses/compact");
+        let body: Value =
+            serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
+        assert_eq!(body["model"], "private-responses");
+        let output = match body["input"].as_str().unwrap() {
+            "valid" => json!([{"type":"compaction","id":"fixture","encrypted_content":"fixture-secret"}]),
+            "empty" => json!([{"type":"compaction","id":"fixture","encrypted_content":""}]),
+            _ => unreachable!(),
+        };
+        Some(Ok(Response::new(
+            StatusCode::OK,
+            http::HeaderMap::new(),
+            json!({"id":"fixture","object":"response.compaction","model":"private-responses","output":output})
+                .to_string(),
+        )))
+    });
+    for (locale, message) in [
+        ("ja", "上流サービスは有効な圧縮コンテキストを返しませんでした。"),
+        ("fr", "Le fournisseur n’a pas renvoyé de contexte de compression valide."),
+        ("sv", "The upstream service did not return a valid compaction context."),
+    ] {
+        let request = http::Request::post("/v1/responses/compact")
+            .header("authorization", "Bearer caller-fixture")
+            .header("accept-language", locale)
+            .header("content-type", "application/json")
+            .body(Body::from(json!({"model":"public-responses","input":"empty"}).to_string()))?;
+        let reply = app.call(request).await?;
+        assert_eq!(reply.status(), StatusCode::BAD_GATEWAY, "{locale}");
+        let error = reply.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "invalid_upstream_response");
+        assert_eq!(error["error"]["message"], message);
+    }
+    let valid = send(
+        &mut app,
+        "/v1/responses/compact",
+        Some("Bearer caller-fixture"),
+        Some(json!({"model":"public-responses","input":"valid"})),
+    )
+    .await?;
+    valid.assert_ok();
+    let body = valid.json::<Value>()?;
+    assert_eq!(body["model"], "public-responses");
+    assert!(body["output"][0]["encrypted_content"].as_str().unwrap().starts_with("compact-replay-v1."));
+    Ok(())
+}
+
+#[tokio::test]
 async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> TestResult {
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();

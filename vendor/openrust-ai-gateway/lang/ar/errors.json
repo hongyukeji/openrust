@@ -1,4 +1,5 @@
 {
+  "response_compact_upstream_invalid": "لم يُرجع المزوّد سياق ضغط صالحًا.",
   "response_compact_context_unsupported": "لا تقبل نقطة النهاية هذه سياق الضغط المحدد.",
   "response_tools_unsupported": "لا يدعم النموذج الحالي أدوات Responses المطلوبة.",
   "response_compact_sync_required": "يدعم الضغط المستقل الاستجابات المتزامنة فقط.",

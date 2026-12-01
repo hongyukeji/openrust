@@ -1,4 +1,5 @@
 {
+  "response_compact_upstream_invalid": "Nhà cung cấp không trả về ngữ cảnh nén hợp lệ.",
   "response_compact_context_unsupported": "Điểm cuối này không chấp nhận ngữ cảnh nén này.",
   "response_tools_unsupported": "Mô hình hiện tại không hỗ trợ các công cụ Responses được yêu cầu.",
   "response_compact_sync_required": "Thao tác nén độc lập chỉ hỗ trợ phản hồi đồng bộ.",

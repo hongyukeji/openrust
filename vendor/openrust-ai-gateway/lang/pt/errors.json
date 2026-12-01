@@ -1,4 +1,5 @@
 {
+  "response_compact_upstream_invalid": "O provedor não retornou um contexto de compactação válido.",
   "response_compact_context_unsupported": "Este endpoint não aceita este contexto de compactação.",
   "response_tools_unsupported": "O modelo atual não oferece suporte às ferramentas de Responses solicitadas.",
   "response_compact_sync_required": "A compactação independente aceita apenas respostas síncronas.",

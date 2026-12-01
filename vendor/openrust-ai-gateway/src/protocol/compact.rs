@@ -249,7 +249,10 @@ pub(super) async fn respond(
         return Protocol::OpenAi.error(
             StatusCode::BAD_GATEWAY,
             "invalid_upstream_response",
-            "上游未返回有效的压缩上下文",
+            &crate::localization::error(
+                "response_compact_upstream_invalid",
+                "上游未返回有效的压缩上下文",
+            ),
         );
     }
     if !call.complete().await {

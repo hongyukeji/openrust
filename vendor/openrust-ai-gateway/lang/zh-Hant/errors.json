@@ -1,4 +1,5 @@
 {
+  "response_compact_upstream_invalid": "上游未傳回有效的壓縮上下文",
   "response_compact_context_unsupported": "此端點不接受此壓縮上下文",
   "response_tools_unsupported": "目前的模型不支援所請求的 Responses 工具",
   "response_compact_sync_required": "獨立壓縮僅支援同步回應",
