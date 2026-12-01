@@ -88,6 +88,9 @@ fn cookie_response(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError
             "session=x; Path=/",
             "short=x; Max-Age=120; Path=/",
             "gone=x; Max-Age=-10; Path=/",
+            "deleted=x; Max-Age=0; Expires=Sat, 01 Jan 2000 00:00:00 GMT; Path=/",
+            "overridden=x; Expires=Fri, 01 Jan 2100 00:00:00 GMT; Max-Age=-10; Path=/",
+            "renewed=x; Max-Age=120; Expires=Sat, 01 Jan 2000 00:00:00 GMT; Path=/",
             "quoted=x; Expires = \"Sat, 01 Jan 2000 00:00:00 GMT\"; Path=/",
             "spaced=x; Max-Age = 120; Path=/",
             "preferences=Ada%20Lovelace; Path=/team; Domain=example.test; Secure; HttpOnly; SameSite=Strict; Partitioned",
@@ -792,7 +795,14 @@ async fn cookie_max_age_is_anchored_to_response_time_and_assertions_follow_the_l
     response.assert_cookie_not_expired("short");
     response
         .assert_cookie_expired("quoted")
+        .assert_cookie_expired("deleted")
+        .assert_cookie_expired("overridden")
+        .assert_cookie_not_expired("renewed")
         .assert_cookie_not_expired("spaced");
+    for (name, same_expiry_as) in [("deleted", "old"), ("renewed", "short")] {
+        let expires = |name| response.get_cookie(name, false).unwrap().unwrap().expires();
+        assert_eq!(expires(name), expires(same_expiry_as));
+    }
     assert_eq!(
         response
             .get_cookie("quoted", false)

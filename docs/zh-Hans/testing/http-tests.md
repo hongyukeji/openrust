@@ -108,7 +108,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_streamed`、`assert_not_streamed` 检查响应类型。`streamed_content`、`assert_streamed_content` 同时支持文件响应。`assert_streamed_json_content` 比较编码字节，包括 Unicode 与斜线转义，不比较解码后的 JSON。替换响应正文会清除原流或视图元数据。
 
-`assert_cookie_expired`、`assert_cookie_not_expired`、`assert_cookie_missing` 检查响应 Cookie。过期判断使用当前测试时钟，Max-Age 从响应创建时计起；会话 Cookie 没有过期时间。
+`assert_cookie_expired`、`assert_cookie_not_expired`、`assert_cookie_missing` 检查响应 Cookie。过期判断使用当前测试时钟，Max-Age 从响应创建时计起。如果响应创建时已达到显式 Expires 时间，该时间优先于非正数 Max-Age。会话 Cookie 没有过期时间。
 
 `assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 读取 creator 和 composer 执行后的原始视图数据，包括共享数据。使用 `assert_view_has_where` 对视图字段传入类型化条件，支持点号路径。缺失字段和显式空值都向条件传入 `ViewValue::Null`。用 `assert_view_missing` 检查字段缺失。
 

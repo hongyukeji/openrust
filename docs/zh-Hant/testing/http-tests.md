@@ -108,7 +108,7 @@ test.with_response_capture(ResponseCaptureOptions {
 
 `assert_streamed`、`assert_not_streamed` 檢查回應類型。`streamed_content`、`assert_streamed_content` 同時支援檔案回應。`assert_streamed_json_content` 比較編碼位元組，包括 Unicode 與斜線跳脫，不比較解碼後的 JSON。替換回應本文會清除原串流或檢視中繼資料。
 
-`assert_cookie_expired`、`assert_cookie_not_expired`、`assert_cookie_missing` 檢查回應 Cookie。到期判斷使用目前測試時鐘，Max-Age 從回應建立時開始計算；工作階段 Cookie 沒有到期時間。
+`assert_cookie_expired`、`assert_cookie_not_expired`、`assert_cookie_missing` 檢查回應 Cookie。到期判斷使用目前測試時鐘，Max-Age 從回應建立時開始計算。如果回應建立時已達明確的 Expires 時間，該時間優先於非正數 Max-Age。工作階段 Cookie 沒有到期時間。
 
 `assert_view_is`、`assert_view_has`、`assert_view_has_all`、`assert_view_missing`、`view_data` 讀取 creator 與 composer 執行後的原始檢視資料，包括共用資料。使用 `assert_view_has_where` 對檢視欄位傳入型別化條件，支援點號路徑。缺少欄位或明確空值時，條件會收到 `ViewValue::Null`。用 `assert_view_missing` 檢查欄位是否缺少。
 

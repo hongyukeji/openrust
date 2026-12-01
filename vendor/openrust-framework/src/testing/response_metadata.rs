@@ -186,31 +186,38 @@ impl TestResponse {
 
     fn cookie_expiration(&self, cookie: &str) -> Option<SystemTime> {
         let mut expires = None;
+        let mut max_age = None;
         for attribute in cookie.split(';').skip(1) {
             if let Some((key, value)) = attribute.trim().split_once('=') {
                 let key = key.trim();
                 let value = value.trim().trim_matches('"');
-                if key.eq_ignore_ascii_case("max-age")
-                    && let Ok(seconds) = value.parse::<i64>()
-                {
-                    let now = self
-                        .response_time
-                        .duration_since(UNIX_EPOCH)
-                        .expect("测试时钟早于 Unix 纪元")
-                        .as_secs();
-                    let base = UNIX_EPOCH + Duration::from_secs(now);
-                    return if seconds >= 0 {
-                        base.checked_add(Duration::from_secs(seconds.unsigned_abs()))
-                    } else {
-                        base.checked_sub(Duration::from_secs(seconds.unsigned_abs()))
-                    };
-                }
-                if key.eq_ignore_ascii_case("expires") {
+                if key.eq_ignore_ascii_case("max-age") {
+                    max_age = value.parse::<i64>().ok();
+                } else if key.eq_ignore_ascii_case("expires") {
                     expires = httpdate::parse_http_date(value).ok();
                 }
             }
         }
-        expires.filter(|time| *time != UNIX_EPOCH)
+        let expires = expires.filter(|time| *time != UNIX_EPOCH);
+        let Some(seconds) = max_age else {
+            return expires;
+        };
+        let now = self
+            .response_time
+            .duration_since(UNIX_EPOCH)
+            .expect("测试时钟早于 Unix 纪元")
+            .as_secs();
+        let base = UNIX_EPOCH + Duration::from_secs(now);
+        // 已经过期的显式日期保留原值，例如同时发送 Max-Age=0 的删除 Cookie。
+        if seconds <= 0 && expires.is_some_and(|time| time <= base) {
+            return expires;
+        }
+        let delta = Duration::from_secs(seconds.unsigned_abs());
+        if seconds >= 0 {
+            base.checked_add(delta)
+        } else {
+            base.checked_sub(delta)
+        }
     }
 
     pub(super) fn decode_cookie_value(header: &str) -> Result<Cow<'_, str>, CookieError> {
