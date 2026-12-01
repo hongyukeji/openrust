@@ -57,6 +57,8 @@ Redis 重新启动后，AOF 重放恢复队列暂停标记，独立 Artisan 恢�
 
 Windows x64 Docker Desktop 在两个隔离 Compose 项目上运行同一 ARM64 仿真镜像，使用 MySQL 8.4.13 数据库队列和 Redis 8.12.0 缓存。默认策略下 Redis 强制退出 137，同批独立 Artisan Worker 以状态 0 报告 `lost_connection`。应用运行器报告嵌入命令以状态 1 退出，Docker 重启策略自动拉起原容器，重启计数为 1。AOF 恢复暂停标记，独立 Artisan 恢复队列，替代 Worker 实际完成一条内容审核恢复任务。禁用断连退出时，应用进程持续运行，原 Worker 在 Redis 恢复后完成同一用例。两批待处理和失败队列均为空，分别通过 18 次和 24 次 HTTP 检查，并以状态 0 关停。构建和运行证据见 `target/tmp/compose-managed-worker-restart/`。最终制品与 Windows 服务管理器仍按 REL-V01 验收。
 
+同一 ARM64 镜像在独立 PostgreSQL 18.7 数据库队列上复验默认断连策略。Redis 8.12.0 异常退出后，独立 Artisan Worker 以状态 0 报告 `lost_connection`，Docker 自动重启应用一次，Nginx 持续运行。Redis 重放 AOF 恢复暂停标记，独立 Artisan 恢复队列，替代内嵌 Worker 将实际派发的一条审核恢复任务推进到 `Expired`、版本 `2`。待处理和失败队列均为空，58 项迁移重跑无待办，18 次 HTTP 检查均返回 200，应用正常退出。隔离容器和网络已回收，证据见 `target/tmp/compose-managed-worker-restart/postgres/`。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
