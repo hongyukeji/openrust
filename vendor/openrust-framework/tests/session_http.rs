@@ -969,7 +969,7 @@ async fn session_cache_persists_in_mysql() {
     }
 }
 
-async fn verify_blocking(mysql_redis: bool, global: bool) {
+async fn verify_blocking(mysql_redis: bool, global: bool, cached: bool) {
     fn config(
         root: &std::path::Path,
         mysql_redis: bool,
@@ -1011,17 +1011,25 @@ async fn verify_blocking(mysql_redis: bool, global: bool) {
     }
 
     let root = tempfile::tempdir().unwrap();
+    let expected = config(root.path(), mysql_redis, global);
+    if cached {
+        let cache = root.path().join("storage/framework/config.json");
+        std::fs::create_dir_all(cache.parent().unwrap()).unwrap();
+        serde_json::to_writer(std::fs::File::create(cache).unwrap(), &expected).unwrap();
+    }
     let app = Application::configure(root.path().to_owned())
-        .with_config(match (mysql_redis, global) {
-            (true, _) => |root, _| Ok(config(root, true, false)),
-            (false, true) => |root, _| Ok(config(root, false, true)),
-            (false, false) => |root, _| Ok(config(root, false, false)),
+        .with_config(match (mysql_redis, global, cached) {
+            (_, _, true) => |_, _| panic!("已缓存的应用不应加载源配置"),
+            (true, _, false) => |root, _| Ok(config(root, true, false)),
+            (false, true, false) => |root, _| Ok(config(root, false, true)),
+            (false, false, false) => |root, _| Ok(config(root, false, false)),
         })
         .with_routing(Routing::default().web(register_blocked))
         .create()
         .unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
+    assert_eq!(kernel.get_application().configuration_is_cached(), cached);
     let container = kernel.get_application().container();
     let database = mysql_redis.then(|| {
         container
@@ -1054,7 +1062,7 @@ async fn verify_blocking(mysql_redis: bool, global: bool) {
             "store":if mysql_redis { "redis" } else { "array" },
             "lease":7,
             "wait":0,
-            "config":config(root.path(), mysql_redis, global)["session"],
+            "config":expected["session"],
         })
     );
     let key = format!("session:{}", value["id"].as_str().unwrap());
@@ -1108,8 +1116,13 @@ async fn verify_blocking(mysql_redis: bool, global: bool) {
 
 #[tokio::test]
 async fn blocked_requests_wait_per_session_and_release_the_lock_on_errors() {
-    verify_blocking(false, false).await;
-    verify_blocking(false, true).await;
+    verify_blocking(false, false, false).await;
+    verify_blocking(false, true, false).await;
+}
+
+#[tokio::test]
+async fn cached_session_configuration_controls_http_blocking() {
+    verify_blocking(false, true, true).await;
 }
 
 #[tokio::test]
@@ -1118,7 +1131,7 @@ async fn mysql_sessions_use_redis_for_request_locks() {
         && std::env::var_os("TEST_REDIS_PORT").is_some();
     assert!(configured || std::env::var_os("REQUIRE_SESSION_MYSQL_REDIS").is_none());
     if configured {
-        verify_blocking(true, false).await;
+        verify_blocking(true, false, false).await;
     }
 }
 

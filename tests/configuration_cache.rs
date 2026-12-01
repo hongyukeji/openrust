@@ -45,7 +45,11 @@ fn application(root: &Path) -> Command {
         .env_remove("APP_NAME")
         .env_remove("APP_PORT")
         .env_remove("APP_HOST")
-        .env_remove("APP_CONFIG_CACHE");
+        .env_remove("APP_CONFIG_CACHE")
+        .env_remove("SESSION_BLOCK")
+        .env_remove("SESSION_BLOCK_STORE")
+        .env_remove("SESSION_BLOCK_LOCK_SECONDS")
+        .env_remove("SESSION_BLOCK_WAIT_SECONDS");
     command
 }
 
@@ -124,14 +128,14 @@ fn real_artisan_and_http_share_the_cached_snapshot() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
     let addr = listener.local_addr().unwrap();
     drop(listener);
-    let write_environment = |name| {
+    let write_environment = |name, lock_seconds| {
         fs::write(
             &environment,
-            format!("APP_NAME={name}\nAPP_PORT={}\n", addr.port()),
+            format!("APP_NAME={name}\nAPP_PORT={}\nSESSION_BLOCK=true\nSESSION_BLOCK_STORE=array\nSESSION_BLOCK_LOCK_SECONDS={lock_seconds}\nSESSION_BLOCK_WAIT_SECONDS=0\n", addr.port()),
         )
         .unwrap();
     };
-    write_environment("First");
+    write_environment("First", 7);
 
     assert!(success(artisan(base, &["config:show", "app.name"])).contains("First"));
     assert!(
@@ -147,12 +151,23 @@ fn real_artisan_and_http_share_the_cached_snapshot() {
     }
     let snapshot: serde_json::Value = serde_json::from_slice(&fs::read(&cache).unwrap()).unwrap();
     assert_eq!(snapshot["app"]["name"], "First");
+    assert_eq!(snapshot["session"]["block"], true);
+    assert_eq!(snapshot["session"]["block_store"], "array");
+    assert_eq!(snapshot["session"]["block_lock_seconds"], 7);
+    assert_eq!(snapshot["session"]["block_wait_seconds"], 0);
 
-    write_environment("Second");
+    write_environment("Second", 19);
     assert!(success(artisan(base, &["config:show", "app.name"])).contains("First"));
+    let cached = success(artisan(
+        base,
+        &["config:show", "session.block_lock_seconds"],
+    ));
+    assert_eq!(cached.trim(), "session.block_lock_seconds  7");
     assert!(health(base, addr).contains("First"));
     assert!(success(artisan(base, &["conf:ca"])).contains("Configuration cached successfully."));
     assert!(success(artisan(base, &["config:show", "app.name"])).contains("Second"));
+    let snapshot: serde_json::Value = serde_json::from_slice(&fs::read(&cache).unwrap()).unwrap();
+    assert_eq!(snapshot["session"]["block_lock_seconds"], 19);
     assert!(health(base, addr).contains("Second"));
 
     fs::write(&environment, "APP_NAME=\"unterminated\n").unwrap();
@@ -163,7 +178,7 @@ fn real_artisan_and_http_share_the_cached_snapshot() {
     assert!(!artisan(base, &["config:clear"]).status.success());
     assert!(!artisan(base, &["config:show", "app.name"]).status.success());
 
-    write_environment("Third");
+    write_environment("Third", 23);
     assert!(
         success(artisan(base, &["config:clear"]))
             .contains("Configuration cache cleared successfully.")
