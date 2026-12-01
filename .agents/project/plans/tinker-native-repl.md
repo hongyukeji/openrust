@@ -60,6 +60,8 @@ Windows x64 继续用同一静态库探针，将 Eloquent 新增、更新及读�
 
 Windows x64 另验单线程会话。应用和 Tokio 运行时在同一个专用线程启动，并在整个会话中通过通道接收各条输入的闭包。默认连接池随应用保留。新增和后续查询成功，更新输入仍触发 `0xc0000005` 并丢失会话变量。独立 SQLite 检查完整，保留 `draft` 和一次新增记录，更新未提交。日志及脚本见 `target/tmp/tinker-windows/static-app/verify-native-model-persistent*`。跨输入保留连接和事务仍待验证。
 
+Windows x64 的跨输入事务探针已准备独立 SQLite 夹具，依次通过三条 REPL 输入开启事务、保存 Eloquent 模型并提交，再以独立连接核对落库和触发器记录。三次运行均在应用编译阶段触及 32 GB 磁盘停线，包括关闭增量和调试信息的一轮，构建守卫均以状态 75 退出。最后一轮持锁清理约 8.95 GB，可用空间恢复至约 48.95 GB。脚本和日志位于 `target/tmp/tinker-windows/static-app/verify-native-model-transaction*`。跨输入事务仍待取得实际运行结果，继续前需降低该探针的构建峰值或在满足项目停线的目标环境复验。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
