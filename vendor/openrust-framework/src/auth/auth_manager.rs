@@ -407,6 +407,11 @@ impl AuthManager {
         self.config.as_ref()
     }
 
+    /// 判断当前请求是否已经成功构造过认证守卫。
+    pub fn has_resolved_guards(&self, request: &Request) -> bool {
+        AuthContext::get(request).is_some_and(|context| context.has_resolved_guards)
+    }
+
     /// 重置本请求的驱动身份缓存；不退出登录，也不修改会话、Cookie或默认驱动。
     pub fn forget_guards(&self, request: &mut Request) {
         AuthContext::forget_guards(request);
@@ -569,6 +574,7 @@ impl AuthManager {
         };
         let fingerprint_on_login = fingerprint_on_login
             && super::credential_scope::guard_applies(self.config.as_ref(), &name)?;
+        AuthContext::mutable(request).has_resolved_guards = true;
         Ok(SessionGuard::new(name, provider, request).configure(
             minutes,
             rehash,

@@ -20,6 +20,7 @@ pub struct RequestGuard<'a> {
 
 impl<'a> RequestGuard<'a> {
     pub(super) fn new(name: String, request: &'a mut Request, resolve: Arc<Resolver>) -> Self {
+        AuthContext::mutable(request).has_resolved_guards = true;
         Self {
             request,
             resolve,

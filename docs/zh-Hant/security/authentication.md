@@ -182,3 +182,5 @@ let current = Auth::user(request).await?;
 ```
 
 此入口對應固定基線的 `AuthManager::forgetGuards`。Rust 將快取放在傳入請求中，保留 `should_use` 選擇、應用預設驅動及正在解析的重入保護；已快取的使用者或訪客會按需重新解析，不影響其他請求或應用。也可直接呼叫 `AuthManager::forget_guards`。此操作本身不會退出工作階段、輪換 CSRF／Cookie 或撤銷權杖；帳戶 Action 明確完成這些變更後再清理快取。
+
+`Auth::has_resolved_guards(request)` 檢查驗證管理器是否已為目前請求建構守衛。守衛建構成功後即傳回 `true`，呼叫 `forget_guards` 後恢復為 `false`。也可直接透過 `AuthManager` 檢查。

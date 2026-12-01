@@ -182,3 +182,5 @@ let current = Auth::user(request).await?;
 ```
 
 This follows the pinned `AuthManager::forgetGuards` contract. Rust keeps these caches on the supplied request, preserving the selected `should_use` guard, application default and in-progress resolver protection. Cached users and cached guests are resolved again on demand; other requests and applications are unaffected. `AuthManager::forget_guards` is also available directly. The operation itself does not log out a session, rotate CSRF/Cookies or revoke tokens. Account actions perform those changes explicitly, then reset the cache.
+
+`Auth::has_resolved_guards(request)` reports whether the manager has constructed a guard for this request. It becomes true before any user lookup and resets when `forget_guards` runs. The same check is available on `AuthManager`.

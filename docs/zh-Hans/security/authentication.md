@@ -182,3 +182,5 @@ let current = Auth::user(request).await?;
 ```
 
 此入口对应固定基线的 `AuthManager::forgetGuards`。Rust 将缓存放在传入请求中，保留 `should_use` 选择、应用默认驱动及正在解析的重入保护；已缓存的用户或访客会按需重新解析，不影响其他请求或应用。也可直接调用 `AuthManager::forget_guards`。此操作本身不会退出会话、轮换 CSRF／Cookie 或撤销令牌；账户 Action 显式完成这些变更后再清理缓存。
+
+`Auth::has_resolved_guards(request)` 检查认证管理器是否已为当前请求构造守卫。守卫构造成功后即返回 `true`，调用 `forget_guards` 后恢复为 `false`。也可直接通过 `AuthManager` 检查。

@@ -48,6 +48,11 @@ impl Auth {
         Self::manager()?.guard_name(request, name)
     }
 
+    /// 判断当前请求是否已经成功构造过认证守卫。
+    pub fn has_resolved_guards(request: &Request) -> AuthResult<bool> {
+        Ok(Self::manager()?.has_resolved_guards(request))
+    }
+
     /// 清理当前请求的认证驱动缓存，供已提交的身份变更后重新解析。
     pub fn forget_guards(request: &mut Request) -> AuthResult<()> {
         Self::manager()?.forget_guards(request);

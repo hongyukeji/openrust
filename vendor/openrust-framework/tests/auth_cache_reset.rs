@@ -43,6 +43,12 @@ fn routes() -> Result<(), openrust::routing::RoutingError> {
 }
 fn reset(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        assert!(!Auth::has_resolved_guards(request)?);
+        assert!(Auth::guard(request, Some("missing")).is_err());
+        assert!(!Auth::has_resolved_guards(request)?);
+        drop(Auth::guard(request, Some("first"))?);
+        assert!(Auth::has_resolved_guards(request)?);
+        assert!(Auth::resolved_user(Some("first"))?.is_none());
         let before = Auth::guard(request, Some("first"))?
             .user()
             .await?
@@ -67,6 +73,7 @@ fn reset(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
         let csrf = request.session()?.get("_token").cloned();
         let cookie = request.header("cookie")?.map(str::to_owned);
         Auth::forget_guards(request)?;
+        assert!(!Auth::has_resolved_guards(request)?);
         assert_eq!(request.session()?.get_id(), session_id);
         assert_eq!(request.session()?.get("_token"), csrf.as_ref());
         assert_eq!(request.header("cookie")?.map(str::to_owned), cookie);
@@ -76,6 +83,7 @@ fn reset(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
             Auth::user(request).await?.unwrap().get_auth_identifier(),
             AuthIdentifier::from(changed.clone())
         );
+        assert!(Auth::has_resolved_guards(request)?);
         assert_eq!(
             Auth::guard(request, Some("first"))?
                 .user()
@@ -104,7 +112,7 @@ fn repeat(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
 }
 async fn application(counter: Arc<AtomicUsize>) -> TestApp {
     let mut app = TestApp::create(|builder|builder.with_config(|_,_|Ok([
-      ("app".into(),json!({"key":"a".repeat(32),"url":"http://localhost","debug":true})),
+      ("app".into(),json!({"key":"a".repeat(32),"url":"http://localhost","debug":true,"locale":"en","fallback_locale":"en"})),
       ("session".into(),json!({"driver":"array","cookie":"auth_cache_test","lottery":[0,100]})),
       ("auth".into(),json!({"defaults":{"guard":"first"},"guards":{"first":{"driver":"header"},"second":{"driver":"header"}}})),
     ].into())).with_routing(Routing::default().web(routes))).unwrap();
@@ -162,8 +170,12 @@ async fn manager_cache_reset_is_idempotent_for_empty_request_and_keeps_guest_cac
     let manager = app.app().make::<AuthManager>().await.unwrap();
     let (parts, body) = http::Request::new(Body::empty()).into_parts();
     let mut request = Request::from_parts(parts, body);
+    assert!(!manager.has_resolved_guards(&request));
+    drop(manager.guard(&mut request, None).unwrap());
+    assert!(manager.has_resolved_guards(&request));
     manager.forget_guards(&mut request);
     manager.forget_guards(&mut request);
+    assert!(!manager.has_resolved_guards(&request));
     app.get("/repeat").await.unwrap().assert_ok();
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
