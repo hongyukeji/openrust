@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "The image task was not found.",
+  "image_task_storage_unavailable": "Image task storage is temporarily unavailable.",
   "image_task_daily_budget_exceeded": "The image task's maximum cost exceeds the daily budget.",
   "upstream_account_budget_exceeded": "The upstream account has insufficient cost budget.",
   "realtime_budget_unbounded": "The current budget or quota cannot reserve usage for a Realtime session.",

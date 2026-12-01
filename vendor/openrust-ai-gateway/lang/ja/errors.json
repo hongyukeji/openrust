@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "画像タスクが見つかりません。",
+  "image_task_storage_unavailable": "画像タスクのストレージは一時的に利用できません。",
   "image_task_daily_budget_exceeded": "画像タスクの最大費用が日次予算を超えています。",
   "upstream_account_budget_exceeded": "上流アカウントのコスト予算が不足しています。",
   "realtime_budget_unbounded": "現在の予算またはクォータでは Realtime セッションの使用量を予約できません。",

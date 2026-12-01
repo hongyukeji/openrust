@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "Görsel görevi bulunamadı.",
+  "image_task_storage_unavailable": "Görsel görevi depolama alanı geçici olarak kullanılamıyor.",
   "image_task_daily_budget_exceeded": "Görsel görevinin azami maliyeti günlük bütçeyi aşıyor.",
   "upstream_account_budget_exceeded": "Sağlayıcı hesabının maliyet bütçesi yetersiz.",
   "realtime_budget_unbounded": "Geçerli bütçe veya kota, Realtime oturumunun kullanımını ayırmaya izin vermiyor.",

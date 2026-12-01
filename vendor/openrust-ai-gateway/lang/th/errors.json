@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "ไม่พบงานรูปภาพ",
+  "image_task_storage_unavailable": "พื้นที่จัดเก็บงานรูปภาพไม่พร้อมใช้งานชั่วคราว",
   "image_task_daily_budget_exceeded": "ค่าใช้จ่ายสูงสุดของงานภาพเกินงบประมาณรายวัน",
   "upstream_account_budget_exceeded": "งบประมาณค่าใช้จ่ายของบัญชีผู้ให้บริการไม่เพียงพอ",
   "realtime_budget_unbounded": "งบประมาณหรือโควตาปัจจุบันไม่สามารถสำรองการใช้งานเซสชัน Realtime ได้",

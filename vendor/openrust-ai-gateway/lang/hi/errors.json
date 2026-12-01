@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "छवि कार्य नहीं मिला।",
+  "image_task_storage_unavailable": "छवि कार्यों का स्टोरेज अस्थायी रूप से उपलब्ध नहीं है।",
   "image_task_daily_budget_exceeded": "इमेज कार्य की अधिकतम लागत दैनिक बजट से अधिक है।",
   "upstream_account_budget_exceeded": "प्रदाता खाते का लागत बजट अपर्याप्त है।",
   "realtime_budget_unbounded": "मौजूदा बजट या कोटे में Realtime सत्र का उपयोग आरक्षित नहीं किया जा सकता।",

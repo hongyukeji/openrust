@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "未找到图片任务",
+  "image_task_storage_unavailable": "图片任务存储暂不可用",
   "image_task_daily_budget_exceeded": "图片任务费用上限超出每日预算",
   "upstream_account_budget_exceeded": "上游连接成本预算不足",
   "realtime_budget_unbounded": "当前预算或配额无法预占 Realtime 会话用量",

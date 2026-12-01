@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "Không tìm thấy tác vụ hình ảnh.",
+  "image_task_storage_unavailable": "Bộ lưu trữ tác vụ hình ảnh tạm thời không khả dụng.",
   "image_task_daily_budget_exceeded": "Chi phí tối đa của tác vụ hình ảnh vượt ngân sách hằng ngày.",
   "upstream_account_budget_exceeded": "Ngân sách chi phí của tài khoản nhà cung cấp không đủ.",
   "realtime_budget_unbounded": "Ngân sách hoặc hạn mức hiện tại không cho phép dự trù mức sử dụng cho phiên Realtime.",

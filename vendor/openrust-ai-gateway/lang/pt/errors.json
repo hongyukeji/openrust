@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "A tarefa de imagem não foi encontrada.",
+  "image_task_storage_unavailable": "O armazenamento de tarefas de imagem está temporariamente indisponível.",
   "image_task_daily_budget_exceeded": "O custo máximo da tarefa de imagem excede o orçamento diário.",
   "upstream_account_budget_exceeded": "O orçamento de custos da conta do provedor é insuficiente.",
   "realtime_budget_unbounded": "O orçamento ou a cota atual não permite reservar o uso de uma sessão do Realtime.",

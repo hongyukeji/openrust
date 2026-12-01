@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "找不到圖片任務",
+  "image_task_storage_unavailable": "圖片任務儲存空間暫時無法使用",
   "image_task_daily_budget_exceeded": "圖片任務的費用上限超出每日預算",
   "upstream_account_budget_exceeded": "上游連線的成本預算不足",
   "realtime_budget_unbounded": "目前的預算或配額無法預留 Realtime 工作階段的用量",

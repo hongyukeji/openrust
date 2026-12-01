@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "لم يتم العثور على مهمة الصور.",
+  "image_task_storage_unavailable": "تخزين مهام الصور غير متاح مؤقتًا.",
   "image_task_daily_budget_exceeded": "تتجاوز التكلفة القصوى لمهمة الصورة الميزانية اليومية.",
   "upstream_account_budget_exceeded": "ميزانية التكلفة للحساب لدى المزوّد غير كافية.",
   "realtime_budget_unbounded": "لا تسمح الميزانية أو الحصة الحالية بحجز استخدام جلسة Realtime.",

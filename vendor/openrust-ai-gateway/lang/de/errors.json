@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "Die Bildaufgabe wurde nicht gefunden.",
+  "image_task_storage_unavailable": "Der Speicher für Bildaufgaben ist vorübergehend nicht verfügbar.",
   "image_task_daily_budget_exceeded": "Die maximalen Kosten des Bildauftrags überschreiten das Tagesbudget.",
   "upstream_account_budget_exceeded": "Das Kostenbudget des Anbieterkontos reicht nicht aus.",
   "realtime_budget_unbounded": "Das aktuelle Budget oder Kontingent erlaubt keine Reservierung der Nutzung für eine Realtime-Sitzung.",

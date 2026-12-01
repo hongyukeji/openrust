@@ -69,7 +69,7 @@ fn not_found() -> HttpResult {
     PROTOCOL.error(
         StatusCode::NOT_FOUND,
         "image_task_not_found",
-        "未找到图片任务",
+        &crate::localization::error("image_task_not_found", "未找到图片任务"),
     )
 }
 
@@ -77,7 +77,7 @@ fn unavailable() -> HttpResult {
     PROTOCOL.error(
         StatusCode::SERVICE_UNAVAILABLE,
         "usage_unavailable",
-        "图片任务存储暂不可用",
+        &crate::localization::error("image_task_storage_unavailable", "图片任务存储暂不可用"),
     )
 }
 

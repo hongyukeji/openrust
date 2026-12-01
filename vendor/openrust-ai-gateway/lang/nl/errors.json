@@ -1,4 +1,6 @@
 {
+  "image_task_not_found": "De afbeeldingstaak is niet gevonden.",
+  "image_task_storage_unavailable": "De opslag voor afbeeldingstaken is tijdelijk niet beschikbaar.",
   "image_task_daily_budget_exceeded": "De maximale kosten van de afbeeldingstaak overschrijden het dagbudget.",
   "upstream_account_budget_exceeded": "Het kostenbudget van het aanbiedersaccount is ontoereikend.",
   "realtime_budget_unbounded": "Het huidige budget of quotum laat geen reservering voor het gebruik van een Realtime-sessie toe.",

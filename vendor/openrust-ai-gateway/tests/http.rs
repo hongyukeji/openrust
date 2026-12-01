@@ -3801,12 +3801,19 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     assert_eq!(result["status"], "completed", "{result}");
     let url = result["result"]["data"][0]["url"].as_str().unwrap();
     assert!(result["result"]["data"][0]["b64_json"].is_null());
-    assert_eq!(
-        send(&mut app, url, Some("Bearer other-caller"), None)
-            .await?
-            .status(),
-        StatusCode::NOT_FOUND
-    );
+    let localized_get = |path: &str, token: &str| {
+        http::Request::get(path)
+            .header("authorization", token)
+            .header("accept-language", "ja")
+            .body(Body::empty())
+    };
+    for path in [poll.as_str(), url] {
+        let denied = app.call(localized_get(path, "Bearer other-caller")?).await?;
+        assert_eq!(denied.status(), StatusCode::NOT_FOUND);
+        let error = denied.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "image_task_not_found");
+        assert_eq!(error["error"]["message"], "画像タスクが見つかりません。");
+    }
     let image = send(&mut app, url, Some("Bearer first-caller"), None).await?;
     image.assert_ok();
     assert_eq!(image.headers()["content-type"], "image/png");
@@ -3870,16 +3877,27 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
     prune.assert_successful();
     assert_eq!(serde_json::from_str::<Value>(&prune.stdout)?["removed"], 0);
     assert!(directory.join("0").is_file());
+    let stored_file = directory.join("0");
+    let stored_bytes = fs::read(&stored_file)?;
+    fs::remove_file(&stored_file)?;
+    let unavailable = app.call(localized_get(url, "Bearer first-caller")?).await?;
+    fs::write(&stored_file, stored_bytes)?;
+    assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let error = unavailable.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "usage_unavailable");
+    assert_eq!(
+        error["error"]["message"],
+        "画像タスクのストレージは一時的に利用できません。"
+    );
     db.table("ai_gateway_image_tasks")
         .r#where("id", "=", id)
         .update([("expires_at".into(), 1_i64.into())].into_iter().collect())
         .await?;
-    assert_eq!(
-        send(&mut app, url, Some("Bearer first-caller"), None)
-            .await?
-            .status(),
-        StatusCode::NOT_FOUND
-    );
+    let expired = app.call(localized_get(url, "Bearer first-caller")?).await?;
+    assert_eq!(expired.status(), StatusCode::NOT_FOUND);
+    let error = expired.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "image_task_not_found");
+    assert_eq!(error["error"]["message"], "画像タスクが見つかりません。");
     for removed in [1, 0] {
         let prune = app.artisan(["ai:gateway:images:prune", "--limit=1"]).await;
         prune.assert_successful();
