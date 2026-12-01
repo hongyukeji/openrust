@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "Realtime 只接收 model 查询参数",
+  "realtime_model_invalid": "Realtime model 无效",
+  "realtime_upgrade_required": "请使用 WebSocket 连接 Realtime",
   "public_model_required": "多个可用模型需要指定公开模型名称",
   "request_json_object_required": "请求正文必须是 JSON 对象",
   "model_required": "必须指定模型",

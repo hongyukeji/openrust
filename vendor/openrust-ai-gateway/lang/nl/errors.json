@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "Realtime accepteert alleen de queryparameter model.",
+  "realtime_model_invalid": "Het Realtime-model is ongeldig.",
+  "realtime_upgrade_required": "Maak via WebSocket verbinding met Realtime.",
   "public_model_required": "Er zijn meerdere modellen beschikbaar. Geef een openbare modelnaam op.",
   "request_json_object_required": "De aanvraagtekst moet een JSON-object zijn.",
   "model_required": "Geef een model op.",

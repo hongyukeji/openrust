@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "يقبل Realtime معامل الاستعلام model فقط.",
+  "realtime_model_invalid": "نموذج Realtime غير صالح.",
+  "realtime_upgrade_required": "اتصل بـ Realtime باستخدام WebSocket.",
   "public_model_required": "يتوفر أكثر من نموذج. حدد اسم نموذج عام.",
   "request_json_object_required": "يجب أن يكون نص الطلب كائن JSON.",
   "model_required": "يجب تحديد نموذج.",

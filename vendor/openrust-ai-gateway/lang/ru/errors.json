@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "Realtime принимает только параметр запроса model.",
+  "realtime_model_invalid": "Указана недопустимая модель Realtime.",
+  "realtime_upgrade_required": "Подключитесь к Realtime через WebSocket.",
   "public_model_required": "Доступно несколько моделей. Укажите публичное имя модели.",
   "request_json_object_required": "Тело запроса должно быть объектом JSON.",
   "model_required": "Необходимо указать модель.",

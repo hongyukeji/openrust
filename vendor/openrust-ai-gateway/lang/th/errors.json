@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "Realtime รับเฉพาะพารามิเตอร์คิวรี model",
+  "realtime_model_invalid": "โมเดล Realtime ไม่ถูกต้อง",
+  "realtime_upgrade_required": "เชื่อมต่อกับ Realtime ผ่าน WebSocket",
   "public_model_required": "มีหลายโมเดลให้เลือก โปรดระบุชื่อโมเดลสาธารณะ",
   "request_json_object_required": "เนื้อหาคำขอต้องเป็นออบเจ็กต์ JSON",
   "model_required": "ต้องระบุโมเดล",

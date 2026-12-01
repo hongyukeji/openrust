@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "Realtime aceita apenas o parâmetro de consulta model.",
+  "realtime_model_invalid": "O modelo do Realtime é inválido.",
+  "realtime_upgrade_required": "Conecte-se ao Realtime via WebSocket.",
   "public_model_required": "Há vários modelos disponíveis. Especifique um nome de modelo público.",
   "request_json_object_required": "O corpo da solicitação deve ser um objeto JSON.",
   "model_required": "É necessário especificar um modelo.",

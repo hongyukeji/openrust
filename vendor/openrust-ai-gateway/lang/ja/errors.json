@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "Realtime では model クエリパラメーターのみを指定できます。",
+  "realtime_model_invalid": "Realtime の model が無効です。",
+  "realtime_upgrade_required": "Realtime には WebSocket で接続してください。",
   "public_model_required": "複数のモデルが利用可能です。公開モデル名を指定してください。",
   "request_json_object_required": "リクエスト本文は JSON オブジェクトで指定してください。",
   "model_required": "モデルを指定してください。",

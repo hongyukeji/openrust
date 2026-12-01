@@ -49,7 +49,10 @@ async fn connect(request: &mut Request) -> HttpResult {
             return HTTP.error(
                 StatusCode::BAD_REQUEST,
                 "invalid_request",
-                "Realtime 只接收 model 查询参数",
+                &crate::localization::error(
+                    "realtime_query_invalid",
+                    "Realtime 只接收 model 查询参数",
+                ),
             );
         }
     };
@@ -63,7 +66,7 @@ async fn connect(request: &mut Request) -> HttpResult {
             return HTTP.error(
                 StatusCode::BAD_REQUEST,
                 "invalid_request",
-                "Realtime model 无效",
+                &crate::localization::error("realtime_model_invalid", "Realtime model 无效"),
             );
         }
     };
@@ -77,7 +80,10 @@ async fn connect(request: &mut Request) -> HttpResult {
         return HTTP.error(
             StatusCode::UPGRADE_REQUIRED,
             "websocket_upgrade_required",
-            "请使用 WebSocket 连接 Realtime",
+            &crate::localization::error(
+                "realtime_upgrade_required",
+                "请使用 WebSocket 连接 Realtime",
+            ),
         );
     };
     if let Some(response) = admit(&key, HTTP).await? {

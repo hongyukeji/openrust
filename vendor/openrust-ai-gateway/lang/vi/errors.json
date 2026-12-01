@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "Realtime chỉ chấp nhận tham số truy vấn model.",
+  "realtime_model_invalid": "Mô hình Realtime không hợp lệ.",
+  "realtime_upgrade_required": "Hãy kết nối với Realtime qua WebSocket.",
   "public_model_required": "Có nhiều mô hình khả dụng. Hãy chỉ định tên mô hình công khai.",
   "request_json_object_required": "Nội dung yêu cầu phải là một đối tượng JSON.",
   "model_required": "Phải chỉ định mô hình.",

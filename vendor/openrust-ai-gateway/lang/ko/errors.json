@@ -1,4 +1,7 @@
 {
+  "realtime_query_invalid": "Realtime은 model 쿼리 매개변수만 허용합니다.",
+  "realtime_model_invalid": "Realtime의 model 값이 유효하지 않습니다.",
+  "realtime_upgrade_required": "WebSocket으로 Realtime에 연결하세요.",
   "public_model_required": "사용 가능한 모델이 여러 개 있습니다. 공개 모델 이름을 지정하세요.",
   "request_json_object_required": "요청 본문은 JSON 객체여야 합니다.",
   "model_required": "모델을 지정해야 합니다.",

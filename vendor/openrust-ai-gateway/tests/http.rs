@@ -1781,6 +1781,36 @@ async fn xai_standalone_search_uses_request_rate_and_reported_cost() -> TestResu
         }
     }
     assert_eq!(attempts.load(std::sync::atomic::Ordering::SeqCst), 0);
+    for (path, status, code, message) in [
+        (
+            "/v1/realtime?other=fixture",
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Realtime では model クエリパラメーターのみを指定できます。",
+        ),
+        (
+            "/v1/realtime?model=",
+            StatusCode::BAD_REQUEST,
+            "invalid_request",
+            "Realtime の model が無効です。",
+        ),
+        (
+            "/v1/realtime?model=public-responses",
+            StatusCode::UPGRADE_REQUIRED,
+            "websocket_upgrade_required",
+            "Realtime には WebSocket で接続してください。",
+        ),
+    ] {
+        let request = http::Request::get(path)
+            .header("authorization", "Bearer first-caller")
+            .header("accept-language", "ja")
+            .body(Body::empty())?;
+        let reply = app.call(request).await?;
+        assert_eq!(reply.status(), status, "{path}");
+        let error = reply.json::<Value>()?;
+        assert_eq!(error["error"]["code"], code, "{path}");
+        assert_eq!(error["error"]["message"], message, "{path}");
+    }
     for (endpoint, expected) in [
         ("web_search", StatusCode::OK),
         ("x_search", StatusCode::OK),
