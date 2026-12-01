@@ -228,4 +228,6 @@ Windows x64 的 Docker 29.9.3 使用仓库原 Dockerfile、冻结提交 6a7874a3
 
 初次构建基础镜像认证超时，分别拉取原标签后重试通过。签名验收首次缺失兼容的 WebSocket 客户端，使用项目内依赖后通过。后续 HTTP 失败发生在未迁移的隔离验收应用，补齐 SQLite 迁移及缓存后重测通过。原始日志在 target/tmp/goal-extension-linux-current-release/。
 
+含内嵌 Worker 自动恢复修复的九扩展镜像索引 `sha256:8833e1ee67e59cd5c488fe059e651bafabfc779e37e0ec780f4b74859ff0350f` 在 Windows x64 Docker Desktop 上补验打包。镜像配置为 `linux/arm64`，运行用户为 `10001:10001`。从实际镜像提取 11 份文件，逐份比较 SHA-256。项目许可证、第三方声明及 Webhook 收发包的许可与冻结源码一致，标准库版权报告与构建所用 Rust 1.95.0 镜像的原件一致。哈希及脚本见 `target/tmp/compose-managed-worker-restart/licenses.log` 和同目录的 `verify-licenses.ps1`。最终发布制品继续按 REL-V01 验收。[同一镜像的运行证据](extension-goal-gates.md#内嵌-worker-默认断连恢复修复)
+
 在 Windows x64 的 Docker Desktop 中复用上述冻结镜像，以 Linux ARM64 仿真、禁用容器网络及独立 SQLite 完成迁移。每次调用启动新容器，通过 `webhook-client:inspect` 验证失败摘要、异常脱敏及尝试页，通过 `webhook-server:inspect --transport=1` 验证持久耗时。两端均验证其他范围不可读取，SQLite 导出一致。原计划验证 `pulse:check`，该九扩展镜像未启用 Pulse 与 Telescope，Artisan 命令清单已核对。Pulse 的 Linux 优化构建验收仍需包含两包的制品。日志见 `target/tmp/goal-extension-linux-current-release/pulse-vapor-dc48c929/`。
