@@ -854,6 +854,7 @@ fn reinitialize(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
                         .unwrap(),
                 )?;
                 assert!(R::route()?.is_none());
+                assert!(R::get_route_resolver()?.is_none());
                 Ok::<_, HttpError>(())
             })
             .await?;

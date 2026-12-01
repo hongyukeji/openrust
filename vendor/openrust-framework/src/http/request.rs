@@ -540,8 +540,8 @@ impl Request {
     }
 
     pub fn route(&self, name: &str) -> Option<&str> {
-        if self.get_route_resolver().is_some() {
-            return self.resolved_route_value(name);
+        if let Some(route) = self.custom_resolved_route() {
+            return route.parameters.get(name).map(String::as_str);
         }
         self.route_parameters
             .iter()

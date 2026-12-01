@@ -73,6 +73,8 @@ A handler can explicitly return another named route's response. `respond_with_ro
 
 Listen for `openrust::routing::events::RouteMatched` to observe the selected route before its middleware runs. The event contains request metadata, route metadata and the decoded route parameters before model binding.
 
+On a matched request, `get_route_resolver()` returns a callback for the current route snapshot when the application has not installed a custom resolver. The snapshot includes any model bindings already resolved.
+
 ```rust
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},

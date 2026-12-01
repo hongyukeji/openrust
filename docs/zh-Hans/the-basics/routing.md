@@ -73,6 +73,8 @@ Route::fallback(NotFoundController::show)?;
 
 监听 `openrust::routing::events::RouteMatched` 可以在路由中间件执行前观察选中的路由。事件包含请求元数据、路由元数据及模型绑定前已解码的路由参数。
 
+已匹配的请求默认通过 `get_route_resolver()` 返回当前路由的快照回调，包含已经解析的模型绑定。应用可设置自定义解析器。
+
 ```rust
 use openrust::{
     http::{HttpError, HttpFuture, Request, Response},

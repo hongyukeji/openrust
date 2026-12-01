@@ -66,6 +66,15 @@ fn report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
             .with_container(async { openrust::support::facades::Request::route() })
             .await?
             .unwrap();
+        let resolver = request
+            .with_container(async { openrust::support::facades::Request::get_route_resolver() })
+            .await?
+            .unwrap();
+        for resolver in [resolver, request.get_route_resolver().unwrap()] {
+            let snapshot = (resolver.0)();
+            assert_eq!(snapshot.name, resolved.name);
+            assert_eq!(snapshot.parameters, resolved.parameters);
+        }
         let metadata = request.parts().extensions.get::<RouteMetadata>().unwrap();
         assert_eq!(resolved.name.as_deref(), Some(named));
         assert_eq!(resolved.metadata.unwrap().uri, metadata.uri);

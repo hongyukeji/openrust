@@ -343,10 +343,13 @@ impl Request {
                 values: Default::default(),
             }));
     }
+    /// 返回自定义解析器，或返回当前匹配路由的快照解析器。
     pub fn get_route_resolver(&self) -> Option<super::RouteResolver> {
-        self.extensions()
-            .get::<std::sync::Arc<ResolvedRoutes>>()
-            .map(|state| state.resolver.clone())
+        if let Some(state) = self.extensions().get::<std::sync::Arc<ResolvedRoutes>>() {
+            return Some(state.resolver.clone());
+        }
+        self.resolved_route()
+            .map(|route| super::RouteResolver(std::sync::Arc::new(move || route.clone())))
     }
     pub(crate) fn clear_route_resolver(&mut self) {
         self.extensions_mut()
@@ -355,12 +358,6 @@ impl Request {
     pub(super) fn custom_resolved_route(&self) -> Option<&super::ResolvedRoute> {
         let state = self.extensions().get::<std::sync::Arc<ResolvedRoutes>>()?;
         Some(state.values.get_or_init(|| (state.resolver.0)()))
-    }
-    pub(super) fn resolved_route_value(&self, key: &str) -> Option<&str> {
-        self.custom_resolved_route()?
-            .parameters
-            .get(key)
-            .map(String::as_str)
     }
     pub fn route_metadata(&self) -> Option<&crate::routing::RouteMetadata> {
         if let Some(route) = self.custom_resolved_route() {
