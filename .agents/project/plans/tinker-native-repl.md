@@ -90,6 +90,8 @@ Linux AMD64 的真实伪终端复现了 Ctrl+C 同时结束 Artisan 和求值子
 
 包含默认工作区实现的 `b27bb1cdd` 低优化构建也通过 Windows x64 原生 ConPTY 回归。显式 `--workspace` 路径在长求值写入标记后收到 Ctrl+C，Evcxr 更换求值进程并继续执行。标记保留，`:quit` 返回 0，中断后的输入只写入一次历史。日志见 `target/tmp/tinker-artisan-win/terminal-after-generation.log`。
 
+Windows x64 的模型夹具在 `b27bb1cdd` 低优化 Artisan 和 Evcxr 0.21.1 上复用求值缓存，并将标准输出与错误输出写入文件。本轮再次在框架编译期间触及 32 GB 停线，以状态 75 退出。SQLite 只读连接核对完整性为 `ok`，模型和触发器表均为空。项目构建进程退出后，守卫事件记录持锁清理释放 9,408,110,592 字节，后续复核可用约 47.43 GB，验收数据库和日志仍在。见 `target/tmp/tinker-artisan-win/` 的 `verify-artisan-model-cached.log`、`model-cached-stderr.log` 和 `model-cached-cleanup.log`。该模型路径下一轮需要降低求值依赖的优化和编译峰值，或在有足够空间的 Windows 目标环境复验。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
