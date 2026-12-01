@@ -967,13 +967,18 @@ async fn send(
 }
 
 #[tokio::test]
-async fn responses_create_localizes_state_validation_before_forwarding() -> TestResult {
+async fn responses_localizes_state_validation_before_forwarding() -> TestResult {
     use openrust::http::client::Factory;
 
     let mut app = TestApp::create(|builder| {
         let mut providers = openrust_ai::package_providers();
         providers.extend(openrust_ai_gateway::package_providers());
-        builder.with_providers(providers).with_config(config)
+        builder.with_providers(providers).with_config(|base, env| {
+            let mut values = config(base, env)?;
+            values.get_mut("ai_gateway").unwrap()["models"]["public-responses"]["endpoints"] =
+                json!(["responses", "responses/compact"]);
+            Ok(values)
+        })
     })?;
     fs::write(
         app.root().join(".env.testing"),
@@ -995,6 +1000,11 @@ async fn responses_create_localizes_state_validation_before_forwarding() -> Test
         (json!({"previous_response_id":"upstream-private-id"}), "response_previous_id_invalid"),
         (json!({"store":true}), "response_state_disabled"),
     ];
+    let compact = [
+        (json!({"conversation":"fixture"}), "response_stateless_required"),
+        (json!({"previous_response_id":"fixture"}), "response_stateless_required"),
+        (json!({"background":true}), "response_stateless_required"),
+    ];
     let catalogs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("lang");
     for locale in [
         "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
@@ -1003,16 +1013,19 @@ async fn responses_create_localizes_state_validation_before_forwarding() -> Test
         let catalog = if locale == "sv" { "en" } else { locale };
         let messages: Value =
             serde_json::from_slice(&fs::read(catalogs.join(catalog).join("errors.json"))?)?;
-        for (fields, key) in &cases {
+        let requests = cases.iter().map(|case| ("/v1/responses", case)).chain(
+            compact.iter().map(|case| ("/v1/responses/compact", case)),
+        );
+        for (path, (fields, key)) in requests {
             let mut body = json!({"model":"public-responses","input":"fixture"});
             body.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
-            let request = http::Request::post("/v1/responses")
+            let request = http::Request::post(path)
                 .header("authorization", "Bearer caller-fixture")
                 .header("accept-language", locale)
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))?;
             let reply = app.call(request).await?;
-            assert_eq!(reply.status(), StatusCode::BAD_REQUEST, "{locale} {key}");
+            assert_eq!(reply.status(), StatusCode::BAD_REQUEST, "{path} {locale} {key}");
             let error = reply.json::<Value>()?;
             assert_eq!(error["error"]["code"], "unsupported_state", "{locale} {key}");
             let expected = messages[*key].as_str().filter(|msg| !msg.is_empty()).unwrap();
