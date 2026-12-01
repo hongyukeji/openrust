@@ -42,6 +42,7 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             "action" => Url::action("TargetController@show", &params, true)?,
             "signed" => Url::signed_route("target", &params, None, SignatureMode::Absolute)?,
             "relative" => Url::signed_route("target", &params, None, SignatureMode::Relative)?,
+            "invalid-location" => "/path with spaces".into(),
             "tampered" => format!(
                 "{}&changed=1",
                 Url::signed_route("target", &params, None, SignatureMode::Absolute)?
@@ -239,6 +240,13 @@ async fn redirect_assertions_use_actual_route_action_parameters_and_signatures()
         .unwrap()
         .assert_redirect_to_signed_route(Some("target"), &params, false);
     for (mode, name, parameters, expected) in [
+        ("invalid-location", None, &[][..], "签名重定向地址无效"),
+        (
+            "signed",
+            Some("missing-route"),
+            &[][..],
+            "无法生成预期签名路由",
+        ),
         ("tampered", None, &[][..], "重定向签名无效或已过期"),
         (
             "signed",

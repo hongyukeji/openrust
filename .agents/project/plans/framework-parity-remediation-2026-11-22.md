@@ -1294,6 +1294,8 @@ Windows x64 与 Rust 1.95.0 在 `fafd55a25` 隔离快照上复验 `test_response
 
 签名重定向断言在地址缺失或无效、签名不通过及路由不匹配时附带响应诊断。真实 HTTP 测试分别篡改签名 URL 和检查不同的路由参数，确认两种失败都显示附加的请求异常。Windows x64 与 Rust 1.95.0 的 `test_response_assertions` 11 项和 `test_response_metadata` 9 项通过。日志为 `target/tmp/moderation-win-02f9871d9/test-response-signed-redirect.log`。
 
+补齐签名重定向断言的底层错误诊断。解析 Location、验证签名及生成或规范化路由失败时，诊断包含底层错误和请求异常。真实 HTTP 响应覆盖无法构造 URI 的 Location 以及签名有效但预期路由未注册两项反例。Windows x64、Rust 1.95.0 的三组响应集成测试共 46 项通过。日志见 `target/tmp/eloquent-raw/signed-redirect-invalid-diagnostic.log`。
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

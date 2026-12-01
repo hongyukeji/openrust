@@ -122,7 +122,12 @@ impl TestResponse {
             .unwrap_or_else(|| panic!("响应缺少有效的重定向地址\n{}", self.response_diagnostic()));
         let (parts, _) = ::http::Request::get(location)
             .body(())
-            .expect("签名重定向地址无效")
+            .unwrap_or_else(|error| {
+                panic!(
+                    "签名重定向地址无效，{error}\n{}",
+                    self.response_diagnostic()
+                )
+            })
             .into_parts();
         let request = Request::from_parts(parts, Body::empty());
         let mode = if absolute {
@@ -138,7 +143,12 @@ impl TestResponse {
                     SignatureQueryFilter::Keys(&[]),
                     self.assertion_time()
                 )
-                .expect("无法验证重定向签名"),
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "无法验证重定向签名，{error}\n{}",
+                        self.response_diagnostic()
+                    )
+                }),
             "重定向签名无效或已过期\n{}",
             self.response_diagnostic()
         );
@@ -146,7 +156,12 @@ impl TestResponse {
             let expected = self
                 .urls()
                 .route(name, parameters, true)
-                .expect("无法生成预期签名路由");
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "无法生成预期签名路由，{error}\n{}",
+                        self.response_diagnostic()
+                    )
+                });
             let (base, query) = location.split_once('?').unwrap_or((location, ""));
             let parameters: Vec<_> = url::form_urlencoded::parse(query.as_bytes())
                 .filter(|(key, _)| key != "signature" && key != "expires")
@@ -155,9 +170,23 @@ impl TestResponse {
             let actual = self
                 .urls()
                 .query(base, &parameters, &[], None)
-                .expect("无法规范化签名重定向地址");
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "无法规范化签名重定向地址，{error}\n{}",
+                        self.response_diagnostic()
+                    )
+                });
+            let expected = self
+                .urls()
+                .to(&expected, &[], None)
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "无法规范化预期签名路由，{error}\n{}",
+                        self.response_diagnostic()
+                    )
+                });
             assert_eq!(
-                self.urls().to(&expected, &[], None).unwrap(),
+                expected,
                 actual,
                 "签名重定向路由不匹配\n{}",
                 self.response_diagnostic()
