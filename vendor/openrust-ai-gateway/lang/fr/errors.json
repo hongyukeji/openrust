@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "Le fournisseur n’a pas renvoyé de nombre de jetons valide.",
+  "upstream_gemini_token_count_invalid": "Le fournisseur n’a pas renvoyé de nombre de jetons Gemini valide.",
   "upstream_invalid_json": "Le fournisseur n’a pas renvoyé de JSON valide.",
   "chat_inline_attachments_required": "Chat Completions accepte uniquement les fichiers et les données audio intégrés à la requête.",
   "response_count_input_unsupported": "L’entrée à compter dépasse le périmètre pris en charge par le modèle actuel.",

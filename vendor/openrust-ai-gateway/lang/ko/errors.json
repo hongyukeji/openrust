@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "공급자가 유효한 토큰 수를 반환하지 않았습니다.",
+  "upstream_gemini_token_count_invalid": "공급자가 유효한 Gemini 토큰 수를 반환하지 않았습니다.",
   "upstream_invalid_json": "공급자가 유효한 JSON을 반환하지 않았습니다.",
   "chat_inline_attachments_required": "Chat Completions는 인라인 파일과 오디오만 허용합니다.",
   "response_count_input_unsupported": "계수할 입력이 현재 모델의 지원 범위를 벗어났습니다.",

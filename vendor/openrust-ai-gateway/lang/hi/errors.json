@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "प्रदाता ने मान्य टोकन संख्या नहीं लौटाई।",
+  "upstream_gemini_token_count_invalid": "प्रदाता ने मान्य Gemini टोकन संख्या नहीं लौटाई।",
   "upstream_invalid_json": "प्रदाता ने मान्य JSON नहीं लौटाया।",
   "chat_inline_attachments_required": "Chat Completions केवल अनुरोध में शामिल फ़ाइलें और ऑडियो स्वीकार करता है।",
   "response_count_input_unsupported": "गिनती का इनपुट मौजूदा मॉडल के समर्थित दायरे से बाहर है।",

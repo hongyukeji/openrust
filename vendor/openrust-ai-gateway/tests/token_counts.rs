@@ -2404,12 +2404,35 @@ async fn public_count_routes_use_vertex_native_counts() -> Result<(), TestError>
             let request = http::Request::post(path)
                 .header("authorization", "Bearer vertex-caller")
                 .header("x-goog-api-key", "vertex-caller")
+                .header("accept-language", "ja")
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string()))?;
             let response = app.call(request).await?;
             assert_eq!(response.status(), status, "{path}/{input}");
             if status == StatusCode::OK {
                 assert_eq!(response.json::<Value>()?, expected);
+            } else {
+                let error = response.json::<Value>()?;
+                let error = &error["error"];
+                let generic = "上流サービスは有効なトークン数を返しませんでした。";
+                match path {
+                    "/v1/responses/input_tokens" => {
+                        assert_eq!(error["code"], "invalid_upstream_response");
+                        assert_eq!(error["message"], generic);
+                    }
+                    "/v1/messages/count_tokens" => {
+                        assert_eq!(error["type"], "api_error");
+                        assert_eq!(error["message"], generic);
+                    }
+                    _ => {
+                        assert_eq!(error["code"], 502);
+                        assert_eq!(error["status"], "UNAVAILABLE");
+                        assert_eq!(
+                            error["message"],
+                            "上流サービスは有効な Gemini トークン数を返しませんでした。"
+                        );
+                    }
+                }
             }
         }
     }
@@ -2617,6 +2640,7 @@ async fn native_anthropic_count_validates_the_reported_total() -> Result<(), Tes
         let body = json!({"model":"claude-public","messages":[{"role":"user","content":input}]});
         let request = http::Request::post("/v1/messages/count_tokens")
             .header("x-api-key", "caller-fixture")
+            .header("accept-language", "fr")
             .header("content-type", "application/json")
             .body(Body::from(body.to_string()))?;
         let response = app.call(request).await?;
@@ -2626,7 +2650,10 @@ async fn native_anthropic_count_validates_the_reported_total() -> Result<(), Tes
             assert_eq!(data, json!({"input_tokens":0,"fixture_metadata":true}));
         } else {
             assert_eq!(data["error"]["type"], "api_error");
-            assert_eq!(data["error"]["message"], "上游未返回有效的 Token 数");
+            assert_eq!(
+                data["error"]["message"],
+                "Le fournisseur n’a pas renvoyé de nombre de jetons valide."
+            );
         }
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;

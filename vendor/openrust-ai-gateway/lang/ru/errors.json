@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "Поставщик не вернул допустимое количество токенов.",
+  "upstream_gemini_token_count_invalid": "Поставщик не вернул допустимое количество токенов Gemini.",
   "upstream_invalid_json": "Поставщик не вернул допустимый JSON.",
   "chat_inline_attachments_required": "Chat Completions принимает только файлы и аудио, встроенные в запрос.",
   "response_count_input_unsupported": "Входные данные для подсчёта выходят за пределы возможностей текущей модели.",

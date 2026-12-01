@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "上游未返回有效的 Token 数",
+  "upstream_gemini_token_count_invalid": "上游未返回有效的 Gemini Token 数",
   "upstream_invalid_json": "上游未返回有效 JSON",
   "chat_inline_attachments_required": "Chat Completions 仅接收内联文件及音频",
   "response_count_input_unsupported": "计数输入超出当前模型支持的范围",

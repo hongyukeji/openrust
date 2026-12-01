@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "Nhà cung cấp không trả về số token hợp lệ.",
+  "upstream_gemini_token_count_invalid": "Nhà cung cấp không trả về số token Gemini hợp lệ.",
   "upstream_invalid_json": "Nhà cung cấp không trả về JSON hợp lệ.",
   "chat_inline_attachments_required": "Chat Completions chỉ chấp nhận tệp và âm thanh đính kèm trực tiếp trong yêu cầu.",
   "response_count_input_unsupported": "Đầu vào cần đếm nằm ngoài phạm vi hỗ trợ của mô hình hiện tại.",

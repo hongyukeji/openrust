@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "ผู้ให้บริการไม่ได้ส่งจำนวนโทเค็นที่ถูกต้องกลับมา",
+  "upstream_gemini_token_count_invalid": "ผู้ให้บริการไม่ได้ส่งจำนวนโทเค็น Gemini ที่ถูกต้องกลับมา",
   "upstream_invalid_json": "ผู้ให้บริการไม่ได้ส่ง JSON ที่ถูกต้องกลับมา",
   "chat_inline_attachments_required": "Chat Completions รับเฉพาะไฟล์และเสียงที่ฝังอยู่ในคำขอ",
   "response_count_input_unsupported": "อินพุตสำหรับการนับอยู่นอกขอบเขตที่โมเดลปัจจุบันรองรับ",

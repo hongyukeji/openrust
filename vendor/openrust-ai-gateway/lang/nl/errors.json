@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "De aanbieder heeft geen geldig aantal tokens teruggestuurd.",
+  "upstream_gemini_token_count_invalid": "De aanbieder heeft geen geldig aantal Gemini-tokens teruggestuurd.",
   "upstream_invalid_json": "De aanbieder heeft geen geldige JSON teruggestuurd.",
   "chat_inline_attachments_required": "Chat Completions accepteert alleen inlinebestanden en inlineaudio.",
   "response_count_input_unsupported": "De te tellen invoer valt buiten het bereik van het huidige model.",

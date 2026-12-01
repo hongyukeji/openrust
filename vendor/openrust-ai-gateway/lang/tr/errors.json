@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "Sağlayıcı geçerli bir token sayısı döndürmedi.",
+  "upstream_gemini_token_count_invalid": "Sağlayıcı geçerli bir Gemini token sayısı döndürmedi.",
   "upstream_invalid_json": "Sağlayıcı geçerli JSON döndürmedi.",
   "chat_inline_attachments_required": "Chat Completions yalnızca isteğe gömülü dosyaları ve ses verilerini kabul eder.",
   "response_count_input_unsupported": "Sayım girdisi geçerli modelin desteklediği kapsamın dışındadır.",

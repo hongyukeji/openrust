@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "Penyedia tidak mengembalikan jumlah token yang valid.",
+  "upstream_gemini_token_count_invalid": "Penyedia tidak mengembalikan jumlah token Gemini yang valid.",
   "upstream_invalid_json": "Penyedia tidak mengembalikan JSON yang valid.",
   "chat_inline_attachments_required": "Chat Completions hanya menerima berkas dan audio yang disertakan langsung dalam permintaan.",
   "response_count_input_unsupported": "Input penghitungan berada di luar cakupan model saat ini.",

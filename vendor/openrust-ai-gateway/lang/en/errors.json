@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "The upstream service did not return a valid token count.",
+  "upstream_gemini_token_count_invalid": "The upstream service did not return a valid Gemini token count.",
   "upstream_invalid_json": "The upstream service did not return valid JSON.",
   "chat_inline_attachments_required": "Chat Completions accepts only inline files and audio.",
   "response_count_input_unsupported": "The count input is outside the scope supported by the current model.",

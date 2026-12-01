@@ -2079,7 +2079,10 @@ async fn respond(
             return protocol.error(
                 StatusCode::BAD_GATEWAY,
                 "invalid_upstream_response",
-                "上游未返回有效的 Token 数",
+                &crate::localization::error(
+                    "upstream_token_count_invalid",
+                    "上游未返回有效的 Token 数",
+                ),
             );
         };
         if endpoint == TextEndpoint::CountResponseTokens {
@@ -2093,7 +2096,10 @@ async fn respond(
         return protocol.error(
             StatusCode::BAD_GATEWAY,
             "invalid_upstream_response",
-            "上游未返回有效的 Gemini Token 数",
+            &crate::localization::error(
+                "upstream_gemini_token_count_invalid",
+                "上游未返回有效的 Gemini Token 数",
+            ),
         );
     } else if endpoint == TextEndpoint::XaiSpeechToText {
         let Some(duration_ms) = xai_transcription::validate_response(&mut data) else {

@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "El proveedor no devolvió un recuento de tokens válido.",
+  "upstream_gemini_token_count_invalid": "El proveedor no devolvió un recuento de tokens de Gemini válido.",
   "upstream_invalid_json": "El proveedor no devolvió JSON válido.",
   "chat_inline_attachments_required": "Chat Completions solo admite archivos y audio incluidos en la solicitud.",
   "response_count_input_unsupported": "La entrada para el recuento está fuera del alcance admitido por el modelo actual.",

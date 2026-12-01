@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "لم يُرجع المزوّد عدد رموز صالحًا.",
+  "upstream_gemini_token_count_invalid": "لم يُرجع المزوّد عدد رموز Gemini صالحًا.",
   "upstream_invalid_json": "لم يُرجع المزوّد بيانات JSON صالحة.",
   "chat_inline_attachments_required": "لا يقبل Chat Completions سوى الملفات والصوت المضمّنة في الطلب.",
   "response_count_input_unsupported": "يتجاوز مُدخل العد النطاق الذي يدعمه النموذج الحالي.",

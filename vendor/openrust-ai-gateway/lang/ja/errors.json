@@ -1,4 +1,6 @@
 {
+  "upstream_token_count_invalid": "上流サービスは有効なトークン数を返しませんでした。",
+  "upstream_gemini_token_count_invalid": "上流サービスは有効な Gemini トークン数を返しませんでした。",
   "upstream_invalid_json": "上流サービスは有効な JSON を返しませんでした。",
   "chat_inline_attachments_required": "Chat Completions はインラインのファイルと音声のみを受け付けます。",
   "response_count_input_unsupported": "カウント対象の入力は現在のモデルの対応範囲外です。",
