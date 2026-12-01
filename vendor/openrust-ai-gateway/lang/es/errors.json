@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "La compactación independiente solo admite respuestas síncronas.",
+  "response_compact_threshold_invalid": "context_management debe indicar un umbral de compactación válido.",
+  "response_compact_trigger_invalid": "El activador de compactación debe aparecer una sola vez al final de la entrada.",
   "response_stateless_required": "Este endpoint solo admite solicitudes sin estado y herramientas autorizadas.",
   "upstream_busy": "La conexión con el proveedor alcanzó el límite de solicitudes simultáneas.",
   "response_usage_storage_failed": "Por el momento no se puede guardar el uso de la respuesta en segundo plano.",

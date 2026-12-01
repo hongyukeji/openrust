@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "Kompaksi mandiri hanya mendukung respons sinkron.",
+  "response_compact_threshold_invalid": "context_management harus menentukan ambang kompaksi yang valid.",
+  "response_compact_trigger_invalid": "Pemicu kompaksi harus muncul tepat sekali di akhir input.",
   "response_stateless_required": "Endpoint ini hanya mendukung permintaan tanpa status dan alat yang diizinkan.",
   "upstream_busy": "Koneksi ke penyedia telah mencapai batas permintaan serentak.",
   "response_usage_storage_failed": "Penggunaan respons latar belakang tidak dapat disimpan saat ini.",

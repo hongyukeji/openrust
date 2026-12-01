@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "يدعم الضغط المستقل الاستجابات المتزامنة فقط.",
+  "response_compact_threshold_invalid": "يجب أن يحدد context_management حدًا صالحًا للضغط.",
+  "response_compact_trigger_invalid": "يجب أن يظهر مشغّل الضغط مرة واحدة فقط في نهاية المدخلات.",
   "response_stateless_required": "تدعم نقطة النهاية هذه الطلبات عديمة الحالة والأدوات المصرّح بها فقط.",
   "upstream_busy": "بلغ اتصال المزوّد الحد الأقصى للطلبات المتزامنة.",
   "response_usage_storage_failed": "يتعذر مؤقتًا حفظ بيانات استخدام الاستجابة في الخلفية.",

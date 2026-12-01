@@ -770,8 +770,12 @@ async fn relay_request(
     let automatic_compaction = if endpoint == TextEndpoint::Responses {
         match compact::automatic_request(&data) {
             Ok(enabled) => enabled,
-            Err(message) => {
-                return protocol.error(StatusCode::BAD_REQUEST, "invalid_request", message);
+            Err((key, fallback)) => {
+                return protocol.error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    &crate::localization::error(key, fallback),
+                );
             }
         }
     } else {
@@ -786,7 +790,7 @@ async fn relay_request(
         return protocol.error(
             StatusCode::BAD_REQUEST,
             "invalid_stream",
-            "独立压缩仅支持同步响应",
+            &crate::localization::error("response_compact_sync_required", "独立压缩仅支持同步响应"),
         );
     }
     if uses_compaction

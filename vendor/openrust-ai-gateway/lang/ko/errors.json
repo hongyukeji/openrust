@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "독립 압축은 동기 응답만 지원합니다.",
+  "response_compact_threshold_invalid": "context_management에 유효한 압축 임계값을 지정해야 합니다.",
+  "response_compact_trigger_invalid": "압축 트리거는 입력 끝에 한 번만 지정해야 합니다.",
   "response_stateless_required": "이 엔드포인트는 상태를 저장하지 않는 요청과 승인된 도구만 지원합니다.",
   "upstream_busy": "공급자 연결의 동시 요청 한도에 도달했습니다.",
   "response_usage_storage_failed": "현재 백그라운드 응답의 사용량을 저장할 수 없습니다.",

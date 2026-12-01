@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "Zelfstandige compactie ondersteunt alleen synchrone antwoorden.",
+  "response_compact_threshold_invalid": "context_management moet een geldige compactiedrempel opgeven.",
+  "response_compact_trigger_invalid": "De compactietrigger moet precies één keer aan het einde van de invoer staan.",
   "response_stateless_required": "Dit eindpunt ondersteunt alleen statusloze verzoeken en toegestane hulpmiddelen.",
   "upstream_busy": "De verbinding met de aanbieder heeft de limiet voor gelijktijdige aanvragen bereikt.",
   "response_usage_storage_failed": "Het gebruik van de achtergrondrespons kan momenteel niet worden opgeslagen.",

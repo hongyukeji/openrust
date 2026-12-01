@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "Thao tác nén độc lập chỉ hỗ trợ phản hồi đồng bộ.",
+  "response_compact_threshold_invalid": "context_management phải chỉ định ngưỡng nén hợp lệ.",
+  "response_compact_trigger_invalid": "Trình kích hoạt nén phải xuất hiện đúng một lần ở cuối đầu vào.",
   "response_stateless_required": "Điểm cuối này chỉ hỗ trợ yêu cầu không lưu trạng thái và công cụ được cấp phép.",
   "upstream_busy": "Kết nối đến nhà cung cấp đã đạt giới hạn số yêu cầu đồng thời.",
   "response_usage_storage_failed": "Hiện không thể lưu dữ liệu sử dụng của phản hồi chạy nền.",

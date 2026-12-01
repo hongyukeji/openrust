@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "La compattazione autonoma supporta solo risposte sincrone.",
+  "response_compact_threshold_invalid": "context_management deve specificare una soglia di compattazione valida.",
+  "response_compact_trigger_invalid": "Il trigger di compattazione deve comparire una sola volta alla fine dell’input.",
   "response_stateless_required": "Questo endpoint accetta solo richieste senza stato e strumenti autorizzati.",
   "upstream_busy": "La connessione al fornitore ha raggiunto il limite di richieste simultanee.",
   "response_usage_storage_failed": "Al momento non è possibile salvare i dati di utilizzo della risposta in background.",

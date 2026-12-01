@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "独立した圧縮エンドポイントは同期レスポンスのみをサポートします。",
+  "response_compact_threshold_invalid": "context_management には有効な圧縮しきい値を指定してください。",
+  "response_compact_trigger_invalid": "圧縮トリガーは入力の末尾に一度だけ指定してください。",
   "response_stateless_required": "このエンドポイントは、ステートレスなリクエストと許可されたツールのみをサポートします。",
   "upstream_busy": "上流接続の同時リクエスト数が上限に達しました。",
   "response_usage_storage_failed": "バックグラウンドレスポンスの使用量を現在保存できません。",

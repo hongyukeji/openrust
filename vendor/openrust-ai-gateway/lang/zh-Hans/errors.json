@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "独立压缩仅支持同步响应",
+  "response_compact_threshold_invalid": "context_management 须声明一个有效的压缩阈值",
+  "response_compact_trigger_invalid": "压缩触发项须位于输入末尾且仅出现一次",
   "response_stateless_required": "此端点仅支持无状态请求和获准的工具",
   "upstream_busy": "上游连接并发槽位已满",
   "response_usage_storage_failed": "后台响应用量暂无法持久化",

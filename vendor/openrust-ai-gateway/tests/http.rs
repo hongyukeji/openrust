@@ -1005,6 +1005,32 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         (json!({"previous_response_id":"fixture"}), "response_stateless_required"),
         (json!({"background":true}), "response_stateless_required"),
     ];
+    let compaction_errors = [
+        (
+            "/v1/responses/compact",
+            json!({"stream":true}),
+            "invalid_stream",
+            "response_compact_sync_required",
+        ),
+        (
+            "/v1/responses",
+            json!({"context_management":[{"type":"compaction","compact_threshold":0}]}),
+            "invalid_request",
+            "response_compact_threshold_invalid",
+        ),
+        (
+            "/v1/responses",
+            json!({"input":[{"type":"compaction_trigger"},{"role":"user","content":"fixture"}]}),
+            "invalid_request",
+            "response_compact_trigger_invalid",
+        ),
+        (
+            "/v1/responses",
+            json!({"input":[{"type":"compaction_trigger"},{"type":"compaction_trigger"}]}),
+            "invalid_request",
+            "response_compact_trigger_invalid",
+        ),
+    ];
     let catalogs = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("lang");
     for locale in [
         "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
@@ -1013,10 +1039,16 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         let catalog = if locale == "sv" { "en" } else { locale };
         let messages: Value =
             serde_json::from_slice(&fs::read(catalogs.join(catalog).join("errors.json"))?)?;
-        let requests = cases.iter().map(|case| ("/v1/responses", case)).chain(
-            compact.iter().map(|case| ("/v1/responses/compact", case)),
-        );
-        for (path, (fields, key)) in requests {
+        let requests = cases
+            .iter()
+            .map(|(fields, key)| ("/v1/responses", fields, "unsupported_state", *key))
+            .chain(compact.iter().map(|(fields, key)| {
+                ("/v1/responses/compact", fields, "unsupported_state", *key)
+            }))
+            .chain(compaction_errors.iter().map(|(path, fields, code, key)| {
+                (*path, fields, *code, *key)
+            }));
+        for (path, fields, code, key) in requests {
             let mut body = json!({"model":"public-responses","input":"fixture"});
             body.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
             let request = http::Request::post(path)
@@ -1027,8 +1059,8 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             let reply = app.call(request).await?;
             assert_eq!(reply.status(), StatusCode::BAD_REQUEST, "{path} {locale} {key}");
             let error = reply.json::<Value>()?;
-            assert_eq!(error["error"]["code"], "unsupported_state", "{locale} {key}");
-            let expected = messages[*key].as_str().filter(|msg| !msg.is_empty()).unwrap();
+            assert_eq!(error["error"]["code"], code, "{locale} {key}");
+            let expected = messages[key].as_str().filter(|msg| !msg.is_empty()).unwrap();
             assert_eq!(error["error"]["message"], expected, "{locale} {key}");
         }
     }

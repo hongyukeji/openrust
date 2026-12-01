@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "Die eigenständige Komprimierung unterstützt nur synchrone Antworten.",
+  "response_compact_threshold_invalid": "context_management muss einen gültigen Komprimierungsschwellenwert angeben.",
+  "response_compact_trigger_invalid": "Der Komprimierungsauslöser darf nur einmal am Ende der Eingabe stehen.",
   "response_stateless_required": "Dieser Endpunkt unterstützt nur zustandslose Anfragen und zugelassene Werkzeuge.",
   "upstream_busy": "Die Verbindung zum Anbieter hat das Limit für gleichzeitige Anfragen erreicht.",
   "response_usage_storage_failed": "Die Nutzungsdaten der Hintergrundantwort können derzeit nicht gespeichert werden.",

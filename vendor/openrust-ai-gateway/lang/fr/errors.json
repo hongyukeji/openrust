@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "La compression autonome accepte uniquement les réponses synchrones.",
+  "response_compact_threshold_invalid": "context_management doit définir un seuil de compression valide.",
+  "response_compact_trigger_invalid": "Le déclencheur de compression doit apparaître une seule fois, à la fin de l’entrée.",
   "response_stateless_required": "Ce point d’accès accepte uniquement les requêtes sans état et les outils autorisés.",
   "upstream_busy": "La connexion au fournisseur a atteint sa limite de requêtes simultanées.",
   "response_usage_storage_failed": "Les données d’utilisation de la réponse en arrière-plan ne peuvent pas être enregistrées pour le moment.",

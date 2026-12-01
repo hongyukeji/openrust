@@ -1,4 +1,7 @@
 {
+  "response_compact_sync_required": "Standalone compaction supports only synchronous responses.",
+  "response_compact_threshold_invalid": "context_management must specify a valid compaction threshold.",
+  "response_compact_trigger_invalid": "The compaction trigger must appear exactly once at the end of the input.",
   "response_stateless_required": "This endpoint supports only stateless requests and authorized tools.",
   "upstream_busy": "The upstream connection has reached its concurrent request limit.",
   "response_usage_storage_failed": "Background response usage cannot be stored right now.",

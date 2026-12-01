@@ -27,7 +27,9 @@ fn is_compaction(item: &Value) -> bool {
     item["type"] == "compaction"
 }
 
-pub(super) fn automatic_request(data: &Map<String, Value>) -> Result<bool, &'static str> {
+pub(super) fn automatic_request(
+    data: &Map<String, Value>,
+) -> Result<bool, (&'static str, &'static str)> {
     let settings = match data.get("context_management") {
         None | Some(Value::Null) => false,
         Some(Value::Array(items)) if items.is_empty() => false,
@@ -40,7 +42,12 @@ pub(super) fn automatic_request(data: &Map<String, Value>) -> Result<bool, &'sta
         {
             true
         }
-        _ => return Err("context_management 须声明一个有效的压缩阈值"),
+        _ => {
+            return Err((
+                "response_compact_threshold_invalid",
+                "context_management 须声明一个有效的压缩阈值",
+            ));
+        }
     };
     let Some(input) = data.get("input").and_then(Value::as_array) else {
         return Ok(settings);
@@ -50,7 +57,10 @@ pub(super) fn automatic_request(data: &Map<String, Value>) -> Result<bool, &'sta
         .position(|item| item["type"] == "compaction_trigger")
     {
         if index + 1 != input.len() {
-            return Err("压缩触发项须位于输入末尾且仅出现一次");
+            return Err((
+                "response_compact_trigger_invalid",
+                "压缩触发项须位于输入末尾且仅出现一次",
+            ));
         }
         return Ok(true);
     }
