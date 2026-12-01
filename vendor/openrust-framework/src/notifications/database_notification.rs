@@ -60,6 +60,19 @@ impl DatabaseRoute {
         database_store::query(self)
     }
 
+    /// 查询该接收者的通知，按创建时间从新到旧排列。
+    pub fn notifications(&self) -> NotificationResult<Builder<'static>> {
+        Ok(self.query()?.latest("created_at"))
+    }
+
+    pub fn read_notifications(&self) -> NotificationResult<Builder<'static>> {
+        Ok(self.notifications()?.where_not_null("read_at"))
+    }
+
+    pub fn unread_notifications(&self) -> NotificationResult<Builder<'static>> {
+        Ok(self.notifications()?.where_null("read_at"))
+    }
+
     pub async fn find(&self, id: &str) -> NotificationResult<Option<DatabaseNotification>> {
         database_store::find(self, id).await
     }

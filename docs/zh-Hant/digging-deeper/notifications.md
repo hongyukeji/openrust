@@ -52,6 +52,8 @@ pub async fn notify(customer: &dyn Notifiable) -> NotificationResult<()> {
 
 透過 `NotificationRoute::Database` 提供模型類型和主鍵。資料庫管道儲存通知 UUID 和 JSON 資料。`DatabaseRoute::query` 依模型限制查詢。`find` 回傳可呼叫 `mark_as_read` 和 `mark_as_unread` 的記錄。
 
+使用 `DatabaseRoute::notifications`、`read_notifications` 和 `unread_notifications` 查詢指定接收者的通知。結果依建立時間由新到舊排列，傳回的查詢建構器可繼續加入條件。
+
 透過 `DatabaseRoute::find` 與傳回記錄的狀態方法操作通知，避免直接更新通知資料表。這些方法保留選取的連線與收件人範圍。重複標記已讀或未讀保持冪等；資料庫錯誤向上傳遞，寫入失敗或記錄已刪除時不會改變記憶體中的已讀狀態。
 
 ## 通知加入佇列

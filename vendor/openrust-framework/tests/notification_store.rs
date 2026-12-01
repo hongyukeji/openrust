@@ -102,6 +102,24 @@ async fn probe() {
             .unwrap();
         assert_eq!(stored.data, json!({"saved":true}));
         assert_eq!(stored.kind, "store.probe");
+        assert_eq!(
+            route
+                .unread_notifications()
+                .unwrap()
+                .count("*")
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            route
+                .read_notifications()
+                .unwrap()
+                .count("*")
+                .await
+                .unwrap(),
+            0
+        );
         let mut foreign = route.clone();
         foreign.model_type = "OtherAccounts".into();
         assert!(foreign.find(&notice.0).await.unwrap().is_none());
@@ -117,6 +135,24 @@ async fn probe() {
         stored.mark_as_read().await.unwrap();
         assert_eq!(stored.read_at, read_at);
         assert!(!route.find(&notice.0).await.unwrap().unwrap().unread());
+        assert_eq!(
+            route
+                .read_notifications()
+                .unwrap()
+                .count("*")
+                .await
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            route
+                .unread_notifications()
+                .unwrap()
+                .count("*")
+                .await
+                .unwrap(),
+            0
+        );
         stored.mark_as_unread().await.unwrap();
         stored.mark_as_unread().await.unwrap();
         assert!(route.find(&notice.0).await.unwrap().unwrap().unread());
@@ -131,6 +167,38 @@ async fn probe() {
             .unwrap();
         DatabaseChannel.send_queued(payload).await.unwrap();
         assert!(route.find(&queued.0).await.unwrap().is_some());
+        route
+            .query()
+            .unwrap()
+            .r#where("id", "=", notice.0.as_str())
+            .update([("created_at".into(), "2000-01-01 00:00:00".into())].into())
+            .await
+            .unwrap();
+        let first = route
+            .notifications()
+            .unwrap()
+            .first()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(first.get("id"), Some(&queued.0.as_str().into()));
+        let first_unread = route
+            .unread_notifications()
+            .unwrap()
+            .first()
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(first_unread.get("id"), first.get("id"));
+        assert_eq!(
+            foreign
+                .unread_notifications()
+                .unwrap()
+                .count("*")
+                .await
+                .unwrap(),
+            0
+        );
         route
             .query()
             .unwrap()
