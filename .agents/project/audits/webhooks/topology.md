@@ -15,7 +15,7 @@
 - 两个 `schedule:run` 进程使用 `on_one_server()` 竞争同一 UTC 分钟的共享缓存选举，首次恢复只执行一次。共享队列消费后，每个投递只有一次已记录尝试，HTTP 收件端验证正文和 HMAC。并发发送跨节点共用作用域额度，第三笔在消耗尝试前等待，其它作用域仍可独立发送。
 - Redis 组合以 Redis 承载持久派发和出站队列，并以 Redis 缓存选举。需要与接收记录同库事务的附件和事件仍走 database 队列。固定 Laravel 的单服务器调度和队列连接继续由框架承担，领域状态、领取和限额保存在共享主写库。旧版 `6d1a81924` 无可复用的同类验收。 [固定 Laravel 调度](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/scheduling.md) · [固定 Laravel 队列](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md)
 
-`tests/webhooks_topology_acceptance.py` 接收实际编译的 `webhooks_app` 路径。SQLite 用 `OPENRUST_TEST_SMS_SQLITE=1`，PostgreSQL 和 MySQL 使用各自隔离验收包装器。额外设 `OPENRUST_TEST_WEBHOOK_TOPOLOGY_REDIS=1` 验证 Redis。验收制品通过 `cargo fmt --all -- --check` 及两包 feature 下的 `cargo clippy --test webhooks_app -- -D warnings`。数据库、Redis 和临时应用目录已清理。
+`tests/webhooks_topology_acceptance.py` 接收实际编译的 `webhooks_app` 路径。SQLite 用 `TEST_SMS_SQLITE=1`，PostgreSQL 和 MySQL 使用各自隔离验收包装器。额外设 `TEST_WEBHOOK_TOPOLOGY_REDIS=1` 验证 Redis。验收制品通过 `cargo fmt --all -- --check` 及两包 feature 下的 `cargo clippy --test webhooks_app -- -D warnings`。数据库、Redis 和临时应用目录已清理。
 
 ## 拓扑中的同步派发 {#synchronous-dispatch}
 

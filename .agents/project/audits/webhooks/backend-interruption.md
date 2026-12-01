@@ -8,7 +8,7 @@
 - Redis 失联时，已配置持久派发恢复的接收入口仍可在主写库提交正文和派发意图后确认，两节点的重复提交只产生一条意图。Scheduler 无法完成共享缓存选举，接收与出站回收命令返回失败，数据库队列未接管这些任务。出站投递保持零尝试。
 - Redis 恢复连接后，等待真实领取冷却窗口结束。两节点同时扫描，各恢复一个队列项。独立 Worker 核对收件 ID 及原文，HTTP 收件端核对出站 ID、原文和 HMAC，最终队列为空。沿用既有共享缓存选举、具名队列连接及应用显式选配的回退机制。 [固定 Laravel 调度](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/scheduling.md#running-tasks-on-one-server) · [固定 Laravel 队列](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md)
 
-`tests/webhooks_topology_acceptance.py` 以 `OPENRUST_TEST_WEBHOOK_TOPOLOGY_OUTAGE=1` 启用本批路径。PostgreSQL 和 MySQL 使用既有隔离包装器，额外设置 `OPENRUST_TEST_WEBHOOK_TOPOLOGY_REDIS=1` 可验证 Redis 隔离断连。
+`tests/webhooks_topology_acceptance.py` 以 `TEST_WEBHOOK_TOPOLOGY_OUTAGE=1` 启用本批路径。PostgreSQL 和 MySQL 使用既有隔离包装器，额外设置 `TEST_WEBHOOK_TOPOLOGY_REDIS=1` 可验证 Redis 隔离断连。
 
 Rust 验收制品从 `c851d1e8a` 的隔离源码重新编译。PostgreSQL 18.7 和 MySQL 8.4.13 分别搭配 database 和 Redis 8.10.3 的四种配置均通过断连及原有拓扑用例，SQLite 单机回归通过。`openrust` 及两个 Webhook 包的格式检查、实际验收应用的严格 Clippy 和 Python 脚本语法检查均通过。该源码快照的全工作区格式检查报告既有差异，位于 `fortify/tests/two_factor_provider.rs`、`framework/src/database/events.rs` 和 `framework/src/queue/events.rs`。
 
