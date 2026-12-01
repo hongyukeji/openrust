@@ -230,4 +230,6 @@ Windows x64 的 Docker 29.9.3 使用仓库原 Dockerfile、冻结提交 6a7874a3
 
 含内嵌 Worker 自动恢复修复的九扩展镜像索引 `sha256:8833e1ee67e59cd5c488fe059e651bafabfc779e37e0ec780f4b74859ff0350f` 在 Windows x64 Docker Desktop 上补验打包。镜像配置为 `linux/arm64`，运行用户为 `10001:10001`。从实际镜像提取 11 份文件，逐份比较 SHA-256。项目许可证、第三方声明及 Webhook 收发包的许可与冻结源码一致，标准库版权报告与构建所用 Rust 1.95.0 镜像的原件一致。哈希及脚本见 `target/tmp/compose-managed-worker-restart/licenses.log` 和同目录的 `verify-licenses.ps1`。最终发布制品继续按 REL-V01 验收。[同一镜像的运行证据](extension-goal-gates.md#内嵌-worker-默认断连恢复修复)
 
+同一含 Worker 自动恢复修复的 ARM64 候选在 Windows x64 Docker Desktop 仿真环境下补验内嵌 Reverb。显式启用 Reverb，客户端通过回环端口完成 WebSocket 连接和订阅，签名发布请求获得成功响应，订阅者收到预期事件及数据。发送 SIGTERM 后容器退出 0。首轮遗漏 `REVERB_ENABLED=true`，补入后复验通过。日志见 `target/tmp/compose-managed-worker-restart/reverb.log` 和同目录的 `reverb-container.log`。
+
 在 Windows x64 的 Docker Desktop 中复用上述冻结镜像，以 Linux ARM64 仿真、禁用容器网络及独立 SQLite 完成迁移。每次调用启动新容器，通过 `webhook-client:inspect` 验证失败摘要、异常脱敏及尝试页，通过 `webhook-server:inspect --transport=1` 验证持久耗时。两端均验证其他范围不可读取，SQLite 导出一致。原计划验证 `pulse:check`，该九扩展镜像未启用 Pulse 与 Telescope，Artisan 命令清单已核对。Pulse 的 Linux 优化构建验收仍需包含两包的制品。日志见 `target/tmp/goal-extension-linux-current-release/pulse-vapor-dc48c929/`。
