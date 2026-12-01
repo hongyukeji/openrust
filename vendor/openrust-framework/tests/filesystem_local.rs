@@ -171,6 +171,45 @@ async fn stream_failures_and_cancellation_leave_existing_file_intact() {
 }
 
 #[cfg(windows)]
+fn assert_protected_windows_dacl(path: &std::path::Path) {
+    use std::{os::windows::io::AsRawHandle as _, ptr};
+    use windows_sys::Win32::{
+        Foundation::LocalFree,
+        Security::{
+            Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
+            DACL_SECURITY_INFORMATION, GetSecurityDescriptorControl, SE_DACL_PROTECTED,
+        },
+    };
+
+    let file = std::fs::File::open(path).unwrap();
+    let mut descriptor = ptr::null_mut();
+    // SAFETY: 文件句柄在调用期间有效，描述符由 Windows 分配。
+    let status = unsafe {
+        GetSecurityInfo(
+            file.as_raw_handle(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+            &mut descriptor,
+        )
+    };
+    assert_eq!(status, 0);
+    let mut flags = 0;
+    let mut revision = 0;
+    // SAFETY: 查询时描述符仍有效，结束后用匹配的分配器释放。
+    let success = unsafe {
+        let success = GetSecurityDescriptorControl(descriptor, &mut flags, &mut revision);
+        LocalFree(descriptor);
+        success
+    };
+    assert_ne!(success, 0);
+    assert_ne!(flags & SE_DACL_PROTECTED, 0, "{}", path.display());
+}
+
+#[cfg(windows)]
 #[tokio::test]
 async fn explicit_private_write_remains_readable_and_removable() {
     let root = Sandbox::new();
@@ -190,6 +229,7 @@ async fn explicit_private_write_remains_readable_and_removable() {
         disk.get_visibility("folder/hidden").await.unwrap(),
         Visibility::Private
     );
+    assert_protected_windows_dacl(&root.0.join("public/folder/hidden"));
     assert_eq!(
         disk.get("folder/hidden").await.unwrap().unwrap(),
         b"private"
@@ -199,6 +239,7 @@ async fn explicit_private_write_remains_readable_and_removable() {
         disk.get_visibility("folder/copy").await.unwrap(),
         Visibility::Private
     );
+    assert_protected_windows_dacl(&root.0.join("public/folder/copy"));
     assert!(disk.delete("folder/hidden").await.unwrap());
 }
 

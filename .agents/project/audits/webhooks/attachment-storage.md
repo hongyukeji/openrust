@@ -20,3 +20,5 @@ Windows x64、Rust 1.95.0 的 filesystem_local 六项测试、严格 Clippy 和 
 同批 PostgreSQL 18.7 和 MySQL 8.4.13 路由复验均退出 0。两库各通过 139 次真实 HTTP 和 86 次独立 Worker，其中附件阶段各执行七次 HTTP 和三次 Worker。Windows 夹具直接读取 DACL 验证继承保护及所有者和 SYSTEM 的访问项。跨库日志位于 target/tmp/webhook-recovery-win/private-acl-routes-final-postgres.log 和 private-acl-routes-final-mysql.log。
 
 当前 Windows x64 权限实现经 Rust 1.95.0 MSVC 单独编译复验。在同一目录中创建继承权限的对照文件，并用生产函数写入暂存附件。将附件重命名为最终名称后重新打开，Win32 `GetSecurityDescriptorControl` 确认私有附件带有 `SE_DACL_PROTECTED`，对照文件未设置该标志。私有权限识别与原始字节校验均通过。脚本和日志见 `target/tmp/webhook-recovery-win/windows-acl-replay.rs` 和 `windows-acl-rename-replay.log`。最终制品的 HTTP 与独立 Worker 仍按拓扑账本复验。 [Windows 安全描述符控制位](https://learn.microsoft.com/en-us/windows/win32/secauthz/security-descriptor-control)
+
+框架的 `filesystem_local` 回归现对最终私有文件及其副本直接断言 `SE_DACL_PROTECTED`。用 Rust 1.95.0 MSVC 将测试源码链接到现有 Windows 框架产物，重新执行该测试目标，6 项全部通过。链接前核对了缓存快照与当前文件系统实现和 Windows 权限模块的文件摘要，两份源码均一致。日志见 `target/tmp/webhook-recovery-win/filesystem-local-acl-tests.log`。
