@@ -2059,7 +2059,7 @@ async fn respond(
         return protocol.error(
             StatusCode::BAD_GATEWAY,
             "invalid_upstream_response",
-            "上游未返回有效 JSON",
+            &crate::localization::error("upstream_invalid_json", "上游未返回有效 JSON"),
         );
     };
     if matches!(

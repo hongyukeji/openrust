@@ -1,4 +1,5 @@
 {
+  "upstream_invalid_json": "Поставщик не вернул допустимый JSON.",
   "chat_inline_attachments_required": "Chat Completions принимает только файлы и аудио, встроенные в запрос.",
   "response_count_input_unsupported": "Входные данные для подсчёта выходят за пределы возможностей текущей модели.",
   "messages_inline_attachments_required": "Эта конечная точка поддерживает только запросы без состояния и встроенные вложения.",

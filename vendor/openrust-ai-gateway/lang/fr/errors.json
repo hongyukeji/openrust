@@ -1,4 +1,5 @@
 {
+  "upstream_invalid_json": "Le fournisseur n’a pas renvoyé de JSON valide.",
   "chat_inline_attachments_required": "Chat Completions accepte uniquement les fichiers et les données audio intégrés à la requête.",
   "response_count_input_unsupported": "L’entrée à compter dépasse le périmètre pris en charge par le modèle actuel.",
   "messages_inline_attachments_required": "Ce point d’accès accepte uniquement les requêtes sans état et les pièces jointes intégrées.",

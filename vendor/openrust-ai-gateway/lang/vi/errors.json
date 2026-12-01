@@ -1,4 +1,5 @@
 {
+  "upstream_invalid_json": "Nhà cung cấp không trả về JSON hợp lệ.",
   "chat_inline_attachments_required": "Chat Completions chỉ chấp nhận tệp và âm thanh đính kèm trực tiếp trong yêu cầu.",
   "response_count_input_unsupported": "Đầu vào cần đếm nằm ngoài phạm vi hỗ trợ của mô hình hiện tại.",
   "messages_inline_attachments_required": "Điểm cuối này chỉ hỗ trợ yêu cầu không lưu trạng thái và tệp đính kèm nội tuyến.",

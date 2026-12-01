@@ -1,4 +1,5 @@
 {
+  "upstream_invalid_json": "Il fornitore non ha restituito dati JSON validi.",
   "chat_inline_attachments_required": "Chat Completions accetta solo file e audio incorporati nella richiesta.",
   "response_count_input_unsupported": "L’input da conteggiare esula dall’ambito supportato dal modello attuale.",
   "messages_inline_attachments_required": "Questo endpoint accetta solo richieste senza stato e allegati incorporati.",

@@ -1,4 +1,5 @@
 {
+  "upstream_invalid_json": "Der Anbieter hat kein gültiges JSON zurückgegeben.",
   "chat_inline_attachments_required": "Chat Completions akzeptiert nur eingebettete Dateien und Audiodaten.",
   "response_count_input_unsupported": "Die Zähleingabe liegt außerhalb des vom aktuellen Modell unterstützten Umfangs.",
   "messages_inline_attachments_required": "Dieser Endpunkt unterstützt nur zustandslose Anfragen und eingebettete Anhänge.",

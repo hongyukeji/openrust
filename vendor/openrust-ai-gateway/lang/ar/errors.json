@@ -1,4 +1,5 @@
 {
+  "upstream_invalid_json": "لم يُرجع المزوّد بيانات JSON صالحة.",
   "chat_inline_attachments_required": "لا يقبل Chat Completions سوى الملفات والصوت المضمّنة في الطلب.",
   "response_count_input_unsupported": "يتجاوز مُدخل العد النطاق الذي يدعمه النموذج الحالي.",
   "messages_inline_attachments_required": "تدعم نقطة النهاية هذه الطلبات عديمة الحالة والمرفقات المضمّنة فقط.",

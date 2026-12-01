@@ -1120,7 +1120,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
 }
 
 #[tokio::test]
-async fn compact_localizes_invalid_upstream_responses() -> TestResult {
+async fn responses_localizes_invalid_upstream_responses() -> TestResult {
     use openrust::http::client::{Factory, Response};
 
     let mut app = TestApp::create(|builder| {
@@ -1130,7 +1130,7 @@ async fn compact_localizes_invalid_upstream_responses() -> TestResult {
             let mut values = config(base, env)?;
             values.get_mut("app").unwrap()["key"] = "01234567890123456789012345678901".into();
             values.get_mut("ai_gateway").unwrap()["models"]["public-responses"]["endpoints"] =
-                json!(["responses/compact"]);
+                json!(["responses", "responses/compact"]);
             Ok(values)
         })
     })?;
@@ -1140,6 +1140,13 @@ async fn compact_localizes_invalid_upstream_responses() -> TestResult {
     )?;
     app.boot().await?;
     app.app().make::<Factory>().await?.fake(|request| {
+        if request.url().path() == "/v1/responses" {
+            return Some(Ok(Response::new(
+                StatusCode::OK,
+                http::HeaderMap::new(),
+                "private upstream diagnostic",
+            )));
+        }
         assert_eq!(request.url().path(), "/v1/responses/compact");
         let body: Value =
             serde_json::from_slice(request.body().unwrap().as_bytes().unwrap()).unwrap();
@@ -1156,21 +1163,39 @@ async fn compact_localizes_invalid_upstream_responses() -> TestResult {
                 .to_string(),
         )))
     });
-    for (locale, message) in [
-        ("ja", "上流サービスは有効な圧縮コンテキストを返しませんでした。"),
-        ("fr", "Le fournisseur n’a pas renvoyé de contexte de compression valide."),
-        ("sv", "The upstream service did not return a valid compaction context."),
+    for (locale, compact_message, json_message) in [
+        (
+            "ja",
+            "上流サービスは有効な圧縮コンテキストを返しませんでした。",
+            "上流サービスは有効な JSON を返しませんでした。",
+        ),
+        (
+            "fr",
+            "Le fournisseur n’a pas renvoyé de contexte de compression valide.",
+            "Le fournisseur n’a pas renvoyé de JSON valide.",
+        ),
+        (
+            "sv",
+            "The upstream service did not return a valid compaction context.",
+            "The upstream service did not return valid JSON.",
+        ),
     ] {
-        let request = http::Request::post("/v1/responses/compact")
-            .header("authorization", "Bearer caller-fixture")
-            .header("accept-language", locale)
-            .header("content-type", "application/json")
-            .body(Body::from(json!({"model":"public-responses","input":"empty"}).to_string()))?;
-        let reply = app.call(request).await?;
-        assert_eq!(reply.status(), StatusCode::BAD_GATEWAY, "{locale}");
-        let error = reply.json::<Value>()?;
-        assert_eq!(error["error"]["code"], "invalid_upstream_response");
-        assert_eq!(error["error"]["message"], message);
+        for (path, message) in [
+            ("/v1/responses/compact", compact_message),
+            ("/v1/responses", json_message),
+        ] {
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer caller-fixture")
+                .header("accept-language", locale)
+                .header("content-type", "application/json")
+                .body(Body::from(json!({"model":"public-responses","input":"empty"}).to_string()))?;
+            let reply = app.call(request).await?;
+            assert_eq!(reply.status(), StatusCode::BAD_GATEWAY, "{path} {locale}");
+            let error = reply.json::<Value>()?;
+            assert_eq!(error["error"]["code"], "invalid_upstream_response");
+            assert_eq!(error["error"]["message"], message);
+            assert!(!String::from_utf8_lossy(reply.body()).contains("private upstream diagnostic"));
+        }
     }
     let valid = send(
         &mut app,

@@ -1,4 +1,5 @@
 {
+  "upstream_invalid_json": "上游未傳回有效 JSON",
   "chat_inline_attachments_required": "Chat Completions 僅接受內嵌檔案及音訊",
   "response_count_input_unsupported": "計數輸入超出目前模型支援的範圍",
   "messages_inline_attachments_required": "此端點僅支援無狀態請求及內嵌附件",
