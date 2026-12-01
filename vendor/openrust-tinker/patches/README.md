@@ -11,3 +11,9 @@ cargo build --locked --release -p evcxr_repl --bin evcxr
 ```
 
 用 `artisan tinker --engine <可执行文件路径> --execute '21 * 2'` 指定构建结果。Windows 的可执行文件为 `target/release/evcxr.exe`，其他平台为 `target/release/evcxr`。
+
+在项目根目录用 Python 3.9 或更新版本复跑单次求值验收。将 `ENGINE_PATH` 替换为兼容引擎路径。附加 `--artisan ARTISAN_PATH` 可经默认应用的真实 Artisan 入口运行。脚本为每个用例保留标准输出和错误输出。
+
+```sh
+python -B vendor/openrust-tinker/tests/execute_acceptance.py ENGINE_PATH target/tmp/tinker-execute-acceptance
+```
