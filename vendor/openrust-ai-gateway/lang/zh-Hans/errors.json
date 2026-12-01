@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "此端点不接收该压缩上下文",
+  "response_tools_unsupported": "当前模型不支持所请求的 Responses 工具",
   "response_compact_sync_required": "独立压缩仅支持同步响应",
   "response_compact_threshold_invalid": "context_management 须声明一个有效的压缩阈值",
   "response_compact_trigger_invalid": "压缩触发项须位于输入末尾且仅出现一次",

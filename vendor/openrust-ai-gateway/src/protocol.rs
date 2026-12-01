@@ -802,7 +802,10 @@ async fn relay_request(
         return protocol.error(
             StatusCode::BAD_REQUEST,
             "unsupported_state",
-            "此端点不接收该压缩上下文",
+            &crate::localization::error(
+                "response_compact_context_unsupported",
+                "此端点不接收该压缩上下文",
+            ),
         );
     }
     let alpha_search = if endpoint == TextEndpoint::AlphaSearch {
@@ -1001,7 +1004,10 @@ async fn relay_request(
                 return protocol.error(
                     StatusCode::BAD_REQUEST,
                     "unsupported_state",
-                    "当前模型不支持所请求的 Responses 工具",
+                    &crate::localization::error(
+                        "response_tools_unsupported",
+                        "当前模型不支持所请求的 Responses 工具",
+                    ),
                 );
             };
             native_responses_only |= native;

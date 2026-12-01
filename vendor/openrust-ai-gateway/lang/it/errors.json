@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "Questo endpoint non accetta questo contesto di compattazione.",
+  "response_tools_unsupported": "Il modello attuale non supporta gli strumenti Responses richiesti.",
   "response_compact_sync_required": "La compattazione autonoma supporta solo risposte sincrone.",
   "response_compact_threshold_invalid": "context_management deve specificare una soglia di compattazione valida.",
   "response_compact_trigger_invalid": "Il trigger di compattazione deve comparire una sola volta alla fine dell’input.",

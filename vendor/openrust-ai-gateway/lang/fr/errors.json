@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "Ce point d’accès n’accepte pas ce contexte de compression.",
+  "response_tools_unsupported": "Le modèle actuel ne prend pas en charge les outils Responses demandés.",
   "response_compact_sync_required": "La compression autonome accepte uniquement les réponses synchrones.",
   "response_compact_threshold_invalid": "context_management doit définir un seuil de compression valide.",
   "response_compact_trigger_invalid": "Le déclencheur de compression doit apparaître une seule fois, à la fin de l’entrée.",

@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "Эта конечная точка не принимает указанный контекст сжатия.",
+  "response_tools_unsupported": "Текущая модель не поддерживает запрошенные инструменты Responses.",
   "response_compact_sync_required": "Отдельная операция сжатия поддерживает только синхронные ответы.",
   "response_compact_threshold_invalid": "В context_management необходимо указать допустимый порог сжатия.",
   "response_compact_trigger_invalid": "Триггер сжатия должен встречаться ровно один раз в конце входных данных.",

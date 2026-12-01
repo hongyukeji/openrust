@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "Điểm cuối này không chấp nhận ngữ cảnh nén này.",
+  "response_tools_unsupported": "Mô hình hiện tại không hỗ trợ các công cụ Responses được yêu cầu.",
   "response_compact_sync_required": "Thao tác nén độc lập chỉ hỗ trợ phản hồi đồng bộ.",
   "response_compact_threshold_invalid": "context_management phải chỉ định ngưỡng nén hợp lệ.",
   "response_compact_trigger_invalid": "Trình kích hoạt nén phải xuất hiện đúng một lần ở cuối đầu vào.",

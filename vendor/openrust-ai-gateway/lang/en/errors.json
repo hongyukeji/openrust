@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "This endpoint does not accept this compaction context.",
+  "response_tools_unsupported": "The current model does not support the requested Responses tools.",
   "response_compact_sync_required": "Standalone compaction supports only synchronous responses.",
   "response_compact_threshold_invalid": "context_management must specify a valid compaction threshold.",
   "response_compact_trigger_invalid": "The compaction trigger must appear exactly once at the end of the input.",

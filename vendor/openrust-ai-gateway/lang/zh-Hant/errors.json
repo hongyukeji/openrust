@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "此端點不接受此壓縮上下文",
+  "response_tools_unsupported": "目前的模型不支援所請求的 Responses 工具",
   "response_compact_sync_required": "獨立壓縮僅支援同步回應",
   "response_compact_threshold_invalid": "context_management 須宣告有效的壓縮閾值",
   "response_compact_trigger_invalid": "壓縮觸發項須位於輸入末尾且僅出現一次",

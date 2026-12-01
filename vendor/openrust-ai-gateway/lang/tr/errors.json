@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "Bu uç nokta bu sıkıştırma bağlamını kabul etmez.",
+  "response_tools_unsupported": "Geçerli model, istenen Responses araçlarını desteklemez.",
   "response_compact_sync_required": "Bağımsız sıkıştırma yalnızca eşzamanlı yanıtları destekler.",
   "response_compact_threshold_invalid": "context_management geçerli bir sıkıştırma eşiği belirtmelidir.",
   "response_compact_trigger_invalid": "Sıkıştırma tetikleyicisi girdinin sonunda tam bir kez yer almalıdır.",

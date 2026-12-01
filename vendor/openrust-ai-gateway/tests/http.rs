@@ -976,7 +976,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         builder.with_providers(providers).with_config(|base, env| {
             let mut values = config(base, env)?;
             values.get_mut("ai_gateway").unwrap()["models"]["public-responses"]["endpoints"] =
-                json!(["responses", "responses/compact"]);
+                json!(["responses", "responses/compact", "responses/input_tokens"]);
             Ok(values)
         })
     })?;
@@ -1005,7 +1005,25 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
         (json!({"previous_response_id":"fixture"}), "response_stateless_required"),
         (json!({"background":true}), "response_stateless_required"),
     ];
-    let compaction_errors = [
+    let protocol_errors = [
+        (
+            "/v1/responses/input_tokens",
+            json!({"input":[{"type":"compaction","encrypted_content":"fixture"}]}),
+            "unsupported_state",
+            "response_compact_context_unsupported",
+        ),
+        (
+            "/v1/responses",
+            json!({"tools":[{"type":"file_search","vector_store_ids":["fixture"]}]}),
+            "unsupported_state",
+            "response_tools_unsupported",
+        ),
+        (
+            "/v1/responses",
+            json!({"input":[{"type":"tool_search_output","tools":[{"type":"file_search","vector_store_ids":["fixture"]}]}]}),
+            "unsupported_state",
+            "response_tools_unsupported",
+        ),
         (
             "/v1/responses/compact",
             json!({"stream":true}),
@@ -1045,7 +1063,7 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             .chain(compact.iter().map(|(fields, key)| {
                 ("/v1/responses/compact", fields, "unsupported_state", *key)
             }))
-            .chain(compaction_errors.iter().map(|(path, fields, code, key)| {
+            .chain(protocol_errors.iter().map(|(path, fields, code, key)| {
                 (*path, fields, *code, *key)
             }));
         for (path, fields, code, key) in requests {

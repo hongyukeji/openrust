@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "ปลายทางนี้ไม่รองรับบริบทการบีบอัดนี้",
+  "response_tools_unsupported": "โมเดลปัจจุบันไม่รองรับเครื่องมือ Responses ที่ขอ",
   "response_compact_sync_required": "การบีบอัดแบบแยกรองรับเฉพาะการตอบกลับแบบซิงโครนัส",
   "response_compact_threshold_invalid": "context_management ต้องระบุเกณฑ์การบีบอัดที่ถูกต้อง",
   "response_compact_trigger_invalid": "ตัวกระตุ้นการบีบอัดต้องปรากฏเพียงครั้งเดียวที่ท้ายอินพุต",

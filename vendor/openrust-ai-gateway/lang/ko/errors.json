@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "이 엔드포인트에서는 이 압축 컨텍스트를 사용할 수 없습니다.",
+  "response_tools_unsupported": "현재 모델은 요청한 Responses 도구를 지원하지 않습니다.",
   "response_compact_sync_required": "독립 압축은 동기 응답만 지원합니다.",
   "response_compact_threshold_invalid": "context_management에 유효한 압축 임계값을 지정해야 합니다.",
   "response_compact_trigger_invalid": "압축 트리거는 입력 끝에 한 번만 지정해야 합니다.",

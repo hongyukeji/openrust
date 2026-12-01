@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "لا تقبل نقطة النهاية هذه سياق الضغط المحدد.",
+  "response_tools_unsupported": "لا يدعم النموذج الحالي أدوات Responses المطلوبة.",
   "response_compact_sync_required": "يدعم الضغط المستقل الاستجابات المتزامنة فقط.",
   "response_compact_threshold_invalid": "يجب أن يحدد context_management حدًا صالحًا للضغط.",
   "response_compact_trigger_invalid": "يجب أن يظهر مشغّل الضغط مرة واحدة فقط في نهاية المدخلات.",

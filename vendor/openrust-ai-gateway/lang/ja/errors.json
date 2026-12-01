@@ -1,4 +1,6 @@
 {
+  "response_compact_context_unsupported": "このエンドポイントでは、この圧縮コンテキストを使用できません。",
+  "response_tools_unsupported": "現在のモデルは、指定された Responses ツールをサポートしていません。",
   "response_compact_sync_required": "独立した圧縮エンドポイントは同期レスポンスのみをサポートします。",
   "response_compact_threshold_invalid": "context_management には有効な圧縮しきい値を指定してください。",
   "response_compact_trigger_invalid": "圧縮トリガーは入力の末尾に一度だけ指定してください。",
