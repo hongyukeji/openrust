@@ -1,4 +1,5 @@
 {
+  "response_usage_storage_failed": "ขณะนี้ไม่สามารถบันทึกข้อมูลการใช้งานของการตอบกลับเบื้องหลังได้",
   "upstream_timeout": "คำขอไปยังผู้ให้บริการหมดเวลา",
   "upstream_connection_failed": "เชื่อมต่อกับผู้ให้บริการไม่สำเร็จ",
   "response_background_boolean": "background ต้องเป็นค่าบูลีน",

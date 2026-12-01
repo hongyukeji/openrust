@@ -4350,6 +4350,29 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     let id = created["id"].as_str().unwrap();
     assert_ne!(id, "resp_fixture");
     if cancellation {
+        let db = app
+            .app()
+            .make::<openrust::database::DatabaseManager>()
+            .await?
+            .connection(None)?;
+        db.unprepared("ALTER TABLE ai_gateway_usage RENAME TO gateway_usage_fixture")
+            .await?;
+        let failed_delete = http::Request::delete(format!("/v1/responses/{id}"))
+            .header("authorization", token.unwrap())
+            .header("accept-language", "ja")
+            .body(Body::empty())?;
+        let unavailable = app.call(failed_delete).await;
+        db.unprepared("ALTER TABLE gateway_usage_fixture RENAME TO ai_gateway_usage")
+            .await?;
+        let unavailable = unavailable?;
+        assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let error = unavailable.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "usage_unavailable");
+        assert_eq!(
+            error["error"]["message"],
+            "バックグラウンドレスポンスの使用量を現在保存できません。"
+        );
+
         let pending_delete = http::Request::delete(format!("/v1/responses/{id}"))
             .header("authorization", token.unwrap())
             .header("accept-language", "ja")

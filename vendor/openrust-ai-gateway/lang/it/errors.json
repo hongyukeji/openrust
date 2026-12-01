@@ -1,4 +1,5 @@
 {
+  "response_usage_storage_failed": "Al momento non è possibile salvare i dati di utilizzo della risposta in background.",
   "upstream_timeout": "La richiesta al fornitore è scaduta.",
   "upstream_connection_failed": "La connessione al fornitore non è riuscita.",
   "response_background_boolean": "background deve essere un valore booleano.",

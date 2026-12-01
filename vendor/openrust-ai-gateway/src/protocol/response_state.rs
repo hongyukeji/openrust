@@ -1039,7 +1039,7 @@ fn storage_error() -> HttpResult {
     PROTOCOL.error(
         StatusCode::SERVICE_UNAVAILABLE,
         "usage_unavailable",
-        "后台响应用量暂无法持久化",
+        &crate::localization::error("response_usage_storage_failed", "后台响应用量暂无法持久化"),
     )
 }
 

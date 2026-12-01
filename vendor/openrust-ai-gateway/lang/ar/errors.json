@@ -1,4 +1,5 @@
 {
+  "response_usage_storage_failed": "يتعذر مؤقتًا حفظ بيانات استخدام الاستجابة في الخلفية.",
   "upstream_timeout": "انتهت مهلة الطلب إلى المزوّد.",
   "upstream_connection_failed": "تعذّر الاتصال بالمزوّد.",
   "response_background_boolean": "يجب أن تكون background قيمة منطقية.",

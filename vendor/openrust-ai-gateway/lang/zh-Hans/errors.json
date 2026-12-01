@@ -1,4 +1,5 @@
 {
+  "response_usage_storage_failed": "后台响应用量暂无法持久化",
   "upstream_timeout": "上游请求超时",
   "upstream_connection_failed": "上游连接失败",
   "response_background_boolean": "background 须为布尔值",

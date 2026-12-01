@@ -1,4 +1,5 @@
 {
+  "response_usage_storage_failed": "Les données d’utilisation de la réponse en arrière-plan ne peuvent pas être enregistrées pour le moment.",
   "upstream_timeout": "Le délai de la requête au fournisseur a expiré.",
   "upstream_connection_failed": "La connexion au fournisseur a échoué.",
   "response_background_boolean": "background doit être un booléen.",

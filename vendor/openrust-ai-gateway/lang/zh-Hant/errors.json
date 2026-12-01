@@ -1,4 +1,5 @@
 {
+  "response_usage_storage_failed": "目前無法儲存背景回應的用量",
   "upstream_timeout": "上游請求逾時",
   "upstream_connection_failed": "上游連線失敗",
   "response_background_boolean": "background 須為布林值",

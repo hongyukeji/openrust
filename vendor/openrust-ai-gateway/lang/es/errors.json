@@ -1,4 +1,5 @@
 {
+  "response_usage_storage_failed": "Por el momento no se puede guardar el uso de la respuesta en segundo plano.",
   "upstream_timeout": "La solicitud al proveedor agotó el tiempo de espera.",
   "upstream_connection_failed": "Falló la conexión con el proveedor.",
   "response_background_boolean": "background debe ser un valor booleano.",
