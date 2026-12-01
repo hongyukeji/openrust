@@ -72,6 +72,8 @@ Windows x64 的固定 Evcxr 0.21.1 制品在独立求值工作区中验证了历
 
 可选 `openrust-tinker` 包经包发现注册 `artisan tinker`。开发者可用 `--workspace` 指定已配置的独立 Cargo 求值工作区，用 `--engine` 选择 Evcxr 可执行文件。Linux AMD64 Release 的命令验收覆盖包发现、缺失工作区报错、应用根目录及求值目录传递、`--plain` 参数、继承标准输入与子进程退出码 17。验收替身首轮收到 PowerShell 写入的 CRLF，按行协议处理行尾后通过。证据见 `target/tmp/tinker-artisan-entry/verify-retry.log`。工作区生成、真实引擎、应用模型和终端行为继续按下节验收。
 
+Linux AMD64 Release 使用 Rust 1.95.0，经实际 `artisan tinker` 启动从固定源码构建且包含历史保存修复的 Evcxr 0.21.1。隔离工作区的 `prelude.rs` 初始化变量，两个后续输入分别更新及读取，结果为 42。执行 `:quit` 以状态 0 退出，两条输入各保存一次。首轮动态加载缺少工具链的 `libstd`，将 `rustc --print target-libdir` 加入验收进程的 `LD_LIBRARY_PATH` 后通过。脚本与结果见 `target/tmp/tinker-artisan-entry/real-repl.sh` 和 `real-repl-retry.log`。本轮使用标准输入逐行模式，终端信号、自动工作区配置和真实应用模型接续仍待验收。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
