@@ -491,7 +491,8 @@ def exercise(binary, env, log, receiver, driver, sql):
         def finish(identifier):
             enqueue(identifier)
             command(*worker)
-            assert read(identifier) == "succeeded\t1"
+            state = read(identifier)
+            assert state == "succeeded\t1", (identifier, state, attempts(identifier))
             update(identifier, "deadline=1")
 
         scope_hash = hashlib.sha256(SCOPE.encode()).hexdigest()
@@ -661,7 +662,8 @@ def exercise(binary, env, log, receiver, driver, sql):
         pending = submit("retry")
         enqueue(pending)
         command(*worker)
-        assert read(pending) == "pending\t1"
+        pending_state = read(pending)
+        assert pending_state == "pending\t1", (pending, pending_state, attempts(pending))
         for identifier in (winner, loser, pending):
             age(identifier)
 
@@ -991,7 +993,10 @@ def exercise(binary, env, log, receiver, driver, sql):
         succeeded_id, = [identifier for identifier in first["delivery_ids"] if read(identifier) == "succeeded\t1"]
         verify_requests(first, ["/receiver", "/receiver?endpoint=backup"])
         update(pending_id, "available_at=0")
-        assert '"succeeded"' in send(pending_id)
+        retry_output = send(pending_id)
+        assert '"succeeded"' in retry_output, (
+            pending_id, retry_output, read(pending_id), attempts(pending_id)
+        )
         assert attempts(succeeded_id) == "1\tsucceeded\t204"
         assert attempts(pending_id) == "1\thttp_failure\t503\n2\tsucceeded\t204"
         verify_requests(first, ["/receiver", "/receiver?endpoint=backup", "/receiver?endpoint=backup"])
