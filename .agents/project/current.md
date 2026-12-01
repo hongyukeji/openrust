@@ -6,6 +6,8 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 
 ## 正在推进与等待条件
 
+- Windows x64 Docker Desktop 已使用 `ae9daeff4` 的 Linux ARM64 九扩展 Release 复验内嵌 Worker 断连重试。Redis 异常退出期间 HTTP 持续响应，同一 Worker 在 Redis 恢复后实际处理了一条内容审核恢复任务。[Compose 复验](audits/extension-goal-gates.md#内嵌-worker-断连重试)
+
 - Windows x64 实机已完成 `d50065ec2` 九扩展候选 ZIP 验收，Docker Desktop 已用固定 Linux ARM64 镜像验收 Compose。Redis 断连修复 `895e60019` 和仓库回归 `3904d5b9f` 分别在带修复的独立 Release 上验收。Windows 服务管理器自动拉起、无编译工具链的干净系统及最终交付组合仍待验证。[实机验收账本](audits/extension-goal-gates.md#实机与测试账号就绪复查)
 
 - 2026-11-27 Windows 接续完成 Controllers 固定教程 30 节。默认嵌套关系推断、中间件与授权属性、单例、多服务注入和生成器的实际验收见[账本](audits/controllers-tutorial/README.md)。Tinker 历史候选在本机缺失，Windows 完整应用动态库触及 PE 65535 导出上限。固定引擎和隔离求值已验，完整 Artisan 接线继续跟踪。[Tinker 接续计划](plans/tinker-native-repl.md)

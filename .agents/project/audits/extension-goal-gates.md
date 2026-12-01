@@ -41,6 +41,12 @@ PostgreSQL 18.7、MySQL 8.4.13、Redis 8.12.0 和 Nginx 1.30.8 就绪。应用�
 
 复用 `6a7874a3c` 候选验证 HTTP 与队列 Worker 分进程的 Compose 拓扑。应用设置 `APP_DISABLED_RUNNERS=queue`，由独立 Artisan 执行数据库 Worker。Redis 8.12.0 收到 SIGKILL 并以状态 137 退出，在重新启动 Redis 前，直连和经 Nginx 访问 `/up`、`/`、`/api` 的六次检查均返回 200。应用与 Nginx 进程启动时间均保持原值。AOF 重放恢复队列暂停标记，独立 Artisan 恢复队列并删除标记，随后 Worker 单次执行成功。配置与路由缓存前后、故障期间及恢复后共 24 次 HTTP 检查通过。MySQL 8.4.13 初次迁移 58 项，恢复后无待执行迁移，应用以状态 0 关停。隔离容器和网络已回收。脚本及日志见 `target/tmp/compose-windows-redis-crash-separate-worker/`。最终候选的内嵌 Worker 断连复验继续按上一条记录推进。
 
+#### 内嵌 Worker 断连重试
+
+在 Windows x64 Docker Desktop 上，以仓库生产 Dockerfile 和 Rust 1.95.0 从冻结提交 `ae9daeff400c03f5e070daf1f78c873d0055efd0` 锁定构建 Linux ARM64 九扩展 Release。镜像索引为 `sha256:b731b77ee3ccb89a936102f5adc5d341c428e1e6257c8478a3422a4c60200eb5`。在 ARM64 仿真容器中以 `QUEUE_WORKER_STOP_ON_LOST_CONNECTION=false`、MySQL 8.4.13 数据库队列与 Redis 8.12.0 缓存验证内嵌 Worker。Redis 强制退出 137 后，确认 Worker 报告新的存储错误，Redis 离线期间的六次 HTTP 请求均返回 200。应用和 Nginx 进程启动时间保持原值。
+
+Redis 重新启动后，AOF 重放恢复队列暂停标记，独立 Artisan 恢复队列并删除该标记。随后 `moderation:recover` 派发一条真实数据库任务，原内嵌 Worker 将审核推进到 `Expired`、版本 `2`，待处理和失败队列均为空。旧镜像上的无故障对照也通过同一任务探针。本批 24 次 HTTP 请求均返回 200，MySQL 的 58 项迁移重复执行无待办，应用以状态 0 关停，隔离容器和网络均已回收。构建、无故障对照和运行证据见 `target/tmp/compose-fixed-worker-release/`。本批覆盖禁用断连退出的配置，最终交付快照及其余平台仍按 REL-V01 验收。
+
 ### Windows x64 原生九扩展候选制品
 
 在 Windows 11 x64 实机上，用 Rust 1.95.0 MSVC、锁定依赖和固定提交 `d50065ec27cb935e6a7d981d9acab063c0258da2` 完成九扩展独立 Release 构建。ZIP 完整性、AMD64 PE 标头、可执行文件及 11 份许可文件的哈希核对均通过。PE 导入包含 `VCRUNTIME140.dll` 和 UCRT 系统接口。
