@@ -94,6 +94,8 @@ Windows x64 的模型夹具在 `b27bb1cdd` 低优化 Artisan 和 Evcxr 0.21.1 �
 
 Windows x64 使用上游 Evcxr 0.21.1 制品复核单次求值的状态。六个独立进程均返回 0。IDE 模式把普通表达式与发生 panic 的表达式都标为 U+0091，把类型错误、求值进程退出和未知命令标为 U+0092。用户代码也可在标准输出中打印这两个字符。单次求值需要从引擎取得独立于普通输出的错误状态，并保留交互模式的 panic 恢复行为。测试脚本与结果见 `target/tmp/tinker-artisan-win/verify-evcxr-ide-status.py` 和 `verify-evcxr-upstream-ide-status-recheck.log`。
 
+Windows x64 另用真实 Artisan 和上游 Evcxr 0.21.1 验证默认工作区的并发行为。第一个会话持有历史锁时，第二个进程收到 `session.lock` 错误并退出。第一个会话继续求值后经 EOF 正常退出，随后新会话成功取得锁。两次成功输入在同一历史文件中各保存一次，临时求值目录均已清理。脚本及结果见 `target/tmp/tinker-artisan-win/verify-session-lock.py` 和同名日志。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
