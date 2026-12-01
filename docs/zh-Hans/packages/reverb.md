@@ -83,29 +83,3 @@ echo.channel("news").listen(".article.updated", event => console.log(event))
 `reverb` Cargo 特性也注册 `pusher` 广播驱动。设置 `BROADCAST_CONNECTION=pusher`、`PUSHER_APP_ID`、`PUSHER_APP_KEY`、`PUSHER_APP_SECRET` 和 `PUSHER_APP_CLUSTER`。默认发布端点为 `https://api-{cluster}.pusher.com:443`。连接兼容 Pusher 的测试端点时，可覆盖 `PUSHER_HOST`、`PUSHER_PORT` 和 `PUSHER_SCHEME`。
 
 使用托管 Pusher Channels 时，将 Echo 的 `broadcaster` 设为 `"pusher"`，并传入公开 Key 与 Cluster。私有和在线频道仍通过应用的 `/broadcasting/auth` 和频道规则授权。
-
-## 聊天室起步页 {#chat-starter}
-
-应用启用 `chat` Cargo feature 后提供 `/chat` 和配套 JSON 接口。使用应用现有的 Web 会话登录。如果尚未接入登录，可先安装并配置 [Fortify](fortify.md)。给应用运行 `artisan migrate` 后，用以下环境配置启动本地 HTTP 与 Reverb 监听器。示例凭据仅供本机开发。
-
-```dotenv
-REVERB_ENABLED=true
-BROADCAST_CONNECTION=reverb
-REVERB_APP_ID=chat-dev
-REVERB_APP_KEY=chat-dev-key
-REVERB_APP_SECRET=chat-dev-secret
-REVERB_HOST=127.0.0.1
-REVERB_PORT=8080
-REVERB_SCHEME=http
-```
-
-在浏览器登录后打开 `/chat`。登录用户可创建和进入公共房间，搜索用户并发送一对一文字消息。平台可运行 `artisan chat:send <用户ID> "<消息>"`，收件人在页面的「平台消息」中查看。三类消息均有持久历史。页面从固定版本的 pusher-js 接收 WebSocket 提示，连接恢复后重新查询历史，并定时补查。
-
-| 入口 | 行为 |
-| --- | --- |
-| `GET /chat/directory?q=...` | 搜索登录用户可见的房间和用户名 |
-| `POST /chat/rooms` | 以 JSON `name` 创建公共房间 |
-| `GET /chat/messages/{kind}/{id}?before=...` | 读取房间、私信或当前用户的平台消息。类型为 `room`、`direct` 或 `platform` |
-| `POST /chat/messages/{kind}/{id}` | 以 JSON `body` 发送房间消息或私信 |
-
-HTTP 接口使用现有 Web 会话，写入请求需发送 CSRF 头。部署多节点时共用应用数据库、会话和 Reverb 凭据，配置同一个 Redis 地址即可自动启用跨节点广播。

@@ -14,8 +14,6 @@ mod compiled {
 }
 
 pub(crate) fn register(artisan: &mut Artisan) -> Result<(), ConsoleError> {
-    #[cfg(feature = "chat")]
-    crate::app::chat::register_command(artisan)?;
     for command in compiled::entries() {
         command(artisan)?;
     }

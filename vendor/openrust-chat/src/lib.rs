@@ -1,54 +1,134 @@
 use openrust::{
     auth::Auth,
-    broadcasting::{BroadcastResult, ChannelAuthorization, ChannelParameters, PrivateChannel},
-    console::{
-        Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output,
-    },
-    contracts::auth::Authenticatable,
+    broadcasting::PrivateChannel,
+    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     database::{Row, Value},
     foundation::Application,
     http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode, abort},
     routing::{RedirectOptions, RoutingError},
-    support::facades::{Broadcast, Config, Db, Redirect, Route},
-    view::view,
+    support::facades::{
+        Artisan as ArtisanFacade, Broadcast, Config, Date, Db, Redirect, Route, Session, View,
+    },
+    support::{ProviderResult, ServiceProvider},
+    view::ViewData,
 };
 use serde_json::{Value as Json, json};
 
 type Reply<'a> = HttpFuture<'a, Result<Response, HttpError>>;
 
-pub(crate) fn routes() -> Result<(), RoutingError> {
-    Route::get("/chat", page)?.name("chat")?;
-    Route::get("/chat/directory", directory)?;
-    Route::post("/chat/rooms", create_room)?;
-    Route::get("/chat/messages/{kind}/{id}", history)?;
-    Route::post("/chat/messages/{kind}/{id}", send)?;
+#[path = "../database/migrations/2026_12_01_000000_create_chat_tables.rs"]
+mod migration;
+
+/// 注册聊天室的路由、迁移和命令。
+pub struct ChatServiceProvider;
+
+pub fn package_providers() -> Vec<Box<dyn ServiceProvider>> {
+    vec![Box::new(ChatServiceProvider)]
+}
+
+impl ServiceProvider for ChatServiceProvider {
+    fn boot<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+        Box::pin(async move { boot(self, app).await })
+    }
+}
+
+async fn boot(provider: &impl ServiceProvider, app: &Application) -> ProviderResult {
+    use openrust::database::migrations::MigrationEntry;
+    const MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
+        "database/migrations/2026_12_01_000000_create_chat_tables.rs",
+        &migration::Definition,
+    )];
+    provider.load_migrations_from(app, MIGRATIONS).await?;
+    provider.load_routes_from(app, routes)?;
+    provider.commands(app, register_command);
     Ok(())
 }
 
-pub(crate) fn channels() -> BroadcastResult<()> {
-    Broadcast::channel(
-        "chat.users.{id}",
-        |user: &dyn Authenticatable, params: &ChannelParameters| {
-            Ok(
-                if params.get("id") == Some(&user.get_auth_identifier().to_string()) {
-                    ChannelAuthorization::Allowed
-                } else {
-                    ChannelAuthorization::Denied
-                },
+fn routes() -> Result<(), RoutingError> {
+    Route::get("/chat", page)?
+        .middleware_name("web")?
+        .name("chat")?;
+    Route::get("/chat/client.js", asset)?;
+    Route::post("/chat/broadcasting/auth", authorize_channel)?.middleware_name("web")?;
+    Route::get("/chat/directory", directory)?.middleware_name("web")?;
+    Route::post("/chat/rooms", create_room)?.middleware_name("web")?;
+    Route::get("/chat/messages/{kind}/{id}", history)?.middleware_name("web")?;
+    Route::post("/chat/messages/{kind}/{id}", send)?.middleware_name("web")?;
+    Ok(())
+}
+
+fn asset(_: &mut Request) -> Reply<'_> {
+    Box::pin(async {
+        Ok(Response::from(include_str!("../resources/pusher.min.js"))
+            .header(
+                "content-type".parse().expect("valid header name"),
+                "text/javascript; charset=utf-8".parse()?,
             )
-        },
-    )?;
-    Broadcast::channel(
-        "chat.rooms.{id}",
-        |_: &dyn Authenticatable, params: &ChannelParameters| {
-            Ok(if params.get("id").and_then(|id| parse_id(id)).is_some() {
-                ChannelAuthorization::Allowed
-            } else {
-                ChannelAuthorization::Denied
-            })
-        },
-    )
+            .header(
+                "cache-control".parse().expect("valid header name"),
+                "public, max-age=86400".parse()?,
+            ))
+    })
+}
+
+fn authorize_channel(request: &mut Request) -> Reply<'_> {
+    Box::pin(async move {
+        let user = current_user(request).await?;
+        let input = request.get_payload().await?;
+        let channel = input["channel_name"]
+            .as_str()
+            .ok_or(HttpError::InvalidRequest)?;
+        let socket = input["socket_id"]
+            .as_str()
+            .filter(|socket| valid_socket_id(socket))
+            .ok_or(HttpError::InvalidRequest)?;
+
+        let allowed = if let Some(id) = channel.strip_prefix("private-chat.users.") {
+            id == user.to_string()
+        } else if let Some(id) = channel.strip_prefix("private-chat.rooms.") {
+            match parse_id(id).filter(|value| value.to_string() == id) {
+                Some(id) => {
+                    Db::table("chat_rooms")?
+                        .use_write_pdo()
+                        .r#where("id", "=", id)
+                        .exists()
+                        .await?
+                }
+                None => false,
+            }
+        } else {
+            false
+        };
+        if !allowed {
+            return Err(HttpError::AuthorizationDenied("无权订阅该聊天频道".into()));
+        }
+
+        let key = Config::string("broadcasting.connections.reverb.key")?;
+        let secret = Config::string("broadcasting.connections.reverb.secret")?;
+        if key.is_empty() || secret.is_empty() {
+            return Err(HttpError::Internal {
+                source: std::io::Error::other("缺少 Reverb 应用凭据").into(),
+            });
+        }
+        let signature = openrust_reverb::protocols::pusher::signatures::sign_channel(
+            secret.as_bytes(),
+            socket,
+            channel,
+            None,
+        );
+        Response::json(
+            StatusCode::OK,
+            json!({"auth": format!("{key}:{signature}")}),
+        )
+    })
+}
+
+fn valid_socket_id(socket: &str) -> bool {
+    socket.split_once('.').is_some_and(|(first, second)| {
+        [first, second].iter().all(|part| {
+            !part.is_empty() && part.len() <= 20 && part.bytes().all(|byte| byte.is_ascii_digit())
+        })
+    })
 }
 
 fn parse_id(value: &str) -> Option<i64> {
@@ -80,30 +160,38 @@ fn page(request: &mut Request) -> Reply<'_> {
             }
             Err(error) => return Err(error),
         };
-        let page = view("chat")
-            .with("user_id", user.to_string())
-            .with(
-                "reverb_key",
-                Config::string_or("broadcasting.connections.reverb.key", ""),
-            )
-            .with(
-                "reverb_host",
-                Config::string_or("broadcasting.connections.reverb.options.host", ""),
-            )
-            .with(
-                "reverb_path",
-                Config::string_or("broadcasting.connections.reverb.options.path", ""),
-            )
-            .with(
-                "reverb_port",
+        let data = ViewData::from_iter([
+            ("user_id".into(), user.to_string().into()),
+            (
+                "csrf_token".into(),
+                Session::token()?.unwrap_or_default().into(),
+            ),
+            (
+                "reverb_key".into(),
+                Config::string_or("broadcasting.connections.reverb.key", "").into(),
+            ),
+            (
+                "reverb_host".into(),
+                Config::string_or("broadcasting.connections.reverb.options.host", "").into(),
+            ),
+            (
+                "reverb_path".into(),
+                Config::string_or("broadcasting.connections.reverb.options.path", "").into(),
+            ),
+            (
+                "reverb_port".into(),
                 Config::get("broadcasting.connections.reverb.options.port")?
                     .and_then(|value| value.as_u64())
                     .unwrap_or(443)
-                    .to_string(),
-            );
-        let mut headers = HeaderMap::new();
-        headers.insert("cache-control", "no-store".parse()?);
-        Response::view(StatusCode::OK, page, headers, request).await
+                    .to_string()
+                    .into(),
+            ),
+        ]);
+        let html = View::render_inline(include_str!("../resources/chat.blade.html"), &data)?;
+        Ok(Response::from(html).header(
+            "cache-control".parse().expect("valid header name"),
+            "no-store".parse()?,
+        ))
     })
 }
 
@@ -309,7 +397,13 @@ async fn store_message(
     sender: Option<i64>,
     body: &str,
 ) -> Result<Json, HttpError> {
-    let sent_at = jiff::Timestamp::now().to_string();
+    let sent_at = Date::now(None)
+        .map_err(|error| HttpError::Internal {
+            source: Box::new(error),
+        })?
+        .as_date_time()
+        .timestamp()
+        .to_string();
     let id = Db::table("chat_messages")?
         .insert_get_id(
             [
@@ -342,8 +436,8 @@ async fn store_message(
     )
 }
 
-pub(crate) fn register_command(artisan: &mut Artisan) -> Result<(), ConsoleError> {
-    artisan.add_command(Box::new(PlatformMessage(CommandDefinition::new(
+fn register_command() -> Result<(), ConsoleError> {
+    ArtisanFacade::add(Box::new(PlatformMessage(CommandDefinition::new(
         clap::Command::new("chat:send")
             .about("向指定用户发送平台消息")
             .arg(clap::Arg::new("user").required(true))

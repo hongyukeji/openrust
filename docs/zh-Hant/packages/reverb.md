@@ -83,9 +83,3 @@ echo.channel("news").listen(".article.updated", event => console.log(event))
 `reverb` Cargo 特性也會註冊 `pusher` 廣播驅動。設定 `BROADCAST_CONNECTION=pusher`、`PUSHER_APP_ID`、`PUSHER_APP_KEY`、`PUSHER_APP_SECRET` 和 `PUSHER_APP_CLUSTER`。預設發布端點為 `https://api-{cluster}.pusher.com:443`。連接相容 Pusher 的測試端點時，可覆寫 `PUSHER_HOST`、`PUSHER_PORT` 和 `PUSHER_SCHEME`。
 
 使用託管 Pusher Channels 時，將 Echo 的 `broadcaster` 設為 `"pusher"`，並傳入公開 Key 和 Cluster。私人與在線頻道仍透過應用程式的 `/broadcasting/auth` 和頻道規則授權。
-
-## 聊天室起步頁 {#chat-starter}
-
-啟用應用程式的 `chat` Cargo feature，設定既有的 Web 登入並執行應用程式遷移。設定 `REVERB_ENABLED=true`、`BROADCAST_CONNECTION=reverb`、應用程式憑證與 Reverb 公開位址。登入後從歡迎頁開啟 `/chat`，即可使用公開房間、一對一文字私訊、平台訊息與歷史分頁。
-
-平台可用 `artisan chat:send <使用者ID> "<訊息>"` 發送訊息。用戶端可以呼叫 `GET /chat/directory`、`POST /chat/rooms`，以及 `GET` 或 `POST /chat/messages/{kind}/{id}`。請求沿用 Web 工作階段，寫入需提供 CSRF 權杖。多節點共用應用程式資料庫、工作階段、Reverb 憑證與 Redis 端點。重新連線後會從資料庫補查訊息。

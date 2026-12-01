@@ -50,14 +50,14 @@
     <div class="toolbar"><h2 id="title">平台消息</h2><button id="older" type="button" hidden>更早的消息</button></div>
     <ol id="messages" aria-label="消息列表"></ol>
     <form id="compose" hidden>
-      @csrf
+      <input type="hidden" name="_token" value="{{ $csrf_token }}">
       <textarea name="body" aria-label="消息内容" placeholder="输入消息" rows="2" maxlength="2000" required></textarea>
       <button type="submit">发送</button>
     </form>
     <p id="error" role="status"></p>
   </section>
 </main>
-<script src="/vendor/chat/pusher.min.js" integrity="sha384-yz6oLe92Sren05O3WPhu8DK05E9PEkh7kTQJ819acmwKwcCMwJXGu9Kta5wYhfaJ"></script>
+<script src="/chat/client.js" integrity="sha384-yz6oLe92Sren05O3WPhu8DK05E9PEkh7kTQJ819acmwKwcCMwJXGu9Kta5wYhfaJ"></script>
 <script>
   const byId = (id) => document.getElementById(id);
   const { user, key, host, port, path } = document.body.dataset;
@@ -221,7 +221,7 @@
       wsPath: path,
       forceTLS: location.protocol === "https:",
       enabledTransports: ["ws", "wss"],
-      channelAuthorization: { endpoint: "/broadcasting/auth", headers: { "X-CSRF-TOKEN": csrf } },
+      channelAuthorization: { endpoint: "/chat/broadcasting/auth", headers: { "X-CSRF-TOKEN": csrf } },
     });
     pusher.connection.bind("state_change", ({ current }) => {
       byId("connection").textContent = current === "connected" ? "实时连接" : "正在重连 · 定时刷新";

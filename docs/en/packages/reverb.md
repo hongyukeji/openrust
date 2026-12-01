@@ -83,9 +83,3 @@ Use `echo.private("orders.42")` for private channels and `echo.join("rooms.42")`
 The `reverb` Cargo feature also registers the `pusher` broadcast driver. Set `BROADCAST_CONNECTION=pusher`, `PUSHER_APP_ID`, `PUSHER_APP_KEY`, `PUSHER_APP_SECRET`, and `PUSHER_APP_CLUSTER`. The default publishing endpoint is `https://api-{cluster}.pusher.com:443`. A Pusher-compatible test endpoint can override `PUSHER_HOST`, `PUSHER_PORT`, and `PUSHER_SCHEME`.
 
 For hosted Pusher Channels, configure Echo with `broadcaster: "pusher"`, the public key, and the cluster. Use the application's `/broadcasting/auth` and channel rules for private and presence subscriptions.
-
-## Chat starter {#chat-starter}
-
-Enable the application's `chat` Cargo feature, configure the existing web login, and run application migrations. Set `REVERB_ENABLED=true`, `BROADCAST_CONNECTION=reverb`, the Reverb credentials, and its public address. Sign in and open `/chat` from the welcome page to use rooms, direct text messages, platform messages, and paginated history.
-
-Use `artisan chat:send <user-id> "<message>"` for platform messages. Clients use `GET /chat/directory`, `POST /chat/rooms`, and `GET` or `POST /chat/messages/{kind}/{id}`. Requests use the web session and writes require a CSRF token. For multiple nodes, share the application database, sessions, Reverb credentials, and Redis endpoint. After reconnecting, clients fetch history from the database.

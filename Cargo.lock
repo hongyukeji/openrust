@@ -6174,6 +6174,7 @@ dependencies = [
  "openrust-ai",
  "openrust-ai-gateway",
  "openrust-cashier",
+ "openrust-chat",
  "openrust-content-moderation",
  "openrust-evm-wallet-vanity",
  "openrust-fortify",
@@ -6296,6 +6297,17 @@ dependencies = [
  "tokio",
  "url",
  "zeroize",
+]
+
+[[package]]
+name = "openrust-chat"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "openrust-framework",
+ "openrust-reverb",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

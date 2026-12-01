@@ -8,10 +8,7 @@ pub(crate) fn create_application() -> Result<Application, Box<dyn Error + Send +
     let base_path = Application::infer_base_path(
         (!cfg!(feature = "standalone")).then_some(env!("CARGO_MANIFEST_DIR")),
     )?;
-    let builder = Application::configure(base_path);
-    #[cfg(feature = "chat")]
-    let builder = builder.with_broadcasting(crate::app::chat::channels);
-    builder
+    Application::configure(base_path)
         .with_config(config::load)
         .with_packages(super::packages::manifest())
         .with_providers(super::providers::providers())

@@ -54,7 +54,7 @@ doc = false
 standalone = []
 sanctum = ["openrust/sanctum", "openrust-fortify?/sanctum"]
 reverb = ["dep:openrust-reverb"]
-chat = ["reverb", "fortify"]
+chat = ["reverb", "dep:openrust-chat"]
 pail = ["dep:openrust-pail"]
 tinker = ["dep:openrust-tinker"]
 passport = ["dep:openrust-passport"]
@@ -86,6 +86,7 @@ jiff = { version = "=0.2.46", features = ["serde"] }
 clap = "4.6.1"
 openrust = { package = "openrust-framework", path = "vendor/openrust-framework" }
 openrust-reverb = { path = "vendor/openrust-reverb", optional = true }
+openrust-chat = { path = "vendor/openrust-chat", optional = true }
 openrust-pail = { path = "vendor/openrust-pail", optional = true }
 openrust-tinker = { path = "vendor/openrust-tinker", optional = true }
 openrust-passport = { path = "vendor/openrust-passport", optional = true }
