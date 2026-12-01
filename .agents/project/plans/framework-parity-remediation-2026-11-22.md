@@ -1302,6 +1302,8 @@ Windows x64 与 Rust 1.95.0 在 `fafd55a25` 隔离快照上复验 `test_response
 
 路由分发在绑定实际路由时清除上一路由的自定义解析器，防止命名分发继续返回旧参数及元数据。真实 HTTP 在有、无路由缓存时均验证原处理器安装自定义解析器后，目标处理器和 Request 门面读取新路由。沿用请求已有的 `ResolvedRoute` 和 `with_container`。旧版有请求解析器转发，固定 Laravel 在 `runRoute` 替换解析器。Windows x64、Rust 1.95.0 的请求门面、命名路由和 HTTP 观测共 26 项通过。首轮夹具缺少语言配置，补齐后再改用门面的公开请求借用入口，整轮通过。日志见 `target/tmp/eloquent-raw/route-resolver-refresh-final.log`。[固定 Laravel Router](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Routing/Router.php#L808)
 
+用真实 HTTP 复验嵌套命名路由的 `RouteMatched`。启用或停用路由缓存时，入口、中间路由和目标路由均按分发顺序产生事件。事件保留原请求 URI，目标路由携带自己的默认绑定，另一应用的事件记录保持隔离。Windows x64、Rust 1.95.0 的命名路由与 HTTP 观测共 9 项通过。日志见 `target/tmp/eloquent-raw/route-matched-named-cache.log`。
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

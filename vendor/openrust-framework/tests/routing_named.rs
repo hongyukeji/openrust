@@ -8,7 +8,7 @@ use openrust::{
         Body, HttpError, HttpFuture, Next, Request, ResolvedRoute, Response, RouteResolver,
         StatusCode,
     },
-    routing::{RouteMetadata, Router, RoutingError},
+    routing::{RouteMetadata, Router, RoutingError, events::RouteMatched},
     support::facades::{Config, Facade, Route},
 };
 
@@ -160,15 +160,30 @@ async fn transport(
         .into_parts();
     axum::response::Response::from_parts(parts, body)
 }
-async fn server(root: &Path) -> (String, tokio::task::JoinHandle<()>) {
+async fn server(
+    root: &Path,
+) -> (
+    String,
+    tokio::task::JoinHandle<()>,
+    Arc<openrust::events::EventFake>,
+) {
+    use openrust::contracts::{container::Container as _, foundation::Application as _};
+
     let mut kernel = Kernel::new(application(root));
     kernel.bootstrap().await.unwrap();
+    let events = kernel
+        .get_application()
+        .container()
+        .make::<openrust::events::Dispatcher>()
+        .unwrap()
+        .fake(&[RouteMatched::NAME]);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let service = transport.with_state(Arc::new(kernel)).into_make_service();
     (
         base,
         tokio::spawn(async move { axum::serve(listener, service).await.unwrap() }),
+        events,
     )
 }
 
@@ -190,8 +205,8 @@ async fn named_routes_use_default_runtime_binding_and_preserve_cache_and_applica
                 );
             }
         }
-        let (left, left_task) = server(roots[0].path()).await;
-        let (right, right_task) = server(roots[1].path()).await;
+        let (left, left_task, left_events) = server(roots[0].path()).await;
+        let (right, right_task, right_events) = server(roots[1].path()).await;
         for (path, expected) in golden.as_object().unwrap() {
             let (left_response, right_response) = tokio::join!(
                 client.get(format!("{left}{path}")).send(),
@@ -229,10 +244,36 @@ async fn named_routes_use_default_runtime_binding_and_preserve_cache_and_applica
                 .status(),
             403
         );
+        let left_count = left_events.dispatched(RouteMatched::NAME).len();
+        let right_count = right_events.dispatched(RouteMatched::NAME).len();
         let response = client.get(format!("{right}/nested")).send().await.unwrap();
         assert_eq!(
             response.json::<serde_json::Value>().await.unwrap()["parameters"],
             serde_json::json!({"value":"default"})
+        );
+        assert_eq!(left_events.dispatched(RouteMatched::NAME).len(), left_count);
+        let events = right_events.dispatched(RouteMatched::NAME);
+        let matched: Vec<_> = events[right_count..]
+            .iter()
+            .map(|event| event.downcast_ref::<RouteMatched>().unwrap())
+            .collect();
+        assert_eq!(
+            matched
+                .iter()
+                .map(|event| event.route.uri.as_str())
+                .collect::<Vec<_>>(),
+            ["/nested", "/intermediate", "/target/{value?}"],
+        );
+        assert!(
+            matched
+                .iter()
+                .all(|event| event.request.uri.path() == "/nested")
+        );
+        assert_eq!(matched[1].route_name.as_deref(), Some("intermediate"));
+        assert_eq!(matched[2].route_name.as_deref(), Some("target"));
+        assert_eq!(
+            matched[2].parameters,
+            [("value".to_owned(), "default".to_owned())]
         );
         let response = client
             .head(format!("{left}/to-fallback/head"))
