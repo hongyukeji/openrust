@@ -499,7 +499,7 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
                 return PROTOCOL.error(
                     StatusCode::SERVICE_UNAVAILABLE,
                     "upstream_busy",
-                    "上游连接并发槽位已满",
+                    &crate::localization::error("upstream_busy", "上游连接并发槽位已满"),
                 );
             }
             Err(_) => return account_state_unavailable(PROTOCOL),

@@ -1,4 +1,5 @@
 {
+  "upstream_busy": "上游连接并发槽位已满",
   "response_usage_storage_failed": "后台响应用量暂无法持久化",
   "upstream_timeout": "上游请求超时",
   "upstream_connection_failed": "上游连接失败",

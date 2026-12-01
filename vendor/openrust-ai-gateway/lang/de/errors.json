@@ -1,4 +1,5 @@
 {
+  "upstream_busy": "Die Verbindung zum Anbieter hat das Limit für gleichzeitige Anfragen erreicht.",
   "response_usage_storage_failed": "Die Nutzungsdaten der Hintergrundantwort können derzeit nicht gespeichert werden.",
   "upstream_timeout": "Die Anfrage an den Anbieter hat das Zeitlimit überschritten.",
   "upstream_connection_failed": "Die Verbindung zum Anbieter ist fehlgeschlagen.",

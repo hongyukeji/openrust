@@ -1673,7 +1673,7 @@ async fn relay_request(
         return protocol.error(
             StatusCode::SERVICE_UNAVAILABLE,
             "upstream_busy",
-            "上游连接并发槽位已满",
+            &crate::localization::error("upstream_busy", "上游连接并发槽位已满"),
         );
     }
     if let Some(seconds) = cooling {

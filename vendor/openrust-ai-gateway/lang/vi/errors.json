@@ -1,4 +1,5 @@
 {
+  "upstream_busy": "Kết nối đến nhà cung cấp đã đạt giới hạn số yêu cầu đồng thời.",
   "response_usage_storage_failed": "Hiện không thể lưu dữ liệu sử dụng của phản hồi chạy nền.",
   "upstream_timeout": "Yêu cầu gửi đến nhà cung cấp đã hết thời gian chờ.",
   "upstream_connection_failed": "Không thể kết nối với nhà cung cấp.",

@@ -1,4 +1,5 @@
 {
+  "upstream_busy": "Sağlayıcı bağlantısı eşzamanlı istek sınırına ulaştı.",
   "response_usage_storage_failed": "Arka plan yanıtının kullanım verileri şu anda kaydedilemiyor.",
   "upstream_timeout": "Sağlayıcıya gönderilen istek zaman aşımına uğradı.",
   "upstream_connection_failed": "Sağlayıcıya bağlanılamadı.",

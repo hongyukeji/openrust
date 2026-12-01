@@ -1,4 +1,5 @@
 {
+  "upstream_busy": "De verbinding met de aanbieder heeft de limiet voor gelijktijdige aanvragen bereikt.",
   "response_usage_storage_failed": "Het gebruik van de achtergrondrespons kan momenteel niet worden opgeslagen.",
   "upstream_timeout": "De aanvraag bij de aanbieder heeft de time-out overschreden.",
   "upstream_connection_failed": "De verbinding met de aanbieder is mislukt.",

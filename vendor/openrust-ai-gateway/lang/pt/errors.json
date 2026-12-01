@@ -1,4 +1,5 @@
 {
+  "upstream_busy": "A conexão com o provedor atingiu o limite de solicitações simultâneas.",
   "response_usage_storage_failed": "No momento, não é possível salvar os dados de uso da resposta em segundo plano.",
   "upstream_timeout": "O tempo limite da solicitação ao provedor foi excedido.",
   "upstream_connection_failed": "A conexão com o provedor falhou.",

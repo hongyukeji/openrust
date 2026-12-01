@@ -1,4 +1,5 @@
 {
+  "upstream_busy": "上流接続の同時リクエスト数が上限に達しました。",
   "response_usage_storage_failed": "バックグラウンドレスポンスの使用量を現在保存できません。",
   "upstream_timeout": "上流サービスへのリクエストがタイムアウトしました。",
   "upstream_connection_failed": "上流サービスへの接続に失敗しました。",

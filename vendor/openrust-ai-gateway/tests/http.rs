@@ -1065,6 +1065,7 @@ async fn xai_gateway_rejects_unapproved_collections_and_reused_containers() -> T
 #[tokio::test]
 async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult {
     use openrust::http::client::{Error as ClientError, Factory, Response};
+    use sha2::{Digest, Sha256};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -1081,6 +1082,7 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
                 "provider":"xai","model":"grok-fixture","endpoints":["responses"],
                 "responses_state":true
             });
+            gateway["accounts"]["xai"] = json!({"max_concurrent_requests":1});
             gateway["keys"]["other"] = json!({
                 "key_env":"CALLER_OTHER","models":["public-responses"]
             });
@@ -1160,6 +1162,35 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
     let first = first.json::<Value>()?;
     let id = first["id"].as_str().unwrap();
     assert_ne!(id, ROOT);
+
+    let cache = app.app().make::<openrust::cache::CacheManager>().await?;
+    let account_digest = format!("{:x}", Sha256::digest("xai"));
+    let lease = cache
+        .store(None)?
+        .funnel(format!("ai-gateway:account:concurrency:{account_digest}:"))?
+        .limit(1)
+        .release_after(120)
+        .block(0)
+        .acquire()
+        .await?
+        .expect("测试夹具应可占用唯一的上游槽位");
+    let create = http::Request::post("/v1/responses")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"model":"public-responses","input":"busy","store":true}).to_string(),
+        ))?;
+    let read = http::Request::get(format!("/v1/responses/{id}")).body(Body::empty())?;
+    for mut request in [create, read] {
+        request.headers_mut().insert("authorization", caller.unwrap().parse()?);
+        request.headers_mut().insert("accept-language", "ja".parse()?);
+        let reply = app.call(request).await?;
+        assert_eq!(reply.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let error = reply.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "upstream_busy");
+        assert_eq!(error["error"]["message"], "上流接続の同時リクエスト数が上限に達しました。");
+    }
+    lease.release().await?;
+
     let resource = send(&mut app, &format!("/v1/responses/{id}"), caller, None).await?;
     resource.assert_ok();
     assert_eq!(resource.json::<Value>()?["id"], id);
