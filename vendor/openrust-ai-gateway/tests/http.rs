@@ -1143,6 +1143,38 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             let expected = messages[key].as_str().filter(|msg| !msg.is_empty()).unwrap();
             assert_eq!(error["error"]["message"], expected, "{locale} {key}");
         }
+        for (header, token, kind, code) in [
+            ("authorization", "Bearer limited-fixture", "code", "model_not_found"),
+            ("x-api-key", "limited-fixture", "type", "not_found_error"),
+        ] {
+            let mut errors = Vec::new();
+            for model in ["missing", "public-responses"] {
+                let request = http::Request::get(format!("/v1/models/{model}"))
+                    .header(header, token)
+                    .header("accept-language", locale)
+                    .body(Body::empty())?;
+                let reply = app.call(request).await?;
+                assert_eq!(reply.status(), StatusCode::NOT_FOUND, "{locale} {model}");
+                let error = reply.json::<Value>()?;
+                assert_eq!(error["error"][kind], code, "{locale} {model}");
+                assert_eq!(error["error"]["message"], messages["model_unavailable"]);
+                errors.push(error);
+            }
+            assert_eq!(errors[0], errors[1], "{locale} {header}");
+        }
+    }
+    for (header, token, kind) in [
+        ("authorization", "Bearer caller-fixture", "object"),
+        ("x-api-key", "caller-fixture", "type"),
+    ] {
+        let request = http::Request::get("/v1/models/public-responses")
+            .header(header, token)
+            .body(Body::empty())?;
+        let reply = app.call(request).await?;
+        reply.assert_ok();
+        let model = reply.json::<Value>()?;
+        assert_eq!(model["id"], "public-responses");
+        assert_eq!(model[kind], "model");
     }
     Ok(())
 }
