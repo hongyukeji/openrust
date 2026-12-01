@@ -5181,6 +5181,50 @@ async fn smtp_security_rejects_control_characters_in_display_names() {
 }
 
 #[tokio::test]
+async fn notification_manager_and_facade_share_the_application_default_channel() {
+    let root = fixture(None, None, None);
+    let mut application = app(&root.0);
+    application.boot().await.unwrap();
+    let manager = application.container().make::<ChannelManager>().unwrap();
+    let mut other = app(&root.0);
+    other.boot().await.unwrap();
+    let other = other.container().make::<ChannelManager>().unwrap();
+    application
+        .call(
+            Callback::new(&[], move |_| {
+                let manager = manager.clone();
+                let other = other.clone();
+                async move {
+                    assert_eq!(manager.get_default_driver(), "mail");
+                    let mail = manager.channel(Some("mail")).unwrap();
+                    let database = manager.driver(Some("database")).unwrap();
+                    Notification::deliver_via("database").unwrap();
+                    assert_eq!(Notification::delivers_via().unwrap(), "database");
+                    assert_eq!(manager.delivers_via(), "database");
+                    assert!(Arc::ptr_eq(
+                        &Notification::channel(None).unwrap(),
+                        &database
+                    ));
+                    assert!(Arc::ptr_eq(&manager.driver(None).unwrap(), &database));
+                    assert!(Arc::ptr_eq(&manager.channel(Some("mail")).unwrap(), &mail));
+                    assert_eq!(other.delivers_via(), "mail");
+                    manager.deliver_via("custom");
+                    assert!(matches!(
+                        Notification::channel(None),
+                        Err(NotificationError::UnknownChannel { name }) if name == "custom"
+                    ));
+                    manager.extend("custom", database.clone());
+                    assert!(Arc::ptr_eq(&manager.channel(None).unwrap(), &database));
+                    Ok(())
+                }
+            }),
+            Default::default(),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
 async fn mail_and_notification_locale_labels_are_canonical_before_recording_or_queueing() {
     let root = fixture(None, None, None);
     let mut application = app(&root.0);

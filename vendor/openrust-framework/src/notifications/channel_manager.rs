@@ -21,6 +21,7 @@ type GuardHandler = dyn for<'a> Fn(&'a serde_json::Value) -> NotificationFuture<
 /// Resolves notification channels and dispatches notifications.
 pub struct ChannelManager {
     channels: RwLock<HashMap<String, Arc<dyn Channel>>>,
+    default_channel: RwLock<String>,
     fake: RwLock<Option<Arc<NotificationFake>>>,
     queue_guards: RwLock<HashMap<String, Arc<GuardHandler>>>,
 }
@@ -28,6 +29,7 @@ pub struct ChannelManager {
 impl Default for ChannelManager {
     fn default() -> Self {
         Self {
+            default_channel: RwLock::new("mail".into()),
             fake: RwLock::default(),
             queue_guards: RwLock::default(),
             channels: RwLock::new(
@@ -109,8 +111,38 @@ impl ChannelManager {
             .insert(name.into(), channel);
     }
 
+    pub fn get_default_driver(&self) -> String {
+        self.default_channel
+            .read()
+            .expect("notification default channel lock poisoned")
+            .clone()
+    }
+
+    pub fn delivers_via(&self) -> String {
+        self.get_default_driver()
+    }
+
+    pub fn deliver_via(&self, channel: impl Into<String>) {
+        let channel = channel.into();
+        *self
+            .default_channel
+            .write()
+            .expect("notification default channel lock poisoned") = channel;
+    }
+
     pub fn channel(&self, name: Option<&str>) -> NotificationResult<Arc<dyn Channel>> {
-        let name = name.unwrap_or("mail");
+        self.driver(name)
+    }
+
+    pub fn driver(&self, name: Option<&str>) -> NotificationResult<Arc<dyn Channel>> {
+        let default;
+        let name = match name {
+            Some(name) => name,
+            None => {
+                default = self.get_default_driver();
+                &default
+            }
+        };
         self.channels
             .read()
             .expect("notification channels lock poisoned")

@@ -44,6 +44,8 @@ pub async fn notify(customer: &dyn Notifiable) -> NotificationResult<()> {
 
 监听器可通过 `NotificationSending` 阻止投递。分派器也会发出 `NotificationSent`、`NotificationSkipped` 和 `NotificationFailed`。
 
+用 `Notification::deliver_via("database")` 设置当前应用的默认通道，用 `Notification::delivers_via()` 读取。初始通道为 `mail`，通道查询传入 `None` 时使用该默认值。发送通知时使用通知的 `via` 列表或传给 `send_now` 的通道。
+
 ## 数据库通知
 
 执行 `./artisan make:notifications-table`，将生成的迁移加入应用迁移列表，再执行 `./artisan migrate`。生成的关联键默认是无符号整数。模型使用 UUID 或 ULID 时，在生成的迁移中调整 `notifiable_id` 的列类型。

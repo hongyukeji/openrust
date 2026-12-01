@@ -31,6 +31,17 @@ impl NotificationFacade {
         Self::get_facade_root().map_err(delivery)?.channel(name)
     }
 
+    pub fn delivers_via() -> NotificationResult<String> {
+        Ok(Self::get_facade_root().map_err(delivery)?.delivers_via())
+    }
+
+    pub fn deliver_via(channel: impl Into<String>) -> NotificationResult<()> {
+        Self::get_facade_root()
+            .map_err(delivery)?
+            .deliver_via(channel);
+        Ok(())
+    }
+
     pub fn route(
         channel: impl Into<String>,
         route: NotificationRoute,

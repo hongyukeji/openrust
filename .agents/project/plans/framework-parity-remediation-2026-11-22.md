@@ -1316,6 +1316,8 @@ C47 已补应用级 `resolve_users_using` 和 `user_resolver`。沿用固定 Lar
 
 使用 `5a0710b67` 对应的 Windows x64 测试制品完成两项实库复验。PostgreSQL 18.7 和 MySQL 8.4.13 分别在独占容器中通过 HTTP 授权套件，对照访客拒绝、所有者和编辑者权限、并发请求、隐藏资源与控制器授权。每库显式启用连接必填门禁，容器和匿名卷均已回收。跨库用例走默认守卫，自定义应用解析器由上一批独立 HTTP 用例覆盖。日志见 `target/tmp/eloquent-raw/auth-application-resolver-{postgres,mysql}.log`。
 
+C48 的默认通道接口已实现。ChannelManager 与 Notification 门面共享应用级默认通道，初始为 mail。具名查找按显式名称，发送继续使用通知的 via 或 send_now 的显式通道。旧版未找到对应 setter。Windows x64、Rust 1.95.0 定向测试 13 项通过，覆盖两应用隔离、未知通道与后续注册、SQLite 通知存储、真实 HTTP 和 Artisan。首次构建触及磁盘停线，守卫清理后重建。通知存储夹具补齐应用语言配置后通过。三语内容检查通过。数据库通知读与未读关系入口留待接续。日志见 `target/tmp/eloquent-raw/notification-default-channel-final.log`。[固定 Laravel ChannelManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Notifications/ChannelManager.php#L142)
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。

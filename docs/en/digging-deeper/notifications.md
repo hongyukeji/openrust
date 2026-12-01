@@ -44,6 +44,8 @@ For a mail notification, return `MailDelivery::Message` from `to_mail` and suppl
 
 Listeners can stop delivery through `NotificationSending`. The dispatcher also emits `NotificationSent`, `NotificationSkipped` and `NotificationFailed`.
 
+Use `Notification::deliver_via("database")` to select the application's default channel and `Notification::delivers_via()` to read it. The default starts as `mail` and applies to channel lookup with `None`. Sending a notification still uses its `via` list or the channels passed to `send_now`.
+
 ## Database notifications
 
 Run `./artisan make:notifications-table`, register the generated migration in the application's migration list, and run `./artisan migrate`. The generated table uses an unsigned integer key for the notifiable model. For UUID or ULID model keys, change the `notifiable_id` column type in the generated migration.

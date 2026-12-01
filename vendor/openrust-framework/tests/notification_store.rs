@@ -202,7 +202,10 @@ async fn named_prefixed_notification_store_over_real_http_and_artisan() {
         database["prefix"]=json!("layer_");
         let mut numeric_database = database.clone();
         numeric_database["prefix"] = json!("layer_numeric_");
-        Ok([("database".into(),json!({"default":"unrelated","connections":{"unrelated":{"driver":"sqlite","database":":memory:"},"records":database,"numeric_records":numeric_database}}))].into())
+        Ok([
+            ("app".into(), json!({"locale":"en", "fallback_locale":"en"})),
+            ("database".into(),json!({"default":"unrelated","connections":{"unrelated":{"driver":"sqlite","database":":memory:"},"records":database,"numeric_records":numeric_database}})),
+        ].into())
     }).with_routing(Routing::default().api(routes).commands(commands)).create().unwrap()
     };
     let mut kernel = Kernel::new(make_app());
