@@ -1634,6 +1634,17 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
                 return ([(http::header::CONTENT_TYPE, "application/json")],
                     json!({"data":{"total_tokens":12}}).to_string());
             }
+            if body["messages"][0]["content"] == "Lookup" {
+                assert_eq!(body["messages"], json!([
+                    {"role":"user","content":"Lookup"},
+                    {"role":"assistant","content":null,"tool_calls":[
+                        {"id":"call_kimi","type":"function","function":{"name":"lookup","arguments":"{}"}}
+                    ]},
+                    {"role":"tool","tool_call_id":"call_kimi","content":" found "}
+                ]));
+                return ([(http::header::CONTENT_TYPE, "application/json")],
+                    json!({"data":{"total_tokens":31}}).to_string());
+            }
             let text = body["messages"][0]["content"].as_str().unwrap();
             assert_eq!(body, json!({"model":"kimi-k3.1-pro","messages":[{"role":"user","content":text}]}));
             let response = match text {
@@ -1698,6 +1709,37 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
         assert_eq!(response.headers()["token-count-scope"], "text-only");
         assert_eq!(response.json::<Value>()?["input_tokens"], 12);
 
+        for call_id in ["call_kimi", "call_unknown"] {
+            let body = if responses {
+                json!({"model":"kimi-count","input":[
+                    {"role":"user","content":"Lookup"},
+                    {"type":"function_call","name":"lookup","call_id":"call_kimi","arguments":"{}"},
+                    {"type":"function_call_output","call_id":call_id,"output":" found "}
+                ]})
+            } else {
+                json!({"model":"kimi-count","messages":[
+                    {"role":"user","content":"Lookup"},
+                    {"role":"assistant","content":[
+                        {"type":"tool_use","name":"lookup","id":"call_kimi","input":{}}
+                    ]},
+                    {"role":"user","content":[
+                        {"type":"tool_result","tool_use_id":call_id,"content":" found "}
+                    ]}
+                ]})
+            };
+            let request = http::Request::post(path)
+                .header("authorization", "Bearer kimi-caller")
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_string()))?;
+            let response = app.call(request).await?;
+            if call_id == "call_kimi" {
+                assert_eq!(response.status(), StatusCode::OK, "{path}");
+                assert_eq!(response.json::<Value>()?["input_tokens"], 31);
+            } else {
+                assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
+            }
+        }
+
         for (mime, image, count) in [
             ("image/png", PNG, Some(42)),
             ("image/jpeg", JPEG, Some(43)),
@@ -1745,7 +1787,7 @@ async fn kimi_text_estimate_uses_native_endpoint_and_preserves_zero() -> Result<
     }
     let log = fs::read_to_string(app.root().join("usage.log"))?;
     let rows = log.lines().map(serde_json::from_str::<Value>).collect::<Result<Vec<_>, _>>()?;
-    assert_eq!(rows.len(), 14);
+    assert_eq!(rows.len(), 16);
     assert!(rows.iter().all(|row| {
         row["context"]["upstream_endpoint"] == "tokenizers/estimate-token-count"
             && row["context"]["input_tokens"].is_null()

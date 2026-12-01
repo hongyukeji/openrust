@@ -200,6 +200,8 @@ Kimi 使用 `kimi` 连接和 `MOONSHOT_API_KEY`，并在公开模型上启用 `a
 
 启用同一开关后，用户消息还可包含内联 PNG 或 JPEG。包含图片的请求返回 `Token-Count-Scope: text-and-images`。Responses 使用 Base64 数据 URL，Messages 使用 Base64 图片来源。
 
+Kimi 也可估算已完成的客户端函数历史。传入每次调用及其结果，并使调用 ID 一致。
+
 使用 MiniMax 估算对话 Token 时，将具名连接设为 `driver: "openai"`、`url: "https://api.minimax.io/v1"` 和 `key_env: "MINIMAX_API_KEY"`。将公开模型映射到 `MiniMax-M3.1-Flash`，并启用 `responses/input_tokens` 和 `messages/count_tokens`。两个入口均将对话历史和系统指令交给 MiniMax 的 Responses 计数端点。[MiniMax 输入 Token 估算](https://platform.minimax.io/docs/api-reference/responses-input-tokens)
 
 GLM 计数使用 `glm` 连接与 `ZAI_API_KEY`，并在公开模型上启用 `allow_text_token_count`。两个计数入口均将有序对话消息发往 GLM 的 `tokenizer` 端点，并返回 `usage.total_tokens`。可通过 `ZAI_URL` 覆盖基础地址。[GLM 文本分词器](https://docs.bigmodel.cn/api-reference/模型-api/文本分词器)

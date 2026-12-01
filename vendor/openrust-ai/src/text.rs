@@ -1,4 +1,4 @@
-use std::{fmt, sync::Arc, time::Duration};
+use std::{collections::HashSet, fmt, sync::Arc, time::Duration};
 
 use async_openai::types::{
     chat::{
@@ -1528,7 +1528,7 @@ impl TextProvider for OpenAiTextProvider {
 
     fn relay_request_error(&self, endpoint: TextEndpoint, body: &Value) -> Option<&'static str> {
         if let Some(path) = self.conversation_tokenizer(endpoint) {
-            return tokenizer_payload(body, path == "tokenizer")
+            return tokenizer_payload(body, path)
                 .is_none()
                 .then_some("计数请求包含不支持的消息、附件或工具字段");
         }
@@ -1548,7 +1548,7 @@ impl TextProvider for OpenAiTextProvider {
                 let xai = matches!(self.protocol, OpenAiProtocol::Xai);
                 let tokenizer = self.conversation_tokenizer(endpoint);
                 let payload = if let Some(path) = tokenizer {
-                    tokenizer_payload(&body, path == "tokenizer").ok_or(AiError::InvalidPrompt)?
+                    tokenizer_payload(&body, path).ok_or(AiError::InvalidPrompt)?
                 } else {
                     let text = literal_count_text(&body).ok_or(AiError::InvalidPrompt)?;
                     if xai {
@@ -2178,7 +2178,8 @@ fn ark_token_count(data: &Value) -> Option<usize> {
     .then_some(tokens.len())
 }
 
-fn tokenizer_payload(body: &Value, accepts_tools: bool) -> Option<Value> {
+fn tokenizer_payload(body: &Value, path: &str) -> Option<Value> {
+    let accepts_tools = path == "tokenizer";
     if body.as_object()?.iter().any(|(key, value)| {
         !value.is_null()
             && !(matches!(key.as_str(), "model" | "input" | "instructions")
@@ -2186,7 +2187,8 @@ fn tokenizer_payload(body: &Value, accepts_tools: bool) -> Option<Value> {
     }) {
         return None;
     }
-    let mut payload = json!({"model":body["model"],"messages":tokenizer_messages(body)?});
+    let messages = tokenizer_messages(body, path == "tokenizers/estimate-token-count")?;
+    let mut payload = json!({"model":body["model"],"messages":messages});
     if let Some(tools) = body.get("tools").filter(|tools| !tools.is_null()) {
         let tools = tools.as_array()?.iter().map(tokenizer_function).collect::<Option<Vec<_>>>()?;
         if tools.len() > 128 {
@@ -2217,7 +2219,7 @@ fn tokenizer_function(tool: &Value) -> Option<Value> {
     Some(json!({"type":"function","function":function}))
 }
 
-fn tokenizer_messages(body: &Value) -> Option<Vec<Value>> {
+fn tokenizer_messages(body: &Value, accepts_tool_history: bool) -> Option<Vec<Value>> {
     let mut messages = Vec::new();
     if !body["instructions"].is_null() {
         messages.push(json!({"role":"system","content":body["instructions"].as_str()?}));
@@ -2227,7 +2229,43 @@ fn tokenizer_messages(body: &Value) -> Option<Vec<Value>> {
         return Some(messages);
     }
     let input = body["input"].as_array().filter(|input| !input.is_empty())?;
+    let mut seen_calls = HashSet::new();
+    let mut pending_calls = HashSet::new();
+    let mut consecutive_calls = false;
     for message in input {
+        if accepts_tool_history && message["type"] == "function_call" {
+            let (id, call) = tokenizer_history_call(message)?;
+            if (!consecutive_calls && !pending_calls.is_empty()) || !seen_calls.insert(id) {
+                return None;
+            }
+            pending_calls.insert(id);
+            if consecutive_calls {
+                messages.last_mut()?["tool_calls"].as_array_mut()?.push(call);
+            } else if let Some(assistant) = messages.last_mut().filter(|last| {
+                last["role"] == "assistant" && last["tool_calls"].is_null()
+            }) {
+                assistant["tool_calls"] = json!([call]);
+            } else {
+                messages.push(json!({"role":"assistant","content":null,"tool_calls":[call]}));
+            }
+            consecutive_calls = true;
+            continue;
+        }
+        consecutive_calls = false;
+        if accepts_tool_history && message["type"] == "function_call_output" {
+            if message.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "call_id" | "output")) {
+                return None;
+            }
+            let id = message["call_id"].as_str()?;
+            if !pending_calls.remove(id) {
+                return None;
+            }
+            messages.push(json!({"role":"tool","tool_call_id":id,"content":message["output"].as_str()?}));
+            continue;
+        }
+        if !pending_calls.is_empty() {
+            return None;
+        }
         let role = message["role"].as_str()?;
         if !matches!(role, "system" | "user" | "assistant")
             || message.get("type").is_some_and(|kind| kind != "message")
@@ -2243,7 +2281,18 @@ fn tokenizer_messages(body: &Value) -> Option<Vec<Value>> {
         };
         messages.push(json!({"role":role,"content":content}));
     }
-    Some(messages)
+    pending_calls.is_empty().then_some(messages)
+}
+
+fn tokenizer_history_call(item: &Value) -> Option<(&str, Value)> {
+    if item.as_object()?.keys().any(|key| !matches!(key.as_str(), "type" | "call_id" | "name" | "arguments")) {
+        return None;
+    }
+    let id = item["call_id"].as_str().filter(|id| !id.is_empty())?;
+    let name = item["name"].as_str().filter(|name| !name.is_empty())?;
+    let arguments = item["arguments"].as_str()?;
+    serde_json::from_str::<serde_json::Map<String, Value>>(arguments).ok()?;
+    Some((id, json!({"id":id,"type":"function","function":{"name":name,"arguments":arguments}})))
 }
 
 fn tokenizer_content(role: &str, parts: &[Value]) -> Option<Value> {
