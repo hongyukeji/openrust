@@ -68,6 +68,8 @@ Windows x64 使用固定 Evcxr 0.21.1 和 Rust 1.95.0，在应用基线 `f814e0f
 
 Windows x64 的固定 Evcxr 0.21.1 制品在独立求值工作区中验证了历史写入。使用 EOF 正常结束两次会话，各自输入在同一 `history.txt` 中恰好出现一次。第三次执行一条表达式后使用 `:quit`，进程退出 0，但历史文件的内容保持在前两次的状态。固定引擎的 `:quit` 直接调用 `process::exit(0)`，历史写入在 REPL 循环返回后执行。正式入口的历史验收需覆盖 EOF 和 `:quit` 两条退出路径。脚本和结果见 `target/tmp/tinker-windows/history-probe/probe.py` 和 `probe-retry.log`。首轮求值目录未登记到独立工作区，登记后复验通过。[Evcxr 历史保存](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr_repl/src/bin/evcxr.rs#L308-L349) · [Evcxr 退出命令](https://github.com/evcxr/evcxr/blob/v0.21.1/evcxr/src/command_context.rs#L557-L560)
 
+从固定 Evcxr 0.21.1 源码构建 Windows x64 Release，使用 Rust 1.95.0 和锁定依赖。隔离修复让 REPL 在读到 `:quit` 后结束输入循环，沿用 EOF 已有的历史保存逻辑。三次独立进程共用一个历史文件，两次 EOF 及一次 `:quit` 都以状态 0 退出，三次求值输入均在历史中恰好出现一次。修复样本、构建和探针日志见 `target/tmp/tinker-windows/history-fix/`。正式 Artisan 入口仍需接入并在真实终端复验。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
