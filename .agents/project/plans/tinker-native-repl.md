@@ -116,6 +116,8 @@ Windows x64 MSVC 的锁定引擎依赖树包含 237 条不同的普通依赖许�
 
 随后按同一依赖树的包名及版本逐一与 `Cargo.lock` 配对，校验全部 235 个注册表归档的 SHA-256。其余两个包来自固定 Evcxr 检出。归档名称扫描有 46 项未发现独立许可文件，已按各归档记载的上游仓库和修订登记，其中 28 项来自同一个 rust-analyzer 提交，部分归档只记载仓库。扫描记录和来源索引见 `target/tmp/tinker-execute-engine/windows-normal-dependency-archives.log` 与 `windows-missing-notice-provenance.log`。制品的许可文本及原生构建依赖继续随发版验收。
 
+已从归档指向的固定修订检出 rust-analyzer、Chalk 和 Salsa，取得分别对应 28、4、2 个归档的上游 MIT 与 Apache 许可文本。六份文件的修订和 SHA-256 见 `target/tmp/tinker-execute-engine/windows-upstream-notice-checksums.txt`。其余归档的许可来源及制品级核对继续随发布验收。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
