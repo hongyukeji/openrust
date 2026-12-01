@@ -138,6 +138,8 @@ Linux AMD64 Debian Bookworm 容器从固定提交 `4e25597f6` 使用 Rust 1.95.0
 
 ## 正式交付与验收
 
+默认工作区模型事务的[复跑入口](../../../vendor/openrust-tinker/tests/README.md)已纳入扩展。用仓库内脚本和适配层从同一 Linux AMD64 Release 制品复跑通过。证据位于 `target/tmp/tinker-linux-default-4e25597f6/tracked-model-evidence/`，包含 Artisan 输出和 SQLite 审计数据库。
+
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
 2. 用真实 `./artisan tinker` 验证安装、进入和退出、用户 Rust 代码、会话变量、实库模型读写、跨片段单例与 Facade 身份、历史写入次数、命令允许清单和别名排除。允许清单限制控制台命令入口，任意 Rust 代码按本地开发者权限运行。
 3. 核对编译错误后的继续输入、panic、Ctrl+C、执行进程重启和变量状态，验证数据库副作用不会被自动重放。验证默认应用、生成项目、依赖补丁和部署产物边界。记录首启与热会话延迟，待验的平台单列。
