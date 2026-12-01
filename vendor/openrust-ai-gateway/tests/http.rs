@@ -3859,6 +3859,24 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
         .make::<openrust::database::DatabaseManager>()
         .await?
         .connection(None)?;
+    db.unprepared("ALTER TABLE ai_gateway_image_tasks RENAME TO image_tasks_fixture")
+        .await?;
+    let unavailable = app
+        .call(localized_get(&poll, "Bearer first-caller")?)
+        .await;
+    db.unprepared("ALTER TABLE image_tasks_fixture RENAME TO ai_gateway_image_tasks")
+        .await?;
+    let unavailable = unavailable?;
+    assert_eq!(unavailable.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let error = unavailable.json::<Value>()?;
+    assert_eq!(error["error"]["code"], "usage_unavailable");
+    assert_eq!(
+        error["error"]["message"],
+        "画像タスクのストレージは一時的に利用できません。"
+    );
+    let restored = app.call(localized_get(&poll, "Bearer first-caller")?).await?;
+    restored.assert_ok();
+    assert_eq!(restored.json::<Value>()?["status"], "completed");
     // 模拟工作进程在保存结果与写入终态之间退出。
     use sha2::{Digest, Sha256};
     let checkpoint = json!({

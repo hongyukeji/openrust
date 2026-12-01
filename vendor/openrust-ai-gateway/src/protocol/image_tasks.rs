@@ -718,11 +718,7 @@ pub(super) fn get(request: &mut Request) -> HttpFuture<'_, HttpResult> {
                 })
             }
             Ok(None) => not_found(),
-            Err(_) => PROTOCOL.error(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "usage_unavailable",
-                "图片任务暂不可读取",
-            ),
+            Err(_) => unavailable(),
         }
     })
 }
