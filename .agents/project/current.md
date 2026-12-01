@@ -10,6 +10,8 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 
 - Windows x64 实机已完成 `d50065ec2` 九扩展候选 ZIP 验收，Docker Desktop 已用固定 Linux ARM64 镜像验收 Compose。Redis 断连修复 `895e60019` 和仓库回归 `3904d5b9f` 分别在带修复的独立 Release 上验收。Windows 服务管理器自动拉起、无编译工具链的干净系统及最终交付组合仍待验证。[实机验收账本](audits/extension-goal-gates.md#实机与测试账号就绪复查)
 
+- Windows x64 九扩展修复制品 `abdf59370` 已在独占 SQL Server 2022 CU28 TLS 数据库通过 58 项迁移、原地升级、HTTP、独立 Worker 和已领取任务的崩溃恢复。最终交付快照按 REL-V01 复验。[SQL Server 验收记录](audits/extension-goal-gates.md#windows-x64-九扩展-sql-server-验收)
+
 - 2026-11-27 Windows 接续完成 Controllers 固定教程 30 节。默认嵌套关系推断、中间件与授权属性、单例、多服务注入和生成器的实际验收见[控制器账本](audits/controllers-tutorial/README.md)。
 
 - 可选 `tinker` 已通过 Linux AMD64 Release 的命令发现、真实 Evcxr 启动、跨输入状态和历史保存验收。Linux Release 的默认工作区已通过隔离应用适配层验证容器与 Facade 的单例身份和跨输入 SQLite 事务。Linux 伪终端与 Windows x64 低优化构建的原生 ConPTY 均验证了正式 Artisan 入口在 Ctrl+C 后继续求值。Windows 默认工作区已通过本地补丁、预载、历史、清理和普通表达式单次求值验收，显式工作区已通过模型事务与中断验收。Windows 默认工作区模型、Windows 标准 Release 和正式应用适配入口仍待验收。[Tinker 接续计划](plans/tinker-native-repl.md) · [开发者使用说明](../../docs/zh-Hans/digging-deeper/artisan.md#tinker)

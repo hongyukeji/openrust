@@ -121,7 +121,7 @@ Windows x64 候选 `d50065ec2` 使用隔离 ElasticMQ 1.6.15 的标准和 FIFO �
 
 同一九扩展 Windows x64 ZIP 候选 `d50065ec2`（SHA-256 `4835cdc7ecdfed144a4e25b2e7a812a9e268ac717a094f1c7f10e31fc471d500`）在原生 Windows x64 复验 HTTP 进程的 Ctrl+Break 关停。按 EXE 目录和显式 `APP_BASE_PATH` 分别解包运行，两种布局各完成 58 项 SQLite 迁移及幂等复跑。启用配置和路由缓存后，`/up`、`/` 和 `/api` 均返回 200。对每个 HTTP 进程在其独立控制台投递真实 `CTRL_BREAK_EVENT`，进程均以状态 0 退出。脚本及日志见 `target/tmp/native-win-d50065ec2/ctrl-break/`。最终交付快照继续按 REL-V01 复验。
 
-### 先前环境复查
+### Windows x64 九扩展 SQL Server 验收
 
 Windows x64 九扩展修复制品 `abdf59370` 在独占 SQL Server 2022 CU28 TLS 数据库补验数据库队列消费。为已过截止时间的审核植入一条提交租约已过期的检查，`moderation:recover` 派发一条任务。领取前核对任务对应审核 ID、尝试次数为 0、尚无预留时间。独立 `queue:work database --once` 完成 `moderation.video.recover`，审核从 `Running` 版本 1 进入 `Expired` 版本 2，待办和失败任务均为 0。再次启动独立 Worker 后状态、版本及两表计数保持一致。该夹具验证审核恢复任务的数据库派发与消费，真实供应商交互及最终交付组合仍按各自账本验收。日志见 `target/tmp/native-win-abdf59370-sqlsrv/worker-sqlsrv/`。
 
@@ -135,7 +135,7 @@ Windows x64 九扩展修复制品 `abdf59370` 在独占 SQL Server 2022 CU28 TLS
 
 Windows 11 x64 用 Rust 1.95.0 MSVC 从固定提交 `abdf59370c850246eeb259c99d2bcf137777c255` 锁定构建九扩展 Release 并重新打包。首轮触及 32 GB 停线，构建守卫清理后以相同配置重建通过。ZIP 完整性、AMD64 PE 标头及 11 份许可文件哈希核对通过。解包制品经 TLS 连接独占 SQL Server 2022 CU28（16.0.4325.4），发现九个扩展并完成 58 项迁移，重跑无待迁移项。配置和路由缓存通过，独立数据库 Worker 成功退出。直接查询确认待处理、失败和内容审核远端租约均为零。`/up`、`/` 和 `/api` 均返回 200，Ctrl+C 关停状态为 0。ZIP SHA-256 为 `149712e183e81056702c085d570c4e7f81020b12026c08f34f549843a57851b4`，EXE SHA-256 为 `b3358285393d1bd2c645629ac8f27bec97de52b027c6635df965e3d536457574`。独占容器已回收。日志见 `target/tmp/native-win-abdf59370-sqlsrv/`，最终交付组合继续按 REL-V01 复验。
 
-Windows x64 九扩展候选 `d50065ec2` 的 ZIP 在 SQL Server 2022 CU28（16.0.4325.4）上两次停在内容审核远端租约迁移，迁移表均保留 51 条记录。该迁移调用的 `exists()` 生成了 SQL Server 不支持的布尔投影。框架按固定 Laravel 的 SQL Server 方言改为限一行的存在查询。修复后，在同一版本的独占 TLS 数据库上，启用 `content-moderation` 的 Windows 开发构建完成 23 项迁移，租约表已创建，重复运行无待迁移项。事务内联表存在性及无匹配行的专项也通过。九扩展 Release 修复制品、其 HTTP 和 Worker 仍待组合复验。日志见 `target/tmp/native-win-d50065ec2/verify-sqlsrv*.log` 及 `target/tmp/eloquent-raw/sqlsrv-exists-*.log`。[固定 Laravel SQL Server 方言](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Grammars/SqlServerGrammar.php#L409)
+Windows x64 九扩展候选 `d50065ec2` 的 ZIP 在 SQL Server 2022 CU28（16.0.4325.4）上两次停在内容审核远端租约迁移，迁移表均保留 51 条记录。该迁移调用的 `exists()` 生成了 SQL Server 不支持的布尔投影。框架按固定 Laravel 的 SQL Server 方言改为限一行的存在查询。修复后，在同一版本的独占 TLS 数据库上，启用 `content-moderation` 的 Windows 开发构建完成 23 项迁移，租约表已创建，重复运行无待迁移项。事务内联表存在性及无匹配行的专项也通过。九扩展 Release 的组合复验使用本节记录的修复制品 `abdf59370`。初次失败和开发构建修复日志见 `target/tmp/native-win-d50065ec2/verify-sqlsrv*.log` 及 `target/tmp/eloquent-raw/sqlsrv-exists-*.log`。[固定 Laravel SQL Server 方言](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Grammars/SqlServerGrammar.php#L409)
 
 - 先前检查的 Windows 11 ARM64 虚机可执行 WSL 命令，当时未发现 Docker CLI、Docker Desktop 可执行文件或其服务。后续 Windows x64 实机的原生候选与 Docker Desktop 验收见本节上文。最终 Windows ARM64 Docker 环境单独复验。
 - macOS 本机钥匙串查询没有可用的 Developer ID Application 身份。已复验的是链接器 ad-hoc 签名。Developer ID 签名、公证和渠道分发需要对应身份及授权。
