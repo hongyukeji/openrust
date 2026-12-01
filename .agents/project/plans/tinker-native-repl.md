@@ -80,6 +80,8 @@ Linux AMD64 的真实伪终端复现了 Ctrl+C 同时结束 Artisan 和求值子
 
 同日在 Windows Chrome 中运行 `docs/tests/check_artisan_tutorial.mjs`。隔离副本的英语、简体中文、繁体中文 Artisan 正文与当前源码逐文件哈希一致，三语在两个站点基路径及两种视口下的 12 组浏览器检查均通过。日志见 `target/tmp/tinker-artisan-win/docs-check/artisan-browser-recheck.log`。
 
+同日在 Windows x64 使用 Rust 1.95.0、Evcxr 0.21.1 和上述冻结源码完成低优化构建及原生 ConPTY 验收。构建显式传入隔离 `Cargo.toml`，使用 Release 配置并覆盖为 `opt-level=0`、128 个代码生成单元、关闭增量、剥离调试信息。真实 Artisan 通过 `list --raw`、`tinker --help` 及缺失工作区报错检查。修复前，先求值得到 42，再于长求值写入进程标记后发送 Ctrl+C，Artisan 以 `0xC000013A` 退出。将命令的中断订阅扩展至 Windows 后，ConPTY 实测 Evcxr 中止原求值进程、保留标记、新进程继续求值，`:quit` 以 0 退出，且中断后的输入在历史中恰好保存一次。日志为 `target/tmp/tinker-artisan-win/` 下的 `launcher-smoke.log`、`terminal-frozen-before-fix.log`、`terminal-windows-signal-fix.log` 和 `terminal-history-windows-signal-fix.log`。标准 Release、自动工作区和正式入口的应用模型读写仍待验。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。

@@ -94,8 +94,8 @@ impl Command for TinkerCommand {
             if args.get_flag("plain") {
                 process.arg("--disable-readline");
             }
-            #[cfg(unix)]
-            // 前台终端已向整个进程组发送 Ctrl+C，由 Evcxr 决定如何中断求值。
+            #[cfg(any(unix, windows))]
+            // 终端也会将 Ctrl+C 发送给 Evcxr，Artisan 继续等待会话退出。
             input
                 .io(_output)
                 .trap(openrust::console::CommandSignal::Interrupt, |_| {})?;
