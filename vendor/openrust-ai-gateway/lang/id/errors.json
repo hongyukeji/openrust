@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "Isi permintaan harus berupa objek JSON.",
+  "model_required": "Model harus ditentukan.",
+  "model_unavailable": "Model tidak tersedia.",
+  "model_endpoint_unsupported": "Model ini tidak mendukung endpoint ini.",
   "upstream_token_count_invalid": "Penyedia tidak mengembalikan jumlah token yang valid.",
   "upstream_gemini_token_count_invalid": "Penyedia tidak mengembalikan jumlah token Gemini yang valid.",
   "upstream_invalid_json": "Penyedia tidak mengembalikan JSON yang valid.",

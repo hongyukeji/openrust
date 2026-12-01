@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "अनुरोध का मुख्य भाग एक JSON ऑब्जेक्ट होना चाहिए।",
+  "model_required": "मॉडल निर्दिष्ट करना आवश्यक है।",
+  "model_unavailable": "मॉडल उपलब्ध नहीं है।",
+  "model_endpoint_unsupported": "यह मॉडल इस एंडपॉइंट का समर्थन नहीं करता।",
   "upstream_token_count_invalid": "प्रदाता ने मान्य टोकन संख्या नहीं लौटाई।",
   "upstream_gemini_token_count_invalid": "प्रदाता ने मान्य Gemini टोकन संख्या नहीं लौटाई।",
   "upstream_invalid_json": "प्रदाता ने मान्य JSON नहीं लौटाया।",

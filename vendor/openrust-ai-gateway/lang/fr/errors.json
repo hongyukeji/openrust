@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "Le corps de la requête doit être un objet JSON.",
+  "model_required": "Un modèle doit être spécifié.",
+  "model_unavailable": "Le modèle est indisponible.",
+  "model_endpoint_unsupported": "Ce modèle ne prend pas en charge ce point d’accès.",
   "upstream_token_count_invalid": "Le fournisseur n’a pas renvoyé de nombre de jetons valide.",
   "upstream_gemini_token_count_invalid": "Le fournisseur n’a pas renvoyé de nombre de jetons Gemini valide.",
   "upstream_invalid_json": "Le fournisseur n’a pas renvoyé de JSON valide.",

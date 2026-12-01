@@ -1115,6 +1115,34 @@ async fn responses_localizes_state_validation_before_forwarding() -> TestResult 
             let expected = messages[key].as_str().filter(|msg| !msg.is_empty()).unwrap();
             assert_eq!(error["error"]["message"], expected, "{locale} {key}");
         }
+        for (body, status, code, key) in [
+            ("[]", StatusCode::BAD_REQUEST, "invalid_json", "request_json_object_required"),
+            ("{}", StatusCode::BAD_REQUEST, "missing_model", "model_required"),
+            (
+                r#"{"model":"missing"}"#,
+                StatusCode::NOT_FOUND,
+                "model_not_found",
+                "model_unavailable",
+            ),
+            (
+                r#"{"model":"public-chat"}"#,
+                StatusCode::BAD_REQUEST,
+                "unsupported_endpoint",
+                "model_endpoint_unsupported",
+            ),
+        ] {
+            let request = http::Request::post("/v1/responses")
+                .header("authorization", "Bearer caller-fixture")
+                .header("accept-language", locale)
+                .header("content-type", "application/json")
+                .body(Body::from(body))?;
+            let reply = app.call(request).await?;
+            assert_eq!(reply.status(), status, "{locale} {key}");
+            let error = reply.json::<Value>()?;
+            assert_eq!(error["error"]["code"], code, "{locale} {key}");
+            let expected = messages[key].as_str().filter(|msg| !msg.is_empty()).unwrap();
+            assert_eq!(error["error"]["message"], expected, "{locale} {key}");
+        }
     }
     Ok(())
 }

@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "เนื้อหาคำขอต้องเป็นออบเจ็กต์ JSON",
+  "model_required": "ต้องระบุโมเดล",
+  "model_unavailable": "ไม่สามารถใช้โมเดลได้",
+  "model_endpoint_unsupported": "โมเดลนี้ไม่รองรับปลายทางนี้",
   "upstream_token_count_invalid": "ผู้ให้บริการไม่ได้ส่งจำนวนโทเค็นที่ถูกต้องกลับมา",
   "upstream_gemini_token_count_invalid": "ผู้ให้บริการไม่ได้ส่งจำนวนโทเค็น Gemini ที่ถูกต้องกลับมา",
   "upstream_invalid_json": "ผู้ให้บริการไม่ได้ส่ง JSON ที่ถูกต้องกลับมา",

@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "De aanvraagtekst moet een JSON-object zijn.",
+  "model_required": "Geef een model op.",
+  "model_unavailable": "Het model is niet beschikbaar.",
+  "model_endpoint_unsupported": "Dit model ondersteunt dit eindpunt niet.",
   "upstream_token_count_invalid": "De aanbieder heeft geen geldig aantal tokens teruggestuurd.",
   "upstream_gemini_token_count_invalid": "De aanbieder heeft geen geldig aantal Gemini-tokens teruggestuurd.",
   "upstream_invalid_json": "De aanbieder heeft geen geldige JSON teruggestuurd.",

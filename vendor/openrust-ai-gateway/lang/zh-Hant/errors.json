@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "請求正文必須是 JSON 物件",
+  "model_required": "必須指定模型",
+  "model_unavailable": "模型無法使用",
+  "model_endpoint_unsupported": "此模型不支援此端點",
   "upstream_token_count_invalid": "上游未傳回有效的 Token 數",
   "upstream_gemini_token_count_invalid": "上游未傳回有效的 Gemini Token 數",
   "upstream_invalid_json": "上游未傳回有效 JSON",

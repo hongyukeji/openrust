@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "يجب أن يكون نص الطلب كائن JSON.",
+  "model_required": "يجب تحديد نموذج.",
+  "model_unavailable": "النموذج غير متاح.",
+  "model_endpoint_unsupported": "هذا النموذج لا يدعم نقطة النهاية هذه.",
   "upstream_token_count_invalid": "لم يُرجع المزوّد عدد رموز صالحًا.",
   "upstream_gemini_token_count_invalid": "لم يُرجع المزوّد عدد رموز Gemini صالحًا.",
   "upstream_invalid_json": "لم يُرجع المزوّد بيانات JSON صالحة.",

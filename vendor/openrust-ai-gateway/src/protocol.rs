@@ -364,7 +364,11 @@ async fn catalog(
     };
     let data = if let Some(id) = id {
         let Some((_, model)) = accessible.find(|(name, _)| *name == id) else {
-            return protocol.error(StatusCode::NOT_FOUND, "model_not_found", "模型不可用");
+            return protocol.error(
+                StatusCode::NOT_FOUND,
+                "model_not_found",
+                &crate::localization::error("model_unavailable", "模型不可用"),
+            );
         };
         describe(id, model)
     } else {
@@ -701,7 +705,7 @@ async fn relay_request(
             Err(protocol.error(
                 StatusCode::BAD_REQUEST,
                 "invalid_json",
-                "请求正文必须是 JSON 对象",
+                &crate::localization::error("request_json_object_required", "请求正文必须是 JSON 对象"),
             ))
         };
         let data = match data {
@@ -735,20 +739,28 @@ async fn relay_request(
             .filter(|name| !name.is_empty())
             .map(str::to_owned)
     }) else {
-        return protocol.error(StatusCode::BAD_REQUEST, "missing_model", "必须指定模型");
+        return protocol.error(
+            StatusCode::BAD_REQUEST,
+            "missing_model",
+            &crate::localization::error("model_required", "必须指定模型"),
+        );
     };
     let Some(model) = gateway
         .models
         .get(&name)
         .filter(|model| key.allows_model(&name) && model.supports_key(key))
     else {
-        return protocol.error(StatusCode::NOT_FOUND, "model_not_found", "模型不可用");
+        return protocol.error(
+            StatusCode::NOT_FOUND,
+            "model_not_found",
+            &crate::localization::error("model_unavailable", "模型不可用"),
+        );
     };
     if !model.supports_for(endpoint, key) {
         return protocol.error(
             StatusCode::BAD_REQUEST,
             "unsupported_endpoint",
-            "该模型不支持此端点",
+            &crate::localization::error("model_endpoint_unsupported", "该模型不支持此端点"),
         );
     }
     let compact_response = endpoint == TextEndpoint::CompactResponses;

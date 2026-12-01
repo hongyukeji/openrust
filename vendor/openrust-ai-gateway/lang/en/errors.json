@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "The request body must be a JSON object.",
+  "model_required": "A model must be specified.",
+  "model_unavailable": "The model is unavailable.",
+  "model_endpoint_unsupported": "This model does not support this endpoint.",
   "upstream_token_count_invalid": "The upstream service did not return a valid token count.",
   "upstream_gemini_token_count_invalid": "The upstream service did not return a valid Gemini token count.",
   "upstream_invalid_json": "The upstream service did not return valid JSON.",

@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "Тело запроса должно быть объектом JSON.",
+  "model_required": "Необходимо указать модель.",
+  "model_unavailable": "Модель недоступна.",
+  "model_endpoint_unsupported": "Эта модель не поддерживает данную конечную точку.",
   "upstream_token_count_invalid": "Поставщик не вернул допустимое количество токенов.",
   "upstream_gemini_token_count_invalid": "Поставщик не вернул допустимое количество токенов Gemini.",
   "upstream_invalid_json": "Поставщик не вернул допустимый JSON.",

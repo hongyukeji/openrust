@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "Der Anfrageinhalt muss ein JSON-Objekt sein.",
+  "model_required": "Ein Modell muss angegeben werden.",
+  "model_unavailable": "Das Modell ist nicht verfügbar.",
+  "model_endpoint_unsupported": "Dieses Modell unterstützt diesen Endpunkt nicht.",
   "upstream_token_count_invalid": "Der Anbieter hat keine gültige Token-Anzahl zurückgegeben.",
   "upstream_gemini_token_count_invalid": "Der Anbieter hat keine gültige Gemini-Token-Anzahl zurückgegeben.",
   "upstream_invalid_json": "Der Anbieter hat kein gültiges JSON zurückgegeben.",

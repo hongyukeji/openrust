@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "Nội dung yêu cầu phải là một đối tượng JSON.",
+  "model_required": "Phải chỉ định mô hình.",
+  "model_unavailable": "Mô hình không khả dụng.",
+  "model_endpoint_unsupported": "Mô hình này không hỗ trợ điểm cuối này.",
   "upstream_token_count_invalid": "Nhà cung cấp không trả về số token hợp lệ.",
   "upstream_gemini_token_count_invalid": "Nhà cung cấp không trả về số token Gemini hợp lệ.",
   "upstream_invalid_json": "Nhà cung cấp không trả về JSON hợp lệ.",

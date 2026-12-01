@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "İstek gövdesi bir JSON nesnesi olmalıdır.",
+  "model_required": "Bir model belirtilmelidir.",
+  "model_unavailable": "Model kullanılamıyor.",
+  "model_endpoint_unsupported": "Bu model bu uç noktayı desteklemez.",
   "upstream_token_count_invalid": "Sağlayıcı geçerli bir token sayısı döndürmedi.",
   "upstream_gemini_token_count_invalid": "Sağlayıcı geçerli bir Gemini token sayısı döndürmedi.",
   "upstream_invalid_json": "Sağlayıcı geçerli JSON döndürmedi.",

@@ -1,4 +1,8 @@
 {
+  "request_json_object_required": "O corpo da solicitação deve ser um objeto JSON.",
+  "model_required": "É necessário especificar um modelo.",
+  "model_unavailable": "O modelo está indisponível.",
+  "model_endpoint_unsupported": "Este modelo não oferece suporte a este endpoint.",
   "upstream_token_count_invalid": "O provedor não retornou uma contagem de tokens válida.",
   "upstream_gemini_token_count_invalid": "O provedor não retornou uma contagem de tokens Gemini válida.",
   "upstream_invalid_json": "O provedor não retornou JSON válido.",
