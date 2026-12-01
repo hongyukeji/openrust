@@ -268,10 +268,22 @@ fn register_blocked() -> Result<(), RoutingError> {
 
 fn blocked_route(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
+        use openrust::support::facades::Session as SessionFacade;
         let action = request.route("action").unwrap_or_default().to_owned();
         if action == "error" {
             return Err(HttpError::NotFound);
         }
+        let blocking = if action == "read" {
+            Some(json!({
+                "enabled": SessionFacade::should_block()?,
+                "store": SessionFacade::block_driver()?,
+                "lease": SessionFacade::default_route_block_lock_seconds()?,
+                "wait": SessionFacade::default_route_block_wait_seconds()?,
+                "config": SessionFacade::get_session_config()?,
+            }))
+        } else {
+            None
+        };
         let session = request.session_mut()?;
         let mut count = session
             .get("count")
@@ -284,7 +296,7 @@ fn blocked_route(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpE
         }
         Response::json(
             StatusCode::OK,
-            json!({"id":session.get_id(), "count":count}),
+            json!({"id":session.get_id(), "count":count, "blocking":blocking}),
         )
     })
 }
@@ -964,14 +976,17 @@ async fn verify_blocking(mysql_redis: bool, global: bool) {
         global: bool,
     ) -> std::collections::BTreeMap<String, Value> {
         let mut config = std::collections::BTreeMap::from([
-            ("app".into(), json!({"key": "a".repeat(32), "debug": true})),
+            (
+                "app".into(),
+                json!({"key": "a".repeat(32), "debug": true, "locale": "en", "fallback_locale": "en"}),
+            ),
             (
                 "session".into(),
                 json!({
                     "driver": if mysql_redis {"database"} else {"array"},
                     "cookie":"probe_session", "lottery":[0,100], "table":"blocking_sessions",
                     "block_store": if mysql_redis {"redis"} else {"array"},
-                    "block":global, "block_wait_seconds":0,
+                    "block":global, "block_lock_seconds":7, "block_wait_seconds":0,
                     "expire_on_close": true,
                 }),
             ),
@@ -1032,6 +1047,16 @@ async fn verify_blocking(mysql_redis: bool, global: bool) {
 
     let initial = send(address, "read", "").await;
     let (cookie, value) = read(&initial);
+    assert_eq!(
+        value["blocking"],
+        json!({
+            "enabled":global,
+            "store":if mysql_redis { "redis" } else { "array" },
+            "lease":7,
+            "wait":0,
+            "config":config(root.path(), mysql_redis, global)["session"],
+        })
+    );
     let key = format!("session:{}", value["id"].as_str().unwrap());
     let mut held = cache
         .lock(&key, Some(Duration::from_secs(10)), None)

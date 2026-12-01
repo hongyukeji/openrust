@@ -1320,6 +1320,8 @@ C48 的默认通道接口已实现。ChannelManager 与 Notification 门面共�
 
 C48 的数据库通知关系已接入 `DatabaseRoute::notifications`、`read_notifications` 和 `unread_notifications`。沿用现有具名连接、多态接收者约束和可组合查询构造器，按创建时间倒序，使用 read_at 的空值状态筛选。旧版未找到对应入口。Windows x64、Rust 1.95.0 下，SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 各通过一项真实 HTTP 与 Artisan 集成测试，覆盖两类接收者主键、读写状态和按创建时间取首条。首轮修正测试中 count 的列参数后三库通过。隔离容器和匿名卷已回收，三语内容检查通过。日志见 `target/tmp/eloquent-raw/notification-relations-{final,pgsql,mysql}.log`。[固定 Laravel HasDatabaseNotifications](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Notifications/HasDatabaseNotifications.php#L11)
 
+C50 补验真实 HTTP 下 Session 门面的五个阻塞配置读取入口。同一用例核对全局开关、锁存储、7 秒租约、零等待及完整会话配置，并验证路由显式阻塞和全局阻塞、同会话并发串行、独立会话、超时及异常释放。Windows x64、Rust 1.95.0 下，原生 array 会话与锁的两种设置通过，MySQL 8.4.13 会话搭配 Redis 8.12.0 锁的独立容器复验通过。容器及匿名卷已回收。配置缓存装载待补验。日志见 `target/tmp/eloquent-raw/session-blocking-{contract,mysql-redis}.log`。
+
 Query Builder 的 `numeric_aggregate` 识别数据库返回的带 ASCII 空白数值字符串及科学计数法。Windows PHP 7.4.3 确认固定上游的小数点分流，`2e3` 转为整数 2000，`-2E-1` 转为整数 0，`2.5e1` 转为浮点数 25。SQLite 默认套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项实际聚合回归。日志为 `target/tmp/moderation-win-02f9871d9/query-numeric-aggregate-*.log`。[固定上游 Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php#L3839)
 
 Query Builder 的 `count` 和 `get_count_for_pagination` 共用计数转换，接受驱动或结果回调返回的非负整数字符串，包括首尾 ASCII 空白。空值对应零，负值和小数返回查询错误。Windows 默认查询套件 28 项通过，PostgreSQL 18.7 与 MySQL 8.4.13 各通过一项定向回归。日志为 `target/tmp/moderation-win-02f9871d9/query-count-text-*.log`。
