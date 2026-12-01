@@ -1109,7 +1109,7 @@ SQLite、PostgreSQL 18.7 和 MySQL 8.4.13 使用独立 Artisan、真实 HTTP 和
 | 公开入口 | 源码裁决与消费证据 |
 | --- | --- |
 | `openrust_ai::Usage` 与 `Usage::new` | 输入和输出总量及六项明细公开为可选值。构造器设置两项总量，其余沿用默认值。HTTP 的 xAI 回环消费者读取普通和流式结果，验证已报告的零值、缺失值、工具数量和费用。 |
-| `Usage::total_tokens`、`uncached_input_tokens` 与 `combine` | 总量需输入与输出均存在，使用饱和加法。未缓存输入从输入总量依次饱和扣除缓存读取和写入，缺失缓存计数按零处理，缺失输入总量返回空。前者及合并由两步工具 HTTP 消费者验证，未缓存输入仅有源码裁决。 |
+| `Usage::total_tokens`、`uncached_input_tokens` 与 `combine` | 总量需输入与输出均存在，使用饱和加法。未缓存输入从输入总量依次饱和扣除缓存读取和写入，缺失缓存计数按零处理，缺失输入总量返回空。总量及合并由两步工具 HTTP 消费者验证。未缓存输入的三个用例编译并运行隔离副本中的原始 `usage.rs`，证据见 `target/tmp/ai-f01-usage-api/uncached-input.log`。 |
 | `openrust_ai::XaiSearchUsage` | 公开四项可选计数。两步 HTTP 消费者核对文档搜索次数、X 搜索次数、帖子数和用户数，覆盖显式零和未知值。分项累计需要两步均报告该项，溢出时返回空。 |
 
 Windows x64 Release 消费者见 `vendor/openrust-ai/tests/tools.rs` 的 `xai_provider_tools_coexist_with_local_functions_and_replay`。结果见 `target/tmp/ai-f01-usage-combine/tools-release.log`。
