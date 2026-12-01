@@ -61,3 +61,5 @@ Windows x64 MSVC、Rust 1.95.0 下，隔离 SQLite、PostgreSQL 18.7 和 MySQL 8
 ## Linux AMD64 与 ARM64 候选的迁移发布
 
 Windows x64 Docker Desktop 使用 `d0608dddd` Linux AMD64 九扩展镜像及[含 Worker 自动恢复修复的 Linux ARM64 九扩展镜像](../extension-goal-gates.md#内嵌-worker-默认断连恢复修复)，两份镜像分别在禁用网络并绑定隔离应用根目录的容器中运行 `artisan vendor:publish --tag=localization-database-migrations`。首次发布均生成一份 `language_lines` 建表模板，SHA-256 与冻结源码一致。对文件加入定制后重复发布，文件哈希保留定制值。加 `--force` 再发布时恢复模板原始哈希，目录仍只有一份迁移。日志见 `target/tmp/worker-release-linux-amd64/localization-publish/`。最终 Linux 交付快照的数据库 Loader、HTTP 刷新及独立 Worker 仍按 REL-V01 验收。
+
+从冻结提交 `d0608dddde243b624bb94bd012807b57fefe88bd` 用 Rust 1.95.0 和锁定依赖构建 Linux AMD64 `localization_database_app` Release 测试制品，启用与九扩展候选相同的 feature，ELF SHA-256 为 `b8a81ca81de42964ae11f3830ea4e7e94bda082488c8f6f4ce5ac64ac351a5b1`。Ubuntu 24.04 WSL2 直接运行该制品，SQLite、隔离 PostgreSQL 18.7 与 MySQL 8.4.13 均通过 `tests/localization_database_acceptance.py`。实际检查覆盖迁移发布及幂等、启用数据库 Loader 时缺表的启动错误、HTTP 刷新成功及失败后保留译文、独立 Artisan 读取、配置缓存下独立 Worker 的数据库译文读取。日志见 `target/tmp/localization-linux-release/{build,sqlite,pgsql,mysql}.log`。
