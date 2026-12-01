@@ -12,7 +12,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 
 - 2026-11-27 Windows 接续完成 Controllers 固定教程 30 节。默认嵌套关系推断、中间件与授权属性、单例、多服务注入和生成器的实际验收见[控制器账本](audits/controllers-tutorial/README.md)。
 
-- 可选 `tinker` 已通过 Linux AMD64 Release 的命令发现、真实 Evcxr 启动、跨输入状态和历史保存验收。Linux 伪终端与 Windows x64 低优化构建的原生 ConPTY 均验证了正式 Artisan 入口在 Ctrl+C 后继续求值。Windows 还通过了默认工作区的离线本地补丁、预载、历史及临时目录清理验收。隔离 Evcxr 探针已验证应用单例和跨输入 SQLite 事务。Windows 标准 Release 和正式入口的应用模型接入继续按计划验收。[Tinker 接续计划](plans/tinker-native-repl.md) · [开发者使用说明](../../docs/zh-Hans/digging-deeper/artisan.md#tinker)
+- 可选 `tinker` 已通过 Linux AMD64 Release 的命令发现、真实 Evcxr 启动、跨输入状态和历史保存验收。Linux 伪终端与 Windows x64 低优化构建的原生 ConPTY 均验证了正式 Artisan 入口在 Ctrl+C 后继续求值。Windows 已通过默认工作区的本地补丁、预载、历史及清理验收。真实 Artisan 经显式工作区和隔离适配层通过了应用单例与跨输入 SQLite 事务验收。默认工作区的模型接入、事务中断和 Windows 标准 Release 仍待验收。[Tinker 接续计划](plans/tinker-native-repl.md) · [开发者使用说明](../../docs/zh-Hans/digging-deeper/artisan.md#tinker)
 
 - Controllers 单动作类型注册、生成器和发布模板已验。真实 Artisan 生成的源码经过编译和 HTTP 验收，见[逐节对账](audits/controllers-tutorial/README.md)。控制器章其余入口保留；可选 Tinker 按接续计划独立验收。
 
