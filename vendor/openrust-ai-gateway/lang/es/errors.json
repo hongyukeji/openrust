@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "Esta operación de respuesta no admite parámetros de consulta.",
+  "response_gone": "La respuesta del proveedor ya no está disponible.",
   "response_cancel_requires_background": "Solo se pueden cancelar las respuestas en segundo plano.",
   "response_resume_requires_background_stream": "Solo se pueden reanudar las respuestas en segundo plano creadas en modo de transmisión.",
   "response_pending": "Consulta primero el estado final de la respuesta en segundo plano o cancélala.",

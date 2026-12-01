@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "Cette opération sur la réponse ne prend pas en charge les paramètres de requête.",
+  "response_gone": "La réponse du fournisseur n’est plus disponible.",
   "response_cancel_requires_background": "Seules les réponses en arrière-plan peuvent être annulées.",
   "response_resume_requires_background_stream": "Seules les réponses en arrière-plan créées en mode de diffusion peuvent être reprises.",
   "response_pending": "Vérifiez d’abord l’état final de la réponse en arrière-plan ou annulez-la.",

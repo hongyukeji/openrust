@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "Thao tác này trên phản hồi không hỗ trợ tham số truy vấn.",
+  "response_gone": "Không thể truy xuất phản hồi từ nhà cung cấp nữa.",
   "response_cancel_requires_background": "Chỉ có thể hủy phản hồi chạy nền.",
   "response_resume_requires_background_stream": "Chỉ có thể tiếp tục phản hồi chạy nền được tạo ở chế độ truyền luồng.",
   "response_pending": "Hãy kiểm tra trạng thái cuối của phản hồi chạy nền hoặc hủy phản hồi trước.",

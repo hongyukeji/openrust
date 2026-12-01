@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "Questa operazione sulla risposta non supporta parametri di query.",
+  "response_gone": "La risposta del fornitore non è più disponibile.",
   "response_cancel_requires_background": "È possibile annullare solo le risposte in background.",
   "response_resume_requires_background_stream": "È possibile riprendere solo le risposte in background create in modalità streaming.",
   "response_pending": "Controlla prima lo stato finale della risposta in background oppure annullala.",

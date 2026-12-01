@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "Bu yanıt işlemi sorgu parametrelerini desteklemez.",
+  "response_gone": "Sağlayıcının yanıtı artık kullanılamıyor.",
   "response_cancel_requires_background": "Yalnızca arka plan yanıtları iptal edilebilir.",
   "response_resume_requires_background_stream": "Yalnızca akış modunda oluşturulan arka plan yanıtları sürdürülebilir.",
   "response_pending": "Önce arka plan yanıtının son durumunu kontrol edin veya yanıtı iptal edin.",

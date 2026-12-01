@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "Operasi respons ini tidak mendukung parameter kueri.",
+  "response_gone": "Respons dari penyedia tidak lagi tersedia.",
   "response_cancel_requires_background": "Hanya respons latar belakang yang dapat dibatalkan.",
   "response_resume_requires_background_stream": "Hanya respons latar belakang yang dibuat dalam mode streaming yang dapat dilanjutkan.",
   "response_pending": "Periksa dahulu status akhir respons latar belakang atau batalkan respons itu.",

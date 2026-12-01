@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "This response operation does not support query parameters.",
+  "response_gone": "The upstream response is no longer available.",
   "response_cancel_requires_background": "Only background responses can be cancelled.",
   "response_resume_requires_background_stream": "Only background responses created in streaming mode can be resumed.",
   "response_pending": "Check the background response's final status or cancel it first.",

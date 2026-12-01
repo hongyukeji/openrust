@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "Dieser Antwortvorgang unterstützt keine Abfrageparameter.",
+  "response_gone": "Die Antwort ist beim Anbieter nicht mehr verfügbar.",
   "response_cancel_requires_background": "Nur Hintergrundantworten können abgebrochen werden.",
   "response_resume_requires_background_stream": "Nur im Streaming-Modus erstellte Hintergrundantworten können fortgesetzt werden.",
   "response_pending": "Prüfen Sie zuerst den Endstatus der Hintergrundantwort oder brechen Sie sie ab.",

@@ -1106,6 +1106,24 @@ async fn xai_responses_continue_with_gateway_bound_response_ids() -> TestResult 
         assert_eq!(error["error"]["message"], message);
     }
 
+    for request in [
+        http::Request::post(format!("/v1/responses/{id}/cancel?stream=true")),
+        http::Request::delete(format!("/v1/responses/{id}?stream=true")),
+    ] {
+        let request = request
+            .header("authorization", caller.unwrap())
+            .header("accept-language", "ja")
+            .body(Body::empty())?;
+        let rejected = app.call(request).await?;
+        assert_eq!(rejected.status(), StatusCode::BAD_REQUEST);
+        let error = rejected.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "unsupported_parameter");
+        assert_eq!(
+            error["error"]["message"],
+            "このレスポンス操作はクエリパラメーターに対応していません。"
+        );
+    }
+
     let cancel = http::Request::post(format!("/v1/responses/{id}/cancel"))
         .header("authorization", caller.unwrap())
         .header("accept-language", "ja")
@@ -4509,9 +4527,18 @@ async fn background_response(case: BackgroundResponseCase) -> TestResult {
     }
     let row = db.table("ai_gateway_usage").first().await?.unwrap();
     if expiry {
-        let gone = send(&mut app, &path, token, None).await?;
+        let request = http::Request::get(&path)
+            .header("authorization", token.unwrap())
+            .header("accept-language", "ja")
+            .body(Body::empty())?;
+        let gone = app.call(request).await?;
         assert_eq!(gone.status(), StatusCode::GONE);
-        assert_eq!(gone.json::<Value>()?["error"]["code"], "response_gone");
+        let error = gone.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "response_gone");
+        assert_eq!(
+            error["error"]["message"],
+            "上流のレスポンスは取得できなくなりました。"
+        );
         upstream.await?;
         let charges = app.artisan(["ai:gateway:usage:list", "--billing"]).await;
         charges.assert_successful();

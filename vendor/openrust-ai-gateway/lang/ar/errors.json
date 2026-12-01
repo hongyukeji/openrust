@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "لا تدعم عملية الاستجابة هذه معاملات الاستعلام.",
+  "response_gone": "لم تعد الاستجابة متاحة لدى المزوّد.",
   "response_cancel_requires_background": "لا يمكن إلغاء سوى الاستجابات التي تعمل في الخلفية.",
   "response_resume_requires_background_stream": "لا يمكن استئناف سوى استجابات الخلفية التي أُنشئت في وضع البث.",
   "response_pending": "تحقق من الحالة النهائية لاستجابة الخلفية أو ألغها أولًا.",

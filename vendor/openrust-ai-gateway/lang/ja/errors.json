@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "このレスポンス操作はクエリパラメーターに対応していません。",
+  "response_gone": "上流のレスポンスは取得できなくなりました。",
   "response_cancel_requires_background": "バックグラウンドレスポンスのみキャンセルできます。",
   "response_resume_requires_background_stream": "ストリーミングモードで作成したバックグラウンドレスポンスのみ再開できます。",
   "response_pending": "先にバックグラウンドレスポンスの最終状態を確認するか、キャンセルしてください。",

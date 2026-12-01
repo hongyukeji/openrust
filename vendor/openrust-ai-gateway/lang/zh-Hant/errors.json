@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "此回應操作不支援查詢參數",
+  "response_gone": "已無法取得上游回應",
   "response_cancel_requires_background": "只有背景回應可取消",
   "response_resume_requires_background_stream": "只有以串流模式建立的背景回應可繼續讀取",
   "response_pending": "請先查詢背景回應的最終狀態或取消回應",

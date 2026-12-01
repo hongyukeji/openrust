@@ -380,7 +380,10 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
             return PROTOCOL.error(
                 StatusCode::BAD_REQUEST,
                 "unsupported_parameter",
-                "此响应操作不支持查询参数",
+                &crate::localization::error(
+                    "response_operation_query_unsupported",
+                    "此响应操作不支持查询参数",
+                ),
             );
         }
     };
@@ -533,7 +536,11 @@ async fn resource(request: &mut Request, resource: Resource) -> HttpResult {
             {
                 return storage_error();
             }
-            return PROTOCOL.error(StatusCode::GONE, "response_gone", "上游响应已不可获取");
+            return PROTOCOL.error(
+                StatusCode::GONE,
+                "response_gone",
+                &crate::localization::error("response_gone", "上游响应已不可获取"),
+            );
         }
         status if !status.is_success() => {
             return PROTOCOL.error(

@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "Deze bewerking op de respons ondersteunt geen queryparameters.",
+  "response_gone": "De respons van de aanbieder is niet meer beschikbaar.",
   "response_cancel_requires_background": "Alleen achtergrondresponsen kunnen worden geannuleerd.",
   "response_resume_requires_background_stream": "Alleen achtergrondresponsen die in streamingmodus zijn aangemaakt, kunnen worden hervat.",
   "response_pending": "Controleer eerst de eindstatus van de achtergrondrespons of annuleer deze.",

@@ -1,4 +1,6 @@
 {
+  "response_operation_query_unsupported": "此响应操作不支持查询参数",
+  "response_gone": "上游响应已不可获取",
   "response_cancel_requires_background": "只有后台响应可取消",
   "response_resume_requires_background_stream": "只有流式创建的后台响应可续读",
   "response_pending": "请先查询后台响应终态或取消响应",
