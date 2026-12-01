@@ -94,6 +94,11 @@ impl Command for TinkerCommand {
             if args.get_flag("plain") {
                 process.arg("--disable-readline");
             }
+            #[cfg(unix)]
+            // 前台终端已向整个进程组发送 Ctrl+C，由 Evcxr 决定如何中断求值。
+            input
+                .io(_output)
+                .trap(openrust::console::CommandSignal::Interrupt, |_| {})?;
             let status = process.status().await.map_err(|error| {
                 ConsoleError::new(format!("无法运行 Evcxr（{}）：{error}", engine.display()))
             })?;
