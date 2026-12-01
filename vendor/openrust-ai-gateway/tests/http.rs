@@ -3742,9 +3742,16 @@ async fn async_image_generation_runs_once_and_keeps_the_result_private() -> Test
             json!({"model":"fixture-image","prompt":"denied","image":PNG}),
         ),
     ] {
-        let denied = send(&mut app, path, Some("Bearer other-caller"), Some(payload)).await?;
+        let request = http::Request::post(path)
+            .header("authorization", "Bearer other-caller")
+            .header("accept-language", "ja")
+            .header("content-type", "application/json")
+            .body(Body::from(payload.to_string()))?;
+        let denied = app.call(request).await?;
         assert_eq!(denied.status(), StatusCode::NOT_FOUND, "{path}");
-        assert_eq!(denied.json::<Value>()?["error"]["code"], "model_not_found");
+        let error = denied.json::<Value>()?;
+        assert_eq!(error["error"]["code"], "model_not_found", "{path}");
+        assert_eq!(error["error"]["message"], "モデルを利用できません。", "{path}");
     }
     let response = send(
         &mut app,

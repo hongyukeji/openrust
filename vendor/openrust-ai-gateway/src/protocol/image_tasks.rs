@@ -183,7 +183,11 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
         .and_then(|name| Some((name, gateway.models.get(name)?)))
         .filter(|(_, model)| model.supports_for(endpoint, &key))
     else {
-        return PROTOCOL.error(StatusCode::NOT_FOUND, "model_not_found", "模型不可用");
+        return PROTOCOL.error(
+            StatusCode::NOT_FOUND,
+            "model_not_found",
+            &crate::localization::error("model_unavailable", "模型不可用"),
+        );
     };
     let mut budget_error = None;
     let budgets: Vec<_> = model
