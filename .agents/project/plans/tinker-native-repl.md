@@ -58,6 +58,8 @@ Windows x64 继续用同一静态库探针，将 Eloquent 新增、更新及读�
 
 在 Windows x64 静态库探针中，每次成功求值后，在本次 Tokio 运行时内调用应用容器的 `DatabaseManager::purge(None)`，停用并移除默认连接的缓存。Evcxr 0.21.1 上两次均通过分开的 Eloquent 新增、查询、更新和再次查询输入。同一探针通过环境开关跳过 `purge` 时仍触发 `0xc0000005`，后续查询未返回。三个 SQLite 库的独立完整性检查均通过，触发器各记录一次新增和一次更新。该结果适用于文件 SQLite 的默认连接。正式入口仍需验收连接与事务跨输入时的语义。脚本与结果见 `target/tmp/tinker-windows/static-app/verify-native-model-purge*`。
 
+Windows x64 另验单线程会话。应用和 Tokio 运行时在同一个专用线程启动，并在整个会话中通过通道接收各条输入的闭包。默认连接池随应用保留。新增和后续查询成功，更新输入仍触发 `0xc0000005` 并丢失会话变量。独立 SQLite 检查完整，保留 `draft` 和一次新增记录，更新未提交。日志及脚本见 `target/tmp/tinker-windows/static-app/verify-native-model-persistent*`。跨输入保留连接和事务仍待验证。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
