@@ -1244,6 +1244,12 @@ OpenAI、Anthropic、Gemini 网关的凭证拒绝与 SSE 终止失败提示使�
 
 实际 Artisan 核对路由，真实 HTTP 在同一应用并发验证 18 语、语言请求头、法语覆写、默认语言回退、缺凭证和上游中断。覆盖原生 Chat Completions、Anthropic Messages、Gemini 流，以及 Responses 转 Anthropic 流。协议错误体精确比较，上游诊断未出现在客户端响应。网关包测试、严格 Clippy 与三语文档通过。其他运维错误和协议校验文案继续按计划核对。
 
+### F01 SDK 错误类型与上游状态
+
+`openrust_ai::AiResult<T>` 是 `Result<T, AiError>`。公开的 `AiError` 可克隆和比较，应用匹配变体时须保留兜底分支。其 `provider_status()` 保留普通上游状态、过载和余额不足附带的状态码，将鉴权和普通限流映射为 401 和 429，对本地配置、输入和纯传输错误返回空。
+
+网关的 Live 会话创建与 xAI Realtime 握手从该入口读取状态并登记尝试。Windows x64 回环覆盖鉴权和余额拒绝后的结算、待创建 Live 会话清理，以及握手限流与预算回收。既有 HTTP 和文本消费者另验证普通限流与硬配额的不同分类，保留状态并屏蔽上游正文。记录见 `target/tmp/ai-f03-1d24ab7ba/` 下的 `s01-live-status-accessor-windows.log`、`s01-xai-handshake-windows.log` 和 `s01-hard-quota-http-windows.log`。其余供应商协议继续按 S01 逐项验收。
+
 ### AI-03 审批错误文案
 
 `AiError` 的审批决定无效、未找到、过期、重复或执行中、等待审批、不可恢复提示使用当前语言。错误变体及其数据维持原契约。应用提供的审批理由沿用原文，可在应用渲染时通过 `ai::errors.approval` 覆写框架译文。
