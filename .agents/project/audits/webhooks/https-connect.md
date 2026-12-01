@@ -11,3 +11,5 @@
 SQLite、PostgreSQL 18.7、MySQL 8.4.13 共通过 31 个 HTTPS CONNECT 用例。隔离应用执行 Artisan 迁移、配置及路由缓存，真实 HTTP 登记后由独立 Worker 投递。测试核对代理 SNI、CONNECT 的数字目标地址与 Host、Basic 认证、收件端 SNI／原始 HTTP Host、原始字节和 HMAC。分别以收件端 CA 冒充代理 CA、代理域名错误及代理 CA 冒充收件端 CA 验证拒绝。代理主动索要收件端可接受的客户端证书，未收到证书，收件端仍完成 mTLS。覆盖代理许可缺失、许可名不符、407、拒绝重定向、明确选择直连和目标 IP 字面地址。SQLite 额外通过原有 SOCKS5、明文 HTTP CONNECT 和普通发送回归。凭据未进入接收请求、队列及 SQL 快照。
 
 隔离源码通过格式检查、18 个定向 Rust 测试（含六组三语文档消费者），以及包含 Webhook 验收应用的严格 Clippy。单独检查了 vendored Reqwest 补丁文件格式。
+
+Windows x64 复用 SQLite 拓扑验收制品，运行当前出站脚本，四组均返回 0。明文 HTTP 代理到 TLS 收件端、HTTPS 代理到 TLS 收件端、HTTPS 代理到 mTLS 收件端，以及 HTTPS 代理到受信明文 HTTP 收件端均通过实际 HTTP、Artisan 和独立 Worker。夹具核对代理隧道的固定目的地址，HTTPS 组另覆盖独立代理信任与 Basic 认证。日志见 `target/tmp/webhook-recovery-win/send-win-connect*.log`。本轮使用本机 IPv4，外部代理和跨主机仍待目标环境验收。 [制品记录](topology.md#windows-x64-固定源码数据库队列复验)
