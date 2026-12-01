@@ -6776,7 +6776,9 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "openrust-framework",
+ "tempfile",
  "tokio",
+ "toml_edit",
 ]
 
 [[package]]

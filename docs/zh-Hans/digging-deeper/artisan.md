@@ -40,13 +40,13 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 核心命令列表把 `tinker` 标为 `Planned`。交互式应用 Shell 单列为可选扩展，安装、命令执行、允许列表和类型别名均属于扩展范围。
 
-启用可选的 `tinker` feature 后，可以用当前启动器打开已配置的 Evcxr 工作区。该工作区的 `Cargo.toml` 需要将 `eval` 登记为成员，目录中需要有 `eval` 和 `config`。Evcxr 从 `config/prelude.rs` 加载启动代码。通过 `--engine` 指定 Evcxr 可执行文件，或提前将其加入 PATH。
+启用可选的 `tinker` feature 后即可启动 Evcxr。通过 `--engine` 指定可执行文件，或提前将其加入 PATH。Artisan 会创建临时 Cargo 工作区，沿用应用的本地补丁，并在应用已有锁文件时复制一份。
 
 ```sh
-cargo run --features tinker --bin main -- artisan tinker --workspace /path/to/repl-workspace --engine /path/to/evcxr
+cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 ```
 
-从标准输入逐行执行时使用 `--plain`。自动工作区配置、应用模型接入、命令允许列表和类型别名仍在计划中。
+默认会话从 `storage/framework/tinker` 读取 Evcxr 启动文件，并将命令历史保存到该目录。同一个应用一次可运行一个默认会话。使用自定义工作区时，通过 `--workspace` 指向包含 `eval` 和 `config` 目录的工作区，并在该工作区的 `Cargo.toml` 中将 `eval` 登记为成员。从标准输入逐行执行时使用 `--plain`。应用模型接入、命令允许列表和类型别名仍在计划中。
 
 在 Linux 上，如果 Evcxr 报告生成的库无法加载 `libstd`，请先将当前 Rust 工具链的库目录加入搜索路径，再启动控制台。
 

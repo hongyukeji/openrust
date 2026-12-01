@@ -86,6 +86,8 @@ Linux AMD64 的真实伪终端复现了 Ctrl+C 同时结束 Artisan 和求值子
 
 自动工作区的 Cargo 解析已在 Windows x64、Rust 1.95.0 上使用同一隔离应用复核。求值包登记在独立工作区，工作区引用应用的本地补丁并复制应用锁文件。首次运行带 `--locked` 的 `cargo metadata` 返回 101，因为求值包尚未入锁；对副本执行一次离线解析后再以 `--locked --offline` 运行成功。比较应用与求值锁文件，共享的 634 个包的名称、版本、来源和校验和均一致。求值锁新增 `ctx` 并裁剪 334 个未用条目。固定后的锁文件移除本地补丁时，锁定解析拒绝更新。日志位于 `target/tmp/tinker-artisan-win/` 的 `fresh-lock-{initial,resolve,final}.log` 和 `workspace-metadata-without-patches.log`。这些结果覆盖 Cargo 解析，自动生成和真实模型运行仍待验收。
 
+默认工作区已接入 `artisan tinker`。Windows x64 使用 Rust 1.95.0、低优化构建和 Evcxr 0.21.1，从真实 Artisan 入口连续运行两次。验收覆盖离线加载本地 Cargo 补丁、预载代码、两条历史各保存一次、正常退出及引擎启动失败时清理临时工作区。隔离检查另覆盖两种 TOML 补丁表写法、复制锁文件和同应用会话互斥。三语站点构建和 Artisan 浏览器 12 组检查通过。运行脚本为 `vendor/openrust-tinker/tests/workspace_acceptance.py`，运行日志见 `target/tmp/tinker-artisan-win/verify-generated-workspace.log`。模型夹具的冷编译重试超过 30 分钟，后续复用构建缓存并以文件记录子进程输出。
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。

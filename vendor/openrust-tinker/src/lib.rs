@@ -11,6 +11,8 @@ use openrust::{
     support::{ProviderResult, ServiceProvider, facades::Artisan},
 };
 
+mod workspace;
+
 pub struct TinkerServiceProvider;
 
 impl ServiceProvider for TinkerServiceProvider {
@@ -36,9 +38,8 @@ impl TinkerCommand {
                 .arg(
                     Arg::new("workspace")
                         .long("workspace")
-                        .required(true)
                         .value_parser(value_parser!(PathBuf))
-                        .help("包含 Cargo.toml、eval 和 config 的独立求值工作区"),
+                        .help("使用包含 Cargo.toml、eval 和 config 的自定义求值工作区"),
                 )
                 .arg(
                     Arg::new("engine")
@@ -70,15 +71,10 @@ impl Command for TinkerCommand {
         Box::pin(async move {
             let args = input.matches();
             let root = app.base_path();
-            let workspace = root.join(args.get_one::<PathBuf>("workspace").expect("必填工作区"));
-            let evaluation = workspace.join("eval");
-            let config = workspace.join("config");
-            if !workspace.join("Cargo.toml").is_file() || !evaluation.is_dir() || !config.is_dir() {
-                return Err(ConsoleError::new(format!(
-                    "求值工作区缺少 Cargo.toml、eval 或 config：{}",
-                    workspace.display()
-                )));
-            }
+            let workspace = match args.get_one::<PathBuf>("workspace") {
+                Some(path) => workspace::Workspace::prepared(root.join(path))?,
+                None => workspace::Workspace::generate(root, app.storage_path("framework/tinker"))?,
+            };
 
             let engine = args
                 .get_one::<PathBuf>("engine")
@@ -86,10 +82,10 @@ impl Command for TinkerCommand {
                 .unwrap_or_else(|| "evcxr".into());
             let mut process = tokio::process::Command::new(&engine);
             process
-                .current_dir(&workspace)
+                .current_dir(&workspace.root)
                 .env("APP_BASE_PATH", root)
-                .env("EVCXR_TMPDIR", evaluation)
-                .env("EVCXR_CONFIG_DIR", config)
+                .env("EVCXR_TMPDIR", workspace.root.join("eval"))
+                .env("EVCXR_CONFIG_DIR", &workspace.config)
                 .kill_on_drop(true);
             if args.get_flag("plain") {
                 process.arg("--disable-readline");

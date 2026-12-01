@@ -40,13 +40,13 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 
 The core command catalog lists `tinker` as `Planned`. The interactive application shell is tracked as an optional extension. Installation, command execution, allowlists and type aliases are part of that extension.
 
-Enable the optional `tinker` feature to run the current launcher with a prepared Evcxr workspace. The workspace needs a `Cargo.toml` with `eval` as a member and local `eval` and `config` directories. Evcxr loads startup code from `config/prelude.rs`. Supply the Evcxr executable with `--engine` or put it on your PATH.
+Enable the optional `tinker` feature to open an Evcxr session. Supply the executable with `--engine` or put it on your PATH. Artisan creates a temporary Cargo workspace using the application's local patches and a copy of its lock file when available.
 
 ```sh
-cargo run --features tinker --bin main -- artisan tinker --workspace /path/to/repl-workspace --engine /path/to/evcxr
+cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 ```
 
-Use `--plain` to run with line-based standard input. Automatic workspace setup, application model integration, command allowlists and type aliases remain planned.
+The default session reads Evcxr startup files and stores command history in `storage/framework/tinker`. Run one default session at a time for an application. To use your own workspace, pass `--workspace` with a directory containing a `Cargo.toml` that lists `eval` as a member, plus `eval` and `config` directories. Use `--plain` for line-based standard input. Application model integration, command allowlists and type aliases remain planned.
 
 On Linux, if Evcxr reports that a generated library cannot load `libstd`, add the active Rust toolchain's library directory before starting the console.
 
