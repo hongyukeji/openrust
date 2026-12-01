@@ -841,6 +841,7 @@
   - [x] Windows x64 Release 复验 xAI 三种视频任务的带操作名称和通用下载路径。回环上游返回允许来源的公开 HTTPS MP4，六次网关下载均为 200，文件字节与直取样本完全一致，响应带 `video/mp4`、`private, no-store` 和 `nosniff`。每项仍只结算一次。媒体站请求头待受控 HTTPS 媒体源复验。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-74288ec6/evidence.json`。
   - [x] Windows x64 Release 验证媒体来源拒绝边界。回环供应商分别返回相似域名、HTTP 地址和含用户名的 HTTPS 地址。状态查询仅返回时长，两类下载路径共六次返回 404，响应不泄露媒体地址，每项只结算一次。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-8aa47e51/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
+  - [ ] 固定候选 `207960a42` 从清理后的磁盘以默认 Release 配置、`-j 1` 重试，框架和 Bedrock 依赖已编译，进入 SDK 编译后再次触及 32 GB 停线，守卫退出码为 75。持锁清理释放 15,102,271,488 字节，清理后可用 47,101,943,808 字节。故障日志见 `target/tmp/ai-f10-207960a42/release-build-serial-clean.log`。待在途 Reverb 构建退出后，先以降低依赖优化级别的 Release 构建采集运行证据，默认 Release 制品仍需单独验收。
   - [ ] 固定候选 `207960a42` 的首次 `-j 1` 重试在编译框架时触及 32 GB 停线，守卫退出码为 75。持锁清理释放 9,408,110,592 字节，清理后可用 47,429,570,560 字节。确认当时无其他 Cargo 构建后，再次启动同一候选的单任务构建。证据见 `target/tmp/ai-f10-207960a42/` 下的 `release-build-serial.log` 和 `release-build-serial-clean.log`。
   - [ ] 固定候选 `207960a42` 的 Windows x64 Release 构建以 Rust 1.95.0 和 `-j 2` 编译，进入 SDK 编译时触及 32 GB 磁盘停线，守卫退出码为 75。停止构建并持锁清理后可用 47,443,853,312 字节。待 Tinker 在途构建退出后以 `-j 1` 复跑同一候选及后续制品验收。证据见 `target/tmp/ai-f10-207960a42/release-build.log`。
   - [x] 固定源码 `207960a42` 的三语站点使用与上次候选一致的锁定依赖，通过 Node.js 24 构建及 12 项桌面和移动端检查。根路径与 `/docs/` 均通过三语完整导航，每种语言和部署路径核对 21 个支持范围页面。日志见 `target/tmp/ai-f10-207960a42/` 下的 `docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。
