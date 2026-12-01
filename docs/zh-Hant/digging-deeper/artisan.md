@@ -50,6 +50,8 @@ cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 
 使用 `--execute '21 * 2'` 執行一次求值並傳回引擎結束狀態。此選項需要支援 `--execute` 的 Evcxr 建置版本，與 `--plain` 互斥。
 
+將 OpenRust 原始碼中的 `vendor/openrust-tinker/patches/evcxr-0.21.1.patch` 套用至固定版本的 Evcxr 原始碼。在 Evcxr 原始碼目錄執行 `cargo build --locked --release -p evcxr_repl --bin evcxr`，再透過 `--engine` 指定產生的 `target/release/evcxr`（Windows 上為 `evcxr.exe`）。[固定 Evcxr 原始碼](https://github.com/evcxr/evcxr/tree/ace31b6c59c8b1280148424c4e3ee72eb5a71b72)
+
 在 Linux 上，如果 Evcxr 回報產生的程式庫無法載入 `libstd`，請先將目前 Rust 工具鏈的程式庫目錄加入搜尋路徑，再啟動主控台。
 
 ```sh

@@ -50,6 +50,8 @@ The default session reads Evcxr startup files and stores command history in `sto
 
 Use `--execute '21 * 2'` to evaluate once and return the engine's exit status. This option requires an Evcxr build that supports `--execute` and cannot be combined with `--plain`.
 
+Build the compatible engine by applying `vendor/openrust-tinker/patches/evcxr-0.21.1.patch` from your OpenRust checkout to the pinned Evcxr source. Run `cargo build --locked --release -p evcxr_repl --bin evcxr` in the Evcxr checkout, then pass the resulting `target/release/evcxr` (`evcxr.exe` on Windows) to `--engine`. [Pinned Evcxr source](https://github.com/evcxr/evcxr/tree/ace31b6c59c8b1280148424c4e3ee72eb5a71b72)
+
 On Linux, if Evcxr reports that a generated library cannot load `libstd`, add the active Rust toolchain's library directory before starting the console.
 
 ```sh
