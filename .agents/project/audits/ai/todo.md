@@ -798,6 +798,7 @@
   - [x] Windows x64 Release 复验 xAI 三种视频任务的带操作名称和通用下载路径。回环上游返回允许来源的公开 HTTPS MP4，六次网关下载均为 200，文件字节与直取样本完全一致，响应带 `video/mp4`、`private, no-store` 和 `nosniff`。每项仍只结算一次。媒体站请求头待受控 HTTPS 媒体源复验。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-74288ec6/evidence.json`。
   - [x] Windows x64 Release 验证媒体来源拒绝边界。回环供应商分别返回相似域名、HTTP 地址和含用户名的 HTTPS 地址。状态查询仅返回时长，两类下载路径共六次返回 404，响应不泄露媒体地址，每项只结算一次。证据见 `target/tmp/ai-f03-1d24ab7ba/f09-xai-video-8aa47e51/evidence.json`。
 - [ ] **F10 E07 关闭条件**。逐项回填账本的源码、用例及验收证据，记录外部限制和对应的待实机项，按原计划裁定批次状态。
+  - [x] 固定源码 `bcfc7f7a4` 的三语站点通过 VitePress 构建与 12 项桌面和移动端浏览器检查。根路径及 `/docs/` 均逐页核对三语导航，每种语言和路径通过 21 个支持范围页面。见 `target/tmp/ai-f10-bcfc7f7a4/` 下的 `docs-build.log`、`docs-browser.log` 和 `docs-scope.log`。
   - [x] 固定源码 `bcfc7f7a4` 的 Windows x64 开发构建通过网关 HTTP 27 项、输入计数 19 项及单独运行的公共 HTTPS 图片 1 项。HTTP 覆盖持久 Responses 新增的 190 项创建拒绝检查及读取、取消、过期、上游故障和用量存储回归。HTTPS 夹具经 Worker 转存后核对原 Key 的下载字节。首轮触及 32 GB 停线，守卫持锁清理后从同一归档重跑通过。日志见 `target/tmp/ai-f09-docs-4cbe5f593/` 下的 `f10-bcfc7f7a4-gateway-retry.log` 和 `f10-bcfc7f7a4-https-image.log`。
   - [x] 固定候选 `4cbe5f593` 的网关 HTTP 与输入计数套件在 Windows x64 开发构建分别通过 26 项和 19 项。HTTP 有三个按标记跳过的入口，公共 HTTPS 图片未复跑，两个子进程入口由相应父用例调用。回归覆盖 G04 工具归属和 G08 的 DashScope、Kimi、GLM 与 MiniMax。首轮受磁盘停线中止，持锁清理后在另一项目构建结束时复跑成功。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f10-gateway-http-counts-retry.log`。
   - [x] 固定候选 `4cbe5f593` 的 SDK 工具和 UI 流在 Windows x64 开发构建共 37 项通过，直接复验 xAI 截断流中的正文、引用、供应商工具结果与用量，以及 Gemini 两种协议的签名回放。日志见 `target/tmp/ai-f09-docs-4cbe5f593/f10-sdk-tools-ui.log`。优化构建的专项结果按 S06 和 S12 各自保留。
