@@ -238,6 +238,14 @@ fn finish_text(connection: &Connection, response: &Value, model: &str) -> AiResu
     }
     .with_step(FinishReason::Stop);
     result.steps[0].provider_tool_results = search_results(response);
+    let scope = connection.request_namespace(TOOL_REPLAY_SCOPE).ok();
+    let content = json!({"interaction_steps":response["steps"]});
+    result.steps[0].provider_replay = crate::provider_replay::ProviderReplay::capture(
+        scope.as_deref(),
+        model,
+        Some(&content),
+        false,
+    );
     Ok(result)
 }
 
@@ -457,14 +465,15 @@ fn text_input(
     let mut steps = Vec::with_capacity(prompt.messages.len() + 1);
     let mut messages = prompt.messages.iter();
     while let Some(message) = messages.next() {
-        if let Some(replay) = &message.provider_replay {
+        if let Some(replay) = &message.provider_replay
+            && !message.tool_calls.is_empty()
+        {
             let scope = connection.request_namespace(TOOL_REPLAY_SCOPE)?;
             let native = replay
                 .gemini_interaction_steps(&scope, model)
                 .ok_or(AiError::EndpointNotSupported)?;
             let result = messages.next().ok_or(AiError::EndpointNotSupported)?;
             if message.role != MessageRole::Assistant
-                || message.tool_calls.is_empty()
                 || !message.tool_results.is_empty()
                 || !message.attachments.is_empty()
                 || result.role != MessageRole::ToolResult
@@ -482,6 +491,16 @@ fn text_input(
         }
         if !message.tool_calls.is_empty() || !message.tool_results.is_empty() {
             return Err(AiError::EndpointNotSupported);
+        }
+        if message.role == MessageRole::Assistant
+            && message.attachments.is_empty()
+            && let Some(replay) = &message.provider_replay
+            && replay.replays_without_tool_calls()
+            && let Some(native) = replay
+                .gemini_interaction_steps(&connection.request_namespace(TOOL_REPLAY_SCOPE)?, model)
+        {
+            steps.extend(native.iter().cloned());
+            continue;
         }
         let kind = match message.role {
             MessageRole::User => "user_input",

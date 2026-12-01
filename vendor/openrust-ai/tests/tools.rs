@@ -3087,20 +3087,34 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
 
     impl RemembersConversations for Catalog {}
 
+    struct PlainCatalog;
+
+    impl Agent for PlainCatalog {
+        fn instructions(&self) -> &str {
+            "Check the catalog."
+        }
+    }
+
+    impl RemembersConversations for PlainCatalog {}
+
     let native = json!([
         {"type":"thought","signature":"opaque-fixture-signature"},
         {"type":"function_call","id":"call_fixture","name":"lookup","arguments":{"sku":"demo"}}
     ]);
+    let thought = json!({"type":"thought","signature":"opaque-text-signature"});
+    let stream_thought = json!({"type":"thought","signature":"opaque-stream-signature"});
     let replies = [
         json!({"status":"requires_action","steps":native,"usage":{"total_input_tokens":3,"total_output_tokens":2}}),
-        json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"four remaining"}]}],"usage":{"total_input_tokens":6,"total_output_tokens":4}}),
+        json!({"status":"completed","steps":[thought,{"type":"model_output","content":[{"type":"text","text":"four remaining"}]}],"usage":{"total_input_tokens":6,"total_output_tokens":4}}),
         json!({"status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"still four"}]}]}),
     ];
     let frames = [
         json!({"event_type":"interaction.created","interaction":{"id":"fixture"}}),
-        json!({"event_type":"step.start","index":0,"step":{"type":"model_output"}}),
-        json!({"event_type":"step.delta","index":0,"delta":{"type":"text","text":"confirmed"}}),
+        json!({"event_type":"step.start","index":0,"step":stream_thought}),
         json!({"event_type":"step.stop","index":0}),
+        json!({"event_type":"step.start","index":1,"step":{"type":"model_output"}}),
+        json!({"event_type":"step.delta","index":1,"delta":{"type":"text","text":"confirmed"}}),
+        json!({"event_type":"step.stop","index":1}),
         json!({"event_type":"interaction.completed","interaction":{"id":"fixture","status":"completed"}}),
     ];
     let replies = replies
@@ -3113,6 +3127,15 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
                 .map(|frame| format!("data: {frame}\n\n"))
                 .collect(),
         )])
+        .chain([
+            ("application/json", json!({"status":"completed","steps":[thought,
+                {"type":"model_output","content":[{"type":"text","text":"plain answer"}]}]}).to_string()),
+            ("text/event-stream", frames.iter().map(|frame| format!("data: {frame}\n\n")).collect()),
+            ("application/json", json!({"status":"completed","steps":[
+                {"type":"model_output","content":[{"type":"text","text":"same model"}]}]}).to_string()),
+            ("application/json", json!({"status":"completed","steps":[
+                {"type":"model_output","content":[{"type":"text","text":"other model"}]}]}).to_string()),
+        ])
         .collect();
     let (url, calls) = http_fixture(
         "v1beta",
@@ -3196,6 +3219,21 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
                     }
                     assert!(completed);
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);
+                    let owner = ConversationParticipant::new("Customer", "account-plain");
+                    let first = PlainCatalog.for_participant(owner.clone())
+                        .prompt("Plain prompt").await.unwrap();
+                    let stream = PlainCatalog.r#continue(&first.conversation_id, owner.clone())
+                        .stream("Stream prompt").await.unwrap();
+                    let mut events = stream.response.into_stream();
+                    while let Some(event) = events.next().await {
+                        event.unwrap();
+                    }
+                    PlainCatalog.r#continue(&first.conversation_id, owner.clone())
+                        .prompt("Same model").await.unwrap();
+                    PlainCatalog.r#continue(&first.conversation_id, owner)
+                        .prompt_with("Other model", PromptOptions {
+                            model: Some("different-model"), ..PromptOptions::default()
+                        }).await.unwrap();
                     "verified"
                 })?;
                 Ok(())
@@ -3212,7 +3250,7 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
         .assert_successful();
     app.get("/interaction-tool").await?.assert_ok();
     let calls = calls.await?;
-    assert_eq!(calls.len(), 4);
+    assert_eq!(calls.len(), 8);
     assert_eq!(calls[0]["tools"][0]["type"], "function");
     assert_eq!(
         calls[0]["tools"][0]["parameters"]["required"],
@@ -3234,8 +3272,9 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
     assert_eq!(calls[2]["input"][1], native[0]);
     assert_eq!(calls[2]["input"][2], native[1]);
     assert_eq!(calls[2]["input"][3], *result);
-    assert_eq!(calls[2]["input"][4]["content"][0]["text"], "four remaining");
-    assert_eq!(calls[2]["input"][5]["content"][0]["text"], "Confirm demo.");
+    assert_eq!(calls[2]["input"][4], thought);
+    assert_eq!(calls[2]["input"][5]["content"][0]["text"], "four remaining");
+    assert_eq!(calls[2]["input"][6]["content"][0]["text"], "Confirm demo.");
     assert_eq!(calls[3]["stream"], true);
     assert_eq!(calls[3]["input"][1], native[0]);
     assert_eq!(calls[3]["input"][2], native[1]);
@@ -3244,6 +3283,13 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
         calls[3]["input"].as_array().unwrap().last().unwrap()["content"][0]["text"],
         "Check once more."
     );
+    assert_eq!(calls[5]["input"][1], thought);
+    assert_eq!(calls[6]["input"][1], thought);
+    assert_eq!(calls[6]["input"][4], stream_thought);
+    let other_history = calls[7]["input"].as_array().unwrap();
+    assert!(other_history.iter().all(|step| step["type"] != "thought"));
+    assert_eq!(other_history[1]["content"][0]["text"], "plain answer");
+    assert_eq!(other_history[3]["content"][0]["text"], "confirmed");
     Ok(())
 }
 

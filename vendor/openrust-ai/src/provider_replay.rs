@@ -95,6 +95,9 @@ impl ProviderReplay {
             ReplayContent::ResponsesItems(items) => {
                 !items.iter().any(|item| item["type"] == "function_call")
             }
+            ReplayContent::GeminiInteractionSteps(steps) => {
+                gemini_interaction_text_replayable(steps)
+            }
             _ => false,
         }
     }
@@ -159,6 +162,21 @@ impl ProviderReplay {
             _ => None,
         }
     }
+}
+
+fn gemini_interaction_text_replayable(steps: &[Value]) -> bool {
+    steps.iter().any(|step| {
+        step["type"] == "thought"
+            && step["signature"]
+                .as_str()
+                .is_some_and(|signature| !signature.is_empty())
+    }) && steps.iter().all(|step| match step["type"].as_str() {
+        Some("thought") => true,
+        Some("model_output") => step["content"]
+            .as_array()
+            .is_some_and(|content| content.iter().all(|part| part["type"] == "text")),
+        _ => false,
+    })
 }
 
 fn anthropic_replayable(blocks: &[Value]) -> bool {
