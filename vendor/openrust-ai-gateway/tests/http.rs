@@ -4485,18 +4485,26 @@ async fn async_image_edit_preserves_original_and_mask() -> TestResult {
             png.as_slice()
         );
     }
-    let over_budget = http::Request::post(path)
-        .header("authorization", token.unwrap())
-        .header("accept-language", "ja")
-        .header("content-type", "application/json")
-        .body(Body::from(json!({
-            "model":"fixture-image","prompt":"over budget","image":image,"mask":image,"n":3
-        }).to_string()))?;
-    let over_budget = app.call(over_budget).await?;
-    assert_eq!(over_budget.status(), StatusCode::TOO_MANY_REQUESTS);
-    let error = over_budget.json::<Value>()?;
-    assert_eq!(error["error"]["code"], "budget_exceeded");
-    assert_eq!(error["error"]["message"], "グループの予算が不足しています。");
+    for (count, code, message) in [
+        (2, "upstream_budget_exceeded", "上流アカウントのコスト予算が不足しています。"),
+        (3, "budget_exceeded", "グループの予算が不足しています。"),
+    ] {
+        let request = http::Request::post(path)
+            .header("authorization", token.unwrap())
+            .header("accept-language", "ja")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                json!({
+                    "model":"fixture-image","prompt":"over budget","image":image,"mask":image,"n":count
+                })
+                .to_string(),
+            ))?;
+        let response = app.call(request).await?;
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        let error = response.json::<Value>()?;
+        assert_eq!(error["error"]["code"], code);
+        assert_eq!(error["error"]["message"], message);
+    }
     let repeated = app.artisan(["ai:gateway:images:run"]).await;
     repeated.assert_successful();
     assert_eq!(
@@ -6051,6 +6059,9 @@ fn background_app_with_schedule(
                 gateway["groups"]["images"] = json!({"models":["fixture-image"],"budget":budget});
                 gateway["keys"]["general"]["group"] = "images".into();
                 gateway["accounts"]["openai"]["budget"] = budget;
+                if background_prefix.as_deref() == Some("ige_") {
+                    gateway["accounts"]["openai"]["budget"]["daily_limit"] = "0.10".into();
+                }
             }
             gateway["keys"]["other"] = json!({"key_env":"CALLER_OTHER","models":["public-responses"]});
             Ok(values)

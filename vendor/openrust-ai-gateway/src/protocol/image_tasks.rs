@@ -262,7 +262,15 @@ async fn submit_task(request: &mut Request, edit: bool) -> HttpResult {
                 ));
             }
             Err(DatabaseError::InvalidQuery(crate::budget::ACCOUNT_DENIED)) => {
-                limited.get_or_insert_with(|| ("upstream_budget_exceeded", "上游账户预算不足".into()));
+                limited.get_or_insert_with(|| {
+                    (
+                        "upstream_budget_exceeded",
+                        crate::localization::error(
+                            "upstream_account_budget_exceeded",
+                            "上游账户预算不足",
+                        ),
+                    )
+                });
             }
             _ => {
                 limited = None;
