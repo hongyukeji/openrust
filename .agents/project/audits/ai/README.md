@@ -21,6 +21,17 @@ SDK 已验证四种原生文本协议、结构化输出、流式工具与回调�
 
 固定源码 `0098e5351` 包含文本与多模态向量选项及调用级请求头三批 SDK 改动。Windows x64 以 Rust 1.95.0 构建 `ai-gateway` Release，配置缓存、18 语 468 项命令帮助、HTTP 鉴权与回退、路由矩阵及 43 项网关回环夹具通过。同次构建的 SDK 库通过四个独立消费者的 54 个场景。三语站点使用锁定依赖完成构建，12 项浏览器检查和两个部署前缀的完整导航通过。本地 Matrix 账务复算四次尝试，成本 0.048 USD，应收 0.096 USD。主程序和 SDK 库的 SHA-256 及日志存于 `target/tmp/ai-f09-0098e5351/`。F08 仍需同一任务的 SDK 真实直连和独立供应商账单。
 
+以 `3b7a0c888` 对照固定候选 `0098e5351`，SDK 有 10 个运行源码文件变更，网关有 2 个。变更还涉及 SDK 发布配置、三语 SDK 文档和 HTTP 消费者。`0098e5351` 留存的 `main.exe` 与四个 SDK 及依赖库的 SHA-256 均和原始摘要一致。近期专项运行使用隔离源码快照，记录于 `target/tmp/ai-s20-cost-upstream/`。
+
+| 契约 | 源码与公开验收入口 | 已核实专项 |
+| --- | --- | --- |
+| G08 输入计数及用量隔离 | SDK `connection.rs`、`text.rs` 及发布配置 `config/ai.rs`，网关 `protocol.rs`。`tests/token_counts.rs` 经 Responses 和 Messages 公开入口调用。 | `windows-release-dashscope-errors.log` 的 19 项涵盖 DashScope 业务错误、Kimi 图文与函数历史、GLM 原生计数和 MiniMax 估算。 |
+| G04 Responses 工具归属 | 网关 `protocol.rs` 和 `protocol/resources.rs`。`tests/http.rs` 检查工具列表、集合与 Key 的归属。 | `windows-release-g04-tool-search-grants.log` 的 26 项涵盖 `mcp_list_tools` 以及顶层和嵌套 `file_search`，3 项按标记跳过。 |
+| S06 xAI Responses 截断 | SDK `streaming.rs`、`streaming/citations.rs`、`tool_protocol.rs`、`tool_stream.rs` 和 `tool_stream_protocol.rs`。`tests/tools.rs` 经 `Agent::stream` 比较普通流与工具流。 | `windows-release-s06-terminal-text-citations.log` 的工具和 UI 流共 36 项通过，覆盖截断终帧中的正文、引用、已完成供应商工具结果及计费字段。 |
+| S12 Gemini 签名回放 | SDK `gemini.rs`、`gemini/interactions.rs`、`provider_replay.rs` 和 `streaming.rs`。`tests/tools.rs` 经普通和流式 Agent 持久会话续轮。 | `windows-release-s12-gemini-signed-text.log` 的 36 项工具测试同时运行 GenerateContent 与 Interactions 回放用例。 |
+
+最终候选需使用同一源码版本复验上述消费者、18 语入口及三语站点。供应商权限与正式账单按 E04 至 E12、F08 跟踪。F08 的本地四次结算继续沿用 `0098e5351` 的复算记录。
+
 对照 `7e2dc3851` 与 `2312588c3`，运行源码增量涉及 SDK 10 个文件及网关 1 个文件。以下 Windows x64 Release 专项已通过，各日志位于 `target/tmp/ai-s20-cost-upstream/`。
 
 | 增量 | 源码与公开消费者 | 验收日志 |
