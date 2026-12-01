@@ -112,6 +112,8 @@ Windows x64 的默认工作区使用兼容 Evcxr 执行 `--execute '21 * 2'`，�
 
 兼容引擎补丁已在干净的上游 v0.21.1 检出中验证。上游标签指向 `ace31b6c59c8b1280148424c4e3ee72eb5a71b72`，`git apply --check` 和应用补丁均通过。行尾归一化后，两份修改源码、`Cargo.lock` 及双许可证文件与此前 Windows x64 已验引擎的源码一致。证据见 `target/tmp/tinker-execute-engine/pinned-upstream.log`。
 
+Windows x64 MSVC 的锁定引擎依赖树包含 237 条不同的普通依赖许可声明，均有声明。已选取六个归档按 `Cargo.lock` 验证 SHA-256。`clipboard-win` 5.4.1 的归档未包含许可证文件，从归档 `.cargo_vcs_info.json` 指向的固定提交取得 Boost Software License 1.0 原文。其余五个抽查归档均包含相应的许可证文件。完整制品的依赖许可与声明仍待复核。清单和归档核查见 `target/tmp/tinker-execute-engine/windows-declared-dependency-licenses.txt`、`windows-license-archive-check.log`。[固定 clipboard-win 许可证](https://raw.githubusercontent.com/DoumanAsh/clipboard-win/3b27cf2bfd1adcfa6e0264eb51c1025ddaf0f342/LICENSE)
+
 ## 正式交付与验收
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
