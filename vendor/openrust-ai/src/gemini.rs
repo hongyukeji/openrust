@@ -382,6 +382,12 @@ impl TextProvider for GeminiTextProvider {
             }
             .with_step(crate::FinishReason::from_wire(reason.as_deref()));
             response.steps[0].provider_tool_results = search_results(candidate);
+            if reason.as_deref() == Some("stop") {
+                let scope = self.approval_replay_scope().ok().flatten();
+                response.steps[0].provider_replay = crate::provider_replay::ProviderReplay::capture(
+                    scope.as_deref(), prompt.text.model, Some(&candidate["content"]), false,
+                );
+            }
             Ok(response)
         })
     }
@@ -427,7 +433,7 @@ impl TextProvider for GeminiTextProvider {
                 self.name().into(),
                 prompt.text.model.to_owned(),
                 false,
-                None,
+                self.approval_replay_scope().ok().flatten(),
             ))
         })
     }

@@ -745,11 +745,27 @@ async fn http_fixture_with_status(
     auth_value: &'static str,
     replies: Vec<(u16, &'static str, String)>,
 ) -> (String, JoinHandle<Vec<Value>>) {
+    http_fixture_sequence(
+        version,
+        auth_header,
+        auth_value,
+        replies.into_iter().map(|(status, content_type, payload)| {
+            (path, status, content_type, payload)
+        }).collect(),
+    ).await
+}
+
+async fn http_fixture_sequence(
+    version: &'static str,
+    auth_header: &'static str,
+    auth_value: &'static str,
+    replies: Vec<(&'static str, u16, &'static str, String)>,
+) -> (String, JoinHandle<Vec<Value>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/{}", listener.local_addr().unwrap(), version);
     let server = tokio::spawn(async move {
         let mut requests = Vec::new();
-        for (status, content_type, payload) in replies {
+        for (path, status, content_type, payload) in replies {
             let (socket, _) = timeout(Duration::from_secs(5), listener.accept())
                 .await
                 .unwrap()
@@ -3290,6 +3306,73 @@ async fn gemini_interactions_replays_native_steps_and_returns_tool_results() -> 
     assert!(other_history.iter().all(|step| step["type"] != "thought"));
     assert_eq!(other_history[1]["content"][0]["text"], "plain answer");
     assert_eq!(other_history[3]["content"][0]["text"], "confirmed");
+    Ok(())
+}
+
+#[tokio::test]
+async fn gemini_generate_content_replays_signed_text_parts() -> TestResult {
+    use futures_util::StreamExt;
+
+    struct Catalog;
+    impl Agent for Catalog {
+        fn instructions(&self) -> &str {
+            "Check the catalog."
+        }
+    }
+    impl RemembersConversations for Catalog {}
+
+    let signed = json!([{"thought":true,"text":"private reasoning","thoughtSignature":"first-signature"},
+        {"text":"first answer"}]);
+    let streamed = json!([{"text":"streamed "},{"text":"answer","thoughtSignature":"stream-signature"}]);
+    let generate = "models/fixture:generateContent";
+    let stream = "models/fixture:streamGenerateContent?alt=sse";
+    let (url, requests) = http_fixture_sequence("v1beta", "x-goog-api-key", "fixture-key", vec![
+        (generate, 200, "application/json", json!({"candidates":[{"finishReason":"STOP","content":{"parts":signed}}]}).to_string()),
+        (stream, 200, "text/event-stream", [
+            json!({"candidates":[{"content":{"parts":[streamed[0]]}}]}),
+            json!({"candidates":[{"finishReason":"STOP","content":{"parts":[streamed[1]]}}]}),
+        ].into_iter().map(|frame| format!("data: {frame}\n\n")).collect()),
+        (generate, 200, "application/json", json!({"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"final"}]}}]}).to_string()),
+    ]).await;
+    let mut app = TestApp::create(|builder| builder.with_migrations(MIGRATIONS)
+        .with_providers(openrust_ai::package_providers()).with_config(|base, env| {
+            let mut config = support::config(base, env)?;
+            let mut ai = openrust_ai::default_config(env)?;
+            ai["conversations"]["generate_title"] = false.into();
+            config.insert("ai".into(), ai);
+            config.insert("database".into(), json!({"default":"sqlite",
+                "connections":{"sqlite":{"driver":"sqlite","database":":memory:"}},
+                "migrations":{"table":"migrations"}}));
+            Ok(config)
+        }).with_routing(Routing::default().web(|| {
+            Route::get("/signed-gemini", || async {
+                let owner = ConversationParticipant::new("Customer", "fixture");
+                let first = Catalog.for_participant(owner.clone()).prompt("first").await.unwrap();
+                assert_eq!(first.response.text, "first answer");
+                let second = Catalog.r#continue(&first.conversation_id, owner.clone())
+                    .stream("second").await.unwrap();
+                let mut events = second.response.into_stream();
+                let mut text = String::new();
+                while let Some(event) = events.next().await {
+                    if let StreamEventData::TextDelta { delta, .. } = event.unwrap().data {
+                        text.push_str(&delta);
+                    }
+                }
+                assert_eq!(text, "streamed answer");
+                Catalog.r#continue(&first.conversation_id, owner).prompt("third").await.unwrap();
+                "verified"
+            })?;
+            Ok(())
+        })))?;
+    fs::write(app.root().join(".env.testing"), format!(
+        "AI_PROVIDER=gemini\nGEMINI_URL={url}\nGEMINI_MODEL=fixture\nGEMINI_API_KEY=fixture-key\n"
+    ))?;
+    app.artisan(["migrate", "--force"]).await.assert_successful();
+    app.get("/signed-gemini").await?.assert_ok();
+    let requests = requests.await?;
+    assert_eq!(requests[1]["contents"][1]["parts"], signed);
+    assert_eq!(requests[2]["contents"][1]["parts"], signed);
+    assert_eq!(requests[2]["contents"][3]["parts"], streamed);
     Ok(())
 }
 

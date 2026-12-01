@@ -98,6 +98,10 @@ impl ProviderReplay {
             ReplayContent::GeminiInteractionSteps(steps) => {
                 gemini_interaction_text_replayable(steps)
             }
+            ReplayContent::GeminiContent(content) => content["parts"].as_array().is_some_and(|parts| {
+                parts.iter().all(|part| part.get("functionCall").is_none())
+                    && parts.iter().any(gemini_signed_part)
+            }),
             _ => false,
         }
     }
@@ -197,8 +201,14 @@ fn anthropic_replayable(blocks: &[Value]) -> bool {
     })
 }
 
+fn gemini_signed_part(part: &Value) -> bool {
+    part["thoughtSignature"]
+        .as_str()
+        .is_some_and(|signature| !signature.is_empty())
+}
+
 fn gemini_replayable(parts: &[Value]) -> bool {
-    parts.iter().any(|part| part.get("functionCall").is_some())
+    parts.iter().any(|part| part.get("functionCall").is_some() || gemini_signed_part(part))
         && parts.iter().all(|part| {
             part.as_object().is_some_and(|fields| {
                 fields.keys().all(|key| {

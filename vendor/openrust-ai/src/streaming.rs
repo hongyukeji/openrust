@@ -438,6 +438,7 @@ impl StreamableAgentResponse {
             let mut usage = Usage::default();
             let mut provider_tool_results = Vec::new();
             let mut provider_replay = None;
+            let mut gemini_parts = Vec::new();
             let mut anthropic_blocks = (protocol == TextEndpoint::Messages && replay_scope.is_some())
                 .then(crate::native_tool_stream::AnthropicReplayBlocks::default);
             while let Some(frame) = source.next().await {
@@ -499,6 +500,9 @@ impl StreamableAgentResponse {
                         replay_scope.as_deref(), &requested_model, Some(&content), false,
                     );
                 }
+                if replay_scope.is_some() {
+                    gemini_parts.extend(part.gemini_parts);
+                }
                 if let (Some(blocks), Some(frame)) = (&mut anthropic_blocks, part.anthropic_frame)
                     && blocks.observe(frame).is_err()
                 {
@@ -521,6 +525,12 @@ impl StreamableAgentResponse {
                 }
             }
             let reason = reason.ok_or(AiError::InvalidResponse)?;
+            if reason == "stop" && !gemini_parts.is_empty() {
+                provider_replay = crate::provider_replay::ProviderReplay::capture(
+                    replay_scope.as_deref(), &requested_model,
+                    Some(&serde_json::json!({"parts":gemini_parts})), false,
+                );
+            }
             for reasoning_id in reasoning.open_ids() {
                 yield event(&invocation, StreamEventData::ReasoningEnd { reasoning_id });
             }
@@ -710,6 +720,7 @@ struct Part {
     citations: Vec<UrlCitation>,
     terminal_citations: Vec<(Option<OutputPart>, UrlCitation)>,
     terminal_text: Vec<(Option<OutputPart>, String)>,
+    gemini_parts: Vec<Value>,
     provider_tool_results: Vec<crate::ProviderToolResult>,
     provider_content: Option<Value>,
     anthropic_frame: Option<Value>,
@@ -885,6 +896,7 @@ impl TextEndpoint {
                     reason,
                     usage: value.get("usageMetadata").map(Usage::from_gemini),
                     citations: crate::gemini::citations(candidate),
+                    gemini_parts: candidate["content"]["parts"].as_array().cloned().unwrap_or_default(),
                     ..Default::default()
                 })
             }
