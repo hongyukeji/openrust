@@ -730,8 +730,15 @@ impl TextEndpoint {
                     }
                     Some("response.completed" | "response.incomplete") => Ok(Part {
                         model,
-                        provider_tool_results: if value["type"] == "response.completed" {
-                            crate::tool_protocol::responses_tool_results(&response["output"], xai)
+                        provider_tool_results: if value["type"] == "response.completed"
+                            || (xai
+                                && response["incomplete_details"]["reason"] == "max_output_tokens")
+                        {
+                            crate::tool_protocol::responses_tool_results(
+                                &response["output"],
+                                xai,
+                                value["type"] == "response.incomplete",
+                            )
                         } else {
                             Vec::new()
                         },

@@ -967,6 +967,8 @@ E07 模型发现通过 AWS 控制面 SDK 1.171.0 并行查询 `ListFoundationMod
 
 ### xAI 原生 Responses
 
+SDK 通过 `Agent::stream` 公开 xAI `max_output_tokens` 截断终帧中明确完成的供应商工具结果。`streaming.rs` 与 `tool_protocol.rs` 共用结果解析，保留供应商输出位置及来源字段，结果事件先于 `StreamEnd`。带本地函数的流沿用原工具执行与回放边界。Windows x64 Release 的 `xai_provider_tools_coexist_with_local_functions_and_replay` 回环验证正常终态与四种截断场景，核对结果、调用次数、费用、文本和本地执行次数。日志见 `target/tmp/ai-s20-cost-upstream/windows-release-s06-xai-truncated-results.log`。 [xAI 工具用量与调用](https://docs.x.ai/developers/tools/tool-usage-details)
+
 `xai` 连接复用 Responses 请求、SSE、模型目录与本地函数执行。支持显式模型和模型档位、原生 JSON Schema、图像内容、引用和上游 Token 明细。固定 Laravel 默认发送 `tool_choice: auto` 和封闭工具参数对象。按 xAI 官方无状态方案请求加密推理，在工具结果前回送同一连接返回的推理与调用条目。工具续步无需依赖 `previous_response_id`。加密推理沿用按连接和模型隔离的内部历史机制。
 
 独立 Artisan 与 HTTP 使用本地协议服务验证带前缀目录和请求端点、Bearer 鉴权、配置与上游模型合并、档位选择、图片字节、JSON Schema、两轮函数调用和加密推理回放、SSE、引用和用量合计。设置 `store: false` 后两种工具续步均成功。xAI 图像、20 项 SDK 回归、严格 Clippy 与三语文档站点复验通过。

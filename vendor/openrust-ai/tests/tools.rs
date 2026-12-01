@@ -1694,7 +1694,10 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
         json!({"type":"response.incomplete","response":{
             "status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},
             "output":[{"type":"function_call","call_id":"partial_call","name":"lookup",
-                "arguments":"{\"sku\":\"demo\"}"}],
+                "arguments":"{\"sku\":\"demo\"}"},
+                {"type":"web_search_call","id":"pending_search","status":"in_progress"},
+                {"type":"web_search_call","id":"completed_search","status":"completed",
+                    "action":{"sources":[{"type":"url","url":"https://example.com/fixture"}]}}],
             "usage":{"input_tokens":10,"output_tokens":4,"num_server_side_tools_used":1,
                 "cost_in_usd_ticks":32100,"server_side_tool_usage_details":{
                     "document_search_calls":1,"x_search_calls":0,"x_posts_fetched":0}}
@@ -1823,11 +1826,23 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                         let mut truncated = agent.stream("truncate").await.unwrap().into_stream();
                         let mut partial = String::new();
                         let mut ends = 0;
+                        let mut results = 0;
                         while let Some(event) = truncated.next().await {
                             match event.unwrap().data {
                                 StreamEventData::TextDelta { delta, .. } => partial.push_str(&delta),
                                 StreamEventData::ToolCall { .. } | StreamEventData::ToolResult { .. } =>
                                     panic!("截断的调用不能执行"),
+                                StreamEventData::ProviderToolResult { result } => {
+                                    assert_eq!(ends, 0);
+                                    assert_eq!(result.index, 2);
+                                    assert_eq!(result.kind, "web_search_call");
+                                    assert_eq!(result.id.as_deref(), Some("completed_search"));
+                                    assert_eq!(result.status.as_deref(), Some("completed"));
+                                    assert_eq!(result.browser_results, Some(vec![
+                                        json!({"type":"url","url":"https://example.com/fixture"})
+                                    ]));
+                                    results += 1;
+                                }
                                 StreamEventData::StreamEnd { reason, usage, .. } => {
                                     assert_eq!(reason, "max_output_tokens");
                                     assert_eq!(usage.completion_tokens, Some(4));
@@ -1845,6 +1860,7 @@ async fn xai_provider_tools_coexist_with_local_functions_and_replay() -> TestRes
                             }
                         }
                         assert_eq!(partial, expected_text);
+                        assert_eq!(results, 1);
                         assert_eq!(ends, 1);
                     }
                     assert_eq!(tool.0.load(Ordering::Relaxed), 1);

@@ -279,7 +279,7 @@ pub(crate) fn responses_step(data: Value, xai: bool) -> AiResult<StepResponse> {
         }
     }
     let mut provider_content = responses_replay(output, xai);
-    let results = responses_tool_results(&data["output"], xai);
+    let results = responses_tool_results(&data["output"], xai, false);
     if !results.is_empty() {
         provider_content.get_or_insert_with(|| json!({}))["executed_tools"] = json!(results);
     }
@@ -313,11 +313,15 @@ pub(crate) fn xai_truncated_step(terminal: &Value) -> AiResult<StepResponse> {
         usage: Usage::from_xai_responses(&terminal["usage"]),
         ..StepResponse::stop()
     };
-    // 截断终态只读取可交付的消息，函数调用不进入执行或回放。
+    // 截断终态可交付消息和已完成的供应商工具结果，函数调用不进入执行或回放。
     for item in terminal["output"].as_array().into_iter().flatten() {
         if item["type"] == "message" {
             read_responses_message(item, &mut response.text, &mut response.citations)?;
         }
+    }
+    let results = responses_tool_results(&terminal["output"], true, true);
+    if !results.is_empty() {
+        response.provider_content = Some(json!({"executed_tools":results}));
     }
     Ok(response)
 }
@@ -359,12 +363,17 @@ fn xai_custom_tool_call_id(item: &Value) -> Option<&str> {
     })
 }
 
-pub(crate) fn responses_tool_results(output: &Value, xai: bool) -> Vec<crate::ProviderToolResult> {
+pub(crate) fn responses_tool_results(
+    output: &Value,
+    xai: bool,
+    completed_only: bool,
+) -> Vec<crate::ProviderToolResult> {
     output
         .as_array()
         .into_iter()
         .flatten()
         .enumerate()
+        .filter(|(_, item)| !completed_only || item["status"] == "completed")
         .filter_map(|(index, item)| {
             if xai
                 && let Some(id) = xai_custom_tool_call_id(item)
