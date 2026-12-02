@@ -438,6 +438,27 @@ struct QuantityRange {
 }
 ```
 
+### 声明式条件规则 {#declared-conditional-rules}
+
+条件不成立时允许缺省的字段用 `Option<T>`。引用采用 Rust 字段名，支持嵌套字段和 Serde 改名。列表中的每个对象各自检查同对象字段。
+
+```rust
+#[openrust::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+struct StoreShipment {
+    delivery_mode: String,
+    #[validate(required_if(delivery_mode, "ship"))]
+    address: Option<String>,
+    #[validate(prohibited_if(delivery_mode, "ship"))]
+    pickup_notes: Option<String>,
+}
+```
+
+`required_with` 和 `required_with_all` 分别检查任一或全部引用字段是否有值。`required_without` 和 `required_without_all` 检查空值。`present_*` 和 `missing_*` 判断请求有没有提交对应的键，显式 null 也算提交。当前字段有值时，`prohibits` 要求引用的字段均为空。
+
+文本比较区分大小写。布尔值和数值也匹配等价的请求文本，例如 `"on"` 匹配 `true`，`"2"` 匹配 `2`。依赖其他字段的复选框状态时，使用 `required_if_accepted`、`required_if_declined`、`prohibited_if_accepted` 或 `prohibited_if_declined`。`accepted_if` 和 `declined_if` 则检查当前字段的复选框值。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

@@ -299,3 +299,11 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 真实 TCP 请求验证 JSON、表单、别名、驼峰、包含字面点号的 Serde 名、`Option<Box<Address>>`、列表对象内独立引用及准确的 422 字段。独立 Cargo 负例在 `address.contry` 的路径段报 E0599，拒绝拼错字段。最终快照 35 项测试通过，其中三语示例 3 项直接提取编译运行。实际 MySQL 8.4.13 写连接验证通过，测试容器已回收。日志位于 `target/tmp/lr02-field-references/final/`，三语站点和浏览器检查日志位于同批上一级目录。
 
 隔离根应用及夹具 Artisan 路由列表、目标 Clippy（沿用既有基线例外）、宏包全目标严格 Clippy、范围格式和差异检查通过。三语正文、站点构建、三个教程锚点与 12 项浏览器检查通过。
+
+## 声明式条件规则
+
+对照固定 Laravel Rust v0.1.3 的「Conditional rules」与 `validation/presence.rs`。接通 23 个条件声明，包括条件必填、禁止、接受、拒绝、存在、缺失，以及 `prohibits`。沿用现有调度、错误和旧版字符串规则，声明式路径按当前结构体解析 Serde 输入键。实际 TCP 的 JSON 和表单覆盖大小写敏感文本、布尔复选框词、等价十进制值、同一列表中各对象独立判定、按别名查找可选的嵌套同级字段，以及有值和显式 null 的区别。覆盖所有 23 个声明和 24 个并存的错误键。
+
+旧版分支的校验实现未找到可复用的类型化宏。保留现有 `Rule::required_if(bool_or_callback)`、`required_unless`、`prohibited_if` 及 PHP 字符串的条件解释。固定 Rust 的同名双参数程序化构造器和已解码字段的专用比较（如 f32 及日期）继续按公开契约核对。
+
+59 项测试通过，含独立提取并运行的三语示例，以及 ForEach、DataAware／ValidatorAware、邮件扩展模式和动态条件现有消费者。旧 HTTP 条件文案夹具缺少语言配置，复验时为该夹具显式配置英语。用实际 MySQL 8.4.13 复验写连接和 ForEach 通配列，容器已回收。实际根应用 Artisan 路由列表、范围格式、目标 Clippy（沿用既有基线例外）、宏包全目标严格 Clippy、三语构建和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-declared-conditions/`。

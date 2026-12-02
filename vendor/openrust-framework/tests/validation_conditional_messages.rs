@@ -133,6 +133,13 @@ async fn conditional_fields_and_inline_messages_run_through_real_http() {
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
         Application::configure(root.path().into())
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    json!({"locale": "en", "supported_locales": []}),
+                )]
+                .into())
+            })
             .with_routing(Routing::new(|_| {
                 let mut router = openrust::routing::Router::new();
                 router.post("/condition/{kind}/{index}", check)?;

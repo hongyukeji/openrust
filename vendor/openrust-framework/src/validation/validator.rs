@@ -7,7 +7,7 @@ use crate::{
 use super::{
     Data, DatabasePresenceVerifier, Rule, RuleContext, RuleFailure, RuleSet, ValidatedInput,
     ValidationError, ValidationException, ValidationFuture, ValidationResult, Value, path,
-    rule::{Kind, integer, is_empty, size},
+    rule::{ConditionParameters, Kind, integer, is_empty, size},
 };
 
 /// Rust 使用类型化异常工厂替代运行期异常类名。
@@ -894,7 +894,7 @@ impl Validator {
     fn evaluate_conditional(
         &self,
         name: &str,
-        parameters: &[String],
+        parameters: &ConditionParameters,
         value: Option<&Value>,
         attribute: (&str, &str),
         nullable: bool,
@@ -915,10 +915,19 @@ impl Validator {
             return Ok((false, Vec::new()));
         }
         let equality = name.ends_with("_if") || name.ends_with("_unless");
-        let fields: Vec<_> = parameters
+        let (names, resolve_path) = match parameters {
+            ConditionParameters::Legacy(names) => (
+                &names[..if equality { 1 } else { names.len() }],
+                dependent_path as fn(&str, &str, &str) -> ValidationResult<String>,
+            ),
+            ConditionParameters::Declared { fields, .. } => (
+                fields.as_slice(),
+                relative_dependent_path as fn(&str, &str, &str) -> ValidationResult<String>,
+            ),
+        };
+        let fields: Vec<_> = names
             .iter()
-            .take(if equality { 1 } else { parameters.len() })
-            .map(|field| dependent_path(pattern, attribute, field))
+            .map(|field| resolve_path(pattern, attribute, field))
             .collect::<ValidationResult<_>>()?;
         let lookup = |field: &str| -> ValidationResult<Option<&Value>> {
             Ok(self
@@ -939,8 +948,14 @@ impl Validator {
             lookup(first)?
         };
         let trigger = if equality {
-            let boolean_rule = self.has_boolean_rule(first)?;
-            let matched = dependent_matches(other, &parameters[1..], boolean_rule);
+            let matched = match parameters {
+                ConditionParameters::Legacy(parameters) => {
+                    dependent_matches(other, &parameters[1..], self.has_boolean_rule(first)?)
+                }
+                ConditionParameters::Declared { expected, .. } => expected
+                    .as_ref()
+                    .is_some_and(|expected| declared_condition_matches(other, expected)),
+            };
             if name.ends_with("_unless") {
                 !matched
             } else {
@@ -999,7 +1014,7 @@ impl Validator {
         let mut failure = RuleFailure::new(format!("validation.{name}"));
         let display = fields
             .iter()
-            .zip(parameters)
+            .zip(names)
             .map(|(field, pattern)| self.display_attribute(pattern, field))
             .collect::<Vec<_>>();
         failure.replacements.insert(
@@ -1010,11 +1025,17 @@ impl Validator {
                 display.first().cloned().unwrap_or_default()
             },
         );
-        let expected_values = parameters
-            .iter()
-            .skip(1)
-            .map(|value| self.display_value(first, Some(&Value::String(value.clone()))))
-            .collect::<Vec<_>>();
+        let expected_values = match parameters {
+            ConditionParameters::Legacy(parameters) => parameters
+                .iter()
+                .skip(1)
+                .map(|value| self.display_value(first, Some(&Value::String(value.clone()))))
+                .collect::<Vec<_>>(),
+            ConditionParameters::Declared { expected, .. } => expected
+                .iter()
+                .map(|value| self.display_value(first, Some(value)))
+                .collect(),
+        };
         failure.replacements.insert(
             "value".into(),
             if matches!(name, "missing_unless" | "present_unless") {
@@ -2634,6 +2655,24 @@ fn declined(value: Option<&Value>) -> bool {
             || value.as_i64() == Some(0)
             || matches!(value.as_str(), Some("no" | "off" | "0" | "false"))
     })
+}
+
+fn declared_condition_matches(actual: Option<&Value>, expected: &Value) -> bool {
+    let Some(actual) = actual else {
+        return false;
+    };
+    match expected {
+        Value::Bool(true) => accepted(Some(actual)),
+        Value::Bool(false) => declined(Some(actual)),
+        Value::Number(_) => match (
+            super::numeric_rule::number(actual),
+            super::numeric_rule::number(expected),
+        ) {
+            (Some(actual), Some(expected)) => actual == expected,
+            _ => false,
+        },
+        _ => actual == expected,
+    }
 }
 
 fn dependent_matches(value: Option<&Value>, parameters: &[String], boolean_rule: bool) -> bool {

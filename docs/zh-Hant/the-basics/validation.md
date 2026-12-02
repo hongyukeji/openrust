@@ -438,6 +438,27 @@ struct QuantityRange {
 }
 ```
 
+### 宣告式條件規則 {#declared-conditional-rules}
+
+條件不成立時允許省略的欄位用 `Option<T>`。引用採用 Rust 欄位名稱，支援巢狀欄位和 Serde 改名。清單中的每個物件各自檢查同物件欄位。
+
+```rust
+#[openrust::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+struct StoreShipment {
+    delivery_mode: String,
+    #[validate(required_if(delivery_mode, "ship"))]
+    address: Option<String>,
+    #[validate(prohibited_if(delivery_mode, "ship"))]
+    pickup_notes: Option<String>,
+}
+```
+
+`required_with` 和 `required_with_all` 分別檢查任一或全部引用欄位是否有值。`required_without` 和 `required_without_all` 檢查空值。`present_*` 和 `missing_*` 判斷請求是否提交對應的鍵，明確傳入 null 也算提交。當前欄位有值時，`prohibits` 要求引用的欄位均為空。
+
+文字比較區分大小寫。布林值和數值也匹配等價的請求文字，例如 `"on"` 匹配 `true`，`"2"` 匹配 `2`。依賴其他欄位的核取方塊狀態時，使用 `required_if_accepted`、`required_if_declined`、`prohibited_if_accepted` 或 `prohibited_if_declined`。`accepted_if` 和 `declined_if` 則檢查當前欄位的核取方塊值。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

@@ -16,12 +16,38 @@ pub struct Rule(
 );
 
 #[derive(Clone)]
+pub(super) enum ConditionParameters {
+    Legacy(Vec<String>),
+    Declared {
+        fields: Vec<String>,
+        expected: Option<Value>,
+    },
+}
+
+impl Rule {
+    #[doc(hidden)]
+    pub fn declared_condition<const N: usize>(
+        name: &'static str,
+        fields: [String; N],
+        expected: Option<Value>,
+    ) -> Self {
+        Self::new(Kind::Conditional {
+            name,
+            parameters: ConditionParameters::Declared {
+                fields: fields.into(),
+                expected,
+            },
+        })
+    }
+}
+
+#[derive(Clone)]
 pub(super) enum Kind {
     Extension(String, Vec<String>),
     Required,
     Conditional {
         name: &'static str,
-        parameters: Vec<String>,
+        parameters: ConditionParameters,
     },
     Present,
     Missing,
@@ -703,7 +729,10 @@ impl Rule {
             if parameters.len() < minimum {
                 return Err(ValidationError::InvalidRule);
             }
-            return Ok(Self::new(Kind::Conditional { name, parameters }));
+            return Ok(Self::new(Kind::Conditional {
+                name,
+                parameters: ConditionParameters::Legacy(parameters),
+            }));
         }
         let invalid = || ValidationError::InvalidRule;
         Ok(match rule {

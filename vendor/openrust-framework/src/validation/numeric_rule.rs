@@ -176,7 +176,7 @@ fn numeric_comparison(comparison: Comparison, field: impl Into<String>) -> Rule 
     )))
 }
 
-fn number(value: &Value) -> Option<BigDecimal> {
+pub(super) fn number(value: &Value) -> Option<BigDecimal> {
     let raw = number_text(value)?;
     parse(&raw)
 }

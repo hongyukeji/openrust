@@ -917,6 +917,58 @@ fn declared_rule(
             let values = values.iter();
             quote!(::openrust::validation::Rule::#rule([#(#values),*]))
         }
+        "required_if" | "required_unless" | "prohibited_if" | "prohibited_unless"
+        | "accepted_if" | "declined_if" | "present_if" | "present_unless" | "missing_if"
+        | "missing_unless" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let field = rule_field_path(&content, on_struct)?;
+            content.parse::<Token![,]>()?;
+            let expected = content.parse::<Expr>()?;
+            if content.peek(Token![,]) {
+                content.parse::<Token![,]>()?;
+            }
+            if !content.is_empty() {
+                return Err(content.error("请提供一个字段及其比较值"));
+            }
+            let name = rule.to_string();
+            quote!(::openrust::validation::Rule::declared_condition(
+                #name, [::std::string::String::from(#field)],
+                Some(::openrust::validation::Value::from(#expected)),
+            ))
+        }
+        "required_if_accepted"
+        | "required_if_declined"
+        | "prohibited_if_accepted"
+        | "prohibited_if_declined"
+        | "required_with"
+        | "required_with_all"
+        | "required_without"
+        | "required_without_all"
+        | "prohibits"
+        | "present_with"
+        | "present_with_all"
+        | "missing_with"
+        | "missing_with_all" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let mut fields = Vec::new();
+            while !content.is_empty() {
+                fields.push(rule_field_path(&content, on_struct)?);
+                if !content.is_empty() {
+                    content.parse::<Token![,]>()?;
+                }
+            }
+            let name = rule.to_string();
+            let single_field = name.ends_with("_accepted") || name.ends_with("_declined");
+            if fields.is_empty() || (single_field && fields.len() != 1) {
+                return Err(content.error("请提供规则所依赖的字段"));
+            }
+            let fields = fields.iter();
+            quote!(::openrust::validation::Rule::declared_condition(
+                #name, [#(::std::string::String::from(#fields)),*], None,
+            ))
+        }
         "same" | "different" | "gt" | "gte" | "lt" | "lte" | "after" | "after_or_equal"
         | "before" | "before_or_equal" | "date_equals" => {
             let content;

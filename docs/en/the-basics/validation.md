@@ -438,6 +438,27 @@ struct QuantityRange {
 }
 ```
 
+### Declared conditional rules {#declared-conditional-rules}
+
+Use `Option<T>` for fields that may be absent when the condition does not apply. References use Rust field names, including nested fields and Serde renames. Each object in a list checks its own sibling fields.
+
+```rust
+#[openrust::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+struct StoreShipment {
+    delivery_mode: String,
+    #[validate(required_if(delivery_mode, "ship"))]
+    address: Option<String>,
+    #[validate(prohibited_if(delivery_mode, "ship"))]
+    pickup_notes: Option<String>,
+}
+```
+
+`required_with` and `required_with_all` check whether any or all referenced fields are filled. `required_without` and `required_without_all` check for empty fields. The `present_*` and `missing_*` rules check whether a key was submitted, even when its value is null. `prohibits` requires the referenced fields to be empty when this field is filled.
+
+Text comparisons are case-sensitive. Boolean and numeric comparison values also accept the matching submitted text, such as `"on"` for `true` and `"2"` for `2`. Use `required_if_accepted`, `required_if_declined`, `prohibited_if_accepted`, or `prohibited_if_declined` for a checkbox dependency. `accepted_if` and `declined_if` apply the checkbox rule to the annotated field.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.
