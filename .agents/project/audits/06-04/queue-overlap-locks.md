@@ -2,7 +2,7 @@
 
 ## 基线
 
-核对固定 Laravel [Preventing Job Overlaps](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#preventing-job-overlaps)、[WithoutOverlapping](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Middleware/WithoutOverlapping.php) 和 [WithoutOverlappingJobsTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Queue/WithoutOverlappingJobsTest.php)。沿用固定 [Goravel Worker 契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/queue/queue.go) 的编译型运行边界。v0.x（`6d1a8192`）未找到对应中间件。本批复用现有缓存原子锁与独立 Worker。
+核对固定 Laravel [Preventing Job Overlaps](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#preventing-job-overlaps)、[WithoutOverlapping](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Middleware/WithoutOverlapping.php) 和 [WithoutOverlappingJobsTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Queue/WithoutOverlappingJobsTest.php)。沿用固定  的编译型运行边界。v0.x（`6d1a8192`）未找到对应中间件。本批复用现有缓存原子锁与独立 Worker。
 
 ## 实现与 Rust 适配
 

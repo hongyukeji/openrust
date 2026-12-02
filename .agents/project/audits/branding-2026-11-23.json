@@ -46,11 +46,6 @@
       "text": "<!-- Laravel 13.x navigation baseline 960eedf0911155ad16326ade49c0ea5d18eda0b8 -->"
     },
     {
-      "file": "docs/zh-Hant/prologue/releases.md",
-      "line": 5,
-      "text": "目前原始碼在 `Cargo.toml` 中宣告開發版 `0.0.0`。建置時使用已提交的 `Cargo.lock`，部署時記錄原始碼提交。OpenRust 版本號描述 OpenRust 自身的版本。Laravel v13.40.0 是相容性基準，應用程式啟動與組裝參考 Goravel v1.18.0。 [Laravel 原始碼](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc) · [Goravel 原始碼](https://github.com/goravel/goravel/tree/31651f646ccedf1701471bf01285111270a9d370)"
-    },
-    {
       "file": "vendor/openrust/reverb/NOTICE.md",
       "line": 5,
       "text": "- laravel/reverb at `70e3d28ed31466da34de0c055f3681b75a5a538c`: https://github.com/laravel/reverb/tree/70e3d28ed31466da34de0c055f3681b75a5a538c. License: [LICENSE-reverb.md](LICENSE-reverb.md)."
@@ -111,11 +106,6 @@
       "text": "// Laravel Framework v13.40.0 public commands, plus console completion."
     },
     {
-      "file": "vendor/openrust/framework/src/console/planned.rs",
-      "line": 124,
-      "text": "// Goravel Framework v1.18.0 public commands without a Laravel counterpart."
-    },
-    {
       "file": "THIRD_PARTY_NOTICES.md",
       "line": 36,
       "text": "- spatie/laravel-activitylog at `fdcc5ee063cbf91114679336c4fbf92837196419`: https://github.com/spatie/laravel-activitylog/tree/fdcc5ee063cbf91114679336c4fbf92837196419. License: [LICENSE-activitylog.md](vendor/openrust/activitylog/LICENSE-activitylog.md)."
@@ -164,11 +154,6 @@
       "file": "docs/zh-Hant/README.md",
       "line": 5,
       "text": "<!-- Laravel 13.x 文件導覽基準 960eedf0911155ad16326ade49c0ea5d18eda0b8 -->"
-    },
-    {
-      "file": "docs/en/prologue/releases.md",
-      "line": 5,
-      "text": "The current source tree declares development version `0.0.0` in `Cargo.toml`. Build with the committed `Cargo.lock` and keep the source commit with your deployment record. OpenRust version numbers describe OpenRust's own releases. Laravel v13.40.0 defines the compatibility baseline, and Goravel v1.18.0 informs application startup and assembly. [Laravel source](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc) · [Goravel source](https://github.com/goravel/goravel/tree/31651f646ccedf1701471bf01285111270a9d370)"
     },
     {
       "file": "vendor/openrust/horizon/tests/autoscaler_reference.sources.json",
@@ -239,11 +224,6 @@
       "file": "vendor/openrust/scout/tests/engine_reference.sources.json",
       "line": 13,
       "text": "      \"repository\": \"https://github.com/laravel/framework\","
-    },
-    {
-      "file": "docs/zh-Hans/prologue/releases.md",
-      "line": 5,
-      "text": "当前源码在 `Cargo.toml` 中声明开发版 `0.0.0`。构建时使用已提交的 `Cargo.lock`，部署时记录源码提交号。OpenRust 版本号描述 OpenRust 自身的版本。Laravel v13.40.0 是兼容基线，应用启动与装配参考 Goravel v1.18.0。 [Laravel 源码](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc) · [Goravel 源码](https://github.com/goravel/goravel/tree/31651f646ccedf1701471bf01285111270a9d370)"
     },
     {
       "file": "vendor/openrust/framework/tests/reference/validation-lifecycle.json",

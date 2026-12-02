@@ -2,7 +2,7 @@
 
 ## 固定基线
 
-对照 Laravel 的 [Maintenance Mode](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/configuration.md#maintenance-mode)、[HTTP 中间件](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Http/Middleware/PreventRequestsDuringMaintenance.php)、[维护集成测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Foundation/MaintenanceModeTest.php) 和 [Goravel 维护命令](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/console/maintenance.go)。v0.x 对应源码和测试无可提取的 HTTP 维护门禁。
+对照 Laravel 的 [Maintenance Mode](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/configuration.md#maintenance-mode)、[HTTP 中间件](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Http/Middleware/PreventRequestsDuringMaintenance.php)、[维护集成测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Foundation/MaintenanceModeTest.php) 和 。v0.x 对应源码和测试无可提取的 HTTP 维护门禁。
 
 ## 行为与 Rust 适配
 

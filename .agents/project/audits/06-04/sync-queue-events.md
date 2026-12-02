@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel [Job Events](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#job-events)、[SyncQueue](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/SyncQueue.php)、[SyncJob](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Jobs/SyncJob.php)、[Job::fail](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Jobs/Job.php) 与 [QueueSyncQueueTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueSyncQueueTest.php)。参考固定 [Goravel Sync 驱动](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/queue/driver_sync.go) 的就地执行和链推进。v0.x 未找到对应的同步生命周期。复用当前任务快照、失败回调和事件分发。
+对照固定 Laravel [Job Events](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#job-events)、[SyncQueue](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/SyncQueue.php)、[SyncJob](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Jobs/SyncJob.php)、[Job::fail](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Jobs/Job.php) 与 [QueueSyncQueueTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueSyncQueueTest.php)。参考固定  的就地执行和链推进。v0.x 未找到对应的同步生命周期。复用当前任务快照、失败回调和事件分发。
 
 ## 实现与 Rust 适配
 

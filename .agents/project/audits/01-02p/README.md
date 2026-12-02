@@ -5,7 +5,7 @@
 2026-11-11 完成 Application 默认环境检测与 Artisan 环境选项验收。
 
 - 对照固定 Laravel [LoadEnvironmentVariables](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Bootstrap/LoadEnvironmentVariables.php)、[LoadConfiguration](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Bootstrap/LoadConfiguration.php)、[EnvironmentDetector](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/EnvironmentDetector.php)、[Application 环境查询测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Foundation/FoundationApplicationTest.php#L186)和 [EnvironmentCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Console/EnvironmentCommand.php)。文档对应[确定当前环境](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/configuration.md#determining-the-current-environment)。
-- Goravel 的 [main.go](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go) 提供编译型入口参考。OpenRust 在现有 console kernel 将参数送入引导。
+- OpenRust 在现有 console kernel 将参数送入引导。
 - 检查旧版的 console/invocation.rs、config/app.rs、config/README.md 与 tests/unit/application_entry.rs。沿用现有文件选择器，复用双形式参数及首次选值的回归场景，依据固定 Laravel 补上 CLI 对检测名称的覆盖。
 - 加载配置后、Provider 注册前绑定 `env`，读取 `app.env` 字符串，缺省为 `production`。安装使用弱容器引用的默认回调，查询读取 `env` 服务。配置修改和检测名称拥有各自的存储位置。
 - `Application::environment(None)` 对应无参数查询。`Some` 支持单模式、模式切片、区分大小写的通配符以及空切片返回 false。Rust 用 Option 表达参数是否提供，用 EnvironmentResult 表达名称或布尔值。PHP 枚举模式可先转换为 Rust 字符串模式。

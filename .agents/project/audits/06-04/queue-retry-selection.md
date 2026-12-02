@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel [Retrying Failed Jobs](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#retrying-failed-jobs)、[RetryCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/RetryCommand.php)、[QueueRetryCommandTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueRetryCommandTest.php) 和 [DatabaseUuidFailedJobProvider](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Failed/DatabaseUuidFailedJobProvider.php)。参考固定 [Goravel 队列任务契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/queue/job.go)。v0.x 的 `retry_failed_inner` 提供单项事务重试并保留原失败记录，已有测试验证重复操作。当前实现沿用同库事务认领与成功删除失败记录的契约。
+对照固定 Laravel [Retrying Failed Jobs](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#retrying-failed-jobs)、[RetryCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/RetryCommand.php)、[QueueRetryCommandTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueRetryCommandTest.php) 和 [DatabaseUuidFailedJobProvider](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Failed/DatabaseUuidFailedJobProvider.php)。参考固定 。v0.x 的 `retry_failed_inner` 提供单项事务重试并保留原失败记录，已有测试验证重复操作。当前实现沿用同库事务认领与成功删除失败记录的契约。
 
 ## 实现与 Rust 适配
 

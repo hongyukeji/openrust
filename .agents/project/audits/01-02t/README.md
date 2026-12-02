@@ -1,6 +1,6 @@
 # 01-02t Bind 与 BindWhen
 
-对应 [Laravel 容器接口绑定](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/container.md#binding-interfaces-to-implementations)、[属性选择源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php#L977-L1066)和 [ContainerTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Container/ContainerTest.php#L892-L1067)。注册仍由应用服务提供者负责，参考固定 [Goravel 入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go)。
+对应 [Laravel 容器接口绑定](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/container.md#binding-interfaces-to-implementations)、[属性选择源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php#L977-L1066)和 [ContainerTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Container/ContainerTest.php#L892-L1067)。注册仍由应用服务提供者负责，参考固定 。
 
 - 旧版 `6d1a8192` 的 `container/attributes/binding.rs` 和 `container/class_binding.rs` 提供声明顺序、通配回退、条件失败重试和同键条件写入语义。本批复用上述规则，选定的实现通过已有绑定目录登记，同步及异步解析走对应工厂入口。
 - Rust 以 `registerBindingAttributes` 登记编译元数据。接口与实现通过显式类型转换关联，`BindWhen` 条件为同步 Rust 函数。环境回调和条件在注册表锁外执行。已有显式绑定优先，命中的条件可覆盖它自己登记的临时工厂，独立并发的显式工厂保留优先级。

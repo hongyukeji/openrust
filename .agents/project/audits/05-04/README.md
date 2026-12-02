@@ -19,7 +19,7 @@ MySQL 8.4.13 的工厂定向测试及实际 `db:seed --database=alternate --clas
 
 ## 批量工厂回调阶段
 
-对照固定 Laravel Factory 的 make、store 和 create。先构造整个批次并执行 afterMaking，再保存各模型及关系，最后执行批次的 afterCreating。嵌套子批次按相同阶段运行。Rust 回调通过 Result 传播失败。afterMaking 失败时当前批次无写入，构造上级产生的写入可保留。旧版查询工厂及 Seeder 回调没有对应模型生命周期。Goravel 的 Provider 装配仅作为编译注册参考。 [固定 Laravel 工厂源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php)
+对照固定 Laravel Factory 的 make、store 和 create。先构造整个批次并执行 afterMaking，再保存各模型及关系，最后执行批次的 afterCreating。嵌套子批次按相同阶段运行。Rust 回调通过 Result 传播失败。afterMaking 失败时当前批次无写入，构造上级产生的写入可保留。旧版查询工厂及 Seeder 回调没有对应模型生命周期。 [固定 Laravel 工厂源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php)
 
 MySQL 8.4.13 验证批量回调、子关系写入顺序、失败前未写入及实际 Artisan Seeder。Rust 1.94 格式、全目标严格 Clippy、实际 Artisan、三语示例、站点构建及 18 项浏览器检查通过。关联状态合并及 Faker 仍需继续核对。
 
@@ -31,49 +31,49 @@ MySQL 8.4.13 工厂测试及实际 Artisan Seeder 通过，覆盖显式状态读
 
 ## Faker 数据生成
 
-固定 Laravel 的工厂定义和 fake 助手从 app.faker_locale 选择数据源。Rust 通过 Factory::withFaker 从选定数据库连接的应用配置解析语言，也支持作用域和显式语言。fake-rs 提供原生数据及英文回退。已接姓名、安全邮箱、城市及句子生成，FakerPHP 的其他 formatter 和 unique 仍有差异。旧版无模型工厂 Faker 实现。Goravel 的启动装配无需调整。 [固定 Laravel 工厂文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md) · [fake-rs](https://github.com/cksac/fake-rs)
+固定 Laravel 的工厂定义和 fake 助手从 app.faker_locale 选择数据源。Rust 通过 Factory::withFaker 从选定数据库连接的应用配置解析语言，也支持作用域和显式语言。fake-rs 提供原生数据及英文回退。已接姓名、安全邮箱、城市及句子生成，FakerPHP 的其他 formatter 和 unique 仍有差异。旧版无模型工厂 Faker 实现。 [固定 Laravel 工厂文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md) · [fake-rs](https://github.com/cksac/fake-rs)
 
 独立 MySQL 8.4.13 工厂测试及真实 db:seed 验证繁中姓名持久化、显式语言、非法语言拒绝和多态工厂回归。Rust 1.94 格式、严格 Clippy、实际 Artisan、三语示例及 18 项浏览器检查通过。
 
 ## Faker 唯一值生成
 
-对照 FakerPHP 的 unique 修饰器，按生成方法记录已返回值，支持清空历史，最多尝试 10000 次。Rust 的 tryWithFaker 通过 Result 传播耗尽，生成器随单次模型工厂执行，整个批次共享，独立调用互相隔离。旧版没有对应修饰器。Goravel 的应用装配不涉及生成器内部状态。 [FakerPHP UniqueGenerator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/UniqueGenerator.php)
+对照 FakerPHP 的 unique 修饰器，按生成方法记录已返回值，支持清空历史，最多尝试 10000 次。Rust 的 tryWithFaker 通过 Result 传播耗尽，生成器随单次模型工厂执行，整个批次共享，独立调用互相隔离。旧版没有对应修饰器。 [FakerPHP UniqueGenerator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/UniqueGenerator.php)
 
 MySQL 8.4.13 工厂测试与实际 Artisan Seeder 通过，覆盖批内唯一值、重置、确定性耗尽、重复调用和失败批次无写入。Rust 1.94 格式、全目标严格 Clippy、Artisan、三语示例、站点构建及 18 项浏览器检查通过。FakerPHP 其余生成器及动态关系名称继续跟踪。
 
 ## 工厂按名称解析关系
 
-对应固定 Laravel 工厂关系名称及魔术方法。OpenRust 使用 hasNamed、forNamed、hasAttachedNamed，调用时显式声明 Rust 描述符类型。复用应用动态登记和模型静态登记。名称缺失及类型不匹配会返回错误。旧版没有对应工厂机制。Goravel 的编译型装配无需调整。 [固定 Laravel 工厂关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-relationships)
+对应固定 Laravel 工厂关系名称及魔术方法。OpenRust 使用 hasNamed、forNamed、hasAttachedNamed，调用时显式声明 Rust 描述符类型。复用应用动态登记和模型静态登记。名称缺失及类型不匹配会返回错误。旧版没有对应工厂机制。 [固定 Laravel 工厂关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-relationships)
 
 MySQL 8.4.13 工厂测试及实际 Artisan Seeder 通过，覆盖动态子关系、静态多态上级及中间表附加、错误名称及类型在创建上级前失败。Rust 1.94 格式、严格 Clippy、Artisan、三语示例及 18 项浏览器检查通过。PHP 魔术方法调用语法及 FakerPHP 其余生成器仍有差异。
 
 ## 常用 Faker formatter
 
-姓名、邮箱和城市之外，补充 firstName、lastName、freeEmail、userName、streetName、postcode、phoneNumber、company 与 word，普通生成和 unique 使用同一套方法。Rust 使用 fake-rs 数据集，各地区样本和 FakerPHP 数据集仍有差异。旧版未发现等价 formatter。Goravel 启动装配无需调整。 [FakerPHP formatter](https://fakerphp.org/formatters/) · [fake-rs](https://docs.rs/fake/5.1.0/fake/faker/index.html)
+姓名、邮箱和城市之外，补充 firstName、lastName、freeEmail、userName、streetName、postcode、phoneNumber、company 与 word，普通生成和 unique 使用同一套方法。Rust 使用 fake-rs 数据集，各地区样本和 FakerPHP 数据集仍有差异。旧版未发现等价 formatter。 [FakerPHP formatter](https://fakerphp.org/formatters/) · [fake-rs](https://docs.rs/fake/5.1.0/fake/faker/index.html)
 
 独立 MySQL 8.4.13 工厂测试及实际 Artisan Seeder 验证生成器调用、繁中名字去重与持久化。Rust 1.94 格式、严格 Clippy、Artisan、三语示例和 18 项浏览器检查通过。FakerPHP 日期、数字和其他 formatter 继续跟踪。
 
 ## Faker 整数和日期区间
 
-对照 FakerPHP v1.24.1，numberBetween 接受任意顺序的整数端点，包含两端。randomDigit 和 randomDigitNotNull 分别生成 0 至 9 和 1 至 9。dateTimeBetween 按整秒取样，拒绝逆序时间区间。Rust 显式传入两个 UTC 日期时间，调用方可以先解析或计算日期，也可将结果转换到所需时区。四个方法均支持 unique。旧版未发现等价生成器，Goravel 的装配无需调整。其他 FakerPHP formatter 继续跟踪。 [FakerPHP 数字实现](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php) · [FakerPHP 日期实现](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php)
+对照 FakerPHP v1.24.1，numberBetween 接受任意顺序的整数端点，包含两端。randomDigit 和 randomDigitNotNull 分别生成 0 至 9 和 1 至 9。dateTimeBetween 按整秒取样，拒绝逆序时间区间。Rust 显式传入两个 UTC 日期时间，调用方可以先解析或计算日期，也可将结果转换到所需时区。四个方法均支持 unique。旧版未发现等价生成器。其他 FakerPHP formatter 继续跟踪。 [FakerPHP 数字实现](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php) · [FakerPHP 日期实现](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php)
 
 独立 MySQL 8.4.13 的真实 `db:seed --database=alternate --class=PolymorphicFactories --force` 通过，核对整数端点、逆序参数、逆序日期报错、唯一值耗尽和写入数据库后的分数及时间戳。MySQL 与 SQLite 工厂回归、Rust 1.94 格式和全目标严格 Clippy、实际 Artisan、三语示例编译、VitePress 构建及 18 项浏览器检查通过。
 
 ## 工厂原始属性与静默创建
 
-对照固定 Laravel 的 Factory::raw 和 createQuietly。Rust 以 Factory 和 FactoryBatch 分别返回属性映射和属性映射列表。属性展开复用定义、状态及上级解析，跳过目标模型转换、工厂回调及子关系。为解析关联键可以创建上级。静默创建复用任务作用域的 Model::withoutEvents，模型和关系照常写入，工厂回调照常执行。旧版未发现等价入口，Goravel 的启动装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php)
+对照固定 Laravel 的 Factory::raw 和 createQuietly。Rust 以 Factory 和 FactoryBatch 分别返回属性映射和属性映射列表。属性展开复用定义、状态及上级解析，跳过目标模型转换、工厂回调及子关系。为解析关联键可以创建上级。静默创建复用任务作用域的 Model::withoutEvents，模型和关系照常写入，工厂回调照常执行。旧版未发现等价入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php)
 
 MySQL 8.4.13 的实际 db:seed 验证原始属性顺序、空批次、同批上级键复用、目标模型未写入，以及静默创建的回调和事件恢复。MySQL 和 SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译和 18 项文档浏览器检查通过。独立记录的 FakerPHP formatter 差异及工厂其他创建变体仍待核对。
 
 ## 单条与逐条创建
 
-对照固定 Laravel Factory 的 createOne、createMany 及静默变体。createOne 忽略工厂数量，createMany 支持默认数量、指定数量和逐条属性。Rust 用 FactoryRecords 表达这三种输入，保留工厂原有数量供后续调用。逐条应用覆盖属性并执行保存、关系和回调，遇错停止，先前写入可以保留。同次调用共享上级解析和 Faker，Rust 序列继续使用批内索引。旧版未发现等价入口，Goravel 装配无需改动。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L253) · [固定 Laravel 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L103)
+对照固定 Laravel Factory 的 createOne、createMany 及静默变体。createOne 忽略工厂数量，createMany 支持默认数量、指定数量和逐条属性。Rust 用 FactoryRecords 表达这三种输入，保留工厂原有数量供后续调用。逐条应用覆盖属性并执行保存、关系和回调，遇错停止，先前写入可以保留。同次调用共享上级解析和 Faker，Rust 序列继续使用批内索引。旧版未发现等价入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L253) · [固定 Laravel 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L103)
 
 MySQL 8.4.13 实际 db:seed 验证默认和显式数量、空批次、属性覆盖、回调顺序、中途失败保留先前写入、静默创建及事件恢复。MySQL 与 SQLite 工厂回归、Rust 1.94 格式和全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## 未保存模型与延迟创建
 
-对照固定 Laravel Factory 的 makeOne、makeMany 与 lazy。单条构造忽略已配置数量，多条构造支持默认数量、显式数量和逐条覆盖属性，均执行 afterMaking。Rust 沿用 FactoryRecords 和显式连接入口。lazy 返回可重复调用的异步闭包，使用 Send 的 DatabaseFuture，执行时解析连接并保留单模型或批量创建的生命周期。旧版未发现对应工厂入口，Goravel 启动装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L342)
+对照固定 Laravel Factory 的 makeOne、makeMany 与 lazy。单条构造忽略已配置数量，多条构造支持默认数量、显式数量和逐条覆盖属性，均执行 afterMaking。Rust 沿用 FactoryRecords 和显式连接入口。lazy 返回可重复调用的异步闭包，使用 Send 的 DatabaseFuture，执行时解析连接并保留单模型或批量创建的生命周期。旧版未发现对应工厂入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L342)
 
 从磁盘停点恢复后，在隔离副本使用 Rust 1.94 通过格式和工作区全目标严格 Clippy 检查。MySQL 8.4.13 的实际 db:seed 验证单条和批量构造不写入目标表、默认数量、属性覆盖、零条结果、延迟写入及重复调用。MySQL 与 SQLite 工厂回归、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
@@ -119,97 +119,97 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## 逐项序列与笛卡尔积序列
 
-对照固定 Laravel 的 forEachSequence、crossJoinSequence 和 CrossJoinSequence。逐项序列按属性组数设定批次数量。笛卡尔积序列保留独立数量，最后一个序列变化最快，同名属性由后者覆盖。Rust 按批内索引直接计算组合，避免预先分配笛卡尔积，组合用完后循环。传入空子序列时返回错误。旧版未发现对应实现，Goravel 装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L636)
+对照固定 Laravel 的 forEachSequence、crossJoinSequence 和 CrossJoinSequence。逐项序列按属性组数设定批次数量。笛卡尔积序列保留独立数量，最后一个序列变化最快，同名属性由后者覆盖。Rust 按批内索引直接计算组合，避免预先分配笛卡尔积，组合用完后循环。传入空子序列时返回错误。旧版未发现对应实现。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L636)
 
 隔离基线 1a233c5e。实际 MySQL 8.4.13 Seeder 验证逐项数量、空批次、组合顺序、覆盖、循环与写入，MySQL／SQLite 工厂回归通过。Rust 1.94 格式、全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 与 18 项浏览器检查通过。Factory::insert 仍依赖 Eloquent fillAndInsert。
 
 ## Eloquent 批量插入准备
 
-对照固定 Laravel Eloquent Builder 的 fillForInsert、fillAndInsert、fillAndInsertOrIgnore 与 fillAndInsertGetId。复用模型默认值、查询预设属性、写入修改器和转换、唯一标识与时间戳。显式值优先，批量赋值保护和模型持久化事件不参与批量插入。Rust 使用显式属性列表和数据库 Value，Query Builder 校验各行列集合一致。旧版未发现对应入口，Goravel 装配无需调整。 [固定 Laravel Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php#L495)
+对照固定 Laravel Eloquent Builder 的 fillForInsert、fillAndInsert、fillAndInsertOrIgnore 与 fillAndInsertGetId。复用模型默认值、查询预设属性、写入修改器和转换、唯一标识与时间戳。显式值优先，批量赋值保护和模型持久化事件不参与批量插入。Rust 使用显式属性列表和数据库 Value，Query Builder 校验各行列集合一致。旧版未发现对应入口。 [固定 Laravel Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php#L495)
 
 隔离基线 020235d2。MySQL 8.4.13 实际 db:seed 验证默认值优先级、修改器、JSON 写入转换、UUID、显式时间戳、空输入、事件抑制、重复键忽略和生成 ID。MySQL／SQLite 工厂回归、Rust 1.94 格式和全目标严格 Clippy、Artisan inspire、VitePress 和 18 项浏览器检查通过。下一批用该入口接 Factory::insert。
 
 ## 工厂批量插入
 
-对照固定 Laravel Factory::insert。单模型和批量工厂复用构造阶段并执行 afterMaking，目标行通过同一条插入语句写入。目标模型的持久化事件、子关系创建和 afterCreating 跳过，构造阶段仍可解析并写入上级。Rust 使用已完成转换的存储属性，保留隐藏列，省去序列化和第二次写入转换，共用 fillForInsert 的标识与时间戳准备逻辑。旧版未发现对应入口，Goravel 装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L460)
+对照固定 Laravel Factory::insert。单模型和批量工厂复用构造阶段并执行 afterMaking，目标行通过同一条插入语句写入。目标模型的持久化事件、子关系创建和 afterCreating 跳过，构造阶段仍可解析并写入上级。Rust 使用已完成转换的存储属性，保留隐藏列，省去序列化和第二次写入转换，共用 fillForInsert 的标识与时间戳准备逻辑。旧版未发现对应入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L460)
 
 隔离基线 c57eff7a。MySQL 8.4.13 实际 db:seed 覆盖单条、批量、空批次、隐藏列、afterMaking、UUID、时间戳、模型事件和子关系跳过，以及重复键导致该批次整条语句失败。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## 工厂回调控制
 
-对照固定 Laravel 的 withoutAfterMaking 和 withoutAfterCreating。单模型及批量工厂可独立清除对应阶段的已登记回调，再登记新回调。Rust 消费构造器并返回更新后的实例，保留批次数量。另一阶段的回调和 Eloquent 模型事件照常执行。旧版未发现等价入口，Goravel 装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L772)
+对照固定 Laravel 的 withoutAfterMaking 和 withoutAfterCreating。单模型及批量工厂可独立清除对应阶段的已登记回调，再登记新回调。Rust 消费构造器并返回更新后的实例，保留批次数量。另一阶段的回调和 Eloquent 模型事件照常执行。旧版未发现等价入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L772)
 
 隔离基线 46826a87。MySQL 8.4.13 实际 db:seed 覆盖回调清除、重新登记、另一阶段回调、批量写入和模型事件仍能取消写入。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## 工厂状态前置与单属性覆盖
 
-对照固定 Laravel 的 prependState 和 set。prependState 在所有已登记状态前执行，后续状态能读取其结果。set 在末尾追加单属性覆盖。单模型和批量工厂均可配置状态，直接传入创建方法的属性最后应用。Rust 复用现有状态闭包和类型化属性映射。旧版未发现等价入口，Goravel 装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L594)
+对照固定 Laravel 的 prependState 和 set。prependState 在所有已登记状态前执行，后续状态能读取其结果。set 在末尾追加单属性覆盖。单模型和批量工厂均可配置状态，直接传入创建方法的属性最后应用。Rust 复用现有状态闭包和类型化属性映射。旧版未发现等价入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L594)
 
 隔离基线 14e03b32。MySQL 8.4.13 实际 db:seed 验证前置顺序、状态读取、单属性覆盖、批次数量及逐条覆盖实际入库。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## 工厂连接选择
 
-对照固定 Laravel Factory 的 connection 和 getConnectionName。工厂覆盖优先于模型连接及当前应用默认连接，单模型与批量入口共用解析，lazy 在执行时选取连接。Rust 保留显式 On 入口，并优先使用调用方传入的连接。嵌套工厂按自身覆盖、模型连接及外层连接解析，保留既有关系连接校验。可从外层连接所属应用解析命名连接。旧版未发现等价工厂入口，Goravel 装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L845)
+对照固定 Laravel Factory 的 connection 和 getConnectionName。工厂覆盖优先于模型连接及当前应用默认连接，单模型与批量入口共用解析，lazy 在执行时选取连接。Rust 保留显式 On 入口，并优先使用调用方传入的连接。嵌套工厂按自身覆盖、模型连接及外层连接解析，保留既有关系连接校验。可从外层连接所属应用解析命名连接。旧版未发现等价工厂入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L845)
 
 隔离基线 e6986332。MySQL 8.4.13 实际 db:seed 验证显式连接写 SQLite、On 写 MySQL、lazy 批量写入、清除覆盖回退至 Seeder 连接、嵌套上级连接和未知连接错误。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## 工厂附加关系的中间表属性
 
-对照固定 Laravel Factory::hasAttached 和 BelongsToManyRelationship。单个属性映射继续共用。列表按关联模型顺序循环，父模型解析器对每条关联执行一次。Rust 用 FactoryPivot 表达这些输入，调用方通过 count 指定关联数量，解析器返回 Result。列表或解析器沿用单条附加行为，前一条写入可在后续错误时保留。旧版未发现对应工厂入口，Goravel 装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L685) · [固定 Laravel BelongsToManyRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToManyRelationship.php#L47)
+对照固定 Laravel Factory::hasAttached 和 BelongsToManyRelationship。单个属性映射继续共用。列表按关联模型顺序循环，父模型解析器对每条关联执行一次。Rust 用 FactoryPivot 表达这些输入，调用方通过 count 指定关联数量，解析器返回 Result。列表或解析器沿用单条附加行为，前一条写入可在后续错误时保留。旧版未发现对应工厂入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L685) · [固定 Laravel BelongsToManyRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToManyRelationship.php#L47)
 
 隔离基线 31cc40e4。MySQL 8.4.13 实际 db:seed 验证多态中间表顺序、列表循环、解析器逐条运行及父模型已持久化。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## 工厂附加已有模型
 
-对照固定 Laravel Factory::hasAttached 与 BelongsToManyRelationship 的已有模型分支。Rust 支持传入单个模型、列表或 Eloquent 集合，沿用共享、序列和回调中间表属性。关系要求模型已持久化、关联键存在且连接来源一致，校验目标后才写中间表。外层模型已在关系写入前保存。旧版未发现对应工厂入口，Goravel 装配无需调整。 [固定 Laravel BelongsToManyRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToManyRelationship.php#L47)
+对照固定 Laravel Factory::hasAttached 与 BelongsToManyRelationship 的已有模型分支。Rust 支持传入单个模型、列表或 Eloquent 集合，沿用共享、序列和回调中间表属性。关系要求模型已持久化、关联键存在且连接来源一致，校验目标后才写中间表。外层模型已在关系写入前保存。旧版未发现对应工厂入口。 [固定 Laravel BelongsToManyRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToManyRelationship.php#L47)
 
 隔离基线 9ad57012。MySQL 8.4.13 实际 db:seed 覆盖单模型和集合、多态中间表顺序、原关联模型行数、未保存目标和 SQLite 跨连接拒绝。测试夹具的新增路径独立装箱，按默认栈复验通过。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## 工厂外键属性展开
 
-对照固定 Laravel Factory 的 expandAttributes 和 withoutParents。Rust 用 parentAttribute 声明工厂外键属性，展开时优先读取显式属性，按需生成上级或复用同类型同连接模型。按属性名或模型类型排除时生成 Null，显式 for 与 forExisting 关系继续解析。批次中每个未覆盖的属性独立展开。旧版未发现对应入口，Goravel 装配无需调整。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L550)
+对照固定 Laravel Factory 的 expandAttributes 和 withoutParents。Rust 用 parentAttribute 声明工厂外键属性，展开时优先读取显式属性，按需生成上级或复用同类型同连接模型。按属性名或模型类型排除时生成 Null，显式 for 与 forExisting 关系继续解析。批次中每个未覆盖的属性独立展开。旧版未发现对应入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L550)
 
 隔离基线 7081089a。MySQL 8.4.13 实际 db:seed 验证全部禁用、按名及类型排除、显式覆盖、批次生成、模型复用、显式关系与实际入库。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## Faker 数字排除与位数生成
 
-对照 FakerPHP 1.24.1 的 randomDigitNot 和 randomNumber。randomDigitNot 从九个候选值中取样并跳过指定值。randomNumber 支持随机位数、严格位数和非严格零位，保留上游的 32 位最大随机值约束。Rust 使用 Option 和 Result 表达缺省值及非法位数，拒绝严格零位。两个方法沿用 unique 去重。旧版未发现对应入口，Goravel 装配无需调整。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L45)
+对照 FakerPHP 1.24.1 的 randomDigitNot 和 randomNumber。randomDigitNot 从九个候选值中取样并跳过指定值。randomNumber 支持随机位数、严格位数和非严格零位，保留上游的 32 位最大随机值约束。Rust 使用 Option 和 Result 表达缺省值及非法位数，拒绝严格零位。两个方法沿用 unique 去重。旧版未发现对应入口。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L45)
 
 隔离基线 8bea2ca1。MySQL 8.4.13 实际 db:seed 验证排除值、严格和缺省位数、非法边界、零位及唯一值耗尽。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。
 
 ## Faker 浮点数生成
 
-对照 FakerPHP 1.24.1 的 randomFloat。按取样后舍入实现，支持逆序区间、缺省精度与上界、中点远离零及负小数位。Rust 使用有限 f64 与 Result，拒绝非有限边界和舍入溢出，使用原生随机数生成器。unique 统一正负零。旧版未发现对应入口，Goravel 装配无需调整。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L104)
+对照 FakerPHP 1.24.1 的 randomFloat。按取样后舍入实现，支持逆序区间、缺省精度与上界、中点远离零及负小数位。Rust 使用有限 f64 与 Result，拒绝非有限边界和舍入溢出，使用原生随机数生成器。unique 统一正负零。旧版未发现对应入口。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L104)
 
 隔离基线 459e681e。MySQL 8.4.13 实际 db:seed 验证正负中点、逆序区间、默认上界、非有限值拒绝及零值去重。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。本机 PHP 缺少动态库，浮点舍入未运行 PHP 对照脚本。
 
 ## Faker Unix 时间与日期格式
 
-对照 FakerPHP 1.24.1 的 unixTime、dateTime、date、time 和 iso8601。时间以整秒取样，缺省上界为当前时间，可传入早于纪元的端点。Rust 接收 Chrono 的 UTC 日期时间，date 和 time 接收 Chrono 格式并对无效格式返回错误。返回的 UTC 日期时间可由调用方转换时区。五个入口共用 unique。旧版未发现对应生成入口，Goravel 装配无需调整。 [FakerPHP 日期实现](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L35)
+对照 FakerPHP 1.24.1 的 unixTime、dateTime、date、time 和 iso8601。时间以整秒取样，缺省上界为当前时间，可传入早于纪元的端点。Rust 接收 Chrono 的 UTC 日期时间，date 和 time 接收 Chrono 格式并对无效格式返回错误。返回的 UTC 日期时间可由调用方转换时区。五个入口共用 unique。旧版未发现对应生成入口。 [FakerPHP 日期实现](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L35)
 
 隔离基线 101a1e85。MySQL 8.4.13 实际 db:seed 验证纪元、早于纪元的区间、缺省上界、格式、无效格式和唯一值耗尽。MySQL／SQLite 工厂回归、Rust 1.94 格式及全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 18 项浏览器检查通过。PHP 相对时间字符串、日期区间变体与其余 formatter 仍待核对。
 
 ## Faker 日期区间
 
-对照 FakerPHP 1.24.1 的 `dateTimeInInterval`、`dateTimeThisCentury`、`dateTimeThisDecade`、`dateTimeThisYear` 和 `dateTimeThisMonth`。Rust 用 UTC 日期与带符号的 Chrono `TimeDelta` 表达区间，沿用整秒闭区间取样、端点检查和 `unique`。负时长交换端点。月和年回溯保留日历溢出归一化，当年起点为元旦 UTC 零点。旧版有 PHP 日期解析器及溢出归一化，可参考其规则，当前有类型的接口只需按原日序归一化。Goravel 装配无需调整。任意 PHP 相对时间表达式及其余日期格式化入口继续跟踪。 [FakerPHP 日期区间](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L167)
+对照 FakerPHP 1.24.1 的 `dateTimeInInterval`、`dateTimeThisCentury`、`dateTimeThisDecade`、`dateTimeThisYear` 和 `dateTimeThisMonth`。Rust 用 UTC 日期与带符号的 Chrono `TimeDelta` 表达区间，沿用整秒闭区间取样、端点检查和 `unique`。负时长交换端点。月和年回溯保留日历溢出归一化，当年起点为元旦 UTC 零点。旧版有 PHP 日期解析器及溢出归一化，可参考其规则，当前有类型的接口只需按原日序归一化。任意 PHP 相对时间表达式及其余日期格式化入口继续跟踪。 [FakerPHP 日期区间](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L167)
 
 隔离基线 `9baa878f`。PHP 8.5.12 验证月底减月、闰日减年和元旦零点。Rust 1.94.0 格式及工作区全目标严格 Clippy 通过。MySQL 8.4.13 的 Seeder 回归覆盖正负时长、零时长、溢出、无效上界、默认区间和唯一值耗尽。应用二进制实际运行 `artisan db:seed --database=mysql --force` 并回查纪元记录。MySQL／SQLite 工厂回归、`./artisan inspire`、三语日期与 Seeder 示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 日期组成格式
 
-对照 FakerPHP 1.24.1 的 `dateTimeAD`、`amPm`、`dayOfMonth`、`dayOfWeek`、`month`、`monthName`、`year` 和 `century`。Rust 保留 UTC 和有类型的时间上界，沿用 64 位公元日期下界、补零字符串、英文日期名称及 I 至 XXI 的候选集。全部接入 `unique`。旧版有日期格式解析，未发现同类 Faker 生成入口。Goravel 装配无需调整。时区标识生成、默认时区和任意 PHP 相对时间表达式继续跟踪。 [FakerPHP 日期实现](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L72)
+对照 FakerPHP 1.24.1 的 `dateTimeAD`、`amPm`、`dayOfMonth`、`dayOfWeek`、`month`、`monthName`、`year` 和 `century`。Rust 保留 UTC 和有类型的时间上界，沿用 64 位公元日期下界、补零字符串、英文日期名称及 I 至 XXI 的候选集。全部接入 `unique`。旧版有日期格式解析，未发现同类 Faker 生成入口。时区标识生成、默认时区和任意 PHP 相对时间表达式继续跟踪。 [FakerPHP 日期实现](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L72)
 
 隔离基线 `265f9646`。PHP 8.5.12 验证 64 位日期下界、纪元输出和有符号年份格式。MySQL 8.4.13 的 Seeder 集成用例验证八个入口、去重和罗马数字耗尽。应用二进制运行 `artisan db:seed --database=mysql --force`，写入并回查日期组成值。MySQL／SQLite 工厂回归、Rust 1.94.0 格式及工作区全目标严格 Clippy、`./artisan inspire`、三语日期示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 时区标识
 
-对照 FakerPHP 1.24.1 的 `timezone` 和 `randomElement`。内置与 chrono-tz 0.10.4 同版的 IANA 2025b 公共领域 `zone.tab`，首次使用时按国家或地区建立索引。通用候选包含 UTC，筛选按原代码大小写匹配，未知代码返回 `None`，对应 PHP 的 null。`unique` 按 formatter 跟踪重复结果，未知代码也参与去重。旧版未发现国家到时区的标识列表。Goravel 装配无需调整。默认时区和 PHP 相对时间表达式继续跟踪。 [FakerPHP](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L313) · [IANA 2025b](https://data.iana.org/time-zones/tzdb-2025b/zone.tab)
+对照 FakerPHP 1.24.1 的 `timezone` 和 `randomElement`。内置与 chrono-tz 0.10.4 同版的 IANA 2025b 公共领域 `zone.tab`，首次使用时按国家或地区建立索引。通用候选包含 UTC，筛选按原代码大小写匹配，未知代码返回 `None`，对应 PHP 的 null。`unique` 按 formatter 跟踪重复结果，未知代码也参与去重。旧版未发现国家到时区的标识列表。默认时区和 PHP 相对时间表达式继续跟踪。 [FakerPHP](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L313) · [IANA 2025b](https://data.iana.org/time-zones/tzdb-2025b/zone.tab)
 
 隔离基线 `943690e6`。PHP 8.5.12 对照全部 419 个通用候选和 247 个国家或地区候选集，全部标识可由锁定的 chrono-tz 解析。MySQL 8.4.13 Seeder 用例验证 CN、TW、未知和小写代码、全表回退与去重耗尽。实际应用二进制运行 `artisan db:seed --database=mysql --force`，写入并回查 `Asia/Taipei`。MySQL／SQLite 工厂回归、Rust 1.94.0 格式和工作区全目标严格 Clippy、`./artisan inspire`、三语日期示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 默认时区
 
-固定 Laravel 装配从 `app.timezone` 设置应用时区，FakerPHP 的日期格式化采用显式时区、Faker 覆盖值和应用默认值。Rust 从应用或工厂连接的容器读取 `app.timezone`，无作用域时使用 UTC。覆盖值由当前生成器持有，支持设置、查询和清除。日期字符串使用有效时区，`dateTimeInTimezone` 支持单次显式时区。已公开的 `DateTime<Utc>` 方法和 UTC 区间保持兼容。旧版日期解析有独立时区上下文，没有对应的 Faker 配置。Goravel 装配无需调整。PHP 相对日期输入和按本地日历计算的区间边界继续跟踪。 [Laravel 配置加载](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Bootstrap/LoadConfiguration.php#L59) · [FakerPHP 时区解析](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L330)
+固定 Laravel 装配从 `app.timezone` 设置应用时区，FakerPHP 的日期格式化采用显式时区、Faker 覆盖值和应用默认值。Rust 从应用或工厂连接的容器读取 `app.timezone`，无作用域时使用 UTC。覆盖值由当前生成器持有，支持设置、查询和清除。日期字符串使用有效时区，`dateTimeInTimezone` 支持单次显式时区。已公开的 `DateTime<Utc>` 方法和 UTC 区间保持兼容。旧版日期解析有独立时区上下文，没有对应的 Faker 配置。PHP 相对日期输入和按本地日历计算的区间边界继续跟踪。 [Laravel 配置加载](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Bootstrap/LoadConfiguration.php#L59) · [FakerPHP 时区解析](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L330)
 
 隔离基线 `fdcd57f0`。PHP 8.5.12 对照 UTC、台北与纽约的纪元日期和偏移。MySQL 8.4.13 的 Seeder 回归验证应用配置、显式语言继承时区、生成器覆盖和清除、单次覆盖、生成器间隔离及工厂连接配置。应用二进制使用 `APP_TIMEZONE=Asia/Taipei` 执行 `artisan db:seed --database=mysql --force`，写入并回查 `1970-01-01T08:00:00+0800`。MySQL／SQLite 工厂回归、Rust 1.94.0 格式及工作区全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。
 
@@ -221,145 +221,145 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## Faker 字符串日期端点
 
-对照 FakerPHP 1.24.1 的 `dateTimeBetween` 和 `getMaxTimestamp`。Rust 保留类型化方法，新增 `dateTimeBetweenExpressions` 接收绝对和相对日期字符串。两个端点共用显式参考时刻，应用时区用于缺项，表达式可指定时区，数字终点按 Unix 秒处理。字符串与类型化调用共享 unique 记录。复用 v0.x `6d1a8192` 的扫描器、公历运算、PHP 8.5.0 / IANA 2025b 历史及 POSIX 尾规则，按 PHP 的显式时区行为调整回拨选择。超出 Chrono 可表示范围或无效输入以 Rust 错误返回。Goravel 装配无需调整。字符串区间另一个入口 `dateTimeInInterval` 的 PHP DateInterval 语义、其他 formatter 的字符串上界及全语法差分覆盖仍待完成。 [FakerPHP 字符串区间](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L136)
+对照 FakerPHP 1.24.1 的 `dateTimeBetween` 和 `getMaxTimestamp`。Rust 保留类型化方法，新增 `dateTimeBetweenExpressions` 接收绝对和相对日期字符串。两个端点共用显式参考时刻，应用时区用于缺项，表达式可指定时区，数字终点按 Unix 秒处理。字符串与类型化调用共享 unique 记录。复用 v0.x `6d1a8192` 的扫描器、公历运算、PHP 8.5.0 / IANA 2025b 历史及 POSIX 尾规则，按 PHP 的显式时区行为调整回拨选择。超出 Chrono 可表示范围或无效输入以 Rust 错误返回。字符串区间另一个入口 `dateTimeInInterval` 的 PHP DateInterval 语义、其他 formatter 的字符串上界及全语法差分覆盖仍待完成。 [FakerPHP 字符串区间](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L136)
 
 隔离基线 `4f560aea`。PHP 8.5.12 对照月底溢出、纽约跳时、巴黎显式时区回拨、2100 年纽约偏移、相对星期和纪元前时间。MySQL 8.4.13 Seeder 回归使用同一组结果，并验证非法日期、反向范围和去重耗尽。应用二进制执行 `artisan db:seed --database=mysql --force` 写入并回查 2100 年纽约样本。Rust 1.94.0 格式、工作区全目标严格 Clippy、MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 字符串相对区间
 
-对照 FakerPHP 1.24.1 `dateTimeInInterval` 和 PHP 8.5.0 `DateInterval::createFromDateString`／`timelib_add`。复用 v0.x 已移植的日期词法和相对运算，提取相对组件并按起始日期时区相加，按起始夏令时状态解析回拨重复时刻。表达式入口默认三十年前和五个日历日，与类型化 `dateTimeInInterval` 共享去重历史。类型化 `TimeDelta` 仍表示经过时长。v0.x 的 Carbon interval 入口面向请求值转换，Faker 沿用日期解析器实现 PHP 日期相加。Goravel 装配无需调整。其他 formatter 的字符串上界和全语法差分覆盖仍待完成。 [FakerPHP 日期区间](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L167) · [PHP 日期相加](https://github.com/php/php-src/blob/php-8.5.0/ext/date/lib/interval.c)
+对照 FakerPHP 1.24.1 `dateTimeInInterval` 和 PHP 8.5.0 `DateInterval::createFromDateString`／`timelib_add`。复用 v0.x 已移植的日期词法和相对运算，提取相对组件并按起始日期时区相加，按起始夏令时状态解析回拨重复时刻。表达式入口默认三十年前和五个日历日，与类型化 `dateTimeInInterval` 共享去重历史。类型化 `TimeDelta` 仍表示经过时长。v0.x 的 Carbon interval 入口面向请求值转换，Faker 沿用日期解析器实现 PHP 日期相加。其他 formatter 的字符串上界和全语法差分覆盖仍待完成。 [FakerPHP 日期区间](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L167) · [PHP 日期相加](https://github.com/php/php-src/blob/php-8.5.0/ext/date/lib/interval.c)
 
 隔离基线 `5a2c334f`。PHP 8.5.12 对照月底、相对星期、负区间、非法日期元素、纽约跳时以及纽约和巴黎回拨。Rust 固定端点回归及 MySQL 8.4.13 Seeder 集成通过，应用二进制用 `artisan db:seed --database=mysql --force` 写入并回查纽约跨夏令时样本。Rust 1.94.0 格式和工作区全目标严格 Clippy、MySQL／SQLite 工厂回归、`./artisan inspire`、三语代码示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 字符串日期上界
 
-对照 FakerPHP 1.24.1 `getMaxTimestamp`，由 `resolveDateMax` 统一解析字符串上界，所有接受 UTC 日期上界的 formatter 可直接消费同一类型值。日期区间也共用该解析器和参考时刻。复用 v0.x 已迁入的数字词法和时区日期解析。数字字符串按 Unix 秒向零截断，空字符串取当前时间，日期表达式默认按应用时区解析。无效、纯空白和超出 Chrono 范围的值返回错误。独立解析保留 Rust 日期方法的返回类型与 unique 契约。Goravel 装配无需调整。完整 PHP 日期语法差分和 PHP 的无效值／溢出强制转换继续跟踪。 [FakerPHP 上界解析](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L14)
+对照 FakerPHP 1.24.1 `getMaxTimestamp`，由 `resolveDateMax` 统一解析字符串上界，所有接受 UTC 日期上界的 formatter 可直接消费同一类型值。日期区间也共用该解析器和参考时刻。复用 v0.x 已迁入的数字词法和时区日期解析。数字字符串按 Unix 秒向零截断，空字符串取当前时间，日期表达式默认按应用时区解析。无效、纯空白和超出 Chrono 范围的值返回错误。独立解析保留 Rust 日期方法的返回类型与 unique 契约。完整 PHP 日期语法差分和 PHP 的无效值／溢出强制转换继续跟踪。 [FakerPHP 上界解析](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L14)
 
 隔离基线 `e9b4659f`。PHP 8.5.12 对照小数、指数、零、空值和应用／显式时区。MySQL 8.4.13 Seeder 集成验证解析、错误和共享上界；应用二进制实际执行 `artisan db:seed --database=mysql --force` 写入并回查台北格式化结果。Rust 1.94.0 格式、全目标严格 Clippy、SQLite／MySQL 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 扩展日期的 Unix 秒上界
 
-对照 FakerPHP 1.24.1 的 `unixTime` 和 PHP 数字字符串转整数。字符串上界在整数层解析，`unixTimeExpression` 支持扩展年份与完整 i64 取样区间，并与 `unixTime` 共用 unique。有限数字溢出按 PHP 规则饱和，指数溢出至无穷大取零，兼容 PHP 数字空白。复用 v0.x 已迁入的日期词法和扩展公历运算。日期对象方法仍要求 Chrono 可表示的时间，非法日期表达式仍返回错误。Goravel 装配无需调整。 [FakerPHP Unix 秒](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L14)
+对照 FakerPHP 1.24.1 的 `unixTime` 和 PHP 数字字符串转整数。字符串上界在整数层解析，`unixTimeExpression` 支持扩展年份与完整 i64 取样区间，并与 `unixTime` 共用 unique。有限数字溢出按 PHP 规则饱和，指数溢出至无穷大取零，兼容 PHP 数字空白。复用 v0.x 已迁入的日期词法和扩展公历运算。日期对象方法仍要求 Chrono 可表示的时间，非法日期表达式仍返回错误。 [FakerPHP Unix 秒](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L14)
 
 隔离基线 `f71294a5`。从 v0.x 日期夹具筛选 265 个无自定义格式、字符串长度不超过 1024 的日期样本，在固定 UTC 参考时刻逐项对照 PHP 8.5.12 `strtotime`。原日期对象路径有五项因 Chrono 范围失败，独立 Unix 秒路径 265 项全部匹配。MySQL 8.4.13 实际应用二进制执行 `artisan db:seed --database=mysql --force` 写入并回查扩展年份取样。MySQL／SQLite 工厂回归、Rust 1.94.0 格式和严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。样本集之外的日期语法和 FakerPHP 无效输入的隐式零值继续跟踪。
 
 ## Faker 无效日期的数值回退
 
-固定 FakerPHP 1.24.1 将 `strtotime` 失败得到的 false 传给数字取样，效果为 Unix 零秒。Rust 的 `unixTimeExpression` 和 `dateTimeBetweenExpressions` 复现这一行为，起点晚于终点仍返回错误。严格入口 `resolveDateMax` 保留输入校验，字符串相对区间保留无效日期错误。复用 v0.x 对语法、数值范围和资源限制的区分，仅语法错误进入零值回退。Goravel 装配无需调整。 [FakerPHP 日期端点](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L136) · [PHP strtotime](https://github.com/php/php-src/blob/php-8.5.0/ext/date/php_date.c)
+固定 FakerPHP 1.24.1 将 `strtotime` 失败得到的 false 传给数字取样，效果为 Unix 零秒。Rust 的 `unixTimeExpression` 和 `dateTimeBetweenExpressions` 复现这一行为，起点晚于终点仍返回错误。严格入口 `resolveDateMax` 保留输入校验，字符串相对区间保留无效日期错误。复用 v0.x 对语法、数值范围和资源限制的区分，仅语法错误进入零值回退。 [FakerPHP 日期端点](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L136) · [PHP strtotime](https://github.com/php/php-src/blob/php-8.5.0/ext/date/php_date.c)
 
 隔离基线 `fca741e0`。实际 FakerPHP 1.24.1 和 PHP 8.5.12 验证无效上界、双端点零值、反向区间和相对区间报错。MySQL 8.4.13 Seeder 回归另外验证超长输入不会转成零，应用二进制运行 `artisan db:seed --database=mysql --force` 写入并回查零值。Rust 1.94.0 格式与工作区全目标严格 Clippy、MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。全日期语法及其他 Faker provider 的覆盖继续跟踪。
 
 ## Faker 浮点舍入差分
 
-对照 FakerPHP 1.24.1 `randomFloat` 和 PHP 8.5.0 `round`，按十进制边界判断半值，恢复缩放时丢失的整数，并在高精度时通过十进制重读避免二次舍入。超出可用正精度或舍入后超范围时保留取样值，负精度低于 −308 时取零。Rust 继续使用现有随机源，拒绝非有限边界，unique 合并正负零。v0.x 无对应生成器。Goravel 装配无需调整。 [FakerPHP 随机浮点](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L104) · [PHP 8.5 舍入](https://github.com/php/php-src/blob/php-8.5.0/ext/standard/math.c#L165)
+对照 FakerPHP 1.24.1 `randomFloat` 和 PHP 8.5.0 `round`，按十进制边界判断半值，恢复缩放时丢失的整数，并在高精度时通过十进制重读避免二次舍入。超出可用正精度或舍入后超范围时保留取样值，负精度低于 −308 时取零。Rust 继续使用现有随机源，拒绝非有限边界，unique 合并正负零。v0.x 无对应生成器。 [FakerPHP 随机浮点](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L104) · [PHP 8.5 舍入](https://github.com/php/php-src/blob/php-8.5.0/ext/standard/math.c#L165)
 
 隔离基线 `2d29104f`。实际 FakerPHP 1.24.1／PHP 8.5.12 与 Rust 舍入探针对照 7,911 组固定上下界样本，包含半值、极小正负值、正负精度和溢出，全部一致。固定回归从大型异步 Seeder 夹具拆到独立测试，默认栈复验。实际应用二进制运行 `artisan db:seed --database=mysql --force`，在 MySQL 8.4.13 写入并回查高精度样本。MySQL／SQLite 工厂回归、Rust 1.94.0 格式和全目标严格 Clippy、`./artisan inspire`、三语示例、站点构建和六项浏览器检查通过。其他 Faker provider 继续跟踪。
 
 ## Faker 文本生成
 
-对照 FakerPHP 1.24.1 Lorem 的固定数量、浮动数量、数组／拼接文本和 `text` 的 25、100 字节分段。Rust 使用 `AsText` 入口表达字符串返回值，保留已有按范围取样的 `sentence`，增加 `sentenceWithWordCount`。复用 fake-rs 词库与生成器，类型化列表支持独立去重，文本保持 UTF-8 边界。PHP 通过反复取样避开超长生成项，Rust 在重试耗尽后报错。v0.x 未发现对应生成器。Goravel 装配无需调整。 [FakerPHP Lorem](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Lorem.php#L51)
+对照 FakerPHP 1.24.1 Lorem 的固定数量、浮动数量、数组／拼接文本和 `text` 的 25、100 字节分段。Rust 使用 `AsText` 入口表达字符串返回值，保留已有按范围取样的 `sentence`，增加 `sentenceWithWordCount`。复用 fake-rs 词库与生成器，类型化列表支持独立去重，文本保持 UTF-8 边界。PHP 通过反复取样避开超长生成项，Rust 在重试耗尽后报错。v0.x 未发现对应生成器。 [FakerPHP Lorem](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Lorem.php#L51)
 
 隔离基线 `c01db420`。固定 FakerPHP 和 PHP 8.5.12 实测零数量、固定数量及 5、24、25、99、100、200 字节。Rust 回归验证数量、连接符、限制、空列表去重及重置和中文文本，MySQL 8.4.13 应用二进制使用 `APP_FAKER_LOCALE=zh_CN` 执行 `artisan db:seed --database=mysql --force` 写入并回查。MySQL／SQLite 工厂回归、Rust 1.94.0 格式及全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 占位符格式化
 
-对照 FakerPHP 1.24.1 Base 的 `numerify`、`lexify`、`bothify`、`asciify`、`randomLetter` 和 `randomAscii`。Rust 用 Option 表达默认模板，使用一次字符扫描和现有随机源替换占位符。保留非占位符 Unicode 字符及 `bothify` 的字母／数字等概率选择。六个入口支持 unique。v0.x 未发现对应模板实现，Goravel 装配无需调整。正则表达式生成继续跟踪。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L437)
+对照 FakerPHP 1.24.1 Base 的 `numerify`、`lexify`、`bothify`、`asciify`、`randomLetter` 和 `randomAscii`。Rust 用 Option 表达默认模板，使用一次字符扫描和现有随机源替换占位符。保留非占位符 Unicode 字符及 `bothify` 的字母／数字等概率选择。六个入口支持 unique。v0.x 未发现对应模板实现。正则表达式生成继续跟踪。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L437)
 
 隔离基线 `ebee71a3`。FakerPHP 1.24.1／PHP 8.5.12 对四种模板各运行 64 次并校验字符类别。Rust 回归覆盖默认值、空模板、超过九位的数字串、繁體字面值与去重重置。实际应用二进制执行 `artisan db:seed --database=mysql --force`，在 MySQL 8.4.13 写入并回查混合编号。MySQL／SQLite 工厂回归、Rust 1.94.0 格式和全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 正则样本
 
-对照 FakerPHP 1.24.1 Base 的 `regexify`，接通可选斜杠及外层锚点、字面值、ASCII 字符集、数字和小写字母转义、点号、分组、分支及重复。每次生成对 `*` 和 `+` 分别取一至九的上限。Rust 复用锁定的 regex-syntax 解析，按语法树生成并限制复杂度。对无效语法、未支持结构和超限请求返回错误。去重重试复用语法树并重新采样。v0.x 未发现对应生成器，Goravel 装配无需调整。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L541)
+对照 FakerPHP 1.24.1 Base 的 `regexify`，接通可选斜杠及外层锚点、字面值、ASCII 字符集、数字和小写字母转义、点号、分组、分支及重复。每次生成对 `*` 和 `+` 分别取一至九的上限。Rust 复用锁定的 regex-syntax 解析，按语法树生成并限制复杂度。对无效语法、未支持结构和超限请求返回错误。去重重试复用语法树并重新采样。v0.x 未发现对应生成器。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L541)
 
 隔离基线 `e5ccdfb1`。固定 FakerPHP 1.24.1／PHP 8.5.12 三组模式各生成 64 个结果，全部满足原正则。Rust 回归逐个匹配 256 个样本，并验证空模式、语法错误、不支持的特性、展开限制和去重重置。实际应用二进制运行 `artisan db:seed --database=mysql --force`，在 MySQL 8.4.13 写入并回查含繁體字面值的样本。MySQL／SQLite 工厂回归、Rust 1.94.0 格式和全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。
 
 ## Faker 集合采样与布尔值
 
-对照 FakerPHP 1.24.1 Base 和 Miscellaneous，接入 randomElement、randomKey、randomElements、shuffleArray、shuffleString 和 boolean。Rust 用切片表示有序输入，按位置不放回采样，保留相同值的独立位置。使用稀疏 Fisher–Yates，辅助空间随采样数量增长。映射键与枚举变体由调用方提供切片，字符串使用 UTF-8 Unicode 标量，数组与字符串各用类型化方法。泛型 unique 以 JSON 序列化结果为键，序列化失败返回错误。v0.x 未发现等价实现，Goravel 启动装配无需调整。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L193) · [FakerPHP Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Miscellaneous.php)
+对照 FakerPHP 1.24.1 Base 和 Miscellaneous，接入 randomElement、randomKey、randomElements、shuffleArray、shuffleString 和 boolean。Rust 用切片表示有序输入，按位置不放回采样，保留相同值的独立位置。使用稀疏 Fisher–Yates，辅助空间随采样数量增长。映射键与枚举变体由调用方提供切片，字符串使用 UTF-8 Unicode 标量，数组与字符串各用类型化方法。泛型 unique 以 JSON 序列化结果为键，序列化失败返回错误。v0.x 未发现等价实现。 [FakerPHP Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L193) · [FakerPHP Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Miscellaneous.php)
 
 隔离源码基线 `0ad665aa`。固定 FakerPHP／PHP 8.5.12 对照通过，Rust 验证空输入、抽取数量、重复值、放回、Unicode 标量、布尔极值和 unique 耗尽。MySQL 8.4.13 实际应用二进制运行 `artisan db:seed --database=mysql --force`，持久化打乱后的 Unicode 字符串并回查。Rust 1.94.0 格式、全目标严格 Clippy、10 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。清理本批 2.2 GiB Cargo 产物及约 37 MiB 站点产物。其他 Faker provider 继续跟踪。
 
 ## Faker 语言环境、国家、货币和表情样本
 
-对照 FakerPHP 1.24.1 Miscellaneous，按原目录接通 languageCode、countryCode、countryISOAlpha3、currencyCode、emoji 及随机语言环境。Rust 的 randomLocale 对应上游 locale 生成器，保留已有 locale 配置读取接口。样本目录保留固定上游的历史标识，随机抽取不改变应用语言配置。六个入口支持 unique。目录附上游 MIT 声明。v0.x 未发现等价生成器，Goravel 启动装配未涉及。 [FakerPHP Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Miscellaneous.php#L280)
+对照 FakerPHP 1.24.1 Miscellaneous，按原目录接通 languageCode、countryCode、countryISOAlpha3、currencyCode、emoji 及随机语言环境。Rust 的 randomLocale 对应上游 locale 生成器，保留已有 locale 配置读取接口。样本目录保留固定上游的历史标识，随机抽取不改变应用语言配置。六个入口支持 unique。目录附上游 MIT 声明。v0.x 未发现等价生成器。 [FakerPHP Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Miscellaneous.php#L280)
 
 隔离基线 `fab2ddcf`。在 PHP 8.5.12 读取固定版本六组目录，与 Rust 逐项比对 1,145 个值，全部一致。Rust 验证各目录去重耗尽、重置、语言环境格式和配置读取。MySQL 8.4.13 实际运行 `artisan db:seed --database=mysql --force` 写入六种样本并回查。Rust 1.94.0 格式、工作区全目标严格 Clippy、11 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。清理本批 2.2 GiB Cargo 产物和约 37 MiB 站点产物。Miscellaneous 的摘要生成器后续补齐。
 
 ## Faker 摘要样本
 
-对照固定 FakerPHP 1.24.1 Miscellaneous 的 md5、sha1、sha256，从闭区间 0 至 2,147,483,647 抽取整数，对十进制文本计算小写十六进制摘要。三种生成器支持各自的 unique 历史。Rust 继续使用现有 Faker 随机源，输出长度与算法对应。SHA-1 和 SHA-256 复用 AWS-LC，MD5 直接引用锁文件已有的 md-5 0.11.0。旧版签名模块的 SHA-256 同样输出小写十六进制，没有 Faker 随机入口。Goravel 启动装配未涉及。 [FakerPHP Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Miscellaneous.php#L250)
+对照固定 FakerPHP 1.24.1 Miscellaneous 的 md5、sha1、sha256，从闭区间 0 至 2,147,483,647 抽取整数，对十进制文本计算小写十六进制摘要。三种生成器支持各自的 unique 历史。Rust 继续使用现有 Faker 随机源，输出长度与算法对应。SHA-1 和 SHA-256 复用 AWS-LC，MD5 直接引用锁文件已有的 md-5 0.11.0。旧版签名模块的 SHA-256 同样输出小写十六进制，没有 Faker 随机入口。 [FakerPHP Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Miscellaneous.php#L250)
 
 隔离基线 `2811a5c2`。PHP 8.5.12 对固定 FakerPHP 的三个入口各运行 64 组固定种子，验证输入边界和摘要规则。Rust 记录 256 个随机输入及各自三种摘要，与 PHP 逐项对照一致。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 写入并回查三种摘要。Rust 1.94.0 格式、工作区全目标严格 Clippy、12 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。已清理本批 2.2 GiB Cargo 产物和约 37 MiB 站点产物。其余 provider 继续跟踪。
 
 ## Faker 网络地址样本
 
-对照固定 FakerPHP 1.24.1 Internet 的 ipv4、localIpv4、ipv6 与 macAddress。普通 IPv4 等概率选择两个上游范围，保留私有及特殊用途地址。私有 IPv4 等概率选择三个网段，再均匀抽取网段内地址。IPv6 使用八组不补零、不压缩的小写十六进制，MAC 使用六组补零的大写十六进制。Rust 用无符号位模式和标准库 IPv4 格式化，四个入口均支持独立 unique 历史。v0.x 未发现对应生成器，Goravel 启动装配未涉及。 [FakerPHP Internet](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Internet.php#L225)
+对照固定 FakerPHP 1.24.1 Internet 的 ipv4、localIpv4、ipv6 与 macAddress。普通 IPv4 等概率选择两个上游范围，保留私有及特殊用途地址。私有 IPv4 等概率选择三个网段，再均匀抽取网段内地址。IPv6 使用八组不补零、不压缩的小写十六进制，MAC 使用六组补零的大写十六进制。Rust 用无符号位模式和标准库 IPv4 格式化，四个入口均支持独立 unique 历史。v0.x 未发现对应生成器。 [FakerPHP Internet](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Internet.php#L225)
 
 隔离基线 `14dbc536`。固定 FakerPHP 与 PHP 8.5.12 对四个入口各检查 256 次，Rust 回归也对四个入口各检查 256 次，覆盖地址范围、格式和去重。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 写入并回查四种地址。Rust 1.94.0 格式、全目标严格 Clippy、13 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。清理本批 2.2 GiB Cargo 和约 37 MiB 站点产物。Internet 的域名、URL、slug 和其余文本生成器继续跟踪。
 
 ## Faker 域名、URL 和 slug
 
-对照固定 FakerPHP 1.24.1 Internet，接通 domainWord、tld、domainName、slug 和 url，保留十种 URL 模板的权重、受支持地区的后缀分布、固定或浮动词数和独立 unique 历史。Faker 复用基于 v0.x 转写实现移植的 Str，按上游过滤姓氏字符。Rust 使用 fake-rs 的语言资料和现有转写表，姓氏、词库与部分字符转写可以和 PHP 不同。姓氏转写结果为空时返回错误。Rust 由 Option 表达默认词数。Goravel 启动装配未涉及。 [FakerPHP Internet](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Internet.php#L157)
+对照固定 FakerPHP 1.24.1 Internet，接通 domainWord、tld、domainName、slug 和 url，保留十种 URL 模板的权重、受支持地区的后缀分布、固定或浮动词数和独立 unique 历史。Faker 复用基于 v0.x 转写实现移植的 Str，按上游过滤姓氏字符。Rust 使用 fake-rs 的语言资料和现有转写表，姓氏、词库与部分字符转写可以和 PHP 不同。姓氏转写结果为空时返回错误。Rust 由 Option 表达默认词数。 [FakerPHP Internet](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Internet.php#L157)
 
 隔离基线 `510bde88`。固定 FakerPHP 与 PHP 8.5.12 用实际生成器检查域名、URL 和 slug，以及 zh_CN、zh_TW、fr_FR 后缀集合。Rust 回归检查相同契约、去重耗尽和重置。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 写入并回查域名、URL 和 slug。Rust 1.94.0 格式、工作区全目标严格 Clippy、14 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。清理本批 2.2 GiB Cargo 和约 37 MiB 站点产物。Internet 的 email、邮件域名和密码样本继续跟踪。
 
 ## Faker 邮件地址和密码样本
 
-对照 FakerPHP 1.24.1 Internet，接通 email、companyEmail、safeEmailDomain、freeEmailDomain、password，更新已有 userName、safeEmail、freeEmail。简体中文的通用邮件走免费邮箱名单，其他地区在随机域名及免费邮箱模板之间等概率取样。九个受支持地区的免费邮箱目录逐项沿用固定上游。用户名基于常用模板、fake-rs 词库及 v0.x 移植的 Str 转写。地区专有用户名数据仍有差异，转写无可用字符时生成一个 ASCII 字母，以保留既有无错误返回签名。密码以 Option 表达省略长度，包含两端且允许反向边界，从 ASCII 33–126 生成，分配失败返回错误。所有入口支持独立 unique 历史。旧版未发现对应 Faker 生成器，Goravel 启动装配未涉及。 [FakerPHP Internet](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Internet.php#L47)
+对照 FakerPHP 1.24.1 Internet，接通 email、companyEmail、safeEmailDomain、freeEmailDomain、password，更新已有 userName、safeEmail、freeEmail。简体中文的通用邮件走免费邮箱名单，其他地区在随机域名及免费邮箱模板之间等概率取样。九个受支持地区的免费邮箱目录逐项沿用固定上游。用户名基于常用模板、fake-rs 词库及 v0.x 移植的 Str 转写。地区专有用户名数据仍有差异，转写无可用字符时生成一个 ASCII 字母，以保留既有无错误返回签名。密码以 Option 表达省略长度，包含两端且允许反向边界，从 ASCII 33–126 生成，分配失败返回错误。所有入口支持独立 unique 历史。旧版未发现对应 Faker 生成器。 [FakerPHP Internet](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Internet.php#L47)
 
 隔离基线 `68eb269e`。实际 FakerPHP 与 PHP 8.5.12 运行 128 轮邮件域名、字符范围和密码边界对照。Rust 回归覆盖简体中文邮箱、反向与零长度、分配错误和去重，复验域名保持小写。MySQL 8.4.13 实际运行 `artisan db:seed --database=mysql --force` 写入并回查邮件和密码样本。Rust 1.94.0 格式、全目标严格 Clippy、15 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 及六项浏览器检查通过。清理本批 2.2 GiB Cargo 和约 37 MiB 站点产物。
 
 ## Faker 电话号码和 IMEI
 
-对照固定 FakerPHP 1.24.1 PhoneNumber。简体中文 phoneNumber 使用运营商前缀和 11 位号码，繁体中文使用固定移动及市话格式。其他语言的显示号码沿用 fake-rs。e164PhoneNumber 使用固定国际格式及八个地区的覆盖。美、德区号复用已接入的 Faker 正则生成，首次编译后缓存，保留美国交换码规则。imei 保留字符串及前导零，按 Luhn 计算第 15 位。三个入口支持各自的 unique 历史。目录附上游 MIT 声明。v0.x 未发现等价生成器，Goravel 启动装配未涉及。 [FakerPHP PhoneNumber](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/PhoneNumber.php)
+对照固定 FakerPHP 1.24.1 PhoneNumber。简体中文 phoneNumber 使用运营商前缀和 11 位号码，繁体中文使用固定移动及市话格式。其他语言的显示号码沿用 fake-rs。e164PhoneNumber 使用固定国际格式及八个地区的覆盖。美、德区号复用已接入的 Faker 正则生成，首次编译后缓存，保留美国交换码规则。imei 保留字符串及前导零，按 Luhn 计算第 15 位。三个入口支持各自的 unique 历史。目录附上游 MIT 声明。v0.x 未发现等价生成器。 [FakerPHP PhoneNumber](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/PhoneNumber.php)
 
 隔离基线 `53af1cbf`。PHP 8.5.12 与 Rust 回归验证五个地区的国际号码前缀、长度、数字格式，以及简繁中文显示号码和 IMEI 校验位。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 写入并原样回查简繁电话、国际号码及 IMEI。Rust 1.94.0 格式、工作区全目标严格 Clippy、16 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。独立 Seeder 夹具有一处未使用变量警告。清理本批 2.2 GiB Cargo 及约 37 MiB 站点产物。
 
 ## Faker 邮寄地址和称谓
 
-对照固定 FakerPHP 1.24.1 Address、Person 及地区 provider。接通 streetAddress、address、buildingNumber、secondaryAddress、cityPrefix、citySuffix、streetSuffix、country、state、stateAbbr 和三种称谓入口。组合器覆盖美国、法国、简体及繁体中文的地址排列。邮编对齐美国五位或九位与简体中文的六位格式。复用 OpenRust 的 fake-rs 城市、街道和部分组件目录，地址样本可含独立抽取的城市和区。Rust 用 Option 表达省略称谓组，不同 formatter 保持独立 unique 历史。上游数据附 MIT 声明。v0.x 未发现对应 Faker 入口，Goravel 启动装配未涉及。 [FakerPHP Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Address.php#L84) · [FakerPHP Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Person.php#L113)
+对照固定 FakerPHP 1.24.1 Address、Person 及地区 provider。接通 streetAddress、address、buildingNumber、secondaryAddress、cityPrefix、citySuffix、streetSuffix、country、state、stateAbbr 和三种称谓入口。组合器覆盖美国、法国、简体及繁体中文的地址排列。邮编对齐美国五位或九位与简体中文的六位格式。复用 OpenRust 的 fake-rs 城市、街道和部分组件目录，地址样本可含独立抽取的城市和区。Rust 用 Option 表达省略称谓组，不同 formatter 保持独立 unique 历史。上游数据附 MIT 声明。v0.x 未发现对应 Faker 入口。 [FakerPHP Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Address.php#L84) · [FakerPHP Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Person.php#L113)
 
 隔离基线 `6acdb796`。PHP 8.5.12 和 Rust 各验证四种地区的 64 组地址契约及简繁称谓。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 写入并回查三种地址和称谓，保留中文及美式换行。Rust 1.94.0 格式、全目标严格 Clippy、17 项 Seeder、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 及六项浏览器检查通过。清理本批 2.2 GiB Cargo 和约 37 MiB 站点产物。地区性别名字、新地区地址规则及坐标生成器继续跟踪。
 
 ## Faker 按性别生成名字
 
-对照固定 FakerPHP 1.24.1 Person。接通 firstNameMale、firstNameFemale、firstNameWithGender 和 nameWithGender，使用 13 个地区的固定名字词库和加权全名模板。未识别分组按上游随机取样。繁体中文名字按上游有放回取一个或两个字符。Rust 保留已有无参方法并共享对应 unique 历史，姓氏继续使用 fake-rs 数据，未覆盖地区使用英语名字词库和模板。荷兰语及土耳其语全名复用对应称谓组。目录保留上游 MIT 声明。v0.x 未发现等价 Faker 入口，Goravel 装配未涉及。 [FakerPHP Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Person.php#L48)
+对照固定 FakerPHP 1.24.1 Person。接通 firstNameMale、firstNameFemale、firstNameWithGender 和 nameWithGender，使用 13 个地区的固定名字词库和加权全名模板。未识别分组按上游随机取样。繁体中文名字按上游有放回取一个或两个字符。Rust 保留已有无参方法并共享对应 unique 历史，姓氏继续使用 fake-rs 数据，未覆盖地区使用英语名字词库和模板。荷兰语及土耳其语全名复用对应称谓组。目录保留上游 MIT 声明。v0.x 未发现等价 Faker 入口。 [FakerPHP Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Person.php#L48)
 
 隔离基线 `fcb6d868`。PHP 8.5.12 执行固定生成器，并逐项比对 13 个地区的 9,185 条名字数据及全名模板、前后缀。Rust 回归覆盖 13 个地区、英文回退、简繁中文字符、显式分组和 unique。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 写入并回查简体、繁体和英文全名。Rust 1.94.0 格式、工作区全目标严格 Clippy、18 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 与六项浏览器检查通过。清理本批 2.2 GiB Cargo 与约 37 MiB 站点产物。Address 的坐标及其余地区规则继续跟踪。
 
 ## Faker 经纬度和地区坐标
 
-对照固定 FakerPHP 1.24.1 Address 及 hu_HU、me_ME、zh_TW 覆盖。latitude、longitude 复用六位精度的 randomFloat，保留反向边界，非有限输入返回错误。Rust 用 Option 表达省略边界，用可序列化 Coordinates 表达带字段的坐标。成对坐标沿用匈牙利和黑山的上游地区范围，台湾地区范围由独立方法提供，成对入口保持上游默认范围。五个入口各自维护 unique，坐标值的正负零视作相同结果。v0.x 未发现等价 Faker 生成器，Goravel 装配未涉及。 [固定 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Address.php#L134)
+对照固定 FakerPHP 1.24.1 Address 及 hu_HU、me_ME、zh_TW 覆盖。latitude、longitude 复用六位精度的 randomFloat，保留反向边界，非有限输入返回错误。Rust 用 Option 表达省略边界，用可序列化 Coordinates 表达带字段的坐标。成对坐标沿用匈牙利和黑山的上游地区范围，台湾地区范围由独立方法提供，成对入口保持上游默认范围。五个入口各自维护 unique，坐标值的正负零视作相同结果。v0.x 未发现等价 Faker 生成器。 [固定 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Address.php#L134)
 
 隔离基线 `dc92addb`。PHP 8.5.12 固定 FakerPHP 及 Rust 对四种 locale 验证坐标边界和六位小数，Rust 补验无效输入及去重耗尽。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 把匈牙利和台湾坐标写入数值列并原样回查。Rust 1.94.0 格式、工作区全目标严格 Clippy、19 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。已清理本批 2.2 GiB Cargo 与约 37 MiB 站点产物。
 
 ## 工厂软删除状态
 
-固定 Laravel Factory 的动态 trashed 检查模型是否支持软删除，把模型自定义删除列追加到状态链，接受显式日期，省略日期时使用 Carbon 的前一日。Rust 以 trashed(Option<Value>) 表达可选日期，对不支持的模型返回 DatabaseError。默认状态在注册时捕获参考时刻，生成时以所选连接的应用时区计算前一日并沿用模型日期格式。复用旧版已移植的日历运算、模型元数据和日期转换。原有状态和序列的公开签名保留，之后追加的状态与显式属性可覆盖该值。Goravel 启动装配未涉及。 [Laravel Trashed State](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#trashed-state) · [Laravel 工厂测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L760)
+固定 Laravel Factory 的动态 trashed 检查模型是否支持软删除，把模型自定义删除列追加到状态链，接受显式日期，省略日期时使用 Carbon 的前一日。Rust 以 trashed(Option<Value>) 表达可选日期，对不支持的模型返回 DatabaseError。默认状态在注册时捕获参考时刻，生成时以所选连接的应用时区计算前一日并沿用模型日期格式。复用旧版已移植的日历运算、模型元数据和日期转换。原有状态和序列的公开签名保留，之后追加的状态与显式属性可覆盖该值。 [Laravel Trashed State](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#trashed-state) · [Laravel 工厂测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L760)
 
 隔离基线 `91fe3dd9`。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 验证自定义删除列、批量默认日期、显式日期、后续清空和查询作用域。SQLite 与 MySQL 回归补验未保存模型不落库及不支持软删除的错误。Rust 1.94.0 格式、全目标严格 Clippy、20 项 Seeder 测试、2 项工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。清理本批 2.2 GiB Cargo 与约 37 MiB 站点产物。
 
 ## 工厂条件链
 
-对照固定 Laravel Factory 的 Conditionable 和条件回调测试，单模型与批量工厂提供 when、unless、whenElse、unlessElse。布尔条件在配置时决定分支，选中的闭包接收并返回工厂，之后继续按声明顺序合并状态。Rust 使用显式布尔值和第三个参数的 Else 方法表达默认分支，动态真值、可变回调返回类型及 HigherOrderWhenProxy 由显式 Rust 表达式替代。起步 API 与现有图片构建器的 when、unless 一致。v0.x 未发现模型工厂的对应实现，Goravel 装配未涉及。 [Laravel Conditionable](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Conditionable/Traits/Conditionable.php) · [Laravel 工厂条件测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L744)
+对照固定 Laravel Factory 的 Conditionable 和条件回调测试，单模型与批量工厂提供 when、unless、whenElse、unlessElse。布尔条件在配置时决定分支，选中的闭包接收并返回工厂，之后继续按声明顺序合并状态。Rust 使用显式布尔值和第三个参数的 Else 方法表达默认分支，动态真值、可变回调返回类型及 HigherOrderWhenProxy 由显式 Rust 表达式替代。起步 API 与现有图片构建器的 when、unless 一致。v0.x 未发现模型工厂的对应实现。 [Laravel Conditionable](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Conditionable/Traits/Conditionable.php) · [Laravel 工厂条件测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L744)
 
 隔离基线 `5d81ba91`。PHP 8.5.12 执行固定 Conditionable 验证分支及备用回调。MySQL 8.4.13 实际 `artisan db:seed --database=mysql --force` 验证状态覆盖顺序和两条批量记录，双库回归覆盖 raw、make、create 及跳过分支。Rust 1.94.0 格式、全目标严格 Clippy、21 项 Seeder、2 项工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。清理本批 2.2 GiB Cargo 和约 37 MiB 站点产物。
 
 ## 模型与命名工厂绑定
 
-对照固定 Laravel 的 HasFactory、UseFactory、UseModel 与 configure。生成工厂实现 FactoryDefinition，使用关联类型绑定模型，每个新工厂自动执行配置钩子。既有 HasFactory::factory 显式选择命名工厂，后续状态与批次数量仍由调用方链式设置。Rust 使用已编译的模块和关联类型表达 PHP 的类发现及选定模型，不引入全局名称推断。v0.x 的查询工厂没有对应实现，Goravel 的编译型装配作为参考。 [Laravel 工厂发现约定](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-and-model-discovery-conventions) · [Laravel HasFactory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/HasFactory.php)
+对照固定 Laravel 的 HasFactory、UseFactory、UseModel 与 configure。生成工厂实现 FactoryDefinition，使用关联类型绑定模型，每个新工厂自动执行配置钩子。既有 HasFactory::factory 显式选择命名工厂，后续状态与批次数量仍由调用方链式设置。Rust 使用已编译的模块和关联类型表达 PHP 的类发现及选定模型，不引入全局名称推断。v0.x 的查询工厂没有对应实现。 [Laravel 工厂发现约定](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-and-model-discovery-conventions) · [Laravel HasFactory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/HasFactory.php)
 
 隔离基线 `ec764c4a`。实际 Artisan 生成 BindingProbe 模型和工厂，在隔离项目声明模块、显式绑定并重新构建。MySQL 8.4.13 `artisan db:seed --database=mysql --force` 查得一条配置默认值和两条调用处状态覆盖记录。SQLite 回归验证调用之间的工厂状态隔离。Rust 1.94.0 格式、全目标严格 Clippy、22 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、Artisan inspire、三语示例编译、VitePress 和六项浏览器检查通过。清理本批 2.2 GiB Cargo 和约 37 MiB 站点产物。
 
 ## 关系工厂的父模型上下文
 
-对照固定 Laravel Factory 的状态闭包和 afterCreating、Relationship 与 BelongsToManyRelationship 的子模型创建。直接和多态子关系及生成型 hasAttached 传入当前父模型，构造回调只接收子模型。Rust 的 stateWithParent 和 afterCreatingWithParent 通过显式模型类型提供可选借用，独立生成或类型不匹配得到 None。原有回调形状、状态顺序和外键补写保留。v0.x 未发现等价工厂回调，Goravel 装配未涉及。 [Laravel 工厂关系状态](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#has-many-relationships) · [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php)
+对照固定 Laravel Factory 的状态闭包和 afterCreating、Relationship 与 BelongsToManyRelationship 的子模型创建。直接和多态子关系及生成型 hasAttached 传入当前父模型，构造回调只接收子模型。Rust 的 stateWithParent 和 afterCreatingWithParent 通过显式模型类型提供可选借用，独立生成或类型不匹配得到 None。原有回调形状、状态顺序和外键补写保留。v0.x 未发现等价工厂回调。 [Laravel 工厂关系状态](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#has-many-relationships) · [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php)
 
 隔离基线 `540470e2`。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 验证父模型身份、直接外键、附件中间表及独立创建回退。SQLite 和 MySQL 双库回归覆盖同一契约和类型不匹配。首轮既有多态 Seeder 夹具出现 Debug 栈溢出，批量 createOn 的内部 Future 改在堆上后默认栈复验通过。Rust 1.94.0 格式、全目标严格 Clippy、23 项 Seeder、2 项工厂回归、Artisan inspire、三语示例编译、VitePress 和六项浏览器检查通过。清理本批 2.2 GiB Cargo 和约 37 MiB 站点产物。
 
 ## 关系展开默认值与恢复复验
 
-对照固定 Laravel Factory 的 `expandRelationshipsByDefault`、`dontExpandRelationshipsByDefault`、`flushState` 和 `withoutParents`。默认允许展开。在 Rust 中所有模型类型共享一个原子默认值，工厂创建时读取一次。禁用后，隐式父工厂属性解析为 null，即使池中有可复用模型。显式外键和已有模型关联保留。整组抑制后再传单项选择器，仍保持整组抑制。v0.x 未发现等价入口，Goravel 装配未涉及。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php)
+对照固定 Laravel Factory 的 `expandRelationshipsByDefault`、`dontExpandRelationshipsByDefault`、`flushState` 和 `withoutParents`。默认允许展开。在 Rust 中所有模型类型共享一个原子默认值，工厂创建时读取一次。禁用后，隐式父工厂属性解析为 null，即使池中有可复用模型。显式外键和已有模型关联保留。整组抑制后再传单项选择器，仍保持整组抑制。v0.x 未发现等价入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php)
 
 隔离基线 `0938c8ff`。Rust 1.94.0 格式和工作区全目标严格 Clippy 通过。MySQL 8.4.13 和 SQLite 共通过 24 项 Seeder 与 2 项工厂回归，包含 `makeOne`、`makeMany`、`lazy` 与跨模型类型的展开默认值。实际应用二进制两次执行 `artisan db:seed --database=mysql --force`。一轮验证预览和零数量不写入、延迟任务执行前零写入及重复执行后四条记录，另一轮验证默认值快照、显式外键和已有模型关联。MySQL 无符号主键按数据库读回值校验，两库共有断言。另通过 `./artisan inspire`、三语示例编译、VitePress 构建及根路径和 `/docs/` 下六项浏览器检查。
 
@@ -367,7 +367,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## 父关系外键按需解析
 
-固定 Laravel 的 `BelongsToRelationship` 先登记外键解析闭包，多态类型是独立默认值。显式状态或调用属性覆盖外键时，连同 `null` 一起按属性值处理，旧闭包不执行。同一外键最后登记的父关系覆盖前项，也覆盖工厂定义。Rust 通过类型化描述符识别这些列，沿用每次批量操作的父模型缓存。待解析外键在 Rust 的状态字典中省略，Laravel 状态闭包可以看到 PHP 的占位闭包。手写 `FactoryParent` 实现可提供列元数据来参与此优先级，默认继续使用现有的关联契约。v0.x 未发现等价实现，Goravel 装配未涉及。 [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L552) · [Laravel BelongsToRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToRelationship.php#L49)
+固定 Laravel 的 `BelongsToRelationship` 先登记外键解析闭包，多态类型是独立默认值。显式状态或调用属性覆盖外键时，连同 `null` 一起按属性值处理，旧闭包不执行。同一外键最后登记的父关系覆盖前项，也覆盖工厂定义。Rust 通过类型化描述符识别这些列，沿用每次批量操作的父模型缓存。待解析外键在 Rust 的状态字典中省略，Laravel 状态闭包可以看到 PHP 的占位闭包。手写 `FactoryParent` 实现可提供列元数据来参与此优先级，默认继续使用现有的关联契约。v0.x 未发现等价实现。 [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L552) · [Laravel BelongsToRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToRelationship.php#L49)
 
 隔离基线 `d4f34329`。实际应用二进制在 MySQL 8.4.13 执行 `artisan db:seed --database=mysql --force`。实测状态及调用属性覆盖、重复父关系登记、保留多态类型默认值、批量只写一条上级记录并保存四条子记录。MySQL 与 SQLite 回归还断言覆盖后没有错误的关系缓存。Rust 1.94.0 格式、全目标严格 Clippy、25 项 Seeder、2 项工厂回归、`./artisan inspire`、三语示例编译、VitePress 和根路径与 `/docs/` 下 6 项浏览器检查通过。
 
@@ -375,7 +375,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## 回收模型查询与父关系缓存
 
-固定 Laravel 的 `getRandomRecycledModel` 按模型类随机选取，`BelongsToRelationship` 在关系对象上保存首次成功解析的父键。Rust 的单条和批量构建器使用 `getRandomRecycledModel::<Owner>() -> Option<&Owner>`，按编译期模型类型从已有持久化模型池借用。公开查询按类型选取。实际关联保留连接筛选，并将成功解析的模型按子连接和上级连接的查询源组合缓存到关系声明。这样可沿用类型化关联校验、支持多数据库以及合并并发初始化。失败保留重试能力。显式覆盖和隐式 `parentAttribute` 的独立解析行为保留。固定 Goravel 的 Factory 契约提供 Count、Make、Create 和 CreateQuietly，v0.x 未发现等价回收模型接口。 [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L800) · [Laravel BelongsToRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToRelationship.php#L68) · [固定 Goravel Factory](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 的 `getRandomRecycledModel` 按模型类随机选取，`BelongsToRelationship` 在关系对象上保存首次成功解析的父键。Rust 的单条和批量构建器使用 `getRandomRecycledModel::<Owner>() -> Option<&Owner>`，按编译期模型类型从已有持久化模型池借用。公开查询按类型选取。实际关联保留连接筛选，并将成功解析的模型按子连接和上级连接的查询源组合缓存到关系声明。这样可沿用类型化关联校验、支持多数据库以及合并并发初始化。失败保留重试能力。显式覆盖和隐式 `parentAttribute` 的独立解析行为保留。v0.x 未发现等价回收模型接口。 [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L800) · [Laravel BelongsToRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToRelationship.php#L68)
 
 隔离基线 `2f1a0a51`。实际应用二进制 `artisan db:seed --database=mysql --force` 在 MySQL 8.4.13 和隔离 SQLite 连接验证首次失败后重试、raw 与 make 并发只建一条上级记录、构建器转换为批次后沿用父键、连接切换及类型化回收查询。已有的多态 Seeder 验证两次 create 使用同一父键。Rust 1.94.0 格式、工作区全目标严格 Clippy、26 项 Seeder、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和 6 项浏览器检查通过。
 
@@ -383,7 +383,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## 工厂创建快捷入口与模型元数据
 
-固定 Laravel 的 `new` 先登记状态，再调用 `configure`。`times` 在配置后的新构建器上设定数量，`newModel` 直接构造模型。Rust 的 `FactoryDefinition` 用 `new(attributes)` 和 `newWithState(callback)` 表达 Laravel 同一参数接受属性或闭包的行为，`times(usize)` 返回类型化批次。单条与批量构建器的 `modelName()` 返回静态绑定类型名，`newModel(attributes)` 复用模型批量赋值规则，保留已有 `Factory::new(definition)` 及模型 `factory()` 入口。固定 Goravel 的 Factory 以 Count 构造批次，旧版未发现等价命名模型工厂接口。 [Laravel Factory 创建入口](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L214) · [Laravel 模型构造](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L949) · [固定 Goravel 工厂契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 的 `new` 先登记状态，再调用 `configure`。`times` 在配置后的新构建器上设定数量，`newModel` 直接构造模型。Rust 的 `FactoryDefinition` 用 `new(attributes)` 和 `newWithState(callback)` 表达 Laravel 同一参数接受属性或闭包的行为，`times(usize)` 返回类型化批次。单条与批量构建器的 `modelName()` 返回静态绑定类型名，`newModel(attributes)` 复用模型批量赋值规则，保留已有 `Factory::new(definition)` 及模型 `factory()` 入口。旧版未发现等价命名模型工厂接口。 [Laravel Factory 创建入口](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L214) · [Laravel 模型构造](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L949)
 
 隔离基线 `0dbdc71b`。MySQL 8.4.13 实际 `artisan db:seed --database=mysql --force` 验证初始属性和闭包先于配置、调用状态可覆盖、直接构造不执行工厂定义并遵守 fillable、零数量无写入以及两条批次落库回查。Rust 1.94.0 格式、工作区全目标严格 Clippy、27 项 Seeder、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 及 6 项浏览器检查通过。
 
@@ -391,7 +391,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## 从模型获取工厂与原始属性临时状态
 
-固定 Laravel 的 `factoryForModel` 通过类名查找并新建工厂，Rust 用 `Factory::<Model>::factoryForModel()` 复用 `HasFactory` 的编译期绑定。运行时工厂命名空间与类名推断由显式类型绑定表达。`rawWith` 与 `rawWithState` 对应 Laravel `raw` 的属性或闭包参数。状态仅在本次调用追加，对每行执行于关系展开前。已有无参调用与选定连接的入口均保留。固定 Laravel 另有可选的父模型参数，供状态回调读取。现有公开 `raw` 系列暂无该参数。旧版和固定 Goravel 未发现等价公开入口。 [Laravel raw](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L247) · [Laravel factoryForModel](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L1026) · [Laravel 工厂测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L230) · [固定 Goravel 工厂契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 的 `factoryForModel` 通过类名查找并新建工厂，Rust 用 `Factory::<Model>::factoryForModel()` 复用 `HasFactory` 的编译期绑定。运行时工厂命名空间与类名推断由显式类型绑定表达。`rawWith` 与 `rawWithState` 对应 Laravel `raw` 的属性或闭包参数。状态仅在本次调用追加，对每行执行于关系展开前。已有无参调用与选定连接的入口均保留。固定 Laravel 另有可选的父模型参数，供状态回调读取。现有公开 `raw` 系列暂无该参数。 [Laravel raw](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L247) · [Laravel factoryForModel](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L1026) · [Laravel 工厂测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L230)
 
 隔离基线 `43ae01c1`。MySQL 8.4.13 应用二进制 `artisan db:seed --database=mysql --force` 验证工厂绑定、覆盖只影响当次调用、批次闭包读取先前状态、显式 null 跳过父工厂、需要解析时只生成一个父模型、空批次跳过状态和定义。Rust 1.94.0 格式、工作区全目标严格 Clippy、28 项 Seeder、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和 6 项浏览器检查通过。
 
@@ -399,7 +399,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## 原始工厂属性的父模型上下文
 
-固定 Laravel 的 `raw($attributes, $parent)` 把父模型交给状态链。Rust 的单条和批量构建器提供 `rawWithParent` 和 `rawWithParentOn`，复用类型化的 `stateWithParent`，本次闭包接收同一模型的借用。现有无参和临时属性入口继续表达省略父模型的调用。父模型仅作为上下文，显式外键状态仍优先于关系解析。两条内部关系创建路径继续注入其默认和强制属性。固定 Goravel 的 Factory 接口及 v0.x 未发现等价入口。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L247) · [固定 Goravel Factory](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 的 `raw($attributes, $parent)` 把父模型交给状态链。Rust 的单条和批量构建器提供 `rawWithParent` 和 `rawWithParentOn`，复用类型化的 `stateWithParent`，本次闭包接收同一模型的借用。现有无参和临时属性入口继续表达省略父模型的调用。父模型仅作为上下文，显式外键状态仍优先于关系解析。两条内部关系创建路径继续注入其默认和强制属性。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L247)
 
 隔离基线 `cc29539d`。实际应用二进制使用 MySQL 8.4.13 执行 `artisan db:seed --database=mysql --force`，验证单条、批量、上下文无隐式外键和显式外键覆盖不生成额外父记录，随后的普通调用独立解析父模型。Rust 1.94.0 格式、全目标严格 Clippy、29 项 Seeder、2 项 MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例编译、VitePress 和 6 项浏览器检查通过。
 
@@ -407,7 +407,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## 构造和批量插入的父模型上下文
 
-固定 Laravel 的 `make($attributes, $parent)` 把父模型交给状态链，`insert` 复用同一构造路径。Rust 用类型化借用提供 `makeWithParent`、`insertWithParent` 及显式连接变体，单条和批量构建器均可调用。父模型作为状态上下文，属性覆盖仍在关系键展开前应用。插入继续复用已有批量持久化路径。固定 Goravel 的 Factory 提供 Make 与 Count，v0.x 未发现对应父模型参数。 [Laravel make](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L428) · [Laravel insert](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L493) · [固定 Goravel Factory](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 的 `make($attributes, $parent)` 把父模型交给状态链，`insert` 复用同一构造路径。Rust 用类型化借用提供 `makeWithParent`、`insertWithParent` 及显式连接变体，单条和批量构建器均可调用。父模型作为状态上下文，属性覆盖仍在关系键展开前应用。插入继续复用已有批量持久化路径。v0.x 未发现对应父模型参数。 [Laravel make](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L428) · [Laravel insert](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L493)
 
 隔离基线 `c72f95bd`。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 验证单条与批量预览零写入、零条插入、三条正常插入回查、afterMaking 属性和显式外键覆盖。回归覆盖后续无父模型调用以及插入跳过 afterCreating。Rust 1.94.0 格式、全目标严格 Clippy、30 项 Seeder、2 项 MySQL／SQLite 工厂回归、Artisan inspire、三语示例编译、VitePress 和 6 项浏览器检查通过。
 
@@ -422,7 +422,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 | 工厂关系 | 一对多、反向、多对多、多态、外键展开和回收池已经有数据库证据。本批补验中间表序列的数量推断 | PHP 动态关系方法由 Rust 描述符和命名入口表达 |
 | Seeder 中使用工厂 | 三语 Seeder 示例传递选定连接。既有实际命令覆盖子 Seeder、选定数据库、生产确认和失败退出 | 固定 Seeder 文档中的整棵调用链静默事件入口单独复核，工厂 createQuietly 已验收 |
 
-固定 Laravel 在 `hasAttached` 收到非空中间表属性列表和未计数工厂时使用列表长度。Rust 直接接收 `Factory<R>` 表达未计数状态，显式 `FactoryBatch<R>` 保留其数量。空列表或共享映射默认生成一条。命名关系和类型化关系共用注册规则。v0.x 未发现对应工厂实现，Goravel 的 Factory 契约无附加关系入口。 [Laravel 中间表属性](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#pivot-table-attributes) · [Laravel hasAttached](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L685) · [Laravel 回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L578) · [Laravel Seeder](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/seeding.md#using-model-factories) · [固定 Goravel](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 在 `hasAttached` 收到非空中间表属性列表和未计数工厂时使用列表长度。Rust 直接接收 `Factory<R>` 表达未计数状态，显式 `FactoryBatch<R>` 保留其数量。空列表或共享映射默认生成一条。命名关系和类型化关系共用注册规则。v0.x 未发现对应工厂实现。 [Laravel 中间表属性](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#pivot-table-attributes) · [Laravel hasAttached](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L685) · [Laravel 回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L578) · [Laravel Seeder](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/seeding.md#using-model-factories)
 
 隔离基线 `0bf1b7a2`。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 回查未计数序列、显式三条、显式零条、空序列及共享属性，在五种场景中合计七条关联记录。Rust 1.94.0 格式、全目标严格 Clippy、31 项 Seeder、2 项 MySQL／SQLite 工厂回归、Artisan inspire、三语示例编译、VitePress 和 6 项浏览器检查通过。
 
@@ -430,7 +430,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## Seeder 调用链静默模型事件
 
-固定 Laravel 的 `Seeder::__invoke` 识别 `WithoutModelEvents`，并在 `Model::withoutEvents` 范围内执行。OpenRust 在编译期注册用 `SeederEntry::withoutModelEvents()` 选择同一行为，沿用从 v0.x 移植的任务局部 Eloquent 事件静默机制。普通子 Seeder 继承当前调用链范围，返回或失败后恢复。固定 Goravel 的注册、调用和签名组织提供装配参考。 [Laravel Seeder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Seeder.php#L166) · [Laravel WithoutModelEvents](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/Seeds/WithoutModelEvents.php) · [Laravel 静默模型事件](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/seeding.md#muting-model-events) · [固定 Goravel Seeder](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/seeder/seeder.go)
+固定 Laravel 的 `Seeder::__invoke` 识别 `WithoutModelEvents`，并在 `Model::withoutEvents` 范围内执行。OpenRust 在编译期注册用 `SeederEntry::withoutModelEvents()` 选择同一行为，沿用从 v0.x 移植的任务局部 Eloquent 事件静默机制。普通子 Seeder 继承当前调用链范围，返回或失败后恢复。 [Laravel Seeder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Seeder.php#L166) · [Laravel WithoutModelEvents](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/Seeds/WithoutModelEvents.php) · [Laravel 静默模型事件](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/seeding.md#muting-model-events)
 
 隔离基线 `29cbef89`。真实应用二进制执行 MySQL 8.4.13 `artisan db:seed --database=mysql --force`，确认子 Seeder 在静默范围内写入两条记录，成功和失败返回后同一进程的监听器重新取消普通写入。MySQL／SQLite Artisan 回归还验证未处理错误的退出码 1、错误文本和失败前写入。通过 32 项 Seeder、2 项双库工厂回归、格式、全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 6 项浏览器检查。
 
@@ -438,7 +438,7 @@ Rust 1.94.0 通过工作区全目标严格 Clippy。MySQL 8.4.13 和 SQLite 通�
 
 ## Faker 条码与 ISBN
 
-对照固定的 Barcode provider 及 Ean、Isbn 计算器。接入 `ean8`、`ean13`、`isbn10` 和 `isbn13`，复用现有数字采样与 unique 历史。Rust 按字节计算十进制校验位并保留字符串输出。ISBN-10 的校验值 10 写为 X，ISBN-13 使用 978 或 979 前缀。按上游格式验证输出，随机序列由各语言的生成器决定。固定 Goravel 的 Factory 契约提供编译型生成入口，v0.x 未发现对应格式化器。 [固定 Barcode](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Barcode.php) · [固定 EAN](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Calculator/Ean.php) · [固定 ISBN](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Calculator/Isbn.php) · [固定 Goravel Factory](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+对照固定的 Barcode provider 及 Ean、Isbn 计算器。接入 `ean8`、`ean13`、`isbn10` 和 `isbn13`，复用现有数字采样与 unique 历史。Rust 按字节计算十进制校验位并保留字符串输出。ISBN-10 的校验值 10 写为 X，ISBN-13 使用 978 或 979 前缀。按上游格式验证输出，随机序列由各语言的生成器决定。v0.x 未发现对应格式化器。 [固定 Barcode](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Barcode.php) · [固定 EAN](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Calculator/Ean.php) · [固定 ISBN](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Calculator/Isbn.php)
 
 PHP 8.5 执行固定 provider 和校验器，四种格式各 128 条通过。Rust 以独立校验公式验证样本，并逐格式验证 128 条唯一值。隔离基线 `aa7d03df` 的实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 写入并回查四种格式及带前导零的样本。Rust 1.94.0 格式、全目标严格 Clippy、33 项 Seeder、2 项 MySQL／SQLite 工厂回归、Artisan inspire、三语示例编译、VitePress 和 6 项浏览器检查通过。
 
@@ -446,7 +446,7 @@ PHP 8.5 执行固定 provider 和校验器，四种格式各 128 条通过。Rus
 
 ## 默认用户工厂与应用 Seeder
 
-对照固定 Laravel 应用骨架的 `UserFactory`、`User` 和 `DatabaseSeeder`。应用编译 `database/factories`，在用户工厂模块显式实现 `HasFactory`。默认 Seeder 通过选定连接创建已验证的 Test User，并以 `withoutModelEvents` 注册。用户工厂保留随机姓名、安全邮箱、十位字母数字令牌与未验证状态。密码由模型的配置化 hashed cast 处理。Laravel 工厂在 PHP 进程内缓存默认密码的哈希，Rust 复用模型写入路径，每次创建时按当前应用的哈希配置处理。重复填充按邮箱唯一约束失败。v0.x 未找到相同的默认用户工厂和 Seeder。Goravel 的固定应用骨架提供迁移，编译注册参照其 Seeder 合约。 [固定 Laravel UserFactory](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/database/factories/UserFactory.php) · [固定 Laravel DatabaseSeeder](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/database/seeders/DatabaseSeeder.php) · [固定 Goravel Seeder](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/seeder/seeder.go)
+对照固定 Laravel 应用骨架的 `UserFactory`、`User` 和 `DatabaseSeeder`。应用编译 `database/factories`，在用户工厂模块显式实现 `HasFactory`。默认 Seeder 通过选定连接创建已验证的 Test User，并以 `withoutModelEvents` 注册。用户工厂保留随机姓名、安全邮箱、十位字母数字令牌与未验证状态。密码由模型的配置化 hashed cast 处理。Laravel 工厂在 PHP 进程内缓存默认密码的哈希，Rust 复用模型写入路径，每次创建时按当前应用的哈希配置处理。重复填充按邮箱唯一约束失败。v0.x 未找到相同的默认用户工厂和 Seeder。编译注册参照其 Seeder 合约。 [固定 Laravel UserFactory](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/database/factories/UserFactory.php) · [固定 Laravel DatabaseSeeder](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/database/seeders/DatabaseSeeder.php)
 
 隔离基线 `9092a042`。实际应用二进制在空 SQLite 和 MySQL 8.4.13 执行 `artisan migrate --force` 与 `artisan db:seed --database … --force`，回查示例用户、验证时间和令牌，验证 bcrypt 可校验密码。两库重复填充退出码为 1，用户记录仍为一条。另通过 `migrate --seed`、34 项 Seeder 测试、2 项 MySQL／SQLite 工厂回归、格式、全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 6 项浏览器检查。
 
@@ -454,7 +454,7 @@ PHP 8.5 执行固定 provider 和校验器，四种格式各 128 条通过。Rus
 
 ## 工厂与中间表序列的跨次索引
 
-对照固定 Laravel `Sequence`、`CrossJoinSequence` 和 `BelongsToManyRelationship`。索引属于序列实例，在同一构建器的不同操作和父模型之间接续。Rust 使用独立原子计数，保留共享借用调用方式，并发时按实际状态执行顺序分配。新构建器从零开始。笛卡尔积仍按索引计算组合。旧版未发现对应工厂序列，Goravel 的工厂契约提供批次 Count，沿用现有编译装配。 [固定 Laravel Sequence](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Sequence.php#L55) · [固定 Laravel CrossJoinSequence](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/CrossJoinSequence.php) · [固定 Laravel 工厂序列文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#sequences) · [固定 Goravel Factory](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+对照固定 Laravel `Sequence`、`CrossJoinSequence` 和 `BelongsToManyRelationship`。索引属于序列实例，在同一构建器的不同操作和父模型之间接续。Rust 使用独立原子计数，保留共享借用调用方式，并发时按实际状态执行顺序分配。新构建器从零开始。笛卡尔积仍按索引计算组合。旧版未发现对应工厂序列，沿用现有编译装配。 [固定 Laravel Sequence](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Sequence.php#L55) · [固定 Laravel CrossJoinSequence](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/CrossJoinSequence.php) · [固定 Laravel 工厂序列文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#sequences)
 
 隔离基线 `41f22255`。PHP 8.5 执行固定 Sequence 确认索引跨调用接续与新实例归零。MySQL 8.4.13 实际 `artisan db:seed --database=mysql --force` 验证 raw、make、insert、create 接续及两个父模型的附加顺序，回查六条关联模型记录。35 项 Seeder、2 项 MySQL／SQLite 工厂回归、格式、全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 及 6 项浏览器检查通过。
 
@@ -462,7 +462,7 @@ PHP 8.5 执行固定 provider 和校验器，四种格式各 128 条通过。Rus
 
 ## 多条操作消耗工厂默认数量
 
-固定 Laravel 的 `makeMany` 与 `createMany` 先取默认数量，再清除构建器的数量设置。显式记录参数也会清除该设置，静默创建沿用同一流程。Rust 批量构建器使用原子操作领取并重置默认数量，保留共享借用与固定的集合返回类型。后续操作默认处理一条。显式零条或模型生成失败均消耗默认数量。v0.x 未发现对应入口。固定 Goravel 通过 Count 设定批量数量，编译装配沿用现有路径。 [Laravel makeMany](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L469) · [Laravel createMany](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L290) · [固定 Goravel Factory](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 的 `makeMany` 与 `createMany` 先取默认数量，再清除构建器的数量设置。显式记录参数也会清除该设置，静默创建沿用同一流程。Rust 批量构建器使用原子操作领取并重置默认数量，保留共享借用与固定的集合返回类型。后续操作默认处理一条。显式零条或模型生成失败均消耗默认数量。v0.x 未发现对应入口。编译装配沿用现有路径。 [Laravel makeMany](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L469) · [Laravel createMany](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L290)
 
 隔离基线 `aff5761a`。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 验证默认三条被领取后降为一条、显式零条及失败后的重置、make 不落库、静默创建三条与后续单条创建。通过 36 项 Seeder、2 项 MySQL／SQLite 工厂回归、格式、全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 6 项浏览器检查。
 
@@ -470,7 +470,7 @@ PHP 8.5 执行固定 provider 和校验器，四种格式各 128 条通过。Rus
 
 ## 创建、静默创建和延迟创建的父模型上下文
 
-固定 Laravel 的 create、createQuietly 和 lazy 将可选父模型交给状态与 afterCreating。Rust 单条与批量构建器用 `createWithParent`、`createQuietlyWithParent` 和 `lazyWithParent` 传递类型化借用。即时创建可显式指定连接，延迟回调在执行时解析连接，并沿用已有静默事件和回调阶段。传入父模型本身不填外键。固定 Goravel 的工厂提供 Make、Create、CreateQuietly 和 Count，v0.x 未发现等价父模型入口。 [Laravel create 与 lazy](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L325) · [固定 Goravel Factory](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 的 create、createQuietly 和 lazy 将可选父模型交给状态与 afterCreating。Rust 单条与批量构建器用 `createWithParent`、`createQuietlyWithParent` 和 `lazyWithParent` 传递类型化借用。即时创建可显式指定连接，延迟回调在执行时解析连接，并沿用已有静默事件和回调阶段。传入父模型本身不填外键。v0.x 未发现等价父模型入口。 [Laravel create 与 lazy](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L325)
 
 隔离基线 `ebfa2a31`。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 注册能够取消写入的模型监听器，验收状态和回调读取父模型、静默与恢复、延迟等待前零写入、重复延迟创建及九条未关联外键的子记录。37 项 Seeder、2 项 MySQL／SQLite 工厂回归、格式、全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 6 项浏览器检查通过。
 
@@ -478,7 +478,7 @@ PHP 8.5 执行固定 provider 和校验器，四种格式各 128 条通过。Rus
 
 ## 工厂批量插入的属性投影
 
-固定 Laravel Factory::insert 在 make 阶段后清空隐藏列表和 appends，通过 attributesToArray 投影，然后用无全局作用域的 fillAndInsert 重新应用写入转换。Rust 复用模型输出属性的访问器及序列化转换，保留可见白名单，跳过追加字段，然后走同一 fillAndInsert。投影在 JSON 编码之前输出数据库类型，保留二进制参数等 Rust 存储值。原有批量语句、ID、时间戳与静默职责沿用插入构建器。v0.x 没有等价的 Factory insert 或 fillAndInsert，固定 Goravel 的工厂契约主要提供 Make 与 Create。 [Laravel Factory::insert](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L493) · [Laravel Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php) · [固定 Goravel](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel Factory::insert 在 make 阶段后清空隐藏列表和 appends，通过 attributesToArray 投影，然后用无全局作用域的 fillAndInsert 重新应用写入转换。Rust 复用模型输出属性的访问器及序列化转换，保留可见白名单，跳过追加字段，然后走同一 fillAndInsert。投影在 JSON 编码之前输出数据库类型，保留二进制参数等 Rust 存储值。原有批量语句、ID、时间戳与静默职责沿用插入构建器。v0.x 没有等价的 Factory insert 或 fillAndInsert。 [Laravel Factory::insert](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L493) · [Laravel Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php)
 
 实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 与独立 MySQL 定向回归确认访问器与修改器顺序、隐藏列落库、追加字段跳过、JSON 和日期回查，以及重复唯一键导致整批零写入。Rust 1.94.0 格式与全目标严格 Clippy、Artisan inspire、三语示例编译、VitePress 和 6 项浏览器检查通过。测试按项目约定使用独立 MySQL 实例。
 
@@ -486,7 +486,7 @@ PHP 8.5 执行固定 provider 和校验器，四种格式各 128 条通过。Rus
 
 ## Faker 银行标识
 
-对应固定 Laravel 的模型工厂数据生成，OpenRust 的 `fake()` 增加 `iban` 和 `swiftBicNumber`，并分别维护 `unique` 历史。对照 FakerPHP v1.24.1 Payment provider，迁移 63 个国家的账号格式，保留前缀、校验位、未收录代码的 24 位数字回退和 BIC 可选分行后缀。Rust 使用类型化可选参数，对非两字母国家代码、非大写 ASCII 字母或数字的前缀、超过 30 字符的账号部分返回错误。固定 Goravel 保留现有编译工厂装配，v0.x 未找到对应方法。 [Laravel 工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [FakerPHP Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Payment.php#L241)
+对应固定 Laravel 的模型工厂数据生成，OpenRust 的 `fake()` 增加 `iban` 和 `swiftBicNumber`，并分别维护 `unique` 历史。对照 FakerPHP v1.24.1 Payment provider，迁移 63 个国家的账号格式，保留前缀、校验位、未收录代码的 24 位数字回退和 BIC 可选分行后缀。Rust 使用类型化可选参数，对非两字母国家代码、非大写 ASCII 字母或数字的前缀、超过 30 字符的账号部分返回错误。v0.x 未找到对应方法。 [Laravel 工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [FakerPHP Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Payment.php#L241)
 
 PHP 8.5 执行固定 provider 和校验器，校验 63 种格式各 8 条 IBAN、128 条 BIC，并将 PHP 格式表与 Rust 数据逐项比较。Rust 回归覆盖模 97、前导零、自定义与默认长度、非法参数和唯一历史。独立 MySQL 8.4.13 用实际二进制运行 `artisan db:seed --database=mysql --force`，回查德国、英国及未收录国别的三条账号与 BIC。Rust 1.94.0 格式及全目标严格 Clippy、39 项 Seeder 测试、MySQL 与 SQLite 两项工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。
 
@@ -496,7 +496,7 @@ PHP 8.5 执行固定 provider 和校验器，校验 63 种格式各 8 条 IBAN�
 
 ## Faker 信用卡样本
 
-对应固定 Laravel 工厂的 `fake()`。移植 FakerPHP v1.24.1 Payment provider 的 `creditCardType`、`creditCardNumber`、`creditCardExpirationDate`、`creditCardExpirationDateString` 和 `creditCardDetails`，包括通用与巴西葡语的品牌权重、卡号格式和 Luhn 校验、默认分隔符、到期日窗口及每个 formatter 的 unique 历史。繁中沿用通用 Payment provider，与上游委托一致。Rust 用结构体表达详情，JSON 字段保留 `type`、`number`、`name`、`expirationDate`。未知品牌返回类型化错误，自定义日期格式复用现有 Chrono 指令和时区规则。v0.x 未找到对应方法，固定 Goravel 的工厂装配沿用现有路径。 [Laravel 工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [FakerPHP Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Payment.php#L147) · [巴西葡语 Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pt_BR/Payment.php)
+对应固定 Laravel 工厂的 `fake()`。移植 FakerPHP v1.24.1 Payment provider 的 `creditCardType`、`creditCardNumber`、`creditCardExpirationDate`、`creditCardExpirationDateString` 和 `creditCardDetails`，包括通用与巴西葡语的品牌权重、卡号格式和 Luhn 校验、默认分隔符、到期日窗口及每个 formatter 的 unique 历史。繁中沿用通用 Payment provider，与上游委托一致。Rust 用结构体表达详情，JSON 字段保留 `type`、`number`、`name`、`expirationDate`。未知品牌返回类型化错误，自定义日期格式复用现有 Chrono 指令和时区规则。v0.x 未找到对应方法。 [Laravel 工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [FakerPHP Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Payment.php#L147) · [巴西葡语 Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pt_BR/Payment.php)
 
 隔离基线 `1d712dfe`。PHP 8.5 执行固定通用、巴西葡语及繁中 provider，验证号码格式、Luhn、日期和详情。两套品牌权重与 61 条卡号格式逐项比对一致。Rust 定向回归验证分组、品牌范围、两种日期窗口、错误参数和唯一品牌耗尽。真实 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 写入并回查完整卡片样本、到期字符串和巴西 Elo 格式化卡号。Rust 1.94.0 格式、全目标严格 Clippy、MySQL 定向工厂回归、`./artisan inspire`、三语示例编译、VitePress 及六项浏览器检查通过。日常数据库验收按项目约定限定 MySQL。
 
@@ -516,7 +516,7 @@ PHP 8.5 执行固定 provider 和校验器，校验 63 种格式各 8 条 IBAN�
 
 ## Faker 地区金融机构与 SWIFT
 
-对应固定 Laravel 模型工厂的 `fake()`。迁移 FakerPHP v1.24.1 的 11 个地区银行名称、马来西亚的银行分类、保险和 `currencySymbol`，以及尼泊尔的商业银行、开发银行、金融公司、小额信贷和数字钱包。马来西亚与尼泊尔的 `swiftCode` 使用各自的固定目录，马来西亚 `bank` 保留先随机选分类的机制。Rust 对缺少 formatter 的地区返回错误，各方法沿用独立的 `unique` 历史。v0.x 未发现对应方法，现有 Goravel 式编译装配保持适用。 [Laravel 工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [马来西亚 Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ms_MY/Payment.php) · [尼泊尔 Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ne_NP/Payment.php)
+对应固定 Laravel 模型工厂的 `fake()`。迁移 FakerPHP v1.24.1 的 11 个地区银行名称、马来西亚的银行分类、保险和 `currencySymbol`，以及尼泊尔的商业银行、开发银行、金融公司、小额信贷和数字钱包。马来西亚与尼泊尔的 `swiftCode` 使用各自的固定目录，马来西亚 `bank` 保留先随机选分类的机制。Rust 对缺少 formatter 的地区返回错误，各方法沿用独立的 `unique` 历史。v0.x 未发现对应方法。 [Laravel 工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [马来西亚 Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ms_MY/Payment.php) · [尼泊尔 Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ne_NP/Payment.php)
 
 隔离基线 `5633e19e`。PHP 8.5 对照 12 个地区的上游 formatter，每个方法抽样 32 次。1,487 条目录项按顺序逐项比对一致。Rust 定向回归覆盖目录和唯一值耗尽、地区别名、地区互斥、小额信贷后缀及 SWIFT 格式。实际 MySQL 8.4.13 用 `artisan db:seed --database=mysql --force` 回查简中银行、马来西亚外资银行、尼泊尔小额信贷与两个地区 SWIFT。Rust 1.94.0 格式、全目标严格 Clippy、MySQL 工厂回归、`./artisan inspire`、三语示例编译、VitePress 及六项浏览器检查通过。VitePress 仍报告分块大小提示。
 
@@ -526,7 +526,7 @@ PHP 8.5 执行固定 provider 和校验器，校验 63 种格式各 8 条 IBAN�
 
 ## Faker 地区 VAT 样本
 
-对照固定 Laravel 模型工厂的 `fake()`，补齐 FakerPHP v1.24.1 所有九个 `vat` 地区，包括 Payment 的保加利亚、奥地利、西班牙、比利时法语及荷语、法国，以及 Company 的英国、意大利和荷兰。保留不同地区的默认分组、校验计算和抽样规则。法国复用 `siren`，意大利和荷兰保留 `vatId` 和 `btw`。Rust 以 `vat(Option<bool>)` 表达默认空格选项，以 `vatWithType` 表达英国分支、政府和医疗类型，公开校验助手返回数字，并对非法输入返回错误。生成入口具有各自的 `unique` 历史，英国类型入口与普通 VAT 共用历史。v0.x 未发现对应 formatter，固定 Goravel 的编译式工厂装配沿用现有路径。 [Laravel 工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [FakerPHP 法国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/fr_FR/Payment.php) · [FakerPHP 英国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_GB/Company.php)
+对照固定 Laravel 模型工厂的 `fake()`，补齐 FakerPHP v1.24.1 所有九个 `vat` 地区，包括 Payment 的保加利亚、奥地利、西班牙、比利时法语及荷语、法国，以及 Company 的英国、意大利和荷兰。保留不同地区的默认分组、校验计算和抽样规则。法国复用 `siren`，意大利和荷兰保留 `vatId` 和 `btw`。Rust 以 `vat(Option<bool>)` 表达默认空格选项，以 `vatWithType` 表达英国分支、政府和医疗类型，公开校验助手返回数字，并对非法输入返回错误。生成入口具有各自的 `unique` 历史，英国类型入口与普通 VAT 共用历史。v0.x 未发现对应 formatter。 [Laravel 工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [FakerPHP 法国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/fr_FR/Payment.php) · [FakerPHP 英国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_GB/Company.php)
 
 隔离基线 `ce744b02`。PHP 8.5 对照九个上游 provider，每地区至少 64 条。Rust 回归覆盖空格与紧凑格式、英国类型、法国和意大利的 Luhn、法国和比利时的模 97、别名、unique 与错误路径。实际 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 原样回查法国、比利时、英国分支和意大利样本。Rust 1.94.0 格式、全目标严格 Clippy、MySQL 定向工厂回归、`./artisan inspire`、三语示例编译、VitePress 和六项浏览器检查通过。
 
@@ -538,7 +538,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 对照固定 Laravel 文档和工厂测试。工厂生成、模型绑定、状态与回调、构造和持久化、序列、普通和多态关系及复用池都有实现和验收。Seeder 的选定连接、子调用、静默模型事件及失败退出有实际 Artisan 记录。固定测试另外覆盖了属性闭包读取已展开值，以及闭包返回关联工厂，这两条此前只有状态闭包及静态 `parentAttribute`。
 
-新增 `attribute` 和 `parentAttributeWith`。状态与显式覆盖先合并，登记的延迟定义再按顺序求值。由前一个定义产生的值可供后续定义使用。关联工厂沿用连接选择、回收模型、主键和排除规则。Rust 将延迟回调登记在工厂构建器上，数据库 `Attributes` 仍只承载值。v0.x 未找到等价接口，固定 Goravel 的工厂装配方式保持适用。 [Laravel Factory::expandAttributes](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L591) · [Laravel 回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L167)
+新增 `attribute` 和 `parentAttributeWith`。状态与显式覆盖先合并，登记的延迟定义再按顺序求值。由前一个定义产生的值可供后续定义使用。关联工厂沿用连接选择、回收模型、主键和排除规则。Rust 将延迟回调登记在工厂构建器上，数据库 `Attributes` 仍只承载值。v0.x 未找到等价接口。 [Laravel Factory::expandAttributes](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L591) · [Laravel 回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L167)
 
 隔离基线 `38fe8c46`。MySQL 8.4.13 定向回归与实际 `artisan db:seed --database=mysql --force` 核对显式覆盖阻止关联写入、按依赖计算、父模型持久化、批量覆盖、排除和错误边界。Rust 1.94.0 格式及全目标严格 Clippy、实际多态 Seeder 和插入投影回归、`./artisan inspire`、三语示例编译、VitePress 及六项浏览器检查通过。
 
@@ -548,7 +548,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## 工厂模型主键与关系缓存生命周期
 
-固定 Laravel 的属性展开把模型值转成主键，工厂保存后会移除已缓存的空关系集合，再创建子关系。Rust 以 `modelAttribute(name, &model)` 捕获主键，也可表达未赋主键的 null，显式覆盖沿用现有规则。工厂顶层和嵌套构造共用类型化空集合检测，保留非空集合和单值关系，包括已缓存的 null。关系加载保持异步；多对多写入继续走现有 Pivot 触碰路径。v0.x 没有找到对应工厂入口，Goravel 式编译装配适用。 [Laravel 工厂保存](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L376) · [Laravel 属性展开](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L591)
+固定 Laravel 的属性展开把模型值转成主键，工厂保存后会移除已缓存的空关系集合，再创建子关系。Rust 以 `modelAttribute(name, &model)` 捕获主键，也可表达未赋主键的 null，显式覆盖沿用现有规则。工厂顶层和嵌套构造共用类型化空集合检测，保留非空集合和单值关系，包括已缓存的 null。关系加载保持异步；多对多写入继续走现有 Pivot 触碰路径。v0.x 没有找到对应工厂入口。 [Laravel 工厂保存](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L376) · [Laravel 属性展开](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L591)
 
 隔离基线 `40da2c1f`。MySQL 8.4.13 定向回归与实际 `artisan db:seed --database=mysql --force` 验证已有模型主键转换、未保存模型的 null、预构造保留空缓存、保存后的空缓存清理和重新查询两条子记录。多态 Seeder 回归、Rust 1.94.0 格式及严格 Clippy、Artisan inspire、三语示例编译、VitePress 与六项浏览器检查通过。
 
@@ -566,7 +566,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## 嵌套工厂模型发现与扩展
 
-固定 Laravel 的工厂和模型发现保留嵌套命名空间，`make:factory` 支持 `-m`。Rust 修复默认推断丢失嵌套路径的问题，并接通 `-m` 显式覆盖。模块声明后由 `FactoryDefinition::Model` 和 `HasFactory` 编译时绑定。Laravel 的运行时宏调用用可导入的 Rust 扩展 trait 表达，适用于工厂构建器及命名状态。该机制允许编译器检查模型、方法、参数与返回类型。固定 Goravel 沿用类型显式的工厂契约，v0.x 未发现等价工厂生成器。 [Laravel 生成命令](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/Factories/FactoryMakeCommand.php) · [Laravel 嵌套发现](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L713) · [Laravel 工厂宏](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L807) · [固定 Goravel](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)
+固定 Laravel 的工厂和模型发现保留嵌套命名空间，`make:factory` 支持 `-m`。Rust 修复默认推断丢失嵌套路径的问题，并接通 `-m` 显式覆盖。模块声明后由 `FactoryDefinition::Model` 和 `HasFactory` 编译时绑定。Laravel 的运行时宏调用用可导入的 Rust 扩展 trait 表达，适用于工厂构建器及命名状态。该机制允许编译器检查模型、方法、参数与返回类型。v0.x 未发现等价工厂生成器。 [Laravel 生成命令](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/Factories/FactoryMakeCommand.php) · [Laravel 嵌套发现](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L713) · [Laravel 工厂宏](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L807)
 
 隔离基线 `b4d185c4`。两个实际 Artisan 回归覆盖斜杠、反斜杠、默认导入、`-m`、重复生成、`--force`、空模型名和发布模板。通过真实 `make:model Fleet/Flight` 与 `make:factory Fleet/FlightFactory` 生成代码，声明模块并编译，再以 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 验证嵌套模型绑定及扩展 trait 生成的 `scheduled` 状态。Rust 1.94.0 格式、严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 与六项浏览器检查通过。
 
@@ -590,7 +590,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## 按应用与语言复用 Faker
 
-固定 Laravel 的 `fake()` 以语言为容器单例键，工厂通过独立的数据库服务绑定取得生成器。OpenRust 用容器单例保留这两个入口，按规范化语言复用，语言别名共用同一历史。工厂以数据库连接所属应用为准。使用 `Arc<Faker>` 保持共享生成器的所有权，时区覆盖可以通过共享句柄读写。应用之外仍可创建无共享历史的生成器。与 PHP 数据库 Provider 的进程静态缓存相比，Rust 把工厂生成器限定在应用容器，支持同一进程的多应用隔离。v0.x 未发现 Faker 生命周期实现，Goravel 的工厂装配方式无需调整。 [Laravel fake 助手](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/helpers.php#L475) · [Laravel 数据库 Provider](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/DatabaseServiceProvider.php)
+固定 Laravel 的 `fake()` 以语言为容器单例键，工厂通过独立的数据库服务绑定取得生成器。OpenRust 用容器单例保留这两个入口，按规范化语言复用，语言别名共用同一历史。工厂以数据库连接所属应用为准。使用 `Arc<Faker>` 保持共享生成器的所有权，时区覆盖可以通过共享句柄读写。应用之外仍可创建无共享历史的生成器。与 PHP 数据库 Provider 的进程静态缓存相比，Rust 把工厂生成器限定在应用容器，支持同一进程的多应用隔离。v0.x 未发现 Faker 生命周期实现。 [Laravel fake 助手](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/helpers.php#L475) · [Laravel 数据库 Provider](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/DatabaseServiceProvider.php)
 
 隔离基线 `b96b9a07`。MySQL 8.4.13 定向回归在同一进程运行两个独立应用的 Artisan Seeder，验证别名共用、不同语言隔离、助手与工厂绑定隔离、工厂跨调用耗尽及落库行数。多态 Seeder 和应用默认 Seeder 回归验证地区选择、共享时区覆盖、历史重置和默认用户。Rust 1.94.0 格式、全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 与六项浏览器导航检查通过。
 
@@ -598,7 +598,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 文件样本与 UUID
 
-固定 Laravel 工厂通过 `fake()` 使用 FakerPHP provider。本批迁移 File 的 461 个 MIME 分组与全部扩展名，保留先选分组再选扩展名的抽样权重。新增 FakerPHP 兼容的版本 3 UUID，复用现有 MD5、UUID 类型及随机数。文件入口对两个目录显式取路径，复制顶层可读文件、保留扩展名并按选项返回目标路径或文件名。Rust 使用 `PathBuf` 和 I/O 错误，检测路径别名并以独占创建避免覆盖。v0.x 未发现对应 Faker 入口，Goravel 的工厂装配无需变动。 [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [FakerPHP File](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/File.php) · [FakerPHP UUID](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Uuid.php)
+固定 Laravel 工厂通过 `fake()` 使用 FakerPHP provider。本批迁移 File 的 461 个 MIME 分组与全部扩展名，保留先选分组再选扩展名的抽样权重。新增 FakerPHP 兼容的版本 3 UUID，复用现有 MD5、UUID 类型及随机数。文件入口对两个目录显式取路径，复制顶层可读文件、保留扩展名并按选项返回目标路径或文件名。Rust 使用 `PathBuf` 和 I/O 错误，检测路径别名并以独占创建避免覆盖。v0.x 未发现对应 Faker 入口。 [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) · [FakerPHP File](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/File.php) · [FakerPHP UUID](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Uuid.php)
 
 隔离基线 `ee0b9250`。PHP 8.5 运行固定 provider 校验抽样、复制和 UUID，再逐项比对 461 个分组。Rust 回归验证 MIME 唯一值耗尽、非递归、二进制内容、完整路径或文件名、扩展名及无效目录。真实 MySQL 8.4.13 `artisan db:seed --database=mysql --force` 复制 JSON 后回查文件名、MIME 与扩展名。默认 Seeder 回归、Rust 1.94.0 格式、全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 及双挂载的六项浏览器检查通过。
 
@@ -616,7 +616,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 浏览器 User-Agent
 
-对照固定 FakerPHP v1.24.1，接通随机 User-Agent、六种浏览器及六种平台或处理器标识。保留各平台的抽样权重、历史版本范围和格式，包括 Edge 的构建号拼接、iOS 版本和 Safari 的移动端标识。Firefox 在应用时区抽取 2010 年以来的 Gecko 日期。Rust 复用已有日期采样和 `unique` 历史，日期范围错误通过 `DatabaseResult` 返回，其余格式直接返回值。各候选平台只生成被抽中的分支。v0.x 未发现相应生成器，Goravel 的编译式工厂装配沿用当前路径。 [固定 FakerPHP UserAgent](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/UserAgent.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
+对照固定 FakerPHP v1.24.1，接通随机 User-Agent、六种浏览器及六种平台或处理器标识。保留各平台的抽样权重、历史版本范围和格式，包括 Edge 的构建号拼接、iOS 版本和 Safari 的移动端标识。Firefox 在应用时区抽取 2010 年以来的 Gecko 日期。Rust 复用已有日期采样和 `unique` 历史，日期范围错误通过 `DatabaseResult` 返回，其余格式直接返回值。各候选平台只生成被抽中的分支。v0.x 未发现相应生成器。 [固定 FakerPHP UserAgent](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/UserAgent.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
 
 隔离基线 `28a735a7`。PHP 8.5 运行固定 provider，按格式和范围对照 13 个入口的 3,328 条样本。两项 Rust 回归覆盖浏览器格式、版本日期、平台标识、唯一值耗尽与重置。真实 MySQL 8.4.13 运行 `main artisan db:seed --database=mysql --force`，逐项写入并回查 13 个 formatter 样本。49 项 Seeder 与 2 项 MySQL／SQLite 工厂回归、Rust 1.94.0 格式、工作区全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和双挂载六项浏览器检查通过。
 
@@ -624,7 +624,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 颜色样本
 
-对照固定 FakerPHP v1.24.1 Color provider，接通十个 formatter。保留普通十六进制与 RGB 的非零范围、`safeHexColor` 的 256 个配对十六进制输出、RGBA 的一位小数舍入与 HSL 的整数范围。颜色名称按标准化语言选择上游词表，继承和默认回退保留原列表及重复项的抽样权重。Rust 用定长整数数组表达 RGB 和 HSL，通过整数拆分 RGB 通道，全部入口复用 `unique`。v0.x 未发现相应生成器，Goravel 工厂装配沿用现有路径。 [固定 FakerPHP Color](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Color.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
+对照固定 FakerPHP v1.24.1 Color provider，接通十个 formatter。保留普通十六进制与 RGB 的非零范围、`safeHexColor` 的 256 个配对十六进制输出、RGBA 的一位小数舍入与 HSL 的整数范围。颜色名称按标准化语言选择上游词表，继承和默认回退保留原列表及重复项的抽样权重。Rust 用定长整数数组表达 RGB 和 HSL，通过整数拆分 RGB 通道，全部入口复用 `unique`。v0.x 未发现相应生成器。 [固定 FakerPHP Color](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Color.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
 
 隔离基线 `f59ee745`。PHP 8.5 执行固定 provider，逐项比对 22 组默认及地区词表和 2,560 条样本的格式与范围。两项 Rust 回归覆盖范围、简繁中文和法语等名称、回退及唯一值耗尽和重置。真实 MySQL 8.4.13 运行 `main artisan db:seed --database=mysql --force`，回查十种格式和繁体中文名称。49 项 Seeder、两项 MySQL／SQLite 工厂回归、Rust 1.94.0 格式与工作区全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和双挂载六项浏览器检查通过。
 
@@ -632,7 +632,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 血型样本
 
-对照固定 FakerPHP v1.24.1，Generator 的三个公开方法经 BloodExtension 使用 Core Blood，Medical provider 的对应方法拥有相同取值。OpenRust 接通 `bloodType`、`bloodRh` 和 `bloodGroup`，按上游独立采样 ABO 和 Rh 并直接拼接。单项返回静态字符串，组合返回 String，三个入口共用已有 `unique` 机制并分别记录历史。v0.x 未发现对应生成器，Goravel 工厂装配沿用现有路径。 [FakerPHP Blood](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Core/Blood.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
+对照固定 FakerPHP v1.24.1，Generator 的三个公开方法经 BloodExtension 使用 Core Blood，Medical provider 的对应方法拥有相同取值。OpenRust 接通 `bloodType`、`bloodRh` 和 `bloodGroup`，按上游独立采样 ABO 和 Rh 并直接拼接。单项返回静态字符串，组合返回 String，三个入口共用已有 `unique` 机制并分别记录历史。v0.x 未发现对应生成器。 [FakerPHP Blood](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Core/Blood.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
 
 隔离基线 `02b07d7d`。PHP 8.5 对固定上游三个入口各取样 512 次，覆盖全部四种 ABO、两种 Rh 和八种组合。Rust 回归核对英文、简体与繁体中文的取值、去重耗尽、独立历史及重置。运行实际 `main artisan db:seed --database=mysql --force` 后，在 MySQL 8.4.13 回查全部 14 条样本。49 项 Seeder 测试、两项 MySQL／SQLite 工厂回归、Rust 1.94.0 格式、全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 及双挂载六项浏览器检查通过。
 
@@ -640,7 +640,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker HTML 样本
 
-对照固定 FakerPHP v1.24.1 HtmlLorem。接通 `randomHtml`，保留默认深度和宽度、标题、登录表单、子树选择规则、叶节点类型、表格尺寸以及单文档内数字 ID 去重。Rust 通过 `Option<i32>` 表达默认参数，复用 Lorem 和安全域名，用现有转义工具写入 HTML。数字 ID 采样的重试耗尽通过 `DatabaseResult` 返回，`unique` 单独记录完整文档。输出结构和范围跟随上游，文本来自现有 Rust Lorem。v0.x 未发现对应入口，Goravel 的工厂装配沿用现有路径。 [固定 FakerPHP HtmlLorem](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/HtmlLorem.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
+对照固定 FakerPHP v1.24.1 HtmlLorem。接通 `randomHtml`，保留默认深度和宽度、标题、登录表单、子树选择规则、叶节点类型、表格尺寸以及单文档内数字 ID 去重。Rust 通过 `Option<i32>` 表达默认参数，复用 Lorem 和安全域名，用现有转义工具写入 HTML。数字 ID 采样的重试耗尽通过 `DatabaseResult` 返回，`unique` 单独记录完整文档。输出结构和范围跟随上游，文本来自现有 Rust Lorem。v0.x 未发现对应入口。 [固定 FakerPHP HtmlLorem](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/HtmlLorem.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
 
 隔离基线 `aa718050`。PHP 8.5 的 DOM 对照验证七组深度与宽度参数共 448 份样本，覆盖表单、叶节点、表格、列表和 ID。Rust 回归验证文档可解析、表单、默认及边界参数、ID 唯一性和完整文档去重。MySQL 8.4.13 的多态工厂 Seeder 回归通过。实际 `main artisan db:seed --database=mysql --force` 写入精简及默认深度 HTML 并完整回查。Rust 1.94.0 格式、全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和双挂载六项浏览器检查通过。
 
@@ -648,7 +648,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 地区语料与 Markov 文本
 
-对照固定 FakerPHP v1.24.1 Text provider，接通 `realText`、`realTextBetween` 及各自的 `unique` 历史。保留 30 个地区映射、26 份不同语料、英语回退、1 至 5 个词或字符的上下文、按出现次数加权的后继采样及约定的重试上限。繁体中文、日语、捷克语和波斯语保留各自的处理规则。Rust 按语料和上下文长度惰性共享不可变索引，使用 UTF-8 Unicode 字符数模拟启用 mbstring 的基线。波斯语 `realText` 沿用字节计数，继承的大写起点规则在 `realTextBetween` 无法找到候选时由 Rust 有界结束并返回错误。语料来源及许可随数据保留。v0.x 未发现等价入口，Goravel 式工厂装配沿用现有路径。 [固定 FakerPHP Text](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Text.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
+对照固定 FakerPHP v1.24.1 Text provider，接通 `realText`、`realTextBetween` 及各自的 `unique` 历史。保留 30 个地区映射、26 份不同语料、英语回退、1 至 5 个词或字符的上下文、按出现次数加权的后继采样及约定的重试上限。繁体中文、日语、捷克语和波斯语保留各自的处理规则。Rust 按语料和上下文长度惰性共享不可变索引，使用 UTF-8 Unicode 字符数模拟启用 mbstring 的基线。波斯语 `realText` 沿用字节计数，继承的大写起点规则在 `realTextBetween` 无法找到候选时由 Rust 有界结束并返回错误。语料来源及许可随数据保留。v0.x 未发现等价入口。 [固定 FakerPHP Text](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Text.php) · [Laravel 模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)
 
 隔离基线 `cb376ae9`。PHP 8.5 校验 30 个地区映射的语料 SHA-256 和 450 条样本。Rust 两项回归覆盖各地区名称、字符与字节边界、默认和无效参数、去重、捷克语和波斯语差异。MySQL 8.4.13 多态 Seeder 回归通过。实际 `main artisan db:seed --database=mysql --force` 写入并回查英文、简体回退、繁体、日语和波斯语共五条样本。Rust 1.94.0 格式、全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和双挂载六项浏览器检查通过。
 
@@ -656,7 +656,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 偏置取样与修饰器
 
-对照固定 FakerPHP v1.24.1 的 Biased、ChanceGenerator、ValidGenerator 与 UniqueGenerator。接通 `biasedNumberBetween` 的默认平方根和自定义接受曲线，使用整数运算映射到闭区间，覆盖完整 i64 范围。Rust 将随机分数约束在 [0, 1)，避免上游浮点端点可能越界，并为反向范围、非法概率和取样耗尽返回错误。 `optional` 保留百分制兼容与延迟调用，`valid` 和 `uniqueWithRetries` 保留原重试边界。Rust 用显式类型化闭包替代 PHP 的动态方法转发。每个 UniqueFaker 句柄可配置次数，历史继续由当前 Faker 共享。v0.x 未发现对应实现，Goravel 工厂装配沿用现有路径。 [FakerPHP Biased](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Biased.php) · [FakerPHP Generator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Generator.php)
+对照固定 FakerPHP v1.24.1 的 Biased、ChanceGenerator、ValidGenerator 与 UniqueGenerator。接通 `biasedNumberBetween` 的默认平方根和自定义接受曲线，使用整数运算映射到闭区间，覆盖完整 i64 范围。Rust 将随机分数约束在 [0, 1)，避免上游浮点端点可能越界，并为反向范围、非法概率和取样耗尽返回错误。 `optional` 保留百分制兼容与延迟调用，`valid` 和 `uniqueWithRetries` 保留原重试边界。Rust 用显式类型化闭包替代 PHP 的动态方法转发。每个 UniqueFaker 句柄可配置次数，历史继续由当前 Faker 共享。v0.x 未发现对应实现。 [FakerPHP Biased](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Biased.php) · [FakerPHP Generator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Generator.php)
 
 隔离基线 `c675f09e`。PHP 8.5 验证 1,536 条偏置样本与三种修饰器边界。Rust 两项回归覆盖曲线方向、上下界、错误传播、默认值、重试耗尽和重置。实际 MySQL 8.4.13 `main artisan db:seed --database=mysql --force` 回查偏置整数、默认值和通过验证的样本，并在真实 Seeder 中验证唯一值耗尽。多态 Seeder、Rust 1.94.0 格式、全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 与双挂载六项浏览器检查通过。
 
@@ -664,7 +664,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 地区身份编号
 
-对照固定 FakerPHP v1.24.1 Person provider，接通 `en_US` 的 `ssn`、`en_GB` 的 `nino` 和 `zh_TW` 的 `personalIdentityNumber`。保留美国区号的两段等权抽样、英国前缀及后缀规则、台湾地区字母表、七位序号和校验位。Rust 复用规范化语言及 `unique`，未接入的地区返回明确错误。当前 `ssn` 与 `personalIdentityNumber` 的其他地区实现仍待逐个对照。v0.x 未发现对应方法，Goravel 编译式工厂装配沿用现有路径。 [美国 Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_US/Person.php) · [英国 Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_GB/Person.php) · [台湾 Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Person.php)
+对照固定 FakerPHP v1.24.1 Person provider，接通 `en_US` 的 `ssn`、`en_GB` 的 `nino` 和 `zh_TW` 的 `personalIdentityNumber`。保留美国区号的两段等权抽样、英国前缀及后缀规则、台湾地区字母表、七位序号和校验位。Rust 复用规范化语言及 `unique`，未接入的地区返回明确错误。当前 `ssn` 与 `personalIdentityNumber` 的其他地区实现仍待逐个对照。v0.x 未发现对应方法。 [美国 Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_US/Person.php) · [英国 Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_GB/Person.php) · [台湾 Person](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Person.php)
 
 隔离基线 `d85de5cf`。PHP 8.5 对照 1,024 条固定上游样本。Rust 回归覆盖取值范围、受限前缀、性别位、校验位、语言别名、错误与去重。MySQL 8.4.13 用实际二进制执行 `artisan db:seed --database=mysql --force`，回查美国和英国各一条与台湾两个性别位样本。多态 Seeder、Rust 1.94.0 格式与全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 和双挂载六项浏览器检查通过。
 
@@ -702,7 +702,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 南非、荷兰、沙特、蒙古与埃及地区编号
 
-对照固定 FakerPHP v1.24.1 Person 和埃及 Address。接通南非、荷兰、沙特、蒙古的 `idNumber`，以及沙特和埃及的 `nationalIdNumber`、沙特的 `foreignerIdNumber`、蒙古字母与埃及省份编号。南非保留出生日期、公民位、性别区间、双侧序号补零与 Luhn。荷兰保留模 11 及余数为 10 时的修正，沙特保留前缀与 Luhn。埃及保留日期范围、登记奇偶和随机末位。Rust 使用显式有参方法表达 PHP 可选参数，与无参方法共用去重历史。v0.x 未找到等价入口，Goravel 式编译装配沿用现有路径。 [固定 FakerPHP 地区实现](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider)
+对照固定 FakerPHP v1.24.1 Person 和埃及 Address。接通南非、荷兰、沙特、蒙古的 `idNumber`，以及沙特和埃及的 `nationalIdNumber`、沙特的 `foreignerIdNumber`、蒙古字母与埃及省份编号。南非保留出生日期、公民位、性别区间、双侧序号补零与 Luhn。荷兰保留模 11 及余数为 10 时的修正，沙特保留前缀与 Luhn。埃及保留日期范围、登记奇偶和随机末位。Rust 使用显式有参方法表达 PHP 可选参数，与无参方法共用去重历史。v0.x 未找到等价入口。 [固定 FakerPHP 地区实现](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider)
 
 隔离基线 `d48d9892`。PHP 8.5 校验 1,792 条上游样本。Rust 七项地区回归、49 项 Seeder 和两项 MySQL／SQLite 工厂回归通过。实际 MySQL 8.4.13 `main artisan db:seed --database=mysql --force` 写入并回查七条样本，含蒙古西里尔字母。Rust 1.94.0 格式与全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 与六项浏览器检查通过。需要独立清库 URL 的 MySQL fresh 用例未启用。已恢复原 Seeder，清理 2.2 GiB Cargo 和 39 MiB 站点产物，磁盘剩余 82 GiB。其余地区专用编号继续对照。
 
@@ -714,7 +714,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 美国 EIN 与俄罗斯 INN、KPP
 
-对应固定 Laravel [Eloquent Factories — Defining Model Factories](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，按 FakerPHP v1.24.1 的 [美国 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_US/Company.php) 和[俄罗斯 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ru_RU/Company.php) 实现。EIN 保留 83 个前缀及七位数字后缀，INN 保留地区范围、模 11 再模 10 校验和旧名 `inn`，KPP 保留四位前缀和 `01001`。四个格式支持 `unique`。Rust 通过可选参数表达缺省值，要求显式地区编号和校验前缀采用 ASCII 数字，验证接口对格式无效的号码返回 false。公开格式各自保留去重历史。v0.x 未找到等价入口，Goravel 式编译装配沿用原入口。
+对应固定 Laravel [Eloquent Factories — Defining Model Factories](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，按 FakerPHP v1.24.1 的 [美国 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_US/Company.php) 和[俄罗斯 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ru_RU/Company.php) 实现。EIN 保留 83 个前缀及七位数字后缀，INN 保留地区范围、模 11 再模 10 校验和旧名 `inn`，KPP 保留四位前缀和 `01001`。四个格式支持 `unique`。Rust 通过可选参数表达缺省值，要求显式地区编号和校验前缀采用 ASCII 数字，验证接口对格式无效的号码返回 false。公开格式各自保留去重历史。v0.x 未找到等价入口。
 
 隔离基线 `3e1d2fc5`。PHP 8.5 生成并核对 2,048 条上游样本，逐项比对全部 83 个 EIN 前缀。Rust 九项地区回归、49 项 Seeder、两项 MySQL／SQLite 工厂回归通过，MySQL fresh 单独提供清库 URL 实际执行。MySQL 8.4.13 通过实际二进制 `main artisan db:seed --database=mysql --force` 写入并回查 EIN、INN、旧名 INN 和 KPP 四条记录。Rust 1.94.0 格式及全目标严格 Clippy、`./artisan inspire`、三语示例编译、VitePress 及双挂载六项浏览器检查通过。站点保留既有分块大小提示。恢复原 Seeder，Cargo 清理输出为 2.2 GiB，另清理 39 MiB 站点产物。提交前周额度剩余 50%，项目卷可用 81 GiB。后续核对法国 SIRET 和波兰 REGON。
 
@@ -728,7 +728,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 捷克 IČO、丹麦 CVR 与 P 编号、冰岛 VSK
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的 [捷克 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/cs_CZ/Company.php)、[丹麦 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/da_DK/Company.php) 与[冰岛 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/is_IS/Company.php)。IČO 复用数字掩码与加权求和，保留余数为 0、1、10 的特殊映射。丹麦 CVR 与 P 编号及冰岛 VSK 分别保留 8、10、5 位非零开头的数字掩码。Rust 接口保留上游命名，按地区拒绝不适用的 formatter，四个方法均支持独立的 `unique` 历史。v0.x 未找到等价实现，Goravel 式装配继续调用既有 Faker。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的 [捷克 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/cs_CZ/Company.php)、[丹麦 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/da_DK/Company.php) 与[冰岛 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/is_IS/Company.php)。IČO 复用数字掩码与加权求和，保留余数为 0、1、10 的特殊映射。丹麦 CVR 与 P 编号及冰岛 VSK 分别保留 8、10、5 位非零开头的数字掩码。Rust 接口保留上游命名，按地区拒绝不适用的 formatter，四个方法均支持独立的 `unique` 历史。v0.x 未找到等价实现。
 
 隔离基线 `5ddb1d38`。PHP 8.5 核对 2,048 条固定上游样本，覆盖 IČO 全部 11 种余数。Rust 1.94.0 格式、工作区全目标严格 Clippy、11 项地区测试、49 项 Seeder 和两项 MySQL／SQLite 工厂回归通过，独立临时 MySQL 实例实际执行 fresh 用例。MySQL 8.4.13 通过实际应用二进制 `main artisan db:seed --database=mysql --force` 写入并回查四条样本。Artisan inspire、三语示例编译、VitePress 和双挂载六项浏览器检查通过，保留已有分块大小提示。
 
@@ -736,7 +736,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 沙特企业编号与埃及企业税号、商业登记号
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的 [沙特 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_SA/Company.php) 与[埃及 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_EG/Company.php) 接通 `companyIdNumber`、`companyTaxIdNumber` 和 `companyTradeRegisterNumber`。复用数字掩码和 Luhn 校验，保留沙特 `700` 前缀、埃及前导零与三个方法的独立去重历史。Rust 返回字符串以保留前导零，并对不适用的地区返回错误。v0.x 未发现等价入口，Goravel 式装配继续使用现有 Faker。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的 [沙特 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_SA/Company.php) 与[埃及 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_EG/Company.php) 接通 `companyIdNumber`、`companyTaxIdNumber` 和 `companyTradeRegisterNumber`。复用数字掩码和 Luhn 校验，保留沙特 `700` 前缀、埃及前导零与三个方法的独立去重历史。Rust 返回字符串以保留前导零，并对不适用的地区返回错误。v0.x 未发现等价入口。
 
 隔离基线 `e677f2bf`。PHP 8.5 核对 1,536 条固定上游样本。Rust 1.94.0 格式、全目标严格 Clippy、12 项身份编号测试及独立 MySQL 8.4.13 工厂回归通过。用实际二进制 `main artisan db:seed --database=mysql --force` 写入并回查三条样本。Artisan inspire、三语示例编译、VitePress 与双挂载六项浏览器检查通过，站点保留已有分块大小提示。按日常验收约定，本批数据库只运行 MySQL。后续核对哈萨克斯坦 BIN 和南非企业登记号。
 
@@ -744,7 +744,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 哈萨克斯坦 BIN 与南非企业登记号
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的[哈萨克斯坦 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/kk_KZ/Company.php)和[南非 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_ZA/Company.php)。BIN 用 `Option<NaiveDate>` 表达可选登记日期，保留两位年份、两位月份、两位实体分类和六位随机尾号。未指定日期时，复用现有 Faker 本年日期取样。南非企业登记号从过去五十年至当前时间取样，保留六位非零开头的序号以及全部 23 种实体代码。两者支持独立的 `unique` 历史，沿用现有 Faker 日期范围和时区机制。v0.x 未找到等价实现，Goravel 式编译装配继续使用现有 Faker。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的[哈萨克斯坦 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/kk_KZ/Company.php)和[南非 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_ZA/Company.php)。BIN 用 `Option<NaiveDate>` 表达可选登记日期，保留两位年份、两位月份、两位实体分类和六位随机尾号。未指定日期时，复用现有 Faker 本年日期取样。南非企业登记号从过去五十年至当前时间取样，保留六位非零开头的序号以及全部 23 种实体代码。两者支持独立的 `unique` 历史，沿用现有 Faker 日期范围和时区机制。v0.x 未找到等价实现。
 
 隔离基线 `50bae68f`。PHP 8.5 核对 1,536 条固定上游样本，另核对南非实体代码表和 23 种代码的样本覆盖。Rust 1.94.0 格式、全目标严格 Clippy、13 项身份编号测试及独立 MySQL 8.4.13 工厂回归通过。实际应用二进制 `main artisan db:seed --database=mysql --force` 写入并回查显式日期 BIN、缺省日期 BIN 和南非登记号。Artisan inspire、三语示例编译、VitePress 和双挂载六项浏览器检查通过。站点保留已有分块大小提示。按日常验收约定，本批数据库只运行 MySQL。
 
@@ -760,13 +760,13 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 美国、法国、意大利与波兰公司名称
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照固定 [FakerPHP v1.24.1 Company](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider) 接入美国、法国、意大利和波兰四种名称模板与后缀。保留重复模板的抽样权重。美国、法国及意大利复用框架现有的姓氏生成器，姓名词库仍有差异。波兰此前会回退英语，现改用固定上游的波兰姓氏和机构前缀。其余地区延续 fake-rs 公司名称行为。新增 `companySuffix()`，与 `company()` 各自支持 `unique`。v0.x 未发现等价入口，Goravel 式装配继续使用现有 Faker。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照固定 [FakerPHP v1.24.1 Company](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider) 接入美国、法国、意大利和波兰四种名称模板与后缀。保留重复模板的抽样权重。美国、法国及意大利复用框架现有的姓氏生成器，姓名词库仍有差异。波兰此前会回退英语，现改用固定上游的波兰姓氏和机构前缀。其余地区延续 fake-rs 公司名称行为。新增 `companySuffix()`，与 `company()` 各自支持 `unique`。v0.x 未发现等价入口。
 
 基线 `3d68ad4d`。PHP 8.5 从固定上游抽样 2,048 个名称和 2,048 个后缀，校验后缀覆盖、意大利必带后缀及波兰模板与姓氏。Rust 1.94.0 格式、全目标严格 Clippy、15 项 Faker 回归与 MySQL 8.4.13 工厂回归通过。用实际二进制运行 `main artisan db:seed --database=mysql --force`，写入并回查四种地区各一组名称和后缀。Artisan inspire、三语示例编译、VitePress 与六项浏览器检查通过，保留已有分块大小提示。按日常验收约定本批数据库只运行 MySQL。临时 Seeder 已恢复，清理 1.7 GiB Cargo 和 39 MiB 站点产物。提交前周额度剩余 49%，磁盘 82 GiB。下一批核对东亚公司前缀、后缀与组合规则。
 
 ## Faker 东亚公司名称、前缀和后缀
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照固定 FakerPHP v1.24.1 的 [简体中文](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_CN/Company.php)、[繁体中文](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Company.php)、[日本](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ja_JP/Company.php)及[韩国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ko_KR/Company.php)模板。保留重复模板和重复词条的抽样权重、原始标点及名称连接方式。公司前缀、台湾名称修饰词和英文后缀借用静态数据并支持 `unique`，未经接入的地区返回错误。日本继续使用现有日文姓氏生成器，词表与上游仍有差异。台湾 `companyEn()` 实测在固定上游报 `Unknown format "lastNameEn"`，本批只接入可用的 `companyEnSuffix()`。v0.x 未找到等价实现，Goravel 式编译装配沿用既有 Faker。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照固定 FakerPHP v1.24.1 的 [简体中文](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_CN/Company.php)、[繁体中文](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Company.php)、[日本](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ja_JP/Company.php)及[韩国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ko_KR/Company.php)模板。保留重复模板和重复词条的抽样权重、原始标点及名称连接方式。公司前缀、台湾名称修饰词和英文后缀借用静态数据并支持 `unique`，未经接入的地区返回错误。日本继续使用现有日文姓氏生成器，词表与上游仍有差异。台湾 `companyEn()` 实测在固定上游报 `Unknown format "lastNameEn"`，本批只接入可用的 `companyEnSuffix()`。v0.x 未找到等价实现。
 
 隔离基线 `191390b2`。PHP 8.5 验证 2,048 个固定上游名称和同等数量的后缀。Rust 1.94.0 格式与全目标严格 Clippy、16 项 Faker 定向回归和 MySQL 8.4.13 工厂回归通过。实际应用二进制 `main artisan db:seed --database=mysql --force` 写入并回读四个地区的八条公司名称与前缀样本。Artisan inspire、三语示例编译、VitePress 与六项浏览器检查通过，站点保留既有分块提示。日常数据库验收只运行 MySQL。
 
@@ -774,7 +774,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 埃及、约旦与沙特公司名称
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。按固定 FakerPHP v1.24.1 的[埃及](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_EG/Company.php)、[约旦](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_JO/Company.php)和[沙特](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_SA/Company.php)模板生成公司名称。保留地区姓氏、埃及城市、公共前缀、地区后缀与原始空格。Rust 复用公司格式器与去重基础设施，约旦和沙特共享相同的模板和后缀。v0.x 未发现等价入口，Goravel 式装配沿用既有 Faker。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。按固定 FakerPHP v1.24.1 的[埃及](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_EG/Company.php)、[约旦](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_JO/Company.php)和[沙特](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ar_SA/Company.php)模板生成公司名称。保留地区姓氏、埃及城市、公共前缀、地区后缀与原始空格。Rust 复用公司格式器与去重基础设施，约旦和沙特共享相同的模板和后缀。v0.x 未发现等价入口。
 
 隔离基线 `e2c571f8`。PHP 8.5 对照 1,536 组固定上游名称、后缀和前缀。Rust 1.94.0 格式、全目标严格 Clippy、17 项 Faker 定向回归和 MySQL 8.4.13 工厂回归通过。实际二进制 `main artisan db:seed --database=mysql --force` 写入并回读三地共九条公司名称、前缀和后缀。Artisan inspire、三语示例编译、VitePress 与根路径及 `/docs/` 下六项浏览器检查通过。本批数据库验收只运行 MySQL，站点保留既有分块大小提示。
 
@@ -782,7 +782,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 德国、奥地利、瑞士和捷克公司名称
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的[德国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_DE/Company.php)、[奥地利](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_AT/Company.php)、[瑞士](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_CH/Company.php)和[捷克](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/cs_CZ/Company.php)实现。保留地区姓氏表、法定后缀和重复条目的抽样权重。德语地区模板允许仅含姓氏，捷克模板保留四种组合且总是带后缀。Rust 复用现有 `company()`、`companySuffix()` 及去重机制，姓名生成器的其他公开方法保持原契约。v0.x 未发现等价实现，Goravel 式编译装配沿用现有入口。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的[德国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_DE/Company.php)、[奥地利](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_AT/Company.php)、[瑞士](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_CH/Company.php)和[捷克](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/cs_CZ/Company.php)实现。保留地区姓氏表、法定后缀和重复条目的抽样权重。德语地区模板允许仅含姓氏，捷克模板保留四种组合且总是带后缀。Rust 复用现有 `company()`、`companySuffix()` 及去重机制，姓名生成器的其他公开方法保持原契约。v0.x 未发现等价实现。
 
 隔离基线 `a498f983`。PHP 8.5 核对 2,048 组上游公司名称与后缀，逐项核对原始姓氏和后缀表。Rust 1.94.0 格式、全目标严格 Clippy、18 项 Faker 回归和 MySQL 8.4.13 工厂回归通过。实际应用二进制执行 `main artisan db:seed --database=mysql --force`，写入并回查四个地区共八条记录。Artisan inspire、三语示例编译、VitePress 及六项浏览器检查通过。站点保留既有分块大小提示，本批数据库验收使用 MySQL。
 
@@ -806,7 +806,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 荷兰与比利时荷兰语公司名称
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。接入 FakerPHP v1.24.1 的[荷兰 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nl_NL/Company.php)和[比利时荷兰语 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nl_BE/Company.php)规则。荷兰保留三种店名组合、后缀概率、姓氏分组权重及词表大小写。比利时模板保留仅姓氏及姓氏加当地后缀。Rust 复用现有公开生成器与去重机制，保留重复项权重。v0.x 未发现等价实现，Goravel 式装配保持现有编译入口。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。接入 FakerPHP v1.24.1 的[荷兰 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nl_NL/Company.php)和[比利时荷兰语 Company](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nl_BE/Company.php)规则。荷兰保留三种店名组合、后缀概率、姓氏分组权重及词表大小写。比利时模板保留仅姓氏及姓氏加当地后缀。Rust 复用现有公开生成器与去重机制，保留重复项权重。v0.x 未发现等价实现。
 
 隔离基线 `51c8fd39`。通过 PHP 8.5 反射逐项提取并核对上游词表，验证 1,024 组公司名称与后缀。Rust 1.94.0 格式、全目标严格 Clippy、21 项 Faker 回归及 MySQL 8.4.13 工厂回归通过。实际应用二进制执行 `main artisan db:seed --database=mysql --force`，写入并回查两地四条名称与后缀。Artisan inspire、三语示例编译、VitePress 和六项浏览器检查通过，站点保留既有分块大小提示。日常数据库验收只运行 MySQL。
 
@@ -814,7 +814,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 克罗地亚、斯洛伐克与匈牙利公司名称
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的[克罗地亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hr_HR/Company.php)、[斯洛伐克](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sk_SK/Company.php)和[匈牙利](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hu_HU/Company.php)模板。保留地区姓名、后缀、克罗地亚行业前缀、斯洛伐克模板原有的 `and` 和匈牙利纯姓氏模板。Rust 沿用现有公开生成器与 `unique`，将地区词表和生成逻辑放在独立模块。v0.x 未发现等价入口，Goravel 式编译装配沿用现有路径。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的[克罗地亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hr_HR/Company.php)、[斯洛伐克](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sk_SK/Company.php)和[匈牙利](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hu_HU/Company.php)模板。保留地区姓名、后缀、克罗地亚行业前缀、斯洛伐克模板原有的 `and` 和匈牙利纯姓氏模板。Rust 沿用现有公开生成器与 `unique`，将地区词表和生成逻辑放在独立模块。v0.x 未发现等价入口。
 
 隔离基线 `3b9c989d`。PHP 8.5 反射逐项核对姓名和公司词表，并验证 1,536 组固定上游名称和后缀。Rust 1.94.0 格式、全目标严格 Clippy、22 项 Faker 回归及 MySQL 8.4.13 工厂回归通过。实际应用二进制 `main artisan db:seed --database=mysql --force` 写入并回查六条名称和后缀。Artisan inspire、三语示例编译、VitePress 与六项浏览器检查通过。站点仍有既有分块大小提示，本批数据库验收只运行 MySQL。
 
@@ -875,7 +875,7 @@ Payment provider 的公开生成器已验收。下一批回到 05-04 交付清�
 
 ## Faker 伊朗、以色列、亚美尼亚和格鲁吉亚公司名称
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照固定 FakerPHP v1.24.1 的[伊朗](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/fa_IR/Company.php)、[以色列](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/he_IL/Company.php)、[亚美尼亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hy_AM/Company.php)及[格鲁吉亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ka_GE/Company.php)模板。保留当地姓名、原始标点、词素拼接与模板权重。扩展伊朗 `companyField()`、新增 `contract()`，接通格鲁吉亚的前缀、名称词素和名称尾部。各入口沿用 `unique`，伊朗与格鲁吉亚的独立 `companySuffix()` 保留继承的 `Ltd`。v0.x 未发现等价实现，Goravel 式编译装配沿用现有入口。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照固定 FakerPHP v1.24.1 的[伊朗](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/fa_IR/Company.php)、[以色列](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/he_IL/Company.php)、[亚美尼亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hy_AM/Company.php)及[格鲁吉亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ka_GE/Company.php)模板。保留当地姓名、原始标点、词素拼接与模板权重。扩展伊朗 `companyField()`、新增 `contract()`，接通格鲁吉亚的前缀、名称词素和名称尾部。各入口沿用 `unique`，伊朗与格鲁吉亚的独立 `companySuffix()` 保留继承的 `Ltd`。v0.x 未发现等价实现。
 
 隔离基线 `b815020d`。PHP 8.5 反射提取固定词表，核对 2,048 组上游公司名称和后缀。Rust 1.94.0 格式、全目标严格 Clippy、28 项 Faker 回归及 MySQL 8.4.13 工厂回归通过。实际应用二进制执行 `main artisan db:seed --database=mysql --force` 写入并回查十一条样本。Artisan inspire、三语示例编译、VitePress 与六项浏览器检查通过，保留已有分块大小提示。本批公司样本写入验收使用 MySQL。
 
@@ -1021,7 +1021,7 @@ Rust 1.94.0 工作区全目标严格 Clippy 通过。基线的 `cargo fmt --all 
 
 ## Faker 南亚、东南亚和韩国姓名
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 [FakerPHP v1.24.1 Person](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider) 的孟加拉国、印度尼西亚、马来西亚、韩国、泰国和越南 provider。复用 Company 的七组对应词表，保留印度尼西亚性别姓氏和后缀、韩国无间隔全名、泰国称谓和后缀、越南中间名分组及马来西亚各姓名模板的权重和空格。马来西亚显式性别名字沿用继承的 John／Jane，无参入口按八组地区模板抽样。Rust 通过现有类型化姓名接口和去重入口调用；语言各自使用随机数生成器。马来西亚地区专用格式化器的独立公开入口及其他 provider 方法继续跟踪。v0.x 未发现等价姓名入口，Goravel 式编译装配沿用当前工厂入口。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 [FakerPHP v1.24.1 Person](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider) 的孟加拉国、印度尼西亚、马来西亚、韩国、泰国和越南 provider。复用 Company 的七组对应词表，保留印度尼西亚性别姓氏和后缀、韩国无间隔全名、泰国称谓和后缀、越南中间名分组及马来西亚各姓名模板的权重和空格。马来西亚显式性别名字沿用继承的 John／Jane，无参入口按八组地区模板抽样。Rust 通过现有类型化姓名接口和去重入口调用；语言各自使用随机数生成器。马来西亚地区专用格式化器的独立公开入口及其他 provider 方法继续跟踪。v0.x 未发现等价姓名入口。
 
 隔离基线 `f5d06cc4`。PHP 8.5 核对 3,072 组固定上游样本。实际 MySQL 8.4.13 `main artisan db:seed --database=mysql --force` 写入并按主键回查 768 个姓名，逐组按相同上游词表和模板验证全名、名字、姓氏、称谓，另核对 128 组越南中间名。Rust 1.94.0 全目标严格 Clippy、45 项 Faker、49 项 Seeder、MySQL／SQLite 工厂回归、`./artisan inspire`、三语示例、VitePress 和六项浏览器检查通过。既有 Sanctum 测试的格式差异仅在隔离副本处理，格式复验通过。
 
@@ -1037,7 +1037,7 @@ Rust 1.94.0 工作区全目标严格 Clippy 通过。基线的 `cargo fmt --all 
 
 ## Faker 罗马尼亚语与塞尔维亚语姓名及 CNP
 
-对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的罗马尼亚、摩尔多瓦和三个塞尔维亚 Person provider。罗马尼亚和摩尔多瓦复用相同的姓名及称谓词表。塞尔维亚保留无显式文字、西里尔和拉丁三套固定目录，沿用 BCP 47 的文字标记。罗马尼亚 `cnp` 支持三种出生日期精度、县代码、居住身份、序列与校验位及去重。Rust 按公历日期抽样，保留指定月份与抽样日冲突时的错误，以 Result 表达。v0.x 未找到对应工厂入口，Goravel 式编译装配无需改动。
+对应固定 Laravel [模型工厂](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的罗马尼亚、摩尔多瓦和三个塞尔维亚 Person provider。罗马尼亚和摩尔多瓦复用相同的姓名及称谓词表。塞尔维亚保留无显式文字、西里尔和拉丁三套固定目录，沿用 BCP 47 的文字标记。罗马尼亚 `cnp` 支持三种出生日期精度、县代码、居住身份、序列与校验位及去重。Rust 按公历日期抽样，保留指定月份与抽样日冲突时的错误，以 Result 表达。v0.x 未找到对应工厂入口。
 
 隔离基线 `372997f4`。PHP 8.5 校验 2,560 组固定上游姓名样本和 128 组 CNP。实际 MySQL 8.4.13 `main artisan db:seed --database=mysql --force` 写入并回读 640 个姓名和 128 个 CNP，验证姓名成分词表、模板、日期、县代码、性别与居住身份前缀、序列和校验位。48 项 Faker、49 项 Seeder、MySQL／SQLite 工厂回归、全目标严格 Clippy、`./artisan inspire`、三语示例编译及实际运行、VitePress 与六项浏览器检查通过。首轮发现旧马来西亚测试将当地词表允许的 John／Jane 一律判为错误，修正断言后复验通过。基线 Sanctum 格式差异仅在隔离副本处理。
 
@@ -1247,7 +1247,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、49 项 Seeder 回归、MySQL／
 
 ## Faker DateTime 地区格式
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的 [地区 DateTime Provider](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider)。捷克语、土耳其语、简体中文、繁体中文和格鲁吉亚语使用各自的星期和月份名称。土耳其语与两种中文使用地区化的上午和下午。捷克语日期数字不补零，增加 `monthNameGenitive` 和 `formattedDate`。后者按上游顺序独立抽取日、月、年，因此结果可能超出有效日历日期。Rust 沿用已配置的时区和类型化时间参数，对不支持的地区通过 `Result` 返回错误。两个新方法支持 `unique`。v0.x 未发现等价的捷克语入口，Goravel 式应用装配无需调整。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的 [地区 DateTime Provider](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider)。捷克语、土耳其语、简体中文、繁体中文和格鲁吉亚语使用各自的星期和月份名称。土耳其语与两种中文使用地区化的上午和下午。捷克语日期数字不补零，增加 `monthNameGenitive` 和 `formattedDate`。后者按上游顺序独立抽取日、月、年，因此结果可能超出有效日历日期。Rust 沿用已配置的时区和类型化时间参数，对不支持的地区通过 `Result` 返回错误。两个新方法支持 `unique`。v0.x 未发现等价的捷克语入口。
 
 隔离运行以 `caea64ea` 的源码和文档为基线。固定 PHP 8.5 的 24 组成对时区与地区结果逐值匹配，另对照 PHP 词表及 256 条捷克语显示日期样本。MySQL 8.4.13 上用实际应用二进制运行 `artisan db:seed --database=mysql --force`，顺序回读 473 行，包含 24 条纪元时区样本、384 条地区随机样本及 65 条捷克语显示日期，其中一条来自三语共用示例。验证了中文 Seeder 的时段、星期和月份，也覆盖英语回退、捷克语时区跨月和唯一值耗尽。
 
@@ -1255,7 +1255,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、49 项 Seeder 回归、MySQL／
 
 ## Faker DateTime 的 PHP 输出格式
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) 与 [FakerPHP v1.24.1 的 date、time](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L100)。复用 v0.x `44632383` 的日期输出格式化器，按 [PHP 8.5.0 的日期输出实现](https://github.com/php/php-src/blob/php-8.5.0/ext/date/php_date.c#L653) 校准转义、负年份、复合格式、UTC 标识及数值时区缩写。现有 `date` 和 `time` 接受 Chrono 格式，迁移 PHP 格式时使用显式的 `dateWithPhpFormat` 和 `timeWithPhpFormat`。两个入口沿用类型化日期上界和有效时区，各自与对应的 Chrono 方法共享 `unique` 历史。Goravel 式应用装配无需调整。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) 与 [FakerPHP v1.24.1 的 date、time](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php#L100)。复用 v0.x `44632383` 的日期输出格式化器，按 [PHP 8.5.0 的日期输出实现](https://github.com/php/php-src/blob/php-8.5.0/ext/date/php_date.c#L653) 校准转义、负年份、复合格式、UTC 标识及数值时区缩写。现有 `date` 和 `time` 接受 Chrono 格式，迁移 PHP 格式时使用显式的 `dateWithPhpFormat` 和 `timeWithPhpFormat`。两个入口沿用类型化日期上界和有效时区，各自与对应的 Chrono 方法共享 `unique` 历史。
 
 隔离基线 `5bda15eb`。MySQL 8.4.13 实际运行 `main artisan db:seed --database=mysql --force`，顺序回读 477 行，并与 PHP 8.5.12 逐值比较。涵盖七个时区、29 个固定纪元结果和 448 个携带采样时间戳的结果。固定值按 FakerPHP 入口对照，随机值按 PHP DateTime 对照。包含空格式、尾部反斜线、Unicode 字面量、三语示例、半小时与 45 分钟偏移。日历回归另覆盖巴黎历史秒级偏移和扩展年份。
 
@@ -1263,7 +1263,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、49 项 Seeder 回归、MySQL／
 
 ## Faker DateTime 显式输出时区
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) 与 [FakerPHP v1.24.1 DateTime](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php)。给公元日期、类型化和表达式区间以及四个日历范围补上 `InTimezone` 变体。输出时区按显式参数、生成器覆盖和应用时区取值。区间仍使用原始采样逻辑和表达式解析时区。Rust 用 `DateTime<Tz>` 保留时区名，原入口返回 `DateTime<Utc>`。按 FakerPHP 的序列化去重行为，同一方法对 UTC 版本共用历史，命名时区按当地日期时间与时区名区分。夏令时回拨的重复本地时间在同一时区识别为重复。v0.x 提供日历时区解析部件，未提供对应的 Faker 变体。Goravel 式装配无需调整。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories) 与 [FakerPHP v1.24.1 DateTime](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php)。给公元日期、类型化和表达式区间以及四个日历范围补上 `InTimezone` 变体。输出时区按显式参数、生成器覆盖和应用时区取值。区间仍使用原始采样逻辑和表达式解析时区。Rust 用 `DateTime<Tz>` 保留时区名，原入口返回 `DateTime<Utc>`。按 FakerPHP 的序列化去重行为，同一方法对 UTC 版本共用历史，命名时区按当地日期时间与时区名区分。夏令时回拨的重复本地时间在同一时区识别为重复。v0.x 提供日历时区解析部件，未提供对应的 Faker 变体。
 
 隔离基线 `385a6a61`。MySQL 8.4.13 实际运行 `main artisan db:seed --database=mysql --force`，顺序回读 51 行。用 PHP 8.5.12 和固定 FakerPHP 对照五个输出时区的纪元、公元下界、固定区间、四种日历范围上下界及三语共用示例。另对照默认的 419 个时区和全部 676 个大写两字母筛选值，247 组非空列表共 418 项与内置列表一致。回归覆盖显式覆盖、默认值、错误区间、同偏移别名、跨表达式去重及夏令时回拨。
 
@@ -1271,7 +1271,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、49 项 Seeder 回归、MySQL／
 
 ## Faker 日期表达式的时区词法
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)、[FakerPHP DateTime](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php) 和 [PHP 8.5.0 timelib 的时区词法](https://github.com/php/php-src/blob/php-8.5.0/ext/date/lib/parse_date.re#L978)。复用从 v0.x 迁入的扫描器。保留输入的原始大小写以校验命名时区首段，并继续使用现有时区查找。修复扫描器遇到没有字母的分隔符时吞掉后一个标记的问题。例如 `Etc/GMT-5` 在表达式中按时区名和数值标记处理，行为与直接构造该 IANA 时区不同。通过 Rust 的错误类型保留严格解析接口，Faker 的区间端点按上游将失败解析回退为 Unix 纪元。Goravel 式初始化无需修改。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)、[FakerPHP DateTime](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php) 和 [PHP 8.5.0 timelib 的时区词法](https://github.com/php/php-src/blob/php-8.5.0/ext/date/lib/parse_date.re#L978)。复用从 v0.x 迁入的扫描器。保留输入的原始大小写以校验命名时区首段，并继续使用现有时区查找。修复扫描器遇到没有字母的分隔符时吞掉后一个标记的问题。例如 `Etc/GMT-5` 在表达式中按时区名和数值标记处理，行为与直接构造该 IANA 时区不同。通过 Rust 的错误类型保留严格解析接口，Faker 的区间端点按上游将失败解析回退为 Unix 纪元。
 
 隔离基线 `a99f1ddd`。PHP 8.5.12 对照 2,340 组日期和区间，以及固定时区数据库 598 个名称的原拼写、全小写和全大写变体（1,794 组），4,134 组全部一致。实际 MySQL 8.4.13 `main artisan db:seed --database=mysql --force` 写入并按顺序回读 21 行，包含三语共用示例。每行对照 `strtotime`、FakerPHP 区间端点及其相对区间的结果，覆盖成功、严格错误和 Unix 纪元回退。
 
@@ -1279,7 +1279,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、49 项 Seeder 回归、MySQL／
 
 ## 设置工厂数量后的链式配置
 
-对应固定 Laravel 的[序列与工厂关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#sequences)及 [Factory 构建器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L669)。Laravel 在设置数量后继续提供关系、序列、回调和状态配置。Rust 的 `FactoryBatch` 委托同一个 `Factory` 实现，保留类型化集合结果及显式关系描述符。再次调用 `count` 可替换数量，`forEachSequence` 按序列长度设置数量，普通序列、交叉序列、回调、关系和延迟属性保留数量。固定 Goravel 的[工厂契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)同样保留链式配置。v0.x 的 factory 为查询工厂，无对应 Eloquent 批量功能。
+对应固定 Laravel 的[序列与工厂关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#sequences)及 [Factory 构建器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L669)。Laravel 在设置数量后继续提供关系、序列、回调和状态配置。Rust 的 `FactoryBatch` 委托同一个 `Factory` 实现，保留类型化集合结果及显式关系描述符。再次调用 `count` 可替换数量，`forEachSequence` 按序列长度设置数量，普通序列、交叉序列、回调、关系和延迟属性保留数量。v0.x 的 factory 为查询工厂，无对应 Eloquent 批量功能。
 
 隔离基线 `632c6d0e`。实际 MySQL 8.4.13 应用二进制执行 `artisan db:seed --database=mysql --force`，三语共用示例写入两个父模型及每个父模型的一条子记录。第二组使用 `forEachSequence` 把六条改为两条，并验证两条记录共用生成的上级、创建前修改名称、创建后状态和读回顺序。构造回调失败后父表仍为三行。MySQL／SQLite 工厂回归同时覆盖回调顺序、替换数量、交叉序列、延迟属性和 Pivot 关联。交叉序列回归使用独立的派生字段，保留显式属性优先的既有契约。
 
@@ -1287,7 +1287,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、49 项 Seeder 回归、MySQL／
 
 ## 无显式数量的子工厂与按名称关联既有父模型
 
-对应固定 Laravel 的[工厂关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-relationships)，对照 [Relationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Relationship.php)、[BelongsToRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToRelationship.php) 和固定框架测试。直接向 `has` 或 `hasNamed` 传入工厂时，每个父模型执行单条子模型路径，保留构造、保存、嵌套关系和创建回调。显式批次继续使用模型集合钩子及自己的数量，支持零条。Rust 的 `FactoryChildren` 保留这两种类型的语义。新增 `forExistingNamed`，在构造时用已注册的名称和 Rust 关系描述符解析已有父模型，沿用 `forExisting` 的外键和多态目标验证。固定 Goravel 的类型化工厂约定无需改动，v0.x 的查询工厂无对应模型关系实现。
+对应固定 Laravel 的[工厂关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-relationships)，对照 [Relationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Relationship.php)、[BelongsToRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/BelongsToRelationship.php) 和固定框架测试。直接向 `has` 或 `hasNamed` 传入工厂时，每个父模型执行单条子模型路径，保留构造、保存、嵌套关系和创建回调。显式批次继续使用模型集合钩子及自己的数量，支持零条。Rust 的 `FactoryChildren` 保留这两种类型的语义。新增 `forExistingNamed`，在构造时用已注册的名称和 Rust 关系描述符解析已有父模型，沿用 `forExisting` 的外键和多态目标验证。v0.x 的查询工厂无对应模型关系实现。
 
 隔离基线 `dda7fb61`。实际 MySQL 8.4.13 应用二进制执行 `artisan db:seed --database=mysql --force`，运行三语共用示例并核对最终四条父记录、五条子记录。覆盖父批次逐个生成单条子记录、显式零数量、按名称复用父键，以及无效关系名失败且无额外子记录。MySQL／SQLite 两项工厂回归验证单条路径跳过批量集合钩子，显式数量仍走批量路径。
 
@@ -1295,7 +1295,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、49 项 Seeder 回归、MySQL／
 
 ## 工厂默认关系名推断
 
-对应固定 Laravel 的[工厂关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-relationships)和 [Factory::guessRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L714)。`hasInferred` 按相关模型名生成小驼峰复数名，模型注册该名称时优先选用，否则回退到单数。`hasAttachedInferred` 采用复数，`forInferred` 与 `forExistingInferred` 采用父模型的小驼峰名。Rust 复用当前英文复数器与关系注册表，保留显式描述符类型，并通过现有命名解析处理描述符不匹配和自定义关系。固定 Goravel 的类型化工厂装配无需改动，v0.x 无 Eloquent 关系名推断实现。
+对应固定 Laravel 的[工厂关系](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-relationships)和 [Factory::guessRelationship](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L714)。`hasInferred` 按相关模型名生成小驼峰复数名，模型注册该名称时优先选用，否则回退到单数。`hasAttachedInferred` 采用复数，`forInferred` 与 `forExistingInferred` 采用父模型的小驼峰名。Rust 复用当前英文复数器与关系注册表，保留显式描述符类型，并通过现有命名解析处理描述符不匹配和自定义关系。v0.x 无 Eloquent 关系名推断实现。
 
 隔离基线 `810e10e4`。MySQL 8.4.13 的真实应用二进制运行 `artisan db:seed --database=mysql --force`，回读九条父模型、十条子模型和一条 Pivot 记录。覆盖三语共用示例、复数子关系、单数回退、新建和复用父模型、推断多对多关系。MySQL／SQLite 工厂回归额外验证模型同时注册单数和复数时优先复数。真实 Seeder 复验按数据库外键查询比较键值，涵盖有符号和无符号字段返回类型。
 
@@ -1303,7 +1303,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、49 项 Seeder 回归、MySQL／
 
 ## 美国英语与简繁中文地址词表
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [美国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_US/Address.php)、[简体中文](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_CN/Address.php)与[繁体中文](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Address.php) Address。美国城市和街道按上游等权模板组合已移植的 Person 名字及地址词表。简中接通城市、省级名称、简称、国家和 `area()`，并采用基础 Address 的街道和楼号模板。台湾县市与区乡镇分级取样，接通街道词干 `street()`、路街、可选段、邮编和固定省名及简称。词表保留原顺序和重复项。Rust 以静态切片表达词表，以 `Result` 表达两个地区专用入口，并沿用各 formatter 的去重历史。v0.x 未发现对应地址生成器，Goravel 式装配无需改动。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [美国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_US/Address.php)、[简体中文](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_CN/Address.php)与[繁体中文](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Address.php) Address。美国城市和街道按上游等权模板组合已移植的 Person 名字及地址词表。简中接通城市、省级名称、简称、国家和 `area()`，并采用基础 Address 的街道和楼号模板。台湾县市与区乡镇分级取样，接通街道词干 `street()`、路街、可选段、邮编和固定省名及简称。词表保留原顺序和重复项。Rust 以静态切片表达词表，以 `Result` 表达两个地区专用入口，并沿用各 formatter 的去重历史。v0.x 未发现对应地址生成器。
 
 隔离基线 `6081682f`。PHP 反射提取的 15 个词表逐项一致，并用 PHP 8.5.12 核对三地共 384 个地址样本。实际 MySQL 8.4.13 `main artisan db:seed --database=mysql --force` 回读 385 行，包含三语共用示例，覆盖词表成员资格、美国换行及邮编、简中城市和区拼接、台湾县市归属和街道段巷弄楼格式。Rust 回归验证错误地区及两项路街唯一值耗尽。
 
@@ -1359,7 +1359,7 @@ Rust 1.94.0 格式、全工作区全目标严格 Clippy、83 项 Faker、49 项 
 
 ## 印度英语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，复核 FakerPHP v1.24.1 [印度 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_IN/Address.php) 与继承的基础 Address。地区地址覆盖城市、邦名与简称、街区、小区及 1–5 起首的六位邮编。保留两种街道模板的逗号、住宅小区布局和词表前导空格。地区专用方法返回 Result，并接入 unique。v0.x 无对应 Faker 地址生成器，Goravel 式编译装配不受影响。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，复核 FakerPHP v1.24.1 [印度 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_IN/Address.php) 与继承的基础 Address。地区地址覆盖城市、邦名与简称、街区、小区及 1–5 起首的六位邮编。保留两种街道模板的逗号、住宅小区布局和词表前导空格。地区专用方法返回 Result，并接入 unique。v0.x 无对应 Faker 地址生成器。
 
 隔离基线 `ad4aae59`。PHP 反射逐项核对八份词表，印度与尼日利亚使用相同国家名词表，Rust 复用该常量。固定 FakerPHP 抽验 128 个样本。实际 MySQL 8.4.13 用 `main artisan db:seed --database=mysql --force` 写入、顺序回读并核对 129 行，包括三语共用示例。回归覆盖两种街道结构、无效地区和唯一街区后缀耗尽。
 
@@ -1367,7 +1367,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、84 项 Faker、49 项 See
 
 ## 菲律宾和香港英语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，复核 FakerPHP v1.24.1 的 [菲律宾 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_PH/Address.php) 与 [香港 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_HK/Address.php)。菲律宾支持描笼涯加城市或市镇、四位邮编、四种楼号格式及继承的美国州名、简称与公寓编号。香港支持街道、村落与屋苑的三行地址、地区及加权命名模板。独立 postcode 沿用基础 provider 的五位模板。Rust 的地区专用方法使用 Result，并支持 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 参考中的编译式装配继续沿用。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，复核 FakerPHP v1.24.1 的 [菲律宾 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_PH/Address.php) 与 [香港 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_HK/Address.php)。菲律宾支持描笼涯加城市或市镇、四位邮编、四种楼号格式及继承的美国州名、简称与公寓编号。香港支持街道、村落与屋苑的三行地址、地区及加权命名模板。独立 postcode 沿用基础 provider 的五位模板。Rust 的地区专用方法使用 Result，并支持 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `c0f216f3`。PHP 反射核对 16 份词表和保留重复项的模板，固定 FakerPHP 实测两地共 320 个样本。实际 MySQL 8.4.13 使用 `main artisan db:seed --database=mysql --force` 写入、顺序回读并验证 322 行，包含三语共用示例，覆盖菲律宾两种与香港三种地址结构。Rust 回归覆盖不适用地区与唯一值耗尽。
 
@@ -1375,7 +1375,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、86 项 Faker、49 项 See
 
 ## 日语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [日语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ja_JP/Address.php) 与 Person 姓氏。地址保留三位加四位邮编、两格间距、47 个都道府县、五种区、由姓氏组成的市町、三个独立番地及可选楼栋。楼栋号为 101–110。Rust 地区专用方法使用 Result，数字组件使用 i64，支持 unique。v0.x 无对应 Faker 地址实现，Goravel 式编译装配继续沿用。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [日语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ja_JP/Address.php) 与 Person 姓氏。地址保留三位加四位邮编、两格间距、47 个都道府县、五种区、由姓氏组成的市町、三个独立番地及可选楼栋。楼栋号为 101–110。Rust 地区专用方法使用 Result，数字组件使用 i64，支持 unique。v0.x 无对应 Faker 地址实现。
 
 隔离基线 `6b84495d`。PHP 反射对照国家、都道府县、区和后缀，另用固定 Person 姓氏词表和范围验证两种完整地址及所有中间字段。160 个固定 PHP 样本通过。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force`，写入并回读 161 行，包括三语共用示例，按同一规则核对。Rust 回归覆盖两种地址、数值范围、无效地区与五个区唯一值耗尽。
 
@@ -1383,7 +1383,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、87 项 Faker、49 项 See
 
 ## 韩语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [韩语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ko_KR/Address.php) 和基础 Address。完整地址保留特别市或广域市加区、道加市两种组合，门牌号在街道后。继承的 streetAddress 把门牌号放在前面，postcode 独立生成五位。Rust 地区方法使用 Result 并支持 unique。v0.x 无对应地址生成器，固定 Goravel 的编译式应用装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [韩语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ko_KR/Address.php) 和基础 Address。完整地址保留特别市或广域市加区、道加市两种组合，门牌号在街道后。继承的 streetAddress 把门牌号放在前面，postcode 独立生成五位。Rust 地区方法使用 Result 并支持 unique。v0.x 无对应地址生成器。
 
 隔离基线 `6fdea23c`。PHP 反射逐项核对八份词表和模板，保留区名重复项。160 个固定 PHP 样本通过。实际 MySQL 8.4.13 使用 `main artisan db:seed --database=mysql --force` 写入、顺序回读并核对 161 行，包括三语共同示例。Rust 回归覆盖两种行政组合、街道地址顺序、门牌号与邮编格式、无效地区及七个城市唯一值耗尽。
 
@@ -1391,7 +1391,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、88 项 Faker、49 项 See
 
 ## 越南语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [越南语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/vi_VN/Address.php) 和既有 Person 词表。完整地址保留三种城市、省及村组结构。两种坊名模板保留村组前缀，复用既有无参 middleName 的名字抽样规则，数字占位符在模板展开后填充。独立邮编保留三个模板。国家词表与美国完全相同，复用该常量。Rust 地区方法返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 参考下的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [越南语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/vi_VN/Address.php) 和既有 Person 词表。完整地址保留三种城市、省及村组结构。两种坊名模板保留村组前缀，复用既有无参 middleName 的名字抽样规则，数字占位符在模板展开后填充。独立邮编保留三个模板。国家词表与美国完全相同，复用该常量。Rust 地区方法返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `a38dce57`。PHP 反射核对 12 份词表和带重复项的模板，按上游名字、前缀、数字和行政区词表审查 160 个实际 PHP 样本。MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入、顺序回读并核对 161 行，包含三语共用示例及三种地址。Rust 回归覆盖村组前缀、无效地区和唯一县前缀耗尽。
 
@@ -1415,7 +1415,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、92 项 Faker、49 项 See
 
 ## 孟加拉语和尼泊尔语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [孟加拉语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/bn_BD/Address.php) 和 [尼泊尔语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ne_NP/Address.php)。孟加拉语保留 1–100 的本地数字街号和独立 ASCII 邮编。尼泊尔语保留一位或两位字符串选区编号、地名与街名的拼接及五位邮编。国家词表与美国完全一致，复用常量。Rust 地区专用方法返回 Result 并接入 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [孟加拉语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/bn_BD/Address.php) 和 [尼泊尔语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ne_NP/Address.php)。孟加拉语保留 1–100 的本地数字街号和独立 ASCII 邮编。尼泊尔语保留一位或两位字符串选区编号、地名与街名的拼接及五位邮编。国家词表与美国完全一致，复用常量。Rust 地区专用方法返回 Result 并接入 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `66edac05`。PHP 反射核对 12 份词表与模板，按同一规则核对 320 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force`，写入并按序回读 322 行，包括三语共用示例。Rust 回归覆盖本地街号、两种选区编号长度、不适用地区和孟加拉语街名唯一值耗尽。
 
@@ -1431,7 +1431,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、94 项 Faker、49 项 See
 
 ## 波斯语和希伯来语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [波斯语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/fa_IR/Address.php) 和 [希伯来语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/he_IL/Address.php)。波斯语保留可选城市、楼栋编号与邮编前缀及十位邮编。希伯来语保留两行格式、五位或七位邮编、可选公寓或楼层。省略公寓或楼层时街道行保留尾空格。地区专用方法返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [波斯语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/fa_IR/Address.php) 和 [希伯来语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/he_IL/Address.php)。波斯语保留可选城市、楼栋编号与邮编前缀及十位邮编。希伯来语保留两行格式、五位或七位邮编、可选公寓或楼层。省略公寓或楼层时街道行保留尾空格。地区专用方法返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `624ca94c`。PHP 反射核对 14 份词表与模板，执行并核对 320 个固定 PHP 样本。实际 MySQL 8.4.13 `main artisan db:seed --database=mysql --force` 写入并按序回读 322 行，包含三语共用示例。回归验证前缀唯一值耗尽、无效地区、两种可选分支及希伯来语尾部空格。
 
@@ -1439,7 +1439,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、95 项 Faker、49 项 See
 
 ## 土耳其语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [土耳其语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/tr_TR/Address.php)。街道名保留名字与姓氏 2:1 权重，门牌号在街道名后，第二行依次为五位邮编和城市。cityName 采样 81 个本地城市，Rust 复用既有 Result 和 unique 入口。v0.x 无对应 Faker 地址模块，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 [土耳其语 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/tr_TR/Address.php)。街道名保留名字与姓氏 2:1 权重，门牌号在街道名后，第二行依次为五位邮编和城市。cityName 采样 81 个本地城市，Rust 复用既有 Result 和 unique 入口。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `36820b0a`。PHP 反射核对六份词表和模板，利用上游 Person 词表、标点和顺序验证 160 个固定 PHP 样本。实际 MySQL 8.4.13 用 `main artisan db:seed --database=mysql --force` 写入并按序回读 161 行，含三语共用示例。回归检查 81 个城市唯一抽样耗尽及邮编、门牌顺序。
 
@@ -1447,7 +1447,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、96 项 Faker、49 项 See
 
 ## 俄语、乌克兰语和哈萨克语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [俄语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ru_RU/Address.php)、[乌克兰语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/uk_UA/Address.php) 和 [哈萨克语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/kk_KZ/Address.php) Address。乌克兰语保留 24 组城市与州配对，独立调用 city、region 时各自抽样。俄语与哈萨克语沿用独立地区抽样、当地街道顺序和六位邮编，哈萨克语邮编首位为零。地区方法返回 Result，并支持 unique。v0.x 无对应 Faker 地址模块，Goravel 式编译装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [俄语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ru_RU/Address.php)、[乌克兰语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/uk_UA/Address.php) 和 [哈萨克语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/kk_KZ/Address.php) Address。乌克兰语保留 24 组城市与州配对，独立调用 city、region 时各自抽样。俄语与哈萨克语沿用独立地区抽样、当地街道顺序和六位邮编，哈萨克语邮编首位为零。地区方法返回 Result，并支持 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `3a0a38ea`。PHP 反射核对 13 份独立词表与 24 组城市和州的配对，逐项核对 384 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force`，写入并按序回读 387 行，含三语共用示例。回归覆盖地区格式、无效地区和 24 组配对唯一抽样耗尽。
 
@@ -1455,7 +1455,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、97 项 Faker、49 项 See
 
 ## 波兰语、捷克语和斯洛伐克语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [波兰语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pl_PL/Address.php)、[捷克语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/cs_CZ/Address.php) 和 [斯洛伐克语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sk_SK/Address.php) Address。波兰语保留连字符邮编、门牌字母和省名。捷克语保留三种加权地址布局、可选门牌与两种邮编。斯洛伐克语保留字面反斜杠和 n、空格邮编及与美国相同的街道后缀词表。地区方法沿用 Result 和 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 参考下的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [波兰语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pl_PL/Address.php)、[捷克语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/cs_CZ/Address.php) 和 [斯洛伐克语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sk_SK/Address.php) Address。波兰语保留连字符邮编、门牌字母和省名。捷克语保留三种加权地址布局、可选门牌与两种邮编。斯洛伐克语保留字面反斜杠和 n、空格邮编及与美国相同的街道后缀词表。地区方法沿用 Result 和 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `b1fcddfb`。PHP 反射核对 15 份词表与模板，按同一规则核对 384 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 387 行，含三语共用示例。Rust 回归检查连字符邮编、字面分隔符、捷克地址三种布局和 14 个地区唯一值耗尽。
 
@@ -1463,7 +1463,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、98 项 Faker、49 项 See
 
 ## 德国、奥地利和瑞士德语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [德国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_DE/Address.php)、[奥地利](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_AT/Address.php) 和 [瑞士德语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_CH/Address.php) Address。保留三地门牌模板、短长街道后缀、州与邮编。奥地利从 223 个完整邮编抽样，瑞士德语另支持城市词干及 26 组州简称和州名。Rust 直接抽取门牌字母类中的 a、b、c，州和后缀继续使用 Result，瑞士州沿用元组和 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [德国](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_DE/Address.php)、[奥地利](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_AT/Address.php) 和 [瑞士德语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/de_CH/Address.php) Address。保留三地门牌模板、短长街道后缀、州与邮编。奥地利从 223 个完整邮编抽样，瑞士德语另支持城市词干及 26 组州简称和州名。Rust 直接抽取门牌字母类中的 a、b、c，州和后缀继续使用 Result，瑞士州沿用元组和 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `7e8c4574`。PHP 反射核对 19 份词表和门牌模板及 26 组州数据，三地共 384 个固定 PHP 样本通过。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force`，写入并按序回读 387 行，包含三语共用示例。回归覆盖地区门牌、瑞士德语州名、唯一值耗尽和无效地区。
 
@@ -1471,7 +1471,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、99 项 Faker、49 项 See
 
 ## 荷兰和比利时荷兰语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [荷兰](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nl_NL/Address.php) 和 [比利时荷兰语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nl_BE/Address.php) Address。保留完整邮编词表、当地城市和省、门牌模板以及比利时第二行的前导空格。两地复用逐项相同的街道后缀，Rust 沿用 Result 和 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [荷兰](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nl_NL/Address.php) 和 [比利时荷兰语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nl_BE/Address.php) Address。保留完整邮编词表、当地城市和省、门牌模板以及比利时第二行的前导空格。两地复用逐项相同的街道后缀，Rust 沿用 Result 和 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `490c438e`。PHP 反射核对 10 份独立词表和门牌模板，验证 256 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force`，写入并按序回读 258 行，含三语共用示例。回归覆盖不同邮编格式、荷兰字母门牌、比利时前导空格和荷兰省名唯一值耗尽。
 
@@ -1479,7 +1479,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、100 项 Faker、49 项 Se
 
 ## 挪威语和瑞典语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [挪威语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nb_NO/Address.php) 和 [瑞典语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sv_SE/Address.php) Address。两地共用有权重的街名结构和门牌模板，独立采样当地词表，门牌字母转为大写。挪威保留四位邮编及前导零模板，瑞典保留五位和带空格模板。streetSuffixWord 返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [挪威语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/nb_NO/Address.php) 和 [瑞典语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sv_SE/Address.php) Address。两地共用有权重的街名结构和门牌模板，独立采样当地词表，门牌字母转为大写。挪威保留四位邮编及前导零模板，瑞典保留五位和带空格模板。streetSuffixWord 返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `556a3f3c`。PHP 反射核对 13 份词表、门牌与邮编模板及共同街名权重，验证 256 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force`，写入并按序回读 258 行，含三语共用示例。回归覆盖大写字母门牌、各邮编格式和瑞典后缀唯一值耗尽。
 
@@ -1487,7 +1487,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、101 项 Faker、49 项 Se
 
 ## 丹麦语、芬兰语和冰岛语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [丹麦语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/da_DK/Address.php)、[芬兰语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/fi_FI/Address.php) 和 [冰岛语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/is_IS/Address.php) Address。丹麦语保留可选楼层和方位以及 kommune。芬兰语保留连字符城市前缀、三位公寓编号与可选地区。冰岛语保留街名权重、三位邮编和地区。丹麦与冰岛共享逐项相同的门牌模板。新增地区专用方法返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块，Goravel 式编译装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [丹麦语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/da_DK/Address.php)、[芬兰语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/fi_FI/Address.php) 和 [冰岛语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/is_IS/Address.php) Address。丹麦语保留可选楼层和方位以及 kommune。芬兰语保留连字符城市前缀、三位公寓编号与可选地区。冰岛语保留街名权重、三位邮编和地区。丹麦与冰岛共享逐项相同的门牌模板。新增地区专用方法返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `00797e7a`。PHP 反射核对 25 份词表和模板，按同一规则验证 384 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force`，写入并按序回读 387 行，含三语共用示例。回归覆盖丹麦三种布局、方位唯一值耗尽、芬兰可选地区、冰岛三位邮编和非法地区。
 
@@ -1495,7 +1495,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、102 项 Faker、49 项 Se
 
 ## 西班牙、阿根廷、秘鲁和委内瑞拉地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [西班牙](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/es_ES/Address.php)、[阿根廷](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/es_AR/Address.php)、[秘鲁](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/es_PE/Address.php) 和 [委内瑞拉](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/es_VE/Address.php) Address。保留四地的城市、街名、地址布局和补充地址，包含阿根廷省级缩写、秘鲁字面门牌符号及尾随空格、委内瑞拉可省略邮编。国家和自治区按上游继承关系共用词表。Rust 用固定标记展开现有字段方法，无需运行 PHP，community 返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [西班牙](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/es_ES/Address.php)、[阿根廷](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/es_AR/Address.php)、[秘鲁](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/es_PE/Address.php) 和 [委内瑞拉](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/es_VE/Address.php) Address。保留四地的城市、街名、地址布局和补充地址，包含阿根廷省级缩写、秘鲁字面门牌符号及尾随空格、委内瑞拉可省略邮编。国家和自治区按上游继承关系共用词表。Rust 用固定标记展开现有字段方法，无需运行 PHP，community 返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `752513dc`。PHP 反射逐项核对 47 份有序词表及模板。按同一规则匹配 512 个固定 PHP 样本及真实 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读的 516 行，含三语共用示例。回归覆盖地区专用布局、自治区唯一值耗尽和无效地区。对照固定 Laravel Factory 及其测试复验 `makeOne`、`makeMany` 和 `lazy`。工厂预构造保持零写入，默认批次数量取用后重置，延迟创建随异步执行写入。 [固定 Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L365)
 
@@ -1503,7 +1503,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、103 项 Faker、49 项 Se
 
 ## 巴西和葡萄牙地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [巴西](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pt_BR/Address.php) 和 [葡萄牙](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pt_PT/Address.php) Address。巴西保留地址首行邮编、第二行州缩写、五大区及其缩写。葡萄牙保留完整城市词表、两种邮编长度和三种街道布局。Rust 复用固定模板展开逻辑，按原序抽样，regionAbbr 返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [巴西](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pt_BR/Address.php) 和 [葡萄牙](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pt_PT/Address.php) Address。巴西保留地址首行邮编、第二行州缩写、五大区及其缩写。葡萄牙保留完整城市词表、两种邮编长度和三种街道布局。Rust 复用固定模板展开逻辑，按原序抽样，regionAbbr 返回 Result 并支持 unique。v0.x 无对应 Faker 地址模块。
 
 隔离基线 `61fb010f`。PHP 反射核对 26 份有序词表和模板，256 个固定 PHP 样本均符合预期。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 258 行，含三语共用示例。回归覆盖葡萄牙两种邮编、三种街道布局及巴西大区缩写唯一值耗尽。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1513,7 +1513,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、104 项 Faker、49 项 Se
 
 ## 意大利和瑞士意大利语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [意大利](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/it_IT/Address.php) 和 [瑞士意大利语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/it_CH/Address.php) Address。意大利保留五位邮编和可选补充地址，省名与缩写按上游独立采样。瑞士意大利语保留四位邮编、固定城市词表和带小写字母的门牌，独立街道前缀继续通过 streetPrefix 获取。canton 沿用 Rust 元组接口并支持 unique。v0.x 无等价 Faker 地址代码，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [意大利](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/it_IT/Address.php) 和 [瑞士意大利语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/it_CH/Address.php) Address。意大利保留五位邮编和可选补充地址，省名与缩写按上游独立采样。瑞士意大利语保留四位邮编、固定城市词表和带小写字母的门牌，独立街道前缀继续通过 streetPrefix 获取。canton 沿用 Rust 元组接口并支持 unique。v0.x 无等价 Faker 地址代码。
 
 隔离基线 `366ff450`。按 PHP 反射逐项核对 19 份词表和模板及 26 组州缩写和州名。256 个固定 PHP 样本通过格式核验。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 258 行，含三语共用示例。回归覆盖意大利两种街道布局、瑞士字母门牌、州数据和唯一值耗尽。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1523,7 +1523,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、105 项 Faker、49 项 Se
 
 ## 希腊和塞浦路斯希腊语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [希腊](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/el_GR/Address.php) 和 [塞浦路斯希腊语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/el_CY/Address.php) Address。希腊保留两种邮编、连字符门牌、地区词表与男女姓氏街道模板。塞浦路斯希腊语地址使用四位邮编和四个城市，保留当地姓氏模板。Rust 共享现有姓氏词表，沿用返回 Result 的 prefecture 和 UniqueFaker。塞浦路斯希腊语的空街道后缀以空字符串表示。v0.x 无等价 Faker 地址代码，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [希腊](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/el_GR/Address.php) 和 [塞浦路斯希腊语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/el_CY/Address.php) Address。希腊保留两种邮编、连字符门牌、地区词表与男女姓氏街道模板。塞浦路斯希腊语地址使用四位邮编和四个城市，保留当地姓氏模板。Rust 共享现有姓氏词表，沿用返回 Result 的 prefecture 和 UniqueFaker。塞浦路斯希腊语的空街道后缀以空字符串表示。v0.x 无等价 Faker 地址代码。
 
 隔离基线 `d3af419e`。按 PHP 反射逐项核对 17 份地址词表和模板及三份复用的姓氏词表。256 个固定 PHP 样本通过格式与字段核验。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 258 行，含三语共用示例。回归覆盖两种希腊邮编、连字符门牌、地区字段、塞浦路斯城市和空街道后缀。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1533,7 +1533,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、106 项 Faker、49 项 Se
 
 ## 罗马尼亚和摩尔多瓦罗马尼亚语地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [罗马尼亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ro_RO/Address.php) 和 [摩尔多瓦罗马尼亚语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ro_MD/Address.php) Address。保留六项加权模板中的四种街道布局，地区词表、县名和邮编按各提供器取值。Rust 用静态数字词表保留 apartmentNumber 的借用返回类型及前导零，先等概率选择一位或两位，再抽数字。楼栋、楼梯单元、楼层及无前缀街名支持 UniqueFaker。v0.x 无等价 Faker 地址代码，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [罗马尼亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ro_RO/Address.php) 和 [摩尔多瓦罗马尼亚语](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ro_MD/Address.php) Address。保留六项加权模板中的四种街道布局，地区词表、县名和邮编按各提供器取值。Rust 用静态数字词表保留 apartmentNumber 的借用返回类型及前导零，先等概率选择一位或两位，再抽数字。楼栋、楼梯单元、楼层及无前缀街名支持 UniqueFaker。v0.x 无等价 Faker 地址代码。
 
 隔离基线 `db6a6fc5`。按 PHP 反射逐项核对 20 份共用及独立词表和模板，并核对数字池覆盖一位和两位模板。256 个固定 PHP 样本通过格式与字段核验。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 258 行，含三语共用示例。回归覆盖四种布局、六位和四位邮编、县字段适用范围、楼梯单元唯一值耗尽及新加坡既有公寓号入口。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1543,7 +1543,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、107 项 Faker、49 项 Se
 
 ## 克罗地亚和斯洛文尼亚地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [克罗地亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hr_HR/Address.php) 和 [斯洛文尼亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sl_SI/Address.php) Address。两地按原序保留街道、城市和国家词表。克罗地亚使用五位邮编及街道查询入口。斯洛文尼亚保留尾数为零的四位邮编、加权门牌模板及完整地址里的两处字面 `\n`。Rust 直接采样固定名称，复用已有地址模板和 UniqueFaker。v0.x 无等价 Faker 地址代码，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [克罗地亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hr_HR/Address.php) 和 [斯洛文尼亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sl_SI/Address.php) Address。两地按原序保留街道、城市和国家词表。克罗地亚使用五位邮编及街道查询入口。斯洛文尼亚保留尾数为零的四位邮编、加权门牌模板及完整地址里的两处字面 `\n`。Rust 直接采样固定名称，复用已有地址模板和 UniqueFaker。v0.x 无等价 Faker 地址代码。
 
 隔离基线 `24206956`。按 PHP 反射逐项核对 15 份词表和模板，验证 256 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 258 行，含三语共用示例。回归覆盖当地邮编、斯洛文尼亚字面分隔符、克罗地亚 street 入口及两地 cityName。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1553,7 +1553,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、108 项 Faker、49 项 Se
 
 ## 立陶宛和拉脱维亚地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [立陶宛](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/lt_LT/Address.php) 和 [拉脱维亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/lv_LV/Address.php) Address。保留立陶宛三种布局和 LT- 邮编、拉脱维亚带 LV- 邮编和地区／城市后缀的布局，以及各地街道、城市和地区词表。Rust 复用模板和现有 Result 型 regionSuffix、street 与 municipality，继续支持菲律宾的 municipality。v0.x 无等价 Faker 地址实现，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [立陶宛](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/lt_LT/Address.php) 和 [拉脱维亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/lv_LV/Address.php) Address。保留立陶宛三种布局和 LT- 邮编、拉脱维亚带 LV- 邮编和地区／城市后缀的布局，以及各地街道、城市和地区词表。Rust 复用模板和现有 Result 型 regionSuffix、street 与 municipality，继续支持菲律宾的 municipality。v0.x 无等价 Faker 地址实现。
 
 隔离基线 `d4944b8b`。按 PHP 反射逐项核对 23 份词表和模板，验证 256 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 258 行，含三语共用示例。回归覆盖立陶宛三种地址布局、拉脱维亚格式、地区后缀唯一值耗尽、市镇的地区边界及菲律宾既有调用。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1563,7 +1563,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、109 项 Faker、49 项 Se
 
 ## 亚美尼亚和格鲁吉亚地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [亚美尼亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hy_AM/Address.php) 和 [格鲁吉亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ka_GE/Address.php) Address。保留亚美尼亚以地区开头、以 00 开头的邮编结束的布局，以及格鲁吉亚八种布局、独立城市名和地区属格。Rust 复用地址模板、现有地区及街道方法，regionGenitiveForm 返回 Result 并支持 UniqueFaker。v0.x 无等价 Faker 地址实现，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [亚美尼亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hy_AM/Address.php) 和 [格鲁吉亚](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ka_GE/Address.php) Address。保留亚美尼亚以地区开头、以 00 开头的邮编结束的布局，以及格鲁吉亚八种布局、独立城市名和地区属格。Rust 复用地址模板、现有地区及街道方法，regionGenitiveForm 返回 Result 并支持 UniqueFaker。v0.x 无等价 Faker 地址实现。
 
 隔离基线 `443571a8`。按 PHP 反射逐项核对 26 份词表和模板，验证 256 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 258 行，含三语共用示例。回归覆盖亚美尼亚邮编、格鲁吉亚八种布局、地区属格唯一值耗尽及地区边界。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1573,7 +1573,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、110 项 Faker、49 项 Se
 
 ## 塞尔维亚和黑山地址
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [塞尔维亚默认](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sr_RS/Address.php)、[西里尔](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sr_Cyrl_RS/Address.php)、[拉丁](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sr_Latn_RS/Address.php) 和[黑山](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/me_ME/Address.php) Address。逐项相同的词表和模板共享，保留两种塞尔维亚文字、黑山本地词表与带空前缀模板的前导空格。黑山本地坐标沿用已实现的 Coordinates 结构和范围。v0.x 无等价 Faker 地址实现，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [塞尔维亚默认](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sr_RS/Address.php)、[西里尔](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sr_Cyrl_RS/Address.php)、[拉丁](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/sr_Latn_RS/Address.php) 和[黑山](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/me_ME/Address.php) Address。逐项相同的词表和模板共享，保留两种塞尔维亚文字、黑山本地词表与带空前缀模板的前导空格。黑山本地坐标沿用已实现的 Coordinates 结构和范围。v0.x 无等价 Faker 地址实现。
 
 隔离基线 `e0962e0b`。按 PHP 反射逐项核对 19 份词表和模板，验证四个地区标识的 512 个固定 PHP 样本。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 516 行，含三语共用示例。回归覆盖默认和显式西里尔、显式拉丁、五位邮编、黑山前导空格及本地坐标范围。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1583,7 +1583,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、111 项 Faker、49 项 Se
 
 ## 匈牙利地址和地区回退
 
-对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [匈牙利 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hu_HU/Address.php) 与 [Factory 的提供器回退](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Factory.php#L36)。匈牙利保留城市权重 3:2:1、四位邮编、门牌尾随句点、补充地址和本地坐标。capital、bigCity、smallerCity 返回 Result 并支持 UniqueFaker。Rust 在构造 Faker 时核对固定 Address 地区列表。缺少本地 Address 时核心地址字段与布局回退 en_US，模板调用人名时仍按原地区选择 Person。v0.x 无等价 Faker 地址实现，固定 Goravel 的编译式装配沿用现有路径。
+对应固定 Laravel 的 [Eloquent 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)，对照 FakerPHP v1.24.1 的 [匈牙利 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/hu_HU/Address.php) 与 [Factory 的提供器回退](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Factory.php#L36)。匈牙利保留城市权重 3:2:1、四位邮编、门牌尾随句点、补充地址和本地坐标。capital、bigCity、smallerCity 返回 Result 并支持 UniqueFaker。Rust 在构造 Faker 时核对固定 Address 地区列表。缺少本地 Address 时核心地址字段与布局回退 en_US，模板调用人名时仍按原地区选择 Person。v0.x 无等价 Faker 地址实现。
 
 隔离基线 `367c0fa2`。PHP 反射核对 14 份匈牙利词表和模板，Address 提供器列表与固定版本目录逐项一致。匈牙利及保加利亚、威尔士、无提供器测试地区共 512 个固定 PHP 样本通过核验。实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force` 写入并按序回读 516 行，含三语共用示例。回归覆盖城市分级、本地补充地址、回退的两种邮编、当地人名及 UniqueFaker 耗尽。Seeder 测试复验 `makeOne`、`makeMany` 和 `lazy`。
 
@@ -1593,7 +1593,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## Address 提供器公开接口与格式总验收
 
-以 `41df93cb` 为隔离基线，复核固定 [Laravel 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)、[FakerPHP v1.24.1 Address 源码](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider)及其 [Factory 回退](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Factory.php#L36)。v0.x 没有等价 Faker 提供器。固定 Goravel 的编译式装配仍由现有 Artisan Seeder 入口覆盖。
+以 `41df93cb` 为隔离基线，复核固定 [Laravel 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)、[FakerPHP v1.24.1 Address 源码](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider)及其 [Factory 回退](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Factory.php#L36)。v0.x 没有等价 Faker 提供器。
 
 - PHP 反射枚举 71 个本地 Address 提供器的 104 种公开方法，去重前共 1,184 个地区与方法组合。Rust 逐项调用均成功。埃及 governorateId 已由身份格式化模块提供，复用地址词表。沙特独立 cityPrefix 在 PHP 因未声明静态属性而报错，OpenRust 保留已记录的回退；完整地址不依赖该入口。
 - 对 472 组可从 PHP 的随机单值词表直接提取的字段各抽样 256 次。所有 Rust 值均在对应词表范围内，空词表的 Rust 字符串约定仍适用。
@@ -1608,7 +1608,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 对应固定 [Laravel 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。重新按 PHP 反射及 Rust 编译后的入口核对 [FakerPHP v1.24.1 电话提供器](https://github.com/FakerPHP/Faker/tree/v1.24.1/src/Faker/Provider)。此前按字面搜索遗漏了宏生成的方法。66 个本地 PhoneNumber 提供器的 56 种方法共 296 个地区与方法组合全部可调用。每组 256 个 Rust 样本的数字与非数字排列均出现在固定 PHP 样本的对应组中。此项复验覆盖默认参数与格式排列，前导零和参数变体继续由已有独立验收覆盖。
 
-对照固定 [马来西亚 Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ms_MY/Miscellaneous.php)，补齐 JPJ 号码和六个组成方法。保留加权模板及前缀、混合大小写、空字母和尾随空格。Rust 使用 Result 表达地区边界，numberSequence 返回 i64，其余组成字段借用静态词表。完整号牌和组成方法均支持 UniqueFaker。v0.x 无等价实现，固定 Goravel 的编译式装配沿用现有入口。
+对照固定 [马来西亚 Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ms_MY/Miscellaneous.php)，补齐 JPJ 号码和六个组成方法。保留加权模板及前缀、混合大小写、空字母和尾随空格。Rust 使用 Result 表达地区边界，numberSequence 返回 i64，其余组成字段借用静态词表。完整号牌和组成方法均支持 UniqueFaker。v0.x 无等价实现。
 
 隔离基线 `64adf162`。逐项核对六份 JPJ 词表和模板，验证 256 个固定 PHP 样本。真实 MySQL 8.4.13 用 `main artisan db:seed --database=mysql --force` 写入并按序回读 257 行，包含一条三语共用示例。回归覆盖号牌格式、空字母和尾随空格、大小写、唯一值耗尽及地区错误。114 项 Faker、49 项 Seeder、两项 MySQL／SQLite 工厂回归、工作区全目标严格 Clippy 和 `./artisan inspire` 通过。三语示例编译、VitePress 构建及 18 项浏览器检查通过。既有 Sanctum 排版差异仅在隔离副本处理。临时 Seeder 已恢复，测试容器已回收。下一批补齐波兰 LicensePlate 的地区及特殊号牌筛选，之后复核 Payment。
 
@@ -1616,7 +1616,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## 波兰车牌及地区筛选
 
-对应固定 [Laravel 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)与 [FakerPHP v1.24.1 波兰 LicensePlate](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pl_PL/LicensePlate.php)。保留 16 个常规省级区域、两类特殊号牌、390 条县及机构条目、重复代码权重和两组尾号正则。先筛选省级区域，再在选定区域筛县。筛选为空或没有匹配时从该级可用项抽取。默认排除特殊号牌，两个 Rust 入口共享 unique 历史。Rust 通过专用 WithOptions 方法及借用切片表达 PHP 可选参数，缓存固定尾号正则。PHP Fixture 显式注册 LicensePlate，Rust 由 pl-PL 选择已编译的提供器。v0.x 无相同实现，固定 Goravel 式应用装配由现有 Artisan 入口验收。
+对应固定 [Laravel 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)与 [FakerPHP v1.24.1 波兰 LicensePlate](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pl_PL/LicensePlate.php)。保留 16 个常规省级区域、两类特殊号牌、390 条县及机构条目、重复代码权重和两组尾号正则。先筛选省级区域，再在选定区域筛县。筛选为空或没有匹配时从该级可用项抽取。默认排除特殊号牌，两个 Rust 入口共享 unique 历史。Rust 通过专用 WithOptions 方法及借用切片表达 PHP 可选参数，缓存固定尾号正则。PHP Fixture 显式注册 LicensePlate，Rust 由 pl-PL 选择已编译的提供器。v0.x 无相同实现。
 
 隔离基线 `869b3b01`。按 PHP 反射核对全部地区、代码、县名和尾号模板的顺序及重复项。448 个固定 PHP 样本验证七组筛选。实际 MySQL 8.4.13 用 `main artisan db:seed --database=mysql --force` 写入并按序回读 449 行，包含三语共用示例。覆盖普通号牌、两种县码长度、军用、警务、禁用特殊号牌、空筛选及无匹配回退。115 项 Faker、49 项 Seeder、两项 MySQL／SQLite 工厂回归、严格 Clippy 和 `./artisan inspire` 通过。三语示例编译、VitePress 构建和 18 项浏览器检查通过。已有 Sanctum 排版差异仅在隔离副本处理。临时 Seeder 已恢复，测试容器已回收。05-04 下一批复核 Payment 的实际地区入口与行为。
 
@@ -1624,7 +1624,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## Payment 地区回退与奥地利旧别名
 
-对应固定 [Laravel 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)、[FakerPHP v1.24.1 提供器回退](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Factory.php#L36)、[美国 Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_US/Payment.php)及 [at_AT 别名](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/at_AT/Payment.php)。缺少本地 Payment 时，普通账号和路由号选择 en_US 提供器。存在本地 Payment 时按其自身能力提供入口。旧版 at_AT 从 de_AT 继承账号和 VAT，Rust 保留原地区标识，复用相同格式。缺少本地提供器的账号沿用美国无参数契约，Rust 使用显式默认参数并拒绝不适用的覆盖值。v0.x 无等价实现，固定 Goravel 的编译式装配由现有 Seeder 入口覆盖。
+对应固定 [Laravel 工厂定义](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)、[FakerPHP v1.24.1 提供器回退](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Factory.php#L36)、[美国 Payment](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/en_US/Payment.php)及 [at_AT 别名](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/at_AT/Payment.php)。缺少本地 Payment 时，普通账号和路由号选择 en_US 提供器。存在本地 Payment 时按其自身能力提供入口。旧版 at_AT 从 de_AT 继承账号和 VAT，Rust 保留原地区标识，复用相同格式。缺少本地提供器的账号沿用美国无参数契约，Rust 使用显式默认参数并拒绝不适用的覆盖值。v0.x 无等价实现。
 
 按 PHP 反射核对 51 个本地 Payment 提供器的 22 种公开生成方法，434 个地区和方法组合在 PHP、Rust 均可调用。Rust 另复验 en_CA、ja_JP、zz_ZZ 三个回退地区共 27 个组合。美国路由校验助手继续由已提交的 Seeder 回归单独核对。该矩阵验证默认参数的可调用性，信用卡和机构词表等沿用此前独立验收。
 
@@ -1634,7 +1634,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## Seeder 批量赋值保护
 
-固定 Laravel 的 [Seeder 文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/seeding.md)及 [SeedCommand::handle](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/Seeds/SeedCommand.php#L88)要求填充期间停用模型批量赋值保护。此前 OpenRust 在普通 Seeder 中执行 Eloquent 写入时仍会拒绝受保护的属性。本批在共用 Seeder 入口进入任务局部作用域，子 Seeder 继承该作用域，属性修改器和类型转换照常运行。命令返回后保护恢复，独立启动的 Tokio 任务保留自身状态。核对旧版 `6d1a8192` 的 Seeder 和迁移用例，编译注册与顺序执行沿用现有接线，并参考固定 [Goravel Seeder](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/database/seeder/seeder.go)。
+固定 Laravel 的 [Seeder 文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/seeding.md)及 [SeedCommand::handle](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Console/Seeds/SeedCommand.php#L88)要求填充期间停用模型批量赋值保护。此前 OpenRust 在普通 Seeder 中执行 Eloquent 写入时仍会拒绝受保护的属性。本批在共用 Seeder 入口进入任务局部作用域，子 Seeder 继承该作用域，属性修改器和类型转换照常运行。命令返回后保护恢复，独立启动的 Tokio 任务保留自身状态。核对旧版 `6d1a8192` 的 Seeder 和迁移用例，编译注册与顺序执行沿用现有接线，并参考固定 。
 
 隔离基线 `707c293c`。Rust 1.94.0 格式和全工作区全目标严格 Clippy 通过。49 项 Seeder 回归和两项 MySQL／SQLite 工厂回归通过，覆盖批量生成、关系、状态、回调、连接选择、子 Seeder、命令成功和失败后的保护恢复，以及独立任务仍拒绝受保护属性。实际 `main artisan db:seed --database=mysql --class=GuardedSeeder --force` 在 MySQL 8.4.13 写入子 Seeder 的受保护字段，回读 `GUARDED` 验证修改器生效。重复执行退出 1，原有记录仍为一条。实际编译并运行了三语共用 CatalogSeeder 示例，连续两次执行后回读一条预期记录。`./artisan inspire`、三语 VitePress 构建和根路径及 `/docs/` 的 18 项浏览器检查通过。既有 Sanctum 排版差异仅在隔离副本处理。宿主默认 Rust 1.99.1 的附加尝试遇到两条既有 lint，库内验收采用规范指定的 Rust 1.94.0。
 
@@ -1644,7 +1644,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## Seeder 共享参数与调用模式
 
-对照固定 [Laravel Seeder 调用实现](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Seeder.php#L43)、[Seeder 参数测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseSeederTest.php#L77)及[调用其他 Seeder](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/seeding.md#calling-additional-seeders)。Laravel 接受单个类或类列表，并将参数传给每个类，成功后才记入已调用集合。Rust 通过 `callWithMany`、`callSilentWith` 和 `callOnceWith` 表达可选参数组合，保留原有签名。每个子上下文借用同一个只读 Record。调用历史仍属于单次命令，避免独立应用和并发命令共享状态。旧版仅注册单个编译种子函数。固定 [Goravel Seeder](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/database/seeder/seeder.go) 用于参考编译注册与顺序调用。
+对照固定 [Laravel Seeder 调用实现](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Seeder.php#L43)、[Seeder 参数测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseSeederTest.php#L77)及[调用其他 Seeder](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/seeding.md#calling-additional-seeders)。Laravel 接受单个类或类列表，并将参数传给每个类，成功后才记入已调用集合。Rust 通过 `callWithMany`、`callSilentWith` 和 `callOnceWith` 表达可选参数组合，保留原有签名。每个子上下文借用同一个只读 Record。调用历史仍属于单次命令，避免独立应用和并发命令共享状态。旧版仅注册单个编译种子函数。固定  用于参考编译注册与顺序调用。
 
 隔离基线 `96a404c8`。用 PHP 8.5 运行固定 Seeder 类的调用探针，验证共享参数、仅一次调用跳过已成功类、失败停止余项和重试。同一场景经 OpenRust Artisan 分别在 MySQL 8.4.13 和 SQLite 验证，覆盖静默输出、同类两个名称只调用一次、失败后重试、普通调用仍可再次执行及命令间历史隔离。49 项 Seeder、两项 MySQL／SQLite 工厂回归、Rust 1.94.0 格式和工作区全目标严格 Clippy 通过。隔离副本处理已有 Sanctum 排版差异。
 
@@ -1654,7 +1654,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## 工厂单次属性与批量生命周期
 
-对照固定 [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L325)、[工厂测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L193)和[用工厂创建模型](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#creating-models-using-factories)。Laravel 将调用传入的属性映射或闭包追加为最后一个状态。Rust 延续 `rawWithState` 的命名，单模型用 `FnOnce`，计数工厂用 `FnMut` 逐条计算。属性映射复用相同路径，父键及延迟属性在覆盖之后解析。计数创建沿用整批构造、逐条写模型与关系、整批触发 `afterCreating` 的顺序。`lazy` 在等待结果时解析连接并执行创建，可重复调用。旧版同名工厂只构造查询，当前 Seeder 沿用参考固定 Goravel 的编译注册接线。
+对照固定 [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L325)、[工厂测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L193)和[用工厂创建模型](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#creating-models-using-factories)。Laravel 将调用传入的属性映射或闭包追加为最后一个状态。Rust 延续 `rawWithState` 的命名，单模型用 `FnOnce`，计数工厂用 `FnMut` 逐条计算。属性映射复用相同路径，父键及延迟属性在覆盖之后解析。计数创建沿用整批构造、逐条写模型与关系、整批触发 `afterCreating` 的顺序。`lazy` 在等待结果时解析连接并执行创建，可重复调用。旧版同名工厂只构造查询。
 
 隔离基线 `b69da0a4`。Rust 1.94.0 格式和工作区严格 Clippy、49 项 Seeder 与 2 项 MySQL／SQLite 工厂回归通过。复验单条及批量临时属性、父键覆盖跳过额外写入、重复使用同一工厂、批量回调顺序及 `afterMaking` 失败时未写入目标表。既有 Sanctum 排版差异仅在隔离副本处理。
 
@@ -1664,7 +1664,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## 带显式父模型的工厂末尾状态
 
-对照固定 [Laravel Factory 的属性累积](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L555)、[工厂回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L193)及[用工厂创建模型](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#creating-models-using-factories)。`makeWithParentState`、`createWithParentState`、`createQuietlyWithParentState` 将借用的父模型和当前累积属性交给末尾回调，之后解析延迟属性及关联键。单条使用 `FnOnce`，批量使用 `FnMut` 逐条计算，`On` 变体显式指定连接。仅提供父模型不会填写外键。映射继续用于 `insertWithParent` 和 `lazyWithParent`，对应上游这两个入口接受数组。旧版工厂用于查询构造，固定 [Goravel 工厂](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)提供类型化调用，现有 Seeder 装配可直接承接。
+对照固定 [Laravel Factory 的属性累积](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L555)、[工厂回归](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L193)及[用工厂创建模型](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#creating-models-using-factories)。`makeWithParentState`、`createWithParentState`、`createQuietlyWithParentState` 将借用的父模型和当前累积属性交给末尾回调，之后解析延迟属性及关联键。单条使用 `FnOnce`，批量使用 `FnMut` 逐条计算，`On` 变体显式指定连接。仅提供父模型不会填写外键。映射继续用于 `insertWithParent` 和 `lazyWithParent`，对应上游这两个入口接受数组。旧版工厂用于查询构造，固定 提供类型化调用，现有 Seeder 装配可直接承接。
 
 隔离基线 `995377df`。49 项 Seeder、2 项 MySQL／SQLite 工厂回归、Rust 1.94.0 格式和全工作区全目标严格 Clippy 通过。覆盖单条和批量、末尾回调读到配置状态、覆盖延迟父键、无额外父记录、静默创建和模型事件恢复、保留父模型给 `afterCreating` 以及 `lazyWithParent` 重复调用。既有 Sanctum 排版差异仅在隔离副本处理。
 
@@ -1674,7 +1674,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## 工厂发现、扩展和固定用例对照
 
-[用例对照表](test-matrix.md)覆盖固定 Factory 的 70 个命名用例和 Seeder 的五个命名用例，逐组列出 OpenRust 的相应入口、回归和待补组合。以固定 [Laravel 工厂发现与动态扩展](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L713) 为行为索引，Rust 用 `FactoryDefinition::Model` 和 `HasFactory` 在编译期绑定模型，用可导入的扩展 trait 定义可链式调用的方法。旧版 factory 负责查询构造，旧 Seeder 采用编译注册。固定 [Goravel 工厂契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)也由代码提供类型化调用。
+[用例对照表](test-matrix.md)覆盖固定 Factory 的 70 个命名用例和 Seeder 的五个命名用例，逐组列出 OpenRust 的相应入口、回归和待补组合。以固定 [Laravel 工厂发现与动态扩展](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L713) 为行为索引，Rust 用 `FactoryDefinition::Model` 和 `HasFactory` 在编译期绑定模型，用可导入的扩展 trait 定义可链式调用的方法。旧版 factory 负责查询构造，旧 Seeder 采用编译注册。固定 也由代码提供类型化调用。
 
 隔离基线 `942819b2`。实编译发现 `make:factory --model=User` 生成的代码无法访问默认私有模型模块，且公开工厂会泄露 crate 内模型关联类型。将应用的 User 模块与生成工厂的可见性限定为 crate 内，使生成入口能直接使用应用默认模型。实际生成 `Fleet/Flight`、推断模型的 `Fleet/FlightFactory` 及显式绑定 User 的 `Fleet/RouteFactory`，编译后确认两种工厂模型分别绑定预期 Rust 类型。三语共用扩展示例随应用编译，用真实 `main artisan db:seed --database=mysql --force` 在 MySQL 8.4.13 回读两条 `scheduled`。
 
@@ -1684,7 +1684,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## JSON Pivot 与子关系默认属性
 
-对照固定 Laravel [JSON Pivot 用例](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L568)、[关系默认属性用例](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L1067)及[多对多工厂关系文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#many-to-many-relationships)。Rust 用 `Value::Json` 传递结构化值，`Value::Null` 表达 SQL NULL，自定义 Pivot 由 `withPivot` 选择属性并声明转换。通过 `FactoryChild` 和具名关系装配继续复用现有默认属性、显式状态和关系键的顺序。旧版 `pivot_writes.rs` 已有类型化中间表写入，工厂仍属查询构造。Goravel 的[类型化工厂契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)作为装配参考。
+对照固定 Laravel [JSON Pivot 用例](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L568)、[关系默认属性用例](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L1067)及[多对多工厂关系文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#many-to-many-relationships)。Rust 用 `Value::Json` 传递结构化值，`Value::Null` 表达 SQL NULL，自定义 Pivot 由 `withPivot` 选择属性并声明转换。通过 `FactoryChild` 和具名关系装配继续复用现有默认属性、显式状态和关系键的顺序。旧版 `pivot_writes.rs` 已有类型化中间表写入，工厂仍属查询构造。
 
 隔离基线 `6e029173`。MySQL 8.4.13 回归验证共享 JSON、逐条属性推断数量、嵌套 JSON、SQL NULL、自定义 Pivot 转换和重新加载。MySQL 与 SQLite 工厂回归新增 HasOne 和 MorphMany 各自的默认值与覆盖路径，核对最终外键及多态标识。49 项 Seeder、两项双库工厂回归、Rust 1.94.0 格式及全工作区全目标严格 Clippy 通过。既有 Sanctum 格式差异仅在隔离副本处理。
 
@@ -1694,7 +1694,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## 配置回调、推断关系序列及回收池
 
-对照固定 Laravel 的[配置回调移除](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L321)、[推断关系的逐条状态](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L791)、[回收池与子模型归属](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L881)，以及[工厂关系文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-relationships)。Rust 以 `FactoryDefinition::configure` 装配回调，将类型化子工厂的 `forEachSequence` 交给 `hasInferred`，并通过按类型的 `recycle` 与 `recycleMany` 维护候选池。旧版同名工厂用于查询，固定 [Goravel 工厂契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)作为编译期装配参考。
+对照固定 Laravel 的[配置回调移除](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L321)、[推断关系的逐条状态](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L791)、[回收池与子模型归属](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Database/DatabaseEloquentFactoryTest.php#L881)，以及[工厂关系文档](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#factory-relationships)。Rust 以 `FactoryDefinition::configure` 装配回调，将类型化子工厂的 `forEachSequence` 交给 `hasInferred`，并通过按类型的 `recycle` 与 `recycleMany` 维护候选池。旧版同名工厂用于查询，固定 作为编译期装配参考。
 
 隔离基线 `73575b78`。MySQL 8.4.13／SQLite 验证具名工厂移除所选阶段的回调、新构建器仍执行原配置、关系按输入顺序写入，以及回收池按类型选择和空池回退。父工厂新建子模型后，原有子模型继续指向原父键。49 项 Seeder、两项双库工厂、Rust 1.94.0 格式及全工作区全目标严格 Clippy 通过。既有 Sanctum 排版差异仅在隔离树处理。
 
@@ -1704,7 +1704,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## Faker 随机种子与应用隔离
 
-对照固定 [FakerPHP Generator::seed](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Generator.php#L685)和 [Laravel 工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。固定 PHP 8.5 探针运行该方法，重复种子重放相同整数序列，更换种子产生不同序列。Rust 让每个 Faker 实例持有随机序列，以隔离不同应用、语言及独立生成器。工厂仍从所选连接所属应用获取单独绑定的 Faker。区域词表、正则及 fake-rs 回退都从该序列取样。Rust RNG 与 PHP MT 产生的具体值有差异。尚未设种子时走原有随机路径，显式设种子后只在抽样时同步访问该实例的随机状态。跨任务共享实例的结果顺序取决于调度，重放依赖相同调用顺序及输入，带相对时间的格式还依赖时钟。文件取样在设种子后按文件名排序，下载临时文件继续独立生成名称。旧版同名工厂为查询构造，Goravel 式编译装配无需改动。
+对照固定 [FakerPHP Generator::seed](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Generator.php#L685)和 [Laravel 工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。固定 PHP 8.5 探针运行该方法，重复种子重放相同整数序列，更换种子产生不同序列。Rust 让每个 Faker 实例持有随机序列，以隔离不同应用、语言及独立生成器。工厂仍从所选连接所属应用获取单独绑定的 Faker。区域词表、正则及 fake-rs 回退都从该序列取样。Rust RNG 与 PHP MT 产生的具体值有差异。尚未设种子时走原有随机路径，显式设种子后只在抽样时同步访问该实例的随机状态。跨任务共享实例的结果顺序取决于调度，重放依赖相同调用顺序及输入，带相对时间的格式还依赖时钟。文件取样在设种子后按文件名排序，下载临时文件继续独立生成名称。旧版同名工厂为查询构造。
 
 隔离基线 `531f60ee`。10 个 locale 的混合 formatter 回归验证重设相同种子、不同种子、实例交错、默认熵重置入口及单独的 uniqueness 历史。两次同进程 Artisan 应用调用验证语言别名共用序列、不同语言和应用各自推进。Rust 1.94.0 格式、全工作区全目标严格 Clippy、50 项 Seeder 与两项 MySQL／SQLite 工厂回归通过。既有 Sanctum 排版差异仅在隔离副本处理。
 
@@ -1714,7 +1714,7 @@ Rust 1.94.0 格式、工作区全目标严格 Clippy、113 项 Faker、49 项 Se
 
 ## 05-04 恢复复验：预构造与延迟写入
 
-隔离基线 `185501c1`。按固定 Laravel 的 [Factory 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L357)及[使用工厂创建模型](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#creating-models-using-factories)复验已提交的入口。固定 Goravel 继续作为编译装配参考。v0.x 同名代码用于构造查询。三语示例同时取得单条和批量回调的 Future，再等待其完成并检查保存状态。Laravel 在调用闭包时同步写入，Rust 在等待 Future 时开始异步写入。
+隔离基线 `185501c1`。按固定 Laravel 的 [Factory 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L357)及[使用工厂创建模型](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#creating-models-using-factories)复验已提交的入口。v0.x 同名代码用于构造查询。三语示例同时取得单条和批量回调的 Future，再等待其完成并检查保存状态。Laravel 在调用闭包时同步写入，Rust 在等待 Future 时开始异步写入。
 
 实际 MySQL 8.4.13 `main artisan db:seed --database=mysql --force` 验证预构造不写入目标表，`makeOne` 保留批量数量，两次默认 `makeMany` 依次返回两条和一条，逐条覆盖保留顺序，显式零数量返回空集合。调用两种 `lazy` 回调并取得 Future 后仍为零行。两次批量与两次单条执行后按主键核对四条批量与两条单条记录。三语共享示例在同一真实 Seeder 内运行，再新增六条。
 
@@ -1722,7 +1722,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、50 项 Seeder、MySQL 和 SQLit
 
 ## Faker 自定义提供器和具名格式化
 
-对照固定 Laravel [模型工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)和 FakerPHP v1.24.1 [Generator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Generator.php#L600)。PHP 8.5 探针验证后注册提供器优先、大小写无关、旧回调保留、生成器方法优先、参数传递、模板展开及未知名称。旧版查询工厂没有 Faker 提供器。固定 Goravel 继续作为编译式装配参考。
+对照固定 Laravel [模型工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)和 FakerPHP v1.24.1 [Generator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Generator.php#L600)。PHP 8.5 探针验证后注册提供器优先、大小写无关、旧回调保留、生成器方法优先、参数传递、模板展开及未知名称。旧版查询工厂没有 Faker 提供器。
 
 Rust 通过 `FakerProvider::formatter` 注册线程安全的 Rust 回调，`addProvider` 将一组回调写入当前生成器。调用在释放注册表读锁后执行，可继续调用同一生成器。具名 `format` 和 `parse` 共用解析路径，回调接收类型化 `Value` 参数，错误经 `DatabaseResult` 传播。已有类型化内置方法保留直接调用。其中台湾英语公司模板会从同一生成器查找 `lastNameEn`，无提供器时保持原有错误，回调失败或返回非文本时返回错误。
 
@@ -1732,7 +1732,7 @@ Rust 通过 `FakerProvider::formatter` 注册线程安全的 Rust 回调，`addP
 
 ## Faker 具名 formatter 的去重与修饰器
 
-对照固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)和 FakerPHP v1.24.1 的 [UniqueGenerator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/UniqueGenerator.php#L63)、[ChanceGenerator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/ChanceGenerator.php#L48)及 [ValidGenerator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/ValidGenerator.php#L59)。PHP 8.5 探针验证了按调用拼写保存历史、值的类型差异、重置、跳过 optional 的方法解析，以及 unique 和 valid 到达上限时的取样次数。v0.x 的同名工厂属于查询构造，固定 Goravel 工厂实现继续作为编译式装配参考。
+对照固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)和 FakerPHP v1.24.1 的 [UniqueGenerator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/UniqueGenerator.php#L63)、[ChanceGenerator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/ChanceGenerator.php#L48)及 [ValidGenerator](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/ValidGenerator.php#L59)。PHP 8.5 探针验证了按调用拼写保存历史、值的类型差异、重置、跳过 optional 的方法解析，以及 unique 和 valid 到达上限时的取样次数。v0.x 的同名工厂属于查询构造。
 
 Rust 复用现有的重试循环，按调用拼写维护具名历史，并用带类型的样本键保留整数、文本、字节及 JSON 结构。参数变化和重新注册提供器继续使用同一拼写的历史。查找和生成在去重锁外执行，结果在锁内登记。类型化调用继续使用自己的历史，重置同时清空两类历史。具名调用可通过已有的闭包式 `optional` 和 `valid` 传入，回调错误直接传播。
 
@@ -1744,7 +1744,7 @@ Rust 复用现有的重试循环，按调用拼写维护具名历史，并用带
 
 ## Faker 数字与模式 formatter 的具名参数
 
-对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的 [Generator 数字入口](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Generator.php#L869)、[Number](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Core/Number.php)、[基础模板提供器](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L437)和 Address、Miscellaneous 提供器。v0.x 的同名实现用于查询构造，固定 Goravel 工厂契约继续作为编译装配参考。
+对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。对照 FakerPHP v1.24.1 的 [Generator 数字入口](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Generator.php#L869)、[Number](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Core/Number.php)、[基础模板提供器](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php#L437)和 Address、Miscellaneous 提供器。v0.x 的同名实现用于查询构造。
 
 具名调度复用 Rust 的数字、坐标和替换模板实现。生成器自有数字方法优先于同名提供器，提供器默认方法仍可覆盖。`format` 和 `getFormatter` 使用同一套位置参数处理，省略值采用固定版默认值，显式空值按方法处理。Rust 校验参数类型、整数转换范围与有参数方法的最大参数数量，通过 `DatabaseResult` 返回失败。PHP 8.5 探针经固定 Generator 实际调用，核对反向区间、严格位数、非零数字、默认参数、空值、生成器优先级、格式模板与位数错误。
 
@@ -1754,7 +1754,7 @@ Rust 复用现有的重试循环，按调用拼写维护具名历史，并用带
 
 ## Faker 限定扩展名及修饰器组合
 
-对照固定 Laravel 的工厂数据生成章节及固定上游 Faker 的 Generator::getFormatter、Generator::ext 和 ContainerBuilder 默认扩展映射。v0.x 查询工厂没有 Faker 扩展，编译式装配沿用固定 Goravel 工厂契约。PHP 8.5 探针运行固定 Generator 和数字扩展，验证限定名参数、方法大小写、扩展 ID 区分大小写、未知扩展和缺少方法。使用固定修饰器复验限定名称的 unique、optional 和 valid 路径。
+对照固定 Laravel 的工厂数据生成章节及固定上游 Faker 的 Generator::getFormatter、Generator::ext 和 ContainerBuilder 默认扩展映射。v0.x 查询工厂没有 Faker 扩展。PHP 8.5 探针运行固定 Generator 和数字扩展，验证限定名参数、方法大小写、扩展 ID 区分大小写、未知扩展和缺少方法。使用固定修饰器复验限定名称的 unique、optional 和 valid 路径。
 
 Rust 在生成器实例内注册扩展，由 ext 返回已绑定句柄。限定名称直接查扩展，未知扩展和未知方法分别通过 DatabaseResult 返回。具名生成器方法调用对应扩展，已有类型化方法保留直接调用。已解析回调和扩展句柄保留取得时的实现，下一次按名称调用可看到新注册。Rust 的具名去重继续按完整名称保存历史，上游 PHP 代理按被调用的方法名称保存历史。三语正文统一上游称谓，保留来源链接。
 
@@ -1766,7 +1766,7 @@ Rust 在生成器实例内注册扩展，由 ext 返回已绑定句柄。限定�
 
 ## 工厂序列读取当前属性与父模型
 
-固定 Laravel Sequence::__invoke 将当前索引和长度、状态累积属性及可选父模型传入所选闭包，成功返回后推进索引。PHP 8.5 探针运行固定 Sequence 源码，复验数组和闭包交替、当前属性、父模型、索引和序列长度。v0.x 同名工厂用于查询构造，既有编译式装配沿用固定 Goravel 工厂参考。
+固定 Laravel Sequence::__invoke 将当前索引和长度、状态累积属性及可选父模型传入所选闭包，成功返回后推进索引。PHP 8.5 探针运行固定 Sequence 源码，复验数组和闭包交替、当前属性、父模型、索引和序列长度。v0.x 同名工厂用于查询构造。
 
 Rust 以 sequenceWithState 和 sequenceWithParent 延续类型化闭包接口。序列在其状态声明位置读取已合并属性，后续状态、显式调用覆盖与延迟属性仍按各自阶段处理。父模型通过现有类型化借用传入，类型不匹配或缺失时为 None。闭包无可恢复错误返回，原子递增在调用前分配索引。普通序列、属性映射序列与交叉组合继续共用原来的索引和批次数量机制。PHP 可在一个序列中混合映射和闭包，Rust 的闭包按索引选择下一组属性，映射条目的批次长度由 forEachSequence 设定。
 
@@ -1778,7 +1778,7 @@ Rust 以 sequenceWithState 和 sequenceWithParent 延续类型化闭包接口。
 
 ## 工厂混合序列条目
 
-对照固定 Laravel Sequence::__invoke 和 Factory::forEachSequence。PHP 8.5 探针运行固定 Sequence，读取混合映射和闭包，并核对重复周期、递增索引、父模型和条目计数。v0.x 的查询工厂没有此机制，固定 Goravel 继续作为编译式装配参考。
+对照固定 Laravel Sequence::__invoke 和 Factory::forEachSequence。PHP 8.5 探针运行固定 Sequence，读取混合映射和闭包，并核对重复周期、递增索引、父模型和条目计数。v0.x 的查询工厂没有此机制。
 
 Rust 以 FactorySequence 表达静态映射和类型化闭包。sequenceEntries 保留原批次设置，forEachSequenceEntries 按条目数设置批次。回调读取绝对索引、条目数、当前属性和相应类型的可选父模型。条目在原状态顺序点执行，计数工厂复用同一状态。空条目不追加状态，计数入口产生零条；这沿用 Rust 现有空映射序列的行为。Laravel 的序列对象由回调接收，Rust 提供只读的位置与条目数量，并在并行运行前分配索引。
 
@@ -1790,7 +1790,7 @@ Rust 以 FactorySequence 表达静态映射和类型化闭包。sequenceEntries 
 
 ## Faker 日期、版本与临时文件扩展
 
-对照固定 Laravel 的工厂数据生成和上游 Faker v1.24.1 的 DateTimeExtension、Core/Version 和 Core/File。PHP 8.5 探针使用实际固定类，确认纪元日期、格式标记、显式时区、版本号边界及两类元数据形状和空临时文件生命周期。v0.x 只有查询工厂，固定 Goravel 仍作为编译装配参考。
+对照固定 Laravel 的工厂数据生成和上游 Faker v1.24.1 的 DateTimeExtension、Core/Version 和 Core/File。PHP 8.5 探针使用实际固定类，确认纪元日期、格式标记、显式时区、版本号边界及两类元数据形状和空临时文件生命周期。v0.x 只有查询工厂。
 
 Rust 复用现有 PHP 日期格式化、时间上界解析和时区能力。新增具名日期与时间、Unix 秒、日期部件和时区调用。具名 dateTime 与 dateTimeAD 使用 RFC 3339 文本承载时间及偏移。SemVer 根据两个布尔标记选择是否生成预发行与构建信息，沿用当前生成器的 RNG。filePath 用已有 tempfile 原子创建空文件，成功后将路径交给调用方，路径保留至调用方删除，文件系统错误保留原因。具名方法只返回可表示为 UTF-8 的路径。
 
@@ -1802,7 +1802,7 @@ Rust 复用现有 PHP 日期格式化、时间上界解析和时区能力。新�
 
 ## Faker DateTime 区间与相对周期
 
-对应固定 Laravel 工厂数据生成和固定上游 Faker DateTimeExtension。PHP 8.5 探针运行固定 Core/DateTime、Number 和 Generator，验证等端点、可用时区、周一、本月首日、年初及十年和百年边界，以及反向端点报错。v0.x 的同名工厂用于查询构造，固定 Goravel 继续作为编译装配参考。
+对应固定 Laravel 工厂数据生成和固定上游 Faker DateTimeExtension。PHP 8.5 探针运行固定 Core/DateTime、Number 和 Generator，验证等端点、可用时区、周一、本月首日、年初及十年和百年边界，以及反向端点报错。v0.x 的同名工厂用于查询构造。
 
 具名 DateTimeExtension 接入 dateTimeBetween、dateTimeInInterval 及本周、本月、本年、十年和百年范围。以同一参考时间解析范围端点，端点按应用时区解释。区间复用现有相对时间解析，可向过去取样。输出 RFC 3339 文本，显式时区用于渲染偏移。具名周期跟随上游扩展的日历边界，既有类型化周期继续沿用其对应的旧提供器行为。
 
@@ -1814,7 +1814,7 @@ Rust 复用现有 PHP 日期格式化、时间上界解析和时区能力。新�
 
 ## Faker 集合抽样和洗牌的具名参数
 
-固定 Laravel 的工厂数据生成使用上游 Faker。对照固定 v1.24.1 Base 的 randomElement、randomElements、randomKey、shuffle、shuffleArray、shuffleString 和 passthrough。PHP 8.5 探针用实际 Base 验证默认和空集合、关联键、重复项、超量错误及带 mbstring 的 UTF-8 洗牌。v0.x 的工厂属于查询构造，固定 Goravel 继续作为编译装配参考。
+固定 Laravel 的工厂数据生成使用上游 Faker。对照固定 v1.24.1 Base 的 randomElement、randomElements、randomKey、shuffle、shuffleArray、shuffleString 和 passthrough。PHP 8.5 探针用实际 Base 验证默认和空集合、关联键、重复项、超量错误及带 mbstring 的 UTF-8 洗牌。v0.x 的工厂属于查询构造。
 
 Rust 在已有类型化生成器上接入具名 Value 参数。JSON 对象保留文本键，数组索引以整数返回，多项抽样和洗牌返回 JSON 列表。文本洗牌按 Unicode 码点工作，Rust 字符串输入为 UTF-8。具名调用不接受 PHP 枚举类名或 Traversable 对象，调用方先提供 JSON 元素。重复抽样的分配容量错误转为 DatabaseResult。整单元仍需核对尚未接入的具名方法和剩余兼容边界。
 
@@ -1826,7 +1826,7 @@ Artisan inspire、VitePress 和 18 项浏览器检查通过。临时 Seeder 已�
 
 ## Faker 文本、网络与 User Agent 的具名参数
 
-对照固定 Laravel 工厂数据生成章节和上游 Faker v1.24.1 的 Lorem、Text、Internet 与 UserAgent。PHP 8.5 探针实际运行固定 Lorem 和 Internet，核对省略和空值、固定词数、列表和文本形式、密码长度、IP 格式及短文本错误。v0.x 同名工厂仅用于查询构造，固定 Goravel 继续作为编译装配参考。
+对照固定 Laravel 工厂数据生成章节和上游 Faker v1.24.1 的 Lorem、Text、Internet 与 UserAgent。PHP 8.5 探针实际运行固定 Lorem 和 Internet，核对省略和空值、固定词数、列表和文本形式、密码长度、IP 格式及短文本错误。v0.x 同名工厂仅用于查询构造。
 
 | 接口组 | 本批具名接口 | 验收边界 |
 | --- | --- | --- |
@@ -1843,7 +1843,7 @@ Artisan inspire、VitePress 和 18 项浏览器检查通过。临时 Seeder 已�
 
 ## Faker 地址、姓名和支付的地区具名调度
 
-对照固定 Laravel 工厂数据生成及上游 Faker v1.24.1 的 Address、Person、Payment 和地区提供器。PHP 8.5 实跑日本都道府县、马来西亚州邮编、俄语女性姓氏、信用卡分隔符、德国 IBAN 账户前缀及英国政府 VAT。固定法国 Company 的 SIREN 默认格式保留分组空格。v0.x 同名工厂为查询构造，编译式装配仍参考固定 Goravel。
+对照固定 Laravel 工厂数据生成及上游 Faker v1.24.1 的 Address、Person、Payment 和地区提供器。PHP 8.5 实跑日本都道府县、马来西亚州邮编、俄语女性姓氏、信用卡分隔符、德国 IBAN 账户前缀及英国政府 VAT。固定法国 Company 的 SIREN 默认格式保留分组空格。v0.x 同名工厂为查询构造。
 
 本批维护 151 项地区具名映射，其中 147 项新增，姓名、名字、姓氏和邮编四项接入已有的具名入口并识别对应参数。Rust 复用类型化地区和回退规则，复杂结果用 JSON 表达，日期对象为 RFC 3339 文本，具名到期日期字符串沿用 PHP 格式标记。只有具名调用增加参数适配，已公开的类型化方法继续使用原契约。自定义提供器仍可覆盖具名默认方法。地区方法的缺少、参数校验和原生成器错误通过 DatabaseResult 传播。
 
@@ -1855,7 +1855,7 @@ Artisan inspire、VitePress 和 18 项浏览器检查通过。临时 Seeder 已�
 
 ## Faker 具名图像与身份校验
 
-对照固定 Laravel 的工厂数据生成和上游 Faker v1.24.1 的 Image、捷克 Person、波兰 Person 等地区提供器。PHP 8.5 运行固定提供器，核对 PESEL 闰日编码、捷克出生号分隔符、图像参数、UTF-8 URL、格式码和非法格式。v0.x 同名工厂用于查询构造，应用编译装配继续参考固定 Goravel。
+对照固定 Laravel 的工厂数据生成和上游 Faker v1.24.1 的 Image、捷克 Person、波兰 Person 等地区提供器。PHP 8.5 运行固定提供器，核对 PESEL 闰日编码、捷克出生号分隔符、图像参数、UTF-8 URL、格式码和非法格式。v0.x 同名工厂用于查询构造。
 
 具名入口接入 60 项同步映射以及异步 image 下载。身份方法复用已有地区实现和校验，使用文本表达民用日期，拒绝非法日期，保留各地区参数顺序。图像 URL 和格式目录保持同步。formatAsync 复用既有 HTTP 下载实现，保留自定义提供器覆盖。远端失败返回空值，本地 I/O 错误保留原错误。图像 URL 验收使用固定上游字符串，本地 HTTP 传输成功和中断由下载回归验证。
 
@@ -1867,7 +1867,7 @@ Artisan inspire、VitePress 和 18 项浏览器检查通过。临时 Seeder 已�
 
 ## Faker 具名文件复制与地区参数对账
 
-对照固定 Laravel 模型工厂数据生成和上游 Faker v1.24.1 的 File、马来西亚 Person、罗马尼亚 Person、台湾 Company、英国 Company 和美国 Payment。PHP 8.5 运行固定类，核对文件内容、扩展名、完整路径与文件名、同目录拒绝、MyKad 字符分隔符、CNP 地区参数、台湾 VAT 返回类型及两个支付校验值。v0.x 同名工厂用于查询，继续参考固定 Goravel 的编译式装配。
+对照固定 Laravel 模型工厂数据生成和上游 Faker v1.24.1 的 File、马来西亚 Person、罗马尼亚 Person、台湾 Company、英国 Company 和美国 Payment。PHP 8.5 运行固定类，核对文件内容、扩展名、完整路径与文件名、同目录拒绝、MyKad 字符分隔符、CNP 地区参数、台湾 VAT 返回类型及两个支付校验值。v0.x 同名工厂用于查询。
 
 具名 file 复用既有的可读文件选择与复制，省略目录时使用系统临时目录。源和目标通过规范路径判定，经 FakerIo 传播 I/O 原因。路径对外使用 UTF-8。复制后的文件名无法转换时移除该副本。保留既有的 UUID v3 名称与排他创建，固定种子重放时遇到已有目标会选择另一个文件名。新增 MyKad、CNP、电话号码国家前缀、校验值、摘要和 HTML 生成的具名入口。台湾 VAT 的具名结果与上游一样为整数。英国 modulus 97 的具名结果保留两位字符串，既有类型化方法继续返回数值。
 
@@ -1879,7 +1879,7 @@ Artisan inspire、VitePress 及 18 项浏览器检查通过。临时 Seeder 已�
 
 ## 05-04 预构造与延迟写入复验（2026-11-15）
 
-隔离基线 `db39007a`。沿用固定 [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L357)及[使用工厂创建模型](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#creating-models-using-factories)。固定 [Goravel 工厂](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/database/orm/factory.go)用于参考编译式装配。v0.x 同名工厂用于构造数据库查询。Laravel 的 `lazy` 闭包在调用时同步保存，Rust 在返回的 Future 开始轮询时运行异步创建。三语示例补上直接丢弃未轮询 Future 的用法。
+隔离基线 `db39007a`。沿用固定 [Laravel Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Factories/Factory.php#L357)及[使用工厂创建模型](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#creating-models-using-factories)。固定 用于参考编译式装配。v0.x 同名工厂用于构造数据库查询。Laravel 的 `lazy` 闭包在调用时同步保存，Rust 在返回的 Future 开始轮询时运行异步创建。三语示例补上直接丢弃未轮询 Future 的用法。
 
 实际 MySQL 8.4.13 执行 `main artisan db:seed --database=mysql --force`。验证 `makeOne` 保留配置数量，两次默认 `makeMany` 分别返回两条和一条，显式属性保留顺序且零数量返回空集合。预构造、丢弃未轮询的 Future，以及取得单条和批量 Future 后，目标表均为零行。两次批量和两次单条执行后，按主键读取四条批量与两条单条记录。三语共用示例在实际 Seeder 中再次运行并写入六条，合计十二条。
 
@@ -1887,7 +1887,7 @@ Rust 1.94.0 全工作区全目标严格 Clippy、63 项 Seeder 测试、MySQL �
 
 ## Faker 地区电话号码具名调度
 
-对应固定 Laravel 的[工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。FakerPHP v1.24.1 的 PhoneNumber 提供器共有 55 个不区分大小写的公开名称。逐项与具名调度表核对，本批新增 50 个入口，既有 5 个入口仍由原位置处理。固定 Goravel 工厂继续作为编译装配参考。v0.x 同名工厂及测试面向查询构造。
+对应固定 Laravel 的[工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。FakerPHP v1.24.1 的 PhoneNumber 提供器共有 55 个不区分大小写的公开名称。逐项与具名调度表核对，本批新增 50 个入口，既有 5 个入口仍由原位置处理。v0.x 同名工厂及测试面向查询构造。
 
 具名入口复用现有地区生成器，涵盖移动电话、座机、分机、服务号码、区号及模板组件。马来西亚三类号码按固定上游顺序接收国家前缀和格式化两个布尔值，巴西五种入口接收一个格式化布尔值。显式 null 关闭选项。Rust 按地区签名验证这些参数的类型和数量，通过 `DatabaseResult` 报告错误。其他地区是否提供对应方法继续由已验收的类型化生成器决定。
 
@@ -1899,7 +1899,7 @@ PHP 8.5 实跑固定 [马来西亚](https://github.com/FakerPHP/Faker/blob/v1.24
 
 ## Faker 台湾地址组件与地区车牌具名调度
 
-对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。固定 Goravel 工厂继续作为编译装配参考。v0.x 同名工厂及测试用于构造数据库查询。对照 FakerPHP v1.24.1 的[台湾 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Address.php)、[马来西亚 Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ms_MY/Miscellaneous.php)与[波兰 LicensePlate](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pl_PL/LicensePlate.php)，补齐 13 个具名入口。
+对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。v0.x 同名工厂及测试用于构造数据库查询。对照 FakerPHP v1.24.1 的[台湾 Address](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Address.php)、[马来西亚 Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/ms_MY/Miscellaneous.php)与[波兰 LicensePlate](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/pl_PL/LicensePlate.php)，补齐 13 个具名入口。
 
 Rust 复用已有类型化生成器。台湾具名坐标只按对应地区提供器开放，保留原类型化坐标方法的行为。波兰车牌通过 locale 选择提供器，PHP 需额外注册 LicensePlate。三个位置参数依次为布尔值和两个可空的名称集合。JSON 数组或对象均按值读取，Rust 要求名称是字符串。未给筛选或匹配为空时使用该层全部可用项。马来西亚 JPJ 的主入口和六个编号或前缀等组件均可按名称调用。
 
@@ -1911,7 +1911,7 @@ PHP 8.5 用固定提供器分别验证 32 轮台湾坐标与数字范围、JPJ �
 
 ## Faker 地区 Person 与 Company 具名调度
 
-对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。固定 Goravel 的类型化工厂作为编译装配参考。v0.x 的同名工厂和测试面向查询构造。对账 FakerPHP v1.24.1 的 Person 与 Company 提供器，本批补齐 Person 的 21 个名称和 Company 的 15 个名称。两类分别声明的 79 和 49 个公开名称均可在具名调度表中找到。
+对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。v0.x 的同名工厂和测试面向查询构造。对账 FakerPHP v1.24.1 的 Person 与 Company 提供器，本批补齐 Person 的 21 个名称和 Company 的 15 个名称。两类分别声明的 79 和 49 个公开名称均可在具名调度表中找到。
 
 Rust 复用马来西亚姓名词表、蒙古初始字母、台湾姓名池、新加坡证件及地区公司生成器。台湾姓名池以 JSON 数组或对象的文本值表达，整数数量接受非正值并返回空字符串。类型化和具名入口共用字符串容量检查。新加坡证件用 ISO 民用日期文本表达 PHP DateTime 参数，默认由既有生成器采样日期。公司标语与商业短语保留地区可用性、既有回退及空字符串约定。
 
@@ -1923,7 +1923,7 @@ Rust 复用马来西亚姓名词表、蒙古初始字母、台湾姓名池、新
 
 ## Faker Miscellaneous、Base 与 Biased 具名调度
 
-对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。固定 Goravel 继续作为类型化编译装配参考。v0.x 同名工厂及测试用于查询构造。对照固定 FakerPHP [Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Miscellaneous.php)、[Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php)和[Biased](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Biased.php)，新增 9 个具名入口。
+对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。v0.x 同名工厂及测试用于查询构造。对照固定 FakerPHP [Miscellaneous](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Miscellaneous.php)、[Base](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Base.php)和[Biased](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Biased.php)，新增 9 个具名入口。
 
 `format("locale", &[])` 从固定上游测试目录取样。类型化 `locale()` 仍读取当前生成器配置。其余五项分别取样语言、两字母国家码、三字母国家码、货币和 Emoji。大小写转换采用 Rust UTF-8 Unicode 规则，对应 PHP 启用 mbstring 时的行为。具名偏置整数复用既有带上限重试的算法，可省略曲线或显式选择 `sqrt`。自定义曲线仍由类型化方法接收 Rust 闭包。Base 的 optional、valid 和 unique 使用现有类型化入口表达修饰或闭包调用。
 
@@ -1935,7 +1935,7 @@ PHP 8.5 启用 mbstring 运行固定提供器。六个目录各取样 32 次，�
 
 ## Faker 地区日期具名调用与生成器时区
 
-对应固定 Laravel 的[工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。固定 Goravel 类型化工厂继续作为编译装配参考。v0.x 同名工厂和测试面向查询构造。按 FakerPHP v1.24.1 的[地区 DateTime 提供器](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php)、[捷克提供器](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/cs_CZ/DateTime.php)及[Core DateTime](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Core/DateTime.php)，接通 24 个无扩展前缀的具名入口。
+对应固定 Laravel 的[工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。v0.x 同名工厂和测试面向查询构造。按 FakerPHP v1.24.1 的[地区 DateTime 提供器](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/DateTime.php)、[捷克提供器](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/cs_CZ/DateTime.php)及[Core DateTime](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Core/DateTime.php)，接通 24 个无扩展前缀的具名入口。
 
 无前缀调用使用既有地区字段和旧提供器的日期周期，显式 DateTimeExtension 沿用自身的英语字段与日历周期。捷克具名 formattedDate 解析三个字段的模板，因此应用可以覆盖组件。Rust 用 RFC 3339 文本表示日期时间结果。设置时区时解析 IANA 名称，格式错误保留原覆盖值。时区覆盖只写入当前 Faker 实例。PHP 的旧提供器在静态属性中保存覆盖，Rust 沿用项目现有的实例隔离。同一个 Rust 实例的具名日期、核心扩展和类型化入口继续共用该覆盖。
 
@@ -1947,7 +1947,7 @@ PHP 8.5 实跑固定地区提供器及 Core DateTime，验证纪元日的四个�
 
 ## Faker 颜色具名调用与扩展词表
 
-对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。按固定 FakerPHP 的 [Color provider](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Color.php)、[繁体中文 Color](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Color.php)和 [Core Color](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Core/Color.php)接通十个无前缀名称。v0.x 同名工厂及测试面向查询构造，固定 Goravel 类型化工厂继续作为编译装配参考。
+对应固定 Laravel [工厂数据生成](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/eloquent-factories.md#defining-model-factories)。按固定 FakerPHP 的 [Color provider](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/Color.php)、[繁体中文 Color](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Provider/zh_TW/Color.php)和 [Core Color](https://github.com/FakerPHP/Faker/blob/v1.24.1/src/Faker/Core/Color.php)接通十个无前缀名称。v0.x 同名工厂及测试面向查询构造。
 
 无前缀调用保留当前 Faker 的地区词表和自定义提供器优先级。内置 ColorExtension 显式调用颜色名称时使用默认英语词表。数值生成共享现有算法，具名 RGB 和 HSL 通道用 JSON 整数数组传递。固定 PHP 8.5 在地区和核心路径验证名称及数值输出，Rust 定种子核对十个方法及模板覆盖。
 
@@ -1963,7 +1963,7 @@ PHP 8.5 实跑固定地区提供器及 Core DateTime，验证纪元日的四个�
 
 | 计划要求 | 验收证据 |
 | --- | --- |
-| 定义、生成和绑定 | 实际 Artisan 的 `make:factory` 回归覆盖嵌套模型推断、显式模型和短选项。生成源码与扩展 trait 的编译及 MySQL Seeder 结果见[工厂发现](#工厂发现扩展和固定用例对照)。固定 Goravel 类型化工厂作为装配参考，旧版 factory 服务查询构造，旧 Seeder 已采用编译注册。 |
+| 定义、生成和绑定 | 实际 Artisan 的 `make:factory` 回归覆盖嵌套模型推断、显式模型和短选项。生成源码与扩展 trait 的编译及 MySQL Seeder 结果见[工厂发现](#工厂发现扩展和固定用例对照)。旧版 factory 服务查询构造，旧 Seeder 已采用编译注册。 |
 | 预构造、持久化、状态、回调和工厂关系 | 两项 MySQL／SQLite 工厂测试及 69 项 Seeder 回归通过，含延迟属性、默认批次数量、静默事件和失败恢复、多态关联、已有模型复用、Pivot 及关系缓存。 |
 | Faker 与隔离 | 115 项 Faker 回归通过。此前固定 PHP 探针和真实 Seeder 样本覆盖各提供器及参数，最新[颜色与扩展对账](#faker-颜色具名调用与扩展词表)核对无前缀调用和八个默认扩展。Rust 以规范化地区和应用作用域复用生成器，实例时区与具名去重行为见三语工厂文档。 |
 | 实际数据库入口 | MySQL 8.4.13 的真实二进制通过 `migrate --force` 与 `db:seed --database=mysql --force`。默认已验证账号读回一条，二次填充退出 1，仍只有一条。三语 Seeder 共用代码按所选连接写入并按主键回读 `Flight 0`、`Flight 1`、`Flight 2`。 |

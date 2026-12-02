@@ -6,7 +6,7 @@
 
 Laravel 13.11.0 应用骨架把 HTTP 入口交给 `handleRequest`，Artisan 入口交给 `handleCommand`。OpenRust 的 `./main` 默认运行 HTTP 及其已配置的监听器。独立 Artisan 仍由 `handleCommand` 执行，支持 `queue:work`、`schedule:work` 和 `schedule:run`。 [Laravel HTTP 入口](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/public/index.php) · [Laravel Artisan 入口](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/artisan)
 
-统一启动由 `RUNTIME_ENABLED=true` 开启，`RUNTIME_HTTP`、`RUNTIME_QUEUE` 和 `RUNTIME_SCHEDULE` 可分别关闭服务。对照 Goravel 固定版本的 `Application.Start` 和 Runner 取消、汇合逻辑。核对旧版 `6d1a8192` 的 `run_application`、聚合运行验收及调度器的可取消循环，沿用同一应用进程编排服务的做法。当前实现复用已有的 `RuntimeService`、Artisan 命令、Worker 和调度循环。 [Goravel Application.Start](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/application.go#L216-L291)
+统一启动由 `RUNTIME_ENABLED=true` 开启，`RUNTIME_HTTP`、`RUNTIME_QUEUE` 和 `RUNTIME_SCHEDULE` 可分别关闭服务。核对旧版 `6d1a8192` 的 `run_application`、聚合运行验收及调度器的可取消循环，沿用同一应用进程编排服务的做法。当前实现复用已有的 `RuntimeService`、Artisan 命令、Worker 和调度循环。
 
 受管队列使用默认连接和队列，以已解析连接的驱动判断是否跳过 `sync`。调度只在有任务时启动。其他监听器使用各自的配置。服务退出或收到关停信号时，运行时通知其余服务停止接新工作并等待在途工作结束。Worker 的非零退出码传递给进程。受管 Worker 使用运行时关停信号，独立 Worker 的 OS 信号处理和进程内存门槛仍由 Artisan 入口负责。受管 Worker 共享进程，关闭基于整个进程 RSS 的内存门槛。
 
@@ -24,7 +24,7 @@ Laravel 13.11.0 应用骨架把 HTTP 入口交给 `handleRequest`，Artisan 入�
 
 ## 默认同进程统一启动
 
-应用骨架默认启用统一启动。`./main` 在同一进程运行 HTTP、默认异步队列的 Worker，以及注册了任务的调度器。`RUNTIME_ENABLED=false` 恢复 HTTP 启动及原有监听器，独立 Artisan 入口继续可用。`RUNTIME_HTTP`、`RUNTIME_QUEUE` 和 `RUNTIME_SCHEDULE` 可在统一启动时分别关闭服务。同步队列和空调度会跳过。应用骨架在 `config/runtime.rs` 设置默认值，框架继续兼容未声明该配置的应用。服务编排对照固定 Goravel `Application.Start` 和旧版 `6d1a8192` 的聚合运行测试。 [Goravel Application.Start](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/application.go#L216-L291)
+应用骨架默认启用统一启动。`./main` 在同一进程运行 HTTP、默认异步队列的 Worker，以及注册了任务的调度器。`RUNTIME_ENABLED=false` 恢复 HTTP 启动及原有监听器，独立 Artisan 入口继续可用。`RUNTIME_HTTP`、`RUNTIME_QUEUE` 和 `RUNTIME_SCHEDULE` 可在统一启动时分别关闭服务。同步队列和空调度会跳过。应用骨架在 `config/runtime.rs` 设置默认值，框架继续兼容未声明该配置的应用。
 
 沿用已提交的同进程 Worker 和调度逻辑。共享进程的 RSS 包含 HTTP、队列和调度的占用，受管 Worker 不套用独立门槛。独立 `queue:work` 继续执行自己的内存上限。按任务启用的硬超时继续使用原有执行器隔离，Windows 使用 Job Object 回收后代进程。子进程 Worker 候选已单独保存，本次提交范围为应用配置、验收夹具和三语文档。
 
@@ -63,11 +63,11 @@ macOS 锁定离线工作区测试、严格 Clippy、格式和差异检查通过�
 - 向两个入口在任务进行中分别发送真实 SIGTERM，已开始的队列任务完成，下一项保留并由独立 Worker 消费。统一启动同时完成在途调度任务，停止 HTTP 监听，两种入口均退出 `0`。
 - 三语发布说明记录 Linux ARM64 容器证据。三语站点构建通过，根路径与 `/docs/` 的 12 项浏览器导航检查通过。
 
-## Goravel v1.18 Runner 生命周期
+## Runner 生命周期
 
-对照固定 Goravel v1.18 的 Runner 契约、Provider 注册、Builder 和运行循环。先收集 Provider 注册，再加载应用的 `withRunners` 回调。连续配置时最后一次回调生效。同签名保留首次注册项，按禁用列表过滤后才调用 `shouldRun`。可运行的 Runner 并发执行。收到停止信号或 Runner 失败时，按 `shutdownPriority` 从小到大关停，同组并发，默认优先级为零。成功返回的 Runner 仍会进入关停流程，运行失败的 Runner 跳过关停回调。 [Runner 契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/foundation/application.go) · [Provider 注册](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/foundation/service_provider.go) · [Builder](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/application_builder.go) · [生命周期](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/application.go)
+先收集 Provider 注册，再加载应用的 `withRunners` 回调。连续配置时最后一次回调生效。同签名保留首次注册项，按禁用列表过滤后才调用 `shouldRun`。可运行的 Runner 并发执行。收到停止信号或 Runner 失败时，按 `shutdownPriority` 从小到大关停，同组并发，默认优先级为零。成功返回的 Runner 仍会进入关停流程，运行失败的 Runner 跳过关停回调。
 
-`APP_DISABLED_RUNNERS` 替代旧 `RUNTIME_*` 开关。示例 `APP_DISABLED_RUNNERS=queue,schedule` 位于 `.env.example` 的应用配置末尾。内置签名是 `http`、`queue`、`schedule`、`grpc` 和 `reverb`。自定义 Runner 使用同一签名去重与模式过滤。模式按 Goravel 使用的 Go `path.Match` 规则匹配，无效模式警告后跳过。没有符合条件的 Runner 时正常退出。
+`APP_DISABLED_RUNNERS` 替代旧 `RUNTIME_*` 开关。示例 `APP_DISABLED_RUNNERS=queue,schedule` 位于 `.env.example` 的应用配置末尾。内置签名是 `http`、`queue`、`schedule`、`grpc` 和 `reverb`。自定义 Runner 使用同一签名去重与模式过滤。模式按 Go `path.Match` 规则匹配，无效模式警告后跳过。没有符合条件的 Runner 时正常退出。
 
 Rust 实现为每个 Runner 提供取消令牌，用同一运行时内的 Tokio 任务并发执行。监听器可以在报告就绪前绑定地址，HTTP 预渲染与其他服务共用关停流程。队列与调度继续复用 Artisan 执行机制，独立 Artisan 不受 Runner 禁用列表影响。Worker 的非零退出码会传递给应用进程，启用硬超时的任务继续在隔离执行器中运行。
 

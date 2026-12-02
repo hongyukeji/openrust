@@ -2,7 +2,7 @@
 
 ## 依据与边界
 
-用户在模型字段侧对话确认采用简洁的 Request 读取方式，并授权实现；本轮没有 Git 操作授权。机制继续按固定 Framework v13.40.0 的 [InteractsWithInput](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Http/Concerns/InteractsWithInput.php) 和 [InteractsWithData](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Support/Traits/InteractsWithData.php) 核对。参考固定 [Goravel 请求契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/http/request.go) 的具名读取与可选默认值，不采用其不同的输入来源优先级。
+用户在模型字段侧对话确认采用简洁的 Request 读取方式，并授权实现；本轮没有 Git 操作授权。机制继续按固定 Framework v13.40.0 的 [InteractsWithInput](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Http/Concerns/InteractsWithInput.php) 和 [InteractsWithData](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Support/Traits/InteractsWithData.php) 核对。参考固定  的具名读取与可选默认值，不采用其不同的输入来源优先级。
 
 已检查同级 `openrust-v0.x/vendor/openrust-framework/src/http/request/input.rs` 的 `input(&str)`、query 与 post；复用当前主线已有的解析、缓存及标量转换实现，不复制旧请求体架构。Rust 不支持默认参数和普通方法重载，因此提供普通、`_or` 和 `_strict` 入口；请求体继续异步读取，解析错误通过 Result 传播，不阻塞线程或使用隐藏的默认值吞错。
 

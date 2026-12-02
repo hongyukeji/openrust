@@ -2,7 +2,7 @@
 
 ## 令牌签发与存储
 
-对照固定 Sanctum v4.4.0 的 `HasApiTokens`、`PersonalAccessToken` 与 `HasApiTokensTest`。复用 `v0.x` 的安全随机数、SHA-256 摘要及作用域撤销思路，使用当前连接的 Query Builder。Rust 将数据库连接、归属类型和整数 ID 显式传给 `PersonalAccessTokens`。签发凭据由可清零的字符串持有，数据库只保存摘要。凭据由前缀、40 位随机字母数字和 CRC32b 组成，返回时附加 `id|`。固定 Goravel 用作应用连接装配参考。 [HasApiTokens](https://github.com/laravel/sanctum/blob/a28ea5d4c2b123420562d6a3a233414f84b70774/src/HasApiTokens.php) · [PersonalAccessToken](https://github.com/laravel/sanctum/blob/a28ea5d4c2b123420562d6a3a233414f84b70774/src/PersonalAccessToken.php) · [Goravel 数据库 Provider](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/database/service_provider.go)
+对照固定 Sanctum v4.4.0 的 `HasApiTokens`、`PersonalAccessToken` 与 `HasApiTokensTest`。复用 `v0.x` 的安全随机数、SHA-256 摘要及作用域撤销思路，使用当前连接的 Query Builder。Rust 将数据库连接、归属类型和整数 ID 显式传给 `PersonalAccessTokens`。签发凭据由可清零的字符串持有，数据库只保存摘要。凭据由前缀、40 位随机字母数字和 CRC32b 组成，返回时附加 `id|`。 [HasApiTokens](https://github.com/laravel/sanctum/blob/a28ea5d4c2b123420562d6a3a233414f84b70774/src/HasApiTokens.php) · [PersonalAccessToken](https://github.com/laravel/sanctum/blob/a28ea5d4c2b123420562d6a3a233414f84b70774/src/PersonalAccessToken.php)
 
 SQLite 和独立 MySQL 8.4.13 用实际 Artisan 迁移后的表验证并发签发、凭据格式、按 ID 和直接摘要查找、错误凭据、能力与过期判断、归属隔离和重复撤销。三语示例编译。HTTP 守卫及 SPA 验收见下文。 [Laravel 签发 API 令牌](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/sanctum.md#issuing-api-tokens)
 

@@ -9,7 +9,7 @@
 - Laravel framework `1449bf241017087fbd38c118ecaabef3f6797fdc`：[Container](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php) 的 bind/getBindings/flush、独立的 concrete/shared 定义、instance 与 scoped 状态。基础 Container.flush 不清除上下文、标签、装饰器、解析和重绑回调、方法绑定及环境解析器。
 - 对应固定文档 container#binding、container#resolving 及扩展绑定小节，在同一三语容器页面补绑定目录与清理，不另造文档主题。
 - 编码前检查旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 的 container.rs flush/detach_for_flush、container/directory/raw.rs 的 get_bindings/FactoryHandle，以及 directory_tests.rs 的 raw_snapshot、supplied_container、raw_call_rebind/closed 回归。提取登记顺序、原工厂保活、shared 语义、传入容器与参数帧、绕过目标状态、锁外析构和旧构造不回填机制；不搬旧资源所有权系统。
-- Goravel 固定 v1.18.0 的编译装配不变。本批不改 main.rs、bootstrap/、Application、默认路由、配置或依赖。
+- 本批不改 main.rs、bootstrap/、Application、默认路由、配置或依赖。
 
 ## 正式接口与行为
 

@@ -2,7 +2,7 @@
 
 ## 固定对照与复用
 
-承接 `24a11f944` 的 [Application 存储路径](storage-path.md)，对应 00-02、07-01，涉及配置、日志、Session、缓存、视图、本地磁盘和维护模式。固定 Laravel 应用骨架 `06d016a364a37430eec9cbc52209adce3d7667ce` 的 filesystems、logging、cache、session 配置，以及固定 Framework `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 FileBasedMaintenanceMode、LogManager、SessionManager、ViewServiceProvider 和 StorageLinkCommand。应用入口仍按固定 Goravel 装配，本批不改 main、bootstrap 或 Runner。
+承接 `24a11f944` 的 [Application 存储路径](storage-path.md)，对应 00-02、07-01，涉及配置、日志、Session、缓存、视图、本地磁盘和维护模式。固定 Laravel 应用骨架 `06d016a364a37430eec9cbc52209adce3d7667ce` 的 filesystems、logging、cache、session 配置，以及固定 Framework `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 FileBasedMaintenanceMode、LogManager、SessionManager、ViewServiceProvider 和 StorageLinkCommand。本批不改 main、bootstrap 或 Runner。
 
 [固定公共磁盘配置](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/config/filesystems.php) · [维护状态路径](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/FileBasedMaintenanceMode.php) · [启动前维护入口](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/public/index.php)
 

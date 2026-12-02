@@ -1,6 +1,6 @@
 # 06-08 Artisan 生产确认本地化
 
-对照固定 Laravel [ConfirmableTrait](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Console/ConfirmableTrait.php)及固定 Goravel [KeyGenerateCommand](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/console/console/key_generate_command.go)。旧版 openrust-v0.x 未找到对应的生产确认提示实现。
+生产确认行为对照固定 Laravel 的 [ConfirmableTrait](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Console/ConfirmableTrait.php)。旧版 openrust-v0.x 未找到对应的生产确认提示实现。
 
 生产确认和取消消息复用 06-08 的 `console` 翻译分组。Rust 保留当前单行提示、终端判断和默认取消行为。确认输入为 `y` 或 `yes`。`--force` 可跳过确认。各命令沿用既有退出码和输出流。
 

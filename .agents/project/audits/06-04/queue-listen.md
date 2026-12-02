@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel [Running the Queue Worker](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#running-the-queue-worker)、[ListenCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/ListenCommand.php)、[Listener](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Listener.php) 与 [QueueListenerTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueListenerTest.php)。参考固定 Goravel [Worker](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/queue/worker.go) 的编译运行。v0.x 未找到同名 Artisan 入口。复用现有单次 Worker、进程组与信号监控。
+对照固定 Laravel [Running the Queue Worker](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#running-the-queue-worker)、[ListenCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/ListenCommand.php)、[Listener](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Listener.php) 与 [QueueListenerTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueListenerTest.php)。v0.x 未找到同名 Artisan 入口。复用现有单次 Worker、进程组与信号监控。
 
 ## 实现与 Rust 适配
 

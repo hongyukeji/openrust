@@ -1,6 +1,6 @@
 # T-02 HTTP 与 Artisan 测试指南
 
-对照固定 [Laravel HTTP Tests](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/http-tests.md) 和 [Console Tests](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/console-tests.md)，沿用固定 [Goravel 应用入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go) 的编译型装配。核对旧版 `6d1a8192` 的 `testing/app.rs` 和 `testing/response.rs`，复用正常 HTTP 内核、响应体收集上限和超时、响应断言及控制台调用思路。
+对照固定 [Laravel HTTP Tests](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/http-tests.md) 和 [Console Tests](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/console-tests.md)，沿用固定  的编译型装配。核对旧版 `6d1a8192` 的 `testing/app.rs` 和 `testing/response.rs`，复用正常 HTTP 内核、响应体收集上限和超时、响应断言及控制台调用思路。
 
 `TestApp::call` 和 `get` 通过正常 HTTP 内核分发请求并执行终止阶段。测试响应可检查状态、头、正文和 JSON。Artisan 测试使用与生产入口共享的控制台执行函数，捕获命令输出并保留退出码。HTTP 连接元数据和命令直接写入进程流的输出通过真实监听或子进程验收。
 

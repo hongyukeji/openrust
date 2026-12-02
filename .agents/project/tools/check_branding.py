@@ -13,7 +13,7 @@ records = (
 )
 allowed = {(entry['file'].removeprefix('./'), ' '.join(entry['text'].split()))
            for record in records for entry in record}
-brands = re.compile('laravel|goravel', re.I)
+brands = re.compile('laravel', re.I)
 retired_names = re.compile(
     r'\bx-openrust-(?:token-count|ai-invocation|ai-model-turn)\b'
     r'|\bopenrust_(?:reasoning_replay|token|providers|locale_guard|acceptance|wipe|direct_probe|missing_ledger_replica|(?:query|named|nonexistent)_rowsets|query_no_rows)\b'

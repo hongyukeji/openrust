@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel [Max Exceptions](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#max-exceptions)、[Worker](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Worker.php) 和 [QueueWorkerTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueWorkerTest.php) 的崩溃标记、恢复前失败及完成后清理。沿用固定 [Goravel Worker 契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/queue/queue.go) 的编译型运行边界。v0.x（`6d1a8192`）未找到对应实现。本批复用持久预约、缓存锁、异常次数上限及终态结算。
+对照固定 Laravel [Max Exceptions](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#max-exceptions)、[Worker](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Worker.php) 和 [QueueWorkerTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueWorkerTest.php) 的崩溃标记、恢复前失败及完成后清理。沿用固定  的编译型运行边界。v0.x（`6d1a8192`）未找到对应实现。本批复用持久预约、缓存锁、异常次数上限及终态结算。
 
 ## 实现与 Rust 适配
 

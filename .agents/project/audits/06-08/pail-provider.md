@@ -2,7 +2,7 @@
 
 ## 固定对照与复用
 
-承接 `597cca445`，对应固定 Laravel 日志文档的 Pail 小节及应用环境检测。核对 Laravel Framework `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 Application、Contracts/Foundation/Application 和 Support/Env，以及 Pail v1.2.5 `fdb73f5eacf03db576c710d5a00101ba185f2254` 的 PailServiceProvider。旧版 `openrust-v0.x` `6d1a81924` 的 `foundation/application.rs::running_unit_tests`、`config/app.rs` 和消费端配置测试，提供精确 testing 判定与默认非测试环境回归思路；按当前容器绑定和 Result 契约重写。应用装配与 Runner 延续固定 Goravel 的编译型实现，本批不改入口。
+承接 `597cca445`，对应固定 Laravel 日志文档的 Pail 小节及应用环境检测。核对 Laravel Framework `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 Application、Contracts/Foundation/Application 和 Support/Env，以及 Pail v1.2.5 `fdb73f5eacf03db576c710d5a00101ba185f2254` 的 PailServiceProvider。旧版 `openrust-v0.x` `6d1a81924` 的 `foundation/application.rs::running_unit_tests`、`config/app.rs` 和消费端配置测试，提供精确 testing 判定与默认非测试环境回归思路；按当前容器绑定和 Result 契约重写。本批不改入口。
 
 [固定 Pail Provider](https://github.com/laravel/pail/blob/fdb73f5eacf03db576c710d5a00101ba185f2254/src/PailServiceProvider.php) · [固定 Application](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php#L792) · [固定 Env](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Env.php#L234)
 

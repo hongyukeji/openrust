@@ -1,6 +1,6 @@
 # 01-04 JSON 异常上下文
 
-对照固定 Laravel JsonFormatter 及异常测试。直接记录时把根错误上下文放入 `context.exception`，通过报告链路时根上下文只进入记录的 `context`。每个 source 以 `previous` 表达，保留通过 `exceptionContext::<E>` 注册的自身字段，结构字段具有优先权。Rust 把结构化快照与格式化分离，因此可跨栈和触发缓冲传递。普通文本日志继续使用原有上下文字段。旧版无 JSON 异常规范化器，本批复用已在应用级装配的日志管理器和异常报告契约，沿用固定 Goravel 的编译式服务装配。 [固定 Laravel formatter](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/Formatters/JsonFormatter.php) · [固定 Laravel 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Log/JsonFormatterTest.php) · [Goravel 日志](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/log/application.go)
+对照固定 Laravel JsonFormatter 及异常测试。直接记录时把根错误上下文放入 `context.exception`，通过报告链路时根上下文只进入记录的 `context`。每个 source 以 `previous` 表达，保留通过 `exceptionContext::<E>` 注册的自身字段，结构字段具有优先权。Rust 把结构化快照与格式化分离，因此可跨栈和触发缓冲传递。普通文本日志继续使用原有上下文字段。旧版无 JSON 异常规范化器，本批复用已在应用级装配的日志管理器和异常报告契约。 [固定 Laravel formatter](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/Formatters/JsonFormatter.php) · [固定 Laravel 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Log/JsonFormatterTest.php)
 
 内置 `json` 支持空字段、换行及最大规范化深度设置。达到深度边界时保留该层的类名及消息并停止写入该层的附加上下文。Rust 稳定 `Error` 不提供原始异常文件、调用栈或通用代码字段，未知的擦除来源标记为 `Error`，显式传入和注册类型保留具体名称。
 

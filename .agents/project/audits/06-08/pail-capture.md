@@ -2,7 +2,7 @@
 
 ## 固定对照与范围
 
-对应固定 Laravel 日志文档的 [Tailing Log Messages Using Pail](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/logging.md#tailing-log-messages-using-pail)，按 [Pail v1.2.5 Spec](pail.md) 的第二批交付。核对固定 [Handler](https://github.com/laravel/pail/blob/fdb73f5eacf03db576c710d5a00101ba185f2254/src/Handler.php)、同版 File、Files、LoggerFactory 和 PailServiceProvider。旧版 `openrust-v0.x` `6d1a81924` 无对应 Pail 实现，复用当前日志监听、包发现、HTTP、Artisan、认证、Context 与队列运行路径。应用装配继续沿用固定 Goravel 的编译型 Provider 注册，不修改应用入口。
+对应固定 Laravel 日志文档的 [Tailing Log Messages Using Pail](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/logging.md#tailing-log-messages-using-pail)，按 [Pail v1.2.5 Spec](pail.md) 的第二批交付。核对固定 [Handler](https://github.com/laravel/pail/blob/fdb73f5eacf03db576c710d5a00101ba185f2254/src/Handler.php)、同版 File、Files、LoggerFactory 和 PailServiceProvider。旧版 `openrust-v0.x` `6d1a81924` 无对应 Pail 实现，复用当前日志监听、包发现、HTTP、Artisan、认证、Context 与队列运行路径。不修改应用入口。
 
 独立 `openrust-pail` 包提供 `PailServiceProvider`、`File`、`Files` 和 `Handler`；根应用通过可选 `pail` feature 接入现有包发现。没有会话文件时不创建捕获文件。任意渠道接受的记录均可捕获，保留原消息、级别和结构化异常，过滤固定上游的 Warning 弃用模式。公开 Context 后合并并覆盖消息 context，隐藏 Context 不进入捕获。
 

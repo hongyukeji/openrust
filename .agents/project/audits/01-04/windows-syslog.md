@@ -1,6 +1,6 @@
 # 01-04 Windows 原生系统日志与整单元闭合
 
-以固定 Laravel 的 syslog 渠道和 PHP 8.5.0 Windows 实现为参照。Windows 使用 `RegisterEventSourceW` 与 `ReportEventW` 写入 Application 事件日志。应用名作为 Provider，进程标识和格式化消息分开保存，类别取 syslog 级别。和 PHP 一样，Alert、Info、其他级别分别映射至 Error、Information、Warning。应用级 Provider 名取代 PHP 运行时版本名，使用原始事件插入字符串查询正文。Windows 校验 facility，系统事件结构不保存该字段。Rust 应用级渠道及错误回退沿用 v0.x 的工厂结构。固定 Goravel 用于比对编译时应用装配。 [固定 Laravel LogManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/LogManager.php#L399) · [PHP Windows syslog](https://github.com/php/php-src/blob/php-8.5.0/win32/wsyslog.c) · [Windows Event Log API](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-reporteventw)
+以固定 Laravel 的 syslog 渠道和 PHP 8.5.0 Windows 实现为参照。Windows 使用 `RegisterEventSourceW` 与 `ReportEventW` 写入 Application 事件日志。应用名作为 Provider，进程标识和格式化消息分开保存，类别取 syslog 级别。和 PHP 一样，Alert、Info、其他级别分别映射至 Error、Information、Warning。应用级 Provider 名取代 PHP 运行时版本名，使用原始事件插入字符串查询正文。Windows 校验 facility，系统事件结构不保存该字段。Rust 应用级渠道及错误回退沿用 v0.x 的工厂结构。 [固定 Laravel LogManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/LogManager.php#L399) · [PHP Windows syslog](https://github.com/php/php-src/blob/php-8.5.0/win32/wsyslog.c) · [Windows Event Log API](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-reporteventw)
 
 Windows 回归发现，追加专用句柄无法在 Windows 上加独占文件锁。修改后，启用 `locking` 的 Windows 文件以可写方式打开，加锁后定位文件末尾，再写入并释放锁。修复前两项写文件回归失败，修复后同一原生目标全部通过。Unix 保持追加式文件句柄。
 

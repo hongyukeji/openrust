@@ -21,7 +21,7 @@
 
 ## 事件触发 Provider
 
-复用 v0.x 区分服务触发与事件触发的契约及弱引用监听器，接入当前 ProviderRepository 的并发就绪状态。事件注册保持延迟键，失败可用后续事件重试。完成 boot 后触发会等待该 Provider 的 boot。启动时按实际成功注册次序执行 boot。普通事件注册只进入常规列表，boot 前由服务键装载时同时具有 booting 回调。将注册的 Rust 类型名作为事件监听结果，保留 `until` 在首个非空结果结束的行为。 [固定 Laravel ProviderRepository](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/ProviderRepository.php) · [固定 Goravel 装配](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/application.go)
+复用 v0.x 区分服务触发与事件触发的契约及弱引用监听器，接入当前 ProviderRepository 的并发就绪状态。事件注册保持延迟键，失败可用后续事件重试。完成 boot 后触发会等待该 Provider 的 boot。启动时按实际成功注册次序执行 boot。普通事件注册只进入常规列表，boot 前由服务键装载时同时具有 booting 回调。将注册的 Rust 类型名作为事件监听结果，保留 `until` 在首个非空结果结束的行为。 [固定 Laravel ProviderRepository](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/ProviderRepository.php)
 
 双应用的真实 TCP HTTP 验证事件与服务键并发装载、每个应用只注册一次、失败后的再次触发、HTTP 500 隐藏错误详情。单独核对 bootstrap 注册期间的事件顺序和服务键保留，以及原有服务触发路径 boot 顺序。新增事件监听器使用弱引用，应用和 Provider 由原有目录拥有。
 

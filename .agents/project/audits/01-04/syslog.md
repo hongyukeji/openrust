@@ -1,6 +1,6 @@
 # 01-04 Syslog 渠道
 
-固定 Laravel 以应用名生成标识，组合 facility 和级别，`formatter` 缺省用 Laravel 格式，值为 `default` 时保留 SyslogHandler 自身的正文格式。沿用 v0.x 的应用级渠道目录、级别过滤和紧急回退；v0.x 日志工厂无 syslog 传输。Goravel 作为应用级编译装配参考。 [Laravel LogManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/LogManager.php#L399) · [Laravel 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Log/LogManagerTest.php#L449) · [Goravel 日志装配](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/log/application.go)
+固定 Laravel 以应用名生成标识，组合 facility 和级别，`formatter` 缺省用 Laravel 格式，值为 `default` 时保留 SyslogHandler 自身的正文格式。沿用 v0.x 的应用级渠道目录、级别过滤和紧急回退；v0.x 日志工厂无 syslog 传输。 [Laravel LogManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/LogManager.php#L399) · [Laravel 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Log/LogManagerTest.php#L449)
 
 Rust 使用每渠道独立的本地 Unix 数据报发送端，保留应用标识及进程 ID。macOS 默认套接字为 `/var/run/syslog`，Linux 为 `/dev/log`。可显式指定 socket。发送使用非阻塞套接字，发送失败走现有紧急日志路径且下一条消息可再送。缺少 Unix 数据报的平台走紧急回退，Windows 事件日志接线另行跟踪。 [Monolog SyslogHandler](https://github.com/Seldaek/monolog/blob/3.10.0/src/Monolog/Handler/SyslogHandler.php)
 

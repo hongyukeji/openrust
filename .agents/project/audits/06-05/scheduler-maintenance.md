@@ -2,7 +2,7 @@
 
 ## 固定基线
 
-对照固定 Laravel [Maintenance Mode](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/scheduling.md#maintenance-mode)、[Event](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Console/Scheduling/Event.php)、[ScheduleRunCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php) 与 [SubMinuteSchedulingTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Console/Scheduling/SubMinuteSchedulingTest.php)。参考固定 [Goravel 调度命令](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/schedule/console/run_command.go) 的运行入口。该版本和 openrust-v0.x 未找到同名维护筛选接口。
+对照固定 Laravel [Maintenance Mode](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/scheduling.md#maintenance-mode)、[Event](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Console/Scheduling/Event.php)、[ScheduleRunCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Console/Scheduling/ScheduleRunCommand.php) 与 [SubMinuteSchedulingTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Console/Scheduling/SubMinuteSchedulingTest.php)。参考固定  的运行入口。该版本和 openrust-v0.x 未找到同名维护筛选接口。
 
 ## 实现与 Rust 适配
 

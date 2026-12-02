@@ -1,6 +1,6 @@
 # 01-02q 容器实例和键访问
 
-对应 [Laravel 13.x 容器源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php#L1679-L1755) 与 [ArrayAccess 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Container/ContainerTest.php#L286-L407)。Laravel 在 [Application 基础绑定](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php#L267-L282)中安装全局实例。参考固定 [Goravel 入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go)和[容器契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/foundation/application.go#L122-L136)，应用仍持有各自的服务注册表。
+对应 [Laravel 13.x 容器源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php#L1679-L1755) 与 [ArrayAccess 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Container/ContainerTest.php#L286-L407)。Laravel 在 [Application 基础绑定](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php#L267-L282)中安装全局实例。参考固定 和应用仍持有各自的服务注册表。
 
 - `getInstance` 复用现有应用任务作用域。作用域外惰性创建进程默认实例，`setInstance` 只更新该默认值。PHP 在构造应用时设置全局实例，Rust 的应用作用域避免同进程并行应用相互覆盖。旧实例在锁外释放。
 - 键访问复用既有类型化解析、工厂和共享实例。Rust 用具名方法返回 `Result<Arc<T>>`，并提供异步工厂和读取接口。值赋值采用瞬态工厂持有同一值。删除按原始键处理，同时清理活动作用域的缓存，保留别名和作用域声明。

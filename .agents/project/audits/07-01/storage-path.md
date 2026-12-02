@@ -2,7 +2,7 @@
 
 ## 固定对照与复用
 
-承接 `4a32874d4`，对应 00-02 应用路径、07-01 Helpers 的 `storage_path` 与 06-08 Pail 依赖。固定 Laravel Framework `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 [Application](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php)、[join_paths](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Filesystem/functions.php)、应用契约和 helpers；Pail v1.2.5 `fdb73f5eacf03db576c710d5a00101ba185f2254` 的 Files 工厂。旧版 `openrust-v0.x` `6d1a81924` 未找到 Application 的 storagePath／useStoragePath；旧 `filesystem.rs` 的 StoragePath 及测试限制的是磁盘内对象键，不能将其绝对路径／遍历拒绝规则移用于应用路径拼接。本批复用现有容器、环境加载、应用作用域和 Pail 真实 Worker 夹具。入口装配仍参考固定 Goravel，本批不改 main、bootstrap 或 Runner。
+承接 `4a32874d4`，对应 00-02 应用路径、07-01 Helpers 的 `storage_path` 与 06-08 Pail 依赖。固定 Laravel Framework `1449bf241017087fbd38c118ecaabef3f6797fdc` 的 [Application](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php)、[join_paths](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Filesystem/functions.php)、应用契约和 helpers；Pail v1.2.5 `fdb73f5eacf03db576c710d5a00101ba185f2254` 的 Files 工厂。旧版 `openrust-v0.x` `6d1a81924` 未找到 Application 的 storagePath／useStoragePath；旧 `filesystem.rs` 的 StoragePath 及测试限制的是磁盘内对象键，不能将其绝对路径／遍历拒绝规则移用于应用路径拼接。本批复用现有容器、环境加载、应用作用域和 Pail 真实 Worker 夹具。本批不改 main、bootstrap 或 Runner。
 
 ## 实现与 Rust 适配
 

@@ -1,6 +1,6 @@
 # 01-02v 编译接口投影
 
-对应 [Laravel 13.x 接口绑定](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/container.md#binding-interfaces-to-implementations)及 [Container::getClosure](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php#L404-L415)。Laravel 依赖 PHP 对象的接口类型关系。Rust 通过显式编译元数据登记对象的 trait 视图。应用仍由 Provider 装配，参考固定 [Goravel 入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go)。
+对应 [Laravel 13.x 接口绑定](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/container.md#binding-interfaces-to-implementations)及 [Container::getClosure](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php#L404-L415)。Laravel 依赖 PHP 对象的接口类型关系。Rust 通过显式编译元数据登记对象的 trait 视图。应用仍由 Provider 装配，参考固定 。
 
 - 复用旧版 `6d1a8192` 的 `container/class_projection.rs`、`class_descriptor_tests.rs` 与 `descriptor_resolve_tests.rs` 中编译器检查的 Arc 转换、同对象验证、非法元数据及命名解析回归。
 - `withProjection(class_projection!(Concrete => dyn Contract))` 在类描述符中登记视图。容器先选择服务来源，再按实际绑定输出类型应用视图。别名、已有显式绑定及作用域仍按原有入口选择。缺少兼容视图时在构造服务前失败。

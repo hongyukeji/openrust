@@ -8,7 +8,7 @@
 
 - [固定 Laravel artisan 入口](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/artisan)调用 Application::handleCommand 并退出。[固定 Application::handleCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php)依次调用 Console Kernel handle、terminate 并返回状态。当前 OpenRust 保留同名职责和顺序。
 - [固定 console.php](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/routes/console.php)通过 Artisan 门面注册 inspire 并设置 purpose。现有 console.rs 保留同样结构，Rust 用 register() 和 Result 装配。
-- Goravel 固定应用 `31651f646ccedf1701471bf01285111270a9d370:main.go` 只调用 bootstrap.Boot 与 app.Start。OpenRust 保留已确认的单二进制入口，由框架分流 HTTP/Artisan，应用 main.rs 只负责 Tokio 与 bootstrap 接线。
+- OpenRust 保留已确认的单二进制入口，由框架分流 HTTP/Artisan，应用 main.rs 只负责 Tokio 与 bootstrap 接线。
 - 核对旧版 `6d1a8192:tools/cli/tests/unit/artisan_entry.rs`。提取参数原样传递、空格及 Unicode 路径、工作目录、exec 同进程和退出码回归思路；未带回旧版部署分流和品牌环境变量。
 - 文档对应固定 `960eedf0911155ad16326ade49c0ea5d18eda0b8` 的 artisan#introduction、artisan#registering-commands 与 deployment。
 

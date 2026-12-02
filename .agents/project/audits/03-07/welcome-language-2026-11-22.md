@@ -220,7 +220,6 @@ Docker runtime 增加 COPY lang/，三语部署命令增加复制 lang；避免�
 | [Symfony HttpFoundation Request](https://github.com/symfony/http-foundation/blob/7.4/Request.php) | getLanguages／getPreferredLanguage、语言组合匹配 | 仅作为协商机制对照。当前框架 Request 未提供这两个接口；应用中文别名、权重和回退策略不声称与 Symfony 完整等价，不直接替换现有三语行为 |
 | [mcamara/laravel-localization](https://github.com/mcamara/laravel-localization)、[niels-numbers/laravel-localizer](https://github.com/niels-numbers/laravel-localizer)、[codezero-be/laravel-localized-routes](https://github.com/codezero-be/laravel-localized-routes) | 浏览器检测、语言路由、重定向、Cookie／Session、路由缓存职责 | 当前欢迎页只需同一路径的三语响应，不引入这些完整路由机制。mcamara 本次读取的 README 已说明其动态路由及缓存边界，并推荐 successor；不能按知名度直接搬入 |
 | [spatie/laravel-translatable](https://github.com/spatie/laravel-translatable) | 模型 JSON 属性翻译职责 | 不用于替代界面词条译器，欢迎页不需要模型／数据库翻译依赖 |
-| 固定[Goravel Translator](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/translation/translator.go) | 文件加载、上下文语言与回退 | 仅参考编译型框架职责划分，不引入另一套语言状态或覆盖固定 Laravel 行为 |
 
 ### 覆盖范围及核对结论
 

@@ -1,6 +1,6 @@
 # Sanctum-01 令牌迁移与注册
 
-对照固定 Sanctum v4.4.0 的令牌迁移和 Provider 发布入口。OpenRust 使用 Cargo 的 `sanctum` feature，把迁移加入应用的编译注册表。迁移保留整数多态归属、令牌唯一索引、过期时间索引和可逆的 `up`／`down`。固定 Goravel 的数据库 Provider 同样将迁移命令接入应用。本批核对 `v0.x` 的 `auth/pat.rs`、`auth/database.rs` 和令牌业务测试，旧版使用单一用户外键及不同的撤销列，令牌逻辑留给下一批按 Sanctum 契约移植。 [固定迁移](https://github.com/laravel/sanctum/blob/a28ea5d4c2b123420562d6a3a233414f84b70774/database/migrations/2019_12_14_000001_create_personal_access_tokens_table.php) · [固定 Provider](https://github.com/laravel/sanctum/blob/a28ea5d4c2b123420562d6a3a233414f84b70774/src/SanctumServiceProvider.php) · [Goravel 数据库 Provider](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/database/service_provider.go)
+对照固定 Sanctum v4.4.0 的令牌迁移和 Provider 发布入口。OpenRust 使用 Cargo 的 `sanctum` feature，把迁移加入应用的编译注册表。迁移保留整数多态归属、令牌唯一索引、过期时间索引和可逆的 `up`／`down`。本批核对 `v0.x` 的 `auth/pat.rs`、`auth/database.rs` 和令牌业务测试，旧版使用单一用户外键及不同的撤销列，令牌逻辑留给下一批按 Sanctum 契约移植。 [固定迁移](https://github.com/laravel/sanctum/blob/a28ea5d4c2b123420562d6a3a233414f84b70774/database/migrations/2019_12_14_000001_create_personal_access_tokens_table.php) · [固定 Provider](https://github.com/laravel/sanctum/blob/a28ea5d4c2b123420562d6a3a233414f84b70774/src/SanctumServiceProvider.php)
 
 - SQLite 和独立 MySQL 8.4.13 的真实 Artisan 覆盖首次迁移、重复执行、按路径回滚及重建，数据库检查覆盖十个字段、四个索引、重复哈希拒绝及用户表保留。
 - 后续按固定 `HasApiTokensTest` 和 `GuardTest` 推进令牌签发、能力、过期、撤销及认证。SPA 路径依赖 Session、Cookie 和 CSRF。 `install:api` 的发布和迁移交互归 Sanctum-03。

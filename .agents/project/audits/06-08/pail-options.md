@@ -2,7 +2,7 @@
 
 ## 对照与范围
 
-承接 `9b7b35779` 的[会话捕获](pail-capture.md)，实现固定 Pail v1.2.5 的 Options、MessageLogged 和 Console／Http／Queue 来源对象。固定提交 `fdb73f5eacf03db576c710d5a00101ba185f2254`；对应 Laravel 日志文档的 Pail 小节。核对同版 Filters/FilterTest、LevelTest、MessageTest 和 Origins 测试。旧版 `openrust-v0.x` `6d1a81924` 无对应 Pail 代码；复用主线包发现、同步日志通知、捕获文件和真实 HTTP／Artisan 夹具。固定 Goravel 的编译型应用装配保持原样，不增加入口或服务。
+承接 `9b7b35779` 的[会话捕获](pail-capture.md)，实现固定 Pail v1.2.5 的 Options、MessageLogged 和 Console／Http／Queue 来源对象。固定提交 `fdb73f5eacf03db576c710d5a00101ba185f2254`；对应 Laravel 日志文档的 Pail 小节。核对同版 Filters/FilterTest、LevelTest、MessageTest 和 Origins 测试。旧版 `openrust-v0.x` `6d1a81924` 无对应 Pail 代码；复用主线包发现、同步日志通知、捕获文件和真实 HTTP／Artisan 夹具。不增加入口或服务。
 
 [Options](https://github.com/laravel/pail/blob/fdb73f5eacf03db576c710d5a00101ba185f2254/src/Options.php) · [MessageLogged](https://github.com/laravel/pail/blob/fdb73f5eacf03db576c710d5a00101ba185f2254/src/ValueObjects/MessageLogged.php) · [来源对象](https://github.com/laravel/pail/tree/fdb73f5eacf03db576c710d5a00101ba185f2254/src/ValueObjects/Origin)
 

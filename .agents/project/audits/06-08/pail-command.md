@@ -4,7 +4,7 @@
 
 承接 `48da4f3e6`，对应 06-08 和固定 Laravel 日志文档的 [Pail 日志跟踪](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/logging.md#tailing-log-messages-using-pail)。Pail v1.2.5 固定 `fdb73f5eacf03db576c710d5a00101ba185f2254`，逐项核对 [PailCommand](https://github.com/laravel/pail/blob/fdb73f5eacf03db576c710d5a00101ba185f2254/src/Console/Commands/PailCommand.php)、ProcessFactory、File、Options 和 PailServiceProvider。
 
-检查旧版 `openrust-v0.x` `6d1a81924`，无 Pail 或实时日志命令；旧 console 的终端判据作为复核线索。复用当前日志事件捕获、文件与 Options、CliPrinter、Provider 命令回调、ConsoleKernel 和原生关停信号。入口仍遵循固定 Goravel，不改 main、bootstrap、Runner、Worker 或业务路由。
+检查旧版 `openrust-v0.x` `6d1a81924`，无 Pail 或实时日志命令；旧 console 的终端判据作为复核线索。复用当前日志事件捕获、文件与 Options、CliPrinter、Provider 命令回调、ConsoleKernel 和原生关停信号。不改 main、bootstrap、Runner、Worker 或业务路由。
 
 ## 实现和适配
 

@@ -4,7 +4,7 @@
 
 承接 `0439a189d`，对应 06-08、固定 Laravel 的 [The Dev Command](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/artisan.md#the-dev-command) 与 [Pail](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/logging.md#tailing-log-messages-using-pail)。逐项核对 Framework 13.40.0 的 [DevCommands::registerDefaults／resolvePriority](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/DevCommands.php)、[Application::markAsRegistered／providerIsLoaded](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php)，以及已固定的 Pail v1.2.5。
 
-检查旧版 `openrust-v0.x` `6d1a81924`，没有 DevCommands／Pail 默认进程实现；旧 foundation/provider/registration.rs 在 register 成功后才保存 RegisteredProvider。保留这一生命周期边界，接入当前 Application 与 ProviderRepository，而非移入旧版的整套注册目录。复用现主线应用作用域注册表、静态 Provider 工厂、Artisan 子进程监督、Pail 原生读取及既有 Terminal 验收夹具。固定 Goravel 仅作为既有入口与编译运行参考，本批不改 main、bootstrap、Runner 或 Worker。
+检查旧版 `openrust-v0.x` `6d1a81924`，没有 DevCommands／Pail 默认进程实现；旧 foundation/provider/registration.rs 在 register 成功后才保存 RegisteredProvider。保留这一生命周期边界，接入当前 Application 与 ProviderRepository，而非移入旧版的整套注册目录。复用现主线应用作用域注册表、静态 Provider 工厂、Artisan 子进程监督、Pail 原生读取及既有 Terminal 验收夹具。本批不改 main、bootstrap、Runner 或 Worker。
 
 ## 实现及 Rust 适配
 

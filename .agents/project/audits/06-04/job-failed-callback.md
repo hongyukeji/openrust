@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel [Cleaning Up After Failed Jobs](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#cleaning-up-after-failed-jobs)、[Job::fail](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Jobs/Job.php)、[CallQueuedHandler::failed](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/CallQueuedHandler.php)、[SyncQueue](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/SyncQueue.php) 和 [QueueSyncQueueTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueSyncQueueTest.php)。参考固定 [Goravel 队列任务契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/queue/job.go)。v0.x（`6d1a8192`）的队列未找到可复用的任务级失败回调。
+对照固定 Laravel [Cleaning Up After Failed Jobs](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#cleaning-up-after-failed-jobs)、[Job::fail](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Jobs/Job.php)、[CallQueuedHandler::failed](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/CallQueuedHandler.php)、[SyncQueue](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/SyncQueue.php) 和 [QueueSyncQueueTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueSyncQueueTest.php)。参考固定 。v0.x（`6d1a8192`）的队列未找到可复用的任务级失败回调。
 
 ## 实现与 Rust 适配
 

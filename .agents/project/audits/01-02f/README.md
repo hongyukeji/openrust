@@ -10,7 +10,7 @@
 
 - [Container.php](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php) 的 bind、instance、extend、rebinding、refresh、rebound。注册监听器先保存，已绑定时解析当前服务但不调用该监听器；回调在变更提交后执行，不回滚已提交值。
 - [LoadConfiguration](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Bootstrap/LoadConfiguration.php) 先绑定新配置仓储，再加载配置文件。[Application 的核心别名](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php#L1543-L1556) 以 config 为规范名。
-- [Facade.swap](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Facades/Facade.php#L171-L177) 先更新门面缓存，再向容器提供实例。固定文档对应 `960eedf0911155ad16326ade49c0ea5d18eda0b8:container.md#rebinding` 和 configuration 章节。Goravel 继续沿用固定 v1.18.0 的编译型启动参考，本批不改 main.rs 或 bootstrap/。
+- [Facade.swap](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Facades/Facade.php#L171-L177) 先更新门面缓存，再向容器提供实例。固定文档对应 `960eedf0911155ad16326ade49c0ea5d18eda0b8:container.md#rebinding` 和 configuration 章节。本批不改 main.rs 或 bootstrap/。
 
 编码前查阅旧版 `6d1a8192:vendor/openrust-framework/src/container/extensions.rs` 的 Rebound::capture/dispatch、rebinding_key、erase_rebinding；核对 binding_event_tests.rs 的 global_extend_after_explicit_only_read_does_not_invent_history，以及已解析服务、别名、快照通知相关回归。提取提交值与有序回调快照、先登记后解析、错误不回滚、显式实例读取不制造历史的机制。旧异步 Resolver、目录版本系统和资源关闭队列未整包迁入。
 

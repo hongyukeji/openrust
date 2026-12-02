@@ -1,6 +1,6 @@
 # 02-09 惰性集合
 
-核对固定 Laravel 13.x 的[惰性集合章节](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/collections.md#lazy-collections)、[LazyCollection 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Collections/LazyCollection.php)和[回归测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Support/SupportLazyCollectionTest.php)。Goravel 固定版本的[类型化集合](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/support/collect/collection.go)使用实体切片，仅参考其编译期类型化 API。旧版 `6d1a8192` 的框架源码及测试无惰性集合，沿用 02-08 从旧版提取的 `ArrayKey` 归一化规则。
+核对固定 Laravel 13.x 的[惰性集合章节](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/collections.md#lazy-collections)、[LazyCollection 源码](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Collections/LazyCollection.php)和[回归测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Support/SupportLazyCollectionTest.php)。仅参考其编译期类型化 API。旧版 `6d1a8192` 的框架源码及测试无惰性集合，沿用 02-08 从旧版提取的 `ArrayKey` 归一化规则。
 
 - 接通迭代器工厂、带键和可失败的输入、`Enumerable`、`Collection::lazy()`、过滤与映射、分块、正负 `take`、跳过、首次匹配和副作用。组合后的来源在取值时打开，`take(n)` 不提前读取第 n+1 个产出。负数 `take` 需要遍历到末尾，仅保留指定长度的尾部。
 - `remember()` 共用一个源迭代器，按位置缓存已读条目。多次遍历可交错并保留重复键。实体化时同键的最后值覆盖前值，可先调用 `values()` 保留各次出现。失败立即终止，记忆模式保留源错误并向后续遍历重放。
@@ -19,7 +19,7 @@ macOS arm64、Rust 1.94.0。在 `/private/tmp/openrust-02-09.vzJ6p7/app-under-te
 
 ## 异步数据库游标
 
-对照固定 Laravel 的 [Connection 游标](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Connection.php#L456) 和 [Query Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)。Rust 的 Connection、Transaction 和 Query Builder 通过 `DatabaseCursor` 返回可失败的异步 Stream。首次轮询才编译 SQL 或取得连接，复用现有语句准备、绑定检查、驱动解码、读写路由和按组限额。SQLx `fetch` 逐行交付，`async-stream` 0.3.6 封装拥有局部状态的流，无需后台任务，新增宏包同为 MIT 且最低 Rust 1.65。提前停止释放非事务租约；事务内提前结束仍按现有不完整命令策略标记中断，丢弃事务触发回滚。旧版找到的 BatchCursor 是键集分批位置，未找到同契约的数据库行流。固定 Goravel 的连接与查询入口作为装配参考。
+对照固定 Laravel 的 [Connection 游标](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Connection.php#L456) 和 [Query Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Builder.php)。Rust 的 Connection、Transaction 和 Query Builder 通过 `DatabaseCursor` 返回可失败的异步 Stream。首次轮询才编译 SQL 或取得连接，复用现有语句准备、绑定检查、驱动解码、读写路由和按组限额。SQLx `fetch` 逐行交付，`async-stream` 0.3.6 封装拥有局部状态的流，无需后台任务，新增宏包同为 MIT 且最低 Rust 1.65。提前停止释放非事务租约；事务内提前结束仍按现有不完整命令策略标记中断，丢弃事务触发回滚。旧版找到的 BatchCursor 是键集分批位置，未找到同契约的数据库行流。
 
 隔离基线 `bfe3c3c1`。MySQL 8.4.13 和 SQLite 验证未轮询不占连接、绑定检查、单连接池提前结束后可继续查询、事务读完继续使用、提前结束中断和回滚。SQLite 验证先产出第一行再传播数据库错误。真实 SQLite HTTP 验证只读连接、写后粘滞、显式使用写库及跨应用隔离。9 项查询、7 项数据库、6 项分页回归、全目标严格 Clippy、实际 `./artisan inspire`、三语示例编译、VitePress 和 18 项浏览器检查通过。既有 Sanctum 排版差异只在隔离副本处理。容器已回收，清理本批隔离 Cargo 产物 1.9 GiB 及站点产物。
 
@@ -27,13 +27,13 @@ macOS arm64、Rust 1.94.0。在 `/private/tmp/openrust-02-09.vzJ6p7/app-under-te
 
 ## Eloquent 模型游标
 
-固定 [Laravel Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php) 的 `cursor` 应用查询作用域，逐行构造模型并经过模型集合，再返回单条结果。Rust 复用数据库行流和现有模型水合、属性转换与读取事件。游标不执行关系预加载，读取事件内查询需要另一个可用连接。v0.x 的 BatchCursor 表达键集分页位置，固定 Goravel 的 ORM 查询接口作为装配参考。
+固定 [Laravel Eloquent Builder](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Builder.php) 的 `cursor` 应用查询作用域，逐行构造模型并经过模型集合，再返回单条结果。Rust 复用数据库行流和现有模型水合、属性转换与读取事件。游标不执行关系预加载，读取事件内查询需要另一个可用连接。v0.x 的 BatchCursor 表达键集分页位置。
 
 隔离基线 `38d96054`。MySQL 8.4.13 与 SQLite 通过 TCP 请求验证转换、读取事件、关系预加载边界、提前结束和读取到第三行时传播事件错误。另验证软删除作用域。夹具先启动应用再注册读取事件，以确保数据库管理器已绑定。21 项查询、关系和分页回归，Rust 1.94.0 严格 Clippy、实际 `./artisan inspire`、三语示例编译、VitePress 和 18 项浏览器检查通过。既有 Sanctum 排版仅在隔离副本处理。清理本批 1.9 GiB Cargo 产物及文档构建产物。提交前周额度剩余 99%，项目卷约 119 GiB。关系游标接线仍待验收。
 
 ## 惰性分组和滑动窗口
 
-对照固定 Laravel 的 [LazyCollection](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Collections/LazyCollection.php#L1196) 及 [两类集合共用测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Support/SupportCollectionTest.php)。旧版未找到同契约。继续采用现有懒迭代器、键规则和实体块类型，Goravel 的集合仅参考编译期类型。
+对照固定 Laravel 的 [LazyCollection](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Collections/LazyCollection.php#L1196) 及 [两类集合共用测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Support/SupportCollectionTest.php)。旧版未找到同契约。继续采用现有懒迭代器、键规则和实体块类型。
 
 - `chunkWhile` 用一项前瞻识别下一组，回调可读取当前组，保留键与顺序。
 - `sliding(size, step)` 支持重叠、连续和带间隔的完整窗口，校验正数参数。重复键沿用 Laravel 的覆盖和顺序规则。由 Rust 实体窗口持有输出值，因此值需实现 `Clone`。

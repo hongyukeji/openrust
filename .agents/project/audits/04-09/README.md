@@ -2,7 +2,7 @@
 
 ## 契约与实现
 
-- 对照固定 Laravel 的 `UploadedFile`、`FilesystemAdapter`、`AwsS3V3Adapter` 和适配器测试，沿用固定 Goravel 文件系统 Provider 的应用级磁盘装配。复用旧版 `6d1a8192` 上传的 40 字符随机名、按文件对象缓存名称、按内容识别扩展名、显式命名及可见性，接到当前本地及 S3 流式写入。 [Laravel 适配器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Filesystem/FilesystemAdapter.php) · [Laravel 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Filesystem/FilesystemAdapterTest.php) · [Goravel Provider](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/filesystem/service_provider.go)
+- 对照固定 Laravel 的 `UploadedFile`、`FilesystemAdapter`、`AwsS3V3Adapter` 和适配器测试。复用旧版 `6d1a8192` 上传的 40 字符随机名、按文件对象缓存名称、按内容识别扩展名、显式命名及可见性，接到当前本地及 S3 流式写入。 [Laravel 适配器](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Filesystem/FilesystemAdapter.php) · [Laravel 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Filesystem/FilesystemAdapterTest.php)
 - 接通 `UploadedFile::{hashName, store, storeAs, storePublicly, storePubliclyAs}`、磁盘及 Storage 门面的 `putFile`、`putFileAs`。随机名和识别结果由同一上传及其克隆共享。基于已有的有界 multipart 缓冲，保存时共享 Bytes 并复用异步写入。
 - `download` 和 `response` 从已打开的文件流生成附件或内联响应，补齐默认响应头并支持调用方覆盖。内容处置头支持 Unicode 名称、百分号和 ASCII 回退，拒绝路径分隔符和控制字符。普通磁盘下载的授权由应用处理，公开静态挂载执行已有的公开文件限制。
 - `Storage::url` 和具名磁盘 `url` 读取现有 URL 配置。S3 复用 AWS SDK 的端点解析规则，编码对象键并保留磁盘前缀。本地磁盘遵循 Laravel 的 `/storage` 回退及 URL 安全文件名约定。

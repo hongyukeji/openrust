@@ -12,7 +12,7 @@
 | [typetag 0.2.23](https://github.com/dtolnay/typetag/tree/645445aa46b793d0f7777d998e1a649f295fa222) | 用 inventory 收集 trait 实现的反序列化工厂，并通过名称选择；依赖 erased-serde、serde、once_cell 与过程宏。 | 借鉴名称到工厂的桥接；它解决 Serde trait object 序列化，认证模型不应为此新增序列化约束和过程宏，不直接引入整包。 |
 | [linkme 0.3.38](https://github.com/dtolnay/linkme/tree/59b5f4bd1328c47c3b091cc6b50cd819f5230d5e) | 通过 distributed slice 与平台链接区段收集静态描述，不使用运行时初始化。 | 同类可选机制；本次选择 inventory，与 typetag 的名称／类型工厂实践一致，只保留一个收集依赖，不并用。 |
 
-已在线读取固定 Laravel 原始源码，并从 crates.io 正式发布包读取 README、依赖声明和 `.cargo_vcs_info.json`，核实版本、许可证、MSRV 与源码提交。研究材料现位于 `target/tmp/app-provider-boot-20261121/research/`。先前核对的固定 Goravel auth 配置与 Laravel 提供器契约不同；旧版 `v0.x` 的 RegisterContext／AuthDrivers 也不适合直接复用。
+已在线读取固定 Laravel 原始源码，并从 crates.io 正式发布包读取 README、依赖声明和 `.cargo_vcs_info.json`，核实版本、许可证、MSRV 与源码提交。研究材料现位于 `target/tmp/app-provider-boot-20261121/research/`。旧版 `v0.x` 的 RegisterContext／AuthDrivers 也不适合直接复用。
 
 ## 必要的 Rust 差异
 

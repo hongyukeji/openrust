@@ -2,7 +2,7 @@
 
 ## 基线
 
-核对固定 Laravel 的 [Rate Limiting](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#rate-limiting)、[RateLimited](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Middleware/RateLimited.php)、[RateLimitedWithRedis](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Middleware/RateLimitedWithRedis.php) 和 [缓存测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Queue/RateLimitedTest.php)、[Redis 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Queue/RateLimitedWithRedisTest.php)。参考固定 [Goravel Worker 契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/queue/queue.go) 的运行边界。v0.x（`6d1a8192`）未发现对应中间件。
+核对固定 Laravel 的 [Rate Limiting](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#rate-limiting)、[RateLimited](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Middleware/RateLimited.php)、[RateLimitedWithRedis](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Middleware/RateLimitedWithRedis.php) 和 [缓存测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Queue/RateLimitedTest.php)、[Redis 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Queue/RateLimitedWithRedisTest.php)。参考固定  的运行边界。v0.x（`6d1a8192`）未发现对应中间件。
 
 ## 实现与 Rust 适配
 

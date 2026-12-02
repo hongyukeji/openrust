@@ -2,7 +2,7 @@
 
 现行用法见[Docker指南](../../guides/docker.md)及本文末尾[当前核对](#当前配置与关联资料核对2026-11-21)。下列各批结果对应当时提交和配置，不作为旧项目名、profile、端口与环境变量的现行指引。
 
-在 `991ab3ada` 的隔离源码上叠加本批 [Dockerfile](../../../../docker/Dockerfile)、[Compose](../../../../docker/docker-compose.yml) 和当时的公共目录覆盖（现已合并入唯一Compose配置）。沿用 v0.x 的独立发行和非特权运行，参考固定 Goravel 的多阶段镜像及单一应用入口。使用当前 `main` 与 `standalone` 契约。运行镜像随附视图和公共资源，环境在启动时提供，数据使用主机相对目录。开发可只启动 MySQL 和 Redis，集群可使用外部共享服务。迁移由同一镜像的 Artisan 一次性执行。
+在 `991ab3ada` 的隔离源码上叠加本批 [Dockerfile](../../../../docker/Dockerfile)、[Compose](../../../../docker/docker-compose.yml) 和当时的公共目录覆盖（现已合并入唯一Compose配置）。沿用 v0.x 的独立发行和非特权运行。使用当前 `main` 与 `standalone` 契约。运行镜像随附视图和公共资源，环境在启动时提供，数据使用主机相对目录。开发可只启动 MySQL 和 Redis，集群可使用外部共享服务。迁移由同一镜像的 Artisan 一次性执行。
 
 | 范围 | 实测结果 |
 | --- | --- |
@@ -39,7 +39,7 @@ BuildKit 直连镜像分发和 crates.io 时遇到网络失败，隔离 builder 
 
 ## 原生 Linux 完整镜像包清单复验
 
-- 在原生 Ubuntu 24.04.3 x86_64 用 `12fe39579` 的干净归档和仓库 Dockerfile 构建 `linux/amd64` 完整发布镜像。Rust 1.94.0 锁定 release 构建通过。核对镜像 UID/GID 为 10001，运行镜像无 Cargo 和应用环境文件。沿用旧版非特权容器及固定 Goravel 的单一编译入口。 [Laravel 部署目录权限](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md#directory-permissions)
+- 在原生 Ubuntu 24.04.3 x86_64 用 `12fe39579` 的干净归档和仓库 Dockerfile 构建 `linux/amd64` 完整发布镜像。Rust 1.94.0 锁定 release 构建通过。核对镜像 UID/GID 为 10001，运行镜像无 Cargo 和应用环境文件。 [Laravel 部署目录权限](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md#directory-permissions)
 - 用仓库 Compose 及只读根文件系统覆盖启动完整镜像，按部署文档将挂载的 storage 目录交给 UID/GID 10001。实际 Artisan 强制旧路径时因文件系统只读失败。镜像默认路径可生成 JSON、自定义路径可以单独生成和清理、应用容器重建后默认清单仍可读。后续两次独立 `clear-compiled` 成功并保留相邻存储文件，`inspire` 正常。
 - 隔离 MySQL 8.4.13 与 Redis 8 的回环端口通过握手。真实 Artisan 生成密钥、执行 13 项迁移和幂等重跑。两套 Compose 应用共享服务，首页、`/up`、只读 public 文件和迁移状态通过。受管 Redis Worker 与独立 `queue:work redis --once` 各完成实际邮件任务，失败表为空。实际 SIGTERM 退出 0，重建应用保留存储和迁移账本。本地 HTTPS 反向代理使用受信任的测试证书返回 200。
 - 复验当前提交的三语部署站点、根路径和 `/docs/` 共 18 项浏览器检查。相同源码的全仓格式和严格 Clippy 见 [包清单权限修复](README.md#docker-非特权运行的包清单路径)。本次实测架构为原生 amd64。Windows Docker Desktop、生产 TLS 和托管 SQS 仍见 [环境与权限](README.md#剩余实机环境复查)。

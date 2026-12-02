@@ -6,7 +6,7 @@
 
 - Laravel Framework 13.40.0 SHA `1449bf241017087fbd38c118ecaabef3f6797fdc`：[Model::forceFill](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Model.php#L750) 调用 unguarded → fill，仍走属性修改器和转换器；[HasAttributes](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Eloquent/Concerns/HasAttributes.php) 的 hashed 字符串配置校验保持现有实现。对应固定文档 `eloquent-mutators.md#hashed-casting` 和 `eloquent.md#mass-assignment`。
 - 固定 Passport 13.10.0 SHA `f5f5e9f64559dd52339daa0d6102cb1c30e4a0d7` 的 Client::secret、ClientRepository::update／regenerateSecret 依赖赋值后哈希，不能沿用主线原始属性覆盖行为。
-- `../openrust-v0.x` HEAD `6d1a81924451e15f595f68c8dfb520ad6d6c44cf`：检查 `framework/src/database/eloquent/mass_assignment.rs`、`mass_assignment/tests.rs` 与 `save/tests.rs`，提取 force_fill 通过赋值流程、错误后恢复、pending／取消时任务隔离的规则和回归。旧版 Passport `client.rs` 的临时明文／hashed cast 和 `repository.rs` 的只读边界已核对；不复制旧数据库／容器接口。本批不改固定 Goravel 1.18 的入口或 Runner。
+- `../openrust-v0.x` HEAD `6d1a81924451e15f595f68c8dfb520ad6d6c44cf`：检查 `framework/src/database/eloquent/mass_assignment.rs`、`mass_assignment/tests.rs` 与 `save/tests.rs`，提取 force_fill 通过赋值流程、错误后恢复、pending／取消时任务隔离的规则和回归。旧版 Passport `client.rs` 的临时明文／hashed cast 和 `repository.rs` 的只读边界已核对；不复制旧数据库／容器接口。
 
 ## 问题与实现
 

@@ -1,6 +1,6 @@
 # 01-04 日志格式化器、处理器和 tap
 
-与固定 Laravel 的 LogManager 对照，Rust 通过已编译、应用级的工厂注册公开配置名称。复用 v0.x 的具名工厂、缓存失效和失败重试模式。固定 Goravel 作为应用级创建渠道和合并日志栈的参考。 [Laravel LogManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/LogManager.php) · [Laravel 日志定制测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Log/LogManagerTest.php) · [Goravel 日志应用](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/log/application.go)
+与固定 Laravel 的 LogManager 对照，Rust 通过已编译、应用级的工厂注册公开配置名称。复用 v0.x 的具名工厂、缓存失效和失败重试模式。 [Laravel LogManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/LogManager.php) · [Laravel 日志定制测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Log/LogManagerTest.php)
 
 - `formatter` 与 `formatter_with` 适用于文件、轮转文件和标准错误。自定义格式化器返回完整记录，默认输出沿用原有行格式。一个栈的成员保留各自格式，自定义日志工厂管理其自身输出。
 - `processors` 支持名称与带 `with` 的配置对象。处理器按顺序读写 `LogRecord`，上下文在发生修改时才复制。栈按成员顺序收集处理器，低于所有处理器对应输出阈值的记录不执行回调。

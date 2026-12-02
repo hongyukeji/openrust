@@ -2,7 +2,7 @@
 
 ## 对照与实现
 
-对照固定 Laravel `Logger::listen`、`writeLog` 和 `fireLogEvent`，以及 `LogManager` 的共享 dispatcher 与应急 Logger。Pail 的后续范围见 [专项记录](../06-08/pail.md)。检查旧版 `v0.x` `6d1a81924` 的日志管理器和回归，未找到对应监听入口，本批复用主线渠道、处理器、应急写入和应用作用域。核对固定 Goravel 的派生渠道共享缓存及容器生命周期，监听器随当前管理器共享并按应用隔离。 [Goravel Log Application](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/log/application.go) [Laravel Logger](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/Logger.php) · [Laravel LogManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/LogManager.php)
+对照固定 Laravel `Logger::listen`、`writeLog` 和 `fireLogEvent`，以及 `LogManager` 的共享 dispatcher 与应急 Logger。Pail 的后续范围见 [专项记录](../06-08/pail.md)。检查旧版 `v0.x` `6d1a81924` 的日志管理器和回归，未找到对应监听入口，本批复用主线渠道、处理器、应急写入和应用作用域。监听器随当前管理器共享并按应用隔离。  [Laravel Logger](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/Logger.php) · [Laravel LogManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Log/LogManager.php)
 
 - 公开 `openrust::support::facades::Log::listen`、`LogManager::listen` 和 `Logger::listen`。同一管理器生成的命名、临时、重命名、日志栈、自定义与应急 Logger 共用监听器，各应用独立。
 - `MessageLogged` 包含原消息、级别和 context，异常通过现有规范化快照放入 context。渠道处理器及插值对实际写出记录生效，通知保留调用时的载荷。所有处理器均不接受该级别时跳过通知。已接受的空渠道仍通知，应急记录与诊断也通知。

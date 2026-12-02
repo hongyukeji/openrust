@@ -1,6 +1,6 @@
 # 01-02x 基础内置上下文属性
 
-对照 [Laravel 13.x 上下文属性](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/container.md#contextual-attributes)、[Config、Give、Tag 源码](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Attributes)、[ContextualAttributeBindingTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Container/ContextualAttributeBindingTest.php)及 [Container::currentlyResolving](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php#L1660-L1663)。应用装配参考固定 [Goravel 入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go)。
+对照 [Laravel 13.x 上下文属性](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/container.md#contextual-attributes)、[Config、Give、Tag 源码](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Attributes)、[ContextualAttributeBindingTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Container/ContextualAttributeBindingTest.php)及 [Container::currentlyResolving](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php#L1660-L1663)。应用装配参考固定 。
 
 - 从旧版 `6d1a8192` 的 `container/attributes/builtin.rs`、`builtin_tests.rs` 和 `container/contextual.rs` 提取配置空值与缺失区分、显式解析参数和标签惰性迭代回归。
 - `Config` 按 Rust 目标类型反序列化，键缺失才使用默认值。类型错误包含配置键和目标类型，隐藏配置值及反序列化错误详情。

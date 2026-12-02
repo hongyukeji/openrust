@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel 的 [Views](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/views.md)、[View](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/View/View.php)、[Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/View/Factory.php)、[Engine](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/View/Engine.php) 及 [ViewFactoryTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/View/ViewFactoryTest.php)。参考固定 [Goravel View](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/view/view.go) 的应用级共享数据和视图目录。复核旧版 v0.x（`6d1a8192`）的 HTTP 视图、模板转义及目录覆盖用例。实现沿用主线既有查找、编译和渲染路径。
+对照固定 Laravel 的 [Views](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/views.md)、[View](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/View/View.php)、[Factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/View/Factory.php)、[Engine](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/View/Engine.php) 及 [ViewFactoryTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/View/ViewFactoryTest.php)。参考固定  的应用级共享数据和视图目录。复核旧版 v0.x（`6d1a8192`）的 HTTP 视图、模板转义及目录覆盖用例。实现沿用主线既有查找、编译和渲染路径。
 
 ## 实现与 Rust 适配
 

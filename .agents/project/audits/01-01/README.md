@@ -14,7 +14,7 @@ Laravel framework `1449bf241017087fbd38c118ecaabef3f6797fdc`：
 - Application 的 Provider 注册后引导顺序，ServiceProvider 的可选钩子。保留前序已验收的去重和启动错误传播。
 - 文档快照 `960eedf0911155ad16326ade49c0ea5d18eda0b8` 的 container#binding、container#resolving、providers#writing-service-providers、facades#how-facades-work、contracts。
 
-Goravel framework `a554ced468cada50a269780692a0491e5f9e3a11:contracts/foundation/application.go` 的 Bind、Singleton、Instance、Make 作为编译型接口参考；Laravel 仍是行为基线。
+Laravel 仍是行为基线。
 
 先检查 `openrust-v0.x` 的 `6d1a8192`。提取 `src/container/service_key.rs` 的 TypeId/命名键独立身份与哈希实现；复用 `src/container/directory.rs` 的原键别名、晚绑定和链末端解析思路，以及 `directory_tests.rs` 的 dangling_and_cyclic_aliases_are_bound_without_eager_resolution、raw_shared_and_forget_do_not_follow_alias_but_make_and_history_do 回归意图。旧版反射描述、异步资源目录及其他生命周期能力没有整包迁移；按后续容器单元逐簇接入。
 

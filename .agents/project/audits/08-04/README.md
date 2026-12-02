@@ -1,6 +1,6 @@
 # 08-04 安装、部署和发布资料
 
-以 `34a7a497b9fb56ebe1c213403399b1fe0bad7dac` 的干净检出验收。对照固定 Laravel 的 [安装](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/installation.md)、[部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md)、[发布](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/releases.md)、[升级](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/upgrade.md) 与 [贡献](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/contributions.md)，参考固定 [Goravel 入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go) 的编译型运行。核对旧版 `6d1a8192` 的 `Dockerfile`、资源打包、`.env.example` 和 Artisan 路径。沿用二进制与资源分开发行和最小权限运行，部署根路径采用当前 standalone 契约，升级文档记录旧环境变量到现行配置的映射。
+以 `34a7a497b9fb56ebe1c213403399b1fe0bad7dac` 的干净检出验收。对照固定 Laravel 的 [安装](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/installation.md)、[部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md)、[发布](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/releases.md)、[升级](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/upgrade.md) 与 [贡献](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/contributions.md)，参考固定  的编译型运行。核对旧版 `6d1a8192` 的 `Dockerfile`、资源打包、`.env.example` 和 Artisan 路径。沿用二进制与资源分开发行和最小权限运行，部署根路径采用当前 standalone 契约，升级文档记录旧环境变量到现行配置的映射。
 
 ## 验收
 
@@ -111,7 +111,7 @@ Windows Docker Desktop、生产 TLS 和托管 AWS SQS 标准／FIFO 的实机验
 
 ## 主线独立发布包与交付对照复验
 
-- 对照固定 Laravel 部署的公开目录、健康路由和 Worker 生命周期，以及固定 Goravel 的编译型入口。旧版 `openrust-v0.x` 已有 Docker 与独立产物装配，本批沿用当前正式版独立产物流程和既有实际邮件 Worker 验收载荷。 [Laravel 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md) · [Goravel 入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go)
+- 对照固定 Laravel 部署的公开目录、健康路由和 Worker 生命周期。旧版 `openrust-v0.x` 已有 Docker 与独立产物装配，本批沿用当前正式版独立产物流程和既有实际邮件 Worker 验收载荷。 [Laravel 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md)
 - 以 `2d1f83dfd` 的 `git archive` 源码在 macOS ARM64 上执行 `cargo +1.94.0 build --locked --offline --release --features standalone --bin main`。确认 Mach-O ARM64，锁定元数据唯一解析归档内的 `sqlx-mysql 0.9.0`。运行目录无 Rust 源文件，启动从另一个工作目录执行，无 Cargo 或 `APP_BASE_PATH`。
 - 在真实 MySQL 8.4.13 与 Redis 8.10.3 上验证密钥生成、12 项迁移和幂等重跑、待迁移状态、`inspire`、首页、`/up`、网站 `public/` 和存储磁盘访问、数据库会话写入。默认受管 Worker 和独立 `main artisan queue:work redis --once` 分别消费一条实际 Redis 邮件任务，失败表为空。两次 SIGTERM 均退出 0 并释放端口。搬移发布目录后公共存储和迁移账本仍可用。
 - Rust 1.94.0 格式检查通过。相同源码的工作区严格 Clippy 已随 [02-04](../02-04/README.md#mysql-和-mariadb-影响行数与整单元验收) 验收。本批三语站点与 `/` 和 `/docs/` 下 12 项通用及 6 项发布小节浏览器检查通过。
@@ -128,7 +128,7 @@ Windows Docker Desktop、生产 TLS 和托管 AWS SQS 标准／FIFO 的实机验
 
 ## 当前主线整仓回归与独立发布复验
 
-- 以 `da0b98aaa` 的干净归档为发布基线，对照固定 Laravel 的健康路由、部署目录和服务生命周期，以及固定 Goravel 的编译型入口。核对 `openrust-v0.x` 的 `.agents/project/scripts/test-artisan-release.sh`、`tools/cli/src/release.rs`，复用正式版现有单二进制发布及 Worker 实际请求夹具。 [固定 Laravel 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md) · [固定 Goravel 入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go)
+- 以 `da0b98aaa` 的干净归档为发布基线，对照固定 Laravel 的健康路由、部署目录和服务生命周期。核对 `openrust-v0.x` 的 `.agents/project/scripts/test-artisan-release.sh`、`tools/cli/src/release.rs`，复用正式版现有单二进制发布及 Worker 实际请求夹具。 [固定 Laravel 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md)
 - 在隔离 MySQL 8.4.13 和两个 Redis 8.10.3 实例上执行 Rust 1.94.0 `cargo test --workspace --all-targets --locked --offline --no-fail-fast -- --test-threads=1`。首次共三个测试目标失败。批次测试的大 Future 移到堆上并以默认测试栈复验。大型多态 Seeder 夹具只提高合成测试子进程的栈额度，恢复后同库的后续用例不再遇到残留表冲突。表单验证 fixture 为每个 HTTP 应用创建专用 MySQL Session 表，结束后清理，另复验 Array 存储。最终合并原整仓中未修改目标与三个修正目标的独立重跑证据，共 168 个目标，1340 项标准测试通过、9 项忽略，两个自定义测试程序通过。Rust 1.94.0 全仓格式与严格 Clippy 通过。
 - 从同一快照锁定离线构建 `--release --features standalone --bin main`，确认 Mach-O ARM64。在无源码目录用独立二进制运行实际 `key:generate`、12 项迁移与幂等重跑、`migrate:status`、`inspire` 和 `schedule:list --json`。真实首页、`/up`、公共目录与存储磁盘、MySQL 会话，受管及独立 Redis 邮件 Worker 都通过。移到带空格的不同路径后，迁移账本与存储文件保持可用，两次 SIGTERM 均退出 0。
 - 发布说明同步三语健康检查示例。三语站点及 18 项浏览器检查通过。104 个本地映射路径在三种语言均存在，计划锚点齐全。现有 31 条生态条目保持交付计划的待确认状态，08-04 继续沿用已确认的模拟验收边界。临时容器、发布目录及隔离构建、文档产物已回收。提交前磁盘可用 98.52 GB（91.75 GiB），周额度剩余 35%。日志保留于 `/private/tmp/openrust-current-release-check.5q9G5KN4`。
@@ -141,7 +141,7 @@ Windows Docker Desktop、生产 TLS 和托管 AWS SQS 标准／FIFO 的实机验
 
 ## 独立发布的配置缓存与 Artisan 帮助
 
-- 对照固定 Laravel 部署的配置缓存与健康路由，以及固定 Goravel 的编译入口。复核 `openrust-v0.x` 的 `.agents/project/scripts/test-artisan-release.sh`，沿用当前主线已有的发布目录、真实 MySQL／Redis 与 Worker 验收流程。 [Laravel 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md#optimizing-configuration-loading) · [Goravel 入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/main.go)
+- 对照固定 Laravel 部署的配置缓存与健康路由。复核 `openrust-v0.x` 的 `.agents/project/scripts/test-artisan-release.sh`，沿用当前主线已有的发布目录、真实 MySQL／Redis 与 Worker 验收流程。 [Laravel 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md#optimizing-configuration-loading)
 - 从 `7fadb3793` 的 Git 归档用 Rust 1.94.0 执行 `cargo build --release --features standalone --bin main --locked --offline`，产物为 macOS ARM64 Mach-O。在无源码、无 Cargo、无 `APP_BASE_PATH` 的发布目录，从其他工作目录启动。用同一二进制验证英、简中、繁中完整纯文本帮助、ANSI 与 JSON 内容。
 - 真实 MySQL 8.4.13 和 Redis 8.10.3 上，独立 Artisan 生成配置缓存后，HTTP 与 `config:show` 都采用快照。清除后读取新的进程环境。搬移带空格的发布目录后重新生成，缓存内的本机磁盘根路径指向新位置，首页和公共存储仍正常。12 项迁移及幂等重跑、受管与独立 Redis Worker、数据库 Session、`/up`、两次 SIGTERM 退出 0 与端口回收均通过。
 - 三语部署页补充配置缓存步骤和搬移后的重建方式。全仓格式通过，同一份框架源码的严格 Clippy 见 [06-08](../06-08/README.md#artisan-完整纯文本帮助)。三语构建和根路径及 `/docs/` 下的 18 项浏览器检查通过。项目仍按已确认的发布模拟口径记录，Windows Docker Desktop、生产 TLS 和托管 SQS 的目标环境待实机。
@@ -169,7 +169,7 @@ Windows Docker Desktop、生产 TLS 和托管 AWS SQS 标准／FIFO 的实机验
 
 ## HTTP 章节与 2702d577b 发布快照复验
 
-- 对照固定 Laravel 的客户端 IP、普通 JSON 响应、健康路由和 Goravel 编译入口。旧版 Artisan 发布脚本及正式版独立发布夹具提供可复用的验收流程。三语文档单列请求 IP 链与普通 JSON 响应，固定 Laravel PHP 8.5 夹具复验可信地址排除、全部可信回退、忽略非可信转发和普通 JSON 状态及响应头。 [Laravel Requests](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/requests.md#request-ip-address) · [Laravel Responses](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/responses.md#json-responses) · [Laravel 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md#the-health-route)
+- 旧版 Artisan 发布脚本及正式版独立发布夹具提供可复用的验收流程。三语文档单列请求 IP 链与普通 JSON 响应，固定 Laravel PHP 8.5 夹具复验可信地址排除、全部可信回退、忽略非可信转发和普通 JSON 状态及响应头。 [Laravel Requests](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/requests.md#request-ip-address) · [Laravel Responses](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/responses.md#json-responses) · [Laravel 部署](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/deployment.md#the-health-route)
 - 从 `2702d577b` 干净归档，在隔离 MySQL 8.4.13 与真实 Redis 上以 Rust 1.94.0 执行 `cargo test --workspace --all-targets --locked --offline --no-fail-fast -- --test-threads=1`。整仓 171 个测试目标，1397 项标准测试通过、11 项忽略；实际独立发布通过。全仓格式和严格 Clippy 通过。并行合入的 SMS 提交 `36e7b304a` 发生在取快照之后，其独立验收见 [短信渠道记录](../06-06/sms-providers.md)。
 - 同源快照构建 `--release --features standalone --bin main --locked --offline`，产物为 macOS ARM64 Mach-O。从无源码目录运行真实 HTTP、Artisan、MySQL 迁移及幂等重跑、会话和 Redis 受管及独立 Worker。发布目录搬移后复验读取原数据与进程退出。
 - 104 个映射页面的三语落点和交付计划锚点全部存在，三语构建及 18 项浏览器检查通过。生态 31 条仍按交付计划保留范围待确认。Windows Docker Desktop、生产 TLS、托管 SQS 标准／FIFO 和托管 Pusher 等验收仍引用各自目标环境检查。继续保留 08-04 用户此前确认的模拟正式环境验收结论。

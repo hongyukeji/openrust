@@ -1,6 +1,6 @@
 # 06-07 密码重置与邮箱验证
 
-依赖 04-07 限流、05-08 认证、06-01 签名 URL、06-06 通知。对照固定 [Laravel Password Reset](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/passwords.md)、[Email Verification](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/verification.md)、[PasswordBroker](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Auth/Passwords/PasswordBroker.php) 和 [AuthPasswordBrokerTest](https://github.com/laravel/framework/blob/v13.40.0/tests/Auth/AuthPasswordBrokerTest.php)。用户能力依托当前 UserProvider，复核固定 Goravel Auth 装配及旧版验证码流程。沿用旧版账户更新与真实数据库用例的思路，继续使用 06-01 已验收的签名和密钥契约。
+依赖 04-07 限流、05-08 认证、06-01 签名 URL、06-06 通知。对照固定 [Laravel Password Reset](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/passwords.md)、[Email Verification](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/verification.md)、[PasswordBroker](https://github.com/laravel/framework/blob/v13.40.0/src/Illuminate/Auth/Passwords/PasswordBroker.php) 和 [AuthPasswordBrokerTest](https://github.com/laravel/framework/blob/v13.40.0/tests/Auth/AuthPasswordBrokerTest.php)。用户能力依托当前 UserProvider。沿用旧版账户更新与真实数据库用例的思路，继续使用 06-01 已验收的签名和密钥契约。
 
 实现命名密码代理、数据库与缓存仓库、限流、回调、默认邮件和 Artisan 清理。保留 Laravel 翻译状态和响应时间规则。Rust 通过 trait 能力暴露可重置与可验证用户。存储先以原子更新或共享缓存锁预留令牌，成功后移除，回调失败恢复仍属同一请求的预留。请求中断时，预留由过期或再次发链回收。邮箱验证处理器显式接收从当前账号加载的可变模型。注册、发链和验证事件使用共享分派器。验证通知通过用户能力覆写，默认通知使用本地化文本链接。应用定义路由、页面和密码写入回调。
 

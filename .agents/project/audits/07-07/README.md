@@ -1,6 +1,6 @@
 # 07-07 Package Development
 
-对照固定 [Laravel Package Development](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/packages.md) 和 [ServiceProvider](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/ServiceProvider.php)，采用 [Goravel Application](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/application.go) 的编译型装配思路。已检查旧版 `6d1a8192` 的 Provider、扩展目录和测试，沿用现有 Provider 生命周期、路由与命令 Facade、视图和翻译解析、迁移记录。
+对照固定 [Laravel Package Development](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/packages.md) 和 [ServiceProvider](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/ServiceProvider.php)，采用  的编译型装配思路。已检查旧版 `6d1a8192` 的 Provider、扩展目录和测试，沿用现有 Provider 生命周期、路由与命令 Facade、视图和翻译解析、迁移记录。
 
 - Cargo 引入扩展 crate，应用显式装配 Provider。`register` 合并配置，`boot` 装配资源。浅合并由应用覆盖第一层同名键，递归替换保留未覆盖的默认键及数组索引。
 - 包路由经应用本地 Facade 注册，装配顺序为应用路由、包路由、签名文件路由。延迟 Provider 在路由装配后注册包路由会失败。包命令进入当前 Artisan 内核，使用现有命令注册冲突检查。

@@ -2,7 +2,7 @@
 
 ## 契约与实现
 
-- 对照固定 Laravel Router、RouteGroup、RouteCollection、RouteListCommand 与测试。参考 Goravel route:list，并从旧版 `6d1a8192` 的路由集合用例提取命名、方法顺序、同路径不同域名和覆盖语义的验收场景。 [Laravel Routing](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/routing.md) · [Goravel route:list](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/route/console/route_list_command.go)
+- 对照固定 Laravel Router、RouteGroup、RouteCollection、RouteListCommand 与测试。并从旧版 `6d1a8192` 的路由集合用例提取命名、方法顺序、同路径不同域名和覆盖语义的验收场景。 [Laravel Routing](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/routing.md)
 - 应用门面接通分组与方法列表。分组继承 URI、名称、域名、参数约束和中间件，支持域名变量及尾部可选路径参数。原有路由注册回调和 `Route::get` 签名保留。Rust 分组回调显式借用 Router，约束方法使用 `r#where`。
 - Artisan `route:list` 支持文本、JSON、筛选、排序与反向输出。输出包含生效方法、域名、URI、名称、处理器、注册位置和已声明中间件。Rust 注册位置由编译器提供，处理器采用 Rust 类型名或 Closure，供应商筛选使用注册源路径。
 - 命名 URL 生成、路由中间件展开详情、任意 PCRE 语法兼容与 Windows 实机尚未验收。复杂动态域名与控制器动作元数据随对应交付继续核对。

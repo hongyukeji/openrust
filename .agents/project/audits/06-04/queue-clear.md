@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel [Clearing Jobs From Queues](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#clearing-jobs-from-queues)、[ClearCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/ClearCommand.php)、[ClearableQueue](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/Queue/ClearableQueue.php)、[Redis Lua](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/LuaScripts.php) 和 [QueueClearCommandTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueClearCommandTest.php)。参考固定 [Goravel Worker 契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/queue/queue.go)。v0.x（`6d1a8192`）未找到对应命令。本批复用现有 Artisan 生产确认、数据库连接与 Redis 队列键。
+对照固定 Laravel [Clearing Jobs From Queues](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#clearing-jobs-from-queues)、[ClearCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/ClearCommand.php)、[ClearableQueue](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/Queue/ClearableQueue.php)、[Redis Lua](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/LuaScripts.php) 和 [QueueClearCommandTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueClearCommandTest.php)。参考固定 。v0.x（`6d1a8192`）未找到对应命令。本批复用现有 Artisan 生产确认、数据库连接与 Redis 队列键。
 
 ## 实现与 Rust 适配
 

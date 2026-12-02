@@ -10,7 +10,7 @@
 - 同时核对 [LoadConfiguration](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Bootstrap/LoadConfiguration.php) 第 55–57 行的 detectEnvironment/resolveEnvironmentUsing，及 [Application.environment](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/Application.php)。Application 无参返回名称、传空数组返回 false，与基础容器和自定义回调不是同一规则。该默认检测/接线尚待下一批，不能将本批自定义空数组返回名称当作 Laravel 默认。
 - 固定文档 container 绑定/解析及 configuration#determining-the-current-environment。三语正文仅增加已验收的显式容器回调，标明 Application 缺口。
 - 编码前检查旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 的 container.rs set_binding_environment/use_application_binding_environment 与 tests/unit/container/environment_binding.rs。旧版使用固定环境枚举，未提供此通用 callback 公开 API；提取环境变更不驱逐既有解析结果、应用隔离等回归依据，不把旧版枚举机制冒充当前契约。Bind/BindWhen 的声明次序与属性缓存规则留对应属性批次。
-- Goravel 固定 v1.18.0 的编译装配保持不变。本批不改 main.rs、bootstrap/、Application、配置或依赖。
+- 本批不改 main.rs、bootstrap/、Application、配置或依赖。
 
 ## 正式接口与行为
 

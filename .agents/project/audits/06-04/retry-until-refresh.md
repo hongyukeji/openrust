@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel [Time Based Attempts](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#time-based-attempts)、[RetryCommand::refreshRetryUntil](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/RetryCommand.php)、[Queue::getJobExpiration](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Queue.php) 与 [QueueRetryCommandTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueRetryCommandTest.php)。固定 [Goravel 队列契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/queue/job.go) 和 v0.x（`6d1a8192`）没有等价的手工截止时间刷新接口。复用现有绝对截止时间和应用队列注册表。
+对照固定 Laravel [Time Based Attempts](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/queues.md#time-based-attempts)、[RetryCommand::refreshRetryUntil](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/RetryCommand.php)、[Queue::getJobExpiration](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Queue.php) 与 [QueueRetryCommandTest](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Queue/QueueRetryCommandTest.php)。固定  和 v0.x（`6d1a8192`）没有等价的手工截止时间刷新接口。复用现有绝对截止时间和应用队列注册表。
 
 ## 实现与 Rust 适配
 

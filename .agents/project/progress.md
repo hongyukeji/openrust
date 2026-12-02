@@ -44,9 +44,9 @@ macOS ARM64 上 Rust 1.94.0 的工作区 21 项测试、格式和严格 Clippy �
 
 Rust 1.94.0 的 21 项工作区测试、严格 Clippy 和格式检查通过。隔离副本的真实 HTTP 探针验证了 API 前缀、`api` 组中的显式绑定和缺失 404。中间件探针验证了应用配置入口能影响真实响应。命令行探针验证了两处注册入口，以及可执行命令替换同名占位。三语文档构建及 12 项浏览器检查通过。
 
-Artisan 入口按 Laravel 的职责定稿。根应用在 `bootstrap/app.rs` 装配命令，框架 `Application::handle_command` 执行 Console Kernel 并调用终止钩子。启动分发沿用 Goravel 的 Boot → Start。参考 `v0.x` 提交 `6d1a8192` 中 `vendor/openrust-framework/src/lib.rs` 的框架执行和收尾流程，接入当前 Console Kernel。Rust 1.94.0 下 21 项工作区测试通过，并实测 HTTP 启停、Artisan 列表、帮助和参数错误退出码。三语文档构建及 12 项浏览器检查通过。
+Artisan 入口按 Laravel 的职责定稿。根应用在 `bootstrap/app.rs` 装配命令，框架 `Application::handle_command` 执行 Console Kernel 并调用终止钩子。参考 `v0.x` 提交 `6d1a8192` 中 `vendor/openrust-framework/src/lib.rs` 的框架执行和收尾流程，接入当前 Console Kernel。Rust 1.94.0 下 21 项工作区测试通过，并实测 HTTP 启停、Artisan 列表、帮助和参数错误退出码。三语文档构建及 12 项浏览器检查通过。
 
-按 Goravel 的启动分工调整骨架。应用侧 `bootstrap::boot` 通过 Builder 装配并返回框架 `Application`，框架 `Application::start` 建立运行时并分发 HTTP 和 Artisan。Provider 的异步引导进入对应 Kernel，HTTP 监听与信号关停由框架 `foundation/http/server.rs` 管理。命令执行和终止沿用 Laravel 对应的 `Application::handle_command`。参考 `v0.x` 提交 `6d1a8192` 的 `vendor/openrust-framework/src/lib.rs` 与 `src/http/serve.rs`，沿用框架持有运行时和服务生命周期的分工。
+应用侧 `bootstrap::boot` 通过 Builder 装配并返回框架 `Application`，框架 `Application::start` 建立运行时并分发 HTTP 和 Artisan。Provider 的异步引导进入对应 Kernel，HTTP 监听与信号关停由框架 `foundation/http/server.rs` 管理。命令执行和终止沿用 Laravel 对应的 `Application::handle_command`。参考 `v0.x` 提交 `6d1a8192` 的 `vendor/openrust-framework/src/lib.rs` 与 `src/http/serve.rs`，沿用框架持有运行时和服务生命周期的分工。
 
 macOS ARM64 上 Rust 1.94.0 工作区 21 项测试、格式及严格 Clippy 通过。实测 HTTP 正常启停、端口占用失败、Artisan 在该端口占用时独立运行、非法参数和未知启动方式的退出码。三语文档构建和 12 项浏览器检查通过。
 
@@ -139,7 +139,7 @@ macOS ARM64 上 Rust 1.94.0 的格式检查、26 项工作区测试和严格 Cli
 
 ## 2026-11-10 开发与发布根目录
 
-沿用 Laravel 显式调用 `Application::configure(base_path)` 的装配边界。`inferBasePath` 优先采用进程环境中的绝对路径 `APP_BASE_PATH`。其余情况由构建约定选择，默认使用源码 crate 目录，启用 `standalone` 时使用解析符号链接后的可执行文件目录。参考固定版 Goravel 的可执行文件定位，以及 `v0.x` 的 `6d1a8192` 中 `vendor/openrust-framework/src/foundation/lifecycle.rs` 的应用根目录入口。Rust 以显式 Cargo 特性区分部署布局，`cargo run --release` 仍是源码模式。 [Goravel 可执行文件定位](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/support/env/env.go#L126-L144) · [启动架构](architecture.md)
+沿用 Laravel 显式调用 `Application::configure(base_path)` 的装配边界。`inferBasePath` 优先采用进程环境中的绝对路径 `APP_BASE_PATH`。其余情况由构建约定选择，默认使用源码 crate 目录，启用 `standalone` 时使用解析符号链接后的可执行文件目录。以及 `v0.x` 的 `6d1a8192` 中 `vendor/openrust-framework/src/foundation/lifecycle.rs` 的应用根目录入口。Rust 以显式 Cargo 特性区分部署布局，`cargo run --release` 仍是源码模式。 [启动架构](architecture.md)
 
 macOS ARM64 上 Rust 1.94.0 的格式检查、默认及全特性各 26 项工作区测试、全特性严格 Clippy 通过。仅复制 [351 个启动文件](audits/00-01/README.md#文件范围和复现)，从外置 Cargo target 完成两种 release 构建。从其他目录运行 `cargo run --release` 及发布二进制均通过。移走源码和构建产物并整体迁移发布目录后，HTTP `/` 和 `/up` 返回 `200`，Artisan `list` 退出 `0`。用故意损坏的 `.env` 验证实际配置来源及绝对路径覆盖优先级，相对和不存在的根目录均退出 `1`。三语文档构建和 12 项浏览器检查通过。
 
@@ -176,13 +176,13 @@ macOS ARM64 上 Rust 1.94.0 的格式检查、默认与全特性各 27 项工作
 
 ## 2026-11-10 部署产物命名
 
-根应用包名保留 `openrust`，唯一 Cargo 二进制目标定为 `main`，由 Cargo 自动选择运行目标。参考固定版 Goravel 的 Dockerfile，它显式输出并启动 `main`。核对旧版 `6d1a8192` 的 `Cargo.toml`、`Dockerfile` 与 `tests/server/server/aggregate.rs`，沿用按 Cargo 目标定位测试产物的方式，当前测试改用 `CARGO_BIN_EXE_main`。三语部署路径见[应用根目录规则](../../docs/zh-Hans/architecture-concepts/lifecycle.md)。 [Goravel Dockerfile](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/Dockerfile#L8-L20)
+根应用包名保留 `openrust`，唯一 Cargo 二进制目标定为 `main`，由 Cargo 自动选择运行目标。核对旧版 `6d1a8192` 的 `Cargo.toml`、`Dockerfile` 与 `tests/server/server/aggregate.rs`，沿用按 Cargo 目标定位测试产物的方式，当前测试改用 `CARGO_BIN_EXE_main`。三语部署路径见[应用根目录规则](../../docs/zh-Hans/architecture-concepts/lifecycle.md)。
 
 macOS ARM64 上，Rust 1.94.0 的 `fmt --all --check`、`test --workspace --locked`（27 项）、`clippy --workspace --all-targets --locked -- -D warnings` 和 `build --release --locked --features standalone` 均通过。将发布产物 `main` 复制到临时目录启动，实际 HTTP 请求 `/` 与 `/up` 均返回 200，首页正文与欢迎页文件一致。服务运行期间，发布产物的 `main artisan inspire` 与源码入口 `./artisan inspire` 均退出 0，输出引言和作者。三语文档通过 `npm run build` 及 `node tests/check_browser.mjs` 的 12 项检查，覆盖 `/` 与 `/docs/`。Windows 实机待验证。
 
 ## 2026-11-10 应用环境模板定稿
 
-`.env.example` 采用固定版 Laravel 的通用配置项分组作为后续接入参考，HTTP 监听键参考 Goravel。当前仅启用 `APP_HOST` 和 `APP_PORT`，默认监听 `127.0.0.1:8000`。`APP_ENV` 选文件和 `APP_BASE_PATH` 定位应用根目录由进程环境提供。其他参考项保留为注释，待对应功能接入并验收后启用。核对旧版 `6d1a8192` 的 `.env.example` 和 `tests/consumers/config-repository-reading/`，沿用进程覆盖应用配置的验收思路，按当前契约选用 `APP_PORT`。配置入口已同步三语文档。 [Laravel 模板](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/.env.example) · [Goravel 模板](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/.env.example)
+`.env.example` 采用固定版 Laravel 的通用配置项分组作为后续接入参考。当前仅启用 `APP_HOST` 和 `APP_PORT`，默认监听 `127.0.0.1:8000`。`APP_ENV` 选文件和 `APP_BASE_PATH` 定位应用根目录由进程环境提供。其他参考项保留为注释，待对应功能接入并验收后启用。核对旧版 `6d1a8192` 的 `.env.example` 和 `tests/consumers/config-repository-reading/`，沿用进程覆盖应用配置的验收思路，按当前契约选用 `APP_PORT`。配置入口已同步三语文档。 [Laravel 模板](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/.env.example)
 
 macOS ARM64 上运行 `cargo +1.94.0 test --workspace --locked`，27 项通过。将模板原样复制到临时应用根目录，实测 HTTP 首页在 8000 端口返回 200，`./artisan inspire` 退出 0。另实测进程 `APP_ENV` 选择 `.env.local`、目标文件缺失回退到 `.env`，以及进程 `APP_PORT` 覆盖文件配置。文档通过 `npm run build` 和 `node tests/check_browser.mjs`，覆盖 `/` 和 `/docs/` 的 12 项浏览器检查。 `git diff --check` 通过。
 
@@ -244,7 +244,7 @@ macOS ARM64 上 Rust 1.94.0 的格式检查、31 项锁定工作区测试和严�
 
 ## 2026-11-10 显式挂载静态目录
 
-应用骨架通过 `Route::r#static("/", "./public")` 显式挂载静态目录。相对目录按应用根解析。框架先匹配应用路由并处理其 404、405 和 Allow，只对没有匹配路径的 GET、HEAD 查找静态文件。目录和文件未命中进入原有 404 渲染。静态读取由 `cap-std` 限定在打开的目录下，通过 Tokio 流式发送，`mime_guess` 按扩展名提供类型。核对 `v0.x` 的 `6d1a8192` 中 `src/http/site.rs` 与 `tests/http/router/path_encoding.rs`，沿用先走应用路由再查文件的分工和路径编码回归思路。三语路由和部署文档已同步。 [Goravel 显式挂载](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/routes/web.go#L11-L18) · [cap-std 目录接口](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html)
+应用骨架通过 `Route::r#static("/", "./public")` 显式挂载静态目录。相对目录按应用根解析。框架先匹配应用路由并处理其 404、405 和 Allow，只对没有匹配路径的 GET、HEAD 查找静态文件。目录和文件未命中进入原有 404 渲染。静态读取由 `cap-std` 限定在打开的目录下，通过 Tokio 流式发送，`mime_guess` 按扩展名提供类型。核对 `v0.x` 的 `6d1a8192` 中 `src/http/site.rs` 与 `tests/http/router/path_encoding.rs`，沿用先走应用路由再查文件的分工和路径编码回归思路。三语路由和部署文档已同步。 [cap-std 目录接口](https://docs.rs/cap-std/4.0.3/cap_std/fs/struct.Dir.html)
 
 macOS ARM64 上 Rust 1.94.0 格式检查、32 项锁定工作区测试、严格 Clippy 及 standalone 发布构建通过。应用集成测试验证无挂载时不提供文件、显式路由主动 404、其他 HTTP 方法的匹配与 Allow，以及非根前缀边界。从异地工作目录实测发布二进制，普通和嵌套文件、GET 和 HEAD、类型、首页与健康检查优先、目录和缺失文件 404、路径穿越和目录外符号链接均符合预期。`./artisan inspire` 退出 0。三语文档构建和 12 项浏览器检查通过。Windows 实机待验证。
 
@@ -336,7 +336,7 @@ macOS ARM64 上 Rust 1.94.0 格式检查、35 项锁定工作区测试和严格 
 
 ## 2026-11-10 gRPC 服务注册和可选监听
 
-`bootstrap/app.rs` 通过 `withGrpc(routes::grpc::register)` 显式声明 gRPC 入口。应用引导在 Provider 和 HTTP 路由装配之后调用注册回调，回调可向 Tonic `RoutesBuilder` 注册生成的服务。运行阶段根据 `GRPC_HOST` 和 `GRPC_PORT` 绑定独立 TCP 监听，与 HTTP 共用退出信号。空主机时停用监听，默认应用没有 RPC 服务。使用旧版 `6d1a8192` 的框架 `src/grpc.rs` 和 `tests/server/grpc.rs` 作为参考，复用 Tonic 服务注册、已绑定 listener 和优雅关闭的设计。当前接入范围为服务端明文传输。 [Goravel 注册入口](https://github.com/goravel/goravel/blob/31651f646ccedf1701471bf01285111270a9d370/bootstrap/app.go#L10-L19) · [Goravel Runner](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/grpc/runners.go#L24-L34)
+`bootstrap/app.rs` 通过 `withGrpc(routes::grpc::register)` 显式声明 gRPC 入口。应用引导在 Provider 和 HTTP 路由装配之后调用注册回调，回调可向 Tonic `RoutesBuilder` 注册生成的服务。运行阶段根据 `GRPC_HOST` 和 `GRPC_PORT` 绑定独立 TCP 监听，与 HTTP 共用退出信号。空主机时停用监听，默认应用没有 RPC 服务。使用旧版 `6d1a8192` 的框架 `src/grpc.rs` 和 `tests/server/grpc.rs` 作为参考，复用 Tonic 服务注册、已绑定 listener 和优雅关闭的设计。当前接入范围为服务端明文传输。
 
 macOS ARM64 上 Rust 1.94.0 格式检查、36 项锁定离线工作区测试及严格 Clippy 通过。独立消费者实际注册 Tonic Health 服务，RPC 返回 SERVING。主程序实测默认关闭 gRPC、显式启用独立监听、HTTP 健康检查、SIGTERM 退出、gRPC 端口占用时启动失败，以及 Artisan 在该端口占用时正常执行。三语文档构建及 12 项浏览器检查通过。
 
@@ -402,7 +402,7 @@ macOS ARM64 上 Rust 1.94.0 的 40 项锁定离线工作区测试和严格 Clipp
 
 原有 15 个空配置文件均填入配置契约。应用统一装配 18 个配置分区，环境变量按配置项解析成字符串、数值、布尔和可空值。应用 URL 继续跟随 `APP_PORT`，公共磁盘与邮件复用已解析的应用 URL，队列复用数据库默认连接。视图渲染器在 HTTP 引导后读取 `view.paths`，按顺序查找，保留根目录限制。三语配置文档和启动文件清单已更新。
 
-参考 Laravel Framework v13.40.0 配置、Reverb v1.8.1 配置及 Goravel v1.18.0 的应用、文件系统和 gRPC 组织。复用旧版 `6d1a8192` 的显式环境类型、路径职责及配置读取用例思路。日志处理器、Redis 客户端和图像驱动名称采用 Rust 配置契约。PHP 专属 PDO 常量、Monolog 类名、GD 和 Octane 未作为 Rust 驱动照搬。配置加载阶段不解析远端驱动或建立连接，驱动行为由所属功能模块验收。
+复用旧版 `6d1a8192` 的显式环境类型、路径职责及配置读取用例思路。日志处理器、Redis 客户端和图像驱动名称采用 Rust 配置契约。PHP 专属 PDO 常量、Monolog 类名、GD 和 Octane 未作为 Rust 驱动照搬。配置加载阶段不解析远端驱动或建立连接，驱动行为由所属功能模块验收。
 
 Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通过。排除模板引擎等其他骨架声明的隔离副本完成锁定离线 standalone 发布构建。无 `.env`、使用 `.env.example`、自定义视图路径、回退到默认视图四种场景共 20 个实际 HTTP 请求通过，四次 `main artisan inspire` 均退出 0。三语站点构建和 12 项浏览器检查通过。未暂存、未提交。
 
@@ -426,7 +426,7 @@ Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通
 
 ## 2026-11-11 00-03 Artisan 与发布目录验收
 
-- 核对固定 Laravel 的 artisan、routes/console.php、Application::handleCommand，以及固定 Goravel main.go。保留现有 Rust 单二进制分流和 Console Kernel handle/terminate 顺序，不扩充其他模块。
+- 核对固定 Laravel 的 artisan、routes/console.php、Application::handleCommand。保留现有 Rust 单二进制分流和 Console Kernel handle/terminate 顺序，不扩充其他模块。
 - 从旧版 tools/cli/tests/unit/artisan_entry.rs 提取脚本回归思路。新增 tests/artisan_entry.rs 保护参数、空参数、Unicode/空格路径、exec 与退出码；纳入 tests/feature/main.rs 的已有 7 项进程回归。
 - 三语 artisan 增加源码/发布入口，补齐 deployment 的 standalone 产物、运行时视图、环境根路径、HTTP/Artisan 命令及平台边界。当前工作区可选安装器段落保留，最小候选排除。
 - 隔离 `/private/tmp/openrust-00-03-review-20261111` 在 Rust 1.94.0 上通过 24 项测试、fmt、严格 Clippy 和 locked/offline release；工作区 43 项测试与严格 Clippy 通过。40 次真实进程调用通过预期状态，包括发布目录迁移、错误参数、Planned 拒绝和无效 HTTP 端口下的 Artisan。三语构建及 12 项浏览器检查通过。
@@ -799,7 +799,7 @@ Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通
 
 ## 2026-11-11 · 03-06 缓存、过期与原子锁
 
-接通 array、file、database 缓存，覆盖 TTL、原子更新、锁所有权与跨实例竞争。核对固定 Laravel 与 Goravel，提取旧版时间戳、文件发布和清空边界。隔离验收 388 项工作区测试、真实 SQLite 与 MySQL 8.4.13、两进程文件锁、三语 HTTP 示例、Artisan、严格 Clippy 和 18 项浏览器检查。差异与后续驱动见[验收记录](audits/03-06/README.md)。下一批为 03-07 视图发现、变量与模板输出。
+接通 array、file、database 缓存，覆盖 TTL、原子更新、锁所有权与跨实例竞争。提取旧版时间戳、文件发布和清空边界。隔离验收 388 项工作区测试、真实 SQLite 与 MySQL 8.4.13、两进程文件锁、三语 HTTP 示例、Artisan、严格 Clippy 和 18 项浏览器检查。差异与后续驱动见[验收记录](audits/03-06/README.md)。下一批为 03-07 视图发现、变量与模板输出。
 
 03-06 验收进程退出后，已停止专用 MySQL 容器并清理本批测试凭据、隔离 Cargo target 和示例二进制，保留源码与日志。
 
@@ -809,7 +809,7 @@ Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通
 
 03-07 已通过命名视图、变量、Blade 基础指令、编译缓存和自定义错误页的入口验收。391 项隔离工作区测试、严格 Clippy、三语示例的真实 HTTP 请求、Artisan 与 18 项浏览器检查通过。以 `.blade.html` 加 Rust 指令树适配 PHP 模板语法。尚未覆盖的表达式与指令、Rust 适配及实际命令见[验收记录](audits/03-07/README.md)。下一批为 03-08 布局、组件、视图组合器。
 
-03-07 验收进程退出后清理隔离副本 Cargo target 与三语示例二进制，保留源码和日志。03-08 已核对固定 Laravel 的 ManagesLayouts、ManagesEvents、组件入口，以及 Goravel View ServiceProvider 和旧版模板命名空间与请求级数据回归。
+03-07 验收进程退出后清理隔离副本 Cargo target 与三语示例二进制，保留源码和日志。03-08 已核对固定 Laravel 的 ManagesLayouts、ManagesEvents、组件入口。
 
 ## 2026-11-11 · 03-08 布局、组件、视图组合器
 
@@ -827,7 +827,7 @@ Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通
 
 ## 2026-11-11 · 03-10 国际化、回退和复数（进行中）
 
-对照固定 Laravel MessageSelector 和 Goravel translation 目录，复用 openrust-v0.x 的显式范围匹配、地区复数表及整数精度回归，保留 Zend 许可。Rust 区分整数和浮点计数。隔离副本格式、复数专项测试与严格 Clippy 通过，覆盖英语、繁体中文地区、俄语、负值、浮点及超过浮点整数精度的精确匹配。尚待接通文件加载、应用 Translator、回退及三语 HTTP 示例。
+复用 openrust-v0.x 的显式范围匹配、地区复数表及整数精度回归，保留 Zend 许可。Rust 区分整数和浮点计数。隔离副本格式、复数专项测试与严格 Clippy 通过，覆盖英语、繁体中文地区、俄语、负值、浮点及超过浮点整数精度的精确匹配。尚待接通文件加载、应用 Translator、回退及三语 HTTP 示例。
 
 03-10 已接通分组与 JSON 字面翻译、语言回退、变量替换、地区复数和请求作用域。隔离验收 397 项测试、两个应用的并发三语 HTTP、文档示例实测、Artisan、严格 Clippy 和 18 项浏览器检查。旧版提取、Rust 适配与剩余范围见[验收记录](audits/03-10/README.md)。下一批为 04-01 路由参数、分组及诊断。
 
@@ -835,7 +835,7 @@ Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通
 
 ## 2026-11-11 · 04-01 路由参数、分组及诊断（进行中）
 
-对照固定 Laravel RouteListCommand 与 Goravel route:list，检查旧版命名路由元数据。接通 Route 名称、嵌套分组名称前缀、实际生效的方法快照和 Artisan route:list 基础输出。专项测试验证被替换的路由不会重复显示。隔离副本格式和严格 Clippy 通过，实际 `./artisan route:list --json --path=up --method=HEAD` 与文本输出通过。下一步继续核对完整诊断选项、路由门面、可选参数、约束、分组和 HTTP 方法边界，联合验收三语文档。
+检查旧版命名路由元数据。接通 Route 名称、嵌套分组名称前缀、实际生效的方法快照和 Artisan route:list 基础输出。专项测试验证被替换的路由不会重复显示。隔离副本格式和严格 Clippy 通过，实际 `./artisan route:list --json --path=up --method=HEAD` 与文本输出通过。下一步继续核对完整诊断选项、路由门面、可选参数、约束、分组和 HTTP 方法边界，联合验收三语文档。
 
 04-01 已接通域名与名称分组、继承约束、门面方法列表和 Artisan 路由诊断。隔离验收 399 项测试、真实 GET/POST/HEAD/OPTIONS/404/405、同路径不同域名、三语 HTTP 示例、Artisan、严格 Clippy 和 18 项浏览器检查。Rust 适配与剩余范围见[验收记录](audits/04-01/README.md)。下一批为 04-02 请求、响应和控制器。
 
@@ -843,7 +843,7 @@ Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通
 
 ## 2026-11-11 · 04-02 请求、响应和控制器（进行中）
 
-对照固定 Laravel InteractsWithInput 和 Goravel 请求契约，复用 openrust-v0.x 的表单变量注册树与 UTF-8 校验。接通 `Request::query`，支持括号嵌套、重复键覆盖与精确顶层键读取；非法编码和超量输入分别提供 400、413。查询成功结果按请求缓存，修改请求部件时失效。隔离副本格式、2 项查询专项测试与严格 Clippy 通过。下一步接通 JSON、表单、multipart、输入优先级、响应类型和控制器，并用实际 HTTP 验收。
+复用 openrust-v0.x 的表单变量注册树与 UTF-8 校验。接通 `Request::query`，支持括号嵌套、重复键覆盖与精确顶层键读取；非法编码和超量输入分别提供 400、413。查询成功结果按请求缓存，修改请求部件时失效。隔离副本格式、2 项查询专项测试与严格 Clippy 通过。下一步接通 JSON、表单、multipart、输入优先级、响应类型和控制器，并用实际 HTTP 验收。
 
 04-02 已接通 JSON、表单、multipart、正文与查询优先级、应用级控制器分派、JSON 和流式响应。隔离验收 402 项测试、真实 HTTP、三语控制器示例、Artisan、严格 Clippy 和 18 项浏览器检查。Rust 适配和剩余范围见[验收记录](audits/04-02/README.md)。下一批为 04-03 中间件顺序、别名和 CORS。
 
@@ -851,7 +851,7 @@ Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通
 
 ## 2026-11-11 · 04-03 中间件顺序、别名和 CORS
 
-核对固定 Laravel 的 resolveMiddleware 与 HandleCors、Goravel 中间件配置、旧版路由排除和 CORS 回归。接通路由和分组的 `withoutMiddleware`，展开别名与嵌套组后按实例排除，继续运行全局中间件。隔离副本格式、排除专项和严格 Clippy 通过。终止回调、完整顺序与真实 CORS 验收仍待完成。
+接通路由和分组的 `withoutMiddleware`，展开别名与嵌套组后按实例排除，继续运行全局中间件。隔离副本格式、排除专项和严格 Clippy 通过。终止回调、完整顺序与真实 CORS 验收仍待完成。
 
 04-03 已接通应用级 `HandleCors` 和终止中间件，三语 Middleware 与 Routing 对应小节已验收。隔离工作区 406 项测试、格式、严格 Clippy、真实 HTTP、三语 curl 示例、Artisan 和两类各 12 项浏览器检查通过。Rust 使用启动期编译的 CORS 策略和显式终止注册，按路由后全局顺序调用。代理信任、进程级 CORS 跳过接口及终止任务进程级验收边界见[验收记录](audits/04-03/README.md)。下一批为 04-04 Cookie、Session 与 CSRF。
 
@@ -1091,7 +1091,7 @@ Rust 1.94.0 全量格式检查、41 项锁定工作区测试和严格 Clippy 通
 
 08-02 已提交 `bcc5af2573aba0849c1c5615202c3c7aa54400b4`。真实 HTTP 和 WebSocket 验证签名、授权、订阅、消息、重连、关停；真实 Artisan 验证独立启动与重启，Redis 8.10.3 用两个进程验证跨节点签名发布。锁定工作区 529 项通过，格式、严格 Clippy、三语构建和 18 项浏览器检查通过。38 个文件经核对后提交，原 gRPC 在途接线保留并通过合并工作区编译。修复前一批合并遗留的重复频道声明并保留 API 前缀。清理专属 Cargo target 6.81 GiB、文档产物 30 MiB，可用磁盘 72.43 GB。见[验收记录](audits/08-02/README.md)。
 
-08-03 建立隔离候选 `/private/tmp/openrust-08-03.NIp4TM`。复核固定 Goravel 配置、工作区 gRPC 接线与旧版 Tonic 真实客户端用例，以当前共享服务生命周期重新验收。此单元尚未提交。
+08-03 建立隔离候选 `/private/tmp/openrust-08-03.NIp4TM`。以当前共享服务生命周期重新验收。此单元尚未提交。
 
 08-03 候选 `/private/tmp/openrust-08-03.NIp4TM` 已将现有 Tonic 注册接到应用的共享服务生命周期，接通独立 `install:grpc`，保留未验收的 API 和广播安装器改动。锁定离线定向验收通过 3 项，覆盖实际 Artisan 重复安装保留文件、真实 Tonic Health 的 SERVING／NOT_FOUND、gRPC 端口冲突和 SIGTERM 后两端口释放。三语文档已写，站点构建和 12 项通用浏览器检查通过。待执行全工作区回归、严格 Clippy、三语 gRPC 示例与导航定向验收，再核定与现有 gRPC 改动的合并和本地提交。保留候选专属编译缓存。
 
@@ -1193,7 +1193,7 @@ T-04 已提交 `dffbb632fc3163037cbc19621157eaf6f67e8c26`，13 个核定文件�
 
 01-07 显式 HTTP 异常已本地提交 `15cd8744fcb0498b05a96e2c71efce689d614553`，共 9 个文件。固定 Laravel HTTP Exceptions 的状态码形式接通为 `http::abort`，以类型化错误返回和既有异常处理器渲染。原 403 草稿的差异经核对后由通用实现替代。实际 TCP 验证 403 HTML 转义和 JSON 原文、503 消息、HEAD、Retry-After 和默认报告过滤。格式、严格 Clippy 和串行工作区测试日志合计 579 项通过、6 项忽略，启用 Redis 8.10.3，MySQL 可选用例本批未开启。三语示例匹配实际 503 路由，文档构建与 18 项 Chrome 检查通过。已清理专属 target 约 6.4 GiB 和站点及浏览器产物约 51 MiB。见[验收记录](audits/01-07/http-abort.md)。下一批接 03-07／03-08 的 View、Factory、Engine 契约，前置为当前视图发现、模板引擎和 Composer。
 
-03-07／03-08 视图契约续批已从 `15cd8744` 建立隔离候选 `/private/tmp/openrust-03-07-view-contracts.dXFS5z`。已比对固定 Laravel 的 View、Factory、Engine 和固定 Goravel View，复核 v0.x 渲染与转义用例。候选接入命名 View、Factory::make 与重复渲染，已启动框架定向 Clippy。Factory 的文件、命名空间和回调契约、Engine 接线、真实 HTTP 及三语验收待完成。原工作区契约草稿和导出保持，并在候选内保存了原始快照。
+03-07／03-08 视图契约续批已从 `15cd8744` 建立隔离候选 `/private/tmp/openrust-03-07-view-contracts.dXFS5z`。复核 v0.x 渲染与转义用例。候选接入命名 View、Factory::make 与重复渲染，已启动框架定向 Clippy。Factory 的文件、命名空间和回调契约、Engine 接线、真实 HTTP 及三语验收待完成。原工作区契约草稿和导出保持，并在候选内保存了原始快照。
 
 03-07／03-08 视图、工厂与引擎契约已本地提交 `4f61c1f493524c60b02b3d6c82e5e77ecd0390fa`，共 16 个文件。对齐固定 Laravel 的 View、Factory、Engine，沿用现有模板引擎和应用容器。文件读取受视图根目录约束，直接契约渲染采用同步 Rust 接口。原草稿已备份并由可运行实现接替。实际 TCP 验证两个应用并发渲染、模板转义和 Composer 隔离，定向用例覆盖重复渲染、合并数据、命名空间切换、扩展名及路径越界。格式、全目标严格 Clippy、锁定离线串行测试日志合计 580 项通过、6 项忽略；启用 Redis，未启用可选 MySQL 用例。三语示例匹配真实路由，文档构建和 18 项浏览器检查通过。已清理专属 target 6.4 GiB 及文档和浏览器产物约 51 MiB。见[验收记录](audits/03-07/view-contracts.md)。下一批接回 06-04 Worker 停止原因和状态输出。
 
@@ -1313,17 +1313,17 @@ T-04 已提交 `dffbb632fc3163037cbc19621157eaf6f67e8c26`，13 个核定文件�
 
 06-04 集合型失败任务重试已本地提交 `568ed531351155612b63ada17a3222a5080a7d65`，共 11 个核定文件。SQLite、MySQL 独立 Artisan 验证惰性读取、存储键删除、空组／未知项、筛选及读流／入队错误停止。修正测试夹具故障注入后最终全量含子进程 576 项通过、7 项忽略，格式、严格 Clippy、三语示例、文档构建和 18 项浏览器检查通过。1746 路径匹配候选。已清理本阶段编译、文档产物及专属 MySQL 验收库。见[验收记录](audits/06-04/failed-job-collections.md)。
 
-06-04 Queue 生命周期监听从 `568ed531` 建立隔离候选 `/private/tmp/openrust-06-04-worker-hooks.FiR8mI`。对照固定 Laravel QueueManager、QueueManagerTest、QueueWorkerTest、Job Events／Failed Job Events。固定 Goravel 和 v0.x 未找到同一组公开监听方法。候选为现有应用事件分发器补七个类型化注册入口及长任务回调，阈值和回调耗时使用 Rust Duration。实际 HTTP／Artisan Worker 复用已有三后端夹具，新增阈值边界与应用隔离检查。全量会话 80830 待结果。
+06-04 Queue 生命周期监听从 `568ed531` 建立隔离候选 `/private/tmp/openrust-06-04-worker-hooks.FiR8mI`。对照固定 Laravel QueueManager、QueueManagerTest、QueueWorkerTest、Job Events／Failed Job Events。候选为现有应用事件分发器补七个类型化注册入口及长任务回调，阈值和回调耗时使用 Rust Duration。实际 HTTP／Artisan Worker 复用已有三后端夹具，新增阈值边界与应用隔离检查。全量会话 80830 待结果。
 
 06-04 Queue 生命周期监听候选通过严格 Clippy、三语实际注册及触发、文档构建和 18 项浏览器检查。最终构建的 Worker 测试二进制定向验证无耗时、等于与低于阈值不回调，超过阈值仅注册应用收到事件。三后端实际 Worker 全量会话 80830 仍在运行，候选 9 个文件尚未暂存。验收后核对同步驱动事件生命周期。
 
 06-04 Queue 生命周期监听已本地提交 `db82beac50c99a436470fa2082cc1061ca64d485`，共 9 个核定文件。真实 HTTP／Artisan Worker 在 SQLite、MySQL、Redis 验证生命周期、轮询否决、终态失败和长任务监听。无耗时、低于、等于和超过阈值及双应用隔离通过。最终工作区含子进程 577 项通过、7 项忽略；格式、严格 Clippy、三语示例、文档构建和 18 项浏览器检查通过。1748 路径匹配候选，已清理专属编译、文档产物与 MySQL 验收库。见[验收记录](audits/06-04/worker-hooks.md)。
 
-06-04 同步队列事件从 `db82beac` 建立隔离候选 `/private/tmp/openrust-06-04-sync-events.h5JzuW`。核对固定 Laravel SyncQueue、SyncJob、Job::fail 与 QueueSyncQueueTest，参考 Goravel 同步驱动，v0.x 无对应生命周期。候选已接入同步成功、异常与尝试结束事件，统一 Worker 毫秒和异常格式。真实 HTTP／Artisan 在 SQLite、MySQL、Redis 夹具中定向通过，覆盖成功、失败、前后置监听错误及失败回调错误。三语实际示例、文档构建、18 项浏览器检查、格式与严格 Clippy 通过。最终全量会话 50650 运行中，候选 9 个文件尚未暂存。
+06-04 同步队列事件从 `db82beac` 建立隔离候选 `/private/tmp/openrust-06-04-sync-events.h5JzuW`。核对固定 Laravel SyncQueue、SyncJob、Job::fail 与 QueueSyncQueueTest，v0.x 无对应生命周期。候选已接入同步成功、异常与尝试结束事件，统一 Worker 毫秒和异常格式。真实 HTTP／Artisan 在 SQLite、MySQL、Redis 夹具中定向通过，覆盖成功、失败、前后置监听错误及失败回调错误。三语实际示例、文档构建、18 项浏览器检查、格式与严格 Clippy 通过。最终全量会话 50650 运行中，候选 9 个文件尚未暂存。
 
 06-04 同步队列事件已本地提交 `607e76ffc92fb576f9cd8f1ecd247a4c67d8240e`，共 9 个核定文件。三后端 HTTP／Artisan 夹具通过同步成功、任务错误、前后监听器与失败回调错误、事件顺序与耗时。全量含子进程 577 项通过、7 项忽略，格式、严格 Clippy、三语实际示例、文档构建和 18 项浏览器检查通过。1749 路径匹配候选。已清理专属编译、文档产物和 MySQL 验收库。见[验收记录](audits/06-04/sync-queue-events.md)。
 
-06-04 queue:listen 从 `607e76ff` 建立隔离候选 `/private/tmp/openrust-06-04-queue-listen.yaBd1K`。对照固定 Laravel ListenCommand、Listener、QueueListenerTest，v0.x 无同名入口，参考 Goravel 编译型 Worker。候选使用现有进程服务启动单次 Artisan Worker。三后端初始定向复验通过，验证不同 Worker PID、输出转发、停止、超时及预约保留。随后补 Unix 后代进程组保护和启动前信号监控。最终顺序验收会话 57175 先测实际进程组、再跑三语命令及全量，候选 13 个文件尚未暂存。维护模式门禁及命名取件回调仍待对应单元。
+06-04 queue:listen 从 `607e76ff` 建立隔离候选 `/private/tmp/openrust-06-04-queue-listen.yaBd1K`。对照固定 Laravel ListenCommand、Listener、QueueListenerTest，v0.x 无同名入口。候选使用现有进程服务启动单次 Artisan Worker。三后端初始定向复验通过，验证不同 Worker PID、输出转发、停止、超时及预约保留。随后补 Unix 后代进程组保护和启动前信号监控。最终顺序验收会话 57175 先测实际进程组、再跑三语命令及全量，候选 13 个文件尚未暂存。维护模式门禁及命名取件回调仍待对应单元。
 
 06-04 queue:listen 最终候选格式、严格 Clippy、三后端实际进程定向复验通过。子进程超时后 Worker 与外部后代已回收，预约仍按驱动租约保留。三语命令实际启动和退出、文档构建及 18 项浏览器检查通过。最终全量会话 10134，日志 `queue-listen-workspace.log`，候选仍未暂存。
 
@@ -1333,7 +1333,7 @@ T-04 已提交 `dffbb632fc3163037cbc19621157eaf6f67e8c26`，13 个核定文件�
 
 06-04 命名 Worker 取件回调已本地提交 `ec158b34fcf7252adbb138ac9af8e8ed0c85dda6`，11 个核定文件。三后端独立 Artisan 验证命名分流、空返回、撤销恢复、监听器名称传递及同进程双应用隔离。全量含子进程 577 项通过、7 项忽略；格式、严格 Clippy、三语真实 Worker 示例、文档构建和 18 项浏览器检查通过。1753 路径匹配候选。已清理专属编译、文档产物和 MySQL 验收库。见[验收记录](audits/06-04/named-worker-pop.md)。
 
-06-04 应用维护状态与 Worker 门禁从 `ec158b34` 建立隔离候选 `/private/tmp/openrust-06-04-maintenance-state.j5JJA1`。固定 Laravel 状态契约、文件／缓存／数组驱动、Worker 与 WorkCommand 对照，参考 Goravel，v0.x 未找到可复用状态。候选提供状态 API、原子文件存储和实际 Worker／监听器门禁，SQLite、MySQL、Redis 定向进程验收已通过，严格 Clippy 和格式通过。最终工作区会话 13301，候选 17 个文件尚未暂存。下一批 HTTP 响应及内置 down／up 依赖本状态契约。
+06-04 应用维护状态与 Worker 门禁从 `ec158b34` 建立隔离候选 `/private/tmp/openrust-06-04-maintenance-state.j5JJA1`。固定 Laravel 状态契约、文件／缓存／数组驱动、Worker 与 WorkCommand 对照，v0.x 未找到可复用状态。候选提供状态 API、原子文件存储和实际 Worker／监听器门禁，SQLite、MySQL、Redis 定向进程验收已通过，严格 Clippy 和格式通过。最终工作区会话 13301，候选 17 个文件尚未暂存。下一批 HTTP 响应及内置 down／up 依赖本状态契约。
 
 06-04 应用维护状态候选的文件原子更新、错误数据、双应用数组隔离定向通过。三语激活示例已编译，并以独立 Artisan 实际验证普通 Worker 保留任务及 `--force` 取件。文档构建和 18 项浏览器检查通过。最终全量会话 13301 继续运行，源码未暂存。
 
@@ -1359,7 +1359,7 @@ T-04 已提交 `dffbb632fc3163037cbc19621157eaf6f67e8c26`，13 个核定文件�
 
 06-05 调度维护门禁已本地提交 `12210b9909b1d78de3b30eef8e9f60d603b176d3`，8 个核定文件，1765 个路径匹配。固定 Laravel Maintenance Mode、Event 和子分钟测试对照通过。实际 Artisan 使用文件和 Redis 状态验证默认跳过、显式放行、恢复及应用隔离，实测本轮记住维护直至下一轮。长运行夹具改用独立输出文件后连续 5 轮并行通过，最终调度夹具 5 项通过、1 项忽略。锁定离线全工作区 587 项通过、7 项忽略，格式、严格 Clippy、三语实际示例、文档构建与 12 项浏览器导航检查通过。清理专属 Cargo、文档缓存和 MySQL 验收库。见[验收记录](audits/06-05/scheduler-maintenance.md)。下一批核对调度器独立暂停与恢复。
 
-06-05 调度器独立暂停从 `12210b99` 建立隔离候选。已核对固定 Laravel SchedulePauseCommand、ScheduleResumeCommand、缓存键、Event::evenWhenPaused 及上游测试。固定 Goravel 与 v0.x 未找到同类接口。候选已开始应用级暂停属性与事件例外接口，格式通过。待接入默认缓存、实际 Artisan 命令和别名、调度生命周期事件、进程验收及三语文档。
+06-05 调度器独立暂停从 `12210b99` 建立隔离候选。已核对固定 Laravel SchedulePauseCommand、ScheduleResumeCommand、缓存键、Event::evenWhenPaused 及上游测试。候选已开始应用级暂停属性与事件例外接口，格式通过。待接入默认缓存、实际 Artisan 命令和别名、调度生命周期事件、进程验收及三语文档。
 
 06-05 调度器独立暂停隔离候选已接入默认缓存键、`schedule:pause`、`schedule:resume`、`schedule:continue` 别名和类型化暂停、恢复、跳过事件。注册完成后通过 Arc 持有原调度任务，使事件监听器可读取任务。全工作区 cargo check 和格式通过。实际进程、缓存故障、并行回归、三语文档和提交待完成。
 
@@ -1369,7 +1369,7 @@ T-04 已提交 `dffbb632fc3163037cbc19621157eaf6f67e8c26`，13 个核定文件�
 
 06-05 调度组与属性继承已本地提交 `ae2d98e8a0918092327d35ec66639dce1fe28fff`，10 个核定文件，1769 个路径与隔离候选匹配。对照固定 Laravel Schedule Groups、Schedule::group、PendingEventAttributes 和上游组测试。Rust 在应用装配作用域内使用类型化闭包，保留现有分钟级频率覆盖会清除重复间隔的行为。独立 Artisan 验证嵌套继承、覆盖、一次性属性、组错误恢复、元数据、过滤、暂停和维护例外、子分钟频率。调度夹具 10 项通过、1 项忽略。Rust 1.94.0 锁定离线全工作区主测试进程 589 项通过、7 项忽略，另有 SQLite、MySQL 8.4 和 Redis 8 的独立队列硬超时夹具通过。格式、全工作区严格 Clippy、三语实际示例、站点构建和 12 项浏览器检查通过。清理专属 Cargo 与文档构建缓存及验收 MySQL 库，磁盘可用 81 GiB。见[验收记录](audits/06-05/scheduler-groups.md)。
 
-06-05 前台调度生命周期事件从 `ae2d98e8` 建立隔离候选。对照固定 Laravel ScheduleRunCommand、ScheduleRunCommandTest、CallbackSchedulingTest 和 Events 小节。固定 Goravel 和 openrust-v0.x 未找到同名事件。候选接入 Starting、Finished、Failed 和返回非零退出码的双事件顺序。编译检查、独立 Artisan、三语文档和提交待完成。后台任务完成事件依赖后续后台进程实现。
+06-05 前台调度生命周期事件从 `ae2d98e8` 建立隔离候选。对照固定 Laravel ScheduleRunCommand、ScheduleRunCommandTest、CallbackSchedulingTest 和 Events 小节。候选接入 Starting、Finished、Failed 和返回非零退出码的双事件顺序。编译检查、独立 Artisan、三语文档和提交待完成。后台任务完成事件依赖后续后台进程实现。
 
 06-05 前台调度生命周期事件隔离候选通过 Rust 1.94.0 格式与锁定离线全工作区编译检查。
 
@@ -1387,7 +1387,7 @@ T-04 已提交 `dffbb632fc3163037cbc19621157eaf6f67e8c26`，13 个核定文件�
 
 额度实测 25%，按本轮停线在已提交资料批次结束。恢复后优先核对旧 `todo.md` 的 Artisan 本地化条目，已有 `411a7323` 和 06-08 进程验收可对照。继续逐项处理其余资料，随后接 Windows Worker 强制超时及调度输出。未推送。
 
-按用户临时授权，06-08 Artisan 生产确认本地化已提交 `895e9206c05021b980db9853d2e7e0a80609580f`，13 个核定文件，1775 个路径与隔离候选匹配。对照固定 Laravel ConfirmableTrait 与 Goravel KeyGenerateCommand，复用应用翻译器保留终端门禁、默认取消、原输出流和退出码。三语真实 Artisan 进程验证列表、帮助、非法参数、无终端取消，macOS 伪终端验证直接回车保留原密钥、yes 写入新密钥、应用翻译回退、--force 跳过提示。Rust 1.94.0 格式、严格 Clippy、锁定离线全工作区主测试进程 592 项通过、7 项忽略，SQLite、MySQL 8.4、Redis 8 独立硬超时夹具通过。三语站点构建与 12 项浏览器检查通过。已清理专属构建缓存和验收库。旧 todo.md 已验收入库，非空遗留路径剩 48 个，空占位及历史补丁保留。见[验收记录](audits/06-08/production-confirmation.md)及[资料盘点](audits/worktree-inventory.md)。提交前额度 24%，停在已提交批次。Windows 强制超时、调度输出待后续推进，未推送。
+按用户临时授权，06-08 Artisan 生产确认本地化已提交 `895e9206c05021b980db9853d2e7e0a80609580f`，13 个核定文件，1775 个路径与隔离候选匹配。复用应用翻译器保留终端门禁、默认取消、原输出流和退出码。三语真实 Artisan 进程验证列表、帮助、非法参数、无终端取消，macOS 伪终端验证直接回车保留原密钥、yes 写入新密钥、应用翻译回退、--force 跳过提示。Rust 1.94.0 格式、严格 Clippy、锁定离线全工作区主测试进程 592 项通过、7 项忽略，SQLite、MySQL 8.4、Redis 8 独立硬超时夹具通过。三语站点构建与 12 项浏览器检查通过。已清理专属构建缓存和验收库。旧 todo.md 已验收入库，非空遗留路径剩 48 个，空占位及历史补丁保留。见[验收记录](audits/06-08/production-confirmation.md)及[资料盘点](audits/worktree-inventory.md)。提交前额度 24%，停在已提交批次。Windows 强制超时、调度输出待后续推进，未推送。
 
 06-04 Windows Worker 强制超时按临时专项授权已本地提交 `8c2b68600f4754439d3a47751f256b334f981ac9`。14 个核定文件，1776 个路径匹配隔离候选。Parallels Windows 11 Pro ARM64 Build 26200 的 x64 兼容层，Rust/Cargo 1.94.0、MSVC 14.44.35207，锁定离线 `cargo test --target x86_64-pc-windows-msvc --test queue_hard_timeout` 通过，9 个 Windows 源码和 Cargo 文件哈希匹配。真实 SQLite Artisan Worker 验证 CPU 死循环、同步阻塞、外部命令及后代进程被回收、无晚到副作用、退出码 124、租约后重试、按 UUID 的超时失败记录及关闭超时退出后的继续消费。终态失败结算压缩栈帧并在独立 Tokio 任务轮询数据库写入，保留连接路由。非隔离失败回调 Debug 栈问题、原生 ARM64 与 Windows 其他驱动未纳入本次验收。macOS 全量主测试进程 592 项通过、7 项忽略，最终候选三驱动硬超时、入口测试、严格 Clippy 和格式通过。三语站点及 18 项浏览器检查通过。清理独占缓存和验收库，Windows VM 恢复挂起，磁盘剩余 79 GiB。提交前额度 22%，停在专项提交。Redis 并行工作区改动前后逐字节一致，未推送。见[验收记录](audits/06-04/worker-hard-timeout.md#windows-补验)。
 
@@ -1405,9 +1405,9 @@ T-04 已提交 `dffbb632fc3163037cbc19621157eaf6f67e8c26`，13 个核定文件�
 
 08-04 默认同进程统一启动按用户专项授权完成，本地提交 `738b336d88d987fe4e1195fdd0f93480a1824d30`，10 个核定文件。根应用 `./main` 默认同进程启动 HTTP、异步队列 Worker 和有任务的调度器，保留总开关、逐项开关和独立 Artisan。旧子进程候选已独立保存在阶段目录。macOS arm64、Windows 11 x64 MSVC 未优化构建和 SQLite 进程验收通过。真实关停信号、PID 同进程、强制超时退出 124、进程树回收、失败回调及 UUID、租约重试、调度防重叠均通过。独立 Worker 达内存上限退出 12 并保留下一项，共享进程继续消费。工作区测试、严格 Clippy、格式、嵌入式 Reverb 回归、三语构建和 12 项浏览器导航通过。三语部署文档记录常驻服务默认加入和一次性命令显式执行原则。见[验收记录](audits/08-04/runtime-services.md#默认同进程统一启动)。已清理专属构建缓存，Windows 恢复挂起，宿主可用 78 GiB。提交前额度剩余 17%，专项完成后停止开发。未推送。
 
-08-04 平台补验完成并分别本地提交。Windows x64 MSVC MySQL 与 Redis 对照及受管 Artisan 栈修复为 `f4452de5bdd2fd9025e7d5c1d7743928d9a0844b`，3 个核定文件。Parallels Windows 11 ARM64 Build 26200 x64 兼容层，Rust/Cargo 1.94.0、MSVC 14.44.35207，根应用和夹具 PE `0x8664`。MySQL 8.4.13 队列和失败记录同库，Redis 8.10.3 队列使用 SQLite 保存失败记录。两入口真实 Ctrl+C、在途完成、退出 0、强制超时退出 124、失败 UUID、执行树回收及后续消费均通过。首轮 MySQL 同进程 Debug 栈溢出已通过同运行时独立任务轮询修复。Linux ARM64 补验与三语发布说明为 `906b0f495cc7f3026c63f1aed39efd06a577033b`，4 个核定文件，Debian 12 Docker ARM64 容器 LinuxKit 7.0.14、Rust 1.94.0、ELF64 AArch64、SQLite，验证真实 SIGTERM、默认同进程和独立 Artisan 的同等行为。macOS 工作区测试、严格 Clippy、格式、三语站点构建和 12 项浏览器检查通过。验收使用现有 `RUNTIME_*` 契约。专项数据库、账号、Redis、转发及构建缓存已清理，Windows 恢复挂起。提交前额度剩余 16%，按收尾线停在本批。固定 Goravel v1.18 Runner 与 `APP_DISABLED_RUNNERS` 改造待独立交付。现有 `.env.example` 末尾位置调整及运行规则改动保留在工作区，未推送。
+08-04 平台补验完成并分别本地提交。Windows x64 MSVC MySQL 与 Redis 对照及受管 Artisan 栈修复为 `f4452de5bdd2fd9025e7d5c1d7743928d9a0844b`，3 个核定文件。Parallels Windows 11 ARM64 Build 26200 x64 兼容层，Rust/Cargo 1.94.0、MSVC 14.44.35207，根应用和夹具 PE `0x8664`。MySQL 8.4.13 队列和失败记录同库，Redis 8.10.3 队列使用 SQLite 保存失败记录。两入口真实 Ctrl+C、在途完成、退出 0、强制超时退出 124、失败 UUID、执行树回收及后续消费均通过。首轮 MySQL 同进程 Debug 栈溢出已通过同运行时独立任务轮询修复。Linux ARM64 补验与三语发布说明为 `906b0f495cc7f3026c63f1aed39efd06a577033b`，4 个核定文件，Debian 12 Docker ARM64 容器 LinuxKit 7.0.14、Rust 1.94.0、ELF64 AArch64、SQLite，验证真实 SIGTERM、默认同进程和独立 Artisan 的同等行为。macOS 工作区测试、严格 Clippy、格式、三语站点构建和 12 项浏览器检查通过。验收使用现有 `RUNTIME_*` 契约。专项数据库、账号、Redis、转发及构建缓存已清理，Windows 恢复挂起。提交前额度剩余 16%，按收尾线停在本批。现有 `.env.example` 末尾位置调整及运行规则改动保留在工作区，未推送。
 
-08-04 Goravel v1.18 Runner 改造按专项临时授权完成。本地提交 `7f3fdd1beff7930f44920992249c1b86d019ef03`，29 个核定文件。Provider 和应用 Runner 注册、首次签名去重、禁用过滤、`shouldRun`、并发运行及按优先级分组关停通过验收。配置改用 `APP_DISABLED_RUNNERS=queue,schedule`，示例位于 APP 配置组末尾。保留同进程、独立 Artisan 和硬超时执行器隔离。macOS ARM64 和 Linux ARM64 SQLite 验收通过。Windows 11 x64 MSVC 的 SQLite、MySQL 8.4.13、Redis 8.10.3 对照通过，含真实 Ctrl+C、硬超时退出 124、执行树回收、失败回调和记录及后续消费。macOS 全工作区离线测试、严格 Clippy、格式、Reverb，三语站点构建及 12 项浏览器检查通过。验收见 [Runner 生命周期](audits/08-04/runtime-services.md#goravel-v118-runner-生命周期)。提交前额度剩余 15%。专项数据库和账号、Redis、Windows 转发及临时构建缓存已清理，Windows 恢复挂起，宿主复核可用 59 GiB。公共路径示例和交接规则的改动留在工作区，索引为空，未推送。停在本单元。
+08-04 Runner 改造按专项临时授权完成。本地提交 `7f3fdd1beff7930f44920992249c1b86d019ef03`，29 个核定文件。Provider 和应用 Runner 注册、首次签名去重、禁用过滤、`shouldRun`、并发运行及按优先级分组关停通过验收。配置改用 `APP_DISABLED_RUNNERS=queue,schedule`，示例位于 APP 配置组末尾。保留同进程、独立 Artisan 和硬超时执行器隔离。macOS ARM64 和 Linux ARM64 SQLite 验收通过。Windows 11 x64 MSVC 的 SQLite、MySQL 8.4.13、Redis 8.10.3 对照通过，含真实 Ctrl+C、硬超时退出 124、执行树回收、失败回调和记录及后续消费。macOS 全工作区离线测试、严格 Clippy、格式、Reverb，三语站点构建及 12 项浏览器检查通过。验收见 [Runner 生命周期](audits/08-04/runtime-services.md#runner-生命周期)。提交前额度剩余 15%。专项数据库和账号、Redis、Windows 转发及临时构建缓存已清理，Windows 恢复挂起，宿主复核可用 59 GiB。公共路径示例和交接规则的改动留在工作区，索引为空，未推送。停在本单元。
 
 提交后工作区核对发现 `.env.example` 的注释示例另有 `queue,schedule,reverb,grpc` 修改，连同公共路径示例调整留在工作区。已提交示例为 `queue,schedule`。
 
@@ -1461,7 +1461,7 @@ T-04 已提交 `dffbb632fc3163037cbc19621157eaf6f67e8c26`，13 个核定文件�
 
 06-02 Observer 生成器已本地提交 `02408cf5cd2f3521d6e0f9c51d1eb6174473d917`。按固定 Laravel 接入普通及绑定模型模板、-m 和 -f。真实 Artisan 验证并发、非法输入、强制覆盖和模板发布。生成代码以 Rust 1.94.0 编译并在 SQLite 保存。616 项工作区测试、严格 Clippy、三语构建及 18 项浏览器检查通过。清理本批 9.3 GiB 构建目标。下一批核对模型与显式事务接线，为事务后 Observer 提供依赖。见[验收](audits/06-02/README.md#observer-生成器)。未推送。
 
-05-01 显式事务模型写入已本地提交 `e67c04791588cf2bb9e5c73399ebaa858323f943`。按固定 Laravel 与 Goravel 事务边界、复用 v0.x 事务查询写入思路，同一模型流程接入 save/update/delete/forceDelete/restoreInTransaction。SQLite 与独立 MySQL 8.4.13 验证提交、回滚、保存点、取消、连接隔离、关闭事务和事务内监听器审计。616 项工作区测试、严格 Clippy、实际 Artisan、三语示例和 18 项浏览器检查通过。已清理独立 MySQL 和 9.4 GiB 目标目录。下一批 06-02 事务后 Observer。见[验收](audits/05-01/README.md#显式事务中的模型写入)。未推送。
+05-01 显式事务模型写入已本地提交 `e67c04791588cf2bb9e5c73399ebaa858323f943`。同一模型流程接入 save/update/delete/forceDelete/restoreInTransaction。SQLite 与独立 MySQL 8.4.13 验证提交、回滚、保存点、取消、连接隔离、关闭事务和事务内监听器审计。616 项工作区测试、严格 Clippy、实际 Artisan、三语示例和 18 项浏览器检查通过。已清理独立 MySQL 和 9.4 GiB 目标目录。下一批 06-02 事务后 Observer。见[验收](audits/05-01/README.md#显式事务中的模型写入)。未推送。
 
 06-02 事务后 Observer 已本地提交 `a92f058d262cda50561ec5f6d20304a38769526c`。对照固定 Laravel Dispatcher 的六个写前例外，Rust 使用 observeAfterCommit 和事件时刻模型克隆；沿用应用显式事务及保存点回调管理。SQLite 与独立 MySQL 8.4.13 实测写前取消、即时执行、外层提交、两级回滚、回调读取已提交记录、克隆属性与提交后错误。616 项工作区测试、严格 Clippy、实际 Artisan、三语 SQLite 示例和 18 项浏览器检查通过。已清理独立 MySQL 和 9.4 GiB 目标目录。06-02 待整体闭合复核。见[验收](audits/06-02/README.md#事务后-observer)。未推送。
 

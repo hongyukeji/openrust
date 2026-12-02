@@ -6,7 +6,7 @@
 
 基线：[framework v13.40.0](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Facades)。固定源码有一个基类及 46 个具体门面。[逐类型公开入口](upstream-entries.json)保存需要逐项检查的声明入口；当前 `pending` 明确表示尚未完成逐项签名、默认值、状态、装配和行为裁决。注解不包含所有动态委托入口，须继续检查实际目标、继承和 trait，不能把清单当成完整行为证明。
 
-对照固定 Goravel 的应用级服务装配；公开职责与行为仍以固定基线为准。已检查 `openrust-v0.x` 对应响应、Session 和文件存储：旧版没有当前 Facade 类型体系，文件存储是受磁盘边界约束的存储接口，不能拿来冒充本地 `File` 服务。当前已具备的 HTTP 响应构造器、流、视图、重定向器和 Session Store 优先复用，不建立平行实现。
+公开职责与行为仍以固定基线为准。已检查 `openrust-v0.x` 对应响应、Session 和文件存储：旧版没有当前 Facade 类型体系，文件存储是受磁盘边界约束的存储接口，不能拿来冒充本地 `File` 服务。当前已具备的 HTTP 响应构造器、流、视图、重定向器和 Session Store 优先复用，不建立平行实现。
 
 ## 全类型复核队列
 

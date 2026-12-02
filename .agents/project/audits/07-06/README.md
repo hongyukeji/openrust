@@ -1,6 +1,6 @@
 # 07-06 Search
 
-依赖 05-03、06-04、07-02。对照固定 [Laravel Search](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/search.md)、[MySQL Grammar](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Grammars/MySqlGrammar.php) 和 [Scout DatabaseEngine](https://github.com/laravel/scout/blob/055441073f6c4791f4d2492f526b215d4a3afb24/src/Engines/DatabaseEngine.php)。数据库由既有编译型 Provider 装配，沿用固定 [Goravel Application](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/application.go) 参考模式。旧版 `6d1a8192` 未找到全文谓词或 Scout 引擎实现，本批沿用当前 Blueprint 全文索引、语法包装、Eloquent 查询和分页。
+依赖 05-03、06-04、07-02。对照固定 [Laravel Search](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/search.md)、[MySQL Grammar](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Database/Query/Grammars/MySqlGrammar.php) 和 [Scout DatabaseEngine](https://github.com/laravel/scout/blob/055441073f6c4791f4d2492f526b215d4a3afb24/src/Engines/DatabaseEngine.php)。数据库由既有编译型 Provider 装配，沿用固定  参考模式。旧版 `6d1a8192` 未找到全文谓词或 Scout 引擎实现，本批沿用当前 Blueprint 全文索引、语法包装、Eloquent 查询和分页。
 
 本批选定数据库引擎。Query Builder、嵌套条件和 Eloquent 支持自然语言、布尔模式、查询扩展及 OR 分支。标识符经语法包装，搜索文本绑定为参数。原生全文索引随写事务更新和删除。SQLite 上的全文谓词返回明确错误。
 

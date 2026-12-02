@@ -8,7 +8,7 @@
 
 - Laravel framework `1449bf241017087fbd38c118ecaabef3f6797fdc`：[Container.wrap/factory](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Container/Container.php)、[ContainerCallTest.testCallWithDependencies](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Container/ContainerCallTest.php)。固定文档 container#method-invocation-and-injection 和 resolving；相同三语正文补延迟闭包小节。
 - 编码前检查旧版 `6d1a81924451e15f595f68c8dfb520ad6d6c44cf` 的 container/{call.rs,method_call.rs,binding_state_tests.rs,directory/raw.rs}。未找到可直接复制的 Laravel factory/wrap 公开入口；复用本主线前批已提取的参数快照、实时绑定替换、缓存及作用域解析机制，补旧 binding_state_tests 的 instance/forget 后原工厂仍有效等回归，不把旧版直接原工厂调用当作 Laravel factory。
-- Goravel 固定 v1.18.0 的编译装配不变。本批不改 main.rs、bootstrap/、默认应用路由、配置或依赖清单。
+- 本批不改 main.rs、bootstrap/、默认应用路由、配置或依赖清单。
 
 ## 正式接口与行为
 

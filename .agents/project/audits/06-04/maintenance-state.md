@@ -2,7 +2,7 @@
 
 ## 基线
 
-对照固定 Laravel [Maintenance Mode](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/configuration.md#maintenance-mode)、[MaintenanceMode 契约](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/Foundation/MaintenanceMode.php)、[MaintenanceModeManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/MaintenanceModeManager.php)、[Worker](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Worker.php) 与 [WorkCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/WorkCommand.php)。参考固定 [Goravel 维护模式](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/foundation/console/maintenance.go) 的配置与存储接线。v0.x 未找到可复用的应用维护状态。复用应用容器、缓存与 Worker 信号监控。
+对照固定 Laravel [Maintenance Mode](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/configuration.md#maintenance-mode)、[MaintenanceMode 契约](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Contracts/Foundation/MaintenanceMode.php)、[MaintenanceModeManager](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Foundation/MaintenanceModeManager.php)、[Worker](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Worker.php) 与 [WorkCommand](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Queue/Console/WorkCommand.php)。参考固定  的配置与存储接线。v0.x 未找到可复用的应用维护状态。复用应用容器、缓存与 Worker 信号监控。
 
 ## 实现与 Rust 适配
 

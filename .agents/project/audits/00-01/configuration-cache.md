@@ -1,6 +1,6 @@
 # 00-01 配置缓存与整单元验收
 
-固定 Laravel `1449bf2410` 的 `Config\Repository::get`、`getMany` 和类型化读取用于核对缺键默认值。显式空值保留，类型不符返回错误。固定 Goravel `a554ced468` 的 `UnmarshalKey` 对应 Rust 的 `Config::deserialize`，由 Serde 读取同一仓储。原始及默认值读取、应用隔离、重绑定、HTTP 和 Artisan 门面共五项回归通过。第一批本地提交为 `0f04c9048`。
+固定 Laravel `1449bf2410` 的 `Config\Repository::get`、`getMany` 和类型化读取用于核对缺键默认值。显式空值保留，类型不符返回错误。由 Serde 读取同一仓储。原始及默认值读取、应用隔离、重绑定、HTTP 和 Artisan 门面共五项回归通过。第一批本地提交为 `0f04c9048`。
 
 并行提交 `763c4485b` 提供三条配置命令和真实 HTTP 验收。本次保留 `config:show`、常规文件保护及仓库读取，沿用此前移除 `bootstrap/cache/` 的目录决定。
 

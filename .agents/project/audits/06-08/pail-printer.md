@@ -4,7 +4,7 @@
 
 承接 `0f7ad08fc`，对应 06-08 与固定 Laravel 日志文档的 [Pail 输出](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/logging.md#tailing-log-messages-using-pail)。Pail 固定 v1.2.5 `fdb73f5eacf03db576c710d5a00101ba185f2254`，按 [CliPrinter](https://github.com/laravel/pail/blob/fdb73f5eacf03db576c710d5a00101ba185f2254/src/Printers/CliPrinter.php)、Contracts/Printer、MessageLogged、来源对象及 tests/Unit/CliPrinterTest.php 核对。实际比较前，6 个参考 PHP 文件与固定提交的 GitHub 原始文件 SHA-256 一致。
 
-检查旧版 `openrust-v0.x` `6d1a81924`，未找到 Pail／CliPrinter；旧 console/command.rs 的终端判据只作为复核线索。复用当前已验收的消息对象、来源、Options、HTTP 捕获夹具、Artisan 分发与 Output、console 库及 Str::width。入口装配仍沿用固定 Goravel，本批不改 main、bootstrap、Runner 或应用路由。
+检查旧版 `openrust-v0.x` `6d1a81924`，未找到 Pail／CliPrinter；旧 console/command.rs 的终端判据只作为复核线索。复用当前已验收的消息对象、来源、Options、HTTP 捕获夹具、Artisan 分发与 Output、console 库及 Str::width。本批不改 main、bootstrap、Runner 或应用路由。
 
 ## 实现与 Rust 适配
 

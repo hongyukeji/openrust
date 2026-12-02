@@ -5,7 +5,7 @@
 ## 上游与复用
 
 - 对照固定 Laravel CookieJar、CookieValuePrefix、EncryptCookies、AddQueuedCookiesToResponse 和对应测试。复用旧版 `6d1a8192` 的 `http/cookie/{value,queue,parse,crypto}.rs` 中按名称和路径替换、PHP Cookie 解析及名称绑定用例。 [Laravel Cookie 中间件测试](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Cookie) · [Laravel HTTP Responses](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/responses.md#attaching-cookies-to-responses)
-- 对照固定 Laravel DatabaseSessionHandler 与其集成测试，参考 Goravel 用独立中间件装配 Session 的方式。从旧版 `session/database_handler.rs` 提取写库读取、Base64 字节载荷、过期和元数据语义。 [Laravel 数据库会话测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Session/DatabaseSessionHandlerTest.php) · [Goravel StartSession](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/session/middleware/start_session.go)
+- 对照固定 Laravel DatabaseSessionHandler 与其集成测试。从旧版 `session/database_handler.rs` 提取写库读取、Base64 字节载荷、过期和元数据语义。 [Laravel 数据库会话测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Integration/Session/DatabaseSessionHandlerTest.php)
 
 ## 实现与 Rust 适配
 
@@ -27,7 +27,7 @@
 
 ## 请求级 Session
 
-- 对照固定 Laravel Store 的加载、保存、闪存、迁移与令牌轮换，以及 StartSession 的请求装配和响应保存顺序。参考固定 Goravel 的请求存储装配，从旧版 `session/store.rs`、`session/middleware.rs` 复核 ID、闪存生命周期和 Cookie 保护边界。 [Laravel Store 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Session/SessionStoreTest.php) · [Laravel StartSession](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Session/Middleware/StartSession.php) · [Goravel StartSession](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/session/middleware/start_session.go)
+- 对照固定 Laravel Store 的加载、保存、闪存、迁移与令牌轮换，以及 StartSession 的请求装配和响应保存顺序。从旧版 `session/store.rs`、`session/middleware.rs` 复核 ID、闪存生命周期和 Cookie 保护边界。 [Laravel Store 测试](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/tests/Session/SessionStoreTest.php) · [Laravel StartSession](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Session/Middleware/StartSession.php)
 - `SessionManager` 按应用创建数据库或内存驱动的请求级 Store。令牌与 ID 使用 40 位无偏随机字母数字字符。保存成功后推进闪存，失败保留原状态。Session Cookie 由外层 `EncryptCookies` 保护，缺少保护时拒绝启动已配置的会话。数据库驱动记录传输层客户端地址和 User-Agent，支持 `SESSION_ENCRYPT`。Rust Session 属性使用 JSON，PHP 默认序列化会话数据未做互读。
 - 实际 MySQL 8.4.13 HTTP 测试覆盖闪存 `keep`、过期、旧 ID 状态删除、令牌轮换、invalidate、加密载荷、元数据和数据库故障时的 500。内存驱动 HTTP 专项覆盖相同生命周期及无 Cookie 保护时的拒绝。故障注入验证保存重试时闪存仍可读取一次。真实 MySQL 临时库执行 `./artisan migrate --force` 后确认 `sessions` 表存在，`./artisan inspire` 退出 0。
 - 隔离工作区 Rust 1.94.0 格式、`cargo test --workspace --locked --offline`、`cargo clippy --workspace --all-targets --locked --offline -- -D warnings` 通过，工作区 414 项通过。三语 Session 示例各自完成真实 HTTP 写读，文档构建、12 项通用浏览器组合、6 项 Session 导航与正文检查通过。

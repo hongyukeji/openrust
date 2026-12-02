@@ -3,7 +3,7 @@
 ## 依据与范围
 
 - [固定 Laravel 基线](../../plans/laravel-rebuild-baseline.md)：Framework v13.40.0，提交 `1449bf241017087fbd38c118ecaabef3f6797fdc`。
-- 固定 [Goravel ContextRequest 契约](https://github.com/goravel/framework/blob/a554ced468cada50a269780692a0491e5f9e3a11/contracts/http/request.go) 用显式 ContextRequest 访问原生请求、输入、Session 与验证；参考其请求所有权边界，不引入进程全局可变 Request。
+- 固定  用显式 ContextRequest 访问原生请求、输入、Session 与验证；参考其请求所有权边界，不引入进程全局可变 Request。
 - [官方 Request 门面](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Facades/Request.php)、[请求实例](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Http/Request.php)、[条件和类型化输入](https://github.com/laravel/framework/blob/1449bf241017087fbd38c118ecaabef3f6797fdc/src/Illuminate/Support/Traits/InteractsWithData.php)。Symfony 原生请求接口仅用于核对其被固定框架继承的行为，不替换框架基线。
 - 已检查 `openrust-v0.x/vendor/openrust-framework/src/http/request.rs` 的 `client_ip`／`client_ips` 及对应请求测试。当前框架已具备代理、输入解析、上传、Session、验证和签名实现；本批优先接通这些实际消费者，未复制旧代理架构。
 - [192 项声明清单](request-facade-inventory-2026-11-23.json)分别记录入口、实现、原生适配和验收边界。声明数量仅用于防遗漏，不作为行为通过率或整个框架进度。
