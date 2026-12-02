@@ -6,7 +6,9 @@ use crate::{
 
 use super::{
     Data, DatabasePresenceVerifier, Rule, RuleContext, RuleFailure, RuleSet, ValidatedInput,
-    ValidationError, ValidationException, ValidationFuture, ValidationResult, Value, path,
+    ValidationError, ValidationException, ValidationFuture, ValidationResult, Value,
+    custom_rule::CustomFailures,
+    path,
     rule::{ConditionParameters, Kind, integer, is_empty, size},
 };
 
@@ -650,6 +652,7 @@ impl Validator {
                         let numeric = numeric
                             || matches!(rule, Kind::SizeComparison { .. })
                                 && value.is_some_and(super::standard_rules::numeric);
+                        let mut literal = None;
                         let failures = if let Kind::Conditional { name, parameters } = rule {
                             let (exclude, failures) = self.evaluate_conditional(
                                 name,
@@ -702,16 +705,7 @@ impl Validator {
                             )?
                         } else if let Kind::Aware(rule) = rule {
                             let execute = rule.is_implicit()
-                                || value.is_some_and(|value| {
-                                    !(nullable
-                                        && value.is_null()
-                                        && self.data.file(&attribute).is_none()
-                                        || value.as_str().is_some_and(|value| {
-                                            value
-                                                .trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
-                                                .is_empty()
-                                        }))
-                                });
+                                || self.has_custom_rule_input(&attribute, value, nullable);
                             if execute {
                                 self.errors = std::mem::take(&mut errors);
                                 let result = rule.validate(self, &attribute, value).await;
@@ -721,6 +715,41 @@ impl Validator {
                                     Err(error) => {
                                         self.errors = errors;
                                         return Err(error);
+                                    }
+                                }
+                            } else {
+                                Vec::new()
+                            }
+                        } else if let Kind::Custom(rule) = rule {
+                            let execute = rule.is_implicit()
+                                || self.has_custom_rule_input(&attribute, value, nullable);
+                            if execute {
+                                let context = RuleContext {
+                                    data: &self.data,
+                                    original_data: None,
+                                    localizer: self.localizer.as_deref(),
+                                    attribute: &attribute,
+                                    messages: &self.messages,
+                                    attributes: &self.attributes,
+                                };
+                                let labels = |name: &str| {
+                                    let label_pattern =
+                                        if name == attribute { pattern } else { name };
+                                    self.display_attribute(label_pattern, &unescape(name))
+                                };
+                                match rule
+                                    .evaluate(
+                                        &context,
+                                        &custom_rule_attribute(&attribute),
+                                        value,
+                                        &labels,
+                                    )
+                                    .await?
+                                {
+                                    CustomFailures::Templates(failures) => failures,
+                                    CustomFailures::Literal(message) => {
+                                        literal = Some(message);
+                                        Vec::new()
                                     }
                                 }
                             } else {
@@ -765,10 +794,13 @@ impl Validator {
                             flags
                         };
                         let stop = after_flags.bail && errors.has(error_key.as_str())
-                            || !failures.is_empty()
+                            || (literal.is_some() || !failures.is_empty())
                                 && (after_flags.bail
                                     || after_flags.implicit
                                         && implicit_builtin(rule, &self.extensions));
+                        if let Some(message) = literal {
+                            errors.add(error_key.clone(), message);
+                        }
                         for mut failure in failures {
                             if let Some(template) = template {
                                 failure.message = template.to_string();
@@ -1214,22 +1246,6 @@ impl Validator {
                 .into_iter()
                 .collect());
         }
-        if let Kind::Custom(rule) = rule
-            && rule.is_implicit()
-        {
-            let context = RuleContext {
-                data: &self.data,
-                original_data: None,
-                localizer: self.localizer.as_deref(),
-                attribute,
-                messages: &self.messages,
-                attributes: &self.attributes,
-            };
-            return rule
-                .validate(&context, &custom_rule_attribute(attribute), value)
-                .await;
-        }
-
         if let Kind::Email(email) = rule
             && !email.custom_rules.is_empty()
         {
@@ -2035,25 +2051,27 @@ impl Validator {
                     .into_iter()
                     .collect());
             }
-            (Kind::Custom(rule), Some(value)) => {
-                let context = RuleContext {
-                    data: &self.data,
-                    original_data: None,
-                    localizer: self.localizer.as_deref(),
-                    attribute,
-                    messages: &self.messages,
-                    attributes: &self.attributes,
-                };
-                return rule
-                    .validate(&context, &custom_rule_attribute(attribute), Some(value))
-                    .await;
-            }
             _ => None,
         };
         Ok(failure
             .into_iter()
             .map(|rule| RuleFailure::new(format!("validation.{rule}")))
             .collect())
+    }
+
+    fn has_custom_rule_input(
+        &self,
+        attribute: &str,
+        value: Option<&Value>,
+        nullable: bool,
+    ) -> bool {
+        value.is_some_and(|value| {
+            !(nullable && value.is_null() && self.data.file(attribute).is_none()
+                || value.as_str().is_some_and(|text| {
+                    text.trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
+                        .is_empty()
+                }))
+        })
     }
 
     async fn evaluate_password(

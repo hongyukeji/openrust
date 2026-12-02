@@ -1172,9 +1172,9 @@ struct StoreArticle {
 }
 ```
 
-`field.value` 讀取送出的欄位，上傳檔案可用 `as_file()` 存取。`field.get("country")` 從同一個物件（包含清單項目）讀取其他欄位，`field.input.get("country")` 從完整輸入讀取。可透過 `Message::new(template).with("country", country)` 設定自訂預留位置，`Slug.message("請選擇有效的 :attribute。")` 可以覆寫該欄位的提示。
+`field.value` 讀取送出的欄位，上傳檔案可用 `as_file()` 存取。`field.get("country")` 從同一個物件（包含清單項目）讀取其他欄位，`field.input.get("country")` 從完整輸入讀取。可透過 `Message::new(template).with("country", country)` 設定自訂預留位置，`Slug.message("請選擇有效的 :attribute。")` 可以覆寫該欄位的提示。`field.label()` 和 `field.other_label("country")` 讀取驗證器使用的欄位標籤。
 
-規則可以等待資料庫查詢並透過 `?` 傳遞服務錯誤。`field.reject(...)` 回傳欄位錯誤。前面加 `bail` 時，已有規則失敗會跳過後續檢查。`implicit()` 回傳 `true` 時也檢查缺漏、空字串和可空欄位中的 null。
+規則可以等待資料庫查詢並透過 `?` 傳遞服務錯誤。`field.reject(...)` 透過範本回傳欄位錯誤。`RuleError::invalid(...)` 原樣顯示文字，保留其中看起來像預留位置的內容。前面加 `bail` 時，已有規則失敗會跳過後續檢查。`implicit()` 回傳 `true` 時也檢查缺漏、空字串和可空欄位中的 null。
 
 ## 鏈式規則建構器 {#fluent-rule-builders}
 

@@ -465,3 +465,11 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Validation「Custom rules」「Asynchronous checks」及 `Field`、`ValidationRule`、`RuleError`。接入 `validation::ValidationRule`、`Field::get`、完整输入读取、上传借用、`Field::reject`、消息占位符和 `implicit`。声明支持规则名、路径、构造器和消息覆盖，程序化使用 `Rule::custom`，保留旧 contracts 规则与闭包。通过既有错误流程区分字段拒绝与执行失败，保留显式 HTTP 错误状态。当前 `InputValue` 是借用视图。任意表达式可用 `rule(Rule::custom(...))`；剩余的直接表达式语法、字段标签读取、字面错误和完整输入对象契约继续对账。
 
 默认 51 项回归通过，含三语文档直接提取执行和旧规则扩展。真实 TCP 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证异步查询、早停、数据库失败 500、显式服务异常 503、相邻对象字段、上传文件、空值调度和位置占位符。初轮夹具的门面拼写改用项目 `Db` 后复验，临时库已回收。实际 Artisan 路由列表列出 6 条路由，GET/HEAD `/up` 均返回 200，SIGINT 退出 0。框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、范围格式、三语站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-native-custom-rules/`。
+
+## 自定义规则的字段标签与字面错误
+
+对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `Field::label`、`Field::other_label`、`RuleError::invalid` 与实际消息处理。类型化规则使用验证器本身的标签解析，字面错误直接加入实际错误包，保留文本和占位符。模板错误仍经过占位符替换及规则消息覆盖。原有上下文规则继续直接等待原 future；两种规则使用同一空值和隐式规则调度。用具体转换保留 HTTP、数据库、验证和 I/O 错误来源，其他服务错误可通过 `RuleError::failed` 传播。
+
+默认 51 项、Sanctum 3 项及 MySQL 8.4.13、PostgreSQL 18.7 各 1 项通过。测试覆盖嵌套标签、同一字段同时返回字面和模板错误、带 Retry-After 的 503、验证容量错误 413、数据库异常与旧规则。临时库已回收。三语正文、站点锚点与 12 项浏览器检查、范围格式及目标 Clippy（现有基线例外）通过。根应用 Artisan 列出 6 条路由，GET/HEAD `/up` 返回 200，SIGINT 退出 0。
+
+工作区全量格式检查在干净父提交也命中相同的 34 个 AI／Gateway 源文件；候选额外三处仅为隔离的文档夹具。工作区严格 Clippy 报告原有 7 处 lint，涉及认证表达式、容器类型、Application 构造参数和验证器的集合表达式，本批未改对应行。两项全量检查未计为通过。首次缺失的旧 trait 导入已恢复，取消的中间候选及其守卫退出未计为通过。最终证据位于 `target/tmp/lr02-custom-rule-messages/`。

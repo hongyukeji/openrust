@@ -1172,9 +1172,9 @@ struct StoreArticle {
 }
 ```
 
-`field.value` contains the submitted value when present, including uploaded files through `as_file()`. `field.get("country")` reads a sibling field in the same object, including in a list item. `field.input.get("country")` reads from the whole input. Use `Message::new(template).with("country", country)` for custom placeholders. An attribute such as `Slug.message("Choose a valid :attribute.")` changes the wording for one field.
+`field.value` contains the submitted value when present, including uploaded files through `as_file()`. `field.get("country")` reads a sibling field in the same object, including in a list item. `field.input.get("country")` reads from the whole input. Use `Message::new(template).with("country", country)` for custom placeholders. An attribute such as `Slug.message("Choose a valid :attribute.")` changes the wording for one field. Use `field.label()` and `field.other_label("country")` to read the same labels the validator uses.
 
-A rule can await database queries and propagate service errors with `?`. `field.reject(...)` reports a field error. Add `bail` before an expensive check to skip it after an earlier rule fails. Return `true` from `implicit()` to check missing fields, blank strings and nullable values.
+A rule can await database queries and propagate service errors with `?`. `field.reject(...)` reports a field error from a template. Use `RuleError::invalid(...)` when the text must be displayed as written, including any literal placeholders. Add `bail` before an expensive check to skip it after an earlier rule fails. Return `true` from `implicit()` to check missing fields, blank strings and nullable values.
 
 ## Fluent Rule Builders {#fluent-rule-builders}
 

@@ -139,7 +139,7 @@ pub(super) enum Kind {
     Encoding(EncodingRule),
     Exists(Exists),
     Unique(Unique),
-    Custom(Arc<dyn ValidationRule>),
+    Custom(super::custom_rule::CustomRule),
     Aware(Arc<dyn super::aware_rule::AwareValidationRule>),
     ConditionalRules(super::ConditionalRules),
     Chained(Vec<Rule>),

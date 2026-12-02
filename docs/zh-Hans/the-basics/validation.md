@@ -1172,9 +1172,9 @@ struct StoreArticle {
 }
 ```
 
-`field.value` 读取提交的字段，上传文件可用 `as_file()` 访问。`field.get("country")` 从同一个对象（包括列表项）读取其他字段，`field.input.get("country")` 从完整输入读取。可通过 `Message::new(template).with("country", country)` 设置自定义占位符，`Slug.message("请选择有效的 :attribute。")` 可以覆盖该字段的提示。
+`field.value` 读取提交的字段，上传文件可用 `as_file()` 访问。`field.get("country")` 从同一个对象（包括列表项）读取其他字段，`field.input.get("country")` 从完整输入读取。可通过 `Message::new(template).with("country", country)` 设置自定义占位符，`Slug.message("请选择有效的 :attribute。")` 可以覆盖该字段的提示。`field.label()` 和 `field.other_label("country")` 读取验证器使用的字段标签。
 
-规则可以等待数据库查询并通过 `?` 传播服务错误。`field.reject(...)` 返回字段错误。前面加 `bail` 时，已有规则失败会跳过后续检查。`implicit()` 返回 `true` 时也检查缺失、空字符串和可空字段里的 null。
+规则可以等待数据库查询并通过 `?` 传播服务错误。`field.reject(...)` 通过模板返回字段错误。`RuleError::invalid(...)` 原样显示文本，保留其中看起来像占位符的内容。前面加 `bail` 时，已有规则失败会跳过后续检查。`implicit()` 返回 `true` 时也检查缺失、空字符串和可空字段里的 null。
 
 ## 链式规则构建器 {#fluent-rule-builders}
 

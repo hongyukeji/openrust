@@ -23,6 +23,21 @@ impl ValidationRule for Slug {
     }
 }
 
+struct Reserved;
+
+impl ValidationRule for Reserved {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        if field
+            .value
+            .and_then(|value| value.as_str())
+            .is_some_and(|text| text.eq_ignore_ascii_case("fixed"))
+        {
+            return Err(RuleError::invalid("Reserved token :attribute / :position."));
+        }
+        Ok(())
+    }
+}
+
 struct PostalCode(&'static str);
 
 impl PostalCode {
@@ -54,7 +69,9 @@ impl ValidationRule for PostalCode {
         Err(field.reject(
             Message::new("Invalid :attribute for :country.")
                 .with("country", country)
-                .with("region", region),
+                .with("region", region)
+                .with("field_label", field.label())
+                .with("country_label", field.other_label("country")),
         ))
     }
 }
@@ -104,12 +121,20 @@ impl ValidationRule for AllowedDomain {
             return Ok(());
         };
         if domain == "unavailable.example" {
+            let mut headers = http::HeaderMap::new();
+            headers.insert(
+                http::header::RETRY_AFTER,
+                http::HeaderValue::from_static("10"),
+            );
             return Err(abort(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "Domain service unavailable.",
-                Default::default(),
+                headers,
             )
             .into());
+        }
+        if domain == "too-large.example" {
+            return Err(openrust::validation::ValidationError::LimitsExceeded.into());
         }
         let blocked = Db::table("native_rule_domains")?
             .r#where("domain", "=", domain)
@@ -125,7 +150,7 @@ impl ValidationRule for AllowedDomain {
 #[openrust::input]
 #[validate(anyone)]
 struct StoreArticle {
-    #[validate(required, max_length(100), Slug)]
+    #[validate(required, max_length(100), Slug, Reserved.message("Cannot override :attribute."))]
     slug: String,
 }
 
@@ -135,8 +160,12 @@ async fn article(Valid(input): Valid<StoreArticle>) -> Json<Value> {
 
 #[openrust::input]
 struct Address {
+    #[validate(label = "destination country")]
     country: String,
-    #[validate(label = "postal code", PostalCode::new("A").message(":position :attribute: :country / :region"))]
+    #[validate(
+        label = "postal code",
+        PostalCode::new("A").message(":position :attribute: :country / :region (:field_label, :country_label)")
+    )]
     postal_code: String,
 }
 
@@ -259,7 +288,7 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
             json!({"region":"north","addresses":[{"country":"CA","postal_code":"A123"},{"country":"US","postal_code":"12345"}],"approved":true}),
             422,
             "addresses.1.postal_code",
-            "2 postal code: US / north",
+            "2 postal code: US / north (postal code, destination country)",
         ),
         (
             "shipment",
@@ -283,15 +312,39 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
             "",
             "",
         ),
+        (
+            "subscriber",
+            json!({"email":"reader@too-large.example"}),
+            413,
+            "",
+            "",
+        ),
     ] {
         let response = post(path).json(&input).send().await.unwrap();
         let actual = response.status();
+        if actual == StatusCode::SERVICE_UNAVAILABLE {
+            assert_eq!(response.headers()[http::header::RETRY_AFTER], "10");
+        }
         let body: Value = response.json().await.unwrap();
         assert_eq!(actual, status, "{path}: {body}");
         if !message.is_empty() {
             assert_eq!(body["errors"][field], json!([message]), "{path}: {body}");
         }
     }
+    let literal = post("article")
+        .json(&json!({"slug":"FIXED"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(literal.status(), 422);
+    let body: Value = literal.json().await.unwrap();
+    assert_eq!(
+        body["errors"]["slug"],
+        json!([
+            "The slug field must be a slug.",
+            "Reserved token :attribute / :position.",
+        ])
+    );
     connection
         .statement(
             "CREATE TABLE native_rule_domains (domain VARCHAR(120) PRIMARY KEY)",

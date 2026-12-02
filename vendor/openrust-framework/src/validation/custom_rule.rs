@@ -2,6 +2,7 @@ use std::{collections::BTreeMap, error::Error, future::Future, sync::Arc};
 
 use crate::{
     contracts::validation::ValidationRule as ContextRule,
+    database::DatabaseError,
     http::{HttpError, UploadedFile},
 };
 
@@ -83,20 +84,33 @@ pub struct Field<'a> {
     pub value: Option<InputValue<'a>>,
     pub input: RuleInput<'a>,
     canonical: &'a str,
+    labels: &'a (dyn Fn(&str) -> String + Sync),
 }
 
 impl<'a> Field<'a> {
     /// 从与当前字段相同的对象读取其他字段。
     pub fn get(&self, name: &str) -> Option<InputValue<'a>> {
-        match path::parent(self.canonical).ok()? {
-            Some(parent) => self.input.get(&format!("{parent}.{name}")),
-            None => self.input.get(name),
-        }
+        self.input.get(&self.qualify(name))
+    }
+
+    pub fn label(&self) -> String {
+        (self.labels)(self.canonical)
+    }
+
+    pub fn other_label(&self, name: &str) -> String {
+        (self.labels)(&self.qualify(name))
     }
 
     /// 拒绝字段。提示沿用验证器的字段标签、列表位置与模板替换。
     pub fn reject(&self, message: impl Into<Message>) -> RuleError {
         RuleError::Rejected(message.into())
+    }
+
+    fn qualify<'name>(&self, name: &'name str) -> std::borrow::Cow<'name, str> {
+        match path::parent(self.canonical).ok().flatten() {
+            Some(parent) => format!("{parent}.{name}").into(),
+            None => name.into(),
+        }
     }
 }
 
@@ -137,12 +151,49 @@ impl From<String> for Message {
 #[derive(Debug)]
 pub enum RuleError {
     Rejected(Message),
+    Invalid(String),
     Failed(Box<dyn Error + Send + Sync>),
 }
 
-impl<E: Error + Send + Sync + 'static> From<E> for RuleError {
-    fn from(error: E) -> Self {
-        Self::Failed(Box::new(error))
+impl RuleError {
+    /// 使用原样显示的字段错误，保留文案中的冒号和占位符文字。
+    pub fn invalid(message: impl Into<String>) -> Self {
+        Self::Invalid(message.into())
+    }
+
+    /// 传播应用服务或 I/O 的原始失败。
+    pub fn failed(source: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
+        Self::Failed(source.into())
+    }
+}
+
+impl From<HttpError> for RuleError {
+    fn from(error: HttpError) -> Self {
+        Self::failed(error)
+    }
+}
+
+impl From<DatabaseError> for RuleError {
+    fn from(error: DatabaseError) -> Self {
+        Self::failed(error)
+    }
+}
+
+impl From<ValidationError> for RuleError {
+    fn from(error: ValidationError) -> Self {
+        Self::failed(error)
+    }
+}
+
+impl From<std::io::Error> for RuleError {
+    fn from(error: std::io::Error) -> Self {
+        Self::failed(error)
+    }
+}
+
+impl From<Box<dyn Error + Send + Sync>> for RuleError {
+    fn from(error: Box<dyn Error + Send + Sync>) -> Self {
+        Self::Failed(error)
     }
 }
 
@@ -165,7 +216,7 @@ pub struct ContextRuleMode;
 
 impl<T: ContextRule + 'static> IntoCustomRule<ContextRuleMode> for T {
     fn into_custom_rule(self) -> Rule {
-        Rule::new(Kind::Custom(Arc::new(self)))
+        Rule::new(Kind::Custom(CustomRule::Context(Arc::new(self))))
     }
 }
 
@@ -174,23 +225,72 @@ pub struct FieldRuleMode;
 
 impl<T: ValidationRule + 'static> IntoCustomRule<FieldRuleMode> for T {
     fn into_custom_rule(self) -> Rule {
-        Rule::new(Kind::Custom(Arc::new(FieldRule(self))))
+        Rule::new(Kind::Custom(CustomRule::Field(Arc::new(FieldRule(self)))))
     }
 }
 
 struct FieldRule<T>(T);
 
-impl<T: ValidationRule> ContextRule for FieldRule<T> {
-    fn is_implicit(&self) -> bool {
-        self.0.implicit()
+pub(super) enum CustomFailures {
+    Templates(Vec<RuleFailure>),
+    Literal(String),
+}
+
+#[derive(Clone)]
+pub(super) enum CustomRule {
+    Context(Arc<dyn ContextRule>),
+    Field(Arc<dyn ErasedFieldRule>),
+}
+
+impl CustomRule {
+    pub(super) fn is_implicit(&self) -> bool {
+        match self {
+            Self::Context(rule) => rule.is_implicit(),
+            Self::Field(rule) => rule.is_implicit(),
+        }
     }
 
-    fn validate<'a>(
+    pub(super) async fn evaluate(
+        &self,
+        context: &RuleContext<'_>,
+        attribute: &str,
+        value: Option<&Value>,
+        labels: &(dyn Fn(&str) -> String + Sync),
+    ) -> ValidationResult<CustomFailures> {
+        match self {
+            Self::Context(rule) => rule
+                .validate(context, attribute, value)
+                .await
+                .map(CustomFailures::Templates),
+            Self::Field(rule) => rule.evaluate(context, attribute, value, labels).await,
+        }
+    }
+}
+
+pub(super) trait ErasedFieldRule: Send + Sync {
+    fn is_implicit(&self) -> bool;
+
+    fn evaluate<'a>(
         &'a self,
         context: &'a RuleContext<'_>,
         attribute: &'a str,
         value: Option<&'a Value>,
-    ) -> ValidationFuture<'a, ValidationResult<Vec<RuleFailure>>> {
+        labels: &'a (dyn Fn(&str) -> String + Sync),
+    ) -> ValidationFuture<'a, ValidationResult<CustomFailures>>;
+}
+
+impl<T: ValidationRule> ErasedFieldRule for FieldRule<T> {
+    fn is_implicit(&self) -> bool {
+        self.0.implicit()
+    }
+
+    fn evaluate<'a>(
+        &'a self,
+        context: &'a RuleContext<'_>,
+        attribute: &'a str,
+        value: Option<&'a Value>,
+        labels: &'a (dyn Fn(&str) -> String + Sync),
+    ) -> ValidationFuture<'a, ValidationResult<CustomFailures>> {
         Box::pin(async move {
             let field = Field {
                 name: attribute,
@@ -200,19 +300,26 @@ impl<T: ValidationRule> ContextRule for FieldRule<T> {
                     .file()
                     .map(InputValue::File)
                     .or_else(|| value.map(InputValue::Json)),
+                labels,
             };
             match self.0.validate(&field).await {
-                Ok(()) => Ok(Vec::new()),
-                Err(RuleError::Rejected(message)) => Ok(vec![RuleFailure {
-                    message: message.template,
-                    replacements: message.replacements,
-                    translated: false,
-                }]),
+                Ok(()) => Ok(CustomFailures::Templates(Vec::new())),
+                Err(RuleError::Rejected(message)) => {
+                    Ok(CustomFailures::Templates(vec![RuleFailure {
+                        message: message.template,
+                        replacements: message.replacements,
+                        translated: false,
+                    }]))
+                }
+                Err(RuleError::Invalid(message)) => Ok(CustomFailures::Literal(message)),
                 Err(RuleError::Failed(source)) => match source.downcast::<HttpError>() {
                     Ok(error) => Err(ValidationError::Execution {
                         source: Box::new(RequestRuleError(*error)),
                     }),
-                    Err(source) => Err(ValidationError::Execution { source }),
+                    Err(source) => match source.downcast::<ValidationError>() {
+                        Ok(error) => Err(*error),
+                        Err(source) => Err(ValidationError::Execution { source }),
+                    },
                 },
             }
         })
