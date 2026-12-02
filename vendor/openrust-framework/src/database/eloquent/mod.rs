@@ -9,6 +9,7 @@ mod detached_autoload;
 mod dynamic_relations;
 pub mod factories;
 mod fields;
+mod fill;
 mod mass_prunable;
 mod metadata;
 mod model;
@@ -56,6 +57,7 @@ pub(crate) use dynamic_relations::RelationResolvers;
 #[doc(hidden)]
 pub use fields::FieldModel as __FieldModel;
 pub(crate) use fields::FieldModel;
+pub use fill::{Assignments, Fill, FillRef, FillValue, update_filled};
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use metadata::ModelMetadata;

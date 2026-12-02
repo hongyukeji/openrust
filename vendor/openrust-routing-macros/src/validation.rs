@@ -5,7 +5,16 @@ use syn::{
     Meta, PathArguments, Token, Type, ext::IdentExt as _, parse_quote, punctuated::Punctuated,
 };
 
-pub(super) fn expand_input(mut input: ItemStruct) -> syn::Result<TokenStream> {
+pub(super) fn expand_input(
+    mut input: ItemStruct,
+    fills: Option<syn::Path>,
+) -> syn::Result<TokenStream> {
+    if let Some(model) = fills {
+        input
+            .attrs
+            .push(parse_quote!(#[derive(::openrust::model::Fill)]));
+        input.attrs.push(parse_quote!(#[fills(#model)]));
+    }
     if let Some(attribute) = input
         .attrs
         .iter()
@@ -142,7 +151,7 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
             }
         };
     };
-    let definition = expand_input(input)?;
+    let definition = expand_input(input, None)?;
     Ok(quote! { #definition #query_impl })
 }
 
@@ -1476,7 +1485,7 @@ fn is_optional(ty: &Type) -> bool {
     first_generic(ty, "Option").is_some()
 }
 
-fn first_generic<'a>(ty: &'a Type, name: &str) -> Option<&'a Type> {
+pub(super) fn first_generic<'a>(ty: &'a Type, name: &str) -> Option<&'a Type> {
     generic_at(ty, name, 0)
 }
 

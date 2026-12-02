@@ -1,0 +1,145 @@
+use std::marker::PhantomData;
+
+use crate::{
+    database::{DatabaseError, DatabaseResult, Value},
+    validation::Sometimes,
+};
+
+use super::{Attributes, Column, Model};
+
+/// 将结构体中声明的值填入指定模型的类型化列。
+pub trait Fill<M: Model>: Send {
+    #[doc(hidden)]
+    fn __fill(self, assignments: &mut Assignments<M>) -> DatabaseResult<()>;
+}
+
+/// 从借用的输入复制模型字段。
+pub trait FillRef<M: Model> {
+    #[doc(hidden)]
+    fn __fill_ref(&self, assignments: &mut Assignments<M>) -> DatabaseResult<()>;
+}
+
+impl<M: Model, T: FillRef<M> + Sync> Fill<M> for &T {
+    fn __fill(self, assignments: &mut Assignments<M>) -> DatabaseResult<()> {
+        self.__fill_ref(assignments)
+    }
+}
+
+/// 指定列接受的值。列的 Rust 类型决定可用的转换。
+#[diagnostic::on_unimplemented(
+    message = "输入类型 `{Self}` 无法写入 `{T}` 列",
+    note = "请使用列的类型或该列支持的 FillValue 转换"
+)]
+pub trait FillValue<T>: Send {
+    fn fill_value(self) -> DatabaseResult<Value>;
+}
+
+macro_rules! fill_scalars {
+    ($($ty:ty => $convert:expr),+ $(,)?) => {$(
+        impl FillValue<$ty> for $ty {
+            fn fill_value(self) -> DatabaseResult<Value> {
+                Ok(($convert)(self))
+            }
+        }
+
+        impl FillValue<Option<$ty>> for $ty {
+            fn fill_value(self) -> DatabaseResult<Value> {
+                FillValue::<$ty>::fill_value(self)
+            }
+        }
+    )+};
+}
+
+fill_scalars!(
+    String => Value::Text,
+    bool => Value::Bool,
+    i8 => |value| Value::Integer(i64::from(value)),
+    i16 => |value| Value::Integer(i64::from(value)),
+    i32 => |value| Value::Integer(i64::from(value)),
+    i64 => Value::Integer,
+    u8 => |value| Value::Unsigned(u64::from(value)),
+    u16 => |value| Value::Unsigned(u64::from(value)),
+    u32 => |value| Value::Unsigned(u64::from(value)),
+    u64 => Value::Unsigned,
+    Vec<u8> => Value::Bytes,
+    serde_json::Value => Value::Json,
+);
+
+impl<T, V: FillValue<T>> FillValue<Option<T>> for Option<V> {
+    fn fill_value(self) -> DatabaseResult<Value> {
+        self.map_or(Ok(Value::Null), FillValue::fill_value)
+    }
+}
+
+impl FillValue<String> for &str {
+    fn fill_value(self) -> DatabaseResult<Value> {
+        Ok(Value::from(self))
+    }
+}
+
+impl FillValue<Option<String>> for &str {
+    fn fill_value(self) -> DatabaseResult<Value> {
+        FillValue::<String>::fill_value(self)
+    }
+}
+
+#[doc(hidden)]
+pub struct Assignments<M> {
+    attributes: Attributes,
+    model: PhantomData<fn() -> M>,
+}
+
+impl<M: Model> Assignments<M> {
+    pub fn new() -> Self {
+        Self {
+            attributes: Attributes::new(),
+            model: PhantomData,
+        }
+    }
+
+    pub fn __set<T>(
+        &mut self,
+        column: Column<M, T>,
+        value: impl FillValue<T>,
+    ) -> DatabaseResult<()> {
+        let name = column.name();
+        if name.is_empty() {
+            return Err(DatabaseError::InvalidQuery("填充列名不能为空"));
+        }
+        self.attributes.insert(name.to_owned(), value.fill_value()?);
+        Ok(())
+    }
+
+    pub fn __sometimes<T, V: FillValue<T>>(
+        &mut self,
+        column: Column<M, T>,
+        input: Sometimes<V>,
+    ) -> DatabaseResult<()> {
+        if let Sometimes::Present(value) = input {
+            self.__set(column, value)?;
+        }
+        Ok(())
+    }
+
+    pub fn __clear<T>(&mut self, column: Column<M, Option<T>>) {
+        self.attributes
+            .insert(column.name().to_owned(), Value::Null);
+    }
+
+    pub fn __attributes(self) -> Attributes {
+        self.attributes
+    }
+}
+
+impl<M: Model> Default for Assignments<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// 使用具体模型的批量赋值和保存流程写入填充字段。
+pub async fn update_filled<M: Model>(model: &mut M, input: impl Fill<M>) -> DatabaseResult<bool> {
+    let mut fields = Assignments::new();
+    input.__fill(&mut fields)?;
+    model.update(fields.__attributes()).await
+}

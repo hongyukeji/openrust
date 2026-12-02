@@ -257,6 +257,37 @@ struct RegisterUser {
 
 Typed request decoding applies the transformation before validation, request rules and the handler read the value. It also applies when decoding defaults, using `Request::parse` or reading a `Json<T>` body. A failed Web submission still flashes the original input.
 
+### Saving input to a model {#saving-the-input-to-a-model}
+
+Use `#[openrust::input(fills = Post)]` to bind validated fields to a model. Define typed `Column<Post, T>` constants on the model, such as `Post::HEADLINE` and `Post::SUMMARY`. Use `#[fill(column = "headline")]` when the destination name differs from the input field. Use `#[fill(skip)]` for fields used only by validation.
+
+```rust
+use openrust::{
+    http::{HttpError, Json},
+    model::create,
+    validation::{Sometimes, Valid},
+};
+use serde_json::{Value, json};
+
+use crate::models::Post;
+
+#[openrust::input(fills = Post)]
+#[validate(anyone)]
+struct StorePost {
+    #[fill(column = "headline")]
+    #[validate(required, max_length(60))]
+    title: String,
+    summary: Sometimes<Option<String>>,
+}
+
+async fn store(Valid(form): Valid<StorePost>) -> Result<Json<Value>, HttpError> {
+    create!(Post { ..&form }).await?;
+    Ok(Json(json!({ "title": form.title })))
+}
+```
+
+A fill accepts only the fields declared in the input type. The model still applies its fillable fields, casts and persistence events. Explicit fields in `create!` override the fill. Pass `..&form` to keep using a form whose filled fields implement `Clone`. Use `update_filled(&mut post, form).await?` for an existing record. `Sometimes::Missing` leaves the column out, while `Sometimes::Present(None)` writes NULL to an optional column.
+
 ### Keeping the request with validated input {#retaining-the-validated-request}
 
 Use `ValidRequest<'_, T>` as the last handler argument when the handler needs the request as well as the validated data. It gives the handler a mutable borrow of the same request used by middleware and response rendering.

@@ -9,6 +9,7 @@ use syn::{
 };
 
 mod input_scalar;
+mod model_fill;
 mod section;
 mod service;
 mod status;
@@ -41,12 +42,24 @@ pub fn derive_newtype(input: TokenStream) -> TokenStream {
 /// 为请求输入结构体派生反序列化和验证声明。
 #[proc_macro_attribute]
 pub fn input(args: TokenStream, input: TokenStream) -> TokenStream {
-    if !args.is_empty() {
-        return Error::new(proc_macro2::Span::call_site(), "input 当前接收无参数声明")
-            .into_compile_error()
-            .into();
-    }
-    validation::expand_input(parse_macro_input!(input as syn::ItemStruct))
+    let options = parse_macro_input!(args as model_fill::InputOptions);
+    validation::expand_input(parse_macro_input!(input as syn::ItemStruct), options.fills)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 为输入结构体声明类型化模型填充。
+#[proc_macro_derive(Fill, attributes(fills, fill))]
+pub fn derive_fill(input: TokenStream) -> TokenStream {
+    model_fill::derive(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 使用模型列和填充结构体创建记录。
+#[proc_macro]
+pub fn create(input: TokenStream) -> TokenStream {
+    model_fill::create(parse_macro_input!(input as syn::ExprStruct))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

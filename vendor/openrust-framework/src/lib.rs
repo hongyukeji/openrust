@@ -27,6 +27,12 @@ pub mod json_schema;
 pub mod localization;
 pub mod log;
 pub mod mail;
+pub mod model {
+    pub use crate::database::eloquent::{
+        Assignments, Column, Fill, FillRef, FillValue, Model, update_filled,
+    };
+    pub use openrust_routing_macros::{Fill, create};
+}
 pub mod notifications;
 pub mod numeric;
 pub use openrust_routing_macros::{Enum, Newtype, input, query};

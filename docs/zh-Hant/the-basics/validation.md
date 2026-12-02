@@ -257,6 +257,37 @@ struct RegisterUser {
 
 型別化請求解碼時會執行轉換，驗證、請求規則及處理器都讀取轉換後的值。預設值、`Request::parse` 和 `Json<T>` 本文解碼也會執行轉換。Web 表單失敗後仍依原始輸入回填。
 
+### 將輸入儲存到模型 {#saving-the-input-to-a-model}
+
+用 `#[openrust::input(fills = Post)]` 將已驗證欄位連結到模型。模型宣告型別化 `Column<Post, T>` 常數，例如 `Post::HEADLINE` 和 `Post::SUMMARY`。輸入欄位和目標欄名不同時使用 `#[fill(column = "headline")]`。只參與驗證的欄位使用 `#[fill(skip)]`。
+
+```rust
+use openrust::{
+    http::{HttpError, Json},
+    model::create,
+    validation::{Sometimes, Valid},
+};
+use serde_json::{Value, json};
+
+use crate::models::Post;
+
+#[openrust::input(fills = Post)]
+#[validate(anyone)]
+struct StorePost {
+    #[fill(column = "headline")]
+    #[validate(required, max_length(60))]
+    title: String,
+    summary: Sometimes<Option<String>>,
+}
+
+async fn store(Valid(form): Valid<StorePost>) -> Result<Json<Value>, HttpError> {
+    create!(Post { ..&form }).await?;
+    Ok(Json(json!({ "title": form.title })))
+}
+```
+
+填入範圍由輸入型別宣告的欄位決定。模型仍執行大量賦值白名單、型別轉換和持久化事件。`create!` 中的明確欄位優先。參與填入的欄位支援 `Clone` 時，可以用 `..&form` 繼續使用表單。更新現有記錄用 `update_filled(&mut post, form).await?`。`Sometimes::Missing` 省略該欄，`Sometimes::Present(None)` 向可空欄位寫入 NULL。
+
 ### 和已驗證輸入一起使用請求 {#retaining-the-validated-request}
 
 處理器同時需要目前請求和已驗證資料時，將 `ValidRequest<'_, T>` 放在最後一個參數。處理器可獨佔借用中介層和回應呈現所使用的同一個請求。

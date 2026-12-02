@@ -445,3 +445,11 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Validation「Dates and times」「URLs and identifiers」、`macros/validation/src/validation/entries.rs` 和原测试 `typed_fields_check_their_format_without_a_rule`。`time::{civil::Date, Timestamp}`、`str::{Uuid, Ulid}` 及三种标准库 IP 地址类型通过现有规则树自动检查格式。通过实际 Rust 类型选择规则，支持类型别名同时避免对同名业务类型误判。兼容显式规则、字段标签和类型错误文案，并保留可空列表项。内置 RFC 3339 错误仍使用现有的时间戳专用翻译；固定上游的英文文案使用通用日期提示。此批仅引入对应验证类型，完整 `time` 与字符串服务另按各自章节核对。
 
 默认 67 项及 Sanctum 组合 8 项通过，包括三语教程示例直接编译运行。真实 TCP 同时覆盖 JSON、表单、无效日历日期、闰秒、IP 版本、UUID 格式及版本、ULID 和带空值的日期列表。初轮测试的时间戳提示预期已按现有翻译修正。框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、范围格式、三语正文、页面锚点和 12 项浏览器检查通过。独立根应用 `./artisan route:list --json` 退出 0 并列出 6 条路由，GET/HEAD `/up` 返回 200，SIGINT 退出 0。证据位于 `target/tmp/lr02-native-type-formats/`。
+
+## 类型化请求填充模型
+
+对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Validation「Defining the input」「Handling the request」及 Models 的 Fill 派生和写入宏。接通 `#[input(fills = Post)]`、独立 `#[derive(Fill)]`、`#[fill(column = "...")]`、`#[fill(skip)]` 和 `model::create!(Post { ..form })`。当前模型以显式的大写类型化列常量为准，填充字段与列的类型由编译器核对。支持拥有输入、借用可克隆字段、显式列覆盖、未提交字段和显式 NULL。更新入口 `model::update_filled` 与创建入口均复用 Eloquent 批量赋值、转换与持久化。固定上游的模型生成列、通用 `update!`、关联及高级类型写入继续随模型公开契约对账。
+
+默认 23 项回归通过，含三语教程示例直接编译并经 HTTP 内核写入 SQLite。真实 TCP 的创建、更新和请求反例分别在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 通过，覆盖值转换、预期的无写入 422、额外字段忽略、显式覆盖、非 Clone 字段按值填充与可空 PATCH。错误类型的填充列按预期编译失败。初轮借用输入被生成的 future 移走，现已在启动写入前完成类型化填充。专题夹具的模型时间戳和文档测试应用装配问题已修复并复验。独立库容器已回收。
+
+根应用 Artisan 路由列表退出 0 并列出 6 条路由，GET/HEAD `/up` 均返回 200，SIGINT 后退出 0。框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、范围格式、三语正文、页面锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-input-model-fill/`。
