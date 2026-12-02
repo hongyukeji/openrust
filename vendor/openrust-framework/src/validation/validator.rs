@@ -75,6 +75,7 @@ pub struct Validator {
     attributes: BTreeMap<String, String>,
     values: BTreeMap<String, BTreeMap<String, String>>,
     errors: MessageBag,
+    stopped_collections: Vec<String>,
     result: Option<ValidatedInput>,
     pub exclude_unvalidated_array_keys: bool,
     after: Vec<Arc<AfterValidation>>,
@@ -132,6 +133,7 @@ impl Validator {
             attributes,
             values: BTreeMap::new(),
             errors: MessageBag::default(),
+            stopped_collections: Vec::new(),
             result: None,
             exclude_unvalidated_array_keys: true,
             after: Vec::new(),
@@ -146,6 +148,15 @@ impl Validator {
         self.compilation_error
             .as_ref()
             .map_or(Ok(()), |error| Err(error.error()))
+    }
+
+    pub(super) fn skips_decode_failure(
+        &self,
+        failure: &super::decoded_input::DecodeFailure,
+    ) -> bool {
+        self.stopped_collections
+            .iter()
+            .any(|path| failure.is_beneath(path))
     }
 
     fn compile_rules(&mut self, rules: RuleSet) {
@@ -515,6 +526,7 @@ impl Validator {
         self.ensure_compiled()?;
         self.result = None;
         self.errors = MessageBag::default();
+        self.stopped_collections.clear();
         let mut excluded: Vec<String> = Vec::new();
         let mut stopped_collections: Vec<String> = Vec::new();
         let mut errors = MessageBag::default();
@@ -787,6 +799,7 @@ impl Validator {
             }
         }
         drop(original_data);
+        self.stopped_collections = stopped_collections;
         for field in &excluded {
             Arc::make_mut(&mut self.data).forget(field)?;
         }

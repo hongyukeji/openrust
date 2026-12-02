@@ -93,14 +93,16 @@ impl<T: QueryInput + Send> Query<T> {
                 Ok(decoded) => decoded,
                 Err(failure) => {
                     if retries > 0
-                        && let Some(root) = failure.root
-                        && lenient.contains(&root.as_str())
-                        && values.shift_remove(&root).is_some()
+                        && let Some(root) = failure.root()
+                        && lenient.contains(&root)
+                        && values.shift_remove(root).is_some()
                     {
                         retries -= 1;
                         continue;
                     }
-                    return Err(bad_query(ValidationException::new(failure.errors)));
+                    return Err(bad_query(ValidationException::new(
+                        failure.with_presentation::<T>().into_errors(),
+                    )));
                 }
             };
             let data = project_query(&decoded, &values)?;

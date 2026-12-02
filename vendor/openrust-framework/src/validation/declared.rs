@@ -9,6 +9,11 @@ pub trait Validate {
     /// 按声明顺序构造规则。
     fn declared_rules() -> ValidationResult<RuleSet>;
 
+    #[doc(hidden)]
+    fn input_presentation(_path: &[String]) -> Option<__private::InputPresentation> {
+        None
+    }
+
     /// 返回错误所属的表单名称。
     fn form() -> &'static str {
         "default"
@@ -49,6 +54,12 @@ pub mod __private {
     pub use serde_json::Map;
 
     use super::super::{Rule, ValidationError, ValidationResult, Value};
+
+    /// 只读解码提示，查询它不执行规则或授权。
+    pub struct InputPresentation {
+        pub label: Option<&'static str>,
+        pub invalid: &'static str,
+    }
 
     pub fn field_value(value: &impl Serialize) -> ValidationResult<Value> {
         serde_json::to_value(value).map_err(|source| ValidationError::Execution {

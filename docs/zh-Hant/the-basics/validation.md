@@ -235,6 +235,21 @@ struct UpdateRoles {
 
 訊息可用 `:attribute`、`:Attribute` 或 `:ATTRIBUTE` 讀取標籤、用 `:max` 等規則參數，以及用 `:index` 或 `:position` 表示清單位置。首項索引為 0，位置為 1。
 
+送出值無法解碼為宣告的型別時，可用欄位的 `invalid = "..."` 或 `each(...)` 的 `.invalid(...)` 指定提示。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct ReserveTickets {
+    #[validate(required, label = "票數", invalid = "請輸入整數:attribute。")]
+    quantity: u32,
+    #[validate(each(nullable).label("座位").invalid("第 :position 個座位號碼必須是整數。"))]
+    seats: Vec<Option<u32>>,
+}
+```
+
+`Request::parse` 和型別化查詢也使用這類提示。缺少必填欄位或一般規則失敗時，仍使用對應規則的訊息。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

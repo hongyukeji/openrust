@@ -19,9 +19,11 @@ impl Request {
     /// 读取类型化请求输入，解码字段而不执行授权或验证规则。
     pub async fn parse<T: FromInput>(&mut self) -> Result<T, HttpError> {
         let input = self.input(None).await?.unwrap_or_default();
-        decoded_input::decode_request(Cow::Owned(input), self.has_json_content_type()).map_err(
-            |errors| {
-                HttpError::Validation(Box::new(ValidationException::new(errors).render_inline()))
+        decoded_input::decode_input(Cow::Owned(input), self.has_json_content_type()).map_err(
+            |failure| {
+                HttpError::Validation(Box::new(
+                    ValidationException::new(failure.into_errors()).render_inline(),
+                ))
             },
         )
     }

@@ -6,12 +6,15 @@ use std::{
 use indexmap::IndexMap;
 use serde::Serialize;
 
-use super::{Rule, RuleSet, Sometimes, ValidationResult, Value};
+use super::{__private::InputPresentation, Rule, RuleSet, Sometimes, ValidationResult, Value};
 
 /// 供派生结构体和容器提供子字段规则及投影。
 pub trait NestedInput {
     fn nested_rules() -> ValidationResult<RuleSet>;
     fn nested_value(&self) -> ValidationResult<Option<Value>>;
+    fn nested_presentation(_path: &[String]) -> Option<InputPresentation> {
+        None
+    }
 }
 
 pub fn nested_rule<T: NestedInput>() -> Rule {
@@ -55,6 +58,10 @@ impl<T: NestedInput> NestedInput for Option<T> {
             None => Ok(Some(Value::Null)),
         }
     }
+
+    fn nested_presentation(path: &[String]) -> Option<InputPresentation> {
+        T::nested_presentation(path)
+    }
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
@@ -65,6 +72,10 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
     fn nested_value(&self) -> ValidationResult<Option<Value>> {
         self.present().map_or(Ok(None), NestedInput::nested_value)
     }
+
+    fn nested_presentation(path: &[String]) -> Option<InputPresentation> {
+        T::nested_presentation(path)
+    }
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
@@ -74,6 +85,10 @@ impl<T: NestedInput> NestedInput for Box<T> {
 
     fn nested_value(&self) -> ValidationResult<Option<Value>> {
         self.as_ref().nested_value()
+    }
+
+    fn nested_presentation(path: &[String]) -> Option<InputPresentation> {
+        T::nested_presentation(path)
     }
 }
 
@@ -93,6 +108,10 @@ impl<T: NestedInput> NestedInput for Vec<T> {
             .collect::<ValidationResult<_>>()?;
         Ok(Some(Value::Array(values)))
     }
+
+    fn nested_presentation(path: &[String]) -> Option<InputPresentation> {
+        T::nested_presentation(path.split_first()?.1)
+    }
 }
 
 macro_rules! nested_map_values {
@@ -107,6 +126,10 @@ macro_rules! nested_map_values {
                     .map(|(key, value)| value.nested_value().map(|value| (key.clone(), value.unwrap_or_default())))
                     .collect::<ValidationResult<_>>()?;
                 Ok(Some(Value::Object(values)))
+            }
+
+            fn nested_presentation(path: &[String]) -> Option<InputPresentation> {
+                T::nested_presentation(path.split_first()?.1)
             }
         }
     )+};
@@ -124,6 +147,7 @@ impl<T> FieldInput<T> {
 pub trait StructuredField<T> {
     fn child_rule(&self) -> Option<Rule>;
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
+    fn child_presentation(&self, path: &[String]) -> Option<InputPresentation>;
 }
 
 impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
@@ -134,12 +158,17 @@ impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>> {
         value.nested_value()
     }
+
+    fn child_presentation(&self, path: &[String]) -> Option<InputPresentation> {
+        T::nested_presentation(path)
+    }
 }
 
 /// 普通可序列化字段继续使用既有投影。
 pub trait ScalarField<T> {
     fn child_rule(&self) -> Option<Rule>;
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
+    fn child_presentation(&self, path: &[String]) -> Option<InputPresentation>;
 }
 
 impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
@@ -149,5 +178,9 @@ impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
 
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>> {
         super::__private::field_value(value).map(Some)
+    }
+
+    fn child_presentation(&self, _: &[String]) -> Option<InputPresentation> {
+        None
     }
 }

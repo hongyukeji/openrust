@@ -105,6 +105,20 @@ struct RoleSelection {
     confirmation: Option<String>,
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct Tickets {
+    #[validate(
+        required,
+        label = "ticket quantity",
+        invalid = "Enter a whole :attribute."
+    )]
+    quantity: u32,
+    #[serde(default)]
+    #[validate(each(each(nullable).label("count").invalid(":Attribute in batch :position is invalid.")).invalid("Batch :position must be a map."))]
+    batches: Vec<BTreeMap<String, u32>>,
+}
+
 async fn order(Valid(input): Valid<Order>) -> Json<Value> {
     let notes: Vec<_> = input
         .items
@@ -144,10 +158,24 @@ async fn select_roles(Valid(input): Valid<RoleSelection>) -> Json<Value> {
     Json(value)
 }
 
+async fn reserve(Valid(input): Valid<Tickets>) -> Json<Value> {
+    ticket_count(input)
+}
+
+fn preview(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move { Ok(ticket_count(request.parse().await?)) })
+}
+
+fn ticket_count(input: Tickets) -> Json<Value> {
+    Json(json!({"quantity": input.quantity, "batches": input.batches}))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
     router.post("/roles", select_roles)?;
+    router.post("/tickets", reserve)?;
+    router.post("/tickets-preview", preview)?;
     Ok(())
 }
 
@@ -277,6 +305,7 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
     assert!(routes.stdout.contains("api/orders"), "{routes:?}");
     assert!(routes.stdout.contains("api/assignments"), "{routes:?}");
     assert!(routes.stdout.contains("api/roles"), "{routes:?}");
+    assert!(routes.stdout.contains("api/tickets"), "{routes:?}");
 }
 
 #[tokio::test]
@@ -415,6 +444,9 @@ async fn collection_limits_stop_database_rules_and_maps_validate_each_value() {
     assert_eq!(failure["errors"].as_object().unwrap().len(), 1);
     assert!(failure["errors"]["tags"].is_array(), "{failure}");
     assert_eq!(failure["errors"]["tags"][0], "Choose at most 2 tags.");
+    let failure = send_json(r#"{"tags":["oops",2,3],"titles":{"en":null}}"#, 422).await;
+    assert_eq!(failure["errors"].as_object().unwrap().len(), 1);
+    assert_eq!(failure["errors"]["tags"][0], "Choose at most 2 tags.");
     let failure = send_json(r#"{"tags":[],"titles":{"en":null}}"#, 422).await;
     assert!(failure["errors"]["tags"].is_array(), "{failure}");
 
@@ -445,6 +477,67 @@ async fn collection_limits_stop_database_rules_and_maps_validate_each_value() {
     )
     .await;
     assert_eq!(response, json!({"tags":[2],"titles":{"en":"Text"}}));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let media = "application/json";
+    for uri in ["/api/tickets", "/api/tickets-preview"] {
+        let failure = send(address, uri, media, r#"{"quantity":"two"}"#, 422).await;
+        assert_eq!(
+            failure["errors"]["quantity"][0],
+            "Enter a whole ticket quantity."
+        );
+        let failure = send(
+            address,
+            uri,
+            media,
+            r#"{"quantity":2,"batches":[{"fr":"many"}]}"#,
+            422,
+        )
+        .await;
+        assert_eq!(
+            failure["errors"]["batches.0.fr"][0],
+            "Count in batch 1 is invalid."
+        );
+        let failure = send(
+            address,
+            uri,
+            media,
+            r#"{"quantity":2,"batches":["many"]}"#,
+            422,
+        )
+        .await;
+        assert_eq!(failure["errors"]["batches.0"][0], "Batch 1 must be a map.");
+        let failure = send(address, uri, media, "{}", 422).await;
+        assert_ne!(
+            failure["errors"]["quantity"][0],
+            "Enter a whole ticket quantity."
+        );
+        let success = send(
+            address,
+            uri,
+            "application/x-www-form-urlencoded",
+            "quantity=2&batches%5B0%5D%5Bfr%5D=5",
+            200,
+        )
+        .await;
+        assert_eq!(success, json!({"quantity":2,"batches":[{"fr":5}]}));
+    }
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

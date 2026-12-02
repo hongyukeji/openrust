@@ -6,15 +6,18 @@ use serde_path_to_error::Segment;
 
 use crate::support::MessageBag;
 
-pub(super) fn decode_request<T: DeserializeOwned>(
+use super::{Validate, path, validator};
+
+pub(super) fn decode_input<T: DeserializeOwned + Validate>(
     source: Cow<'_, Value>,
     json: bool,
-) -> Result<T, MessageBag> {
-    if json {
-        decode(source.as_ref())
+) -> Result<T, DecodeFailure> {
+    let result = if json {
+        decode_detailed(source.as_ref())
     } else {
-        decode(super::form_value::FormValue(source.into_owned()))
-    }
+        decode_detailed(super::form_value::FormValue(source.into_owned()))
+    };
+    result.map_err(DecodeFailure::with_presentation::<T>)
 }
 
 pub(crate) fn decode<'de, T, D>(source: D) -> std::result::Result<T, MessageBag>
@@ -22,12 +25,74 @@ where
     T: DeserializeOwned,
     D: de::Deserializer<'de>,
 {
-    decode_detailed(source).map_err(|failure| failure.errors)
+    decode_detailed(source).map_err(DecodeFailure::into_errors)
 }
 
 pub(super) struct DecodeFailure {
-    pub(super) root: Option<String>,
-    pub(super) errors: MessageBag,
+    path: Vec<String>,
+    missing: bool,
+    message: Option<String>,
+}
+
+impl DecodeFailure {
+    pub(super) fn root(&self) -> Option<&str> {
+        self.path.first().map(String::as_str)
+    }
+
+    pub(super) fn with_presentation<T: Validate>(mut self) -> Self {
+        if !self.missing
+            && let Some(presentation) = T::input_presentation(&self.path)
+        {
+            let key = self.path.join(".");
+            let canonical = self
+                .path
+                .iter()
+                .try_fold(String::new(), |prefix, key| path::join(&prefix, key));
+            let label = presentation.label.unwrap_or(&key);
+            let labels = [
+                ("attribute".into(), label.to_owned()),
+                ("Attribute".into(), crate::support::Str::ucfirst(label)),
+                ("ATTRIBUTE".into(), crate::support::Str::upper(label)),
+            ]
+            .into();
+            let message = validator::replace(presentation.invalid, &labels);
+            let message = if let Ok(path) = canonical {
+                super::message_positions::replace(&message, &path)
+            } else {
+                message
+            };
+            self.message = Some(message);
+        }
+        self
+    }
+
+    pub(super) fn into_errors(self) -> MessageBag {
+        let key = if self.path.is_empty() {
+            "body".to_owned()
+        } else {
+            self.path.join(".")
+        };
+        let message = self.message.unwrap_or_else(|| {
+            if self.missing {
+                format!("{key} 字段不能为空。")
+            } else {
+                format!("{key} 字段不符合预期类型。")
+            }
+        });
+        let mut errors = MessageBag::default();
+        errors.add(key, message);
+        errors
+    }
+
+    pub(super) fn is_beneath(&self, canonical: &str) -> bool {
+        let Ok(parent) = path::parse(canonical) else {
+            return false;
+        };
+        parent.len() < self.path.len()
+            && parent.iter().zip(&self.path).all(
+                |(segment, key)| matches!(segment, path::Segment::Key(parent) if parent == key),
+            )
+    }
 }
 
 pub(super) fn decode_detailed<'de, T, D>(source: D) -> Result<T, DecodeFailure>
@@ -53,19 +118,10 @@ where
         if let Some(field) = missing {
             path.push(field.to_owned());
         }
-        let root = path.first().cloned();
-        let key = if path.is_empty() {
-            "body".into()
-        } else {
-            path.join(".")
-        };
-        let mut errors = MessageBag::default();
-        let message = if missing.is_some() {
-            format!("{key} 字段不能为空。")
-        } else {
-            format!("{key} 字段不符合预期类型。")
-        };
-        errors.add(key, message);
-        DecodeFailure { root, errors }
+        DecodeFailure {
+            path,
+            missing: missing.is_some(),
+            message: None,
+        }
     })
 }

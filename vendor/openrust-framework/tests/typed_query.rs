@@ -24,6 +24,7 @@ struct Filters {
     #[validate(min_length(2))]
     q: String,
     #[default = 1]
+    #[validate(invalid = "Use a page number.")]
     page_number: u32,
     #[default]
     keyword: String,
@@ -38,12 +39,22 @@ struct Filters {
     country: String,
 }
 
+#[openrust::query]
+struct CountFilter {
+    #[validate(label = "row count", invalid = "Enter a whole :attribute.")]
+    count: u32,
+}
+
 fn default_limit() -> u8 {
     20
 }
 
 async fn search(Query(filters): Query<Filters>) -> Json<Filters> {
     Json(filters)
+}
+
+async fn count(Query(filter): Query<CountFilter>) -> Json<Value> {
+    Json(json!(filter.count))
 }
 
 async fn body(
@@ -67,6 +78,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.get("/search", search)?;
     router.get("/search-explicit", explicit)?;
     router.get("/search-facade", facade)?;
+    router.get("/search-count", count)?;
     router.post("/search/{id}", body)?;
     Ok(())
 }
@@ -118,6 +130,10 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     });
     let result = send(address, "GET", "/api/search?q=Rust", "", 200).await;
     assert_eq!(result, fallback);
+    let result = send(address, "GET", "/api/search-count?count=abc", "", 400).await;
+    assert_eq!(result["errors"]["count"][0], "Enter a whole row count.");
+    let result = send(address, "GET", "/api/search-count?count=12", "", 200).await;
+    assert_eq!(result, 12);
     let result = send(
         address,
         "GET",

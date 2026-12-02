@@ -235,6 +235,21 @@ struct UpdateRoles {
 
 Messages can use the field label with `:attribute`, `:Attribute` or `:ATTRIBUTE`, the rule's parameters such as `:max`, and list positions with `:index` or `:position`. The first element has index 0 and position 1.
 
+Set `invalid = "..."` on a field or `.invalid(...)` on `each(...)` to provide a message when the submitted value cannot be decoded as the declared type.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct ReserveTickets {
+    #[validate(required, label = "ticket quantity", invalid = "Enter a whole :attribute.")]
+    quantity: u32,
+    #[validate(each(nullable).label("seat").invalid("Seat #:position must be a whole number."))]
+    seats: Vec<Option<u32>>,
+}
+```
+
+The same type-error message is available through `Request::parse` and typed query inputs. A missing required field or a value that fails an ordinary rule still uses that rule's message.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

@@ -235,6 +235,21 @@ struct UpdateRoles {
 
 消息可使用 `:attribute`、`:Attribute` 或 `:ATTRIBUTE` 读取标签，使用 `:max` 等规则参数，以及用 `:index` 或 `:position` 表示列表位置。首项索引为 0，位置为 1。
 
+提交值无法解码为声明的类型时，可用字段的 `invalid = "..."` 或 `each(...)` 的 `.invalid(...)` 指定提示。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct ReserveTickets {
+    #[validate(required, label = "票数", invalid = "请输入整数:attribute。")]
+    quantity: u32,
+    #[validate(each(nullable).label("座位").invalid("第 :position 个座位号必须是整数。"))]
+    seats: Vec<Option<u32>>,
+}
+```
+
+`Request::parse` 和类型化查询也使用这类提示。缺少必填字段或普通规则失败时，仍使用对应规则的消息。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

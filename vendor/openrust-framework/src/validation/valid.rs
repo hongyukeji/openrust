@@ -126,7 +126,7 @@ impl Request {
             run(self, data, rules, &form).await?;
             return Err(Precognition::success().throw_response());
         }
-        let input: Result<T, MessageBag> = decoded_input::decode_request(
+        let input = decoded_input::decode_input::<T>(
             Cow::Borrowed(data.as_value()),
             self.has_json_content_type(),
         );
@@ -141,20 +141,23 @@ impl Request {
                     .insert(ValidatedForm(form.into_owned()));
                 Ok(input)
             }
-            Err(errors) => {
-                let mut output = match run(self, data, declared, &form).await {
+            Err(failure) => {
+                let mut validator = Validator::make(data, declared)?;
+                let mut errors = match run_validator(self, &mut validator, &form).await {
                     Ok(()) => MessageBag::default(),
                     Err(HttpError::Validation(error)) => error.errors().clone(),
                     Err(error) => return Err(error),
                 };
-                for (key, messages) in errors.messages() {
-                    if !output.has(key.as_str()) {
-                        for message in messages {
-                            output.add(key, message);
+                if !validator.skips_decode_failure(&failure) {
+                    for (key, messages) in failure.into_errors().messages() {
+                        if !errors.has(key.as_str()) {
+                            for message in messages {
+                                errors.add(key, message);
+                            }
                         }
                     }
                 }
-                let error = ValidationException::new(output).for_form(form);
+                let error = ValidationException::new(errors).for_form(form);
                 Err(HttpError::Validation(Box::new(error)))
             }
         }
@@ -171,6 +174,14 @@ async fn run(
     form: &str,
 ) -> Result<(), HttpError> {
     let mut validator = Validator::make(data, rules)?;
+    run_validator(request, &mut validator, form).await
+}
+
+async fn run_validator(
+    request: &mut Request,
+    validator: &mut super::Validator,
+    form: &str,
+) -> Result<(), HttpError> {
     let validation: ValidationFuture<'_, _> = Box::pin(validator.validate_request(request));
     validation.await.map_err(|mut error| {
         if let ValidationError::Invalid(exception) = &mut error {

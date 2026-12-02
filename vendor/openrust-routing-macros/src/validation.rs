@@ -289,6 +289,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let rename_all = input_name(&input.attrs, "rename_all")?;
     let mut rules = Vec::new();
     let mut data = Vec::new();
+    let mut presentations = Vec::new();
     for field in &fields.named {
         let ident = field.ident.as_ref().expect("named struct field");
         let name = decoded_field_name(field, rename_all.as_ref())?;
@@ -297,6 +298,8 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let mut declared = Vec::new();
         let mut each = Vec::new();
         let mut label = None;
+        let mut invalid = None;
+        let mut item_presentations = Vec::new();
         let sometimes = first_generic(&field.ty, "Sometimes");
         let mut nested = false;
         for attr in field
@@ -311,23 +314,46 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 nested = true;
                 continue;
             }
-            let count = declared.len();
-            let each_count = each.len();
+            let mut has_declaration = false;
             attr.parse_nested_meta(|meta| {
+                has_declaration = true;
                 if meta.path.is_ident("label") {
                     if label.is_some() {
                         return Err(meta.error("字段只能声明一个标签"));
                     }
                     label = Some(meta.value()?.parse::<LitStr>()?);
+                } else if meta.path.is_ident("invalid") {
+                    if invalid.is_some() {
+                        return Err(meta.error("字段只能声明一个类型错误提示"));
+                    }
+                    invalid = Some(meta.value()?.parse::<LitStr>()?);
                 } else if meta.path.is_ident("each") {
-                    each.push(each_rule(meta, &type_tokens)?);
+                    let declaration = each_rule(meta, &type_tokens)?;
+                    each.push(declaration.rule);
+                    item_presentations.extend(declaration.presentations);
                 } else {
                     declared.push(declared_rule(meta, &type_tokens)?);
                 }
                 Ok(())
             })?;
-            if declared.len() == count && each.len() == each_count && label.is_none() {
+            if !has_declaration {
                 return Err(Error::new_spanned(attr, "请为字段声明验证规则"));
+            }
+        }
+        if let Some(invalid) = invalid {
+            item_presentations.push(InputMessage {
+                depth: 0,
+                label: label.clone(),
+                invalid,
+            });
+        }
+        let mut depths = std::collections::BTreeSet::new();
+        for presentation in &item_presentations {
+            if !depths.insert(presentation.depth) {
+                return Err(Error::new_spanned(
+                    &presentation.invalid,
+                    "同一级元素只能声明一个类型错误提示",
+                ));
             }
         }
         let label =
@@ -354,6 +380,18 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         } else {
             quote!((&::openrust::validation::__private::FieldInput::<#ty>::NEW).child_rule())
         };
+        let child_presentation = if nested {
+            quote!(<#ty as ::openrust::validation::__private::NestedInput>::nested_presentation(rest))
+        } else {
+            quote!((&::openrust::validation::__private::FieldInput::<#ty>::NEW).child_presentation(rest))
+        };
+        let shape = item_presentations.iter().map(InputMessage::match_depth);
+        presentations.push(quote! {
+            #name => match rest.len() {
+                #(#shape)*
+                _ => #child_presentation,
+            },
+        });
         let mut field_path = String::new();
         for character in name.chars() {
             if matches!(character, '.' | '*' | '\\') {
@@ -423,6 +461,15 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
 
             #form
 
+            fn input_presentation(path: &[String]) -> Option<::openrust::validation::__private::InputPresentation> {
+                use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
+                let (field, rest) = path.split_first()?;
+                match field.as_str() {
+                    #(#presentations)*
+                    _ => None,
+                }
+            }
+
             fn validation_data(&self) -> ::openrust::validation::ValidationResult<::openrust::validation::Data> {
                 use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
                 let mut data = ::openrust::validation::__private::Map::new();
@@ -431,6 +478,9 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            fn nested_presentation(path: &[String]) -> Option<::openrust::validation::__private::InputPresentation> {
+                <Self as ::openrust::validation::Validate>::input_presentation(path)
+            }
             fn nested_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {
                 <Self as ::openrust::validation::Validate>::declared_rules()
             }
@@ -444,13 +494,50 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     })
 }
 
-fn each_rule(meta: syn::meta::ParseNestedMeta<'_>, ty: &TokenStream) -> syn::Result<TokenStream> {
+struct InputMessage {
+    depth: usize,
+    label: Option<LitStr>,
+    invalid: LitStr,
+}
+
+impl InputMessage {
+    fn match_depth(&self) -> TokenStream {
+        let Self {
+            depth,
+            label,
+            invalid,
+        } = self;
+        let label = label
+            .as_ref()
+            .map_or_else(|| quote!(None), |label| quote!(Some(#label)));
+        quote!(#depth => Some(::openrust::validation::__private::InputPresentation {
+            label: #label,
+            invalid: #invalid,
+        }),)
+    }
+}
+
+struct EachDeclaration {
+    rule: TokenStream,
+    presentations: Vec<InputMessage>,
+}
+
+fn each_rule(
+    meta: syn::meta::ParseNestedMeta<'_>,
+    ty: &TokenStream,
+) -> syn::Result<EachDeclaration> {
     let mut items = Vec::new();
     let mut descendants = Vec::new();
+    let mut presentations = Vec::new();
     let item_type = quote!(<#ty as ::openrust::validation::__private::CollectionInput>::Item);
     meta.parse_nested_meta(|item| {
         if item.path.is_ident("each") {
-            descendants.push(each_rule(item, &item_type)?);
+            let mut child = each_rule(item, &item_type)?;
+            descendants.push(child.rule);
+            for presentation in &mut child.presentations {
+                presentation.depth += 1;
+            }
+            presentations.extend(child.presentations);
         } else {
             items.push(declared_rule(item, &item_type)?);
         }
@@ -459,14 +546,39 @@ fn each_rule(meta: syn::meta::ParseNestedMeta<'_>, ty: &TokenStream) -> syn::Res
     if items.is_empty() && descendants.is_empty() {
         return Err(meta.error("each 至少需要一条规则"));
     }
-    if let Some(label) = validation_suffix(&meta, "label")? {
+    let mut label = None;
+    let mut invalid = None;
+    while let Some((name, value)) = validation_suffix(&meta)? {
+        match name.to_string().as_str() {
+            "label" if label.is_none() => label = Some(value),
+            "invalid" if invalid.is_none() => invalid = Some(value),
+            _ => {
+                return Err(Error::new_spanned(
+                    name,
+                    "each 支持各声明一次 .label 和 .invalid",
+                ));
+            }
+        }
+    }
+    if let Some(label) = &label {
         items.push(quote!(::openrust::validation::__private::display_label(#label)));
+    }
+    if let Some(invalid) = invalid {
+        presentations.push(InputMessage {
+            depth: 1,
+            label,
+            invalid,
+        });
     }
     // 内层集合也先验证自身规则，再将规则展开到元素。
     items.extend(descendants);
-    Ok(quote!(::openrust::validation::__private::each_rule(
+    let rule = quote!(::openrust::validation::__private::each_rule(
         vec![#(#items),*]
-    )))
+    ));
+    Ok(EachDeclaration {
+        rule,
+        presentations,
+    })
 }
 
 fn declared_rule(
@@ -526,34 +638,30 @@ fn declared_rule(
         }
         _ => return Err(meta.error("无法解析此验证规则，可使用 rule(表达式)")),
     };
-    Ok(match validation_suffix(&meta, "message")? {
-        Some(template) => quote!(::openrust::validation::Rule::message(#expression, #template)),
+    Ok(match validation_suffix(&meta)? {
+        Some((name, template)) if name == "message" => {
+            quote!(::openrust::validation::Rule::message(#expression, #template))
+        }
+        Some((name, _)) => return Err(Error::new_spanned(name, "规则支持 .message(字符串)")),
         None => expression,
     })
 }
 
 fn validation_suffix(
     meta: &syn::meta::ParseNestedMeta<'_>,
-    expected: &str,
-) -> syn::Result<Option<LitStr>> {
+) -> syn::Result<Option<(syn::Ident, LitStr)>> {
     if !meta.input.peek(Token![.]) {
         return Ok(None);
     }
     meta.input.parse::<Token![.]>()?;
     let method = meta.input.parse::<syn::Ident>()?;
-    if method != expected {
-        return Err(Error::new_spanned(
-            method,
-            format!("支持 .{expected}(字符串)"),
-        ));
-    }
     let content;
     syn::parenthesized!(content in meta.input);
     let value = content.parse::<LitStr>()?;
     if !content.is_empty() {
         return Err(content.error("只接受一个字符串"));
     }
-    Ok(Some(value))
+    Ok(Some((method, value)))
 }
 
 fn mentions_generic(tokens: TokenStream, names: &[&syn::Ident]) -> bool {
