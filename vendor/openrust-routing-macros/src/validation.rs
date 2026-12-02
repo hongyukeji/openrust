@@ -1,5 +1,5 @@
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{format_ident, quote};
 use syn::{
     Attribute, Data, DeriveInput, Error, Expr, Fields, ItemStruct, Lit, LitStr, Meta, Token, Type,
     ext::IdentExt as _, parse_quote, punctuated::Punctuated,
@@ -27,6 +27,99 @@ pub(super) fn expand_input(mut input: ItemStruct) -> syn::Result<TokenStream> {
         });
     }
     expand_transformed_input(input, serde_crate, transforms)
+}
+
+pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
+    let Fields::Named(fields) = &mut input.fields else {
+        return Err(Error::new_spanned(input, "query 需要具名字段结构体"));
+    };
+    let name = &input.ident;
+    let rename_all = input_name(&input.attrs, "rename_all")?;
+    let container_default = serde_attributes(&input.attrs)?
+        .iter()
+        .any(|attribute| attribute.path().is_ident("default"));
+    let mut lenient = Vec::new();
+    let mut defaults = Vec::new();
+    for field in &mut fields.named {
+        let ident = field.ident.as_ref().expect("named struct field");
+        let field_name = decoded_field_name(field, rename_all.as_ref())?;
+        let serde_default = serde_attributes(&field.attrs)?
+            .iter()
+            .any(|attribute| attribute.path().is_ident("default"));
+        let mut attributes = field
+            .attrs
+            .iter()
+            .filter(|attribute| attribute.path().is_ident("default"));
+        if let Some(default) = attributes.next() {
+            if serde_default || attributes.next().is_some() {
+                return Err(Error::new_spanned(default, "查询字段只能声明一次默认值"));
+            }
+            let replacement = match &default.meta {
+                Meta::Path(_) => parse_quote!(#[serde(default)]),
+                Meta::NameValue(default) => {
+                    if !input.generics.params.is_empty() {
+                        return Err(Error::new_spanned(
+                            &default.value,
+                            "泛型查询使用 serde(default = \"函数\") 声明默认值",
+                        ));
+                    }
+                    let method = format_ident!("__query_default_{}", ident.unraw());
+                    let method_path = LitStr::new(&format!("{name}::{method}"), ident.span());
+                    let value = &default.value;
+                    let ty = &field.ty;
+                    let cfg = field
+                        .attrs
+                        .iter()
+                        .filter(|attribute| attribute.path().is_ident("cfg"));
+                    defaults.push(quote! {
+                        #(#cfg)*
+                        fn #method() -> #ty { #value }
+                    });
+                    parse_quote!(#[serde(default = #method_path)])
+                }
+                Meta::List(_) => {
+                    return Err(Error::new_spanned(
+                        default,
+                        "使用 #[default] 或 #[default = 表达式]",
+                    ));
+                }
+            };
+            lenient.push(field_name);
+            field
+                .attrs
+                .retain(|attribute| !attribute.path().is_ident("default"));
+            field.attrs.push(replacement);
+        } else if serde_default || container_default || is_optional(&field.ty) {
+            lenient.push(field_name);
+        }
+    }
+    let mut generics = input.generics.clone();
+    generics.make_where_clause().predicates.push(parse_quote!(
+        Self: ::openrust::validation::FromInput
+    ));
+    let (implementation, application, constraints) = generics.split_for_impl();
+    let cfg = input
+        .attrs
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("cfg"));
+    let default_functions = (!defaults.is_empty()).then(|| {
+        quote! {
+            impl #name {
+                #(#defaults)*
+            }
+        }
+    });
+    let query_impl = quote! {
+        #(#cfg)*
+        const _: () = {
+            #default_functions
+            impl #implementation ::openrust::validation::QueryInput for #name #application #constraints {
+                fn lenient_fields() -> &'static [&'static str] { &[#(#lenient),*] }
+            }
+        };
+    };
+    let definition = expand_input(input)?;
+    Ok(quote! { #definition #query_impl })
 }
 
 fn take_transforms(fields: &mut Fields) -> syn::Result<Vec<TokenStream>> {
@@ -175,16 +268,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut data = Vec::new();
     for field in &fields.named {
         let ident = field.ident.as_ref().expect("named struct field");
-        let name = match input_name(&field.attrs, "rename")? {
-            Some(rename) => rename.value(),
-            None => {
-                let name = ident.unraw().to_string();
-                match &rename_all {
-                    Some(rule) => field_case(&name, rule)?,
-                    None => name,
-                }
-            }
-        };
+        let name = decoded_field_name(field, rename_all.as_ref())?;
         let mut declared = Vec::new();
         for attr in field
             .attrs
@@ -239,8 +323,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             data.insert(#name.to_owned(), ::openrust::validation::__private::field_value(&self.#ident)?);
         };
         // 可选字段的 None 表示缺失，其他类型仍可投影为明确的 null。
-        let optional = matches!(ty, Type::Path(ty) if ty.path.segments.last().is_some_and(|segment| segment.ident == "Option"));
-        data.push(if optional {
+        data.push(if is_optional(ty) {
             quote!(if self.#ident.is_some() { #insert })
         } else {
             insert
@@ -286,6 +369,26 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         }
         #request_validation
     })
+}
+
+fn is_optional(ty: &Type) -> bool {
+    matches!(ty, Type::Path(ty) if ty.path.segments.last().is_some_and(|segment| segment.ident == "Option"))
+}
+
+fn decoded_field_name(field: &syn::Field, rename_all: Option<&LitStr>) -> syn::Result<String> {
+    if let Some(rename) = input_name(&field.attrs, "rename")? {
+        return Ok(rename.value());
+    }
+    let name = field
+        .ident
+        .as_ref()
+        .expect("named struct field")
+        .unraw()
+        .to_string();
+    match rename_all {
+        Some(rule) => field_case(&name, rule),
+        None => Ok(name),
+    }
 }
 
 fn serde_attributes(attributes: &[Attribute]) -> syn::Result<Vec<Meta>> {

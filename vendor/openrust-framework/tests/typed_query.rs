@@ -1,0 +1,194 @@
+use std::{net::SocketAddr, sync::Arc, time::Duration};
+
+use openrust::{
+    contracts::http::Kernel as _,
+    foundation::{
+        configuration::{ApplicationBuilder, Routing},
+        http::Kernel,
+    },
+    prelude::*,
+    testing::TestApp,
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+    time::timeout,
+};
+
+#[openrust::query]
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Filters {
+    #[validate(min_length(2))]
+    q: String,
+    #[default = 1]
+    page_number: u32,
+    #[default]
+    keyword: String,
+    #[serde(default = "default_limit")]
+    #[validate(integer, rule(openrust::validation::Rule::max(100)))]
+    limit: u8,
+    active: Option<bool>,
+    #[serde(default)]
+    #[transform(uppercase)]
+    country: String,
+}
+
+fn default_limit() -> u8 {
+    20
+}
+
+async fn search(Query(filters): Query<Filters>) -> Json<Filters> {
+    Json(filters)
+}
+
+async fn body(
+    Params(id): Params<u32>,
+    Query(filters): Query<Filters>,
+    Json(contents): Json<Value>,
+) -> Json<Value> {
+    Json(json!({"id": id, "filters": filters, "payload": contents}))
+}
+
+fn explicit(request: &mut Request) -> HttpFuture<'_, Result<Json<Filters>, HttpError>> {
+    Box::pin(async move { Ok(Json(request.query_as().await?)) })
+}
+
+async fn facade() -> Result<Json<Filters>, HttpError> {
+    use openrust::support::facades::Request as CurrentRequest;
+    Ok(Json(CurrentRequest::query_as().await?))
+}
+
+fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.get("/search", search)?;
+    router.get("/search-explicit", explicit)?;
+    router.get("/search-facade", facade)?;
+    router.post("/search/{id}", body)?;
+    Ok(())
+}
+
+fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"env": "testing", "locale": "en", "url": "http://localhost"}),
+            )]
+            .into())
+        })
+        .with_routing(Routing::default().api(api))
+}
+
+async fn send(address: SocketAddr, method: &str, uri: &str, body: &str, status: u16) -> Value {
+    timeout(Duration::from_secs(5), async {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let request = format!(
+            "{method} {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut wire = String::new();
+        stream.read_to_string(&mut wire).await.unwrap();
+        assert!(wire.starts_with(&format!("HTTP/1.1 {status} ")), "{uri}: {wire}");
+        serde_json::from_str(wire.split_once("\r\n\r\n").unwrap().1).unwrap()
+    }).await.unwrap()
+}
+
+#[tokio::test]
+async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallbacks() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let fallback = json!({
+        "q": "Rust", "pageNumber": 1, "keyword": "", "limit": 20, "active": null, "country": "",
+    });
+    let result = send(address, "GET", "/api/search?q=Rust", "", 200).await;
+    assert_eq!(result, fallback);
+    let result = send(
+        address,
+        "GET",
+        "/api/search?q=Rust&pageNumber=no&active=unset&keyword=%20&limit=200",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(result, fallback);
+    let result = send(address, "GET", "/api/search?q=R&pageNumber=3", "", 400).await;
+    assert!(result["errors"]["q"].is_array(), "{result}");
+    let result = send(address, "GET", "/api/search?q=%20", "", 400).await;
+    assert!(result["errors"]["q"].is_array(), "{result}");
+    let result = send(
+        address,
+        "GET",
+        "/api/search-explicit?q=Rust&active=on&country=nl",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(result["active"], true);
+    assert_eq!(result["country"], "NL");
+    let result = send(address, "GET", "/api/search-facade?q=Rust", "", 200).await;
+    assert_eq!(result, fallback);
+
+    let result = send(
+        address,
+        "POST",
+        "/api/search/9?q=Rust",
+        r#"{"q":"From body","pageNumber":99}"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        result,
+        json!({"id":9,"filters":fallback,"payload":{"q":"From body","pageNumber":99}})
+    );
+    let result = send(
+        address,
+        "POST",
+        "/api/search/9",
+        r#"{"q":"From body"}"#,
+        400,
+    )
+    .await;
+    assert!(result["errors"]["q"].is_array(), "{result}");
+
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    let mut app = TestApp::create(build).unwrap();
+    let routes = app.artisan(["route:list", "--json"]).await;
+    routes.assert_successful();
+    assert!(routes.stdout.contains("api/search/{id}"), "{routes:?}");
+}
+
+#[tokio::test]
+async fn query_extracts_axum_request_parts_without_a_body() {
+    use axum::extract::FromRequestParts as _;
+    let request = http::Request::get("/?q=Rust&pageNumber=bad")
+        .body(())
+        .unwrap();
+    let (mut parts, ()) = request.into_parts();
+    let Query(filters) = Query::<Filters>::from_request_parts(&mut parts, &())
+        .await
+        .unwrap();
+    assert_eq!(filters.q, "Rust");
+    assert_eq!(filters.page_number, 1);
+    let request = http::Request::get("/?q=").body(()).unwrap();
+    let (mut parts, ()) = request.into_parts();
+    let rejection = Query::<Filters>::from_request_parts(&mut parts, &())
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(rejection.status(), StatusCode::BAD_REQUEST);
+}

@@ -22,6 +22,19 @@ where
     T: DeserializeOwned,
     D: de::Deserializer<'de>,
 {
+    decode_detailed(source).map_err(|failure| failure.errors)
+}
+
+pub(super) struct DecodeFailure {
+    pub(super) root: Option<String>,
+    pub(super) errors: MessageBag,
+}
+
+pub(super) fn decode_detailed<'de, T, D>(source: D) -> Result<T, DecodeFailure>
+where
+    T: DeserializeOwned,
+    D: de::Deserializer<'de>,
+{
     serde_path_to_error::deserialize(source).map_err(|error| {
         let mut path = Vec::new();
         for segment in error.path() {
@@ -40,6 +53,7 @@ where
         if let Some(field) = missing {
             path.push(field.to_owned());
         }
+        let root = path.first().cloned();
         let key = if path.is_empty() {
             "body".into()
         } else {
@@ -52,6 +66,6 @@ where
             format!("{key} 字段不符合预期类型。")
         };
         errors.add(key, message);
-        errors
+        DecodeFailure { root, errors }
     })
 }

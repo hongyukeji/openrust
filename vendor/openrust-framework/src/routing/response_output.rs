@@ -17,7 +17,7 @@ use crate::{
     http::{HttpError, HttpFuture, RedirectResponse, Request, Response},
     support::facades::current_container,
     support::{Collection, Fluent, Stringable},
-    validation::{ValidRequest, ValidatesRequest},
+    validation::{Query, QueryInput, ValidRequest, ValidatesRequest},
 };
 
 use super::{HandlerId, IntoRouteHandler, Params, params::MatchedParameters};
@@ -131,11 +131,27 @@ struct InjectedOutputHandler<F, Services>(F, PhantomData<fn() -> Services>);
 struct RouteDependencies {
     container: Option<Arc<Container>>,
     parameters: Option<MatchedParameters>,
+    query: Option<Value>,
+}
+
+impl RouteDependencies {
+    fn capture(request: &Request, parameters: bool, query: bool) -> Result<Self, HttpError> {
+        let parameters = parameters
+            .then(|| request.extensions().get::<MatchedParameters>().cloned())
+            .flatten();
+        let query = query.then(|| request.query(None)).transpose()?.flatten();
+        Ok(Self {
+            container: None,
+            parameters,
+            query,
+        })
+    }
 }
 
 trait RouteDependency: Send + Sized + 'static {
     const NEEDS_CONTAINER: bool = false;
     const NEEDS_PARAMETERS: bool = false;
+    const NEEDS_QUERY: bool = false;
 
     fn resolve(
         dependencies: &RouteDependencies,
@@ -176,6 +192,14 @@ impl<T: DeserializeOwned + Send + 'static> RouteDependency for Params<T> {
     }
 }
 
+impl<T: QueryInput + Send + 'static> RouteDependency for Query<T> {
+    const NEEDS_QUERY: bool = true;
+
+    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
+        Self::resolve(dependencies.query.clone().unwrap_or_default()).await
+    }
+}
+
 macro_rules! injected_handlers {
     ($(($($service:ident),+)),+ $(,)?) => {$(
         impl<Action, Fut, T, $($service),+> IntoRouteHandler<(InjectedResponse, ($($service,)+), Fut, T)> for Action
@@ -206,20 +230,13 @@ macro_rules! injected_handlers {
                 request: &'a mut Request,
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
                 Box::pin(async {
-                    let parameters = if $($service::NEEDS_PARAMETERS)||+ {
-                        request.extensions().get::<MatchedParameters>().cloned()
-                    } else {
-                        None
-                    };
+                    let mut dependencies = RouteDependencies::capture(
+                        request, $($service::NEEDS_PARAMETERS)||+, $($service::NEEDS_QUERY)||+,
+                    )?;
                     let output = request.with_container(async {
-                        let dependencies = RouteDependencies {
-                            container: if $($service::NEEDS_CONTAINER)||+ {
-                                current_container()
-                            } else {
-                                None
-                            },
-                            parameters,
-                        };
+                        if $($service::NEEDS_CONTAINER)||+ {
+                            dependencies.container = current_container();
+                        }
                         let result = (self.0)($($service::resolve(&dependencies).await?),+).await;
                         Ok::<_, HttpError>(result)
                     }).await?;
@@ -378,20 +395,13 @@ macro_rules! body_handlers {
     )+};
     (@resolve $request:ident;) => {};
     (@resolve $request:ident; $($part:ident : $arg:ident),+) => {
-        let parameters = if $($part::NEEDS_PARAMETERS)||+ {
-            $request.extensions().get::<MatchedParameters>().cloned()
-        } else {
-            None
-        };
+        let mut dependencies = RouteDependencies::capture(
+            $request, $($part::NEEDS_PARAMETERS)||+, $($part::NEEDS_QUERY)||+,
+        )?;
         let ($($arg,)+) = $request.with_container(async {
-            let dependencies = RouteDependencies {
-                container: if $($part::NEEDS_CONTAINER)||+ {
-                    current_container()
-                } else {
-                    None
-                },
-                parameters,
-            };
+            if $($part::NEEDS_CONTAINER)||+ {
+                dependencies.container = current_container();
+            }
             Ok::<_, HttpError>(($($part::resolve(&dependencies).await?,)+))
         }).await?;
     };

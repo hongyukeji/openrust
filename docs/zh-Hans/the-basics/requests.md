@@ -61,6 +61,28 @@ OpenRust 成功读取正文后保留原始字节，供后续读取。默认上�
 
 `APP_REQUEST_FIELD_LIMIT` 默认 1024，分别限制查询字符串、URL 编码表单和 multipart 表单中的字段数。multipart 文件部分计入字段数。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 默认每个 multipart 文本部分 1 MiB，以字节计。超限时返回 HTTP 413。对应的应用配置键为 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 
+### 类型化查询参数 {#query-string-input}
+
+用 `#[openrust::query]` 声明查询类型，在处理器中接收 `Query<T>`。它只读取 URL 查询字符串。同一个处理器仍可接收路由参数和类型化正文。
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::query]
+struct Search {
+    q: String,
+
+    #[default = 1]
+    page: u32,
+}
+
+async fn index(Query(search): Query<Search>) -> String {
+    format!("{}: page {}", search.q, search.page)
+}
+```
+
+必填参数缺失、为空白或无效时返回 400。`Option<T>`、`#[default]`、`#[default = 表达式]` 或 `#[serde(default)]` 提供回退。空白或无效值使用回退，其他有效值继续保留。已有请求实例时，使用 `request.query_as::<T>().await?`。
+
 ### 类型化 JSON 正文 {#typed-json-bodies}
 
 用 `Json<T>` 作为处理器的最后一个参数，解析 JSON 正文。返回 `Json(value)` 即可发送 JSON 响应。路由参数和注入的服务可以放在正文参数前面。

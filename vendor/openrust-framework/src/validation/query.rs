@@ -1,0 +1,192 @@
+use std::{
+    future::Future,
+    ops::{Deref, DerefMut},
+};
+
+use serde_json::{Map, Value};
+
+use crate::{
+    contracts::validation::{Factory as _, Validator as _},
+    http::{HttpError, Request, StatusCode, native_rejection, parse_query},
+    support::facades::{Validator, current_container},
+};
+
+use super::{
+    Data, Factory, FromInput, RuleSet, ValidationError, ValidationException, ValidationFuture,
+    decoded_input::decode_detailed, form_value::FormValue, path,
+};
+
+/// 约定从 URL 查询参数读取的类型。
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` 未声明为类型化查询输入",
+    note = "使用 #[openrust::query]，或在类型化输入上实现 QueryInput"
+)]
+pub trait QueryInput: FromInput {
+    #[doc(hidden)]
+    fn lenient_fields() -> &'static [&'static str] {
+        &[]
+    }
+}
+
+/// 已解码及验证的 URL 查询参数，不包含请求正文。
+#[derive(Debug)]
+pub struct Query<T: QueryInput>(pub T);
+
+impl<T: QueryInput> Deref for Query<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: QueryInput> DerefMut for Query<T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.0
+    }
+}
+
+impl<S: Send + Sync, T: QueryInput + Send> axum::extract::FromRequestParts<S> for Query<T> {
+    type Rejection = axum::response::Response;
+
+    async fn from_request_parts(
+        parts: &mut ::http::request::Parts,
+        _: &S,
+    ) -> Result<Self, Self::Rejection> {
+        let values =
+            parse_query(parts.uri.query().unwrap_or_default()).map_err(native_rejection)?;
+        Self::resolve(values).await.map_err(native_rejection)
+    }
+}
+
+impl Request {
+    /// 将查询字符串解码成指定类型，保留原始查询读取接口。
+    pub fn query_as<T: QueryInput + Send>(
+        &self,
+    ) -> impl Future<Output = Result<T, HttpError>> + Send + use<T> {
+        let values = self.query(None);
+        async move {
+            Query::resolve(values?.unwrap_or_default())
+                .await
+                .map(|query| query.0)
+        }
+    }
+}
+
+impl<T: QueryInput + Send> Query<T> {
+    pub(crate) async fn resolve(values: Value) -> Result<Self, HttpError> {
+        let mut values = match values {
+            Value::Object(values) => values,
+            Value::Array(values) if values.is_empty() => Map::new(),
+            Value::Null => Map::new(),
+            _ => return Err(HttpError::InvalidRequest),
+        };
+        let lenient = T::lenient_fields();
+        values.retain(|_, value| {
+            !(value.is_null() || value.as_str().is_some_and(|value| value.trim().is_empty()))
+        });
+        let declared = T::declared_rules()?;
+        // 解析器一次最多给出一个形状错误。每次重试必须实际删除一个无效参数。
+        let mut retries = 32;
+        loop {
+            let decoded: T = match decode_detailed(FormValue(Value::Object(values.clone()))) {
+                Ok(decoded) => decoded,
+                Err(failure) => {
+                    if retries > 0
+                        && let Some(root) = failure.root
+                        && lenient.contains(&root.as_str())
+                        && values.shift_remove(&root).is_some()
+                    {
+                        retries -= 1;
+                        continue;
+                    }
+                    return Err(bad_query(ValidationException::new(failure.errors)));
+                }
+            };
+            let data = project_query(&decoded, &values)?;
+            let rules = query_rules(declared.clone(), &values, lenient)?;
+            match validate_query(data, rules).await {
+                Ok(()) => return Ok(Self(decoded)),
+                Err(ValidationError::Invalid(error)) => {
+                    let mut removed = false;
+                    if retries > 0 {
+                        for key in error.errors().keys() {
+                            if let Some(root) = failed_field(key, lenient) {
+                                removed |= values.shift_remove(root).is_some();
+                            }
+                        }
+                    }
+                    if !removed {
+                        return Err(bad_query(*error));
+                    }
+                    retries -= 1;
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+}
+
+fn failed_field<'a>(path: &str, lenient: &'a [&str]) -> Option<&'a str> {
+    lenient
+        .iter()
+        .copied()
+        .filter(|field| {
+            path == *field
+                || path
+                    .strip_prefix(field)
+                    .is_some_and(|suffix| suffix.starts_with('.'))
+        })
+        .max_by_key(|field| field.len())
+}
+
+fn project_query<T: QueryInput>(
+    decoded: &T,
+    values: &Map<String, Value>,
+) -> super::ValidationResult<Data> {
+    let projection = decoded.validation_data()?;
+    let mut values = values.clone();
+    if let Some(fields) = projection.as_value().as_object() {
+        for (key, value) in fields {
+            if let Some(submitted) = values.get_mut(key) {
+                *submitted = value.clone();
+            }
+        }
+    }
+    Data::new(Value::Object(values))
+}
+
+fn query_rules(
+    mut rules: RuleSet,
+    values: &Map<String, Value>,
+    lenient: &[&str],
+) -> super::ValidationResult<RuleSet> {
+    let fields = std::mem::take(&mut rules.fields);
+    rules.fields.reserve(fields.len());
+    for (field, constraints) in fields {
+        if let Some(path::Segment::Key(root)) = path::parse(&field)?.first()
+            && lenient.contains(&root.as_str())
+            && !values.contains_key(root)
+        {
+            continue;
+        }
+        rules.fields.push((field, constraints));
+    }
+    Ok(rules)
+}
+
+async fn validate_query(data: Data, rules: RuleSet) -> Result<(), ValidationError> {
+    let mut validator = if current_container().is_some() {
+        Validator::make(data, rules)?
+    } else {
+        Factory::default().make(data, rules, Default::default(), Default::default())?
+    };
+    let validation: ValidationFuture<'_, _> = validator.validate();
+    validation.await?;
+    Ok(())
+}
+
+fn bad_query(mut error: ValidationException) -> HttpError {
+    error.status(StatusCode::BAD_REQUEST);
+    HttpError::Validation(Box::new(error.render_inline()))
+}

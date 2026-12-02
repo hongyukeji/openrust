@@ -95,3 +95,15 @@
 实际 TCP 与 SQLite 二进制排序规则验证 `Used@EXAMPLE.test` 经转换后命中已存小写地址，唯一规则返回 422。验证成功时处理器得到小写地址、转换后的默认值、Unicode 大写、集合去重和保持映射键。直接解析 URL 编码表单与 JSON 批量正文也通过。Web 会话回归确认失败仍闪存原始小写输入。实际 Artisan 路由列表通过。7 项回归及三语文档正文、构建和 12 项浏览器检查通过。
 
 原始证据保存在 `target/tmp/lr02-input-transforms/`。
+
+## 类型化查询参数
+
+核对固定请求文档 “Query string input”、验证教程 “Filters that ignore bad values”、`crates/http/src/validation/{query,request}.rs`。应用可用 `#[openrust::query]`、`QueryInput` 和 `Query<T>` 声明并抽取查询参数。它只读取现有 URL 查询输入及其中间件处理结果。应用的请求实例和门面提供 `query_as`，旧的 `query(key)` 保留。原生 Axum `FromRequestParts` 复用相同解码及校验。
+
+`Option<T>`、`#[default]`、具体结构体的 `#[default = 表达式]`、字段或结构体的 Serde 默认值可提供回退。空白、解码失败或规则失败时放弃对应可选参数。必填参数错误直接渲染 400。可选字段解码重试要求每轮有实际删减，最多 32 轮。泛型的表达式默认值可用 Serde 默认函数。原生 Axum 外部调用读取 URI，自身没有应用的输入中间件。
+
+真实 TCP 验证了默认、空白、无效布尔和数值、规则回退、必填参数 400、字段名及大小写、实例和门面入口，以及同一处理器组合 `Params`、`Query`、`Json`。正文不能代替缺少的查询参数。实际 Artisan 路由列表、原生 Axum 提取与相关请求／正文／服务发现共 11 项通过。三语请求文档正文、构建、新锚点和 12 项浏览器检查通过。
+
+`Sometimes<T>`、Serde 别名在宽松字段中的映射、与直接借用请求参数的多参数调用，以及完整结构形状错误收集继续核对。正文读取的默认与既有查询 API 不变。
+
+原始证据保存在 `target/tmp/lr02-typed-query/`。

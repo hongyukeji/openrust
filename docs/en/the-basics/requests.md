@@ -61,6 +61,28 @@ The kernel rejects a path with invalid UTF-8 after percent decoding with HTTP 40
 
 `APP_REQUEST_FIELD_LIMIT` defaults to 1024 fields and applies separately to the query string, URL-encoded form, and multipart form. Multipart file parts count toward the field limit. `APP_REQUEST_MULTIPART_TEXT_LIMIT` defaults to 1 MiB per multipart text part and measures bytes. Both limits return HTTP 413 when exceeded. Their application keys are `app.request_field_limit` and `app.request_multipart_text_limit`.
 
+### Typed query string input {#query-string-input}
+
+Declare a query type with `#[openrust::query]` and take `Query<T>` in a handler. It reads only the URL query string. Route parameters and a typed body can appear in the same handler.
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::query]
+struct Search {
+    q: String,
+
+    #[default = 1]
+    page: u32,
+}
+
+async fn index(Query(search): Query<Search>) -> String {
+    format!("{}: page {}", search.q, search.page)
+}
+```
+
+Required parameters return 400 when missing, blank or invalid. An `Option<T>` field, `#[default]`, `#[default = expression]` or `#[serde(default)]` provides a fallback. A blank or invalid value drops back to its fallback while other valid values remain. Use `request.query_as::<T>().await?` when you already have a request instance.
+
 ### Typed JSON Bodies {#typed-json-bodies}
 
 Take `Json<T>` as the last handler argument to decode the JSON body. Return `Json(value)` to send a JSON response. Path parameters and injected services can precede the body argument.

@@ -34,6 +34,19 @@ pub fn input(args: TokenStream, input: TokenStream) -> TokenStream {
         .into()
 }
 
+/// 声明只从 URL 查询字符串读取的类型化输入。
+#[proc_macro_attribute]
+pub fn query(args: TokenStream, input: TokenStream) -> TokenStream {
+    if !args.is_empty() {
+        return Error::new(proc_macro2::Span::call_site(), "query 接收无参数声明")
+            .into_compile_error()
+            .into();
+    }
+    validation::expand_query(parse_macro_input!(input as syn::ItemStruct))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 /// 声明错误类型的 HTTP 响应状态。
 #[proc_macro_derive(Status, attributes(status))]
 pub fn derive_status(input: TokenStream) -> TokenStream {

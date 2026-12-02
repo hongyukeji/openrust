@@ -61,19 +61,23 @@ impl<S: Send + Sync, T: DeserializeOwned> axum::extract::FromRequest<S> for Json
     type Rejection = axum::response::Response;
 
     async fn from_request(request: ::http::Request<Body>, _: &S) -> Result<Self, Self::Rejection> {
-        Self::from_body(&mut request.into()).await.map_err(|error| {
-            if let HttpError::Validation(exception) = &error {
-                let data = serde_json::json!({
-                    "message": exception.message(),
-                    "errors": exception.errors().messages(),
-                });
-                return Response::json(error.status(), data)
-                    .unwrap_or_else(|_| error.bare_response())
-                    .into();
-            }
-            error.bare_response().into()
-        })
+        Self::from_body(&mut request.into())
+            .await
+            .map_err(native_rejection)
     }
+}
+
+pub(crate) fn native_rejection(error: HttpError) -> axum::response::Response {
+    if let HttpError::Validation(exception) = &error {
+        let data = serde_json::json!({
+            "message": exception.message(),
+            "errors": exception.errors().messages(),
+        });
+        return Response::json(error.status(), data)
+            .unwrap_or_else(|_| error.bare_response())
+            .into();
+    }
+    error.bare_response().into()
 }
 
 impl Request {

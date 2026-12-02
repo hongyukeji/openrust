@@ -45,6 +45,7 @@ pub(crate) use error::api_error_code;
 pub use error::{HttpError, abort, abort_responsable, abort_response};
 pub use http_response_exception::HttpResponseException;
 pub use json::Json;
+pub(crate) use json::native_rejection;
 pub use next::Next;
 pub(crate) use proxy::{ProxyPolicy, ProxyRequest};
 pub use proxy::{RequestSecurity, TrustedProxyHeaders};

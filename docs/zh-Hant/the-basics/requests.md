@@ -61,6 +61,28 @@ OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。預�
 
 `APP_REQUEST_FIELD_LIMIT` 預設為 1024，分別限制查詢字串、URL 編碼表單和 multipart 表單中的欄位數。multipart 檔案部分計入欄位數。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 預設每個 multipart 文字部分為 1 MiB，以位元組計。超出上限會傳回 HTTP 413。對應的應用程式設定鍵為 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 
+### 型別化查詢參數 {#query-string-input}
+
+用 `#[openrust::query]` 宣告查詢型別，在處理器中接收 `Query<T>`。它只讀取 URL 查詢字串。同一個處理器仍可接收路由參數與型別化本文。
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::query]
+struct Search {
+    q: String,
+
+    #[default = 1]
+    page: u32,
+}
+
+async fn index(Query(search): Query<Search>) -> String {
+    format!("{}: page {}", search.q, search.page)
+}
+```
+
+必填參數缺少、為空白或無效時回傳 400。`Option<T>`、`#[default]`、`#[default = 運算式]` 或 `#[serde(default)]` 提供備用值。空白或無效值使用備用值，其他有效值繼續保留。已有請求實例時，使用 `request.query_as::<T>().await?`。
+
 ### 型別化 JSON 本文 {#typed-json-bodies}
 
 用 `Json<T>` 作為處理器的最後一個參數，解析 JSON 本文。回傳 `Json(value)` 即可送出 JSON 回應。路由參數和注入的服務可以放在本文參數前面。
