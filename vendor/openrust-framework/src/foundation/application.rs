@@ -759,16 +759,26 @@ impl Application {
     }
 
     /// 启动应用（如尚未启动）并解析服务。并发调用等待同一次启动。
+    /// 取消等待不会打断运行中的惰性启动。
     /// Provider 或启动回调中已具备应用作用域，可直接调用 `openrust::resolve`。
     ///
     /// # Panics
     ///
     /// 启动或服务解析失败时 panic。需要处理错误时，显式调用 `boot` 和 `make`。
     pub async fn resolve<T: ?Sized + Send + Sync + 'static>(&self) -> crate::container::Inject<T> {
-        self.share()
-            .boot()
-            .await
-            .unwrap_or_else(|error| panic!("应用启动失败：{error}"));
+        if !foundation::Application::is_booted(self) {
+            let mut app = self.share();
+            let boot = if BOOTSTRAPPING.try_with(|_| ()).is_ok() {
+                app.boot().await
+            } else {
+                match tokio::spawn(async move { app.boot().await }).await {
+                    Ok(result) => result,
+                    Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+                    Err(error) => panic!("应用启动任务被取消：{error}"),
+                }
+            };
+            boot.unwrap_or_else(|error| panic!("应用启动失败：{error}"));
+        }
         self.make()
             .await
             .map(crate::container::Inject::from)

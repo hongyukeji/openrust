@@ -13,10 +13,10 @@
 ### 1. LR-01 骨架、容器与运行入口
 
 - [x] **P0 macOS 初始化与进程入口**。以干净源码和隔离 MySQL／Redis 验证 `init:full` 首装、幂等重跑、单机和双副本、任务与迁移恢复；源码和独立制品已通过 HTTP 探活、Artisan 帮助及路由命令、错误退出和关停。直接传命令、运行时与 dotenv 时序的差异留在账本接续裁决。[P0 验收记录](audits/00-02/lr-01-health-routing.md#p0-macos-初装与实际进程入口)
-- [ ] **P1 容器公开契约（当前）**。依赖 P0 的基准入口。逐项核对公开导入、绑定／解析、工厂、实例及请求或任务作用域、覆盖顺序、Provider 装配与包发现。用独立消费 crate 编译公开调用，经 HTTP 与 Artisan 验证实际解析、失败传播和跨应用隔离；涉及任务作用域时加 Worker。复用已有[容器注册](audits/00-02/lr-01-container-registration.md)、[服务发现](audits/00-02/lr-01-service-discovery.md)和[套件发现](audits/00-02/lr-01-package-discovery.md)证据。
+- [x] **P1 容器公开契约**。公开解析、类型化注册、配置段、生命周期、覆盖顺序和错误传播通过独立集成消费者，已验证 HTTP、Artisan、普通 SQLite Worker 与硬隔离 Worker。惰性启动、取消等待、服务和套件发现均有实际证据。[P1 验收与差异](audits/00-02/lr-01-macos-container.md)
 - [x] **P2 默认骨架与实际消费者**。macOS 干净骨架和独立套件宿主通过 HTTP、Artisan、默认关闭及显式启用、资源发布、缓存前后配置和路由、SQLite 迁移与回滚、探活及关停。应用和测试 Prelude 接入三语。完整上游 Prelude 尚涉及 HTTP／模型／视图等后续入口，Inertia、频道范例及编译嵌入 Schema 差异见 [P2 验收](audits/00-02/lr-01-macos-skeleton.md)。
 
-P1 的根作用域解析、直接容器解析、`Inject`、应用惰性解析和类型化 Registrar 已完成 macOS 消费者验收。启动取消、作用域兼容和跨子系统发现差异继续跟踪。[公开契约与验收](audits/00-02/lr-01-macos-container.md)
+LR-01 保留显式 Artisan 和现有 `Application::scope(Future)`，跨子系统 Registrar 访问器与聚合发现随对应领域继续核对。后续主线按计划进入 LR-02，Linux 64 位生产验收与 Windows 发布验收归 REL-V01。
 
 ### 2. LR-02 HTTP、认证、验证与测试
 
@@ -63,7 +63,7 @@ LR-01 根应用独立制品已通过配置缓存、初始化预检、启动边�
 
 | 待认领范围 | 接手入口 |
 | --- | --- |
-| LR-01 之后尚无账本认领记录的对齐工作 | [LR-01 至 LR-06](#laravel-rust-对齐开发与接续)。LR-01 P1 已由现有 Framework 对话接续，其他承接情况以实际交接和工作区为准。 |
+| LR-01 之后的对齐工作 | [LR-01 至 LR-06](#laravel-rust-对齐开发与接续)。LR-01 P0 至 P2 的当前平台验收已记录。LR-02 及以后以实际交接、账本和工作区为准。 |
 | 最终快照、发布回归与目标平台 | [REL-V01、Windows 矩阵与分发](#平台与发布条件)，结合已验制品确认剩余真机路径。 |
 | 剩余真实供应商及正式部署条件 | [真实服务验收](#external-acceptance)与[供应商专用能力](#供应商专用能力)，按授权身份、目标环境及协议逐项复验。 |
 

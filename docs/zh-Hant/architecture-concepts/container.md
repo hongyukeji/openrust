@@ -68,7 +68,7 @@ fn main() -> Result<(), BindingResolutionError> {
 
 持有容器時，用 `container.resolve::<T>().await?` 依型別非同步解析。請求、命令或 `Application::scope` 內也可呼叫 `openrust::resolve::<T>().await?`，它會從目前的應用程式容器解析並傳回 `Inject<T>`。用 `Arc::from(service)` 保留共用控制代碼。解析錯誤照常傳遞。在應用程式作用域外等待此輔助函式會 panic，並回報呼叫位置。
 
-持有 `Application` 時，`app.resolve::<T>().await` 會按需啟動應用程式並傳回 `Inject<T>`，啟動或解析失敗時 panic。需要處理錯誤時，先呼叫 `app.boot().await?`，再用 `app.make::<T>().await?`。在啟動回呼中可用作用域內的輔助函式解析目前階段已註冊的服務。
+持有 `Application` 時，`app.resolve::<T>().await` 會按需啟動應用程式並傳回 `Inject<T>`。取消等待後，仍在執行的 Tokio runtime 會完成啟動。啟動或解析失敗時 panic。需要處理錯誤時，先呼叫 `app.boot().await?`，再用 `app.make::<T>().await?`。在啟動回呼中可用作用域內的輔助函式解析目前階段已註冊的服務。
 
 使用 `make::<T>()` 按 Rust 類型解析，使用 `get::<T>(key)` 按名稱或顯式鍵解析。引導時，設定儲存庫綁定為 `config`，`dyn openrust::contracts::config::Repository` 是其型別別名。每個應用擁有自己的容器，綁定和實例不是程序全域狀態。
 

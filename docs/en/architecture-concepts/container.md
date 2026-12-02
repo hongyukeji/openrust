@@ -68,7 +68,7 @@ Use `ApplicationBuilder::with_services(|services| { ... })` to declare typed ins
 
 For an asynchronous lookup by type through an explicit container, use `container.resolve::<T>().await?`. In a request, command or `Application::scope`, `openrust::resolve::<T>().await?` uses the current application container and returns `Inject<T>`. Use `Arc::from(service)` to retain the shared service. Resolution errors propagate normally. Awaiting the ambient helper outside an application scope panics with the caller location.
 
-When you hold an `Application`, `app.resolve::<T>().await` boots it on demand and returns `Inject<T>`. It panics if startup or resolution fails. Use `app.boot().await?` followed by `app.make::<T>().await?` to handle those errors. Inside a startup callback, use the ambient helper to resolve services already registered for that phase.
+When you hold an `Application`, `app.resolve::<T>().await` boots it on demand and returns `Inject<T>`. Dropping the wait does not interrupt startup on the running Tokio runtime. It panics if startup or resolution fails. Use `app.boot().await?` followed by `app.make::<T>().await?` to handle those errors. Inside a startup callback, use the ambient helper to resolve services already registered for that phase.
 
 Use `make::<T>()` for a Rust type and `get::<T>(key)` for a named or explicit key. During boot, the configuration repository is bound under `config`, with `dyn openrust::contracts::config::Repository` as its typed alias. Every application owns its container; bindings and instances are not process-global.
 
