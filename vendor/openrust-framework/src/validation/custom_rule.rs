@@ -1,0 +1,220 @@
+use std::{collections::BTreeMap, error::Error, future::Future, sync::Arc};
+
+use crate::{
+    contracts::validation::ValidationRule as ContextRule,
+    http::{HttpError, UploadedFile},
+};
+
+use super::{
+    Data, RequestRuleError, Rule, RuleContext, RuleFailure, ValidationError, ValidationFuture,
+    ValidationResult, Value, path, rule::Kind,
+};
+
+/// 表单字段传给自定义规则的输入值。
+#[derive(Clone, Copy)]
+pub enum InputValue<'a> {
+    Json(&'a Value),
+    File(&'a UploadedFile),
+}
+
+impl<'a> InputValue<'a> {
+    pub fn as_json(self) -> Option<&'a Value> {
+        match self {
+            Self::Json(value) => Some(value),
+            Self::File(_) => None,
+        }
+    }
+
+    pub fn as_str(self) -> Option<&'a str> {
+        self.as_json()?.as_str()
+    }
+
+    pub fn as_bool(self) -> Option<bool> {
+        self.as_json()?.as_bool()
+    }
+
+    pub fn as_i64(self) -> Option<i64> {
+        self.as_json()?.as_i64()
+    }
+
+    pub fn as_f64(self) -> Option<f64> {
+        self.as_json()?.as_f64()
+    }
+
+    pub fn is_null(self) -> bool {
+        self.as_json().is_some_and(Value::is_null)
+    }
+
+    pub fn as_file(self) -> Option<&'a UploadedFile> {
+        match self {
+            Self::File(file) => Some(file),
+            Self::Json(_) => None,
+        }
+    }
+}
+
+/// 自定义规则可读取的完整验证输入。
+#[derive(Clone, Copy)]
+pub struct RuleInput<'a>(&'a Data);
+
+impl<'a> RuleInput<'a> {
+    /// 按点路径读取字段，缺失字段返回 None。
+    pub fn get(self, name: &str) -> Option<InputValue<'a>> {
+        let segments = path::parse(name).ok()?;
+        if segments
+            .iter()
+            .any(|segment| matches!(segment, path::Segment::Any))
+        {
+            return None;
+        }
+        let fields =
+            path::expand(self.0.as_value(), &segments, &mut path::Budget::default()).ok()?;
+        let (canonical, value) = fields.into_iter().next()?;
+        match self.0.file(&canonical) {
+            Some(file) => Some(InputValue::File(file)),
+            None => value.map(InputValue::Json),
+        }
+    }
+}
+
+/// 当前校验字段与可供规则比较的输入。
+pub struct Field<'a> {
+    pub name: &'a str,
+    pub value: Option<InputValue<'a>>,
+    pub input: RuleInput<'a>,
+    canonical: &'a str,
+}
+
+impl<'a> Field<'a> {
+    /// 从与当前字段相同的对象读取其他字段。
+    pub fn get(&self, name: &str) -> Option<InputValue<'a>> {
+        match path::parent(self.canonical).ok()? {
+            Some(parent) => self.input.get(&format!("{parent}.{name}")),
+            None => self.input.get(name),
+        }
+    }
+
+    /// 拒绝字段。提示沿用验证器的字段标签、列表位置与模板替换。
+    pub fn reject(&self, message: impl Into<Message>) -> RuleError {
+        RuleError::Rejected(message.into())
+    }
+}
+
+/// 自定义规则的提示模板及其占位符。
+#[derive(Debug)]
+pub struct Message {
+    template: String,
+    replacements: BTreeMap<String, String>,
+}
+
+impl Message {
+    pub fn new(template: impl Into<String>) -> Self {
+        Self {
+            template: template.into(),
+            replacements: BTreeMap::new(),
+        }
+    }
+
+    pub fn with(mut self, key: impl Into<String>, value: impl ToString) -> Self {
+        self.replacements.insert(key.into(), value.to_string());
+        self
+    }
+}
+
+impl From<&str> for Message {
+    fn from(template: &str) -> Self {
+        Self::new(template)
+    }
+}
+
+impl From<String> for Message {
+    fn from(template: String) -> Self {
+        Self::new(template)
+    }
+}
+
+/// 字段被拒绝，或该规则无法完成检查。
+#[derive(Debug)]
+pub enum RuleError {
+    Rejected(Message),
+    Failed(Box<dyn Error + Send + Sync>),
+}
+
+impl<E: Error + Send + Sync + 'static> From<E> for RuleError {
+    fn from(error: E) -> Self {
+        Self::Failed(Box::new(error))
+    }
+}
+
+/// 可在输入声明或程序化规则集中执行的异步规则。
+pub trait ValidationRule: Send + Sync {
+    fn validate(&self, field: &Field<'_>) -> impl Future<Output = Result<(), RuleError>> + Send;
+
+    fn implicit(&self) -> bool {
+        false
+    }
+}
+
+#[doc(hidden)]
+pub trait IntoCustomRule<Mode> {
+    fn into_custom_rule(self) -> Rule;
+}
+
+#[doc(hidden)]
+pub struct ContextRuleMode;
+
+impl<T: ContextRule + 'static> IntoCustomRule<ContextRuleMode> for T {
+    fn into_custom_rule(self) -> Rule {
+        Rule::new(Kind::Custom(Arc::new(self)))
+    }
+}
+
+#[doc(hidden)]
+pub struct FieldRuleMode;
+
+impl<T: ValidationRule + 'static> IntoCustomRule<FieldRuleMode> for T {
+    fn into_custom_rule(self) -> Rule {
+        Rule::new(Kind::Custom(Arc::new(FieldRule(self))))
+    }
+}
+
+struct FieldRule<T>(T);
+
+impl<T: ValidationRule> ContextRule for FieldRule<T> {
+    fn is_implicit(&self) -> bool {
+        self.0.implicit()
+    }
+
+    fn validate<'a>(
+        &'a self,
+        context: &'a RuleContext<'_>,
+        attribute: &'a str,
+        value: Option<&'a Value>,
+    ) -> ValidationFuture<'a, ValidationResult<Vec<RuleFailure>>> {
+        Box::pin(async move {
+            let field = Field {
+                name: attribute,
+                canonical: context.attribute,
+                input: RuleInput(context.data),
+                value: context
+                    .file()
+                    .map(InputValue::File)
+                    .or_else(|| value.map(InputValue::Json)),
+            };
+            match self.0.validate(&field).await {
+                Ok(()) => Ok(Vec::new()),
+                Err(RuleError::Rejected(message)) => Ok(vec![RuleFailure {
+                    message: message.template,
+                    replacements: message.replacements,
+                    translated: false,
+                }]),
+                Err(RuleError::Failed(source)) => match source.downcast::<HttpError>() {
+                    Ok(error) => Err(ValidationError::Execution {
+                        source: Box::new(RequestRuleError(*error)),
+                    }),
+                    Err(source) => Err(ValidationError::Execution { source }),
+                },
+            }
+        })
+    }
+}

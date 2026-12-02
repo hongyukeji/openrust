@@ -1160,10 +1160,9 @@ fn declared_rule(
     field: &syn::Ident,
     on_struct: bool,
 ) -> syn::Result<TokenStream> {
-    let rule = meta
-        .path
-        .get_ident()
-        .ok_or_else(|| meta.error("规则需要名称"))?;
+    let Some(rule) = meta.path.get_ident() else {
+        return custom_rule(meta);
+    };
     let expression = match rule.to_string().as_str() {
         "required" | "present" | "nullable" | "sometimes" | "string" | "integer" | "boolean"
         | "array" | "confirmed" | "list" | "alpha" | "alpha_num" | "alpha_dash" | "ascii"
@@ -1466,7 +1465,7 @@ fn declared_rule(
                 quote!(::openrust::validation::Rule::required_array_keys([#(#keys),*]).into())
             }
         }
-        _ => return Err(meta.error("无法解析此验证规则，可使用 rule(表达式)")),
+        _ => return custom_rule(meta),
     };
     Ok(match validation_suffix(&meta)? {
         Some((name, template)) if name == "message" => {
@@ -1475,6 +1474,25 @@ fn declared_rule(
         Some((name, _)) => return Err(Error::new_spanned(name, "规则支持 .message(字符串)")),
         None => expression,
     })
+}
+
+fn custom_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
+    let path = &meta.path;
+    let mut suffix = TokenStream::new();
+    while !meta.input.is_empty() && !meta.input.peek(Token![,]) {
+        suffix.extend([meta.input.parse::<proc_macro2::TokenTree>()?]);
+    }
+    let expression: Expr = syn::parse2(quote!(#path #suffix))?;
+    if let Expr::MethodCall(call) = &expression
+        && call.method == "message"
+    {
+        let Some(template) = call.args.first().filter(|_| call.args.len() == 1) else {
+            return Err(Error::new_spanned(&call.args, "请提供一个提示模板"));
+        };
+        let rule = &call.receiver;
+        return Ok(quote!(::openrust::validation::Rule::custom(#rule).message(#template)));
+    }
+    Ok(quote!(::openrust::validation::Rule::custom(#expression)))
 }
 
 fn validation_suffix(

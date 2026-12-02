@@ -1146,6 +1146,36 @@ fn store_zone(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
 `Rule::r#in`, `rules::In`, `Rule::not_in` and `rules::NotIn` keep each list value intact, including commas and quotes. Members accept `Into<serde_json::Value>` and use the existing scalar conversion. Map application enum cases to their backing values explicitly for lists. The `r#` prefix is required for Rust keywords; it does not change the method name. Use `.into()` when combining a typed rule with ordinary rules in one array.
 
+## Custom rules for typed input {#native-custom-rules}
+
+Implement `validation::ValidationRule` and reference the rule by its Rust name in `#[validate(...)]`. Registration is unnecessary. You can also use `Rule::custom(Slug)` in a rule set.
+
+```rust
+use openrust::validation::{Field, RuleError, ValidationRule};
+
+pub struct Slug;
+
+impl ValidationRule for Slug {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(value) if value.chars().all(|c| c.is_ascii_lowercase() || c == '-') => Ok(()),
+            _ => Err(field.reject("The :attribute field must be a slug.")),
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct StoreArticle {
+    #[validate(required, max_length(100), Slug)]
+    slug: String,
+}
+```
+
+`field.value` contains the submitted value when present, including uploaded files through `as_file()`. `field.get("country")` reads a sibling field in the same object, including in a list item. `field.input.get("country")` reads from the whole input. Use `Message::new(template).with("country", country)` for custom placeholders. An attribute such as `Slug.message("Choose a valid :attribute.")` changes the wording for one field.
+
+A rule can await database queries and propagate service errors with `?`. `field.reject(...)` reports a field error. Add `bail` before an expensive check to skip it after an earlier rule fails. Return `true` from `implicit()` to check missing fields, blank strings and nullable values.
+
 ## Fluent Rule Builders {#fluent-rule-builders}
 
 `rules::{StringRule, ArrayRule, Numeric, Date}` compile into the existing rule pipeline; validation order, error messages, wildcard dependencies and validated projection remain shared. Import `RuleBuilder` to chain string and array rules while preserving the existing `Rule::min` and `Rule::max` constructors: Rust cannot declare a static constructor and an inherent instance method with the same name. Typed builders also work directly through `.into()`.

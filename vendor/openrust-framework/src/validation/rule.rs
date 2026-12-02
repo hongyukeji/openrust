@@ -681,8 +681,8 @@ impl Rule {
     ) -> Self {
         Self::new(Kind::Aware(Arc::new(super::aware_rule::Aware::both(rule))))
     }
-    pub fn custom(rule: impl ValidationRule + 'static) -> Self {
-        Self::new(Kind::Custom(Arc::new(rule)))
+    pub fn custom<Mode>(rule: impl super::IntoCustomRule<Mode>) -> Self {
+        rule.into_custom_rule()
     }
 
     pub fn parse(rule: &str) -> ValidationResult<Self> {

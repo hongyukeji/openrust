@@ -1146,6 +1146,36 @@ fn store_zone(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
 `Rule::r#in`、`rules::In`、`Rule::not_in`、`rules::NotIn` 保留每个列表成员边界，包括逗号和引号。成员接收 `Into<serde_json::Value>`，复用已有标量转换；列表中的应用枚举显式映射为后备值。`r#` 是 Rust 关键字所需语法，不改变方法名。类型化规则与普通规则放入同一个数组时使用 `.into()`。
 
+## 类型化输入的自定义规则 {#native-custom-rules}
+
+实现 `validation::ValidationRule`，在 `#[validate(...)]` 中引用规则的 Rust 名称即可。也可以在规则集中使用 `Rule::custom(Slug)`。
+
+```rust
+use openrust::validation::{Field, RuleError, ValidationRule};
+
+pub struct Slug;
+
+impl ValidationRule for Slug {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(value) if value.chars().all(|c| c.is_ascii_lowercase() || c == '-') => Ok(()),
+            _ => Err(field.reject("The :attribute field must be a slug.")),
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct StoreArticle {
+    #[validate(required, max_length(100), Slug)]
+    slug: String,
+}
+```
+
+`field.value` 读取提交的字段，上传文件可用 `as_file()` 访问。`field.get("country")` 从同一个对象（包括列表项）读取其他字段，`field.input.get("country")` 从完整输入读取。可通过 `Message::new(template).with("country", country)` 设置自定义占位符，`Slug.message("请选择有效的 :attribute。")` 可以覆盖该字段的提示。
+
+规则可以等待数据库查询并通过 `?` 传播服务错误。`field.reject(...)` 返回字段错误。前面加 `bail` 时，已有规则失败会跳过后续检查。`implicit()` 返回 `true` 时也检查缺失、空字符串和可空字段里的 null。
+
 ## 链式规则构建器 {#fluent-rule-builders}
 
 `rules::{StringRule, ArrayRule, Numeric, Date}` 编译到已有规则管线，共用执行顺序、错误消息、通配依赖和验证投影。导入 `RuleBuilder` 后可链式配置字符串和数组，同时保留已有 `Rule::min`、`Rule::max` 构造器；Rust 不允许静态构造器与固有实例方法同名。类型化构建器也可直接通过 `.into()` 传入。

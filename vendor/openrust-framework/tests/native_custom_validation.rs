@@ -1,0 +1,359 @@
+use std::{sync::Arc, time::Duration};
+
+use openrust::{
+    contracts::http::Kernel as _,
+    database::DatabaseManager,
+    foundation::{Application, configuration::Routing, http::Kernel},
+    http::{Json, StatusCode, UploadedFile, abort},
+    routing::Router,
+    support::facades::Db,
+    testing::TestApp,
+    validation::{Field, Message, Rule, RuleError, Rules, Valid, ValidationRule},
+};
+use serde_json::{Value, json};
+
+pub struct Slug;
+
+impl ValidationRule for Slug {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(value) if value.chars().all(|c| c.is_ascii_lowercase() || c == '-') => Ok(()),
+            _ => Err(field.reject("The :attribute field must be a slug.")),
+        }
+    }
+}
+
+struct PostalCode(&'static str);
+
+impl PostalCode {
+    fn new(prefix: &'static str) -> Self {
+        Self(prefix)
+    }
+}
+
+impl ValidationRule for PostalCode {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let country = field
+            .get("country")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default();
+        let region = field
+            .input
+            .get("region")
+            .and_then(|value| value.as_str())
+            .unwrap_or_default();
+        if region == "north"
+            && country == "CA"
+            && field
+                .value
+                .and_then(|value| value.as_str())
+                .is_some_and(|text| text.starts_with(self.0))
+        {
+            return Ok(());
+        }
+        Err(field.reject(
+            Message::new("Invalid :attribute for :country.")
+                .with("country", country)
+                .with("region", region),
+        ))
+    }
+}
+
+struct Confirmed;
+
+impl ValidationRule for Confirmed {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        if field.value.and_then(|value| value.as_bool()) == Some(true) {
+            return Ok(());
+        }
+        Err(field.reject("The :attribute field needs approval."))
+    }
+
+    fn implicit(&self) -> bool {
+        true
+    }
+}
+
+struct NamedUpload;
+
+impl ValidationRule for NamedUpload {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let file = field.value.and_then(|value| value.as_file());
+        let looked_up = field
+            .input
+            .get(field.name)
+            .and_then(|value| value.as_file());
+        if let (Some(file), Some(looked_up)) = (file, looked_up)
+            && std::ptr::eq(file, looked_up)
+            && file.get_client_original_name() == "approved.txt"
+        {
+            return Ok(());
+        }
+        Err(field.reject("Choose an approved file for :attribute."))
+    }
+}
+
+struct AllowedDomain;
+
+impl ValidationRule for AllowedDomain {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let Some((_, domain)) = field
+            .value
+            .and_then(|value| value.as_str()?.rsplit_once('@'))
+        else {
+            return Ok(());
+        };
+        if domain == "unavailable.example" {
+            return Err(abort(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Domain service unavailable.",
+                Default::default(),
+            )
+            .into());
+        }
+        let blocked = Db::table("native_rule_domains")?
+            .r#where("domain", "=", domain)
+            .exists()
+            .await?;
+        if blocked {
+            return Err(field.reject("The :attribute domain is blocked."));
+        }
+        Ok(())
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct StoreArticle {
+    #[validate(required, max_length(100), Slug)]
+    slug: String,
+}
+
+async fn article(Valid(input): Valid<StoreArticle>) -> Json<Value> {
+    Json(json!({"slug":input.slug}))
+}
+
+#[openrust::input]
+struct Address {
+    country: String,
+    #[validate(label = "postal code", PostalCode::new("A").message(":position :attribute: :country / :region"))]
+    postal_code: String,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Shipment {
+    region: String,
+    addresses: Vec<Address>,
+    #[validate(Confirmed)]
+    approved: Option<bool>,
+}
+
+async fn shipment(Valid(input): Valid<Shipment>) -> Json<Value> {
+    Json(json!({"region":input.region,"approved":input.approved,"addresses":input.addresses.len()}))
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Attachment {
+    #[validate(NamedUpload)]
+    file: UploadedFile,
+}
+
+async fn upload(Valid(input): Valid<Attachment>) -> Json<Value> {
+    Json(json!({"name":input.file.get_client_original_name()}))
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct Subscriber {
+    #[validate(bail, required, email, AllowedDomain)]
+    email: String,
+}
+
+async fn subscriber(Valid(input): Valid<Subscriber>) -> Json<Value> {
+    Json(json!({"email":input.email}))
+}
+
+fn configure(
+    app: openrust::foundation::configuration::ApplicationBuilder,
+) -> openrust::foundation::configuration::ApplicationBuilder {
+    app.with_config(|base, _| {
+        let connection = if let Ok(url) = std::env::var("TEST_MYSQL_URL") {
+            json!({"driver":"mysql","url":url})
+        } else if let Ok(url) = std::env::var("TEST_POSTGRES_URL") {
+            json!({"driver":"postgres","url":url})
+        } else {
+            assert!(std::env::var_os("REQUIRE_MYSQL").is_none());
+            assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+            json!({"driver":"sqlite","database":base.join("custom.sqlite")})
+        };
+        Ok([
+            ("app".into(), json!({"locale":"en","supported_locales":[]})),
+            (
+                "database".into(),
+                json!({"default":"fixture","connections":{"fixture":connection}}),
+            ),
+        ]
+        .into())
+    })
+    .with_routing(Routing::default().api(|router: &mut Router| {
+        router.post("/article", article)?;
+        router.post("/shipment", shipment)?;
+        router.post("/upload", upload)?;
+        router.post("/subscriber", subscriber)?;
+        Ok(())
+    }))
+}
+
+#[tokio::test]
+async fn field_rules_run_over_http_and_reuse_the_validator() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("custom.sqlite")).unwrap();
+    let mut app = configure(Application::configure(root.path().into()))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let connection = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/api", listener.local_addr().unwrap());
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(5))
+        .build()
+        .unwrap();
+    let post = |path| {
+        client
+            .post(format!("{url}/{path}"))
+            .header("accept", "application/json")
+    };
+    for (path, input, status, field, message) in [
+        ("article", json!({"slug":"test-slug"}), 200, "", ""),
+        (
+            "article",
+            json!({"slug":"Test Slug"}),
+            422,
+            "slug",
+            "The slug field must be a slug.",
+        ),
+        (
+            "shipment",
+            json!({"region":"north","addresses":[{"country":"CA","postal_code":"A123"}],"approved":true}),
+            200,
+            "",
+            "",
+        ),
+        (
+            "shipment",
+            json!({"region":"north","addresses":[{"country":"CA","postal_code":"A123"},{"country":"US","postal_code":"12345"}],"approved":true}),
+            422,
+            "addresses.1.postal_code",
+            "2 postal code: US / north",
+        ),
+        (
+            "shipment",
+            json!({"region":"north","addresses":[]}),
+            422,
+            "approved",
+            "The approved field needs approval.",
+        ),
+        ("subscriber", json!({"email":"invalid"}), 422, "email", ""),
+        (
+            "subscriber",
+            json!({"email":"reader@example.org"}),
+            500,
+            "",
+            "",
+        ),
+        (
+            "subscriber",
+            json!({"email":"reader@unavailable.example"}),
+            503,
+            "",
+            "",
+        ),
+    ] {
+        let response = post(path).json(&input).send().await.unwrap();
+        let actual = response.status();
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(actual, status, "{path}: {body}");
+        if !message.is_empty() {
+            assert_eq!(body["errors"][field], json!([message]), "{path}: {body}");
+        }
+    }
+    connection
+        .statement(
+            "CREATE TABLE native_rule_domains (domain VARCHAR(120) PRIMARY KEY)",
+            &[],
+        )
+        .await
+        .unwrap();
+    connection
+        .statement(
+            "INSERT INTO native_rule_domains VALUES ('blocked.example')",
+            &[],
+        )
+        .await
+        .unwrap();
+    for (email, status) in [("reader@blocked.example", 422), ("reader@example.org", 200)] {
+        let response = post("subscriber")
+            .json(&json!({"email":email}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            status,
+            "{}",
+            response.text().await.unwrap()
+        );
+    }
+    for (name, status) in [("approved.txt", 200), ("denied.txt", 422)] {
+        let form = reqwest::multipart::Form::new().part(
+            "file",
+            reqwest::multipart::Part::text("document").file_name(name),
+        );
+        let response = post("upload").multipart(form).send().await.unwrap();
+        assert_eq!(
+            response.status(),
+            status,
+            "{}",
+            response.text().await.unwrap()
+        );
+    }
+    let rules = Rules::new().field("slug", [Rule::nullable(), Rule::custom(Slug)]);
+    assert!(
+        rules
+            .validate(json!({"slug":"test-slug"}).as_object().unwrap())
+            .await
+            .is_ok()
+    );
+    assert!(
+        rules
+            .validate(json!({"slug":"Test Slug"}).as_object().unwrap())
+            .await
+            .is_err()
+    );
+    let implicit = Rules::new().field("slug", [Rule::nullable(), Rule::custom(Confirmed)]);
+    for value in [json!({}), json!({"slug":null}), json!({"slug":" "})] {
+        assert!(rules.validate(value.as_object().unwrap()).await.is_ok());
+        assert!(implicit.validate(value.as_object().unwrap()).await.is_err());
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    let mut cli = TestApp::create(configure).unwrap();
+    let routes = cli.artisan(["route:list", "--json"]).await;
+    routes.assert_successful();
+    assert!(routes.stdout.contains("api/subscriber"));
+}

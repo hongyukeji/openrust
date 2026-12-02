@@ -459,3 +459,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Validation「Authorizing the request」及 `macros/validation/src/validation/settings.rs`。策略参数支持按其实际类型和 `route("post")` 的路由名称查找 `RouteModel`。沿用已有请求级查询结果与作用域，执行策略前将同一共享值挂到请求。显式绑定优先，保留不实现 `RouteModel` 的原绑定对象。一个策略可混合两种绑定，沿用已有最多三个模型参数、同步及异步方法的契约。
 
 真实 TCP 覆盖一请求一次加载、处理器共享模型、无授权 403、找不到记录及按策略隐藏记录 404、授权后才执行输入验证 422。23 项默认回归与 5 项 Sanctum 组合通过，含 SQLite 实际路由模型与直接提取运行的三语策略示例。独立 Artisan 路由列表退出 0 并列出 6 条路由，GET/HEAD `/up` 返回 200，SIGINT 退出 0。框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、范围格式、三语正文、页面锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-policy-route-records/`。默认策略发现和注册仍按授权章节核对。
+
+## 类型化自定义规则与异步检查
+
+对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Validation「Custom rules」「Asynchronous checks」及 `Field`、`ValidationRule`、`RuleError`。接入 `validation::ValidationRule`、`Field::get`、完整输入读取、上传借用、`Field::reject`、消息占位符和 `implicit`。声明支持规则名、路径、构造器和消息覆盖，程序化使用 `Rule::custom`，保留旧 contracts 规则与闭包。通过既有错误流程区分字段拒绝与执行失败，保留显式 HTTP 错误状态。当前 `InputValue` 是借用视图。任意表达式可用 `rule(Rule::custom(...))`；剩余的直接表达式语法、字段标签读取、字面错误和完整输入对象契约继续对账。
+
+默认 51 项回归通过，含三语文档直接提取执行和旧规则扩展。真实 TCP 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 验证异步查询、早停、数据库失败 500、显式服务异常 503、相邻对象字段、上传文件、空值调度和位置占位符。初轮夹具的门面拼写改用项目 `Db` 后复验，临时库已回收。实际 Artisan 路由列表列出 6 条路由，GET/HEAD `/up` 均返回 200，SIGINT 退出 0。框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、范围格式、三语站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-native-custom-rules/`。

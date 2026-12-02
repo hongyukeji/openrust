@@ -3,6 +3,7 @@
 mod active_url;
 mod collection_members;
 mod current_password;
+mod custom_rule;
 mod data;
 mod database_presence_verifier;
 mod database_request;
@@ -45,6 +46,9 @@ mod validator;
 use std::{error::Error, future::Future, pin::Pin};
 
 pub use crate::invalid;
+#[doc(hidden)]
+pub use custom_rule::{ContextRuleMode, FieldRuleMode, IntoCustomRule};
+pub use custom_rule::{Field, InputValue, Message, RuleError, RuleInput, ValidationRule};
 pub use data::Data;
 pub use database_presence_verifier::DatabasePresenceVerifier;
 pub(crate) use database_request::RequestRuleError;

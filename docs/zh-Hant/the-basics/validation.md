@@ -1146,6 +1146,36 @@ fn store_zone(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
 `Rule::r#in`、`rules::In`、`Rule::not_in`、`rules::NotIn` 保留每個清單成員邊界，包括逗號和引號。成員接收 `Into<serde_json::Value>`，重用既有純量轉換；清單中的應用列舉明確映射為後備值。`r#` 是 Rust 關鍵字所需語法，不改變方法名稱。型別化規則與一般規則放入同一個陣列時使用 `.into()`。
 
+## 型別化輸入的自訂規則 {#native-custom-rules}
+
+實作 `validation::ValidationRule`，在 `#[validate(...)]` 中引用規則的 Rust 名稱即可。也可以在規則集中使用 `Rule::custom(Slug)`。
+
+```rust
+use openrust::validation::{Field, RuleError, ValidationRule};
+
+pub struct Slug;
+
+impl ValidationRule for Slug {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        match field.value.and_then(|value| value.as_str()) {
+            Some(value) if value.chars().all(|c| c.is_ascii_lowercase() || c == '-') => Ok(()),
+            _ => Err(field.reject("The :attribute field must be a slug.")),
+        }
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct StoreArticle {
+    #[validate(required, max_length(100), Slug)]
+    slug: String,
+}
+```
+
+`field.value` 讀取送出的欄位，上傳檔案可用 `as_file()` 存取。`field.get("country")` 從同一個物件（包含清單項目）讀取其他欄位，`field.input.get("country")` 從完整輸入讀取。可透過 `Message::new(template).with("country", country)` 設定自訂預留位置，`Slug.message("請選擇有效的 :attribute。")` 可以覆寫該欄位的提示。
+
+規則可以等待資料庫查詢並透過 `?` 傳遞服務錯誤。`field.reject(...)` 回傳欄位錯誤。前面加 `bail` 時，已有規則失敗會跳過後續檢查。`implicit()` 回傳 `true` 時也檢查缺漏、空字串和可空欄位中的 null。
+
 ## 鏈式規則建構器 {#fluent-rule-builders}
 
 `rules::{StringRule, ArrayRule, Numeric, Date}` 編譯到既有規則管線，共用執行順序、錯誤訊息、萬用字元依賴和驗證投影。匯入 `RuleBuilder` 後可鏈式設定字串和陣列，同時保留既有 `Rule::min`、`Rule::max` 建構器；Rust 不允許靜態建構器與固有實例方法同名。型別化建構器也可直接透過 `.into()` 傳入。
