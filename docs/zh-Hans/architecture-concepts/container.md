@@ -34,6 +34,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 服务属性也支持具名字段、元组和单元结构体。用 `#[inject]` 标记需要从容器解析的字段，其余字段通过 `Default` 初始化。工厂参数和注入字段都支持 `Arc<T>` 与 `openrust::container::Inject<T>`，也可使用 trait 对象。`Inject<T>` 可解引用为 `T`，并可与 `Arc<T>` 相互转换。
 
+异步路由处理器可以声明一个或多个 `Inject<T>` 参数。路由在当前请求作用域中解析依赖，再调用处理器。绑定缺失时，错误由应用的 HTTP 异常处理器处理。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

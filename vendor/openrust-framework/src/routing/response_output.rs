@@ -1,5 +1,6 @@
 use std::{
     future::{Future, Ready, ready},
+    marker::PhantomData,
     sync::Arc,
 };
 
@@ -9,8 +10,11 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::{
+    container::{__ServiceDependency as _, Inject},
+    contracts::container::BindingResolutionError,
     contracts::{routing::Handler, support::Responsable},
     http::{HttpError, HttpFuture, RedirectResponse, Request, Response},
+    support::facades::current_container,
     support::{Collection, Fluent, Stringable},
 };
 
@@ -18,6 +22,9 @@ use super::IntoRouteHandler;
 
 #[doc(hidden)]
 pub struct AdaptedResponse;
+
+#[doc(hidden)]
+pub struct InjectedResponse;
 
 // Keeps fallible borrowed handlers returning Response on their original path.
 trait DirectOutput: Responsable {}
@@ -101,6 +108,65 @@ where
         Arc::new(OutputHandler(self))
     }
 }
+
+struct InjectedOutputHandler<F, Services>(F, PhantomData<fn() -> Services>);
+
+macro_rules! injected_handlers {
+    ($(($($service:ident),+)),+ $(,)?) => {$(
+        impl<Action, Fut, T, $($service),+> IntoRouteHandler<(InjectedResponse, ($(Inject<$service>,)+), Fut, T)> for Action
+        where
+            Action: Fn($(Inject<$service>),+) -> Fut + Send + Sync + 'static,
+            Fut: Future<Output = T> + Send,
+            T: Output,
+            $($service: ?Sized + Send + Sync + 'static),+
+        {
+            fn into_route_handler(self) -> Arc<dyn Handler> {
+                Arc::new(InjectedOutputHandler::<Action, ($(Inject<$service>,)+)>(self, PhantomData))
+            }
+        }
+
+        impl<Action, Fut, T, $($service),+> Handler for InjectedOutputHandler<Action, ($(Inject<$service>,)+)>
+        where
+            Action: Fn($(Inject<$service>),+) -> Fut + Send + Sync,
+            Fut: Future<Output = T> + Send,
+            T: Output,
+            $($service: ?Sized + Send + Sync + 'static),+
+        {
+            fn handle<'a>(
+                &'a self,
+                request: &'a mut Request,
+            ) -> HttpFuture<'a, Result<Response, HttpError>> {
+                Box::pin(async {
+                    let output = request.with_container(async {
+                        let container = current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
+                        let result = (self.0)($(Inject::<$service>::resolve(&container).await?),+).await;
+                        Ok::<_, HttpError>(result)
+                    }).await?;
+                    output.respond(request).await
+                })
+            }
+        }
+    )+};
+}
+
+injected_handlers!(
+    (A),
+    (A, B),
+    (A, B, C),
+    (A, B, C, D),
+    (A, B, C, D, E),
+    (A, B, C, D, E, F),
+    (A, B, C, D, E, F, G),
+    (A, B, C, D, E, F, G, H),
+    (A, B, C, D, E, F, G, H, I),
+    (A, B, C, D, E, F, G, H, I, J),
+    (A, B, C, D, E, F, G, H, I, J, K),
+    (A, B, C, D, E, F, G, H, I, J, K, L),
+    (A, B, C, D, E, F, G, H, I, J, K, L, M),
+    (A, B, C, D, E, F, G, H, I, J, K, L, M, N),
+    (A, B, C, D, E, F, G, H, I, J, K, L, M, N, O),
+    (A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P),
+);
 
 struct BorrowedOutputHandler<F>(F);
 

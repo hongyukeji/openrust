@@ -23,3 +23,16 @@ node docs/tests/check_content.mjs
 从 `fc5623c3e` 接续。两个服务属性现可用于具名、元组和单元结构体。`#[inject]` 字段解析容器依赖，其余字段使用 `Default`。异步函数参数和结构体字段共同支持 `Arc<T>` 与 `Inject<T>`，包含 trait 对象。HTTP 用例从具名结构体读取注入字段和默认字段，容器用例覆盖元组、单元结构体、缺失依赖错误和既有生命周期，重复类型启动失败用例通过。上游的直接 HTTP 参数提取、配置段及容器值参数仍待核对。[上游字段规则](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/core/src/service.rs#L111)
 
 Windows x64、Rust 1.95.0 复用了上方两个测试目标，共 3 项通过。日志为 `target/tmp/lr-01/service-discovery-struct.log`。
+
+## HTTP 处理器参数
+
+从 `9fc1b9a58` 接续。固定上游以 HTTP 提取器解析 `Inject<T>`，旧版 `origin/v0.x` 在 `vendor/openrust/framework/src/http/extract.rs` 优先使用请求作用域。当前路由适配器复用 `Request::with_container`、异步容器解析和既有响应转换。声明多个服务参数时按参数顺序解析。绑定错误沿用 `HttpError` 及应用异常上报。其他提取器与 `Inject<T>` 的混合签名及上游自定义错误状态映射仍待核对。[上游提取器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/mod.rs#L334)
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.95.0'
+$env:CARGO_PROFILE_TEST_DEBUG = '0'
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust-framework --test service_discovery --test service_discovery_conflict --test form_request_unknown_fields --jobs 3
+node docs/tests/check_content.mjs
+```
+
+Windows x64、Rust 1.95.0 共 7 项通过。HTTP 用例覆盖结构体、trait、同请求重复解析及缺失绑定的 500 和异常上报；既有 Form Request 回归通过。日志为 `target/tmp/lr-01/service-discovery-http.log`。

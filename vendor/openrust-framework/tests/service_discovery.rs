@@ -7,7 +7,8 @@ use openrust::{
         foundation::Application as _,
     },
     foundation::{Application, configuration::Routing},
-    support::facades::{App, Facade, Route},
+    http::{HttpError, StatusCode},
+    support::facades::Route,
     testing::TestApp,
 };
 
@@ -70,14 +71,25 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
                 app.container().instance(Arc::new(Word("override")))?;
                 Ok(())
             })
+            .with_scoped_singletons::<usize, _>(|_| Ok(Arc::new(12)))
             .with_routing(Routing::default().api(|| {
-                Route::get("/discovery", || async {
-                    let page = App::get_facade_root()
-                        .unwrap()
-                        .make::<Page>()
-                        .await
-                        .unwrap();
+                Route::get("/discovery", |page: Inject<Page>| async move {
                     format!("{}:{}", page.label.label(), page.count)
+                })?;
+                Route::get("/trait", |label: Inject<dyn DisplayLabel>| async move {
+                    Ok::<_, HttpError>(label.label().to_owned())
+                })?;
+                Route::get(
+                    "/scope",
+                    |left: Inject<usize>, right: Inject<usize>| async move {
+                        assert!(Arc::<usize>::ptr_eq(&left.into(), &right.into()));
+                        "shared within request"
+                    },
+                )?;
+                Route::get("/missing", |_: Inject<Unbound>| async {
+                    panic!("依赖缺失时不应调用处理器");
+                    #[allow(unreachable_code)]
+                    ""
                 })?;
                 Ok(())
             }))
@@ -87,6 +99,17 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
         .await
         .unwrap()
         .assert_see("override:0", false);
+    app.get("/api/trait")
+        .await
+        .unwrap()
+        .assert_see("override", false);
+    app.get("/api/scope").await.unwrap().assert_ok();
+    let fake = app.fake_exceptions(&[]).await.unwrap();
+    app.get("/api/missing")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+    fake.assert_reported::<HttpError>();
 }
 
 #[tokio::test]
