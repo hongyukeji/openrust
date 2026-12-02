@@ -10,8 +10,10 @@ use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 use crate::{
+    auth::Authenticated,
     config::{ConfigSection, Section},
     container::{__ServiceDependency, Container, Inject},
+    contracts::auth::Authenticatable,
     contracts::container::BindingResolutionError,
     contracts::{routing::Handler, support::Responsable},
     http::{HttpError, HttpFuture, RedirectResponse, Request, Response},
@@ -224,6 +226,12 @@ impl<T: QueryInput + Send + 'static> RouteDependency for Query<T> {
 
     async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
         Self::resolve(dependencies.query.clone().unwrap_or_default()).await
+    }
+}
+
+impl<U: Authenticatable + Clone> RouteDependency for Authenticated<U> {
+    async fn resolve(_: &RouteDependencies) -> Result<Self, HttpError> {
+        Self::resolve().await
     }
 }
 

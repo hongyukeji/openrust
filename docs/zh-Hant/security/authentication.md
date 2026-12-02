@@ -4,6 +4,21 @@
 
 `auth.guards` 設定選擇 Guard 及其提供器。`session` Guard 使用目前 Web 請求的 Session。受保護路由使用 `auth` 中介軟體別名，訪客路由使用 `guest`。透過 `Auth::guard(request, None)?.user().await?` 讀取身分。每個請求獨立儲存已解析身分及選定的 Guard。
 
+## 讀取型別化使用者 {#retrieving-a-typed-user}
+
+處理器要求使用者已登入時，使用 `Authenticated<User>`。目前的守衛會在處理器執行前解析身分，訪客收到應用程式的未驗證回應。宣告的模型應與守衛回傳的模型一致，型別不符時回傳伺服器錯誤。
+
+```rust
+use openrust::{auth::Authenticated, contracts::auth::Authenticatable};
+use crate::app::models::User;
+
+async fn profile(Authenticated(user): Authenticated<User>) -> String {
+    format!("User {}", user.get_auth_identifier())
+}
+```
+
+允許訪客存取時，在目前的請求上呼叫 `request.user_as::<User>(None).await?`，訪客回傳 `None`。傳入守衛名稱可以明確指定守衛。
+
 ## 手動驗證使用者
 
 用應用程式選定的查詢欄位與密碼建立 `Credentials`。`attempt` 驗證憑證，依設定升級密碼雜湊，成功後輪換 Session ID 和 CSRF 權杖。登入處理器可使用 `attempt_throttled`，限流鍵由正規化帳號與可信用戶端位址產生。限流器原子記帳，達到上限回傳帶有 `Retry-After` 的 429，驗證通過後清除計數。

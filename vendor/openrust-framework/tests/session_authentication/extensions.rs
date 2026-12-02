@@ -145,7 +145,7 @@ async fn start(
     let mut app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
-                ("app".into(), json!({"key":"a".repeat(32)})),
+                ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
                 (
                     "cache".into(),
                     json!({"default":"array","stores":{"array":{"driver":"array"}}}),

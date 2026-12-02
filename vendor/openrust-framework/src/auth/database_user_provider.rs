@@ -177,6 +177,7 @@ impl UserProvider for DatabaseUserProvider {
 }
 
 /// A database user exposing application columns without changing their types.
+#[derive(Clone)]
 pub struct DatabaseUser {
     id: AuthIdentifier,
     row: Row,

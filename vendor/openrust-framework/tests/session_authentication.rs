@@ -288,7 +288,7 @@ async fn assert_session_user(
 async fn verify(database: Json, database_sessions: bool) {
     let mut app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| Ok([
-            ("app".into(), json!({"key":"a".repeat(32)})),
+            ("app".into(), json!({"key":"a".repeat(32),"locale":"en"})),
             ("session".into(), json!({"driver":"array","cookie":"auth_session","lottery":[0,100]})),
             ("cache".into(), json!({"default":"array","stores":{"array":{"driver":"array"}}})),
             ("hashing".into(), json!({"driver":"bcrypt","bcrypt":{"rounds":5}})),

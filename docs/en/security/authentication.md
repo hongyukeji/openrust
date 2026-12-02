@@ -4,6 +4,21 @@
 
 The `auth.guards` configuration selects a guard and its provider. The `session` guard uses the current web request’s session. Attach the `auth` middleware alias to protected routes and `guest` to routes for guests. Read the resolved identity with `Auth::guard(request, None)?.user().await?`. Each request has its own resolved identities and selected guard.
 
+## Retrieving a typed user {#retrieving-a-typed-user}
+
+Use `Authenticated<User>` when the handler requires a signed-in user. The current guard resolves the user before the handler runs. A guest gets the application's unauthenticated response. Use the model returned by your guard. A model mismatch is a server error.
+
+```rust
+use openrust::{auth::Authenticated, contracts::auth::Authenticatable};
+use crate::app::models::User;
+
+async fn profile(Authenticated(user): Authenticated<User>) -> String {
+    format!("User {}", user.get_auth_identifier())
+}
+```
+
+For a route that also accepts guests, call `request.user_as::<User>(None).await?` on the current request. It returns `None` for guests. Pass a guard name to use that guard explicitly.
+
 ## Manually Authenticating Users
 
 Build `Credentials` from application-selected lookup columns and a password. `attempt` verifies credentials, rehashes the password when configured, and rotates the session ID and CSRF token on success. Use `attempt_throttled` in a login handler and supply a key derived from the normalized account identifier and a trusted client address. The limiter atomically charges attempts, returns 429 with `Retry-After` when exhausted, and clears the counter after verification.

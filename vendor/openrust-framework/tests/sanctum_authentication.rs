@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use axum::{extract::State, handler::Handler as _};
 use jiff::{SignedDuration, Timestamp};
 use openrust::{
-    auth::{AuthIdentifier, AuthManager},
+    auth::{AuthIdentifier, AuthManager, Authenticated},
     contracts::{
         auth::{Authenticatable, StatefulGuard as _},
         config::Repository,
@@ -25,7 +25,7 @@ use openrust::{
     },
     events::Dispatcher,
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Method, Next, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, Json, Method, Next, Request, Response, StatusCode},
     routing::{RouteGroup, RoutingError},
     sanctum::{
         AccessToken, DefaultPersonalAccessToken, HasApiTokens, PersonalAccessTokenModel, Sanctum,
@@ -38,6 +38,7 @@ use reqwest::{Client, header};
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
+#[derive(Clone)]
 struct User<const SERVICE: bool = false, const TEXT: u8 = 0>(ModelState);
 
 struct CustomToken<const KEY: u8 = 0>(ModelState);
@@ -264,6 +265,10 @@ impl<const SERVICE: bool, const TEXT: u8> Authenticatable for User<SERVICE, TEXT
 
 impl<const SERVICE: bool, const KEY: u8> HasApiTokens for User<SERVICE, KEY> {}
 
+async fn typed_user(Authenticated(user): Authenticated<User>) -> Json<Value> {
+    Json(json!({"user": user.get_auth_identifier()}))
+}
+
 fn api() -> Result<(), RoutingError> {
     Route::group(
         RouteGroup::new().middleware_name("auth:restricted"),
@@ -276,6 +281,7 @@ fn api() -> Result<(), RoutingError> {
         RouteGroup::new().middleware_name("auth:sanctum"),
         |router| {
             router.get("/user", whoami)?;
+            router.get("/typed-user", typed_user)?;
             router
                 .get("/all", whoami)?
                 .middleware_name("abilities:read,write");
@@ -403,7 +409,7 @@ async fn verify_with_fingerprints<const KEY: u8>(
     }
     let mut app = Application::configure(root.path().to_path_buf())
         .with_config(|root, _| Ok([
-            ("app".into(), json!({"key":"a".repeat(32),"debug":true})),
+            ("app".into(), json!({"key":"a".repeat(32),"debug":true,"locale":"en"})),
             ("session".into(), json!({"driver":"array","cookie":"sanctum_test","lottery":[0,100],"same_site":"strict","http_only":false})),
             ("sanctum".into(), json!({"stateful":format!("spa.example:8443{}", Sanctum::current_request_host()),"expiration":5,"token_prefix":"fixture_",
                 "middleware": if root.join("custom-csrf").is_file() {
@@ -1152,7 +1158,15 @@ async fn verify_with_fingerprints<const KEY: u8>(
         );
     }
     for (path, credential, status) in [
-        ("/api/user", read.plain_text_token.as_str(), 200),
+        (
+            if KEY == 0 {
+                "/api/typed-user"
+            } else {
+                "/api/user"
+            },
+            read.plain_text_token.as_str(),
+            200,
+        ),
         ("/api/user", read.plain_text_token.as_str(), 200),
         (
             "/api/all",
@@ -1735,6 +1749,7 @@ async fn sanctum_checks_configured_request_guard_without_a_session() {
     let mut app = Application::configure(root.path().canonicalize().unwrap())
         .with_config(|_, _| {
             Ok([
+                ("app".into(), json!({"locale":"en"})),
                 (
                     "auth".into(),
                     json!({
@@ -1785,7 +1800,12 @@ async fn sanctum_checks_configured_request_guard_without_a_session() {
     assert_eq!(response.status(), 200);
     assert_eq!(
         response.json::<Value>().await.unwrap(),
-        json!({"id":42,"name":"Custom account"})
+        json!({
+            "success":true,
+            "code":"ok",
+            "message":"Success",
+            "data":{"id":42,"name":"Custom account"}
+        })
     );
     server.abort();
 }
@@ -1819,12 +1839,15 @@ async fn acting_as_isolated_to_test_app_and_selected_guard() {
     let configure = |builder: openrust::foundation::configuration::ApplicationBuilder| {
         builder
             .with_config(|_, _| {
-                Ok([(
-                    "auth".into(),
-                    json!({
-                        "guards":{"alternate":{"driver":"sanctum"}}
-                    }),
-                )]
+                Ok([
+                    ("app".into(), json!({"locale":"en"})),
+                    (
+                        "auth".into(),
+                        json!({
+                            "guards":{"alternate":{"driver":"sanctum"}}
+                        }),
+                    ),
+                ]
                 .into())
             })
             .with_routing(Routing::default().api(|| {

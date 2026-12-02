@@ -10,7 +10,7 @@ use std::{
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
     auth::{
-        AuthFuture, AuthIdentifier, AuthManager, AuthResult,
+        AuthFuture, AuthIdentifier, AuthManager, AuthResult, Authenticated, DatabaseUser,
         access::{Argument, GateRegistry, Policy, PolicyTarget, Response as Decision},
         middleware::Authorize,
     },
@@ -23,7 +23,7 @@ use openrust::{
         eloquent::{Model, ModelMetadata, ModelState},
     },
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    http::{HttpError, HttpFuture, Json as JsonResponse, Request, Response, StatusCode},
     routing::{ControllerDispatcher, RoutingError, controller},
     support::facades::{Gate, Route},
 };
@@ -168,12 +168,30 @@ fn explicit(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
     })
 }
 
+async fn typed_identity(Authenticated(user): Authenticated<Identity>) -> JsonResponse<Json> {
+    JsonResponse(json!({"user": user.0}))
+}
+
+async fn incompatible_identity(_: Authenticated<DatabaseUser>) -> JsonResponse<Json> {
+    JsonResponse(json!({"unexpected": true}))
+}
+
+fn typed_request_identity(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let user = request.user_as::<Identity>(Some("test")).await?;
+        Response::json(StatusCode::OK, json!({"user": user.map(|user| user.0)}))
+    })
+}
+
 fn api() -> Result<(), RoutingError> {
     Route::get_with("/public", status, |route| {
         route.can("public", &[]);
         Ok(())
     })?;
     Route::get("/user", explicit)?;
+    Route::get("/typed-user", typed_identity)?;
+    Route::get("/typed-wrong", incompatible_identity)?;
+    Route::get("/typed-request-user", typed_request_identity)?;
     for ability in ["before", "after", "denied", "unknown", "status"] {
         Route::get_with(&format!("/{ability}"), status, |route| {
             route.can(ability, &[]);
@@ -355,6 +373,20 @@ async fn verify(config: Json) {
     request(address, "/public", "", 200).await;
     request(address, "/user", "", 403).await;
     request(address, "/user", "owner", 200).await;
+    assert_eq!(
+        request(address, "/typed-user", "owner", 200).await,
+        json!({"user": "owner"})
+    );
+    request(address, "/typed-user", "", 401).await;
+    request(address, "/typed-wrong", "owner", 500).await;
+    assert_eq!(
+        request(address, "/typed-request-user", "editor", 200).await,
+        json!({"user": "editor"})
+    );
+    assert_eq!(
+        request(address, "/typed-request-user", "", 200).await,
+        json!({"user": null})
+    );
     request(address, "/before", "admin", 200).await;
     assert_eq!(observed.load(Ordering::Relaxed), 1);
     request(address, "/after", "", 200).await;

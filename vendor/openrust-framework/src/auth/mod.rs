@@ -3,6 +3,7 @@
 pub mod access;
 mod auth_manager;
 mod auth_service_provider;
+mod authenticated;
 mod basic;
 pub(crate) mod console;
 mod credential_scope;
@@ -29,6 +30,7 @@ use std::{future::Future, pin::Pin};
 pub use crate::__auth_model as model;
 pub use auth_manager::AuthManager;
 pub use auth_service_provider::AuthServiceProvider;
+pub use authenticated::Authenticated;
 pub use database_user_provider::{DatabaseUser, DatabaseUserProvider};
 pub use eloquent_user_provider::EloquentUserProvider;
 #[doc(hidden)]

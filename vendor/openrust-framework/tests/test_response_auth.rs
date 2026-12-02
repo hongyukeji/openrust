@@ -1,7 +1,7 @@
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use openrust::{
-    auth::{AuthIdentifier, AuthManager},
+    auth::{AuthIdentifier, AuthManager, DatabaseUser},
     contracts::{
         auth::{Authenticatable, StatefulGuard as _},
         container::Container as _,
@@ -9,11 +9,31 @@ use openrust::{
     },
     database::DatabaseManager,
     foundation::configuration::Routing,
-    http::{Body, HttpError, HttpFuture, IntoStatusCode, Request, Response, StatusCode},
+    http::{Body, HttpError, HttpFuture, IntoStatusCode, Json, Request, Response, StatusCode},
+    prelude::Authenticated,
+    routing::{Params, debug_handler},
     support::facades::{Auth, Route},
     testing::{TestApp, TestResponse},
 };
 use serde_json::json;
+
+#[debug_handler]
+async fn profile(Params(section): Params<String>, user: Authenticated<DatabaseUser>) -> String {
+    format!("{section}: {}", user.get_auth_identifier())
+}
+
+#[derive(serde::Deserialize)]
+struct Preview {
+    message: String,
+}
+
+#[debug_handler]
+async fn preview(
+    Authenticated(user): Authenticated<DatabaseUser>,
+    Json(Preview { message }): Json<Preview>,
+) -> String {
+    format!("{}: {message}", user.get_auth_identifier())
+}
 
 fn login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
@@ -69,6 +89,8 @@ fn app() -> TestApp {
                         Route::post("/login/{id}", login)?;
                         Route::post("/staff/login/{id}", login_staff)?;
                         Route::post("/logout", logout)?;
+                        Route::get("/profile/{section}", profile)?;
+                        Route::post("/profile/preview", preview)?;
                         Ok(())
                     })
                     .api(|| {
@@ -231,6 +253,58 @@ async fn status_accepts_the_http_type_and_numeric_values() {
     assert_panics(|| {
         response.assert_status(201);
     });
+}
+
+#[tokio::test]
+async fn typed_identity_uses_the_current_session_and_keeps_body_extraction() {
+    let (mut app, _, _) = setup().await;
+    let guest = app
+        .call(
+            http::Request::get("/profile/private")
+                .header("accept", "application/json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    guest.assert_status(401);
+    assert!(guest.json::<serde_json::Value>().unwrap()["message"].is_string());
+
+    let login = post(&mut app, "/login/001", None).await.unwrap();
+    let cookie = session_cookie(&login);
+    let profile = app
+        .call(
+            http::Request::get("/profile/private")
+                .header("cookie", cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    profile.assert_ok().assert_see("private: 001", false);
+
+    let token = profile.session("_token").unwrap().as_str().unwrap();
+    for (body, status) in [(r#"{"message":"draft"}"#, 200), ("{}", 422), ("{", 400)] {
+        let result = app
+            .call(
+                http::Request::post("/profile/preview")
+                    .header("cookie", cookie)
+                    .header("x-csrf-token", token)
+                    .header("content-type", "application/json")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        result.assert_status(status);
+        if status == 200 {
+            result.assert_see("001: draft", false);
+        }
+    }
+    app.get("/profile/private")
+        .await
+        .unwrap()
+        .assert_status(401);
 }
 
 fn assert_panics(invoke: impl FnOnce()) {

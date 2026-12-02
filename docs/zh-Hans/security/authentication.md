@@ -4,6 +4,21 @@
 
 `auth.guards` 配置选择 Guard 及其提供器。`session` Guard 使用当前 Web 请求的 Session。受保护路由使用 `auth` 中间件别名，访客路由使用 `guest`。通过 `Auth::guard(request, None)?.user().await?` 读取身份。每个请求独立保存已解析身份与选中的 Guard。
 
+## 读取类型化用户 {#retrieving-a-typed-user}
+
+处理器要求用户已登录时，使用 `Authenticated<User>`。当前守卫会在处理器运行前解析身份，访客收到应用的未认证响应。声明的模型应与守卫返回的模型一致，类型不匹配时返回服务端错误。
+
+```rust
+use openrust::{auth::Authenticated, contracts::auth::Authenticatable};
+use crate::app::models::User;
+
+async fn profile(Authenticated(user): Authenticated<User>) -> String {
+    format!("User {}", user.get_auth_identifier())
+}
+```
+
+允许访客访问时，在当前请求上调用 `request.user_as::<User>(None).await?`，访客返回 `None`。传入守卫名称可以显式选择守卫。
+
 ## 手动认证用户
 
 用应用选定的查询列和密码创建 `Credentials`。`attempt` 验证凭据，按配置升级密码哈希，成功后轮换 Session ID 和 CSRF 令牌。登录处理器可使用 `attempt_throttled`，限流键由规范化账号和可信客户端地址生成。限流器原子记账，达到上限返回带 `Retry-After` 的 429，验证通过后清除计数。

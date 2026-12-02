@@ -1,0 +1,58 @@
+use std::{any::Any, ops::Deref};
+
+use crate::{
+    contracts::auth::Authenticatable,
+    http::{HttpError, Request},
+    support::facades::RequestHandle,
+};
+
+use super::{AuthError, AuthResult};
+
+/// 通过当前请求的守卫提取登录用户。访客走应用的未认证响应。
+#[derive(Clone, Debug)]
+pub struct Authenticated<U>(pub U);
+
+impl<U> Deref for Authenticated<U> {
+    type Target = U;
+
+    fn deref(&self) -> &U {
+        &self.0
+    }
+}
+
+impl<U: Authenticatable + Clone> Authenticated<U> {
+    pub(crate) async fn resolve() -> Result<Self, HttpError> {
+        RequestHandle::for_current_request()?
+            .with_async(|request| {
+                Box::pin(async move {
+                    request
+                        .user_as::<U>(None)
+                        .await?
+                        .map(Self)
+                        .ok_or(HttpError::Unauthenticated)
+                })
+            })
+            .await
+    }
+}
+
+impl Request {
+    /// 以具体模型类型读取当前守卫的身份。仅访客返回 `None`。
+    pub async fn user_as<U: Authenticatable + Clone>(
+        &mut self,
+        guard: Option<&str>,
+    ) -> AuthResult<Option<U>> {
+        self.user(guard)
+            .await?
+            .map(|user| {
+                let erased: &dyn Any = user.as_ref();
+                erased.downcast_ref::<U>().cloned().ok_or_else(|| {
+                    AuthError::backend(std::io::Error::other(format!(
+                        "认证守卫返回的用户类型与声明的 `{}` 不匹配",
+                        std::any::type_name::<U>()
+                    )))
+                })
+            })
+            .transpose()
+    }
+}
