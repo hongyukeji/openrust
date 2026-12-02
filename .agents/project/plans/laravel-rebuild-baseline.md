@@ -2,7 +2,7 @@
 
 ## Laravel Rust 主基线
 
-2026-12-02 固定 Laravel 官方 Rust 框架与应用骨架的以下版本，用于优先核对 OpenRust 的应用骨架和框架源码，包括公开契约及运行行为。官方文档将当前版本标为 beta，核对具体接口时以对应固定源码和测试为依据。 [官方发布介绍](https://laravel.com/blog/introducing-laravel-for-rust) · [官方 Rust 文档](https://laravel.com/rust/docs/installation)
+2026-12-02 固定 Laravel 官方 Rust 框架与应用骨架的以下版本，用于优先核对 OpenRust 的应用骨架和框架源码，包括公开契约及运行行为。官方文档将当前版本标为 beta，核对具体接口时以对应固定源码和测试为依据。 [官方发布介绍](https://laravel.com/blog/introducing-laravel-for-rust) · [官方 Rust 文档](https://laravel.com/rust/docs)
 
 | 用途 | 固定版本 | 提交 |
 |---|---|---|
@@ -11,13 +11,13 @@
 
 ## Laravel PHP 补充基线
 
-核对日期为 2026 年 11 月 10 日。用固定源码和测试补充 Laravel Rust 未覆盖或未定义的应用结构与可观察行为。现有三语指南的交付索引使用固定 PHP 文档快照。
+核对日期为 2026 年 11 月 10 日。用固定源码和测试补充 Laravel Rust 未覆盖或未定义的应用结构与可观察行为。PHP 文档快照用于追溯原导航和补充上游契约。
 
 | 用途 | 固定版本 | 提交 |
 |---|---|---|
 | 框架行为、默认值和测试 | [Laravel Framework v13.40.0](https://github.com/laravel/framework/releases/tag/v13.40.0) | [`1449bf241017087fbd38c118ecaabef3f6797fdc`](https://github.com/laravel/framework/tree/1449bf241017087fbd38c118ecaabef3f6797fdc) |
 | 应用目录、配置和启动入口 | [Laravel 应用骨架 v13.11.0](https://github.com/laravel/laravel/releases/tag/v13.11.0) | [`06d016a364a37430eec9cbc52209adce3d7667ce`](https://github.com/laravel/laravel/tree/06d016a364a37430eec9cbc52209adce3d7667ce) |
-| 三语文档导航 | Laravel 13.x 固定文档快照 | [`960eedf0911155ad16326ade49c0ea5d18eda0b8`](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/documentation.md) |
+| 历史文档导航 | Laravel 13.x 固定文档快照 | [`960eedf0911155ad16326ade49c0ea5d18eda0b8`](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/documentation.md) |
 
 应用骨架独立发布。官方仓库没有应用骨架 `v13.40.0` 标签，现用 `v13.11.0` 的框架依赖约束为 `^13.17`，覆盖框架 `v13.40.0`。 [应用骨架依赖清单](https://github.com/laravel/laravel/blob/06d016a364a37430eec9cbc52209adce3d7667ce/composer.json)
 
@@ -35,4 +35,6 @@
 
 ## 文档导航核对
 
-将固定快照与 Laravel 文档 `13.x` 的提交 `59da4453c4a39816246a7450c93aef1f645abf66` 比较。上游变更了九个正文文件，`documentation.md` 内容逐字节相同。三语导航继续使用原固定快照的章节顺序和页面路径。 [文档版本比较](https://github.com/laravel/docs/compare/960eedf0911155ad16326ade49c0ea5d18eda0b8...59da4453c4a39816246a7450c93aef1f645abf66)
+三语开发者文档以 Laravel Rust v0.1.3 固定章节的分组、顺序和术语为主。每章核对 OpenRust 的实际入口和支持范围。现有页面链接可复用。项目扩展及暂无上游对应的现有内容保留入口。 [官方 Rust 文档](https://laravel.com/rust/docs) · [固定 Rust 章节索引](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/documentation.md)
+
+PHP 13.x 的历史章节索引固定在上表所列提交。它与 `59da4453c4a39816246a7450c93aef1f645abf66` 的索引相同。 [历史版本比较](https://github.com/laravel/docs/compare/960eedf0911155ad16326ade49c0ea5d18eda0b8...59da4453c4a39816246a7450c93aef1f645abf66)
