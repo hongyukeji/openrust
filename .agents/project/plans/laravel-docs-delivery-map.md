@@ -165,7 +165,7 @@
 ## 参考与 OpenRust 扩展
 
 - [Laravel API Documentation](https://api.laravel.com/docs/13.x) 是上游 PHP API 参考。OpenRust API 随对应模块维护。
-- [gRPC](../../../docs/en/digging-deeper/grpc.md) 是 OpenRust 扩展，参考固定 Goravel 配置与装配，对应 [08-03](../plan.md#unit-08-03)。
+- [gRPC](../../../docs/en/digging-deeper/grpc.md) 是 OpenRust 扩展，沿用现有 Tonic 服务注册及运行时验收，对应 [08-03](../plan.md#unit-08-03)。
 
 API 相关扩展自 2026-11-19 起纳入第一代。OIDC RP 与双应用 SSO 分别见 [API-O01／02](../plan.md#unit-api-o01)，协议与 Passport／Socialite 分开验收。包页面为空不表示实现完成；正式发布前必须闭合第一代正文与 API 参考。其余生态条目按各自实际用途核定，不因本次授权自动全部纳入。
 

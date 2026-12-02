@@ -2,6 +2,8 @@
 
 [Overview](index.md)
 
+OpenRust draws on [Laravel PHP](https://laravel.com/docs) for public behavior and [Laravel Rust](https://laravel.com/rust/docs/installation) for Rust application design.
+
 <!-- the framework 13.x navigation baseline 960eedf0911155ad16326ade49c0ea5d18eda0b8 -->
 
 ## Prologue

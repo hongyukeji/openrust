@@ -2,6 +2,8 @@
 
 [概览](index.md)
 
+OpenRust 参考 [Laravel PHP](https://laravel.com/docs) 的公开行为与 [Laravel Rust](https://laravel.com/rust/docs/installation) 的 Rust 应用设计。
+
 <!--框架13.x 文档导航基线 960eedf0911155ad16326ade49c0ea5d18eda0b8 -->
 
 ## 前言

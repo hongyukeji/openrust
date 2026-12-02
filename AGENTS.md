@@ -3,6 +3,7 @@
 ## 开始工作
 
 - 阅读[项目指引](.agents/project/README.md)及改动范围内的 `AGENTS.md`，按其中的约定开发和验收。
+- 以官方 Laravel PHP 核对公开行为，以官方 Laravel Rust 核对 Rust 设计和装配。见[上游参考](.agents/project/conventions.md#上游参考)。
 - 修改前核对工作区状态，保留用户和其他协作者的改动。
 - 设计或实现方案前，先按[方案调研与复用](.agents/project/conventions.md#方案调研与复用)调研成熟实践，优先遵循项目基线约定的命名、结构和使用习惯，避免重复造轮子和过度设计。
 

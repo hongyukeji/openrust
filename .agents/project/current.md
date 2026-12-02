@@ -4,6 +4,8 @@
 
 Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关验证后单独本地提交，不推送；当次明确例外优先，详见[项目规范](conventions.md#git-操作)。下文历史授权描述保留为当时状态，不代替最新通用规则。
 
+2026-12-02 起，接续任务按 Laravel PHP 核对公开契约，按 Laravel Rust 核对 Rust 实现与装配。历史验收以各批次记录当时的来源为准。 [上游参考](conventions.md#上游参考)
+
 ## 正在推进与等待条件
 
 - Windows x64 Docker Desktop 已使用 `ae9daeff4` 的 Linux ARM64 九扩展 Release 复验内嵌 Worker 断连重试。Redis 异常退出期间 HTTP 持续响应，同一 Worker 在 Redis 恢复后实际处理了一条内容审核恢复任务。[Compose 复验](audits/extension-goal-gates.md#内嵌-worker-断连重试)
