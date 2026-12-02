@@ -10,6 +10,7 @@ mod database_truncation;
 pub(crate) mod exception_handler_fake;
 mod facade_spy;
 pub use exception_handler_fake::{ExceptionHandlerFake, ExceptionType};
+pub mod json;
 mod json_assertions;
 mod response;
 mod response_metadata;

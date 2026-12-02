@@ -440,10 +440,7 @@ impl TestResponse {
 
     /// 解码普通或流式响应的 JSON，后续调用复用已解码的文档。
     pub fn decode_response_json(&self) -> Result<&serde_json::Value, serde_json::Error> {
-        if let Some(document) = self.decoded_json.get() {
-            return Ok(document);
-        }
-        let document = self.json()?;
+        let document = self.decoded_json_value()?;
         if matches!(
             document,
             serde_json::Value::Null | serde_json::Value::Bool(false)
@@ -452,6 +449,14 @@ impl TestResponse {
                 "响应 JSON 的根值不能是 null 或 false",
             ));
         }
+        Ok(document)
+    }
+
+    pub(super) fn decoded_json_value(&self) -> Result<&serde_json::Value, serde_json::Error> {
+        if let Some(document) = self.decoded_json.get() {
+            return Ok(document);
+        }
+        let document = self.json()?;
         Ok(self.decoded_json.get_or_init(|| document))
     }
 

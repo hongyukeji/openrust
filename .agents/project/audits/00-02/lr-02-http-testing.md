@@ -41,3 +41,11 @@
 对照固定 Laravel Rust v0.1.3 Testing「View assertions」与 `TestResponse::{assert_view_present, assert_view_where, assert_fragment_is}`。新断言读取实际渲染视图的局部绑定，含创建器、组合器和显式 null。类型谓词通过 Serde 解码。片段名称仅在恰好选中且实际输出一个具名 Blade 片段时记录，缺块依旧输出完整页面。现有 `view_data(Option<&str>)` 和视图共享数据断言保持兼容，固定上游 `view_data(&str)` 和同名 `assert_view_has` 的签名差异继续单列。
 
 27 项回归通过，覆盖实际 Blade、HTTP 视图元数据、片段遗漏回退、组合片段、整页、共享键拒绝、值转换失败及三语文档提取示例。早期验证发现旧 Blade HTTP 夹具缺少 locale，显式配置后恢复通过。实际 Artisan 路由列表 6 条，隔离根二进制 GET 与 HEAD `/up` 返回 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有基线例外）、三语站点、3 个页面锚点与 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-views/`。
+
+## 结构化 JSON 断言
+
+对照固定 Laravel Rust v0.1.3 Testing「JSON assertions」、`TestResponse::assert_json_matches` 以及 `AssertableJson` 的 13 个断言和读取入口。沿用响应 JSON 解码缓存和原生点路径。根和每个子范围均核对直属对象键或数组索引，`etc()` 只影响当前层；类型谓词按 Serde 读取。回归确认旧解码入口拒绝 null 和 false。新入口允许这两个合法根值，旧入口保持原行为，即使新入口已缓存该值。
+
+旧 `testing::AssertableJson<'_>` 和 `assert_json_with` 的可变闭包及原有规则保持，新入口使用借用响应值的 `testing::json::AssertableJson<'_>`。上游从 `testing` 直接导出同名拥有型类型，此处保留显式子模块路径以兼容现有调用。
+
+52 项回归通过（含三语文档实际执行 3 项）。实际 HTTP 内核验证计数、缺失、显式 null、类型谓词、列表和对象范围、额外键、空集合及无效 JSON。实际 Artisan 路由列表、根二进制 GET 和 HEAD `/up` 及 SIGINT 退出 0、范围格式、目标 Clippy（沿用既有基线例外）、三语站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-json-matches/`。

@@ -152,6 +152,20 @@ response.assert_view_present("item.name")
     .assert_fragment_is("left");
 ```
 
+### Scoped JSON assertions {#native-json-matches}
+
+Use `assert_json_matches` to check a JSON response with dot paths and typed predicates. Each object or array scope checks its direct entries. Use `etc()` in a scope to allow additional entries there. The existing `assert_json_with` keeps its mutable callback and original matching rules.
+
+```rust
+let response = app.get("/api/users").await?;
+response.assert_json_matches(|json| {
+    json.has_count("data", 2)
+        .first("data", |user| user.equals("name", "Ada").etc())
+        .each("data", |user| user.satisfies("id", |id: u64| id > 0).etc())
+        .scope("meta", |meta| meta.equals("total", 2).has("cursor"))
+});
+```
+
 ## Configuring body capture
 
 Each `TestApp` starts with a 1 MiB body limit and a five-second capture timeout. Override these for large or slow responses with `with_response_capture`; settings apply to subsequent requests and stay local to that test application. A limit or timeout error drops the body stream and the application can serve later requests.

@@ -152,6 +152,20 @@ response.assert_view_present("item.name")
     .assert_fragment_is("left");
 ```
 
+### 分层 JSON 断言 {#native-json-matches}
+
+用 `assert_json_matches` 按点路径和类型谓词检查 JSON 响应。每个对象或数组层都会核对直属项目，可在该层调用 `etc()` 允许额外项目。原有 `assert_json_with` 沿用可变闭包和既有匹配规则。
+
+```rust
+let response = app.get("/api/users").await?;
+response.assert_json_matches(|json| {
+    json.has_count("data", 2)
+        .first("data", |user| user.equals("name", "Ada").etc())
+        .each("data", |user| user.satisfies("id", |id: u64| id > 0).etc())
+        .scope("meta", |meta| meta.equals("total", 2).has("cursor"))
+});
+```
+
 ## 配置正文捕获
 
 每个 `TestApp` 默认使用 1 MiB 正文上限与五秒捕获超时。大响应或慢响应可通过 `with_response_capture` 覆盖，后续请求立即生效，且只影响当前测试应用。超限或超时会丢弃正文流，应用仍可处理后续请求。
