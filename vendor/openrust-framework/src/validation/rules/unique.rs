@@ -1,5 +1,11 @@
+use serde::{Serialize, de::DeserializeOwned};
+
 use crate::{
-    database::{Value, eloquent::Model, query::Conditions},
+    database::{
+        Value,
+        eloquent::{Column, Model, ModelState},
+        query::Conditions,
+    },
     validation::{Rule, ValidationError, ValidationResult, path, rule::Kind},
 };
 
@@ -43,6 +49,32 @@ impl Unique {
             exclusion: None,
             key_column: model.get_key_name().into(),
         }
+    }
+
+    pub fn from_column<M: Model, T: DeserializeOwned + Serialize + 'static>(
+        column: Column<M, T>,
+    ) -> Self {
+        Self::for_field::<T, M, T>(column)
+    }
+
+    #[doc(hidden)]
+    pub fn for_field<T, M, C>(column: Column<M, C>) -> Self
+    where
+        T: super::ColumnInput<C> + DeserializeOwned + Serialize + 'static,
+        M: Model,
+    {
+        let mut rule = Self::from_model(&M::from_state(ModelState::default()), Some(column.name()));
+        rule.target = rule.target.typed::<T>();
+        rule
+    }
+
+    pub(crate) fn typed_table<T: DeserializeOwned + Serialize + 'static>(
+        table: &str,
+        column: &str,
+    ) -> Self {
+        let mut rule = Self::for_table(table, column);
+        rule.target = rule.target.typed::<T>();
+        rule
     }
 
     pub fn ignore(mut self, id: impl Into<Value>, column: Option<&str>) -> Self {

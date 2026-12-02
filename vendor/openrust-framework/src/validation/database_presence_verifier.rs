@@ -58,7 +58,11 @@ impl DatabasePresenceVerifier {
         let Some(binding) = binding(value) else {
             return Ok(false);
         };
-        let query = equal(self.table(rule)?, column, binding);
+        let table = self.table(rule)?;
+        if !can_bind(rule, &table, &binding) {
+            return Ok(false);
+        }
+        let query = equal(table, column, binding);
         rule.apply(query)
             .count("*")
             .await
@@ -76,7 +80,11 @@ impl DatabasePresenceVerifier {
         let Some(value) = binding(value) else {
             return Ok(false);
         };
-        let mut query = equal(self.table(&rule.target)?, column, value);
+        let table = self.table(&rule.target)?;
+        if !can_bind(&rule.target, &table, &value) {
+            return Ok(true);
+        }
+        let mut query = equal(table, column, value);
         let excluded = match &rule.exclusion {
             Some(Exclusion::Value(column, id)) => Some((column, id.clone())),
             Some(Exclusion::Input(column, path)) => data
@@ -107,6 +115,17 @@ impl DatabasePresenceVerifier {
             .map_err(execution)?
             .table(&rule.table)
             .use_write_pdo())
+    }
+}
+
+fn can_bind(rule: &DatabaseRule, query: &Builder<'_>, value: &Binding) -> bool {
+    if !rule.is_typed() {
+        return true;
+    }
+    match (query.get_connection().get_driver_name(), value) {
+        ("pgsql" | "sqlite", Binding::Unsigned(value)) => i64::try_from(*value).is_ok(),
+        ("pgsql", Binding::Text(value)) => !value.contains('\0'),
+        _ => true,
     }
 }
 

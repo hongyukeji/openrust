@@ -1,5 +1,11 @@
+use serde::{Serialize, de::DeserializeOwned};
+
 use crate::{
-    database::{Value, eloquent::Model, query::Conditions},
+    database::{
+        Value,
+        eloquent::{Column, Model, ModelState},
+        query::Conditions,
+    },
     validation::{Rule, ValidationResult, rule::Kind},
 };
 
@@ -28,6 +34,32 @@ impl Exists {
     pub fn from_model(model: &impl Model, column: Option<&str>) -> Self {
         Self {
             target: DatabaseRule::model(model, column),
+        }
+    }
+
+    pub fn from_column<M: Model, T: DeserializeOwned + Serialize + 'static>(
+        column: Column<M, T>,
+    ) -> Self {
+        Self::for_field::<T, M, T>(column)
+    }
+
+    #[doc(hidden)]
+    pub fn for_field<T, M, C>(column: Column<M, C>) -> Self
+    where
+        T: super::ColumnInput<C> + DeserializeOwned + Serialize + 'static,
+        M: Model,
+    {
+        let mut rule = Self::from_model(&M::from_state(ModelState::default()), Some(column.name()));
+        rule.target = rule.target.typed::<T>();
+        rule
+    }
+
+    pub(crate) fn typed_table<T: DeserializeOwned + Serialize + 'static>(
+        table: &str,
+        column: &str,
+    ) -> Self {
+        Self {
+            target: DatabaseRule::literal_table(table, column).typed::<T>(),
         }
     }
 

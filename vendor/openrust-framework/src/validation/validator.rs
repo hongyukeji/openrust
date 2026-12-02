@@ -1979,6 +1979,10 @@ impl Validator {
             (Kind::Exists(_), Some(_)) if file.is_some() => Some("exists"),
             (Kind::Unique(_), Some(_)) if file.is_some() => Some("unique"),
             (Kind::Exists(rule), Some(value)) => {
+                let value = match rule.target.input(value) {
+                    Ok(value) => value,
+                    Err(message) => return Ok(vec![RuleFailure::new(message)]),
+                };
                 let column = rule
                     .target
                     .column
@@ -1986,11 +1990,15 @@ impl Validator {
                     .unwrap_or_else(|| unescape(attribute_for_query));
                 (!self
                     .presence()?
-                    .exists(&rule.target, &column, value)
+                    .exists(&rule.target, &column, &value)
                     .await?)
                     .then_some("exists")
             }
             (Kind::Unique(rule), Some(value)) => {
+                let value = match rule.target.input(value) {
+                    Ok(value) => value,
+                    Err(message) => return Ok(vec![RuleFailure::new(message)]),
+                };
                 let column = rule
                     .target
                     .column
@@ -1998,7 +2006,7 @@ impl Validator {
                     .unwrap_or_else(|| unescape(attribute_for_query));
                 (!self
                     .presence()?
-                    .unique(rule, &column, value, &self.data)
+                    .unique(rule, &column, &value, &self.data)
                     .await?)
                     .then_some("unique")
             }

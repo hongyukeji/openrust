@@ -1,10 +1,21 @@
-use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::Arc,
+    time::Duration,
+};
 
 use openrust::{
     contracts::http::Kernel as _,
-    database::{DatabaseManager, query::Conditions},
+    database::{
+        DatabaseManager,
+        eloquent::{Column, Model, ModelMetadata, ModelState},
+        query::Conditions,
+    },
     foundation::{Application, configuration::Routing, http::Kernel},
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
     prelude::*,
+    validation::{Rule, RuleSet, Rules},
 };
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -62,6 +73,233 @@ fn configuration(base: &Path) -> BTreeMap<String, Value> {
         ),
     ]
     .into()
+}
+
+struct Category(ModelState);
+
+impl Category {
+    const ID: Column<Self, i64> = Column::new("id");
+    const UNSIGNED_ID: Column<Self, u64> = Column::new("id");
+    const LABEL: Column<Self, String> = Column::new("label");
+}
+
+impl Model for Category {
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata =
+            ModelMetadata::new("typed_model_categories").connection("catalog");
+        &META
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ModelLookup {
+    #[serde(alias = "selected")]
+    #[validate(exists(Category::ID, filter = active()))]
+    category_id: Option<u32>,
+    #[validate(required, unique(Category::LABEL))]
+    label: String,
+    #[validate(bail, max_items(4), each(exists(Category::ID)))]
+    tags: Vec<i32>,
+}
+
+async fn model_lookup(Valid(input): Valid<ModelLookup>) -> Json<Value> {
+    Json(json!({"category":input.category_id,"label":input.label,"tags":input.tags}))
+}
+
+fn model_builders(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let rules = Rules::new()
+            .field("model", [Rule::exists_column(Category::UNSIGNED_ID)])
+            .field(
+                "default",
+                [Rule::exists_in::<u32>("typed_default_categories", "id")],
+            )
+            .field("unique", [Rule::unique_column(Category::LABEL)])
+            .field(
+                "format",
+                [Rule::exists_in::<i64>("typed_table_does_not_exist", "id")],
+            )
+            .field(
+                "unique_format",
+                [Rule::unique_in::<i64>("typed_table_does_not_exist", "id")],
+            );
+        request.validate(RuleSet::try_from(rules)?).await?;
+        Response::json(StatusCode::OK, json!({"verified":true}))
+    })
+}
+
+fn model_configuration(base: &Path) -> BTreeMap<String, Value> {
+    let mut setup = configuration(base);
+    let database = setup.get_mut("database").unwrap();
+    let catalog = database["connections"]["lookup"].clone();
+    database["connections"]["catalog"] = catalog;
+    database["connections"]["lookup"] =
+        json!({"driver":"sqlite", "database":base.join("default.sqlite")});
+    setup
+}
+
+#[tokio::test]
+async fn typed_model_columns_bind_values_on_the_models_named_connection() {
+    let data = tempfile::tempdir().unwrap();
+    for file in ["rules.sqlite", "default.sqlite"] {
+        std::fs::File::create(data.path().join(file)).unwrap();
+    }
+    let setup = model_configuration(data.path());
+    let databases = DatabaseManager::new(
+        Arc::new(openrust::config::Repository::new(setup)),
+        data.path(),
+    );
+    let catalog = databases.connection(Some("catalog")).unwrap();
+    let default = databases.connection(None).unwrap();
+    for stmt in [
+        "CREATE TABLE typed_model_categories (id BIGINT PRIMARY KEY, label VARCHAR(120) NOT NULL, active INTEGER NOT NULL)",
+        "INSERT INTO typed_model_categories VALUES (1, 'taken', 1), (2, 'archived', 0)",
+    ] {
+        catalog.statement(stmt, &[]).await.unwrap();
+    }
+    for stmt in [
+        "CREATE TABLE typed_default_categories (id BIGINT PRIMARY KEY)",
+        "INSERT INTO typed_default_categories VALUES (8)",
+        "CREATE TABLE typed_model_categories (id BIGINT PRIMARY KEY, label VARCHAR(120) NOT NULL, active INTEGER NOT NULL)",
+        "INSERT INTO typed_model_categories VALUES (4, 'default', 1)",
+    ] {
+        default.statement(stmt, &[]).await.unwrap();
+    }
+
+    let app = Application::configure(data.path().into())
+        .with_config(|base, _| Ok(model_configuration(base)))
+        .with_routing(Routing::default().api(|router: &mut Router| {
+            router.post("/lookup", model_lookup)?;
+            router.post("/builders", model_builders)?;
+            Ok(())
+        }))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}/api", listener.local_addr().unwrap());
+    let kernel = Arc::new(kernel);
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .no_proxy()
+        .build()
+        .unwrap();
+    let post = |path| {
+        client
+            .post(format!("{endpoint}/{path}"))
+            .header("accept", "application/json")
+    };
+
+    let accepted = json!({"selected":1,"label":"unused","tags":[1,2]});
+    let form = [
+        ("selected", "1"),
+        ("label", "unused"),
+        ("tags[]", "1"),
+        ("tags[]", "2"),
+    ];
+    for request in [post("lookup").json(&accepted), post("lookup").form(&form)] {
+        let response = request.send().await.unwrap();
+        let status = response.status();
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(status, 200, "{body}");
+        assert_eq!(body, json!({"category":1,"label":"unused","tags":[1,2]}));
+    }
+    let absent = post("lookup")
+        .json(&json!({"label":"unused","tags":[]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(absent.status(), 200, "{}", absent.text().await.unwrap());
+    for id in [2, 4] {
+        let response = post("lookup")
+            .json(&json!({"selected":id,"label":"taken","tags":[2,4]}))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 422);
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(
+            body["errors"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>(),
+            BTreeSet::from(["selected", "label", "tags.1"]),
+            "{body}"
+        );
+    }
+
+    for response in [
+        post("builders")
+            .form(&[("model", "2"), ("default", "8"), ("unique", "default")])
+            .send()
+            .await
+            .unwrap(),
+        post("builders")
+            .json(&json!({"model": 1}))
+            .send()
+            .await
+            .unwrap(),
+        post("builders")
+            .json(&json!({"unique":"not\0a PostgreSQL text binding"}))
+            .send()
+            .await
+            .unwrap(),
+    ] {
+        assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
+    }
+    for (payload, key) in [
+        (json!({"model":u64::MAX}), "model"),
+        (json!({"model":[1]}), "model"),
+        (json!({"format":"not an integer"}), "format"),
+        (json!({"unique_format":"not an integer"}), "unique_format"),
+        (json!({"default":"eight"}), "default"),
+        (json!({"unique":"taken"}), "unique"),
+    ] {
+        let response = post("builders").json(&payload).send().await.unwrap();
+        assert_eq!(response.status(), 422);
+        let body: Value = response.json().await.unwrap();
+        assert!(body["errors"][key].is_array(), "{body}");
+        if key.ends_with("format") {
+            assert!(
+                body["errors"][key][0]
+                    .as_str()
+                    .unwrap()
+                    .ends_with("must be an integer.")
+            );
+        }
+    }
+    let missing = post("builders")
+        .json(&json!({"format":1}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), 500);
+
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    catalog
+        .statement("DROP TABLE typed_model_categories", &[])
+        .await
+        .unwrap();
 }
 
 #[tokio::test]

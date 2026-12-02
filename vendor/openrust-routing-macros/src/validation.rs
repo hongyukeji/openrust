@@ -973,8 +973,13 @@ fn declared_rule(
         "exists" | "unique" => {
             let content;
             syn::parenthesized!(content in meta.input);
-            let table = content.parse::<LitStr>()?;
-            check_db_identifier(&table)?;
+            let (table, model_column) = if content.peek(LitStr) {
+                let table = content.parse::<LitStr>()?;
+                check_db_identifier(&table)?;
+                (Some(table), None)
+            } else {
+                (None, Some(content.parse::<syn::ExprPath>()?))
+            };
             let mut column = None;
             let mut filter = None;
             while !content.is_empty() {
@@ -982,7 +987,7 @@ fn declared_rule(
                 if content.is_empty() {
                     break;
                 }
-                if column.is_none() && filter.is_none() && content.peek(LitStr) {
+                if table.is_some() && column.is_none() && filter.is_none() && content.peek(LitStr) {
                     let name = content.parse::<LitStr>()?;
                     check_db_identifier(&name)?;
                     column = Some(name);
@@ -995,18 +1000,21 @@ fn declared_rule(
                     filter = Some(content.parse::<Expr>()?);
                 }
             }
-            let column =
-                column.unwrap_or_else(|| LitStr::new(&field.unraw().to_string(), field.span()));
-            check_db_identifier(&column)?;
             let filter = filter.map(|filter| quote!(.filter(#filter)));
             let builder = if rule == "exists" {
                 quote!(::openrust::validation::rules::Exists)
             } else {
                 quote!(::openrust::validation::rules::Unique)
             };
-            quote!(::openrust::validation::Rule::from(
-                #builder::for_table(#table, #column) #filter
-            ))
+            let lookup = if let Some(model_column) = model_column {
+                quote!(#builder::for_field::<#ty, _, _>(#model_column))
+            } else {
+                let column =
+                    column.unwrap_or_else(|| LitStr::new(&field.unraw().to_string(), field.span()));
+                check_db_identifier(&column)?;
+                quote!(#builder::for_table(#table, #column))
+            };
+            quote!(::openrust::validation::Rule::from(#lookup #filter))
         }
         "file" => quote!(::openrust::validation::Rule::uploaded_file()),
         "image" => quote!(::openrust::validation::Rule::image()),

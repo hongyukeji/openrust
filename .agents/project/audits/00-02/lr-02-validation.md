@@ -401,3 +401,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 对照固定 Laravel Rust v0.1.3 的 `Validate::validate` 与 `UploadedFile` 的文件投影。派生输入可以把构造后持有的文件送入原验证器，沿用文件分段的形状和既有规则。列表保留实际位置，支持嵌套、含点映射键、可选及 Box 字段。独立验证没有 HTTP 授权阶段，正常的请求验证仍读取实际提交的上传。
 
 原实现已复现两个反例。有效文件构造值无法通过独立验证，真实 multipart 经 `Request::parse` 后调用独立验证返回 422。修复后两者通过，并能指出名称错误与内容错误的实际位置。37 项回归通过，包括三语示例、实际 TCP、请求及构造值正反例。框架目标 Clippy（沿用既有例外）、宏包全目标严格 Clippy、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-standalone-uploads/`。
+
+## 类型化模型列的数据库规则
+
+对照固定 Laravel Rust v0.1.3 的 Database records 教程、`DatabaseRules`、派生宏及数据库验证用例。Eloquent 模型可声明 `Column<Model, T>`，用 `exists(Model::COLUMN)` 和 `unique(Model::COLUMN)` 对应同一模型的表和连接。类型约束覆盖兼容数值、可选字段及列表成员。保留原有字符串构造器的双参数签名，原生程序化模型入口为 `Rule::exists_column` 与 `Rule::unique_column`，另提供默认连接上的 `exists_in::<T>`、`unique_in::<T>`。当前列声明提供验证元数据，模型宏生成和完整查询表达式按 LR-03 接续。已存在的 Conditions 过滤可直接用于模型列，依赖请求用户或绑定模型的排除与过滤分批接续。
+
+真实 TCP 验证默认连接的诱饵表不会影响命名连接、列表成员、别名、可选字段、普通过滤和 PHP 风格声明兼容。错误的输入类型在查询前拒绝，固定测试确认两个规则均如此。PostgreSQL 不可绑定的无符号边界和 NUL 文本、SQLite 整数边界也通过。默认验收 40 项通过，含 SQLite 3.54.1、三语教程消费者和既有规则。MySQL 8.4.13 与 PostgreSQL 18.7 各 2 项独占验收通过，临时容器均已移除。字段与模型列类型不匹配的反例确认编译失败。框架目标 Clippy（既有例外）、宏包全目标严格 Clippy、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-typed-model-columns/`。

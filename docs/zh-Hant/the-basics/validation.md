@@ -545,6 +545,44 @@ struct StorePost {
 }
 ```
 
+#### 查詢模型宣告的欄位 {#typed-model-columns}
+
+在 Eloquent 模型上宣告 `Column<Model, ValueType>`，即可在 `exists` 或 `unique` 中使用它。規則讀取模型的資料表和連線。編譯器核對 Rust 欄位型別，支援集合成員和相容的數值型別。範例中的 `Category` 已實作 `Model`。
+
+```rust
+use openrust::database::{eloquent::Column, query::Conditions};
+
+impl Category {
+    const ID: Column<Self, i64> = Column::new("id");
+    const LABEL: Column<Self, String> = Column::new("label");
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ModelLookup {
+    #[serde(alias = "selected")]
+    #[validate(exists(Category::ID, filter = Conditions::default().r#where("active", "=", 1)))]
+    category_id: Option<u32>,
+    #[validate(required, unique(Category::LABEL))]
+    label: String,
+    #[validate(bail, max_items(4), each(exists(Category::ID)))]
+    tags: Vec<i32>,
+}
+```
+
+使用 `Rule::exists_column` 和 `Rule::unique_column` 查詢模型欄位。預設連線上的指定資料表可使用 `Rule::exists_in::<T>` 和 `Rule::unique_in::<T>` 按 Rust 型別讀取純量。既有的雙參數 `Rule::unique(table, column)` 和 `Rule::exists(table, column)` 可繼續用於動態規則。
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+fn category_rules() -> Rules {
+    Rules::new()
+        .field("model", [Rule::exists_column(Category::ID)])
+        .field("unique", [Rule::unique_column(Category::LABEL)])
+        .field("default", [Rule::exists_in::<u32>("typed_default_categories", "id")])
+}
+```
+
 ### 欄位存在與接受確認 {#typed-presence-rules}
 
 `required` 要求提交非空值，整數可以為零，布林值可以為 false。`present` 要求提交鍵，`missing` 要求省略鍵，`filled` 要求已提交的選用鍵有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 驗證核取方塊。HTML 表單會省略未勾選的核取方塊，可用 Serde 預設值接收選用布林欄位。

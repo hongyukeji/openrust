@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{any::TypeId, borrow::Cow, sync::Arc};
+
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::Value as InputValue;
 
 use crate::database::{
     Value,
@@ -6,9 +9,42 @@ use crate::database::{
     query::{Builder, Conditions},
 };
 
-use crate::validation::{ValidationError, ValidationResult};
+use crate::validation::{ValidationError, ValidationResult, typed_values::normalize_value};
 
 type Callback = Arc<dyn Fn(Conditions) -> Conditions + Send + Sync>;
+type ScalarDecoder = fn(&InputValue) -> Result<InputValue, &'static str>;
+
+/// 声明字段可以与模型列比较的 Rust 类型组合。
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "输入字段类型 `{Self}` 无法与模型列类型 `{T}` 比较",
+    note = "请使用相同或兼容的字段类型，或指定明确的表名及列名"
+)]
+pub trait ColumnInput<T> {}
+
+impl<T> ColumnInput<T> for T {}
+impl<T> ColumnInput<Option<T>> for T {}
+impl<T> ColumnInput<T> for Option<T> {}
+
+macro_rules! numeric_column_inputs {
+    ($($column:ty: $($value:ty),*;)*) => {$($(
+        impl ColumnInput<$column> for $value {}
+        impl ColumnInput<Option<$column>> for $value {}
+        impl ColumnInput<$column> for Option<$value> {}
+        impl ColumnInput<Option<$column>> for Option<$value> {}
+    )*)*};
+}
+
+numeric_column_inputs! {
+    i16: i8, i32, i64, u8, u16, u32, u64;
+    i32: i8, i16, i64, u8, u16, u32, u64;
+    i64: i8, i16, i32, u8, u16, u32, u64;
+    u16: i8, i16, i32, i64, u8, u32, u64;
+    u32: i8, i16, i32, i64, u8, u16, u64;
+    u64: i8, i16, i32, i64, u8, u16, u32;
+    f32: f64;
+    f64: f32;
+}
 
 /// 数据库字段或嵌套查询回调；显式区分Rust不能重载的参数形态。
 #[derive(Clone)]
@@ -47,6 +83,7 @@ pub(in crate::validation) struct DatabaseRule {
     pub table: String,
     pub column: Option<String>,
     conditions: Vec<Condition>,
+    decoder: Option<ScalarDecoder>,
 }
 
 impl DatabaseRule {
@@ -61,6 +98,7 @@ impl DatabaseRule {
             table: table.to_owned(),
             column: column.filter(|column| *column != "NULL").map(str::to_owned),
             conditions: Vec::new(),
+            decoder: None,
         }
     }
 
@@ -70,6 +108,7 @@ impl DatabaseRule {
             table: table.into(),
             column: Some(column.into()),
             conditions: Vec::new(),
+            decoder: None,
         }
     }
 
@@ -79,7 +118,35 @@ impl DatabaseRule {
             table: model.get_table().to_owned(),
             column: column.map(str::to_owned),
             conditions: Vec::new(),
+            decoder: None,
         }
+    }
+
+    pub(super) fn typed<T: DeserializeOwned + Serialize + 'static>(mut self) -> Self {
+        self.decoder = Some(|value| {
+            let scalar = |value: &InputValue| !value.is_array() && !value.is_object();
+            if !scalar(value) {
+                return Err(type_message::<T>());
+            }
+            normalize_value::<T>(value.clone())
+                .filter(scalar)
+                .ok_or_else(type_message::<T>)
+        });
+        self
+    }
+
+    pub(in crate::validation) fn input<'a>(
+        &self,
+        value: &'a InputValue,
+    ) -> Result<Cow<'a, InputValue>, &'static str> {
+        match self.decoder {
+            Some(decode) => decode(value).map(Cow::Owned),
+            None => Ok(Cow::Borrowed(value)),
+        }
+    }
+
+    pub(in crate::validation) fn is_typed(&self) -> bool {
+        self.decoder.is_some()
     }
 
     pub(super) fn where_constraint(
@@ -169,6 +236,26 @@ impl DatabaseRule {
                     query.where_nested(|conditions| callback(conditions))
                 }
             })
+    }
+}
+
+fn type_message<T: 'static>() -> &'static str {
+    let actual = TypeId::of::<T>();
+    macro_rules! is_type {
+        ($($type:ty),+) => {
+            $((actual == TypeId::of::<$type>() || actual == TypeId::of::<Option<$type>>()))||+
+        };
+    }
+    if is_type!(i8, i16, i32, i64, u8, u16, u32, u64, isize, usize) {
+        "validation.integer"
+    } else if is_type!(f32, f64) {
+        "validation.numeric"
+    } else if is_type!(bool) {
+        "validation.boolean"
+    } else if is_type!(String) {
+        "validation.string"
+    } else {
+        "validation.invalid"
     }
 }
 

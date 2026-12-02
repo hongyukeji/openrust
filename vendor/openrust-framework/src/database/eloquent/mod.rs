@@ -3,6 +3,7 @@
 mod builder;
 pub mod casts;
 mod collection;
+mod column;
 pub mod concerns;
 mod detached_autoload;
 mod dynamic_relations;
@@ -41,6 +42,7 @@ pub use collection::{
     BorrowedRelatedModel, Collection, CollectionModel, MorphCollectionModel, RelatedCollectionModel,
 };
 pub(crate) use collection::{load_morph_aggregates, load_morph_relation};
+pub use column::Column;
 pub(crate) use concerns::has_events::ModelEvents;
 pub use concerns::{
     ModelState,

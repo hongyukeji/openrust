@@ -75,6 +75,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 multipart 文件解码已通过单个、可选、别名、列表及实际存储验收，旧标量字段行为已复验。[文件解码](audits/00-02/lr-02-validation.md#类型化-multipart-文件)
 - LR-02 的原生文件规则已通过签名、集合、文件名和大小边界验收。原有文件构造器保持兼容。[上传规则](audits/00-02/lr-02-validation.md#原生上传规则)
 - LR-02 的独立类型化验证已通过构造文件和实际 multipart 解析后的嵌套文件检查。[文件投影](audits/00-02/lr-02-validation.md#已构造输入的文件验证)
+- LR-02 的模型列验证已通过字段类型反例、命名连接和真实三库 HTTP 验收。[模型列](audits/00-02/lr-02-validation.md#类型化模型列的数据库规则)
 - LR-02 的公开 `InvalidInput` 可累积字段错误并返回或随重定向闪存，已通过实际 Web、API、序列化和 Artisan 验收。[字段错误验收](audits/00-02/lr-02-validation.md#可累积字段错误与显式重定向)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)

@@ -1,6 +1,11 @@
 use std::sync::Arc;
 
-use crate::contracts::validation::ValidationRule;
+use serde::{Serialize, de::DeserializeOwned};
+
+use crate::{
+    contracts::validation::ValidationRule,
+    database::eloquent::{Column, Model},
+};
 
 use super::{
     ValidationError, ValidationResult, Value,
@@ -622,6 +627,36 @@ impl Rule {
     pub fn unique(table: &str, column: Option<&str>) -> Unique {
         Unique::new(table, column)
     }
+    /// 查询模型列所在的表和连接，按列的 Rust 类型解析值。
+    pub fn exists_column<M: Model, T: DeserializeOwned + Serialize + 'static>(
+        column: Column<M, T>,
+    ) -> Exists {
+        Exists::from_column(column)
+    }
+
+    /// 查询模型列所在的表和连接，验证值未被使用。
+    pub fn unique_column<M: Model, T: DeserializeOwned + Serialize + 'static>(
+        column: Column<M, T>,
+    ) -> Unique {
+        Unique::from_column(column)
+    }
+
+    /// 按指定 Rust 类型在默认连接的表中查询。
+    pub fn exists_in<T: DeserializeOwned + Serialize + 'static>(
+        table: &str,
+        column: &str,
+    ) -> Exists {
+        Exists::typed_table::<T>(table, column)
+    }
+
+    /// 按指定 Rust 类型验证默认连接中没有重复的值。
+    pub fn unique_in<T: DeserializeOwned + Serialize + 'static>(
+        table: &str,
+        column: &str,
+    ) -> Unique {
+        Unique::typed_table::<T>(table, column)
+    }
+
     pub fn data_aware<R: ValidationRule + crate::contracts::validation::DataAwareRule + 'static>(
         rule: R,
     ) -> Self {

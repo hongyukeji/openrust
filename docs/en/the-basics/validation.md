@@ -545,6 +545,44 @@ struct StorePost {
 }
 ```
 
+#### Query a column declared on a model {#typed-model-columns}
+
+Declare a `Column<Model, ValueType>` on an Eloquent model to use it in `exists` or `unique`. The rule uses the model’s table and connection. The compiler checks the Rust field type, including collection elements and compatible numeric types. This example assumes `Category` already implements `Model`.
+
+```rust
+use openrust::database::{eloquent::Column, query::Conditions};
+
+impl Category {
+    const ID: Column<Self, i64> = Column::new("id");
+    const LABEL: Column<Self, String> = Column::new("label");
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ModelLookup {
+    #[serde(alias = "selected")]
+    #[validate(exists(Category::ID, filter = Conditions::default().r#where("active", "=", 1)))]
+    category_id: Option<u32>,
+    #[validate(required, unique(Category::LABEL))]
+    label: String,
+    #[validate(bail, max_items(4), each(exists(Category::ID)))]
+    tags: Vec<i32>,
+}
+```
+
+Use `Rule::exists_column` and `Rule::unique_column` with a model column. Use `Rule::exists_in::<T>` and `Rule::unique_in::<T>` for a typed scalar on a named table on the default connection. The existing two-argument `Rule::unique(table, column)` and `Rule::exists(table, column)` remain available for dynamic rules.
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+fn category_rules() -> Rules {
+    Rules::new()
+        .field("model", [Rule::exists_column(Category::ID)])
+        .field("unique", [Rule::unique_column(Category::LABEL)])
+        .field("default", [Rule::exists_in::<u32>("typed_default_categories", "id")])
+}
+```
+
 ### Presence and acceptance {#typed-presence-rules}
 
 Use `required` for a submitted value that cannot be empty. A required integer can be zero and a required boolean can be false. Use `present` when a client must include the key, `missing` when it must omit the key, and `filled` when an optional key must have a value if supplied. Use `prohibited` to accept only an empty or omitted value. `accepted` and `declined` check checkbox values. An unchecked HTML checkbox is omitted, so give optional boolean fields a Serde default.
