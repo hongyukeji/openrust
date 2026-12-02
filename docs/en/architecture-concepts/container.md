@@ -50,6 +50,8 @@ An async service factory can take `&openrust::container::Container` to resolve d
 
 If a service factory returns a binding failure caused by an explicit `HttpError`, HTTP rendering uses that error's response status and headers. Register a typed exception renderer to map other factory errors to application-specific responses.
 
+Use `#[openrust::config::section(key = "api")]` on a synchronous function to replace an entire repository section. The function can take `&Environment` and returns `Result<T, ConfigError>` for a serializable `T`. In OpenRust, the replacement runs after the application's `with_config` loader and before providers register. Cached boots read the saved configuration.
+
 ### Named Bindings and Aliases
 
 Use `bind_named::<T, _>(name, factory)`, `singleton_named::<T, _>(name, factory)` or `instance_named::<T>(name, instance)` for named entries. These are the named forms of the same operations: Rust cannot overload a method by its argument count. `get::<T>(name)` resolves a named entry and checks its output type before invoking the factory. Typed and named entries remain distinct even when their displayed names match.

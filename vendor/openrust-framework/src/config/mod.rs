@@ -13,7 +13,7 @@ mod repository;
 mod section;
 #[doc(hidden)]
 pub use inventory as __inventory;
-pub use openrust_routing_macros::Section;
+pub use openrust_routing_macros::{Section, section};
 pub(crate) use section::load_sections;
 #[doc(hidden)]
 pub use section::{

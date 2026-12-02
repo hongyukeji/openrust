@@ -20,6 +20,7 @@ pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
 pub struct __SectionRegistration {
     pub crate_name: &'static str,
     pub key: &'static str,
+    pub replace: bool,
     pub load: fn(&Environment) -> Result<Value, ConfigError>,
 }
 
@@ -101,7 +102,7 @@ pub(crate) fn load_sections(
         }
     }
     for section in sections {
-        if !repository.has(section.key) {
+        if section.replace || !repository.has(section.key) {
             repository.set(section.key, (section.load)(environment)?)?;
         }
     }

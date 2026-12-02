@@ -50,6 +50,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 服務工廠的綁定失敗若由明確的 `HttpError` 引起，HTTP 渲染會使用該錯誤的狀態和回應標頭。其他工廠錯誤可透過依錯誤型別註冊的例外渲染器對應到應用程式回應。
 
+用 `#[openrust::config::section(key = "api")]` 標記同步函式，可取代設定儲存庫的整個設定段。函式可接收 `&Environment`，並回傳可序列化型別的 `Result<T, ConfigError>`。OpenRust 在應用程式的 `with_config` 載入後、Provider 註冊前執行取代。使用設定快取啟動時，會讀取已儲存的設定。
+
 ### 命名綁定與別名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 註冊命名項。這些是同一操作的命名形式，因為 Rust 不能按參數數量多載方法。`get::<T>(name)` 解析命名項，在呼叫工廠前驗證輸出類型。類型鍵與命名鍵相互獨立，即使顯示名稱相同也不會混淆。

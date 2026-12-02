@@ -67,6 +67,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 ::openrust::config::__SectionRegistration {
                     crate_name: ::core::env!("CARGO_CRATE_NAME"),
                     key: #key,
+                    replace: false,
                     load: |environment| {
                         let section: #name = #load;
                         ::openrust::config::__serialize_section(#key, section)
@@ -80,6 +81,54 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             const KEY: &'static str = #key;
         }
         #registration
+    })
+}
+
+pub(super) fn expand_replacement(args: TokenStream, item: syn::ItemFn) -> syn::Result<TokenStream> {
+    use syn::parse::Parser as _;
+
+    let mut key = None::<LitStr>;
+    syn::meta::parser(|meta| {
+        if !meta.path.is_ident("key") || key.is_some() {
+            return Err(meta.error("配置段替换仅接受一个 key"));
+        }
+        key = Some(meta.value()?.parse()?);
+        Ok(())
+    })
+    .parse2(args)?;
+    let key = key.ok_or_else(|| Error::new_spanned(&item.sig.ident, "配置段替换需要 key"))?;
+    let sig = &item.sig;
+    if sig.asyncness.is_some()
+        || sig.unsafety.is_some()
+        || sig.abi.is_some()
+        || !sig.generics.params.is_empty()
+        || sig.inputs.len() > 1
+    {
+        return Err(Error::new_spanned(
+            sig,
+            "配置段替换须使用无泛型的同步函数，最多接收一个环境参数",
+        ));
+    }
+    let name = &sig.ident;
+    let call = if sig.inputs.is_empty() {
+        quote!(#name()?)
+    } else {
+        quote!(#name(environment)?)
+    };
+    let cfg = item.attrs.iter().filter(|attr| attr.path().is_ident("cfg"));
+    Ok(quote! {
+        #item
+        #(#cfg)*
+        const _: () = {
+            ::openrust::config::__inventory::submit! {
+                ::openrust::config::__SectionRegistration {
+                    crate_name: ::core::env!("CARGO_CRATE_NAME"),
+                    key: #key,
+                    replace: true,
+                    load: |environment| ::openrust::config::__serialize_section(#key, #call),
+                }
+            }
+        };
     })
 }
 

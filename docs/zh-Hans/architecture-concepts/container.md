@@ -50,6 +50,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 服务工厂的绑定失败若由显式 `HttpError` 引起，HTTP 渲染会使用该错误的状态和响应头。其他工厂错误可通过按错误类型注册的异常渲染器映射到应用响应。
 
+用 `#[openrust::config::section(key = "api")]` 标记同步函数，可替换配置仓库的整个配置段。函数可接收 `&Environment`，并返回可序列化类型的 `Result<T, ConfigError>`。OpenRust 在应用的 `with_config` 加载后、Provider 注册前执行替换。使用配置缓存启动时读取已保存的配置。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

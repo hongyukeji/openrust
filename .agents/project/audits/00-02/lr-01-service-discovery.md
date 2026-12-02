@@ -54,6 +54,8 @@ py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/mysql_ac
 
 ## 类型化配置段
 
+从 `be9c59880` 接续实现配置段整段替换。固定上游按返回类型选择内建配置段，并在应用配置回调前运行。OpenRust 以显式 `key` 标识仓库段，通过 `#[openrust::config::section(key = "api")]` 在应用基线加载后、Provider 注册前替换配置。集成测试验证旧字段移除、HTTP 前缀切换和 Artisan `config:show`。Windows x64、Rust 1.95.0 经构建守卫运行 `config_section_replacement`、`config_section_env` 和 `service_discovery`，共 4 项通过。替换值的独立制品配置缓存往返仍待验证。日志为 `target/tmp/lr-01/config-section-replacement.log`。[上游替换用例](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/config_sections.rs#L235)
+
 从 `68eeb5605` 接续。环境字段支持 `separator` 字符串列表、`seconds` 和 `minutes` 时长及 `with` 字段读取。列表修剪空白并跳过空项，分钟转换溢出会报告环境变量名并拒绝启动。Windows x64、Rust 1.95.0 下，构建守卫运行的 `config_section_env` 和 `service_discovery` 共 3 项通过，见 `target/tmp/lr-01/config-section-formats.log`。内建配置段替换继续核对。
 
 从 `e6839bf9b` 接续实现标量字段环境属性。派生段支持必填、可选、默认值及按声明顺序选择环境变量。首个存在的变量类型无效时启动失败。Windows x64、Rust 1.95.0 的 `config_section_env` 验证真实应用读取临时项目的环境文件、默认值、无效值和缺失变量。服务发现相关 3 项回归也通过。测试经构建守卫运行，见 `target/tmp/lr-01/config-section-env-consumer.log` 和 `config-section-env.log`。上游的列表、时长和自定义字段读取仍待对齐。
