@@ -128,6 +128,12 @@ impl InputAliases {
         Some(canonical)
     }
 
+    pub(super) fn renamed(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.renamed
+            .iter()
+            .map(|(path, alias)| (path.as_str(), alias.as_str()))
+    }
+
     pub(super) fn has_renames(&self) -> bool {
         !self.renamed.is_empty()
     }

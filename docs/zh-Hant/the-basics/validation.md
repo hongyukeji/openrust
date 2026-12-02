@@ -1528,6 +1528,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 用 `hash::Password` 宣告密碼欄位。它讀取字串，偵錯輸出會遮蔽密碼，可直接傳給雜湊門面。型別化驗證最多接受 72 個 UTF-8 位元組。型別化請求驗證或解析後，舊輸入會移除密碼及確認欄位，包括別名和巢狀集合鍵下的值。
 
+請求驗證器在執行時確定的密碼規則也會保護對應的舊輸入。確認欄位和已宣告的別名同樣會移除，即使驗證已在前一個欄位停止。
+
 ```rust
 use openrust::{
     foundation::configuration::ApplicationBuilder,

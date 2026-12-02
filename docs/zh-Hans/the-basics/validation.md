@@ -1528,6 +1528,8 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 用 `hash::Password` 声明密码字段。它读取字符串，调试输出脱敏，可直接传给哈希门面。类型化验证最多接受 72 个 UTF-8 字节。类型化请求验证或解析后，旧输入会去除密码和确认字段，包括别名及嵌套集合键下的值。
 
+请求验证器在执行时确定的密码规则也会保护对应的旧输入。确认字段和已声明的别名同样会去除，即使验证在前一个字段已经停止。
+
 ```rust
 use openrust::{
     foundation::configuration::ApplicationBuilder,

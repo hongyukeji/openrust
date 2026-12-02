@@ -1,9 +1,13 @@
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::http::Request;
 
-use super::Validate;
+use super::{
+    Data, RuleSet, Validate, ValidationError, ValidationResult,
+    path::{self, Segment},
+    rule::Kind,
+};
 
 /// 输入宏用于记录本次提交中的密码及确认字段。
 #[doc(hidden)]
@@ -11,6 +15,7 @@ use super::Validate;
 pub struct SecretPaths {
     prefix: Vec<String>,
     paths: BTreeSet<Vec<String>>,
+    rules: Vec<RuleSecrets>,
 }
 
 impl SecretPaths {
@@ -20,7 +25,7 @@ impl SecretPaths {
         name: &str,
         aliases: &[&str],
         declared: bool,
-        inspect: impl Fn(Option<&Value>, &mut Self),
+        mut inspect: impl FnMut(Option<&Value>, &mut Self),
     ) {
         for key in std::iter::once(name).chain(aliases.iter().copied()) {
             let value = fields.get(key);
@@ -36,7 +41,11 @@ impl SecretPaths {
         }
     }
 
-    pub fn each(&mut self, value: Option<&Value>, visit: impl Fn(Option<&Value>, &mut Self)) {
+    pub fn each(
+        &mut self,
+        value: Option<&Value>,
+        mut visit: impl FnMut(Option<&Value>, &mut Self),
+    ) {
         match value {
             Some(Value::Array(items)) => {
                 for (index, value) in items.iter().enumerate() {
@@ -76,12 +85,13 @@ impl SecretPaths {
     }
 
     pub(super) fn remember(self, request: &mut Request) {
-        if self.paths.is_empty() {
+        if self.paths.is_empty() && self.rules.is_empty() {
             return;
         }
         let extensions = request.extensions_mut();
         if let Some(previous) = extensions.get_mut::<Self>() {
             previous.paths.extend(self.paths);
+            previous.rules.extend(self.rules);
         } else {
             extensions.insert(self);
         }
@@ -100,8 +110,115 @@ impl Request {
     /// 在持久化旧输入前清除已识别的类型化密码字段。
     pub(crate) fn remove_validation_secrets(&self, input: &mut Value) {
         if let Some(secrets) = self.extensions().get::<SecretPaths>() {
-            for path in &secrets.paths {
+            let mut matched = SecretPaths::default();
+            for rules in &secrets.rules {
+                let mut canonical = Vec::new();
+                for path in &rules.fields {
+                    rules.collect(Some(input), path, &mut canonical, &mut matched);
+                }
+            }
+            for path in secrets.paths.iter().chain(&matched.paths) {
                 forget(input, path);
+            }
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+struct RuleSecrets {
+    fields: Vec<Vec<Segment>>,
+    aliases: BTreeMap<Vec<String>, Vec<String>>,
+}
+
+pub(super) fn remember_rule_secrets(
+    request: &mut Request,
+    rules: &RuleSet,
+    data: &Data,
+) -> ValidationResult<()> {
+    let mut secrets = RuleSecrets::default();
+    for (field, rules) in &rules.fields {
+        if rules.iter().any(|rule| {
+            matches!(
+                rule.0,
+                Kind::DefaultPassword
+                    | Kind::Password(_)
+                    | Kind::PasswordBytes
+                    | Kind::CurrentPassword(_)
+            )
+        }) {
+            secrets.fields.push(path::parse(field)?);
+        }
+    }
+    if !secrets.fields.is_empty() {
+        for (field, aliases) in &rules.aliases {
+            secrets
+                .aliases
+                .insert(literal_keys(field)?, aliases.clone());
+        }
+        for (field, alias) in data.submitted_renames() {
+            let aliases = secrets.aliases.entry(literal_keys(field)?).or_default();
+            if !aliases.iter().any(|candidate| candidate == alias) {
+                aliases.push(alias.to_owned());
+            }
+        }
+        SecretPaths {
+            rules: vec![secrets],
+            ..Default::default()
+        }
+        .remember(request);
+    }
+    Ok(())
+}
+
+fn literal_keys(path: &str) -> ValidationResult<Vec<String>> {
+    path::parse(path)?
+        .into_iter()
+        .map(|segment| match segment {
+            Segment::Key(key) => Ok(key),
+            Segment::Any => Err(ValidationError::InvalidPath),
+        })
+        .collect()
+}
+
+impl RuleSecrets {
+    fn collect(
+        &self,
+        value: Option<&Value>,
+        path: &[Segment],
+        canonical: &mut Vec<String>,
+        paths: &mut SecretPaths,
+    ) {
+        match path.split_first() {
+            None => paths.mark_password(),
+            Some((Segment::Key(key), remaining)) => {
+                canonical.push(key.clone());
+                if let Some(Value::Object(fields)) = value {
+                    let aliases: Vec<_> = self
+                        .aliases
+                        .get(canonical)
+                        .into_iter()
+                        .flatten()
+                        .map(String::as_str)
+                        .collect();
+                    paths.field(fields, key, &aliases, false, |value, paths| {
+                        self.collect(value, remaining, canonical, paths);
+                    });
+                } else if let Some(Value::Array(items)) = value
+                    && let Ok(index) = key.parse::<usize>()
+                    && let Some(item) = items.get(index)
+                {
+                    paths.visit(key.clone(), |paths| {
+                        self.collect(Some(item), remaining, canonical, paths);
+                    });
+                }
+                canonical.pop();
+            }
+            Some((Segment::Any, remaining)) => {
+                paths.each(value, |value, paths| {
+                    canonical.push(paths.prefix.last().expect("已进入集合项").clone());
+                    self.collect(value, remaining, canonical, paths);
+                    canonical.pop();
+                });
             }
         }
     }

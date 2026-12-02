@@ -7,8 +7,8 @@ use openrust::{
     hash::{HashOptions, MAX_PASSWORD_BYTES, Password},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::RedirectOptions,
-    support::facades::{Hash, Redirect, Route},
-    validation::Valid,
+    support::facades::{Hash, Redirect, Route, Validator},
+    validation::{Data, PasswordRule, Rule, Rules, Valid},
 };
 use serde_json::{Value, json};
 
@@ -93,12 +93,43 @@ fn update(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
                 request.flash().await?;
                 Ok(Response::empty(StatusCode::NO_CONTENT))
             }
-            _ => Ok(Redirect::to("/form", RedirectOptions::default())?
-                .with_input(request, None)
-                .await?
-                .into()),
+            _ => {
+                let redirect = Redirect::to("/form", RedirectOptions::default())?
+                    .with_input(request, None)
+                    .await?;
+                Ok(mark_accepted(redirect.into()))
+            }
         }
     })
+}
+
+fn dynamic_update(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let mut rules = Rules::new().field("display", [Rule::required()]);
+        if request.route("mode") != Some("plain") {
+            rules = rules
+                .field("access", [Rule::password()])
+                .alias("access", "old_key")
+                .alias("access", "spare.key")
+                .field("profiles.*.access", [PasswordRule::min(1)])
+                .alias("profiles", "legacy_profiles")
+                .alias("profiles.0.access", "old_data");
+        }
+        let mut validator = Validator::make(Data::from_request(request).await?, rules.try_into()?)?;
+        validator.stop_on_first_failure(true);
+        validator.validate_request(request).await?;
+        let redirect = Redirect::to("/form", RedirectOptions::default())?
+            .with_input(request, None)
+            .await?;
+        Ok(mark_accepted(redirect.into()))
+    })
+}
+
+fn mark_accepted(response: Response) -> Response {
+    response.header(
+        http::HeaderName::from_static("x-validator-accepted"),
+        http::HeaderValue::from_static("yes"),
+    )
 }
 
 async fn transport(
@@ -159,6 +190,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
                 .web(|| {
                     Route::get("/form", form)?;
                     Route::post("/update/{mode}", update)?;
+                    Route::post("/dynamic/{mode}", dynamic_update)?;
                     Ok(())
                 })
                 .api(|| {
@@ -269,6 +301,12 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
         };
         let response = request.send().await.unwrap();
         assert_eq!(response.status().as_u16(), status);
+        if status == 302 {
+            assert_eq!(
+                response.headers().contains_key("x-validator-accepted"),
+                data["display"] == "Ada"
+            );
+        }
         let cookie = session_cookie(&response);
         let (_, form) = get_form(&client, &base, Some(&cookie)).await;
         let old = &form["old"];
@@ -289,6 +327,50 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
             "{old}"
         );
         assert!(!old.to_string().contains("secret"));
+    }
+
+    let dynamic = json!({
+        "display": "Ada",
+        "old_key": "dynamic-secret",
+        "old_key_confirmation": "dynamic-secret",
+        "spare.key": "unused-secret",
+        "spare.key_confirmation": "unused-secret",
+        "profiles": [{"old_data":"member-secret", "old_data_confirmation":"member-secret", "label":"main"}],
+        "legacy_profiles": [{"access":"legacy-secret", "old_data":"alias-secret", "label":"previous"}]
+    });
+    for (mode, name, check_redaction) in [
+        ("password", "Ada", true),
+        ("password", "", true),
+        ("plain", "Ada", false),
+    ] {
+        let (cookie, form) = get_form(&client, &base, None).await;
+        let mut data = dynamic.clone();
+        data["display"] = name.into();
+        let response = client
+            .post(format!("{base}/dynamic/{mode}"))
+            .header("accept", "text/html")
+            .header("referer", format!("{base}/form"))
+            .header("cookie", &cookie)
+            .header("x-csrf-token", form["token"].as_str().unwrap())
+            .json(&data)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FOUND);
+        assert_eq!(
+            response.headers().contains_key("x-validator-accepted"),
+            name == "Ada"
+        );
+        let cookie = session_cookie(&response);
+        let (_, form) = get_form(&client, &base, Some(&cookie)).await;
+        let old = &form["old"];
+        if check_redaction {
+            assert!(!old.to_string().contains("secret"), "{old}");
+            assert_eq!(old["profiles"], json!([{"label":"main"}]));
+            assert_eq!(old["legacy_profiles"], json!([{"label":"previous"}]));
+        } else {
+            assert_eq!(old, &dynamic);
+        }
     }
 
     server.abort();

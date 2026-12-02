@@ -1528,6 +1528,8 @@ Register a typed `PasswordRule` with `with_services` to set the default for `#[v
 
 Use `hash::Password` for a password field. It reads a string, redacts its debug output and can be passed directly to the hash facade. Typed validation accepts at most 72 UTF-8 bytes. For old input, password and confirmation values are omitted after typed request validation or parsing, including values under submitted aliases and nested collection keys.
 
+Password rules resolved by the request validator also protect their submitted values when old input is flashed. Their confirmation fields and declared aliases are omitted, including when the validator stops on an earlier field.
+
 ```rust
 use openrust::{
     foundation::configuration::ApplicationBuilder,

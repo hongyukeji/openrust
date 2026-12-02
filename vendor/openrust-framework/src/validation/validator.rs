@@ -528,6 +528,9 @@ impl Validator {
         mut request: Option<&mut crate::http::Request>,
     ) -> ValidationResult<()> {
         self.ensure_compiled()?;
+        if let Some(request) = request.as_deref_mut() {
+            super::secret_paths::remember_rule_secrets(request, &self.rules, &self.data)?;
+        }
         self.result = None;
         self.errors = MessageBag::default();
         self.stopped_collections.clear();

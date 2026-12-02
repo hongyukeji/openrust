@@ -206,6 +206,10 @@ impl Data {
         }
     }
 
+    pub(super) fn submitted_renames(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.aliases.renamed()
+    }
+
     pub(super) fn error_key(&self, field: &str) -> String {
         self.aliases.error_key(field)
     }
