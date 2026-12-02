@@ -9,6 +9,7 @@ pub struct ValidationException {
     message: String,
     error_bag: Option<String>,
     redirect_target: Option<String>,
+    redirect: bool,
     status: crate::http::StatusCode,
 }
 
@@ -48,6 +49,7 @@ impl ValidationException {
             message,
             error_bag: None,
             redirect_target: None,
+            redirect: true,
             status: crate::http::StatusCode::UNPROCESSABLE_ENTITY,
         }
     }
@@ -68,6 +70,15 @@ impl ValidationException {
 
     pub(crate) fn redirect_target(&self) -> Option<&str> {
         self.redirect_target.as_deref()
+    }
+
+    pub(crate) fn render_inline(mut self) -> Self {
+        self.redirect = false;
+        self
+    }
+
+    pub(crate) fn should_redirect(&self) -> bool {
+        self.redirect
     }
 
     /// Selects the status used by the JSON validation response.

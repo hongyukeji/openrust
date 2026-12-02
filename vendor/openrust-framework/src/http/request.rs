@@ -77,7 +77,7 @@ pub struct Request {
     pub(crate) streaming_body_limit: Option<usize>,
     payload_input: Option<Result<input::Payload, input::InputFailure>>,
     form_input: Option<serde_json::Value>,
-    json_input: Option<Result<serde_json::Value, input::InputFailure>>,
+    json_input: Option<Result<input::JsonDocument, input::InputFailure>>,
     attributes: RequestAttributes,
     route_parameters: context::RouteParameters,
     pub(crate) route_models: RouteModels,

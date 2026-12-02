@@ -309,7 +309,7 @@ impl Request {
         if !json.is_object() && !json.is_array() {
             return Err(HttpError::InvalidRequest);
         }
-        self.json_input = Some(Ok(json));
+        self.json_input = Some(Ok(super::input::JsonDocument::Value(json)));
         Ok(())
     }
     pub fn server(&self, key: Option<&str>) -> serde_json::Value {

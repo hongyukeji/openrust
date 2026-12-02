@@ -47,6 +47,22 @@ pub(super) enum RawBody {
     Failed(InputFailure),
 }
 
+pub(super) enum JsonDocument {
+    Empty,
+    Value(Value),
+}
+
+impl JsonDocument {
+    fn input_value(&self) -> Result<&Value, HttpError> {
+        static EMPTY: Value = Value::Array(Vec::new());
+        match self {
+            Self::Empty | Self::Value(Value::Null) => Ok(&EMPTY),
+            Self::Value(value) if value.is_object() || value.is_array() => Ok(value),
+            Self::Value(_) => Err(HttpError::InvalidRequest),
+        }
+    }
+}
+
 pub(super) struct Payload {
     fields: Value,
     file_indices: Value,
@@ -125,7 +141,13 @@ impl Request {
         let query = self.query(None).ok().flatten().unwrap_or_else(empty);
         let fields = match self.input_source().ok()? {
             InputSource::Query => return Some(query),
-            InputSource::Json => self.json_input.as_ref()?.as_ref().ok()?,
+            InputSource::Json => self
+                .json_input
+                .as_ref()?
+                .as_ref()
+                .ok()?
+                .input_value()
+                .ok()?,
             InputSource::Form => match self.form_input.as_ref() {
                 Some(fields) => fields,
                 None => &self.payload_input.as_ref()?.as_ref().ok()?.fields,
@@ -623,12 +645,28 @@ impl Request {
     }
 
     async fn json_values(&mut self) -> Result<&Value, HttpError> {
+        self.json_document().await?.input_value()
+    }
+
+    async fn json_document(&mut self) -> Result<&JsonDocument, HttpError> {
         if self.json_input.is_none() {
             let bytes = self.body_bytes().await?;
             self.json_input = Some(parse_json(&bytes));
         }
         let value = self.json_input.as_ref().expect("JSON input initialized");
         value.as_ref().map_err(|error| HttpError::from(*error))
+    }
+
+    pub(crate) async fn json_body_value(&mut self) -> Result<&Value, HttpError> {
+        match self.json_document().await? {
+            JsonDocument::Value(value) => Ok(value),
+            JsonDocument::Empty => Err(HttpError::InvalidRequest),
+        }
+    }
+
+    pub(crate) fn has_json_content_type(&self) -> bool {
+        self.media_type()
+            .is_ok_and(|media| media == "application/json" || media.ends_with("+json"))
     }
 
     /// 从正文缓存收集验证字段，不复制字段值或把查询参数并入正文。
@@ -849,11 +887,21 @@ impl Request {
         let mut query = self.query_values()?.clone();
         transform(&mut query)?;
         if self.streaming_body_limit.is_none() && !matches!(source, InputSource::Query) {
-            let mut body = self.source_values(source).await?.clone();
-            transform(&mut body)?;
             match source {
-                InputSource::Json => self.json_input = Some(Ok(body)),
-                InputSource::Form => self.form_input = Some(body),
+                InputSource::Json => {
+                    if let JsonDocument::Value(value @ (Value::Object(_) | Value::Array(_))) =
+                        self.json_document().await?
+                    {
+                        let mut value = value.clone();
+                        transform(&mut value)?;
+                        self.json_input = Some(Ok(JsonDocument::Value(value)));
+                    }
+                }
+                InputSource::Form => {
+                    let mut body = self.source_values(source).await?.clone();
+                    transform(&mut body)?;
+                    self.form_input = Some(body);
+                }
                 InputSource::Query => unreachable!("body input source"),
             }
         }
@@ -930,15 +978,13 @@ async fn collect(body: Body, limit: usize) -> Result<Bytes, InputFailure> {
     Ok(combined.map_or(first, Bytes::from))
 }
 
-fn parse_json(raw: &[u8]) -> Result<Value, InputFailure> {
+fn parse_json(raw: &[u8]) -> Result<JsonDocument, InputFailure> {
     if raw.iter().all(u8::is_ascii_whitespace) {
-        return Ok(empty());
+        return Ok(JsonDocument::Empty);
     }
-    match serde_json::from_slice(raw).map_err(|_| InputFailure::Invalid)? {
-        value @ (Value::Array(_) | Value::Object(_)) => Ok(value),
-        Value::Null => Ok(empty()),
-        _ => Err(InputFailure::Invalid),
-    }
+    serde_json::from_slice(raw)
+        .map(JsonDocument::Value)
+        .map_err(|_| InputFailure::Invalid)
 }
 
 async fn parse_multipart(

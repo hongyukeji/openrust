@@ -61,6 +61,26 @@ OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。預�
 
 `APP_REQUEST_FIELD_LIMIT` 預設為 1024，分別限制查詢字串、URL 編碼表單和 multipart 表單中的欄位數。multipart 檔案部分計入欄位數。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 預設每個 multipart 文字部分為 1 MiB，以位元組計。超出上限會傳回 HTTP 413。對應的應用程式設定鍵為 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 
+### 型別化 JSON 本文 {#typed-json-bodies}
+
+用 `Json<T>` 作為處理器的最後一個參數，解析 JSON 本文。回傳 `Json(value)` 即可送出 JSON 回應。路由參數和注入的服務可以放在本文參數前面。
+
+```rust
+use openrust::prelude::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+struct Post {
+    title: String,
+}
+
+async fn store(Json(post): Json<Post>) -> Json<Post> {
+    Json(post)
+}
+```
+
+`Json<T>` 接受 `application/json` 和以 `+json` 結尾的媒體型別。JSON 本文缺少或語法無效會回傳 400，大小超出上限會回傳 413，媒體型別不支援會回傳 415。本文與 `T` 不相符時，會回傳 422 和第一個解析錯誤，能定位時會附上欄位路徑。已有請求物件時，可用 `request.json_as::<T>().await?` 直接讀取 JSON 本文。兩個入口都支援物件、陣列和純量值，且讀取時不合併查詢參數。
+
 ### 型別化輸入
 
 用 `request.integer("page").await?`、`request.float("price").await?`、`request.boolean("remember").await?` 或 `request.string("name").await?` 讀取。缺少值時分別使用 `0`、`0.0`、`false` 和空字串。自訂預設值用 `integer_or("page", 1)`、`float_or("price", 1.25)`、`boolean_or("remember", true)` 或 `string_or("name", "訪客")`，再加 `.await?`。明確的 null 不會被一般預設值取代，而是依原有規則轉換。

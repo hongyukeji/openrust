@@ -21,3 +21,18 @@
 下一批核对读取正文的 `Json<T>`、`Valid<T>` 和 `ValidRequest<T>` 以及授权先于解析。字段解码、多个错误汇总、查询和转换、声明式嵌套、数据库字段符号与模型填充分别验收。当前 `Request::validate(rules)` 已有公开消费者，类型化调用的兼容入口仍待裁决。
 
 原始证据保存在 `target/tmp/lr02-declared-validation/`。
+
+## 类型化 JSON 正文
+
+同一固定框架对照 `crates/http/src/http/json.rs`、`crates/http/src/validation/request.rs`、`tests/http.rs` 和 `tests/validation_transforms.rs`。应用可用 `Json<T>` 读取正文或生成响应，并将正文参数放在 `Params<T>`、`Inject<T>` 等部件之后。该参数复用路由底座、实际请求、正文上限和错误处理。独立 Axum 可通过 `FromRequest` 与 `IntoResponse` 使用相同类型。
+
+- `Request::json_as<T>()` 异步读取正文。已发布的 `Request::json(key)` 签名和对象／数组输入语义继续可用。共享的解析缓存额外保存标量与明确的 null，空正文在类型化入口仍报 400。
+- 类型化参数接受 `application/json` 与结构化 `+json` 后缀。可复用已处理的正文，查询参数不参与反序列化。根标量保持原值。集合继续经过现有应用的输入中间件，固定版 JSON 数组变换细节随 `FromInput` 和字段转换核对。
+- 普通处理器从合并的输入袋读取标量 JSON 时仍报 400。全局输入清理可以读取完整 JSON 语法，因此忽略正文的处理器可以自行决定是否接受标量。
+- 解码失败使用 422 和字段路径。浏览器请求直接渲染 422，既有表单验证重定向保持原样。当前普通 Serde 消费者报告首个解码错误，固定版 `FromInput` 继续追踪字段转换、错误汇总和类型化密码字段。
+
+实际 TCP 验证了对象、中间件归一化、数组、数字、字符串和 null，组合路由参数及注入服务，验证语法错误 400、正文超限 413、媒体类型 415、类型或缺失字段 422、序列化失败 500。独立 Axum 消费者及实际 Artisan `route:list --json` 同时通过。最终请求、正文上限、请求门面、服务发现及验证回归共 61 项通过。
+
+未改 JSON 的父提交 `d0117177a` 复现 25 项相同的请求测试失败。通用请求夹具补上应用语言，并用无组路由验证请求／响应行为，仅给模型查找路由明确加绑定中间件。类型化 JSON 单独验收了带会话的 Web 422。三语正文、站点构建、新锚点和 12 项浏览器检查通过。`rustfmt --check` 和范围 Clippy 通过，沿用独立验证批次记录的三个既有框架 lint 排除。
+
+原始证据保存在 `target/tmp/lr02-typed-json/`。

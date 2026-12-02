@@ -1,0 +1,258 @@
+use std::{collections::BTreeMap, net::SocketAddr, sync::Arc, time::Duration};
+
+use openrust::{
+    contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
+    foundation::{
+        configuration::{ApplicationBuilder, Routing},
+        http::Kernel,
+    },
+    prelude::*,
+    testing::TestApp,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+    time::timeout,
+};
+
+#[derive(Deserialize, Serialize)]
+struct Post {
+    title: String,
+}
+
+struct Prefix(&'static str);
+
+async fn typed(
+    Params(id): Params<u32>,
+    prefix: Inject<Prefix>,
+    Json(post): Json<Post>,
+) -> Json<Value> {
+    Json(json!({"id": id, "title": format!("{}{}", prefix.0, post.title)}))
+}
+
+async fn typed_batch(Json(posts): Json<Vec<Post>>) -> Json<Vec<Post>> {
+    Json(posts)
+}
+
+async fn scalar(Json(value): Json<Option<String>>) -> Json<Option<String>> {
+    Json(value)
+}
+
+fn direct(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let typed: u32 = request.json_as().await?;
+        assert!(matches!(
+            request.json(None).await,
+            Err(HttpError::InvalidRequest)
+        ));
+        Ok(Json(json!({ "number": typed })))
+    })
+}
+
+fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.post("/posts/{id}", typed)?;
+    router.post("/batch", typed_batch)?;
+    router.post("/scalar", scalar)?;
+    router.post("/direct", direct)?;
+    router.get("/broken", || async { Json(BTreeMap::from([((1, 2), 3)])) })?;
+    Ok(())
+}
+
+fn web(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.post("/web", typed_batch)?;
+    Ok(())
+}
+
+fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder
+        .with_config(|_, _| {
+            Ok([
+                (
+                    "app".into(),
+                    json!({
+                        "env": "testing", "locale": "en", "url": "http://localhost",
+                        "key": "a".repeat(32), "request_body_limit": 128
+                    }),
+                ),
+                (
+                    "session".into(),
+                    json!({
+                        "driver": "array", "cookie": "typed_json_session", "lottery": [0, 100]
+                    }),
+                ),
+            ]
+            .into())
+        })
+        .registered(|application| {
+            application
+                .container()
+                .instance(Arc::new(Prefix("Post: ")))?;
+            Ok(())
+        })
+        .with_routing(Routing::default().api(api).web(web))
+}
+
+async fn exchange(address: SocketAddr, request: &str) -> String {
+    timeout(Duration::from_secs(5), async {
+        let mut socket = TcpStream::connect(address).await.unwrap();
+        socket.write_all(request.as_bytes()).await.unwrap();
+        let mut response = String::new();
+        socket.read_to_string(&mut response).await.unwrap();
+        response
+    })
+    .await
+    .expect("TCP response")
+}
+
+async fn post(address: SocketAddr, path: &str, media: &str, body: &str, status: u16) -> String {
+    let accept = if path == "/web" {
+        "text/html"
+    } else {
+        "application/json"
+    };
+    let wire = format!(
+        "POST {path} HTTP/1.1\r\nHost: {address}\r\nSec-Fetch-Site: same-origin\r\nAccept: {accept}\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    let response = exchange(address, &wire).await;
+    assert!(
+        response.starts_with(&format!("HTTP/1.1 {status} ")),
+        "{response}"
+    );
+    response
+}
+
+fn json_body(response: &str) -> Value {
+    assert!(
+        response.contains("\r\ncontent-type: application/json"),
+        "{response}"
+    );
+    serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+#[tokio::test]
+async fn typed_json_uses_the_application_pipeline_and_real_transport() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let reply = post(
+        address,
+        "/api/posts/7?title=query",
+        "Application/Problem+JSON; charset=utf-8",
+        r#"{"title":"  Hello  "}"#,
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&reply), json!({"id": 7, "title": "Post: Hello"}));
+    let reply = post(
+        address,
+        "/api/batch",
+        "application/json",
+        r#"[{"title":"One"},{"title":"Two"}]"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!([{"title": "One"}, {"title": "Two"}])
+    );
+    let reply = post(
+        address,
+        "/api/scalar",
+        "application/json",
+        r#""hello""#,
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&reply), json!("hello"));
+    let reply = post(address, "/api/scalar", "application/json", "null", 200).await;
+    assert_eq!(json_body(&reply), Value::Null);
+    let reply = post(
+        address,
+        "/api/direct?number=99",
+        "application/json",
+        "17",
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&reply), json!({"number": 17}));
+    post(address, "/api/batch", "application/json", "{not json", 400).await;
+    post(address, "/api/scalar", "application/json", "", 400).await;
+    post(
+        address,
+        "/api/batch",
+        "application/x-www-form-urlencoded",
+        "title=hello",
+        415,
+    )
+    .await;
+    post(address, "/api/batch", "text/json", "[]", 415).await;
+    post(
+        address,
+        "/api/batch",
+        "application/json",
+        &" ".repeat(129),
+        413,
+    )
+    .await;
+    let reply = post(
+        address,
+        "/api/batch",
+        "application/json",
+        r#"[{"title":"One"},{"title":2}]"#,
+        422,
+    )
+    .await;
+    assert!(json_body(&reply)["errors"]["1.title"].is_array(), "{reply}");
+    let reply = post(address, "/api/posts/7", "application/json", "{}", 422).await;
+    assert!(json_body(&reply)["errors"]["title"].is_array(), "{reply}");
+    let reply = post(address, "/web", "application/json", "[{}]", 422).await;
+    assert!(!reply.contains("\r\nlocation:"), "{reply}");
+    let reply = exchange(
+        address,
+        &format!("GET /api/broken HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n"),
+    )
+    .await;
+    assert!(reply.starts_with("HTTP/1.1 500 "), "{reply}");
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+
+    let mut app = TestApp::create(build).unwrap();
+    let routes = app.artisan(["route:list", "--json"]).await;
+    routes.assert_successful();
+    assert!(routes.stdout.contains("api/posts/{id}"), "{routes:?}");
+}
+
+#[tokio::test]
+async fn json_is_also_a_native_axum_request_extractor() {
+    use axum::extract::FromRequest as _;
+    let request = http::Request::post("/")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"[{"title":"One"}]"#))
+        .unwrap();
+    let Json(posts) = Json::<Vec<Post>>::from_request(request, &()).await.unwrap();
+    assert_eq!(posts[0].title, "One");
+    let response = axum::response::IntoResponse::into_response(Json(posts));
+    assert_eq!(response.status(), StatusCode::OK);
+    let request = http::Request::post("/")
+        .header("content-type", "application/json")
+        .body(Body::from("{}"))
+        .unwrap();
+    let rejection = Json::<Post>::from_request(request, &())
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(rejection.status(), StatusCode::UNPROCESSABLE_ENTITY);
+}

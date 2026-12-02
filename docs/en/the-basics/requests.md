@@ -61,6 +61,26 @@ The kernel rejects a path with invalid UTF-8 after percent decoding with HTTP 40
 
 `APP_REQUEST_FIELD_LIMIT` defaults to 1024 fields and applies separately to the query string, URL-encoded form, and multipart form. Multipart file parts count toward the field limit. `APP_REQUEST_MULTIPART_TEXT_LIMIT` defaults to 1 MiB per multipart text part and measures bytes. Both limits return HTTP 413 when exceeded. Their application keys are `app.request_field_limit` and `app.request_multipart_text_limit`.
 
+### Typed JSON Bodies {#typed-json-bodies}
+
+Take `Json<T>` as the last handler argument to decode the JSON body. Return `Json(value)` to send a JSON response. Path parameters and injected services can precede the body argument.
+
+```rust
+use openrust::prelude::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+struct Post {
+    title: String,
+}
+
+async fn store(Json(post): Json<Post>) -> Json<Post> {
+    Json(post)
+}
+```
+
+`Json<T>` accepts `application/json` and media types ending in `+json`. An absent or malformed JSON body returns 400, an oversized body returns 413, and an unsupported media type returns 415. If the body does not fit `T`, the first decoding error returns as 422 with its field path when available. Use `request.json_as::<T>().await?` to read the JSON body directly from a request. Both entry points support objects, arrays and scalar values without merging query parameters.
+
 ### Typed Input Values
 
 Use `request.integer("page").await?`, `request.float("price").await?`, `request.boolean("remember").await?`, or `request.string("name").await?`. Missing values use `0`, `0.0`, `false`, and an empty string respectively. Custom defaults use `integer_or("page", 1)`, `float_or("price", 1.25)`, `boolean_or("remember", true)`, or `string_or("name", "Guest")`, followed by `.await?`. Defaults do not replace explicit null; ordinary conversions still apply to present values.

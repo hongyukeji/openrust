@@ -27,6 +27,9 @@ pub struct AdaptedResponse;
 #[doc(hidden)]
 pub struct InjectedResponse;
 
+#[doc(hidden)]
+pub struct BodyResponse;
+
 // Keeps fallible borrowed handlers returning Response on their original path.
 trait DirectOutput: Responsable {}
 
@@ -47,6 +50,7 @@ impl<T: Serialize + Send, const N: usize> DirectOutput for [T; N] {}
 impl<T: Serialize + Send> DirectOutput for Collection<T> {}
 impl DirectOutput for Fluent {}
 impl DirectOutput for RedirectResponse {}
+impl<T: Serialize + Send> DirectOutput for crate::http::Json<T> {}
 impl DirectOutput for crate::image::Image {}
 impl DirectOutput for crate::view::View {}
 
@@ -239,6 +243,102 @@ injected_handlers!(
     (A, B, C, D, E, F, G, H, I, J, K, L, M, N),
     (A, B, C, D, E, F, G, H, I, J, K, L, M, N, O),
     (A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P),
+);
+
+struct BodyOutputHandler<F, Arguments>(F, PhantomData<fn() -> Arguments>);
+
+trait BodyArgument: Send + Sized + 'static {
+    fn resolve(request: &mut Request) -> impl Future<Output = Result<Self, HttpError>> + Send;
+}
+
+impl<T: DeserializeOwned + Send + 'static> BodyArgument for crate::http::Json<T> {
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        Self::from_body(request).await
+    }
+}
+
+macro_rules! body_handlers {
+    ($(($($part:ident : $arg:ident),*)),+ $(,)?) => {$(
+        impl<Action, Fut, T, Body, $($part,)*>
+            IntoRouteHandler<(BodyResponse, ($($part,)* Body,), Fut, T)> for Action
+        where
+            Action: Fn($($part,)* Body) -> Fut + Send + Sync + 'static,
+            Fut: Future<Output = T> + Send,
+            T: Output,
+            Body: BodyArgument,
+            $($part: RouteDependency,)*
+        {
+            fn routing_identity(&self) -> Option<HandlerId> {
+                Some(HandlerId::of_type::<Self>())
+            }
+
+            fn into_route_handler(self) -> Arc<dyn Handler> {
+                Arc::new(BodyOutputHandler::<Action, ($($part,)* Body,)>(self, PhantomData))
+            }
+        }
+
+        impl<Action, Fut, T, Body, $($part,)*> Handler
+            for BodyOutputHandler<Action, ($($part,)* Body,)>
+        where
+            Action: Fn($($part,)* Body) -> Fut + Send + Sync,
+            Fut: Future<Output = T> + Send,
+            T: Output,
+            Body: BodyArgument,
+            $($part: RouteDependency,)*
+        {
+            fn handle<'a>(
+                &'a self,
+                request: &'a mut Request,
+            ) -> HttpFuture<'a, Result<Response, HttpError>> {
+                Box::pin(async {
+                    body_handlers!(@resolve request; $($part : $arg),*);
+                    let body = Body::resolve(request).await?;
+                    let output = request.with_container(async {
+                        (self.0)($($arg,)* body).await
+                    }).await;
+                    output.respond(request).await
+                })
+            }
+        }
+    )+};
+    (@resolve $request:ident;) => {};
+    (@resolve $request:ident; $($part:ident : $arg:ident),+) => {
+        let parameters = if $($part::NEEDS_PARAMETERS)||+ {
+            $request.extensions().get::<MatchedParameters>().cloned()
+        } else {
+            None
+        };
+        let ($($arg,)+) = $request.with_container(async {
+            let dependencies = RouteDependencies {
+                container: if $($part::NEEDS_CONTAINER)||+ {
+                    current_container()
+                } else {
+                    None
+                },
+                parameters,
+            };
+            Ok::<_, HttpError>(($($part::resolve(&dependencies).await?,)+))
+        }).await?;
+    };
+}
+
+body_handlers!(
+    (),
+    (A: a),
+    (A: a, B: b),
+    (A: a, B: b, C: c),
+    (A: a, B: b, C: c, D: d),
+    (A: a, B: b, C: c, D: d, E: e),
+    (A: a, B: b, C: c, D: d, E: e, F: f),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m, N: n),
+    (A: a, B: b, C: c, D: d, E: e, F: f, G: g, H: h, I: i, J: j, K: k, L: l, M: m, N: n, O: o),
 );
 
 struct BorrowedOutputHandler<F>(F);

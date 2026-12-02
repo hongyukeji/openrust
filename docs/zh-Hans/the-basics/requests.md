@@ -61,6 +61,26 @@ OpenRust 成功读取正文后保留原始字节，供后续读取。默认上�
 
 `APP_REQUEST_FIELD_LIMIT` 默认 1024，分别限制查询字符串、URL 编码表单和 multipart 表单中的字段数。multipart 文件部分计入字段数。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 默认每个 multipart 文本部分 1 MiB，以字节计。超限时返回 HTTP 413。对应的应用配置键为 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 
+### 类型化 JSON 正文 {#typed-json-bodies}
+
+用 `Json<T>` 作为处理器的最后一个参数，解析 JSON 正文。返回 `Json(value)` 即可发送 JSON 响应。路由参数和注入的服务可以放在正文参数前面。
+
+```rust
+use openrust::prelude::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize)]
+struct Post {
+    title: String,
+}
+
+async fn store(Json(post): Json<Post>) -> Json<Post> {
+    Json(post)
+}
+```
+
+`Json<T>` 接受 `application/json` 和以 `+json` 结尾的媒体类型。JSON 正文缺失或语法无效返回 400，大小超限返回 413，媒体类型不支持返回 415。正文与 `T` 不匹配时，返回 422 和首个解析错误，能定位时会带上字段路径。已有请求对象时，可用 `request.json_as::<T>().await?` 直接读取 JSON 正文。两个入口均支持对象、数组和标量值，且读取时不合并查询参数。
+
 ### 类型化输入
 
 用 `request.integer("page").await?`、`request.float("price").await?`、`request.boolean("remember").await?` 或 `request.string("name").await?` 读取。缺失时分别使用 `0`、`0.0`、`false` 和空字符串。自定义默认值用 `integer_or("page", 1)`、`float_or("price", 1.25)`、`boolean_or("remember", true)` 或 `string_or("name", "访客")`，再加 `.await?`。显式 null 不会被普通默认值替换，而是按原有规则转换。

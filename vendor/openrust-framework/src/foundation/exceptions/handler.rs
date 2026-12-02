@@ -203,7 +203,7 @@ impl Handler {
         }
         let json = self.renders_json(request, &exception);
         let redirect = match error.for_rendering() {
-            HttpError::Validation(validation) if !json => {
+            HttpError::Validation(validation) if !json && validation.should_redirect() => {
                 super::validation_redirect::response(request, validation, config).await
             }
             _ => None,

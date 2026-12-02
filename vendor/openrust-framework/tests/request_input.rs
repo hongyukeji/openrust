@@ -713,9 +713,15 @@ async fn start_with(
     configure: impl FnOnce(ApplicationBuilder) -> ApplicationBuilder,
 ) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     let app = configure(Application::configure(root))
-        .with_config(|base, _| Ok([("probe".into(), json!({"file_root": base}))].into()))
+        .with_config(|base, _| {
+            Ok([
+                ("app".into(), json!({"locale": "en"})),
+                ("probe".into(), json!({"file_root": base})),
+            ]
+            .into())
+        })
         .with_providers(vec![Box::new(Provider(label))])
-        .with_routing(Routing::default().web(|| {
+        .with_routing(Routing::default().routes(|| {
             Route::get("/negotiation", negotiate)?;
             Route::get("/path-encoding/{value}", path_encoding)?;
             Route::r#match(
@@ -832,10 +838,14 @@ async fn start_with(
                     Ok((context.value() != "gone").then(|| format!("model:{}", context.value())))
                 })
             })?;
-            Route::r#match(
+            Route::match_with(
                 &[Method::GET, Method::POST],
                 "/dynamic/{slug}/{model}",
                 dynamic_input,
+                |route| {
+                    route.middleware(Arc::new(openrust::routing::middleware::SubstituteBindings));
+                    Ok(())
+                },
             )?;
             Route::r#match(&[Method::PATCH], "/native-input", native_input)?;
             Route::get("/native/sync", || NativeResponse::new(Body::from("sync")))?;

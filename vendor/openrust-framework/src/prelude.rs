@@ -3,8 +3,8 @@
 pub use crate::container::Inject;
 pub use crate::foundation::Application;
 pub use crate::http::{
-    Body, HttpError, HttpFuture, Redirect, RedirectResponse, Request, Response, ResponseOutput,
-    StatusCode,
+    Body, HttpError, HttpFuture, Json, Redirect, RedirectResponse, Request, Response,
+    ResponseOutput, StatusCode,
 };
 pub use crate::routing::{Params, Router};
 pub use crate::session::Session;

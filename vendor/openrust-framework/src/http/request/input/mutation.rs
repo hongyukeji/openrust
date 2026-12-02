@@ -129,7 +129,7 @@ impl Request {
 
     fn install_input(&mut self, source: InputSource, input: Value) {
         match source {
-            InputSource::Json => self.json_input = Some(Ok(input)),
+            InputSource::Json => self.json_input = Some(Ok(super::JsonDocument::Value(input))),
             InputSource::Query => self.query_input = Some(input),
             InputSource::Form => self.form_input = Some(input),
         }
