@@ -171,10 +171,14 @@ fn collection_rules(rules: Rules) -> Rules {
     rules
         .nested::<Line>("primary")
         .each::<Line>("lines")
+        .label("lines", "line items")
+        .invalid("lines", "Submit :attribute as a list.")
         .each_value("lines", [Rule::required()])
         .each::<Line>("translated")
         .keyed("translated")
         .nullable_items("translated")
+        .item_label("translated", "translation")
+        .item_invalid("translated", "Submit :attribute as an object.")
         .each_value("tags", [Rule::string().message("Invalid :attribute.")])
         .item_label("tags", "tag")
         .field("tags", [Rule::bail(), Rule::max_items(2)])
@@ -240,11 +244,47 @@ async fn collection_rules_use_typed_children_and_submitted_list_and_map_keys() {
     let errors = error.errors().messages();
     assert_eq!(errors["tags.0"], ["Invalid tag."]);
     assert!(errors.contains_key("lines") && errors.contains_key("translated"));
+    assert_eq!(errors["lines"], ["Submit line items as a list."]);
     let misconfigured = Rules::new().nullable_items("tags");
     assert!(matches!(
         misconfigured.validate(valid.as_object().unwrap()).await,
         Err(ValidationError::InvalidRule)
     ));
+}
+
+#[tokio::test]
+async fn shape_messages_keep_explicit_rule_errors_and_hint_named_positions() {
+    let rules = Rules::new()
+        .field(
+            "primary",
+            [Rule::array().message("This explicit array rule failed.")],
+        )
+        .nested::<Line>("primary")
+        .invalid("primary", "The shape rule would also fail.")
+        .each::<Line>("lines")
+        .item_label("lines", "line")
+        .item_invalid("lines", "Correct :attribute at position :position.")
+        .nested::<Line>("nullable")
+        .nullable("nullable")
+        .invalid("nullable", "A nullable object is valid.");
+    let input = json!({
+        "primary": "x",
+        "lines": [4, null, {"displaySku":""}],
+        "nullable": null,
+    });
+    let Err(ValidationError::Invalid(error)) = rules.validate(input.as_object().unwrap()).await
+    else {
+        panic!("应返回显式规则和项目形状错误");
+    };
+    let errors = error.errors().messages();
+    assert_eq!(errors["primary"], ["This explicit array rule failed."]);
+    assert_eq!(errors["lines.0"], ["Correct line at position 1."]);
+    assert!(errors["lines.1"][0].contains("required"), "{errors:?}");
+    assert!(
+        errors["lines.2.displaySku"][0].contains("SKU"),
+        "{errors:?}"
+    );
+    assert!(!errors.contains_key("nullable"));
 }
 
 #[openrust::input]
@@ -313,6 +353,21 @@ async fn collection_rule_extensions_apply_over_real_http() {
     for key in ["lines.0.displaySku", "translated.en", "tags.0"] {
         assert!(body["errors"][key].is_array(), "{key}: {body}");
     }
+    assert_eq!(
+        body["errors"]["translated.en"],
+        json!(["Submit translation as an object."])
+    );
+    let response = post()
+        .json(&json!({"source":"http", "lines":{"named":{"displaySku":"A"}}}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(
+        body["errors"]["lines"],
+        json!(["Submit line items as a list."])
+    );
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
     app.artisan(["route:list", "--json"])

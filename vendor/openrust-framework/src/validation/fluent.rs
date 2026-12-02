@@ -18,11 +18,13 @@ pub struct Rules {
 struct FieldRules {
     rules: Vec<Rule>,
     label: Option<String>,
+    invalid: Option<String>,
     aliases: Vec<String>,
     children: Option<Children>,
     item_rules: Vec<Rule>,
     has_each_values: bool,
     item_label: Option<String>,
+    item_invalid: Option<String>,
     keyed: bool,
     nullable_items: bool,
 }
@@ -57,23 +59,36 @@ impl Shape {
         }
     }
 
-    pub(super) fn failure(self, value: Option<&Value>, nullable: bool) -> Option<RuleFailure> {
+    fn rule(self, invalid: Option<&str>) -> Rule {
+        Rule::new(Kind::DeclaredShape(self, invalid.map(std::sync::Arc::from)))
+    }
+
+    pub(super) fn failure(
+        self,
+        value: Option<&Value>,
+        nullable: bool,
+        invalid: Option<&str>,
+    ) -> Option<RuleFailure> {
         let value = value?;
         if value.is_null() {
             return (!nullable).then(|| RuleFailure::new("validation.required"));
         }
-        (!self.accepts(value)).then(|| RuleFailure::new("validation.array"))
+        (!self.accepts(value)).then(|| {
+            let mut failure = RuleFailure::new(invalid.unwrap_or("validation.array"));
+            failure.translated = invalid.is_some();
+            failure
+        })
     }
 }
 
 impl FieldRules {
     fn child_rules(&self) -> ValidationResult<Vec<Rule>> {
         if let Some(Children::Object(rules)) = self.children {
-            if self.nullable_items || self.item_label.is_some() {
+            if self.nullable_items || self.item_label.is_some() || self.item_invalid.is_some() {
                 return Err(ValidationError::InvalidRule);
             }
             return Ok(vec![
-                Rule::new(Kind::DeclaredShape(Shape::Object)),
+                Shape::Object.rule(self.invalid.as_deref()),
                 object_rules(rules),
             ]);
         }
@@ -82,7 +97,7 @@ impl FieldRules {
             _ => None,
         };
         if !self.has_each_values && item_schema.is_none() {
-            if self.nullable_items || self.item_label.is_some() {
+            if self.nullable_items || self.item_label.is_some() || self.item_invalid.is_some() {
                 return Err(ValidationError::InvalidRule);
             }
             return Ok(Vec::new());
@@ -95,7 +110,7 @@ impl FieldRules {
             rules.push(display_label(label));
         }
         if let Some(schema) = item_schema {
-            rules.push(Rule::new(Kind::DeclaredShape(Shape::Object)));
+            rules.push(Shape::Object.rule(self.item_invalid.as_deref()));
             rules.push(object_rules(schema));
         }
         let shape = if self.keyed {
@@ -104,7 +119,7 @@ impl FieldRules {
             Shape::List
         };
         if rules.is_empty() {
-            return Ok(vec![Rule::new(Kind::DeclaredShape(shape))]);
+            return Ok(vec![shape.rule(self.invalid.as_deref())]);
         }
         include_descendants_in_bail(&mut rules);
         let each = Rule::for_each_context(move |context| {
@@ -115,7 +130,7 @@ impl FieldRules {
                 Ok(RuleSet::new())
             }
         });
-        Ok(vec![Rule::new(Kind::DeclaredShape(shape)), each.into()])
+        Ok(vec![shape.rule(self.invalid.as_deref()), each.into()])
     }
 }
 
@@ -218,6 +233,18 @@ impl Rules {
             .or_default()
             .aliases
             .push(alias.into());
+        self
+    }
+
+    /// 为对象或集合的形状错误指定消息。
+    pub fn invalid(mut self, name: impl Into<String>, message: impl Into<String>) -> Self {
+        self.additions.entry(name.into()).or_default().invalid = Some(message.into());
+        self
+    }
+
+    /// 为集合中的对象项指定形状错误消息。
+    pub fn item_invalid(mut self, name: impl Into<String>, message: impl Into<String>) -> Self {
+        self.additions.entry(name.into()).or_default().item_invalid = Some(message.into());
         self
     }
 

@@ -100,8 +100,15 @@ async fn message_placeholders_run_over_real_http_with_default_and_explicit_input
     let fixture = fixture();
     for preserve_empty in [true, false] {
         let root = tempfile::tempdir().unwrap();
-        let mut builder =
-            Application::configure(root.path().to_owned()).with_routing(Routing::new(routes));
+        let mut builder = Application::configure(root.path().to_owned())
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({"locale": "en", "supported_locales": []}),
+                )]
+                .into())
+            })
+            .with_routing(Routing::new(routes));
         if preserve_empty {
             builder = builder.with_middleware(|middleware| {
                 middleware.convert_empty_strings_to_null(|_| true);

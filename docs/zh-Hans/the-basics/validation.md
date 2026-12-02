@@ -192,6 +192,31 @@ let input = serde_json::from_value(serde_json::json!({
 rules.validate(&input).await?;
 ```
 
+### 对象和集合的形状错误文案 {#fluent-invalid-messages}
+
+用 `invalid` 设置对象或集合的形状错误提示。用 `item_invalid` 设置集合项需要对象时的提示。可用 `:attribute` 引用显示名。显式规则失败时保留该规则的消息。类型化字段的 Serde 解码错误可用字段上的 `#[validate(invalid = "...")]` 自定义。
+
+```rust
+use openrust::validation::Rules;
+
+#[openrust::input]
+struct ShipmentLine {
+    #[validate(required)]
+    sku: String,
+}
+
+let rules = Rules::new()
+    .each::<ShipmentLine>("items")
+    .label("items", "shipment items")
+    .invalid("items", "Send :attribute as a list.")
+    .item_label("items", "shipment item")
+    .item_invalid("items", "Send each :attribute as an object.");
+let input = serde_json::from_value(serde_json::json!({
+    "items": [{"sku": "A12"}]
+}))?;
+rules.validate(&input).await?;
+```
+
 ### 请求可以省略的字段 {#fields-a-request-may-leave-out}
 
 部分更新使用 `Sometimes<T>`。未提交的字段是 `Sometimes::Missing`，包括 `required` 在内的规则都会跳过。提交的字段是 `Sometimes::Present(value)`，按原规则验证。

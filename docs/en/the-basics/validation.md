@@ -192,6 +192,31 @@ let input = serde_json::from_value(serde_json::json!({
 rules.validate(&input).await?;
 ```
 
+### Messages for an invalid object or collection {#fluent-invalid-messages}
+
+Use `invalid` to replace the message for an invalid object or collection shape. Use `item_invalid` when a collection entry must be an object. A label is available through `:attribute`. Rules that explicitly reject a value keep their own messages. To customize a Serde decoding error on a typed input field, declare `#[validate(invalid = "...")]` on that field.
+
+```rust
+use openrust::validation::Rules;
+
+#[openrust::input]
+struct ShipmentLine {
+    #[validate(required)]
+    sku: String,
+}
+
+let rules = Rules::new()
+    .each::<ShipmentLine>("items")
+    .label("items", "shipment items")
+    .invalid("items", "Send :attribute as a list.")
+    .item_label("items", "shipment item")
+    .item_invalid("items", "Send each :attribute as an object.");
+let input = serde_json::from_value(serde_json::json!({
+    "items": [{"sku": "A12"}]
+}))?;
+rules.validate(&input).await?;
+```
+
 ### Fields a request may leave out {#fields-a-request-may-leave-out}
 
 Use `Sometimes<T>` for partial updates. If a field is left out, it is `Sometimes::Missing` and its rules are skipped, including `required`. A submitted field is `Sometimes::Present(value)`; its rules run normally.
