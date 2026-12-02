@@ -94,6 +94,7 @@
     "string": ":attribute 不能大于 :max 个字符。"
   },
   "max_digits": ":attribute 不能超过 :max 位数。",
+  "max_bytes": ":attribute 不能超过 :max 个字节。",
   "mimes": ":attribute 必须是一个 :values 类型的文件。",
   "mimetypes": ":attribute 必须是一个 :values 类型的文件。",
   "min": {

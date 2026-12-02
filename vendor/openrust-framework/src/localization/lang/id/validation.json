@@ -91,6 +91,7 @@
     "string": ":Attribute maksimal berisi :max karakter."
   },
   "max_digits": ":Attribute tidak boleh memiliki lebih dari :max digit.",
+  "max_bytes": "Kolom :attribute tidak boleh melebihi :max byte.",
   "mimes": ":Attribute harus berupa berkas berjenis: :values.",
   "mimetypes": ":Attribute harus berupa berkas berjenis: :values.",
   "min": {

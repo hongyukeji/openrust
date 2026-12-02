@@ -11,21 +11,24 @@ impl Request {
     /// Flashes the current input for the next request.
     pub async fn flash(&mut self) -> Result<(), HttpError> {
         self.session()?;
-        let input = self.input(None).await?.unwrap_or_else(empty);
+        let mut input = self.input(None).await?.unwrap_or_else(empty);
+        self.remove_validation_secrets(&mut input);
         Ok(self.session_mut()?.flash_input(input)?)
     }
 
     /// Flashes only the selected input paths.
     pub async fn flash_only(&mut self, keys: &[&str]) -> Result<(), HttpError> {
         self.session()?;
-        let input = self.only_input(keys).await?;
+        let mut input = self.only_input(keys).await?;
+        self.remove_validation_secrets(&mut input);
         Ok(self.session_mut()?.flash_input(input)?)
     }
 
     /// Flashes the current input except for the supplied paths.
     pub async fn flash_except(&mut self, keys: &[&str]) -> Result<(), HttpError> {
         self.session()?;
-        let input = self.except_input(keys).await?;
+        let mut input = self.except_input(keys).await?;
+        self.remove_validation_secrets(&mut input);
         Ok(self.session_mut()?.flash_input(input)?)
     }
 

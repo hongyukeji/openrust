@@ -91,6 +91,7 @@
     "string": "Trường :attribute không được lớn hơn :max kí tự."
   },
   "max_digits": "Trường :attribute không được lớn hơn :max kí tự.",
+  "max_bytes": "Trường :attribute không được vượt quá :max byte.",
   "mimes": "Trường :attribute phải là một tập tin có định dạng: :values.",
   "mimetypes": "Trường :attribute phải là một tập tin có định dạng: :values.",
   "min": {

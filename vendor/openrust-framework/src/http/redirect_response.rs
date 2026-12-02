@@ -215,7 +215,8 @@ impl RedirectResponse {
         Ok(self)
     }
 
-    fn flash_input(self, request: &mut Request, input: Value) -> UrlResult<Self> {
+    fn flash_input(self, request: &mut Request, mut input: Value) -> UrlResult<Self> {
+        request.remove_validation_secrets(&mut input);
         request
             .session_mut()
             .and_then(|session| session.flash_input(input))

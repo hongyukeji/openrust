@@ -337,6 +337,18 @@ impl PasswordRule {
 
 impl From<PasswordRule> for Rule {
     fn from(rule: PasswordRule) -> Self {
-        Self::from(rule.into_policy())
+        let mut policy = rule.into_policy();
+        policy.custom_rules.insert(0, Rule::password_bytes());
+        Self::from(policy)
     }
+}
+
+pub(in crate::validation) fn password_bytes_failure(value: Option<&Value>) -> Option<RuleFailure> {
+    let value = value.and_then(Value::as_str)?;
+    let max = crate::hash::MAX_PASSWORD_BYTES;
+    (value.len() > max).then(|| {
+        let mut failure = RuleFailure::new("validation.max_bytes");
+        failure.replacements.insert("max".into(), max.to_string());
+        failure
+    })
 }

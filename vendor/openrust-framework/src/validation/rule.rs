@@ -117,6 +117,7 @@ pub(super) enum Kind {
     Confirmed(Option<String>),
     CurrentPassword(Option<String>),
     DefaultPassword,
+    PasswordBytes,
     Password(Password),
     Array,
     Min(bigdecimal::BigDecimal),
@@ -544,6 +545,9 @@ impl Rule {
     /// 检查验证器所属应用的默认新密码策略。
     pub fn password() -> Self {
         Self::new(Kind::DefaultPassword)
+    }
+    pub(super) fn password_bytes() -> Self {
+        Self::new(Kind::PasswordBytes)
     }
     pub fn current_password(guard: Option<&str>) -> Self {
         Self::new(Kind::CurrentPassword(guard.map(str::to_owned)))

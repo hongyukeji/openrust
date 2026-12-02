@@ -91,6 +91,7 @@
     "string": ":Attribute non può contenere più di :max caratteri."
   },
   "max_digits": ":Attribute non può contenere più di :max cifre.",
+  "max_bytes": "Il campo :attribute non deve superare :max byte.",
   "mimes": ":Attribute deve essere del tipo: :values.",
   "mimetypes": ":Attribute deve essere del tipo: :values.",
   "min": {

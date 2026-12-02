@@ -1526,9 +1526,12 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 在 `with_services` 中注册类型化的 `PasswordRule`，为 `#[validate(password)]` 和 `Rule::password()` 设置默认规则。缺省需要至少八个字符。可按字段指定独立策略。用 `current_password` 核对当前登录用户的密码。
 
+用 `hash::Password` 声明密码字段。它读取字符串，调试输出脱敏，可直接传给哈希门面。类型化验证最多接受 72 个 UTF-8 字节。类型化请求验证或解析后，旧输入会去除密码和确认字段，包括别名及嵌套集合键下的值。
+
 ```rust
 use openrust::{
     foundation::configuration::ApplicationBuilder,
+    hash::Password,
     validation::PasswordRule,
 };
 
@@ -1542,7 +1545,7 @@ fn register_password_policy(builder: ApplicationBuilder) -> ApplicationBuilder {
 #[validate(anyone)]
 struct ResetPassword {
     #[validate(required, password(min = 12, symbols), confirmed)]
-    password: String,
+    password: Password,
 }
 ```
 

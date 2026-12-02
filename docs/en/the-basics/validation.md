@@ -1526,9 +1526,12 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 Register a typed `PasswordRule` with `with_services` to set the default for `#[validate(password)]` and `Rule::password()`. The default is at least eight characters. Per-field options set a separate policy. Use `current_password` to check the current authenticated user's password.
 
+Use `hash::Password` for a password field. It reads a string, redacts its debug output and can be passed directly to the hash facade. Typed validation accepts at most 72 UTF-8 bytes. For old input, password and confirmation values are omitted after typed request validation or parsing, including values under submitted aliases and nested collection keys.
+
 ```rust
 use openrust::{
     foundation::configuration::ApplicationBuilder,
+    hash::Password,
     validation::PasswordRule,
 };
 
@@ -1542,7 +1545,7 @@ fn register_password_policy(builder: ApplicationBuilder) -> ApplicationBuilder {
 #[validate(anyone)]
 struct ResetPassword {
     #[validate(required, password(min = 12, symbols), confirmed)]
-    password: String,
+    password: Password,
 }
 ```
 

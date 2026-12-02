@@ -53,6 +53,7 @@ pub(super) async fn response(
         .unwrap_or("default")
         .to_owned();
     remove_sensitive(&mut input);
+    request.remove_validation_secrets(&mut input);
     if let Some(config) = config {
         for path in config.flash_exclusions() {
             if let Some(fields) = input.as_object_mut() {

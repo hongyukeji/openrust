@@ -1,0 +1,328 @@
+use std::{sync::Arc, time::Duration};
+
+use axum::{extract::State, handler::Handler as _};
+use openrust::{
+    contracts::{http::Kernel as _, session::Session as _},
+    foundation::{Application, configuration::Routing, http::Kernel},
+    hash::{HashOptions, MAX_PASSWORD_BYTES, Password},
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    routing::RedirectOptions,
+    support::facades::{Hash, Redirect, Route},
+    validation::Valid,
+};
+use serde_json::{Value, json};
+
+type Secret = Password;
+
+#[openrust::input]
+#[derive(Debug)]
+struct MemberInput {
+    #[serde(alias = "legacy")]
+    credential: Secret,
+    label: String,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+#[derive(Debug)]
+struct AccountInput {
+    #[validate(required)]
+    display: String,
+    #[serde(rename = "pin.code", alias = "old_pin")]
+    pin: Option<Box<Secret>>,
+    members: Vec<MemberInput>,
+    recovery_codes: std::collections::BTreeMap<String, Secret>,
+    list: Vec<Secret>,
+    #[validate(each(password(min = 1)))]
+    extra: Vec<String>,
+    #[validate(password(min = 1))]
+    alternate: String,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct CheckInput {
+    #[validate(required)]
+    key: Password,
+    keys: Vec<Password>,
+}
+
+async fn check(Valid(input): Valid<CheckInput>) -> Result<Response, HttpError> {
+    let hash = Hash::make(&input.key, &HashOptions::new()).await?;
+    assert!(Hash::check(&input.key, &hash, &HashOptions::new()).await?);
+    assert!(
+        input
+            .keys
+            .iter()
+            .all(|key| key.as_str().len() <= MAX_PASSWORD_BYTES)
+    );
+    Ok(Response::empty(StatusCode::NO_CONTENT))
+}
+
+fn form(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        Response::json(
+            StatusCode::OK,
+            json!({"token":request.session()?.token(), "old":request.old(None)}),
+        )
+    })
+}
+
+fn update(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let input: AccountInput = if request.route("mode") == Some("parse") {
+            request.parse().await?
+        } else {
+            request.validate_input().await?
+        };
+        let debug = format!("{input:?}");
+        if let Some(pin) = &input.pin {
+            assert!(!debug.contains(pin.as_str()));
+        }
+        assert!(debug.contains("Password([redacted])"));
+        assert_eq!(input.display, "Ada");
+        assert_eq!(input.members[0].label, "team");
+        assert_eq!(input.members[0].credential.as_str(), "nested-secret");
+        assert_eq!(input.recovery_codes["slot.1"].as_str(), "code-secret");
+        assert_eq!(input.list[0].as_str(), "first-secret");
+        assert_eq!(input.extra, ["typed-by-rule"]);
+        assert_eq!(input.alternate, "custom-secret");
+        assert!(!debug.contains("nested-secret") && !debug.contains("code-secret"));
+        match request.route("mode") {
+            Some("flash" | "parse") => {
+                request.flash().await?;
+                Ok(Response::empty(StatusCode::NO_CONTENT))
+            }
+            _ => Ok(Redirect::to("/form", RedirectOptions::default())?
+                .with_input(request, None)
+                .await?
+                .into()),
+        }
+    })
+}
+
+async fn transport(
+    State(kernel): State<Arc<Kernel>>,
+    request: axum::extract::Request,
+) -> axum::response::Response {
+    kernel.handle_transport(request).await
+}
+
+async fn get_form(client: &reqwest::Client, base: &str, session: Option<&str>) -> (String, Value) {
+    let mut request = client.get(format!("{base}/form"));
+    if let Some(cookie) = session {
+        request = request.header("cookie", cookie);
+    }
+    let response = request.send().await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookie = session_cookie(&response);
+    (cookie, response.json::<Value>().await.unwrap())
+}
+
+fn session_cookie(response: &reqwest::Response) -> String {
+    response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find(|value| value.starts_with("test_session="))
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
+    let root = tempfile::tempdir().unwrap();
+    let app = Application::configure(root.path().into())
+        .with_config(|_, _| {
+            Ok([
+                (
+                    "app".into(),
+                    json!({"locale":"en","fallback_locale":"en","key":"a".repeat(32)}),
+                ),
+                (
+                    "session".into(),
+                    json!({"driver":"array","cookie":"test_session","lottery":[0,100]}),
+                ),
+                (
+                    "hashing".into(),
+                    json!({"driver":"bcrypt","bcrypt":{"rounds":4}}),
+                ),
+            ]
+            .into())
+        })
+        .with_routing(
+            Routing::default()
+                .web(|| {
+                    Route::get("/form", form)?;
+                    Route::post("/update/{mode}", update)?;
+                    Ok(())
+                })
+                .api(|| {
+                    Route::post("/check", check)?;
+                    Ok(())
+                }),
+        )
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(kernel)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(4))
+        .build()
+        .unwrap();
+
+    let limit = "é".repeat(36);
+    let too_long = "é".repeat(37);
+    for (secret, member, expected) in [
+        (limit.clone(), limit.clone(), None),
+        (too_long.clone(), limit.clone(), Some("key")),
+        (limit, too_long, Some("keys.0")),
+    ] {
+        let response = client
+            .post(format!("{base}/api/check"))
+            .header("accept", "application/json")
+            .json(&json!({"key":secret,"keys":[member]}))
+            .send()
+            .await
+            .unwrap();
+        if let Some(key) = expected {
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+            let body = response.json::<Value>().await.unwrap();
+            assert!(
+                body["errors"][key][0]
+                    .as_str()
+                    .unwrap()
+                    .contains("72 bytes"),
+                "{body}"
+            );
+        } else {
+            assert_eq!(response.status(), StatusCode::NO_CONTENT);
+        }
+    }
+
+    let payload = json!({
+        "display":"Ada", "old_pin":"a-secret", "old_pin_confirmation":"a-secret",
+        "members":[{"legacy":"nested-secret","legacy_confirmation":"nested-secret","label":"team"}],
+        "recovery_codes":{"slot.1":"code-secret"},
+        "list":["first-secret", "second-secret"],
+        "extra":["typed-by-rule"],
+        "alternate":"custom-secret", "alternate_confirmation":"custom-secret"
+    });
+    let encoded = [
+        ("display", "Ada"),
+        ("old_pin", "a-secret"),
+        ("old_pin_confirmation", "a-secret"),
+        ("members[0][legacy]", "nested-secret"),
+        ("members[0][legacy_confirmation]", "nested-secret"),
+        ("members[0][label]", "team"),
+        ("recovery_codes[slot.1]", "code-secret"),
+        ("list[]", "first-secret"),
+        ("list[]", "second-secret"),
+        ("extra[]", "typed-by-rule"),
+        ("alternate", "custom-secret"),
+        ("alternate_confirmation", "custom-secret"),
+    ];
+    for (path, data, status, form_encoded) in [
+        ("redirect", payload.clone(), 302, false),
+        ("redirect", payload.clone(), 302, true),
+        ("flash", payload.clone(), 204, false),
+        ("parse", payload.clone(), 204, false),
+        (
+            "redirect",
+            {
+                let mut input = payload.clone();
+                input["display"] = "".into();
+                input["pin.code"] = "duplicate-secret".into();
+                input["pin.code_confirmation"] = "duplicate-secret".into();
+                input
+            },
+            302,
+            false,
+        ),
+    ] {
+        let (cookie, form) = get_form(&client, &base, None).await;
+        let request = client
+            .post(format!("{base}/update/{path}"))
+            .header("accept", "text/html")
+            .header("referer", format!("{base}/form"))
+            .header("cookie", &cookie)
+            .header("x-csrf-token", form["token"].as_str().unwrap());
+        let request = if form_encoded {
+            request.form(&encoded)
+        } else {
+            request.json(&data)
+        };
+        let response = request.send().await.unwrap();
+        assert_eq!(response.status().as_u16(), status);
+        let cookie = session_cookie(&response);
+        let (_, form) = get_form(&client, &base, Some(&cookie)).await;
+        let old = &form["old"];
+        assert_eq!(old["members"][0], json!({"label":"team"}));
+        assert_eq!(old["recovery_codes"], json!({}));
+        assert_eq!(old["list"], json!([null, null]));
+        assert_eq!(old["extra"], json!([null]));
+        assert!(
+            old.as_object().unwrap().keys().all(|key| ![
+                "pin.code",
+                "pin.code_confirmation",
+                "old_pin",
+                "old_pin_confirmation",
+                "alternate",
+                "alternate_confirmation",
+            ]
+            .contains(&key.as_str())),
+            "{old}"
+        );
+        assert!(!old.to_string().contains("secret"));
+    }
+
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[test]
+fn password_is_a_string_with_redacted_debug() {
+    let password: Password = serde_json::from_str(r#""private-value""#).unwrap();
+    assert_eq!(password.as_str(), "private-value");
+    assert_eq!(password, Password::from("private-value"));
+    assert_eq!(format!("{password:?}"), "Password([redacted])");
+    assert!(serde_json::from_str::<Password>("42").is_err());
+}
+
+#[tokio::test]
+async fn native_password_policy_enforces_the_byte_limit_and_legacy_stays_compatible() {
+    use openrust::validation::{PasswordRule, Rule, Rules, rules};
+
+    let input = json!({"secret": "é".repeat(37)});
+    let input = input.as_object().unwrap();
+    for policy in [Rule::password(), PasswordRule::min(8).into()] {
+        let failure = Rules::new()
+            .field("secret", [policy])
+            .validate(input)
+            .await
+            .unwrap_err();
+        assert!(format!("{failure:?}").contains("72 bytes"));
+    }
+    assert!(
+        Rules::new()
+            .field("secret", [Rule::from(rules::Password::min(8))])
+            .validate(input)
+            .await
+            .is_ok()
+    );
+}

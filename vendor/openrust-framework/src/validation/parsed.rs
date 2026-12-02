@@ -22,6 +22,7 @@ impl Request {
     /// 读取类型化请求输入，解码字段而不执行授权或验证规则。
     pub async fn parse<T: FromInput>(&mut self) -> Result<T, HttpError> {
         let input = self.input(None).await?.unwrap_or_default();
+        super::secret_paths::remember_input_secrets::<T>(self, &input);
         let json = self.has_json_content_type();
         match decoded_input::decode_input(Cow::Owned(input), json) {
             Ok(parsed) => Ok(parsed),

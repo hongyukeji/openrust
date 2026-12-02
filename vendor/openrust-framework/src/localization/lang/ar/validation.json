@@ -91,6 +91,7 @@
     "string": "يجب أن لا يتجاوز طول نّص حقل :attribute :max حروفٍ/حرفًا."
   },
   "max_digits": "يجب ألا يحتوي الحقل :attribute على أكثر من :max رقم/أرقام.",
+  "max_bytes": "يجب ألا يتجاوز حقل :attribute ‏:max بايت.",
   "mimes": "يجب أن يكون الحقل :attribute ملفًا من نوع: :values.",
   "mimetypes": "يجب أن يكون الحقل :attribute ملفًا من نوع: :values.",
   "min": {

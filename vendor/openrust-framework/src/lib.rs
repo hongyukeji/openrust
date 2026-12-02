@@ -20,6 +20,7 @@ pub mod foundation;
 pub use foundation::Application;
 pub mod grpc;
 pub mod hashing;
+pub use hashing as hash;
 pub mod http;
 pub mod image;
 pub mod json_schema;

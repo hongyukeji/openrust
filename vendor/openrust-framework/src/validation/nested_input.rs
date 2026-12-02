@@ -7,13 +7,21 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use super::{
-    __private::{InputAliases, InputPresentation, InputProbe},
+    __private::{InputAliases, InputPresentation, InputProbe, SecretPaths},
     Rule, RuleSet, Sometimes, ValidationResult, Value,
 };
 
 /// 供派生结构体和容器提供子字段规则及投影。
 pub trait NestedInput {
     const HAS_CHILD_RULES: bool = true;
+    fn field_rule() -> Option<Rule>
+    where
+        Self: Sized,
+    {
+        Self::HAS_CHILD_RULES.then(nested_rule::<Self>)
+    }
+    fn inspect_secrets(_value: Option<&Value>, _paths: &mut SecretPaths) {}
+
     fn nested_rules() -> ValidationResult<RuleSet>;
     fn nested_value(&self) -> ValidationResult<Option<Value>>;
     fn nested_presentation(_path: &[String]) -> Option<InputPresentation> {
@@ -54,6 +62,13 @@ fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync +
 }
 
 impl<T: NestedInput> NestedInput for Option<T> {
+    fn field_rule() -> Option<Rule> {
+        T::field_rule()
+    }
+    fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
+        T::inspect_secrets(value, paths);
+    }
+
     fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
         T::normalize_nested_aliases(value, aliases);
     }
@@ -78,6 +93,13 @@ impl<T: NestedInput> NestedInput for Option<T> {
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
+    fn field_rule() -> Option<Rule> {
+        T::field_rule()
+    }
+    fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
+        T::inspect_secrets(value, paths);
+    }
+
     fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
         T::normalize_nested_aliases(value, aliases);
     }
@@ -99,6 +121,13 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
+    fn field_rule() -> Option<Rule> {
+        T::field_rule()
+    }
+    fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
+        T::inspect_secrets(value, paths);
+    }
+
     fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
         T::normalize_nested_aliases(value, aliases);
     }
@@ -120,10 +149,14 @@ impl<T: NestedInput> NestedInput for Box<T> {
 }
 
 fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
-    RuleSet::new().field("*", [nested_rule::<T>()])
+    RuleSet::new().field("*", T::field_rule())
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
+        paths.each(value, T::inspect_secrets);
+    }
+
     fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
         aliases.sequence(value, T::normalize_nested_aliases);
     }
@@ -151,6 +184,10 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+            fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
+                paths.each(value, T::inspect_secrets);
+            }
+
             fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
                 aliases.map(value, T::normalize_nested_aliases);
             }
@@ -178,6 +215,24 @@ macro_rules! nested_map_values {
 
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
 
+impl NestedInput for crate::hash::Password {
+    fn field_rule() -> Option<Rule> {
+        Some(Rule::password_bytes())
+    }
+
+    fn inspect_secrets(_: Option<&Value>, paths: &mut SecretPaths) {
+        paths.mark_password();
+    }
+
+    fn nested_rules() -> ValidationResult<RuleSet> {
+        Ok(RuleSet::new())
+    }
+
+    fn nested_value(&self) -> ValidationResult<Option<Value>> {
+        Ok(Some(Value::String(self.as_str().to_owned())))
+    }
+}
+
 pub struct FieldInput<T>(PhantomData<fn() -> T>);
 
 impl<T> FieldInput<T> {
@@ -193,7 +248,7 @@ pub trait StructuredField<T> {
 
 impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
     fn child_rule(&self) -> Option<Rule> {
-        T::HAS_CHILD_RULES.then(nested_rule::<T>)
+        T::field_rule()
     }
 
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>> {
@@ -229,9 +284,14 @@ impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
 pub trait InspectChildren {
     fn inspect_children(&self, value: &Value, probe: &mut InputProbe);
     fn normalize_child_aliases(&self, value: &mut Value, aliases: &mut InputAliases);
+    fn inspect_child_secrets(&self, _value: Option<&Value>, _paths: &mut SecretPaths) {}
 }
 
 impl<T: NestedInput> InspectChildren for FieldInput<T> {
+    fn inspect_child_secrets(&self, value: Option<&Value>, paths: &mut SecretPaths) {
+        T::inspect_secrets(value, paths);
+    }
+
     fn inspect_children(&self, value: &Value, probe: &mut InputProbe) {
         T::inspect_nested(value, probe);
     }

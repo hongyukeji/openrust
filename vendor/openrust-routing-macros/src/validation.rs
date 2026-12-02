@@ -317,6 +317,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut presentations = Vec::new();
     let mut inspections = Vec::new();
     let mut normalization = Vec::new();
+    let mut secrets = Vec::new();
     let mut aliases_by_field = Vec::new();
     let mut field_methods = Vec::new();
     let has_default = serde_attributes(&input.attrs)?
@@ -373,6 +374,8 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let mut item_presentations = Vec::new();
         let sometimes = first_generic(&field.ty, "Sometimes");
         let mut nested = false;
+        let mut password = false;
+        let mut password_item_depths = Vec::new();
         for attr in field
             .attrs
             .iter()
@@ -401,8 +404,11 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 } else if meta.path.is_ident("each") {
                     let declaration = each_rule(meta, &type_tokens, ident)?;
                     each.push(declaration.rule);
+                    password_item_depths.extend(declaration.password_depths);
                     item_presentations.extend(declaration.presentations);
                 } else {
+                    password |=
+                        meta.path.is_ident("password") || meta.path.is_ident("current_password");
                     declared.push(declared_rule(meta, &type_tokens, ident, true)?);
                 }
                 Ok(())
@@ -410,6 +416,15 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             if !has_declaration {
                 return Err(Error::new_spanned(attr, "请为字段声明验证规则"));
             }
+        }
+        if accepts_field {
+            secrets.push(quote! {
+                paths.field(input, #name, &[#(#aliases),*], #password, |value, paths| {
+                    (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
+                        .inspect_child_secrets(value, paths);
+                    #(paths.declared_items(value, #password_item_depths);)*
+                });
+            });
         }
         if let Some(invalid) = invalid {
             item_presentations.push(InputMessage {
@@ -547,6 +562,15 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             &[#(#aliases_by_field),*]
         }
     });
+    let inspect_secrets = (!secrets.is_empty()).then(|| quote! {
+        fn inspect_input_secrets(
+            input: &::openrust::validation::__private::Map<String, ::openrust::validation::Value>,
+            paths: &mut ::openrust::validation::__private::SecretPaths,
+        ) {
+            use ::openrust::validation::__private::InspectChildren as _;
+            #(#secrets)*
+        }
+    });
     let visibility = &input.vis;
     Ok(quote! {
         const _: () = {
@@ -576,6 +600,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             #form
             #inspect
             #normalize
+            #inspect_secrets
 
             fn input_presentation(path: &[String]) -> Option<::openrust::validation::__private::InputPresentation> {
                 use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
@@ -594,6 +619,11 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            fn inspect_secrets(value: Option<&::openrust::validation::Value>, paths: &mut ::openrust::validation::__private::SecretPaths) {
+                if let Some(fields) = value.and_then(::openrust::validation::Value::as_object) {
+                    <Self as ::openrust::validation::Validate>::inspect_input_secrets(fields, paths);
+                }
+            }
             fn normalize_nested_aliases(value: &mut ::openrust::validation::Value, aliases: &mut ::openrust::validation::__private::InputAliases) {
                 if let Some(fields) = value.as_object_mut() {
                     <Self as ::openrust::validation::Validate>::normalize_input_aliases(fields, aliases);
@@ -709,6 +739,7 @@ impl InputMessage {
 struct EachDeclaration {
     rule: TokenStream,
     presentations: Vec<InputMessage>,
+    password_depths: Vec<usize>,
 }
 
 fn each_rule(
@@ -719,6 +750,7 @@ fn each_rule(
     let mut items = Vec::new();
     let mut descendants = Vec::new();
     let mut presentations = Vec::new();
+    let mut password_depths = Vec::new();
     let item_type = quote!(<#ty as ::openrust::validation::__private::CollectionInput>::Item);
     meta.parse_nested_meta(|item| {
         if item.path.is_ident("each") {
@@ -728,7 +760,11 @@ fn each_rule(
                 presentation.depth += 1;
             }
             presentations.extend(child.presentations);
+            password_depths.extend(child.password_depths.into_iter().map(|depth| depth + 1));
         } else {
+            if item.path.is_ident("password") || item.path.is_ident("current_password") {
+                password_depths.push(1);
+            }
             items.push(declared_rule(item, &item_type, field, false)?);
         }
         Ok(())
@@ -768,6 +804,7 @@ fn each_rule(
     Ok(EachDeclaration {
         rule,
         presentations,
+        password_depths,
     })
 }
 

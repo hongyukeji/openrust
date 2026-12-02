@@ -91,6 +91,7 @@
     "string": "ข้อมูล :attribute ต้องยาวไม่เกิน :max ตัวอักษร"
   },
   "max_digits": ":attribute ต้องไม่เกิน :max หลัก",
+  "max_bytes": "ช่อง :attribute ต้องมีขนาดไม่เกิน :max ไบต์",
   "mimes": "ข้อมูล :attribute ต้องเป็นชนิดแฟ้ม: :values",
   "mimetypes": "ข้อมูล :attribute ต้องเป็นชนิดแฟ้ม: :values",
   "min": {

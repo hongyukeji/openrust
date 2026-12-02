@@ -91,6 +91,7 @@
     "string": ":Attribute en fazla :max karakter olabilir."
   },
   "max_digits": ":Attribute en fazla :max basamak içermelidir.",
+  "max_bytes": ":attribute alanı :max baytı aşmamalıdır.",
   "mimes": ":Attribute mutlaka :values biçiminde bir dosya olmalıdır.",
   "mimetypes": ":Attribute mutlaka :values biçiminde bir dosya olmalıdır.",
   "min": {

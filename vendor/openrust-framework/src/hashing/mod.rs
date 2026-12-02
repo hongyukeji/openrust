@@ -9,6 +9,7 @@ mod hash_manager;
 mod hashing_service_provider;
 mod legacy_bcrypt;
 mod parameters;
+mod password;
 
 use std::{future::Future, pin::Pin};
 
@@ -19,6 +20,7 @@ pub use driver::{ArgonConfig, BcryptConfig, ExecutionLimits};
 pub use facade::Hash;
 pub use hash_manager::HashManager;
 pub use hashing_service_provider::HashingServiceProvider;
+pub use password::{MAX_PASSWORD_BYTES, Password};
 
 pub type HashFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub type HashResult<T> = Result<T, HashError>;

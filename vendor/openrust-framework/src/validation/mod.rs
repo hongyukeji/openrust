@@ -30,6 +30,7 @@ mod rule_parameters;
 mod rule_set;
 pub mod rules;
 mod scalar_rules;
+mod secret_paths;
 mod sometimes;
 mod text_transform;
 pub(crate) mod unknown_fields;

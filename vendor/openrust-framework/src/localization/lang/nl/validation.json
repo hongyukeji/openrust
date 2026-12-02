@@ -91,6 +91,7 @@
     "string": ":Attribute mag niet uit meer dan :max tekens bestaan."
   },
   "max_digits": ":Attribute mag niet uit meer dan :max cijfers bestaan.",
+  "max_bytes": "Het veld :attribute mag niet groter zijn dan :max bytes.",
   "mimes": ":Attribute moet een bestand zijn van het bestandstype :values.",
   "mimetypes": ":Attribute moet een bestand zijn van het bestandstype :values.",
   "min": {

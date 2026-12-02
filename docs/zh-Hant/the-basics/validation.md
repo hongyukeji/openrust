@@ -1526,9 +1526,12 @@ fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
 
 在 `with_services` 中註冊型別化的 `PasswordRule`，為 `#[validate(password)]` 和 `Rule::password()` 設定預設規則。預設需要至少八個字元。能依欄位指定獨立策略。用 `current_password` 核對目前登入使用者的密碼。
 
+用 `hash::Password` 宣告密碼欄位。它讀取字串，偵錯輸出會遮蔽密碼，可直接傳給雜湊門面。型別化驗證最多接受 72 個 UTF-8 位元組。型別化請求驗證或解析後，舊輸入會移除密碼及確認欄位，包括別名和巢狀集合鍵下的值。
+
 ```rust
 use openrust::{
     foundation::configuration::ApplicationBuilder,
+    hash::Password,
     validation::PasswordRule,
 };
 
@@ -1542,7 +1545,7 @@ fn register_password_policy(builder: ApplicationBuilder) -> ApplicationBuilder {
 #[validate(anyone)]
 struct ResetPassword {
     #[validate(required, password(min = 12, symbols), confirmed)]
-    password: String,
+    password: Password,
 }
 ```
 

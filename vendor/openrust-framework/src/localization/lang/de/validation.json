@@ -91,6 +91,7 @@
     "string": ":Attribute darf maximal :max Zeichen haben."
   },
   "max_digits": ":Attribute darf maximal :max Ziffern lang sein.",
+  "max_bytes": "Das Feld :attribute darf höchstens :max Bytes enthalten.",
   "mimes": ":Attribute muss den Dateityp :values haben.",
   "mimetypes": ":Attribute muss den Dateityp :values haben.",
   "min": {

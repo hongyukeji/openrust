@@ -29,6 +29,13 @@ pub trait Validate {
     }
 
     #[doc(hidden)]
+    fn inspect_input_secrets(
+        _input: &__private::Map<String, super::Value>,
+        _secrets: &mut __private::SecretPaths,
+    ) {
+    }
+
+    #[doc(hidden)]
     fn input_aliases() -> &'static [(&'static str, &'static [&'static str])] {
         &[]
     }
@@ -80,6 +87,7 @@ pub mod __private {
         FieldInput, InspectChildren, NestedInput, ScalarField, StructuredField, declared_bail,
         each_rule, nested_rule,
     };
+    pub use super::super::secret_paths::SecretPaths;
     use std::marker::PhantomData;
 
     pub use super::super::typed_values::ChoiceField;

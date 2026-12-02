@@ -94,6 +94,7 @@
     "string": ":attribute 不能多於 :max 個字元。"
   },
   "max_digits": ":attribute 不得超過 :max 位數字。",
+  "max_bytes": ":attribute 不能超過 :max 個位元組。",
   "mimes": ":attribute 必須為 :values 的檔案。",
   "mimetypes": ":attribute 必須為 :values 的檔案。",
   "min": {

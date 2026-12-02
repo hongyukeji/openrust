@@ -91,6 +91,7 @@
     "string": ":attributeの文字数は、:max文字以下である必要があります。"
   },
   "max_digits": ":attributeは、:max桁以下の数字である必要があります。",
+  "max_bytes": ":attributeは:maxバイト以下で入力してください。",
   "mimes": ":attributeには、以下のファイルタイプを指定してください。:values",
   "mimetypes": ":attributeには、以下のファイルタイプを指定してください。:values",
   "min": {

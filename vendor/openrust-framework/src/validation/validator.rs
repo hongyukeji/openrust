@@ -1234,7 +1234,15 @@ impl Validator {
             rules.extend(email.custom_rules.iter().cloned());
             return self.evaluate_nested(attribute, rules).await;
         }
+        if matches!(rule, Kind::PasswordBytes) {
+            return Ok(super::rules::password_bytes_failure(value)
+                .into_iter()
+                .collect());
+        }
         if matches!(rule, Kind::DefaultPassword) {
+            if let Some(failure) = super::rules::password_bytes_failure(value) {
+                return Ok(vec![failure]);
+            }
             let policy = self.factory.as_ref().map_or_else(
                 || super::PasswordRule::default().into_policy(),
                 super::Factory::password_defaults,
@@ -2432,6 +2440,7 @@ fn fallback(rule: &str) -> &str {
     match rule {
         "current_password" => "The password is incorrect.",
         "confirmed" => "The :attribute field confirmation does not match.",
+        "max_bytes" => "The :attribute field must not exceed :max bytes.",
         "password.mixed" => {
             "The :attribute field must contain at least one uppercase and one lowercase letter."
         }

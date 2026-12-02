@@ -91,6 +91,7 @@
     "string": ":attribute은(는) :max자보다 클 수 없습니다."
   },
   "max_digits": ":attribute은 :max자리를 넘지 않아야 합니다.",
+  "max_bytes": ":attribute 필드는 :max바이트를 초과할 수 없습니다.",
   "mimes": ":attribute은(는) 다음의 파일 형식이어야 합니다: :values.",
   "mimetypes": ":attribute은(는) 다음의 파일 형식이어야 합니다: :values.",
   "min": {

@@ -91,6 +91,7 @@
     "string": ":Attribute, :max वर्णों से बड़ा नहीं हो सकता है ।"
   },
   "max_digits": ":Attribute में :max से अधिक अंक नहीं होने चाहिए।",
+  "max_bytes": ":attribute फ़ील्ड :max बाइट से अधिक नहीं होनी चाहिए।",
   "mimes": ":Attribute एक प्रकार की फ़ाइल: :values होना चाहिए ।",
   "mimetypes": ":Attribute एक प्रकार की फ़ाइल: :values होना चाहिए ।",
   "min": {

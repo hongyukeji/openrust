@@ -128,6 +128,7 @@ impl Request {
         }
         let declared = T::declared_rules()?;
         let mut data = Data::from_request(self).await?;
+        super::secret_paths::remember_input_secrets::<T>(self, data.as_value());
         let form = submitted_form(data.as_value()).map_or_else(
             || Cow::Borrowed(T::form()),
             |form| Cow::Owned(form.to_owned()),
