@@ -189,6 +189,18 @@ response.assert_ok().assert_body_failed();
 assert_eq!(response.text(), "id,name\n");
 ```
 
+### 依處理器斷言重新導向 {#native-handler-redirect-assertions}
+
+向 `assert_redirect_to_route` 傳入已登記的函式和路由參數。簽章連結用 `assert_redirect_to_signed_handler` 核對處理器路由、參數、簽章和應用程式時鐘下的到期時間。原有依路由名稱斷言和明確指定相對簽章的方式仍可使用。
+
+```rust
+let response = app.get("/api/redirect/handler").await?;
+response.assert_redirect_to_route(handler_target, "a b");
+
+let signed = app.get("/api/redirect/handler-signed").await?;
+signed.assert_redirect_to_signed_handler(handler_target, "a b");
+```
+
 ## 設定正文擷取
 
 每個 `TestApp` 預設使用 1 MiB 正文上限與五秒擷取逾時。大回應或慢回應可透過 `with_response_capture` 覆寫，後續請求立即生效，且只影響目前測試應用。超限或逾時會丟棄正文串流，應用仍可處理後續請求。

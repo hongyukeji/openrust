@@ -15,6 +15,7 @@ pub(crate) use exception_handler_fake::captures_test_response;
 pub use exception_handler_fake::{ExceptionHandlerFake, ExceptionType};
 pub mod json;
 mod json_assertions;
+mod redirect_assertions;
 mod response;
 mod response_metadata;
 mod session_assertions;
@@ -28,6 +29,9 @@ pub use database::RefreshDatabaseOptions;
 pub use database_migrations::DatabaseMigrationsOptions;
 pub use database_truncation::{DatabaseTruncationOptions, DatabaseTruncationTables};
 pub use facade_spy::{FacadeSpy, ReceivedCalls};
+pub use redirect_assertions::RedirectRoute;
+#[doc(hidden)]
+pub use redirect_assertions::{ByHandler, ByName};
 pub use response::{ContentValues, HeaderExpectation, TestResponse};
 pub use response_metadata::{ResponseOffset, ViewExpectation};
 pub use session_assertions::SessionExpectation;

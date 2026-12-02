@@ -68,6 +68,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 TestResponse 通过 SQLite 和 MySQL 核对会话登录、退出、命名守卫及标识类型。状态断言支持数值和 `StatusCode`。[认证断言](audits/00-02/lr-02-http-testing.md#会话认证与状态码断言)
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)
+- LR-02 的 TestResponse 通过实际路由核对处理器重定向和签名，覆盖歧义、错误参数和到期。[处理器重定向](audits/00-02/lr-02-http-testing.md#按处理器断言重定向)
 - LR-02 的公开 `InvalidInput` 可累积字段错误并返回或随重定向闪存，已通过实际 Web、API、序列化和 Artisan 验收。[字段错误验收](audits/00-02/lr-02-validation.md#可累积字段错误与显式重定向)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)

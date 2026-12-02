@@ -189,6 +189,18 @@ response.assert_ok().assert_body_failed();
 assert_eq!(response.text(), "id,name\n");
 ```
 
+### Redirecting to a registered handler {#native-handler-redirect-assertions}
+
+Pass the registered function and route parameters to `assert_redirect_to_route`. For a signed URL, `assert_redirect_to_signed_handler` checks the route, parameters, signature, and expiry against the application's clock. Existing route-name assertions and explicit relative signatures remain available.
+
+```rust
+let response = app.get("/api/redirect/handler").await?;
+response.assert_redirect_to_route(handler_target, "a b");
+
+let signed = app.get("/api/redirect/handler-signed").await?;
+signed.assert_redirect_to_signed_handler(handler_target, "a b");
+```
+
 ## Configuring body capture
 
 Each `TestApp` starts with a 1 MiB body limit and a five-second capture timeout. Override these for large or slow responses with `with_response_capture`; settings apply to subsequent requests and stay local to that test application. A limit or timeout error drops the body stream and the application can serve later requests.

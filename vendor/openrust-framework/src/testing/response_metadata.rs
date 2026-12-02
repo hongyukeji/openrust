@@ -80,14 +80,14 @@ impl TestResponse {
     }
 
     #[track_caller]
-    fn urls(&self) -> &crate::routing::UrlGenerator {
+    pub(super) fn urls(&self) -> &crate::routing::UrlGenerator {
         self.urls
             .as_ref()
             .unwrap_or_else(|| panic!("响应没有 URL 生成器快照\n{}", self.response_diagnostic()))
     }
 
     #[track_caller]
-    fn redirect_url(&self, result: UrlResult<String>, message: &str) -> String {
+    pub(super) fn redirect_url(&self, result: UrlResult<String>, message: &str) -> String {
         result.unwrap_or_else(|error| panic!("{message}，{error}\n{}", self.response_diagnostic()))
     }
 
@@ -172,15 +172,6 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_redirect_to_route(&self, name: &str, parameters: &[RouteParameter<'_>]) -> &Self {
-        let target = self.redirect_url(
-            self.urls().route(name, parameters, true),
-            "无法生成预期路由",
-        );
-        self.assert_redirect(Some(&target))
-    }
-
-    #[track_caller]
     pub fn assert_redirect_to_action(
         &self,
         action: &str,
@@ -200,6 +191,29 @@ impl TestResponse {
         parameters: &[RouteParameter<'_>],
         absolute: bool,
     ) -> &Self {
+        let mode = if absolute {
+            SignatureMode::Absolute
+        } else {
+            SignatureMode::Relative
+        };
+        let location = self.assert_signed_location(mode);
+        if let Some(name) = name {
+            let expected = self
+                .urls()
+                .route(name, parameters, true)
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "无法生成预期签名路由，{error}\n{}",
+                        self.response_diagnostic()
+                    )
+                });
+            self.assert_signed_target(location, &expected);
+        }
+        self
+    }
+
+    #[track_caller]
+    pub(super) fn assert_signed_location(&self, mode: SignatureMode) -> &str {
         self.assert_redirect(None);
         let location = self
             .headers
@@ -216,11 +230,6 @@ impl TestResponse {
             })
             .into_parts();
         let request = Request::from_parts(parts, Body::empty());
-        let mode = if absolute {
-            SignatureMode::Absolute
-        } else {
-            SignatureMode::Relative
-        };
         assert!(
             self.urls()
                 .valid_signature_at(
@@ -238,47 +247,37 @@ impl TestResponse {
             "重定向签名无效或已过期\n{}",
             self.response_diagnostic()
         );
-        if let Some(name) = name {
-            let expected = self
-                .urls()
-                .route(name, parameters, true)
-                .unwrap_or_else(|error| {
-                    panic!(
-                        "无法生成预期签名路由，{error}\n{}",
-                        self.response_diagnostic()
-                    )
-                });
-            let (base, query) = location.split_once('?').unwrap_or((location, ""));
-            let parameters: Vec<_> = url::form_urlencoded::parse(query.as_bytes())
-                .filter(|(key, _)| key != "signature" && key != "expires")
-                .map(|(key, value)| RouteParameter::named(key.into_owned(), value.into_owned()))
-                .collect();
-            let actual = self
-                .urls()
-                .query(base, &parameters, &[], None)
-                .unwrap_or_else(|error| {
-                    panic!(
-                        "无法规范化签名重定向地址，{error}\n{}",
-                        self.response_diagnostic()
-                    )
-                });
-            let expected = self
-                .urls()
-                .to(&expected, &[], None)
-                .unwrap_or_else(|error| {
-                    panic!(
-                        "无法规范化预期签名路由，{error}\n{}",
-                        self.response_diagnostic()
-                    )
-                });
-            assert_eq!(
-                expected,
-                actual,
-                "签名重定向路由不匹配\n{}",
+        location
+    }
+
+    #[track_caller]
+    pub(super) fn assert_signed_target(&self, location: &str, expected: &str) {
+        let (base, query) = location.split_once('?').unwrap_or((location, ""));
+        let parameters: Vec<_> = url::form_urlencoded::parse(query.as_bytes())
+            .filter(|(key, _)| key != "signature" && key != "expires")
+            .map(|(key, value)| RouteParameter::named(key.into_owned(), value.into_owned()))
+            .collect();
+        let actual = self
+            .urls()
+            .query(base, &parameters, &[], None)
+            .unwrap_or_else(|error| {
+                panic!(
+                    "无法规范化签名重定向地址，{error}\n{}",
+                    self.response_diagnostic()
+                )
+            });
+        let expected = self.urls().to(expected, &[], None).unwrap_or_else(|error| {
+            panic!(
+                "无法规范化预期签名路由，{error}\n{}",
                 self.response_diagnostic()
-            );
-        }
-        self
+            )
+        });
+        assert_eq!(
+            expected,
+            actual,
+            "签名重定向路由不匹配\n{}",
+            self.response_diagnostic()
+        );
     }
 
     pub(super) fn raw_cookie(&self, name: &str) -> Option<&str> {

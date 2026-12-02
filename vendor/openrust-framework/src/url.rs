@@ -18,7 +18,15 @@ where
 
 /// 使用处理器类型标识生成 URL。
 pub fn route_to(handler: HandlerId, parameters: impl RouteParams) -> UrlResult<String> {
-    Url::generator()?.route_handler(handler, &parameters.into_params().0)
+    route_from(&Url::generator()?, handler, parameters)
+}
+
+pub(crate) fn route_from(
+    urls: &crate::routing::UrlGenerator,
+    handler: HandlerId,
+    parameters: impl RouteParams,
+) -> UrlResult<String> {
+    urls.route_handler(handler, &parameters.into_params().0)
 }
 
 /// 生成绑定到绝对地址的签名路由链接。

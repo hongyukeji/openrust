@@ -69,3 +69,9 @@
 实测发现视图绑定的模型原生对象绑定到所属应用作用域，渲染后无法重新序列化。最终从测试任务向阻塞渲染传入捕获标识，在模型和服务投影原有授权范围内创建局部 JSON 快照。生产渲染不执行这项测试序列化；原生视图对象的作用域限制仍生效。类型断言和视图读取共用该快照。
 
 61 项回归通过，覆盖创建器、组合器、模型和集合只读投影、共享键、显式 null、非视图、旧快照与三语实际教程。实际 Artisan 路由列表、根二进制 GET/HEAD `/up` 和 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、三语站点锚点与 12 项浏览器检查通过。证据位于 `target/tmp/lr02-view-data/`。同名 `assert_view_has` 的强类型与旧模型身份比较、Head／Inertia 仍按实际契约接续核对。
+
+## 按处理器断言重定向
+
+对照固定 Laravel Rust v0.1.3 Testing「Redirect assertions」。`assert_redirect_to_route(handler, params)` 使用已登记处理器的类型标识和当前响应的 URL 生成器。保留原来按路由名传参的语义。按处理器检查签名的入口为 `assert_redirect_to_signed_handler(handler, params)`，复用真实签名校验、应用时钟及目标比较。旧 `assert_redirect_to_signed_route(name, params, absolute)` 保留显式绝对／相对模式。Rust 同一个固有方法只接受一个参数数量，两个签名各保留清晰入口。
+
+59 项回归通过，覆盖绝对与相对 Location、处理器缺失和重复注册、路由参数不符、签名有效及到期、原有名称和动作断言、签名回访、现有重定向和三语示例。真实 TCP 的处理器 URL 测试覆盖签名链接与 Artisan 命令。独立根应用的 Artisan、GET/HEAD `/up` 与 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-redirect-handler/`。

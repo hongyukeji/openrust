@@ -17,6 +17,18 @@ use std::{
 fn target(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async { Ok(Response::from("ok")) })
 }
+async fn handler_target() -> &'static str {
+    "report"
+}
+
+async fn ambiguous_target() -> &'static str {
+    "ambiguous"
+}
+
+async fn missing_target() -> &'static str {
+    "missing"
+}
+
 fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let mode = request.route("mode").unwrap();
@@ -42,6 +54,14 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             "action" => Url::action("TargetController@show", &params, true)?,
             "signed" => Url::signed_route("target", &params, None, SignatureMode::Absolute)?,
             "relative" => Url::signed_route("target", &params, None, SignatureMode::Relative)?,
+            "handler" => openrust::url::route(handler_target, "a b")?,
+            "handler-relative" => "../handler-target/a%20b".into(),
+            "handler-signed" => openrust::url::signed_route(handler_target, "a b")?,
+            "handler-temporary" => openrust::url::temporary_signed_route(
+                handler_target,
+                std::time::Duration::from_secs(60),
+                "a b",
+            )?,
             "invalid-location" => "/path with spaces".into(),
             "relative-location" => "details?q=1".into(),
             "cross-origin" => "https://elsewhere.example/api/target/details".into(),
@@ -186,6 +206,9 @@ fn app() -> TestApp {
     router.get("/download/{mode}",download_response)?;
     router.get("/target/{id}",target)?.name("target").set_action("TargetController@show")?;
     router.get("/redirect/{mode}",redirect)?;
+    router.get("/handler-target/{id}",handler_target)?;
+    router.get("/ambiguous/a",ambiguous_target)?;
+    router.get("/ambiguous/b",ambiguous_target)?;
     router.get("/stream/{mode}",stream)?;
     router.get("/cookies",cookie_response)?;
     router.get("/view",page)?;
@@ -1153,4 +1176,42 @@ async fn fragment_assertion_checks_the_actual_selected_block() {
             response.assert_fragment_is("absent");
         });
     }
+}
+
+#[tokio::test]
+async fn redirect_assertions_accept_registered_handlers_and_verify_signed_targets() {
+    let mut app = app();
+    app.freeze_second().await.unwrap();
+    for mode in ["handler", "handler-relative"] {
+        let response = app.get(&format!("/api/redirect/{mode}")).await.unwrap();
+        response.assert_redirect_to_route(handler_target, [("id", "a b")]);
+        fails(&response, |response| {
+            response.assert_redirect_to_route(handler_target, "wrong");
+        });
+        fails(&response, |response| {
+            response.assert_redirect_to_route(ambiguous_target, ());
+        });
+        fails(&response, |response| {
+            response.assert_redirect_to_route(missing_target, ());
+        });
+    }
+    let ordinary = app.get("/api/handler-target/success").await.unwrap();
+    ordinary.assert_ok().assert_content("report");
+    fails(&ordinary, |response| {
+        response.assert_redirect_to_route(handler_target, "success");
+    });
+
+    app.get("/api/redirect/handler-signed")
+        .await
+        .unwrap()
+        .assert_redirect_to_signed_handler(handler_target, "a b");
+    let temporary = app.get("/api/redirect/handler-temporary").await.unwrap();
+    temporary.assert_redirect_to_signed_handler(handler_target, [("id", "a b")]);
+    fails(&temporary, |response| {
+        response.assert_redirect_to_signed_handler(handler_target, "wrong");
+    });
+    app.travel(61).seconds().await.unwrap();
+    fails(&temporary, |response| {
+        response.assert_redirect_to_signed_handler(handler_target, "a b");
+    });
 }
