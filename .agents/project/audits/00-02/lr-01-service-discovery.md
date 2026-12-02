@@ -54,6 +54,18 @@ py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/mysql_ac
 
 ## 类型化配置段
 
+从 `3de9f3259` 接续完成独立制品的替换值缓存往返。Windows x64、Rust 1.95.0 下，用 `--no-default-features --bin config-section-probe` 构建套件夹具中的独立二进制。验收脚本运行 `config:cache` 后将环境文件中的 API 前缀由 `v2` 改为 `v3`。新进程的 Artisan 配置读取和 TCP 路由先保持 `v2`，执行 `config:clear` 后均切换到 `v3`。两次启动均验证旧前缀返回 404。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.95.0'
+$env:CARGO_PROFILE_DEV_DEBUG = '0'
+$fixture = 'vendor/openrust-framework/tests/fixtures/package'
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo build --locked --offline --manifest-path "$fixture/app/Cargo.toml" --no-default-features --bin config-section-probe --jobs 3
+py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B "$fixture/verify_config_section.py" target/tmp/lr-01-health/cargo-target/debug/config-section-probe.exe
+```
+
+日志为 `target/tmp/lr-01/config-section-cache-build.log` 和 `target/tmp/lr-01/config-section-cache.log`。夹具锁文件生成方式见[套件发现验收](lr-01-package-discovery.md)。
+
 从 `be9c59880` 接续实现配置段整段替换。固定上游按返回类型选择内建配置段，并在应用配置回调前运行。OpenRust 以显式 `key` 标识仓库段，通过 `#[openrust::config::section(key = "api")]` 在应用基线加载后、Provider 注册前替换配置。集成测试验证旧字段移除、HTTP 前缀切换和 Artisan `config:show`。Windows x64、Rust 1.95.0 经构建守卫运行 `config_section_replacement`、`config_section_env` 和 `service_discovery`，共 4 项通过。替换值的独立制品配置缓存往返仍待验证。日志为 `target/tmp/lr-01/config-section-replacement.log`。[上游替换用例](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/config_sections.rs#L235)
 
 从 `68eeb5605` 接续。环境字段支持 `separator` 字符串列表、`seconds` 和 `minutes` 时长及 `with` 字段读取。列表修剪空白并跳过空项，分钟转换溢出会报告环境变量名并拒绝启动。Windows x64、Rust 1.95.0 下，构建守卫运行的 `config_section_env` 和 `service_discovery` 共 3 项通过，见 `target/tmp/lr-01/config-section-formats.log`。内建配置段替换继续核对。

@@ -25,7 +25,7 @@ LR-01 的应用服务注册顺序和同类型覆盖已通过 HTTP、Artisan 与�
 
 LR-01 的套件发现与资源发布已通过启用和关闭的独立宿主验收。应用服务的编译期发现、实际扩展组合和发布矩阵继续按对应批次推进。[套件发现验收](audits/00-02/lr-01-package-discovery.md)
 
-LR-01 已支持 Form Request 混合注入、派生配置段、内建配置段替换、工厂容器借用和显式 HTTP 错误渲染。继续核对独立制品的配置缓存往返及上游状态派生入口。[服务工厂发现验收](audits/00-02/lr-01-service-discovery.md)
+LR-01 已支持 Form Request 混合注入、派生配置段、内建配置段替换及缓存往返、工厂容器借用和显式 HTTP 错误渲染。继续核对上游状态派生入口。[服务工厂发现验收](audits/00-02/lr-01-service-discovery.md)
 
 历史平台验收可按固定源码、依赖与制品追溯。Windows 原生构建守卫曾在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上通过 PostgreSQL／MySQL 生命周期、失败码、CTRL+BREAK 和并行实例隔离检查。Webhook、Telescope 与组合制品的目标验收见[顺序 2–10 交接](#webhook-recovery-handoff)及[观测扩展交接](#observability-handoff)。
 
