@@ -17,3 +17,9 @@ node docs/tests/check_content.mjs
 ```
 
 日志位于 `target/tmp/lr-01/` 的 `service-discovery.log`、`service-discovery-skeleton.log` 和 `service-discovery-smoke.log`。
+
+## 结构体字段和 Inject 参数
+
+从 `fc5623c3e` 接续。两个服务属性现可用于具名、元组和单元结构体。`#[inject]` 字段解析容器依赖，其余字段使用 `Default`。异步函数参数和结构体字段共同支持 `Arc<T>` 与 `Inject<T>`，包含 trait 对象。HTTP 用例从具名结构体读取注入字段和默认字段，容器用例覆盖元组、单元结构体、缺失依赖错误和既有生命周期，重复类型启动失败用例通过。上游的直接 HTTP 参数提取、配置段及容器值参数仍待核对。[上游字段规则](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/core/src/service.rs#L111)
+
+Windows x64、Rust 1.95.0 复用了上方两个测试目标，共 3 项通过。日志为 `target/tmp/lr-01/service-discovery-struct.log`。

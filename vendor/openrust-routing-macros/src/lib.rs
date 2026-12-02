@@ -13,7 +13,7 @@ mod service;
 /// 声明一个可在启动时发现的共享服务工厂。
 #[proc_macro_attribute]
 pub fn singleton(args: TokenStream, input: TokenStream) -> TokenStream {
-    service::expand(args.into(), parse_macro_input!(input as syn::ItemFn), true)
+    service::expand(args.into(), parse_macro_input!(input as syn::Item), true)
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }
@@ -21,7 +21,7 @@ pub fn singleton(args: TokenStream, input: TokenStream) -> TokenStream {
 /// 声明一个可在启动时发现的瞬态服务工厂。
 #[proc_macro_attribute]
 pub fn bind(args: TokenStream, input: TokenStream) -> TokenStream {
-    service::expand(args.into(), parse_macro_input!(input as syn::ItemFn), false)
+    service::expand(args.into(), parse_macro_input!(input as syn::Item), false)
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

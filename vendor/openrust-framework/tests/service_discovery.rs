@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use openrust::{
-    container::{bind, singleton},
+    container::{Inject, bind, singleton},
     contracts::{
         container::{BindingResolutionError, Container as _},
         foundation::Application as _,
@@ -28,8 +28,27 @@ async fn word() -> Result<Word, BindingResolutionError> {
 }
 
 #[bind(as = dyn DisplayLabel)]
-async fn label(word: Arc<Word>) -> Result<Label, BindingResolutionError> {
-    Ok(Label(word))
+async fn label(word: Inject<Word>) -> Result<Label, BindingResolutionError> {
+    Ok(Label(word.into()))
+}
+
+#[singleton]
+struct Page {
+    #[inject]
+    label: Inject<dyn DisplayLabel>,
+    count: usize,
+}
+
+#[bind]
+struct Tuple(#[inject] Arc<Word>, bool);
+
+#[bind]
+struct Unit;
+
+#[bind]
+struct Broken {
+    #[inject]
+    _missing: Inject<Unbound>,
 }
 
 #[tokio::test]
@@ -53,12 +72,12 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
             })
             .with_routing(Routing::default().api(|| {
                 Route::get("/discovery", || async {
-                    let label = App::get_facade_root()
+                    let page = App::get_facade_root()
                         .unwrap()
-                        .make::<dyn DisplayLabel>()
+                        .make::<Page>()
                         .await
                         .unwrap();
-                    label.label().to_owned()
+                    format!("{}:{}", page.label.label(), page.count)
                 })?;
                 Ok(())
             }))
@@ -67,7 +86,7 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
     app.get("/api/discovery")
         .await
         .unwrap()
-        .assert_see("override", false);
+        .assert_see("override:0", false);
 }
 
 #[tokio::test]
@@ -91,7 +110,11 @@ async fn discovery_respects_crate_selection_and_factory_lifetimes() {
     assert!(Arc::ptr_eq(&first.0, &second.0));
     assert_eq!(first.label(), "discovered");
 
-    let error = app.make::<Unbound>().await.err().unwrap();
+    let tuple = app.make::<Tuple>().await.unwrap();
+    assert!(Arc::ptr_eq(&tuple.0, &first.0));
+    assert!(!tuple.1);
+    assert!(app.make::<Unit>().await.is_ok());
+    let error = app.make::<Broken>().await.err().unwrap();
     assert!(matches!(error, BindingResolutionError::NotBound { .. }));
 }
 

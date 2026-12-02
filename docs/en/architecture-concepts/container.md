@@ -32,6 +32,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 Mark an async factory with `#[openrust::container::singleton]` or `#[openrust::container::bind]`. It returns `Result<T, BindingResolutionError>` and receives dependencies as `Arc<Dependency>` arguments. Add `as = dyn Trait` to the attribute to expose a trait implemented by `T`. Resolve discovered services with `app.make::<T>().await`. The skeleton discovers its own crate through `discover_services(env!("CARGO_CRATE_NAME"))`. Two factories claiming the same type in one discovered crate fail startup and identify both declarations.
 
+A service attribute also accepts a named, tuple, or unit struct. Mark a field with `#[inject]` to resolve it from the container. Other fields are initialized with `Default`. Factory parameters and injected fields accept either `Arc<T>` or `openrust::container::Inject<T>`, including trait objects. `Inject<T>` dereferences to `T` and converts to and from `Arc<T>`.
+
 ### Named Bindings and Aliases
 
 Use `bind_named::<T, _>(name, factory)`, `singleton_named::<T, _>(name, factory)` or `instance_named::<T>(name, instance)` for named entries. These are the named forms of the same operations: Rust cannot overload a method by its argument count. `get::<T>(name)` resolves a named entry and checks its output type before invoking the factory. Typed and named entries remain distinct even when their displayed names match.

@@ -14,9 +14,10 @@ use std::{
 use crate::contracts::container::{self, BindingResolutionError, Container as _};
 
 mod discovery;
-#[doc(hidden)]
-pub use discovery::__ServiceRegistration;
+pub use discovery::Inject;
 pub(crate) use discovery::discover_services;
+#[doc(hidden)]
+pub use discovery::{__ServiceDependency, __ServiceRegistration};
 #[doc(hidden)]
 pub use inventory as __inventory;
 pub use openrust_routing_macros::{bind, singleton};

@@ -32,6 +32,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 可用 `#[openrust::container::singleton]` 或 `#[openrust::container::bind]` 宣告非同步工廠。工廠回傳 `Result<T, BindingResolutionError>`，以 `Arc<Dependency>` 參數接收相依服務。在屬性中加入 `as = dyn Trait` 可公開 `T` 實作的 trait。透過 `app.make::<T>().await` 解析服務。骨架使用 `discover_services(env!("CARGO_CRATE_NAME"))` 選取自身 crate。同一 crate 內的兩個工廠宣告相同型別時，啟動會失敗並回報兩處宣告。
 
+服務屬性也支援具名欄位、元組和單元結構體。用 `#[inject]` 標記需要從容器解析的欄位，其餘欄位透過 `Default` 初始化。工廠參數和注入欄位都支援 `Arc<T>` 與 `openrust::container::Inject<T>`，也可使用 trait 物件。`Inject<T>` 可解參考為 `T`，並可與 `Arc<T>` 互相轉換。
+
 ### 命名綁定與別名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 註冊命名項。這些是同一操作的命名形式，因為 Rust 不能按參數數量多載方法。`get::<T>(name)` 解析命名項，在呼叫工廠前驗證輸出類型。類型鍵與命名鍵相互獨立，即使顯示名稱相同也不會混淆。
