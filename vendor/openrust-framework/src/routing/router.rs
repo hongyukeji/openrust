@@ -44,6 +44,12 @@ impl Handler for RouteDispatcher<'_> {
 }
 
 /// Converts a route callback into a handler for the HTTP pipeline.
+#[diagnostic::on_unimplemented(
+    message = "这个函数无法处理路由请求",
+    label = "处理器参数、返回值或异步约束不匹配",
+    note = "检查参数和响应类型，并将 Valid<T> 或 Json<T> 等读取正文的参数放在最后",
+    note = "可在异步函数上使用 #[openrust::routing::debug_handler] 查看定义处的诊断"
+)]
 pub trait IntoRouteHandler<Arguments> {
     /// 允许登记端保留原始处理器身份，第三方适配器可以沿用默认行为。
     #[doc(hidden)]

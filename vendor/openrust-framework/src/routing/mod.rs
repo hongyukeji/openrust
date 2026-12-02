@@ -40,7 +40,7 @@ pub use error::RoutingError;
 pub use middleware::MiddlewareEntry;
 #[doc(hidden)]
 pub use model_response::ModelResponse;
-pub use openrust_routing_macros::controller;
+pub use openrust_routing_macros::{controller, debug_handler};
 pub use params::Params;
 pub(crate) use resource::ResourceKind;
 pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
@@ -60,3 +60,17 @@ pub(crate) use url_generator::{encode_query_value, json_parameters, url_uri, val
 
 pub(crate) use redirector::redirect_response;
 pub use redirector::{RedirectOptions, Redirector};
+
+#[doc(hidden)]
+pub mod __debug {
+    use super::IntoRouteHandler;
+    use std::future::Future;
+
+    pub fn handler<Arguments>(_: impl IntoRouteHandler<Arguments>) {}
+
+    pub fn send(_: impl Future + Send) {}
+
+    pub fn value<T>() -> T {
+        unreachable!("处理器诊断仅在编译时进行")
+    }
+}

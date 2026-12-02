@@ -1,6 +1,6 @@
 use proc_macro::TokenStream;
 use proc_macro2::TokenStream as Tokens;
-use quote::quote;
+use quote::{quote, quote_spanned};
 use syn::{
     Attribute, Error, Expr, ExprLit, Ident, ImplItem, ItemImpl, Lit, LitStr, Result, Token,
     parse::{Parse, ParseStream},
@@ -14,6 +14,49 @@ mod section;
 mod service;
 mod status;
 mod validation;
+
+/// 在处理器定义处检查实际的路由注册约束。
+#[proc_macro_attribute]
+pub fn debug_handler(args: TokenStream, input: TokenStream) -> TokenStream {
+    let function = parse_macro_input!(input as syn::ItemFn);
+    let signature = &function.sig;
+    if !args.is_empty()
+        || signature.asyncness.is_none()
+        || signature.unsafety.is_some()
+        || signature.constness.is_some()
+        || signature.abi.is_some()
+        || signature.variadic.is_some()
+        || signature.receiver().is_some()
+        || !signature.generics.params.is_empty()
+        || signature.generics.where_clause.is_some()
+    {
+        return Error::new_spanned(
+            signature,
+            "debug_handler 需要无属性参数、无泛型的安全异步函数",
+        )
+        .into_compile_error()
+        .into();
+    }
+
+    let name = &signature.ident;
+    let arguments = signature
+        .inputs
+        .iter()
+        .map(|_| quote!(::openrust::routing::__debug::value()));
+    let checks = quote_spanned! {name.span()=>
+        ::openrust::routing::__debug::send(#name(#(#arguments),*));
+        ::openrust::routing::__debug::handler(#name);
+    };
+
+    quote! {
+        #function
+
+        const _: fn() = || {
+            #checks
+        };
+    }
+    .into()
+}
 
 /// 为结构体声明独立于 HTTP 的验证规则。
 #[proc_macro_derive(Validate, attributes(validate, serde))]

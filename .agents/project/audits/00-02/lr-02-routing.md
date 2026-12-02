@@ -121,3 +121,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 真实 TCP 覆盖标准键、默认规则拒绝未实现的自定义字段、手动自定义键、作用域内外、显式绑定复用、同请求并发查找与跨请求隔离。13 项路由、查询和验证回归通过。独占 MySQL 8.4.13 和 SQLite 各复验原有绑定，容器已回收。测试应用和隔离骨架的 Artisan 路由列表、范围格式、目标 Clippy（既有基线例外）、三语构建、6 个锚点和 12 项浏览器检查通过。三语路由和验证示例直接提取并逐语编译运行，3 项消费者通过。
 
 成功和缺记录结果缓存至本次路由匹配，查询错误保持原始 `HttpError` 并允许下一次查找重试。固定上游由 `#[model]` 实现的自动关系查询和直接模型参数仍待 LR-03 模型契约。已有 Eloquent、软删除、关联和 `missing` 回调继续使用原有显式绑定入口。证据保存在 `target/tmp/lr02-bound-route-model/`。
+
+## 路由处理器诊断
+
+对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。
+
+默认路由及验证回归 12 项通过，涵盖真实 TCP 的正反例。Sanctum 组合 11 项、三语文档提取的 HTTP 内核示例 3 项均通过。5 个独立失败编辑样例核对了参数顺序、未知参数、非法响应、跨 await 的非 Send 值与同步函数诊断，均按预期编译失败。宏 crate 严格 Clippy、框架目标 Clippy（沿用既有基线例外）、范围格式、三语锚点、12 项浏览器检查、实际 Artisan 路由清单、根进程 GET 和 HEAD `/up` 及 SIGINT 退出 0 均通过。证据位于 `target/tmp/lr02-debug-handler/`。

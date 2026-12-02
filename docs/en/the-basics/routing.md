@@ -248,6 +248,19 @@ async fn composed(
 
 `RouteOptions` is the application's type implementing `ConfigSection` for the options used by the handler.
 
+### Diagnosing a route handler {#debug-handler}
+
+Add `#[debug_handler]` to an async function to check its signature at the definition. It uses the same handler contract as route registration. Put an extractor that reads the body after arguments such as `Params<T>`. If the function holds a non-`Send` value across `.await`, the compiler highlights that value and where it crosses the await.
+
+```rust
+use openrust::{http::Json, routing::{Params, debug_handler}};
+
+#[debug_handler]
+async fn store(Params(id): Params<u64>, Json(title): Json<String>) -> String {
+    format!("{id}: {title}")
+}
+```
+
 ## Route Groups
 
 Groups share URI prefixes, name prefixes, domains, middleware and constraints. Register specific domain routes before a host-independent route with the same path. A domain placeholder is available through `request.route`, just like a path placeholder.

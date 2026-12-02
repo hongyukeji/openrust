@@ -248,6 +248,19 @@ async fn composed(
 
 `RouteOptions` 是應用程式中實作了 `ConfigSection` 的型別，用於讀取處理器所需的設定區段。
 
+### 診斷路由處理器 {#debug-handler}
+
+為非同步函式加上 `#[debug_handler]`，可在函式定義處依實際路由註冊的約束檢查簽名。讀取本文的擷取器應放在 `Params<T>` 等參數之後。如果函式持有不滿足 `Send` 的值跨過 `.await`，編譯器會指出該值和對應的等待位置。
+
+```rust
+use openrust::{http::Json, routing::{Params, debug_handler}};
+
+#[debug_handler]
+async fn store(Params(id): Params<u64>, Json(title): Json<String>) -> String {
+    format!("{id}: {title}")
+}
+```
+
 ## 路由群組
 
 群組共用 URI 前綴、名稱前綴、網域、中介層和限制。限定網域的路由應先於相同路徑的不限網域路由註冊。網域與路徑的預留位置都可透過 `request.route` 讀取。

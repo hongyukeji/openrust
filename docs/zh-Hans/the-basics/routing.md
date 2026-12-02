@@ -248,6 +248,19 @@ async fn composed(
 
 `RouteOptions` 是应用中实现了 `ConfigSection` 的类型，用于读取处理器所需的配置段。
 
+### 诊断路由处理器 {#debug-handler}
+
+给异步函数添加 `#[debug_handler]`，可在函数定义处按真实路由注册的约束检查签名。读取正文的提取器应放在 `Params<T>` 等参数之后。如果函数持有不满足 `Send` 的值跨过 `.await`，编译器会指出该值和对应的等待位置。
+
+```rust
+use openrust::{http::Json, routing::{Params, debug_handler}};
+
+#[debug_handler]
+async fn store(Params(id): Params<u64>, Json(title): Json<String>) -> String {
+    format!("{id}: {title}")
+}
+```
+
 ## 路由分组
 
 分组共享 URI 前缀、名称前缀、域名、中间件和约束。域名限定路由应先于相同路径的不限域名路由注册。域名和路径的占位符都可以通过 `request.route` 读取。

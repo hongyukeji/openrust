@@ -42,6 +42,7 @@ struct StorePost {
     published: bool,
 }
 
+#[openrust::routing::debug_handler]
 async fn store(Params(id): Params<u32>, Valid(post): Valid<StorePost>) -> Json<Value> {
     Json(json!({"id":id, "post": post}))
 }

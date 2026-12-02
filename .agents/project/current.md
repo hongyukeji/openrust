@@ -17,6 +17,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 路由组和单条路由可以按类型排除中间件。真实 TCP 验证普通 Web 路由仍校验 CSRF，Artisan 对照确认 Session 保留。[中间件排除](audits/00-02/lr-02-routing.md#按类型排除路由中间件)
 - LR-02 组级模型绑定已通过实际 TCP、SQLite、MySQL 8.4.13 和 Artisan 路由缓存验收。覆盖组继承、子组与单条路由覆盖、同级隔离及关联错误 404。[组级模型绑定](audits/00-02/lr-02-routing.md#组级模型绑定)
 - LR-02 的 `Params<T>` 和 `Request::route_as` 已通过真实 HTTP、Artisan 及门面和绑定回归。覆盖可选段、域名参数顺序、无效值 404 和处理器声明错误 500。[类型化参数](audits/00-02/lr-02-routing.md#类型化路由参数)
+- LR-02 增加 `routing::debug_handler`，真实路由、正文提取和五类编译诊断均通过。[处理器诊断](audits/00-02/lr-02-routing.md#路由处理器诊断)
 - LR-02 的 `CurrentRoute` 和处理器类型匹配已通过 TCP、名称匹配与 Request Facade 回归。路由中间件可读取匹配后的域名与参数，Artisan 输出兼容。[当前路由](audits/00-02/lr-02-routing.md#当前路由与处理器身份)
 - LR-02 的 `Application::routes()` 可以按实际处理器查看已装配路由，覆盖路由替换、后备排序、真实 TCP、Artisan 和 Sanctum。[应用路由表](audits/00-02/lr-02-routing.md#应用路由表)
 - LR-02 的 `route!`、`url::route` 和 `route_to` 已通过实际链接回访及 Artisan，域名、可选参数、模型字段与旧 URL 回归通过。[按处理器生成 URL](audits/00-02/lr-02-routing.md#按处理器生成-url)
