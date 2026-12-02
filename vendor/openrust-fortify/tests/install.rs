@@ -485,32 +485,33 @@ async fn user_preset_rejects_unknown_provider_layout_before_publishing() {
 
 #[tokio::test]
 async fn user_preset_keeps_the_public_api_information_route_and_adds_authenticated_user() {
-    let root = Root::new();
-    std::fs::create_dir_all(root.0.join("routes")).unwrap();
-    std::fs::write(
-        root.0.join("routes/api.rs"),
+    for basic in [
+        include_str!("../../../routes/api.rs"),
         include_str!("../stubs/starter/api-base-routes.rs"),
-    )
-    .unwrap();
-    let mut output = Output::default();
-    assert_eq!(
-        root.user_kernel()
-            .handle(
-                &[
-                    "init:resources".into(),
-                    "--extensions=user-api,api,fortify".into()
-                ],
-                &mut output
-            )
-            .await,
-        0,
-        "{}",
-        output.stderr
-    );
-    let source = root.read("routes/api.rs");
-    assert!(source.contains("ApiController::index"));
-    assert!(source.contains("auth:sanctum"));
-    assert!(source.contains("UserResource::current"));
+    ] {
+        let root = Root::new();
+        std::fs::create_dir_all(root.0.join("routes")).unwrap();
+        std::fs::write(root.0.join("routes/api.rs"), basic).unwrap();
+        let mut output = Output::default();
+        assert_eq!(
+            root.user_kernel()
+                .handle(
+                    &[
+                        "init:resources".into(),
+                        "--extensions=user-api,api,fortify".into()
+                    ],
+                    &mut output
+                )
+                .await,
+            0,
+            "{}",
+            output.stderr
+        );
+        let source = root.read("routes/api.rs");
+        assert!(source.contains("ApiController::index"));
+        assert!(source.contains("auth:sanctum"));
+        assert!(source.contains("UserResource::current"));
+    }
 }
 
 #[tokio::test]

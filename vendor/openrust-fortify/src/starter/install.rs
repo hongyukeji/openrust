@@ -436,8 +436,15 @@ fn initialize<'a>(
             );
             let kit = include_str!("../../stubs/starter/api-routes.rs");
             let basic = include_str!("../../stubs/starter/api-base-routes.rs");
-            if previous.replace("\r\n", "\n") == stock.replace("\r\n", "\n")
-                || previous.replace("\r\n", "\n") == basic.replace("\r\n", "\n")
+            let basic_with_prelude = basic.replacen(
+                "use openrust::{routing::RoutingError, support::facades::Route};",
+                "use openrust::{prelude::Route, routing::RoutingError};",
+                1,
+            );
+            let normalized = previous.replace("\r\n", "\n");
+            if [stock, basic, basic_with_prelude.as_str()]
+                .into_iter()
+                .any(|template| normalized == template.replace("\r\n", "\n"))
             {
                 let updated = if previous.contains("\r\n") {
                     kit.replace('\n', "\r\n")
@@ -445,7 +452,7 @@ fn initialize<'a>(
                     kit.into()
                 };
                 Some((previous, updated))
-            } else if previous.replace("\r\n", "\n") == kit.replace("\r\n", "\n")
+            } else if normalized == kit.replace("\r\n", "\n")
                 || openrust::foundation::console::source_edit::replace_generated_function(
                     &previous, kit, kit, "user",
                 )

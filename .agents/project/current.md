@@ -8,7 +8,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 
 ## 正在推进与等待条件
 
-- LR-01 P0 在 macOS ARM64、Rust 1.95.0 完成隔离 MySQL 8.4／Redis 8 的 `init:full` 安装与重跑，以及源码和独立制品的 HTTP／Artisan 启停、GET／HEAD 探活和退出码验收。固定 Laravel Rust 的运行入口差异保留在专项。下一批接续 P1 容器公开契约，再验 P2 默认骨架消费者。[P0 验收](audits/00-02/lr-01-health-routing.md#p0-macos-初装与实际进程入口)
+- LR-01 P0 在 macOS ARM64、Rust 1.95.0 完成隔离 MySQL 8.4／Redis 8 的 `init:full` 安装与重跑，以及源码和独立制品的 HTTP／Artisan 启停、GET／HEAD 探活和退出码验收。组合复验修复 Prelude 导入导致的用户套件安装回归，完整首装和幂等重跑已重验。[P0 验收](audits/00-02/lr-01-health-routing.md#p0-macos-初装与实际进程入口)
 - LR-01 P1 的容器、HTTP／Artisan／Worker 作用域、应用惰性解析及类型化 Registrar 已通过定向验收。惰性启动允许取消单个等待者。显式启动、作用域签名和跨子系统发现的差异留档。[P1 验收](audits/00-02/lr-01-macos-container.md)
 - LR-01 P2 的 macOS 默认骨架已通过实际 HTTP、Artisan、缓存往返、SQLite 迁移与回滚和可选套件启停。应用与测试 Prelude 已接入三语文档，完整上游 Prelude 涉及的各章节入口继续跟踪。[P2 验收](audits/00-02/lr-01-macos-skeleton.md)
 

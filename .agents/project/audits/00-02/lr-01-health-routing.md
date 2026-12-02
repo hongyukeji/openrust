@@ -109,3 +109,11 @@ py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/postgres
 构建与初始化由 `python3 -B tests/build_guard.py --workflow lr01-p0-macos --target-dir <项目内独占目录> -- sh <批次>/run-init.sh <干净源码>` 执行。进程入口用同一构建缓存和守卫执行 `python3 -B <批次>/process-check/verify.py all`。源码构建与独立制品构建均使用 Rust 1.95.0，独立制品采用 `cargo build --locked --offline --bin main --features standalone` 的 dev profile。原始证据见 `target/tmp/lr01-p0-macos/` 的 `init-full.log`、`init-full-commands.log`、`process-check/verification.log` 和 `process-check/commands.log`。进程脚本前两轮对诊断的大小写和配置键预期不符，失败日志保留，修正后全组重跑通过。
 
 固定 Rust 骨架由同步 `main` 调用 `Application::run`。上游在创建多线程 Tokio runtime 前向进程环境导出 dotenv，空参数进入内建 `serve`，并直接接收 `route:list` 等命令。本地由 Tokio 入口交给 `run_application`，空参数进入应用 Runner，公开 CLI 使用显式 `artisan`；实测直接传 `route:list` 或未知模式仍以 2 返回用法。P0 记录该兼容边界。后续若接入上游运行入口，须保留已验的 Artisan 调用及相应退出语义，另核对 dotenv 的进程级传播、日志初始化时序和任务排空。[固定骨架入口](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/main.rs) · [固定框架 Console 入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/console.rs)
+
+### 组合复验与用户套件安装修复
+
+在 macOS ARM64、Rust 1.95.0 从 `59a57047306e99a6740da88dd06c6781b2f6b8b1` 独立归档。源码和独立制品的 HTTP／Artisan 退出码通过。19 项容器、启动及骨架实际消费者通过。独立制品的配置及路由缓存、SQLite 迁移与回滚、三语站点构建与浏览器检查通过。证据为 `target/tmp/lr01-combined-59a570473/{consumers,process,skeleton,docs}.log`。
+
+同一提交的干净源码 `init:full` 首装进入 `init:resources` 后退出 1，报“生成函数 user 不存在或不唯一”。用户套件按源码精确匹配标准 API 路由，Prelude 改动后的默认导入未被识别。安装器现接受两种标准导入，并保留完整源码内容的比较及既有自定义用户处理器保护。默认 API 信息路由仍保留，套件按原流程添加受保护的用户接口。回归测试直接读取根骨架，也验证旧模板。初次失败日志为 `target/tmp/lr01-combined-59a570473/init.log`。
+
+在同提交的新归档叠加此修复，通过构建守卫运行 `cargo test --offline --locked -p openrust-fortify --test install`，16 项通过。隔离 MySQL 8.4.13、Redis 8.10.3 验证 `init:full` 首装和幂等重跑，保留失败预检、双副本会话、Worker 强杀恢复、迁移互斥与调度去重。两批容器标签均检查无残留。证据为 `target/tmp/lr01-init-prelude/{fortify,init,init-full-commands}.log`。
