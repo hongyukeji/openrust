@@ -11,6 +11,7 @@ OpenRust 提供应用骨架和框架源码，两者均优先对齐官方 Laravel
 - [安装](getting-started/installation.md)
 - [配置](getting-started/configuration.md)
 - [目录结构](getting-started/structure.md)
+- [常用导入](getting-started/prelude.md)
 - [部署](getting-started/deployment.md)
 - [智能体辅助开发](getting-started/ai.md)
 - [入门套件](getting-started/starter-kits.md)

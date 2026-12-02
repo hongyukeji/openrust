@@ -35,3 +35,10 @@ pub use parallel::{
     ParallelOptionsResolver, ParallelTestError, ParallelTestFuture, ParallelTesting,
     ParallelTestingFacade, ParallelTokenResolver,
 };
+
+/// 应用测试常用的类型与宏。
+pub mod prelude {
+    pub use super::{TestApp, TestCommand, TestResponse};
+    pub use crate::prelude::*;
+    pub use serde_json::json;
+}

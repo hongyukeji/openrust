@@ -11,6 +11,7 @@ OpenRust provides an application skeleton and framework source code, both primar
 - [Installation](getting-started/installation.md)
 - [Configuration](getting-started/configuration.md)
 - [Directory Structure](getting-started/structure.md)
+- [The Prelude](getting-started/prelude.md)
 - [Deployment](getting-started/deployment.md)
 - [Agentic Development](getting-started/ai.md)
 - [Starter Kits](getting-started/starter-kits.md)

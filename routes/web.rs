@@ -1,4 +1,4 @@
-use openrust::{routing::RoutingError, support::facades::Route};
+use openrust::{prelude::Route, routing::RoutingError};
 
 use crate::app::http::controllers::{
     home_controller::HomeController, locale_controller::LocaleController,

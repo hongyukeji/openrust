@@ -1,0 +1,17 @@
+# 常用匯入
+
+在路由和處理器檔案中使用 `openrust::prelude::*`，可匯入常用的 HTTP 型別、路由、工作階段入口和檢視函式。
+
+```rust
+use openrust::prelude::*;
+
+fn route(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async { Ok(Response::new(StatusCode::OK, Body::from("ready"))) })
+}
+```
+
+`Route` 是組裝作用域中的路由門面，`Router` 用於明確持有路由器。`Session` 是目前請求的工作階段門面。用 `view("welcome")` 傳回具名檢視。專用型別和 trait 從各自模組匯入。
+
+## 測試常用匯入
+
+整合測試使用 `openrust::testing::prelude::*`，它包含應用程式常用匯入，以及 `TestApp`、`TestResponse`、`TestCommand` 和 `json!`。對已設定的 `TestApp`，用 `app.get("/hello").await?` 傳送請求，用 `app.artisan(["route:list"]).await` 呼叫 Artisan。

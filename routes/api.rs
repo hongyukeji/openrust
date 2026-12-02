@@ -1,4 +1,4 @@
-use openrust::{routing::RoutingError, support::facades::Route};
+use openrust::{prelude::Route, routing::RoutingError};
 
 use crate::app::http::controllers::api_controller::ApiController;
 

@@ -14,7 +14,7 @@
 
 - [x] **P0 macOS 初始化与进程入口**。以干净源码和隔离 MySQL／Redis 验证 `init:full` 首装、幂等重跑、单机和双副本、任务与迁移恢复；源码和独立制品已通过 HTTP 探活、Artisan 帮助及路由命令、错误退出和关停。直接传命令、运行时与 dotenv 时序的差异留在账本接续裁决。[P0 验收记录](audits/00-02/lr-01-health-routing.md#p0-macos-初装与实际进程入口)
 - [ ] **P1 容器公开契约（当前）**。依赖 P0 的基准入口。逐项核对公开导入、绑定／解析、工厂、实例及请求或任务作用域、覆盖顺序、Provider 装配与包发现。用独立消费 crate 编译公开调用，经 HTTP 与 Artisan 验证实际解析、失败传播和跨应用隔离；涉及任务作用域时加 Worker。复用已有[容器注册](audits/00-02/lr-01-container-registration.md)、[服务发现](audits/00-02/lr-01-service-discovery.md)和[套件发现](audits/00-02/lr-01-package-discovery.md)证据。
-- [ ] **P2 默认骨架与实际消费者**。依赖 P1 涉及的公开装配链。核对干净骨架的配置、Prelude、路由／中间件、Provider、命令及迁移入口，逐项裁决 P0 留下的启动差异。验证默认可选包关闭、显式启用及资源发布、缓存前后配置与路由、迁移与必要回滚、探活和正常关停；保留已有 Artisan 调用与退出语义的回归。
+- [x] **P2 默认骨架与实际消费者**。macOS 干净骨架和独立套件宿主通过 HTTP、Artisan、默认关闭及显式启用、资源发布、缓存前后配置和路由、SQLite 迁移与回滚、探活及关停。应用和测试 Prelude 接入三语。完整上游 Prelude 尚涉及 HTTP／模型／视图等后续入口，Inertia、频道范例及编译嵌入 Schema 差异见 [P2 验收](audits/00-02/lr-01-macos-skeleton.md)。
 
 P1 的根作用域解析、直接容器解析、`Inject`、应用惰性解析和类型化 Registrar 已完成 macOS 消费者验收。启动取消、作用域兼容和跨子系统发现差异继续跟踪。[公开契约与验收](audits/00-02/lr-01-macos-container.md)
 

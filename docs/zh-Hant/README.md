@@ -11,6 +11,7 @@ OpenRust 提供應用骨架和框架原始碼，兩者均優先對齊官方 Lara
 - [安裝](getting-started/installation.md)
 - [設定](getting-started/configuration.md)
 - [目錄結構](getting-started/structure.md)
+- [常用匯入](getting-started/prelude.md)
 - [部署](getting-started/deployment.md)
 - [AI 代理輔助開發](getting-started/ai.md)
 - [入門套件](getting-started/starter-kits.md)

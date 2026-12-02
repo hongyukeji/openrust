@@ -7,3 +7,20 @@
 先用 Prelude 消费者复现，实际 HTTP 请求已能命中 `/hello`，随后同一应用的 `route:list --json` 退出 0 并返回空数组。原因为 HTTP Kernel 转移了应用中的路由表，Artisan 仍从转移前的位置读取。现在由应用持有待装配或活动的路由表，HTTP 内核复用活动表。中间件配置成功后再切换；失败保留待装配表供既有错误路径处理。
 
 `route_catalog_lifecycle` 经真实 HTTP 与 Artisan 内核验收。HTTP 启动前后 `route:list --json -vv` 的内容一致，第二个 HTTP Kernel 可引导同一应用。随后 `route:cache` 实际写入索引，`route:clear` 删除索引。原始反例为 `target/tmp/lr01-p2-skeleton/application.log`，修正验收为 `application-v3.log`。三语路由指南说明从集成测试调用的方式。
+
+## 骨架公开入口
+
+| 固定参考 | 本地骨架及裁决 | 实际证据 |
+| --- | --- | --- |
+| 应用装配、Provider、配置 | 应用根由源码或独立制品确定，`APP_BASE_PATH` 可显式指定。骨架配置、Provider、包清单在原装配顺序加载。 | 默认安装与幂等重跑见 [P0](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。本批验证应用名称在缓存期间保持，清缓存后读取新环境。 |
+| Web、API、频道与探活 | Web 和 API 都通过路由配置闭包装配，默认首页为 Blade，API 直接可用。频道注册由应用选择，根骨架没有默认订阅范例。上游 Inertia 默认前端与本地 Blade 骨架分开跟踪。 | 制品实际 GET `/`、`/api`、GET／HEAD `/up`，在缓存前、加载缓存和清缓存后三次通过。 |
+| Prelude 和测试 Prelude | 新增应用和测试常用导入，默认 Web、API 路由实际使用。保留本地 `HttpError`、`RedirectResponse`、`ResponseOutput`、`TestApp` 名称与调用方式。 | 应用 Prelude 定义请求处理器，测试 Prelude 调用 HTTP Kernel、`json!` 和 Artisan。三语页面已接入文档站。 |
+| 迁移和 Schema | 迁移与 Seeder 使用编译生成清单。本地 Schema dump 可由迁移从运行时目录加载，上游构建器的 `with_schema(schema!(...))` 使用嵌入式快照。 | 真实 `migrate --force` 创建 SQLite 用户、任务和账本表，`migrate:rollback --force` 回滚用户和任务表。两个编译注册表回归通过。 |
+| 套件安装与发布 | 默认根骨架只注册 AppServiceProvider，扩展按 Cargo feature 或编译清单选择。保留显式 Provider 与编译发现两个入口。 | 根应用 `package:discover` 导出空清单。独立宿主启用及 `--no-default-features` 均通过，覆盖 HTTP、命令、发布保护、清单和 SQLite 回滚。 |
+| 默认运行与 Artisan | 继续使用 `./main`、`./artisan` 和 `main artisan`。固定上游裸命令和 Tokio／dotenv 初始化顺序差异保留 [P0 裁决](lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 | P0 与应用惰性解析批验证源码和独立制品的退出码和停止信号；本批装载缓存的三个实际服务器均以 0 退出。 |
+
+上游 Prelude 同时导入 `Json`、`Query`、`Params`、`Valid`、`Authenticated`、路由／重定向／视图宏、模型／日期／字符串等 trait 与派生。这些仍随 HTTP、验证、模型和视图各章节核对。此批只承诺文档列出的 Rust 导入，未把本地同名类型当作其余上游契约。参考 [固定骨架装配](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/app.rs)、[固定 Prelude 指南](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/prelude.md) 和 [固定 Prelude 声明](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/prelude.rs)。
+
+实际独立制品使用隔离根目录、环回端口、有效的测试应用密钥、内存会话与同步队列。首轮未提供测试密钥，探活与 API 返回 200、加密 Web 路由返回 500。补齐安装后的必要配置后，用新的 SQLite 文件完成全部正例。原始失败及最终日志均保留。套件独立宿主以 `911071d86` 归档构建，没有装载生产数据或访问外部数据库。
+
+验收证据位于 `target/tmp/lr01-p2-skeleton/`。应用测试为 `application-v3.log` 和 `prelude-final.log`，制品为 `skeleton-runtime-final.log`，包开关为 `package.log`，三语构建与浏览器为 `docs-v2.log`。定向 Clippy 沿用已复现的三个基线 lint 排除，没有新增源码豁免。Linux 64 位生产与 Windows 发布矩阵留待 REL-V01。
