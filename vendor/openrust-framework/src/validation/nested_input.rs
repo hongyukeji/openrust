@@ -241,7 +241,7 @@ impl NestedInput for crate::http::UploadedFile {
     }
 
     fn field_rule() -> Option<Rule> {
-        Some(super::rules::File::default().into())
+        Some(Rule::uploaded_file())
     }
 
     fn nested_rules() -> ValidationResult<RuleSet> {

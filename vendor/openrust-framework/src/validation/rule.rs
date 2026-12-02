@@ -129,6 +129,7 @@ pub(super) enum Kind {
     Size(bigdecimal::BigDecimal),
     Between(bigdecimal::BigDecimal, bigdecimal::BigDecimal),
     File(File),
+    Upload(super::rules::UploadRule),
     Dimensions(Dimensions),
     Encoding(EncodingRule),
     Exists(Exists),
@@ -507,6 +508,38 @@ impl Rule {
     }
     pub fn file() -> File {
         File::default()
+    }
+
+    /// 检查一个上传文件或一组非空的上传文件。
+    pub fn uploaded_file() -> Self {
+        Self::new(Kind::Upload(super::rules::UploadRule::File))
+    }
+
+    /// 识别文件内容中的 JPEG、PNG、GIF、BMP 和 WebP 签名。
+    pub fn image() -> Self {
+        Self::new(Kind::Upload(super::rules::UploadRule::Image))
+    }
+
+    /// 只按内容签名匹配扩展名、MIME 类型或 MIME 类别。
+    pub fn mimes(types: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self::new(Kind::Upload(super::rules::UploadRule::Mimes(
+            types.into_iter().map(Into::into).collect(),
+        )))
+    }
+
+    /// 只检查客户端文件名的扩展名，忽略大小写。
+    pub fn extensions(extensions: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        Self::new(Kind::Upload(super::rules::UploadRule::Extensions(
+            extensions.into_iter().map(Into::into).collect(),
+        )))
+    }
+
+    pub fn min_kilobytes(min: usize) -> Self {
+        Self::new(Kind::Upload(super::rules::UploadRule::MinKilobytes(min)))
+    }
+
+    pub fn max_kilobytes(max: usize) -> Self {
+        Self::new(Kind::Upload(super::rules::UploadRule::MaxKilobytes(max)))
     }
     pub fn required() -> Self {
         Self::new(Kind::Required)

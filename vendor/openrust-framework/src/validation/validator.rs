@@ -1319,6 +1319,12 @@ impl Validator {
             }
             (_, None) => None,
             (_, Some(Value::Null)) if nullable && file.is_none() => None,
+            (Kind::Upload(rule), Some(submitted)) => {
+                return Ok(rule
+                    .failure(&self.data, attribute, submitted)?
+                    .into_iter()
+                    .collect());
+            }
             (_, Some(Value::String(value)))
                 if value
                     .trim_matches([' ', '\t', '\n', '\r', '\0', '\x0b'])
@@ -2286,6 +2292,18 @@ impl Validator {
             {
                 return render(&message);
             }
+            // 原生大小规则有独立的消息键，可复用既有文件大小译文。
+            let file_size = match rule_key {
+                Some("min_kilobytes") => Some("validation.min.file"),
+                Some("max_kilobytes") => Some("validation.max.file"),
+                _ => None,
+            };
+            if let Some(key) = file_size
+                && let Ok(message) = localizer.string(key, &Default::default(), None)
+                && message != key
+            {
+                return render(&message);
+            }
         }
         if let Some(rule) = rule
             && let Some(message) = self.extensions.fallback_messages.get(rule)
@@ -2562,8 +2580,10 @@ fn fallback(rule: &str) -> &str {
         "image" => "The :attribute field must be an image.",
         "mimes" | "mimetypes" => "The :attribute field must be a file of type: :values.",
         "extensions" => "The :attribute field must have one of the following extensions: :values.",
-        "min.file" => "The :attribute field must be at least :min kilobytes.",
-        "max.file" => "The :attribute field must not be greater than :max kilobytes.",
+        "min.file" | "min_kilobytes" => "The :attribute field must be at least :min kilobytes.",
+        "max.file" | "max_kilobytes" => {
+            "The :attribute field must not be greater than :max kilobytes."
+        }
         "size.file" => "The :attribute field must be :size kilobytes.",
         "between.file" => "The :attribute field must be between :min and :max kilobytes.",
         "gt.array" => "The :attribute field must have more than :value items.",

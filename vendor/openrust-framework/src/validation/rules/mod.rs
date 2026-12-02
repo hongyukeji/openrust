@@ -11,6 +11,7 @@ mod file;
 mod in_rule;
 mod password;
 mod unique;
+mod upload;
 
 pub use any_of::{AnyOf, AnyOfRules};
 pub(super) use database_rule::DatabaseRule;
@@ -26,6 +27,7 @@ pub(super) use password::password_bytes_failure;
 pub use password::{Password, PasswordRule, PasswordRules};
 pub use unique::Unique;
 pub(super) use unique::{Exclusion, prepare_id};
+pub(super) use upload::UploadRule;
 
 mod array_rule;
 mod constraints;

@@ -715,18 +715,50 @@ fn register() -> Result<(), RoutingError> {
 上传字段可以声明为 `UploadedFile`、`Option<UploadedFile>` 或 `Vec<UploadedFile>`。`Valid<T>` 执行规则后把实际上传文件交给处理器。`Request::parse` 可以只解码文件及其他字段。上传内容来自 multipart 文件分段，支持字段别名。
 
 ```rust
-use openrust::{http::UploadedFile, validation::rules::File};
+use openrust::http::UploadedFile;
 
 #[openrust::input]
 #[validate(anyone)]
 struct UploadProfile {
-    #[validate(required, rule(File::default().max(1024_usize)))]
+    #[validate(required, image, max_kilobytes(2048))]
     avatar: UploadedFile,
     #[serde(alias = "document")]
+    #[validate(mimes("pdf"), max_kilobytes(10240))]
     resume: Option<UploadedFile>,
+    #[validate(file, min_items(1), mimes("image/*"))]
     photos: Vec<UploadedFile>,
 }
 ```
+
+文件规则也接受列表和有键的集合。每个成员都须是文件且通过规则，空集合校验失败。文件数量用 `min_items` 和 `max_items` 限制。
+
+| 属性 | 检查内容 |
+| --- | --- |
+| `file` | 上传文件 |
+| `image` | JPEG、PNG、GIF、BMP 或 WebP 的内容签名 |
+| `mimes("pdf", "video/*")` | 按扩展名、MIME 类型或 MIME 类别匹配内容签名 |
+| `extensions("csv")` | 客户端文件名的扩展名，忽略大小写 |
+| `min_kilobytes(10)` | 文件至少有 10 × 1,024 字节 |
+| `max_kilobytes(2048)` | 文件最多有 2,048 × 1,024 字节 |
+
+改文件名或提交其他 MIME 头不会改变内容检查结果。`image` 属性排除 SVG。CSV 和普通文本没有受支持的内容签名。可用 `extensions("csv")` 检查提交的文件名，并另行验证内容。
+
+程序化规则使用 `Rule::uploaded_file()` 直接得到 `Rule`。`Rule::file()` 继续返回可配置的 `File` 构造器。
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+fn attachment_rules() -> Rules {
+    Rules::new().field("attachment", [
+        Rule::required(),
+        Rule::uploaded_file(),
+        Rule::mimes(["pdf", "image/*"]),
+        Rule::max_kilobytes(5120),
+    ])
+}
+```
+
+### 字符串规则与文件构造器
 
 `mimes` 和 `mimetypes` 从文件内容推断类型，`extensions` 检查客户端文件名的扩展名。内容和扩展名都有要求时可同时使用。用 `image:allow_svg` 或 `File::image(true)` 接受 SVG。`size`、`min`、`max` 和 `between` 以 KiB 计量文件大小，每 KiB 为 1,024 字节。
 

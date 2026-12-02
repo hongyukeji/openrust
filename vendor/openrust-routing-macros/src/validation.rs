@@ -985,6 +985,18 @@ fn declared_rule(
                 #builder::for_table(#table, #column) #filter
             ))
         }
+        "file" => quote!(::openrust::validation::Rule::uploaded_file()),
+        "image" => quote!(::openrust::validation::Rule::image()),
+        "mimes" | "extensions" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let formats = content.parse_terminated(|input| input.parse::<LitStr>(), Token![,])?;
+            if formats.is_empty() {
+                return Err(content.error("请提供至少一种文件格式"));
+            }
+            let formats = formats.iter();
+            quote!(::openrust::validation::Rule::#rule([#(#formats),*]))
+        }
         "email" => quote!(::openrust::validation::Rule::email_address()),
         "password" => declared_password(&meta)?,
         "current_password" => quote!(::openrust::validation::Rule::current_password(None)),
@@ -1186,7 +1198,8 @@ fn declared_rule(
             }
         }
         "min_length" | "max_length" | "min_items" | "max_items" | "min_value" | "max_value"
-        | "digits" | "min_digits" | "max_digits" | "multiple_of" | "rule" => {
+        | "digits" | "min_digits" | "max_digits" | "multiple_of" | "min_kilobytes"
+        | "max_kilobytes" | "rule" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let argument = content.parse::<Expr>()?;

@@ -28,6 +28,7 @@ pub struct UploadedFile {
 #[derive(Default)]
 struct UploadMetadata {
     detected_type: OnceLock<Option<(&'static str, &'static str)>>,
+    signature: OnceLock<Option<(&'static str, &'static str)>>,
     hash_name: OnceLock<String>,
 }
 
@@ -88,10 +89,23 @@ impl UploadedFile {
     }
 
     pub(crate) fn detected_type(&self) -> Option<(&'static str, &'static str)> {
+        *self.metadata.detected_type.get_or_init(|| {
+            self.signature_type()
+                .or_else(|| detect_text_type(&self.content))
+        })
+    }
+
+    pub(crate) fn signature_type(&self) -> Option<(&'static str, &'static str)> {
         *self
             .metadata
-            .detected_type
-            .get_or_init(|| detect_type(&self.content))
+            .signature
+            .get_or_init(|| detect_signature(&self.content))
+    }
+
+    pub(crate) fn client_extension(&self) -> Option<&str> {
+        std::path::Path::new(self.get_client_original_name())
+            .extension()
+            .and_then(std::ffi::OsStr::to_str)
     }
 
     /// Returns the same server-generated basename for this upload and its clones.
@@ -196,9 +210,14 @@ impl<'de> serde::Deserialize<'de> for UploadedFile {
 }
 
 fn detect_type(content: &[u8]) -> Option<(&'static str, &'static str)> {
-    if let Some(kind) = infer::get(content) {
-        return Some((kind.extension(), kind.mime_type()));
-    }
+    detect_signature(content).or_else(|| detect_text_type(content))
+}
+
+fn detect_signature(content: &[u8]) -> Option<(&'static str, &'static str)> {
+    infer::get(content).map(|kind| (kind.extension(), kind.mime_type()))
+}
+
+fn detect_text_type(content: &[u8]) -> Option<(&'static str, &'static str)> {
     if content.is_empty() {
         return Some(("", "application/x-empty"));
     }

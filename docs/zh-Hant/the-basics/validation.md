@@ -715,18 +715,50 @@ fn register() -> Result<(), RoutingError> {
 上傳欄位可以宣告為 `UploadedFile`、`Option<UploadedFile>` 或 `Vec<UploadedFile>`。`Valid<T>` 執行規則後把實際上傳檔案交給處理器。`Request::parse` 可以只解碼檔案及其他欄位。上傳內容取自 multipart 檔案分段，支援欄位別名。
 
 ```rust
-use openrust::{http::UploadedFile, validation::rules::File};
+use openrust::http::UploadedFile;
 
 #[openrust::input]
 #[validate(anyone)]
 struct UploadProfile {
-    #[validate(required, rule(File::default().max(1024_usize)))]
+    #[validate(required, image, max_kilobytes(2048))]
     avatar: UploadedFile,
     #[serde(alias = "document")]
+    #[validate(mimes("pdf"), max_kilobytes(10240))]
     resume: Option<UploadedFile>,
+    #[validate(file, min_items(1), mimes("image/*"))]
     photos: Vec<UploadedFile>,
 }
 ```
+
+檔案規則也接受清單和有鍵的集合。每個成員都須是檔案且通過規則，空集合驗證失敗。檔案數量用 `min_items` 和 `max_items` 限制。
+
+| 屬性 | 檢查內容 |
+| --- | --- |
+| `file` | 上傳檔案 |
+| `image` | JPEG、PNG、GIF、BMP 或 WebP 的內容簽章 |
+| `mimes("pdf", "video/*")` | 按副檔名、MIME 類型或 MIME 類別比對內容簽章 |
+| `extensions("csv")` | 用戶端檔名的副檔名，忽略大小寫 |
+| `min_kilobytes(10)` | 檔案至少有 10 × 1,024 位元組 |
+| `max_kilobytes(2048)` | 檔案最多有 2,048 × 1,024 位元組 |
+
+變更檔名或提交其他 MIME 標頭來上傳檔案，不會改變內容檢查結果。`image` 屬性排除 SVG。CSV 和一般文字沒有受支援的內容簽章。可用 `extensions("csv")` 檢查提交的檔名，並另外驗證內容。
+
+程式化規則使用 `Rule::uploaded_file()` 直接取得 `Rule`。`Rule::file()` 繼續傳回可設定的 `File` 建構器。
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+fn attachment_rules() -> Rules {
+    Rules::new().field("attachment", [
+        Rule::required(),
+        Rule::uploaded_file(),
+        Rule::mimes(["pdf", "image/*"]),
+        Rule::max_kilobytes(5120),
+    ])
+}
+```
+
+### 字串規則與檔案建構器
 
 `mimes` 和 `mimetypes` 從檔案內容推斷類型，`extensions` 檢查用戶端檔名的副檔名。內容和副檔名都有要求時可同時使用。用 `image:allow_svg` 或 `File::image(true)` 接受 SVG。`size`、`min`、`max` 和 `between` 以 KiB 計量檔案大小，每 KiB 為 1,024 位元組。
 

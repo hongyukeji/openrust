@@ -715,18 +715,50 @@ Use `Data::from_request` for manual multipart validation. Form requests include 
 Declare uploaded files as `UploadedFile`, `Option<UploadedFile>`, or `Vec<UploadedFile>`. `Valid<T>` checks the rules and gives the handler the actual files. `Request::parse` decodes the same typed files without running the rules. Uploads come from multipart file parts, including field aliases.
 
 ```rust
-use openrust::{http::UploadedFile, validation::rules::File};
+use openrust::http::UploadedFile;
 
 #[openrust::input]
 #[validate(anyone)]
 struct UploadProfile {
-    #[validate(required, rule(File::default().max(1024_usize)))]
+    #[validate(required, image, max_kilobytes(2048))]
     avatar: UploadedFile,
     #[serde(alias = "document")]
+    #[validate(mimes("pdf"), max_kilobytes(10240))]
     resume: Option<UploadedFile>,
+    #[validate(file, min_items(1), mimes("image/*"))]
     photos: Vec<UploadedFile>,
 }
 ```
+
+The file rules also check lists and keyed groups. Each member must be a file and pass the rule. An empty group fails. Use `min_items` and `max_items` for the number of files.
+
+| Attribute | Check |
+| --- | --- |
+| `file` | An uploaded file |
+| `image` | Content signature of JPEG, PNG, GIF, BMP, or WebP |
+| `mimes("pdf", "video/*")` | Content signature by extension, MIME type, or MIME family |
+| `extensions("csv")` | Client filename extension, ignoring case |
+| `min_kilobytes(10)` | At least 10 × 1,024 bytes |
+| `max_kilobytes(2048)` | At most 2,048 × 1,024 bytes |
+
+Masked filenames and claimed MIME headers do not change the content check. The `image` attribute excludes SVG. CSV and plain text have no supported content signature. Use `extensions("csv")` to check the submitted name, and validate its contents separately.
+
+Programmatic rules return `Rule` directly through `Rule::uploaded_file()` for this check. `Rule::file()` still returns the configurable `File` builder.
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+fn attachment_rules() -> Rules {
+    Rules::new().field("attachment", [
+        Rule::required(),
+        Rule::uploaded_file(),
+        Rule::mimes(["pdf", "image/*"]),
+        Rule::max_kilobytes(5120),
+    ])
+}
+```
+
+### String rules and the file builder
 
 `mimes` and `mimetypes` infer the type from file content. `extensions` checks the client's filename extension. Use both when the content type and filename extension matter. Use `image:allow_svg` or `File::image(true)` to accept SVG. The `size`, `min`, `max` and `between` rules measure files in kilobytes of 1,024 bytes.
 

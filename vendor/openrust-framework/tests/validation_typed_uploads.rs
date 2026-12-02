@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
@@ -6,7 +6,7 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode, UploadedFile},
     support::facades::Route,
-    validation::{Valid, rules::File},
+    validation::{Rule, RuleSet, Rules, Valid, rules::File},
 };
 use serde_json::{Value, json};
 
@@ -95,10 +95,8 @@ async fn post(
         .unwrap()
 }
 
-#[tokio::test]
-async fn validated_and_parsed_uploads_use_the_actual_multipart_field() {
-    let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().into())
+async fn start_app(root: &Path) -> (reqwest::Client, String, tokio::task::JoinHandle<()>) {
+    let app = Application::configure(root.into())
         .with_config(|root, _| {
             Ok([
             ("app".into(), json!({"locale":"en","fallback_locale":"en"})),
@@ -110,6 +108,8 @@ async fn validated_and_parsed_uploads_use_the_actual_multipart_field() {
         .with_routing(Routing::default().api(|| {
             Route::post("/upload", save)?;
             Route::post("/parse", parse)?;
+            Route::post("/file-rules", save_with_file_rules)?;
+            Route::post("/keyed-files", check_keyed_files)?;
             Ok(())
         }))
         .create()
@@ -126,6 +126,13 @@ async fn validated_and_parsed_uploads_use_the_actual_multipart_field() {
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
+    (client, base, listener)
+}
+
+#[tokio::test]
+async fn validated_and_parsed_uploads_use_the_actual_multipart_field() {
+    let root = tempfile::tempdir().unwrap();
+    let (client, base, listener) = start_app(root.path()).await;
     let required = [
         ("name", None, b"Ada".as_slice()),
         ("avatar", Some("avatar.bin"), b"avatar content"),
@@ -208,6 +215,169 @@ async fn validated_and_parsed_uploads_use_the_actual_multipart_field() {
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     assert!(response.json::<Value>().await.unwrap()["errors"]["avatar"].is_array());
 
+    listener.abort();
+    assert!(listener.await.unwrap_err().is_cancelled());
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct PostFiles {
+    #[validate(required, file, image)]
+    avatar: UploadedFile,
+    #[serde(alias = "resume")]
+    #[validate(mimes("APPLICATION/PDF", "JePg", "image/*"))]
+    attachment: Option<UploadedFile>,
+    #[validate(extensions("csv"))]
+    contacts: UploadedFile,
+    #[validate(required, min_items(1), min_kilobytes(1), max_kilobytes(1))]
+    photos: Vec<UploadedFile>,
+}
+
+async fn save_with_file_rules(Valid(input): Valid<PostFiles>) -> Result<Response, HttpError> {
+    Response::json(
+        StatusCode::OK,
+        json!({
+            "avatar": input.avatar.get_client_original_name(),
+            "attachment": input.attachment.is_some(),
+            "contacts": input.contacts.get_size(),
+            "photos": input.photos.len(),
+        }),
+    )
+}
+
+fn check_keyed_files(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let rules = Rules::new().field(
+            "files",
+            [
+                Rule::required(),
+                Rule::uploaded_file(),
+                Rule::mimes(["PDF", "image/*"]),
+                Rule::extensions(["bin"]),
+                Rule::max_kilobytes(1),
+            ],
+        );
+        let rules = RuleSet::try_from(rules)?;
+        request
+            .validate_with(
+                rules,
+                [(
+                    "files.max_kilobytes".into(),
+                    "Each attachment must fit in :max KB.".into(),
+                )]
+                .into(),
+                Default::default(),
+            )
+            .await?;
+        Response::json(StatusCode::OK, json!({"verified": true}))
+    })
+}
+
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+const JPEG: &[u8] = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00";
+const PDF: &[u8] = b"%PDF-1.7\n1 0 obj\n";
+
+#[tokio::test]
+async fn declared_file_rules_check_the_content_name_and_every_file_size() {
+    let root = tempfile::tempdir().unwrap();
+    let (client, base, listener) = start_app(root.path()).await;
+    let exact = vec![0; 1024];
+    let small = vec![0; 1023];
+    let large = vec![0; 1025];
+    let fields = [
+        ("avatar", Some("preview.dat"), PNG),
+        ("contacts", Some("people.CSV"), b"name\nAda".as_slice()),
+        ("photos[]", Some("first.bin"), exact.as_slice()),
+        ("photos[]", Some("second.bin"), exact.as_slice()),
+        ("resume", Some("unknown.txt"), PDF),
+    ];
+    for fields in [&fields[..4], &fields] {
+        let response = post(&client, &base, "/api/file-rules", fields).await;
+        let status = response.status();
+        let body = response.json::<Value>().await.unwrap();
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["photos"], 2);
+        assert_eq!(body["attachment"], fields.len() == 5);
+    }
+    let mut jpeg = fields;
+    jpeg[4].2 = JPEG;
+    let response = post(&client, &base, "/api/file-rules", &jpeg).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "{}",
+        response.text().await.unwrap()
+    );
+
+    for (index, name, bytes, error) in [
+        (0, "renamed.png", b"text".as_slice(), "avatar"),
+        (
+            0,
+            "graphic.svg",
+            b"<svg xmlns='http://www.w3.org/2000/svg'/>".as_slice(),
+            "avatar",
+        ),
+        (1, "people.txt", b"name\nAda".as_slice(), "contacts"),
+        (3, "second.bin", small.as_slice(), "photos"),
+        (3, "second.bin", large.as_slice(), "photos"),
+        (4, "disguised.pdf", b"text".as_slice(), "resume"),
+    ] {
+        let mut invalid = fields;
+        invalid[index].1 = Some(name);
+        invalid[index].2 = bytes;
+        let response = post(&client, &base, "/api/file-rules", &invalid).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let document = response.json::<Value>().await.unwrap();
+        assert!(document["errors"][error].is_array(), "{document}");
+    }
+    listener.abort();
+    assert!(listener.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn programmatic_rules_reject_empty_mixed_or_wrong_format_keyed_files() {
+    let root = tempfile::tempdir().unwrap();
+    let (client, base, listener) = start_app(root.path()).await;
+    let fields = [
+        ("files[preview]", Some("PHOTO.BIN"), PNG),
+        ("files[document]", Some("cv.bin"), PDF),
+    ];
+    let response = post(&client, &base, "/api/keyed-files", &fields).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "{}",
+        response.text().await.unwrap()
+    );
+    let mut large = PNG.to_vec();
+    large.resize(1025, 0);
+    for (case, fields) in [
+        vec![],
+        vec![fields[0], ("files[document]", None, b"text".as_slice())],
+        vec![
+            fields[0],
+            ("files[document]", Some("cv.bin"), b"col1,col2".as_slice()),
+        ],
+        vec![fields[0], ("files[document]", Some("cv.csv"), PDF)],
+        vec![
+            fields[0],
+            ("files[document]", Some("cv.bin"), large.as_slice()),
+        ],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let response = post(&client, &base, "/api/keyed-files", &fields).await;
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = response.json::<Value>().await.unwrap();
+        assert!(body["errors"]["files"].is_array(), "{body}");
+        if case == 4 {
+            assert_eq!(
+                body["errors"]["files"][0],
+                "Each attachment must fit in 1 KB."
+            );
+        }
+    }
     listener.abort();
     assert!(listener.await.unwrap_err().is_cancelled());
 }
