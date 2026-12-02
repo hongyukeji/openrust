@@ -508,6 +508,19 @@ struct RegisterDevice {
 }
 ```
 
+### 型別化輸入的郵件地址 {#typed-email-addresses}
+
+在型別化輸入上用 `#[validate(email)]` 檢查郵件地址語法。它支援國際化網域和本地部分，拒絕未加引號本地部分中的註解，並檢查 UTF-8 本地部分和地址總長度。規則集中的同等檢查用 `Rule::email_address()`，單獨檢查字串用 `validation::valid_email`。需要 RFC 警告處理、DNS 或防欺騙時使用可設定的郵件規則。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct Subscribe {
+    #[validate(required, email)]
+    email: String,
+}
+```
+
 ### 欄位存在與接受確認 {#typed-presence-rules}
 
 `required` 要求提交非空值，整數可以為零，布林值可以為 false。`present` 要求提交鍵，`missing` 要求省略鍵，`filled` 要求已提交的選用鍵有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 驗證核取方塊。HTML 表單會省略未勾選的核取方塊，可用 Serde 預設值接收選用布林欄位。

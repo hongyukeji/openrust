@@ -1798,6 +1798,9 @@ impl Validator {
             {
                 Some("boolean")
             }
+            (Kind::NativeEmail, Some(value)) => {
+                (!value.as_str().is_some_and(super::valid_email)).then_some("email")
+            }
             (Kind::Email(rule), Some(value)) => {
                 let passes = if let Some(value) = value.as_str() {
                     rule.passes(value, self.dns_is_faked(), self.dns_resolver.as_ref())

@@ -508,6 +508,19 @@ struct RegisterDevice {
 }
 ```
 
+### Email addresses in typed inputs {#typed-email-addresses}
+
+Use `#[validate(email)]` to check email syntax in a typed input. It supports internationalized domain names and local parts, rejects comments in an unquoted local part, and checks the UTF-8 local-part and total address length. Use `Rule::email_address()` for the same check in a rule set or `validation::valid_email` to check a string directly. For RFC warning handling or DNS and spoofing options, use the configurable email rules.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct Subscribe {
+    #[validate(required, email)]
+    email: String,
+}
+```
+
 ### Presence and acceptance {#typed-presence-rules}
 
 Use `required` for a submitted value that cannot be empty. A required integer can be zero and a required boolean can be false. Use `present` when a client must include the key, `missing` when it must omit the key, and `filled` when an optional key must have a value if supplied. Use `prohibited` to accept only an empty or omitted value. `accepted` and `declined` check checkbox values. An unchecked HTML checkbox is omitted, so give optional boolean fields a Serde default.

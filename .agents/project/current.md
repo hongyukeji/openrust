@@ -58,6 +58,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 `Rules` 接通嵌套对象、逐项校验、映射、可空项及项目标签。已验收稀疏索引和同级错误路径。[流式集合](audits/00-02/lr-02-validation.md#流式嵌套和集合)
 - LR-02 的 `Rules::alias` 已通过主字段优先、别名顺序、嵌套错误键、验证器重置及实际上传。[流式别名](audits/00-02/lr-02-validation.md#流式规则的运行期别名)
 - LR-02 的 `Rules::invalid/item_invalid` 支持形状错误提示、项目名称和位置。显式规则的失败文案优先。[形状错误](audits/00-02/lr-02-validation.md#流式形状错误文案)
+- LR-02 的 `#[validate(email)]` 对齐固定 Rust 邮箱语法。对跑 9,359 个字符串并复验 RFC、严格、DNS、过滤和反欺骗模式。[邮箱规则](audits/00-02/lr-02-validation.md#类型化邮箱语法)
 - LR-02 的公开 `InvalidInput` 可累积字段错误并返回或随重定向闪存，已通过实际 Web、API、序列化和 Artisan 验收。[字段错误验收](audits/00-02/lr-02-validation.md#可累积字段错误与显式重定向)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)

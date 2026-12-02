@@ -821,11 +821,12 @@ fn declared_rule(
         .get_ident()
         .ok_or_else(|| meta.error("规则需要名称"))?;
     let expression = match rule.to_string().as_str() {
-        "required" | "present" | "nullable" | "sometimes" | "email" | "string" | "integer"
-        | "boolean" | "array" | "confirmed" | "list" | "alpha" | "alpha_num" | "alpha_dash"
-        | "ascii" | "lowercase" | "uppercase" => {
+        "required" | "present" | "nullable" | "sometimes" | "string" | "integer" | "boolean"
+        | "array" | "confirmed" | "list" | "alpha" | "alpha_num" | "alpha_dash" | "ascii"
+        | "lowercase" | "uppercase" => {
             quote!(::openrust::validation::Rule::#rule())
         }
+        "email" => quote!(::openrust::validation::Rule::email_address()),
         "accepted" | "declined" | "filled" | "missing" | "prohibited" => {
             quote!(::openrust::validation::Rule::#rule())
         }

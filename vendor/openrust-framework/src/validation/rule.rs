@@ -112,6 +112,7 @@ pub(super) enum Kind {
     ArrayKeys(Vec<String>),
     Boolean,
     Base64,
+    NativeEmail,
     Email(super::rules::Email),
     Confirmed(Option<String>),
     CurrentPassword(Option<String>),
@@ -151,6 +152,7 @@ impl Rule {
             Kind::Boolean => Some(("boolean", Vec::new())),
             Kind::Base64 => Some(("base64", Vec::new())),
             Kind::Email(rule) => Some(("email", rule.parameters())),
+            Kind::NativeEmail => Some(("email", Vec::new())),
             Kind::Array => Some(("array", Vec::new())),
             Kind::CurrentPassword(guard) => {
                 Some(("current_password", guard.iter().cloned().collect()))
@@ -532,6 +534,10 @@ impl Rule {
     }
     pub fn email() -> Self {
         Self::new(Kind::Email(super::rules::Email::new()))
+    }
+    /// 使用国际化地址语法检查。DNS 和其他扩展检查可另行选择。
+    pub fn email_address() -> Self {
+        Self::new(Kind::NativeEmail)
     }
     pub fn current_password(guard: Option<&str>) -> Self {
         Self::new(Kind::CurrentPassword(guard.map(str::to_owned)))

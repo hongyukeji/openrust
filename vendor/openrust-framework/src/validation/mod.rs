@@ -9,6 +9,7 @@ mod date_rules;
 mod declared;
 mod decode_probe;
 pub(crate) mod decoded_input;
+mod email_address;
 mod extensions;
 pub(crate) mod facade;
 mod factory;
@@ -46,6 +47,7 @@ pub use database_presence_verifier::DatabasePresenceVerifier;
 #[doc(hidden)]
 pub use declared::__private;
 pub use declared::Validate;
+pub use email_address::valid_email;
 pub use extensions::{ValidationExtension, ValidationReplacer, ValidatorResolver};
 pub use factory::Factory;
 pub use fluent::{IntoRules, Rules};

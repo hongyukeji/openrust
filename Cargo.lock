@@ -6404,6 +6404,7 @@ dependencies = [
  "digest_auth",
  "dotenvy",
  "dyn-clone",
+ "email_address",
  "encoding_rs",
  "fake",
  "fastrand",
