@@ -1,8 +1,8 @@
 # 正式版分批交付计划
 
-Rust 目录、装配与运行方式参照官方 Laravel Rust，公开契约与三语导航以固定 Laravel PHP 为依据。 [固定上游版本](plans/laravel-rebuild-baseline.md)
+后续交付的应用骨架和框架均以固定 Laravel Rust 源码、文档和测试为首要依据。Laravel PHP 补充 Rust 上游未覆盖或未明确定义的部分。 [固定上游版本](plans/laravel-rebuild-baseline.md)
 
-固定上游文档使用 [Laravel 13.x 快照](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/documentation.md)。下表以依赖排序，三语导航保持上游目录顺序。表里的 OpenRust 路径链接到英文正文，简体和繁体使用相同的相对路径。链接指向既有正文入口，功能状态以实际验收记录为准。
+现有三语交付索引使用 [Laravel 13.x 快照](https://github.com/laravel/docs/blob/960eedf0911155ad16326ade49c0ea5d18eda0b8/documentation.md)。下表以依赖排序，三语导航保持上游目录顺序。表里的 OpenRust 路径链接到英文正文，简体和繁体使用相同的相对路径。链接指向既有正文入口，功能状态以实际验收记录为准。
 
 ## Rust 命名统一
 

@@ -2,7 +2,7 @@
 
 [概览](index.md)
 
-OpenRust 参考 [Laravel PHP](https://laravel.com/docs) 的公开行为与 [Laravel Rust](https://laravel.com/rust/docs/installation) 的 Rust 应用设计。
+OpenRust 提供应用骨架和框架源码，两者均优先对齐官方 Laravel Rust。Laravel PHP 用于补充 Rust 上游未覆盖或未明确定义的部分。 [Laravel Rust](https://laravel.com/rust/docs/installation) · [Laravel PHP](https://laravel.com/docs)
 
 <!--框架13.x 文档导航基线 960eedf0911155ad16326ade49c0ea5d18eda0b8 -->
 

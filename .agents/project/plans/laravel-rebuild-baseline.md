@@ -1,17 +1,17 @@
-# Laravel PHP 与 Laravel Rust 对照基线
+# Laravel Rust 主基线与 Laravel PHP 补充基线
 
-## Laravel Rust
+## Laravel Rust 主基线
 
-2026-12-02 固定 Laravel 官方 Rust 框架与应用骨架的以下版本，供后续 Rust 设计与装配对照。官方文档将当前版本标为 beta，核对具体接口时以对应固定源码和测试为依据。 [官方发布介绍](https://laravel.com/blog/introducing-laravel-for-rust) · [官方 Rust 文档](https://laravel.com/rust/docs/installation)
+2026-12-02 固定 Laravel 官方 Rust 框架与应用骨架的以下版本，用于优先核对 OpenRust 的应用骨架和框架源码，包括公开契约及运行行为。官方文档将当前版本标为 beta，核对具体接口时以对应固定源码和测试为依据。 [官方发布介绍](https://laravel.com/blog/introducing-laravel-for-rust) · [官方 Rust 文档](https://laravel.com/rust/docs/installation)
 
 | 用途 | 固定版本 | 提交 |
 |---|---|---|
 | 框架接口、运行机制与测试 | Laravel Rust Framework v0.1.3 | [`7837d40d8508957fd0e48a25d0087c851095fcc9`](https://github.com/laravel/rust-framework/tree/7837d40d8508957fd0e48a25d0087c851095fcc9) |
 | 应用目录、启动入口与装配 | Laravel Rust 应用骨架 v0.1.2 | [`d72b9cec3a1ee5917950983e35148fff3f471321`](https://github.com/laravel/rust/tree/d72b9cec3a1ee5917950983e35148fff3f471321) |
 
-## Laravel PHP
+## Laravel PHP 补充基线
 
-核对日期为 2026 年 11 月 10 日。以固定源码和上游测试核对可观察行为，以固定官方文档导航组织三语指南。
+核对日期为 2026 年 11 月 10 日。用固定源码和测试补充 Laravel Rust 未覆盖或未定义的应用结构与可观察行为。现有三语指南的交付索引使用固定 PHP 文档快照。
 
 | 用途 | 固定版本 | 提交 |
 |---|---|---|
@@ -23,7 +23,7 @@
 
 ## 框架 v13.39.0 至 v13.40.0
 
-官方比较包含 47 个提交、105 个变更文件，其中 47 个位于 `tests/`。框架 `config/` 没有文件变化。下列差异在 OpenRust 实现对应功能时纳入验收。 [官方版本比较](https://github.com/laravel/framework/compare/v13.39.0...v13.40.0)
+官方比较包含 47 个提交、105 个变更文件，其中 47 个位于 `tests/`。框架 `config/` 没有文件变化。下列差异用于补充核对 Laravel Rust 未覆盖或未定义的行为。 [官方版本比较](https://github.com/laravel/framework/compare/v13.39.0...v13.40.0)
 
 | 范围 | 应核对的行为 |
 |---|---|

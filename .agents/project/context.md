@@ -10,12 +10,12 @@ AI 代理在新对话、任务交接或上下文压缩后接续开发时，先�
 
 | 决定 | 原因 | 出处 |
 | --- | --- | --- |
-| 自 2026-12-02 起，项目参考方向为官方 Laravel PHP 和 Laravel Rust。 | 对照 PHP 公开契约与 Rust 原生装配。 | 用户于 2026-12-02 确认。[项目规范](conventions.md#上游参考) · [固定上游版本](plans/laravel-rebuild-baseline.md) |
+| 自 2026-12-02 起，OpenRust 的应用骨架与框架源码以官方 Laravel Rust 为首要对齐目标，Laravel PHP 为补充参考。 | 优先对照 Rust 上游的应用装配、公开契约和运行行为。 | 用户于 2026-12-02 确认。[项目规范](conventions.md#上游参考) · [固定上游版本](plans/laravel-rebuild-baseline.md) |
 | 已授权任务完成且相关验证通过后默认单独本地提交，不推送；当次明确不提交等例外优先。 | 避免已验代码积压和反复确认，同时保留远端操作控制及协作者改动。 | 用户于 2026-11-23 在模型字段侧对话明确调整项目规则，替代此前提交须另行授权的通用要求。完整规则见 [Git 操作](conventions.md#git-操作)。 |
 | Rust 标识符采用原生命名，替代此前保留上游方法、参数及内部变量大小写的要求；行为基线与字符串契约保持。 | 消除同类标识符大小写混用，减少命名 lint 豁免，统一开发体验。 | 用户于 2026-11-23 在模型字段侧对话采纳建议并要求记录计划；最初仅记录；用户随后于同日授权按 N-01 至 N-06 全仓实施、逐批验收后本地提交，不推送。[专项计划](plans/rust-naming-unification.md) · [移植原则](conventions.md#laravel-到-rust-的移植原则) |
 | 默认开发分支为 `master`，旧版开发历史保存在 `v0.x`。新主线的设计和复用按项目规范执行。 | 让 Laravel 用户能沿用原有知识，同时保留旧版积累的实现和回归用例。框架与应用骨架独立定版，更新时分别核对。 | 用户确认从零重建、先定正式骨架，并要求旧版复用注明「仅作参考」。[固定基线](plans/laravel-rebuild-baseline.md) · [骨架与开发顺序](conventions.md#骨架与开发顺序) · [旧版实现复用](conventions.md#旧版实现复用) |
 | 有成熟、契约适配的 Rust 包时，可以集成或按需二开。 | 复用稳定的底层能力，把开发投入留给 Laravel 契约和 Rust 装配。 | 用户确认成熟 Rust 包可引入、集成或二开。[移植原则](conventions.md#laravel-到-rust-的移植原则) |
-| 源码和生产共用同一套 Artisan 命令。开发用项目的 `artisan`／`artisan.bat`，发布二进制直接启动应用，追加 `artisan` 进入命令模式。同进程启动适合默认部署，单独运行 Worker 等仍可选。 | 小团队只需部署一个应用，同一命令体系可用于不同环境。需要单独管理后台进程时仍有独立入口。 | 命令契约按 Laravel PHP 对齐，后续 Rust 启动与装配核对 Laravel Rust。运行器本地提交 `7f3fdd1be`。[命令与发布入口](../../README.md) · [独立发布包实测](audits/08-04/README.md#主线独立发布包与交付对照复验) |
+| 源码和生产共用同一套 Artisan 命令。开发用项目的 `artisan`／`artisan.bat`，发布二进制直接启动应用，追加 `artisan` 进入命令模式。同进程启动适合默认部署，单独运行 Worker 等仍可选。 | 小团队只需部署一个应用，同一命令体系可用于不同环境。需要单独管理后台进程时仍有独立入口。 | 此批次按 Laravel PHP 核对命令契约。接续任务按当前上游参考执行。运行器本地提交 `7f3fdd1be`。[命令与发布入口](../../README.md) · [独立发布包实测](audits/08-04/README.md#主线独立发布包与交付对照复验) |
 | Docker唯一配置为docker/docker-compose.yml，默认启动五服务（含Nginx）。原生Compose只加载根.env，Shell插值优先；DOCKER_DB_HOST／DOCKER_DB_PORT／DOCKER_REDIS_HOST可覆盖容器连接，缺省复用普通参数；镜像取APP_IMAGE_NAME:APP_IMAGE_VERSION，缺省openrust:latest，不增加启动脚本。MySQL默认3306，Redis端口统一监听／映射／健康检查／连接，app等待依赖healthy。持久化数据归docker/data/，public保持只读挂载。 | 方便备份和迁移，发布目录可以整体搬动。 | 用户确认使用真实目录和相对路径，支持公共目录映射。提交 `b894b541c`。[默认 Compose](../../docker/docker-compose.yml) · [部署验收](audits/08-04/docker.md) |
 | 文档用可直接在 GitHub 阅读的三语 Markdown，同一批文件供 VitePress 构建。站点可相对路径部署，切换语言保留章节。 | 保留源码阅读和静态站两种入口，让同一份产物可部署到站点根目录或子目录。 | 用户确认用 VitePress 和原生 `vitepress preview --port 1313`。[文档使用与部署](../../docs/README.md) |
 | `.env.example` 面向中国开发者提供简体中文和 `Asia/Shanghai` 示例。Redis 缓存库在未显式配置 `REDIS_CACHE_DB` 时回退到 `REDIS_DB`，示例省略前者。 | 常见项目只改必要的环境变量。简体中文和时区是应用示例的选择，Redis 需要单独分库时仍可覆盖。 | 用户确认只改示例语言偏好和 Redis 回退。提交 `9daca1683`、`23df079bf`、`84f329241`、`a065d4e4e`、`b95e0a079`。[环境示例](../../.env.example) · [数据库配置](../../config/database.rs) |

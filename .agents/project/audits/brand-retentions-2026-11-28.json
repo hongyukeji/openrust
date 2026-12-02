@@ -1,6 +1,31 @@
 {
   "retained": [
     {
+      "file": "AGENTS.md",
+      "text": "- 应用骨架和框架均以官方 Laravel Rust 为首要对齐目标，Laravel PHP 为补充参考。见[上游参考](.agents/project/conventions.md#上游参考)。",
+      "reason": "代理入口的上游对齐规则"
+    },
+    {
+      "file": "README.md",
+      "text": "OpenRust 提供应用骨架和框架源码，两者均优先对齐官方 Laravel Rust。Laravel PHP 用于补充 Rust 上游未覆盖或未明确定义的部分。 [Laravel Rust](https://laravel.com/rust/docs/installation) · [Laravel PHP](https://laravel.com/docs)",
+      "reason": "项目定位与官方上游来源"
+    },
+    {
+      "file": "docs/en/README.md",
+      "text": "OpenRust provides an application skeleton and framework source code, both primarily aligned with Laravel Rust. Laravel PHP serves as a supplementary reference where Laravel Rust lacks an equivalent feature or leaves behavior undefined. [Laravel Rust](https://laravel.com/rust/docs/installation) · [Laravel PHP](https://laravel.com/docs)",
+      "reason": "项目定位与官方上游来源"
+    },
+    {
+      "file": "docs/zh-Hans/README.md",
+      "text": "OpenRust 提供应用骨架和框架源码，两者均优先对齐官方 Laravel Rust。Laravel PHP 用于补充 Rust 上游未覆盖或未明确定义的部分。 [Laravel Rust](https://laravel.com/rust/docs/installation) · [Laravel PHP](https://laravel.com/docs)",
+      "reason": "项目定位与官方上游来源"
+    },
+    {
+      "file": "docs/zh-Hant/README.md",
+      "text": "OpenRust 提供應用骨架和框架原始碼，兩者均優先對齊官方 Laravel Rust。Laravel PHP 用於補充 Rust 上游未涵蓋或未明確定義的部分。 [Laravel Rust](https://laravel.com/rust/docs/installation) · [Laravel PHP](https://laravel.com/docs)",
+      "reason": "项目定位与官方上游来源"
+    },
+    {
       "file": "THIRD_PARTY_NOTICES.md",
       "text": "`vendor/openrust-framework/` are adapted from Laravel Framework v13.40.0",
       "reason": "分发许可、版权及来源"
