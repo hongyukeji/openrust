@@ -96,6 +96,7 @@ pub mod __private {
         CollectionDistinct, CollectionInput, typed_members,
     };
     pub use super::super::data::ProjectedUploads;
+    pub use super::super::database_request::route_filter_key;
     pub use super::super::decode_probe::{CheckField, DecodeField, InputProbe};
     pub use super::super::input_aliases::InputAliases;
     pub use super::super::nested_input::{

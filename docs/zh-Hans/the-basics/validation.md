@@ -609,6 +609,58 @@ struct TeamEdit {
 
 程序化规则提供 `ignore_user()`、`ignore_route::<Team>("team")` 和 `ignore_column("external_key")`。显式标识沿用 `ignore(id, None)`。
 
+#### 按绑定的路由模型过滤 {#database-route-filters}
+
+数据库规则可以使用当前路由已绑定模型的主键。在 `filter` 中写 `route::<Team>("team")`，并指定模型类型和参数名。模型列可以用 `eq`、可空列可以用 `is_null` 构造条件。用 `&`、`|` 和 `!` 组合条件。指定表名时可通过 `database::query::col` 构造相同条件。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct AssignLabels {
+    #[validate(
+        bail,
+        max_items(4),
+        each(exists(
+            Label::ID,
+            filter = Label::TEAM_ID.eq(route::<Team>("team"))
+                & Label::ARCHIVED_AT.is_null()
+                & (Label::ACTIVE.eq(true) | !Label::HIDDEN.eq(true))
+        ))
+    )]
+    labels: Vec<i64>,
+}
+```
+
+团队缺失返回 HTTP 404。验证规则和处理器共享同一个路由绑定。程序化规则可用 `filter_with_request` 从请求取得模型查找 Future，再将它移入过滤器的 Future。
+
+```rust
+use openrust::{
+    database::query::col,
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    validation::{Rule, RuleSet, Rules},
+};
+
+fn unique_label_name(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let rules = Rules::new().field(
+            "name",
+            [
+                Rule::unique_column(Label::NAME).filter_with_request(|request| {
+                    let team = request.model::<Team>("team");
+                    Box::pin(async move {
+                        let team = team.await?;
+                        let id = team.get_key().cloned().ok_or(HttpError::NotFound)?;
+                        Ok(col("team_id").eq(id))
+                    })
+                }),
+            ],
+        );
+        request.validate(RuleSet::try_from(rules)?).await?;
+        Response::json(StatusCode::OK, json!({"verified":true}))
+    })
+}
+```
+
 ### 字段存在与接受确认 {#typed-presence-rules}
 
 `required` 要求提交非空值，整数可以为零，布尔值可以为 false。`present` 要求提交键，`missing` 要求省略键，`filled` 要求已经提交的可选键有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 校验复选框。HTML 表单会省略未选中的复选框，可用 Serde 默认值接收可选布尔字段。

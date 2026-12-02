@@ -413,3 +413,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 对照固定 Laravel Rust v0.1.3 的 Ignoring a row、`Unique` 和数据库教程用例。实现 `ignore = user`、`user("column")`、模型列上的 `route("name")`、字面表上的 `route::<Model>("name")`，以及程序化 `ignore_user`、`ignore_route`、`ignore_column`。当前用户沿用 Request 的认证守卫，访客不排除行。路由继续用 `Request::model` 解析，包括 slug，和处理器的 Bound 共用缓存，按已加载模型主键排除。模型缺失仍返回 HTTP 404。显式 ID 继续使用两参数 `ignore(id, column)`。认证标识按已转义列的文本值比较，查询使用绑定参数；新排除路径保持空值安全，主键以外的列为 NULL 时仍参与唯一性检查。
 
 真实 TCP 验证当前认证用户能保留自己的值、访客和其他行冲突、请求提交的任意 ID 不改变已认证身份、自定义列、含空键的重复行、slug 和同请求单次查找、未预绑定模型时的 404。默认验收 35 项通过，含 SQLite 3.54.1、三语示例、既有声明／认证／类型化绑定。MySQL 8.4.13 与 PostgreSQL 18.7 各 3 项独占验收通过，临时容器已移除。框架目标 Clippy（既有例外）、宏包全目标严格 Clippy、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。请求相关数据库过滤单独接续。证据位于 `target/tmp/lr02-database-exclusions/`。
+
+## 数据库规则按路由模型过滤
+
+对照固定 Laravel Rust v0.1.3 的 Filtering rows、验证宏和数据库测试。`filter` 表达式支持 `route::<Model>("name")`，通过同请求的模型绑定取得实际主键，再将其作为绑定参数构造已有查询条件。支持类型化列的 `eq`、可空列的 `is_null`、字面表的 `col`，以及条件的与、或和取反。程序化规则可用 `filter_with_request`。查找继续遵循路由绑定和既有错误渲染。当前规则所需的列条件已落地，完整模型查询构造器和列生成仍在 LR-03 范围。
+
+真实 TCP 验证列表的每个标签、团队数据隔离、归档和布尔组合、命名表、程序化唯一性及真实 404。处理器和多次规则执行共享一次模型查询。缺少模型类型的声明反例在编译期拒绝。默认验收 66 项通过，含 SQLite 3.54.1、三语实例和既有查询条件回归。MySQL 8.4.13 与 PostgreSQL 18.7 各 3 项独占验收通过，临时容器已移除。框架目标 Clippy（既有例外）、宏包全目标严格 Clippy、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-database-route-filters/`。

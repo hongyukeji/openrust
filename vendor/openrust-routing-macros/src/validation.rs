@@ -968,6 +968,96 @@ fn declared_unique_exclusion(
     Err(usage())
 }
 
+#[derive(Default)]
+struct FilterRouteKeys {
+    models: Vec<(syn::Type, LitStr)>,
+    error: Option<Error>,
+}
+
+impl syn::visit_mut::VisitMut for FilterRouteKeys {
+    fn visit_expr_mut(&mut self, expression: &mut Expr) {
+        let Expr::Call(call) = expression else {
+            return syn::visit_mut::visit_expr_mut(self, expression);
+        };
+        let Expr::Path(function) = call.func.as_ref() else {
+            return syn::visit_mut::visit_expr_mut(self, expression);
+        };
+        if function.qself.is_some()
+            || function.path.segments.len() != 1
+            || function.path.segments[0].ident != "route"
+        {
+            return syn::visit_mut::visit_expr_mut(self, expression);
+        }
+        let model = match &function.path.segments[0].arguments {
+            syn::PathArguments::AngleBracketed(arguments) if arguments.args.len() == 1 => {
+                match arguments.args.first() {
+                    Some(syn::GenericArgument::Type(model)) => Some(model),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        let parameter = match call.args.first() {
+            Some(Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(name),
+                ..
+            })) if call.args.len() == 1 && !name.value().is_empty() => Some(name),
+            _ => None,
+        };
+        let (Some(model), Some(parameter)) = (model, parameter) else {
+            self.error.get_or_insert_with(|| {
+                Error::new_spanned(
+                    &*expression,
+                    "路由过滤须声明已绑定的模型，如 route::<Project>(\"project\")",
+                )
+            });
+            return;
+        };
+        let bound = filter_route_ident("bound", self.models.len());
+        self.models.push((model.clone(), parameter.clone()));
+        *expression = syn::parse_quote!(#bound);
+    }
+}
+
+fn filter_route_ident(purpose: &str, index: usize) -> syn::Ident {
+    format_ident!(
+        "__openrust_filter_{purpose}_{index}",
+        span = proc_macro2::Span::mixed_site()
+    )
+}
+
+fn declared_database_filter(mut condition: Expr) -> syn::Result<TokenStream> {
+    use syn::visit_mut::VisitMut as _;
+
+    let mut routes = FilterRouteKeys::default();
+    routes.visit_expr_mut(&mut condition);
+    if let Some(error) = routes.error {
+        return Err(error);
+    }
+    if routes.models.is_empty() {
+        return Ok(quote!(.filter(#condition)));
+    }
+    let request = filter_route_ident("request", 0);
+    let lookups = routes.models.iter().enumerate().map(|(index, (model, parameter))| {
+        let pending = filter_route_ident("pending", index);
+        quote!(let #pending = ::openrust::validation::__private::route_filter_key::<#model>(#request, #parameter);)
+    });
+    let bindings = (0..routes.models.len()).map(|index| {
+        let bound = filter_route_ident("bound", index);
+        let pending = filter_route_ident("pending", index);
+        quote!(let #bound = #pending.await?;)
+    });
+    Ok(quote! {
+        .filter_with_request(|#request| {
+            #(#lookups)*
+            ::std::boxed::Box::pin(async move {
+                #(#bindings)*
+                Ok(#condition)
+            })
+        })
+    })
+}
+
 fn declared_password(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
     if !meta.input.peek(syn::token::Paren) {
         return Ok(quote!(::openrust::validation::Rule::password()));
@@ -1056,7 +1146,7 @@ fn declared_rule(
                     let setting = content.parse::<syn::Ident>()?;
                     content.parse::<Token![=]>()?;
                     if setting == "filter" && filter.is_none() {
-                        filter = Some(content.parse::<Expr>()?);
+                        filter = Some(declared_database_filter(content.parse::<Expr>()?)?);
                     } else if setting == "ignore" && rule == "unique" && excluded.is_none() {
                         excluded = Some(declared_unique_exclusion(
                             content.parse()?,
@@ -1067,7 +1157,6 @@ fn declared_rule(
                     }
                 }
             }
-            let filter = filter.map(|filter| quote!(.filter(#filter)));
             let builder = if rule == "exists" {
                 quote!(::openrust::validation::rules::Exists)
             } else {

@@ -1,5 +1,5 @@
 use crate::{
-    database::{Value, eloquent::Model},
+    database::{Value, eloquent::Model, query::ColumnBinding},
     http::{HttpError, HttpFuture, Request},
     routing::RouteModel,
 };
@@ -18,6 +18,21 @@ pub(super) fn route_key<M: Model + RouteModel>(
         let model = lookup.await?;
         let value = model.get_key().cloned().unwrap_or(Value::Null);
         Ok((model.get_key_name(), value))
+    })
+}
+
+#[doc(hidden)]
+pub fn route_filter_key<M: Model + RouteModel>(
+    request: &Request,
+    parameter: &str,
+) -> HttpFuture<'static, Result<ColumnBinding, HttpError>> {
+    let key = route_key::<M>(request, parameter);
+    Box::pin(async move {
+        let (_, key) = key.await?;
+        if key == Value::Null {
+            return Err(HttpError::NotFound);
+        }
+        Ok(ColumnBinding(key))
     })
 }
 

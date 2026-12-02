@@ -609,6 +609,58 @@ struct TeamEdit {
 
 Programmatic rules offer `ignore_user()`, `ignore_route::<Team>("team")` and `ignore_column("external_key")`. Use the existing `ignore(id, None)` for an explicit identifier.
 
+#### Filter by a bound route model {#database-route-filters}
+
+A database rule can use the primary key of the model bound to the current route. In `filter`, write `route::<Team>("team")` with the model type and parameter name. Model columns build conditions with `eq` and, for optional columns, `is_null`. Combine conditions with `&`, `|` and `!`. On a named table you can build the same conditions with `database::query::col`.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct AssignLabels {
+    #[validate(
+        bail,
+        max_items(4),
+        each(exists(
+            Label::ID,
+            filter = Label::TEAM_ID.eq(route::<Team>("team"))
+                & Label::ARCHIVED_AT.is_null()
+                & (Label::ACTIVE.eq(true) | !Label::HIDDEN.eq(true))
+        ))
+    )]
+    labels: Vec<i64>,
+}
+```
+
+A missing team returns HTTP 404. The validation rule and handler share the same route binding. For a programmatic rule, use `filter_with_request` to obtain the lookup future from the request and move it into the filter’s future.
+
+```rust
+use openrust::{
+    database::query::col,
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    validation::{Rule, RuleSet, Rules},
+};
+
+fn unique_label_name(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let rules = Rules::new().field(
+            "name",
+            [
+                Rule::unique_column(Label::NAME).filter_with_request(|request| {
+                    let team = request.model::<Team>("team");
+                    Box::pin(async move {
+                        let team = team.await?;
+                        let id = team.get_key().cloned().ok_or(HttpError::NotFound)?;
+                        Ok(col("team_id").eq(id))
+                    })
+                }),
+            ],
+        );
+        request.validate(RuleSet::try_from(rules)?).await?;
+        Response::json(StatusCode::OK, json!({"verified":true}))
+    })
+}
+```
+
 ### Presence and acceptance {#typed-presence-rules}
 
 Use `required` for a submitted value that cannot be empty. A required integer can be zero and a required boolean can be false. Use `present` when a client must include the key, `missing` when it must omit the key, and `filled` when an optional key must have a value if supplied. Use `prohibited` to accept only an empty or omitted value. `accepted` and `declined` check checkbox values. An unchecked HTML checkbox is omitted, so give optional boolean fields a Serde default.

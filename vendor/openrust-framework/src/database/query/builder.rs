@@ -92,6 +92,32 @@ pub enum Column {
     Raw(Expression),
 }
 
+/// 以列名创建可用于筛选条件的标识符。
+pub fn col(name: impl Into<String>) -> Column {
+    Column::Identifier(name.into())
+}
+
+/// 从当前应用解析后保留原生数据库类型的参数。
+#[doc(hidden)]
+pub struct ColumnBinding(pub(crate) Value);
+
+#[doc(hidden)]
+pub trait IntoQueryValue {
+    fn into_binding(self) -> Value;
+}
+
+impl<V: Into<Value>> IntoQueryValue for V {
+    fn into_binding(self) -> Value {
+        self.into()
+    }
+}
+
+impl IntoQueryValue for ColumnBinding {
+    fn into_binding(self) -> Value {
+        self.0
+    }
+}
+
 impl From<&str> for Column {
     fn from(value: &str) -> Self {
         Self::Identifier(value.to_owned())
@@ -105,6 +131,24 @@ impl From<Expression> for Column {
 }
 
 impl Column {
+    /// 比较列与一个绑定值。
+    pub fn eq(self, value: impl IntoQueryValue) -> Conditions {
+        let value = value.into_binding();
+        match self {
+            Self::Identifier(name) if value == Value::Null => {
+                Conditions::default().where_null(&name)
+            }
+            Self::Identifier(name) => Conditions::default().r#where(&name, "=", value),
+            expression => {
+                Conditions::default().where_null_safe_equals_operands(expression, value, false)
+            }
+        }
+    }
+
+    pub fn is_null(self) -> Conditions {
+        self.eq(Value::Null)
+    }
+
     pub(in crate::database) fn pluck_output(&self) -> Option<&str> {
         match self {
             Self::Identifier(column) => Some(pluck_output(column)),

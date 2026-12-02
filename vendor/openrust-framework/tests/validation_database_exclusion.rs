@@ -14,6 +14,7 @@ use openrust::{
     database::{
         DatabaseManager,
         eloquent::{Column, Model, ModelMetadata, ModelState},
+        query::col,
     },
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
@@ -125,6 +126,89 @@ async fn team_by_table(Valid(form): Valid<TeamByTable>) -> String {
     form.label
 }
 
+struct Label(ModelState);
+
+impl Label {
+    const ID: Column<Self, i64> = Column::new("id");
+    const TEAM_ID: Column<Self, i64> = Column::new("team_id");
+    const NAME: Column<Self, String> = Column::new("name");
+    const ARCHIVED_AT: Column<Self, Option<String>> = Column::new("archived_at");
+    const ACTIVE: Column<Self, bool> = Column::new("active");
+    const HIDDEN: Column<Self, bool> = Column::new("hidden");
+}
+
+impl Model for Label {
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata = ModelMetadata::new("validation_route_labels");
+        &META
+    }
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct AssignLabels {
+    #[validate(
+        bail,
+        max_items(4),
+        each(exists(
+            Label::ID,
+            filter = Label::TEAM_ID.eq(route::<Team>("team"))
+                & Label::ARCHIVED_AT.is_null()
+                & (Label::ACTIVE.eq(true) | !Label::HIDDEN.eq(true))
+        ))
+    )]
+    labels: Vec<i64>,
+}
+
+async fn assign_labels(Bound(team): Bound<Team>, Valid(form): Valid<AssignLabels>) -> String {
+    assert!(team.get_key().is_some());
+    form.labels.len().to_string()
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct LabelByTable {
+    #[validate(exists(
+        "validation_route_labels",
+        "id",
+        filter = col("team_id").eq(route::<Team>("team")) & col("archived_at").is_null()
+    ))]
+    label: i64,
+}
+
+async fn label_by_table(Valid(form): Valid<LabelByTable>) -> String {
+    form.label.to_string()
+}
+
+fn unique_label_name(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let rules = Rules::new().field(
+            "name",
+            [
+                Rule::unique_column(Label::NAME).filter_with_request(|request| {
+                    let team = request.model::<Team>("team");
+                    Box::pin(async move {
+                        let team = team.await?;
+                        let id = team.get_key().cloned().ok_or(HttpError::NotFound)?;
+                        Ok(col("team_id").eq(id))
+                    })
+                }),
+            ],
+        );
+        request.validate(RuleSet::try_from(rules)?).await?;
+        Response::json(StatusCode::OK, json!({"verified":true}))
+    })
+}
+
 fn unique_with_builder(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let rules = Rules::new().field(
@@ -165,7 +249,7 @@ fn configuration(root: &Path) -> BTreeMap<String, Value> {
 }
 
 #[tokio::test]
-async fn unique_exclusions_use_current_guard_and_share_real_route_binding() {
+async fn database_rules_use_current_guard_and_share_real_route_binding() {
     let root = tempfile::tempdir().unwrap();
     std::fs::File::create(root.path().join("lookup.sqlite")).unwrap();
     let config = configuration(root.path());
@@ -180,6 +264,8 @@ async fn unique_exclusions_use_current_guard_and_share_real_route_binding() {
         "INSERT INTO validation_exclusion_users VALUES (17,'17',17,'mine'),(18,'18',18,'theirs'),(19,NULL,NULL,'duplicate'),(20,'17',17,'duplicate')",
         "CREATE TABLE validation_exclusion_teams (id BIGINT PRIMARY KEY, slug VARCHAR(80) NOT NULL, label VARCHAR(80) NOT NULL)",
         "INSERT INTO validation_exclusion_teams VALUES (14,'red-team','Red'),(19,'blue-team','Blue')",
+        "CREATE TABLE validation_route_labels (id BIGINT PRIMARY KEY, team_id BIGINT NOT NULL, name VARCHAR(80), archived_at VARCHAR(20), active BOOLEAN NOT NULL, hidden BOOLEAN NOT NULL)",
+        "INSERT INTO validation_route_labels VALUES (201,14,'red',NULL,TRUE,TRUE),(202,14,'amber',NULL,FALSE,FALSE),(203,14,'hidden',NULL,FALSE,TRUE),(204,19,'blue',NULL,TRUE,FALSE),(205,14,'old','2026-11-01',TRUE,FALSE)",
     ] {
         db.statement(statement, &[]).await.unwrap();
     }
@@ -191,6 +277,9 @@ async fn unique_exclusions_use_current_guard_and_share_real_route_binding() {
             router.post("/teams/{team}", team_and_form)?;
             router.post("/tables/{team}", team_by_table)?;
             router.post("/builder", unique_with_builder)?;
+            router.post("/teams/{team}/labels", assign_labels)?;
+            router.post("/tables/{team}/labels", label_by_table)?;
+            router.post("/teams/{team}/unique", unique_label_name)?;
             Ok(())
         }))
         .create()
@@ -247,6 +336,60 @@ async fn unique_exclusions_use_current_guard_and_share_real_route_binding() {
         );
     }
 
+    for (route, payload, expected, invalid) in [
+        (
+            "teams/red-team/labels",
+            json!({"labels":[201,202]}),
+            200,
+            None,
+        ),
+        (
+            "teams/red-team/labels",
+            json!({"labels":[201,204]}),
+            422,
+            Some("labels.1"),
+        ),
+        (
+            "teams/red-team/labels",
+            json!({"labels":[203]}),
+            422,
+            Some("labels.0"),
+        ),
+        (
+            "teams/red-team/labels",
+            json!({"labels":[205]}),
+            422,
+            Some("labels.0"),
+        ),
+        ("tables/red-team/labels", json!({"label":201}), 200, None),
+        (
+            "tables/red-team/labels",
+            json!({"label":204}),
+            422,
+            Some("label"),
+        ),
+        ("tables/missing/labels", json!({"label":201}), 404, None),
+        ("teams/red-team/unique", json!({"name":"blue"}), 200, None),
+        (
+            "teams/red-team/unique",
+            json!({"name":"red"}),
+            422,
+            Some("name"),
+        ),
+        ("teams/missing/unique", json!({"name":"red"}), 404, None),
+    ] {
+        let before = LOOKUPS.load(Ordering::Relaxed);
+        let response = post(route).json(&payload).send().await.unwrap();
+        let status = response.status();
+        let body = response.text().await.unwrap();
+        assert_eq!(status, expected, "{route}: {body}");
+        if let Some(field) = invalid {
+            let body: Value = serde_json::from_str(&body).unwrap();
+            assert!(body["errors"][field].is_array(), "{body}");
+        }
+        assert_eq!(LOOKUPS.load(Ordering::Relaxed), before + 1, "{route}");
+    }
+
     for (route, label, expected) in [
         ("teams/red-team", "Red", 200),
         ("teams/red-team", "Blue", 422),
@@ -267,7 +410,11 @@ async fn unique_exclusions_use_current_guard_and_share_real_route_binding() {
 
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
-    for table in ["validation_exclusion_users", "validation_exclusion_teams"] {
+    for table in [
+        "validation_exclusion_users",
+        "validation_exclusion_teams",
+        "validation_route_labels",
+    ] {
         db.statement(&format!("DROP TABLE {table}"), &[])
             .await
             .unwrap();

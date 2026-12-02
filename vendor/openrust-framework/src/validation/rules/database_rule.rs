@@ -8,43 +8,18 @@ use crate::database::{
     eloquent::Model,
     query::{Builder, Conditions},
 };
+use crate::http::{HttpError, HttpFuture, Request};
 
-use crate::validation::{ValidationError, ValidationResult, typed_values::normalize_value};
+use crate::validation::{
+    ValidationError, ValidationResult,
+    database_request::{missing_request, request_error},
+    typed_values::normalize_value,
+};
 
 type Callback = Arc<dyn Fn(Conditions) -> Conditions + Send + Sync>;
 type ScalarDecoder = fn(&InputValue) -> Result<InputValue, &'static str>;
-
-/// 声明字段可以与模型列比较的 Rust 类型组合。
-#[doc(hidden)]
-#[diagnostic::on_unimplemented(
-    message = "输入字段类型 `{Self}` 无法与模型列类型 `{T}` 比较",
-    note = "请使用相同或兼容的字段类型，或指定明确的表名及列名"
-)]
-pub trait ColumnInput<T> {}
-
-impl<T> ColumnInput<T> for T {}
-impl<T> ColumnInput<Option<T>> for T {}
-impl<T> ColumnInput<T> for Option<T> {}
-
-macro_rules! numeric_column_inputs {
-    ($($column:ty: $($value:ty),*;)*) => {$($(
-        impl ColumnInput<$column> for $value {}
-        impl ColumnInput<Option<$column>> for $value {}
-        impl ColumnInput<$column> for Option<$value> {}
-        impl ColumnInput<Option<$column>> for Option<$value> {}
-    )*)*};
-}
-
-numeric_column_inputs! {
-    i16: i8, i32, i64, u8, u16, u32, u64;
-    i32: i8, i16, i64, u8, u16, u32, u64;
-    i64: i8, i16, i32, u8, u16, u32, u64;
-    u16: i8, i16, i32, i64, u8, u32, u64;
-    u32: i8, i16, i32, i64, u8, u16, u64;
-    u64: i8, i16, i32, i64, u8, u16, u32;
-    f32: f64;
-    f64: f32;
-}
+type RequestFilter =
+    Arc<dyn Fn(&Request) -> HttpFuture<'static, Result<Conditions, HttpError>> + Send + Sync>;
 
 /// 数据库字段或嵌套查询回调；显式区分Rust不能重载的参数形态。
 #[derive(Clone)]
@@ -83,6 +58,7 @@ pub(in crate::validation) struct DatabaseRule {
     pub table: String,
     pub column: Option<String>,
     conditions: Vec<Condition>,
+    request_filters: Vec<RequestFilter>,
     decoder: Option<ScalarDecoder>,
 }
 
@@ -98,6 +74,7 @@ impl DatabaseRule {
             table: table.to_owned(),
             column: column.filter(|column| *column != "NULL").map(str::to_owned),
             conditions: Vec::new(),
+            request_filters: Vec::new(),
             decoder: None,
         }
     }
@@ -108,6 +85,7 @@ impl DatabaseRule {
             table: table.into(),
             column: Some(column.into()),
             conditions: Vec::new(),
+            request_filters: Vec::new(),
             decoder: None,
         }
     }
@@ -118,6 +96,7 @@ impl DatabaseRule {
             table: model.get_table().to_owned(),
             column: column.map(str::to_owned),
             conditions: Vec::new(),
+            request_filters: Vec::new(),
             decoder: None,
         }
     }
@@ -147,6 +126,41 @@ impl DatabaseRule {
 
     pub(in crate::validation) fn is_typed(&self) -> bool {
         self.decoder.is_some()
+    }
+
+    pub(super) fn push_request_filter(
+        &mut self,
+        filter: impl Fn(&Request) -> HttpFuture<'static, Result<Conditions, HttpError>>
+        + Send
+        + Sync
+        + 'static,
+    ) {
+        self.request_filters.push(Arc::new(filter));
+    }
+
+    pub(in crate::validation) fn request_filters(
+        &self,
+        request: Option<&Request>,
+        rule: &'static str,
+    ) -> impl Future<Output = ValidationResult<Vec<Conditions>>> + Send + use<> {
+        let pending: ValidationResult<Vec<_>> = if self.request_filters.is_empty() {
+            Ok(Vec::new())
+        } else {
+            request.ok_or_else(|| missing_request(rule)).map(|request| {
+                self.request_filters
+                    .iter()
+                    .map(|filter| filter(request))
+                    .collect()
+            })
+        };
+        async move {
+            let pending = pending?;
+            let mut conditions = Vec::with_capacity(pending.len());
+            for condition in pending {
+                conditions.push(condition.await.map_err(request_error)?);
+            }
+            Ok(conditions)
+        }
     }
 
     pub(super) fn where_constraint(
@@ -221,8 +235,13 @@ impl DatabaseRule {
         Ok(())
     }
 
-    pub(in crate::validation) fn apply(&self, query: Builder<'static>) -> Builder<'static> {
-        self.conditions
+    pub(in crate::validation) fn apply(
+        &self,
+        query: Builder<'static>,
+        request_filters: Vec<Conditions>,
+    ) -> Builder<'static> {
+        let query = self
+            .conditions
             .iter()
             .fold(query, |query, condition| match condition {
                 Condition::Compare(column, "=", Value::Null) => query.where_null(column),
@@ -235,7 +254,10 @@ impl DatabaseRule {
                 Condition::Callback(callback) => {
                     query.where_nested(|conditions| callback(conditions))
                 }
-            })
+            });
+        request_filters
+            .into_iter()
+            .fold(query, |query, condition| query.where_nested(|_| condition))
     }
 }
 
@@ -315,6 +337,22 @@ macro_rules! database_conditions {
         /// 追加查询构造器生成的过滤条件。
         pub fn filter(self, conditions: Conditions) -> Self {
             self.using(move |_| conditions.clone())
+        }
+
+        /// 从本次请求生成查询条件。可以先读取请求信息，再把拥有所有权的数据带入 Future。
+        pub fn filter_with_request(
+            mut self,
+            filter: impl Fn(
+                &crate::http::Request,
+            ) -> crate::http::HttpFuture<
+                'static,
+                Result<Conditions, crate::http::HttpError>,
+            > + Send
+            + Sync
+            + 'static,
+        ) -> Self {
+            self.target.push_request_filter(filter);
+            self
         }
 
         pub fn using(

@@ -2,7 +2,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use crate::database::{
     ConnectionResolverInterface, DatabaseError, Value as Binding,
-    query::{Builder, Column, Expression},
+    query::{Builder, Column, Conditions, Expression},
 };
 
 use super::{
@@ -26,6 +26,7 @@ impl DatabasePresenceVerifier {
         rule: &DatabaseRule,
         column: &str,
         value: &Value,
+        request_filters: Vec<Conditions>,
     ) -> ValidationResult<bool> {
         let elements = match value {
             Value::Array(values) => Some(values.iter().collect::<Vec<_>>()),
@@ -50,7 +51,7 @@ impl DatabasePresenceVerifier {
             }
             let query = self.table(rule)?.where_in(column, bindings).distinct();
             return rule
-                .apply(query)
+                .apply(query, request_filters)
                 .count(column)
                 .await
                 .map(|count| count >= expected)
@@ -64,7 +65,7 @@ impl DatabasePresenceVerifier {
             return Ok(false);
         }
         let query = equal(table, column, binding);
-        rule.apply(query)
+        rule.apply(query, request_filters)
             .count("*")
             .await
             .map(|count| count > 0)
@@ -78,6 +79,7 @@ impl DatabasePresenceVerifier {
         value: &Value,
         data: &Data,
         request_exclusion: Option<RequestExclusion>,
+        request_filters: Vec<Conditions>,
     ) -> ValidationResult<bool> {
         let Some(value) = binding(value) else {
             return Ok(false);
@@ -89,7 +91,7 @@ impl DatabasePresenceVerifier {
         let query = equal(table, column, value);
         let query = Self::exclude(query, rule, data, request_exclusion)?;
         rule.target
-            .apply(query)
+            .apply(query, request_filters)
             .count("*")
             .await
             .map(|count| count == 0)

@@ -11,10 +11,12 @@ pub(super) mod vector;
 
 pub(super) use builder::dates::relative_date_methods;
 pub(in crate::database) use builder::pagination::{make_cursor, validate_cursor_keys};
-pub use builder::{BindingValues, Builder, Column, MappedQuery, QueryProperty};
+pub use builder::{BindingValues, Builder, Column, MappedQuery, QueryProperty, col};
 pub(super) use builder::{
     ChunkKey, collection_chunk_index, flatten_batches, map_chunk_rows, visit_batches,
 };
+#[doc(hidden)]
+pub use builder::{ColumnBinding, IntoQueryValue};
 pub use conditions::{
     Conditions, FullTextOptions, JsonOperand, PostgresFullTextMode, ValueOperand,
 };

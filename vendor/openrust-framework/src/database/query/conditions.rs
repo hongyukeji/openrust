@@ -107,6 +107,34 @@ pub struct Conditions(
     Option<Box<super::builder::bindings::Change>>,
 );
 
+impl std::ops::BitAnd for Conditions {
+    type Output = Self;
+
+    fn bitand(self, other: Self) -> Self {
+        Self::default()
+            .where_nested(|_| self)
+            .where_nested(|_| other)
+    }
+}
+
+impl std::ops::BitOr for Conditions {
+    type Output = Self;
+
+    fn bitor(self, other: Self) -> Self {
+        Self::default()
+            .where_nested(|_| self)
+            .or_where_nested(|_| other)
+    }
+}
+
+impl std::ops::Not for Conditions {
+    type Output = Self;
+
+    fn not(self) -> Self {
+        Self::default().where_not(|_| self)
+    }
+}
+
 impl Conditions {
     pub(super) fn with_binding_change(
         mut self,

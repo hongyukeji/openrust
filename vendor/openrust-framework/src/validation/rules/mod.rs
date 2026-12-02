@@ -13,9 +13,9 @@ mod password;
 mod unique;
 mod upload;
 
-pub use any_of::{AnyOf, AnyOfRules};
 #[doc(hidden)]
-pub use database_rule::ColumnInput;
+pub use crate::database::eloquent::ColumnInput;
+pub use any_of::{AnyOf, AnyOfRules};
 pub(super) use database_rule::DatabaseRule;
 pub use database_rule::DatabaseWhere;
 pub use dimensions::Dimensions;

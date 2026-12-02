@@ -1990,9 +1990,13 @@ impl Validator {
                     .column
                     .clone()
                     .unwrap_or_else(|| unescape(attribute_for_query));
+                let filters = rule
+                    .target
+                    .request_filters(request.as_deref(), "exists")
+                    .await?;
                 (!self
                     .presence()?
-                    .exists(&rule.target, &column, &value)
+                    .exists(&rule.target, &column, &value, filters)
                     .await?)
                     .then_some("exists")
             }
@@ -2006,12 +2010,17 @@ impl Validator {
                     .column
                     .clone()
                     .unwrap_or_else(|| unescape(attribute_for_query));
+                let mut request = request;
                 let exclude = rule
-                    .resolve_exclusion(request, self.user_resolver.as_deref())
+                    .resolve_exclusion(request.as_deref_mut(), self.user_resolver.as_deref())
+                    .await?;
+                let filters = rule
+                    .target
+                    .request_filters(request.as_deref(), "unique")
                     .await?;
                 (!self
                     .presence()?
-                    .unique(rule, &column, &value, &self.data, exclude)
+                    .unique(rule, &column, &value, &self.data, exclude, filters)
                     .await?)
                     .then_some("unique")
             }

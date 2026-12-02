@@ -609,6 +609,58 @@ struct TeamEdit {
 
 程式化規則提供 `ignore_user()`、`ignore_route::<Team>("team")` 和 `ignore_column("external_key")`。已知明確識別碼時可使用現有的 `ignore(id, None)`。
 
+#### 按綁定的路由模型篩選 {#database-route-filters}
+
+資料庫規則可以使用目前路由綁定模型的主鍵。在 `filter` 中寫 `route::<Team>("team")`，並指定模型型別和參數名稱。模型欄位可以用 `eq`、可為空的欄位可以用 `is_null` 建立條件。用 `&`、`|` 和 `!` 組合條件。指定資料表名稱時可透過 `database::query::col` 建立相同條件。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct AssignLabels {
+    #[validate(
+        bail,
+        max_items(4),
+        each(exists(
+            Label::ID,
+            filter = Label::TEAM_ID.eq(route::<Team>("team"))
+                & Label::ARCHIVED_AT.is_null()
+                & (Label::ACTIVE.eq(true) | !Label::HIDDEN.eq(true))
+        ))
+    )]
+    labels: Vec<i64>,
+}
+```
+
+團隊缺失時傳回 HTTP 404。驗證規則和處理器共用同一個路由綁定。程式化規則可用 `filter_with_request` 從請求取得模型查詢 Future，再把它移入篩選器的 Future。
+
+```rust
+use openrust::{
+    database::query::col,
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
+    validation::{Rule, RuleSet, Rules},
+};
+
+fn unique_label_name(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let rules = Rules::new().field(
+            "name",
+            [
+                Rule::unique_column(Label::NAME).filter_with_request(|request| {
+                    let team = request.model::<Team>("team");
+                    Box::pin(async move {
+                        let team = team.await?;
+                        let id = team.get_key().cloned().ok_or(HttpError::NotFound)?;
+                        Ok(col("team_id").eq(id))
+                    })
+                }),
+            ],
+        );
+        request.validate(RuleSet::try_from(rules)?).await?;
+        Response::json(StatusCode::OK, json!({"verified":true}))
+    })
+}
+```
+
 ### 欄位存在與接受確認 {#typed-presence-rules}
 
 `required` 要求提交非空值，整數可以為零，布林值可以為 false。`present` 要求提交鍵，`missing` 要求省略鍵，`filled` 要求已提交的選用鍵有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 驗證核取方塊。HTML 表單會省略未勾選的核取方塊，可用 Serde 預設值接收選用布林欄位。

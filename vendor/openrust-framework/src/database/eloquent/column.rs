@@ -1,6 +1,11 @@
 use std::marker::PhantomData;
 
-/// 声明模型列的名称和值类型，供类型化数据库规则使用。
+use crate::database::{
+    Value,
+    query::{ColumnBinding, Conditions, col},
+};
+
+/// 声明模型列的名称和值类型，供类型化条件和数据库规则使用。
 pub struct Column<M, T> {
     name: &'static str,
     marker: PhantomData<fn() -> (M, T)>,
@@ -17,6 +22,17 @@ impl<M, T> Column<M, T> {
     pub const fn name(self) -> &'static str {
         self.name
     }
+
+    /// 将列与兼容的值比较，并把值作为查询参数绑定。
+    pub fn eq(self, value: impl IntoColumnValue<T>) -> Conditions {
+        col(self.name).eq(value.into_binding())
+    }
+}
+
+impl<M, T> Column<M, Option<T>> {
+    pub fn is_null(self) -> Conditions {
+        col(self.name).is_null()
+    }
 }
 
 impl<M, T> Clone for Column<M, T> {
@@ -26,3 +42,55 @@ impl<M, T> Clone for Column<M, T> {
 }
 
 impl<M, T> Copy for Column<M, T> {}
+
+#[doc(hidden)]
+pub trait IntoColumnValue<T> {
+    fn into_binding(self) -> Value;
+}
+
+impl<T, V: ColumnInput<T> + Into<Value>> IntoColumnValue<T> for V {
+    fn into_binding(self) -> Value {
+        self.into()
+    }
+}
+
+impl<T> IntoColumnValue<T> for ColumnBinding {
+    fn into_binding(self) -> Value {
+        self.0
+    }
+}
+
+/// 声明字段可以与模型列比较的 Rust 类型组合。
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "输入字段类型 `{Self}` 无法与模型列类型 `{T}` 比较",
+    note = "请使用相同或兼容的字段类型，或指定明确的表名及列名"
+)]
+pub trait ColumnInput<T> {}
+
+impl<T> ColumnInput<T> for T {}
+impl<T> ColumnInput<Option<T>> for T {}
+impl<T> ColumnInput<T> for Option<T> {}
+
+macro_rules! numeric_column_inputs {
+    ($($column:ty: $($value:ty),*;)*) => {$($(
+        impl ColumnInput<$column> for $value {}
+        impl ColumnInput<Option<$column>> for $value {}
+        impl ColumnInput<$column> for Option<$value> {}
+        impl ColumnInput<Option<$column>> for Option<$value> {}
+    )*)*};
+}
+
+numeric_column_inputs! {
+    i16: i8, i32, i64, u8, u16, u32, u64;
+    i32: i8, i16, i64, u8, u16, u32, u64;
+    i64: i8, i16, i32, u8, u16, u32, u64;
+    u16: i8, i16, i32, i64, u8, u32, u64;
+    u32: i8, i16, i32, i64, u8, u16, u64;
+    u64: i8, i16, i32, i64, u8, u16, u32;
+    f32: f64;
+    f64: f32;
+}
+
+impl ColumnInput<String> for &str {}
+impl ColumnInput<Option<String>> for &str {}
