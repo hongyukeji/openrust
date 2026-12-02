@@ -48,6 +48,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 异步服务工厂可以接收 `&openrust::container::Container`，用于显式解析依赖。该借用来自当前解析过程，因此处理 HTTP 请求时，工厂与处理器使用同一个请求作用域。
 
+服务工厂的绑定失败若由显式 `HttpError` 引起，HTTP 渲染会使用该错误的状态和响应头。其他工厂错误可通过按错误类型注册的异常渲染器映射到应用响应。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

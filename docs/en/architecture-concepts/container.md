@@ -48,6 +48,8 @@ Use `separator = "|"` for a list of strings. The parser trims whitespace and omi
 
 An async service factory can take `&openrust::container::Container` to resolve dependencies explicitly. The reference belongs to the current resolution, so a lookup from an HTTP request uses the same request scope as the handler.
 
+If a service factory returns a binding failure caused by an explicit `HttpError`, HTTP rendering uses that error's response status and headers. Register a typed exception renderer to map other factory errors to application-specific responses.
+
 ### Named Bindings and Aliases
 
 Use `bind_named::<T, _>(name, factory)`, `singleton_named::<T, _>(name, factory)` or `instance_named::<T>(name, instance)` for named entries. These are the named forms of the same operations: Rust cannot overload a method by its argument count. `get::<T>(name)` resolves a named entry and checks its output type before invoking the factory. Typed and named entries remain distinct even when their displayed names match.

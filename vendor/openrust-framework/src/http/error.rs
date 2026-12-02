@@ -66,6 +66,27 @@ pub async fn abort_responsable(response: impl Responsable, request: &mut Request
 }
 
 impl HttpError {
+    pub(crate) fn for_rendering(&self) -> &Self {
+        let Self::Internal { source } = self else {
+            return self;
+        };
+        if !matches!(
+            source.downcast_ref::<crate::contracts::container::BindingResolutionError>(),
+            Some(crate::contracts::container::BindingResolutionError::FactoryFailed { .. })
+        ) {
+            return self;
+        }
+        let mut current: &(dyn Error + 'static) = source.as_ref();
+        for _ in 0..32 {
+            if let Some(error) = current.downcast_ref::<Self>() {
+                return error;
+            }
+            let Some(next) = current.source() else { break };
+            current = next;
+        }
+        self
+    }
+
     pub(crate) fn status(&self) -> StatusCode {
         match self {
             Self::InvalidRequest => StatusCode::BAD_REQUEST,

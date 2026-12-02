@@ -66,3 +66,6 @@ Windows x64、Rust 1.95.0 下 7 项通过。HTTP 用例同时声明配置段和�
 ## 服务工厂的容器参数
 
 从 `e978eefc9` 接续。上游工厂取得可克隆的 `Container`，OpenRust 工厂借用当前的 `&Container`。框架直接传递正在解析该工厂的容器。HTTP 内核集成用例经路由确认，工厂显式解析的作用域实例与处理器直接注入的实例相同。Windows x64、Rust 1.95.0 下，构建守卫执行 `service_discovery` 和 `service_discovery_conflict` 共 3 项通过。日志为 `target/tmp/lr-01/service-container-argument.log`。[上游容器依赖](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/mod.rs#L153)
+## 服务工厂的 HTTP 错误
+
+从 `dbba0a3a9` 接续。工厂失败链中的显式 `HttpError` 参与默认 HTTP 渲染，异常上报仍保留工厂错误链。HTTP 用例验证 503 与 `Retry-After`，按类型注册的渲染器返回 403，未绑定服务返回 500。Windows x64、Rust 1.95.0 的 `service_discovery` 和 `exception_handler_fake` 共 23 项返回通过，其中 8 项 MySQL／Redis Worker 用例因缺少对应环境变量提前返回。验收日志为 `target/tmp/lr-01/service-http-error.log`。[上游错误状态用例](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/container.rs#L390)

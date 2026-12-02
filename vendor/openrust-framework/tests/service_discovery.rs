@@ -73,6 +73,42 @@ struct Tuple(#[inject] Arc<Word>, bool);
 #[bind]
 struct Unit;
 
+struct Unavailable;
+
+#[bind]
+async fn unavailable() -> Result<Unavailable, BindingResolutionError> {
+    let mut headers = openrust::http::HeaderMap::new();
+    headers.insert("retry-after", http::HeaderValue::from_static("30"));
+    Err(BindingResolutionError::FactoryFailed {
+        service: "Unavailable",
+        source: Box::new(openrust::http::abort(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "",
+            headers,
+        )),
+    })
+}
+
+#[derive(Debug)]
+struct LookupDenied;
+
+impl std::fmt::Display for LookupDenied {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("lookup denied")
+    }
+}
+impl std::error::Error for LookupDenied {}
+
+struct Denied;
+
+#[bind]
+async fn denied() -> Result<Denied, BindingResolutionError> {
+    Err(BindingResolutionError::FactoryFailed {
+        service: "Denied",
+        source: Box::new(LookupDenied),
+    })
+}
+
 #[bind]
 struct Broken {
     #[inject]
@@ -99,7 +135,16 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
                 Ok(())
             })
             .with_scoped_singletons::<usize, _>(|_| Ok(Arc::new(12)))
+            .with_exceptions(|exceptions| {
+                exceptions.render::<LookupDenied>(|_, _| {
+                    Some(openrust::http::Response::empty(StatusCode::FORBIDDEN))
+                });
+            })
             .with_routing(Routing::default().api(|| {
+                Route::get("/unavailable", |_: Inject<Unavailable>| async {
+                    "unreachable"
+                })?;
+                Route::get("/denied", |_: Inject<Denied>| async { "unreachable" })?;
                 Route::get(
                     "/scope-lookup",
                     |lookup: Inject<ScopedLookup>, direct: Inject<usize>| async move {
@@ -155,6 +200,15 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
         .unwrap()
         .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
     fake.assert_reported::<HttpError>();
+    app.get("/api/unavailable")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::SERVICE_UNAVAILABLE)
+        .assert_header("retry-after", "30");
+    app.get("/api/denied")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::FORBIDDEN);
     app.get("/api/section")
         .await
         .unwrap()

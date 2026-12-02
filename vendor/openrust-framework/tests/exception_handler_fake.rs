@@ -92,7 +92,14 @@ fn fail(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 }
 async fn app() -> TestApp {
     let mut app = TestApp::create(|b| {
-        b.with_commands(|a| {
+        b.with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"locale":"en","fallback_locale":"en"}),
+            )]
+            .into())
+        })
+        .with_commands(|a| {
             a.add_command(Box::new(Fail(CommandDefinition::new(clap::Command::new(
                 "fake:fail",
             )))))

@@ -48,6 +48,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 非同步服務工廠可以接收 `&openrust::container::Container`，用於明確解析相依服務。該借用來自目前的解析過程，因此處理 HTTP 請求時，工廠與處理器使用同一個請求作用域。
 
+服務工廠的綁定失敗若由明確的 `HttpError` 引起，HTTP 渲染會使用該錯誤的狀態和回應標頭。其他工廠錯誤可透過依錯誤型別註冊的例外渲染器對應到應用程式回應。
+
 ### 命名綁定與別名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 註冊命名項。這些是同一操作的命名形式，因為 Rust 不能按參數數量多載方法。`get::<T>(name)` 解析命名項，在呼叫工廠前驗證輸出類型。類型鍵與命名鍵相互獨立，即使顯示名稱相同也不會混淆。

@@ -202,7 +202,7 @@ impl Handler {
             return response;
         }
         let json = self.renders_json(request, &exception);
-        let redirect = match error {
+        let redirect = match error.for_rendering() {
             HttpError::Validation(validation) if !json => {
                 super::validation_redirect::response(request, validation, config).await
             }
@@ -310,7 +310,9 @@ impl Handler {
     }
 
     fn render_default(&self, request: &Request, exception: &Exception<'_>, json: bool) -> Response {
-        let error = exception.downcast_ref::<HttpError>();
+        let error = exception
+            .downcast_ref::<HttpError>()
+            .map(HttpError::for_rendering);
         let debug = || {
             self.owner
                 .upgrade()
