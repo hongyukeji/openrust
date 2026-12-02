@@ -15,13 +15,13 @@ pub(crate) fn create_application() -> Result<Application, Box<dyn Error + Send +
         .with_migrations(database::migrations::entries())
         .with_seeders(database::seeders::entries())
         .with_commands(commands::register)
-        .with_routing(
+        .with_routing_config(|_| {
             Routing::default()
                 .web(routes::web::register)
                 .api(routes::api::register)
                 .commands(routes::console::register)
-                .health("/up"),
-        )
+                .health("/up")
+        })
         .with_middleware(|#[allow(unused_variables)] middleware| {
             //
         })

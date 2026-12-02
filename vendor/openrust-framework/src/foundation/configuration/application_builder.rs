@@ -1,6 +1,6 @@
 use std::{collections::BTreeMap, io, path::PathBuf, sync::Arc};
 
-use super::routing::ChannelRoutes;
+use super::routing::{ChannelRoutes, RoutingConfigurator};
 use super::{Exceptions, Middleware, Routing};
 use crate::{
     contracts::container::Container as _,
@@ -29,6 +29,7 @@ pub struct ApplicationBuilder {
     migrations: Option<&'static [MigrationEntry]>,
     seeders: Option<&'static [SeederEntry]>,
     routing: Option<Routing>,
+    routing_configurator: Option<RoutingConfigurator>,
     channels: Option<ChannelRoutes>,
     middleware_configurators: Vec<MiddlewareConfigurator>,
     commands: CommandRegistrar,
@@ -51,6 +52,7 @@ impl ApplicationBuilder {
             migrations: None,
             seeders: None,
             routing: None,
+            routing_configurator: None,
             channels: None,
             middleware_configurators: Vec::new(),
             commands: |_| Ok(()),
@@ -207,6 +209,17 @@ impl ApplicationBuilder {
 
     pub fn with_routing(mut self, routing: Routing) -> Self {
         self.routing = Some(routing);
+        self.routing_configurator = None;
+        self
+    }
+
+    /// 在服务提供者启动后，根据应用配置声明路由。
+    pub fn with_routing_config(
+        mut self,
+        configure: impl FnOnce(&dyn crate::contracts::config::Repository) -> Routing + Send + 'static,
+    ) -> Self {
+        self.routing = None;
+        self.routing_configurator = Some(Box::new(configure));
         self
     }
 
@@ -268,7 +281,17 @@ impl ApplicationBuilder {
                 "expected a directory",
             )));
         }
-        let routing = match self.channels {
+        let configurator = self.routing_configurator.map(|configure| {
+            let channels = self.channels;
+            Box::new(move |config: &dyn crate::contracts::config::Repository| {
+                let routing = configure(config);
+                match channels {
+                    Some(register) => routing.channels(register),
+                    None => routing,
+                }
+            }) as RoutingConfigurator
+        });
+        let routing = match self.channels.filter(|_| configurator.is_none()) {
             Some(register) => Some(self.routing.unwrap_or_default().channels(register)),
             None => self.routing,
         };
@@ -292,6 +315,11 @@ impl ApplicationBuilder {
             self.exceptions,
             self.console_only,
         );
+        *application
+            .shared
+            .routing_configurator
+            .lock()
+            .expect("路由配置锁中毒") = configurator;
         *application
             .shared
             .lifecycle

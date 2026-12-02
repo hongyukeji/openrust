@@ -73,11 +73,10 @@ impl Command for DownCommand {
             let bypass_url = secret
                 .as_ref()
                 .map(|secret| format!("{}/{secret}", url.trim_end_matches('/')));
+            let mut exceptions = app.configured_middleware().maintenance_exceptions.clone();
+            app.include_configured_health_path(&mut exceptions);
             let payload = [
-                (
-                    "except",
-                    json!(app.configured_middleware().maintenance_exceptions),
-                ),
+                ("except", json!(exceptions)),
                 ("redirect", json!(redirect)),
                 ("retry", json!(retry)),
                 ("refresh", json!(refresh)),

@@ -103,6 +103,8 @@ Route::static_disk("public")?;
 
 ## 健康檢查
 
+路由宣告需要讀取服務提供者設定的組態時，在應用程式建構器上使用 `with_routing_config(|config| ...)`。閉包會在服務提供者啟動後執行一次，並回傳 `Routing`。靜態宣告可使用 `with_routing(Routing::default()...)`。
+
 `bootstrap/app.rs` 的 `health("/up")` 註冊健康端點。健康時回傳 200。HTML 頁面的標題顯示應用程式名稱，本文顯示「Application up」和從收到請求到算繪的時間。期望 JSON 的請求回傳 `{"status":"up"}`。HEAD 不傳送本文。
 
 應用程式或擴充套件在同一路徑註冊 GET 或 HEAD 時，應用程式啟動會失敗。請調整健康檢查或衝突路由的路徑。POST 可以使用同一路徑。

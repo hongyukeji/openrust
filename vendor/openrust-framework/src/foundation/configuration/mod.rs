@@ -8,5 +8,5 @@ mod routing;
 pub use application_builder::ApplicationBuilder;
 pub use exceptions::{Exceptions, ReportDecision, ReportThrottle};
 pub use middleware::Middleware;
-pub(super) use routing::CommandRoutes;
 pub use routing::Routing;
+pub(super) use routing::{CommandRoutes, RoutingConfigurator};

@@ -2,7 +2,10 @@ use openrust::{
     foundation::{Application, BootstrapError, configuration::Routing},
     http::{Body, Method},
     routing::RoutingError,
-    support::{ProviderResult, ServiceProvider, facades::Route},
+    support::{
+        ProviderResult, ServiceProvider,
+        facades::{Artisan, Config, Route},
+    },
     testing::TestApp,
 };
 use serde_json::json;
@@ -22,6 +25,64 @@ impl ServiceProvider for PackageHealthRoute {
             Ok(())
         })
     }
+}
+
+struct ConfiguredRoutes;
+
+impl ServiceProvider for ConfiguredRoutes {
+    fn boot<'a>(
+        &'a mut self,
+        app: &'a Application,
+    ) -> openrust::http::HttpFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            Config::set("api.prefix", json!("provider-api"))?;
+            self.load_routes_from(app, || {
+                Route::get("/package", || async { "package" })?;
+                Ok(())
+            })?;
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn routing_configuration_reads_provider_values_and_enables_http_and_console_routes() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    json!({"env":"testing","locale":"en","fallback_locale":"en"}),
+                )]
+                .into())
+            })
+            .with_providers(vec![Box::new(ConfiguredRoutes)])
+            .with_routing_config(|config| {
+                assert_eq!(config.get("api.prefix"), Some(json!("provider-api")));
+                Routing::default()
+                    .api(|| {
+                        Route::get("/probe", || async { "api" })?;
+                        Ok(())
+                    })
+                    .commands(|| {
+                        Artisan::command("probe:routing", |output| output.info("configured"))?;
+                        Ok(())
+                    })
+                    .health("/ready")
+            })
+    })
+    .unwrap();
+    let command = app.artisan(["probe:routing"]).await;
+    command.assert_successful();
+    assert!(command.stdout.contains("configured"), "{}", command.stdout);
+    app.get("/provider-api/probe").await.unwrap().assert_ok();
+    app.get("/package").await.unwrap().assert_ok();
+    app.artisan(["down"]).await.assert_successful();
+    app.get("/ready").await.unwrap().assert_ok();
+    app.get("/provider-api/probe")
+        .await
+        .unwrap()
+        .assert_status(http::StatusCode::SERVICE_UNAVAILABLE);
 }
 
 #[tokio::test]

@@ -103,6 +103,8 @@ Route::static_disk("public")?;
 
 ## 健康检查
 
+路由声明需要读取服务提供者设置的配置时，在应用构建器上使用 `with_routing_config(|config| ...)`。闭包在服务提供者启动后执行一次，并返回 `Routing`。静态声明可使用 `with_routing(Routing::default()...)`。
+
 `bootstrap/app.rs` 的 `health("/up")` 注册健康端点。健康时返回 200。HTML 页面的标题显示应用名称，正文显示 “Application up” 和从接收请求到渲染的耗时。期望 JSON 的请求返回 `{"status":"up"}`。HEAD 不发送正文。
 
 应用或扩展在同一路径注册 GET 或 HEAD 时，应用启动会失败。请调整健康检查或冲突路由的路径。POST 可以使用同一路径。

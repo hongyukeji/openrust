@@ -20,3 +20,21 @@ node docs/tests/check_content.mjs
 ```
 
 Windows x64、Rust 1.95.0 下两项集成测试通过。应用 GET 和扩展 HEAD 分别触发结构化启动错误。真实 HTTP Kernel 对同路径 GET、HEAD 和 POST 均返回 200，POST 正文来自应用处理器。三语各 116 个导航章节和 118 份 Markdown 的内容检查通过。`git diff --check` 通过。构建和测试日志位于 `target/tmp/lr-01/health.log`。
+
+## 路由配置闭包
+
+固定 Laravel Rust 的 `ApplicationBuilder::with_routing` 在服务提供者注册后向闭包提供最终配置，并让闭包填充可变路由配置。OpenRust 通过 `ApplicationBuilder::with_routing_config` 在服务提供者启动后调用闭包一次。闭包读取配置仓储并返回 `Routing`，沿用现有按值链式 API。静态 `with_routing(Routing)` 调用和独立广播入口继续可用。根应用骨架已使用闭包入口。
+
+Windows x64、Rust 1.95.0 下，`health_routing` 三项测试通过，覆盖 Provider 提供的 API 前缀、扩展路由、实际 Artisan 路由命令和维护模式下的动态健康路径。单独构建 `main` 的 `standalone` 组合后，实际运行 `artisan route:list --json` 核对 `/up`，通过本机 TCP 请求读取到 200 与 `{"status":"up"}`。TCP 夹具直接终止子进程。三语文档内容检查通过。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.95.0'
+$env:CARGO_PROFILE_TEST_DEBUG = '0'
+$env:CARGO_PROFILE_DEV_DEBUG = '0'
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust-framework --test health_routing --jobs 3
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo build --locked --offline --bin main --features standalone --jobs 3
+py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B target/tmp/lr-01/routing-smoke.py
+node docs/tests/check_content.mjs
+```
+
+日志位于 `target/tmp/lr-01/` 的 `routing-config.log`、`routing-skeleton.log`、`routing-smoke.log` 和 `routing-server.log`。健康检查分派顺序、启动失败返回 503、正式关停仍按 LR-01 和 REL-V01 分项验证。

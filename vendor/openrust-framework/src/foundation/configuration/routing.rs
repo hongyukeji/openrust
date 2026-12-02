@@ -14,6 +14,8 @@ type CustomRoutes = fn(&Application) -> Result<Router, RoutingError>;
 type RouteRegistration = fn() -> Result<(), RoutingError>;
 pub(in crate::foundation) type CommandRoutes = fn() -> Result<(), ConsoleError>;
 pub(super) type ChannelRoutes = fn() -> BroadcastResult<()>;
+pub(in crate::foundation) type RoutingConfigurator =
+    Box<dyn FnOnce(&dyn Repository) -> Routing + Send>;
 
 /// Declares the application's HTTP routes, console routes and health endpoint.
 #[derive(Default)]

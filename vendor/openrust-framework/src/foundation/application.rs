@@ -14,7 +14,9 @@ use std::{
 use super::{
     BootstrapError, Runner,
     bootstrap::{ConfigLoader, LoadConfiguration},
-    configuration::{ApplicationBuilder, CommandRoutes, Exceptions, Middleware, Routing},
+    configuration::{
+        ApplicationBuilder, CommandRoutes, Exceptions, Middleware, Routing, RoutingConfigurator,
+    },
     console::Kernel,
     environment_detector,
     exceptions::Handler,
@@ -72,6 +74,8 @@ pub(super) struct ApplicationState {
     state: AtomicU8,
     booting_started: AtomicBool,
     routing: Mutex<Option<Routing>>,
+    pub(super) routing_configurator: Mutex<Option<RoutingConfigurator>>,
+    deferred_health_path: OnceLock<String>,
     pub(super) api_prefix: OnceLock<Arc<str>>,
     pub(super) grpc_registrar: Mutex<Option<grpc::Registrar>>,
     package_routes: Mutex<Option<Vec<PackageRoutes>>>,
@@ -86,7 +90,7 @@ pub(super) struct ApplicationState {
     middleware_configurators: Mutex<Vec<MiddlewareConfigurator>>,
     middleware: OnceLock<Middleware>,
     pub(super) commands: CommandRegistrar,
-    pub(super) command_routes: Option<CommandRoutes>,
+    pub(super) command_routes: OnceLock<Option<CommandRoutes>>,
     pub(super) routes: Mutex<Option<Router>>,
 }
 
@@ -552,6 +556,9 @@ impl Application {
             .alias("config", ServiceKey::typed::<dyn config::Repository>())
             .expect("typed and named configuration keys are distinct");
         let command_routes = routing.as_ref().and_then(|routing| routing.command_routes);
+        let command_routes = command_routes
+            .map(|register| OnceLock::from(Some(register)))
+            .unwrap_or_default();
         let mut seen = HashSet::new();
         let base_providers: Vec<Box<dyn ServiceProvider>> = if console_only {
             vec![
@@ -624,6 +631,8 @@ impl Application {
             state: AtomicU8::new(PENDING),
             booting_started: AtomicBool::new(false),
             routing: Mutex::new(routing),
+            routing_configurator: Mutex::new(None),
+            deferred_health_path: OnceLock::new(),
             api_prefix: OnceLock::new(),
             grpc_registrar: Mutex::new(None),
             package_routes: Mutex::new(Some(Vec::new())),
@@ -843,6 +852,14 @@ impl Application {
             }
             middleware
         })
+    }
+
+    pub(super) fn include_configured_health_path(&self, exceptions: &mut Vec<String>) {
+        if let Some(path) = self.shared.deferred_health_path.get()
+            && !exceptions.contains(path)
+        {
+            exceptions.push(path.clone());
+        }
     }
 
     /// 为异步操作装配本应用的容器和 Facade 作用域。
@@ -1146,6 +1163,33 @@ impl Application {
         crate::localization::default_source::boot(&self.shared.container)
             .await
             .map_err(|source| BootstrapError::LocalizationFailed { source })?;
+        let configure = self
+            .shared
+            .routing_configurator
+            .lock()
+            .expect("路由配置锁中毒")
+            .take();
+        if let Some(configure) = configure {
+            let config = self.configuration_repository()?;
+            let routing = configure(config.as_ref());
+            if let Some(path) = routing.health_path() {
+                let path = path.trim_matches('/');
+                let path = if path.is_empty() { "/" } else { path };
+                self.shared
+                    .deferred_health_path
+                    .set(path.to_owned())
+                    .expect("健康路径只配置一次");
+            }
+            self.shared
+                .command_routes
+                .set(routing.command_routes)
+                .expect("命令路由只配置一次");
+            *self
+                .shared
+                .routing
+                .lock()
+                .expect("application routing lock poisoned") = Some(routing);
+        }
         if !self.shared.console_only {
             self.boot_routes(route_cache_path, grpc_options)?;
         }

@@ -460,7 +460,14 @@ impl Kernel {
                         self.artisan
                             .add_resolved_command_type(entry.id, entry.command)?;
                     }
-                    if let Some(register) = self.application.shared.command_routes {
+                    if let Some(register) = self
+                        .application
+                        .shared
+                        .command_routes
+                        .get()
+                        .copied()
+                        .flatten()
+                    {
                         facades::Artisan::register(&mut self.artisan, register)?;
                     }
                     for configure in self
