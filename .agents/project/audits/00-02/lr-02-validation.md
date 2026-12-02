@@ -431,3 +431,11 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 对照固定 Laravel Rust v0.1.3 的 Decimal places and multiples 和数值类型。公开 `numeric::Decimal` 复用 BigDecimal，提供有界解析、精确运算、刻度保留、半偶舍入、哈希等值和字符串序列化。用 `Decimal` 构造数值规则阈值复用原比较器。表单文本和 JSON 字符串在声明式及独立验证保持精度，当前 JSON 数字解码仍沿用既有浮点解析，原数字字面量和数据库原生写入作为后续独立范围。
 
 真实 TCP 验证超出二进制浮点整数精度的金额、保留尾零、运算结果和小数位、倍数、负数及指数限制反例。36 项回归通过，含独立值验证与三语教程实际消费者。框架目标 Clippy（既有例外）、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-exact-decimal/`。
+
+## 类型化 JSON 的十进制数字原文
+
+对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 Validation「Decimal places and multiples」、`validation/typed.rs` 及请求 JSON 解码。当前 Rust 适配保留现有 JSON 解析和公开 `Value` 语义，在 `Valid<T>` 与 `Request::parse` 按声明字段取已验证正文的数值字面量。别名、嵌套列表、可空字段和字符串键映射走同一元数据。精确小数位规则按提交字面量判断；合并其他键保留原精度，显式改写同一键或替换输入使用新值。
+
+71 项回归通过，含独立编译并运行的三语示例、真实 TCP 金额运算、相同二进制近似值的显式改写、多次出现的 JSON 键、尾零、指数写法以及普通 `f64`。隔离根应用 `./artisan route:list --json` 退出 0 并列出 6 条路由；GET/HEAD `/up` 均为 200，SIGINT 后退出 0。范围格式、框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、三语正文、站点锚点和 12 项浏览器检查通过。初轮三语提取夹具的重复导入和缺失处理器已修复；该轮未计入通过。证据位于 `target/tmp/lr02-json-decimal-input/`。
+
+普通 JSON 正文仍沿用现有有限数值范围。超出范围时可提交 JSON 字符串；固定上游的超范围 JSON 数字、其他直接 JSON 解码入口、复杂 Serde 投影和数据库精确写入继续单列对账。

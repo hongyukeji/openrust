@@ -128,6 +128,10 @@ impl Request {
         }
         let declared = T::declared_rules()?;
         let mut data = Data::from_request(self).await?;
+        let json = self.has_json_content_type();
+        if json {
+            data.preserve_json_decimals::<T>(self);
+        }
         super::secret_paths::remember_input_secrets::<T>(self, data.as_value());
         let form = submitted_form(data.as_value()).map_or_else(
             || Cow::Borrowed(T::form()),
@@ -139,7 +143,6 @@ impl Request {
             run(self, data, rules, &form).await?;
             return Err(Precognition::success().throw_response());
         }
-        let json = self.has_json_content_type();
         let input =
             decoded_input::decode_input::<T>(data.as_value(), json, Some(data.uploaded_files()));
         match input {

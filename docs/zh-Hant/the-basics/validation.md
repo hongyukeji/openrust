@@ -455,7 +455,7 @@ struct JobOptions {
 
 ### 數值範圍與小數位數 {#typed-numeric-rules}
 
-數值規則使用十進位比較。`gt`、`gte`、`lt` 和 `lte` 引用同一物件內的另一欄位。`decimal(2)` 要求兩位小數，`decimal(2, 4)` 接受一個範圍。要保留提交值的尾零，請傳送十進位字串並用 `String` 接收。`multiple_of` 使用精確的十進位值進行比較。 JSON 浮點輸入使用最接近的可表示 `f64` 值。整數欄位保留整數精度。
+數值規則使用十進位比較。`gt`、`gte`、`lt` 和 `lte` 引用同一物件內的另一欄位。`decimal(2)` 要求兩位小數，`decimal(2, 4)` 接受一個範圍。要保留提交值的尾零，請傳送十進位字串並用 `String` 接收。`multiple_of` 使用精確的十進位值進行比較。JSON 數字讀入 `f64` 時會捨入到可表示的值。整數欄位保留整數精度。
 
 ```rust
 #[openrust::input]
@@ -472,7 +472,7 @@ struct ProductPrice {
 
 #### 精確十進位值 {#exact-decimal-values}
 
-需要精確十進位運算的金額可使用 `numeric::Decimal`。提交表單文字或 JSON 字串可保留原有小數位。值序列化為字串。`round(digits)` 採用四捨六入五成雙。
+需要精確十進位運算的金額可使用 `numeric::Decimal`。型別化請求從表單文字、JSON 字串和請求解析器有限數值範圍內的 JSON 數字中保留原始數字和尾零。超出該範圍的值請使用 JSON 字串。值序列化為字串。`round(digits)` 採用四捨六入五成雙。
 
 ```rust
 use openrust::numeric::Decimal;

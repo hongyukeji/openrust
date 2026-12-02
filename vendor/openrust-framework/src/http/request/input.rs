@@ -49,16 +49,20 @@ pub(super) enum RawBody {
 
 pub(super) enum JsonDocument {
     Empty,
-    Value(Value),
+    Value(Value, Option<Vec<Vec<String>>>),
 }
 
 impl JsonDocument {
+    pub(super) fn replacement(value: Value) -> Self {
+        Self::Value(value, None)
+    }
+
     fn input_value(&self) -> Result<&Value, HttpError> {
         static EMPTY: Value = Value::Array(Vec::new());
         match self {
-            Self::Empty | Self::Value(Value::Null) => Ok(&EMPTY),
-            Self::Value(value) if value.is_object() || value.is_array() => Ok(value),
-            Self::Value(_) => Err(HttpError::InvalidRequest),
+            Self::Empty | Self::Value(Value::Null, _) => Ok(&EMPTY),
+            Self::Value(value, _) if value.is_object() || value.is_array() => Ok(value),
+            Self::Value(..) => Err(HttpError::InvalidRequest),
         }
     }
 }
@@ -659,9 +663,20 @@ impl Request {
 
     pub(crate) async fn json_body_value(&mut self) -> Result<&Value, HttpError> {
         match self.json_document().await? {
-            JsonDocument::Value(value) => Ok(value),
+            JsonDocument::Value(value, _) => Ok(value),
             JsonDocument::Empty => Err(HttpError::InvalidRequest),
         }
+    }
+
+    /// 已缓存的原始 JSON 与被应用显式改写的路径。
+    pub(crate) fn original_json(&self) -> Option<(&[u8], &[Vec<String>])> {
+        let Some(Ok(JsonDocument::Value(_, Some(updated)))) = &self.json_input else {
+            return None;
+        };
+        let RawBody::Ready(raw) = &self.raw_input else {
+            return None;
+        };
+        Some((raw.as_ref(), updated.as_slice()))
     }
 
     pub(crate) fn has_json_content_type(&self) -> bool {
@@ -889,12 +904,14 @@ impl Request {
         if self.streaming_body_limit.is_none() && !matches!(source, InputSource::Query) {
             match source {
                 InputSource::Json => {
-                    if let JsonDocument::Value(value @ (Value::Object(_) | Value::Array(_))) =
-                        self.json_document().await?
+                    if let JsonDocument::Value(
+                        value @ (Value::Object(_) | Value::Array(_)),
+                        updated,
+                    ) = self.json_document().await?
                     {
                         let mut value = value.clone();
                         transform(&mut value)?;
-                        self.json_input = Some(Ok(JsonDocument::Value(value)));
+                        self.json_input = Some(Ok(JsonDocument::Value(value, updated.clone())));
                     }
                 }
                 InputSource::Form => {
@@ -983,7 +1000,7 @@ fn parse_json(raw: &[u8]) -> Result<JsonDocument, InputFailure> {
         return Ok(JsonDocument::Empty);
     }
     serde_json::from_slice(raw)
-        .map(JsonDocument::Value)
+        .map(|value| JsonDocument::Value(value, Some(Vec::new())))
         .map_err(|_| InputFailure::Invalid)
 }
 

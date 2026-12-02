@@ -20,16 +20,19 @@ impl Request {
     /// 读取类型化请求输入，解码字段而不执行授权或验证规则。
     pub async fn parse<T: FromInput>(&mut self) -> Result<T, HttpError> {
         let multipart;
-        let scalar;
+        let mut scalar;
+        let json = self.has_json_content_type();
         let (input, uploads) = if self.media_type()? == "multipart/form-data" {
             multipart = Data::from_request(self).await?;
             (multipart.as_value(), Some(multipart.uploaded_files()))
         } else {
             scalar = self.input(None).await?.unwrap_or_default();
+            if json {
+                super::json_decimal::preserve::<T>(self, &mut scalar);
+            }
             (&scalar, None)
         };
         super::secret_paths::remember_input_secrets::<T>(self, input);
-        let json = self.has_json_content_type();
         match decoded_input::decode_input(input, json, uploads) {
             Ok(parsed) => Ok(parsed),
             Err(first) => {

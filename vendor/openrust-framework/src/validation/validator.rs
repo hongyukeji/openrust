@@ -1887,6 +1887,11 @@ impl Validator {
                     None
                 };
                 let (other, label) = self.relative_rule_input(pattern, attribute, field, false)?;
+                let value = if matches!(rule, super::numeric_rule::NumericRule::Decimal(..)) {
+                    self.data.submitted_text(attribute).unwrap_or(value)
+                } else {
+                    value
+                };
                 return Ok(rule.failure(value, other, &label).into_iter().collect());
             }
             (Kind::Temporal(rule), Some(value)) => {

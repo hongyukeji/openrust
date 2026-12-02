@@ -316,6 +316,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut data = Vec::new();
     let mut presentations = Vec::new();
     let mut upload_targets = Vec::new();
+    let mut decimal_targets = Vec::new();
     let mut upload_projections = Vec::new();
     let mut inspections = Vec::new();
     let mut normalization = Vec::new();
@@ -420,6 +421,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         if accepts_field {
+            decimal_targets.push(quote! {
+                #name #(| #aliases)* => (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
+                    .accepts_child_decimal(rest),
+            });
             upload_targets.push(quote! {
                 #name #(| #aliases)* => (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
                     .accepts_child_upload(rest),
@@ -635,6 +640,17 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 }
             }
 
+            fn accepts_decimal(path: &[String]) -> bool {
+                use ::openrust::validation::__private::InspectChildren as _;
+                let Some((field, rest)) = path.split_first() else {
+                    return false;
+                };
+                match field.as_str() {
+                    #(#decimal_targets)*
+                    _ => false,
+                }
+            }
+
             fn input_presentation(path: &[String]) -> Option<::openrust::validation::__private::InputPresentation> {
                 use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
                 let (field, rest) = path.split_first()?;
@@ -660,6 +676,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
 
             fn accepts_upload(path: &[String]) -> bool {
                 <Self as ::openrust::validation::Validate>::accepts_upload(path)
+            }
+
+            fn accepts_decimal(path: &[String]) -> bool {
+                <Self as ::openrust::validation::Validate>::accepts_decimal(path)
             }
 
             fn inspect_secrets(value: Option<&::openrust::validation::Value>, paths: &mut ::openrust::validation::__private::SecretPaths) {

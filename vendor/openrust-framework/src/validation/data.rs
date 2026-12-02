@@ -65,6 +65,10 @@ impl Data {
         &self.uploads
     }
 
+    pub(super) fn preserve_json_decimals<T: Validate>(&mut self, request: &Request) {
+        super::json_decimal::preserve::<T>(request, &mut self.input);
+    }
+
     pub(super) fn into_parts(self) -> (Value, BTreeMap<String, UploadedFile>) {
         (self.input, self.uploads)
     }

@@ -18,6 +18,7 @@ mod fluent;
 mod form_value;
 mod input_aliases;
 mod invalid;
+mod json_decimal;
 mod message_catalog;
 mod message_positions;
 mod nested_input;

@@ -455,7 +455,7 @@ struct JobOptions {
 
 ### Numeric limits and decimal places {#typed-numeric-rules}
 
-Numeric rules use decimal comparisons. `gt`, `gte`, `lt` and `lte` name another field in the same object. `decimal(2)` requires two decimal places and `decimal(2, 4)` accepts a range. Send a decimal as text and receive it as a `String` to retain the submitted trailing zeros. `multiple_of` compares exact decimal values. JSON floating-point input is rounded to the closest representable `f64` value. An integer field retains its integer precision.
+Numeric rules use decimal comparisons. `gt`, `gte`, `lt` and `lte` name another field in the same object. `decimal(2)` requires two decimal places and `decimal(2, 4)` accepts a range. Send a decimal as text and receive it as a `String` to retain the submitted trailing zeros. `multiple_of` compares exact decimal values. JSON numbers read into `f64` are rounded to a representable value. An integer field retains its integer precision.
 
 ```rust
 #[openrust::input]
@@ -472,7 +472,7 @@ struct ProductPrice {
 
 #### Exact decimal values {#exact-decimal-values}
 
-Use `numeric::Decimal` for amounts that require exact base-10 arithmetic. Send form text or a JSON string to retain the submitted decimal places. The value serializes as a string. Use `round(digits)` for half-even rounding.
+Use `numeric::Decimal` for amounts that require exact base-10 arithmetic. Typed requests retain the submitted digits and trailing zeros from form text, JSON strings, and JSON number tokens within the request parser’s finite range. Send a JSON string for values outside that range. The value serializes as a string. Use `round(digits)` for half-even rounding.
 
 ```rust
 use openrust::numeric::Decimal;

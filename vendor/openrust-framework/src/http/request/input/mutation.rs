@@ -100,7 +100,7 @@ impl Request {
         let source = self.input_source()?;
         self.source_values(source).await?;
         let candidate = Arr::with_paths(input, []).map_err(|_| HttpError::InvalidRequest)?;
-        self.install_input(source, candidate);
+        self.install_input(source, candidate, None);
         Ok(self)
     }
 
@@ -119,17 +119,37 @@ impl Request {
         };
         let source = self.input_source()?;
         let fields = self.source_values(source).await?.clone();
+        let mut updated = Vec::new();
         let changes = as_fields(input)
             .into_iter()
-            .filter(|(key, _)| original.as_ref().is_none_or(|data| data.get(key).is_none()));
+            .filter(|(key, _)| original.as_ref().is_none_or(|data| data.get(key).is_none()))
+            .inspect(|(key, _)| {
+                if matches!(source, InputSource::Json) {
+                    updated.push(key.split('.').map(str::to_owned).collect());
+                }
+            });
         let candidate = Arr::with_paths(fields, changes).map_err(|_| HttpError::InvalidRequest)?;
-        self.install_input(source, candidate);
+        self.install_input(source, candidate, Some(updated));
         Ok(self)
     }
 
-    fn install_input(&mut self, source: InputSource, input: Value) {
+    fn install_input(
+        &mut self,
+        source: InputSource,
+        input: Value,
+        updates: Option<Vec<Vec<String>>>,
+    ) {
         match source {
-            InputSource::Json => self.json_input = Some(Ok(super::JsonDocument::Value(input))),
+            InputSource::Json => {
+                let original = match (updates, self.json_input.take()) {
+                    (Some(updates), Some(Ok(super::JsonDocument::Value(_, Some(mut paths))))) => {
+                        paths.extend(updates);
+                        Some(paths)
+                    }
+                    _ => None,
+                };
+                self.json_input = Some(Ok(super::JsonDocument::Value(input, original)));
+            }
             InputSource::Query => self.query_input = Some(input),
             InputSource::Form => self.form_input = Some(input),
         }

@@ -1,9 +1,13 @@
-use std::{collections::HashSet, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::Arc,
+    time::Duration,
+};
 
 use openrust::{
     contracts::http::Kernel as _,
     foundation::{Application, configuration::Routing, http::Kernel},
-    http::Json,
+    http::{HttpError, HttpFuture, Json, Request},
     numeric::{Decimal, MAX_DECIMAL_DIGITS, MAX_DECIMAL_EXPONENT},
     routing::Router,
     validation::{Rule, Rules, Valid, Validate},
@@ -21,6 +25,48 @@ struct ProductPrice {
 async fn calculate(Valid(input): Valid<ProductPrice>) -> Json<Value> {
     let fee: Decimal = "0.05".parse().unwrap();
     Json(json!({"subtotal": &input.price, "total": input.price + fee}))
+}
+
+#[openrust::input]
+struct InvoiceLine {
+    #[serde(alias = "charge")]
+    #[validate(required, decimal(2))]
+    amount: Option<Box<Decimal>>,
+    approximate: f64,
+}
+
+#[openrust::input]
+struct Invoice {
+    entries: Vec<InvoiceLine>,
+    totals: BTreeMap<String, Option<Decimal>>,
+}
+
+fn inspect_invoice(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let raw = request.input("entries.0.charge").await?.unwrap();
+        assert!(raw.is_number());
+        match request.header("x-mutation")? {
+            Some("unrelated") => {
+                request.merge(json!({"entries.0.note":"new"})).await?;
+            }
+            Some("amount") => {
+                request
+                    .merge(json!({"entries.0.charge":9007199254740994.0_f64}))
+                    .await?;
+            }
+            Some("replace") => {
+                request
+                    .set_json(json!({"entries":[{"charge":2,"approximate":3.0}],"totals":{}}))?;
+            }
+            _ => {}
+        }
+        let invoice: Invoice = request.parse().await?;
+        Ok(Json(json!({
+            "amount": invoice.entries[0].amount,
+            "approximate":invoice.entries[0].approximate,
+            "totals":invoice.totals,
+        })))
+    })
 }
 
 #[test]
@@ -95,7 +141,7 @@ async fn constructed_decimals_use_the_same_declared_rules_and_thresholds() {
 }
 
 #[tokio::test]
-async fn exact_decimal_strings_and_form_text_reach_a_real_http_handler() {
+async fn exact_decimal_inputs_reach_real_http_handlers() {
     let root = tempfile::tempdir().unwrap();
     let app = Application::configure(root.path().into())
         .with_config(|_, _| {
@@ -103,6 +149,7 @@ async fn exact_decimal_strings_and_form_text_reach_a_real_http_handler() {
         })
         .with_routing(Routing::default().api(|router: &mut Router| {
             router.post("/price", calculate)?;
+            router.post("/invoice", inspect_invoice)?;
             Ok(())
         }))
         .create()
@@ -110,7 +157,7 @@ async fn exact_decimal_strings_and_form_text_reach_a_real_http_handler() {
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/api/price", listener.local_addr().unwrap());
+    let url = format!("http://{}/api", listener.local_addr().unwrap());
     let kernel = Arc::new(kernel);
     let router = axum::Router::new()
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
@@ -120,11 +167,18 @@ async fn exact_decimal_strings_and_form_text_reach_a_real_http_handler() {
         .timeout(Duration::from_secs(5))
         .build()
         .unwrap();
-    let post = || client.post(&url).header("accept", "application/json");
+    let post = || {
+        client
+            .post(format!("{url}/price"))
+            .header("accept", "application/json")
+    };
 
     for request in [
         post().form(&[("price", "9007199254740993.25")]),
         post().json(&json!({"price":"9007199254740993.25"})),
+        post()
+            .header("content-type", "application/json")
+            .body(r#"{"price":9007199254740993.25}"#),
     ] {
         let response = request.send().await.unwrap();
         let status = response.status();
@@ -141,6 +195,52 @@ async fn exact_decimal_strings_and_form_text_reach_a_real_http_handler() {
         let body: Value = response.json().await.unwrap();
         assert_eq!(status, 422, "{body}");
         assert!(body["errors"]["price"].is_array(), "{body}");
+    }
+
+    for (fields, expected) in [
+        (r#""price":12.50"#, 200),
+        (r#""price":12.500"#, 422),
+        (r#""price":1.250e1"#, 422),
+        (r#""price":12.500,"price":12.50"#, 200),
+    ] {
+        let response = post()
+            .header("content-type", "application/json")
+            .body(format!("{{{fields}}}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            expected,
+            "{}",
+            response.text().await.unwrap()
+        );
+    }
+
+    let payload = r#"{"entries":[{"charge":9007199254740993.25,"approximate":9007199254740993.25}],"totals":{"USD.v1":0.300,"debt":-4.100}}"#;
+    for (operation, amount, approximate) in [
+        ("unchanged", "9007199254740993.25", 9007199254740994.0_f64),
+        ("unrelated", "9007199254740993.25", 9007199254740994.0_f64),
+        ("amount", "9007199254740994.0", 9007199254740994.0_f64),
+        ("replace", "2", 3.0),
+    ] {
+        let response = client
+            .post(format!("{url}/invoice"))
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .header("x-mutation", operation)
+            .body(payload)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status();
+        let body: Value = response.json().await.unwrap();
+        assert_eq!(status, 200, "{operation}: {body}");
+        assert_eq!(body["amount"], amount, "{body}");
+        assert_eq!(body["approximate"], approximate, "{body}");
+        if operation != "replace" {
+            assert_eq!(body["totals"], json!({"USD.v1":"0.300","debt":"-4.100"}));
+        }
     }
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
