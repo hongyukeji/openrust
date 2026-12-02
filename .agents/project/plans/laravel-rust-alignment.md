@@ -6,6 +6,8 @@
 
 ## 核心功能首轮核对
 
+Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续 LR-01，开工时与 `origin/master` 一致。固定框架及骨架已在项目内取得，并核对实际 SHA。受影响的本地契约、消费者验收和后续装配差异见 [LR-01 健康检查路由](../audits/00-02/lr-01-health-routing.md)。
+
 | 顺序 | 范围 | 上游入口与本地接手点 | 交付验收 |
 | --- | --- | --- | --- |
 | LR-01 | 骨架、配置、装配、容器、包发现、启动和 Console | 上游 `rust/src/app.rs` 与 `foundation::ApplicationBuilder` 的 `with_routing` 接收配置闭包，本地 `bootstrap/app.rs` 与 `foundation/configuration` 使用 `Routing` 值。对照迁移／Schema 装配、Web／API／频道、Provider 注册、请求生命周期、Prelude 和 Console 命令注册。沿用现有 `init`／`init:full`、包发现和独立制品。 | 新建应用、默认关闭可选扩展、显式启用与发布资源，实测 HTTP `/up`、命令帮助与退出码、配置缓存、迁移和关停。对既有入口差异记录兼容裁决。 |

@@ -1184,6 +1184,9 @@ impl Application {
         let api_prefix = routing
             .resolve_api_prefix(routing_config.as_ref())
             .map_err(configuration_failed)?;
+        let health = routing
+            .health_path()
+            .map(|path| format!("/{}", path.trim_matches('/')));
         let mut routes = routing
             .register(self, &api_prefix)
             .map_err(routing_failed)?;
@@ -1206,6 +1209,16 @@ impl Application {
         let config = self.configuration_repository()?;
         crate::filesystem::register_signed_routes(&mut routes, config.as_ref())
             .map_err(routing_failed)?;
+        if let Some(uri) = health {
+            if routes.has_health_route_conflict(&uri) {
+                return Err(routing_failed(
+                    crate::routing::RoutingError::ConflictingHealthRoute { uri },
+                ));
+            }
+            routes
+                .get(&uri, super::http::HealthCheck::new(self.container_handle()))
+                .map_err(routing_failed)?;
+        }
         let loaded = routes.load_cache(&route_cache_path);
         self.shared
             .route_cache

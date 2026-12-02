@@ -24,6 +24,9 @@ pub enum RoutingError {
     ConflictingStorageRoute {
         uri: String,
     },
+    ConflictingHealthRoute {
+        uri: String,
+    },
     StaticMountConfiguration {
         source: ConfigError,
     },
@@ -74,6 +77,12 @@ impl fmt::Display for RoutingError {
             Self::InvalidUri { uri } => write!(f, "invalid route URI {uri:?}"),
             Self::ConflictingStorageRoute { uri } => {
                 write!(f, "multiple served disks share {uri:?}")
+            }
+            Self::ConflictingHealthRoute { uri } => {
+                write!(
+                    f,
+                    "健康检查与已注册的 GET 或 HEAD 路由使用了相同路径 {uri:?}"
+                )
             }
             Self::EmptyStaticDirectory => f.write_str("a static mount requires a directory"),
             Self::StaticMountConfiguration { source } => source.fmt(f),

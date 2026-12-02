@@ -105,6 +105,8 @@ Static file responses include `Last-Modified` when the file has a usable modific
 
 The `health("/up")` option in `bootstrap/app.rs` registers a health endpoint. A healthy request returns 200. The HTML page shows the application name in the title, “Application up”, and how long the request took to reach rendering. Requests expecting JSON receive `{"status":"up"}`. HEAD sends no body.
 
+The application fails to start if an application or package route registers GET or HEAD at the same path. Use a different path for the health check or the conflicting route. POST can share the health path.
+
 ```sh
 curl -i http://localhost:8000/up
 curl -i -H 'Accept: application/json' http://localhost:8000/up

@@ -162,6 +162,16 @@ impl Router {
         self.routes_with_info().map(|(_, info)| info).collect()
     }
 
+    pub(crate) fn has_health_route_conflict(&self, uri: &str) -> bool {
+        self.routes.iter().any(|route| {
+            route.registration_uri() == uri
+                && route
+                    .methods
+                    .iter()
+                    .any(|method| matches!(method.as_str(), "GET" | "HEAD"))
+        })
+    }
+
     pub(crate) fn resolved_route_info(
         &self,
         registry: &MiddlewareRegistry,

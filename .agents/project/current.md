@@ -8,6 +8,8 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 
 ## 正在推进与等待条件
 
+- LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。应用 GET 与扩展 HEAD 的健康检查路径冲突均会拒绝启动，同路径 POST 仍由应用处理。Rust 1.95.0 两项集成测试与三语内容检查通过。继续核对路由装配闭包和健康检查生命周期。[LR-01 验收](audits/00-02/lr-01-health-routing.md)
+
 - Windows x64 Docker Desktop 已使用 `ae9daeff4` 的 Linux ARM64 九扩展 Release 复验内嵌 Worker 断连重试。Redis 异常退出期间 HTTP 持续响应，同一 Worker 在 Redis 恢复后实际处理了一条内容审核恢复任务。[Compose 复验](audits/extension-goal-gates.md#内嵌-worker-断连重试)
 
 - Windows x64 实机已完成 `d50065ec2` 九扩展候选 ZIP 验收，Docker Desktop 已用固定 Linux ARM64 镜像验收 Compose。Redis 断连修复 `895e60019` 和仓库回归 `3904d5b9f` 分别在带修复的独立 Release 上验收。Windows 服务管理器自动拉起、无编译工具链的干净系统及最终交付组合仍待验证。[实机验收账本](audits/extension-goal-gates.md#实机与测试账号就绪复查)

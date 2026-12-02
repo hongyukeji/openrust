@@ -105,6 +105,8 @@ Route::static_disk("public")?;
 
 `bootstrap/app.rs` 的 `health("/up")` 註冊健康端點。健康時回傳 200。HTML 頁面的標題顯示應用程式名稱，本文顯示「Application up」和從收到請求到算繪的時間。期望 JSON 的請求回傳 `{"status":"up"}`。HEAD 不傳送本文。
 
+應用程式或擴充套件在同一路徑註冊 GET 或 HEAD 時，應用程式啟動會失敗。請調整健康檢查或衝突路由的路徑。POST 可以使用同一路徑。
+
 ```sh
 curl -i http://localhost:8000/up
 curl -i -H 'Accept: application/json' http://localhost:8000/up

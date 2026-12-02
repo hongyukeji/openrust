@@ -5,7 +5,7 @@ use crate::{
     config::{ConfigError, Value},
     console::ConsoleError,
     contracts::config::Repository,
-    foundation::{Application, http::HealthCheck},
+    foundation::Application,
     routing::{RouteGroup, Router, RoutingError},
     support::facades::Route,
 };
@@ -68,7 +68,7 @@ impl Routing {
         self
     }
 
-    pub(super) fn health_path(&self) -> Option<&str> {
+    pub(in crate::foundation) fn health_path(&self) -> Option<&str> {
         self.health.as_deref()
     }
 
@@ -103,9 +103,6 @@ impl Routing {
                 RouteGroup::new().prefix(api_prefix).middleware_name("api"),
                 |router| Route::register(router, app, register),
             )?;
-        }
-        if let Some(path) = self.health {
-            router.get(&path, HealthCheck::new(app.container_handle()))?;
         }
         if let Some(register) = self.web {
             router.group(RouteGroup::new().middleware_name("web"), |router| {

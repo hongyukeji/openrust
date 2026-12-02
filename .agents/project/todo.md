@@ -17,6 +17,8 @@
 | 5 | **LR-05 可选扩展** | 先核对 Reverb、Scout、Pennant、Socialite。其余专项见本页，Webhook 接收契约先于内容审核回调联调，E07 与观测按当前账本推进。 |
 | 6 | **LR-06 三语与最终交付** | 以 Rust 章节为主对照三语及真实教程入口。固定交付快照后执行 [REL-V01](#平台与发布条件)，外部条件按[真实服务验收](#external-acceptance)跟进。 |
 
+LR-01 的健康检查路径冲突已通过 Windows x64 正反例和三语内容检查。路由配置闭包、健康检查的中间件顺序及启动失败状态继续逐项核对。[健康检查契约与消费者验收](audits/00-02/lr-01-health-routing.md)
+
 历史平台验收可按固定源码、依赖与制品追溯。Windows 原生构建守卫曾在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上通过 PostgreSQL／MySQL 生命周期、失败码、CTRL+BREAK 和并行实例隔离检查。Webhook、Telescope 与组合制品的目标验收见[顺序 2–10 交接](#webhook-recovery-handoff)及[观测扩展交接](#observability-handoff)。
 
 ## 待认领的缺口
