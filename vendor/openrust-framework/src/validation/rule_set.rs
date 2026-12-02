@@ -5,6 +5,7 @@ use super::{Rule, ValidationError, ValidationResult, path};
 pub struct RuleSet {
     pub(super) fields: Vec<(String, Vec<Rule>)>,
     pub(super) expanded: bool,
+    pub(super) aliases: Vec<(String, Vec<String>)>,
     pub(super) origins: std::collections::BTreeMap<String, String>,
     pub(super) selections: std::collections::BTreeMap<String, Vec<regex::bytes::RegexSet>>,
     pub(super) precognitive: Vec<(usize, regex::bytes::RegexSet)>,
@@ -72,6 +73,17 @@ impl RuleSet {
         // 过滤器作用于接收它的声明集合，不能静默丢弃传入过滤条件。
         if !other.precognitive.is_empty() {
             return Err(ValidationError::InvalidRule);
+        }
+        for (attribute, aliases) in other.aliases {
+            if let Some((_, existing)) = merged
+                .aliases
+                .iter_mut()
+                .find(|(name, _)| name == &attribute)
+            {
+                existing.extend(aliases);
+            } else {
+                merged.aliases.push((attribute, aliases));
+            }
         }
         for (attribute, origin) in other.origins {
             merged.origins.entry(attribute).or_insert(origin);

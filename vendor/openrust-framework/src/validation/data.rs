@@ -179,6 +179,22 @@ impl Data {
         if let Some(fields) = self.input.as_object_mut() {
             T::normalize_input_aliases(fields, &mut self.aliases);
         }
+        self.normalize_upload_aliases();
+    }
+
+    pub(super) fn normalize_rule_aliases(
+        &mut self,
+        aliases: &[(String, Vec<String>)],
+    ) -> ValidationResult<()> {
+        for (name, aliases) in aliases {
+            self.aliases
+                .preferred_path(&mut self.input, &path::parse(name)?, aliases)?;
+        }
+        self.normalize_upload_aliases();
+        Ok(())
+    }
+
+    fn normalize_upload_aliases(&mut self) {
         if !self.uploads.is_empty() && self.aliases.has_renames() {
             self.aliases.rename_shape(&mut self.upload_shape);
             self.uploads = std::mem::take(&mut self.uploads)

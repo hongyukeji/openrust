@@ -70,6 +70,13 @@ pub(super) fn bind(attribute: &str, rules: NestedRuleSet) -> ValidationResult<Ru
 }
 
 impl RuleSet {
+    pub(super) fn compile_for_data(self, data: &mut Arc<Data>) -> ValidationResult<Self> {
+        if !self.aliases.is_empty() {
+            Arc::make_mut(data).normalize_rule_aliases(&self.aliases)?;
+        }
+        self.compile_rules(data)
+    }
+
     pub(super) fn compile_rules(self, data: &Data) -> ValidationResult<Self> {
         self.compile_scoped(data, data)
     }
@@ -84,6 +91,7 @@ impl RuleSet {
         }
         let mut output = Self::new();
         output.expanded = true;
+        output.aliases.clone_from(&self.aliases);
         let mut compiler = Compiler {
             original,
             output,

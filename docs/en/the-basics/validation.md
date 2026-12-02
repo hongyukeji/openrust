@@ -146,6 +146,22 @@ rules.validate(&input).await?;
 
 For request-dependent rules, implement `ValidatesRequest::fluent_rules(&self, request: &mut Request, rules: Rules)` and return the extended `Rules`. The current request remains available to look up route parameters and models. The existing `ValidatesRequest::rules` hook continues to accept `RuleSet`.
 
+### Aliases in fluent rules {#fluent-rule-aliases}
+
+Use `alias` when a field validated by `Rules` accepts another input name. When several names are submitted, the primary name takes precedence, followed by aliases in declaration order. Errors use the submitted name. Use Serde aliases for fields that must decode into a typed input before the request’s fluent rules run.
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+let rules = Rules::new()
+    .field("contact.email", [Rule::required(), Rule::email()])
+    .alias("contact.email", "address");
+let input = serde_json::from_value(serde_json::json!({
+    "contact": {"address": "reader@example.org"}
+}))?;
+rules.validate(&input).await?;
+```
+
 ### Nested objects and collections with Rules {#fluent-collection-rules}
 
 Use `nested::<T>` for an object, `each::<T>` for objects in a list, and `each_value` for rules on each entry. The typed item rules and `each_value` run together. Use `keyed` to validate the entries of a map, `nullable_items` to allow null entries, and `item_label` to name an entry in error messages. Errors retain the submitted list index or map key.

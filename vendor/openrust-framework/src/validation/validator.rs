@@ -105,7 +105,7 @@ impl Validator {
     }
 
     pub(super) fn from_shared(
-        data: Arc<Data>,
+        mut data: Arc<Data>,
         rules: RuleSet,
         localizer: Option<Arc<Localizer>>,
         presence: Option<DatabasePresenceVerifier>,
@@ -113,7 +113,7 @@ impl Validator {
         attributes: BTreeMap<String, String>,
     ) -> Self {
         let initial_rules = rules.clone();
-        let (rules, compilation_error) = match rules.compile_rules(&data) {
+        let (rules, compilation_error) = match rules.compile_for_data(&mut data) {
             Ok(rules) => (rules, None),
             Err(error) => (RuleSet::new(), Some(error.into())),
         };
@@ -160,8 +160,10 @@ impl Validator {
     }
 
     fn compile_rules(&mut self, rules: RuleSet) {
-        match rules.compile_rules(&self.data) {
+        let mut data = self.data.clone();
+        match rules.compile_for_data(&mut data) {
             Ok(rules) => {
+                self.data = data;
                 self.rules = Arc::new(rules);
                 self.compilation_error = None;
             }
@@ -275,7 +277,9 @@ impl Validator {
 
     pub fn add_rules(&mut self, rules: RuleSet) -> ValidationResult<()> {
         self.ensure_compiled()?;
-        let merged = self.rules.merged(rules)?.compile_rules(&self.data)?;
+        let mut data = self.data.clone();
+        let merged = self.rules.merged(rules)?.compile_for_data(&mut data)?;
+        self.data = data;
         self.rules = Arc::new(merged);
         self.invalidate();
         Ok(())

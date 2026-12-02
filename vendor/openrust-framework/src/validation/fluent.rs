@@ -18,6 +18,7 @@ pub struct Rules {
 struct FieldRules {
     rules: Vec<Rule>,
     label: Option<String>,
+    aliases: Vec<String>,
     children: Option<Children>,
     item_rules: Vec<Rule>,
     has_each_values: bool,
@@ -211,6 +212,15 @@ impl Rules {
         self
     }
 
+    pub fn alias(mut self, name: impl Into<String>, alias: impl Into<String>) -> Self {
+        self.additions
+            .entry(name.into())
+            .or_default()
+            .aliases
+            .push(alias.into());
+        self
+    }
+
     pub fn nullable(self, name: impl Into<String>) -> Self {
         self.field(name, [Rule::nullable()])
     }
@@ -278,7 +288,18 @@ impl Rules {
     fn compile_additions(&self) -> ValidationResult<RuleSet> {
         let mut declarations = RuleSet::new();
         for (name, field) in &self.additions {
-            path::parse(name)?;
+            let segments = path::parse(name)?;
+            if !field.aliases.is_empty() {
+                if segments
+                    .iter()
+                    .any(|segment| matches!(segment, path::Segment::Any))
+                {
+                    return Err(ValidationError::InvalidPath);
+                }
+                declarations
+                    .aliases
+                    .push((name.clone(), field.aliases.clone()));
+            }
             let mut rules = field.rules.clone();
             rules.extend(field.child_rules()?);
             include_descendants_in_bail(&mut rules);

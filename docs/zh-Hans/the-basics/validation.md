@@ -146,6 +146,22 @@ rules.validate(&input).await?;
 
 规则依赖请求时，实现 `ValidatesRequest::fluent_rules(&self, request: &mut Request, rules: Rules)` 并返回追加后的 `Rules`。当前请求可用于查找路由参数和模型。已有的 `ValidatesRequest::rules` 钩子继续接收 `RuleSet`。
 
+### 流式规则的字段别名 {#fluent-rule-aliases}
+
+用 `alias` 为 `Rules` 校验的字段增加请求别名。提交多个名称时，优先使用主名称，其次按声明顺序查找别名。错误键使用实际提交的名称。请求的类型化字段在流式规则前解码，这些字段的解码别名用 Serde 声明。
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+let rules = Rules::new()
+    .field("contact.email", [Rule::required(), Rule::email()])
+    .alias("contact.email", "address");
+let input = serde_json::from_value(serde_json::json!({
+    "contact": {"address": "reader@example.org"}
+}))?;
+rules.validate(&input).await?;
+```
+
 ### 用 Rules 验证嵌套对象与集合 {#fluent-collection-rules}
 
 用 `nested::<T>` 验证对象，`each::<T>` 验证列表中的对象，`each_value` 为每项添加规则。类型化项规则与 `each_value` 一起执行。`keyed` 验证映射的每项，`nullable_items` 允许项为 null，`item_label` 设置错误消息中的项目名称。错误保留实际提交的列表索引或映射键。

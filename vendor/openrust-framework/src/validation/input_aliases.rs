@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
 
-use super::{path, validator::unescape};
+use super::{ValidationError, ValidationResult, path, validator::unescape};
 
 /// 将用于规则的规范字段键映射回实际提交键。
 #[derive(Clone, Debug, Default)]
@@ -41,6 +41,44 @@ impl InputAliases {
             visit(value, self);
         }
         self.path.pop();
+    }
+
+    /// 在指定对象中按规则声明顺序取首个别名，错误键保留提交名称。
+    pub(super) fn preferred_path(
+        &mut self,
+        input: &mut Value,
+        path: &[path::Segment],
+        aliases: &[String],
+    ) -> ValidationResult<()> {
+        let Some((segment, remaining)) = path.split_first() else {
+            return Ok(());
+        };
+        let path::Segment::Key(key) = segment else {
+            return Err(ValidationError::InvalidPath);
+        };
+        if remaining.is_empty() {
+            if let Some(fields) = input.as_object_mut()
+                && let Some(alias) = aliases.iter().find(|alias| fields.contains_key(*alias))
+            {
+                self.field(fields, key, &[alias.as_str()], |_, _| {});
+            }
+            return Ok(());
+        }
+        let child = match input {
+            Value::Array(items) => key
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| items.get_mut(index)),
+            Value::Object(fields) => fields.get_mut(key),
+            _ => None,
+        };
+        if let Some(child) = child {
+            self.path.push(key.clone());
+            let result = self.preferred_path(child, remaining, aliases);
+            self.path.pop();
+            result?;
+        }
+        Ok(())
     }
 
     pub fn sequence(&mut self, value: &mut Value, visit: impl Fn(&mut Value, &mut Self)) {

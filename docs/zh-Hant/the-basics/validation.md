@@ -146,6 +146,22 @@ rules.validate(&input).await?;
 
 規則依賴請求時，實作 `ValidatesRequest::fluent_rules(&self, request: &mut Request, rules: Rules)` 並回傳附加後的 `Rules`。目前的請求可用於查找路由參數和模型。既有的 `ValidatesRequest::rules` 掛鉤繼續接收 `RuleSet`。
 
+### 流式規則的欄位別名 {#fluent-rule-aliases}
+
+用 `alias` 為 `Rules` 驗證的欄位加入請求別名。提交多個名稱時，優先使用主要名稱，其次依宣告順序尋找別名。錯誤鍵使用實際提交的名稱。請求的型別化欄位在流式規則前解碼，這些欄位的解碼別名用 Serde 宣告。
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+let rules = Rules::new()
+    .field("contact.email", [Rule::required(), Rule::email()])
+    .alias("contact.email", "address");
+let input = serde_json::from_value(serde_json::json!({
+    "contact": {"address": "reader@example.org"}
+}))?;
+rules.validate(&input).await?;
+```
+
 ### 用 Rules 驗證巢狀物件與集合 {#fluent-collection-rules}
 
 用 `nested::<T>` 驗證物件，`each::<T>` 驗證清單中的物件，`each_value` 為每項加入規則。型別化項目規則與 `each_value` 一起執行。`keyed` 驗證映射的各項，`nullable_items` 允許項目為 null，`item_label` 設定錯誤訊息中的項目名稱。錯誤保留實際提交的清單索引或映射鍵。
