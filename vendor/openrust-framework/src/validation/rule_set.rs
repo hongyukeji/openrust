@@ -57,6 +57,15 @@ impl RuleSet {
             })
     }
 
+    /// 为指定字段追加规则，保留此前的全部声明。
+    pub fn append_field(
+        self,
+        attribute: impl Into<String>,
+        rules: impl IntoIterator<Item = Rule>,
+    ) -> ValidationResult<Self> {
+        self.merged(Self::new().field(attribute, rules)?)
+    }
+
     pub(super) fn merged(&self, other: Self) -> ValidationResult<Self> {
         let mut merged = self.clone();
         merged.expanded |= other.expanded;

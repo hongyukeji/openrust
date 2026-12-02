@@ -10,14 +10,22 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         return Err(Error::new_spanned(input, "Validate 需要具名字段结构体"));
     };
     let mut form: Option<LitStr> = None;
+    let mut authorization = None;
     for attr in input
         .attrs
         .iter()
         .filter(|attr| attr.path().is_ident("validate"))
     {
         attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("anyone") || meta.path.is_ident("authenticated") {
+                if authorization.is_some() {
+                    return Err(meta.error("只能声明一种提交授权"));
+                }
+                authorization = Some(meta.path.is_ident("authenticated"));
+                return Ok(());
+            }
             if !meta.path.is_ident("form") || form.is_some() {
-                return Err(meta.error("结构体的 Validate 声明仅支持一次 form = \"name\""));
+                return Err(meta.error("结构体支持 form = \"name\"、anyone 或 authenticated"));
             }
             let value = meta.value()?.parse::<LitStr>()?;
             if value.value().trim().is_empty() {
@@ -90,6 +98,25 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let name = input.ident;
     let (implementation, application, constraints) = generics.split_for_impl();
     let form = form.map(|form| quote!(fn form() -> &'static str { #form }));
+    let request_validation = authorization.map(|requires_user| {
+        let authorize = if requires_user {
+            quote! {
+                if request.user(None).await?.is_none() {
+                    return Err(::openrust::http::HttpError::Unauthenticated);
+                }
+            }
+        } else {
+            quote!(let _ = request;)
+        };
+        quote! {
+            impl #implementation ::openrust::validation::ValidatesRequest for #name #application #constraints {
+                async fn authorize(request: &mut ::openrust::http::Request) -> Result<bool, ::openrust::http::HttpError> {
+                    #authorize
+                    Ok(true)
+                }
+            }
+        }
+    });
     Ok(quote! {
         impl #implementation ::openrust::validation::Validate for #name #application #constraints {
             fn declared_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {
@@ -106,5 +133,6 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 ::openrust::validation::Data::new(::openrust::validation::Value::Object(data))
             }
         }
+        #request_validation
     })
 }

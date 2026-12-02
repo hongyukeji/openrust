@@ -51,6 +51,30 @@ fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 `email` 和 `email:rfc` 接受仅有警告的 RFC 地址。`strict` 拒绝 RFC 解析警告；`filter`、`filter_unicode` 使用原生式过滤，后者允许地址本地部分中的 Unicode 字母和数字。`spoof` 检查 Unicode 高度限制脚本组合。`dns` 检查邮件域 DNS，包含 MX 拒收记录与地址记录回退，不检查邮箱是否存在。逗号组合表示全部检查都需通过。单独使用 DNS 或 spoof 不会额外添加 RFC 语法校验。未知模式字符串按 RFC 回退。
 
+## 验证类型化请求 {#validating-typed-requests}
+
+将 `Valid<T>` 放在路由处理器的最后一个参数。框架先授权，再解码输入并执行规则，全部通过后才调用处理器。
+
+```rust
+use openrust::prelude::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize, Validate)]
+#[validate(anyone)]
+struct StorePost {
+    #[validate(required, max_length(255))]
+    title: String,
+}
+
+async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
+    Json(post)
+}
+```
+
+用 `#[validate(anyone)]` 允许公开提交，用 `#[validate(authenticated)]` 要求用户已登录。业务授权可自行实现 `ValidatesRequest`。它的 `rules` 钩子会收到原有规则，可用 `RuleSet::append_field` 追加依赖请求的约束。已有请求实例时，可用 `request.validate_input::<T>().await?`。
+
+JSON 输入遵循 Serde 的类型。对于 URL 编码表单，`count=2` 可以解码为整数，`published=on` 可以解码为 `true`，字符串字段仍按文本读取。验证失败时沿用应用的 JSON 错误或 Web 重定向。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

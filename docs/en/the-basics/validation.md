@@ -51,6 +51,30 @@ fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 `email` and `email:rfc` accept warning-only RFC addresses. `strict` rejects RFC parser warnings; `filter` and `filter_unicode` use native-style filtering, with the latter allowing letters and numbers from Unicode in the local part. `spoof` checks the highly restrictive Unicode script profile. `dns` checks mail-domain DNS, including MX rejection records and address-record fallback; it does not verify mailbox existence. Combine modes with commas to require all of them. DNS or spoof alone does not add RFC syntax validation. Unrecognized mode strings fall back to RFC validation.
 
+## Validating typed requests {#validating-typed-requests}
+
+Place `Valid<T>` last in a route handler. The framework authorizes the submission, decodes the input, then runs the rules before calling the handler.
+
+```rust
+use openrust::prelude::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Deserialize, Serialize, Validate)]
+#[validate(anyone)]
+struct StorePost {
+    #[validate(required, max_length(255))]
+    title: String,
+}
+
+async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
+    Json(post)
+}
+```
+
+Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authenticated)]` to require a signed-in user. Implement `ValidatesRequest` yourself for application-specific checks. Its `rules` hook receives the original rules and can add request-dependent constraints with `RuleSet::append_field`. In a handler with a request instance, call `request.validate_input::<T>().await?`.
+
+JSON input uses Serde's types. For URL-encoded forms, a field such as `count=2` can decode into an integer and `published=on` into `true`. A string field still receives text. Unsuccessful validation uses the application's JSON errors or Web redirect.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

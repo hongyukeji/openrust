@@ -1,0 +1,284 @@
+use std::{net::SocketAddr, sync::Arc, time::Duration};
+
+use openrust::{
+    auth::{AuthIdentifier, AuthManager},
+    contracts::{auth::Authenticatable, http::Kernel as _},
+    foundation::{
+        configuration::{ApplicationBuilder, Routing},
+        http::Kernel,
+    },
+    prelude::*,
+    testing::TestApp,
+    validation::{Rule, RuleSet},
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+    time::timeout,
+};
+
+#[derive(Deserialize, Serialize, Validate)]
+#[validate(anyone, form = "post")]
+struct StorePost {
+    #[validate(required, min_length(2))]
+    title: String,
+    #[validate(required)]
+    count: u8,
+    published: bool,
+}
+
+async fn store(Params(id): Params<u32>, Valid(post): Valid<StorePost>) -> Json<Value> {
+    Json(json!({"id":id, "post": post}))
+}
+
+fn explicit(request: &mut Request) -> HttpFuture<'_, Result<Json<StorePost>, HttpError>> {
+    Box::pin(async move { Ok(Json(request.validate_input::<StorePost>().await?)) })
+}
+
+#[derive(Deserialize, Validate)]
+struct RenameTeam {
+    #[validate(required, max_length(12))]
+    name: String,
+}
+
+impl ValidatesRequest for RenameTeam {
+    async fn authorize(request: &mut Request) -> Result<bool, HttpError> {
+        Ok(request.header("x-admin")? == Some("yes"))
+    }
+
+    async fn rules(&self, _: &mut Request, rules: RuleSet) -> Result<RuleSet, HttpError> {
+        if self.name.starts_with("team") {
+            Ok(rules.append_field("name", [Rule::max_length(5)])?)
+        } else {
+            Ok(rules)
+        }
+    }
+}
+
+async fn rename(team: Valid<RenameTeam>) -> Json<Value> {
+    Json(json!({"name": team.name}))
+}
+
+#[derive(Deserialize, Validate)]
+#[validate(authenticated)]
+struct Profile {
+    #[validate(required)]
+    name: String,
+}
+
+async fn profile(input: Valid<Profile>) -> String {
+    input.into_inner().name
+}
+
+struct SignedInUser;
+
+impl Authenticatable for SignedInUser {
+    fn get_auth_identifier_name(&self) -> &str {
+        "id"
+    }
+    fn get_auth_identifier(&self) -> AuthIdentifier {
+        "test-user".into()
+    }
+    fn get_auth_password_name(&self) -> &str {
+        "password"
+    }
+    fn get_auth_password(&self) -> Option<&str> {
+        None
+    }
+    fn get_remember_token(&self) -> Option<&str> {
+        None
+    }
+    fn set_remember_token(&mut self, _: Option<String>) {}
+    fn get_remember_token_name(&self) -> &str {
+        "remember_token"
+    }
+}
+
+fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router
+        .post("/posts/{id}", store)?
+        .middleware_name("precognitive");
+    router.post("/explicit", explicit)?;
+    router.post("/teams", rename)?;
+    router.post("/profile", profile)?;
+    Ok(())
+}
+
+fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder
+        .with_config(|_, _| {
+            Ok([
+                ("app".into(), json!({"env": "testing", "locale": "en", "url": "http://localhost"})),
+                ("auth".into(), json!({"defaults": {"guard": "test"}, "guards": {"test": {"driver": "typed-test"}}})),
+            ].into())
+        })
+        .with_routing(Routing::default().api(routes))
+}
+
+async fn post(
+    address: SocketAddr,
+    uri: &str,
+    medium: &str,
+    body: &str,
+    headers: &str,
+    status: u16,
+) -> String {
+    timeout(Duration::from_secs(5), async {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let request = format!(
+            "POST {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: {medium}\r\nContent-Length: {}\r\n{headers}Connection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut wire = String::new();
+        stream.read_to_string(&mut wire).await.unwrap();
+        assert!(wire.starts_with(&format!("HTTP/1.1 {status} ")), "{uri} expected {status}: {wire}");
+        wire
+    }).await.unwrap()
+}
+
+fn json_body(response: &str) -> Value {
+    serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+#[tokio::test]
+async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
+    let root = tempfile::tempdir().unwrap();
+    let mut app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.make::<AuthManager>()
+        .await
+        .unwrap()
+        .via_request("typed-test", |request| {
+            Box::pin(async move {
+                Ok((request.bearer_token()? == Some("fixture"))
+                    .then(|| Box::new(SignedInUser) as Box<dyn Authenticatable>))
+            })
+        });
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let media = "application/json";
+
+    let reply = post(
+        address,
+        "/api/posts/7",
+        media,
+        r#"{"title":"Post","count":2,"published":true,"is_admin":true}"#,
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!({"id":7, "post":{"title":"Post","count":2,"published":true}})
+    );
+
+    let reply = post(
+        address,
+        "/api/explicit",
+        "application/x-www-form-urlencoded",
+        "title=008&count=2&published=on",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!({"title":"008","count":2,"published":true})
+    );
+
+    let reply = post(
+        address,
+        "/api/posts/7",
+        media,
+        r#"{"count":"not-number","published":true}"#,
+        "",
+        422,
+    )
+    .await;
+    let reply = json_body(&reply);
+    assert!(reply["errors"]["count"].is_array(), "{reply}");
+    assert!(reply["errors"]["title"].is_array(), "{reply}");
+
+    post(address, "/api/teams", media, r#"{"name":9}"#, "", 403).await;
+    post(
+        address,
+        "/api/teams",
+        media,
+        r#"{"name":"team123"}"#,
+        "X-Admin: yes\r\n",
+        422,
+    )
+    .await;
+    post(
+        address,
+        "/api/teams",
+        media,
+        r#"{"name":"very long prefix name"}"#,
+        "X-Admin: yes\r\n",
+        422,
+    )
+    .await;
+    post(
+        address,
+        "/api/teams",
+        media,
+        r#"{"name":"team1"}"#,
+        "X-Admin: yes\r\n",
+        200,
+    )
+    .await;
+    post(address, "/api/profile", media, "{}", "", 401).await;
+    let reply = post(
+        address,
+        "/api/profile",
+        media,
+        r#"{"name":"Ada"}"#,
+        "Authorization: Bearer fixture\r\n",
+        200,
+    )
+    .await;
+    assert!(reply.ends_with("Ada"), "{reply}");
+
+    let preflight = "Precognition: true\r\nPrecognition-Validate-Only: title\r\n";
+    let reply = post(
+        address,
+        "/api/posts/7",
+        media,
+        r#"{"title":"Post"}"#,
+        preflight,
+        204,
+    )
+    .await;
+    assert!(reply.contains("precognition-success: true"), "{reply}");
+    let reply = post(
+        address,
+        "/api/posts/7",
+        media,
+        r#"{"title":"P"}"#,
+        preflight,
+        422,
+    )
+    .await;
+    let reply = json_body(&reply);
+    assert!(reply["errors"]["title"].is_array(), "{reply}");
+    assert!(reply["errors"]["count"].is_null(), "{reply}");
+
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+
+    let mut app = TestApp::create(build).unwrap();
+    let routes = app.artisan(["route:list", "--json"]).await;
+    routes.assert_successful();
+    assert!(routes.stdout.contains("api/posts/{id}"), "{routes:?}");
+}

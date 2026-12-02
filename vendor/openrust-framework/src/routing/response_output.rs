@@ -248,12 +248,24 @@ injected_handlers!(
 struct BodyOutputHandler<F, Arguments>(F, PhantomData<fn() -> Arguments>);
 
 trait BodyArgument: Send + Sized + 'static {
+    const VALIDATES: bool = false;
+
     fn resolve(request: &mut Request) -> impl Future<Output = Result<Self, HttpError>> + Send;
 }
 
 impl<T: DeserializeOwned + Send + 'static> BodyArgument for crate::http::Json<T> {
     async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
         Self::from_body(request).await
+    }
+}
+
+impl<T: DeserializeOwned + crate::validation::ValidatesRequest + Send + 'static> BodyArgument
+    for crate::validation::Valid<T>
+{
+    const VALIDATES: bool = true;
+
+    async fn resolve(request: &mut Request) -> Result<Self, HttpError> {
+        request.validate_input().await.map(Self)
     }
 }
 
@@ -298,6 +310,17 @@ macro_rules! body_handlers {
                     }).await;
                     output.respond(request).await
                 })
+            }
+
+            fn handle_precognitive<'a>(
+                &'a self,
+                request: &'a mut Request,
+            ) -> HttpFuture<'a, Result<Response, HttpError>> {
+                if Body::VALIDATES {
+                    self.handle(request)
+                } else {
+                    Box::pin(async { Ok(crate::foundation::Precognition::success()) })
+                }
             }
         }
     )+};

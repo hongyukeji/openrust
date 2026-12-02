@@ -36,3 +36,18 @@
 未改 JSON 的父提交 `d0117177a` 复现 25 项相同的请求测试失败。通用请求夹具补上应用语言，并用无组路由验证请求／响应行为，仅给模型查找路由明确加绑定中间件。类型化 JSON 单独验收了带会话的 Web 422。三语正文、站点构建、新锚点和 12 项浏览器检查通过。`rustfmt --check` 和范围 Clippy 通过，沿用独立验证批次记录的三个既有框架 lint 排除。
 
 原始证据保存在 `target/tmp/lr02-typed-json/`。
+
+## 请求授权和类型化验证
+
+核对固定 `docs/validation.md` 的请求处理及授权章节，`crates/http/src/validation/{mod,request,typed}.rs` 的 `ValidatesRequest` 和 `Valid<T>`，以及 `macros/validation/src/lib.rs` 的授权标注。按目标类型读取表单文本的适配器来自 `v0.x:vendor/openrust/framework/src/http/request/deserialize.rs`，复用现有请求合并、文件输入保留与验证服务。
+
+- `#[validate(anyone)]`、`#[validate(authenticated)]` 和手写 `ValidatesRequest` 显式声明提交授权。授权先于类型解码。认证使用当前应用 Guard，访客沿用未认证响应。规则钩子只在解码成功时取得已构造值，可用 `RuleSet::append_field` 追加约束。现有 `RuleSet::field` 的重复声明检查继续生效。
+- `Valid<T>` 作为最后一个参数，与 `Params<T>` 等部件同用。借用请求的处理器可用 `Request::validate_input<T>()`，既有 `Request::validate(rules)` 保留。授权钩子借用 `&mut Request`，便于使用现有异步 Guard。
+- URL 编码表单按目标类型读取数值和布尔值，文本保持文本。验证器使用已解码且已提交的字段以及确认字段等辅助原始输入，保留缺失字段和旧输入语义。
+- 解码失败合并已声明规则的错误与第一个字段解码错误。具名错误袋进入既有异常管线。带选择字段的可信 Precognition 直接执行选中规则并提前响应，无需完整 DTO。
+
+真实 TCP 验证了 JSON 和 URL 编码表单、注入路径参数、未声明字段不进入 DTO、实测 Guard 访客 401 与登录成功、授权拒绝 403、规则叠加、类型及规则错误合并，以及部分验证成功 204 和失败 422。实际 Artisan `route:list --json` 核对注册结果。最终 15 项相关测试通过，含旧请求验证及三语 Blade 示例。三语文档正文、站点构建、新锚点和 12 项浏览器检查通过。
+
+后续核对 `ValidRequest<T>`、Axum 原生验证提取、形状错误的完整汇总、嵌套规则、字段级 serde 命名／转换、提交表单名和后续业务错误归袋、类型化上传及模型填充。策略参数注解先由手写授权覆盖实际业务，专用注解仍待实现。
+
+原始证据保存在 `target/tmp/lr02-valid-request/`。
