@@ -614,6 +614,28 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     fails(&response, |response| {
         response.assert_view_where("user.name", |_: u64| true);
     });
+    let present: Option<&serde_json::Value> = response.view_data("user.name");
+    assert_eq!(present, Some(&json!("Ada")));
+    assert_eq!(
+        response.view_data("user.nil"),
+        Some(&serde_json::Value::Null)
+    );
+    assert_eq!(response.view_data("created"), Some(&json!("creator")));
+    assert_eq!(response.view_data("composed"), Some(&json!("composer")));
+    assert_eq!(response.view_data("record.name"), Some(&json!("Ada")));
+    assert_eq!(
+        response.view_data("records.featured.name"),
+        Some(&json!("Ada"))
+    );
+    response.assert_view_where("record.name", |name: String| name == "Ada");
+    assert!(response.view_data(Some("record")).to_json().is_err());
+    assert!(response.view_data("shared").is_none());
+    assert!(response.view_data("user.other").is_none());
+    let name = String::from("user.name");
+    assert!(std::ptr::eq(
+        present.unwrap(),
+        response.view_data(&name).unwrap()
+    ));
     let same_row = card_record(7_i64, "Updated");
     response
         .assert_view_has_model("record", &same_row)
@@ -703,6 +725,7 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
     }
     assert_eq!(response.view_data(Some("user"))["name"], "Ada");
     assert_eq!(response.view_data(None)["created"], "creator");
+    assert_eq!(response.view_data(None)["shared"], "shared");
     let response = response.with_exceptions([openrust::contracts::debug::SharedException::new(
         std::io::Error::other("view-diagnostic"),
     )]);
@@ -1117,6 +1140,9 @@ async fn fragment_assertion_checks_the_actual_selected_block() {
     fails(&response, |response| {
         response.assert_fragment_is("right");
     });
+    assert_eq!(response.view_data("item.name"), Some(&json!("Ada")));
+    let plain = app.get("/api/missing").await.unwrap();
+    assert!(plain.view_data("item.name").is_none());
     for route in ["/api/both", "/api/absent", "/api/whole"] {
         let response = app.get(route).await.unwrap();
         response.assert_ok();

@@ -545,7 +545,7 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn view_data(&self, key: Option<&str>) -> ViewValue {
+    pub(super) fn view_snapshot(&self, key: Option<&str>) -> ViewValue {
         let data = &self.view().data;
         key.map_or_else(
             || ViewValue::Object(data.clone()),
@@ -561,7 +561,7 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_view_present(&self, key: &str) -> &Self {
         assert!(
-            self.local_view_value(key).is_some(),
+            self.view_data(key).is_some(),
             "视图缺少字段 {key}{}",
             self.response_diagnostic()
         );
@@ -576,32 +576,20 @@ impl TestResponse {
         check: impl FnOnce(T) -> bool,
     ) -> &Self {
         let value = self
-            .local_view_value(key)
+            .view_data(key)
             .unwrap_or_else(|| panic!("视图缺少字段 {key}{}", self.response_diagnostic()));
-        let decoded: T = value
-            .to_json()
-            .and_then(serde_json::from_value)
-            .unwrap_or_else(|error| {
-                panic!(
-                    "视图字段 {key} 无法转换，{error}{}",
-                    self.response_diagnostic()
-                )
-            });
+        let decoded: T = T::deserialize(value).unwrap_or_else(|error| {
+            panic!(
+                "视图字段 {key} 无法转换，{error}{}",
+                self.response_diagnostic()
+            )
+        });
         assert!(
             check(decoded),
             "视图字段 {key} 未满足断言条件{}",
             self.response_diagnostic()
         );
         self
-    }
-
-    fn local_view_value(&self, key: &str) -> Option<&ViewValue> {
-        let (root, tail) = key.split_once('.').unwrap_or((key, ""));
-        let value = self.view().local_value(root)?;
-        if tail.is_empty() {
-            return Some(value);
-        }
-        tail.split('.').try_fold(value, view_child)
     }
 
     /// 检查实际输出的唯一 Blade 片段。

@@ -145,11 +145,14 @@ response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
 
 Use `assert_view_present` to check values passed to this view, including explicit null. `assert_view_where` deserializes a value into the closure's input type. These assertions check the view's own bindings, including data supplied by creators and composers. Use `assert_fragment_is` when the response should contain a single named Blade fragment.
 
+Use `view_data("item.name")` to borrow a JSON value from the view's own data. A missing path or a response without a view returns `None`. The existing `view_data(Some(key))` and `view_data(None)` return native view snapshots.
+
 ```rust
 let response = app.get("/api/panel").await?;
 response.assert_view_present("item.name")
     .assert_view_where("item.name", |name: String| name == "Ada")
     .assert_fragment_is("left");
+assert_eq!(response.view_data("item.name"), Some(&serde_json::json!("Ada")));
 ```
 
 ### Scoped JSON assertions {#native-json-matches}

@@ -36,6 +36,10 @@ pub(crate) fn capture_handled_error(mut response: Response, error: Arc<HttpError
     response
 }
 
+pub(crate) fn captures_test_response() -> bool {
+    RESPONSE_EXCEPTIONS.try_with(|_| ()).is_ok()
+}
+
 pub(crate) async fn collect_response_exceptions<T>(
     future: impl Future<Output = T>,
 ) -> (T, Vec<SharedException>) {

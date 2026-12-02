@@ -61,3 +61,11 @@
 对照固定 Laravel Rust v0.1.3 `TestResponse::assert_body_failed`、测试请求的 `read_body` 和「Streamed responses」的实际示例。启用 `TestApp::with_body_failure_capture(true)` 后，真实内核的流失败保留部分正文及错误。释放未经确认的响应会令测试失败，已在展开其他错误时保留首个失败。大小和时间上限仍返回请求错误。现有 `TestApp::call` 与 `TestResponse::from_base_response` 默认返回正文流错误，沿用既有调用方依赖的行为。固定上游原生测试请求则默认捕获流失败。
 
 首轮触及 32 GB 停线并退出 75，未计为验收。持锁清理释放 58,617,827,328 字节后从同一隔离快照复验，23 项通过。覆盖原默认模式、实际应用流的部分正文、应答及未应答错误、已有 panic、后续请求、隔离和上限。三语示例直接编译运行，实际 Artisan 路由列表、根 HTTP 的 GET/HEAD `/up` 及 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-body-failures/`。
+
+## 借用视图的 JSON 数据
+
+对照固定 Laravel Rust v0.1.3 的 `TestResponse::view_data(&str) -> Option<&Value>`。同一入口接受字符串点路径，返回视图自身的 JSON 数据引用。现有 `Some(key)` 与 `None` 调用继续返回原生 `ViewValue` 快照。Rust 用类型化键分派同时支持两种返回类型。非视图、缺失键及无法序列化的投影返回 `None`；显式 null 仍是已提交值。
+
+实测发现视图绑定的模型原生对象绑定到所属应用作用域，渲染后无法重新序列化。最终从测试任务向阻塞渲染传入捕获标识，在模型和服务投影原有授权范围内创建局部 JSON 快照。生产渲染不执行这项测试序列化；原生视图对象的作用域限制仍生效。类型断言和视图读取共用该快照。
+
+61 项回归通过，覆盖创建器、组合器、模型和集合只读投影、共享键、显式 null、非视图、旧快照与三语实际教程。实际 Artisan 路由列表、根二进制 GET/HEAD `/up` 和 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、三语站点锚点与 12 项浏览器检查通过。证据位于 `target/tmp/lr02-view-data/`。同名 `assert_view_has` 的强类型与旧模型身份比较、Head／Inertia 仍按实际契约接续核对。

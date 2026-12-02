@@ -488,6 +488,7 @@ impl Factory {
         &self,
         mut view: View,
         request: ViewRequestData,
+        capture_local_json: bool,
     ) -> ViewResult<(String, super::RenderedView)> {
         let mut context = RenderContext::new(Some(self));
         context.request = Arc::new(request);
@@ -501,16 +502,18 @@ impl Factory {
         }
         let local_bindings = view.data.keys().cloned().collect();
         data.extend(view.data);
-        Ok((
-            html,
-            super::RenderedView {
-                name: view.name.into_owned(),
-                source_path: details.source_path,
-                fragment: details.fragment,
-                local_bindings,
-                data,
-            },
-        ))
+        let rendered = super::RenderedView {
+            name: view.name.into_owned(),
+            source_path: details.source_path,
+            fragment: details.fragment,
+            local_bindings,
+            local_json: Default::default(),
+            data,
+        };
+        if capture_local_json {
+            rendered.local_json();
+        }
+        Ok((html, rendered))
     }
 
     pub(super) fn render_nested(

@@ -94,14 +94,17 @@ pub(crate) struct RenderedView {
     pub(crate) source_path: PathBuf,
     pub(crate) fragment: Option<String>,
     local_bindings: Vec<String>,
+    local_json: std::sync::OnceLock<serde_json::Map<String, serde_json::Value>>,
 }
 
 impl RenderedView {
-    pub(crate) fn local_value(&self, key: &str) -> Option<&ViewValue> {
-        self.local_bindings
-            .iter()
-            .find(|binding| *binding == key)
-            .and_then(|binding| self.data.get(binding))
+    pub(crate) fn local_json(&self) -> &serde_json::Map<String, serde_json::Value> {
+        self.local_json.get_or_init(|| {
+            self.local_bindings
+                .iter()
+                .filter_map(|key| Some((key.clone(), self.data.get(key)?.to_json().ok()?)))
+                .collect()
+        })
     }
 
     pub(crate) fn diagnostic_data(&self) -> serde_json::Map<String, serde_json::Value> {
@@ -308,13 +311,19 @@ impl View {
             let errors = middleware::shared_errors();
             let (check_sender, mut checks) = tokio::sync::mpsc::channel(1);
             let request_data = request_data::ViewRequestData::capture(request, check_sender);
+            // 在发起阻塞渲染前读取测试任务的捕获状态。
+            let capture_local_json = crate::testing::captures_test_response();
             let mut rendering = tokio::task::spawn_blocking(move || {
                 middleware::render_scope(errors, || {
                     locale.run(|| {
                         scope.run(|| {
                             context.run(|| {
                                 crate::http::request_context::UrlSnapshot::run(url, || {
-                                    factory.render_in_request(self, request_data)
+                                    factory.render_in_request(
+                                        self,
+                                        request_data,
+                                        capture_local_json,
+                                    )
                                 })
                             })
                         })

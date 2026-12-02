@@ -11,6 +11,7 @@ mod database_migrations;
 mod database_truncation;
 pub(crate) mod exception_handler_fake;
 mod facade_spy;
+pub(crate) use exception_handler_fake::captures_test_response;
 pub use exception_handler_fake::{ExceptionHandlerFake, ExceptionType};
 pub mod json;
 mod json_assertions;
@@ -18,6 +19,7 @@ mod response;
 mod response_metadata;
 mod session_assertions;
 mod time;
+mod view_data;
 
 pub use app::{ResponseCaptureOptions, TestApp};
 pub use assertable_json::AssertableJson;
@@ -30,6 +32,7 @@ pub use response::{ContentValues, HeaderExpectation, TestResponse};
 pub use response_metadata::{ResponseOffset, ViewExpectation};
 pub use session_assertions::SessionExpectation;
 pub use time::Wormhole;
+pub use view_data::ViewDataKey;
 
 mod without_exception_handling;
 

@@ -145,11 +145,14 @@ response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
 
 用 `assert_view_present` 檢查傳給該檢視的值，包括明確的 null。`assert_view_where` 依閉包參數型別讀取值。這兩個斷言檢查檢視自身的繫結，包含建立器和組合器設定的資料。需要確認回應僅輸出一個具名 Blade 片段時，用 `assert_fragment_is`。
 
+用 `view_data("item.name")` 借用檢視自身繫結中的 JSON 值。路徑缺失或回應未渲染檢視時回傳 `None`。原有 `view_data(Some(key))` 和 `view_data(None)` 回傳原生檢視快照。
+
 ```rust
 let response = app.get("/api/panel").await?;
 response.assert_view_present("item.name")
     .assert_view_where("item.name", |name: String| name == "Ada")
     .assert_fragment_is("left");
+assert_eq!(response.view_data("item.name"), Some(&serde_json::json!("Ada")));
 ```
 
 ### 分層 JSON 斷言 {#native-json-matches}
