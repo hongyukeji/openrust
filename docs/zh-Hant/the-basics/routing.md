@@ -263,6 +263,21 @@ fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
 
 範例中的 `verify_callback` 由應用程式提供，負責驗證供應商的回呼簽章。
 
+## 讀取目前路由
+
+路由中介層與處理器可用 `request.current_route()` 讀取比對的 URI 樣板、網域、處理器及有序參數。全域中介層在比對前執行，此時沒有目前路由。未比對到路由時也沒有目前路由。
+
+```rust
+if let Some(route) = request.current_route() {
+    let uri = route.uri();
+    let domain = route.domain();
+    let post = route.param("post");
+    let handled_by_comment = request.route_is(comment);
+}
+```
+
+向 `route_is` 傳入原始處理器函式可依型別判斷。傳入 `&["posts.*"]` 這樣的模式清單，繼續依解析後的路由名稱比對。
+
 ## 跨來源資源共享（CORS）
 
 在 `config/cors.rs` 中設定路徑、來源、方法和請求標頭。全域 `HandleCors` 中介軟體對相符的瀏覽器預檢回傳空本文 HTTP 204，也會為實際回應套用策略，包括 404。在動態策略中，被拒絕的來源不會收到來源許可。只設定一個來源時可傳送固定值，瀏覽器僅允許該來源。

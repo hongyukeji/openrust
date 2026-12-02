@@ -19,7 +19,7 @@ use crate::{
     support::{Collection, Fluent, Stringable},
 };
 
-use super::{IntoRouteHandler, Params};
+use super::{HandlerId, IntoRouteHandler, Params};
 
 #[doc(hidden)]
 pub struct AdaptedResponse;
@@ -96,6 +96,10 @@ where
     F: Fn() -> T + Send + Sync + 'static,
     T: Output + Send,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         let action = move || -> Ready<T> { ready(self()) };
         Arc::new(OutputHandler(action))
@@ -108,6 +112,10 @@ where
     Fut: Future<Output = T> + Send,
     T: Output,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(OutputHandler(self))
     }
@@ -122,6 +130,10 @@ where
     T: Output,
     P: DeserializeOwned + Send + 'static,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(ParameterOutputHandler(self, PhantomData))
     }
@@ -164,6 +176,10 @@ macro_rules! injected_handlers {
             T: Output,
             $($service: RouteDependency),+
         {
+            fn routing_identity(&self) -> Option<HandlerId> {
+                Some(HandlerId::of_type::<Self>())
+            }
+
             fn into_route_handler(self) -> Arc<dyn Handler> {
                 Arc::new(InjectedOutputHandler::<Action, ($($service,)+)>(self, PhantomData))
             }
@@ -232,6 +248,10 @@ where
     F: for<'a> Fn(&'a mut Request) -> HttpFuture<'a, T> + Send + Sync + 'static,
     T: Responsable,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(BorrowedOutputHandler(self))
     }
@@ -242,6 +262,10 @@ where
     F: for<'a> Fn(&'a mut Request) -> HttpFuture<'a, Result<T, HttpError>> + Send + Sync + 'static,
     T: DirectOutput,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(BorrowedOutputHandler(self))
     }

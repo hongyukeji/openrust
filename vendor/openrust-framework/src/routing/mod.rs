@@ -4,6 +4,7 @@ pub(crate) mod binding;
 pub(crate) mod console;
 mod controller_dispatcher;
 mod controller_middleware;
+mod current_route;
 mod error;
 pub mod events;
 mod form_request_handler;
@@ -29,6 +30,7 @@ pub use controller_dispatcher::{
     ControllerDependencies, ControllerDispatcher, InvokableController,
 };
 pub use controller_middleware::{ControllerMiddleware, HasMiddleware};
+pub use current_route::{CurrentRoute, HandlerId, RouteHandler, RouteMatcher};
 pub use error::RoutingError;
 pub use middleware::MiddlewareEntry;
 #[doc(hidden)]

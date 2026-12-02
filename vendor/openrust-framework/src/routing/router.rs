@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    BindingContext, MiddlewareEntry, Route, RouteGroup, RouterGroup, RoutingError,
+    BindingContext, HandlerId, MiddlewareEntry, Route, RouteGroup, RouterGroup, RoutingError,
     binding::{self, Resolver},
     events::RouteMatched,
     middleware::MiddlewareRegistry,
@@ -45,10 +45,20 @@ impl Handler for RouteDispatcher<'_> {
 
 /// Converts a route callback into a handler for the HTTP pipeline.
 pub trait IntoRouteHandler<Arguments> {
+    /// 允许登记端保留原始处理器身份，第三方适配器可以沿用默认行为。
+    #[doc(hidden)]
+    fn routing_identity(&self) -> Option<HandlerId> {
+        None
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler>;
 }
 
 impl<H: Handler + 'static> IntoRouteHandler<(Request,)> for H {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(self)
     }
@@ -405,8 +415,10 @@ impl Router {
         definition: &'static Location<'static>,
     ) -> Result<&mut Route, RoutingError> {
         let action = type_name_of_val(&handler);
+        let identity = handler.routing_identity();
         let route = Registrar::r#match(self, methods, uri, handler.into_route_handler())?;
         route.definition = definition;
+        route.handler_id = identity;
         if !action.contains("{{closure}}") {
             route.action = action;
         }
@@ -828,6 +840,9 @@ impl Router {
         request.session_block = route.session_block;
         let plan = route.binding_plan(&self.bindings, &parameters);
         request.set_route_parameters(Some(parameters));
+        if let Some(handler) = route.handler_id {
+            request.extensions_mut().insert(handler);
+        }
         request.binding_plan = plan;
         let resolved;
         let middleware = if let Some(stack) = &route.resolved_middleware {

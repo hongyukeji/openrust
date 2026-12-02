@@ -263,6 +263,21 @@ fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
 
 In this example, `verify_callback` is the application handler that verifies the provider signature.
 
+## Accessing the Current Route
+
+Route middleware and handlers can read the matched URI pattern, domain, handler and ordered parameters through `request.current_route()`. Global middleware before routing and requests that match no route have no current route.
+
+```rust
+if let Some(route) = request.current_route() {
+    let uri = route.uri();
+    let domain = route.domain();
+    let post = route.param("post");
+    let handled_by_comment = request.route_is(comment);
+}
+```
+
+Pass the original handler function to `route_is` to compare its type. Continue to pass a borrowed list such as `&["posts.*"]` to match the resolved route name.
+
 ## Cross-Origin Resource Sharing (CORS)
 
 Set the paths, origins, methods and headers in `config/cors.rs`. The global `HandleCors` middleware answers matching browser preflights with an empty HTTP 204 and applies the policy to actual responses, including 404 errors. For a denied origin in a dynamic policy, the browser receives no origin grant. A single configured origin may be sent as a fixed value, which only grants that origin.

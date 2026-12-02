@@ -1,10 +1,10 @@
 use std::sync::Arc;
 
 use openrust::{
-    contracts::http::Kernel as _,
+    contracts::http::{Kernel as _, Middleware},
     foundation::{configuration::Routing, http::Kernel},
     prelude::*,
-    routing::RoutingError,
+    routing::{HandlerId, RoutingError},
     testing::TestApp,
 };
 use serde::Deserialize;
@@ -29,6 +29,46 @@ async fn comment(Params((site, post, comment)): Params<(String, u64, Option<u64>
 
 async fn authored_mismatch(Params(id): Params<u64>) -> String {
     id.to_string()
+}
+
+struct BeforeRouting;
+
+impl Middleware for BeforeRouting {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: openrust::http::Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            assert!(request.current_route().is_none());
+            assert!(!request.route_is(comment));
+            Ok(next.run(request).await)
+        })
+    }
+}
+
+struct InspectComment;
+
+impl Middleware for InspectComment {
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+        next: openrust::http::Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async move {
+            let route = request.current_route().expect("路由中间件可读取匹配结果");
+            assert_eq!(route.uri(), "/posts/{post}/comments/{comment?}");
+            assert_eq!(route.domain(), Some("{site}.example.test"));
+            assert_eq!(route.param("post"), Some("13"));
+            assert_eq!(route.params()[0], ("site".into(), "acme".into()));
+            assert!(route.handler().ends_with("::comment"));
+            assert!(route.is(comment));
+            assert!(request.route_is(comment));
+            assert!(!request.route_is(archive));
+            assert!(request.route_is(&["posts.*"]));
+            Ok(next.run(request).await)
+        })
+    }
 }
 
 fn named(request: &mut Request) -> HttpFuture<'_, Result<String, HttpError>> {
@@ -61,7 +101,10 @@ fn through_parts(request: &mut Request) -> HttpFuture<'_, Result<String, HttpErr
 fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/archive/{year}/{month?}", archive)?;
     router.domain("{site}.example.test").group(|router| {
-        router.get("/posts/{post}/comments/{comment?}", comment)?;
+        router
+            .get("/posts/{post}/comments/{comment?}", comment)?
+            .name("posts.comments")
+            .middleware(Arc::new(InspectComment));
         Ok(())
     })?;
     router.get("/mismatch/{id}/{also}", authored_mismatch)?;
@@ -74,6 +117,14 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
 fn facade_routes() -> Result<(), RoutingError> {
     Route::get("/ids/{id}", authored_mismatch)?;
     Ok(())
+}
+
+#[test]
+fn handler_id_distinguishes_closures_with_the_same_display_name() {
+    let first = || "one";
+    let second = || "two";
+    assert_ne!(HandlerId::of(first), HandlerId::of(second));
+    assert_eq!(HandlerId::of(first), HandlerId::of(first));
 }
 
 #[tokio::test]
@@ -110,6 +161,9 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
                 serde_json::json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
             )]
             .into())
+        })
+        .with_middleware(|middleware| {
+            middleware.append(Arc::new(BeforeRouting));
         })
         .with_routing(Routing::default().routes(routes).routes(facade_routes))
         .create()

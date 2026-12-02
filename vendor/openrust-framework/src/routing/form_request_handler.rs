@@ -9,7 +9,7 @@ use crate::{
     support::facades::current_container,
 };
 
-use super::IntoRouteHandler;
+use super::{HandlerId, IntoRouteHandler};
 
 struct FormRequestHandler<H, F> {
     action: H,
@@ -23,6 +23,10 @@ where
     Fut: Future<Output = Result<T, HttpError>> + Send,
     T: Responsable,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(FormRequestHandler {
             action: self,
@@ -75,6 +79,10 @@ macro_rules! form_with_services {
             $($before: ?Sized + Send + Sync + 'static,)*
             $($after: ?Sized + Send + Sync + 'static,)*
         {
+            fn routing_identity(&self) -> Option<HandlerId> {
+                Some(HandlerId::of_type::<Self>())
+            }
+
             fn into_route_handler(self) -> Arc<dyn Handler> {
                 Arc::new(InjectedFormRequestHandler {
                     action: move |form, $($left,)* $($right,)*| self($($left,)* form, $($right),*),

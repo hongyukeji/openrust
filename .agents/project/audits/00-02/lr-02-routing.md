@@ -67,3 +67,11 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 匹配参数使用已有 Arc 共享给请求部件，分发前清除。OpenRust 的 `Router` 和 `Route` Facade 注册接受单个 `Params<T>` 的异步处理器，直接调用应用的响应和异常管线。原生部件的 `FromRequestParts` 由同一解析器处理。其他抽取器与 Params 的多参数组合、固定上游的类型化 CurrentRoute、通配符和路由优先级继续独立核对。
 
 以 `648cb5951` 为父快照。首次测试夹具在持有非 Sync 请求引用的异步块中编译失败，改为移动已有的可变借用。首次 TCP 应用缺少应用配置，补齐独占夹具配置后通过。最终两项专项、两项 TCP 路由回归通过，专项覆盖三语示例、域名及路径参数顺序、可选段、404、500、无有效路由、Facade 登记以及真实 Artisan 路由清单。请求门面 11 项和 Eloquent SQLite 实际 TCP 回归通过。回归命令未提供 MySQL URL，该条按自身条件未执行实际数据库路径。定向 Clippy、范围格式、文档内容、三语站点和浏览器检查通过。证据为 `target/tmp/lr02-routing-params/{tests,tests-v2,tests-v3,regression,clippy,docs}.log`。隔离站点生成目录约 90 MiB 已清理。
+
+## 当前路由与处理器身份
+
+对照固定 [`CurrentRoute`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs) 和 [`RouteHandler`、`HandlerId`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/handler.rs)。正式 Router 和 Facade 注册在适配异步输出、参数、模型或表单后仍保留原处理器身份。通过 `Request::current_route()` 读取匹配的 URI 模板、域名、处理器和有序参数；请求分发重置身份和参数。Rust 以借用的 `CurrentRoute<'_>` 视图提供已有请求元数据，避免按请求重新分配描述。不可用类型身份的旧 trait 对象继续提供现有动作描述。具体视图、重定向目标描述和应用级 HandlerId 路由表继续核对。
+
+`Request::route_is` 接受原始处理器函数或现有的借用名称模式列表，后者保留自定义路由解析器。使用了自定义解引用包装的旧代码可先转换到 `&[&str]`。函数项和闭包按具体类型区分，事先强制转换为同签名函数指针会共享类型，应传入原函数项。
+
+以 `fb9733ef9` 为父快照。真实 TCP 验证全局中间件看不到当前路由、路由中间件收到域名和顺序正确的参数、按真实处理器和旧名称模式识别，以及 Artisan 输出保持原有条目。处理器标识区分显示名相同的闭包。专项三项、命名路由三项、Request Facade 十七项通过。定向 Clippy、范围格式、三语内容、站点构建和浏览器检查通过。最终日志为 `target/tmp/lr02-current-route/{tests-v2,clippy-v2,docs}.log`。隔离站点生成目录已清理。

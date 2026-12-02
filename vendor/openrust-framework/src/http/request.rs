@@ -466,14 +466,22 @@ impl Request {
         }
     }
 
-    /// Matches the resolved route name against any supplied wildcard pattern.
-    pub fn route_is(&self, patterns: &[&str]) -> bool {
-        let name = self.route_name();
-        name.is_some_and(|name| {
-            patterns
-                .iter()
-                .any(|pattern| matches_pattern(name, pattern))
+    /// 当前匹配的路由。全局中间件与未命中的请求没有当前路由。
+    pub fn current_route(&self) -> Option<crate::routing::CurrentRoute<'_>> {
+        use crate::routing::{CurrentRoute, HandlerId, RouteMetadata, params::MatchedParameters};
+
+        let extensions = self.extensions();
+        let parameters = &extensions.get::<MatchedParameters>()?.0;
+        Some(CurrentRoute {
+            metadata: extensions.get::<RouteMetadata>()?,
+            parameters,
+            handler_id: extensions.get::<HandlerId>().copied(),
         })
+    }
+
+    /// 按处理器的类型或一组名称模式判断当前路由。
+    pub fn route_is<Kind>(&self, matcher: impl crate::routing::RouteMatcher<Kind>) -> bool {
+        matcher.matches_route(self)
     }
 
     /// Matches the decoded request path against a pattern where `*` spans any characters.
@@ -620,6 +628,7 @@ impl Request {
             }
             None => {
                 self.parts.extensions.remove::<MatchedParameters>();
+                self.parts.extensions.remove::<crate::routing::HandlerId>();
                 Arc::default()
             }
         };

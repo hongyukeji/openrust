@@ -9,7 +9,7 @@ use crate::{
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
 };
 
-use super::IntoRouteHandler;
+use super::{HandlerId, IntoRouteHandler};
 
 #[doc(hidden)]
 pub struct ModelResponse;
@@ -50,6 +50,10 @@ where
     F: Fn() -> T + Send + Sync + 'static,
     T: ModelOutput,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(Synchronous(self))
     }
@@ -80,6 +84,10 @@ where
     Fut: Future<Output = T> + Send,
     T: ModelOutput,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(Asynchronous(self))
     }
@@ -110,6 +118,10 @@ where
     F: for<'a> Fn(&'a mut Request) -> HttpFuture<'a, T> + Send + Sync + 'static,
     T: ModelOutput,
 {
+    fn routing_identity(&self) -> Option<HandlerId> {
+        Some(HandlerId::of_type::<Self>())
+    }
+
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(Borrowed(self))
     }
