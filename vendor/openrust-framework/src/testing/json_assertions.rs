@@ -8,6 +8,21 @@ use crate::support::{
     php_regular_compare, php_stable_sort_by,
 };
 
+pub(super) fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+    if path.is_empty() {
+        return Some(value);
+    }
+    path.split('.')
+        .try_fold(value, |value, segment| match value {
+            Value::Object(fields) => fields.get(segment),
+            Value::Array(items) => segment
+                .parse::<usize>()
+                .ok()
+                .and_then(|index| items.get(index)),
+            _ => None,
+        })
+}
+
 impl TestResponse {
     #[track_caller]
     pub(super) fn json_value(&self) -> &Value {
@@ -45,7 +60,13 @@ impl TestResponse {
     #[track_caller]
     pub fn assert_json_count(&self, count: usize, key: Option<&str>) -> &Self {
         let value = data_get(self.json_value(), key);
-        self.check_json_count(count, value, key)
+        self.check_json_count(count, value.as_ref(), key)
+    }
+
+    /// 对点号路径指向的 JSON 数组或对象计数，空路径表示响应根。
+    #[track_caller]
+    pub fn assert_json_count_at(&self, path: &str, count: usize) -> &Self {
+        self.check_json_count(count, value_at_path(self.json_value(), path), path)
     }
 
     /// 按显式路径段计数，段内的点号按字段名处理。
@@ -57,14 +78,14 @@ impl TestResponse {
             self.response_diagnostic()
         );
         let value = crate::support::data_read(self.json_value(), segments);
-        self.check_json_count(count, value, segments)
+        self.check_json_count(count, value.as_ref(), segments)
     }
 
     #[track_caller]
     fn check_json_count(
         &self,
         count: usize,
-        value: Option<Value>,
+        value: Option<&Value>,
         path: impl std::fmt::Debug,
     ) -> &Self {
         let actual = match value {

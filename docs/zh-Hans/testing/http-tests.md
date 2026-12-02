@@ -21,6 +21,35 @@ async fn health_route_responds() -> Result<(), Box<dyn std::error::Error + Send 
 ## 检查响应
 
 `TestResponse` 提供状态、响应头和正文。用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 断言。正文捕获限制为 1 MiB，超时为五秒。验证连接元数据等传输行为时，启动监听器并使用 HTTP 客户端。
+
+### 读取响应值 {#native-response-inspection}
+
+用 `header` 读取文本头、`assert_header_present` 检查头是否存在、`text` 读取正文。`assert_json_count_at(path, count)` 检查点路径定位的数组或对象的项数。空路径代表响应根。
+
+```rust
+use openrust::{foundation::configuration::Routing, http::Body, testing::TestApp};
+
+#[tokio::test]
+async fn inspect_health_response() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().health("/up"))
+    })?;
+    let response = app
+        .call(http::Request::get("/up")
+            .header("accept", "application/json")
+            .body(Body::empty())?)
+        .await?;
+    response.assert_ok()
+        .assert_header_present("content-type")
+        .assert_json_count_at("", 1);
+    assert_eq!(response.header("content-type"), Some("application/json"));
+    assert!(response.text().contains("up"));
+    Ok(())
+}
+```
+
+`assert_redirect_to` 按原请求解析相对 Location。`"/account"` 同时核对同源和路径。用 `cookie(name)` 读取 Cookie 值，可解密时返回明文。`assert_cookie_present` 检查响应发出时设置了有效 Cookie，删除指令会使断言失败。
+
 ## 响应断言
 
 `assert_json_path` 检查点路径，`assert_json_structure` 检查嵌套或通配结构，`assert_json_validation_errors` 检查 JSON `errors` 对象中的字段。`assert_redirect`、`assert_session_has`、`assert_download` 检查实际响应及会话状态。`assert_cookie` 在传入预期值时解密并验证框架加密的字符串 Cookie；未加密 Cookie 使用 `assert_plain_cookie`。不提供 PHP Cookie 反序列化及 PHP 断言的全部可选参数。断言失败会通过 panic 显示不匹配的值或缺少的键。

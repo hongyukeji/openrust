@@ -21,6 +21,35 @@ async fn health_route_responds() -> Result<(), Box<dyn std::error::Error + Send 
 ## Inspecting responses
 
 The returned `TestResponse` exposes status, headers, and body. Chain `assert_status`, `assert_header`, `assert_content`, or `assert_exact_json` to check them. Body capture has a 1 MiB limit and a five-second timeout. Use a running listener and an HTTP client to test transport behavior such as connection metadata.
+
+### Reading response values {#native-response-inspection}
+
+Use `header` to read a text header, `assert_header_present` to check that a header exists, and `text` to read the response body. `assert_json_count_at(path, count)` counts an array or object at a dot path. An empty path selects the response root.
+
+```rust
+use openrust::{foundation::configuration::Routing, http::Body, testing::TestApp};
+
+#[tokio::test]
+async fn inspect_health_response() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().health("/up"))
+    })?;
+    let response = app
+        .call(http::Request::get("/up")
+            .header("accept", "application/json")
+            .body(Body::empty())?)
+        .await?;
+    response.assert_ok()
+        .assert_header_present("content-type")
+        .assert_json_count_at("", 1);
+    assert_eq!(response.header("content-type"), Some("application/json"));
+    assert!(response.text().contains("up"));
+    Ok(())
+}
+```
+
+`assert_redirect_to` resolves a relative Location against the original request. A target such as `"/account"` checks the request origin as well as the path. Use `cookie(name)` to read a cookie value, including the decrypted value when applicable. `assert_cookie_present` checks that the response set an active cookie when it was received. A removal directive fails the assertion.
+
 ## Response Assertions
 
 Use `assert_json_path` for dot paths, `assert_json_structure` for nested/wildcard structure, and `assert_json_validation_errors` for keys in the JSON `errors` object. `assert_redirect`, `assert_session_has`, and `assert_download` inspect actual response and session state. `assert_cookie` decrypts and validates framework encrypted string cookies when an expected value is supplied; use `assert_plain_cookie` for unencrypted cookies. PHP cookie unserialization and the full set of optional PHP assertion arguments are not provided. Each failed assertion panics with the mismatched value or missing key.

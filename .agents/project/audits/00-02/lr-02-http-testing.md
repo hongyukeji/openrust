@@ -15,3 +15,9 @@
 27 项定向回归全部通过。真实 TCP 验证覆盖 API 匹配 401、API 未匹配 404、显式 HTML 与 JSON，以及带 Session 的验证失败按策略选择 302 或 422。父提交失败的异常格式测试恢复。恢复另外两组旧异常回归夹具的语言配置后，异常回调、报告、现成响应、重定向和默认渲染测试均通过。开启 Sanctum 后，API 前缀与 HTTP 对齐的 11 项复验通过。
 
 实际根二进制使用多段 API 前缀，API 404 保留 JSON 包装，Web 404 根据 Accept 返回普通 JSON 或 HTML，SIGINT 退出 0。隔离 Artisan 路由列表、异常 Artisan 消费者、范围格式、目标 Clippy（既有基线例外）、三语内容及站点和 12 项浏览器检查通过。证据保存在 `target/tmp/lr02-exception-json-policy/`。
+
+## 响应读取与重定向目标
+
+对照固定 Laravel Rust v0.1.3 Testing「Redirect assertions」「Header and download assertions」「Inspecting responses directly」及 `TestResponse`。新增 `header`、`text`、`cookie`、`assert_header_present`、`assert_cookie_present`、`assert_json_count_at` 和 `assert_redirect_to`。严格点路径读取数组或对象，旧通配路径入口保留。相对 Location 以当前请求路径为基准，预期的路径按请求来源解析。新断言检查 3xx 状态和 Location，兼容保留旧 `assert_redirect` 可接受的其他状态。未绑定请求的基础响应仅能比较绝对地址。
+
+真实 HTTP 内核测试验证相对及跨源重定向、非文本头、加密和明文 Cookie、删除指令以及响应时间与测试时钟的区别。独立探针验证空路径计数、缺失路径、非集合值、无效 UTF-8 替换及通配符拒绝。61 项回归通过，包括直接提取执行的三语健康路由消费者。实际隔离根二进制 GET 和 HEAD `/up` 均为 200，JSON 正文及 HEAD 空正文通过，SIGINT 后退出 0。实际 Artisan 路由列表、范围格式、目标 Clippy（沿用既有基线例外）、三语正文、站点构建、页面锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-accessors/`。

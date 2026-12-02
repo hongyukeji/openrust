@@ -317,6 +317,27 @@ impl TestResponse {
         &self.headers
     }
 
+    /// 读取可见 ASCII 响应头。
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name).and_then(|value| value.to_str().ok())
+    }
+
+    /// 以文本读取正文，无效 UTF-8 使用替代字符。
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.body).into_owned()
+    }
+
+    /// 检查头字段是否存在，值可以为空或包含非文本字节。
+    #[track_caller]
+    pub fn assert_header_present(&self, name: &str) -> &Self {
+        assert!(
+            self.headers.contains_key(name),
+            "响应缺少头 {name}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
     pub fn body(&self) -> &[u8] {
         &self.body
     }

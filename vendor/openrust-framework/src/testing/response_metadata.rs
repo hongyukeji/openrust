@@ -114,6 +114,35 @@ impl TestResponse {
         self
     }
 
+    /// 按当前请求的来源和路径解析 Location，再检查目标 URL。
+    #[track_caller]
+    pub fn assert_redirect_to(&self, expected: impl AsRef<str>) -> &Self {
+        let expected = expected.as_ref();
+        let actual = self
+            .header("location")
+            .filter(|_| self.status.is_redirection())
+            .unwrap_or_else(|| panic!("响应没有有效的重定向目标{}", self.response_diagnostic()));
+        let root = self
+            .urls
+            .as_ref()
+            .and_then(|urls| urls.to("/", &[], None).ok());
+        let current = self.urls.as_ref().and_then(|urls| urls.current().ok());
+        let resolve = |base: Option<&str>, target: &str| {
+            if let Some(base) = base {
+                url::Url::parse(base).and_then(|url| url.join(target)).ok()
+            } else {
+                url::Url::parse(target).ok()
+            }
+        };
+        let expected_url = resolve(root.as_deref(), expected);
+        assert!(
+            expected_url.is_some() && resolve(current.as_deref(), actual) == expected_url,
+            "重定向目标应为 {expected}，实际为 {actual}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
     #[track_caller]
     pub fn assert_redirect_contains(&self, values: impl Into<ContentValues>) -> &Self {
         self.assert_redirect(None)
@@ -270,7 +299,7 @@ impl TestResponse {
             })
     }
 
-    fn cookie_expiration(&self, cookie: &str) -> Option<SystemTime> {
+    fn cookie_lifetime(cookie: &str) -> (Option<SystemTime>, Option<i64>) {
         let mut expires = None;
         let mut max_age = None;
         for attribute in cookie.split(';').skip(1) {
@@ -284,6 +313,11 @@ impl TestResponse {
                 }
             }
         }
+        (expires, max_age)
+    }
+
+    fn cookie_expiration(&self, cookie: &str) -> Option<SystemTime> {
+        let (expires, max_age) = Self::cookie_lifetime(cookie);
         let expires = expires.filter(|time| *time != UNIX_EPOCH);
         let Some(seconds) = max_age else {
             return expires;
@@ -364,6 +398,33 @@ impl TestResponse {
             }
         }
         Cookie::new(name, Some(value), self.cookie_expiration(header), options).map(Some)
+    }
+
+    /// 获取第一个同名响应 Cookie 的值。能解密时返回明文。
+    pub fn cookie(&self, name: &str) -> Option<String> {
+        self.get_cookie(name, true)
+            .ok()
+            .flatten()
+            .or_else(|| self.get_cookie(name, false).ok().flatten())
+            .and_then(|cookie| cookie.value().map(str::to_owned))
+    }
+
+    /// 检查响应在发出时设置了有效的 Cookie。
+    #[track_caller]
+    pub fn assert_cookie_present(&self, name: &str) -> &Self {
+        let present = self.raw_cookie(name).is_some_and(|cookie| {
+            let (expires, max_age) = Self::cookie_lifetime(cookie);
+            max_age.map_or_else(
+                || expires.is_none_or(|time| time >= self.response_time),
+                |age| age > 0,
+            )
+        });
+        assert!(
+            present,
+            "响应没有设置有效的 Cookie {name}{}",
+            self.response_diagnostic()
+        );
+        self
     }
 
     #[track_caller]

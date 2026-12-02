@@ -43,6 +43,8 @@ fn redirect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
             "signed" => Url::signed_route("target", &params, None, SignatureMode::Absolute)?,
             "relative" => Url::signed_route("target", &params, None, SignatureMode::Relative)?,
             "invalid-location" => "/path with spaces".into(),
+            "relative-location" => "details?q=1".into(),
+            "cross-origin" => "https://elsewhere.example/api/target/details".into(),
             "tampered" => format!(
                 "{}&changed=1",
                 Url::signed_route("target", &params, None, SignatureMode::Absolute)?
@@ -490,6 +492,21 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
             .value(),
         protected.value()
     );
+    assert_eq!(response.cookie("protected").as_deref(), Some("private"));
+    assert_eq!(
+        response.cookie("preferences").as_deref(),
+        Some("Ada Lovelace")
+    );
+    assert_eq!(response.cookie("absent"), None);
+    response
+        .assert_cookie_present("protected")
+        .assert_cookie_present("session")
+        .assert_cookie_present("renewed");
+    for name in ["old", "gone", "deleted", "overridden", "absent"] {
+        fails(&response, |response| {
+            response.assert_cookie_present(name);
+        });
+    }
     response
         .assert_plain_cookie("quoted-name", Some("Ada Lovelace"))
         .assert_cookie_expired("old")
@@ -923,6 +940,7 @@ async fn cookie_max_age_is_anchored_to_response_time_and_assertions_follow_the_l
             .expires()
     );
     app.travel_to(instant("2026-11-22T01:03:00Z"));
+    response.assert_cookie_present("short");
     response
         .assert_cookie_expired("short")
         .assert_cookie_expired("spaced");
@@ -971,4 +989,73 @@ async fn redirect_back_uses_request_referer_and_rejects_wrong_destinations() {
         .unwrap()
         .assert_redirect_back()
         .assert_location("http://example.test");
+}
+
+#[tokio::test]
+async fn native_response_accessors_follow_headers_json_and_effective_request_origin() {
+    let mut app = app();
+    let response = app.get("/api/redirect/relative-location").await.unwrap();
+    assert_eq!(response.header("LOCATION"), Some("details?q=1"));
+    response
+        .assert_header_present("location")
+        .assert_redirect_to("/api/redirect/details?q=1");
+    fails(&response, |response| {
+        response.assert_redirect_to("/details?q=1");
+    });
+    fails(&response, |response| {
+        response.assert_header_present("x-missing");
+    });
+
+    let response = app.get("/api/redirect/cross-origin").await.unwrap();
+    response.assert_redirect_to("https://elsewhere.example/api/target/details");
+    fails(&response, |response| {
+        response.assert_redirect_to("/api/target/details");
+    });
+
+    let response = app.get("/api/redirect/opaque-location").await.unwrap();
+    assert_eq!(response.header("location"), None);
+    response.assert_header_present("location");
+    fails(&response, |response| {
+        response.assert_redirect_to("/api/target/details");
+    });
+
+    let response = app.get("/api/offset/object").await.unwrap();
+    let count = response
+        .json::<serde_json::Value>()
+        .unwrap()
+        .as_object()
+        .unwrap()
+        .len();
+    response.assert_json_count_at("", count);
+    fails(&response, |response| {
+        response.assert_json_count_at("missing", 0);
+    });
+
+    let response = TestResponse::from_base_response(
+        Response::json(
+            StatusCode::OK,
+            json!({"data":[{"tags":["example"]},{"tags":[]}]}),
+        )
+        .unwrap(),
+        ResponseCaptureOptions::default(),
+    )
+    .await
+    .unwrap();
+    response
+        .assert_json_count_at("data", 2)
+        .assert_json_count_at("data.0.tags", 1);
+    fails(&response, |response| {
+        response.assert_json_count_at("data.0.tags.0", 7);
+    });
+    fails(&response, |response| {
+        response.assert_json_count_at("data.*.tags", 2);
+    });
+
+    let response = TestResponse::from_base_response(
+        Response::new(StatusCode::OK, Body::from(vec![b'a', 0xff])),
+        ResponseCaptureOptions::default(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.text(), "a�");
 }
