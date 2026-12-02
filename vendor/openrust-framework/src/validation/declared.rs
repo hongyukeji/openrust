@@ -39,6 +39,7 @@ pub trait Validate {
 
 #[doc(hidden)]
 pub mod __private {
+    pub use serde;
     pub use serde::Serialize;
     pub use serde_json::Map;
 

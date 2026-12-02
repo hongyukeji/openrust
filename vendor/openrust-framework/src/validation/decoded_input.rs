@@ -1,7 +1,21 @@
+use std::borrow::Cow;
+
 use serde::de::{self, DeserializeOwned};
+use serde_json::Value;
 use serde_path_to_error::Segment;
 
 use crate::support::MessageBag;
+
+pub(super) fn decode_request<T: DeserializeOwned>(
+    source: Cow<'_, Value>,
+    json: bool,
+) -> Result<T, MessageBag> {
+    if json {
+        decode(source.as_ref())
+    } else {
+        decode(super::form_value::FormValue(source.into_owned()))
+    }
+}
 
 pub(crate) fn decode<'de, T, D>(source: D) -> std::result::Result<T, MessageBag>
 where

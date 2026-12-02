@@ -22,7 +22,7 @@ async fn check(post: &ImportedPost) -> ValidationResult<()> {
 
 Rules run in declaration order. `min_length` and `max_length` count Unicode characters in text. An `Option::None` field is absent, so `required` rejects it. In an application, validation uses the registered validator and its rules, including extensions supplied with `#[validate(rule(expression))]`. Standalone calls use the built-in validator. `#[validate(form = "post")]` names the error bag.
 
-The derive projects field values by their Rust names. Each field must implement `Serialize`. The record itself needs only `Validate` for this example.
+The derive uses Rust field names by default. Serde input renaming also applies to the projected values. Each field must implement `Serialize`. The record itself needs only `Validate` for this example.
 
 ## Manually Creating Validators
 
@@ -57,9 +57,10 @@ Place `Valid<T>` last in a route handler. The framework authorizes the submissio
 
 ```rust
 use openrust::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-#[derive(Deserialize, Serialize, Validate)]
+#[openrust::input]
+#[derive(Serialize)]
 #[validate(anyone)]
 struct StorePost {
     #[validate(required, max_length(255))]
@@ -70,6 +71,8 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
     Json(post)
 }
 ```
+
+The `#[openrust::input]` attribute derives `Deserialize` and `Validate`. You can also derive them explicitly. Validation and error paths use the incoming field names from `#[serde(rename = "...")]` and `#[serde(rename_all = "camelCase")]`. Use `request.parse::<T>().await?` to decode the non-file input without running authorization or declared rules. The Request facade also provides `Request::parse::<T>()`. Use `Valid<T>` when submission requires authorization and rule checks.
 
 Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authenticated)]` to require a signed-in user. Implement `ValidatesRequest` yourself for application-specific checks. Its `rules` hook receives the original rules and can add request-dependent constraints with `RuleSet::append_field`. In a handler with a request instance, call `request.validate_input::<T>().await?`.
 

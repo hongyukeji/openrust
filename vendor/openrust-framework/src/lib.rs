@@ -27,6 +27,7 @@ pub mod localization;
 pub mod log;
 pub mod mail;
 pub mod notifications;
+pub use openrust_routing_macros::input;
 pub mod pagination;
 pub mod pipeline;
 pub mod prelude;

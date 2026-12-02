@@ -360,6 +360,11 @@ impl Request {
         let mut request = root.borrow()?;
         request.json_as().await
     }
+    pub async fn parse<T: crate::validation::FromInput>() -> Result<T, HttpError> {
+        let root = Self::instance()?;
+        let mut request = root.borrow()?;
+        request.parse().await
+    }
     pub async fn keys() -> Result<Vec<ArrayKey>, HttpError> {
         let root = Self::instance()?;
         let mut request = root.borrow()?;

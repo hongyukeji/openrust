@@ -1,4 +1,5 @@
 use std::{
+    borrow::Cow,
     future::Future,
     ops::{Deref, DerefMut},
 };
@@ -13,7 +14,6 @@ use crate::{
 
 use super::{
     Data, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture, decoded_input,
-    form_value::FormValue,
 };
 
 /// 声明哪些请求可以提交当前输入，及需要根据请求追加的规则。
@@ -114,11 +114,10 @@ impl Request {
             return Err(Precognition::success().throw_response());
         }
         let mut data = Data::from_request(self).await?;
-        let input: Result<T, MessageBag> = if self.has_json_content_type() {
-            decoded_input::decode(data.as_value())
-        } else {
-            decoded_input::decode(FormValue(data.as_value().clone()))
-        };
+        let input: Result<T, MessageBag> = decoded_input::decode_request(
+            Cow::Borrowed(data.as_value()),
+            self.has_json_content_type(),
+        );
         match input {
             Ok(input) => {
                 let rules = input.rules(self, declared).await?;

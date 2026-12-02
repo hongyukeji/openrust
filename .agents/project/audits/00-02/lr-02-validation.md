@@ -61,3 +61,15 @@
 最终 22 项通过，覆盖真实 TCP 的路由参数、注入认证服务、借用和拆分请求、响应读取修改后的输入、验证失败 422、部分验证 204，以及 Request 门面依次读取已验证输入与 JSON。实际 Artisan 路由列表、请求门面、旧验证及类型化 JSON 回归通过。范围格式校验与 Clippy 通过，框架沿用已经记录的三个排除。三语构建、正文、新锚点和 12 项浏览器检查通过。
 
 原始证据保存在 `target/tmp/lr02-valid-request-context/`。
+
+## 输入声明与类型化解析
+
+核对固定验证教程的 “Defining the input”、`crates/http/src/validation/{mod,request}.rs` 和 `macros/http/src/lib.rs`。无参 `#[openrust::input]` 派生 `Deserialize` 和 `Validate`。使用现有 Serde、投影和规则引擎，可显式附加 `Serialize` 供响应使用。为请求输入提供 `FromInput`，当前由 `DeserializeOwned + Validate` 满足。
+
+`Request::parse<T>()` 和 Request 门面读取非文件输入并解码，按目标类型处理表单字符串，使用已存在的请求输入优先级及归一化。解码失败直接渲染 422。授权与规则仍由 `Valid<T>` 或 `Request::validate_input<T>()` 执行。原上下文解析继续复用旧版表单适配器。
+
+声明规则和构造值投影使用 Serde 的反序列化名称，覆盖字段改名、分方向改名、结构体大小写风格及字面点号路径。字段别名对规则的映射、递归模式、`#[transform]`、模型 `fills` 和固定版完整投影本批尚未闭合。
+
+实际 TCP 验收了宏生成输入在 `Valid<T>` 中的提交、构造普通 JSON 响应、直接解析未通过声明规则的资料、门面表单解码、默认字段，以及大小写和字面点号错误路径。实际 Artisan 路由列表通过。12 项相关回归通过，含独立验证、类型化 JSON、旧验证和三语 Blade 示例。三语站点正文、构建和 12 项浏览器检查通过。
+
+原始证据保存在 `target/tmp/lr02-input-macro/`。

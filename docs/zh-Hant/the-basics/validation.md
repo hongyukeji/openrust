@@ -22,7 +22,7 @@ async fn check(post: &ImportedPost) -> ValidationResult<()> {
 
 規則依宣告順序執行。`min_length` 和 `max_length` 依 Unicode 字元計算文字長度。`Option::None` 表示欄位缺失，`required` 會拒絕該欄位。應用程式內使用已註冊的驗證器，可透過 `#[validate(rule(運算式))]` 使用擴充規則。獨立呼叫使用內建驗證器。用 `#[validate(form = "post")]` 指定錯誤袋名稱。
 
-衍生巨集依 Rust 欄位名稱投影欄位值。每個欄位須實作 `Serialize`。範例中的記錄本身只需衍生 `Validate`。
+衍生巨集預設使用 Rust 欄位名稱，也支援 Serde 輸入重新命名。每個欄位須實作 `Serialize`。範例中的記錄本身只需衍生 `Validate`。
 
 ## 手動建立驗證器
 
@@ -57,9 +57,10 @@ fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 ```rust
 use openrust::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-#[derive(Deserialize, Serialize, Validate)]
+#[openrust::input]
+#[derive(Serialize)]
 #[validate(anyone)]
 struct StorePost {
     #[validate(required, max_length(255))]
@@ -70,6 +71,8 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
     Json(post)
 }
 ```
+
+`#[openrust::input]` 會衍生 `Deserialize` 和 `Validate`，也可以明確衍生這兩個 trait。驗證及錯誤路徑使用 `#[serde(rename = "...")]` 與 `#[serde(rename_all = "camelCase")]` 指定的輸入欄位名稱。只需解碼非檔案輸入時，用 `request.parse::<T>().await?`，這一步不執行授權和宣告規則。Request 門面也提供 `Request::parse::<T>()`。需要授權和規則驗證的提交使用 `Valid<T>`。
 
 用 `#[validate(anyone)]` 允許公開提交，用 `#[validate(authenticated)]` 要求使用者已登入。業務授權可自行實作 `ValidatesRequest`。它的 `rules` 掛鉤會收到原有規則，可用 `RuleSet::append_field` 附加依賴請求的條件。已有請求實例時，可用 `request.validate_input::<T>().await?`。
 

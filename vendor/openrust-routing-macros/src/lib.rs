@@ -14,9 +14,22 @@ mod status;
 mod validation;
 
 /// 为结构体声明独立于 HTTP 的验证规则。
-#[proc_macro_derive(Validate, attributes(validate))]
+#[proc_macro_derive(Validate, attributes(validate, serde))]
 pub fn derive_validate(input: TokenStream) -> TokenStream {
     validation::expand(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 为请求输入结构体派生反序列化和验证声明。
+#[proc_macro_attribute]
+pub fn input(args: TokenStream, input: TokenStream) -> TokenStream {
+    if !args.is_empty() {
+        return Error::new(proc_macro2::Span::call_site(), "input 当前接收无参数声明")
+            .into_compile_error()
+            .into();
+    }
+    validation::expand_input(parse_macro_input!(input as syn::ItemStruct))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

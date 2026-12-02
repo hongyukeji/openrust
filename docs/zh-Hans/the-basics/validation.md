@@ -22,7 +22,7 @@ async fn check(post: &ImportedPost) -> ValidationResult<()> {
 
 规则按声明顺序执行。`min_length` 和 `max_length` 按 Unicode 字符计算文本长度。`Option::None` 表示字段缺失，`required` 会拒绝该字段。应用内使用已注册的验证器，可通过 `#[validate(rule(表达式))]` 使用扩展规则。独立调用使用内置验证器。用 `#[validate(form = "post")]` 指定错误袋名称。
 
-派生宏按 Rust 字段名投影字段值。每个字段须实现 `Serialize`。示例中的记录本身只需派生 `Validate`。
+派生宏默认使用 Rust 字段名，也支持 Serde 输入重命名。每个字段须实现 `Serialize`。示例中的记录本身只需派生 `Validate`。
 
 ## 手动创建验证器
 
@@ -57,9 +57,10 @@ fn store(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 ```rust
 use openrust::prelude::*;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-#[derive(Deserialize, Serialize, Validate)]
+#[openrust::input]
+#[derive(Serialize)]
 #[validate(anyone)]
 struct StorePost {
     #[validate(required, max_length(255))]
@@ -70,6 +71,8 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
     Json(post)
 }
 ```
+
+`#[openrust::input]` 会派生 `Deserialize` 和 `Validate`，也可以显式派生这两个 trait。验证和错误路径使用 `#[serde(rename = "...")]` 与 `#[serde(rename_all = "camelCase")]` 指定的输入字段名。只需解码非文件输入时，用 `request.parse::<T>().await?`，这一步不执行授权和声明规则。Request 门面也提供 `Request::parse::<T>()`。需要授权和规则校验的提交使用 `Valid<T>`。
 
 用 `#[validate(anyone)]` 允许公开提交，用 `#[validate(authenticated)]` 要求用户已登录。业务授权可自行实现 `ValidatesRequest`。它的 `rules` 钩子会收到原有规则，可用 `RuleSet::append_field` 追加依赖请求的约束。已有请求实例时，可用 `request.validate_input::<T>().await?`。
 

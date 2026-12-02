@@ -1,6 +1,22 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Data, DeriveInput, Error, Expr, Fields, LitStr, Type, ext::IdentExt as _, parse_quote};
+use syn::{
+    Attribute, Data, DeriveInput, Error, Expr, Fields, ItemStruct, Lit, LitStr, Meta, Token, Type,
+    ext::IdentExt as _, parse_quote, punctuated::Punctuated,
+};
+
+pub(super) fn expand_input(input: ItemStruct) -> syn::Result<TokenStream> {
+    let custom_serde_crate = serde_attributes(&input.attrs)?
+        .iter()
+        .any(|attribute| attribute.path().is_ident("crate"));
+    let serde_crate = (!custom_serde_crate)
+        .then(|| quote!(#[serde(crate = "openrust::validation::__private::serde")]));
+    Ok(quote! {
+        #[derive(::openrust::validation::__private::serde::Deserialize, ::openrust::validation::Validate)]
+        #serde_crate
+        #input
+    })
+}
 
 pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let Data::Struct(structure) = &input.data else {
@@ -36,11 +52,21 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         })?;
     }
     let mut generics = input.generics.clone();
+    let rename_all = input_name(&input.attrs, "rename_all")?;
     let mut rules = Vec::new();
     let mut data = Vec::new();
     for field in &fields.named {
         let ident = field.ident.as_ref().expect("named struct field");
-        let name = ident.unraw().to_string();
+        let name = match input_name(&field.attrs, "rename")? {
+            Some(rename) => rename.value(),
+            None => {
+                let name = ident.unraw().to_string();
+                match &rename_all {
+                    Some(rule) => field_case(&name, rule)?,
+                    None => name,
+                }
+            }
+        };
         let mut declared = Vec::new();
         for attr in field
             .attrs
@@ -78,7 +104,14 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         if !declared.is_empty() {
-            rules.push(quote!(let rules = rules.field(#name, [#(#declared),*])?;));
+            let mut field_path = String::new();
+            for character in name.chars() {
+                if matches!(character, '.' | '*' | '\\') {
+                    field_path.push('\\');
+                }
+                field_path.push(character);
+            }
+            rules.push(quote!(let rules = rules.field(#field_path, [#(#declared),*])?;));
         }
         let ty = &field.ty;
         generics.make_where_clause().predicates.push(parse_quote!(
@@ -134,5 +167,84 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         #request_validation
+    })
+}
+
+fn serde_attributes(attributes: &[Attribute]) -> syn::Result<Vec<Meta>> {
+    let mut metadata = Vec::new();
+    for attribute in attributes
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("serde"))
+    {
+        let parsed = attribute.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+        metadata.extend(parsed);
+    }
+    Ok(metadata)
+}
+
+fn input_name(attributes: &[Attribute], key: &str) -> syn::Result<Option<LitStr>> {
+    for attribute in serde_attributes(attributes)? {
+        if !attribute.path().is_ident(key) {
+            continue;
+        }
+        if let Meta::List(direction) = attribute {
+            let branches =
+                direction.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+            let Some(decode) = branches
+                .into_iter()
+                .find(|branch| branch.path().is_ident("deserialize"))
+            else {
+                return Ok(None);
+            };
+            return name_literal(decode).map(Some);
+        }
+        return name_literal(attribute).map(Some);
+    }
+    Ok(None)
+}
+
+fn name_literal(meta: Meta) -> syn::Result<LitStr> {
+    if let Meta::NameValue(entry) = &meta
+        && let Expr::Lit(expression) = &entry.value
+        && let Lit::Str(value) = &expression.lit
+    {
+        return Ok(value.clone());
+    }
+    Err(Error::new_spanned(meta, "Serde 字段大小写或名称需要字符串"))
+}
+
+fn field_case(name: &str, rule: &LitStr) -> syn::Result<String> {
+    fn pascal(name: &str) -> String {
+        let mut word_start = true;
+        let mut result = String::new();
+        for character in name.chars() {
+            if character == '_' {
+                word_start = true;
+            } else {
+                result.push(if word_start {
+                    character.to_ascii_uppercase()
+                } else {
+                    character
+                });
+                word_start = false;
+            }
+        }
+        result
+    }
+    Ok(match rule.value().as_str() {
+        "lowercase" | "snake_case" => name.to_owned(),
+        "UPPERCASE" | "SCREAMING_SNAKE_CASE" => name.to_ascii_uppercase(),
+        "kebab-case" => name.replace('_', "-"),
+        "SCREAMING-KEBAB-CASE" => name.to_ascii_uppercase().replace('_', "-"),
+        "PascalCase" => pascal(name),
+        "camelCase" => {
+            let pascal = pascal(name);
+            let mut letters = pascal.chars();
+            match letters.next() {
+                Some(first) => format!("{}{}", first.to_ascii_lowercase(), letters.as_str()),
+                None => pascal,
+            }
+        }
+        _ => return Err(Error::new(rule.span(), "未知的 Serde 字段大小写规则")),
     })
 }

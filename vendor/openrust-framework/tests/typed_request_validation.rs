@@ -19,7 +19,8 @@ use tokio::{
     time::timeout,
 };
 
-#[derive(Deserialize, Serialize, Validate)]
+#[openrust::input]
+#[derive(Serialize)]
 #[validate(anyone, form = "post")]
 struct StorePost {
     #[validate(required, min_length(2))]
@@ -75,6 +76,39 @@ async fn via_facade() -> Result<Json<Value>, HttpError> {
     let post = CurrentRequest::validate_input::<StorePost>().await?;
     let body = CurrentRequest::json_as::<Value>().await?;
     Ok(Json(json!({"post": post, "client": body["client"]})))
+}
+
+#[openrust::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+struct ContactDraft {
+    #[validate(required, min_length(3))]
+    display_title: String,
+    #[serde(default, rename(deserialize = "group.code"))]
+    #[validate(required, min_length(2))]
+    group_code: String,
+    #[serde(default)]
+    notifications_enabled: bool,
+}
+
+fn draft_reply(draft: ContactDraft) -> Json<Value> {
+    Json(json!({
+        "title": draft.display_title, "code": draft.group_code,
+        "notify": draft.notifications_enabled
+    }))
+}
+
+fn parse_draft(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move { Ok(draft_reply(request.parse().await?)) })
+}
+
+async fn parse_current_draft() -> Result<Json<Value>, HttpError> {
+    use openrust::support::facades::Request as CurrentRequest;
+    Ok(draft_reply(CurrentRequest::parse().await?))
+}
+
+async fn save_draft(Valid(draft): Valid<ContactDraft>) -> Json<Value> {
+    draft_reply(draft)
 }
 
 #[derive(Deserialize, Validate)]
@@ -142,6 +176,9 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
         .middleware_name("precognitive");
     router.post("/explicit", explicit)?;
     router.post("/facade", via_facade)?;
+    router.post("/parse-draft", parse_draft)?;
+    router.post("/parse-current-draft", parse_current_draft)?;
+    router.post("/validate-draft", save_draft)?;
     router
         .post("/borrow/{id}", borrow_request)?
         .middleware_name("precognitive");
@@ -255,6 +292,71 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
         json_body(&reply),
         json!({"client":"api","post":{"title":"Post","count":2,"published":true}})
     );
+
+    let reply = post(
+        address,
+        "/api/parse-draft",
+        media,
+        r#"{"displayTitle":"A","group.code":"1"}"#,
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!({"title":"A","code":"1","notify":false})
+    );
+
+    let reply = post(
+        address,
+        "/api/parse-current-draft",
+        "application/x-www-form-urlencoded",
+        "displayTitle=Draft&notificationsEnabled=on",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!({"title":"Draft","code":"","notify":true})
+    );
+
+    let reply = post(
+        address,
+        "/api/parse-draft",
+        media,
+        r#"{"displayTitle":8,"group.code":"ok"}"#,
+        "",
+        422,
+    )
+    .await;
+    assert!(
+        json_body(&reply)["errors"]["displayTitle"].is_array(),
+        "{reply}"
+    );
+
+    let reply = post(
+        address,
+        "/api/validate-draft",
+        media,
+        r#"{"displayTitle":"A","group.code":"1"}"#,
+        "",
+        422,
+    )
+    .await;
+    let errors = json_body(&reply);
+    assert!(errors["errors"]["displayTitle"].is_array(), "{reply}");
+    assert!(errors["errors"]["group.code"].is_array(), "{reply}");
+
+    post(
+        address,
+        "/api/validate-draft",
+        media,
+        r#"{"displayTitle":"Draft","group.code":"OK"}"#,
+        "",
+        200,
+    )
+    .await;
 
     let reply = post(
         address,
