@@ -34,6 +34,23 @@ enum Parameters {
     Handler,
 }
 
+pub(super) fn append_segment(output: &mut String, segment: &str) {
+    match segment {
+        "." => output.push_str("%2E"),
+        ".." => output.push_str("%2E%2E"),
+        _ => output.extend(utf8_percent_encode(segment, SEGMENT_ENCODE)),
+    }
+}
+
+pub(super) fn append_path(output: &mut String, path: &str) {
+    for (index, segment) in path.split('/').enumerate() {
+        if index > 0 {
+            output.push('/');
+        }
+        append_segment(output, segment);
+    }
+}
+
 /// Generates a URL from a registered route pattern and defaults.
 pub struct RouteUrlGenerator {
     path: String,
@@ -137,8 +154,18 @@ impl RouteUrlGenerator {
         // 框架 先格式化完整 URL，编码后才移除相对 URL 的源和基础路径。
         let mut output = utf8_percent_encode(&output, ROUTE_ENCODE).to_string();
         if !absolute {
-            let parsed = ::url::Url::parse(&output).map_err(|_| UrlError::InvalidParameter)?;
-            let path = parsed.path();
+            // 通配符可包含已编码的点路径段，提取相对路径时保留原始编码。
+            let uri;
+            let url;
+            let path = if self.path.contains("{*") {
+                uri = output
+                    .parse::<http::Uri>()
+                    .map_err(|_| UrlError::InvalidParameter)?;
+                uri.path()
+            } else {
+                url = ::url::Url::parse(&output).map_err(|_| UrlError::InvalidParameter)?;
+                url.path()
+            };
             let base = root.path().trim_end_matches('/');
             output = if !base.is_empty() && path.starts_with(&format!("{base}/")) {
                 path[base.len()..].to_owned()
@@ -169,7 +196,7 @@ impl RouteUrlGenerator {
             .flat_map(|pattern| pattern.split('{').skip(1))
             .filter_map(|tail| tail.split_once('}'));
         for (index, (placeholder, _)) in placeholders.enumerate() {
-            let default_key = placeholder.trim_end_matches('?');
+            let default_key = placeholder.trim_end_matches('?').trim_start_matches('*');
             let name = default_key
                 .split_once(':')
                 .map_or(default_key, |(name, _)| name);
@@ -241,6 +268,9 @@ impl RouteUrlGenerator {
             let (key, optional) = placeholder
                 .strip_suffix('?')
                 .map_or((placeholder, false), |key| (key, true));
+            let (key, wildcard) = key
+                .strip_prefix('*')
+                .map_or((key, false), |key| (key, true));
             let default_key = key;
             let (key, field) = key
                 .split_once(':')
@@ -295,12 +325,10 @@ impl RouteUrlGenerator {
                 output.push_str(literal);
                 if host {
                     output.push_str(&value);
+                } else if wildcard {
+                    append_path(&mut output, &value);
                 } else if mode == Parameters::Handler {
-                    match value.as_str() {
-                        "." => output.push_str("%2E"),
-                        ".." => output.push_str("%2E%2E"),
-                        _ => output.extend(utf8_percent_encode(&value, SEGMENT_ENCODE)),
-                    }
+                    append_segment(&mut output, &value);
                 } else {
                     output.push_str(
                         &value

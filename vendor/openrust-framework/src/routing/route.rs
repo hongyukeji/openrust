@@ -95,6 +95,10 @@ impl Route {
         })
     }
 
+    pub(super) fn has_wildcard(&self) -> bool {
+        self.pattern.wildcard
+    }
+
     pub(super) fn registration_uri(&self) -> &str {
         self.pattern
             .uri_without_binding_fields()

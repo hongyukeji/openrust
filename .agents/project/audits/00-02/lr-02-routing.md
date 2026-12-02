@@ -99,3 +99,11 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 对照固定 [响应文档的路由重定向和闪存](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/responses.md#redirecting-to-routes)。增加 Prelude 的 `redirect!` 和 `http::Redirect::route`，复用按处理器生成 URL，并用现有 `RedirectResponse` 与请求响应转换生成状态、Location、响应头和闪存。查询用锁中已存在的 `serde_urlencoded`，增加直接依赖边。状态沿用现有 `StatusCode` 和重定向状态校验。保持旧 Facade／`RedirectResponse` 的立即构造入口。新类型的其他非路由入口与通用响应契约后续核对。
 
 以 `9885732e6` 为父快照。真实 TCP 验证 303 的 Location 带查询与片段、自定义响应头、加密会话 Cookie 往返与闪存仅供下一请求读取、301 入口、无处理器时走默认错误响应 500。既有 URL 七项、专项一项、根应用 Prelude 与路由四项共十三项通过。三语内容、站点、浏览器、定向 Clippy 和范围格式通过。首次快照缺少新增依赖边的锁文件，补入实际锁文件后复验。日志为 `target/tmp/lr02-handler-redirects/{tests,tests-v2,application,clippy,docs}.log`，隔离站点生成目录已清理。
+
+## 跨段通配符
+
+对照固定[路由参数文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/routing.md#route-parameters)、[模板解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/pattern.rs)与[HTTP 回归](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/routing.rs)。`{*path}` 可捕获末尾非空多段路径，沿用现有参数与约束系统，拒绝可选、非末尾和内联字段形式。普通匹配路由优先，再试通配符，后备在最后。现有普通动态和字面定义的相对顺序保持。固定上游的完整逐段特异性、原始路径边界及普通参数中的编码斜杠另行裁决。
+
+按名和按处理器链接共用逐段编码，保留路径分隔、点路径编码。通配符重定向在路径保留斜杠，查询按单值编码。展开相对目标时固定站内路径方向，沿用原 Location 校验。首次组合复验发现相对链接解析会归一化已编码的点段，通配符改用 HTTP URI 提取原始路径后通过。
+
+以 `4c559ee40` 为父快照。实际 Artisan 路由列表与缓存、重启装载缓存及真实 TCP 成功。验证非法模板、普通路由优先、缺失段 404、按名相对和按处理器绝对 URL 回访、重定向路径和查询。专项两项及路由、旧 URL、签名／重定向消费者共十二项通过。定向 Clippy、范围格式、三语站点和浏览器通过。证据位于 `target/tmp/lr02-wildcard-routes/{tests,tests-v2,clippy-v2,docs-v2}.log`。隔离站点生成目录已清理。

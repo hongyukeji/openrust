@@ -1,0 +1,150 @@
+use std::sync::Arc;
+
+use axum::{extract::State, handler::Handler as _};
+use openrust::{
+    contracts::{foundation::Application as _, http::Kernel as _},
+    foundation::{
+        configuration::{ApplicationBuilder, Routing},
+        http::Kernel,
+    },
+    prelude::*,
+    routing::{RouteParameter, RoutingError},
+    support::facades::Url,
+    testing::TestApp,
+};
+use serde_json::json;
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+};
+
+async fn file(Params(path): Params<String>) -> String {
+    path
+}
+
+async fn download_link() -> Result<serde_json::Value, HttpError> {
+    let path = "archive/../manual page";
+    Ok(json!({
+        "absolute": route!(file, path)?,
+        "relative": Url::route("files", &[RouteParameter::positional(path)], false)?,
+    }))
+}
+
+fn routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/files/{*path}", file)?.name("files");
+    router.get("/files/manifest", || "manifest")?;
+    router.get("/files/id/{id}", || "ordinary")?;
+    router.permanent_redirect("/manual/{*path}", "/{*path}")?;
+    router.redirect(
+        "/lookup/{*path}",
+        "/search?target={*path}#top",
+        StatusCode::FOUND,
+    )?;
+    router.get("/link", download_link)?;
+    Ok(())
+}
+
+#[test]
+fn invalid_wildcards_fail_registration() {
+    let mut router = Router::new();
+    for uri in [
+        "/files/{*path}/more",
+        "/files/{*path?}",
+        "/files/{*path:slug}",
+        "/files/{section?}/{*path}",
+        "/files/prefix-{*path}",
+    ] {
+        assert!(
+            matches!(
+                router.get(uri, || "invalid"),
+                Err(RoutingError::InvalidUri { .. })
+            ),
+            "{uri}"
+        );
+    }
+    assert!(router.get_routes().is_empty());
+}
+
+async fn send(address: std::net::SocketAddr, path: &str, status: u16) -> (String, String) {
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: example.test:8400\r\nConnection: close\r\n\r\n");
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    socket.read_to_string(&mut response).await.unwrap();
+    assert!(
+        response.starts_with(&format!("HTTP/1.1 {status} ")),
+        "{path}: {response}"
+    );
+    let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+    (headers.to_owned(), body.to_owned())
+}
+
+async fn transport(
+    State(kernel): State<Arc<Kernel>>,
+    request: axum::extract::Request,
+) -> axum::response::Response {
+    kernel.handle_transport(request).await
+}
+
+fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({
+                    "env": "testing",
+                    "locale": "en",
+                    "url": "http://example.test:8400"
+                }),
+            )]
+            .into())
+        })
+        .with_routing(Routing::default().routes(routes))
+}
+
+#[tokio::test]
+async fn wildcard_parameters_links_and_redirects_round_trip_with_route_cache() {
+    let mut app = TestApp::create(configure).unwrap();
+    let listed = app.artisan(["route:list", "--json"]).await;
+    listed.assert_successful();
+    assert!(listed.stdout.contains("files/{*path}"));
+
+    let cached = app.artisan(["route:cache"]).await;
+    cached.assert_successful();
+
+    // 用同一个测试根目录重新启动，让 Kernel 读取实际生成的路由缓存。
+    let fresh = configure(Application::configure(app.app().base_path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(fresh);
+    kernel.bootstrap().await.unwrap();
+    assert!(kernel.get_application().routes_are_cached());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let service = transport.with_state(Arc::new(kernel)).into_make_service();
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    for (path, expected) in [
+        ("/files/manifest", "manifest"),
+        ("/files/id/9", "ordinary"),
+        ("/files/manual/chapter-one", "manual/chapter-one"),
+    ] {
+        assert_eq!(send(address, path, 200).await.1, expected);
+    }
+    send(address, "/files", 404).await;
+    let link = send(address, "/link", 200).await.1;
+    let link: serde_json::Value = serde_json::from_str(&link).unwrap();
+    let path = "/files/archive/%2E%2E/manual%20page";
+    assert_eq!(link["absolute"], format!("http://example.test:8400{path}"));
+    assert_eq!(link["relative"], path);
+    assert_eq!(send(address, path, 200).await.1, "archive/../manual page");
+    let (headers, _) = send(address, "/manual/chapter/one", 301).await;
+    assert!(headers.contains("\r\nlocation: /chapter/one"));
+    let (headers, _) = send(address, "/manual//chapter/one", 301).await;
+    assert!(headers.contains("\r\nlocation: /chapter/one"));
+    let (headers, _) = send(address, "/lookup/chapter/one", 302).await;
+    assert!(headers.contains("\r\nlocation: /search?target=chapter%2Fone#top"));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}

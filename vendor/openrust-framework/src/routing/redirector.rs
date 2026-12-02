@@ -176,15 +176,24 @@ impl RedirectRoute {
     fn response(&self, request: &Request) -> UrlResult<RedirectResponse> {
         let mut target = String::new();
         let mut pattern = self.target.as_str();
+        let mut wildcard_expanded = false;
         while let Some((literal, tail)) = pattern.split_once('{') {
             let (key, rest) = tail.split_once('}').ok_or(UrlError::InvalidRedirect)?;
             let (key, optional) = key
                 .strip_suffix('?')
                 .map_or((key, false), |key| (key, true));
+            let (key, wildcard) = key
+                .strip_prefix('*')
+                .map_or((key, false), |key| (key, true));
             let key = key.split_once(':').map_or(key, |(key, _)| key);
             if let Some(value) = request.route(key) {
                 target.push_str(literal);
-                target.push_str(&super::url_generator::encode(value));
+                if wildcard && !target.contains(['?', '#']) {
+                    super::route_url_generator::append_path(&mut target, value);
+                    wildcard_expanded = true;
+                } else {
+                    target.push_str(&super::url_generator::encode(value));
+                }
             } else if optional {
                 target.push_str(literal.strip_suffix('/').unwrap_or(literal));
             } else {
@@ -193,6 +202,9 @@ impl RedirectRoute {
             pattern = rest;
         }
         target.push_str(pattern);
+        if wildcard_expanded && target.starts_with("//") && !self.target.starts_with("//") {
+            target = format!("/{}", target.trim_start_matches('/'));
+        }
         if target.is_empty() && self.target.starts_with('/') {
             target.push('/');
         }

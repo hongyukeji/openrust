@@ -210,6 +210,23 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 值无法解析时，直接返回 404。处理器声明与路由不匹配时返回 500，例如用单个值接收两个参数，或缺少必需参数。如果处理器已有请求对象，可用 `request.route_as::<T>("year")?` 读取单个参数，错误处理规则相同。
 
+使用 `/files/{*path}` 这样的末尾通配符捕获 URI 中剩余的非空路径，包括斜杠。通配符应占用最后一个完整路径段，不能写成可选参数或指定模型绑定字段。普通匹配路由优先于通配符。
+
+```rust
+use openrust::prelude::*;
+
+async fn file(Params(path): Params<String>) -> String {
+    path
+}
+
+fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.get("/files/{*path}", file)?;
+    Ok(())
+}
+```
+
+用 `route!` 生成链接时，逐段编码值并保留分隔符。传入 `archive/../manual page` 会得到 `/files/archive/%2E%2E/manual%20page`。
+
 ## 路由分组
 
 分组共享 URI 前缀、名称前缀、域名、中间件和约束。域名限定路由应先于相同路径的不限域名路由注册。域名和路径的占位符都可以通过 `request.route` 读取。

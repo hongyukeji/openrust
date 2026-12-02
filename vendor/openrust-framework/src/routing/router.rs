@@ -458,7 +458,8 @@ impl Router {
         status: crate::http::StatusCode,
     ) -> Result<&mut Route, RoutingError> {
         if uri.split('{').skip(1).any(|tail| {
-            tail.split(['}', ':', '?'])
+            tail.trim_start_matches('*')
+                .split(['}', ':', '?'])
                 .next()
                 .is_some_and(|name| matches!(name, "destination" | "status"))
         }) {
@@ -653,12 +654,17 @@ impl Router {
         let routes = self.by_method.get(method)?;
         let matches = |&index: &usize| self.routes[index].matches(host, path);
         let mut fallback = None;
+        let mut wildcard = None;
         let mut select = |index| {
             if !matches(&index) {
                 return false;
             }
             if self.routes[index].is_fallback {
                 fallback.get_or_insert(index);
+                return false;
+            }
+            if self.routes[index].has_wildcard() {
+                wildcard.get_or_insert(index);
                 return false;
             }
             true
@@ -671,6 +677,7 @@ impl Router {
         } else {
             routes.iter().copied().find(|&index| select(index))
         }
+        .or(wildcard)
         .or(fallback)?;
         Some(&self.routes[index])
     }

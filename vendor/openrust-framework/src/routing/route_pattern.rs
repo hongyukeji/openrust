@@ -31,6 +31,7 @@ enum Token<'a> {
         name: &'a str,
         separator: &'a str,
         optional: bool,
+        wildcard: bool,
     },
 }
 
@@ -47,6 +48,7 @@ pub(super) struct RoutePattern {
     matcher: Matcher,
     parameters: Vec<(String, Option<String>)>,
     uri_without_binding_fields: Option<String>,
+    pub(super) wildcard: bool,
 }
 
 impl RoutePattern {
@@ -91,15 +93,20 @@ impl RoutePattern {
                 matcher: Matcher::Literal(uri.into()),
                 parameters: Vec::new(),
                 uri_without_binding_fields: None,
+                wildcard: false,
             });
         }
         let mut parameters = Vec::new();
         let mut tokens = Vec::new();
         let mut remaining = uri;
+        let mut has_wildcard = false;
         while let Some((literal, tail)) = remaining.split_once('{') {
             let (placeholder, rest) = tail.split_once('}').ok_or_else(invalid)?;
             let (placeholder, optional) = placeholder
                 .strip_suffix('?')
+                .map_or((placeholder, false), |name| (name, true));
+            let (placeholder, wildcard) = placeholder
+                .strip_prefix('*')
                 .map_or((placeholder, false), |name| (name, true));
             let (name, field) = placeholder
                 .split_once(':')
@@ -108,6 +115,15 @@ impl RoutePattern {
                 || !valid_name(name)
                 || field.is_some_and(|field| !valid_name(field))
                 || parameters.iter().any(|(previous, _)| *previous == name)
+                || wildcard
+                    && (host
+                        || optional
+                        || field.is_some()
+                        || !rest.is_empty()
+                        || !literal.ends_with('/')
+                        || tokens
+                            .iter()
+                            .any(|token| matches!(token, Token::Parameter { optional: true, .. })))
             {
                 return Err(invalid());
             }
@@ -125,7 +141,9 @@ impl RoutePattern {
                 name,
                 separator,
                 optional,
+                wildcard,
             });
+            has_wildcard |= wildcard;
             parameters.push((name, field));
             remaining = rest;
         }
@@ -149,9 +167,13 @@ impl RoutePattern {
                                 name,
                                 separator,
                                 optional,
+                                wildcard,
                             } => {
                                 path.push_str(separator);
                                 path.push('{');
+                                if *wildcard {
+                                    path.push('*');
+                                }
                                 path.push_str(name);
                                 if *optional {
                                     path.push('?');
@@ -172,7 +194,10 @@ impl RoutePattern {
             match token {
                 Token::Literal(text) => expression.push_str(&regex::escape(text)),
                 Token::Parameter {
-                    name, separator, ..
+                    name,
+                    separator,
+                    wildcard,
+                    ..
                 } => {
                     let optional = index >= optional_start;
                     let mut separator = *separator;
@@ -188,6 +213,8 @@ impl RoutePattern {
                     let constraint = if let Some(constraint) = constraints.get(*name) {
                         constrained = true;
                         constraint.as_str()
+                    } else if *wildcard {
+                        ".+"
                     } else {
                         let separator = tokens[index + 1..]
                             .iter()
@@ -232,6 +259,7 @@ impl RoutePattern {
         Ok(Self {
             matcher,
             uri_without_binding_fields,
+            wildcard: has_wildcard,
             parameters: parameters
                 .into_iter()
                 .map(|(name, field)| (name.to_owned(), field.map(str::to_owned)))

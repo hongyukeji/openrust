@@ -210,6 +210,23 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 值無法解析時，直接回傳 404。處理器宣告與路由不符時回傳 500，例如用單一值接收兩個參數，或缺少必要參數。如果處理器已有請求物件，可用 `request.route_as::<T>("year")?` 讀取單一參數，錯誤處理規則相同。
 
+使用 `/files/{*path}` 這樣的尾端萬用字元擷取 URI 中剩餘的非空路徑，包括斜線。萬用字元應占用最後一個完整路徑區段，不能寫成選用參數或指定模型綁定欄位。一般相符路由優先於萬用字元。
+
+```rust
+use openrust::prelude::*;
+
+async fn file(Params(path): Params<String>) -> String {
+    path
+}
+
+fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.get("/files/{*path}", file)?;
+    Ok(())
+}
+```
+
+用 `route!` 產生連結時，會逐段編碼值並保留分隔符號。傳入 `archive/../manual page` 會得到 `/files/archive/%2E%2E/manual%20page`。
+
 ## 路由群組
 
 群組共用 URI 前綴、名稱前綴、網域、中介層和限制。限定網域的路由應先於相同路徑的不限網域路由註冊。網域與路徑的預留位置都可透過 `request.route` 讀取。

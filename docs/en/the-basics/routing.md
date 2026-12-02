@@ -210,6 +210,23 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 A value that cannot be parsed returns 404 before the handler runs. A declaration that does not fit the route, such as one scalar for two parameters or a missing required parameter, returns 500. In a handler that already has a request, use `request.route_as::<T>("year")?` to read one parameter with the same error handling.
 
+Use a final wildcard such as `/files/{*path}` to capture a nonempty remainder of the URI, including slashes. Put it in the last full segment. A wildcard cannot use an optional marker or a model binding field. Ordinary matching routes are checked before the wildcard.
+
+```rust
+use openrust::prelude::*;
+
+async fn file(Params(path): Params<String>) -> String {
+    path
+}
+
+fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.get("/files/{*path}", file)?;
+    Ok(())
+}
+```
+
+When building its URL, `route!` encodes each segment of the value and keeps the separators. A value such as `archive/../manual page` yields `/files/archive/%2E%2E/manual%20page`.
+
 ## Route Groups
 
 Groups share URI prefixes, name prefixes, domains, middleware and constraints. Register specific domain routes before a host-independent route with the same path. A domain placeholder is available through `request.route`, just like a path placeholder.
