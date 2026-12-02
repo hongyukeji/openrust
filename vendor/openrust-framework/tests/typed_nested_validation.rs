@@ -75,6 +75,21 @@ struct Assignment {
     titles: BTreeMap<String, Option<String>>,
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct RoleSelection {
+    #[validate(required, contains("member", "01"), doesnt_contain("owner"), distinct)]
+    roles: Vec<String>,
+    #[validate(contains("1"), doesnt_contain("2"), distinct)]
+    priorities: Vec<u64>,
+    #[validate(contains(1), distinct)]
+    flags: BTreeMap<String, bool>,
+    #[validate(contains(1), distinct)]
+    raw: Vec<Value>,
+    #[validate(each(contains("yes")))]
+    toggles: BTreeMap<String, Vec<bool>>,
+}
+
 async fn order(Valid(input): Valid<Order>) -> Json<Value> {
     let notes: Vec<_> = input
         .items
@@ -97,9 +112,20 @@ async fn assignment(Valid(input): Valid<Assignment>) -> Json<Value> {
     Json(json!({"tags": input.tags, "titles": input.titles}))
 }
 
+async fn select_roles(Valid(input): Valid<RoleSelection>) -> Json<Value> {
+    Json(json!({
+        "roles": input.roles,
+        "priorities": input.priorities,
+        "flags": input.flags,
+        "raw": input.raw,
+        "toggles": input.toggles,
+    }))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
+    router.post("/roles", select_roles)?;
     Ok(())
 }
 
@@ -222,6 +248,59 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
     routes.assert_successful();
     assert!(routes.stdout.contains("api/orders"), "{routes:?}");
     assert!(routes.stdout.contains("api/assignments"), "{routes:?}");
+    assert!(routes.stdout.contains("api/roles"), "{routes:?}");
+}
+
+#[tokio::test]
+async fn collection_members_use_declared_types_and_preserve_strict_json_values() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let send_json = |body, status| send(address, "/api/roles", "application/json", body, status);
+
+    let success = r#"{"roles":["member","01","Owner"],"priorities":[1,3],"flags":{"en":true,"fr":false},"raw":[1,"1",true],"toggles":{"fr":[true]}}"#;
+    assert_eq!(
+        send_json(success, 200).await,
+        serde_json::from_str::<Value>(success).unwrap()
+    );
+    let rejected = send_json(
+        r#"{"roles":["member","1","owner"],"priorities":[1,2,2],"flags":{"en":true,"fr":true},"raw":["1"],"toggles":{"fr":[false]}}"#,
+        422,
+    )
+    .await;
+    for path in ["roles", "priorities", "flags", "raw", "toggles.fr"] {
+        assert!(rejected["errors"][path].is_array(), "{path}: {rejected}");
+    }
+    assert_eq!(rejected["errors"]["roles"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        rejected["errors"]["priorities"].as_array().unwrap().len(),
+        2
+    );
+
+    let form = "roles%5B%5D=member&roles%5B%5D=01&priorities%5B%5D=01&priorities%5B%5D=1&flags%5Ben%5D=1&raw%5B%5D=1&toggles%5Bfr%5D%5B%5D=yes";
+    let rejected = send(
+        address,
+        "/api/roles",
+        "application/x-www-form-urlencoded",
+        form,
+        422,
+    )
+    .await;
+    assert!(rejected["errors"]["priorities"].is_array(), "{rejected}");
+    assert!(rejected["errors"]["raw"].is_array(), "{rejected}");
+    assert!(rejected["errors"]["flags"].is_null(), "{rejected}");
+    assert!(rejected["errors"]["toggles"].is_null(), "{rejected}");
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }
 
 #[tokio::test]

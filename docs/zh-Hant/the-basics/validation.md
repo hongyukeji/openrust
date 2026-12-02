@@ -204,6 +204,18 @@ struct Assignment {
 
 `required_keys` 檢查鍵是否存在，值可以為 null。逐項錯誤顯示在具體路徑上，例如 `tags.2` 或 `titles.fr`。
 
+清單和映射可用 `contains(...)` 要求包含全部指定值，用 `doesnt_contain(...)` 拒絕任一指定值，用 `distinct` 檢查清單元素或映射值是否重複。
+
+```rust
+#[openrust::input]
+struct UpdateRoles {
+    #[validate(required, contains("member"), doesnt_contain("owner"), distinct)]
+    roles: Vec<String>,
+}
+```
+
+文字比較區分大小寫。比較參數按宣告的成員型別解析，因此 `contains("1")` 能比對 `Vec<u64>` 中解碼後的整數。原始 JSON 成員仍區分字串 `"1"` 和數字 `1`。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

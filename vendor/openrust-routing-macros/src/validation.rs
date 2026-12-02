@@ -293,6 +293,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let ident = field.ident.as_ref().expect("named struct field");
         let name = decoded_field_name(field, rename_all.as_ref())?;
         let ty = &field.ty;
+        let type_tokens = quote!(#ty);
         let mut declared = Vec::new();
         let mut each = Vec::new();
         let sometimes = first_generic(&field.ty, "Sometimes");
@@ -313,9 +314,9 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             let each_count = each.len();
             attr.parse_nested_meta(|meta| {
                 if meta.path.is_ident("each") {
-                    each.push(each_rule(meta)?);
+                    each.push(each_rule(meta, &type_tokens)?);
                 } else {
-                    declared.push(declared_rule(meta)?);
+                    declared.push(declared_rule(meta, &type_tokens)?);
                 }
                 Ok(())
             })?;
@@ -432,14 +433,15 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     })
 }
 
-fn each_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
+fn each_rule(meta: syn::meta::ParseNestedMeta<'_>, ty: &TokenStream) -> syn::Result<TokenStream> {
     let mut items = Vec::new();
     let mut descendants = Vec::new();
+    let item_type = quote!(<#ty as ::openrust::validation::__private::CollectionInput>::Item);
     meta.parse_nested_meta(|item| {
         if item.path.is_ident("each") {
-            descendants.push(each_rule(item)?);
+            descendants.push(each_rule(item, &item_type)?);
         } else {
-            items.push(declared_rule(item)?);
+            items.push(declared_rule(item, &item_type)?);
         }
         Ok(())
     })?;
@@ -453,7 +455,10 @@ fn each_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
     )))
 }
 
-fn declared_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
+fn declared_rule(
+    meta: syn::meta::ParseNestedMeta<'_>,
+    ty: &TokenStream,
+) -> syn::Result<TokenStream> {
     let rule = meta
         .path
         .get_ident()
@@ -464,6 +469,20 @@ fn declared_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStrea
             quote!(::openrust::validation::Rule::#rule())
         }
         "bail" => quote!(::openrust::validation::__private::declared_bail()),
+        "distinct" => quote!(::openrust::validation::Rule::distinct_items()),
+        "contains" | "doesnt_contain" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let items = content.parse_terminated(|input| input.parse::<Expr>(), Token![,])?;
+            if items.is_empty() {
+                return Err(content.error("请提供至少一个集合成员"));
+            }
+            let items = items.iter();
+            let contains = rule == "contains";
+            quote!(::openrust::validation::__private::typed_members::<#ty>(
+                vec![#(::openrust::validation::Value::from(#items)),*], #contains
+            ))
+        }
         "min_length" | "max_length" | "min_items" | "max_items" | "rule" => {
             let content;
             syn::parenthesized!(content in meta.input);

@@ -1519,6 +1519,49 @@ impl Validator {
                     vec![failure]
                 });
             }
+            (Kind::CollectionDistinct, Some(value)) => {
+                match super::collection_members::members(value) {
+                    Some(mut items) => {
+                        let mut seen =
+                            std::collections::HashSet::with_capacity(items.size_hint().0);
+                        items.any(|item| !seen.insert(item)).then_some("distinct")
+                    }
+                    None => Some("array"),
+                }
+            }
+            (Kind::TypedMembers { expected, contains }, Some(value)) => {
+                let Some(items) = super::collection_members::members(value) else {
+                    return Ok(vec![RuleFailure::new("validation.array")]);
+                };
+                let submitted = items.collect::<std::collections::HashSet<_>>();
+                let has = |candidate: &Option<Value>| {
+                    candidate
+                        .as_ref()
+                        .is_some_and(|candidate| submitted.contains(candidate))
+                };
+                let failed = if *contains {
+                    !expected.iter().all(has)
+                } else {
+                    expected.iter().any(has)
+                };
+                if !failed {
+                    return Ok(Vec::new());
+                }
+                let mut failure = RuleFailure::new(if *contains {
+                    "validation.contains"
+                } else {
+                    "validation.doesnt_contain"
+                });
+                let values = expected
+                    .iter()
+                    .flatten()
+                    .map(|value| self.display_value(attribute, Some(value)))
+                    .collect::<Vec<_>>();
+                failure
+                    .replacements
+                    .extend(message_cases("values", &values, ", "));
+                return Ok(vec![failure]);
+            }
             (
                 Kind::Distinct {
                     strict,

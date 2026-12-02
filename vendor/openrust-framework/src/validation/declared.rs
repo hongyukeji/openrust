@@ -39,6 +39,7 @@ pub trait Validate {
 
 #[doc(hidden)]
 pub mod __private {
+    pub use super::super::collection_members::{CollectionInput, typed_members};
     pub use super::super::nested_input::{
         FieldInput, NestedInput, ScalarField, StructuredField, declared_bail, each_rule,
         nested_rule,

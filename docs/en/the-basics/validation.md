@@ -204,6 +204,18 @@ struct Assignment {
 
 `required_keys` checks that a key exists, including when its value is null. Invalid elements are reported at their own paths, such as `tags.2` or `titles.fr`.
 
+For lists and maps, `contains(...)` requires all listed values, `doesnt_contain(...)` rejects any listed value, and `distinct` checks for duplicate elements or map values.
+
+```rust
+#[openrust::input]
+struct UpdateRoles {
+    #[validate(required, contains("member"), doesnt_contain("owner"), distinct)]
+    roles: Vec<String>,
+}
+```
+
+Text comparison is case-sensitive. Comparison arguments use the declared member type, so `contains("1")` matches a decoded integer in a `Vec<u64>`. For raw JSON members, the text `"1"` and the number `1` are distinct.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

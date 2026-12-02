@@ -145,3 +145,11 @@
 集合成员比较、逐项消息和标签、形状错误合并及稀疏数字表单索引另行核验。
 
 原始证据保存在 `target/tmp/lr02-collection-validation/`。
+
+## 类型化集合成员比较
+
+对照固定教程 “Contains and distinct” 及 `crates/http/src/validation/{collections,decoded}.rs`。输入声明支持 `contains(...)`、`doesnt_contain(...)` 和 `distinct`。比较参数经过集合成员的 Serde 反序列化和现有表单标量转换。列表元素和映射值按类型比较，文本区分大小写，原始 JSON 保留值类型。兼容既有用于动态验证的同名规则及单项 `Rule::distinct()`。
+
+实际 HTTP 验证字符串前导零、大小写、数值和布尔参数、原始 JSON、嵌套映射中的逐项成员规则，以及表单值解码后的重复项。Artisan 路由注册与既有 ForEach 等 12 项消费者通过。三语正文、构建和 12 项浏览器检查通过。集合类型在反序列化阶段去重后的原始计数、完整输入形状恢复及赋值入口仍需单独核对。
+
+原始证据保存在 `target/tmp/lr02-collection-members/`。

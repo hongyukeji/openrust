@@ -62,6 +62,11 @@ pub(super) enum Kind {
         strict: bool,
         ignore_case: bool,
     },
+    CollectionDistinct,
+    TypedMembers {
+        expected: Vec<Option<Value>>,
+        contains: bool,
+    },
     Regex(Arc<pcre2::bytes::Regex>),
     RequiredIf(String, Vec<String>),
     ExcludeIf(String, Vec<String>),
@@ -224,6 +229,10 @@ impl Rule {
     }
     pub fn distinct() -> super::rules::Distinct {
         super::rules::Distinct::new()
+    }
+    /// 检查列表或映射中是否存在相同的元素。
+    pub fn distinct_items() -> Self {
+        Self::new(Kind::CollectionDistinct)
     }
     pub fn timezone(
         arguments: impl IntoIterator<Item = impl Into<String>>,

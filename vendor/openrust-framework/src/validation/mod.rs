@@ -1,6 +1,7 @@
 //! Validation rules, results, and error reporting.
 
 mod active_url;
+mod collection_members;
 mod current_password;
 mod data;
 mod database_presence_verifier;
