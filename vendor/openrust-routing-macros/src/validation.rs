@@ -315,6 +315,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut rules = Vec::new();
     let mut data = Vec::new();
     let mut presentations = Vec::new();
+    let mut upload_targets = Vec::new();
     let mut inspections = Vec::new();
     let mut normalization = Vec::new();
     let mut secrets = Vec::new();
@@ -418,6 +419,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         if accepts_field {
+            upload_targets.push(quote! {
+                #name #(| #aliases)* => (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
+                    .accepts_child_upload(rest),
+            });
             secrets.push(quote! {
                 paths.field(input, #name, &[#(#aliases),*], #password, |value, paths| {
                     (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
@@ -602,6 +607,17 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             #normalize
             #inspect_secrets
 
+            fn accepts_upload(path: &[String]) -> bool {
+                use ::openrust::validation::__private::InspectChildren as _;
+                let Some((field, rest)) = path.split_first() else {
+                    return false;
+                };
+                match field.as_str() {
+                    #(#upload_targets)*
+                    _ => false,
+                }
+            }
+
             fn input_presentation(path: &[String]) -> Option<::openrust::validation::__private::InputPresentation> {
                 use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
                 let (field, rest) = path.split_first()?;
@@ -619,6 +635,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            fn accepts_upload(path: &[String]) -> bool {
+                <Self as ::openrust::validation::Validate>::accepts_upload(path)
+            }
+
             fn inspect_secrets(value: Option<&::openrust::validation::Value>, paths: &mut ::openrust::validation::__private::SecretPaths) {
                 if let Some(fields) = value.and_then(::openrust::validation::Value::as_object) {
                     <Self as ::openrust::validation::Validate>::inspect_input_secrets(fields, paths);

@@ -66,6 +66,7 @@ pub use response_factory::{ResponseFactory, ResponseMacro};
 pub use status::IntoStatusCode;
 pub use streamed_response::{StreamedEvent, StreamedJson};
 pub(crate) use trusted_hosts::TrustedHosts;
+pub(crate) use uploaded_file::{UPLOAD_NEWTYPE, with_decoding_file};
 pub use uploaded_file::{UploadedFile, UploadedFileValue};
 
 /// A request lifecycle step that can be awaited by a multithreaded runtime.

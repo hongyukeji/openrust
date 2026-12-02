@@ -710,6 +710,24 @@ fn register() -> Result<(), RoutingError> {
 
 手動驗證 multipart 時使用 `Data::from_request`。FormRequest 會自動包含上傳檔案。透過 `validated.file` 讀取已驗證的檔案，支援 `attachments.0` 等點路徑。JSON 檢視中的檔案位置表示為 null。
 
+### 型別化 multipart 欄位 {#typed-multipart-fields}
+
+上傳欄位可以宣告為 `UploadedFile`、`Option<UploadedFile>` 或 `Vec<UploadedFile>`。`Valid<T>` 執行規則後把實際上傳檔案交給處理器。`Request::parse` 可以只解碼檔案及其他欄位。上傳內容取自 multipart 檔案分段，支援欄位別名。
+
+```rust
+use openrust::{http::UploadedFile, validation::rules::File};
+
+#[openrust::input]
+#[validate(anyone)]
+struct UploadProfile {
+    #[validate(required, rule(File::default().max(1024_usize)))]
+    avatar: UploadedFile,
+    #[serde(alias = "document")]
+    resume: Option<UploadedFile>,
+    photos: Vec<UploadedFile>,
+}
+```
+
 `mimes` 和 `mimetypes` 從檔案內容推斷類型，`extensions` 檢查用戶端檔名的副檔名。內容和副檔名都有要求時可同時使用。用 `image:allow_svg` 或 `File::image(true)` 接受 SVG。`size`、`min`、`max` 和 `between` 以 KiB 計量檔案大小，每 KiB 為 1,024 位元組。
 
 內容偵測會將 JSON 物件和陣列辨識為 `application/json`，將 CSV 內容辨識為純文字，並將空上傳辨識為 `application/x-empty`。需要檢查用戶端檔名的 CSV 副檔名時，使用 `extensions:csv`。

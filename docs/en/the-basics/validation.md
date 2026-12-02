@@ -710,6 +710,24 @@ A form request implements `Default` for construction. A transient container bind
 
 Use `Data::from_request` for manual multipart validation. Form requests include uploads automatically. Access validated uploads by dotted path with `validated.file`, including indexed paths such as `attachments.0`. The JSON view represents file leaves as null.
 
+### Typed multipart fields {#typed-multipart-fields}
+
+Declare uploaded files as `UploadedFile`, `Option<UploadedFile>`, or `Vec<UploadedFile>`. `Valid<T>` checks the rules and gives the handler the actual files. `Request::parse` decodes the same typed files without running the rules. Uploads come from multipart file parts, including field aliases.
+
+```rust
+use openrust::{http::UploadedFile, validation::rules::File};
+
+#[openrust::input]
+#[validate(anyone)]
+struct UploadProfile {
+    #[validate(required, rule(File::default().max(1024_usize)))]
+    avatar: UploadedFile,
+    #[serde(alias = "document")]
+    resume: Option<UploadedFile>,
+    photos: Vec<UploadedFile>,
+}
+```
+
 `mimes` and `mimetypes` infer the type from file content. `extensions` checks the client's filename extension. Use both when the content type and filename extension matter. Use `image:allow_svg` or `File::image(true)` to accept SVG. The `size`, `min`, `max` and `between` rules measure files in kilobytes of 1,024 bytes.
 
 Content checks recognize JSON objects and arrays as `application/json`, CSV content as plain text, and empty uploads as `application/x-empty`. Use `extensions:csv` when the client's CSV filename extension matters.

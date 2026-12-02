@@ -139,10 +139,9 @@ impl Request {
             run(self, data, rules, &form).await?;
             return Err(Precognition::success().throw_response());
         }
-        let input = decoded_input::decode_input::<T>(
-            Cow::Borrowed(data.as_value()),
-            self.has_json_content_type(),
-        );
+        let json = self.has_json_content_type();
+        let input =
+            decoded_input::decode_input::<T>(data.as_value(), json, Some(data.uploaded_files()));
         match input {
             Ok(input) => {
                 let rules = input
@@ -161,8 +160,9 @@ impl Request {
             Err(failure) => {
                 let failures = InputProbe::collect::<T>(
                     data.as_value(),
-                    self.has_json_content_type(),
+                    json,
                     failure,
+                    Some(data.uploaded_files()),
                 );
                 data.normalize_aliases::<T>();
                 let mut validator = Validator::make(data, declared)?;

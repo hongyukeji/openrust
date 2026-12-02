@@ -15,6 +15,11 @@ pub trait Validate {
     }
 
     #[doc(hidden)]
+    fn accepts_upload(_path: &[String]) -> bool {
+        false
+    }
+
+    #[doc(hidden)]
     fn inspect_input(
         _input: &__private::Map<String, super::Value>,
         _probe: &mut __private::InputProbe,

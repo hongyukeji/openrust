@@ -1,21 +1,27 @@
-use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use serde::de::{self, DeserializeOwned};
 use serde_json::Value;
 use serde_path_to_error::Segment;
 
-use crate::support::MessageBag;
+use crate::{http::UploadedFile, support::MessageBag};
 
-use super::{Validate, path, validator};
+use super::{Validate, form_value::FormValue, path, validator};
 
 pub(super) fn decode_input<T: DeserializeOwned + Validate>(
-    source: Cow<'_, Value>,
+    input: &Value,
     json: bool,
+    uploads: Option<&BTreeMap<String, UploadedFile>>,
 ) -> Result<T, DecodeFailure> {
     let result = if json {
-        decode_detailed(source.as_ref())
+        decode_detailed(input)
     } else {
-        decode_detailed(super::form_value::FormValue(source.into_owned()))
+        let value = input.clone();
+        let source = match uploads {
+            Some(files) => FormValue::with_uploads(value, files, String::new(), T::accepts_upload),
+            None => FormValue::new(value),
+        };
+        decode_detailed(source)
     };
     result.map_err(DecodeFailure::with_presentation::<T>)
 }

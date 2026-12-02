@@ -319,18 +319,24 @@ async fn application_scope_and_public_mount_work_over_http() {
     };
 
     fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
-        Ok(BTreeMap::from([(
-            "filesystems".into(),
-            json!({"default": "local", "disks": {
-                "local": {"driver":"local", "root":"private", "throw":true},
-                "public": {"driver":"local", "root":"public-files", "visibility":"public",
-                    "url":"/storage", "throw":true,
-                    "permissions":{
-                        "file":{"public":0o664,"private":0o604},
-                        "dir":{"public":0o775,"private":0o701},
-                    }},
-            }}),
-        )]))
+        Ok(BTreeMap::from([
+            (
+                "app".into(),
+                json!({"locale": "en", "fallback_locale": "en"}),
+            ),
+            (
+                "filesystems".into(),
+                json!({"default": "local", "disks": {
+                    "local": {"driver":"local", "root":"private", "throw":true},
+                    "public": {"driver":"local", "root":"public-files", "visibility":"public",
+                        "url":"/storage", "throw":true,
+                        "permissions":{
+                            "file":{"public":0o664,"private":0o604},
+                            "dir":{"public":0o775,"private":0o701},
+                        }},
+                }}),
+            ),
+        ]))
     }
 
     async fn transport(

@@ -909,7 +909,7 @@ impl Request {
         Ok(())
     }
 
-    fn media_type(&self) -> Result<String, HttpError> {
+    pub(crate) fn media_type(&self) -> Result<String, HttpError> {
         let content_type = self.header("content-type")?.unwrap_or_default();
         Ok(content_type
             .split(';')

@@ -102,7 +102,7 @@ impl<T: QueryInput + Send> Query<T> {
         // 解析器一次最多给出一个形状错误。每次重试必须实际删除一个无效参数。
         let mut retries = 32;
         loop {
-            let decoded: T = match decode_detailed(FormValue(Value::Object(values.clone()))) {
+            let decoded: T = match decode_detailed(FormValue::new(Value::Object(values.clone()))) {
                 Ok(decoded) => decoded,
                 Err(failure) => {
                     if retries > 0
@@ -114,7 +114,8 @@ impl<T: QueryInput + Send> Query<T> {
                         continue;
                     }
                     let mut errors = MessageBag::default();
-                    let failures = InputProbe::collect::<T>(&Value::Object(values), false, failure);
+                    let failures =
+                        InputProbe::collect::<T>(&Value::Object(values), false, failure, None);
                     for failure in failures {
                         if retries == 0
                             || !failure

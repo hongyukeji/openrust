@@ -154,6 +154,47 @@ impl UploadedFile {
     }
 }
 
+pub(crate) const UPLOAD_NEWTYPE: &str = "$uploaded_file";
+
+std::thread_local! {
+    static DECODING_UPLOAD: std::cell::Cell<Option<UploadedFile>> = const { std::cell::Cell::new(None) };
+}
+
+struct UploadScope(Option<UploadedFile>);
+
+impl Drop for UploadScope {
+    fn drop(&mut self) {
+        DECODING_UPLOAD.set(self.0.take());
+    }
+}
+
+pub(crate) fn with_decoding_file<T>(file: UploadedFile, decode: impl FnOnce() -> T) -> T {
+    let _scope = UploadScope(DECODING_UPLOAD.replace(Some(file)));
+    decode()
+}
+
+impl<'de> serde::Deserialize<'de> for UploadedFile {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+
+        impl serde::de::Visitor<'_> for Visitor {
+            type Value = UploadedFile;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+                formatter.write_str("上传文件")
+            }
+
+            fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
+                DECODING_UPLOAD
+                    .take()
+                    .ok_or_else(|| E::custom("需要上传文件"))
+            }
+        }
+
+        deserializer.deserialize_newtype_struct(UPLOAD_NEWTYPE, Visitor)
+    }
+}
+
 fn detect_type(content: &[u8]) -> Option<(&'static str, &'static str)> {
     if let Some(kind) = infer::get(content) {
         return Some((kind.extension(), kind.mime_type()));

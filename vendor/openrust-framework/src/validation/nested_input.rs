@@ -20,6 +20,9 @@ pub trait NestedInput {
     {
         Self::HAS_CHILD_RULES.then(nested_rule::<Self>)
     }
+    fn accepts_upload(_path: &[String]) -> bool {
+        false
+    }
     fn inspect_secrets(_value: Option<&Value>, _paths: &mut SecretPaths) {}
 
     fn nested_rules() -> ValidationResult<RuleSet>;
@@ -65,6 +68,9 @@ impl<T: NestedInput> NestedInput for Option<T> {
     fn field_rule() -> Option<Rule> {
         T::field_rule()
     }
+    fn accepts_upload(path: &[String]) -> bool {
+        T::accepts_upload(path)
+    }
     fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
         T::inspect_secrets(value, paths);
     }
@@ -96,6 +102,9 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
     fn field_rule() -> Option<Rule> {
         T::field_rule()
     }
+    fn accepts_upload(path: &[String]) -> bool {
+        T::accepts_upload(path)
+    }
     fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
         T::inspect_secrets(value, paths);
     }
@@ -123,6 +132,9 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 impl<T: NestedInput> NestedInput for Box<T> {
     fn field_rule() -> Option<Rule> {
         T::field_rule()
+    }
+    fn accepts_upload(path: &[String]) -> bool {
+        T::accepts_upload(path)
     }
     fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
         T::inspect_secrets(value, paths);
@@ -153,6 +165,10 @@ fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    fn accepts_upload(path: &[String]) -> bool {
+        path.split_first()
+            .is_some_and(|(_, rest)| T::accepts_upload(rest))
+    }
     fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
         paths.each(value, T::inspect_secrets);
     }
@@ -184,6 +200,10 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+            fn accepts_upload(path: &[String]) -> bool {
+                path.split_first().is_some_and(|(_, rest)| T::accepts_upload(rest))
+            }
+
             fn inspect_secrets(value: Option<&Value>, paths: &mut SecretPaths) {
                 paths.each(value, T::inspect_secrets);
             }
@@ -214,6 +234,24 @@ macro_rules! nested_map_values {
 }
 
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
+
+impl NestedInput for crate::http::UploadedFile {
+    fn accepts_upload(path: &[String]) -> bool {
+        path.is_empty()
+    }
+
+    fn field_rule() -> Option<Rule> {
+        Some(super::rules::File::default().into())
+    }
+
+    fn nested_rules() -> ValidationResult<RuleSet> {
+        Ok(RuleSet::new())
+    }
+
+    fn nested_value(&self) -> ValidationResult<Option<Value>> {
+        Ok(Some(Value::Null))
+    }
+}
 
 impl NestedInput for crate::hash::Password {
     fn field_rule() -> Option<Rule> {
@@ -282,12 +320,19 @@ impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
 }
 
 pub trait InspectChildren {
+    fn accepts_child_upload(&self, _path: &[String]) -> bool {
+        false
+    }
     fn inspect_children(&self, value: &Value, probe: &mut InputProbe);
     fn normalize_child_aliases(&self, value: &mut Value, aliases: &mut InputAliases);
     fn inspect_child_secrets(&self, _value: Option<&Value>, _paths: &mut SecretPaths) {}
 }
 
 impl<T: NestedInput> InspectChildren for FieldInput<T> {
+    fn accepts_child_upload(&self, path: &[String]) -> bool {
+        T::accepts_upload(path)
+    }
+
     fn inspect_child_secrets(&self, value: Option<&Value>, paths: &mut SecretPaths) {
         T::inspect_secrets(value, paths);
     }

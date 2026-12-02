@@ -1,12 +1,15 @@
-use std::marker::PhantomData;
+use std::{collections::BTreeMap, marker::PhantomData};
 
 use serde::de::{self, DeserializeOwned};
 use serde_json::{Map, Value};
 
+use crate::http::UploadedFile;
+
 use super::{
     Validate,
     decoded_input::{DecodeFailure, decode_detailed},
-    form_value::FormValue,
+    form_value::{FormValue, UploadTarget},
+    path,
 };
 
 const MAX_DECODE_ERRORS: usize = 32;
@@ -18,6 +21,8 @@ pub struct InputProbe {
     failures: Vec<DecodeFailure>,
     prefix: Vec<String>,
     remaining: usize,
+    uploads: BTreeMap<String, UploadedFile>,
+    upload_target: UploadTarget,
 }
 
 impl InputProbe {
@@ -25,6 +30,7 @@ impl InputProbe {
         input: &Value,
         json: bool,
         first: DecodeFailure,
+        uploads: Option<&BTreeMap<String, UploadedFile>>,
     ) -> Vec<DecodeFailure> {
         let inspect = first.root().is_some();
         let mut probe = Self {
@@ -32,6 +38,8 @@ impl InputProbe {
             failures: vec![first],
             prefix: Vec::new(),
             remaining: MAX_PROBE_VALUES,
+            uploads: uploads.cloned().unwrap_or_default(),
+            upload_target: T::accepts_upload,
         };
         if inspect && let Some(fields) = input.as_object() {
             T::inspect_input(fields, &mut probe);
@@ -93,7 +101,22 @@ impl InputProbe {
             let result = if self.json {
                 decode_detailed::<T, _>(value)
             } else {
-                decode_detailed::<T, _>(FormValue(value.clone()))
+                let position = if self.uploads.is_empty() {
+                    None
+                } else {
+                    self.prefix
+                        .iter()
+                        .try_fold(String::new(), |prefix, name| path::join(&prefix, name))
+                        .ok()
+                };
+                let value = value.clone();
+                let input = match position {
+                    Some(position) => {
+                        FormValue::with_uploads(value, &self.uploads, position, self.upload_target)
+                    }
+                    None => FormValue::new(value),
+                };
+                decode_detailed::<T, _>(input)
             };
             let Err(mut failure) = result else {
                 return;

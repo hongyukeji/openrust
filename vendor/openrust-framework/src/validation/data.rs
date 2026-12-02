@@ -44,6 +44,10 @@ impl Data {
         })
     }
 
+    pub(super) fn uploaded_files(&self) -> &BTreeMap<String, UploadedFile> {
+        &self.uploads
+    }
+
     pub(super) fn into_parts(self) -> (Value, BTreeMap<String, UploadedFile>) {
         (self.input, self.uploads)
     }

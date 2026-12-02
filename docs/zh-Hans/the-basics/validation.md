@@ -710,6 +710,24 @@ fn register() -> Result<(), RoutingError> {
 
 手动验证 multipart 时使用 `Data::from_request`。FormRequest 会自动包含上传文件。通过 `validated.file` 读取已验证的文件，支持 `attachments.0` 等点路径。JSON 视图中的文件位置表示为 null。
 
+### 类型化 multipart 字段 {#typed-multipart-fields}
+
+上传字段可以声明为 `UploadedFile`、`Option<UploadedFile>` 或 `Vec<UploadedFile>`。`Valid<T>` 执行规则后把实际上传文件交给处理器。`Request::parse` 可以只解码文件及其他字段。上传内容来自 multipart 文件分段，支持字段别名。
+
+```rust
+use openrust::{http::UploadedFile, validation::rules::File};
+
+#[openrust::input]
+#[validate(anyone)]
+struct UploadProfile {
+    #[validate(required, rule(File::default().max(1024_usize)))]
+    avatar: UploadedFile,
+    #[serde(alias = "document")]
+    resume: Option<UploadedFile>,
+    photos: Vec<UploadedFile>,
+}
+```
+
 `mimes` 和 `mimetypes` 从文件内容推断类型，`extensions` 检查客户端文件名的扩展名。内容和扩展名都有要求时可同时使用。用 `image:allow_svg` 或 `File::image(true)` 接受 SVG。`size`、`min`、`max` 和 `between` 以 KiB 计量文件大小，每 KiB 为 1,024 字节。
 
 内容检测将 JSON 对象和数组识别为 `application/json`，将 CSV 内容识别为纯文本，将空上传识别为 `application/x-empty`。需要检查客户端文件名的 CSV 扩展名时，使用 `extensions:csv`。

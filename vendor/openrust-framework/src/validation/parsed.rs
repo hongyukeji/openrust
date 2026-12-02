@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use serde::de::DeserializeOwned;
 
 use crate::{
@@ -7,7 +5,7 @@ use crate::{
     support::MessageBag,
 };
 
-use super::{Validate, ValidationException, decode_probe::InputProbe, decoded_input};
+use super::{Data, Validate, ValidationException, decode_probe::InputProbe, decoded_input};
 
 /// 可用于类型化请求读取的结构化输入。
 #[diagnostic::on_unimplemented(
@@ -21,15 +19,22 @@ impl<T: DeserializeOwned + Validate> FromInput for T {}
 impl Request {
     /// 读取类型化请求输入，解码字段而不执行授权或验证规则。
     pub async fn parse<T: FromInput>(&mut self) -> Result<T, HttpError> {
-        let input = self.input(None).await?.unwrap_or_default();
-        super::secret_paths::remember_input_secrets::<T>(self, &input);
+        let multipart;
+        let scalar;
+        let (input, uploads) = if self.media_type()? == "multipart/form-data" {
+            multipart = Data::from_request(self).await?;
+            (multipart.as_value(), Some(multipart.uploaded_files()))
+        } else {
+            scalar = self.input(None).await?.unwrap_or_default();
+            (&scalar, None)
+        };
+        super::secret_paths::remember_input_secrets::<T>(self, input);
         let json = self.has_json_content_type();
-        match decoded_input::decode_input(Cow::Owned(input), json) {
+        match decoded_input::decode_input(input, json, uploads) {
             Ok(parsed) => Ok(parsed),
             Err(first) => {
-                let input = self.input(None).await?.unwrap_or_default();
                 let mut errors = MessageBag::default();
-                for failure in InputProbe::collect::<T>(&input, json, first) {
+                for failure in InputProbe::collect::<T>(input, json, first, uploads) {
                     failure.append_to(&mut errors);
                 }
                 Err(HttpError::Validation(Box::new(

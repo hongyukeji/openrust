@@ -3,7 +3,77 @@
 use serde::de::{self, DeserializeSeed, EnumAccess, MapAccess, SeqAccess, VariantAccess, Visitor};
 use serde_json::Value;
 
-pub(super) struct FormValue(pub(super) Value);
+use std::collections::BTreeMap;
+
+use crate::http::{UPLOAD_NEWTYPE, UploadedFile, with_decoding_file};
+
+pub(super) struct FormValue<'files>(Value, Option<UploadPosition<'files>>);
+
+pub(super) type UploadTarget = fn(&[String]) -> bool;
+
+struct UploadPosition<'files> {
+    files: &'files BTreeMap<String, UploadedFile>,
+    path: String,
+    target: UploadTarget,
+}
+
+impl<'files> UploadPosition<'files> {
+    fn child(&self, key: &str) -> Option<Self> {
+        let path = super::path::join(&self.path, key).ok()?;
+        Some(Self {
+            files: self.files,
+            path,
+            target: self.target,
+        })
+    }
+}
+
+impl<'files> FormValue<'files> {
+    pub(super) fn new(value: Value) -> Self {
+        Self(value, None)
+    }
+
+    pub(super) fn with_uploads(
+        value: Value,
+        files: &'files BTreeMap<String, UploadedFile>,
+        path: String,
+        target: UploadTarget,
+    ) -> Self {
+        Self(
+            value,
+            (!files.is_empty()).then_some(UploadPosition {
+                files,
+                path,
+                target,
+            }),
+        )
+    }
+
+    fn is_optional_upload(&self) -> bool {
+        let Some(position) = self.1.as_ref() else {
+            return false;
+        };
+        if !position.files.contains_key(&position.path) {
+            return false;
+        }
+        let Ok(segments) = super::path::parse(&position.path) else {
+            return false;
+        };
+        let fields: Vec<_> = segments
+            .into_iter()
+            .map(|segment| match segment {
+                super::path::Segment::Key(field) => field,
+                super::path::Segment::Any => "*".to_owned(),
+            })
+            .collect();
+        (position.target)(&fields)
+    }
+
+    fn upload(&self) -> Option<&UploadedFile> {
+        let position = self.1.as_ref()?;
+        position.files.get(&position.path)
+    }
+}
 macro_rules! number {
     ($method:ident,$visit:ident,$ty:ty) => {
         fn $method<V: Visitor<'de>>(
@@ -21,17 +91,21 @@ macro_rules! number {
         }
     };
 }
-impl<'de> de::Deserializer<'de> for FormValue {
+impl<'de> de::Deserializer<'de> for FormValue<'_> {
     type Error = serde::de::value::Error;
     fn deserialize_any<V: Visitor<'de>>(
         self,
         visitor: V,
     ) -> std::result::Result<V::Value, Self::Error> {
         match self.0 {
-            Value::Array(values) => visitor.visit_seq(Sequence(values.into_iter())),
+            Value::Array(values) => visitor.visit_seq(Sequence {
+                items: values.into_iter().enumerate(),
+                position: self.1,
+            }),
             Value::Object(values) => visitor.visit_map(Mapping {
                 entries: values.into_iter(),
                 value: None,
+                position: self.1,
             }),
             other => other.deserialize_any(visitor).map_err(de::Error::custom),
         }
@@ -67,7 +141,7 @@ impl<'de> de::Deserializer<'de> for FormValue {
         self,
         visitor: V,
     ) -> std::result::Result<V::Value, Self::Error> {
-        if self.0.is_null() {
+        if self.0.is_null() && !self.is_optional_upload() {
             visitor.visit_none()
         } else {
             visitor.visit_some(self)
@@ -75,9 +149,16 @@ impl<'de> de::Deserializer<'de> for FormValue {
     }
     fn deserialize_newtype_struct<V: Visitor<'de>>(
         self,
-        _name: &'static str,
+        name: &'static str,
         visitor: V,
     ) -> std::result::Result<V::Value, Self::Error> {
+        if name == UPLOAD_NEWTYPE {
+            let file = self
+                .upload()
+                .cloned()
+                .ok_or_else(|| de::Error::custom("需要上传文件"))?;
+            return with_decoding_file(file, || visitor.visit_unit());
+        }
         visitor.visit_newtype_struct(self)
     }
     fn deserialize_map<V: Visitor<'de>>(
@@ -88,6 +169,7 @@ impl<'de> de::Deserializer<'de> for FormValue {
             visitor.visit_map(Mapping {
                 entries: serde_json::Map::new().into_iter(),
                 value: None,
+                position: self.1,
             })
         } else {
             self.deserialize_any(visitor)
@@ -120,36 +202,58 @@ impl<'de> de::Deserializer<'de> for FormValue {
                 return Err(de::Error::custom("表单值不是枚举名或带标签的枚举项"));
             }
         };
-        visitor.visit_enum(EnumValue { name, payload })
+        let position = if payload.is_some() {
+            self.1.as_ref().and_then(|position| position.child(&name))
+        } else {
+            None
+        };
+        visitor.visit_enum(EnumValue {
+            name,
+            payload: payload.map(|value| FormValue(value, position)),
+        })
     }
     serde::forward_to_deserialize_any! { char str string bytes byte_buf unit unit_struct seq tuple tuple_struct identifier ignored_any }
 }
-struct Sequence(std::vec::IntoIter<Value>);
-impl<'de> SeqAccess<'de> for Sequence {
+struct Sequence<'files> {
+    items: std::iter::Enumerate<std::vec::IntoIter<Value>>,
+    position: Option<UploadPosition<'files>>,
+}
+
+impl<'de> SeqAccess<'de> for Sequence<'_> {
     type Error = serde::de::value::Error;
     fn next_element_seed<T: DeserializeSeed<'de>>(
         &mut self,
         seed: T,
     ) -> std::result::Result<Option<T::Value>, Self::Error> {
-        self.0
-            .next()
-            .map(|value| seed.deserialize(FormValue(value)))
-            .transpose()
+        let Some((index, value)) = self.items.next() else {
+            return Ok(None);
+        };
+        let position = self
+            .position
+            .as_ref()
+            .and_then(|position| position.child(&index.to_string()));
+        seed.deserialize(FormValue(value, position)).map(Some)
     }
 }
-struct Mapping {
+struct Mapping<'files> {
     entries: serde_json::map::IntoIter,
-    value: Option<Value>,
+    value: Option<FormValue<'files>>,
+    position: Option<UploadPosition<'files>>,
 }
-impl<'de> MapAccess<'de> for Mapping {
+impl<'de> MapAccess<'de> for Mapping<'_> {
     type Error = serde::de::value::Error;
     fn next_key_seed<K: DeserializeSeed<'de>>(
         &mut self,
         seed: K,
     ) -> std::result::Result<Option<K::Value>, Self::Error> {
         if let Some((key, value)) = self.entries.next() {
-            self.value = Some(value);
-            seed.deserialize(FormValue(Value::String(key))).map(Some)
+            let position = self
+                .position
+                .as_ref()
+                .and_then(|position| position.child(&key));
+            self.value = Some(FormValue(value, position));
+            seed.deserialize(FormValue::new(Value::String(key)))
+                .map(Some)
         } else {
             Ok(None)
         }
@@ -158,61 +262,61 @@ impl<'de> MapAccess<'de> for Mapping {
         &mut self,
         seed: V,
     ) -> std::result::Result<V::Value, Self::Error> {
-        seed.deserialize(FormValue(
+        seed.deserialize(
             self.value
                 .take()
                 .ok_or_else(|| de::Error::custom("缺少映射值"))?,
-        ))
+        )
     }
 }
 
-struct EnumValue {
+struct EnumValue<'files> {
     name: String,
-    payload: Option<Value>,
+    payload: Option<FormValue<'files>>,
 }
-impl<'de> EnumAccess<'de> for EnumValue {
+impl<'de, 'files> EnumAccess<'de> for EnumValue<'files> {
     type Error = serde::de::value::Error;
-    type Variant = Variant;
+    type Variant = Variant<'files>;
     fn variant_seed<V: DeserializeSeed<'de>>(
         self,
         seed: V,
     ) -> std::result::Result<(V::Value, Self::Variant), Self::Error> {
-        let name = seed.deserialize(FormValue(Value::String(self.name)))?;
+        let name = seed.deserialize(FormValue::new(Value::String(self.name)))?;
         Ok((name, Variant(self.payload)))
     }
 }
-struct Variant(Option<Value>);
-impl Variant {
-    fn required(self) -> std::result::Result<Value, serde::de::value::Error> {
+struct Variant<'files>(Option<FormValue<'files>>);
+impl<'files> Variant<'files> {
+    fn required(self) -> std::result::Result<FormValue<'files>, serde::de::value::Error> {
         self.0.ok_or_else(|| de::Error::custom("缺少枚举值"))
     }
 }
-impl<'de> VariantAccess<'de> for Variant {
+impl<'de> VariantAccess<'de> for Variant<'_> {
     type Error = serde::de::value::Error;
     fn unit_variant(self) -> std::result::Result<(), Self::Error> {
         match self.0 {
             None => Ok(()),
-            Some(value) => serde::Deserialize::deserialize(FormValue(value)),
+            Some(value) => serde::Deserialize::deserialize(value),
         }
     }
     fn newtype_variant_seed<T: DeserializeSeed<'de>>(
         self,
         seed: T,
     ) -> std::result::Result<T::Value, Self::Error> {
-        seed.deserialize(FormValue(self.required()?))
+        seed.deserialize(self.required()?)
     }
     fn tuple_variant<V: Visitor<'de>>(
         self,
         _len: usize,
         visitor: V,
     ) -> std::result::Result<V::Value, Self::Error> {
-        de::Deserializer::deserialize_seq(FormValue(self.required()?), visitor)
+        de::Deserializer::deserialize_seq(self.required()?, visitor)
     }
     fn struct_variant<V: Visitor<'de>>(
         self,
         _fields: &'static [&'static str],
         visitor: V,
     ) -> std::result::Result<V::Value, Self::Error> {
-        de::Deserializer::deserialize_map(FormValue(self.required()?), visitor)
+        de::Deserializer::deserialize_map(self.required()?, visitor)
     }
 }

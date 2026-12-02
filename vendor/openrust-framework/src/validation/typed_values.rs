@@ -102,11 +102,11 @@ pub(super) fn normalize_value<T: DeserializeOwned + Serialize>(value: Value) -> 
         Some(1) => Some("1"),
         _ => None,
     };
-    T::deserialize(FormValue(value))
+    T::deserialize(FormValue::new(value))
         .ok()
         .and_then(|value| serde_json::to_value(value).ok())
         .or_else(|| {
-            let value = T::deserialize(FormValue(Value::from(boolean?))).ok()?;
+            let value = T::deserialize(FormValue::new(Value::from(boolean?))).ok()?;
             serde_json::to_value(value).ok().filter(Value::is_boolean)
         })
 }
