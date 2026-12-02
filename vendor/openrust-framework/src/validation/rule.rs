@@ -92,8 +92,7 @@ pub(super) enum Kind {
     UuidVersion(String),
     In(Vec<String>),
     NotIn(Vec<String>),
-    OneOf(Vec<Value>),
-    NotOneOf(Vec<Value>),
+    Choices(super::typed_values::Choices),
     InArray(String),
     Distinct {
         strict: bool,
@@ -239,7 +238,7 @@ impl Rule {
     }
     /// 接受与允许值类型和值一致的已解码字段。
     pub fn one_of<T: Into<Value>>(values: impl IntoIterator<Item = T>) -> Self {
-        Self::new(Kind::OneOf(values.into_iter().map(Into::into).collect()))
+        super::typed_values::Choices::exact(values.into_iter().map(Into::into).collect(), false)
     }
     pub fn not_in<T: Into<Value>>(values: impl IntoIterator<Item = T>) -> super::rules::NotIn {
         super::rules::NotIn::new(values)

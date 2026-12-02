@@ -74,6 +74,7 @@ pub mod __private {
     };
     use std::marker::PhantomData;
 
+    pub use super::super::typed_values::ChoiceField;
     pub use serde;
     pub use serde::Serialize;
     pub use serde_json::Map;

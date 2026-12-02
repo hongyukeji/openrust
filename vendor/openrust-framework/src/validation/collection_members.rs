@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use indexmap::{IndexMap, IndexSet};
 use serde::{Serialize, de::DeserializeOwned};
 
-use super::{Rule, Sometimes, Value, form_value::FormValue, nested_input::FieldInput, rule::Kind};
+use super::{
+    Rule, Sometimes, Value, nested_input::FieldInput, rule::Kind, typed_values::normalize_value,
+};
 
 /// 供派生规则取得集合的成员类型。
 pub trait CollectionInput {
@@ -64,7 +66,7 @@ where
 {
     let expected = expected
         .into_iter()
-        .map(normalize_member::<C::Item>)
+        .map(normalize_value::<C::Item>)
         .collect();
     Rule::new(Kind::TypedMembers { expected, contains })
 }
@@ -85,21 +87,6 @@ impl<C> CollectionDistinct for &FieldInput<C> {
     fn distinct_rule(&self) -> Rule {
         Rule::distinct_items()
     }
-}
-
-fn normalize_member<T: DeserializeOwned + Serialize>(value: Value) -> Option<Value> {
-    let boolean = match value.as_i64() {
-        Some(0) => Some("0"),
-        Some(1) => Some("1"),
-        _ => None,
-    };
-    T::deserialize(FormValue(value))
-        .ok()
-        .and_then(|value| serde_json::to_value(value).ok())
-        .or_else(|| {
-            let value = T::deserialize(FormValue(Value::from(boolean?))).ok()?;
-            serde_json::to_value(value).ok().filter(Value::is_boolean)
-        })
 }
 
 pub(super) fn members(value: &Value) -> Option<impl Iterator<Item = &Value>> {

@@ -1870,16 +1870,15 @@ impl Validator {
                 };
                 (!rule.passes(value)).then(|| rule.name())
             }
-            (Kind::OneOf(values) | Kind::NotOneOf(values), Some(value))
-                if values.contains(value) == matches!(rule, Kind::NotOneOf(_)) =>
-            {
-                let key = if matches!(rule, Kind::NotOneOf(_)) {
+            (Kind::Choices(choices), Some(value)) if !choices.passes(value) => {
+                let key = if choices.excluded {
                     "validation.not_in"
                 } else {
                     "validation.in"
                 };
                 let mut failure = RuleFailure::new(key);
-                let choices = values
+                let choices = choices
+                    .values
                     .iter()
                     .map(|value| self.display_value(attribute, Some(value)))
                     .collect::<Vec<_>>();

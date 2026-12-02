@@ -190,6 +190,7 @@ pub use numeric_rule::{DecimalBound, IntoRuleNumber, NativeBound};
 mod standard_rules;
 mod temporal_rule;
 mod text_rule;
+mod typed_values;
 pub(crate) use standard_rules::regex as compile_regex;
 
 /// 拥有回调的 Rust 适配，避免表单在验证期间的重复可变借用。

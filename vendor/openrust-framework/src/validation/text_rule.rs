@@ -87,7 +87,7 @@ impl Rule {
 
     /// 拒绝与候选值类型和值一致的字段。
     pub fn not_one_of<T: Into<Value>>(values: impl IntoIterator<Item = T>) -> Self {
-        Self::new(Kind::NotOneOf(values.into_iter().map(Into::into).collect()))
+        super::typed_values::Choices::exact(values.into_iter().map(Into::into).collect(), true)
     }
 }
 

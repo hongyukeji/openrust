@@ -903,9 +903,14 @@ fn declared_rule(
                 return Err(content.error("规则至少需要一个候选值"));
             }
             let choices = choices.iter();
-            quote!(::openrust::validation::Rule::#rule([
-                #(::openrust::validation::Value::from(#choices)),*
-            ]))
+            let excluded = rule == "not_one_of";
+            quote!({
+                use ::openrust::validation::__private::ChoiceField as _;
+                (&::openrust::validation::__private::FieldInput::<#ty>::NEW).choice_rule(
+                    ::std::vec![#(::openrust::validation::Value::from(#choices)),*],
+                    #excluded,
+                )
+            })
         }
         "starts_with" | "ends_with" | "doesnt_start_with" | "doesnt_end_with" | "date_format" => {
             let content;

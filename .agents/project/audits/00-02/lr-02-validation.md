@@ -307,3 +307,11 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 旧版分支的校验实现未找到可复用的类型化宏。保留现有 `Rule::required_if(bool_or_callback)`、`required_unless`、`prohibited_if` 及 PHP 字符串的条件解释。固定 Rust 的同名双参数程序化构造器和已解码字段的专用比较（如 f32 及日期）继续按公开契约核对。
 
 59 项测试通过，含独立提取并运行的三语示例，以及 ForEach、DataAware／ValidatorAware、邮件扩展模式和动态条件现有消费者。旧 HTTP 条件文案夹具缺少语言配置，复验时为该夹具显式配置英语。用实际 MySQL 8.4.13 复验写连接和 ForEach 通配列，容器已回收。实际根应用 Artisan 路由列表、范围格式、目标 Clippy（沿用既有基线例外）、宏包全目标严格 Clippy、三语构建和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-declared-conditions/`。
+
+## 类型化候选值
+
+对照固定 Laravel Rust v0.1.3 Validation「Text and choices」与 `Decoded::matches_choice`。现有程序化 `Rule::one_of` 与 `Rule::not_one_of` 保留 JSON 类型和值的严格比较。声明中的文本候选使用输入类型的 Serde 解码，复用集合成员的已有表单解码。整数等价十进制和 f32 舍入纳入比较，字符串逐字保留。原始 JSON 标量按固定规则转换为显示文本，保留整数精度。不能进行拥有式解码的类型沿用严格比较。旧版分支未提供可直接复用的类型化候选实现。
+
+父提交的真实 HTTP 对合法整数、布尔、UUID 和 f32 候选返回 422。修复后，带前导零的整数候选、布尔词、f32、UUID 大小写、枚举的 Serde 名、字符串前导零和原始标量都按实际 JSON／表单测试通过，并核对拒绝候选的 422 键。42 项测试通过，含三语示例 3 项和原有程序化严格比较消费者。独占 MySQL 8.4.13 验证写连接通过，容器已回收。隔离根应用及夹具 Artisan、范围格式、目标 Clippy（沿用既有基线例外）、宏包全目标严格 Clippy、三语站点构建和 12 项浏览器检查通过。
+
+程序化入口仍与固定 Rust 的通用文本候选契约有差异。其他序列化成文本的精确数值类型和自定义解码类型随各编解码器逐项核对。证据位于 `target/tmp/lr02-typed-choices/`。

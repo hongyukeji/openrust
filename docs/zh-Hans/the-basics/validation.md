@@ -331,7 +331,7 @@ struct ReserveTickets {
 
 ### 文本、选项与位数 {#typed-text-rules}
 
-可在类型化输入上直接声明文本规则。位数规则统计 ASCII 数字。需要保留前导零时 使用 `String`。`same` 和 `different` 与所在对象中被引用字段的解码值比较。`not_one_of` 拒绝类型和值与候选项都相同的输入。
+可在类型化输入上直接声明文本规则。位数规则统计 ASCII 数字。需要保留前导零时 使用 `String`。`same` 和 `different` 与所在对象中被引用字段的解码值比较。输入声明中的 `one_of` 和 `not_one_of` 按字段类型解释文本候选。例如 `"02"` 匹配整数 `2`，`"on"` 匹配 `true`。字符串逐字比较，保留前导零并区分大小写。程序化 `Rule::one_of` 和 `Rule::not_one_of` 对传入的 JSON 值按类型和值比较。
 
 ```rust
 #[openrust::input]
@@ -345,6 +345,17 @@ struct UserProfile {
     pin: String,
     #[validate(same(pin))]
     repeat: String,
+}
+```
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct JobOptions {
+    #[validate(one_of("02", "04"))]
+    attempts: u32,
+    #[validate(not_one_of("off"))]
+    enabled: bool,
 }
 ```
 

@@ -331,7 +331,7 @@ struct ReserveTickets {
 
 ### 文字、選項與位數 {#typed-text-rules}
 
-可在型別化輸入上直接宣告文字規則。位數規則計算 ASCII 數字。需要保留前置零時使用 `String`。`same` 和 `different` 與所在物件中被引用欄位的解碼值比較。`not_one_of` 拒絕型別和值與候選項都相同的輸入。
+可在型別化輸入上直接宣告文字規則。位數規則計算 ASCII 數字。需要保留前置零時使用 `String`。`same` 和 `different` 與所在物件中被引用欄位的解碼值比較。輸入宣告中的 `one_of` 和 `not_one_of` 依欄位型別解讀文字候選。例如 `"02"` 匹配整數 `2`，`"on"` 匹配 `true`。字串逐字比較，保留前置零並區分大小寫。程式化 `Rule::one_of` 和 `Rule::not_one_of` 對傳入的 JSON 值依型別和值比較。
 
 ```rust
 #[openrust::input]
@@ -345,6 +345,17 @@ struct UserProfile {
     pin: String,
     #[validate(same(pin))]
     repeat: String,
+}
+```
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct JobOptions {
+    #[validate(one_of("02", "04"))]
+    attempts: u32,
+    #[validate(not_one_of("off"))]
+    enabled: bool,
 }
 ```
 
