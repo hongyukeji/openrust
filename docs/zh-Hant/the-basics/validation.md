@@ -563,7 +563,7 @@ struct ModelLookup {
     #[serde(alias = "selected")]
     #[validate(exists(Category::ID, filter = Conditions::default().r#where("active", "=", 1)))]
     category_id: Option<u32>,
-    #[validate(required, unique(Category::LABEL))]
+    #[validate(required, unique(Category::LABEL).message("Choose another :attribute."))]
     label: String,
     #[validate(bail, max_items(4), each(exists(Category::ID)))]
     tags: Vec<i32>,
@@ -577,11 +577,13 @@ use openrust::validation::{Rule, Rules};
 
 fn category_rules() -> Rules {
     Rules::new()
-        .field("model", [Rule::exists_column(Category::ID)])
-        .field("unique", [Rule::unique_column(Category::LABEL)])
+        .field("model", [Rule::exists_column(Category::ID).message("No model matches :attribute.")])
+        .field("unique", [Rule::unique_column(Category::LABEL).message(":Attribute is already used here.")])
         .field("default", [Rule::exists_in::<u32>("typed_default_categories", "id")])
 }
 ```
+
+兩個建構器都支援 `.message(...)` 覆蓋查詢無符合資料或重複時的提示。輸入型別錯誤沿用自己的提示。
 
 #### 排除正在更新的資料列 {#unique-ignore-row}
 

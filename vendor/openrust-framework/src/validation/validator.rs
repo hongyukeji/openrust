@@ -1994,11 +1994,14 @@ impl Validator {
                     .target
                     .request_filters(request.as_deref(), "exists")
                     .await?;
-                (!self
+                let valid = self
                     .presence()?
                     .exists(&rule.target, &column, &value, filters)
-                    .await?)
-                    .then_some("exists")
+                    .await?;
+                return Ok((!valid)
+                    .then(|| rule.target.lookup_failure("exists"))
+                    .into_iter()
+                    .collect());
             }
             (Kind::Unique(rule), Some(value)) => {
                 let value = match rule.target.input(value) {
@@ -2018,11 +2021,14 @@ impl Validator {
                     .target
                     .request_filters(request.as_deref(), "unique")
                     .await?;
-                (!self
+                let valid = self
                     .presence()?
                     .unique(rule, &column, &value, &self.data, exclude, filters)
-                    .await?)
-                    .then_some("unique")
+                    .await?;
+                return Ok((!valid)
+                    .then(|| rule.target.lookup_failure("unique"))
+                    .into_iter()
+                    .collect());
             }
             (Kind::Custom(rule), Some(value)) => {
                 let context = RuleContext {

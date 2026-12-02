@@ -643,18 +643,18 @@ impl Rule {
 
     /// 按指定 Rust 类型在默认连接的表中查询。
     pub fn exists_in<T: DeserializeOwned + Serialize + 'static>(
-        table: &str,
-        column: &str,
+        table: impl AsRef<str>,
+        column: impl AsRef<str>,
     ) -> Exists {
-        Exists::typed_table::<T>(table, column)
+        Exists::typed_table::<T>(table.as_ref(), column.as_ref())
     }
 
     /// 按指定 Rust 类型验证默认连接中没有重复的值。
     pub fn unique_in<T: DeserializeOwned + Serialize + 'static>(
-        table: &str,
-        column: &str,
+        table: impl AsRef<str>,
+        column: impl AsRef<str>,
     ) -> Unique {
-        Unique::typed_table::<T>(table, column)
+        Unique::typed_table::<T>(table.as_ref(), column.as_ref())
     }
 
     pub fn data_aware<R: ValidationRule + crate::contracts::validation::DataAwareRule + 'static>(

@@ -11,7 +11,7 @@ use crate::database::{
 use crate::http::{HttpError, HttpFuture, Request};
 
 use crate::validation::{
-    ValidationError, ValidationResult,
+    RuleFailure, ValidationError, ValidationResult,
     database_request::{missing_request, request_error},
     typed_values::normalize_value,
 };
@@ -60,6 +60,7 @@ pub(in crate::validation) struct DatabaseRule {
     conditions: Vec<Condition>,
     request_filters: Vec<RequestFilter>,
     decoder: Option<ScalarDecoder>,
+    pub(super) message: Option<Arc<str>>,
 }
 
 impl DatabaseRule {
@@ -76,6 +77,7 @@ impl DatabaseRule {
             conditions: Vec::new(),
             request_filters: Vec::new(),
             decoder: None,
+            message: None,
         }
     }
 
@@ -87,6 +89,7 @@ impl DatabaseRule {
             conditions: Vec::new(),
             request_filters: Vec::new(),
             decoder: None,
+            message: None,
         }
     }
 
@@ -98,6 +101,7 @@ impl DatabaseRule {
             conditions: Vec::new(),
             request_filters: Vec::new(),
             decoder: None,
+            message: None,
         }
     }
 
@@ -126,6 +130,15 @@ impl DatabaseRule {
 
     pub(in crate::validation) fn is_typed(&self) -> bool {
         self.decoder.is_some()
+    }
+
+    pub(in crate::validation) fn lookup_failure(&self, rule: &str) -> RuleFailure {
+        if let Some(template) = &self.message {
+            let mut failure = RuleFailure::new(template.as_ref());
+            failure.translated = true;
+            return failure;
+        }
+        RuleFailure::new(format!("validation.{rule}"))
     }
 
     pub(super) fn push_request_filter(
@@ -337,6 +350,12 @@ macro_rules! database_conditions {
         /// 追加查询构造器生成的过滤条件。
         pub fn filter(self, conditions: Conditions) -> Self {
             self.using(move |_| conditions.clone())
+        }
+
+        /// 覆盖数据库未找到或已占用的提示。字段的类型错误使用自身的提示。
+        pub fn message(mut self, message: impl Into<std::sync::Arc<str>>) -> Self {
+            self.target.message = Some(message.into());
+            self
         }
 
         /// 从本次请求生成查询条件。可以先读取请求信息，再把拥有所有权的数据带入 Future。

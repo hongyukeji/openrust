@@ -109,7 +109,7 @@ struct ModelLookup {
     #[serde(alias = "selected")]
     #[validate(exists(Category::ID, filter = active()))]
     category_id: Option<u32>,
-    #[validate(required, unique(Category::LABEL))]
+    #[validate(required, unique(Category::LABEL).message("Choose another :attribute."))]
     label: String,
     #[validate(bail, max_items(4), each(exists(Category::ID)))]
     tags: Vec<i32>,
@@ -121,21 +121,35 @@ async fn model_lookup(Valid(input): Valid<ModelLookup>) -> Json<Value> {
 
 fn model_builders(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let rules = Rules::new()
-            .field("model", [Rule::exists_column(Category::UNSIGNED_ID)])
-            .field(
-                "default",
-                [Rule::exists_in::<u32>("typed_default_categories", "id")],
-            )
-            .field("unique", [Rule::unique_column(Category::LABEL)])
-            .field(
-                "format",
-                [Rule::exists_in::<i64>("typed_table_does_not_exist", "id")],
-            )
-            .field(
-                "unique_format",
-                [Rule::unique_in::<i64>("typed_table_does_not_exist", "id")],
-            );
+        let rules =
+            Rules::new()
+                .field(
+                    "model",
+                    [Rule::exists_column(Category::UNSIGNED_ID)
+                        .message("No model matches :attribute.")],
+                )
+                .field(
+                    "default",
+                    [Rule::exists_in::<u32>(
+                        String::from("typed_default_categories"),
+                        String::from("id"),
+                    )],
+                )
+                .field(
+                    "unique",
+                    [Rule::unique_column(Category::LABEL)
+                        .message(":Attribute is already used here.")],
+                )
+                .field(
+                    "format",
+                    [Rule::exists_in::<i64>("typed_table_does_not_exist", "id")
+                        .message("This only applies to lookup failures.")],
+                )
+                .field(
+                    "unique_format",
+                    [Rule::unique_in::<i64>("typed_table_does_not_exist", "id")
+                        .message("This only applies to duplicate rows.")],
+                );
         request.validate(RuleSet::try_from(rules)?).await?;
         Response::json(StatusCode::OK, json!({"verified":true}))
     })
@@ -245,6 +259,7 @@ async fn typed_model_columns_bind_values_on_the_models_named_connection() {
             BTreeSet::from(["selected", "label", "tags.1"]),
             "{body}"
         );
+        assert_eq!(body["errors"]["label"][0], "Choose another label.");
     }
 
     for response in [
@@ -266,26 +281,42 @@ async fn typed_model_columns_bind_values_on_the_models_named_connection() {
     ] {
         assert_eq!(response.status(), 200, "{}", response.text().await.unwrap());
     }
-    for (payload, key) in [
-        (json!({"model":u64::MAX}), "model"),
-        (json!({"model":[1]}), "model"),
-        (json!({"format":"not an integer"}), "format"),
-        (json!({"unique_format":"not an integer"}), "unique_format"),
-        (json!({"default":"eight"}), "default"),
-        (json!({"unique":"taken"}), "unique"),
+    for (payload, key, expected) in [
+        (
+            json!({"model":u64::MAX}),
+            "model",
+            "No model matches model.",
+        ),
+        (
+            json!({"model":[1]}),
+            "model",
+            "The model field must be an integer.",
+        ),
+        (
+            json!({"format":"not an integer"}),
+            "format",
+            "The format field must be an integer.",
+        ),
+        (
+            json!({"unique_format":"not an integer"}),
+            "unique_format",
+            "The unique format field must be an integer.",
+        ),
+        (
+            json!({"default":"eight"}),
+            "default",
+            "The default field must be an integer.",
+        ),
+        (
+            json!({"unique":"taken"}),
+            "unique",
+            "Unique is already used here.",
+        ),
     ] {
         let response = post("builders").json(&payload).send().await.unwrap();
         assert_eq!(response.status(), 422);
         let body: Value = response.json().await.unwrap();
-        assert!(body["errors"][key].is_array(), "{body}");
-        if key.ends_with("format") {
-            assert!(
-                body["errors"][key][0]
-                    .as_str()
-                    .unwrap()
-                    .ends_with("must be an integer.")
-            );
-        }
+        assert_eq!(body["errors"][key][0], expected, "{body}");
     }
     let missing = post("builders")
         .json(&json!({"format":1}))
