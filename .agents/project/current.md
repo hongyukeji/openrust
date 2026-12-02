@@ -69,6 +69,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 TestApp 可启用流错误捕获，验证部分正文、未确认错误和大小／时间上限。[失败的响应流](audits/00-02/lr-02-http-testing.md#失败的响应正文流)
 - LR-02 的 TestResponse 可借用视图自身 JSON 数据，类型断言覆盖模型、集合及旧快照兼容。[视图数据](audits/00-02/lr-02-http-testing.md#借用视图的-json-数据)
 - LR-02 的 TestResponse 通过实际路由核对处理器重定向和签名，覆盖歧义、错误参数和到期。[处理器重定向](audits/00-02/lr-02-http-testing.md#按处理器断言重定向)
+- LR-02 的字符串 Cookie 与附件名称断言已通过真实内核，覆盖加密、到期和 Unicode 文件名；保留原有可选值调用。[Cookie 与附件](audits/00-02/lr-02-http-testing.md#cookie-与下载名称断言)
 - LR-02 的密码策略可在应用注册并按字段覆盖，当前密码声明通过真实 bcrypt 和命名守卫复验。[密码策略](audits/00-02/lr-02-validation.md#类型化密码策略声明)
 - LR-02 的 `hash::Password` 通过脱敏、bcrypt、字节边界和 JSON／表单旧输入验收，保护确认、别名和集合字段。[密码输入](audits/00-02/lr-02-validation.md#密码输入类型字节限制和旧输入)
 - LR-02 的程序化密码规则已通过真实 HTTP 的早停、别名及集合旧输入核对。[程序化密码规则](audits/00-02/lr-02-validation.md#程序化密码规则的旧输入)

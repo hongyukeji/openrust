@@ -52,7 +52,18 @@ async fn inspect_health_response() -> Result<(), Box<dyn std::error::Error + Sen
 
 ## Response Assertions
 
-Use `assert_json_path` for dot paths, `assert_json_structure` for nested/wildcard structure, and `assert_json_validation_errors` for keys in the JSON `errors` object. `assert_redirect`, `assert_session_has`, and `assert_download` inspect actual response and session state. `assert_cookie` decrypts and validates framework encrypted string cookies when an expected value is supplied; use `assert_plain_cookie` for unencrypted cookies. PHP cookie unserialization and the full set of optional PHP assertion arguments are not provided. Each failed assertion panics with the mismatched value or missing key.
+Use `assert_json_path` for dot paths, `assert_json_structure` for nested/wildcard structure, and `assert_json_validation_errors` for keys in the JSON `errors` object. `assert_redirect`, `assert_session_has`, and `assert_download` inspect actual response and session state. PHP cookie unserialization and the full set of optional PHP assertion arguments are not provided. Each failed assertion panics with the mismatched value or missing key.
+
+### Cookie and download assertions {#cookies-and-downloads}
+
+Pass the expected text directly. The cookie assertion checks that the response sets an active cookie. It reads the decrypted value when the framework can decrypt it, and otherwise reads the plain value. The download assertion reads the exact attachment name, preferring the UTF-8 `filename*` parameter.
+
+```rust
+response.assert_cookie("preferences", "Ada Lovelace");
+download.assert_download("报告 7; \"final\".csv");
+```
+
+Existing optional arguments remain available. `assert_cookie(name, Some(text))` explicitly checks decryption, and `assert_download(Some(text))` checks the first filename parameter. Use `None` for presence-only checks. For an owned string in the optional form, pass `Some(text.as_str())`.
 
 ## Status and body assertions
 

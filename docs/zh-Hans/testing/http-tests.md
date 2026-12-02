@@ -52,7 +52,18 @@ async fn inspect_health_response() -> Result<(), Box<dyn std::error::Error + Sen
 
 ## 响应断言
 
-`assert_json_path` 检查点路径，`assert_json_structure` 检查嵌套或通配结构，`assert_json_validation_errors` 检查 JSON `errors` 对象中的字段。`assert_redirect`、`assert_session_has`、`assert_download` 检查实际响应及会话状态。`assert_cookie` 在传入预期值时解密并验证框架加密的字符串 Cookie；未加密 Cookie 使用 `assert_plain_cookie`。不提供 PHP Cookie 反序列化及 PHP 断言的全部可选参数。断言失败会通过 panic 显示不匹配的值或缺少的键。
+`assert_json_path` 检查点路径，`assert_json_structure` 检查嵌套或通配结构，`assert_json_validation_errors` 检查 JSON `errors` 对象中的字段。`assert_redirect`、`assert_session_has`、`assert_download` 检查实际响应及会话状态。不提供 PHP Cookie 反序列化及 PHP 断言的全部可选参数。断言失败会通过 panic 显示不匹配的值或缺少的键。
+
+### Cookie 和下载断言 {#cookies-and-downloads}
+
+直接传入预期字符串。Cookie 断言检查响应设置了有效的 Cookie，能解密时使用解密后的值，否则使用明文。下载断言读取附件的实际文件名，优先使用 UTF-8 的 `filename*` 参数。
+
+```rust
+response.assert_cookie("preferences", "Ada Lovelace");
+download.assert_download("报告 7; \"final\".csv");
+```
+
+现有可选参数仍可使用。`assert_cookie(name, Some(text))` 显式校验解密结果，`assert_download(Some(text))` 检查首个文件名参数。`None` 用于只检查是否存在。可选参数中的 `String` 值用 `Some(text.as_str())` 传入。
 
 ## 状态与正文断言
 

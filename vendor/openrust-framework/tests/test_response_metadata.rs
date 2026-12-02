@@ -524,10 +524,18 @@ async fn cookie_expiration_checks_past_future_session_and_missing_cookies() {
     response
         .assert_cookie_present("protected")
         .assert_cookie_present("session")
-        .assert_cookie_present("renewed");
+        .assert_cookie_present("renewed")
+        .assert_cookie("protected", "private")
+        .assert_cookie("preferences", "Ada Lovelace")
+        .assert_cookie("quoted-name", &String::from("Ada Lovelace"))
+        .assert_cookie("renewed", "x")
+        .assert_cookie("protected", Some("private"));
     for name in ["old", "gone", "deleted", "overridden", "absent"] {
         fails(&response, |response| {
             response.assert_cookie_present(name);
+        });
+        fails(&response, |response| {
+            response.assert_cookie(name, "x");
         });
     }
     response
@@ -869,10 +877,23 @@ fn encoding(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>
 }
 fn download_response(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
-        let header = match request.route("mode").unwrap() {
+        let mode = request.route("mode").unwrap();
+        if mode == "generated" {
+            return Response::download(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/reference/json-schema.json"),
+                Some("报告 7; \"final\".csv"),
+                http::HeaderMap::new(),
+                "attachment",
+            )
+            .await;
+        }
+        let header = match mode {
             "quoted" => "attachment; filename = 'report.csv' ; size=6",
             "later" => "attachment; size=6; filename=report.csv",
             "encoded" => "attachment; filename*=UTF-8''report.csv",
+            "quoted-pair" => "Attachment; filename=\"report; \\\"quoted\\\".csv\"",
+            "fallback" => "attachment; filename*=ISO-8859-1''%E9.csv; filename=report.csv",
             "unicode" => "attachment; filename='报告.csv'",
             "inline" => "inline; filename=report.csv",
             _ => "attachment",
@@ -906,9 +927,25 @@ async fn download_assertions_require_the_fixed_first_filename_parameter() {
             response.assert_download(Some("report.csv"));
         });
     }
+    for (mode, filename) in [
+        ("later", "report.csv"),
+        ("encoded", "report.csv"),
+        ("fallback", "report.csv"),
+        ("quoted-pair", "report; \"quoted\".csv"),
+        ("generated", "报告 7; \"final\".csv"),
+    ] {
+        let response = app.get(&format!("/api/download/{mode}")).await.unwrap();
+        response.assert_ok().assert_download(filename);
+        fails(&response, |response| {
+            response.assert_download("other.csv");
+        });
+    }
     let inline = app.get("/api/download/inline").await.unwrap();
     fails(&inline, |response| {
         response.assert_download(None);
+    });
+    fails(&inline, |response| {
+        response.assert_download("report.csv");
     });
 }
 

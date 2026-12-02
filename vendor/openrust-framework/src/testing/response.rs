@@ -253,7 +253,23 @@ impl TestResponse {
             .into_owned()
     }
     #[track_caller]
-    pub fn assert_cookie(&self, name: &str, expected: Option<&str>) -> &Self {
+    pub fn assert_cookie<'a>(
+        &self,
+        name: &str,
+        expected: impl Into<ResponseTextExpectation<'a>>,
+    ) -> &Self {
+        let expected = match expected.into() {
+            ResponseTextExpectation::Exact(expected) => {
+                self.assert_cookie_present(name);
+                assert!(
+                    self.cookie(name).as_deref() == Some(expected),
+                    "Cookie {name} 不匹配{}",
+                    self.response_diagnostic()
+                );
+                return self;
+            }
+            ResponseTextExpectation::Optional(expected) => expected,
+        };
         let cookie = self.cookie_value(name);
         if let Some(expected) = expected {
             let encrypter = self.encrypter.as_ref().unwrap_or_else(|| {
@@ -292,11 +308,26 @@ impl TestResponse {
         self
     }
     #[track_caller]
-    pub fn assert_download(&self, filename: Option<&str>) -> &Self {
+    pub fn assert_download<'a>(&self, filename: impl Into<ResponseTextExpectation<'a>>) -> &Self {
         let disposition = self
             .headers
             .get("content-disposition")
             .map_or(&[][..], |value| value.as_bytes());
+        let filename = match filename.into() {
+            ResponseTextExpectation::Exact(expected) => {
+                let actual = std::str::from_utf8(disposition)
+                    .ok()
+                    .and_then(attachment_filename);
+                assert_eq!(
+                    actual.as_deref(),
+                    Some(expected),
+                    "附件下载名称不匹配{}",
+                    self.response_diagnostic()
+                );
+                return self;
+            }
+            ResponseTextExpectation::Optional(filename) => filename,
+        };
         let trim_token = |token| {
             std::str::from_utf8(token)
                 .ok()
@@ -1080,6 +1111,75 @@ impl TestResponse {
         }
         self
     }
+}
+
+/// 要断言的响应文本。直接字符串使用当前断言约定。
+pub enum ResponseTextExpectation<'a> {
+    Exact(&'a str),
+    Optional(Option<&'a str>),
+}
+
+impl<'a> From<&'a str> for ResponseTextExpectation<'a> {
+    fn from(value: &'a str) -> Self {
+        Self::Exact(value)
+    }
+}
+
+impl<'a> From<&'a String> for ResponseTextExpectation<'a> {
+    fn from(value: &'a String) -> Self {
+        Self::Exact(value.as_str())
+    }
+}
+
+impl<'a> From<Option<&'a str>> for ResponseTextExpectation<'a> {
+    fn from(value: Option<&'a str>) -> Self {
+        Self::Optional(value)
+    }
+}
+
+fn attachment_filename(disposition: &str) -> Option<String> {
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut parts = disposition.split(|ch| {
+        if escaped {
+            escaped = false;
+        } else if quoted && ch == '\\' {
+            escaped = true;
+        } else if ch == '"' {
+            quoted = !quoted;
+        }
+        ch == ';' && !quoted
+    });
+    if !parts.next()?.trim().eq_ignore_ascii_case("attachment") {
+        return None;
+    }
+
+    let mut fallback = None;
+    for (key, value) in parts.filter_map(|part| part.split_once('=')) {
+        let key = key.trim();
+        let value = value.trim();
+        if key.eq_ignore_ascii_case("filename*")
+            && let Some((encoding, text)) = value.split_once('\'')
+            && encoding.eq_ignore_ascii_case("utf-8")
+            && let Some((_, text)) = text.split_once('\'')
+            && let Ok(text) = percent_encoding::percent_decode_str(text).decode_utf8()
+        {
+            return Some(text.into_owned());
+        }
+        if key.eq_ignore_ascii_case("filename") && fallback.is_none() {
+            fallback = Some(value);
+        }
+    }
+    let filename = fallback?;
+    let Some(value) = filename.strip_prefix('"') else {
+        return Some(filename.to_owned());
+    };
+    let mut chars = value.strip_suffix('"')?.chars();
+    let mut name = String::new();
+    while let Some(ch) = chars.next() {
+        name.push(if ch == '\\' { chars.next()? } else { ch });
+    }
+    Some(name)
 }
 
 /// 响应头的预期文本；None 仅检查响应头存在。

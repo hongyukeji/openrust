@@ -32,7 +32,7 @@ pub use facade_spy::{FacadeSpy, ReceivedCalls};
 pub use redirect_assertions::RedirectRoute;
 #[doc(hidden)]
 pub use redirect_assertions::{ByHandler, ByName};
-pub use response::{ContentValues, HeaderExpectation, TestResponse};
+pub use response::{ContentValues, HeaderExpectation, ResponseTextExpectation, TestResponse};
 pub use response_metadata::{ResponseOffset, ViewExpectation};
 pub use session_assertions::SessionExpectation;
 pub use time::Wormhole;

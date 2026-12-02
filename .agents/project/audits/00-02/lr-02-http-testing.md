@@ -75,3 +75,9 @@
 对照固定 Laravel Rust v0.1.3 Testing「Redirect assertions」。`assert_redirect_to_route(handler, params)` 使用已登记处理器的类型标识和当前响应的 URL 生成器。保留原来按路由名传参的语义。按处理器检查签名的入口为 `assert_redirect_to_signed_handler(handler, params)`，复用真实签名校验、应用时钟及目标比较。旧 `assert_redirect_to_signed_route(name, params, absolute)` 保留显式绝对／相对模式。Rust 同一个固有方法只接受一个参数数量，两个签名各保留清晰入口。
 
 59 项回归通过，覆盖绝对与相对 Location、处理器缺失和重复注册、路由参数不符、签名有效及到期、原有名称和动作断言、签名回访、现有重定向和三语示例。真实 TCP 的处理器 URL 测试覆盖签名链接与 Artisan 命令。独立根应用的 Artisan、GET/HEAD `/up` 与 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-redirect-handler/`。
+
+## Cookie 与下载名称断言
+
+对照固定 Laravel Rust v0.1.3 的 TestResponse Cookie 与下载断言。新增 `assert_cookie(name, &str)` 和 `assert_download(&str)` 调用形式。直接传字符串时，Cookie 必须由当前响应写入且有效，值经现有 Cookie 与加密读取机制取得。下载断言从实际附件响应解析名称，优先采用有效的 UTF-8 `filename*`，并识别引号中的分号和转义。原有 `Some(&str)` 和 `None` 调用延续各自的值校验与存在性语义，`assert_plain_cookie` 保持原入口。
+
+默认组合 68 项通过。路由缓存部署子夹具由父测试启动，直接运行标记为忽略。另有 Sanctum 21 项和从三语文档提取执行的 3 项通过。真实内核覆盖加密、明文、有时效及移除的 Cookie，以及实际文件下载、Unicode 名称、内联响应和错误名称。实际 Artisan 路由列表、根应用 GET 与 HEAD `/up`、SIGINT 退出 0、范围严格 Clippy、三语站点锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-cookie-download-assertions/`。
