@@ -14,7 +14,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 
 - 2026-11-27 Windows 接续完成 Controllers 固定教程 30 节。默认嵌套关系推断、中间件与授权属性、单例、多服务注入和生成器的实际验收见[控制器账本](audits/controllers-tutorial/README.md)。
 
-- 可选 `tinker` 已通过 Linux AMD64 Release 的命令发现、真实 Evcxr 启动、跨输入状态和历史保存验收。Linux Release 的默认工作区已通过隔离应用适配层验证容器与 Facade 的单例身份和跨输入 SQLite 事务。Linux 伪终端与 Windows x64 低优化构建的原生 ConPTY 均验证了正式 Artisan 入口在 Ctrl+C 后继续求值。Windows 默认工作区已通过本地补丁、预载、历史、清理和普通表达式单次求值验收，显式工作区已通过模型事务与中断验收。Windows 默认工作区模型、Windows 标准 Release 和正式应用适配入口仍待验收。[Tinker 接续计划](plans/tinker-native-repl.md) · [开发者使用说明](../../docs/zh-Hans/digging-deeper/artisan.md#tinker)
+- 可选 `tinker` 已通过 Linux AMD64 Release 的命令发现、真实 Evcxr 启动、跨输入状态和历史保存验收。Linux Release 的默认工作区已通过隔离应用适配层验证容器与 Facade 的单例身份和跨输入 SQLite 事务。Linux 伪终端与 Windows x64 低优化构建的原生 ConPTY 均验证了正式 Artisan 入口在 Ctrl+C 后继续求值。Windows 默认工作区已通过本地补丁、预载、历史、清理和普通表达式单次求值验收，显式工作区已通过模型事务与中断验收。Windows x64 默认工作区随后在 `41925919f` 对应的实现上通过了命令允许清单、应用闭包命令和 SQLite 模型事务验收。证据为 `target/tmp/commit-review-48d8d6dbb/tinker-model-dispatch.log` 及同目录的 `model-dispatch-evidence/`。Windows 标准 Release 和正式应用适配入口仍待验收。[Tinker 接续计划](plans/tinker-native-repl.md) · [开发者使用说明](../../docs/zh-Hans/digging-deeper/artisan.md#tinker)
 
 - Controllers 单动作类型注册、生成器和发布模板已验。真实 Artisan 生成的源码经过编译和 HTTP 验收，见[逐节对账](audits/controllers-tutorial/README.md)。控制器章其余入口保留；可选 Tinker 按接续计划独立验收。
 
