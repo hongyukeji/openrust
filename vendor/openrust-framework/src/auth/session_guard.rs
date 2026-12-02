@@ -183,7 +183,7 @@ impl<'a> SessionGuard<'a> {
         Self {
             request,
             provider,
-            session_key: format!("login_{name}"),
+            session_key: Self::storage_key(&name),
             recaller: format!("remember_{name}"),
             name,
             remember_minutes: 576_000,
@@ -286,7 +286,7 @@ impl<'a> SessionGuard<'a> {
         attributes: &std::collections::BTreeMap<String, serde_json::Value>,
     ) -> AuthResult<bool> {
         let identity = serde_json::to_value(user.get_auth_identifier())?;
-        if attributes.get(&format!("login_{guard}")) != Some(&identity) {
+        if attributes.get(&Self::storage_key(guard)) != Some(&identity) {
             return Ok(false);
         }
         let expected = SessionFingerprint::for_guard(config, guard)?.sign_for_guard(user, guard)?;
@@ -295,6 +295,10 @@ impl<'a> SessionGuard<'a> {
             .cloned()
             .and_then(|value| serde_json::from_value::<Vec<u8>>(value).ok())
             .is_some_and(|stored| bool::from(stored.ct_eq(&expected))))
+    }
+
+    pub(crate) fn storage_key(guard: &str) -> String {
+        format!("login_{guard}")
     }
 
     pub fn get_name(&self) -> &str {

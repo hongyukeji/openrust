@@ -171,6 +171,21 @@ impl TestApp {
                     .ok()
                     .map(|session| serde_json::to_value(session.all()).expect("Session 可序列化"))
                     .unwrap_or_default();
+                let session_login_key = if session.is_object() {
+                    use crate::auth::{AuthManager, SessionGuard};
+                    let guard = AuthManager::selected_guard(&request)
+                        .map(str::to_owned)
+                        .or_else(|| {
+                            self.app
+                                .container()
+                                .make::<AuthManager>()
+                                .ok()
+                                .map(|auth| auth.get_default_driver())
+                        });
+                    guard.as_deref().map(SessionGuard::storage_key)
+                } else {
+                    None
+                };
                 kernel.terminate(request.parts(), &parts).await;
                 let encrypter = self
                     .app
@@ -180,7 +195,7 @@ impl TestApp {
                 Ok::<_, Box<dyn Error + Send + Sync>>(
                     TestResponse::from_parts(parts, body?, response_time)
                         .with_request_context(urls, self.clock.clone())
-                        .with_session(session)
+                        .with_session(session, session_login_key)
                         .with_encrypter(encrypter),
                 )
             })

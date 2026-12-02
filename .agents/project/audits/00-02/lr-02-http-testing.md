@@ -49,3 +49,9 @@
 旧 `testing::AssertableJson<'_>` 和 `assert_json_with` 的可变闭包及原有规则保持，新入口使用借用响应值的 `testing::json::AssertableJson<'_>`。上游从 `testing` 直接导出同名拥有型类型，此处保留显式子模块路径以兼容现有调用。
 
 52 项回归通过（含三语文档实际执行 3 项）。实际 HTTP 内核验证计数、缺失、显式 null、类型谓词、列表和对象范围、额外键、空集合及无效 JSON。实际 Artisan 路由列表、根二进制 GET 和 HEAD `/up` 及 SIGINT 退出 0、范围格式、目标 Clippy（沿用既有基线例外）、三语站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-json-matches/`。
+
+## 会话认证与状态码断言
+
+对照固定 Laravel Rust v0.1.3 Testing「Authentication assertions」及 `TestResponse::{assert_authenticated, assert_guest, assert_authenticated_as, assert_status}`。上游直接读取会话身份键。项目支持命名守卫，测试响应记录本请求选定守卫或配置默认守卫的真实会话键，不再解析用户，也不读取令牌守卫的内存身份。严格比较身份 JSON 值，受保护的 Web 会话缺失时断言失败。状态码通过 `http::IntoStatusCode` 支持现有类型和整数，保留状态码比较语义。
+
+54 项回归通过，含实际执行的三语示例 3 项。正常 Web 内核和默认 CSRF 检查覆盖无令牌 419、会话及令牌回传、未知身份 401、登录、同一 Cookie 后续请求、退出、命名守卫、标识前导零及无会话 API。用户查询和会话断言先在 SQLite 通过，又用独立 MySQL 8.4.13 通过相同登录退出契约，测试容器已回收。目标 Clippy（沿用既有基线例外）、范围格式、三语正文和站点锚点、12 项浏览器检查、实际 Artisan 路由列表、根二进制 GET/HEAD `/up` 和 SIGINT 退出 0 均通过。证据位于 `target/tmp/lr02-response-auth/`。

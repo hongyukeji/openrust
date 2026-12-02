@@ -166,6 +166,15 @@ response.assert_json_matches(|json| {
 });
 ```
 
+### Session authentication and status codes {#native-auth-assertions}
+
+Use `assert_authenticated`, `assert_guest`, and `assert_authenticated_as` on responses from routes with a session. The assertions read the session guard selected for the request or the configured default guard. `assert_authenticated_as` compares the user's identifier with its original JSON type. `assert_status` accepts an integer or a `StatusCode`.
+
+```rust
+let response = post(&mut app, "/login/001", None).await?;
+response.assert_status(204).assert_authenticated_as(user.as_ref());
+```
+
 ## Configuring body capture
 
 Each `TestApp` starts with a 1 MiB body limit and a five-second capture timeout. Override these for large or slow responses with `with_response_capture`; settings apply to subsequent requests and stay local to that test application. A limit or timeout error drops the body stream and the application can serve later requests.

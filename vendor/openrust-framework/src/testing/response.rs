@@ -9,7 +9,7 @@ use axum::body::Bytes;
 
 use crate::{
     contracts::debug::Exception,
-    http::{Body, HeaderMap, HttpError, Response, StatusCode},
+    http::{Body, HeaderMap, HttpError, IntoStatusCode, Response, StatusCode},
 };
 
 use super::ResponseCaptureOptions;
@@ -23,6 +23,7 @@ pub struct TestResponse {
     exceptions: Vec<crate::contracts::debug::SharedException>,
     handled: Option<std::sync::Arc<HttpError>>,
     pub(super) session: serde_json::Value,
+    pub(super) session_login_key: Option<String>,
     pub(super) response_kind: Option<crate::http::ResponseKind>,
     pub(super) original_view: Option<std::sync::Arc<crate::view::RenderedView>>,
     pub(super) urls: Option<crate::routing::UrlGenerator>,
@@ -76,6 +77,7 @@ impl TestResponse {
             exceptions: Vec::new(),
             handled,
             session: serde_json::Value::Null,
+            session_login_key: None,
             response_kind: kind,
             original_view: view,
             urls: None,
@@ -95,8 +97,13 @@ impl TestResponse {
         self
     }
 
-    pub(super) fn with_session(mut self, session: serde_json::Value) -> Self {
+    pub(super) fn with_session(
+        mut self,
+        session: serde_json::Value,
+        session_login_key: Option<String>,
+    ) -> Self {
         self.session = session;
+        self.session_login_key = session_login_key;
         self
     }
 
@@ -617,7 +624,8 @@ impl TestResponse {
     }
 
     #[track_caller]
-    pub fn assert_status(&self, expected: StatusCode) -> &Self {
+    pub fn assert_status(&self, expected: impl IntoStatusCode) -> &Self {
+        let expected = expected.into_status_code();
         assert_eq!(self.status, expected, "{}", self.response_diagnostic());
         self
     }

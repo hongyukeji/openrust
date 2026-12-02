@@ -166,6 +166,15 @@ response.assert_json_matches(|json| {
 });
 ```
 
+### 会话认证与状态码 {#native-auth-assertions}
+
+对启用会话的路由响应使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。断言读取该请求选定的会话守卫，缺省时读取应用配置的默认守卫。`assert_authenticated_as` 保留标识符的 JSON 类型进行比较。`assert_status` 接受整数或 `StatusCode`。
+
+```rust
+let response = post(&mut app, "/login/001", None).await?;
+response.assert_status(204).assert_authenticated_as(user.as_ref());
+```
+
 ## 配置正文捕获
 
 每个 `TestApp` 默认使用 1 MiB 正文上限与五秒捕获超时。大响应或慢响应可通过 `with_response_capture` 覆盖，后续请求立即生效，且只影响当前测试应用。超限或超时会丢弃正文流，应用仍可处理后续请求。

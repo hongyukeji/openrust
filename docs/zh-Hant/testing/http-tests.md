@@ -166,6 +166,15 @@ response.assert_json_matches(|json| {
 });
 ```
 
+### 工作階段驗證與狀態碼 {#native-auth-assertions}
+
+對啟用工作階段的路由回應使用 `assert_authenticated`、`assert_guest` 和 `assert_authenticated_as`。斷言讀取該請求選定的工作階段守衛，缺省時讀取應用程式設定的預設守衛。`assert_authenticated_as` 保留識別碼的 JSON 型別進行比較。`assert_status` 接受整數或 `StatusCode`。
+
+```rust
+let response = post(&mut app, "/login/001", None).await?;
+response.assert_status(204).assert_authenticated_as(user.as_ref());
+```
+
 ## 設定正文擷取
 
 每個 `TestApp` 預設使用 1 MiB 正文上限與五秒擷取逾時。大回應或慢回應可透過 `with_response_capture` 覆寫，後續請求立即生效，且只影響目前測試應用。超限或逾時會丟棄正文串流，應用仍可處理後續請求。

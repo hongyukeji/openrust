@@ -2,6 +2,7 @@
 
 mod app;
 mod assertable_json;
+mod auth_assertions;
 mod command;
 mod database;
 mod database_assertions;
