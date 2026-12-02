@@ -159,7 +159,7 @@ Rust 中 `where` 是關鍵字，使用 `r#where(column, operator, value)` 對應
 
 `merge_wheres(&other)` 按原順序附加另一個 Query Builder 的 WHERE 條件及繫結，並保留原有的 AND 和 OR 優先順序。
 
-Query 和 Eloquent 構造器均可用 `dynamic_where("whereFirstNameOrOrderNumber", vec!["Ada".into(), 7.into()])?` 從 Laravel 風格的方法名稱產生等值條件。`And` 和 `Or` 保留 SQL 優先順序，空值產生 `IS NULL`。
+Query 和 Eloquent 構造器均可用 `dynamic_where("whereFirstNameOrOrderNumber", vec!["Ada".into(), 7.into()])?` 從以 `where` 開頭的駝峰式名稱產生等值條件。`And` 和 `Or` 保留 SQL 優先順序，空值產生 `IS NULL`。
 
 `where_like` 接受區分大小寫參數。`where_date` 和 `where_time` 分別接受 `jiff::civil::Date` 和 `jiff::civil::Time`。可用 `to_sql()` 和 `get_bindings()` 檢視 SQL 及依執行順序排列的參數。 Eloquent 查詢同樣支援這些日期和時間條件，包括 `or_where_*` 變體。
 
