@@ -74,6 +74,7 @@ pub(super) struct ApplicationState {
     custom_runners: Mutex<Option<RunnerRegistrar>>,
     deferred: OnceLock<Arc<super::provider_repository::ProviderRepository>>,
     state: AtomicU8,
+    boot_lock: tokio::sync::Mutex<()>,
     booting_started: AtomicBool,
     routing: Mutex<Option<Routing>>,
     pub(super) routing_configurator: Mutex<Option<RoutingConfigurator>>,
@@ -104,6 +105,7 @@ tokio::task_local! {
 const PENDING: u8 = 0;
 const FAILED: u8 = 1;
 const BOOTED: u8 = 2;
+const FINALIZING_BOOT: u8 = 3;
 
 impl Application {
     pub(crate) fn is_bootstrapping(container: &Container) -> bool {
@@ -632,6 +634,7 @@ impl Application {
             custom_runners: Mutex::default(),
             deferred: OnceLock::new(),
             state: AtomicU8::new(PENDING),
+            boot_lock: tokio::sync::Mutex::new(()),
             booting_started: AtomicBool::new(false),
             routing: Mutex::new(routing),
             routing_configurator: Mutex::new(None),
@@ -701,6 +704,23 @@ impl Application {
             self.shared.container.make_async::<T>(),
         )
         .await
+    }
+
+    /// 启动应用（如尚未启动）并解析服务。并发调用等待同一次启动。
+    /// Provider 或启动回调中已具备应用作用域，可直接调用 `openrust::resolve`。
+    ///
+    /// # Panics
+    ///
+    /// 启动或服务解析失败时 panic。需要处理错误时，显式调用 `boot` 和 `make`。
+    pub async fn resolve<T: ?Sized + Send + Sync + 'static>(&self) -> crate::container::Inject<T> {
+        self.share()
+            .boot()
+            .await
+            .unwrap_or_else(|error| panic!("应用启动失败：{error}"));
+        self.make()
+            .await
+            .map(crate::container::Inject::from)
+            .unwrap_or_else(|error| panic!("服务解析失败：{error}"))
     }
 
     pub async fn get<T: ?Sized + Send + Sync + 'static>(
@@ -927,14 +947,7 @@ impl Application {
         selected: Option<&str>,
         configuration_ready: Option<tokio::sync::oneshot::Sender<()>>,
     ) -> Result<(), BootstrapError> {
-        BOOTSTRAPPING
-            .scope(
-                self.shared.container.clone(),
-                crate::support::facades::scope(
-                    self.shared.container.clone(),
-                    self.boot_application(selected, configuration_ready, true),
-                ),
-            )
+        self.boot_in_scope(selected, configuration_ready, true)
             .await
     }
 
@@ -942,12 +955,38 @@ impl Application {
         &mut self,
         selected: Option<&str>,
     ) -> Result<(), BootstrapError> {
+        self.boot_in_scope(selected, None, false).await
+    }
+
+    async fn boot_in_scope(
+        &mut self,
+        selected: Option<&str>,
+        configuration_ready: Option<tokio::sync::oneshot::Sender<()>>,
+        use_cache: bool,
+    ) -> Result<(), BootstrapError> {
+        let shared = self.shared.clone();
+        // 保留启动回调的重入检查，也避免多个应用通过回调互相等待。
+        if Self::is_bootstrapping(&shared.container) {
+            return if foundation::Application::is_booted(self) {
+                Ok(())
+            } else {
+                Err(BootstrapError::PreviousBootFailed)
+            };
+        }
+        let _boot = if BOOTSTRAPPING.try_with(|_| ()).is_ok() {
+            shared
+                .boot_lock
+                .try_lock()
+                .map_err(|_| BootstrapError::PreviousBootFailed)?
+        } else {
+            shared.boot_lock.lock().await
+        };
         BOOTSTRAPPING
             .scope(
-                self.shared.container.clone(),
+                shared.container.clone(),
                 crate::support::facades::scope(
-                    self.shared.container.clone(),
-                    self.boot_application(selected, None, false),
+                    shared.container.clone(),
+                    self.boot_application(selected, configuration_ready, use_cache),
                 ),
             )
             .await
@@ -1217,8 +1256,9 @@ impl Application {
             .expect("provider registry initialized")
             .boot_registered()
             .await?;
-        self.shared.state.store(BOOTED, Ordering::Release);
+        self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
         self.run_lifecycle(2)?;
+        self.shared.state.store(BOOTED, Ordering::Release);
         Ok(())
     }
 
@@ -1347,7 +1387,11 @@ impl foundation::Application for Application {
         &self.shared.container
     }
     fn is_booted(&self) -> bool {
-        self.shared.state.load(Ordering::Acquire) == BOOTED
+        match self.shared.state.load(Ordering::Acquire) {
+            BOOTED => true,
+            FINALIZING_BOOT => Self::is_bootstrapping(&self.shared.container),
+            _ => false,
+        }
     }
     fn lang_path(&self, path: &str) -> PathBuf {
         self.shared.paths.lang_path(path)

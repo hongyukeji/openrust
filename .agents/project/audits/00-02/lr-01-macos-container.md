@@ -7,7 +7,7 @@
 | 根 `resolve::<T>()` | `openrust::resolve::<T>()` 及 `container::resolve::<T>()`，在等待时取当前应用容器，返回 `Result<Inject<T>, BindingResolutionError>`。没有作用域时 panic 并附调用位置。 | 真实 TCP、Artisan、两个独立应用的显式作用域，以及无作用域和未绑定反例通过。 |
 | `Container::resolve::<T>()` | 原有具体容器上的异步方法，调用同一 `make_async` 解析链，返回 `Result<Arc<T>, BindingResolutionError>`。被借用的具体容器由应用持有，既有工厂继续接收借用。 | Artisan 命令和应用作用域直接调用通过。私有解析栈入口改名，保持循环检测与回调机制。 |
 | `Inject<T>` | 既有共享依赖，解引用至服务并支持与 `Arc<T>` 双向转换。 | HTTP 响应解引用、Artisan 转回 Arc。派生和发现覆盖见 [服务发现](lr-01-service-discovery.md)。 |
-| `Application::resolve::<T>()`、`Application::scope` | 应用启动时机、并发和失败契约另行核对。`scope` 目前只建立任务作用域。 | 待完成惰性启动验收。 |
+| `Application::resolve::<T>()`、`Application::scope` | `app.resolve::<T>()` 按需启动并返回 `Inject<T>`，启动或解析失败时 panic。已有 `scope(Future)` 继续只建立任务作用域，以保留显式控制启动的调用。 | 惰性解析、并发首次启动和失败回归通过。启动取消兼容差异见下文。 |
 | `Registrar` 和 `ApplicationBuilder::with_services` | 目前实际入口为 `registered`、容器注册和 `discover_services`，支持覆盖。独立的 Registrar 公开契约、类型化配置视图及跨子系统发现继续核对。 | 既有 [应用服务注册](lr-01-container-registration.md)、[服务发现](lr-01-service-discovery.md) 及 [套件发现](lr-01-package-discovery.md)。 |
 
 固定源码可核对 [作用域解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/mod.rs#L234)、[直接容器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/services.rs#L477)、[应用启动和解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/mod.rs#L145)和 [Registrar](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/container/registrar.rs#L147)。
@@ -21,3 +21,15 @@
 三语容器指南在隔离站点构建，保留原章节路径。三语内容、两种站点挂载路径的桌面和移动浏览器检查及全部导航页访问通过。范围 Rust 格式和 Git 空白校验通过。全仓格式检查报告的 34 个 AI 扩展文件逐个与基线字节一致。全仓严格 Clippy 首先报告框架的七条既有诊断，框架干净基线重现相同诊断。限定 `container_lifecycle`，通过命令行排除这三个已确认的既有 lint 类别（`nonminimal_bool`、`type_complexity`、`too_many_arguments`）后通过 Clippy，源码未加豁免。
 
 验收证据位于 `target/tmp/lr01-p1-container/`，干净基线对照日志位于 `target/tmp/lr01-p1-application/baseline-*.log`。
+
+## 应用惰性解析
+
+`app.resolve::<T>()` 与显式启动共享原有装配流程。并发调用等待同一应用的启动锁，Provider 和 `booted` 回调只执行一次。启动回调内继续允许通过 `openrust::resolve::<T>()` 访问已经注册的绑定。若 `booted` 回调失败，随后尝试解析也会失败。需要自己处理错误时，显式调用 `boot` 和 `make`。
+
+固定上游保存可继续轮询的 [共享启动 Future](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/boot.rs)。本地保留原启动失败语义，执行中的启动被取消后记录为失败，随后显式启动返回 `PreviousBootFailed`。应用作用域仍接受 Future 并保持启动由调用者控制。上述两项是可观察差异。
+
+- 新 `application_resolve` 三项和 `container_lifecycle` 七项通过，覆盖首次解析、并发等待及单例身份、缺失绑定和晚期启动回调失败。
+- 实际源码和独立制品通过 GET／HEAD `/up`、Artisan 列表、帮助、路由、未知命令及配置退出，SIGINT／SIGTERM 均正常关闭。入口行为与 P0 一致。
+- 完整 `console` 与 `startup` 各有一项和两项失败，均在干净旧提交复现。分别为未提供语言配置的视图、旧的 Provider 报错显示断言和未配置语言的 HTML 404 夹具。基线与候选均保留日志。定向 Clippy 沿用上节三个临时命令行排除项后通过。
+
+证据位于 `target/tmp/lr01-p1-application/` 的 `test.log`、`startup.log`、`process.log`、`commands.log`、`baseline-console.log`、`baseline-startup.log`、`clippy.log` 和 `docs.log`。
