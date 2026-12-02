@@ -117,3 +117,13 @@
 真实 HTTP PATCH 验证了省略、显式 null、空字符串、无效邮箱、合法值和转换，确认可空资料能清空而省略保留缺失语义。静态构造验证、查询回退、SQLite 转换、Web 错误回归及 Artisan 注册共 8 项测试通过。三语站点、相同锚点、12 项浏览器检查、范围格式与 Clippy 通过。未接通的模型填充跳过列语义继续在对应批次验收。
 
 原始证据保存在 `target/tmp/lr02-sometimes/`。
+
+## 可累积字段错误与显式重定向
+
+核对固定验证教程的手动收集示例，以及 `crates/http/src/validation/invalid_input.rs` 的 `InvalidInput`。公开类型提供 `new`、`add`、`with`、`errors`、`is_empty`、`for_form`、`form` 及可序列化字段错误。保留消息顺序与显式重复项。序列化只写字段和消息。转换为现有验证异常及 HTTP 错误，复用第一条消息、剩余数量、JSON 422、会话重定向及旧输入。不改变既有 `ValidationError::Invalid` 持有的异常类型。
+
+`InvalidInput` 与 `invalid!` 支持提交的 `_form`，可在成功验证、普通 Web 动作或显式重定向上使用。显式 `for_form` 优先于提交实例名，既有验证重定向的 `_error_bag` 继续兼容。`Redirect::with_errors` 复用现有会话闪存及原有重定向响应。
+
+实际 TCP 验证业务返回 422、自动和显式重定向、独立请求表单、错误袋优先级、原始输入保留以及同字段重复消息。序列化往返、Artisan 注册、签名链接与重定向以及三语 Blade 示例共 12 项通过。三语站点、12 项浏览器回归、范围格式及 Clippy 通过。
+
+原始证据保存在 `target/tmp/lr02-invalid-input/`。

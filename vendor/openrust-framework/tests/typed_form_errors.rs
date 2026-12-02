@@ -7,9 +7,8 @@ use openrust::{
         http::Kernel,
     },
     prelude::*,
-    support::MessageBag,
     testing::TestApp,
-    validation::ValidationException,
+    validation::InvalidInput,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -40,9 +39,24 @@ async fn book(Valid(input): Valid<Booking>) -> Result<Json<Value>, HttpError> {
 }
 
 async fn explicit_form(_: Valid<Booking>) -> Result<Json<Value>, HttpError> {
-    let error = ValidationException::new(MessageBag::new([("starts_on", ["Wrong venue."])]))
+    let error = InvalidInput::new()
+        .with("starts_on", "Wrong venue.")
         .for_form("desk");
-    Err(HttpError::Validation(Box::new(error)))
+    Err(error.into())
+}
+
+async fn redirect_with_errors(_: Valid<Booking>) -> Redirect {
+    let mut errors = InvalidInput::new();
+    errors.add("starts_on", "Pick another day.");
+    errors.add("starts_on", "Pick another day.");
+    Redirect::to("/booking/errors").with_errors(errors)
+}
+
+async fn redirect_to_explicit_form(_: Valid<Booking>) -> Redirect {
+    let errors = InvalidInput::new()
+        .with("starts_on", "Select a venue.")
+        .for_form("cart");
+    Redirect::to("/booking/errors").with_errors(errors)
 }
 
 async fn unscoped() -> Result<Json<Value>, HttpError> {
@@ -63,6 +77,8 @@ fn web(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/booking", book)?;
     router.post("/booking/explicit", explicit_form)?;
     router.post("/booking/unscoped", unscoped)?;
+    router.post("/booking/redirect", redirect_with_errors)?;
+    router.post("/booking/redirect-explicit", redirect_to_explicit_form)?;
     router.get("/booking/errors", read_errors)?;
     Ok(())
 }
@@ -167,6 +183,27 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
             "start",
             Some("Outside typed validation."),
         ),
+        (
+            "/booking/unscoped",
+            r#"{"_form":"loose"}"#,
+            "loose",
+            "start",
+            Some("Outside typed validation."),
+        ),
+        (
+            "/booking/redirect",
+            r#"{"starts_on":"today","_form":"row-redirect"}"#,
+            "row-redirect",
+            "starts_on",
+            Some("Pick another day."),
+        ),
+        (
+            "/booking/redirect-explicit",
+            r#"{"starts_on":"today","_form":"row-redirect"}"#,
+            "cart",
+            "starts_on",
+            Some("Select a venue."),
+        ),
     ] {
         let response = send(address, "POST", path, body, "Accept: text/html\r\n", 302).await;
         assert!(
@@ -187,6 +224,12 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
         assert!(!messages.is_empty());
         if let Some(message) = message {
             assert_eq!(messages[0], message, "{response}");
+        }
+        if path == "/booking/redirect" {
+            assert_eq!(
+                messages.as_slice(),
+                [json!("Pick another day."), json!("Pick another day.")]
+            );
         }
         assert!(response["old"]["password"].is_null(), "{response}");
         if path == "/booking" && body.contains("\"taken\"") {
@@ -225,4 +268,25 @@ async fn declared_and_business_errors_share_the_web_session_and_api_pipeline() {
     let routes = app.artisan(["route:list", "--json"]).await;
     routes.assert_successful();
     assert!(routes.stdout.contains("booking/explicit"), "{routes:?}");
+}
+
+#[test]
+fn invalid_input_retains_message_order_and_serializes_only_the_fields() {
+    let mut errors = InvalidInput::new();
+    assert!(errors.is_empty());
+    assert_eq!(errors.form(), "default");
+    errors.add("title", "Missing.").add("title", "Missing.");
+    let errors = errors.with("body", "Too short.").for_form("paper");
+    assert!(!errors.is_empty());
+    assert_eq!(errors.form(), "paper");
+    assert_eq!(errors.errors()["title"], ["Missing.", "Missing."]);
+    assert_eq!(errors.to_string(), "Missing. (and 2 more errors)");
+    let json = serde_json::to_value(&errors).unwrap();
+    assert_eq!(
+        json,
+        json!({"title":["Missing.","Missing."],"body":["Too short."]})
+    );
+    let decoded: InvalidInput = serde_json::from_value(json).unwrap();
+    assert_eq!(decoded.errors(), errors.errors());
+    assert_eq!(decoded.form(), "default");
 }

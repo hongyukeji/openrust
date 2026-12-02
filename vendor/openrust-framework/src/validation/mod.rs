@@ -43,6 +43,8 @@ pub use declared::__private;
 pub use declared::Validate;
 pub use extensions::{ValidationExtension, ValidationReplacer, ValidatorResolver};
 pub use factory::Factory;
+pub use invalid::InvalidInput;
+pub(crate) use invalid::submitted_form;
 pub use nested_rules::{NestedRuleContext, NestedRuleSet, NestedRules};
 pub use openrust_routing_macros::Validate;
 pub use parsed::FromInput;

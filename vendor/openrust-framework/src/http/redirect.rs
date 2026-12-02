@@ -7,6 +7,7 @@ use crate::{
     log::{Level, Log},
     routing::{RedirectOptions, RouteHandler, UrlError, UrlResult, redirect_response},
     url::{self, RouteParams},
+    validation::InvalidInput,
 };
 
 use super::{HeaderMap, HttpError, Request, Response, StatusCode};
@@ -18,7 +19,13 @@ pub struct Redirect {
     target: UrlResult<String>,
     options: RedirectOptions,
     fragment: Option<String>,
-    flash: Vec<(String, Result<Value, serde_json::Error>)>,
+    flash: Vec<Flash>,
+}
+
+#[derive(Debug)]
+enum Flash {
+    Value(String, Result<Value, serde_json::Error>),
+    Errors(InvalidInput),
 }
 
 impl Redirect {
@@ -63,7 +70,14 @@ impl Redirect {
     }
 
     pub fn with(mut self, key: impl Into<String>, value: impl Serialize) -> Self {
-        self.flash.push((key.into(), serde_json::to_value(value)));
+        self.flash
+            .push(Flash::Value(key.into(), serde_json::to_value(value)));
+        self
+    }
+
+    /// 在重定向时把业务错误写入当前表单的会话错误袋。
+    pub fn with_errors(mut self, errors: InvalidInput) -> Self {
+        self.flash.push(Flash::Errors(errors));
         self
     }
 
@@ -99,16 +113,22 @@ impl Responsable for Redirect {
         if !self.flash.is_empty() && !request.has_session() {
             let _ = Log::log(Level::Warning, "重定向闪存需要会话", &Default::default());
         } else {
-            for (key, value) in self.flash {
-                match value {
-                    Ok(value) => response = response.with(request, &key, value)?,
-                    Err(error) => {
+            for flash in self.flash {
+                match flash {
+                    Flash::Value(key, Ok(value)) => {
+                        response = response.with(request, &key, value)?
+                    }
+                    Flash::Value(_, Err(error)) => {
                         let _ = Log::log_exception(
                             Level::Error,
                             "无法序列化重定向闪存",
                             &error,
                             &Default::default(),
                         );
+                    }
+                    Flash::Errors(errors) => {
+                        let form = errors.form_for_request(request).await;
+                        response = response.with_errors(request, &errors, &form)?;
                     }
                 }
             }

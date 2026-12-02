@@ -22,9 +22,116 @@ macro_rules! invalid {
         $($crate::invalid!(@entries $errors; $($tail)*);)?
     };
     ($($entry:tt)+) => {{
-        let mut errors = $crate::support::MessageBag::default();
+        let mut errors = $crate::validation::InvalidInput::new();
         $crate::invalid!(@entries errors; $($entry)+);
-        let exception = $crate::validation::ValidationException::new(errors);
-        return Err($crate::validation::ValidationError::Invalid(::std::boxed::Box::new(exception)).into());
+        return Err(errors.into());
     }};
+}
+use std::fmt;
+
+use indexmap::IndexMap;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::{
+    contracts::support::MessageProvider,
+    http::{HttpError, Request},
+    support::MessageBag,
+};
+
+use super::{ValidationError, ValidationException};
+
+/// 在业务校验中按字段收集错误，保留消息顺序。
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct InvalidInput {
+    errors: MessageBag,
+    #[serde(skip)]
+    form: Option<String>,
+}
+
+impl InvalidInput {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add(&mut self, field: impl Into<String>, message: impl Into<String>) -> &mut Self {
+        self.errors.append(field, message);
+        self
+    }
+
+    pub fn with(mut self, field: impl Into<String>, message: impl Into<String>) -> Self {
+        self.add(field, message);
+        self
+    }
+
+    pub fn errors(&self) -> &IndexMap<String, Vec<String>> {
+        self.errors.messages()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.errors().is_empty()
+    }
+
+    pub fn for_form(mut self, form: impl Into<String>) -> Self {
+        self.form = Some(form.into());
+        self
+    }
+
+    pub fn form(&self) -> &str {
+        self.form.as_deref().unwrap_or("default")
+    }
+
+    pub(crate) async fn form_for_request(&self, request: &mut Request) -> String {
+        if let Some(form) = &self.form {
+            return form.clone();
+        }
+        let submitted = request.input(Some("_form")).await.ok().flatten();
+        submitted
+            .as_ref()
+            .and_then(form_name)
+            .or_else(|| request.validated_form())
+            .unwrap_or("default")
+            .to_owned()
+    }
+}
+
+pub(crate) fn submitted_form(input: &Value) -> Option<&str> {
+    input.get("_form").and_then(form_name)
+}
+
+fn form_name(value: &Value) -> Option<&str> {
+    value.as_str().filter(|form| !form.is_empty())
+}
+
+impl fmt::Display for InvalidInput {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&ValidationException::summarize(&self.errors, None))
+    }
+}
+
+impl std::error::Error for InvalidInput {}
+
+impl MessageProvider for InvalidInput {
+    fn get_message_bag(&self) -> &MessageBag {
+        &self.errors
+    }
+}
+
+impl From<InvalidInput> for ValidationException {
+    fn from(value: InvalidInput) -> Self {
+        Self::new(value.errors).with_input_form(value.form)
+    }
+}
+
+impl From<InvalidInput> for ValidationError {
+    fn from(value: InvalidInput) -> Self {
+        Self::Invalid(Box::new(value.into()))
+    }
+}
+
+impl From<InvalidInput> for HttpError {
+    fn from(value: InvalidInput) -> Self {
+        ValidationError::from(value).into()
+    }
 }

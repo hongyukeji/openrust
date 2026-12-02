@@ -117,6 +117,13 @@ impl MessageBag {
         self
     }
 
+    pub(crate) fn append(&mut self, key: impl Into<String>, message: impl Into<String>) {
+        self.messages
+            .entry(key.into())
+            .or_default()
+            .push(message.into());
+    }
+
     /// 合并保留重复项，与单条 add 的去重职责不同。
     pub fn merge(&mut self, messages: &MessageBag) -> &mut Self {
         for (key, values) in &messages.messages {

@@ -160,6 +160,8 @@ async fn book(Valid(input): Valid<Booking>) -> Result<&'static str, HttpError> {
 
 An API client receives 422 and field errors. A browser with a session returns to the form and sees those errors and the old input. Use `#[validate(form = "booking")]` to name the error bag. A nonempty submitted `_form` value selects a specific form instance and applies to declared rules and later business errors. For explicit error placement, set `ValidationException::for_form`.
 
+To collect errors before returning, create an `InvalidInput` from `openrust::validation`, call `add(field, message)` for each problem, then return `Err(errors.into())` when it contains messages. For a specific destination, return `Redirect::to("/cart").with_errors(errors)`. Use `errors.for_form("booking")` to choose an explicit bag for either path.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

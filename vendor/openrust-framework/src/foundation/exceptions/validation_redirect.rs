@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::{
     foundation::configuration::Exceptions,
     http::{Request, Response, StatusCode},
-    validation::ValidationException,
+    validation::{ValidationException, submitted_form},
 };
 
 const SENSITIVE: &[&str] = &["current_password", "password", "password_confirmation"];
@@ -42,6 +42,13 @@ pub(super) async fn response(
         .get("_error_bag")
         .and_then(Value::as_str)
         .or_else(|| exception.selected_error_bag())
+        .or_else(|| {
+            if exception.resolve_submitted_form() {
+                submitted_form(&input)
+            } else {
+                None
+            }
+        })
         .or_else(|| request.validated_form())
         .unwrap_or("default")
         .to_owned();

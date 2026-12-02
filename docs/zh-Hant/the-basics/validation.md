@@ -160,6 +160,8 @@ async fn book(Valid(input): Valid<Booking>) -> Result<&'static str, HttpError> {
 
 API 用戶端會收到 422 和欄位錯誤。有工作階段的瀏覽器會回到表單並顯示錯誤及舊輸入。用 `#[validate(form = "booking")]` 為錯誤袋命名。送出非空的 `_form` 可指定某個表單實例，宣告規則和後續業務錯誤都使用該實例。若需明確指定錯誤位置，用 `ValidationException::for_form`。
 
+需要先收集多則錯誤時，從 `openrust::validation` 匯入 `InvalidInput`，對每個問題呼叫 `add(field, message)`。有錯誤時用 `Err(errors.into())` 回傳。要跳轉至指定位置，可回傳 `Redirect::to("/cart").with_errors(errors)`。兩種方式皆可用 `errors.for_form("booking")` 指定錯誤袋。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

@@ -14,6 +14,7 @@ use crate::{
 
 use super::{
     Data, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture, decoded_input,
+    submitted_form,
 };
 
 /// 声明哪些请求可以提交当前输入，及需要根据请求追加的规则。
@@ -116,15 +117,10 @@ impl Request {
         }
         let declared = T::declared_rules()?;
         let mut data = Data::from_request(self).await?;
-        let form = data
-            .as_value()
-            .get("_form")
-            .and_then(serde_json::Value::as_str)
-            .filter(|form| !form.is_empty())
-            .map_or_else(
-                || Cow::Borrowed(T::form()),
-                |form| Cow::Owned(form.to_owned()),
-            );
+        let form = submitted_form(data.as_value()).map_or_else(
+            || Cow::Borrowed(T::form()),
+            |form| Cow::Owned(form.to_owned()),
+        );
         if self.is_precognitive() && self.headers().contains_key("precognition-validate-only") {
             let rules = self.filter_precognitive_rules(declared)?;
             run(self, data, rules, &form).await?;

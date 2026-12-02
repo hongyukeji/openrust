@@ -8,6 +8,7 @@ pub struct ValidationException {
     errors: MessageBag,
     message: String,
     error_bag: Option<String>,
+    resolve_submitted_form: bool,
     redirect_target: Option<String>,
     redirect: bool,
     status: crate::http::StatusCode,
@@ -22,6 +23,22 @@ impl ValidationException {
         errors: MessageBag,
         localizer: Option<&crate::localization::Localizer>,
     ) -> Self {
+        let message = Self::summarize(&errors, localizer);
+        Self {
+            errors,
+            message,
+            error_bag: None,
+            resolve_submitted_form: false,
+            redirect_target: None,
+            redirect: true,
+            status: crate::http::StatusCode::UNPROCESSABLE_ENTITY,
+        }
+    }
+
+    pub(super) fn summarize(
+        errors: &MessageBag,
+        localizer: Option<&crate::localization::Localizer>,
+    ) -> String {
         const DEFAULT: &str = "The given data was invalid.";
         let translated = |key, replacements: &std::collections::BTreeMap<String, String>| {
             localizer.and_then(|localizer| localizer.string(key, replacements, None).ok())
@@ -44,14 +61,7 @@ impl ValidationException {
             message.push(' ');
             message.push_str(&suffix);
         }
-        Self {
-            errors,
-            message,
-            error_bag: None,
-            redirect_target: None,
-            redirect: true,
-            status: crate::http::StatusCode::UNPROCESSABLE_ENTITY,
-        }
+        message
     }
 
     pub fn error_bag(&mut self, name: impl Into<String>) -> &mut Self {
@@ -72,6 +82,16 @@ impl ValidationException {
 
     pub(crate) fn selected_error_bag(&self) -> Option<&str> {
         self.error_bag.as_deref()
+    }
+
+    pub(super) fn with_input_form(mut self, form: Option<String>) -> Self {
+        self.error_bag = form;
+        self.resolve_submitted_form = true;
+        self
+    }
+
+    pub(crate) fn resolve_submitted_form(&self) -> bool {
+        self.resolve_submitted_form
     }
 
     pub(crate) fn redirect_target(&self) -> Option<&str> {
