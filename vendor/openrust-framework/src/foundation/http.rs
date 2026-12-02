@@ -258,27 +258,7 @@ impl Kernel {
                 );
                 self.application.maintenance_mode()?;
                 if self.routes.is_none() {
-                    let mut routes = self
-                        .application
-                        .shared
-                        .routes
-                        .lock()
-                        .expect("application routes lock poisoned")
-                        .take()
-                        .expect("boot assembled the application routes");
-                    if let Err(error) = routes.configure_middleware(
-                        &self.middleware.registry,
-                        &self.middleware.set_locale,
-                    ) {
-                        *self
-                            .application
-                            .shared
-                            .routes
-                            .lock()
-                            .expect("application routes lock poisoned") = Some(routes);
-                        return Err(error.into());
-                    }
-                    self.routes = Some(Arc::new(routes));
+                    self.routes = Some(self.application.activate_routes(&self.middleware)?);
                 }
                 self.application.container().instance_named(
                     "router",

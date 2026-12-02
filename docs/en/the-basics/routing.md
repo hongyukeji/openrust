@@ -122,6 +122,8 @@ The endpoint dispatches `openrust::foundation::events::DiagnosingHealth`. Regist
 
 Run `route:list` to see active routes. Use `--json` for structured output. Filter by path, method, name, domain, action or middleware. Use `--except-path` with comma-separated substrings. `--sort=definition` preserves registration order, and `--reverse` reverses the result.
 
+In an integration test, `app.artisan(["route:list", "--json"]).await` can list the same routes after `app.get(...).await` has started the HTTP kernel.
+
 ```sh
 ./artisan route:list --json --method=HEAD
 ```

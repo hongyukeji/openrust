@@ -99,7 +99,19 @@ pub(super) struct ApplicationState {
     middleware: OnceLock<Middleware>,
     pub(super) commands: CommandRegistrar,
     pub(super) command_routes: OnceLock<Option<CommandRoutes>>,
-    pub(super) routes: Mutex<Option<Router>>,
+    routes: Mutex<ApplicationRoutes>,
+}
+
+#[derive(Default)]
+struct ApplicationRoutes {
+    pending: Option<Router>,
+    active: Option<Arc<Router>>,
+}
+
+impl ApplicationRoutes {
+    fn current(&self) -> Option<&Router> {
+        self.pending.as_ref().or(self.active.as_deref())
+    }
 }
 
 tokio::task_local! {
@@ -392,7 +404,7 @@ impl Application {
             .routes
             .lock()
             .expect("application routes lock poisoned");
-        match (routes.as_ref(), middleware) {
+        match (routes.current(), middleware) {
             (Some(router), Some(middleware)) => router
                 .resolved_route_info(&middleware.registry)
                 .map_err(|source| BootstrapError::RoutingFailed { source }),
@@ -432,9 +444,31 @@ impl Application {
             .routes
             .lock()
             .expect("application routes lock poisoned")
-            .as_ref()
+            .current()
             .and_then(Router::compile_cache)
             .ok_or_else(|| io::Error::other("Your application doesn't have any routes."))
+    }
+
+    pub(super) fn activate_routes(
+        &self,
+        middleware: &Middleware,
+    ) -> Result<Arc<Router>, crate::routing::RoutingError> {
+        let mut routes = self
+            .shared
+            .routes
+            .lock()
+            .expect("application routes lock poisoned");
+        if let Some(active) = &routes.active {
+            return Ok(active.clone());
+        }
+        let pending = routes
+            .pending
+            .as_mut()
+            .expect("boot assembled the application routes");
+        pending.configure_middleware(&middleware.registry, &middleware.set_locale)?;
+        let active = Arc::new(routes.pending.take().expect("configured pending routes"));
+        routes.active = Some(active.clone());
+        Ok(active)
     }
 
     pub(crate) fn configuration_repository(
@@ -672,7 +706,7 @@ impl Application {
             middleware: OnceLock::new(),
             commands,
             command_routes,
-            routes: Mutex::new(None),
+            routes: Mutex::default(),
         });
         let owner = Arc::downgrade(&shared);
         shared
@@ -1352,11 +1386,11 @@ impl Application {
         self.shared
             .container
             .alias("url", ServiceKey::typed::<crate::routing::UrlGenerator>())?;
-        *self
-            .shared
+        self.shared
             .routes
             .lock()
-            .expect("application routes lock poisoned") = Some(routes);
+            .expect("application routes lock poisoned")
+            .pending = Some(routes);
         let grpc = self
             .shared
             .grpc_registrar

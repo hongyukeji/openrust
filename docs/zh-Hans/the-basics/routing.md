@@ -122,6 +122,8 @@ curl -i -H 'Accept: application/json' http://localhost:8000/up
 
 用 `route:list` 查看生效的路由，用 `--json` 输出结构化结果。可按路径、方法、名称、域名、处理器或中间件筛选。`--except-path` 接收逗号分隔的子串。`--sort=definition` 保留注册顺序，`--reverse` 反转结果。
 
+集成测试用 `app.get(...).await` 启动 HTTP 内核后，仍可用 `app.artisan(["route:list", "--json"]).await` 查询同一应用的路由。
+
 ```sh
 ./artisan route:list --json --method=HEAD
 ```
