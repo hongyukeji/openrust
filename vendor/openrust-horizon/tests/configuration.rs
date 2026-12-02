@@ -302,7 +302,7 @@ async fn environment_defaults_and_provider_routes_follow_configuration_without_r
 async fn dashboard_uses_each_applications_configured_name_as_escaped_text() {
     fn routes() -> Result<(), openrust::routing::RoutingError> {
         Horizon::auth(|_| Box::pin(async { Ok(true) })).unwrap();
-        Horizon::routes()
+        Horizon::routes_at("/operations")
     }
 
     for (name, suffix) in [
@@ -315,6 +315,13 @@ async fn dashboard_uses_each_applications_configured_name_as_escaped_text() {
     ] {
         let mut app = TestApp::create(|builder| {
             builder
+                .with_config(|_, _| {
+                    Ok([(
+                        "app".into(),
+                        json!({"env":"testing","locale":"en","fallback_locale":"en"}),
+                    )]
+                    .into())
+                })
                 .with_providers(vec![Box::new(HorizonServiceProvider)])
                 .with_routing(Routing::default().api(routes))
         })
@@ -322,12 +329,14 @@ async fn dashboard_uses_each_applications_configured_name_as_escaped_text() {
         if let Some(name) = name {
             std::fs::write(app.root().join(".env"), format!("HORIZON_NAME='{name}'\n")).unwrap();
         }
-        app.get("/api/horizon")
+        app.get("/api/operations")
             .await
             .unwrap()
             .assert_ok()
             .assert_see(format!("<title>Horizon{suffix}</title>"), false)
             .assert_see(format!("<h1>Horizon{suffix}</h1>"), false)
+            .assert_see("/api/operations/api/stats", false)
+            .assert_see("/api/operations/api/jobs/retry/__parameter__", false)
             .assert_dont_see("<script>alert(1)</script>", false);
     }
 }

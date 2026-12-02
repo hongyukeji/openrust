@@ -382,9 +382,9 @@ THE SOFTWARE.
                     <nav class="language-switcher" aria-label="{{ __('welcome.language') }}" data-locale="{{ app()->currentLocale() }}" data-mode="@if(request()->localeSelection()['preference'] ?? null){{ 'fixed' }}@else{{ 'auto' }}@endif">
                         @if(request()->localeSelection()['can_store'] ?? false)
                         @if(request()->localeSelection()['query_parameter'])
-                        <form method="post" action="{{ request()->getBaseUrl() }}/locale?{{ Arr::query(Arr::except(request()->query(), [request()->localeSelection()['query_parameter']])) }}">
+                        <form method="post" action="{{ request()->getBaseUrl() }}{{ route('locale.store', [], false) }}?{{ Arr::query(Arr::except(request()->query(), [request()->localeSelection()['query_parameter']])) }}">
                         @else
-                        <form method="post" action="{{ request()->getBaseUrl() }}/locale?{{ Arr::query(request()->query()) }}">
+                        <form method="post" action="{{ request()->getBaseUrl() }}{{ route('locale.store', [], false) }}?{{ Arr::query(request()->query()) }}">
                         @endif
                             @csrf
                             <input type="hidden" name="redirect" value="{{ request()->getPathInfo() }}">

@@ -34,7 +34,11 @@
   #error { min-height: 1.5em; color: #9c2531; margin-top: 8px; }
   @media (max-width: 660px) { main { grid-template-columns: 1fr; } aside ul { max-height: 92px; } #messages { height: 40vh; } }
 </style>
-<body data-user="{{ $user_id }}" data-key="{{ $reverb_key }}" data-host="{{ $reverb_host }}" data-port="{{ $reverb_port }}" data-path="{{ $reverb_path }}">
+<body data-user="{{ $user_id }}" data-key="{{ $reverb_key }}" data-host="{{ $reverb_host }}" data-port="{{ $reverb_port }}" data-path="{{ $reverb_path }}"
+      data-directory="{{ route('chat.directory') }}" data-create-room="{{ route('chat.rooms.store') }}"
+      data-broadcast-auth="{{ route('chat.broadcasting.auth') }}"
+      data-message-history="{{ route('chat.messages.index', ['kind' => '__chat_kind__', 'id' => '__chat_id__']) }}"
+      data-message-send="{{ route('chat.messages.store', ['kind' => '__chat_kind__', 'id' => '__chat_id__']) }}">
 <header><h1>聊天室</h1><span id="connection" role="status">正在连接</span></header>
 <main>
   <aside>
@@ -57,10 +61,10 @@
     <p id="error" role="status"></p>
   </section>
 </main>
-<script src="/chat/client.js" integrity="sha384-yz6oLe92Sren05O3WPhu8DK05E9PEkh7kTQJ819acmwKwcCMwJXGu9Kta5wYhfaJ"></script>
+<script src="{{ route('chat.client') }}" integrity="sha384-yz6oLe92Sren05O3WPhu8DK05E9PEkh7kTQJ819acmwKwcCMwJXGu9Kta5wYhfaJ"></script>
 <script>
   const byId = (id) => document.getElementById(id);
-  const { user, key, host, port, path } = document.body.dataset;
+  const { user, key, host, port, path, directory: directoryUrl, createRoom, broadcastAuth, messageHistory, messageSend } = document.body.dataset;
   const composer = byId("compose");
   const messages = byId("messages");
   const csrf = composer.elements._token.value;
@@ -138,7 +142,8 @@
   }
 
   function show(kind, id, name) {
-    active = { kind, id, url: "/chat/messages/" + kind + "/" + id };
+    const messageUrl = (template) => template.replace("__chat_kind__", encodeURIComponent(kind)).replace("__chat_id__", encodeURIComponent(id));
+    active = { kind, id, url: messageUrl(messageHistory), sendUrl: messageUrl(messageSend) };
     nextBefore = null;
     rendered.clear();
     messages.replaceChildren();
@@ -160,7 +165,7 @@
 
   async function directory(query = "") {
     const request = ++directoryRequest;
-    const result = await api("/chat/directory?q=" + encodeURIComponent(query));
+    const result = await api(directoryUrl + "?q=" + encodeURIComponent(query));
     if (request !== directoryRequest) return;
     for (const entry of result.users) labels.set(entry.id, entry.name);
     for (const [list, kind] of [["rooms", "room"], ["users", "direct"]]) {
@@ -197,12 +202,12 @@
     const selection = active;
     const value = data.get("body");
     const input = composer.elements.body;
-    await api(selection.url, { body: value });
+    await api(selection.sendUrl, { body: value });
     if (selection === active && input.value === value) input.value = "";
     refresh();
   });
   submit(byId("create-room"), async (data) => {
-    const room = await api("/chat/rooms", { name: data.get("name") });
+    const room = await api(createRoom, { name: data.get("name") });
     byId("create-room").reset();
     show("room", room.id, room.name);
     await directory();
@@ -221,7 +226,7 @@
       wsPath: path,
       forceTLS: location.protocol === "https:",
       enabledTransports: ["ws", "wss"],
-      channelAuthorization: { endpoint: "/chat/broadcasting/auth", headers: { "X-CSRF-TOKEN": csrf } },
+      channelAuthorization: { endpoint: broadcastAuth, headers: { "X-CSRF-TOKEN": csrf } },
     });
     pusher.connection.bind("state_change", ({ current }) => {
       byId("connection").textContent = current === "connected" ? "实时连接" : "正在重连 · 定时刷新";

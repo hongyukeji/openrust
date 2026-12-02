@@ -7,7 +7,8 @@ use openrust::{
     container::ServiceKey,
     contracts::container::BindingResolutionError,
     http::{Body, HttpError, HttpFuture, Request, Response},
-    support::facades::{Config, Facade, Route},
+    routing::RouteParameter,
+    support::facades::{Config, Facade, Route, Url},
 };
 use std::{
     collections::BTreeSet,
@@ -177,40 +178,46 @@ impl Horizon {
             })?);
         }
         Route::group(group, |router| {
-            router.get(path, page)?;
+            router.get(path, page)?.name("horizon.index");
             let path = path.trim_end_matches('/');
-            router.get(&format!("{path}/api/stats"), stats)?;
-            for suffix in [
-                "workload",
-                "masters",
-                "monitoring",
-                "monitoring/{tag}",
-                "metrics/jobs",
-                "metrics/jobs/{id}",
-                "metrics/queues",
-                "metrics/queues/{id}",
-                "batches",
-                "batches/{id}",
-                "jobs/pending",
-                "jobs/completed",
-                "jobs/silenced",
-                "jobs/failed",
-                "jobs/failed/{id}",
-                "jobs/{id}",
+            router
+                .get(&format!("{path}/api/stats"), stats)?
+                .name("horizon.stats.index");
+            for (suffix, name) in [
+                ("workload", "horizon.workload.index"),
+                ("masters", "horizon.masters.index"),
+                ("monitoring", "horizon.monitoring.index"),
+                ("monitoring/{tag}", "horizon.monitoring-tag.paginate"),
+                ("metrics/jobs", "horizon.jobs-metrics.index"),
+                ("metrics/jobs/{id}", "horizon.jobs-metrics.show"),
+                ("metrics/queues", "horizon.queues-metrics.index"),
+                ("metrics/queues/{id}", "horizon.queues-metrics.show"),
+                ("batches", "horizon.jobs-batches.index"),
+                ("batches/{id}", "horizon.jobs-batches.show"),
+                ("jobs/pending", "horizon.pending-jobs.index"),
+                ("jobs/completed", "horizon.completed-jobs.index"),
+                ("jobs/silenced", "horizon.silenced-jobs.index"),
+                ("jobs/failed", "horizon.failed-jobs.index"),
+                ("jobs/failed/{id}", "horizon.failed-jobs.show"),
+                ("jobs/{id}", "horizon.jobs.show"),
             ] {
-                router.get(&format!("{path}/api/{suffix}"), api)?;
+                router.get(&format!("{path}/api/{suffix}"), api)?.name(name);
             }
-            for suffix in [
-                "monitoring",
-                "jobs/retry/{id}",
-                "batches/retry/{id}",
-                "pause",
-                "continue",
-                "terminate",
+            for (suffix, name) in [
+                ("monitoring", "horizon.monitoring.store"),
+                ("jobs/retry/{id}", "horizon.retry-jobs.show"),
+                ("batches/retry/{id}", "horizon.jobs-batches.retry"),
+                ("pause", "horizon.pause"),
+                ("continue", "horizon.continue"),
+                ("terminate", "horizon.terminate"),
             ] {
-                router.post(&format!("{path}/api/{suffix}"), api)?;
+                router
+                    .post(&format!("{path}/api/{suffix}"), api)?
+                    .name(name);
             }
-            router.delete(&format!("{path}/api/monitoring/{{tag}}"), api)?;
+            router
+                .delete(&format!("{path}/api/monitoring/{{tag}}"), api)?
+                .name("horizon.monitoring-tag.destroy");
             Ok(())
         })?;
         dashboard.routes_registered.store(true, Ordering::SeqCst);
@@ -239,9 +246,49 @@ fn page(request: &mut Request) -> HttpFuture<'_, std::result::Result<Response, H
                 )
             })
             .unwrap_or_default();
-        let html = include_str!("dashboard.html")
+        let mut urls = serde_json::Map::new();
+        for (key, route, parameter) in [
+            ("stats", "horizon.stats.index", None),
+            ("pause", "horizon.pause", None),
+            ("continue", "horizon.continue", None),
+            ("terminate", "horizon.terminate", None),
+            ("pending", "horizon.pending-jobs.index", None),
+            ("completed", "horizon.completed-jobs.index", None),
+            ("silenced", "horizon.silenced-jobs.index", None),
+            ("failed", "horizon.failed-jobs.index", None),
+            ("job", "horizon.jobs.show", Some("id")),
+            ("retryJob", "horizon.retry-jobs.show", Some("id")),
+            ("monitoring", "horizon.monitoring.index", None),
+            ("addMonitor", "horizon.monitoring.store", None),
+            (
+                "removeMonitor",
+                "horizon.monitoring-tag.destroy",
+                Some("tag"),
+            ),
+            ("jobMetrics", "horizon.jobs-metrics.index", None),
+            ("jobMetric", "horizon.jobs-metrics.show", Some("id")),
+            ("queueMetrics", "horizon.queues-metrics.index", None),
+            ("queueMetric", "horizon.queues-metrics.show", Some("id")),
+            ("batches", "horizon.jobs-batches.index", None),
+            ("batch", "horizon.jobs-batches.show", Some("id")),
+            ("retryBatch", "horizon.jobs-batches.retry", Some("id")),
+        ] {
+            let parameters = parameter.map(|name| RouteParameter::named(name, "__parameter__"));
+            urls.insert(
+                key.into(),
+                Url::route(route, parameters.as_slice(), true)?.into(),
+            );
+        }
+        let urls = serde_json::Value::Object(urls)
+            .to_string()
+            .replace('<', r"\u003c");
+        let (head, tail) = include_str!("dashboard.html")
+            .split_once("__ROUTES__")
+            .expect("面板模板含路由数据占位符");
+        let head = head
             .replace("__NONCE__", &nonce)
             .replace("__HORIZON_NAME__", &suffix);
+        let html = format!("{head}{urls}{tail}");
         Ok(Response::new(StatusCode::OK,Body::from(html))
             .header(CONTENT_TYPE,HeaderValue::from_static("text/html; charset=utf-8"))
             .header(CACHE_CONTROL,HeaderValue::from_static("no-store"))

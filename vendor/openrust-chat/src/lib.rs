@@ -5,7 +5,7 @@ use openrust::{
     database::{Row, Value},
     foundation::Application,
     http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode, abort},
-    routing::{RedirectOptions, RoutingError},
+    routing::{RedirectOptions, RoutingError, UrlError},
     support::facades::{
         Artisan as ArtisanFacade, Broadcast, Config, Date, Db, Redirect, Route, Session, View,
     },
@@ -48,12 +48,22 @@ fn routes() -> Result<(), RoutingError> {
     Route::get("/chat", page)?
         .middleware_name("web")?
         .name("chat")?;
-    Route::get("/chat/client.js", asset)?;
-    Route::post("/chat/broadcasting/auth", authorize_channel)?.middleware_name("web")?;
-    Route::get("/chat/directory", directory)?.middleware_name("web")?;
-    Route::post("/chat/rooms", create_room)?.middleware_name("web")?;
-    Route::get("/chat/messages/{kind}/{id}", history)?.middleware_name("web")?;
-    Route::post("/chat/messages/{kind}/{id}", send)?.middleware_name("web")?;
+    Route::get("/chat/client.js", asset)?.name("chat.client")?;
+    Route::post("/chat/broadcasting/auth", authorize_channel)?
+        .middleware_name("web")?
+        .name("chat.broadcasting.auth")?;
+    Route::get("/chat/directory", directory)?
+        .middleware_name("web")?
+        .name("chat.directory")?;
+    Route::post("/chat/rooms", create_room)?
+        .middleware_name("web")?
+        .name("chat.rooms.store")?;
+    Route::get("/chat/messages/{kind}/{id}", history)?
+        .middleware_name("web")?
+        .name("chat.messages.index")?;
+    Route::post("/chat/messages/{kind}/{id}", send)?
+        .middleware_name("web")?
+        .name("chat.messages.store")?;
     Ok(())
 }
 
@@ -157,7 +167,11 @@ fn page(request: &mut Request) -> Reply<'_> {
         let user = match current_user(request).await {
             Ok(user) => user,
             Err(HttpError::Unauthenticated) => {
-                return Ok(Redirect::to("/login", RedirectOptions::default())?.into());
+                return match Redirect::route("login", &[], RedirectOptions::default()) {
+                    Ok(redirect) => Ok(redirect.into()),
+                    Err(UrlError::MissingRoute) => Err(HttpError::Unauthenticated),
+                    Err(error) => Err(error.into()),
+                };
             }
             Err(error) => return Err(error),
         };

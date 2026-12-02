@@ -6,7 +6,7 @@ use crate::app::http::controllers::{
 
 pub(crate) fn register() -> Result<(), RoutingError> {
     Route::get("/", HomeController::index)?.name("home")?;
-    Route::post("/locale", LocaleController::store)?;
+    Route::post("/locale", LocaleController::store)?.name("locale.store")?;
 
     Route::static_disk("web")?;
     Route::static_disk("public")?;
