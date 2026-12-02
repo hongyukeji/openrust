@@ -90,17 +90,22 @@ impl Request {
         &self,
         name: &str,
     ) -> impl Future<Output = Result<T, HttpError>> + Send + use<T> {
+        let record = self.resolve_route_record::<T>(name);
+        async move { Ok((*record.await?.downcast::<T>()?).clone()) }
+    }
+
+    pub(crate) fn resolve_route_record<T: RouteModel>(
+        &self,
+        name: &str,
+    ) -> impl Future<Output = Result<ParameterValue, HttpError>> + Send + use<T> {
         let existing = self.route_binding_value(name).cloned();
         let lookup = RouteModelLookup::from_parts(self.parts()).cloned();
         let name = name.to_owned();
         async move {
-            if let Some(value) = existing {
-                return value
-                    .downcast::<T>()
-                    .map(|model| (*model).clone())
-                    .map_err(Into::into);
+            match existing {
+                Some(value) => Ok(value),
+                None => lookup?.record::<T>(&name).await,
             }
-            lookup?.find(&name).await
         }
     }
 }
@@ -163,6 +168,10 @@ impl RouteModelLookup {
     }
 
     pub(super) async fn find<T: RouteModel>(&self, name: &str) -> Result<T, HttpError> {
+        Ok((*self.record::<T>(name).await?.downcast::<T>()?).clone())
+    }
+
+    async fn record<T: RouteModel>(&self, name: &str) -> Result<ParameterValue, HttpError> {
         let parameters = self.0.located.get_or_init(|| {
             self.0
                 .parameters
@@ -188,10 +197,7 @@ impl RouteModelLookup {
         let entry = {
             let mut loaded = self.loaded();
             if let Some(value) = loaded.bound.get(name) {
-                return value
-                    .downcast::<T>()
-                    .map(|model| (*model).clone())
-                    .map_err(Into::into);
+                return Ok(value.clone());
             }
             loaded
                 .looked_up
@@ -219,7 +225,7 @@ impl RouteModelLookup {
             .await?
             .as_ref()
             .ok_or(HttpError::NotFound)?;
-        Ok((*model.downcast::<T>()?).clone())
+        Ok(model.clone())
     }
 
     fn scopes(&self, parameter: &__Parameter) -> bool {

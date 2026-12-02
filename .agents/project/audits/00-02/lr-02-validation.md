@@ -453,3 +453,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 默认 23 项回归通过，含三语教程示例直接编译并经 HTTP 内核写入 SQLite。真实 TCP 的创建、更新和请求反例分别在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 通过，覆盖值转换、预期的无写入 422、额外字段忽略、显式覆盖、非 Clone 字段按值填充与可空 PATCH。错误类型的填充列按预期编译失败。初轮借用输入被生成的 future 移走，现已在启动写入前完成类型化填充。专题夹具的模型时间戳和文档测试应用装配问题已修复并复验。独立库容器已回收。
 
 根应用 Artisan 路由列表退出 0 并列出 6 条路由，GET/HEAD `/up` 均返回 200，SIGINT 后退出 0。框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、范围格式、三语正文、页面锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-input-model-fill/`。
+
+## 策略按需查找路由模型
+
+对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Validation「Authorizing the request」及 `macros/validation/src/validation/settings.rs`。策略参数支持按其实际类型和 `route("post")` 的路由名称查找 `RouteModel`。沿用已有请求级查询结果与作用域，执行策略前将同一共享值挂到请求。显式绑定优先，保留不实现 `RouteModel` 的原绑定对象。一个策略可混合两种绑定，沿用已有最多三个模型参数、同步及异步方法的契约。
+
+真实 TCP 覆盖一请求一次加载、处理器共享模型、无授权 403、找不到记录及按策略隐藏记录 404、授权后才执行输入验证 422。23 项默认回归与 5 项 Sanctum 组合通过，含 SQLite 实际路由模型与直接提取运行的三语策略示例。独立 Artisan 路由列表退出 0 并列出 6 条路由，GET/HEAD `/up` 返回 200，SIGINT 退出 0。框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、范围格式、三语正文、页面锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-policy-route-records/`。默认策略发现和注册仍按授权章节核对。

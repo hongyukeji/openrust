@@ -82,7 +82,7 @@ JSON 输入遵循 Serde 的类型。对于 URL 编码表单，`count=2` 可以�
 
 ### 通过策略授权 {#authorizing-with-a-policy}
 
-表单可以在验证输入前调用策略方法。请在路由上用 `.model::<Post>("post")` 绑定模型，策略与处理器共享解析出的实例。策略方法可以是同步或异步函数，接收 `&User` 时要求登录，接收 `Option<&User>` 时可自行判断访客权限。可返回布尔值或 `Access`，也可通过 `Result` 返回两种结果。策略无需路由参数时可写 `authorize(PostPolicy::create)`。
+表单可以在验证输入前调用策略方法。在 `PUT /posts/{post}` 等路由上，`route("post")` 按策略参数的 `RouteModel` 类型查找记录。路由已通过 `.model::<Post>("post")` 绑定模型时，策略使用该绑定。策略和处理器共享解析出的模型，找不到记录时返回 404。策略方法可以是同步或异步函数，接收 `&User` 时要求登录，接收 `Option<&User>` 时可自行判断访客权限。可返回布尔值或 `Access`，也可通过 `Result` 返回两种结果。策略无需路由参数时可写 `authorize(PostPolicy::create)`。
 
 ```rust
 use crate::policies::PostPolicy;

@@ -82,7 +82,7 @@ JSON input uses Serde's types. For URL-encoded forms, a field such as `count=2` 
 
 ### Authorizing with a policy {#authorizing-with-a-policy}
 
-Use a policy method to authorize the form before validating input. Register the model with `.model::<Post>("post")` on the route. The policy and handler share the resolved model. Policy methods can be synchronous or asynchronous and accept `&User` for signed-in users or `Option<&User>` to decide for guests. Return a boolean, an `Access` decision, or either inside a `Result`. A policy with no route arguments can use `authorize(PostPolicy::create)`.
+Use a policy method to authorize the form before validating input. On a route such as `PUT /posts/{post}`, `route("post")` resolves the model type declared by the policy parameter when it implements `RouteModel`. If the route already uses `.model::<Post>("post")`, the policy uses that binding. The policy and handler share the resolved model, and a missing record returns 404. Policy methods can be synchronous or asynchronous and accept `&User` for signed-in users or `Option<&User>` to decide for guests. Return a boolean, an `Access` decision, or either inside a `Result`. A policy with no route arguments can use `authorize(PostPolicy::create)`.
 
 ```rust
 use crate::policies::PostPolicy;

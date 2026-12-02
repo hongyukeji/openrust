@@ -1,8 +1,9 @@
-use std::{any::Any, future::Future, sync::Arc};
+use std::{any::Any, future::Future, marker::PhantomData, sync::Arc};
 
 use crate::{
     contracts::auth::Authenticatable,
     http::{HttpError, Request, StatusCode},
+    routing::RouteModel,
 };
 
 use super::access::{AuthorizationError, Response};
@@ -234,4 +235,63 @@ pub fn route_record<T: Send + Sync + 'static>(
     model.downcast().map_err(|source| HttpError::Internal {
         source: Box::new(source),
     })
+}
+
+#[doc(hidden)]
+pub struct RouteRecord<T>(PhantomData<fn() -> T>);
+
+// 从策略签名固定记录类型，再选择相应的查找方式。
+#[doc(hidden)]
+pub fn policy_route_record<U, M, Mode>(
+    _: impl for<'record> Ability<U, &'record M, Mode>,
+) -> RouteRecord<M> {
+    RouteRecord(PhantomData)
+}
+
+#[doc(hidden)]
+pub fn policy_route_records_2<U, A, B, Mode>(
+    _: impl for<'record> Ability<U, (&'record A, &'record B), Mode>,
+) -> (RouteRecord<A>, RouteRecord<B>) {
+    (RouteRecord(PhantomData), RouteRecord(PhantomData))
+}
+
+#[doc(hidden)]
+pub fn policy_route_records_3<U, A, B, C, Mode>(
+    _: impl for<'record> Ability<U, (&'record A, &'record B, &'record C), Mode>,
+) -> (RouteRecord<A>, RouteRecord<B>, RouteRecord<C>) {
+    (
+        RouteRecord(PhantomData),
+        RouteRecord(PhantomData),
+        RouteRecord(PhantomData),
+    )
+}
+
+#[doc(hidden)]
+pub trait ResolveRouteRecord<T> {
+    fn resolve(
+        &self,
+        request: &mut Request,
+        name: &str,
+    ) -> impl Future<Output = Result<Arc<T>, HttpError>> + Send;
+}
+
+impl<T: RouteModel> ResolveRouteRecord<T> for RouteRecord<T> {
+    async fn resolve(&self, request: &mut Request, name: &str) -> Result<Arc<T>, HttpError> {
+        let record = request.resolve_route_record::<T>(name).await?;
+        let model = record
+            .downcast::<T>()
+            .map_err(|source| HttpError::Internal {
+                source: Box::new(source),
+            })?;
+        if request.route_binding_value(name).is_none() {
+            request.set_route_model(name.to_owned(), record);
+        }
+        Ok(model)
+    }
+}
+
+impl<T: Send + Sync + 'static> ResolveRouteRecord<T> for &RouteRecord<T> {
+    async fn resolve(&self, request: &mut Request, name: &str) -> Result<Arc<T>, HttpError> {
+        route_record(request, name)
+    }
 }

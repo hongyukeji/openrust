@@ -2,7 +2,7 @@ use std::{
     net::SocketAddr,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     time::Duration,
 };
@@ -19,6 +19,7 @@ use openrust::{
         http::Kernel,
     },
     prelude::*,
+    routing::RouteModel,
     testing::TestApp,
     validation::{Rule, RuleSet},
 };
@@ -235,6 +236,23 @@ impl Model for PolicyPost {
 
 struct PostPolicy;
 
+#[derive(Clone)]
+struct PolicyLookupPost(Arc<PolicyPost>);
+
+static IMPLICIT_POLICY_LOADS: AtomicUsize = AtomicUsize::new(0);
+
+impl RouteModel for PolicyLookupPost {
+    const PARAMETER: &'static str = "post";
+    type Key = i64;
+
+    async fn find(key: Self::Key) -> Result<Option<Self>, HttpError> {
+        IMPLICIT_POLICY_LOADS.fetch_add(1, Ordering::Relaxed);
+        Ok(PolicyPost::find(key)
+            .await?
+            .map(|post| Self(Arc::new(post))))
+    }
+}
+
 impl PostPolicy {
     async fn update(user: &SignedInUser, post: &PolicyPost) -> Result<Access, HttpError> {
         tokio::task::yield_now().await;
@@ -255,6 +273,17 @@ impl PostPolicy {
         user.is_none()
     }
 
+    async fn update_implicit(
+        user: &SignedInUser,
+        post: &PolicyLookupPost,
+    ) -> Result<Access, HttpError> {
+        Self::update(user, &post.0).await
+    }
+
+    fn compare_mixed(_: &SignedInUser, explicit: &PolicyPost, implicit: &PolicyLookupPost) -> bool {
+        explicit.get_attribute("id") != implicit.0.get_attribute("id")
+    }
+
     fn compare(_: &SignedInUser, a: &PolicyPost, b: &PolicyPost, c: &PolicyPost) -> bool {
         a.get_attribute("id") != b.get_attribute("id")
             && b.get_attribute("id") != c.get_attribute("id")
@@ -269,6 +298,19 @@ impl PostPolicy {
 #[validate(authorize(PostPolicy::update, route("post")))]
 struct UpdateArticle {
     #[validate(required, min_length(2))]
+    title: String,
+}
+
+#[openrust::input]
+#[validate(authorize(PostPolicy::update_implicit, route("post")))]
+struct UpdateImplicitArticle {
+    #[validate(required, min_length(2))]
+    title: String,
+}
+
+#[openrust::input]
+#[validate(authorize(PostPolicy::compare_mixed, route("first"), route("second")))]
+struct MixedArticles {
     title: String,
 }
 
@@ -290,6 +332,24 @@ fn update_article(input: ValidRequest<'_, UpdateArticle>) -> HttpFuture<'_, Json
         let bound = request.route_model::<PolicyPost>("post").unwrap();
         Json(json!({"title": article.title, "checked": bound.checked.load(Ordering::Acquire)}))
     })
+}
+
+fn update_implicit_article(
+    input: ValidRequest<'_, UpdateImplicitArticle>,
+) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move {
+        let (article, request) = input.into_parts();
+        let loaded = request.model::<PolicyLookupPost>("post").await?;
+        let bound = request.route_model::<PolicyLookupPost>("post").unwrap();
+        assert!(Arc::ptr_eq(&loaded.0, &bound.0));
+        Ok(Json(
+            json!({"title": article.title, "checked": bound.0.checked.load(Ordering::Acquire)}),
+        ))
+    })
+}
+
+async fn mixed_articles(Valid(input): Valid<MixedArticles>) -> Json<Value> {
+    Json(json!({"title":input.title}))
 }
 
 async fn public_article(Valid(input): Valid<PublicArticle>) -> Json<Value> {
@@ -322,6 +382,10 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router
         .post("/policy/{post}", update_article)?
         .model::<PolicyPost>("post")?;
+    router.post("/policy-implicit/{post}", update_implicit_article)?;
+    router
+        .post("/policy-mixed/{first}/{second}", mixed_articles)?
+        .model::<PolicyPost>("first")?;
     router.post("/policy-public", public_article)?;
     router.post("/policy-can", can_create)?;
     router
@@ -449,6 +513,30 @@ async fn policy_annotations_run_before_input_validation_and_share_bound_models()
     post(address, "/api/policy/1", media, "{}", signed_in, 422).await;
     post(address, "/api/policy/3", media, "{", signed_in, 404).await;
     post(address, "/api/policy/99", media, "{", signed_in, 404).await;
+    for (uri, payload, auth, status) in [
+        ("/api/policy-implicit/1", body, signed_in, 200),
+        ("/api/policy-implicit/1", "{", "", 403),
+        ("/api/policy-implicit/1", "{}", signed_in, 422),
+        ("/api/policy-implicit/2", "{", signed_in, 403),
+        ("/api/policy-implicit/3", "{", signed_in, 404),
+        ("/api/policy-implicit/99", "{", signed_in, 404),
+        ("/api/policy-mixed/1/2", body, signed_in, 200),
+        ("/api/policy-mixed/1/1", "{", signed_in, 403),
+    ] {
+        let before = IMPLICIT_POLICY_LOADS.load(Ordering::Relaxed);
+        let response = post(address, uri, media, payload, auth, status).await;
+        assert_eq!(
+            IMPLICIT_POLICY_LOADS.load(Ordering::Relaxed) - before,
+            1,
+            "{uri}"
+        );
+        if uri == "/api/policy-implicit/1" && status == 200 {
+            assert_eq!(
+                json_body(&response),
+                json!({"title":"Article","checked":true})
+            );
+        }
+    }
     post(address, "/api/policy-public", media, body, "", 200).await;
     post(address, "/api/policy-public", media, "{", signed_in, 403).await;
     post(
@@ -483,6 +571,10 @@ async fn policy_annotations_run_before_input_validation_and_share_bound_models()
     let routes = artisan.artisan(["route:list", "--json"]).await;
     routes.assert_successful();
     assert!(routes.stdout.contains("api/policy/{post}"), "{routes:?}");
+    assert!(
+        routes.stdout.contains("api/policy-implicit/{post}"),
+        "{routes:?}"
+    );
 }
 
 #[tokio::test]

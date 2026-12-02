@@ -781,8 +781,29 @@ impl FormAuthorization {
                     [binding] => quote!(&*#binding),
                     _ => quote!((#(&*#bindings),*)),
                 };
+                let setup = match bindings.as_slice() {
+                    [] => TokenStream::new(),
+                    [binding] => quote! {
+                        let #binding = ::openrust::auth::policy_method::policy_route_record(#method);
+                    },
+                    [_, _] => quote! {
+                        let (#(#bindings),*) =
+                            ::openrust::auth::policy_method::policy_route_records_2(#method);
+                    },
+                    _ => quote! {
+                        let (#(#bindings),*) =
+                            ::openrust::auth::policy_method::policy_route_records_3(#method);
+                    },
+                };
+                let resolver = (!bindings.is_empty()).then(|| {
+                    quote! {
+                        use ::openrust::auth::policy_method::ResolveRouteRecord as _;
+                    }
+                });
                 quote! {
-                    #(let #bindings = ::openrust::auth::policy_method::route_record(request, #parameters)?;)*
+                    #resolver
+                    #setup
+                    #(let #bindings = (&#bindings).resolve(request, #parameters).await?;)*
                     request.authorize(#method, #arguments).await?;
                 }
             }
