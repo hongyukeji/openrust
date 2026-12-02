@@ -239,3 +239,9 @@ ForEach 的独占 MySQL 8.4.13 用例通过并清理容器。三语正文、站�
 15 项定向测试通过，独占 MySQL 8.4.13 与 SQLite 绑定消费者各复验通过，临时容器已回收。隔离根应用 `./artisan route:list --json` 退出 0。已检查范围格式、目标 Clippy 及宏包全目标严格 Clippy。目标 Clippy 沿用既有三个框架 lint 例外。三语文档内容、构建、策略小节锚点和 12 项浏览器检查通过。
 
 本批策略路由参数使用已显式注册的模型绑定，复用原实例且允许无 Clone 的 Eloquent 模型。固定基线的隐式 `Request::model`／`Bound`、策略声明宏以及依赖隐式模型的动态请求规则仍待对账。证据保存在 `target/tmp/lr02-form-policies/`。
+
+## 依赖路由模型的动态规则
+
+固定教程「Adding rules from the request」中的库存限制已通过真实 HTTP。授权通过后解码订单，`ValidatesRequest::rules` 查找 `RouteModel` 并追加数量上限。测试覆盖超限返回 422、合法数量返回 200、商品缺失 404，以及拒绝授权时不解码正文也不查询记录。动作再次读模型复用同一查询。三语示例直接提取，通过已配置认证 Guard 在内核运行真实处理器。
+
+验证中复现了直接重复调用 `RuleSet::field` 时的 500。当前教程及消费者用既有 `append_field`，此前的 `field` 重复拒绝行为保持兼容。固定 `Rules::field` 的流式追加调用和隐式策略模型仍单列待办。证据和路由消费者见[按需路由模型](lr-02-routing.md#按需路由模型)。

@@ -251,6 +251,17 @@ impl Route {
         self.missing = Some(handler);
     }
 
+    pub(super) fn model_lookup(
+        &self,
+        parameters: crate::routing::params::MatchedParameters,
+    ) -> super::bound::RouteModelLookup {
+        super::bound::RouteModelLookup::new(
+            parameters,
+            self.pattern.shared_binding_fields(),
+            self.scope_bindings,
+        )
+    }
+
     pub(super) fn binding_plan(
         &self,
         explicit: &HashMap<String, Resolver>,

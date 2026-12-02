@@ -95,6 +95,34 @@ struct UpdatePost {
 }
 ```
 
+### 根据请求追加规则 {#adding-rules-from-the-request}
+
+在 `ValidatesRequest::rules` 中使用已解码的表单和当前请求追加规则。下面的订单表单查找实现了 `RouteModel` 的商品，并按库存限制数量。处理器随后调用 `request.model("product").await?` 会复用查找结果。授权失败时不会执行此规则回调。
+
+```rust
+use openrust::prelude::*;
+use openrust::validation::{Rule, RuleSet};
+
+use crate::catalog::Product;
+
+#[openrust::input]
+struct StoreOrder {
+    #[validate(required, min_value(1))]
+    quantity: u32,
+}
+
+impl ValidatesRequest for StoreOrder {
+    async fn authorize(request: &mut Request) -> Result<bool, HttpError> {
+        Ok(request.user(None).await?.is_some())
+    }
+
+    async fn rules(&self, request: &mut Request, rules: RuleSet) -> Result<RuleSet, HttpError> {
+        let product: Product = request.model("product").await?;
+        Ok(rules.append_field("quantity", [Rule::max_value(product.stock)])?)
+    }
+}
+```
+
 ### 请求可以省略的字段 {#fields-a-request-may-leave-out}
 
 部分更新使用 `Sometimes<T>`。未提交的字段是 `Sometimes::Missing`，包括 `required` 在内的规则都会跳过。提交的字段是 `Sometimes::Present(value)`，按原规则验证。

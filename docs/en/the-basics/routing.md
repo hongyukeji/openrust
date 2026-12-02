@@ -394,6 +394,20 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 })?;
 ```
 
+### Looking up a record from a handler {#looking-up-a-record}
+
+Implement `RouteModel` on an application record with a typed key. `Bound<T>` uses the parameter declared by `T::PARAMETER`. Use `request.model::<T>("name").await?` when the parameter name is supplied by the caller. Both share completed lookups within the request, including records already bound explicitly. An invalid key or a missing record returns 404. A missing parameter in the route declaration is a configuration error.
+
+```rust
+use openrust::routing::Bound;
+
+use crate::catalog::Product;
+
+async fn show(Bound(product): Bound<Product>) -> String {
+    product.name
+}
+```
+
 ## Redirect routes
 
 Use `Route::redirect` to register a redirect with an explicit HTTP status. `Route::permanent_redirect` sends 301. A redirect destination such as `/articles/{id}` can reuse a parameter from the matched route.

@@ -394,6 +394,20 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 })?;
 ```
 
+### 在处理器中查找记录 {#looking-up-a-record}
+
+应用记录可实现 `RouteModel` 并声明键的类型。`Bound<T>` 使用 `T::PARAMETER` 声明的参数名。调用方指定参数名时，可用 `request.model::<T>("name").await?`。两个入口在同一请求中共享已完成的查找，也可以复用显式绑定的记录。键不合法或记录不存在时返回 404。路由声明没有对应参数会返回配置错误。
+
+```rust
+use openrust::routing::Bound;
+
+use crate::catalog::Product;
+
+async fn show(Bound(product): Bound<Product>) -> String {
+    product.name
+}
+```
+
 ## 重定向路由
 
 使用 `Route::redirect` 注册重定向并指定 HTTP 状态。`Route::permanent_redirect` 返回 301。`/articles/{id}` 这样的目标可以复用匹配路由的参数。

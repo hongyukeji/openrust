@@ -95,6 +95,34 @@ struct UpdatePost {
 }
 ```
 
+### 根據請求附加規則 {#adding-rules-from-the-request}
+
+在 `ValidatesRequest::rules` 中使用已解碼的表單和目前請求附加規則。下面的訂單表單查找實作了 `RouteModel` 的商品，並按庫存限制數量。處理器隨後呼叫 `request.model("product").await?` 會重用查找結果。授權失敗時不會執行此規則回呼。
+
+```rust
+use openrust::prelude::*;
+use openrust::validation::{Rule, RuleSet};
+
+use crate::catalog::Product;
+
+#[openrust::input]
+struct StoreOrder {
+    #[validate(required, min_value(1))]
+    quantity: u32,
+}
+
+impl ValidatesRequest for StoreOrder {
+    async fn authorize(request: &mut Request) -> Result<bool, HttpError> {
+        Ok(request.user(None).await?.is_some())
+    }
+
+    async fn rules(&self, request: &mut Request, rules: RuleSet) -> Result<RuleSet, HttpError> {
+        let product: Product = request.model("product").await?;
+        Ok(rules.append_field("quantity", [Rule::max_value(product.stock)])?)
+    }
+}
+```
+
 ### 請求可以省略的欄位 {#fields-a-request-may-leave-out}
 
 部分更新使用 `Sometimes<T>`。未送出的欄位為 `Sometimes::Missing`，包括 `required` 在內的規則都會略過。送出的欄位為 `Sometimes::Present(value)`，依原本的規則驗證。

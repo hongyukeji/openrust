@@ -113,3 +113,11 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 固定 [处理器抽取顺序](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/handler.rs) 支持把请求部件抽取器与容器依赖同用。把 `Params<T>` 合入现有处理器参数适配，按声明参数顺序解析 `Params<T>`、`Inject<T>`、`Section<T>`。只根据实际参数类型取得容器或参数快照，单独 Params 保留无应用容器的直接 Router 入口。请求正文末位抽取器与自定义抽取器契约继续核对。
 
 以 `2b14d325f` 为父快照。真实 TCP 调用三参数异步处理器，收到当前应用配置仓库、路由数值和类型化配置段，非法数值仍返回 404。直接无应用容器的 Router、已验签名／重定向／通配符、应用服务发现和 Artisan 列表／缓存回归合计九项通过。首次新增测试用了框架未直接依赖的 BodyExt，改用现有 Axum 正文读取辅助函数后复验。定向 Clippy、范围格式、三语站点和浏览器通过，清理隔离站点生成目录。证据位于 `target/tmp/lr02-extractor-composition/{final-tests-v2,final-clippy-v2,docs}.log`。
+
+## 按需路由模型
+
+对照固定 Laravel Rust v0.1.3 的 `crates/http/src/routing/model.rs`、`Request::model` 和 Models「Route model binding」。手动 `RouteModel` 声明参数名和键类型，模型可由 `Bound<T>` 抽取或由 `Request::model` 按名称获取。每次路由匹配共享请求参数和绑定字段元数据，只在查找时建立定位信息和缓存。复用已绑定对象，同一参数与类型并发查询只执行一次。无效键和记录缺失返回 404，未声明参数和查询错误分别沿用配置错误及异常渲染。显式删除作用域和父参数裁剪按路由设置传给模型回调。
+
+真实 TCP 覆盖标准键、默认规则拒绝未实现的自定义字段、手动自定义键、作用域内外、显式绑定复用、同请求并发查找与跨请求隔离。13 项路由、查询和验证回归通过。独占 MySQL 8.4.13 和 SQLite 各复验原有绑定，容器已回收。测试应用和隔离骨架的 Artisan 路由列表、范围格式、目标 Clippy（既有基线例外）、三语构建、6 个锚点和 12 项浏览器检查通过。三语路由和验证示例直接提取并逐语编译运行，3 项消费者通过。
+
+成功和缺记录结果缓存至本次路由匹配，查询错误保持原始 `HttpError` 并允许下一次查找重试。固定上游由 `#[model]` 实现的自动关系查询和直接模型参数仍待 LR-03 模型契约。已有 Eloquent、软删除、关联和 `missing` 回调继续使用原有显式绑定入口。证据保存在 `target/tmp/lr02-bound-route-model/`。

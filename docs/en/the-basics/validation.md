@@ -95,6 +95,34 @@ struct UpdatePost {
 }
 ```
 
+### Adding rules from the request {#adding-rules-from-the-request}
+
+In `ValidatesRequest::rules`, use the decoded form and the current request to append rules. The order form below reads a product implementing `RouteModel` and limits the quantity to the available stock. A later `request.model("product").await?` in the handler uses the same lookup. If authorization fails, this rules hook never runs.
+
+```rust
+use openrust::prelude::*;
+use openrust::validation::{Rule, RuleSet};
+
+use crate::catalog::Product;
+
+#[openrust::input]
+struct StoreOrder {
+    #[validate(required, min_value(1))]
+    quantity: u32,
+}
+
+impl ValidatesRequest for StoreOrder {
+    async fn authorize(request: &mut Request) -> Result<bool, HttpError> {
+        Ok(request.user(None).await?.is_some())
+    }
+
+    async fn rules(&self, request: &mut Request, rules: RuleSet) -> Result<RuleSet, HttpError> {
+        let product: Product = request.model("product").await?;
+        Ok(rules.append_field("quantity", [Rule::max_value(product.stock)])?)
+    }
+}
+```
+
 ### Fields a request may leave out {#fields-a-request-may-leave-out}
 
 Use `Sometimes<T>` for partial updates. If a field is left out, it is `Sometimes::Missing` and its rules are skipped, including `required`. A submitted field is `Sometimes::Present(value)`; its rules run normally.

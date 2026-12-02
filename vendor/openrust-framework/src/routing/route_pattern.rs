@@ -1,4 +1,4 @@
-use std::{collections::HashMap, fmt::Write as _};
+use std::{collections::HashMap, fmt::Write as _, sync::Arc};
 
 use regex::{Regex, RegexBuilder};
 
@@ -46,7 +46,7 @@ impl Token<'_> {
 
 pub(super) struct RoutePattern {
     matcher: Matcher,
-    parameters: Vec<(String, Option<String>)>,
+    parameters: Arc<[(String, Option<String>)]>,
     uri_without_binding_fields: Option<String>,
     pub(super) wildcard: bool,
 }
@@ -91,7 +91,7 @@ impl RoutePattern {
             }
             return Ok(Self {
                 matcher: Matcher::Literal(uri.into()),
-                parameters: Vec::new(),
+                parameters: Arc::default(),
                 uri_without_binding_fields: None,
                 wildcard: false,
             });
@@ -289,6 +289,10 @@ impl RoutePattern {
 
     pub(super) fn binding_fields(&self) -> &[(String, Option<String>)] {
         &self.parameters
+    }
+
+    pub(super) fn shared_binding_fields(&self) -> Arc<[(String, Option<String>)]> {
+        self.parameters.clone()
     }
 
     pub(super) fn parameters(

@@ -872,6 +872,14 @@ impl Router {
         request.session_block = route.session_block;
         let plan = route.binding_plan(&self.bindings, &parameters);
         request.set_route_parameters(Some(parameters));
+        if let Some(parameters) = request
+            .extensions()
+            .get::<super::params::MatchedParameters>()
+            && !parameters.0.is_empty()
+        {
+            let lookup = route.model_lookup(parameters.clone());
+            request.extensions_mut().insert(lookup);
+        }
         if let Some(handler) = route.handler_id {
             request.extensions_mut().insert(handler);
         }

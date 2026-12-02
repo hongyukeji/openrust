@@ -1,6 +1,7 @@
 //! Route registration and dispatch.
 
 pub(crate) mod binding;
+pub(crate) mod bound;
 pub(crate) mod console;
 mod controller_dispatcher;
 mod controller_middleware;
@@ -27,6 +28,9 @@ mod url_generator;
 mod view_controller;
 
 pub use binding::BindingContext;
+#[doc(hidden)]
+pub use bound::__Parameter;
+pub use bound::{Bound, RouteModel};
 pub use controller_dispatcher::{
     ControllerDependencies, ControllerDispatcher, InvokableController,
 };

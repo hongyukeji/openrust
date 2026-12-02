@@ -20,7 +20,10 @@ use crate::{
     validation::{Query, QueryInput, ValidRequest, ValidatesRequest},
 };
 
-use super::{HandlerId, IntoRouteHandler, Params, params::MatchedParameters};
+use super::{
+    Bound, HandlerId, IntoRouteHandler, Params, RouteModel, bound::RouteModelLookup,
+    params::MatchedParameters,
+};
 
 #[doc(hidden)]
 pub struct AdaptedResponse;
@@ -131,11 +134,17 @@ struct InjectedOutputHandler<F, Services>(F, PhantomData<fn() -> Services>);
 struct RouteDependencies {
     container: Option<Arc<Container>>,
     parameters: Option<MatchedParameters>,
+    models: Option<RouteModelLookup>,
     query: Option<Value>,
 }
 
 impl RouteDependencies {
-    fn capture(request: &Request, parameters: bool, query: bool) -> Result<Self, HttpError> {
+    fn capture(
+        request: &Request,
+        parameters: bool,
+        query: bool,
+        models: bool,
+    ) -> Result<Self, HttpError> {
         let parameters = parameters
             .then(|| request.extensions().get::<MatchedParameters>().cloned())
             .flatten();
@@ -144,6 +153,11 @@ impl RouteDependencies {
             container: None,
             parameters,
             query,
+            models: if models {
+                Some(RouteModelLookup::from_parts(request.parts())?.clone())
+            } else {
+                None
+            },
         })
     }
 }
@@ -152,6 +166,7 @@ trait RouteDependency: Send + Sized + 'static {
     const NEEDS_CONTAINER: bool = false;
     const NEEDS_PARAMETERS: bool = false;
     const NEEDS_QUERY: bool = false;
+    const NEEDS_MODELS: bool = false;
 
     fn resolve(
         dependencies: &RouteDependencies,
@@ -189,6 +204,18 @@ impl<T: DeserializeOwned + Send + 'static> RouteDependency for Params<T> {
 
     async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
         Self::extract_matched(dependencies.parameters.as_ref())
+    }
+}
+
+impl<T: RouteModel> RouteDependency for Bound<T> {
+    const NEEDS_MODELS: bool = true;
+
+    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
+        let models = dependencies
+            .models
+            .as_ref()
+            .ok_or_else(|| super::params::parameter_error("处理器未获得路由模型上下文"))?;
+        models.find(T::PARAMETER).await.map(Self)
     }
 }
 
@@ -231,7 +258,7 @@ macro_rules! injected_handlers {
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
                 Box::pin(async {
                     let mut dependencies = RouteDependencies::capture(
-                        request, $($service::NEEDS_PARAMETERS)||+, $($service::NEEDS_QUERY)||+,
+                        request, $($service::NEEDS_PARAMETERS)||+, $($service::NEEDS_QUERY)||+, $($service::NEEDS_MODELS)||+,
                     )?;
                     let output = request.with_container(async {
                         if $($service::NEEDS_CONTAINER)||+ {
@@ -396,7 +423,7 @@ macro_rules! body_handlers {
     (@resolve $request:ident;) => {};
     (@resolve $request:ident; $($part:ident : $arg:ident),+) => {
         let mut dependencies = RouteDependencies::capture(
-            $request, $($part::NEEDS_PARAMETERS)||+, $($part::NEEDS_QUERY)||+,
+            $request, $($part::NEEDS_PARAMETERS)||+, $($part::NEEDS_QUERY)||+, $($part::NEEDS_MODELS)||+,
         )?;
         let ($($arg,)+) = $request.with_container(async {
             if $($part::NEEDS_CONTAINER)||+ {

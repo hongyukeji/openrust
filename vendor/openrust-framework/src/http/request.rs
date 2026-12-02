@@ -616,7 +616,9 @@ impl Request {
     }
 
     pub(crate) fn set_route_parameters(&mut self, parameters: Option<Vec<(String, String)>>) {
-        use crate::routing::params::MatchedParameters;
+        use crate::routing::{bound::RouteModelLookup, params::MatchedParameters};
+
+        self.parts.extensions.remove::<RouteModelLookup>();
 
         self.route_parameters = match parameters {
             Some(parameters) => {
@@ -638,6 +640,12 @@ impl Request {
     }
 
     pub(crate) fn set_route_model(&mut self, name: String, model: ParameterValue) {
+        if let Some(lookup) = self
+            .extensions()
+            .get::<crate::routing::bound::RouteModelLookup>()
+        {
+            lookup.set_bound(&name, &model);
+        }
         context::set_model(&self.attributes, &name, &model);
         self.route_models.insert(name, model);
     }

@@ -394,6 +394,20 @@ router.scope_bindings().prefix("/group-models").group(|router| {
 })?;
 ```
 
+### 在處理器中查找記錄 {#looking-up-a-record}
+
+應用記錄可實作 `RouteModel` 並宣告鍵的型別。`Bound<T>` 使用 `T::PARAMETER` 宣告的參數名稱。呼叫端指定參數名稱時，可用 `request.model::<T>("name").await?`。兩個入口在同一請求中共享已完成的查找，也可以重用明確繫結的記錄。鍵不合法或記錄不存在時回傳 404。路由宣告沒有對應參數會回傳設定錯誤。
+
+```rust
+use openrust::routing::Bound;
+
+use crate::catalog::Product;
+
+async fn show(Bound(product): Bound<Product>) -> String {
+    product.name
+}
+```
+
 ## 重新導向路由
 
 使用 `Route::redirect` 註冊重新導向並指定 HTTP 狀態。`Route::permanent_redirect` 傳回 301。`/articles/{id}` 這類目的地可以沿用符合的路由參數。
