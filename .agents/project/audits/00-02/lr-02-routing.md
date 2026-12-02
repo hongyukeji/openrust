@@ -45,3 +45,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 根应用 `router_groups`、`router_on` 和 `route_catalog_lifecycle` 共七项通过。框架 `routing_groups` 两项通过，使用真实 TCP 校验三语示例路径和错误域的 404，在 Artisan 路由缓存、清除及损坏回退后再次发请求。首次旧测试夹具返回 500，更新夹具使用真实 transport、测试密钥、内存 Session 和同源请求头后通过，未修改生产错误处理或中间件默认设置。HTTP 与 Artisan 原始日志为 `{tests,tests-v2,tcp,tcp-v2}.log`。
 
 根测试和框架测试的定向 Clippy 通过，沿用此前确认的三种基线 lint 排除项，日志为 `{clippy,clippy-framework}.log`。范围格式及 `git diff --check` 通过。浏览器验收后移除隔离站点的约 90 MiB 构建目录，保留源码、共享 Cargo 缓存和日志。
+
+## 按类型排除路由中间件
+
+固定上游 [`Router::without_middleware` 和 `RouteGroup::without_middleware`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/router.rs#L346) 接收具体类型，作用于子组和继承的 Web／API 路由中间件。OpenRust 通过现有中间件注册表解析后筛选同一类型。HTTP 预解析、无预解析时的分发与 Artisan 展开列表共用此路径。全局管线保持独立。单条路由用 `without_middleware_type::<M>()`；已有 `Route::without_middleware(name)` 的按名调用继续可用。两种入口可组合。
+
+在 `fc20ac35e` 隔离快照使用 Rust 1.95.0，根应用的两组测试共六项通过。嵌套回调组和单条排除路由接收无 CSRF token 的 POST，未排除路由返回 419。Artisan `route:list --json -vv` 的四条路由均保留 `StartSession`，仅普通路由保留 `PreventRequestForgery`。框架两项真实 TCP 测试通过，覆盖无 token 的 POST、正常路由 419、路由缓存、损坏回退及清除。定向 Clippy、三语站点构建与浏览器检查通过。原始日志为 `target/tmp/lr02-routing-middleware/{tests,tcp,clippy,docs}.log`。移除本批约 90 MiB 站点输出，保留日志及复用 Cargo 缓存。

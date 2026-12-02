@@ -140,3 +140,82 @@ fn failing_group_leaves_later_routes_outside_its_prefix() {
     router.get("/outside", || "outside").unwrap();
     assert_eq!(router.get_routes()[0].uri, "outside");
 }
+
+fn csrf_routes(router: &mut Router) -> Result<(), RoutingError> {
+    use openrust::foundation::http::middleware::PreventRequestForgery;
+
+    router
+        .without_middleware::<PreventRequestForgery>()
+        .prefix("/callbacks")
+        .group(|router| {
+            router.post("/stripe", || "stripe")?;
+            router.prefix("/other").group(|router| {
+                router.post("/provider", || "provider")?;
+                Ok(())
+            })
+        })?;
+
+    router
+        .post("/single", || "single")?
+        .without_middleware_type::<PreventRequestForgery>();
+    router.post("/protected", || "protected")?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn middleware_type_exclusions_are_inherited_and_remain_local() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
+                    ),
+                    ("session".into(), json!({"driver": "array"})),
+                ]
+                .into())
+            })
+            .with_routing(Routing::default().web(csrf_routes))
+    })
+    .unwrap();
+
+    for (uri, result) in [
+        ("/callbacks/stripe", Some("stripe")),
+        ("/callbacks/other/provider", Some("provider")),
+        ("/single", Some("single")),
+        ("/protected", None),
+    ] {
+        let request = axum::http::Request::post(uri).body(Body::empty()).unwrap();
+        let response = app.call(request).await.unwrap();
+        if let Some(body) = result {
+            response.assert_ok().assert_content(body);
+        } else {
+            assert_eq!(response.status().as_u16(), 419);
+        }
+    }
+
+    let commands = app.artisan(["route:list", "--json", "-vv"]).await;
+    commands.assert_successful();
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&commands.stdout).unwrap();
+    for path in [
+        "callbacks/stripe",
+        "callbacks/other/provider",
+        "single",
+        "protected",
+    ] {
+        let row = rows.iter().find(|row| row["uri"] == path).unwrap();
+        let middleware = row["middleware"].as_array().unwrap();
+        assert_eq!(
+            middleware
+                .iter()
+                .any(|name| name.as_str().unwrap().ends_with("::PreventRequestForgery")),
+            path == "protected"
+        );
+        assert!(
+            middleware
+                .iter()
+                .any(|name| name.as_str().unwrap().ends_with("::StartSession"))
+        );
+    }
+}

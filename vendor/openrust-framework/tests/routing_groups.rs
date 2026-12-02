@@ -3,7 +3,11 @@ use std::{ffi::OsString, net::SocketAddr, path::Path, sync::Arc};
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
     contracts::http::Kernel as _,
-    foundation::{Application, configuration::Routing, http::Kernel},
+    foundation::{
+        Application,
+        configuration::Routing,
+        http::{Kernel, middleware::PreventRequestForgery},
+    },
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{RouteGroup, Router, RoutingError},
     support::facades::Route,
@@ -72,8 +76,13 @@ async fn send(
     status: u16,
 ) -> (String, String) {
     let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
+    let browser_context = if path == "/admin/reports" {
+        "Sec-Fetch-Site: same-origin\r\n"
+    } else {
+        ""
+    };
     let request = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Site: same-origin\r\nConnection: close\r\n\r\n"
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\n{browser_context}Connection: close\r\n\r\n"
     );
     socket.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
@@ -131,7 +140,12 @@ fn configure(root: &Path) -> Application {
             ]
             .into())
         })
-        .with_routing(Routing::default().web(register).routes(register_catalog))
+        .with_routing(
+            Routing::default()
+                .web(register)
+                .web(register_callbacks)
+                .routes(register_catalog),
+        )
         .create()
         .unwrap()
 }
@@ -165,6 +179,13 @@ async fn check_routes(root: &Path, cached: bool) {
         "catalog"
     );
     send(address, "GET", "other.test", catalog_path, 404).await;
+    assert_eq!(
+        send(address, "POST", "example.test", "/callbacks/provider", 200)
+            .await
+            .1,
+        "callback"
+    );
+    send(address, "POST", "example.test", "/normal", 419).await;
     let path = "/admin/reports";
     assert_eq!(send(address, "GET", host, path, 200).await.1, "demo:7");
     assert_eq!(
@@ -213,4 +234,16 @@ fn register_catalog(router: &mut Router) -> Result<(), RoutingError> {
             router.get("/status", || "catalog")?;
             Ok(())
         })
+}
+
+fn register_callbacks(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .prefix("/callbacks")
+        .without_middleware::<PreventRequestForgery>()
+        .group(|router| {
+            router.post("/provider", || "callback")?;
+            Ok(())
+        })?;
+    router.post("/normal", || "normal")?;
+    Ok(())
 }

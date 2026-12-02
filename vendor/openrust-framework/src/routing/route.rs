@@ -39,6 +39,7 @@ pub struct Route {
     pub(super) handler: Arc<dyn Handler>,
     pub(super) middleware: Vec<MiddlewareEntry>,
     pub(super) excluded_middleware: Vec<String>,
+    pub(super) excluded_middleware_types: Vec<std::any::TypeId>,
     pub(super) resolved_middleware: Option<MiddlewareStack>,
     constraints: HashMap<String, String>,
     defaults: HashMap<String, String>,
@@ -77,6 +78,7 @@ impl Route {
             definition: Location::caller(),
             host_pattern,
             excluded_middleware: handler.controller_middleware_exclusions().to_vec(),
+            excluded_middleware_types: Vec::new(),
             handler,
             middleware,
             resolved_middleware: None,
@@ -191,6 +193,14 @@ impl Route {
 
     pub fn without_middleware(&mut self, name: impl Into<String>) -> &mut Self {
         self.excluded_middleware.push(name.into());
+        self.resolved_middleware = None;
+        self
+    }
+
+    /// 按具体类型排除路由中间件，保留按名称排除的现有入口。
+    pub fn without_middleware_type<M: 'static>(&mut self) -> &mut Self {
+        self.excluded_middleware_types
+            .push(std::any::TypeId::of::<M>());
         self.resolved_middleware = None;
         self
     }

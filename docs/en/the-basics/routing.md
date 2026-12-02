@@ -218,6 +218,27 @@ fn catalog(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+To exclude route middleware by type, chain `Router::without_middleware::<M>()` before `group`. The exclusion also applies to nested routes and middleware inherited from `web` or `api`. For one route, call `without_middleware_type::<M>()`. Existing name-based exclusions remain available. Global middleware stays in the HTTP pipeline.
+
+```rust
+use openrust::{
+    foundation::http::middleware::PreventRequestForgery,
+    routing::{Router, RoutingError},
+};
+
+fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .prefix("/callbacks")
+        .without_middleware::<PreventRequestForgery>()
+        .group(|router| {
+            router.post("/provider", verify_callback)?;
+            Ok(())
+        })
+}
+```
+
+In this example, `verify_callback` is the application handler that verifies the provider signature.
+
 ## Cross-Origin Resource Sharing (CORS)
 
 Set the paths, origins, methods and headers in `config/cors.rs`. The global `HandleCors` middleware answers matching browser preflights with an empty HTTP 204 and applies the policy to actual responses, including 404 errors. For a denied origin in a dynamic policy, the browser receives no origin grant. A single configured origin may be sent as a fixed value, which only grants that origin.

@@ -218,6 +218,27 @@ fn catalog(router: &mut Router) -> Result<(), RoutingError> {
 }
 ```
 
+需要按类型排除路由中间件时，在 `group` 前链式调用 `Router::without_middleware::<M>()`。嵌套路由以及从 `web` 或 `api` 继承的路由中间件也受此设置影响。单条路由使用 `without_middleware_type::<M>()`。仍可按名称排除，全局中间件继续执行。
+
+```rust
+use openrust::{
+    foundation::http::middleware::PreventRequestForgery,
+    routing::{Router, RoutingError},
+};
+
+fn callbacks(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .prefix("/callbacks")
+        .without_middleware::<PreventRequestForgery>()
+        .group(|router| {
+            router.post("/provider", verify_callback)?;
+            Ok(())
+        })
+}
+```
+
+示例中的 `verify_callback` 由应用提供，负责验证供应商的回调签名。
+
 ## 跨源资源共享（CORS）
 
 在 `config/cors.rs` 中配置路径、来源、方法和请求头。全局 `HandleCors` 中间件对匹配的浏览器预检返回空正文 HTTP 204，也会为实际响应应用策略，包括 404。在动态策略中，被拒绝的来源不会收到来源许可。只配置一个来源时可发送固定值，浏览器仅允许该来源。

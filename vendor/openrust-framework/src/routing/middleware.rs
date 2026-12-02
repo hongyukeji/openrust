@@ -238,6 +238,7 @@ impl MiddlewareRegistry {
         &self,
         entries: impl IntoIterator<Item = &'a MiddlewareEntry>,
         excluded: &[String],
+        excluded_types: &[TypeId],
         groups: &HashMap<String, MiddlewareStack>,
     ) -> Result<MiddlewareStack, RoutingError> {
         let mut stack = self.expand(entries, groups)?;
@@ -251,6 +252,9 @@ impl MiddlewareRegistry {
                 }
             }
             stack.retain(|item| !instances.contains(&middleware_identity(item)));
+        }
+        if !excluded_types.is_empty() {
+            stack.retain(|item| !excluded_types.contains(&item.middleware_type_id()));
         }
         sort_by_priority(&mut stack, &self.priority);
         let mut seen = HashSet::new();

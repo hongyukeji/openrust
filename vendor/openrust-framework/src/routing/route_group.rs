@@ -38,6 +38,14 @@ impl<'a> RouterGroup<'a> {
         self
     }
 
+    /// 从组的路由管线排除指定类型，包括继承的路由中间件。
+    pub fn without_middleware<M: 'static>(mut self) -> Self {
+        self.settings
+            .excluded_middleware_types
+            .push(std::any::TypeId::of::<M>());
+        self
+    }
+
     pub fn group(
         self,
         register: impl FnOnce(&mut Router) -> Result<(), RoutingError>,
@@ -55,6 +63,7 @@ pub struct RouteGroup {
     pub(super) constraints: HashMap<String, String>,
     pub(super) middleware: Vec<MiddlewareEntry>,
     pub(super) excluded_middleware: Vec<String>,
+    pub(super) excluded_middleware_types: Vec<std::any::TypeId>,
 }
 
 impl RouteGroup {

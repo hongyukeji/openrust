@@ -183,6 +183,7 @@ impl Router {
                 let stack = registry.resolve_stack(
                     route.middleware_entries(),
                     &route.excluded_middleware,
+                    &route.excluded_middleware_types,
                     &groups,
                 )?;
                 info.middleware = registry.describe_stack(&stack);
@@ -460,6 +461,10 @@ impl Router {
         RouterGroup::new(self).middleware(middleware)
     }
 
+    pub fn without_middleware<M: 'static>(&mut self) -> RouterGroup<'_> {
+        RouterGroup::new(self).without_middleware::<M>()
+    }
+
     pub fn group(
         &mut self,
         group: RouteGroup,
@@ -545,6 +550,7 @@ impl Router {
             let mut stack = registry.resolve_stack(
                 route.middleware_entries(),
                 &route.excluded_middleware,
+                &route.excluded_middleware_types,
                 &groups,
             )?;
             // 同一默认实例在路由管线选择一次语言，Web 必须先完成 Cookie 解密与队列装配。
@@ -823,6 +829,7 @@ impl Router {
                 .resolve_stack(
                     route.middleware_entries(),
                     &route.excluded_middleware,
+                    &route.excluded_middleware_types,
                     &HashMap::new(),
                 )
                 .map_err(|source| HttpError::Internal {
@@ -1028,6 +1035,11 @@ impl Router {
             self.groups
                 .iter()
                 .flat_map(|group| group.excluded_middleware.iter().cloned()),
+        );
+        route.excluded_middleware_types.extend(
+            self.groups
+                .iter()
+                .flat_map(|group| group.excluded_middleware_types.iter().copied()),
         );
         Ok(route)
     }
