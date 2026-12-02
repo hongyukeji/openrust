@@ -87,3 +87,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 固定 [URL 生成文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/urls.md)及 [`url::route`、`RouteParam` 与 `RouteParams`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/url.rs)。`route!`、`url::route`、`route_to` 通过活动方法地址按处理器身份查找，允许同域同路径有多个方法，遇到不同目标返回歧义错误。实现域名标签、具名查询、位置参数、显式空值、模型路由键、占位符指定字段和分段编码。旧按名链接保留应用的参数默认值与既有行为。两类链接共用已有 URL 服务和可信 HTTP 来源。生成器仍遵守项目显式 APP_URL 优先设置。跨段通配符、按处理器签名和重定向入口继续核对。既有单段动态路由对编码斜杠返回 404，单独保留在路径匹配对账。
 
 以 `d73911e41` 为父快照。新公开消费者使用真实 TCP 获取域名和模型字段链接，再用对应 Host 访问生成链接。实际 Artisan `url:handler-probe` 使用非默认应用端口。借用参数、同地址多方法、未知处理器、歧义、可选段留空、额外位置参数及非法域名均有用例。额外旧 URL 套件首次四项 HTTP 返回 500，父提交隔离快照复现。夹具补齐应用语言、符合长度的 Web 加密键和内存会话后七项通过，保留旧签名输出与安全断言。最终共十四项通过。范围格式、定向 Clippy、三语内容、站点和浏览器检查通过，并清理站点产物。日志为 `target/tmp/lr02-handler-urls/{baseline-urls,tests-v3,clippy-v3,docs}.log`。
+
+## 按处理器生成签名链接
+
+对照固定 [签名链接实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/signed.rs)。`url::signed_route`、`temporary_signed_route` 和 `temporary_signed_route_to` 使用处理器身份生成绝对链接。时间参数接收原生 `SystemTime` 和 `Duration`，相对时长从已有应用时钟计算。复用原签名键、HMAC 和请求验证；新入口按具名查询传入顺序签名，旧入口保持既有排序、绝对及相对选项。保留 `expires`、`signature` 参数限制。
+
+以 `9a7737f25` 为父快照。真实 TCP 验证永久与临时链接访问成功，修改查询或更换实际 Host 后 403，推进应用时钟后临时链接 403，永久链接仍可用。直接传入绝对时刻与相同应用时钟的 60 秒时长结果一致。既有 URL 七项及新消费者一项全部通过，覆盖 Artisan 命令、旧签名、上一个密钥、重定向和 Storage 签名回归。定向 Clippy、三语内容、站点和浏览器检查通过。原始证据为 `target/tmp/lr02-handler-signatures/{final-tests,final-clippy,docs}.log`，隔离站点生成目录已清理。

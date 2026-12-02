@@ -38,6 +38,16 @@ Pass a model by reference to use its route key or the field in a placeholder suc
 
 Use `Url::signed_route` for a persistent link or `Url::temporary_signed_route` with a `SystemTime` deadline. Attach `signed` or `signed:relative` to the destination route to match the signing mode. A modified or expired link receives HTTP 403. Signing uses `APP_KEY` as configured. `APP_PREVIOUS_KEYS` allows existing links to survive key rotation.
 
+To sign a linked handler, use `url::signed_route` or `url::temporary_signed_route`. The temporary form accepts an absolute `SystemTime` or a `Duration` from the application clock. Both cover the absolute origin and query string. The parameter names `signature` and `expires` are reserved.
+
+```rust
+use std::time::Duration;
+use openrust::url;
+
+let link = url::signed_route(secured, [("id", 7), ("z", 2), ("a", 1)])?;
+let temporary = url::temporary_signed_route(secured, Duration::from_secs(60), 9)?;
+```
+
 ### Verifying signatures on the request {#validating-signed-route-requests}
 
 Verify a signed link directly on the request instance. Pass `true` for an absolute signature, or use `has_valid_relative_signature()` for a relative signature. Rust requires the absolute flag explicitly.

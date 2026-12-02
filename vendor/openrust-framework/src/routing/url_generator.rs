@@ -328,6 +328,52 @@ impl UrlGenerator {
         target.to_handler(&self.root(None)?, parameters, self)
     }
 
+    pub(crate) fn signed_handler_route(
+        &self,
+        handler: HandlerId,
+        parameters: &[RouteParameter],
+        expiration: Option<SystemTime>,
+    ) -> UrlResult<String> {
+        self.sign_route_url(parameters, expiration, |parameters| {
+            self.route_handler(handler, parameters)
+        })
+    }
+
+    pub(crate) fn current_time(&self) -> SystemTime {
+        crate::support::utc_now_for(self.owner.upgrade().as_deref()).into()
+    }
+
+    fn sign_route_url(
+        &self,
+        parameters: &[RouteParameter],
+        expiration: Option<SystemTime>,
+        route_url: impl FnOnce(&mut [RouteParameter<'_>]) -> UrlResult<String>,
+    ) -> UrlResult<String> {
+        if parameters
+            .iter()
+            .any(|item| matches!(item.name(), Some("expires" | "signature")))
+        {
+            return Err(UrlError::ReservedSignatureParameter);
+        }
+        let mut parameters = parameters.to_vec();
+        if let Some(expiration) = expiration {
+            parameters.push(RouteParameter::named(
+                "expires",
+                unix_seconds(expiration)?.to_string(),
+            ));
+        }
+        let key = self.signing_key()?;
+        let mut target = route_url(&mut parameters)?;
+        let signature = signature(&target, &key);
+        target.push_str(if target.contains('?') {
+            "&signature="
+        } else {
+            "?signature="
+        });
+        target.push_str(&signature);
+        Ok(target)
+    }
+
     pub fn secure_asset(&self, path: &str) -> UrlResult<String> {
         self.asset(path, Some(true))
     }
@@ -823,31 +869,10 @@ impl Contract for UrlGenerator {
         expiration: Option<SystemTime>,
         mode: SignatureMode,
     ) -> UrlResult<String> {
-        if parameters
-            .iter()
-            .any(|item| matches!(item.name(), Some("expires" | "signature")))
-        {
-            return Err(UrlError::ReservedSignatureParameter);
-        }
-        let mut parameters = parameters.to_vec();
-        if let Some(expiration) = expiration {
-            parameters.push(RouteParameter::named(
-                "expires",
-                unix_seconds(expiration)?.to_string(),
-            ));
-        }
-        parameters.sort_by(|left, right| left.name().cmp(&right.name()));
-        let key = self.signing_key()?;
-        let absolute = mode == SignatureMode::Absolute;
-        let mut target = self.route(name, &parameters, absolute)?;
-        let signature = signature(&target, &key);
-        target.push_str(if target.contains('?') {
-            "&signature="
-        } else {
-            "?signature="
-        });
-        target.push_str(&signature);
-        Ok(target)
+        self.sign_route_url(parameters, expiration, |parameters| {
+            parameters.sort_by(|left, right| left.name().cmp(&right.name()));
+            self.route(name, parameters, mode == SignatureMode::Absolute)
+        })
     }
 
     fn temporary_signed_route(
@@ -866,12 +891,7 @@ impl Contract for UrlGenerator {
         mode: SignatureMode,
         ignore_query: SignatureQueryFilter<'_>,
     ) -> UrlResult<bool> {
-        self.valid_signature_at(
-            request,
-            mode,
-            ignore_query,
-            crate::support::utc_now_for(self.owner.upgrade().as_deref()).into(),
-        )
+        self.valid_signature_at(request, mode, ignore_query, self.current_time())
     }
 }
 

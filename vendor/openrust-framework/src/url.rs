@@ -1,8 +1,10 @@
 //! 以已登记的 Rust 处理器生成路由链接。
 
+use std::time::{Duration, SystemTime};
+
 use crate::{
     contracts::routing::UrlRoutable,
-    routing::{HandlerId, RouteHandler, RouteParameter, UrlResult, UrlValue},
+    routing::{HandlerId, RouteHandler, RouteParameter, UrlError, UrlResult, UrlValue},
     support::facades::Url,
 };
 
@@ -17,6 +19,65 @@ where
 /// 使用处理器类型标识生成 URL。
 pub fn route_to(handler: HandlerId, parameters: impl RouteParams) -> UrlResult<String> {
     Url::generator()?.route_handler(handler, &parameters.into_params().0)
+}
+
+/// 生成绑定到绝对地址的签名路由链接。
+pub fn signed_route<H, Arguments>(handler: H, parameters: impl RouteParams) -> UrlResult<String>
+where
+    H: RouteHandler<Arguments>,
+{
+    Url::generator()?.signed_handler_route(
+        HandlerId::of(handler),
+        &parameters.into_params().0,
+        None,
+    )
+}
+
+/// 签名链接到期时刻，或从应用时钟开始计算的有效时长。
+pub enum Expiration {
+    At(SystemTime),
+    After(Duration),
+}
+
+impl From<SystemTime> for Expiration {
+    fn from(value: SystemTime) -> Self {
+        Self::At(value)
+    }
+}
+
+impl From<Duration> for Expiration {
+    fn from(value: Duration) -> Self {
+        Self::After(value)
+    }
+}
+
+/// 为处理器生成具有有效期的签名链接。
+pub fn temporary_signed_route<H, Arguments>(
+    handler: H,
+    expiration: impl Into<Expiration>,
+    parameters: impl RouteParams,
+) -> UrlResult<String>
+where
+    H: RouteHandler<Arguments>,
+{
+    temporary_signed_route_to(HandlerId::of(handler), expiration, parameters)
+}
+
+/// 为已识别的处理器类型生成具有有效期的签名链接。
+pub fn temporary_signed_route_to(
+    handler: HandlerId,
+    expiration: impl Into<Expiration>,
+    parameters: impl RouteParams,
+) -> UrlResult<String> {
+    let generator = Url::generator()?;
+    let expiration = match expiration.into() {
+        Expiration::At(time) => time,
+        Expiration::After(duration) => generator
+            .current_time()
+            .checked_add(duration)
+            .ok_or(UrlError::InvalidParameter)?,
+    };
+    generator.signed_handler_route(handler, &parameters.into_params().0, Some(expiration))
 }
 
 /// 可放入路由路径、域名或查询字符串的值。

@@ -38,6 +38,16 @@ let report_url = route!(report, tenant = "acme", id = 7, "utm-source" = "reports
 
 使用 `Url::signed_route` 產生長期連結，或使用 `Url::temporary_signed_route` 和 `SystemTime` 設定到期時間。在目的路由掛載與簽名模式對應的 `signed` 或 `signed:relative` 中介軟體。遭竄改或已到期的連結會傳回 HTTP 403。簽名依設定原樣使用 `APP_KEY`，輪替時可以透過 `APP_PREVIOUS_KEYS` 保留舊連結。
 
+依處理器產生簽章連結時，使用 `url::signed_route` 或 `url::temporary_signed_route`。暫時簽章接受絕對時間 `SystemTime`，也可傳入從應用程式時鐘起算的 `Duration`。簽章涵蓋絕對來源和查詢字串。`signature` 與 `expires` 為保留參數名稱。
+
+```rust
+use std::time::Duration;
+use openrust::url;
+
+let link = url::signed_route(secured, [("id", 7), ("z", 2), ("a", 1)])?;
+let temporary = url::temporary_signed_route(secured, Duration::from_secs(60), 9)?;
+```
+
 ### 在請求上驗證簽名 {#validating-signed-route-requests}
 
 可以直接在請求實例上驗證簽名連結。絕對簽名明確傳入 `true`；相對簽名用 `has_valid_relative_signature()`。Rust 要求明確傳入絕對模式參數。

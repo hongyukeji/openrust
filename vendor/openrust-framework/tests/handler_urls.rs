@@ -1,4 +1,7 @@
-use std::sync::Arc;
+use std::{
+    sync::Arc,
+    time::{Duration, SystemTime},
+};
 
 use openrust::{
     console::{Application as Console, ConsoleError},
@@ -6,7 +9,7 @@ use openrust::{
     foundation::{configuration::Routing, http::Kernel},
     prelude::*,
     routing::{BindingContext, HandlerId, RouteParameter, RoutingError, UrlError, UrlValue},
-    support::facades::Url,
+    support::{Date, DateFactory, facades::Url},
     testing::TestApp,
     url::{self, RouteParam},
 };
@@ -28,6 +31,10 @@ async fn article() -> &'static str {
 async fn ambiguous() -> &'static str {
     "ambiguous"
 }
+async fn secured() -> &'static str {
+    "secured"
+}
+
 async fn missing() -> &'static str {
     "missing"
 }
@@ -66,6 +73,9 @@ fn register(router: &mut Router) -> Result<(), RoutingError> {
         Ok(())
     })?;
     router.get("/articles/{post:slug}", article)?;
+    router
+        .get("/secure/{id}", secured)?
+        .middleware_name("signed");
     router.get("/a", ambiguous)?;
     router.get("/b", ambiguous)?;
     router.get("/links", links)?;
@@ -81,6 +91,14 @@ async fn links() -> Result<Value, HttpError> {
         "optional": route!(archive, 2026, None::<u8>)?,
         "domain": route!(report, tenant = "acme", id = 7, "utm-source" = Tab)?,
         "model": url::route_to(HandlerId::of(article), parameters)?,
+        "signed": url::signed_route(secured, [("id", 7), ("z", 2), ("a", 1)])?,
+        "temporary": url::temporary_signed_route(secured, Duration::from_secs(60), 9)?,
+        "explicit_expiry": url::temporary_signed_route_to(
+            HandlerId::of(secured),
+            SystemTime::from("2030-01-01T00:01:00Z".parse::<jiff::Timestamp>().unwrap()),
+            9,
+        )?,
+        "reserved": matches!(url::signed_route(secured, [("id", 1), ("expires", 2)]), Err(UrlError::ReservedSignatureParameter)),
         "legacy": Url::route("archive", &[RouteParameter::named("month", 10)], true)?,
         "unknown": matches!(route!(missing), Err(UrlError::MissingHandler)),
         "ambiguous": matches!(route!(ambiguous), Err(UrlError::AmbiguousHandler)),
@@ -105,7 +123,7 @@ fn build(
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
-                json!({"env": "testing", "locale": "en", "url": "http://localhost:9200"}),
+                json!({"env": "testing", "locale": "en", "url": "http://localhost:9200", "key": "a".repeat(32)}),
             )]
             .into())
         })
@@ -114,12 +132,19 @@ fn build(
 }
 
 async fn send(address: std::net::SocketAddr, host: &str, path: &str) -> String {
+    exchange(address, host, path, 200).await
+}
+
+async fn exchange(address: std::net::SocketAddr, host: &str, path: &str, status: u16) -> String {
     let mut socket = TcpStream::connect(address).await.unwrap();
     let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
     socket.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
     socket.read_to_string(&mut response).await.unwrap();
-    assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
+    assert!(
+        response.starts_with(&format!("HTTP/1.1 {status} ")),
+        "{response}"
+    );
     response.split_once("\r\n\r\n").unwrap().1.to_owned()
 }
 
@@ -129,6 +154,11 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     let app = build(Application::configure(directory.path().to_owned()))
         .create()
         .unwrap();
+    let mut app = app;
+    app.boot().await.unwrap();
+    let clock = app.make::<DateFactory>().await.unwrap();
+    let time = "2030-01-01T00:00:00Z".parse::<jiff::Timestamp>().unwrap();
+    clock.set_test_now(Some(Date::from_utc(time, jiff::tz::TimeZone::UTC)));
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -176,6 +206,42 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
         send(address, "example.test:8300", "/articles/the%20article").await,
         "article"
     );
+    assert_eq!(actual["reserved"], true);
+    assert_eq!(actual["explicit_expiry"], actual["temporary"]);
+    let signed = actual["signed"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("http://example.test:8300")
+        .unwrap();
+    let temporary = actual["temporary"]
+        .as_str()
+        .unwrap()
+        .strip_prefix("http://example.test:8300")
+        .unwrap();
+    assert!(signed.starts_with("/secure/7?z=2&a=1&signature="));
+    assert!(temporary.starts_with(&format!(
+        "/secure/9?expires={}&signature=",
+        time.as_second() + 60
+    )));
+    assert_eq!(send(address, "example.test:8300", signed).await, "secured");
+    assert_eq!(
+        send(address, "example.test:8300", temporary).await,
+        "secured"
+    );
+    exchange(
+        address,
+        "example.test:8300",
+        &signed.replace("z=2", "z=8"),
+        403,
+    )
+    .await;
+    exchange(address, "elsewhere.test:8300", signed, 403).await;
+    clock.set_test_now(Some(Date::from_utc(
+        time + jiff::SignedDuration::from_secs(61),
+        jiff::tz::TimeZone::UTC,
+    )));
+    exchange(address, "example.test:8300", temporary, 403).await;
+    assert_eq!(send(address, "example.test:8300", signed).await, "secured");
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 

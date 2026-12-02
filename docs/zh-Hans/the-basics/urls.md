@@ -38,6 +38,16 @@ let report_url = route!(report, tenant = "acme", id = 7, "utm-source" = "reports
 
 用 `Url::signed_route` 生成长期链接，或用 `Url::temporary_signed_route` 和 `SystemTime` 设置到期时间。为目标路由挂载与签名模式对应的 `signed` 或 `signed:relative` 中间件。篡改或过期的链接返回 HTTP 403。签名按配置原样使用 `APP_KEY`，轮换时可以通过 `APP_PREVIOUS_KEYS` 保留旧链接。
 
+按处理器生成签名链接时，使用 `url::signed_route` 或 `url::temporary_signed_route`。临时签名接受绝对时刻 `SystemTime`，也可传入从应用时钟起算的 `Duration`。签名覆盖绝对来源和查询字符串。`signature` 与 `expires` 为保留参数名。
+
+```rust
+use std::time::Duration;
+use openrust::url;
+
+let link = url::signed_route(secured, [("id", 7), ("z", 2), ("a", 1)])?;
+let temporary = url::temporary_signed_route(secured, Duration::from_secs(60), 9)?;
+```
+
 ### 在请求上验证签名 {#validating-signed-route-requests}
 
 可以直接在请求实例上验证签名链接。绝对签名显式传入 `true`；相对签名用 `has_valid_relative_signature()`。Rust 要求显式传入绝对模式参数。
