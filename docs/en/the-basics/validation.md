@@ -348,6 +348,23 @@ struct UserProfile {
 }
 ```
 
+### Numeric limits and decimal places {#typed-numeric-rules}
+
+Numeric rules use decimal comparisons. `gt`, `gte`, `lt` and `lte` name another field in the same object. `decimal(2)` requires two decimal places and `decimal(2, 4)` accepts a range. Send a decimal as text and receive it as a `String` to retain the submitted trailing zeros. `multiple_of` compares exact decimal values.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct ProductPrice {
+    #[validate(required, decimal(2), min_value(0), multiple_of(0.05))]
+    price: String,
+    #[validate(between(0.0, 5.0))]
+    minimum_rating: f64,
+    #[validate(between(0.0, 5.0), gte(minimum_rating))]
+    maximum_rating: f64,
+}
+```
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

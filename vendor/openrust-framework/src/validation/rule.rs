@@ -41,6 +41,7 @@ pub(super) enum Kind {
     DisplayLabel(String),
     String,
     Scalar(super::scalar_rules::ScalarRule),
+    NumericRule(super::numeric_rule::NumericRule),
     Integer,
     StrictInteger,
     StrictBoolean,
@@ -90,8 +91,6 @@ pub(super) enum Kind {
     Array,
     Min(bigdecimal::BigDecimal),
     Max(bigdecimal::BigDecimal),
-    MinValue(bigdecimal::BigDecimal),
-    MaxValue(bigdecimal::BigDecimal),
     MinLength(usize),
     MaxLength(usize),
     MinItems(usize),
@@ -520,14 +519,6 @@ impl Rule {
     }
     pub fn max(bound: impl Into<bigdecimal::BigDecimal>) -> Self {
         Self::new(Kind::Max(bound.into()))
-    }
-    /// 检查数值是否至少达到指定下限。
-    pub fn min_value(bound: impl Into<bigdecimal::BigDecimal>) -> Self {
-        Self::new(Kind::MinValue(bound.into()))
-    }
-    /// 检查数值是否不超过指定上限。
-    pub fn max_value(bound: impl Into<bigdecimal::BigDecimal>) -> Self {
-        Self::new(Kind::MaxValue(bound.into()))
     }
     /// 检查字符串最少包含多少个 Unicode 字符。
     pub fn min_length(bound: usize) -> Self {

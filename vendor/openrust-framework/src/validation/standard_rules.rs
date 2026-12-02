@@ -30,8 +30,11 @@ pub(super) fn number(value: &Value) -> Option<BigDecimal> {
 }
 
 pub(super) fn check_exponent(value: &Value) -> ValidationResult<()> {
-    if let Some(raw) = numeric_text(value)
-        && let Some((_, exponent)) = raw.split_once(['e', 'E'])
+    numeric_text(value).map_or(Ok(()), |raw| check_numeric_exponent(&raw))
+}
+
+pub(super) fn check_numeric_exponent(raw: &str) -> ValidationResult<()> {
+    if let Some((_, exponent)) = raw.split_once(['e', 'E'])
         && !exponent
             .parse::<i32>()
             .is_ok_and(|exponent| (-1000..=1000).contains(&exponent))

@@ -1791,22 +1791,22 @@ impl Validator {
                     if minimum { n >= bound } else { n <= bound }
                 });
             }
-            (Kind::MinValue(bound) | Kind::MaxValue(bound), Some(value)) => {
-                if super::standard_rules::check_exponent(value).is_err() {
-                    return Ok(vec![RuleFailure::new("validation.numeric")]);
-                }
-                let Some(number) = super::standard_rules::number(value).filter(|_| file.is_none())
-                else {
-                    return Ok(vec![RuleFailure::new("validation.numeric")]);
+            (Kind::NumericRule(rule), Some(value)) => {
+                use super::numeric_rule::NumericRule;
+
+                let (other, label) = if let NumericRule::Compare(_, field) = rule {
+                    let path = relative_dependent_path(pattern, attribute, field)?;
+                    let other = self
+                        .data
+                        .attributes(&path)?
+                        .into_iter()
+                        .next()
+                        .and_then(|(_, value)| value);
+                    (other, self.display_attribute(field, &path))
+                } else {
+                    (None, String::new())
                 };
-                let minimum = matches!(rule, Kind::MinValue(_));
-                if (minimum && number >= *bound) || (!minimum && number <= *bound) {
-                    return Ok(Vec::new());
-                }
-                let key = if minimum { "min" } else { "max" };
-                let mut failure = RuleFailure::new(format!("validation.{key}.numeric"));
-                failure.replacements.insert(key.into(), bound.to_string());
-                return Ok(vec![failure]);
+                return Ok(rule.failure(value, other, &label).into_iter().collect());
             }
             (Kind::OneOf(values) | Kind::NotOneOf(values), Some(value))
                 if values.contains(value) == matches!(rule, Kind::NotOneOf(_)) =>

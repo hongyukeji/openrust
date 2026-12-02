@@ -781,7 +781,7 @@ fn declared_rule(
             let values = values.iter();
             quote!(::openrust::validation::Rule::#rule([#(#values),*]))
         }
-        "same" | "different" => {
+        "same" | "different" | "gt" | "gte" | "lt" | "lte" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let name = if content.peek(LitStr) {
@@ -795,7 +795,7 @@ fn declared_rule(
             }
             quote!(::openrust::validation::Rule::#rule(#name))
         }
-        "digits_between" => {
+        "digits_between" | "between" | "decimal_between" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let min = content.parse::<Expr>()?;
@@ -804,7 +804,7 @@ fn declared_rule(
             if !content.is_empty() {
                 return Err(content.error("请提供两个边界"));
             }
-            quote!(::openrust::validation::Rule::digits_between(#min, #max))
+            quote!(::openrust::validation::Rule::#rule(#min, #max))
         }
         "contains" | "doesnt_contain" => {
             let content;
@@ -819,8 +819,23 @@ fn declared_rule(
                 vec![#(::openrust::validation::Value::from(#items)),*], #contains
             ))
         }
+        "decimal" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let min = content.parse::<Expr>()?;
+            if content.is_empty() {
+                quote!(::openrust::validation::Rule::decimal(#min))
+            } else {
+                content.parse::<Token![,]>()?;
+                let max = content.parse::<Expr>()?;
+                if !content.is_empty() {
+                    return Err(content.error("请提供一个或两个小数位数"));
+                }
+                quote!(::openrust::validation::Rule::decimal_between(#min, #max))
+            }
+        }
         "min_length" | "max_length" | "min_items" | "max_items" | "min_value" | "max_value"
-        | "digits" | "min_digits" | "max_digits" | "rule" => {
+        | "digits" | "min_digits" | "max_digits" | "multiple_of" | "rule" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let argument = content.parse::<Expr>()?;

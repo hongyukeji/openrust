@@ -348,6 +348,23 @@ struct UserProfile {
 }
 ```
 
+### 數值範圍與小數位數 {#typed-numeric-rules}
+
+數值規則使用十進位比較。`gt`、`gte`、`lt` 和 `lte` 引用同一物件內的另一欄位。`decimal(2)` 要求兩位小數，`decimal(2, 4)` 接受一個範圍。要保留提交值的尾零，請傳送十進位字串並用 `String` 接收。`multiple_of` 使用精確的十進位值進行比較。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct ProductPrice {
+    #[validate(required, decimal(2), min_value(0), multiple_of(0.05))]
+    price: String,
+    #[validate(between(0.0, 5.0))]
+    minimum_rating: f64,
+    #[validate(between(0.0, 5.0), gte(minimum_rating))]
+    maximum_rating: f64,
+}
+```
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。
