@@ -365,6 +365,25 @@ struct ProductPrice {
 }
 ```
 
+### 日期和时间戳 {#typed-temporal-rules}
+
+用 `date` 验证 `YYYY-MM-DD` 日历日期，用 `datetime` 验证带秒和明确偏移的 RFC 3339 时间戳。`after` 等规则按实际时刻比较时间戳，按日期比较日历值。规则引用同一对象的字段。以“今天”为边界的规则使用应用时钟的 UTC 日期。其他格式的日期和本地时间可用 `date_format` 和 strftime 格式。 字段可使用 `jiff::Timestamp` 接收类型化时间戳，并保留 `datetime` 规则。规则检查提交的时间戳，即使解码已将闰秒等格式错误归整。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct Appointment {
+    #[validate(required, datetime)]
+    starts_at: String,
+    #[validate(required, datetime, after(starts_at))]
+    ends_at: String,
+    #[validate(date_format("%d/%m/%Y"))]
+    booked_on: String,
+    #[validate(timezone)]
+    timezone: String,
+}
+```
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

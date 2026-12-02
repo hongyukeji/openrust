@@ -754,6 +754,11 @@ fn declared_rule(
         | "ascii" | "lowercase" | "uppercase" => {
             quote!(::openrust::validation::Rule::#rule())
         }
+        "date" => quote!(::openrust::validation::Rule::calendar_date()),
+        "timezone" => quote!(::openrust::validation::Rule::iana_timezone()),
+        "datetime" | "after_today" | "today_or_after" | "before_today" | "today_or_before" => {
+            quote!(::openrust::validation::Rule::#rule())
+        }
         "bail" => quote!(::openrust::validation::__private::declared_bail()),
         "distinct" => quote!({
             use ::openrust::validation::__private::CollectionDistinct as _;
@@ -771,7 +776,7 @@ fn declared_rule(
                 #(::openrust::validation::Value::from(#choices)),*
             ]))
         }
-        "starts_with" | "ends_with" | "doesnt_start_with" | "doesnt_end_with" => {
+        "starts_with" | "ends_with" | "doesnt_start_with" | "doesnt_end_with" | "date_format" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let values = content.parse_terminated(|input| input.parse::<Expr>(), Token![,])?;
@@ -781,7 +786,8 @@ fn declared_rule(
             let values = values.iter();
             quote!(::openrust::validation::Rule::#rule([#(#values),*]))
         }
-        "same" | "different" | "gt" | "gte" | "lt" | "lte" => {
+        "same" | "different" | "gt" | "gte" | "lt" | "lte" | "after" | "after_or_equal"
+        | "before" | "before_or_equal" | "date_equals" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let name = if content.peek(LitStr) {

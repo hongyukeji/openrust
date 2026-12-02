@@ -10,10 +10,25 @@ use super::{Validate, ValidationError, ValidationResult, input_aliases::InputAli
 #[derive(Clone, Debug)]
 pub struct Data {
     input: Value,
-    submitted_counts: BTreeMap<String, usize>,
+    projection: ProjectionMetadata,
     aliases: InputAliases,
     uploads: BTreeMap<String, UploadedFile>,
     upload_shape: Value,
+}
+
+#[derive(Clone, Default)]
+struct ProjectionMetadata {
+    counts: BTreeMap<String, usize>,
+    texts: BTreeMap<String, Value>,
+}
+
+impl std::fmt::Debug for ProjectionMetadata {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProjectionMetadata")
+            .field("counts", &self.counts.len())
+            .field("texts", &self.texts.len())
+            .finish()
+    }
 }
 
 impl Data {
@@ -22,7 +37,7 @@ impl Data {
         check(&input)?;
         Ok(Self {
             input,
-            submitted_counts: BTreeMap::new(),
+            projection: ProjectionMetadata::default(),
             aliases: InputAliases::default(),
             uploads: BTreeMap::new(),
             upload_shape: Value::Null,
@@ -57,7 +72,7 @@ impl Data {
         check(&input)?;
         Ok(Self {
             input,
-            submitted_counts: BTreeMap::new(),
+            projection: ProjectionMetadata::default(),
             aliases: InputAliases::default(),
             uploads,
             upload_shape,
@@ -67,14 +82,14 @@ impl Data {
     /// Replaces the scalar input while retaining uploaded files for validation.
     pub fn replace(&mut self, input: Value) -> ValidationResult<()> {
         self.replace_input(input)?;
-        self.submitted_counts.clear();
+        self.projection = ProjectionMetadata::default();
         self.aliases = InputAliases::default();
         Ok(())
     }
 
     pub(super) fn replace_field(&mut self, input: Value, attribute: &str) -> ValidationResult<()> {
         self.replace_input(input)?;
-        self.forget_counts(attribute);
+        self.forget_projection(attribute);
         Ok(())
     }
 
@@ -93,14 +108,14 @@ impl Data {
             raw: &mut Value,
             projected: Value,
             path: &mut Vec<String>,
-            counts: &mut BTreeMap<String, usize>,
+            metadata: &mut ProjectionMetadata,
         ) {
             match (raw, projected) {
                 (Value::Object(raw), Value::Object(projected)) => {
                     for (key, value) in projected {
                         if let Some(submitted) = raw.get_mut(&key) {
                             path.push(key);
-                            merge(submitted, value, path, counts);
+                            merge(submitted, value, path, metadata);
                             path.pop();
                         }
                     }
@@ -108,7 +123,7 @@ impl Data {
                 (Value::Array(raw), Value::Array(projected)) if raw.len() == projected.len() => {
                     for (index, (submitted, value)) in raw.iter_mut().zip(projected).enumerate() {
                         path.push(index.to_string());
-                        merge(submitted, value, path, counts);
+                        merge(submitted, value, path, metadata);
                         path.pop();
                     }
                 }
@@ -118,9 +133,18 @@ impl Data {
                             .iter()
                             .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
                     {
-                        counts.insert(field, submitted.len());
+                        metadata.counts.insert(field, submitted.len());
                     }
                     *raw = Value::Array(projected);
+                }
+                (raw @ Value::String(_), projected @ Value::String(_)) if raw != &projected => {
+                    let submitted = std::mem::replace(raw, projected);
+                    if let Ok(field) = path
+                        .iter()
+                        .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+                    {
+                        metadata.texts.insert(field, submitted);
+                    }
                 }
                 (raw, projected) => *raw = projected,
             }
@@ -130,15 +154,25 @@ impl Data {
         }
         // 保留未投影的原始值，如嵌套对象中的确认字段。
         let mut updated = self.input.clone();
-        let mut counts = BTreeMap::new();
-        merge(&mut updated, projection.input, &mut Vec::new(), &mut counts);
+        let mut metadata = ProjectionMetadata::default();
+        merge(
+            &mut updated,
+            projection.input,
+            &mut Vec::new(),
+            &mut metadata,
+        );
         self.replace_input(updated)?;
-        self.submitted_counts = counts;
+        self.projection = metadata;
         Ok(())
     }
 
     pub(super) fn submitted_count(&self, attribute: &str) -> Option<usize> {
-        self.submitted_counts.get(attribute).copied()
+        self.projection.counts.get(attribute).copied()
+    }
+
+    /// 原提交文本仅在类型化投影改变其拼写时记录，供格式敏感的规则使用。
+    pub(super) fn submitted_text(&self, attribute: &str) -> Option<&Value> {
+        self.projection.texts.get(attribute)
     }
 
     pub(super) fn normalize_aliases<T: Validate>(&mut self) {
@@ -160,21 +194,23 @@ impl Data {
         self.aliases.error_key(field)
     }
 
-    fn forget_counts(&mut self, attribute: &str) {
+    fn forget_projection(&mut self, attribute: &str) {
         let is_child = |path: &str, parent: &str| {
             path.strip_prefix(parent)
                 .is_some_and(|suffix| suffix.starts_with('.'))
         };
-        self.submitted_counts.retain(|field, _| {
+        let unaffected = |field: &str| {
             field != attribute && !is_child(field, attribute) && !is_child(attribute, field)
-        });
+        };
+        self.projection.counts.retain(|field, _| unaffected(field));
+        self.projection.texts.retain(|field, _| unaffected(field));
     }
 
     /// 排除字段时同步移除上传文件及其形状，避免再次合并恢复已排除的数据。
     pub(super) fn forget(&mut self, attribute: &str) -> ValidationResult<()> {
         let segments = path::parse(attribute)?;
         path::forget(&mut self.input, &segments)?;
-        self.forget_counts(attribute);
+        self.forget_projection(attribute);
         self.forget_files(attribute)
     }
 
@@ -227,11 +263,20 @@ impl Data {
             .iter()
             .filter_map(|(path, file)| Some((relative(path)?, file.clone())))
             .collect();
-        let submitted_counts = self
-            .submitted_counts
-            .iter()
-            .filter_map(|(path, count)| Some((relative(path)?, *count)))
-            .collect();
+        let projection = ProjectionMetadata {
+            counts: self
+                .projection
+                .counts
+                .iter()
+                .filter_map(|(path, count)| Some((relative(path)?, *count)))
+                .collect(),
+            texts: self
+                .projection
+                .texts
+                .iter()
+                .filter_map(|(path, value)| Some((relative(path)?, value.clone())))
+                .collect(),
+        };
         let shape = path::expand(
             &self.upload_shape,
             &path::parse(attribute)?,
@@ -249,7 +294,7 @@ impl Data {
         };
         Ok(Self {
             input,
-            submitted_counts,
+            projection,
             aliases: self.aliases.scoped(relative),
             uploads,
             upload_shape,

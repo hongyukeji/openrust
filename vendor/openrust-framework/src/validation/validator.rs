@@ -1060,6 +1060,31 @@ impl Validator {
         Ok((false, vec![failure]))
     }
 
+    fn relative_rule_input(
+        &self,
+        pattern: &str,
+        attribute: &str,
+        field: Option<&str>,
+        submitted_text: bool,
+    ) -> ValidationResult<(Option<&Value>, String)> {
+        let Some(field) = field else {
+            return Ok((None, String::new()));
+        };
+        let path = relative_dependent_path(pattern, attribute, field)?;
+        let value = self
+            .data
+            .attributes(&path)?
+            .into_iter()
+            .next()
+            .and_then(|(_, value)| value);
+        let value = if submitted_text {
+            self.data.submitted_text(&path).or(value)
+        } else {
+            value
+        };
+        Ok((value, self.display_attribute(field, &path)))
+    }
+
     fn compare_size(
         &self,
         name: &str,
@@ -1792,19 +1817,27 @@ impl Validator {
                 });
             }
             (Kind::NumericRule(rule), Some(value)) => {
-                use super::numeric_rule::NumericRule;
-
-                let (other, label) = if let NumericRule::Compare(_, field) = rule {
-                    let path = relative_dependent_path(pattern, attribute, field)?;
-                    let other = self
-                        .data
-                        .attributes(&path)?
-                        .into_iter()
-                        .next()
-                        .and_then(|(_, value)| value);
-                    (other, self.display_attribute(field, &path))
+                let field = if let super::numeric_rule::NumericRule::Compare(_, field) = rule {
+                    Some(field.as_str())
                 } else {
-                    (None, String::new())
+                    None
+                };
+                let (other, label) = self.relative_rule_input(pattern, attribute, field, false)?;
+                return Ok(rule.failure(value, other, &label).into_iter().collect());
+            }
+            (Kind::Temporal(rule), Some(value)) => {
+                let field = if let super::temporal_rule::TemporalRule::Compare(_, field) = rule {
+                    Some(field.as_str())
+                } else {
+                    None
+                };
+                let submitted = rule.uses_submitted_text();
+                let (other, label) =
+                    self.relative_rule_input(pattern, attribute, field, submitted)?;
+                let value = if submitted {
+                    self.data.submitted_text(attribute).unwrap_or(value)
+                } else {
+                    value
                 };
                 return Ok(rule.failure(value, other, &label).into_iter().collect());
             }
@@ -2401,6 +2434,11 @@ fn fallback(rule: &str) -> &str {
         "after" => "The :attribute field must be a date after :date.",
         "after_or_equal" => "The :attribute field must be a date after or equal to :date.",
         "date_equals" => "The :attribute field must be a date equal to :date.",
+        "datetime" => "The :attribute field must be an RFC 3339 timestamp.",
+        "after_today" => "The :attribute field must be a date after today.",
+        "today_or_after" => "The :attribute field must be today or later.",
+        "before_today" => "The :attribute field must be a date before today.",
+        "today_or_before" => "The :attribute field must be today or earlier.",
         "date" => "The :attribute field must be a valid date.",
         "date_format" => "The :attribute field must match the format :format.",
         "accepted_if" => "The :attribute field must be accepted when :other is :value.",

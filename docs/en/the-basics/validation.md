@@ -365,6 +365,25 @@ struct ProductPrice {
 }
 ```
 
+### Dates and timestamps {#typed-temporal-rules}
+
+Use `date` for a calendar date in `YYYY-MM-DD` and `datetime` for an RFC 3339 timestamp with seconds and an explicit offset. Rules such as `after` compare timestamps by instant and calendar dates by day. They reference a field in the same object. The today rules use the application clock in UTC. Use `date_format` with strftime patterns for dates and local times supplied in a different format. For a typed timestamp field, use `jiff::Timestamp` and keep the `datetime` rule. The rule checks the submitted timestamp before normalization can hide a leap second or another format error.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct Appointment {
+    #[validate(required, datetime)]
+    starts_at: String,
+    #[validate(required, datetime, after(starts_at))]
+    ends_at: String,
+    #[validate(date_format("%d/%m/%Y"))]
+    booked_on: String,
+    #[validate(timezone)]
+    timezone: String,
+}
+```
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

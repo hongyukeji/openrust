@@ -187,6 +187,7 @@ pub use numeric_rule::Number;
 #[doc(hidden)]
 pub use numeric_rule::{DecimalBound, IntoRuleNumber, NativeBound};
 mod standard_rules;
+mod temporal_rule;
 mod text_rule;
 pub(crate) use standard_rules::regex as compile_regex;
 

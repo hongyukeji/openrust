@@ -168,6 +168,7 @@ async fn catalogs_run_through_real_file_loader_and_http() {
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
         Application::configure(root.path().into())
+            .with_config(|_, _| Ok([("app".into(), json!({"locale":"en"}))].into()))
             .with_routing(Routing::new(routes))
             .create()
             .unwrap(),

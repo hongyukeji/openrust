@@ -269,3 +269,11 @@ ForEach 的独占 MySQL 8.4.13 用例通过并清理容器。三语正文、站�
 120 项 HTTP、请求、验证、JSON Schema 和 TestResponse 回归通过。排除已在父提交复现且已登记的异常响应优先级用例，该项另行验收。实际 MySQL 8.4.13 数据库验证写连接通过并回收容器。隔离根应用 Artisan 路由列表通过。实际二进制启动后 GET `/up` 返回 200 和 JSON 状态，HEAD 返回 200 和空正文，SIGINT 退出 0。目标 Clippy（既有基线例外）、范围格式、三语文档构建和 12 项浏览器检查通过。
 
 此处保留现有 JSON 数字数据模型与 Cargo.lock。固定上游的任意精度 JSON 表示及数据库 Decimal 类型仍分别核对。日志位于 `target/tmp/lr02-json-float-roundtrip/`。
+
+## 日期、时间戳与原提交格式
+
+对照固定 Laravel Rust v0.1.3 Validation「Dates and times」及 `validation/dates.rs`。类型化声明提供日历日期、RFC 3339 时间戳、strftime、IANA 时区、五种相对字段比较和四种当天边界。当天使用应用时钟的 UTC 日期，同对象引用保持类型化输入路径。PHP 兼容的 `Rule::date`、`Rule::timezone` 及动态规则字符串继续沿用既有解释，原生程序化构造用 `Rule::calendar_date` 和 `Rule::iana_timezone` 区分。
+
+复现了 `jiff::Timestamp` 解码将闰秒归整并被原规则放行的问题。类型化投影现在保留拼写已改变的原提交字符串供格式敏感规则读取，使用别名规范后的路径，在子验证器中同步作用域。字段替换、排除和重置都会清理对应投影记录。真实 TCP 验证闰年、偏移换算、纳秒、非法闰秒、时区、严格本地格式、原始别名和嵌套数组。冻结应用时钟实测 UTC 跨日。76 项回归全部通过，含直接提取编译运行的三语示例、原 PHP 规则、目录消息和变更验证器消费者。新增消息提供三种维护语言，其他语言使用现有回退机制。
+
+MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应用和夹具的 Artisan、范围格式、目标 Clippy（既有基线例外）、宏包全目标严格 Clippy、三语构建和 12 项浏览器检查通过。本入口需显式日期规则，固定上游时间值类型的自动格式检查及集合重排中的格式检查仍待对账。日志位于 `target/tmp/lr02-temporal-rules/`。

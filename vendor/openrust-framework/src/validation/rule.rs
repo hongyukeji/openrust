@@ -42,6 +42,7 @@ pub(super) enum Kind {
     String,
     Scalar(super::scalar_rules::ScalarRule),
     NumericRule(super::numeric_rule::NumericRule),
+    Temporal(super::temporal_rule::TemporalRule),
     Integer,
     StrictInteger,
     StrictBoolean,
