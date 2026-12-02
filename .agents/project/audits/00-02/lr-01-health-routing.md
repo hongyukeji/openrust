@@ -70,3 +70,16 @@ node docs/tests/check_content.mjs
 ```
 
 本地脚本及 `startup-boundary-build.log`、`startup-boundary.log`、`startup-boundary-server.log` 位于 `target/tmp/lr-01/`。
+
+## 根应用独立制品回归
+
+在 `master` 的 `0de5ae936` 上用 Windows x64、Rust 1.95.0 和 `standalone` feature 复验。根应用制品的 `init` 用例 19 项通过，覆盖帮助、初始化预检、配置写入保护与可选扩展选择。`configuration_cache` 两项通过，覆盖 Artisan 与 HTTP 读取同一缓存、显式环境和自定义缓存路径。用同一制品执行启动脚本，验证无效配置退出码 1、真实 TCP GET／HEAD 探活和收到 Windows 关停信号后退出码 0。完整 `init:full` 安装、迁移及最终组合验收仍分别推进。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.95.0'
+$env:CARGO_PROFILE_TEST_DEBUG = '0'
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust --features standalone --test init --test configuration_cache --jobs 3
+py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B target/tmp/lr-01/startup-boundary.py
+```
+
+日志为 `target/tmp/lr-01/standalone-init-cache.log` 和 `target/tmp/lr-01/standalone-init-startup.log`。

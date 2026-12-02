@@ -13,6 +13,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-01 已通过 HTTP 和 Artisan 验证 `ApplicationBuilder::registered` 覆盖 Provider 服务绑定，构建器工厂及作用域回归通过。编译期发现和套件装配继续核对。[应用服务注册验收](audits/00-02/lr-01-container-registration.md)
 - LR-01 的套件发现与发布已使用独立 Windows 宿主验证启用和关闭。HTTP、Artisan、清单、资源覆盖和 SQLite 迁移回滚通过。服务工厂的编译期发现仍单独核对。[套件发现验收](audits/00-02/lr-01-package-discovery.md)
 - LR-01 的配置段替换已通过独立制品缓存往返，错误状态派生已通过 HTTP 服务工厂和路由处理器验收。[服务工厂发现验收](audits/00-02/lr-01-service-discovery.md)
+- LR-01 根应用 `standalone` 配置缓存和初始化共 21 项通过，当前制品的 TCP 探活、错误配置退出和 Windows 关停复验通过。[根应用独立制品复验](audits/00-02/lr-01-health-routing.md#根应用独立制品回归)
 
 - Windows x64 Docker Desktop 已使用 `ae9daeff4` 的 Linux ARM64 九扩展 Release 复验内嵌 Worker 断连重试。Redis 异常退出期间 HTTP 持续响应，同一 Worker 在 Redis 恢复后实际处理了一条内容审核恢复任务。[Compose 复验](audits/extension-goal-gates.md#内嵌-worker-断连重试)
 
