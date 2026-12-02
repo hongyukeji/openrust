@@ -10,6 +10,8 @@
 
 擴充套件透過 Cargo 資訊清單宣告探索資訊，並匯出 `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`。下例也匯出一個型別化的 Rust 別名。
 
+選用相依套件會在啟用對應 feature 時加入編譯清單。核對兩種建置時，分別執行 `package:discover` 和 `vendor:publish --tag=<tag>`。兩個命令都使用目前執行檔連結的套件 Provider。
+
 ```toml
 [package.metadata.openrust.discovery]
 version = 1

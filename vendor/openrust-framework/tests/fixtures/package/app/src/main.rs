@@ -30,7 +30,7 @@ fn config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigEr
     Ok(BTreeMap::from([
         (
             "app".to_owned(),
-            json!({"host": "127.0.0.1", "port": 0, "env": "testing"}),
+            json!({"host": "127.0.0.1", "port": 0, "env": "testing", "locale": "en", "fallback_locale": "en"}),
         ),
         ("database".to_owned(), database),
         (

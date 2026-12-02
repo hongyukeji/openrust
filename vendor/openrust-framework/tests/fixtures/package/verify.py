@@ -1,14 +1,16 @@
 """Run the installed package through a real HTTP listener and Artisan."""
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
-import select
+from queue import Empty, Queue
 import shutil
 import sqlite3
 import subprocess
 import sys
 import tempfile
+from threading import Thread
 import tomllib
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -45,11 +47,15 @@ def check_http(binary, root, env, installed):
     with subprocess.Popen(
         [binary], cwd=root, env=env, stdout=subprocess.PIPE, text=True
     ) as server:
+        lines = Queue()
+        reader = Thread(target=lambda: lines.put(server.stdout.readline()), daemon=True)
+        reader.start()
         try:
-            if not select.select([server.stdout], [], [], 10)[0]:
-                raise RuntimeError("Package host did not start")
+            try:
+                line = lines.get(timeout=10)
+            except Empty as error:
+                raise RuntimeError("Package host did not start") from error
             prefix = "Server running on "
-            line = server.stdout.readline()
             assert line.startswith(prefix), line
             base_url = line.removeprefix(prefix).strip()
             assert response(base_url, "/health") == (200, "ready")
@@ -74,17 +80,18 @@ def check_http(binary, root, env, installed):
             if server.poll() is None:
                 server.terminate()
                 server.wait(timeout=10)
+            reader.join(timeout=10)
 
 
 def check_sqlite(binary, root, env):
     database = root / "probe.sqlite"
     database.touch()
     assert "0001_create_package_probe" in artisan(binary, root, env, "migrate", "--force")
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("INSERT INTO package_probe DEFAULT VALUES")
         assert connection.execute("SELECT COUNT(*) FROM package_probe").fetchone() == (1,)
     assert "0001_create_package_probe" in artisan(binary, root, env, "migrate:rollback", "--force")
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection:
         table = connection.execute(
             "SELECT name FROM sqlite_master WHERE name = 'package_probe'"
         ).fetchone()
@@ -112,6 +119,16 @@ def main():
         assert not cache.exists()
         assert "Verify the installed package" in artisan(binary, root, installed, "help", "package:probe")
         assert "App title" in artisan(binary, root, installed, "package:probe")
+        published = root / "resources/probe.txt"
+        assert not published.exists()
+        artisan(binary, root, installed, "vendor:publish", "--tag=probe-assets")
+        assert published.read_bytes() == b"package resource\n"
+        published.write_bytes(b"application resource\n")
+        artisan(binary, root, installed, "vendor:publish", "--tag=probe-assets")
+        assert published.read_bytes() == b"application resource\n"
+        artisan(binary, root, installed, "vendor:publish", "--tag=probe-assets", "--force")
+        assert published.read_bytes() == b"package resource\n"
+        published.unlink()
         check_sqlite(binary, root, installed)
         assert not cache.exists()
         discover = artisan(binary, root, installed, "package:discover")
@@ -144,6 +161,8 @@ def main():
             cache.write_text(json.dumps(expected))
             check_http(excluded_binary, root, installed, False)
             assert "package:probe" not in artisan(excluded_binary, root, installed, "list")
+            artisan(excluded_binary, root, installed, "vendor:publish", "--tag=probe-assets")
+            assert not published.exists()
             assert json.loads(cache.read_text()) == expected
             assert "rebuilt" in artisan(excluded_binary, root, installed, "package:discover")
             assert json.loads(cache.read_text()) == []
@@ -151,7 +170,7 @@ def main():
             mysql = dict(installed, PROBE_MYSQL_URL=mysql_url)
             assert "0001_create_package_probe" in artisan(binary, root, mysql, "migrate", "--force")
             assert "0001_create_package_probe" in artisan(binary, root, mysql, "migrate:rollback", "--force")
-    print("Package HTTP, overrides, discovery, cache commands, Artisan and SQLite passed")
+    print("Package HTTP, overrides, discovery, resource publishing, cache commands, Artisan and SQLite passed")
     if mysql_url:
         print("Package MySQL migration and rollback passed")
 

@@ -10,6 +10,8 @@
 
 扩展包通过 Cargo 清单声明发现信息，并导出 `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`。下例也导出了一个类型化 Rust 别名。
 
+可选依赖在启用对应 feature 时进入编译清单。核对两种构建时，分别运行 `package:discover` 和 `vendor:publish --tag=<tag>`。两个命令都使用当前可执行文件链接的包 Provider。
+
 ```toml
 [package.metadata.openrust.discovery]
 version = 1

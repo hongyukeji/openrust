@@ -10,6 +10,8 @@ In the provider's `register` hook, bind services and call `merge_config_from(app
 
 A package opts in through its Cargo manifest and exports `package_providers() -> Vec<Box<dyn openrust::support::ServiceProvider>>`. This example also exports a typed Rust alias.
 
+Optional dependencies enter the compiled catalog when their feature is enabled. To check both builds, run `package:discover` and `vendor:publish --tag=<tag>` with the feature enabled and disabled. Each command uses the package providers linked into that executable.
+
 ```toml
 [package.metadata.openrust.discovery]
 version = 1

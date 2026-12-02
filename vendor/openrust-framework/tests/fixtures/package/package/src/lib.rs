@@ -73,6 +73,11 @@ impl ServiceProvider for ProbeProvider {
             self.load_view_components_as(app, "probe", "mark", |_| Ok(Mark))
                 .await?;
             self.load_migrations_from(app, MIGRATIONS).await?;
+            self.publishes(
+                app,
+                &[("resources/probe.txt", b"package resource\n")],
+                "probe-assets",
+            )?;
             self.commands(app, commands);
             Ok(())
         })
