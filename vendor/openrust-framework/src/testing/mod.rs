@@ -3,6 +3,7 @@
 mod app;
 mod assertable_json;
 mod auth_assertions;
+mod body_capture;
 mod command;
 mod database;
 mod database_assertions;

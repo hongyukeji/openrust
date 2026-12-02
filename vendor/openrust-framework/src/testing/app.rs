@@ -47,6 +47,7 @@ pub struct TestApp {
     pub(super) clock: Arc<TestClock>,
     http: Option<Kernel>,
     response_capture: ResponseCaptureOptions,
+    capture_body_failures: bool,
     pub(super) mysql: Vec<MySqlTestDatabase>,
     pub(super) refreshed: Option<RefreshState>,
     pub(super) migration_run: Option<MigrationRun>,
@@ -89,6 +90,7 @@ impl TestApp {
             clock,
             http: None,
             response_capture: ResponseCaptureOptions::default(),
+            capture_body_failures: false,
             mysql: Vec::new(),
             refreshed: None,
             migration_run: None,
@@ -105,6 +107,12 @@ impl TestApp {
     /// 为此测试应用配置正文捕获上限；后续请求立即使用新配置。
     pub fn with_response_capture(&mut self, options: ResponseCaptureOptions) -> &mut Self {
         self.response_capture = options;
+        self
+    }
+
+    /// 保留后续测试请求的部分正文与流读取错误，由 `assert_body_failed` 核对。
+    pub fn with_body_failure_capture(&mut self, enabled: bool) -> &mut Self {
+        self.capture_body_failures = enabled;
         self
     }
 
@@ -161,9 +169,18 @@ impl TestApp {
                     .container()
                     .get::<crate::routing::UrlGenerator>("url")?
                     .for_request(&request);
-                let body = self
+                let captured = self
                     .app
-                    .scope(TestResponse::capture_body(body, self.response_capture))
+                    .scope(async {
+                        if self.capture_body_failures {
+                            super::body_capture::capture_with_failure(body, self.response_capture)
+                                .await
+                        } else {
+                            TestResponse::capture_body(body, self.response_capture)
+                                .await
+                                .map(|body| (body, None))
+                        }
+                    })
                     .await;
                 use crate::contracts::session::Session as _;
                 let session = request
@@ -192,8 +209,10 @@ impl TestApp {
                     .container()
                     .make::<dyn crate::contracts::encryption::Encrypter>()
                     .ok();
+                let (body, body_failure) = captured?;
                 Ok::<_, Box<dyn Error + Send + Sync>>(
-                    TestResponse::from_parts(parts, body?, response_time)
+                    TestResponse::from_parts(parts, body, response_time)
+                        .with_body_failure(body_failure)
                         .with_request_context(urls, self.clock.clone())
                         .with_session(session, session_login_key)
                         .with_encrypter(encrypter),

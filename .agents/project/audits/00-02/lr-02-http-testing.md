@@ -55,3 +55,9 @@
 对照固定 Laravel Rust v0.1.3 Testing「Authentication assertions」及 `TestResponse::{assert_authenticated, assert_guest, assert_authenticated_as, assert_status}`。上游直接读取会话身份键。项目支持命名守卫，测试响应记录本请求选定守卫或配置默认守卫的真实会话键，不再解析用户，也不读取令牌守卫的内存身份。严格比较身份 JSON 值，受保护的 Web 会话缺失时断言失败。状态码通过 `http::IntoStatusCode` 支持现有类型和整数，保留状态码比较语义。
 
 54 项回归通过，含实际执行的三语示例 3 项。正常 Web 内核和默认 CSRF 检查覆盖无令牌 419、会话及令牌回传、未知身份 401、登录、同一 Cookie 后续请求、退出、命名守卫、标识前导零及无会话 API。用户查询和会话断言先在 SQLite 通过，又用独立 MySQL 8.4.13 通过相同登录退出契约，测试容器已回收。目标 Clippy（沿用既有基线例外）、范围格式、三语正文和站点锚点、12 项浏览器检查、实际 Artisan 路由列表、根二进制 GET/HEAD `/up` 和 SIGINT 退出 0 均通过。证据位于 `target/tmp/lr02-response-auth/`。
+
+## 失败的响应正文流
+
+对照固定 Laravel Rust v0.1.3 `TestResponse::assert_body_failed`、测试请求的 `read_body` 和「Streamed responses」的实际示例。启用 `TestApp::with_body_failure_capture(true)` 后，真实内核的流失败保留部分正文及错误。释放未经确认的响应会令测试失败，已在展开其他错误时保留首个失败。大小和时间上限仍返回请求错误。现有 `TestApp::call` 与 `TestResponse::from_base_response` 默认返回正文流错误，沿用既有调用方依赖的行为。固定上游原生测试请求则默认捕获流失败。
+
+首轮触及 32 GB 停线并退出 75，未计为验收。持锁清理释放 58,617,827,328 字节后从同一隔离快照复验，23 项通过。覆盖原默认模式、实际应用流的部分正文、应答及未应答错误、已有 panic、后续请求、隔离和上限。三语示例直接编译运行，实际 Artisan 路由列表、根 HTTP 的 GET/HEAD `/up` 及 SIGINT 退出 0、目标 Clippy（沿用既有例外）、范围格式、站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-body-failures/`。

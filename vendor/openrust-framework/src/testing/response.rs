@@ -12,13 +12,14 @@ use crate::{
     http::{Body, HeaderMap, HttpError, IntoStatusCode, Response, StatusCode},
 };
 
-use super::ResponseCaptureOptions;
+use super::{ResponseCaptureOptions, body_capture::BodyFailure};
 
 /// 测试请求的状态、响应头、正文及会话快照。
 pub struct TestResponse {
     pub(super) status: StatusCode,
     pub(super) headers: HeaderMap,
     pub(super) body: Bytes,
+    pub(super) body_failure: Option<BodyFailure>,
     decoded_json: OnceLock<serde_json::Value>,
     exceptions: Vec<crate::contracts::debug::SharedException>,
     handled: Option<std::sync::Arc<HttpError>>,
@@ -73,6 +74,7 @@ impl TestResponse {
             status: parts.status,
             headers: parts.headers,
             body,
+            body_failure: None,
             decoded_json: OnceLock::new(),
             exceptions: Vec::new(),
             handled,
@@ -104,6 +106,11 @@ impl TestResponse {
     ) -> Self {
         self.session = session;
         self.session_login_key = session_login_key;
+        self
+    }
+
+    pub(super) fn with_body_failure(mut self, failure: Option<BodyFailure>) -> Self {
+        self.body_failure = failure;
         self
     }
 

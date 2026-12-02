@@ -175,6 +175,17 @@ let response = post(&mut app, "/login/001", None).await?;
 response.assert_status(204).assert_authenticated_as(user.as_ref());
 ```
 
+### 断言响应流失败 {#native-body-failure}
+
+测试会中途失败的响应流时，开启 `with_body_failure_capture(true)`。响应会保留失败前已经收到的字节。用 `assert_body_failed` 确认预期的流错误。释放未经确认的响应会使测试失败。超限和超时仍在请求调用中返回错误，默认捕获模式也从请求调用直接返回流错误。
+
+```rust
+app.with_body_failure_capture(true);
+let response = app.get("/broken").await?;
+response.assert_ok().assert_body_failed();
+assert_eq!(response.text(), "id,name\n");
+```
+
 ## 配置正文捕获
 
 每个 `TestApp` 默认使用 1 MiB 正文上限与五秒捕获超时。大响应或慢响应可通过 `with_response_capture` 覆盖，后续请求立即生效，且只影响当前测试应用。超限或超时会丢弃正文流，应用仍可处理后续请求。

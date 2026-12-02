@@ -175,6 +175,17 @@ let response = post(&mut app, "/login/001", None).await?;
 response.assert_status(204).assert_authenticated_as(user.as_ref());
 ```
 
+### Asserting a failed response stream {#native-body-failure}
+
+Use `with_body_failure_capture(true)` when testing a route whose response stream is expected to fail. The response keeps the bytes received before the failure. Call `assert_body_failed` to acknowledge the stream error. Dropping an unacknowledged response fails the test. Size and timeout limits still return request errors. The default capture mode returns stream errors from the request call.
+
+```rust
+app.with_body_failure_capture(true);
+let response = app.get("/broken").await?;
+response.assert_ok().assert_body_failed();
+assert_eq!(response.text(), "id,name\n");
+```
+
 ## Configuring body capture
 
 Each `TestApp` starts with a 1 MiB body limit and a five-second capture timeout. Override these for large or slow responses with `with_response_capture`; settings apply to subsequent requests and stay local to that test application. A limit or timeout error drops the body stream and the application can serve later requests.

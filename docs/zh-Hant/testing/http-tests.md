@@ -175,6 +175,17 @@ let response = post(&mut app, "/login/001", None).await?;
 response.assert_status(204).assert_authenticated_as(user.as_ref());
 ```
 
+### 斷言回應串流失敗 {#native-body-failure}
+
+測試會中途失敗的回應串流時，開啟 `with_body_failure_capture(true)`。回應會保留失敗前已收到的位元組。用 `assert_body_failed` 確認預期的串流錯誤。釋放未經確認的回應會使測試失敗。超限和逾時仍在請求呼叫中回傳錯誤，預設擷取模式也從請求呼叫直接回傳串流錯誤。
+
+```rust
+app.with_body_failure_capture(true);
+let response = app.get("/broken").await?;
+response.assert_ok().assert_body_failed();
+assert_eq!(response.text(), "id,name\n");
+```
+
 ## 設定正文擷取
 
 每個 `TestApp` 預設使用 1 MiB 正文上限與五秒擷取逾時。大回應或慢回應可透過 `with_response_capture` 覆寫，後續請求立即生效，且只影響目前測試應用。超限或逾時會丟棄正文串流，應用仍可處理後續請求。

@@ -58,6 +58,7 @@ fn app() -> TestApp {
             .with_routing(Routing::default().web(|| {
                 Route::get("/size/{size}", sized)?;
                 Route::get("/pending", pending)?;
+                Route::get("/broken", broken_stream)?;
                 Route::get("/delayed", delayed)?;
                 Ok(())
             }))
@@ -108,4 +109,73 @@ async fn long_finite_stream_can_exceed_default_timeout_when_explicitly_configure
         ..Default::default()
     });
     app.get("/delayed").await.unwrap().assert_content("done");
+}
+
+fn broken_stream() -> Response {
+    Response::stream(
+        StatusCode::OK,
+        futures_util::stream::iter([
+            Ok("id,name\n"),
+            Err(std::io::Error::other("导出流读取失败")),
+            Ok("unused"),
+        ]),
+    )
+}
+
+#[tokio::test]
+async fn body_failure_preserves_partial_content_and_requires_an_assertion() {
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    let mut app = app();
+    assert!(app.get("/broken").await.is_err());
+    app.with_body_failure_capture(true);
+
+    let response = app.get("/broken").await.unwrap();
+    response
+        .assert_ok()
+        .assert_body_failed()
+        .assert_content("id,name\n");
+    drop(response);
+
+    let response = app.get("/broken").await.unwrap();
+    let failure = catch_unwind(AssertUnwindSafe(|| drop(response))).unwrap_err();
+    let message = failure.downcast_ref::<String>().unwrap();
+    assert!(message.contains("assert_body_failed") && message.contains("导出流读取失败"));
+
+    let complete = app.get("/size/2").await.unwrap();
+    assert!(catch_unwind(AssertUnwindSafe(|| complete.assert_body_failed())).is_err());
+
+    let response = app.get("/broken").await.unwrap();
+    let earlier_failure = catch_unwind(AssertUnwindSafe(move || {
+        let _response = response;
+        panic!("original test failure");
+    }))
+    .unwrap_err();
+    assert_eq!(
+        earlier_failure.downcast_ref::<&str>(),
+        Some(&"original test failure")
+    );
+
+    app.with_body_failure_capture(false);
+    assert!(app.get("/broken").await.is_err());
+}
+
+#[tokio::test]
+async fn opted_in_capture_still_enforces_size_timeout_and_app_isolation() {
+    let mut app = app();
+    let mut other = self::app();
+    app.with_body_failure_capture(true)
+        .with_response_capture(ResponseCaptureOptions {
+            max_bytes: 8,
+            timeout: Duration::from_millis(40),
+        });
+    app.get("/broken")
+        .await
+        .unwrap()
+        .assert_body_failed()
+        .assert_content("id,name\n");
+    assert!(app.get("/size/9").await.is_err());
+    assert!(app.get("/pending").await.is_err());
+    assert!(other.get("/broken").await.is_err());
+    app.get("/size/8").await.unwrap().assert_content("xxxxxxxx");
 }
