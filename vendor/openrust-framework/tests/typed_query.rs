@@ -43,6 +43,8 @@ struct Filters {
 struct CountFilter {
     #[validate(label = "row count", invalid = "Enter a whole :attribute.")]
     count: u32,
+    limit: u8,
+    extra: Option<u32>,
 }
 
 fn default_limit() -> u8 {
@@ -54,7 +56,7 @@ async fn search(Query(filters): Query<Filters>) -> Json<Filters> {
 }
 
 async fn count(Query(filter): Query<CountFilter>) -> Json<Value> {
-    Json(json!(filter.count))
+    Json(json!({"count": filter.count, "limit": filter.limit, "extra": filter.extra}))
 }
 
 async fn body(
@@ -130,10 +132,26 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     });
     let result = send(address, "GET", "/api/search?q=Rust", "", 200).await;
     assert_eq!(result, fallback);
-    let result = send(address, "GET", "/api/search-count?count=abc", "", 400).await;
+    let result = send(
+        address,
+        "GET",
+        "/api/search-count?count=abc&limit=bad&extra=bad",
+        "",
+        400,
+    )
+    .await;
     assert_eq!(result["errors"]["count"][0], "Enter a whole row count.");
-    let result = send(address, "GET", "/api/search-count?count=12", "", 200).await;
-    assert_eq!(result, 12);
+    assert!(result["errors"]["limit"].is_array(), "{result}");
+    assert!(result["errors"]["extra"].is_null(), "{result}");
+    let result = send(
+        address,
+        "GET",
+        "/api/search-count?count=12&limit=30&extra=bad",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(result, json!({"count":12,"limit":30,"extra":null}));
     let result = send(
         address,
         "GET",

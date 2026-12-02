@@ -280,6 +280,8 @@ struct ReserveTickets {
 
 The same type-error message is available through `Request::parse` and typed query inputs. A missing required field or a value that fails an ordinary rule still uses that rule's message.
 
+A typed request, explicit parse, or typed query can report multiple type errors in the same input. Independently decoded fields retain their submitted keys, including accepted Serde aliases.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

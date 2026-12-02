@@ -8,12 +8,15 @@ use serde_json::{Map, Value};
 use crate::{
     contracts::validation::{Factory as _, Validator as _},
     http::{HttpError, Request, StatusCode, native_rejection, parse_query},
-    support::facades::{Validator, current_container},
+    support::{
+        MessageBag,
+        facades::{Validator, current_container},
+    },
 };
 
 use super::{
     Data, Factory, FromInput, RuleSet, ValidationError, ValidationException, ValidationFuture,
-    decoded_input::decode_detailed, form_value::FormValue, path,
+    decode_probe::InputProbe, decoded_input::decode_detailed, form_value::FormValue, path,
 };
 
 /// 约定从 URL 查询参数读取的类型。
@@ -100,9 +103,16 @@ impl<T: QueryInput + Send> Query<T> {
                         retries -= 1;
                         continue;
                     }
-                    return Err(bad_query(ValidationException::new(
-                        failure.with_presentation::<T>().into_errors(),
-                    )));
+                    let mut errors = MessageBag::default();
+                    let failures = InputProbe::collect::<T>(&Value::Object(values), false, failure);
+                    for failure in failures {
+                        if retries == 0
+                            || !failure.root().is_some_and(|root| lenient.contains(&root))
+                        {
+                            failure.append_to(&mut errors);
+                        }
+                    }
+                    return Err(bad_query(ValidationException::new(errors)));
                 }
             };
             let data = project_query(&decoded, &values)?;

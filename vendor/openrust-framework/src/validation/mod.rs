@@ -7,6 +7,7 @@ mod data;
 mod database_presence_verifier;
 mod date_rules;
 mod declared;
+mod decode_probe;
 pub(crate) mod decoded_input;
 mod extensions;
 pub(crate) mod facade;

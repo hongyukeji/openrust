@@ -280,6 +280,8 @@ struct ReserveTickets {
 
 `Request::parse` 和类型化查询也使用这类提示。缺少必填字段或普通规则失败时，仍使用对应规则的消息。
 
+类型化请求、显式解析和类型化查询可在同一份输入中报告多个类型错误。独立解码的字段使用实际提交的键，包括 Serde 接受的别名。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

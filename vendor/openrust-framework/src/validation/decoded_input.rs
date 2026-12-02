@@ -35,12 +35,29 @@ pub(super) struct DecodeFailure {
 }
 
 impl DecodeFailure {
+    pub(super) fn missing_field(name: &str) -> Self {
+        Self {
+            path: vec![name.to_owned()],
+            missing: true,
+            message: None,
+        }
+    }
+
+    pub(super) fn prepend(&mut self, field: &str) {
+        self.path.insert(0, field.to_owned());
+    }
+
+    pub(super) fn same_path(&self, other: &Self) -> bool {
+        self.path == other.path
+    }
+
     pub(super) fn root(&self) -> Option<&str> {
         self.path.first().map(String::as_str)
     }
 
     pub(super) fn with_presentation<T: Validate>(mut self) -> Self {
-        if !self.missing
+        if self.message.is_none()
+            && !self.missing
             && let Some(presentation) = T::input_presentation(&self.path)
         {
             let key = self.path.join(".");
@@ -67,11 +84,20 @@ impl DecodeFailure {
     }
 
     pub(super) fn into_errors(self) -> MessageBag {
+        let mut errors = MessageBag::default();
+        self.append_to(&mut errors);
+        errors
+    }
+
+    pub(super) fn append_to(self, errors: &mut MessageBag) {
         let key = if self.path.is_empty() {
             "body".to_owned()
         } else {
             self.path.join(".")
         };
+        if errors.has(key.as_str()) {
+            return;
+        }
         let message = self.message.unwrap_or_else(|| {
             if self.missing {
                 format!("{key} 字段不能为空。")
@@ -79,9 +105,7 @@ impl DecodeFailure {
                 format!("{key} 字段不符合预期类型。")
             }
         });
-        let mut errors = MessageBag::default();
         errors.add(key, message);
-        errors
     }
 
     pub(super) fn is_beneath(&self, canonical: &str) -> bool {

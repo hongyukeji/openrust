@@ -13,8 +13,8 @@ use crate::{
 };
 
 use super::{
-    Data, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture, decoded_input,
-    submitted_form,
+    Data, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture,
+    decode_probe::InputProbe, decoded_input, submitted_form,
 };
 
 /// 声明哪些请求可以提交当前输入，及需要根据请求追加的规则。
@@ -142,20 +142,22 @@ impl Request {
                 Ok(input)
             }
             Err(failure) => {
+                let failures = InputProbe::collect::<T>(
+                    data.as_value(),
+                    self.has_json_content_type(),
+                    failure,
+                );
                 let mut validator = Validator::make(data, declared)?;
                 let mut errors = match run_validator(self, &mut validator, &form).await {
                     Ok(()) => MessageBag::default(),
                     Err(HttpError::Validation(error)) => error.errors().clone(),
                     Err(error) => return Err(error),
                 };
-                if !validator.skips_decode_failure(&failure) {
-                    for (key, messages) in failure.into_errors().messages() {
-                        if !errors.has(key.as_str()) {
-                            for message in messages {
-                                errors.add(key, message);
-                            }
-                        }
-                    }
+                for failure in failures
+                    .into_iter()
+                    .filter(|failure| !validator.skips_decode_failure(failure))
+                {
+                    failure.append_to(&mut errors);
                 }
                 let error = ValidationException::new(errors).for_form(form);
                 Err(HttpError::Validation(Box::new(error)))

@@ -117,6 +117,16 @@ struct Tickets {
     #[serde(default)]
     #[validate(each(each(nullable).label("count").invalid(":Attribute in batch :position is invalid.")).invalid("Batch :position must be a map."))]
     batches: Vec<BTreeMap<String, u32>>,
+    #[serde(alias = "requestedSeats")]
+    #[validate(invalid = "The seat count must be a whole number.")]
+    seats: Option<u32>,
+    #[serde(default, deserialize_with = "deserialize_hex")]
+    extra: u32,
+}
+
+fn deserialize_hex<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
+    let value = <String as serde::Deserialize>::deserialize(input)?;
+    u32::from_str_radix(&value, 16).map_err(serde::de::Error::custom)
 }
 
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize, Enum)]
@@ -199,7 +209,14 @@ fn preview(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpErro
 }
 
 fn ticket_count(input: Tickets) -> Json<Value> {
-    Json(json!({"quantity": input.quantity, "batches": input.batches}))
+    let mut response = json!({"quantity": input.quantity, "batches": input.batches});
+    if let Some(seats) = input.seats {
+        response["seats"] = json!(seats);
+    }
+    if input.extra != 0 {
+        response["extra"] = json!(input.extra);
+    }
+    Json(response)
 }
 
 async fn store_post(Valid(input): Valid<StorePost>) -> Json<Value> {
@@ -596,6 +613,38 @@ async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
         )
         .await;
         assert_eq!(success, json!({"quantity":2,"batches":[{"fr":5}]}));
+    }
+    for uri in ["/api/tickets", "/api/tickets-preview"] {
+        let multiple = send(
+        address,
+        uri,
+        media,
+        r#"{"quantity":"two","batches":[{"fr":"many"}],"requestedSeats":"several","extra":"ff"}"#,
+        422,
+    )
+    .await;
+        assert_eq!(
+            multiple["errors"]["quantity"][0],
+            "Enter a whole ticket quantity."
+        );
+        assert_eq!(
+            multiple["errors"]["batches.0.fr"][0],
+            "Count in batch 1 is invalid."
+        );
+        assert_eq!(
+            multiple["errors"]["requestedSeats"][0],
+            "The seat count must be a whole number."
+        );
+        assert!(multiple["errors"]["extra"].is_null(), "{multiple}");
+        let form = send(
+            address,
+            uri,
+            "application/x-www-form-urlencoded",
+            "quantity=two&batches%5B0%5D%5Bfr%5D=many&requestedSeats=several&extra=ff",
+            422,
+        )
+        .await;
+        assert_eq!(form["errors"], multiple["errors"]);
     }
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

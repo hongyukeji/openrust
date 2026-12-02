@@ -13,9 +13,20 @@ pub(super) fn expand_input(mut input: ItemStruct) -> syn::Result<TokenStream> {
     {
         return Err(Error::new_spanned(attribute, "请在字段上声明 transform"));
     }
-    let custom_serde_crate = serde_attributes(&input.attrs)?
+    let serde = serde_attributes(&input.attrs)?;
+    let custom_serde_crate = serde
         .iter()
         .any(|attribute| attribute.path().is_ident("crate"));
+    let inspectable = !serde.iter().any(|attribute| {
+        ["from", "try_from", "transparent"]
+            .iter()
+            .any(|name| attribute.path().is_ident(name))
+    });
+    if inspectable {
+        input
+            .attrs
+            .push(parse_quote!(#[validate(__inspect_decode)]));
+    }
     let serde_crate = (!custom_serde_crate)
         .then(|| quote!(#[serde(crate = "openrust::validation::__private::serde")]));
     for field in &mut input.fields {
@@ -251,12 +262,17 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     };
     let mut form: Option<LitStr> = None;
     let mut authorization = None;
+    let mut inspect_decode = false;
     for attr in input
         .attrs
         .iter()
         .filter(|attr| attr.path().is_ident("validate"))
     {
         attr.parse_nested_meta(|meta| {
+            if meta.path.is_ident("__inspect_decode") {
+                inspect_decode = true;
+                return Ok(());
+            }
             if meta.path.is_ident("anyone") || meta.path.is_ident("authenticated") {
                 if authorization.is_some() {
                     return Err(meta.error("只能声明一种提交授权"));
@@ -290,10 +306,34 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut rules = Vec::new();
     let mut data = Vec::new();
     let mut presentations = Vec::new();
+    let mut inspections = Vec::new();
+    let has_default = serde_attributes(&input.attrs)?
+        .iter()
+        .any(|attr| attr.path().is_ident("default"));
     for field in &fields.named {
         let ident = field.ident.as_ref().expect("named struct field");
         let name = decoded_field_name(field, rename_all.as_ref())?;
         let ty = &field.ty;
+        let serde = serde_attributes(&field.attrs)?;
+        let aliases = field_aliases(&serde, &name)?;
+        let can_inspect = !serde.iter().any(|attr| {
+            [
+                "flatten",
+                "skip",
+                "skip_deserializing",
+                "deserialize_with",
+                "with",
+            ]
+            .iter()
+            .any(|name| attr.path().is_ident(name))
+        });
+        if inspect_decode && can_inspect {
+            let default = has_default || serde.iter().any(|attr| attr.path().is_ident("default"));
+            inspections.push(quote! {
+                (&::openrust::validation::__private::DecodeField::<#ty>::NEW)
+                    .inspect(input, probe, #name, &[#(#aliases),*], #default);
+            });
+        }
         let type_tokens = quote!(#ty);
         let mut declared = Vec::new();
         let mut each = Vec::new();
@@ -387,7 +427,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         };
         let shape = item_presentations.iter().map(InputMessage::match_depth);
         presentations.push(quote! {
-            #name => match rest.len() {
+            #name #(| #aliases)* => match rest.len() {
                 #(#shape)*
                 _ => #child_presentation,
             },
@@ -431,6 +471,15 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let name = input.ident;
     let (implementation, application, constraints) = generics.split_for_impl();
     let form = form.map(|form| quote!(fn form() -> &'static str { #form }));
+    let inspect = (!inspections.is_empty()).then(|| quote! {
+        fn inspect_input(
+            input: &::openrust::validation::__private::Map<String, ::openrust::validation::Value>,
+            probe: &mut ::openrust::validation::__private::InputProbe,
+        ) {
+            use ::openrust::validation::__private::CheckField as _;
+            #(#inspections)*
+        }
+    });
     let request_validation = authorization.map(|requires_user| {
         let authorize = if requires_user {
             quote! {
@@ -460,6 +509,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
 
             #form
+            #inspect
 
             fn input_presentation(path: &[String]) -> Option<::openrust::validation::__private::InputPresentation> {
                 use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
@@ -720,6 +770,22 @@ fn decoded_field_name(field: &syn::Field, rename_all: Option<&LitStr>) -> syn::R
         Some(rule) => field_case(&name, rule),
         None => Ok(name),
     }
+}
+
+fn field_aliases(attributes: &[Meta], name: &str) -> syn::Result<Vec<LitStr>> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut aliases = Vec::new();
+    for attribute in attributes
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("alias"))
+    {
+        let alias = name_literal(attribute.clone())?;
+        let text = alias.value();
+        if text != name && seen.insert(text) {
+            aliases.push(alias);
+        }
+    }
+    Ok(aliases)
 }
 
 fn serde_attributes(attributes: &[Attribute]) -> syn::Result<Vec<Meta>> {

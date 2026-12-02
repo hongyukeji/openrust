@@ -280,6 +280,8 @@ struct ReserveTickets {
 
 `Request::parse` 和型別化查詢也使用這類提示。缺少必填欄位或一般規則失敗時，仍使用對應規則的訊息。
 
+型別化請求、明確解析和型別化查詢可在同一份輸入中回報多個型別錯誤。獨立解碼的欄位使用實際送出的鍵，包括 Serde 接受的別名。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。
