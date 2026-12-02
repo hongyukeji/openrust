@@ -51,3 +51,13 @@
 后续核对 `ValidRequest<T>`、Axum 原生验证提取、形状错误的完整汇总、嵌套规则、字段级 serde 命名／转换、提交表单名和后续业务错误归袋、类型化上传及模型填充。策略参数注解先由手写授权覆盖实际业务，专用注解仍待实现。
 
 原始证据保存在 `target/tmp/lr02-valid-request/`。
+
+## 已验证输入与原请求同用
+
+对照固定验证教程的 “Reading the request with the input” 和框架 `crates/http/src/validation/mod.rs` 的 `ValidRequest<T>`。应用可用 `ValidRequest<'_, T>` 取得已验证字段及原请求，支持 `request()`、`request_mut()`、`into_parts()` 和字段借用。该参数复用 `Request::validate_input`，与路由参数和服务抽取可组合，失败和 Precognition 都不会进入动作。
+
+本仓内核由中间件持有请求并在动作完成后继续用同一请求准备响应，故以 `&mut Request` 传递请求本体，通过 `HttpFuture` 绑定借用生命周期。固定框架由原生提取器移交拥有的 `Request`。本批验证动作对输入袋的修改可在响应准备阶段读取，保留会话及中间件状态。应用 Request 门面新增 `validate_input<T>()` 和 `json_as<T>()`，均委托当前请求实例。
+
+最终 22 项通过，覆盖真实 TCP 的路由参数、注入认证服务、借用和拆分请求、响应读取修改后的输入、验证失败 422、部分验证 204，以及 Request 门面依次读取已验证输入与 JSON。实际 Artisan 路由列表、请求门面、旧验证及类型化 JSON 回归通过。范围格式校验与 Clippy 通过，框架沿用已经记录的三个排除。三语构建、正文、新锚点和 12 项浏览器检查通过。
+
+原始证据保存在 `target/tmp/lr02-valid-request-context/`。

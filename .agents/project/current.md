@@ -26,7 +26,8 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 `Params<T>` 可与 `Inject<T>`、`Section<T>` 在同一异步处理器组合，已验真实 TCP、无容器直接分发和服务发现。[抽取组合](audits/00-02/lr-02-routing.md#路由参数与服务抽取组合)
 - LR-02 的独立 `Validate` 可在已构造的 Rust 结构体上声明和执行规则。真实 TCP 验证 200／422，Artisan 消费者验证应用注册的扩展规则。类型化请求解码与授权继续核对。[验证验收](audits/00-02/lr-02-validation.md)
 - LR-02 接入 `Json<T>` 和 `Request::json_as<T>()`，覆盖对象、数组、标量正文和正文错误的真实 HTTP 消费者。[类型化 JSON 验收](audits/00-02/lr-02-validation.md#类型化-json-正文)
-- LR-02 的 `Valid<T>` 已通过实际 Guard、表单／JSON、请求规则、Precognition 和 Artisan 验收。完整字段解码、请求对象附带入口及填充继续对照。[请求授权验收](audits/00-02/lr-02-validation.md#请求授权和类型化验证)
+- LR-02 的 `Valid<T>` 已通过实际 Guard、表单／JSON、请求规则、Precognition 和 Artisan 验收。完整字段解码及模型填充继续对照。[请求授权验收](audits/00-02/lr-02-validation.md#请求授权和类型化验证)
+- LR-02 的 `ValidRequest<'_, T>` 保留对实际请求的独占借用，动作修改的输入可在响应阶段读回。Request 门面的类型化读取也已通过 TCP 验收。[请求上下文验收](audits/00-02/lr-02-validation.md#已验证输入与原请求同用)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)
 - LR-01 的 Artisan 应用装配支持 `with_commands_config`，可读取 Provider 装配后的应用配置并覆盖同名套件命令。应用和套件沿用同一命令表及错误传播入口。[命令注册验收](audits/00-02/lr-01-command-registration.md)

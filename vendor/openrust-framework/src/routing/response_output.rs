@@ -17,6 +17,7 @@ use crate::{
     http::{HttpError, HttpFuture, RedirectResponse, Request, Response},
     support::facades::current_container,
     support::{Collection, Fluent, Stringable},
+    validation::{ValidRequest, ValidatesRequest},
 };
 
 use super::{HandlerId, IntoRouteHandler, Params, params::MatchedParameters};
@@ -29,6 +30,9 @@ pub struct InjectedResponse;
 
 #[doc(hidden)]
 pub struct BodyResponse;
+
+#[doc(hidden)]
+pub struct ValidRequestResponse;
 
 // Keeps fallible borrowed handlers returning Response on their original path.
 trait DirectOutput: Responsable {}
@@ -246,6 +250,7 @@ injected_handlers!(
 );
 
 struct BodyOutputHandler<F, Arguments>(F, PhantomData<fn() -> Arguments>);
+struct ValidRequestOutputHandler<F, Arguments>(F, PhantomData<fn() -> Arguments>);
 
 trait BodyArgument: Send + Sized + 'static {
     const VALIDATES: bool = false;
@@ -321,6 +326,53 @@ macro_rules! body_handlers {
                 } else {
                     Box::pin(async { Ok(crate::foundation::Precognition::success()) })
                 }
+            }
+        }
+
+        impl<Action, Input, T, $($part,)*>
+            IntoRouteHandler<(ValidRequestResponse, ($($part,)* Input,), T)> for Action
+        where
+            Action: for<'r> Fn($($part,)* ValidRequest<'r, Input>) -> HttpFuture<'r, T>
+                + Send + Sync + 'static,
+            Input: DeserializeOwned + ValidatesRequest + Send + 'static,
+            T: Output,
+            $($part: RouteDependency,)*
+        {
+            fn routing_identity(&self) -> Option<HandlerId> {
+                Some(HandlerId::of_type::<Self>())
+            }
+
+            fn into_route_handler(self) -> Arc<dyn Handler> {
+                Arc::new(ValidRequestOutputHandler::<Action, ($($part,)* Input,)>(self, PhantomData))
+            }
+        }
+
+        impl<Action, Input, T, $($part,)*> Handler
+            for ValidRequestOutputHandler<Action, ($($part,)* Input,)>
+        where
+            Action: for<'r> Fn($($part,)* ValidRequest<'r, Input>) -> HttpFuture<'r, T>
+                + Send + Sync,
+            Input: DeserializeOwned + ValidatesRequest + Send + 'static,
+            T: Output,
+            $($part: RouteDependency,)*
+        {
+            fn handle<'a>(
+                &'a self,
+                request: &'a mut Request,
+            ) -> HttpFuture<'a, Result<Response, HttpError>> {
+                Box::pin(async {
+                    body_handlers!(@resolve request; $($part : $arg),*);
+                    let input = ValidRequest::from_request(request).await?;
+                    let output = (self.0)($($arg,)* input).await;
+                    output.respond(request).await
+                })
+            }
+
+            fn handle_precognitive<'a>(
+                &'a self,
+                request: &'a mut Request,
+            ) -> HttpFuture<'a, Result<Response, HttpError>> {
+                self.handle(request)
             }
         }
     )+};

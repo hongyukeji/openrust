@@ -75,6 +75,24 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 JSON 输入遵循 Serde 的类型。对于 URL 编码表单，`count=2` 可以解码为整数，`published=on` 可以解码为 `true`，字符串字段仍按文本读取。验证失败时沿用应用的 JSON 错误或 Web 重定向。
 
+### 和已验证输入一起使用请求 {#retaining-the-validated-request}
+
+处理器同时需要当前请求和已验证数据时，将 `ValidRequest<'_, T>` 放在最后一个参数。处理器可独占借用中间件与响应渲染使用的同一请求。
+
+```rust
+fn store(
+    input: ValidRequest<'_, StorePost>,
+) -> HttpFuture<'_, Result<Json<StorePost>, HttpError>> {
+    Box::pin(async move {
+        let (post, request) = input.into_parts();
+        let _client_ip = request.ip();
+        Ok(Json(post))
+    })
+}
+```
+
+通过包装类型读取输入，用 `request()` 查看请求，或用 `request_mut()` 修改请求。`into_parts()` 返回类型化输入和借用的请求。用 `HttpFuture` 将处理器的异步执行绑定到该借用。使用 Request 门面的处理器，可用 `Request::validate_input::<T>().await?` 和 `Request::json_as::<T>().await?` 委托当前请求。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

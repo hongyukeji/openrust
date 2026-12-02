@@ -355,6 +355,11 @@ impl Request {
         let mut request = root.borrow()?;
         request.json(key).await
     }
+    pub async fn json_as<T: serde::de::DeserializeOwned>() -> Result<T, HttpError> {
+        let root = Self::instance()?;
+        let mut request = root.borrow()?;
+        request.json_as().await
+    }
     pub async fn keys() -> Result<Vec<ArrayKey>, HttpError> {
         let root = Self::instance()?;
         let mut request = root.borrow()?;
@@ -871,6 +876,14 @@ impl Request {
         let root = Self::instance()?;
         let mut request = root.borrow()?;
         request.validate(rules).await
+    }
+    pub async fn validate_input<T>() -> Result<T, HttpError>
+    where
+        T: serde::de::DeserializeOwned + crate::validation::ValidatesRequest + Send,
+    {
+        let root = Self::instance()?;
+        let mut request = root.borrow()?;
+        request.validate_input().await
     }
     pub async fn validate_with_bag(
         bag: &str,

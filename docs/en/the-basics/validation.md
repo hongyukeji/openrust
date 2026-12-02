@@ -75,6 +75,24 @@ Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authentica
 
 JSON input uses Serde's types. For URL-encoded forms, a field such as `count=2` can decode into an integer and `published=on` into `true`. A string field still receives text. Unsuccessful validation uses the application's JSON errors or Web redirect.
 
+### Keeping the request with validated input {#retaining-the-validated-request}
+
+Use `ValidRequest<'_, T>` as the last handler argument when the handler needs the request as well as the validated data. It gives the handler a mutable borrow of the same request used by middleware and response rendering.
+
+```rust
+fn store(
+    input: ValidRequest<'_, StorePost>,
+) -> HttpFuture<'_, Result<Json<StorePost>, HttpError>> {
+    Box::pin(async move {
+        let (post, request) = input.into_parts();
+        let _client_ip = request.ip();
+        Ok(Json(post))
+    })
+}
+```
+
+Read the input through the wrapper, inspect the request with `request()`, or modify it with `request_mut()`. `into_parts()` returns the typed input and the borrowed request. Use `HttpFuture` to tie the handler's future to that borrow. In a handler using the Request facade, `Request::validate_input::<T>().await?` and `Request::json_as::<T>().await?` delegate to the current request.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

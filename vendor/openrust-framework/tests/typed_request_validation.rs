@@ -2,7 +2,7 @@ use std::{net::SocketAddr, sync::Arc, time::Duration};
 
 use openrust::{
     auth::{AuthIdentifier, AuthManager},
-    contracts::{auth::Authenticatable, http::Kernel as _},
+    contracts::{auth::Authenticatable, http::Kernel as _, support::Responsable},
     foundation::{
         configuration::{ApplicationBuilder, Routing},
         http::Kernel,
@@ -33,8 +33,48 @@ async fn store(Params(id): Params<u32>, Valid(post): Valid<StorePost>) -> Json<V
     Json(json!({"id":id, "post": post}))
 }
 
+struct BorrowedReply {
+    post: StorePost,
+}
+
+impl Responsable for BorrowedReply {
+    async fn to_response(self, request: &mut Request) -> Result<Response, HttpError> {
+        let marker = request.input(Some("marker")).await?;
+        let id = request.input(Some("id")).await?;
+        let guard = request.input(Some("guard")).await?;
+        Response::json(
+            StatusCode::OK,
+            json!({"post": self.post, "marker": marker, "id": id, "guard": guard}),
+        )
+    }
+}
+
+fn borrow_request(
+    Params(id): Params<u32>,
+    auth: Inject<AuthManager>,
+    mut input: ValidRequest<'_, StorePost>,
+) -> HttpFuture<'_, Result<BorrowedReply, HttpError>> {
+    Box::pin(async move {
+        let marker = input.request().header("x-marker")?.map(str::to_owned);
+        input.request_mut().merge(json!({"marker": marker})).await?;
+        input.title.push('!');
+        let (post, request) = input.into_parts();
+        request
+            .merge(json!({"id": id, "guard": auth.get_default_driver()}))
+            .await?;
+        Ok(BorrowedReply { post })
+    })
+}
+
 fn explicit(request: &mut Request) -> HttpFuture<'_, Result<Json<StorePost>, HttpError>> {
     Box::pin(async move { Ok(Json(request.validate_input::<StorePost>().await?)) })
+}
+
+async fn via_facade() -> Result<Json<Value>, HttpError> {
+    use openrust::support::facades::Request as CurrentRequest;
+    let post = CurrentRequest::validate_input::<StorePost>().await?;
+    let body = CurrentRequest::json_as::<Value>().await?;
+    Ok(Json(json!({"post": post, "client": body["client"]})))
 }
 
 #[derive(Deserialize, Validate)]
@@ -101,6 +141,10 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
         .post("/posts/{id}", store)?
         .middleware_name("precognitive");
     router.post("/explicit", explicit)?;
+    router.post("/facade", via_facade)?;
+    router
+        .post("/borrow/{id}", borrow_request)?
+        .middleware_name("precognitive");
     router.post("/teams", rename)?;
     router.post("/profile", profile)?;
     Ok(())
@@ -185,6 +229,35 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
 
     let reply = post(
         address,
+        "/api/borrow/4",
+        media,
+        r#"{"title":"Post","count":2,"published":true}"#,
+        "X-Marker: same-request\r\n",
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!({"id":4,"marker":"same-request","guard":"test","post":{"title":"Post!","count":2,"published":true}})
+    );
+    post(address, "/api/borrow/4", media, "{}", "", 422).await;
+
+    let reply = post(
+        address,
+        "/api/facade",
+        media,
+        r#"{"title":"Post","count":2,"published":true,"client":"api"}"#,
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(
+        json_body(&reply),
+        json!({"client":"api","post":{"title":"Post","count":2,"published":true}})
+    );
+
+    let reply = post(
+        address,
         "/api/explicit",
         "application/x-www-form-urlencoded",
         "title=008&count=2&published=on",
@@ -254,6 +327,16 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
     let reply = post(
         address,
         "/api/posts/7",
+        media,
+        r#"{"title":"Post"}"#,
+        preflight,
+        204,
+    )
+    .await;
+    assert!(reply.contains("precognition-success: true"), "{reply}");
+    let reply = post(
+        address,
+        "/api/borrow/4",
         media,
         r#"{"title":"Post"}"#,
         preflight,

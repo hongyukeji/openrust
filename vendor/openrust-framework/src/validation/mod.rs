@@ -41,7 +41,7 @@ pub use nested_rules::{NestedRuleContext, NestedRuleSet, NestedRules};
 pub use openrust_routing_macros::Validate;
 pub use rule::Rule;
 pub use rule_set::RuleSet;
-pub use valid::{Valid, ValidatesRequest};
+pub use valid::{Valid, ValidRequest, ValidatesRequest};
 pub use validated_input::{ValidatedInput, ValidatedInputIter};
 pub use validation_exception::ValidationException;
 pub use validation_service_provider::ValidationServiceProvider;

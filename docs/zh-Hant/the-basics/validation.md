@@ -75,6 +75,24 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 JSON 輸入遵循 Serde 的型別。對於 URL 編碼表單，`count=2` 可解碼成整數，`published=on` 可解碼成 `true`，字串欄位仍以文字讀取。驗證失敗時沿用應用程式的 JSON 錯誤或 Web 重新導向。
 
+### 和已驗證輸入一起使用請求 {#retaining-the-validated-request}
+
+處理器同時需要目前請求和已驗證資料時，將 `ValidRequest<'_, T>` 放在最後一個參數。處理器可獨佔借用中介層和回應呈現所使用的同一個請求。
+
+```rust
+fn store(
+    input: ValidRequest<'_, StorePost>,
+) -> HttpFuture<'_, Result<Json<StorePost>, HttpError>> {
+    Box::pin(async move {
+        let (post, request) = input.into_parts();
+        let _client_ip = request.ip();
+        Ok(Json(post))
+    })
+}
+```
+
+透過包裝型別讀取輸入，用 `request()` 查看請求，或用 `request_mut()` 修改請求。`into_parts()` 回傳型別化輸入與借用的請求。用 `HttpFuture` 將處理器的非同步執行繫結到此借用。使用 Request 門面的處理器，可用 `Request::validate_input::<T>().await?` 和 `Request::json_as::<T>().await?` 委派目前的請求。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

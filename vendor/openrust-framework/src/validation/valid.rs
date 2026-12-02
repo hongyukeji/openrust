@@ -58,6 +58,48 @@ impl<T: ValidatesRequest> DerefMut for Valid<T> {
     }
 }
 
+/// 验证输入后保留对当前请求的独占借用。
+pub struct ValidRequest<'a, T: ValidatesRequest> {
+    input: T,
+    request: &'a mut Request,
+}
+
+impl<'a, T: ValidatesRequest> ValidRequest<'a, T> {
+    pub(crate) async fn from_request(request: &'a mut Request) -> Result<Self, HttpError>
+    where
+        T: DeserializeOwned + Send,
+    {
+        let input = request.validate_input().await?;
+        Ok(Self { input, request })
+    }
+
+    pub fn request(&self) -> &Request {
+        self.request
+    }
+
+    pub fn request_mut(&mut self) -> &mut Request {
+        self.request
+    }
+
+    pub fn into_parts(self) -> (T, &'a mut Request) {
+        (self.input, self.request)
+    }
+}
+
+impl<T: ValidatesRequest> Deref for ValidRequest<'_, T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.input
+    }
+}
+
+impl<T: ValidatesRequest> DerefMut for ValidRequest<'_, T> {
+    fn deref_mut(&mut self) -> &mut T {
+        &mut self.input
+    }
+}
+
 impl Request {
     /// 先授权，再从当前请求解码并验证类型声明的输入。
     pub async fn validate_input<T: DeserializeOwned + ValidatesRequest + Send>(
