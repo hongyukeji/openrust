@@ -282,7 +282,7 @@ struct ReserveTickets {
 
 The same type-error message is available through `Request::parse` and typed query inputs. A missing required field or a value that fails an ordinary rule still uses that rule's message.
 
-A typed request, explicit parse, or typed query can report multiple type errors in the same input. Independently decoded fields retain their submitted keys, including accepted Serde aliases.
+A typed request, explicit parse, or typed query can report multiple type errors in the same input. Paths include list positions, map keys, nested field names and accepted Serde aliases. A request reports up to 32 decoding errors.
 
 ## Validating incoming requests {#validating-incoming-requests}
 

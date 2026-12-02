@@ -56,8 +56,8 @@ pub mod __private {
     };
     pub use super::super::decode_probe::{CheckField, DecodeField, InputProbe};
     pub use super::super::nested_input::{
-        FieldInput, NestedInput, ScalarField, StructuredField, declared_bail, each_rule,
-        nested_rule,
+        FieldInput, InspectChildren, NestedInput, ScalarField, StructuredField, declared_bail,
+        each_rule, nested_rule,
     };
     pub use serde;
     pub use serde::Serialize;

@@ -329,9 +329,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         });
         if inspect_decode && can_inspect {
             let default = has_default || serde.iter().any(|attr| attr.path().is_ident("default"));
+            let children = probe_children(ty);
             inspections.push(quote! {
                 (&::openrust::validation::__private::DecodeField::<#ty>::NEW)
-                    .inspect(input, probe, #name, &[#(#aliases),*], #default);
+                    .inspect(input, probe, #name, &[#(#aliases),*], #default, #children);
             });
         }
         let type_tokens = quote!(#ty);
@@ -476,7 +477,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             input: &::openrust::validation::__private::Map<String, ::openrust::validation::Value>,
             probe: &mut ::openrust::validation::__private::InputProbe,
         ) {
-            use ::openrust::validation::__private::CheckField as _;
+            use ::openrust::validation::__private::{CheckField as _, InspectChildren as _};
             #(#inspections)*
         }
     });
@@ -528,6 +529,11 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            fn inspect_nested(value: &::openrust::validation::Value, probe: &mut ::openrust::validation::__private::InputProbe) {
+                if let Some(fields) = value.as_object() {
+                    <Self as ::openrust::validation::Validate>::inspect_input(fields, probe);
+                }
+            }
             fn nested_presentation(path: &[String]) -> Option<::openrust::validation::__private::InputPresentation> {
                 <Self as ::openrust::validation::Validate>::input_presentation(path)
             }
@@ -743,6 +749,10 @@ fn is_optional(ty: &Type) -> bool {
 }
 
 fn first_generic<'a>(ty: &'a Type, name: &str) -> Option<&'a Type> {
+    generic_at(ty, name, 0)
+}
+
+fn generic_at<'a>(ty: &'a Type, name: &str, position: usize) -> Option<&'a Type> {
     let Type::Path(ty) = ty else {
         return None;
     };
@@ -753,10 +763,42 @@ fn first_generic<'a>(ty: &'a Type, name: &str) -> Option<&'a Type> {
     let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
         return None;
     };
-    match arguments.args.first()? {
+    match arguments.args.iter().nth(position)? {
         GenericArgument::Type(ty) => Some(ty),
         _ => None,
     }
+}
+
+fn probe_children(ty: &Type) -> TokenStream {
+    for wrapper in ["Option", "Sometimes", "Box"] {
+        if let Some(inner) = first_generic(ty, wrapper) {
+            return probe_children(inner);
+        }
+    }
+    let list = match ty {
+        Type::Array(array) => Some(array.elem.as_ref()),
+        _ => ["Vec", "BTreeSet", "HashSet", "IndexSet"]
+            .iter()
+            .find_map(|name| first_generic(ty, name)),
+    };
+    let map = ["BTreeMap", "HashMap", "IndexMap"]
+        .iter()
+        .find_map(|name| generic_at(ty, name, 1));
+    let collection = list
+        .map(|item| (quote!(sequence), item))
+        .or_else(|| map.map(|item| (quote!(map), item)));
+    if let Some((method, item)) = collection {
+        let nested = probe_children(item);
+        return quote!(|value, probe| {
+            probe.#method(value, |item, probe| {
+                (&::openrust::validation::__private::DecodeField::<#item>::NEW)
+                    .inspect_value(item, probe, #nested);
+            });
+        });
+    }
+    quote!(|value, probe| {
+        (&::openrust::validation::__private::FieldInput::<#ty>::NEW).inspect_children(value, probe);
+    })
 }
 
 fn decoded_field_name(field: &syn::Field, rename_all: Option<&LitStr>) -> syn::Result<String> {

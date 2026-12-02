@@ -127,6 +127,16 @@ struct Tickets {
     seats: Option<u32>,
     #[serde(default, deserialize_with = "deserialize_hex")]
     extra: u32,
+    contact: Option<TicketContact>,
+}
+
+#[openrust::input]
+struct TicketContact {
+    #[serde(alias = "seat-id")]
+    #[validate(invalid = "Enter a whole seat identifier.")]
+    id: u32,
+    #[validate(invalid = "Choose a contact preference.")]
+    notify: bool,
 }
 
 fn deserialize_hex<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
@@ -235,6 +245,9 @@ fn ticket_count(input: Tickets) -> Json<Value> {
     }
     if input.extra != 0 {
         response["extra"] = json!(input.extra);
+    }
+    if let Some(contact) = input.contact {
+        response["contact"] = json!({"id":contact.id,"notify":contact.notify});
     }
     Json(response)
 }
@@ -671,6 +684,33 @@ async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
         )
         .await;
         assert_eq!(form["errors"], multiple["errors"]);
+
+        let nested = send(address, uri, media,
+            r#"{"quantity":2,"batches":[{"fr.CA":"many","en":"none"},null,{"de":"two"}],"contact":{"seat-id":"first","notify":"eventually"}}"#,
+            422).await;
+        for (key, message) in [
+            ("batches.0.fr.CA", "Count in batch 1 is invalid."),
+            ("batches.0.en", "Count in batch 1 is invalid."),
+            ("batches.1", "Batch 2 must be a map."),
+            ("batches.2.de", "Count in batch 3 is invalid."),
+            ("contact.seat-id", "Enter a whole seat identifier."),
+            ("contact.notify", "Choose a contact preference."),
+        ] {
+            assert_eq!(nested["errors"][key][0], message, "{nested}");
+        }
+        let nested_form = send(
+            address,
+            uri,
+            "application/x-www-form-urlencoded",
+            "quantity=2&batches%5B0%5D%5Bfr.CA%5D=many&batches%5B0%5D%5Ben%5D=none&batches%5B1%5D=broken&batches%5B2%5D%5Bde%5D=two&contact%5Bseat-id%5D=first&contact%5Bnotify%5D=eventually",
+            422,
+        )
+        .await;
+        assert_eq!(nested_form["errors"], nested["errors"]);
+
+        let many = json!({"quantity":2, "batches":vec![json!({"fr":"many"});40]}).to_string();
+        let bounded = send(address, uri, media, &many, 422).await;
+        assert_eq!(bounded["errors"].as_object().unwrap().len(), 32);
     }
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

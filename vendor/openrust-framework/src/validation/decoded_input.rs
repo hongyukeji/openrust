@@ -43,8 +43,18 @@ impl DecodeFailure {
         }
     }
 
-    pub(super) fn prepend(&mut self, field: &str) {
-        self.path.insert(0, field.to_owned());
+    pub(super) fn prepend(&mut self, prefix: &[String]) {
+        let mut path = prefix.to_vec();
+        path.append(&mut self.path);
+        self.path = path;
+    }
+
+    pub(super) fn matches_path(&self, prefix: &[String]) -> bool {
+        self.path == prefix
+    }
+
+    pub(super) fn starts_with(&self, prefix: &[String]) -> bool {
+        self.path.starts_with(prefix)
     }
 
     pub(super) fn same_path(&self, other: &Self) -> bool {

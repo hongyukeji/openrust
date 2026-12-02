@@ -6,7 +6,10 @@ use std::{
 use indexmap::IndexMap;
 use serde::Serialize;
 
-use super::{__private::InputPresentation, Rule, RuleSet, Sometimes, ValidationResult, Value};
+use super::{
+    __private::{InputPresentation, InputProbe},
+    Rule, RuleSet, Sometimes, ValidationResult, Value,
+};
 
 /// 供派生结构体和容器提供子字段规则及投影。
 pub trait NestedInput {
@@ -16,6 +19,7 @@ pub trait NestedInput {
     fn nested_presentation(_path: &[String]) -> Option<InputPresentation> {
         None
     }
+    fn inspect_nested(_value: &Value, _probe: &mut InputProbe) {}
 }
 
 pub fn nested_rule<T: NestedInput>() -> Rule {
@@ -49,6 +53,9 @@ fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync +
 }
 
 impl<T: NestedInput> NestedInput for Option<T> {
+    fn inspect_nested(value: &Value, probe: &mut InputProbe) {
+        T::inspect_nested(value, probe);
+    }
     const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
         T::nested_rules()
@@ -67,6 +74,9 @@ impl<T: NestedInput> NestedInput for Option<T> {
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
+    fn inspect_nested(value: &Value, probe: &mut InputProbe) {
+        T::inspect_nested(value, probe);
+    }
     const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
         T::nested_rules()
@@ -82,6 +92,9 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
+    fn inspect_nested(value: &Value, probe: &mut InputProbe) {
+        T::inspect_nested(value, probe);
+    }
     const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
         T::nested_rules()
@@ -101,6 +114,9 @@ fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    fn inspect_nested(value: &Value, probe: &mut InputProbe) {
+        probe.sequence(value, T::inspect_nested);
+    }
     const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
         item_rules::<T>()
@@ -122,6 +138,9 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+            fn inspect_nested(value: &Value, probe: &mut InputProbe) {
+                probe.map(value, T::inspect_nested);
+            }
             const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
             fn nested_rules() -> ValidationResult<RuleSet> {
                 item_rules::<T>()
@@ -189,4 +208,18 @@ impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
     fn child_presentation(&self, _: &[String]) -> Option<InputPresentation> {
         None
     }
+}
+
+pub trait InspectChildren {
+    fn inspect_children(&self, value: &Value, probe: &mut InputProbe);
+}
+
+impl<T: NestedInput> InspectChildren for FieldInput<T> {
+    fn inspect_children(&self, value: &Value, probe: &mut InputProbe) {
+        T::inspect_nested(value, probe);
+    }
+}
+
+impl<T> InspectChildren for &FieldInput<T> {
+    fn inspect_children(&self, _: &Value, _: &mut InputProbe) {}
 }

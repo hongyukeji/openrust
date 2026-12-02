@@ -10,11 +10,14 @@ use super::{
 };
 
 const MAX_DECODE_ERRORS: usize = 32;
+const MAX_PROBE_VALUES: usize = 4096;
 
 /// 一次解码失败后，检查可独立读取的其他声明字段。
 pub struct InputProbe {
     json: bool,
     failures: Vec<DecodeFailure>,
+    prefix: Vec<String>,
+    remaining: usize,
 }
 
 impl InputProbe {
@@ -27,6 +30,8 @@ impl InputProbe {
         let mut probe = Self {
             json,
             failures: vec![first],
+            prefix: Vec::new(),
+            remaining: MAX_PROBE_VALUES,
         };
         if inspect && let Some(fields) = input.as_object() {
             T::inspect_input(fields, &mut probe);
@@ -44,14 +49,9 @@ impl InputProbe {
         name: &str,
         aliases: &[&str],
         default: bool,
+        children: impl FnOnce(&Value, &mut Self),
     ) {
-        if self.failures.len() >= MAX_DECODE_ERRORS
-            || self
-                .failures
-                .iter()
-                .filter_map(DecodeFailure::root)
-                .any(|root| root == name || aliases.contains(&root))
-        {
+        if !self.available() {
             return;
         }
         let submitted = std::iter::once(name)
@@ -59,19 +59,85 @@ impl InputProbe {
             .find_map(|key| fields.get(key).map(|value| (key, value)));
         let Some((key, value)) = submitted else {
             if !default && T::deserialize(MissingField).is_err() {
-                self.push(DecodeFailure::missing_field(name));
+                let mut failure = DecodeFailure::missing_field(name);
+                failure.prepend(&self.prefix);
+                self.push(failure);
             }
+            self.remaining -= 1;
             return;
         };
-        let result = if self.json {
-            decode_detailed::<T, _>(value)
-        } else {
-            decode_detailed::<T, _>(FormValue(value.clone()))
-        };
-        if let Err(mut failure) = result {
-            failure.prepend(key);
-            self.push(failure);
+        self.prefix.push(key.to_owned());
+        self.collect_value::<T>(value, children);
+        self.prefix.pop();
+    }
+
+    fn collect_value<T: DeserializeOwned>(
+        &mut self,
+        value: &Value,
+        children: impl FnOnce(&Value, &mut Self),
+    ) {
+        if !self.available()
+            || self
+                .failures
+                .iter()
+                .any(|failure| failure.matches_path(&self.prefix))
+        {
+            return;
         }
+        self.remaining -= 1;
+        let found = self
+            .failures
+            .iter()
+            .any(|failure| failure.starts_with(&self.prefix));
+        if !found {
+            let result = if self.json {
+                decode_detailed::<T, _>(value)
+            } else {
+                decode_detailed::<T, _>(FormValue(value.clone()))
+            };
+            let Err(mut failure) = result else {
+                return;
+            };
+            let empty = failure.root().is_none();
+            failure.prepend(&self.prefix);
+            self.push(failure);
+            if empty {
+                return;
+            }
+        }
+        children(value, self);
+    }
+
+    pub fn sequence(&mut self, value: &Value, inspect: impl Fn(&Value, &mut Self)) {
+        if let Some(items) = value.as_array() {
+            for (index, item) in items.iter().enumerate() {
+                if !self.available() {
+                    break;
+                }
+                self.remaining -= 1;
+                self.prefix.push(index.to_string());
+                inspect(item, self);
+                self.prefix.pop();
+            }
+        }
+    }
+
+    pub fn map(&mut self, value: &Value, inspect: impl Fn(&Value, &mut Self)) {
+        if let Some(items) = value.as_object() {
+            for (key, item) in items {
+                if !self.available() {
+                    break;
+                }
+                self.remaining -= 1;
+                self.prefix.push(key.clone());
+                inspect(item, self);
+                self.prefix.pop();
+            }
+        }
+    }
+
+    fn available(&self) -> bool {
+        self.remaining > 0 && self.failures.len() < MAX_DECODE_ERRORS && self.prefix.len() < 64
     }
 
     fn push(&mut self, failure: DecodeFailure) {
@@ -95,6 +161,13 @@ pub trait CheckField {
         name: &str,
         aliases: &[&str],
         default: bool,
+        children: impl FnOnce(&Value, &mut InputProbe),
+    );
+    fn inspect_value(
+        &self,
+        value: &Value,
+        probe: &mut InputProbe,
+        children: impl FnOnce(&Value, &mut InputProbe),
     );
 }
 
@@ -106,13 +179,40 @@ impl<T: DeserializeOwned> CheckField for DecodeField<T> {
         name: &str,
         aliases: &[&str],
         default: bool,
+        children: impl FnOnce(&Value, &mut InputProbe),
     ) {
-        probe.collect_field::<T>(input, name, aliases, default);
+        probe.collect_field::<T>(input, name, aliases, default, children);
+    }
+
+    fn inspect_value(
+        &self,
+        value: &Value,
+        probe: &mut InputProbe,
+        children: impl FnOnce(&Value, &mut InputProbe),
+    ) {
+        probe.collect_value::<T>(value, children);
     }
 }
 
 impl<T> CheckField for &DecodeField<T> {
-    fn inspect(&self, _: &Map<String, Value>, _: &mut InputProbe, _: &str, _: &[&str], _: bool) {}
+    fn inspect(
+        &self,
+        _: &Map<String, Value>,
+        _: &mut InputProbe,
+        _: &str,
+        _: &[&str],
+        _: bool,
+        _: impl FnOnce(&Value, &mut InputProbe),
+    ) {
+    }
+
+    fn inspect_value(
+        &self,
+        _: &Value,
+        _: &mut InputProbe,
+        _: impl FnOnce(&Value, &mut InputProbe),
+    ) {
+    }
 }
 
 // 缺键走 Serde 的选用值语义；与提交显式 null 的输入分开。
