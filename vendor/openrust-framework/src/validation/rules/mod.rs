@@ -28,7 +28,7 @@ pub use in_rule::{In, NotIn};
 pub(super) use password::password_bytes_failure;
 pub use password::{Password, PasswordRule, PasswordRules};
 pub use unique::Unique;
-pub(super) use unique::{Exclusion, prepare_id};
+pub(super) use unique::{Exclusion, RequestExclusion, prepare_id};
 pub(super) use upload::UploadRule;
 
 mod array_rule;

@@ -583,6 +583,32 @@ fn category_rules() -> Rules {
 }
 ```
 
+#### 排除正在更新的那一行 {#unique-ignore-row}
+
+用 `ignore = user` 允许已登录用户保留当前邮箱。验证器使用当前认证守卫，访客会检查所有行。用 `user("external_key")` 可将同一个认证标识与另一列比较。写入操作仍需单独授权。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct UserEmail {
+    #[validate(required, unique("validation_exclusion_users", "email", ignore = user))]
+    email: String,
+}
+```
+
+类型化模型列可用 `ignore = route("team")`。验证器与 `Bound<Team>` 共享路由模型查找，支持按 slug 绑定，最终按模型主键比较。模型缺失返回路由的 404。使用表名时写明模型类型 `route::<Team>("team")`。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct TeamEdit {
+    #[validate(required, unique(Team::LABEL, ignore = route("team")))]
+    label: String,
+}
+```
+
+程序化规则提供 `ignore_user()`、`ignore_route::<Team>("team")` 和 `ignore_column("external_key")`。显式标识沿用 `ignore(id, None)`。
+
 ### 字段存在与接受确认 {#typed-presence-rules}
 
 `required` 要求提交非空值，整数可以为零，布尔值可以为 false。`present` 要求提交键，`missing` 要求省略键，`filled` 要求已经提交的可选键有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 校验复选框。HTML 表单会省略未选中的复选框，可用 Serde 默认值接收可选布尔字段。

@@ -742,6 +742,7 @@ impl Validator {
                                 (pattern, &attribute),
                                 attribute_for_query,
                                 RuleFlags { numeric, ..flags },
+                                request.as_deref_mut(),
                             )
                             .await?
                         };
@@ -1203,6 +1204,7 @@ impl Validator {
         attribute: (&str, &str),
         attribute_for_query: &str,
         flags: RuleFlags,
+        request: Option<&mut crate::http::Request>,
     ) -> ValidationResult<Vec<RuleFailure>> {
         let nullable = flags.nullable;
         let (pattern, attribute) = attribute;
@@ -2004,9 +2006,12 @@ impl Validator {
                     .column
                     .clone()
                     .unwrap_or_else(|| unescape(attribute_for_query));
+                let exclude = rule
+                    .resolve_exclusion(request, self.user_resolver.as_deref())
+                    .await?;
                 (!self
                     .presence()?
-                    .unique(rule, &column, &value, &self.data)
+                    .unique(rule, &column, &value, &self.data, exclude)
                     .await?)
                     .then_some("unique")
             }

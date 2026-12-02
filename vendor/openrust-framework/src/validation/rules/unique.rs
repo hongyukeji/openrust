@@ -6,7 +6,15 @@ use crate::{
         eloquent::{Column, Model, ModelState},
         query::Conditions,
     },
-    validation::{Rule, ValidationError, ValidationResult, path, rule::Kind},
+    http::Request,
+    routing::RouteModel,
+    validation::{
+        Rule, ValidationError, ValidationResult,
+        current_password::UserResolver,
+        database_request::{RouteKey, missing_request, request_error, route_key},
+        path,
+        rule::Kind,
+    },
 };
 
 use super::database_rule::{DatabaseRule, database_conditions};
@@ -16,6 +24,7 @@ use super::database_rule::{DatabaseRule, database_conditions};
 pub struct Unique {
     pub(in crate::validation) target: DatabaseRule,
     pub(in crate::validation) exclusion: Option<Exclusion>,
+    pub(in crate::validation) exclusion_column: Option<String>,
     key_column: String,
 }
 
@@ -23,6 +32,13 @@ pub struct Unique {
 pub(in crate::validation) enum Exclusion {
     Value(String, Value),
     Input(String, String),
+    User,
+    Route(String, RouteKey),
+}
+
+pub(in crate::validation) enum RequestExclusion {
+    User(String, String),
+    Model(&'static str, Value),
 }
 
 impl Unique {
@@ -30,6 +46,7 @@ impl Unique {
         Self {
             target: DatabaseRule::new(table, column),
             exclusion: None,
+            exclusion_column: None,
             key_column: "id".into(),
         }
     }
@@ -39,6 +56,7 @@ impl Unique {
         Self {
             target: DatabaseRule::literal_table(table, column),
             exclusion: None,
+            exclusion_column: None,
             key_column: "id".into(),
         }
     }
@@ -47,6 +65,7 @@ impl Unique {
         Self {
             target: DatabaseRule::model(model, column),
             exclusion: None,
+            exclusion_column: None,
             key_column: model.get_key_name().into(),
         }
     }
@@ -99,6 +118,64 @@ impl Unique {
             model.get_attribute(column).cloned().unwrap_or(Value::Null),
             Some(column),
         )
+    }
+
+    /// 用当前请求的认证标识排除一行。访客照常检查所有行。
+    pub fn ignore_user(mut self) -> Self {
+        self.exclusion = Some(Exclusion::User);
+        self
+    }
+
+    /// 按同一路由绑定解析模型，以模型主键排除一行。
+    pub fn ignore_route<M: Model + RouteModel>(mut self, parameter: impl Into<String>) -> Self {
+        self.exclusion = Some(Exclusion::Route(parameter.into(), route_key::<M>));
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn ignore_route_of<M: Model + RouteModel, C>(
+        self,
+        _: Column<M, C>,
+        parameter: impl Into<String>,
+    ) -> Self {
+        self.ignore_route::<M>(parameter)
+    }
+
+    /// 指定排除行时使用的列，保留请求或模型提供的标识值。
+    pub fn ignore_column(mut self, column: impl Into<String>) -> Self {
+        self.exclusion_column = Some(column.into());
+        self
+    }
+
+    pub(in crate::validation) async fn resolve_exclusion(
+        &self,
+        request: Option<&mut Request>,
+        user_resolver: Option<&UserResolver>,
+    ) -> ValidationResult<Option<RequestExclusion>> {
+        match &self.exclusion {
+            Some(Exclusion::User) => {
+                let user = if let Some(request) = request {
+                    request
+                        .user(None)
+                        .await
+                        .map_err(|error| request_error(error.into()))?
+                } else {
+                    user_resolver.ok_or_else(|| missing_request("unique"))?(None)?
+                };
+                Ok(user.map(|user| {
+                    RequestExclusion::User(
+                        user.get_auth_identifier_name().to_owned(),
+                        user.get_auth_identifier().to_string(),
+                    )
+                }))
+            }
+            Some(Exclusion::Route(parameter, resolve)) => {
+                let request = request.ok_or_else(|| missing_request("unique"))?;
+                let (column, id) = resolve(request, parameter).await.map_err(request_error)?;
+                Ok(Some(RequestExclusion::Model(column, id)))
+            }
+            _ => Ok(None),
+        }
     }
 
     database_conditions!();

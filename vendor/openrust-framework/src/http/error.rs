@@ -179,6 +179,14 @@ impl From<crate::validation::ValidationError> for HttpError {
         match error {
             crate::validation::ValidationError::Invalid(exception) => Self::Validation(exception),
             crate::validation::ValidationError::LimitsExceeded => Self::PayloadTooLarge,
+            crate::validation::ValidationError::Execution { source } => {
+                match source.downcast::<crate::validation::RequestRuleError>() {
+                    Ok(error) => error.0,
+                    Err(source) => Self::Internal {
+                        source: Box::new(crate::validation::ValidationError::Execution { source }),
+                    },
+                }
+            }
             source => Self::Internal {
                 source: Box::new(source),
             },

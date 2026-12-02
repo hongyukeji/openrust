@@ -583,6 +583,32 @@ fn category_rules() -> Rules {
 }
 ```
 
+#### Ignore the row being updated {#unique-ignore-row}
+
+Use `ignore = user` to let a signed-in user keep their current email address. The validator reads the current authentication guard. For a guest it checks all rows. Use `user("external_key")` to compare the same authenticated identifier against another column. The write action still needs its own authorization.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct UserEmail {
+    #[validate(required, unique("validation_exclusion_users", "email", ignore = user))]
+    email: String,
+}
+```
+
+Use `ignore = route("team")` with a typed model column. The validator shares the route model lookup with `Bound<Team>`, including slug bindings, and compares the model’s primary key. A missing model returns the route’s 404. For a named table, state the model as `route::<Team>("team")`.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct TeamEdit {
+    #[validate(required, unique(Team::LABEL, ignore = route("team")))]
+    label: String,
+}
+```
+
+Programmatic rules offer `ignore_user()`, `ignore_route::<Team>("team")` and `ignore_column("external_key")`. Use the existing `ignore(id, None)` for an explicit identifier.
+
 ### Presence and acceptance {#typed-presence-rules}
 
 Use `required` for a submitted value that cannot be empty. A required integer can be zero and a required boolean can be false. Use `present` when a client must include the key, `missing` when it must omit the key, and `filled` when an optional key must have a value if supplied. Use `prohibited` to accept only an empty or omitted value. `accepted` and `declined` check checkbox values. An unchecked HTML checkbox is omitted, so give optional boolean fields a Serde default.

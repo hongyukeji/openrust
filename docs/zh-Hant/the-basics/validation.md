@@ -583,6 +583,32 @@ fn category_rules() -> Rules {
 }
 ```
 
+#### 排除正在更新的資料列 {#unique-ignore-row}
+
+用 `ignore = user` 讓已登入的使用者保留目前的電子郵件地址。驗證器使用目前的驗證守衛，訪客會檢查所有資料列。用 `user("external_key")` 可將同一個使用者識別碼與另一個欄位比較。寫入動作仍須各自授權。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct UserEmail {
+    #[validate(required, unique("validation_exclusion_users", "email", ignore = user))]
+    email: String,
+}
+```
+
+型別化模型欄位可用 `ignore = route("team")`。驗證器與 `Bound<Team>` 共用路由模型查詢，支援按 slug 綁定，最後比對模型主鍵。模型缺失時傳回路由的 404。使用資料表名稱時寫明模型型別 `route::<Team>("team")`。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct TeamEdit {
+    #[validate(required, unique(Team::LABEL, ignore = route("team")))]
+    label: String,
+}
+```
+
+程式化規則提供 `ignore_user()`、`ignore_route::<Team>("team")` 和 `ignore_column("external_key")`。已知明確識別碼時可使用現有的 `ignore(id, None)`。
+
 ### 欄位存在與接受確認 {#typed-presence-rules}
 
 `required` 要求提交非空值，整數可以為零，布林值可以為 false。`present` 要求提交鍵，`missing` 要求省略鍵，`filled` 要求已提交的選用鍵有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 驗證核取方塊。HTML 表單會省略未勾選的核取方塊，可用 Serde 預設值接收選用布林欄位。

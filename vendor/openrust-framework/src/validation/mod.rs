@@ -5,6 +5,7 @@ mod collection_members;
 mod current_password;
 mod data;
 mod database_presence_verifier;
+mod database_request;
 mod date_rules;
 mod declared;
 mod decode_probe;
@@ -45,6 +46,7 @@ use std::{error::Error, future::Future, pin::Pin};
 pub use crate::invalid;
 pub use data::Data;
 pub use database_presence_verifier::DatabasePresenceVerifier;
+pub(crate) use database_request::RequestRuleError;
 #[doc(hidden)]
 pub use declared::__private;
 pub use declared::Validate;

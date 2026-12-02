@@ -913,6 +913,61 @@ fn check_db_identifier(name: &LitStr) -> syn::Result<()> {
     Ok(())
 }
 
+fn declared_unique_exclusion(
+    input: Expr,
+    column: Option<&syn::ExprPath>,
+) -> syn::Result<TokenStream> {
+    if matches!(&input, Expr::Path(path) if path.path.is_ident("user")) {
+        return Ok(quote!(.ignore_user()));
+    }
+    let usage = || {
+        Error::new_spanned(
+            &input,
+            "请指定 ignore = user、user(\"column\")、route(\"name\") 或 route::<Model>(\"name\")",
+        )
+    };
+    let Expr::Call(call) = &input else {
+        return Err(usage());
+    };
+    let Expr::Path(target) = call.func.as_ref() else {
+        return Err(usage());
+    };
+    let Some(argument) = call.args.first().filter(|_| call.args.len() == 1) else {
+        return Err(usage());
+    };
+    let Expr::Lit(syn::ExprLit {
+        lit: syn::Lit::Str(name),
+        ..
+    }) = argument
+    else {
+        return Err(usage());
+    };
+    if name.value().is_empty() {
+        return Err(Error::new_spanned(name, "名称不能为空"));
+    }
+    if target.path.is_ident("user") {
+        check_db_identifier(name)?;
+        return Ok(quote!(.ignore_user().ignore_column(#name)));
+    }
+    if target.qself.is_none() && target.path.segments.len() == 1 {
+        let segment = &target.path.segments[0];
+        if segment.ident == "route" {
+            if let syn::PathArguments::AngleBracketed(arguments) = &segment.arguments
+                && arguments.args.len() == 1
+                && let Some(syn::GenericArgument::Type(model)) = arguments.args.first()
+            {
+                return Ok(quote!(.ignore_route::<#model>(#name)));
+            }
+            if matches!(segment.arguments, syn::PathArguments::None)
+                && let Some(column) = column
+            {
+                return Ok(quote!(.ignore_route_of(#column, #name)));
+            }
+        }
+    }
+    Err(usage())
+}
+
 fn declared_password(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
     if !meta.input.peek(syn::token::Paren) {
         return Ok(quote!(::openrust::validation::Rule::password()));
@@ -982,22 +1037,34 @@ fn declared_rule(
             };
             let mut column = None;
             let mut filter = None;
+            let mut excluded = None;
             while !content.is_empty() {
                 content.parse::<Token![,]>()?;
                 if content.is_empty() {
                     break;
                 }
-                if table.is_some() && column.is_none() && filter.is_none() && content.peek(LitStr) {
+                if table.is_some()
+                    && column.is_none()
+                    && filter.is_none()
+                    && excluded.is_none()
+                    && content.peek(LitStr)
+                {
                     let name = content.parse::<LitStr>()?;
                     check_db_identifier(&name)?;
                     column = Some(name);
                 } else {
                     let setting = content.parse::<syn::Ident>()?;
-                    if setting != "filter" || filter.is_some() {
-                        return Err(Error::new_spanned(setting, "仅可指定一次 filter"));
-                    }
                     content.parse::<Token![=]>()?;
-                    filter = Some(content.parse::<Expr>()?);
+                    if setting == "filter" && filter.is_none() {
+                        filter = Some(content.parse::<Expr>()?);
+                    } else if setting == "ignore" && rule == "unique" && excluded.is_none() {
+                        excluded = Some(declared_unique_exclusion(
+                            content.parse()?,
+                            model_column.as_ref(),
+                        )?);
+                    } else {
+                        return Err(Error::new_spanned(setting, "不支持该选项或选项已声明"));
+                    }
                 }
             }
             let filter = filter.map(|filter| quote!(.filter(#filter)));
@@ -1014,7 +1081,7 @@ fn declared_rule(
                 check_db_identifier(&column)?;
                 quote!(#builder::for_table(#table, #column))
             };
-            quote!(::openrust::validation::Rule::from(#lookup #filter))
+            quote!(::openrust::validation::Rule::from(#lookup #filter #excluded))
         }
         "file" => quote!(::openrust::validation::Rule::uploaded_file()),
         "image" => quote!(::openrust::validation::Rule::image()),
