@@ -64,6 +64,15 @@ impl DatabaseRule {
         }
     }
 
+    pub(super) fn literal_table(table: &str, column: &str) -> Self {
+        Self {
+            connection: None,
+            table: table.into(),
+            column: Some(column.into()),
+            conditions: Vec::new(),
+        }
+    }
+
     pub(super) fn model(model: &impl Model, column: Option<&str>) -> Self {
         Self {
             connection: model.get_connection_name().map(str::to_owned),
@@ -214,6 +223,11 @@ macro_rules! database_conditions {
 
         pub fn only_trashed(self, column: Option<&str>) -> Self {
             self.where_not_null(column.unwrap_or("deleted_at"))
+        }
+
+        /// 追加查询构造器生成的过滤条件。
+        pub fn filter(self, conditions: Conditions) -> Self {
+            self.using(move |_| conditions.clone())
         }
 
         pub fn using(

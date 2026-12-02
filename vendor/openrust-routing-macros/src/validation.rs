@@ -399,11 +399,11 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     }
                     invalid = Some(meta.value()?.parse::<LitStr>()?);
                 } else if meta.path.is_ident("each") {
-                    let declaration = each_rule(meta, &type_tokens)?;
+                    let declaration = each_rule(meta, &type_tokens, ident)?;
                     each.push(declaration.rule);
                     item_presentations.extend(declaration.presentations);
                 } else {
-                    declared.push(declared_rule(meta, &type_tokens, true)?);
+                    declared.push(declared_rule(meta, &type_tokens, ident, true)?);
                 }
                 Ok(())
             })?;
@@ -714,6 +714,7 @@ struct EachDeclaration {
 fn each_rule(
     meta: syn::meta::ParseNestedMeta<'_>,
     ty: &TokenStream,
+    field: &syn::Ident,
 ) -> syn::Result<EachDeclaration> {
     let mut items = Vec::new();
     let mut descendants = Vec::new();
@@ -721,14 +722,14 @@ fn each_rule(
     let item_type = quote!(<#ty as ::openrust::validation::__private::CollectionInput>::Item);
     meta.parse_nested_meta(|item| {
         if item.path.is_ident("each") {
-            let mut child = each_rule(item, &item_type)?;
+            let mut child = each_rule(item, &item_type, field)?;
             descendants.push(child.rule);
             for presentation in &mut child.presentations {
                 presentation.depth += 1;
             }
             presentations.extend(child.presentations);
         } else {
-            items.push(declared_rule(item, &item_type, false)?);
+            items.push(declared_rule(item, &item_type, field, false)?);
         }
         Ok(())
     })?;
@@ -811,9 +812,31 @@ fn validation_field_method(field: &syn::Ident) -> syn::Ident {
     format_ident!("__field_{}", field.unraw())
 }
 
+fn check_db_identifier(name: &LitStr) -> syn::Result<()> {
+    let name_value = name.value();
+    let mut segments = name_value.split('.');
+    let valid = |segment: &str| {
+        segment.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && segment
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    };
+    if !segments.next().is_some_and(valid)
+        || !segments.next().is_none_or(valid)
+        || segments.next().is_some()
+    {
+        return Err(Error::new_spanned(
+            name,
+            "请提供表名或列名，支持两段限定名称",
+        ));
+    }
+    Ok(())
+}
+
 fn declared_rule(
     meta: syn::meta::ParseNestedMeta<'_>,
     ty: &TokenStream,
+    field: &syn::Ident,
     on_struct: bool,
 ) -> syn::Result<TokenStream> {
     let rule = meta
@@ -825,6 +848,44 @@ fn declared_rule(
         | "array" | "confirmed" | "list" | "alpha" | "alpha_num" | "alpha_dash" | "ascii"
         | "lowercase" | "uppercase" => {
             quote!(::openrust::validation::Rule::#rule())
+        }
+        "exists" | "unique" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let table = content.parse::<LitStr>()?;
+            check_db_identifier(&table)?;
+            let mut column = None;
+            let mut filter = None;
+            while !content.is_empty() {
+                content.parse::<Token![,]>()?;
+                if content.is_empty() {
+                    break;
+                }
+                if column.is_none() && filter.is_none() && content.peek(LitStr) {
+                    let name = content.parse::<LitStr>()?;
+                    check_db_identifier(&name)?;
+                    column = Some(name);
+                } else {
+                    let setting = content.parse::<syn::Ident>()?;
+                    if setting != "filter" || filter.is_some() {
+                        return Err(Error::new_spanned(setting, "仅可指定一次 filter"));
+                    }
+                    content.parse::<Token![=]>()?;
+                    filter = Some(content.parse::<Expr>()?);
+                }
+            }
+            let column =
+                column.unwrap_or_else(|| LitStr::new(&field.unraw().to_string(), field.span()));
+            check_db_identifier(&column)?;
+            let filter = filter.map(|filter| quote!(.filter(#filter)));
+            let builder = if rule == "exists" {
+                quote!(::openrust::validation::rules::Exists)
+            } else {
+                quote!(::openrust::validation::rules::Unique)
+            };
+            quote!(::openrust::validation::Rule::from(
+                #builder::for_table(#table, #column) #filter
+            ))
         }
         "email" => quote!(::openrust::validation::Rule::email_address()),
         "accepted" | "declined" | "filled" | "missing" | "prohibited" => {

@@ -521,6 +521,30 @@ struct Subscribe {
 }
 ```
 
+### 型別化輸入的資料庫規則 {#typed-database-rules}
+
+用 `exists` 和 `unique` 在預設連線的資料表中檢查提交值。省略欄名時採用 Rust 欄位名稱，支援請求的 Serde 名稱或別名。`filter` 可用查詢建構器條件限制參與檢查的資料列。用 `each(...)` 檢查每個清單項目；提交量不受限制時同時使用 `bail` 和數量上限。
+
+```rust
+use openrust::database::query::Conditions;
+
+fn active() -> Conditions {
+    Conditions::default().r#where("active", "=", 1)
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct StorePost {
+    #[serde(rename = "categoryId", alias = "category")]
+    #[validate(required, exists("validation_categories", filter = active()))]
+    category_id: u32,
+    #[validate(required, unique("validation_posts", "headline", filter = active()))]
+    title: String,
+    #[validate(bail, max_items(20), each(exists("validation_categories", "category_id")))]
+    tags: Vec<u32>,
+}
+```
+
 ### 欄位存在與接受確認 {#typed-presence-rules}
 
 `required` 要求提交非空值，整數可以為零，布林值可以為 false。`present` 要求提交鍵，`missing` 要求省略鍵，`filled` 要求已提交的選用鍵有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 驗證核取方塊。HTML 表單會省略未勾選的核取方塊，可用 Serde 預設值接收選用布林欄位。

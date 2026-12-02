@@ -521,6 +521,30 @@ struct Subscribe {
 }
 ```
 
+### 类型化输入的数据库规则 {#typed-database-rules}
+
+用 `exists` 和 `unique` 在默认连接的表中检查提交值。省略列名时使用 Rust 字段名，兼容请求的 Serde 名或别名。`filter` 可用查询构造器条件限制参与检查的行。用 `each(...)` 检查每个列表项；提交量不受限制时同时使用 `bail` 和数量上限。
+
+```rust
+use openrust::database::query::Conditions;
+
+fn active() -> Conditions {
+    Conditions::default().r#where("active", "=", 1)
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct StorePost {
+    #[serde(rename = "categoryId", alias = "category")]
+    #[validate(required, exists("validation_categories", filter = active()))]
+    category_id: u32,
+    #[validate(required, unique("validation_posts", "headline", filter = active()))]
+    title: String,
+    #[validate(bail, max_items(20), each(exists("validation_categories", "category_id")))]
+    tags: Vec<u32>,
+}
+```
+
 ### 字段存在与接受确认 {#typed-presence-rules}
 
 `required` 要求提交非空值，整数可以为零，布尔值可以为 false。`present` 要求提交键，`missing` 要求省略键，`filled` 要求已经提交的可选键有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 校验复选框。HTML 表单会省略未选中的复选框，可用 Serde 默认值接收可选布尔字段。

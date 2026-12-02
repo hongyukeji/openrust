@@ -521,6 +521,30 @@ struct Subscribe {
 }
 ```
 
+### Database rules in typed inputs {#typed-database-rules}
+
+Use `exists` and `unique` to check a submitted value against a table on the default database connection. If you omit the column, the rule uses the Rust field name, even when clients submit a Serde name or alias. Use `filter` to restrict the rows with query builder conditions. Put a rule in `each(...)` to check every list entry; add `bail` and a size limit for unbounded input.
+
+```rust
+use openrust::database::query::Conditions;
+
+fn active() -> Conditions {
+    Conditions::default().r#where("active", "=", 1)
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct StorePost {
+    #[serde(rename = "categoryId", alias = "category")]
+    #[validate(required, exists("validation_categories", filter = active()))]
+    category_id: u32,
+    #[validate(required, unique("validation_posts", "headline", filter = active()))]
+    title: String,
+    #[validate(bail, max_items(20), each(exists("validation_categories", "category_id")))]
+    tags: Vec<u32>,
+}
+```
+
 ### Presence and acceptance {#typed-presence-rules}
 
 Use `required` for a submitted value that cannot be empty. A required integer can be zero and a required boolean can be false. Use `present` when a client must include the key, `missing` when it must omit the key, and `filled` when an optional key must have a value if supplied. Use `prohibited` to accept only an empty or omitted value. `accepted` and `declined` check checkbox values. An unchecked HTML checkbox is omitted, so give optional boolean fields a Serde default.

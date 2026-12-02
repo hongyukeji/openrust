@@ -18,6 +18,13 @@ impl Exists {
         }
     }
 
+    /// 查询默认数据库连接上的表或 Schema 限定表。
+    pub fn for_table(table: &str, column: &str) -> Self {
+        Self {
+            target: DatabaseRule::literal_table(table, column),
+        }
+    }
+
     pub fn from_model(model: &impl Model, column: Option<&str>) -> Self {
         Self {
             target: DatabaseRule::model(model, column),
