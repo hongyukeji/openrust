@@ -3,6 +3,7 @@
 ## 分发请求
 
 使用 [TestApp](getting-started.md) 配置应用，并在测试进程中经 HTTP 内核分发请求。空 GET 用 `get`，需要指定方法、请求头和正文时，将 HTTP 请求传给 `call`。
+测试应用默认使用 `testing` 环境和 `en` 语言。替换配置加载器时，请为应用设置测试所需的语言。
 
 ```rust
 use openrust::{foundation::configuration::Routing, testing::TestApp};

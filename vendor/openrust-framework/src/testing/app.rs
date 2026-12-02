@@ -63,15 +63,20 @@ pub struct TestApp {
 impl TestApp {
     /// Creates a test application with the normal application builder.
     ///
-    /// The default configuration sets `app.env` to `testing`. The callback can
-    /// replace the configuration loader or register the providers and routes
-    /// required by the test.
+    /// 默认使用 `testing` 环境和 `en` 语言。配置回调可替换配置加载器，
+    /// 或注册测试需要的服务提供者和路由。
     pub fn create(
         configure: impl FnOnce(ApplicationBuilder) -> ApplicationBuilder,
     ) -> Result<Self, Box<dyn Error + Send + Sync>> {
         let directory = tempfile::Builder::new().prefix("test-app-").tempdir()?;
-        let builder = Application::configure(directory.path().canonicalize()?)
-            .with_config(|_, _| Ok([("app".into(), serde_json::json!({"env": "testing"}))].into()));
+        let builder =
+            Application::configure(directory.path().canonicalize()?).with_config(|_, _| {
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({"env": "testing", "locale": "en"}),
+                )]
+                .into())
+            });
         let app = configure(builder).create()?;
         app.use_testing_environment();
         let query_counts = Arc::new(TestQueryCounts::default());

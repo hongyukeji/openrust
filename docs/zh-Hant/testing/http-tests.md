@@ -3,6 +3,7 @@
 ## 分派請求
 
 使用 [TestApp](getting-started.md) 設定應用程式，並在測試程序中經 HTTP 核心分派請求。空 GET 使用 `get`，需要指定方法、請求標頭與內容時，將 HTTP 請求傳給 `call`。
+測試應用程式預設使用 `testing` 環境和 `en` 語言。取代設定載入器時，請為應用程式設定測試所需的語言。
 
 ```rust
 use openrust::{foundation::configuration::Routing, testing::TestApp};

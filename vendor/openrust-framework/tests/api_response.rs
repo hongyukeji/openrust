@@ -99,10 +99,13 @@ impl Model for RouteRecord {
 }
 
 fn model_config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
-    Ok(BTreeMap::from([(
-        "database".into(),
-        json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":":memory:"}}}),
-    )]))
+    Ok(BTreeMap::from([
+        ("app".into(), json!({"env": "testing", "locale": "en"})),
+        (
+            "database".into(),
+            json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":":memory:"}}}),
+        ),
+    ]))
 }
 
 fn model_from_request(request: &mut Request) -> HttpFuture<'_, DatabaseResult<RouteRecord>> {
@@ -118,7 +121,8 @@ fn model_from_request(request: &mut Request) -> HttpFuture<'_, DatabaseResult<Ro
 
 #[tokio::test]
 async fn routes_return_models_and_collections_as_json_over_http() {
-    let mut app = Application::configure(std::env::temp_dir())
+    let root = tempfile::tempdir().unwrap();
+    let mut app = Application::configure(root.path().to_owned())
         .with_config(model_config)
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| request.expects_json());
@@ -187,7 +191,9 @@ async fn routes_return_models_and_collections_as_json_over_http() {
 
 #[tokio::test]
 async fn opt_in_json_responses_use_semantic_status_and_default_exception_handling() {
-    let application = Application::configure(std::env::temp_dir())
+    let root = tempfile::tempdir().unwrap();
+    let application = Application::configure(root.path().to_owned())
+        .with_config(|_, _| Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into()))
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| request.expects_json());
         })

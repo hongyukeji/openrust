@@ -3,6 +3,7 @@
 ## Dispatching requests
 
 Use [TestApp](getting-started.md) to configure the application and dispatch requests through the HTTP kernel in the test process. Use `get` for an empty GET or `call` with an HTTP request containing the method, headers, and body.
+By default, the test application uses the `testing` environment and the `en` locale. If you supply your own configuration loader, include the locale you want the application to use.
 
 ```rust
 use openrust::{foundation::configuration::Routing, testing::TestApp};

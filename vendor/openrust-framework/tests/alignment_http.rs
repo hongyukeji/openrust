@@ -21,7 +21,7 @@ fn inspect(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>>
 #[tokio::test]
 async fn request_fingerprint_preserves_registration_order_root_uri_and_automatic_head() {
     let mut app=TestApp::create(|builder|builder.with_config(|_,_|Ok([
-  ("app".into(),json!({"env":"testing","key":"12345678901234567890123456789012","cipher":"AES-256-CBC"})),
+  ("app".into(),json!({"env":"testing","locale":"en","key":"12345678901234567890123456789012","cipher":"AES-256-CBC"})),
   ("session".into(),json!({"driver":"array","cookie":"alignment-session","lifetime":120}))
  ].into())).with_routing(Routing::default().web(|| {
   Route::r#match(&[http::Method::POST,http::Method::GET],"/items/{id}",inspect)?;
@@ -112,7 +112,7 @@ async fn prefetch_filters_previous_url_and_route_using_exact_case_insensitive_he
                 Ok([
                     (
                         "app".into(),
-                        json!({"env":"testing","key":"12345678901234567890123456789012"}),
+                        json!({"env":"testing","locale":"en","key":"12345678901234567890123456789012"}),
                     ),
                     (
                         "session".into(),
@@ -220,7 +220,7 @@ async fn broad_accept_prefers_json_and_preserves_explicit_media_types() {
                 Ok([
                     (
                         "app".into(),
-                        json!({"env":"testing","key":"12345678901234567890123456789012"}),
+                        json!({"env":"testing","locale":"en","key":"12345678901234567890123456789012"}),
                     ),
                     (
                         "session".into(),
