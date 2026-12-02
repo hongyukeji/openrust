@@ -36,6 +36,8 @@ A service attribute also accepts a named, tuple, or unit struct. Mark a field wi
 
 An async route handler can receive one or more `Inject<T>` parameters. The router resolves them inside the active request scope before calling the handler. A missing binding reaches the application’s HTTP exception handler.
 
+A handler can combine `ValidatedFormRequest<F>` and one `Inject<T>` in either order. The router validates the form first. A validation failure or successful Precognition request ends the request before the service is resolved.
+
 ### Named Bindings and Aliases
 
 Use `bind_named::<T, _>(name, factory)`, `singleton_named::<T, _>(name, factory)` or `instance_named::<T>(name, instance)` for named entries. These are the named forms of the same operations: Rust cannot overload a method by its argument count. `get::<T>(name)` resolves a named entry and checks its output type before invoking the factory. Typed and named entries remain distinct even when their displayed names match.

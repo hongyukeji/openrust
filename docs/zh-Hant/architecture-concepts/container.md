@@ -36,6 +36,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 非同步路由處理器可以宣告一個或多個 `Inject<T>` 參數。路由會在目前的請求作用域內解析相依服務，再呼叫處理器。綁定缺失時，錯誤由應用程式的 HTTP 例外處理器處理。
 
+處理器可同時宣告 `ValidatedFormRequest<F>` 和一個 `Inject<T>`，參數順序不限。路由會先驗證表單。驗證失敗或 Precognition 驗證成功時，請求會在服務解析前結束。
+
 ### 命名綁定與別名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 註冊命名項。這些是同一操作的命名形式，因為 Rust 不能按參數數量多載方法。`get::<T>(name)` 解析命名項，在呼叫工廠前驗證輸出類型。類型鍵與命名鍵相互獨立，即使顯示名稱相同也不會混淆。

@@ -241,6 +241,9 @@ async fn transport(
 }
 async fn start(counters: Arc<Counters>) -> (SocketAddr, tokio::task::JoinHandle<()>) {
     let app = Application::configure(std::env::temp_dir())
+        .with_config(|_, _| {
+            Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+        })
         .with_providers(vec![Box::new(Provider(counters))])
         .with_routing(Routing::default().api(routes))
         .create()
@@ -607,7 +610,10 @@ async fn confirmed_precognition_preserves_session_flash_csrf_and_previous_url() 
     let app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
             Ok(BTreeMap::from([
-                ("app".into(), json!({"key":"a".repeat(32)})),
+                (
+                    "app".into(),
+                    json!({"key":"a".repeat(32),"locale":"en","fallback_locale":"en"}),
+                ),
                 (
                     "session".into(),
                     json!({"driver":"array", "cookie":"precog_session", "lottery":[0,100]}),

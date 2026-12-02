@@ -36,3 +36,16 @@ node docs/tests/check_content.mjs
 ```
 
 Windows x64、Rust 1.95.0 共 7 项通过。HTTP 用例覆盖结构体、trait、同请求重复解析及缺失绑定的 500 和异常上报；既有 Form Request 回归通过。日志为 `target/tmp/lr-01/service-discovery-http.log`。
+
+## Form Request 与 HTTP 服务注入
+
+从 `55c02853e` 接续。上游 `Valid<T>` 使用请求体提取器，`Inject<T>` 使用请求元数据提取器。OpenRust 在同一处理器中支持一个 `ValidatedFormRequest<F>` 和一个 `Inject<T>`，实参顺序不限。沿用现有 Form Request 的验证及 Precognition 短路，先验证再解析业务服务。旧版提取器定义见 `origin/v0.x:vendor/openrust/framework/src/http/extract.rs`。
+
+Windows x64、Rust 1.95.0 的 TCP 用例覆盖有效表单和服务、无效表单 422、有效 Precognition 204 及普通请求缺失服务 500。既有 Precognition 测试夹具补齐语言配置，定向本地回归 14 项与 MySQL 8.4.13 的写入隔离用例均通过。日志分别为 `target/tmp/lr-01/service-discovery-mixed-local.log` 和 `target/tmp/lr-01/service-discovery-mixed-mysql.log`。浏览器用例沿用独立夹具。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.95.0'
+$env:CARGO_PROFILE_TEST_DEBUG = '0'
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust-framework --test form_request_unknown_fields --test service_discovery --test precognition_http --jobs 3 -- --skip precognition_does_not_persist_controller_writes_on_mysql_8_4
+py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/mysql_acceptance.py -- cargo test --locked --offline -p openrust-framework --test precognition_http --jobs 3 precognition_does_not_persist_controller_writes_on_mysql_8_4
+```

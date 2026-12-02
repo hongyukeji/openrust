@@ -1,5 +1,6 @@
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
+    container::Inject,
     contracts::{
         container::Container as _, foundation::Application as _, http::Kernel as _,
         session::Session as _,
@@ -7,7 +8,7 @@ use openrust::{
     foundation::{
         Application,
         configuration::Routing,
-        http::{FormRequest, FormRequestDefaults, Kernel},
+        http::{FormRequest, FormRequestDefaults, Kernel, ValidatedFormRequest},
     },
     http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
     routing::Router,
@@ -22,6 +23,7 @@ use tokio::{
 };
 #[derive(Default)]
 struct Article<const MODE: u8>;
+struct MissingService;
 impl<const MODE: u8> FormRequest for Article<MODE> {
     fn fail_on_unknown_fields(&self) -> Option<bool> {
         match MODE {
@@ -94,6 +96,7 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
         .with_middleware(|m| {
             m.prevent_request_forgery(["web/*"], false, false);
         })
+        .with_singletons::<String, _>(|_| Ok(Arc::new("injected".into())))
         .with_routing(Routing::new(|_| {
             let mut r = Router::new();
             for path in ["/strict", "/default", "/relaxed"] {
@@ -112,6 +115,22 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
             r.get("/errors", errors)?.middleware_name("web");
             r.get("/error-page", || openrust::view::view("errors-probe"))?
                 .middleware_name("web");
+            r.post(
+                "/mixed",
+                |form: ValidatedFormRequest<Article<1>>, service: Inject<String>| async move {
+                    Ok::<_, HttpError>(json!({
+                        "title": form.validated().all()["title"],
+                        "service": service.as_str()
+                    }))
+                },
+            )?;
+            r.post(
+                "/mixed-precognitive",
+                |_: Inject<MissingService>, _: ValidatedFormRequest<Article<1>>| async {
+                    Ok::<_, HttpError>("unexpected handler")
+                },
+            )?
+            .middleware_name("precognitive");
             Ok(r)
         }))
         .create()
@@ -128,6 +147,36 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
     let service = transport.with_state(Arc::new(kernel)).into_make_service();
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     (root, addr, server)
+}
+
+#[tokio::test]
+async fn mixed_form_handlers_validate_before_resolving_services() {
+    let (_root, address, server) = start(true).await;
+    let (status, data, _) = send(address, "POST", "/mixed", r#"{"title":"Draft"}"#, "").await;
+    assert_eq!(status, 200);
+    assert_eq!(data, json!({"title": "Draft", "service": "injected"}));
+
+    let path = "/mixed-precognitive";
+    let (status, _, _) = send(address, "POST", path, r#"{"title":1}"#, "").await;
+    assert_eq!(status, 422);
+    let (status, _, headers) = send(
+        address,
+        "POST",
+        path,
+        r#"{"title":"Draft"}"#,
+        "Precognition: true\r\nPrecognition-Validate-Only: title\r\n",
+    )
+    .await;
+    assert_eq!(status, 204);
+    assert!(
+        headers
+            .to_ascii_lowercase()
+            .contains("precognition-success: true")
+    );
+    let (status, _, _) = send(address, "POST", path, r#"{"title":"Draft"}"#, "").await;
+    assert_eq!(status, 500);
+    server.abort();
+    let _ = server.await;
 }
 async fn send(
     address: SocketAddr,

@@ -36,6 +36,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 异步路由处理器可以声明一个或多个 `Inject<T>` 参数。路由在当前请求作用域中解析依赖，再调用处理器。绑定缺失时，错误由应用的 HTTP 异常处理器处理。
 
+处理器可同时声明 `ValidatedFormRequest<F>` 和一个 `Inject<T>`，参数顺序不限。路由先验证表单。验证失败或 Precognition 验证成功时，请求在服务解析前结束。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。
