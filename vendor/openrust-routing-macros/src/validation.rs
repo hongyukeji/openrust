@@ -750,7 +750,8 @@ fn declared_rule(
         .ok_or_else(|| meta.error("规则需要名称"))?;
     let expression = match rule.to_string().as_str() {
         "required" | "present" | "nullable" | "sometimes" | "email" | "string" | "integer"
-        | "boolean" | "array" | "confirmed" | "list" => {
+        | "boolean" | "array" | "confirmed" | "list" | "alpha" | "alpha_num" | "alpha_dash"
+        | "ascii" | "lowercase" | "uppercase" => {
             quote!(::openrust::validation::Rule::#rule())
         }
         "bail" => quote!(::openrust::validation::__private::declared_bail()),
@@ -758,17 +759,52 @@ fn declared_rule(
             use ::openrust::validation::__private::CollectionDistinct as _;
             (&::openrust::validation::__private::FieldInput::<#ty>::NEW).distinct_rule()
         }),
-        "one_of" => {
+        "one_of" | "not_one_of" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let choices = content.parse_terminated(|input| input.parse::<Expr>(), Token![,])?;
             if choices.is_empty() {
-                return Err(content.error("one_of 至少需要一个候选值"));
+                return Err(content.error("规则至少需要一个候选值"));
             }
             let choices = choices.iter();
-            quote!(::openrust::validation::Rule::one_of([
+            quote!(::openrust::validation::Rule::#rule([
                 #(::openrust::validation::Value::from(#choices)),*
             ]))
+        }
+        "starts_with" | "ends_with" | "doesnt_start_with" | "doesnt_end_with" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let values = content.parse_terminated(|input| input.parse::<Expr>(), Token![,])?;
+            if values.is_empty() {
+                return Err(content.error("规则至少需要一个候选值"));
+            }
+            let values = values.iter();
+            quote!(::openrust::validation::Rule::#rule([#(#values),*]))
+        }
+        "same" | "different" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let name = if content.peek(LitStr) {
+                content.parse::<LitStr>()?
+            } else {
+                let field = content.call(syn::Ident::parse_any)?;
+                LitStr::new(&field.unraw().to_string(), field.span())
+            };
+            if !content.is_empty() {
+                return Err(content.error("请提供一个字段名称"));
+            }
+            quote!(::openrust::validation::Rule::#rule(#name))
+        }
+        "digits_between" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let min = content.parse::<Expr>()?;
+            content.parse::<Token![,]>()?;
+            let max = content.parse::<Expr>()?;
+            if !content.is_empty() {
+                return Err(content.error("请提供两个边界"));
+            }
+            quote!(::openrust::validation::Rule::digits_between(#min, #max))
         }
         "contains" | "doesnt_contain" => {
             let content;
@@ -784,7 +820,7 @@ fn declared_rule(
             ))
         }
         "min_length" | "max_length" | "min_items" | "max_items" | "min_value" | "max_value"
-        | "rule" => {
+        | "digits" | "min_digits" | "max_digits" | "rule" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let argument = content.parse::<Expr>()?;

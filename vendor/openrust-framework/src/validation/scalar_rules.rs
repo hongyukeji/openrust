@@ -4,7 +4,9 @@ use std::{net::IpAddr, sync::Arc};
 /// 无字段依赖的规则复用现有校验时机、空值处理与消息格式化。
 #[derive(Clone)]
 pub(super) enum ScalarRule {
-    Ascii,
+    Ascii {
+        all: bool,
+    },
     Case(&'static str),
     DateFormat(Vec<String>),
     Ulid,
@@ -184,7 +186,7 @@ impl ScalarRule {
                     .is_some_and(|option| option == "ascii")
             }),
         ) {
-            ("ascii", _) => return Ok(Some(Self::Ascii)),
+            ("ascii", _) => return Ok(Some(Self::Ascii { all: false })),
             ("ulid", _) => return Ok(Some(Self::Ulid)),
             ("lowercase", _) => return Ok(Some(Self::Case("lowercase"))),
             ("uppercase", _) => return Ok(Some(Self::Case("uppercase"))),
@@ -220,7 +222,7 @@ impl ScalarRule {
 
     pub(super) fn name(&self) -> &'static str {
         match self {
-            Self::Ascii => "ascii",
+            Self::Ascii { .. } => "ascii",
             Self::Ulid => "ulid",
             Self::Timezone { .. } => "timezone",
             Self::MultipleOf(_) => "multiple_of",
@@ -439,7 +441,8 @@ impl ScalarRule {
                     crate::support::Str::upper(text)
                 }
             }),
-            Self::Ascii => value.as_str().is_some_and(|text| {
+            Self::Ascii { all: true } => value.as_str().is_some_and(str::is_ascii),
+            Self::Ascii { all: false } => value.as_str().is_some_and(|text| {
                 text.bytes()
                     .all(|byte| matches!(byte, b'\t' | b'\n' | b'\r' | 0x10 | 0x13 | b' '..=b'~'))
             }),

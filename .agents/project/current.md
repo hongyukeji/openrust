@@ -45,6 +45,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 Serde 别名已接通字段规则、错误键、查询回退及上传路径，真实请求和现有消费者回归通过。[别名验收](audits/00-02/lr-02-validation.md#别名提交的规则错误键与上传)
 - LR-02 的表单策略注解已在真实 HTTP 验证授权先于输入解码，策略与处理器共享显式绑定的模型，覆盖 403、策略隐藏和缺记录的 404。[表单策略](audits/00-02/lr-02-validation.md#表单的类型化策略授权)
 - LR-02 的 `RouteModel`、`Bound<T>` 和 `Request::model` 已通过真实 TCP，并通过三语教程复验同一请求的动态规则与记录查找。模型宏与隐式策略接入仍待核对。[按需模型](audits/00-02/lr-02-routing.md#按需路由模型)
+- LR-02 的文本、位数和字段关系规则已接通类型化声明。真实 JSON、表单以及 MySQL 验证回归通过，三语示例已编译运行。[声明式文本规则](audits/00-02/lr-02-validation.md#声明式文本位数与字段关系)
 - LR-02 的公开 `InvalidInput` 可累积字段错误并返回或随重定向闪存，已通过实际 Web、API、序列化和 Artisan 验收。[字段错误验收](audits/00-02/lr-02-validation.md#可累积字段错误与显式重定向)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)

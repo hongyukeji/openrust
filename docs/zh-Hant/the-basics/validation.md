@@ -329,6 +329,25 @@ struct ReserveTickets {
 
 型別化請求、明確解析和型別化查詢可在同一份輸入中回報多個型別錯誤。錯誤路徑包含清單位置、映射鍵、巢狀欄位名稱和 Serde 接受的別名。一次請求最多回報 32 個解碼錯誤。
 
+### 文字、選項與位數 {#typed-text-rules}
+
+可在型別化輸入上直接宣告文字規則。位數規則計算 ASCII 數字。需要保留前置零時使用 `String`。`same` 和 `different` 與所在物件中被引用欄位的解碼值比較。`not_one_of` 拒絕型別和值與候選項都相同的輸入。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct UserProfile {
+    #[validate(required, alpha_dash, ascii, lowercase, not_one_of("root", "admin"))]
+    username: String,
+    #[validate(starts_with("+1", "+44"))]
+    phone: String,
+    #[validate(required, digits(4))]
+    pin: String,
+    #[validate(same(pin))]
+    repeat: String,
+}
+```
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

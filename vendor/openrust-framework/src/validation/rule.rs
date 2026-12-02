@@ -31,6 +31,7 @@ pub(super) enum Kind {
     Exclude,
     Relation {
         same: bool,
+        relative: bool,
         fields: Vec<String>,
     },
     Sometimes,
@@ -63,6 +64,7 @@ pub(super) enum Kind {
     In(Vec<String>),
     NotIn(Vec<String>),
     OneOf(Vec<Value>),
+    NotOneOf(Vec<Value>),
     InArray(String),
     Distinct {
         strict: bool,
@@ -786,6 +788,7 @@ impl Rule {
                 Some(("uuid", parameter)) => Self::new(Kind::UuidVersion(parameter.to_owned())),
                 Some((name @ ("same" | "different"), arguments)) => Self::new(Kind::Relation {
                     same: name == "same",
+                    relative: false,
                     fields: super::rule_parameters::csv(arguments)
                         .iter()
                         .map(ToString::to_string)

@@ -1297,11 +1297,25 @@ impl Validator {
             (Kind::Prohibited, Some(value)) if file.is_some() || !is_empty(value) => {
                 Some("prohibited")
             }
-            (Kind::Relation { same, fields }, Some(value)) => {
+            (
+                Kind::Relation {
+                    same,
+                    fields,
+                    relative,
+                },
+                Some(value),
+            ) => {
                 let mut failed = false;
                 let mut display = String::new();
+                let resolve = |field| {
+                    if *relative {
+                        relative_dependent_path(pattern, attribute, field)
+                    } else {
+                        dependent_path(pattern, attribute, field)
+                    }
+                };
                 for field in fields.iter().take(if *same { 1 } else { fields.len() }) {
-                    let other = dependent_path(pattern, attribute, field)?;
+                    let other = resolve(field.as_str())?;
                     let actual = self
                         .data
                         .attributes(&other)?
@@ -1312,7 +1326,7 @@ impl Validator {
                         || (!*same && actual.is_some_and(|other| strict_same(value, other)))
                     {
                         failed = true;
-                        let first = dependent_path(pattern, attribute, &fields[0])?;
+                        let first = resolve(fields[0].as_str())?;
                         display = self.display_attribute(&fields[0], &first);
                         break;
                     }
@@ -1794,8 +1808,15 @@ impl Validator {
                 failure.replacements.insert(key.into(), bound.to_string());
                 return Ok(vec![failure]);
             }
-            (Kind::OneOf(values), Some(value)) if !values.contains(value) => {
-                let mut failure = RuleFailure::new("validation.in");
+            (Kind::OneOf(values) | Kind::NotOneOf(values), Some(value))
+                if values.contains(value) == matches!(rule, Kind::NotOneOf(_)) =>
+            {
+                let key = if matches!(rule, Kind::NotOneOf(_)) {
+                    "validation.not_in"
+                } else {
+                    "validation.in"
+                };
+                let mut failure = RuleFailure::new(key);
                 let choices = values
                     .iter()
                     .map(|value| self.display_value(attribute, Some(value)))
@@ -2532,6 +2553,18 @@ pub(super) fn dependent_path(
         }
     }
     Ok(result)
+}
+
+fn relative_dependent_path(
+    pattern: &str,
+    attribute: &str,
+    field: &str,
+) -> ValidationResult<String> {
+    let relative = dependent_path(pattern, attribute, field)?;
+    Ok(match path::parent(attribute)? {
+        Some(parent) => format!("{parent}.{relative}"),
+        None => relative,
+    })
 }
 
 fn implicit_condition(name: &str) -> bool {

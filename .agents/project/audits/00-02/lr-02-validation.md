@@ -245,3 +245,11 @@ ForEach 的独占 MySQL 8.4.13 用例通过并清理容器。三语正文、站�
 固定教程「Adding rules from the request」中的库存限制已通过真实 HTTP。授权通过后解码订单，`ValidatesRequest::rules` 查找 `RouteModel` 并追加数量上限。测试覆盖超限返回 422、合法数量返回 200、商品缺失 404，以及拒绝授权时不解码正文也不查询记录。动作再次读模型复用同一查询。三语示例直接提取，通过已配置认证 Guard 在内核运行真实处理器。
 
 验证中复现了直接重复调用 `RuleSet::field` 时的 500。当前教程及消费者用既有 `append_field`，此前的 `field` 重复拒绝行为保持兼容。固定 `Rules::field` 的流式追加调用和隐式策略模型仍单列待办。证据和路由消费者见[按需路由模型](lr-02-routing.md#按需路由模型)。
+
+## 声明式文本、位数与字段关系
+
+对照固定 Laravel Rust v0.1.3 的 Validation「Text and choices」与 `validation/{rules,text,decoded}.rs`。新增 `Rule` 构造器及 `#[validate(...)]` 入口，覆盖 Unicode 字符组、ASCII 与大小写、四种前后缀、四种位数边界、`same`、`different` 和 `not_one_of`。与原规则共用错误格式、占位符、集合展开及验证时机。预定义 Unicode 正则复用已编译规则。数组参数保留字面逗号，调用路径无需组装规则字符串。新字段关系相对当前对象解析，原字符串规则继续使用既有绝对路径和通配符。
+
+真实 TCP 上的 JSON、URL 编码表单、Unicode 组合标记、ASCII 位数、前导零、嵌套同名字段、失败路径及自定义消息通过。程序化构造同时核对字面逗号、原有严格候选值类型和新 ASCII 对控制字符的支持。共 62 项回归通过，含先从三语文档提取再运行的 3 个示例。MySQL 8.4.13 复验真实 HTTP 数据库验证及写连接，容器已回收。夹具和隔离根应用的 Artisan 路由列表、三语正文及站点、3 个锚点和 12 项浏览器检查通过。范围格式、目标 Clippy（既有基线例外）及宏包全目标严格 Clippy 通过。
+
+原字符串 `ascii` 保留 PHP 兼容字节集，类型化 `ascii` 接受全部 ASCII 字符。候选值沿用本仓 `one_of` 的类型严格比较，本次新增 `not_one_of` 与之对称。固定 Rust 版对数字、布尔、UUID 等会按字段类型解析文本候选，此差异仍登记。证据保存在 `target/tmp/lr02-text-rules/`。

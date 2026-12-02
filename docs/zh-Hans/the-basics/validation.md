@@ -329,6 +329,25 @@ struct ReserveTickets {
 
 类型化请求、显式解析和类型化查询可在同一份输入中报告多个类型错误。错误路径包含列表位置、映射键、嵌套字段名和 Serde 接受的别名。一次请求最多报告 32 个解码错误。
 
+### 文本、选项与位数 {#typed-text-rules}
+
+可在类型化输入上直接声明文本规则。位数规则统计 ASCII 数字。需要保留前导零时 使用 `String`。`same` 和 `different` 与所在对象中被引用字段的解码值比较。`not_one_of` 拒绝类型和值与候选项都相同的输入。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct UserProfile {
+    #[validate(required, alpha_dash, ascii, lowercase, not_one_of("root", "admin"))]
+    username: String,
+    #[validate(starts_with("+1", "+44"))]
+    phone: String,
+    #[validate(required, digits(4))]
+    pin: String,
+    #[validate(same(pin))]
+    repeat: String,
+}
+```
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

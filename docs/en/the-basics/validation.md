@@ -329,6 +329,25 @@ The same type-error message is available through `Request::parse` and typed quer
 
 A typed request, explicit parse, or typed query can report multiple type errors in the same input. Paths include list positions, map keys, nested field names and accepted Serde aliases. A request reports up to 32 decoding errors.
 
+### Text, choices, and digit counts {#typed-text-rules}
+
+Use the text rules directly on a typed input. The digit rules count ASCII digits. Keep a code as `String` when leading zeros matter. `same` and `different` compare decoded values with the referenced field in the same object. `not_one_of` rejects values with the same type and value as a listed choice.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct UserProfile {
+    #[validate(required, alpha_dash, ascii, lowercase, not_one_of("root", "admin"))]
+    username: String,
+    #[validate(starts_with("+1", "+44"))]
+    phone: String,
+    #[validate(required, digits(4))]
+    pin: String,
+    #[validate(same(pin))]
+    repeat: String,
+}
+```
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.
