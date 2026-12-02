@@ -758,6 +758,16 @@ fn attachment_rules() -> Rules {
 }
 ```
 
+An already constructed input can also be validated. Calling `Validate::validate()` checks the files held by the Rust value, including nested fields. It runs the declared rules without invoking request authorization.
+
+```rust
+use openrust::validation::{Validate, ValidationError};
+
+async fn validate_profile(profile: &UploadProfile) -> Result<(), ValidationError> {
+    profile.validate().await
+}
+```
+
 ### String rules and the file builder
 
 `mimes` and `mimetypes` infer the type from file content. `extensions` checks the client's filename extension. Use both when the content type and filename extension matter. Use `image:allow_svg` or `File::image(true)` to accept SVG. The `size`, `min`, `max` and `between` rules measure files in kilobytes of 1,024 bytes.

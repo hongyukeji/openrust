@@ -16,6 +16,23 @@ pub struct Data {
     upload_shape: Value,
 }
 
+/// 收集已构造输入中的文件，并复用请求上传形状的索引格式。
+#[doc(hidden)]
+#[derive(Default)]
+pub struct ProjectedUploads(Vec<UploadedFile>);
+
+impl ProjectedUploads {
+    pub(super) fn push(&mut self, file: &UploadedFile) -> Value {
+        let index = self.0.len().to_string();
+        self.0.push(file.clone());
+        Value::String(index)
+    }
+
+    pub(super) fn attach(self, data: &mut Data, indices: &Value) -> ValidationResult<()> {
+        data.attach_uploads(indices, &self.0)
+    }
+}
+
 #[derive(Clone, Default)]
 struct ProjectionMetadata {
     counts: BTreeMap<String, usize>,
@@ -61,12 +78,17 @@ impl Data {
                 .unwrap_or_else(|| serde_json::json!({})),
         )?;
         let (indices, files) = request.validation_uploads().await?;
-        if !files.is_empty() {
-            data.upload_shape = collect_uploads(indices, files, "", &mut data.uploads)?;
-            merge_uploads(&mut data.input, &data.upload_shape);
-            check(&data.input)?;
-        }
+        data.attach_uploads(indices, files)?;
         Ok(data)
+    }
+
+    fn attach_uploads(&mut self, indices: &Value, files: &[UploadedFile]) -> ValidationResult<()> {
+        if !files.is_empty() {
+            self.upload_shape = collect_uploads(indices, files, "", &mut self.uploads)?;
+            merge_uploads(&mut self.input, &self.upload_shape);
+            check(&self.input)?;
+        }
+        Ok(())
     }
 
     /// Converts application action input while retaining uploaded files and array keys.

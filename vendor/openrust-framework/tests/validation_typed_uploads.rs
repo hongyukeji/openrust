@@ -1,4 +1,4 @@
-use std::{path::Path, sync::Arc, time::Duration};
+use std::{collections::BTreeMap, path::Path, sync::Arc, time::Duration};
 
 use axum::{extract::State, handler::Handler as _};
 use openrust::{
@@ -6,7 +6,7 @@ use openrust::{
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{HttpError, HttpFuture, Request, Response, StatusCode, UploadedFile},
     support::facades::Route,
-    validation::{Rule, RuleSet, Rules, Valid, rules::File},
+    validation::{Rule, RuleSet, Rules, Valid, Validate, ValidationError, rules::File},
 };
 use serde_json::{Value, json};
 
@@ -110,6 +110,7 @@ async fn start_app(root: &Path) -> (reqwest::Client, String, tokio::task::JoinHa
             Route::post("/parse", parse)?;
             Route::post("/file-rules", save_with_file_rules)?;
             Route::post("/keyed-files", check_keyed_files)?;
+            Route::post("/standalone-files", validate_parsed_files)?;
             Ok(())
         }))
         .create()
@@ -378,6 +379,91 @@ async fn programmatic_rules_reject_empty_mixed_or_wrong_format_keyed_files() {
             );
         }
     }
+    listener.abort();
+    assert!(listener.await.unwrap_err().is_cancelled());
+}
+
+fn validate_parsed_files(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let report: PostFiles = request.parse().await?;
+        report.validate().await?;
+        Response::json(StatusCode::OK, json!({"verified": true}))
+    })
+}
+
+#[openrust::input]
+struct AttachmentGroup {
+    #[validate(file, image)]
+    cover: Option<Box<UploadedFile>>,
+    #[validate(required, file, extensions("txt"))]
+    entries: Vec<UploadedFile>,
+}
+
+#[openrust::input]
+struct OfflineAttachments {
+    lists: Vec<AttachmentGroup>,
+    keyed: BTreeMap<String, AttachmentGroup>,
+}
+
+fn fixture_file(name: &str, content: &'static [u8]) -> UploadedFile {
+    UploadedFile::from_bytes(name.into(), None, axum::body::Bytes::from_static(content))
+}
+
+#[tokio::test]
+async fn standalone_validation_reads_files_from_constructed_nested_values() {
+    let group = |cover| AttachmentGroup {
+        cover,
+        entries: vec![fixture_file("index.txt", b"entry")],
+    };
+    let mut work = OfflineAttachments {
+        lists: vec![
+            group(None),
+            group(Some(Box::new(fixture_file("cover.bin", PNG)))),
+        ],
+        keyed: [("release.1".to_owned(), group(None))].into(),
+    };
+    work.validate().await.unwrap();
+    work.lists[1].cover = Some(Box::new(fixture_file("cover.png", b"not an image")));
+    work.keyed
+        .get_mut("release.1")
+        .unwrap()
+        .entries
+        .push(fixture_file("damage.csv", b"text"));
+    let ValidationError::Invalid(error) = work.validate().await.unwrap_err() else {
+        panic!("expected rules to reject invalid files")
+    };
+    assert!(error.errors().has("lists.1.cover"));
+    assert!(error.errors().has("keyed.release.1.entries"));
+    assert!(!error.errors().has("lists.0.cover"));
+}
+
+#[tokio::test]
+async fn parsed_multipart_values_validate_independently_in_the_http_consumer() {
+    let root = tempfile::tempdir().unwrap();
+    let (client, base, listener) = start_app(root.path()).await;
+    let exact = vec![0; 1024];
+    let mut fields = [
+        ("avatar", Some("photo.bin"), PNG),
+        ("contacts", Some("contacts.csv"), b"name\nAda".as_slice()),
+        ("photos[]", Some("photo.bin"), exact.as_slice()),
+    ];
+    let response = post(&client, &base, "/api/standalone-files", &fields).await;
+    let status = response.status();
+    let body = response.json::<Value>().await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body, json!({"verified": true}));
+    fields[0].2 = b"text";
+    let response = post(&client, &base, "/api/standalone-files", &fields).await;
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let body = response.json::<Value>().await.unwrap();
+    assert_eq!(
+        body["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["avatar"]
+    );
     listener.abort();
     assert!(listener.await.unwrap_err().is_cancelled());
 }

@@ -316,6 +316,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut data = Vec::new();
     let mut presentations = Vec::new();
     let mut upload_targets = Vec::new();
+    let mut upload_projections = Vec::new();
     let mut inspections = Vec::new();
     let mut normalization = Vec::new();
     let mut secrets = Vec::new();
@@ -517,6 +518,13 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 }
             };
         });
+        upload_projections.push(quote! {
+            if let Some(index) = (&::openrust::validation::__private::FieldInput::<#ty>::NEW)
+                .project_child_uploads(&self.#ident, files)
+            {
+                indices.insert(#name.to_owned(), index);
+            }
+        });
         let insert = quote! {
             if let Some(value) = #projected {
                 data.insert(#name.to_owned(), value);
@@ -607,6 +615,15 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             #normalize
             #inspect_secrets
 
+            fn project_uploads(&self, files: &mut ::openrust::validation::__private::ProjectedUploads)
+                -> Option<::openrust::validation::Value>
+            {
+                use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
+                let mut indices = ::openrust::validation::__private::Map::new();
+                #(#upload_projections)*
+                (!indices.is_empty()).then_some(::openrust::validation::Value::Object(indices))
+            }
+
             fn accepts_upload(path: &[String]) -> bool {
                 use ::openrust::validation::__private::InspectChildren as _;
                 let Some((field, rest)) = path.split_first() else {
@@ -635,6 +652,12 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            fn project_uploads(&self, files: &mut ::openrust::validation::__private::ProjectedUploads)
+                -> Option<::openrust::validation::Value>
+            {
+                <Self as ::openrust::validation::Validate>::project_uploads(self, files)
+            }
+
             fn accepts_upload(path: &[String]) -> bool {
                 <Self as ::openrust::validation::Validate>::accepts_upload(path)
             }

@@ -15,6 +15,11 @@ pub trait Validate {
     }
 
     #[doc(hidden)]
+    fn project_uploads(&self, _files: &mut __private::ProjectedUploads) -> Option<super::Value> {
+        None
+    }
+
+    #[doc(hidden)]
     fn accepts_upload(_path: &[String]) -> bool {
         false
     }
@@ -59,7 +64,11 @@ pub trait Validate {
         Self: Sync,
     {
         async move {
-            let data = self.validation_data()?;
+            let mut data = self.validation_data()?;
+            let mut files = __private::ProjectedUploads::default();
+            if let Some(indices) = self.project_uploads(&mut files) {
+                files.attach(&mut data, &indices)?;
+            }
             let rules = Self::declared_rules()?;
             validate_declared(data, rules, Self::form()).await
         }
@@ -86,6 +95,7 @@ pub mod __private {
     pub use super::super::collection_members::{
         CollectionDistinct, CollectionInput, typed_members,
     };
+    pub use super::super::data::ProjectedUploads;
     pub use super::super::decode_probe::{CheckField, DecodeField, InputProbe};
     pub use super::super::input_aliases::InputAliases;
     pub use super::super::nested_input::{

@@ -758,6 +758,16 @@ fn attachment_rules() -> Rules {
 }
 ```
 
+也可以驗證已建構的輸入。呼叫 `Validate::validate()` 會檢查 Rust 值持有的檔案，包括巢狀欄位。這會執行宣告的規則，無須 HTTP 請求授權。
+
+```rust
+use openrust::validation::{Validate, ValidationError};
+
+async fn validate_profile(profile: &UploadProfile) -> Result<(), ValidationError> {
+    profile.validate().await
+}
+```
+
 ### 字串規則與檔案建構器
 
 `mimes` 和 `mimetypes` 從檔案內容推斷類型，`extensions` 檢查用戶端檔名的副檔名。內容和副檔名都有要求時可同時使用。用 `image:allow_svg` 或 `File::image(true)` 接受 SVG。`size`、`min`、`max` 和 `between` 以 KiB 計量檔案大小，每 KiB 為 1,024 位元組。

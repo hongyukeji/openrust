@@ -758,6 +758,16 @@ fn attachment_rules() -> Rules {
 }
 ```
 
+也可以验证已构造的输入。调用 `Validate::validate()` 会检查 Rust 值持有的文件，包括嵌套字段。这会运行声明的规则，不触发 HTTP 请求授权。
+
+```rust
+use openrust::validation::{Validate, ValidationError};
+
+async fn validate_profile(profile: &UploadProfile) -> Result<(), ValidationError> {
+    profile.validate().await
+}
+```
+
 ### 字符串规则与文件构造器
 
 `mimes` 和 `mimetypes` 从文件内容推断类型，`extensions` 检查客户端文件名的扩展名。内容和扩展名都有要求时可同时使用。用 `image:allow_svg` 或 `File::image(true)` 接受 SVG。`size`、`min`、`max` 和 `between` 以 KiB 计量文件大小，每 KiB 为 1,024 字节。

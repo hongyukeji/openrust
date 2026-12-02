@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use super::{
-    __private::{InputAliases, InputPresentation, InputProbe, SecretPaths},
+    __private::{InputAliases, InputPresentation, InputProbe, ProjectedUploads, SecretPaths},
     Rule, RuleSet, Sometimes, ValidationResult, Value,
 };
 
@@ -22,6 +22,9 @@ pub trait NestedInput {
     }
     fn accepts_upload(_path: &[String]) -> bool {
         false
+    }
+    fn project_uploads(&self, _files: &mut ProjectedUploads) -> Option<Value> {
+        None
     }
     fn inspect_secrets(_value: Option<&Value>, _paths: &mut SecretPaths) {}
 
@@ -65,6 +68,10 @@ fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync +
 }
 
 impl<T: NestedInput> NestedInput for Option<T> {
+    fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
+        self.as_ref().and_then(|value| value.project_uploads(files))
+    }
+
     fn field_rule() -> Option<Rule> {
         T::field_rule()
     }
@@ -99,6 +106,11 @@ impl<T: NestedInput> NestedInput for Option<T> {
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
+    fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
+        self.present()
+            .and_then(|value| value.project_uploads(files))
+    }
+
     fn field_rule() -> Option<Rule> {
         T::field_rule()
     }
@@ -130,6 +142,10 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
+    fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
+        self.as_ref().project_uploads(files)
+    }
+
     fn field_rule() -> Option<Rule> {
         T::field_rule()
     }
@@ -165,6 +181,17 @@ fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
+        let mut indices = Vec::new();
+        for (index, value) in self.iter().enumerate() {
+            if let Some(file) = value.project_uploads(files) {
+                indices.resize(index, Value::Null);
+                indices.push(file);
+            }
+        }
+        (!indices.is_empty()).then_some(Value::Array(indices))
+    }
+
     fn accepts_upload(path: &[String]) -> bool {
         path.split_first()
             .is_some_and(|(_, rest)| T::accepts_upload(rest))
@@ -200,6 +227,16 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+            fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
+                let indices: serde_json::Map<String, Value> = self
+                    .iter()
+                    .filter_map(|(key, value)| {
+                        value.project_uploads(files).map(|index| (key.clone(), index))
+                    })
+                    .collect();
+                (!indices.is_empty()).then_some(Value::Object(indices))
+            }
+
             fn accepts_upload(path: &[String]) -> bool {
                 path.split_first().is_some_and(|(_, rest)| T::accepts_upload(rest))
             }
@@ -236,6 +273,10 @@ macro_rules! nested_map_values {
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
 
 impl NestedInput for crate::http::UploadedFile {
+    fn project_uploads(&self, files: &mut ProjectedUploads) -> Option<Value> {
+        Some(files.push(self))
+    }
+
     fn accepts_upload(path: &[String]) -> bool {
         path.is_empty()
     }
@@ -282,6 +323,9 @@ pub trait StructuredField<T> {
     fn child_rule(&self) -> Option<Rule>;
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
     fn child_presentation(&self, path: &[String]) -> Option<InputPresentation>;
+    fn project_child_uploads(&self, _value: &T, _files: &mut ProjectedUploads) -> Option<Value> {
+        None
+    }
 }
 
 impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
@@ -291,6 +335,10 @@ impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
 
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>> {
         value.nested_value()
+    }
+
+    fn project_child_uploads(&self, value: &T, files: &mut ProjectedUploads) -> Option<Value> {
+        value.project_uploads(files)
     }
 
     fn child_presentation(&self, path: &[String]) -> Option<InputPresentation> {
@@ -303,6 +351,9 @@ pub trait ScalarField<T> {
     fn child_rule(&self) -> Option<Rule>;
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
     fn child_presentation(&self, path: &[String]) -> Option<InputPresentation>;
+    fn project_child_uploads(&self, _value: &T, _files: &mut ProjectedUploads) -> Option<Value> {
+        None
+    }
 }
 
 impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
