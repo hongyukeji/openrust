@@ -425,3 +425,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 对照固定 Laravel Rust v0.1.3 的 `Exists::message`、`Unique::message` 和数据库失败处理。两个构造器可为查询无匹配或值重复指定提示，复用现有字段名替换和错误响应。输入类型错误仍走独立的类型提示，连接或查询失败仍走异常处理。声明后缀 `.message(...)` 保留，既有字符串入口及构造器默认消息不变。程序化 `exists_in::<T>` 和 `unique_in::<T>` 接受借用或拥有的表名、列名。
 
 真实 HTTP 验证构造器模板、字段大小写替换、宏的自定义消息、类型错误及数据库失败。默认验收 25 项通过，含 SQLite、三语实例、规则变更和错误翻译回归。MySQL 8.4.13 与 PostgreSQL 18.7 各 2 项独占验收通过，临时容器已移除。框架目标 Clippy（既有例外）、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-database-builder-messages/`。
+
+## 精确十进制类型与文本输入
+
+对照固定 Laravel Rust v0.1.3 的 Decimal places and multiples 和数值类型。公开 `numeric::Decimal` 复用 BigDecimal，提供有界解析、精确运算、刻度保留、半偶舍入、哈希等值和字符串序列化。用 `Decimal` 构造数值规则阈值复用原比较器。表单文本和 JSON 字符串在声明式及独立验证保持精度，当前 JSON 数字解码仍沿用既有浮点解析，原数字字面量和数据库原生写入作为后续独立范围。
+
+真实 TCP 验证超出二进制浮点整数精度的金额、保留尾零、运算结果和小数位、倍数、负数及指数限制反例。36 项回归通过，含独立值验证与三语教程实际消费者。框架目标 Clippy（既有例外）、范围格式、根应用 Artisan、GET/HEAD /up、SIGINT 退出 0、三语锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-exact-decimal/`。

@@ -470,6 +470,21 @@ struct ProductPrice {
 }
 ```
 
+#### 精確十進位值 {#exact-decimal-values}
+
+需要精確十進位運算的金額可使用 `numeric::Decimal`。提交表單文字或 JSON 字串可保留原有小數位。值序列化為字串。`round(digits)` 採用四捨六入五成雙。
+
+```rust
+use openrust::numeric::Decimal;
+
+#[openrust::input]
+#[validate(anyone)]
+struct ProductPrice {
+    #[validate(required, decimal(2), min_value(0), multiple_of(0.05))]
+    price: Decimal,
+}
+```
+
 ### 日期和時間戳 {#typed-temporal-rules}
 
 用 `date` 驗證 `YYYY-MM-DD` 日曆日期，用 `datetime` 驗證帶秒和明確偏移的 RFC 3339 時間戳。`after` 等規則按實際時刻比較時間戳，按日期比較日曆值。規則引用同一物件的欄位。以「今天」為邊界的規則使用應用程式時鐘的 UTC 日期。其他格式的日期和本地時間可用 `date_format` 與 strftime 格式。 欄位可使用 `jiff::Timestamp` 接收型別化時間戳，並保留 `datetime` 規則。規則檢查提交的時間戳，即使解碼已將閏秒等格式錯誤正規化。

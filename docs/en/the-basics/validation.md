@@ -470,6 +470,21 @@ struct ProductPrice {
 }
 ```
 
+#### Exact decimal values {#exact-decimal-values}
+
+Use `numeric::Decimal` for amounts that require exact base-10 arithmetic. Send form text or a JSON string to retain the submitted decimal places. The value serializes as a string. Use `round(digits)` for half-even rounding.
+
+```rust
+use openrust::numeric::Decimal;
+
+#[openrust::input]
+#[validate(anyone)]
+struct ProductPrice {
+    #[validate(required, decimal(2), min_value(0), multiple_of(0.05))]
+    price: Decimal,
+}
+```
+
 ### Dates and timestamps {#typed-temporal-rules}
 
 Use `date` for a calendar date in `YYYY-MM-DD` and `datetime` for an RFC 3339 timestamp with seconds and an explicit offset. Rules such as `after` compare timestamps by instant and calendar dates by day. They reference a field in the same object. The today rules use the application clock in UTC. Use `date_format` with strftime patterns for dates and local times supplied in a different format. For a typed timestamp field, use `jiff::Timestamp` and keep the `datetime` rule. The rule checks the submitted timestamp before normalization can hide a leap second or another format error.
