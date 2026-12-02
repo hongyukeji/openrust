@@ -469,6 +469,8 @@ async fn report_from_handler(user: &str, output: &mut Output) -> Result<i32, Con
 
 构建时发现默认目录和 `COMMANDS` 指定的额外目录。注册其他模块中的类型时，在 Provider 中绑定该类型，然后在应用构建器调用 `with_command::<Type>()`。可多次调用以登记多个类型。`with_commands` 同样支持显式注册函数。
 
+注册命令时需要读取应用配置，可使用 `with_commands_config`。回调接收 Artisan 注册表和 Provider 执行后的配置。应用命令可以替换同名套件命令。两个构建器方法均有调用时，以最后设置的注册器为准。
+
 Artisan 在控制台装配时从容器解析类型，之后同一应用复用该命令实例。可按签名名称调用，也可用 `Artisan::call_type::<Type>`。按类型调用会使用已注册实例对应的名称。
 
 ## 信号处理 {#signal-handling}

@@ -3,6 +3,8 @@ use std::{collections::BTreeMap, io, path::PathBuf, sync::Arc};
 use super::routing::{ChannelRoutes, RoutingConfigurator};
 use super::{Exceptions, Middleware, Routing};
 use crate::{
+    console::{Application as Artisan, ConsoleError},
+    contracts::config::Repository,
     contracts::container::Container as _,
     database::{
         migrations::{MigrationEntry, MigrationRegistry},
@@ -55,7 +57,7 @@ impl ApplicationBuilder {
             routing_configurator: None,
             channels: None,
             middleware_configurators: Vec::new(),
-            commands: |_| Ok(()),
+            commands: Box::new(|_, _| Ok(())),
             command_types: Vec::new(),
             grpc: None,
             exceptions: None,
@@ -245,8 +247,26 @@ impl ApplicationBuilder {
     }
 
     /// Registers application commands when Artisan starts.
-    pub fn with_commands(mut self, register: CommandRegistrar) -> Self {
-        self.commands = register;
+    pub fn with_commands(mut self, register: fn(&mut Artisan) -> Result<(), ConsoleError>) -> Self {
+        self.commands = Box::new(move |artisan, _| register(artisan));
+        self
+    }
+
+    /// 在 Artisan 装配命令时读取应用配置。应用命令在套件命令之后注册。
+    /// 与 `with_commands` 共享注册入口，最后一次配置生效。
+    pub fn with_commands_config(
+        mut self,
+        register: impl Fn(&mut Artisan, &dyn Repository) -> Result<(), ConsoleError>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.commands = Box::new(move |artisan, app| {
+            let config = app
+                .configuration_repository()
+                .map_err(ConsoleError::from_source)?;
+            register(artisan, config.as_ref())
+        });
         self
     }
 

@@ -7,6 +7,11 @@ use openrust::{
     contracts::events::{Dispatcher as _, Event, Listener},
     events::{Delivery, EventContext, EventFuture, EventResult, ListenerResponse},
     foundation::Application,
+    support::{
+        ProviderResult, ServiceProvider,
+        facades::{Artisan, Config},
+    },
+    testing::TestApp,
 };
 use std::sync::{Arc, Mutex};
 
@@ -99,4 +104,56 @@ async fn native_command_events_keep_input_output_exit_code_and_exception_boundar
             "finish:observe:probe:1:throw"
         ]
     );
+}
+
+struct CommandPackage;
+
+impl ServiceProvider for CommandPackage {
+    fn register<'a>(&'a mut self, app: &'a Application) -> ConsoleFuture<'a, ProviderResult> {
+        Box::pin(async move {
+            Config::set("probe.channel", serde_json::json!("provider"))?;
+            self.commands(app, || {
+                Artisan::command("probe:channel", |output| output.stdout.push_str("package"))?;
+                Ok(())
+            });
+            Ok(())
+        })
+    }
+}
+
+#[tokio::test]
+async fn configured_commands_read_provider_config_and_replace_package_commands() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_providers(vec![Box::new(CommandPackage)])
+            .with_commands_config(|artisan, config| {
+                let channel = config.get("probe.channel").unwrap();
+                let channel = channel.as_str().unwrap().to_owned();
+                artisan.command("probe:channel", move |output| {
+                    output.stdout.push_str(&channel)
+                })?;
+                Ok(())
+            })
+    })
+    .unwrap();
+    let command = app.artisan(["probe:channel"]).await;
+    command.assert_successful();
+    assert_eq!(command.stdout, "provider");
+}
+
+#[tokio::test]
+async fn configured_command_registration_errors_reach_artisan() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_commands_config(|_, _| Err(ConsoleError::new("registration rejected")))
+    })
+    .unwrap();
+    for _ in 0..2 {
+        let command = app.artisan(["list"]).await;
+        command.assert_exit_code(1);
+        assert!(
+            command.stderr.contains("registration rejected"),
+            "{}",
+            command.stderr
+        );
+    }
 }

@@ -45,7 +45,8 @@ pub(super) type ScheduleConfigurator = Box<
 >;
 
 pub(super) type RunnerRegistrar = Box<dyn FnOnce() -> Vec<Arc<dyn Runner>> + Send>;
-pub(super) type CommandRegistrar = fn(&mut Artisan) -> Result<(), ConsoleError>;
+pub(super) type CommandRegistrar =
+    Box<dyn Fn(&mut Artisan, &Application) -> Result<(), ConsoleError> + Send + Sync>;
 pub(crate) type PackageRoutes = fn() -> Result<(), crate::routing::RoutingError>;
 pub(crate) type PackageCommands = fn() -> Result<(), ConsoleError>;
 pub(super) type MiddlewareConfigurator = Box<dyn FnOnce(&mut Middleware) + Send + Sync>;

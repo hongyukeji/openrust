@@ -469,6 +469,8 @@ async fn report_from_handler(user: &str, output: &mut Output) -> Result<i32, Con
 
 The build discovers default command files and any extra directories listed in `COMMANDS`. To register a type from another module, bind it in a provider and add `with_command::<Type>()` to the application builder. Multiple calls register multiple types. `with_commands` still accepts an explicit registrar.
 
+Use `with_commands_config` when registration needs application configuration. Its callback receives the Artisan registry and the configuration after providers have run. An application command can replace a package command with the same name. If both builder methods are called, the last registrar wins.
+
 Artisan resolves a bound type during console registration and uses its same instance for future calls in that application. Call it by signature name or use `Artisan::call_type::<Type>`. Type-based calls reuse the registered instance when finding its name.
 
 ## Signal Handling {#signal-handling}

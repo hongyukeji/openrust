@@ -19,6 +19,8 @@
 
 LR-01 已在 Windows x64 核对健康路径冲突、路由配置闭包、探活中间件顺序及独立进程的启动与基本关停。standalone Artisan、TCP GET／HEAD、错误配置退出和 Windows 关停实测通过。继续核对应用装配、公开容器和包发现，发布组合及运行中任务排空留在 REL-V01。[路由契约与消费者验收](audits/00-02/lr-01-health-routing.md)
 
+LR-01 的配置驱动命令注册已接入 Artisan，按上游顺序支持应用命令覆盖同名套件命令。[命令注册验收](audits/00-02/lr-01-command-registration.md)
+
 历史平台验收可按固定源码、依赖与制品追溯。Windows 原生构建守卫曾在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上通过 PostgreSQL／MySQL 生命周期、失败码、CTRL+BREAK 和并行实例隔离检查。Webhook、Telescope 与组合制品的目标验收见[顺序 2–10 交接](#webhook-recovery-handoff)及[观测扩展交接](#observability-handoff)。
 
 ## 待认领的缺口

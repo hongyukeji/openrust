@@ -455,7 +455,7 @@ impl Kernel {
                     for register in package_commands {
                         facades::Artisan::register(&mut self.artisan, register)?;
                     }
-                    (self.application.shared.commands)(&mut self.artisan)?;
+                    (self.application.shared.commands)(&mut self.artisan, &self.application)?;
                     for entry in commands {
                         self.artisan
                             .add_resolved_command_type(entry.id, entry.command)?;

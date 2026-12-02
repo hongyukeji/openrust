@@ -469,6 +469,8 @@ async fn report_from_handler(user: &str, output: &mut Output) -> Result<i32, Con
 
 建置時探索預設目錄及 `COMMANDS` 指定的額外目錄。註冊其他模組中的型別時，在 Provider 中綁定該型別，再於應用程式建構器呼叫 `with_command::<Type>()`。可多次呼叫以登記多個型別。`with_commands` 也接受明確的註冊函式。
 
+註冊命令時需要讀取應用程式設定，可使用 `with_commands_config`。回呼會收到 Artisan 登錄表及 Provider 執行後的設定。應用程式命令可以取代同名套件命令。若兩個建構器方法皆有呼叫，以最後設定的註冊器為準。
+
 Artisan 在主控台組裝時從容器解析型別，之後同一應用程式重用該命令實例。可依簽章名稱呼叫，也可用 `Artisan::call_type::<Type>`。依型別呼叫會使用已註冊實例所對應的名稱。
 
 ## 訊號處理 {#signal-handling}
