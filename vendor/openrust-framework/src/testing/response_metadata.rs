@@ -557,6 +557,65 @@ impl TestResponse {
         )
     }
 
+    /// 检查视图自身的绑定，包含显式 null。
+    #[track_caller]
+    pub fn assert_view_present(&self, key: &str) -> &Self {
+        assert!(
+            self.local_view_value(key).is_some(),
+            "视图缺少字段 {key}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 将视图自身的绑定反序列化为闭包要求的类型。
+    #[track_caller]
+    pub fn assert_view_where<T: serde::de::DeserializeOwned>(
+        &self,
+        key: &str,
+        check: impl FnOnce(T) -> bool,
+    ) -> &Self {
+        let value = self
+            .local_view_value(key)
+            .unwrap_or_else(|| panic!("视图缺少字段 {key}{}", self.response_diagnostic()));
+        let decoded: T = value
+            .to_json()
+            .and_then(serde_json::from_value)
+            .unwrap_or_else(|error| {
+                panic!(
+                    "视图字段 {key} 无法转换，{error}{}",
+                    self.response_diagnostic()
+                )
+            });
+        assert!(
+            check(decoded),
+            "视图字段 {key} 未满足断言条件{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    fn local_view_value(&self, key: &str) -> Option<&ViewValue> {
+        let (root, tail) = key.split_once('.').unwrap_or((key, ""));
+        let value = self.view().local_value(root)?;
+        if tail.is_empty() {
+            return Some(value);
+        }
+        tail.split('.').try_fold(value, view_child)
+    }
+
+    /// 检查实际输出的唯一 Blade 片段。
+    #[track_caller]
+    pub fn assert_fragment_is(&self, name: &str) -> &Self {
+        assert_eq!(
+            self.view().fragment.as_deref(),
+            Some(name),
+            "响应没有单独渲染 Blade 片段 {name}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
     #[track_caller]
     pub fn assert_view_has(&self, key: &str, expected: Option<&ViewValue>) -> &Self {
         if let Some(identity) = expected.and_then(view_model_identity) {
@@ -792,16 +851,17 @@ fn view_path<'a>(data: &'a crate::view::ViewData, path: &str) -> Option<&'a View
         return Some(value);
     }
     let mut parts = path.split('.');
-    let mut value = data.get(parts.next()?)?;
-    for part in parts {
-        value = match value {
-            ViewValue::Array(items) => part
-                .parse::<usize>()
-                .ok()
-                .filter(|index| index.to_string() == part)
-                .and_then(|index| items.get(index)),
-            _ => value.get(part),
-        }?;
+    let value = data.get(parts.next()?)?;
+    parts.try_fold(value, view_child)
+}
+
+fn view_child<'a>(value: &'a ViewValue, key: &str) -> Option<&'a ViewValue> {
+    match value {
+        ViewValue::Array(items) => key
+            .parse::<usize>()
+            .ok()
+            .filter(|index| index.to_string() == key)
+            .and_then(|index| items.get(index)),
+        _ => value.get(key),
     }
-    Some(value)
 }

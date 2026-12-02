@@ -599,7 +599,21 @@ async fn view_assertions_retain_actual_creator_composer_shared_and_native_values
         .assert_view_has_where("user.name", |value| value.as_str() == Some("Ada"))
         .assert_view_has_where("user.nil", ViewValue::is_null)
         .assert_view_has_where("user.other", ViewValue::is_null)
-        .assert_view_missing("user.other");
+        .assert_view_missing("user.other")
+        .assert_view_present("user.nil")
+        .assert_view_present("created")
+        .assert_view_present("composed")
+        .assert_view_where("user.name", |name: String| name == "Ada")
+        .assert_view_where("user.nil", |value: Option<String>| value.is_none());
+    fails(&response, |response| {
+        response.assert_view_present("shared");
+    });
+    fails(&response, |response| {
+        response.assert_view_present("user.other");
+    });
+    fails(&response, |response| {
+        response.assert_view_where("user.name", |_: u64| true);
+    });
     let same_row = card_record(7_i64, "Updated");
     response
         .assert_view_has_model("record", &same_row)
@@ -1058,4 +1072,59 @@ async fn native_response_accessors_follow_headers_json_and_effective_request_ori
     .await
     .unwrap();
     assert_eq!(response.text(), "a�");
+}
+
+#[tokio::test]
+async fn fragment_assertion_checks_the_actual_selected_block() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+            })
+            .with_routing(Routing::default().api(|| {
+                Route::get("/panel", || {
+                    openrust::view::view("panel")
+                        .with("item", json!({"name":"Ada"}))
+                        .fragment("left")
+                })?;
+                Route::get("/both", || {
+                    openrust::view::view("panel").fragments(["left", "right"])
+                })?;
+                Route::get("/absent", || {
+                    openrust::view::view("panel").fragment("absent")
+                })?;
+                Route::get("/whole", || openrust::view::view("panel"))?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let views = app.app().base_path().join("resources/views");
+    std::fs::create_dir_all(&views).unwrap();
+    std::fs::write(
+        views.join("panel.blade.html"),
+        "Main @fragment('left'){{ 'Left' }}@endfragment{{ '' }}@fragment('right'){{ 'Right' }}@endfragment",
+    )
+    .unwrap();
+
+    let response = app.get("/api/panel").await.unwrap();
+    response
+        .assert_ok()
+        .assert_view_present("item.name")
+        .assert_view_where("item.name", |name: String| name == "Ada")
+        .assert_fragment_is("left")
+        .assert_content("Left");
+    fails(&response, |response| {
+        response.assert_fragment_is("right");
+    });
+    for route in ["/api/both", "/api/absent", "/api/whole"] {
+        let response = app.get(route).await.unwrap();
+        response.assert_ok();
+        fails(&response, |response| {
+            response.assert_fragment_is("left");
+        });
+        fails(&response, |response| {
+            response.assert_fragment_is("absent");
+        });
+    }
 }

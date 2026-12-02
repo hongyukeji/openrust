@@ -165,7 +165,7 @@ fn config(
     Ok(std::collections::BTreeMap::from([
         (
             "app".into(),
-            json!({"env":env.get("APP_ENV").unwrap_or("production"),"debug":false,"host":"127.0.0.1","port":0}),
+            json!({"env":env.get("APP_ENV").unwrap_or("production"),"debug":false,"locale":"en","fallback_locale":"en","host":"127.0.0.1","port":0}),
         ),
         (
             "logging".into(),

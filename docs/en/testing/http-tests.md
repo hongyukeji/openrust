@@ -141,6 +141,17 @@ response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
     .assert_reported::<PaymentFailed>();
 ```
 
+### View values and fragments {#native-view-assertions}
+
+Use `assert_view_present` to check values passed to this view, including explicit null. `assert_view_where` deserializes a value into the closure's input type. These assertions check the view's own bindings, including data supplied by creators and composers. Use `assert_fragment_is` when the response should contain a single named Blade fragment.
+
+```rust
+let response = app.get("/api/panel").await?;
+response.assert_view_present("item.name")
+    .assert_view_where("item.name", |name: String| name == "Ada")
+    .assert_fragment_is("left");
+```
+
 ## Configuring body capture
 
 Each `TestApp` starts with a 1 MiB body limit and a five-second capture timeout. Override these for large or slow responses with `with_response_capture`; settings apply to subsequent requests and stay local to that test application. A limit or timeout error drops the body stream and the application can serve later requests.

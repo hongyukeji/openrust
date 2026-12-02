@@ -35,3 +35,9 @@
 真实 HTTP 内核覆盖包装的付款错误、类型谓词、同一错误的报告、抑制报告仍渲染、成功响应独立报告和仅返回 500 状态。早期回归暴露了路由错误走 Next 的第二入口，新共享函数让两条路径使用同一个捕获边界。默认 44 项通过，含三语示例 3 项与原异常 Fake 回归。实际根应用 Artisan、GET 和 HEAD `/up` 及 SIGINT 退出 0、范围格式、目标 Clippy（沿用既有基线例外）、三语正文、站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-exceptions/`。
 
 启用 Sanctum 后另复验 HTTP 对齐和类型异常断言 9 项，均通过。
+
+## 视图值与片段断言
+
+对照固定 Laravel Rust v0.1.3 Testing「View assertions」与 `TestResponse::{assert_view_present, assert_view_where, assert_fragment_is}`。新断言读取实际渲染视图的局部绑定，含创建器、组合器和显式 null。类型谓词通过 Serde 解码。片段名称仅在恰好选中且实际输出一个具名 Blade 片段时记录，缺块依旧输出完整页面。现有 `view_data(Option<&str>)` 和视图共享数据断言保持兼容，固定上游 `view_data(&str)` 和同名 `assert_view_has` 的签名差异继续单列。
+
+27 项回归通过，覆盖实际 Blade、HTTP 视图元数据、片段遗漏回退、组合片段、整页、共享键拒绝、值转换失败及三语文档提取示例。早期验证发现旧 Blade HTTP 夹具缺少 locale，显式配置后恢复通过。实际 Artisan 路由列表 6 条，隔离根二进制 GET 与 HEAD `/up` 返回 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有基线例外）、三语站点、3 个页面锚点与 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-views/`。

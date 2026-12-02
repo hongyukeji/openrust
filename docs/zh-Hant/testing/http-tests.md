@@ -141,6 +141,17 @@ response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
     .assert_reported::<PaymentFailed>();
 ```
 
+### 檢視值與片段 {#native-view-assertions}
+
+用 `assert_view_present` 檢查傳給該檢視的值，包括明確的 null。`assert_view_where` 依閉包參數型別讀取值。這兩個斷言檢查檢視自身的繫結，包含建立器和組合器設定的資料。需要確認回應僅輸出一個具名 Blade 片段時，用 `assert_fragment_is`。
+
+```rust
+let response = app.get("/api/panel").await?;
+response.assert_view_present("item.name")
+    .assert_view_where("item.name", |name: String| name == "Ada")
+    .assert_fragment_is("left");
+```
+
 ## 設定正文擷取
 
 每個 `TestApp` 預設使用 1 MiB 正文上限與五秒擷取逾時。大回應或慢回應可透過 `with_response_capture` 覆寫，後續請求立即生效，且只影響目前測試應用。超限或逾時會丟棄正文串流，應用仍可處理後續請求。

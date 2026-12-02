@@ -63,6 +63,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 TestResponse 新入口已验证响应头、文本、Cookie、JSON 路径及跨源重定向。[响应读取](audits/00-02/lr-02-http-testing.md#响应读取与重定向目标)
 - LR-02 的会话快照、类型谓词及具名错误文案断言已验收。真实 MySQL 会话也通过浏览器重定向、闪存和隔离回归。[会话断言](audits/00-02/lr-02-http-testing.md#会话与验证错误断言)
 - LR-02 的 TestResponse 可以区分内核处理的异常和独立报告，保留错误实例和来源链。[异常断言](audits/00-02/lr-02-http-testing.md#渲染异常与报告断言)
+- LR-02 的 TestResponse 可按类型检查视图自身数据，并确认实际输出的单个 Blade 片段。真实渲染与既有共享数据断言已复验。[视图断言](audits/00-02/lr-02-http-testing.md#视图值与片段断言)
 - LR-02 的公开 `InvalidInput` 可累积字段错误并返回或随重定向闪存，已通过实际 Web、API、序列化和 Artisan 验收。[字段错误验收](audits/00-02/lr-02-validation.md#可累积字段错误与显式重定向)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)

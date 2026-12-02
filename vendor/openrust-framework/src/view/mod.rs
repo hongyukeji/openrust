@@ -92,10 +92,18 @@ pub(crate) struct RenderedView {
     pub(crate) name: String,
     pub(crate) data: ViewData,
     pub(crate) source_path: PathBuf,
+    pub(crate) fragment: Option<String>,
     local_bindings: Vec<String>,
 }
 
 impl RenderedView {
+    pub(crate) fn local_value(&self, key: &str) -> Option<&ViewValue> {
+        self.local_bindings
+            .iter()
+            .find(|binding| *binding == key)
+            .and_then(|binding| self.data.get(binding))
+    }
+
     pub(crate) fn diagnostic_data(&self) -> serde_json::Map<String, serde_json::Value> {
         self.local_bindings
             .iter()

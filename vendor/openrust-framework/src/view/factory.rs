@@ -491,9 +491,9 @@ impl Factory {
     ) -> ViewResult<(String, super::RenderedView)> {
         let mut context = RenderContext::new(Some(self));
         context.request = Arc::new(request);
-        let mut source_path = PathBuf::new();
+        let mut details = RenderedViewDetails::default();
         let html = super::request_data::render_scope(context.request.clone(), || {
-            self.render_view_ref(&mut view, &mut context, Some(&mut source_path))
+            self.render_view_ref(&mut view, &mut context, Some(&mut details))
         })?;
         let mut data = self.get_shared();
         if let Some(errors) = super::middleware::shared_errors() {
@@ -505,7 +505,8 @@ impl Factory {
             html,
             super::RenderedView {
                 name: view.name.into_owned(),
-                source_path,
+                source_path: details.source_path,
+                fragment: details.fragment,
                 local_bindings,
                 data,
             },
@@ -533,7 +534,7 @@ impl Factory {
         &self,
         view: &mut View,
         context: &mut RenderContext<'_>,
-        mut source_path: Option<&mut PathBuf>,
+        mut details: Option<&mut RenderedViewDetails>,
     ) -> ViewResult<String> {
         if let Some(error) = view.creation_error.take() {
             return Err(error);
@@ -549,18 +550,40 @@ impl Factory {
             Some(FragmentSelection::Named(names)) => {
                 self.call_creator(view)?;
                 let mut html = String::new();
+                let single = names.len() == 1;
                 for name in names {
                     let mut render = context.fresh_tree();
-                    let full = self.render_pass(view, &mut render, source_path.as_deref_mut())?;
-                    html.push_str(&render.fragment(&name).unwrap_or(full));
+                    let full = self.render_pass(
+                        view,
+                        &mut render,
+                        details
+                            .as_deref_mut()
+                            .map(|details| &mut details.source_path),
+                    )?;
+                    let fragment = render.fragment(&name);
+                    if single
+                        && fragment.is_some()
+                        && let Some(details) = &mut details
+                    {
+                        details.fragment = Some(name);
+                    }
+                    html.push_str(&fragment.unwrap_or(full));
                 }
                 Ok(html)
             }
             Some(FragmentSelection::All) => {
-                self.render_pass(view, context, source_path)?;
+                self.render_pass(
+                    view,
+                    context,
+                    details.map(|details| &mut details.source_path),
+                )?;
                 Ok(context.all_fragments())
             }
-            None => self.render_pass(view, context, source_path),
+            None => self.render_pass(
+                view,
+                context,
+                details.map(|details| &mut details.source_path),
+            ),
         }
     }
 
@@ -780,6 +803,12 @@ impl ContractView for View {
         };
         factory.render_view_ref(self, &mut RenderContext::new(Some(&factory)), None)
     }
+}
+
+#[derive(Default)]
+struct RenderedViewDetails {
+    source_path: PathBuf,
+    fragment: Option<String>,
 }
 
 pub(super) fn is_blade_path(path: &Path) -> bool {
