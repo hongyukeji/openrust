@@ -65,6 +65,7 @@ pub(super) enum Kind {
     Bail,
     DeclaredBail,
     DisplayLabel(String),
+    DeclaredShape(super::fluent::Shape),
     String,
     Scalar(super::scalar_rules::ScalarRule),
     NumericRule(super::numeric_rule::NumericRule),

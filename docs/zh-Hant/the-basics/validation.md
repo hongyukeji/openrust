@@ -146,6 +146,36 @@ rules.validate(&input).await?;
 
 規則依賴請求時，實作 `ValidatesRequest::fluent_rules(&self, request: &mut Request, rules: Rules)` 並回傳附加後的 `Rules`。目前的請求可用於查找路由參數和模型。既有的 `ValidatesRequest::rules` 掛鉤繼續接收 `RuleSet`。
 
+### 用 Rules 驗證巢狀物件與集合 {#fluent-collection-rules}
+
+用 `nested::<T>` 驗證物件，`each::<T>` 驗證清單中的物件，`each_value` 為每項加入規則。型別化項目規則與 `each_value` 一起執行。`keyed` 驗證映射的各項，`nullable_items` 允許項目為 null，`item_label` 設定錯誤訊息中的項目名稱。錯誤保留實際提交的清單索引或映射鍵。
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+#[openrust::input]
+struct LineItem {
+    #[validate(required, max_length(12))]
+    sku: String,
+}
+
+let rules = Rules::new()
+    .nested::<LineItem>("primary")
+    .each::<LineItem>("items")
+    .each_value("tags", [Rule::string(), Rule::max_length(20)])
+    .item_label("tags", "tag")
+    .each_value("notes", [Rule::string()])
+    .keyed("notes")
+    .nullable_items("notes");
+let input = serde_json::from_value(serde_json::json!({
+    "primary": {"sku": "A12"},
+    "items": [{"sku": "B17"}],
+    "tags": ["new"],
+    "notes": {"public": null}
+}))?;
+rules.validate(&input).await?;
+```
+
 ### 請求可以省略的欄位 {#fields-a-request-may-leave-out}
 
 部分更新使用 `Sometimes<T>`。未送出的欄位為 `Sometimes::Missing`，包括 `required` 在內的規則都會略過。送出的欄位為 `Sometimes::Present(value)`，依原本的規則驗證。

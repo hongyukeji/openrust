@@ -159,3 +159,163 @@ async fn fluent_request_rules_extend_declared_rules_over_real_http() {
         .await
         .assert_successful();
 }
+
+#[openrust::input]
+struct Line {
+    #[serde(rename = "displaySku")]
+    #[validate(required, max_length(6), label = "SKU")]
+    sku: Option<String>,
+}
+
+fn collection_rules(rules: Rules) -> Rules {
+    rules
+        .nested::<Line>("primary")
+        .each::<Line>("lines")
+        .each_value("lines", [Rule::required()])
+        .each::<Line>("translated")
+        .keyed("translated")
+        .nullable_items("translated")
+        .each_value("tags", [Rule::string().message("Invalid :attribute.")])
+        .item_label("tags", "tag")
+        .field("tags", [Rule::bail(), Rule::max_items(2)])
+        .each_value("emptyable", [Rule::string()])
+        .nullable_items("emptyable")
+        .each_value("replaced", [Rule::integer()])
+        .nested::<Line>("replaced")
+        .nested::<Line>("replaced_again")
+        .each_value("replaced_again", [Rule::integer()])
+        .each_value("kind", [Rule::string()])
+        .each_value("kind", [Rule::max_length(3)])
+}
+
+#[tokio::test]
+async fn collection_rules_use_typed_children_and_submitted_list_and_map_keys() {
+    let rules = collection_rules(Rules::new());
+    let valid = json!({
+        "primary":{"displaySku":"ABC"},
+        "lines":{"2":{"displaySku":"MT"},"8":{"displaySku":"A"}},
+        "translated":{"en":null,"pt":{"displaySku":"B"}},
+        "tags":["a","b"],
+        "emptyable":[null,"x"],
+        "replaced":{"displaySku":"B"},
+        "replaced_again":[2], "kind":["abc"]
+    });
+    rules.validate(valid.as_object().unwrap()).await.unwrap();
+    let invalid = json!({
+        "primary":true,
+        "lines":{"2":{"displaySku":""},"8":null},
+        "translated":{"en":null,"pt-BR":{"displaySku":"TOO_LONG"}},
+        "tags":[17, 19, 23],
+        "emptyable":[null, 10],
+        "replaced":{"displaySku":""},
+        "replaced_again":[2, "x"], "kind":["abcd"]
+    });
+    let Err(ValidationError::Invalid(error)) = rules.validate(invalid.as_object().unwrap()).await
+    else {
+        panic!("应返回集合和子对象错误");
+    };
+    let errors = error.errors().messages();
+    for key in [
+        "primary",
+        "lines.2.displaySku",
+        "lines.8",
+        "translated.pt-BR.displaySku",
+        "tags",
+        "emptyable.1",
+        "replaced.displaySku",
+        "replaced_again.1",
+        "kind.0",
+    ] {
+        assert!(errors.contains_key(key), "{key}: {errors:?}");
+    }
+    assert_eq!(errors.len(), 9, "{errors:?}");
+    assert!(errors["translated.pt-BR.displaySku"][0].contains("SKU"));
+    let wrong_shape =
+        json!({"lines":{"a":{"displaySku":"B"}},"translated":[{"displaySku":"A"}],"tags":[1]});
+    let Err(ValidationError::Invalid(error)) =
+        rules.validate(wrong_shape.as_object().unwrap()).await
+    else {
+        panic!("应验证集合形状");
+    };
+    let errors = error.errors().messages();
+    assert_eq!(errors["tags.0"], ["Invalid tag."]);
+    assert!(errors.contains_key("lines") && errors.contains_key("translated"));
+    let misconfigured = Rules::new().nullable_items("tags");
+    assert!(matches!(
+        misconfigured.validate(valid.as_object().unwrap()).await,
+        Err(ValidationError::InvalidRule)
+    ));
+}
+
+#[openrust::input]
+struct ImportItems {
+    source: String,
+}
+
+impl ValidatesRequest for ImportItems {
+    async fn authorize(_: &mut Request) -> Result<bool, HttpError> {
+        Ok(true)
+    }
+
+    async fn fluent_rules(&self, _: &mut Request, rules: Rules) -> Result<Rules, HttpError> {
+        Ok(collection_rules(rules))
+    }
+}
+
+async fn import(Valid(input): Valid<ImportItems>) -> String {
+    input.source
+}
+
+#[tokio::test]
+async fn collection_rule_extensions_apply_over_real_http() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|router: &mut Router| {
+            router.post("/import", import)?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    let mut kernel = app.http_kernel();
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/api/import", listener.local_addr().unwrap());
+    let kernel = Arc::new(kernel);
+    let router = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(5))
+        .no_proxy()
+        .build()
+        .unwrap();
+    let post = || client.post(&url).header("accept", "application/json");
+    let valid = json!({"source":"http","lines":[{"displaySku":"A"}],"tags":["t"]});
+    assert_eq!(post().json(&valid).send().await.unwrap().status(), 200);
+    assert_eq!(
+        post()
+            .form(&[
+                ("source", "http"),
+                ("lines[2][displaySku]", "A"),
+                ("tags[]", "t")
+            ])
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        200
+    );
+    let invalid =
+        json!({"source":"http","lines":[{"displaySku":""}],"translated":{"en":7},"tags":[1]});
+    let response = post().json(&invalid).send().await.unwrap();
+    let status = response.status();
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(status, 422, "{body}");
+    for key in ["lines.0.displaySku", "translated.en", "tags.0"] {
+        assert!(body["errors"][key].is_array(), "{key}: {body}");
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    app.artisan(["route:list", "--json"])
+        .await
+        .assert_successful();
+}

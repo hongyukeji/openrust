@@ -543,7 +543,10 @@ impl Validator {
             let bail_descendants = contains(rules, |rule| matches!(rule, Kind::DeclaredBail));
             let sometimes = flags.sometimes;
             let presence_rules = contains(rules, |rule| {
-                matches!(rule, Kind::Exists(_) | Kind::Unique(_))
+                matches!(
+                    rule,
+                    Kind::Exists(_) | Kind::Unique(_) | Kind::DeclaredShape(_)
+                )
             });
             let segments = path::parse(declaration)?;
             let wildcard = presence_rules
@@ -1197,6 +1200,9 @@ impl Validator {
     ) -> ValidationResult<Vec<RuleFailure>> {
         let nullable = flags.nullable;
         let (pattern, attribute) = attribute;
+        if let Kind::DeclaredShape(shape) = rule {
+            return Ok(shape.failure(value, nullable).into_iter().collect());
+        }
         if let Kind::Custom(rule) = rule
             && rule.is_implicit()
         {

@@ -146,6 +146,36 @@ rules.validate(&input).await?;
 
 For request-dependent rules, implement `ValidatesRequest::fluent_rules(&self, request: &mut Request, rules: Rules)` and return the extended `Rules`. The current request remains available to look up route parameters and models. The existing `ValidatesRequest::rules` hook continues to accept `RuleSet`.
 
+### Nested objects and collections with Rules {#fluent-collection-rules}
+
+Use `nested::<T>` for an object, `each::<T>` for objects in a list, and `each_value` for rules on each entry. The typed item rules and `each_value` run together. Use `keyed` to validate the entries of a map, `nullable_items` to allow null entries, and `item_label` to name an entry in error messages. Errors retain the submitted list index or map key.
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+#[openrust::input]
+struct LineItem {
+    #[validate(required, max_length(12))]
+    sku: String,
+}
+
+let rules = Rules::new()
+    .nested::<LineItem>("primary")
+    .each::<LineItem>("items")
+    .each_value("tags", [Rule::string(), Rule::max_length(20)])
+    .item_label("tags", "tag")
+    .each_value("notes", [Rule::string()])
+    .keyed("notes")
+    .nullable_items("notes");
+let input = serde_json::from_value(serde_json::json!({
+    "primary": {"sku": "A12"},
+    "items": [{"sku": "B17"}],
+    "tags": ["new"],
+    "notes": {"public": null}
+}))?;
+rules.validate(&input).await?;
+```
+
 ### Fields a request may leave out {#fields-a-request-may-leave-out}
 
 Use `Sometimes<T>` for partial updates. If a field is left out, it is `Sometimes::Missing` and its rules are skipped, including `required`. A submitted field is `Sometimes::Present(value)`; its rules run normally.
