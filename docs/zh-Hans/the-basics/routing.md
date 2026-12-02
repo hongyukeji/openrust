@@ -178,6 +178,30 @@ curl -i -H 'Accept: application/json' http://localhost:8000/up
 
 必填参数写成 `{id}`，末尾的可选参数写成 `{id?}`，默认值用 `defaults` 设置。参数不符合约束时，继续匹配其他路由，均未匹配则返回 404。
 
+异步处理器可以通过 `Params<T>` 接收类型化路由参数，Prelude 也导出了此类型。单参数可使用一个值，多参数可使用元组，按域名参数、路径参数的顺序读取，也可以使用可反序列化的具名结构体。可选段用 `Option<T>` 表示。
+
+```rust
+use openrust::prelude::*;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct ArchiveParams {
+    year: u16,
+    month: Option<u8>,
+}
+
+async fn archive(Params(params): Params<ArchiveParams>) -> String {
+    format!("{}:{:?}", params.year, params.month)
+}
+
+fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.get("/archive/{year}/{month?}", archive)?;
+    Ok(())
+}
+```
+
+值无法解析时，直接返回 404。处理器声明与路由不匹配时返回 500，例如用单个值接收两个参数，或缺少必需参数。如果处理器已有请求对象，可用 `request.route_as::<T>("year")?` 读取单个参数，错误处理规则相同。
+
 ## 路由分组
 
 分组共享 URI 前缀、名称前缀、域名、中间件和约束。域名限定路由应先于相同路径的不限域名路由注册。域名和路径的占位符都可以通过 `request.route` 读取。

@@ -9,6 +9,8 @@ pub mod events;
 mod form_request_handler;
 pub mod middleware;
 mod model_response;
+pub(crate) mod params;
+mod params_de;
 mod redirector;
 mod resource;
 mod response_output;
@@ -32,6 +34,7 @@ pub use middleware::MiddlewareEntry;
 #[doc(hidden)]
 pub use model_response::ModelResponse;
 pub use openrust_routing_macros::controller;
+pub use params::Params;
 pub(crate) use resource::ResourceKind;
 pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
 pub use route::{Route, RouteMetadata};

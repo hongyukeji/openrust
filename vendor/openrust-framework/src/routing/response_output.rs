@@ -6,7 +6,7 @@ use std::{
 
 use axum::body::Bytes;
 use http::Response as NativeResponse;
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
 use crate::{
@@ -19,13 +19,16 @@ use crate::{
     support::{Collection, Fluent, Stringable},
 };
 
-use super::IntoRouteHandler;
+use super::{IntoRouteHandler, Params};
 
 #[doc(hidden)]
 pub struct AdaptedResponse;
 
 #[doc(hidden)]
 pub struct InjectedResponse;
+
+#[doc(hidden)]
+pub struct ParameterResponse;
 
 // Keeps fallible borrowed handlers returning Response on their original path.
 trait DirectOutput: Responsable {}
@@ -107,6 +110,41 @@ where
 {
     fn into_route_handler(self) -> Arc<dyn Handler> {
         Arc::new(OutputHandler(self))
+    }
+}
+
+struct ParameterOutputHandler<F, T>(F, PhantomData<fn() -> T>);
+
+impl<F, Fut, T, P> IntoRouteHandler<(ParameterResponse, P, Fut, T)> for F
+where
+    F: Fn(Params<P>) -> Fut + Send + Sync + 'static,
+    Fut: Future<Output = T> + Send,
+    T: Output,
+    P: DeserializeOwned + Send + 'static,
+{
+    fn into_route_handler(self) -> Arc<dyn Handler> {
+        Arc::new(ParameterOutputHandler(self, PhantomData))
+    }
+}
+
+impl<F, Fut, T, P> Handler for ParameterOutputHandler<F, P>
+where
+    F: Fn(Params<P>) -> Fut + Send + Sync,
+    Fut: Future<Output = T> + Send,
+    T: Output,
+    P: DeserializeOwned + Send,
+{
+    fn handle<'a>(
+        &'a self,
+        request: &'a mut Request,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async {
+            let parameters = Params::<P>::extract(request.parts())?;
+            let output = request
+                .with_container(async { (self.0)(parameters).await })
+                .await;
+            output.respond(request).await
+        })
     }
 }
 

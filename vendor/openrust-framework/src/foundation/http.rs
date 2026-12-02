@@ -428,7 +428,7 @@ impl http::Kernel for Kernel {
                 crate::auth::reset_request(request);
                 #[cfg(feature = "sanctum")]
                 crate::auth::AuthManager::apply_test_identity(request);
-                request.set_route_parameters(Vec::new());
+                request.set_route_parameters(None);
                 request.route_terminators.clear();
                 request.matched_route = false;
                 let attributes = request.attributes().clone();

@@ -5406,6 +5406,35 @@ License 3.01 reproduced above. The HTML401 entity-name set is generated from
 PHP's standard translation table; named character values reuse web_atoms.
 
 
+## Rust routing parameter deserialization
+
+`vendor/openrust-framework/src/routing/params_de.rs` adapts the parameter
+deserializer from Laravel Rust Framework v0.1.3
+(commit `7837d40d8508957fd0e48a25d0087c851095fcc9`).
+
+The MIT License (MIT)
+
+Copyright (c) Laravel Holdings Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
 ## Translation resource notices
 
 Translation resources retain the complete MIT notice below. Detailed source provenance is maintained in project reference records.

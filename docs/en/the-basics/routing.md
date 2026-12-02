@@ -178,6 +178,30 @@ After boot, `get_cached_routes_path()` returns the resolved path and `routes_are
 
 Use `{id}` for a required parameter or `{id?}` for a trailing optional parameter. Set defaults with `defaults`. A parameter that fails a route constraint falls through to other routes or returns 404.
 
+An async handler can receive typed route parameters as `Params<T>`, also available from the prelude. Use a scalar for one parameter, a tuple for domain parameters followed by path parameters, or a deserializable struct for named values. Use `Option<T>` for absent optional segments.
+
+```rust
+use openrust::prelude::*;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct ArchiveParams {
+    year: u16,
+    month: Option<u8>,
+}
+
+async fn archive(Params(params): Params<ArchiveParams>) -> String {
+    format!("{}:{:?}", params.year, params.month)
+}
+
+fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.get("/archive/{year}/{month?}", archive)?;
+    Ok(())
+}
+```
+
+A value that cannot be parsed returns 404 before the handler runs. A declaration that does not fit the route, such as one scalar for two parameters or a missing required parameter, returns 500. In a handler that already has a request, use `request.route_as::<T>("year")?` to read one parameter with the same error handling.
+
 ## Route Groups
 
 Groups share URI prefixes, name prefixes, domains, middleware and constraints. Register specific domain routes before a host-independent route with the same path. A domain placeholder is available through `request.route`, just like a path placeholder.

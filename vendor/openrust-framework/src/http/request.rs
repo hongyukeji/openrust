@@ -11,7 +11,7 @@ use crate::{
     routing::binding::{BindingPlan, RouteModels},
 };
 
-use super::{Body, HeaderMap, Method, RequestParts, Uri};
+use super::{Body, HeaderMap, HttpError, Method, RequestParts, Uri};
 
 mod content_types;
 pub(crate) mod context;
@@ -556,6 +556,42 @@ impl Request {
             .map(|(_, value)| value.as_str())
     }
 
+    /// 读取并解析当前路由的单个域名或路径参数。
+    ///
+    /// 缺失的可选参数可用 `Option<T>` 读取。参数值不合法时返回 404。
+    /// 在匹配路由前调用，或将缺失参数声明为必填类型时，返回 500。
+    pub fn route_as<T: serde::de::DeserializeOwned>(&self, name: &str) -> Result<T, HttpError> {
+        use crate::routing::params::{MatchedParameters, parameter_error, parse};
+
+        let parse_parameter = |parameters: &[(String, String)]| {
+            parse(parameters, |error| {
+                if parameters.is_empty() {
+                    format!("路由没有参数 `{name}`，可选参数请使用 Option")
+                } else {
+                    format!(
+                        "路由参数 `{name}` 与 {} 不匹配：{error}",
+                        std::any::type_name::<T>()
+                    )
+                }
+            })
+        };
+
+        if let Some(route) = self.custom_resolved_route() {
+            let parameter = route
+                .parameters
+                .get_key_value(name)
+                .map(|(name, value)| (name.clone(), value.clone()));
+            return parse_parameter(parameter.as_slice());
+        }
+        let matched = self
+            .extensions()
+            .get::<MatchedParameters>()
+            .ok_or_else(|| parameter_error(format!("尚未匹配路由，无法读取参数 `{name}`")))?;
+        let parameter = matched.0.iter().find(|(key, _)| key == name);
+        let parameters = parameter.map_or(&[][..], std::slice::from_ref);
+        parse_parameter(parameters)
+    }
+
     pub(crate) fn route_parameters(&self) -> &[(String, String)] {
         &self.route_parameters
     }
@@ -571,8 +607,22 @@ impl Request {
         self.route_models.get(name)
     }
 
-    pub(crate) fn set_route_parameters(&mut self, parameters: Vec<(String, String)>) {
-        self.route_parameters = parameters.into();
+    pub(crate) fn set_route_parameters(&mut self, parameters: Option<Vec<(String, String)>>) {
+        use crate::routing::params::MatchedParameters;
+
+        self.route_parameters = match parameters {
+            Some(parameters) => {
+                let parameters = context::RouteParameters::from(parameters);
+                self.parts
+                    .extensions
+                    .insert(MatchedParameters(parameters.clone()));
+                parameters
+            }
+            None => {
+                self.parts.extensions.remove::<MatchedParameters>();
+                Arc::default()
+            }
+        };
         self.route_models.clear();
         self.binding_plan = BindingPlan::default();
         context::set_parameters(&self.attributes, &self.route_parameters);

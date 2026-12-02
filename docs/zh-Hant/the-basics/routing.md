@@ -178,6 +178,30 @@ curl -i -H 'Accept: application/json' http://localhost:8000/up
 
 必要參數寫成 `{id}`，尾端的選用參數寫成 `{id?}`，預設值使用 `defaults` 設定。參數未符合限制時，繼續比對其他路由，均未比對成功則回傳 404。
 
+非同步處理器可以透過 `Params<T>` 接收型別化路由參數，Prelude 也匯出了此型別。單一參數可使用一個值，多個參數可使用元組，依網域參數及路徑參數的順序讀取，也可以使用可反序列化的具名結構。選用區段用 `Option<T>` 表示。
+
+```rust
+use openrust::prelude::*;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct ArchiveParams {
+    year: u16,
+    month: Option<u8>,
+}
+
+async fn archive(Params(params): Params<ArchiveParams>) -> String {
+    format!("{}:{:?}", params.year, params.month)
+}
+
+fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.get("/archive/{year}/{month?}", archive)?;
+    Ok(())
+}
+```
+
+值無法解析時，直接回傳 404。處理器宣告與路由不符時回傳 500，例如用單一值接收兩個參數，或缺少必要參數。如果處理器已有請求物件，可用 `request.route_as::<T>("year")?` 讀取單一參數，錯誤處理規則相同。
+
 ## 路由群組
 
 群組共用 URI 前綴、名稱前綴、網域、中介層和限制。限定網域的路由應先於相同路徑的不限網域路由註冊。網域與路徑的預留位置都可透過 `request.route` 讀取。

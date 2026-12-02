@@ -640,7 +640,7 @@ impl Router {
 
     pub async fn dispatch(&self, request: &mut Request) -> Result<Response, HttpError> {
         self.prepare_streaming_body(request);
-        request.set_route_parameters(Vec::new());
+        request.set_route_parameters(None);
         request.route_terminators.clear();
         request.extensions_mut().remove::<super::RouteMetadata>();
         request.matched_route = false;
@@ -827,7 +827,7 @@ impl Router {
         }
         request.session_block = route.session_block;
         let plan = route.binding_plan(&self.bindings, &parameters);
-        request.set_route_parameters(parameters);
+        request.set_route_parameters(Some(parameters));
         request.binding_plan = plan;
         let resolved;
         let middleware = if let Some(stack) = &route.resolved_middleware {

@@ -59,3 +59,11 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 以 `16f038e82` 为父快照。实际 TCP 通过 SQLite 与 MySQL 8.4.13，在 Artisan `route:cache` 后验证父子匹配返回 200、错误父模型返回 404，以及子组关闭父作用域、单条路由双向覆盖和同级路由隔离。SQLite 基础命令中的 MySQL 测试由无凭据条件跳过其实际场景。随后 `tests/mysql_acceptance.py` 注入独占数据库，严格要求实际 MySQL 路径，独立一项通过。框架另两项 TCP 路由及缓存回退通过。MySQL 专用容器按本批标签复查已删除。日志位于 `target/tmp/lr02-route-group-binding/{sqlite,mysql,docs,clippy}.log`。
 
 定向 Clippy、范围格式、三语内容、站点及浏览器均通过。移除隔离站点生成目录约 90 MiB，保留验收日志、源码和复用缓存。
+
+## 类型化路由参数
+
+固定依据为 [`Params`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/params.rs) 与 [`Request::route_as`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/request.rs)。公开 `routing::Params<T>` 和 Prelude 支持单个值、元组及具名结构体。域名参数先于路径参数。可选段可读为 `None`。转换失败返回 404，处理器的参数声明错误返回 500。请求具名读取也保留现有自定义路由解析器。Serde 反序列化复用固定 Rust 上游，原始来源与 MIT 声明列入 `THIRD_PARTY_NOTICES.md`。旧版未找到对应的公开 `Params` 或 `route_as`。
+
+匹配参数使用已有 Arc 共享给请求部件，分发前清除。OpenRust 的 `Router` 和 `Route` Facade 注册接受单个 `Params<T>` 的异步处理器，直接调用应用的响应和异常管线。原生部件的 `FromRequestParts` 由同一解析器处理。其他抽取器与 Params 的多参数组合、固定上游的类型化 CurrentRoute、通配符和路由优先级继续独立核对。
+
+以 `648cb5951` 为父快照。首次测试夹具在持有非 Sync 请求引用的异步块中编译失败，改为移动已有的可变借用。首次 TCP 应用缺少应用配置，补齐独占夹具配置后通过。最终两项专项、两项 TCP 路由回归通过，专项覆盖三语示例、域名及路径参数顺序、可选段、404、500、无有效路由、Facade 登记以及真实 Artisan 路由清单。请求门面 11 项和 Eloquent SQLite 实际 TCP 回归通过。回归命令未提供 MySQL URL，该条按自身条件未执行实际数据库路径。定向 Clippy、范围格式、文档内容、三语站点和浏览器检查通过。证据为 `target/tmp/lr02-routing-params/{tests,tests-v2,tests-v3,regression,clippy,docs}.log`。隔离站点生成目录约 90 MiB 已清理。
