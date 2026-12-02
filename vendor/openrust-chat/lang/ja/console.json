@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "指定したユーザーにプラットフォームメッセージを送信",
+      "arguments": {
+        "user": "受信者のユーザー ID",
+        "message": "メッセージ本文"
+      }
+    },
+    "chat:send-all": {
+      "description": "すべてのユーザーにお知らせを公開",
+      "arguments": {
+        "message": "メッセージ本文"
+      }
+    }
+  }
+}

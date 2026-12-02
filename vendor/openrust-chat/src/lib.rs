@@ -7,12 +7,15 @@ use openrust::{
     http::{HeaderMap, HttpError, HttpFuture, Request, Response, StatusCode, abort},
     routing::{RedirectOptions, RoutingError, UrlError},
     support::facades::{
-        Artisan as ArtisanFacade, Broadcast, Config, Date, Db, Redirect, Route, Session, View,
+        App, Artisan as ArtisanFacade, Broadcast, Config, Date, Db, Redirect, Route, Session, View,
     },
     support::{ProviderResult, ServiceProvider},
     view::ViewData,
 };
 use serde_json::{Value as Json, json};
+
+mod localization;
+use localization::text;
 
 type Reply<'a> = HttpFuture<'a, Result<Response, HttpError>>;
 
@@ -33,6 +36,9 @@ impl ServiceProvider for ChatServiceProvider {
 }
 
 async fn boot(provider: &impl ServiceProvider, app: &Application) -> ProviderResult {
+    provider
+        .load_bundled_translations_from(app, localization::RESOURCES, localization::NAMESPACE)
+        .await?;
     use openrust::database::migrations::MigrationEntry;
     const MIGRATIONS: &[MigrationEntry] = &[MigrationEntry::new(
         "database/migrations/2026_12_01_000000_create_chat_tables.rs",
@@ -113,14 +119,14 @@ fn authorize_channel(request: &mut Request) -> Reply<'_> {
             false
         };
         if !allowed {
-            return Err(HttpError::AuthorizationDenied("无权订阅该聊天频道".into()));
+            return Err(HttpError::AuthorizationDenied(text("channel_denied", &[])?));
         }
 
         let key = Config::string("broadcasting.connections.reverb.key")?;
         let secret = Config::string("broadcasting.connections.reverb.secret")?;
         if key.is_empty() || secret.is_empty() {
             return Err(HttpError::Internal {
-                source: std::io::Error::other("缺少 Reverb 应用凭据").into(),
+                source: std::io::Error::other(text("reverb_missing", &[])?).into(),
             });
         }
         let signature = openrust_reverb::protocols::pusher::signatures::sign_channel(
@@ -177,7 +183,14 @@ fn page(request: &mut Request) -> Reply<'_> {
             }
             Err(error) => return Err(error),
         };
+        let locale = App::current_locale()?;
+        let direction = if locale.split('-').next() == Some("ar") {
+            "rtl"
+        } else {
+            "ltr"
+        };
         let data = ViewData::from_iter([
+            ("direction".into(), direction.into()),
             ("user_id".into(), user.to_string().into()),
             (
                 "csrf_token".into(),
@@ -253,23 +266,27 @@ fn query_string(request: &Request, key: &str) -> Result<String, HttpError> {
         .unwrap_or_default())
 }
 
-fn bounded_text(value: &str, limit: usize) -> Result<&str, HttpError> {
+fn bounded_text(value: &str, limit: usize) -> Option<&str> {
     let value = value.trim();
-    if value.is_empty() || value.chars().count() > limit {
-        return Err(abort(
+    (!value.is_empty() && value.chars().count() <= limit).then_some(value)
+}
+
+fn request_text(value: &str, limit: usize) -> Result<&str, HttpError> {
+    match bounded_text(value, limit) {
+        Some(value) => Ok(value),
+        None => Err(abort(
             StatusCode::UNPROCESSABLE_ENTITY,
-            format!("请输入 1 至 {limit} 个字符"),
+            text("invalid_length", &[("limit", &limit.to_string())])?,
             HeaderMap::new(),
-        ));
+        )),
     }
-    Ok(value)
 }
 
 fn create_room(request: &mut Request) -> Reply<'_> {
     Box::pin(async move {
         current_user(request).await?;
         let input = request.get_payload().await?;
-        let name = bounded_text(input["name"].as_str().unwrap_or_default(), 80)?;
+        let name = request_text(input["name"].as_str().unwrap_or_default(), 80)?;
         let id = Db::table("chat_rooms")?
             .insert_get_id([("name".into(), Value::from(name))].into())
             .await?;
@@ -285,7 +302,7 @@ fn field_value(value: &Value) -> Result<String, HttpError> {
         Value::Integer(value) => Ok(value.to_string()),
         Value::Unsigned(value) => Ok(value.to_string()),
         _ => Err(HttpError::Internal {
-            source: std::io::Error::other("消息记录标识无效").into(),
+            source: std::io::Error::other(text("invalid_record", &[])?).into(),
         }),
     }
 }
@@ -410,7 +427,7 @@ fn send(request: &mut Request) -> Reply<'_> {
             return Err(HttpError::NotFound);
         }
         let input = request.get_payload().await?;
-        let body = bounded_text(input["body"].as_str().unwrap_or_default(), 2000)?;
+        let body = request_text(input["body"].as_str().unwrap_or_default(), 2000)?;
         Response::json(
             StatusCode::CREATED,
             store_message(conversation, Some(user), body).await?,
@@ -464,13 +481,11 @@ async fn store_message(
 
 fn register_command() -> Result<(), ConsoleError> {
     ArtisanFacade::add(Box::new(PlatformMessage::new(
-        clap::Command::new("chat:send")
-            .about("向指定用户发送平台消息")
-            .arg(clap::Arg::new("user").required(true)),
+        clap::Command::new("chat:send").arg(clap::Arg::new("user").required(true)),
         false,
     )))?;
     ArtisanFacade::add(Box::new(PlatformMessage::new(
-        clap::Command::new("chat:send-all").about("向所有用户发布平台公告"),
+        clap::Command::new("chat:send-all"),
         true,
     )))
 }
@@ -485,7 +500,8 @@ impl PlatformMessage {
         Self {
             definition: CommandDefinition::new(
                 command.arg(clap::Arg::new("message").required(true)),
-            ),
+            )
+            .with_help_namespace(localization::NAMESPACE),
             announcement,
         }
     }
@@ -509,25 +525,39 @@ impl Command for PlatformMessage {
                 let user = input
                     .argument("user")
                     .and_then(|id| id.as_str().and_then(parse_id))
-                    .ok_or_else(|| ConsoleError::new("请输入有效的用户 ID"))?;
+                    .ok_or_else(|| console_error("invalid_user"))?;
                 require_record("users", user)
                     .await
-                    .map_err(|_| ConsoleError::new("无法读取指定用户"))?;
+                    .map_err(|_| console_error("read_user"))?;
                 Conversation::Platform(user)
             };
             let message = input.argument("message").unwrap_or_default();
-            let body = bounded_text(message.as_str().unwrap_or_default(), 2000)
-                .map_err(|_| ConsoleError::new("请输入 1 至 2000 个字符的消息"))?;
+            let Some(body) = bounded_text(message.as_str().unwrap_or_default(), 2000) else {
+                let message = text("invalid_length", &[("limit", "2000")])
+                    .map_err(ConsoleError::from_source)?;
+                return Err(ConsoleError::new(message));
+            };
             let message = store_message(conversation, None, body)
                 .await
                 .map_err(|error| ConsoleError::new(error.to_string()))?;
             let id = message["id"].as_str().unwrap_or_default();
-            if message["realtime"] == true {
-                output.info(&format!("平台消息 {id} 已保存并广播"));
+            let realtime = message["realtime"] == true;
+            let key = if realtime {
+                "saved_broadcast"
             } else {
-                output.comment(&format!("平台消息 {id} 已保存，可从历史读取"));
+                "saved_history"
+            };
+            let message = text(key, &[("id", id)]).map_err(ConsoleError::from_source)?;
+            if realtime {
+                output.info(&message);
+            } else {
+                output.comment(&message);
             }
             Ok(0)
         })
     }
+}
+
+fn console_error(key: &str) -> ConsoleError {
+    text(key, &[]).map_or_else(ConsoleError::from_source, ConsoleError::new)
 }

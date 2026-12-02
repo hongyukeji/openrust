@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "Kirim pesan platform kepada pengguna tertentu",
+      "arguments": {
+        "user": "ID pengguna penerima",
+        "message": "Teks pesan"
+      }
+    },
+    "chat:send-all": {
+      "description": "Terbitkan pengumuman untuk semua pengguna",
+      "arguments": {
+        "message": "Teks pesan"
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "Enviar un mensaje de la plataforma a un usuario concreto",
+      "arguments": {
+        "user": "ID de usuario del destinatario",
+        "message": "Texto del mensaje"
+      }
+    },
+    "chat:send-all": {
+      "description": "Publicar un anuncio para todos los usuarios",
+      "arguments": {
+        "message": "Texto del mensaje"
+      }
+    }
+  }
+}

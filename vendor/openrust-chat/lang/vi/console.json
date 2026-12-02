@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "Gửi tin nhắn từ nền tảng đến một người dùng cụ thể",
+      "arguments": {
+        "user": "ID người dùng nhận tin",
+        "message": "Nội dung tin nhắn"
+      }
+    },
+    "chat:send-all": {
+      "description": "Đăng thông báo cho tất cả người dùng",
+      "arguments": {
+        "message": "Nội dung tin nhắn"
+      }
+    }
+  }
+}

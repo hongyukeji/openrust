@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "Eine Plattformnachricht an einen bestimmten Benutzer senden",
+      "arguments": {
+        "user": "Benutzer-ID des Empfängers",
+        "message": "Nachrichtentext"
+      }
+    },
+    "chat:send-all": {
+      "description": "Eine Ankündigung für alle Benutzer veröffentlichen",
+      "arguments": {
+        "message": "Nachrichtentext"
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "Een platformbericht naar een specifieke gebruiker sturen",
+      "arguments": {
+        "user": "Gebruikers-ID van de ontvanger",
+        "message": "Berichttekst"
+      }
+    },
+    "chat:send-all": {
+      "description": "Een aankondiging voor alle gebruikers publiceren",
+      "arguments": {
+        "message": "Berichttekst"
+      }
+    }
+  }
+}

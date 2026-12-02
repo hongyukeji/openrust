@@ -19,3 +19,5 @@
 | `POST /chat/broadcasting/auth` | 为已登录用户签发对应聊天私有频道的订阅授权 |
 
 写入及频道授权请求使用会话和 CSRF 令牌。页面嵌入的客户端来自 [pusher-js v8.6.0](https://github.com/pusher/pusher-js/tree/v8.6.0)，许可证随客户端保存在包资源中。
+
+聊天室界面、实时状态、请求提示和 Artisan 命令使用应用当前语言，随包提供 18 种译文。应用可通过 `lang/vendor/chat/<locale>/messages.json` 和 `console.json` 覆盖对应文案。消息正文、房间名和用户名按原文显示。

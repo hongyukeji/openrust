@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "지정한 사용자에게 플랫폼 메시지 보내기",
+      "arguments": {
+        "user": "받는 사람의 사용자 ID",
+        "message": "메시지 본문"
+      }
+    },
+    "chat:send-all": {
+      "description": "모든 사용자에게 공지 게시",
+      "arguments": {
+        "message": "메시지 본문"
+      }
+    }
+  }
+}

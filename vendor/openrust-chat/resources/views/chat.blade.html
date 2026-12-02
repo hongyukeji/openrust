@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="zh-Hans">
+<html lang="{{ app()->currentLocale() }}" dir="{{ $direction }}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>聊天室</title>
+<title>{{ __('chat::messages.title') }}</title>
 <style>
   :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; background: #edf3f5; color: #172f39; }
   * { box-sizing: border-box; }
@@ -39,33 +39,49 @@
       data-broadcast-auth="{{ route('chat.broadcasting.auth') }}"
       data-message-history="{{ route('chat.messages.index', ['kind' => '__chat_kind__', 'id' => '__chat_id__']) }}"
       data-message-send="{{ route('chat.messages.store', ['kind' => '__chat_kind__', 'id' => '__chat_id__']) }}">
-<header><h1>聊天室</h1><span id="connection" role="status">正在连接</span></header>
+<header><h1>{{ __('chat::messages.title') }}</h1><span id="connection" role="status">{{ __('chat::messages.connecting') }}</span></header>
 <main>
   <aside>
-    <button id="platform" type="button">平台消息</button>
-    <button id="announcements" type="button" data-chat="announcement:all">平台公告</button>
-    <h2>房间</h2>
-    <form id="create-room"><input name="name" aria-label="房间名称" placeholder="新房间名称" maxlength="80" required><button type="submit">创建</button></form>
+    <button id="platform" type="button">{{ __('chat::messages.platform') }}</button>
+    <button id="announcements" type="button" data-chat="announcement:all">{{ __('chat::messages.announcements') }}</button>
+    <h2>{{ __('chat::messages.rooms') }}</h2>
+    <form id="create-room"><input name="name" aria-label="{{ __('chat::messages.room_name') }}" placeholder="{{ __('chat::messages.new_room') }}" maxlength="80" required><button type="submit">{{ __('chat::messages.create') }}</button></form>
     <ul id="rooms"></ul>
-    <h2>私信</h2>
-    <form id="search"><input name="q" aria-label="搜索用户或房间" placeholder="搜索用户或房间" maxlength="80"><button type="submit">搜索</button></form>
+    <h2>{{ __('chat::messages.direct') }}</h2>
+    <form id="search"><input name="q" aria-label="{{ __('chat::messages.search') }}" placeholder="{{ __('chat::messages.search') }}" maxlength="80"><button type="submit">{{ __('chat::messages.search_action') }}</button></form>
     <ul id="users"></ul>
   </aside>
   <section>
-    <div class="toolbar"><h2 id="title">平台消息</h2><button id="older" type="button" hidden>更早的消息</button></div>
-    <ol id="messages" aria-label="消息列表"></ol>
+    <div class="toolbar"><h2 id="title">{{ __('chat::messages.platform') }}</h2><button id="older" type="button" hidden>{{ __('chat::messages.older') }}</button></div>
+    <ol id="messages" aria-label="{{ __('chat::messages.messages') }}"></ol>
     <form id="compose" hidden>
       <input type="hidden" name="_token" value="{{ $csrf_token }}">
-      <textarea name="body" aria-label="消息内容" placeholder="输入消息" rows="2" maxlength="2000" required></textarea>
-      <button type="submit">发送</button>
+      <textarea name="body" aria-label="{{ __('chat::messages.message_body') }}" placeholder="{{ __('chat::messages.enter_message') }}" rows="2" maxlength="2000" required></textarea>
+      <button type="submit">{{ __('chat::messages.send') }}</button>
     </form>
     <p id="error" role="status"></p>
   </section>
 </main>
 <script src="{{ route('chat.client') }}" integrity="sha384-yz6oLe92Sren05O3WPhu8DK05E9PEkh7kTQJ819acmwKwcCMwJXGu9Kta5wYhfaJ"></script>
+<template id="chat-strings"
+  data-platform="{{ __('chat::messages.platform') }}"
+  data-announcements="{{ __('chat::messages.announcements') }}"
+  data-expired="{{ __('chat::messages.expired') }}"
+  data-request-failed="{{ __('chat::messages.request_failed') }}"
+  data-self="{{ __('chat::messages.self') }}"
+  data-user="{{ __('chat::messages.user') }}"
+  data-platform-author="{{ __('chat::messages.platform_author') }}"
+  data-connected="{{ __('chat::messages.connected') }}"
+  data-reconnecting="{{ __('chat::messages.reconnecting') }}"
+  data-new-message="{{ __('chat::messages.new_message') }}"
+  data-new-direct="{{ __('chat::messages.new_direct') }}"
+  data-new-announcement="{{ __('chat::messages.new_announcement') }}"
+  data-polling="{{ __('chat::messages.polling') }}"></template>
 <script>
   const byId = (id) => document.getElementById(id);
   const { user, key, host, port, path, directory: directoryUrl, createRoom, broadcastAuth, messageHistory, messageSend } = document.body.dataset;
+  const strings = byId("chat-strings").dataset;
+  const dates = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "short", timeStyle: "medium" });
   const composer = byId("compose");
   const messages = byId("messages");
   const csrf = composer.elements._token.value;
@@ -87,8 +103,8 @@
       options.body = JSON.stringify(data);
     }
     const response = await fetch(url, options);
-    if (response.status === 401) throw new Error("会话已过期，请重新登录。");
-    if (!response.ok) throw new Error("请求失败，请重试。");
+    if (response.status === 401) throw new Error(strings.expired);
+    if (!response.ok) throw new Error(strings.requestFailed);
     return response.json();
   }
 
@@ -102,10 +118,11 @@
       if (rendered.has(message.id)) continue;
       const item = document.createElement("li");
       item.className = message.sender_id === user ? "message mine" : "message";
-      const author = message.sender_id === user ? "我" : labels.get(message.sender_id) || (message.sender_id ? "用户 " + message.sender_id : "平台");
+      const author = message.sender_id === user ? strings.self : labels.get(message.sender_id) || (message.sender_id ? strings.user.replace(":id", () => message.sender_id) : strings.platformAuthor);
       const meta = document.createElement("small");
-      meta.textContent = author + " · " + new Date(message.sent_at).toLocaleString();
+      meta.textContent = author + " · " + dates.format(new Date(message.sent_at));
       const body = document.createElement("p");
+      body.dir = "auto";
       body.textContent = message.body;
       item.append(meta, body);
       fragment.append(item);
@@ -152,7 +169,7 @@
     byId("title").textContent = name;
     byId("error").textContent = "";
     composer.hidden = kind === "platform" || kind === "announcement";
-    if (kind === "announcement") byId("announcements").textContent = "平台公告";
+    if (kind === "announcement") byId("announcements").textContent = strings.announcements;
     for (const button of document.querySelectorAll("[data-chat]")) {
       button.setAttribute("aria-current", String(button.dataset.chat === kind + ":" + id));
     }
@@ -216,8 +233,8 @@
   });
   submit(byId("search"), async (data) => directory(data.get("q")));
   byId("platform").dataset.chat = "platform:" + user;
-  byId("platform").addEventListener("click", () => show("platform", user, "平台消息"));
-  byId("announcements").addEventListener("click", () => show("announcement", "all", "平台公告"));
+  byId("platform").addEventListener("click", () => show("platform", user, strings.platform));
+  byId("announcements").addEventListener("click", () => show("announcement", "all", strings.announcements));
   byId("older").addEventListener("click", () => loadHistory(true).catch(report));
 
   if (key && window.Pusher) {
@@ -232,15 +249,15 @@
       channelAuthorization: { endpoint: broadcastAuth, headers: { "X-CSRF-TOKEN": csrf } },
     });
     pusher.connection.bind("state_change", ({ current }) => {
-      byId("connection").textContent = current === "connected" ? "实时连接" : "正在重连 · 定时刷新";
+      byId("connection").textContent = current === "connected" ? strings.connected : strings.reconnecting;
     });
     const personal = pusher.subscribe("private-chat.users." + user);
     personal.bind("chat.message.created", (event) => {
       if (event.conversation === "platform:" + user && active.kind !== "platform") {
-        byId("platform").textContent = "平台消息 · 有新消息";
+        byId("platform").textContent = strings.newMessage;
       }
       if (event.conversation.startsWith("direct:") && !event.conversation.split(":").slice(1).includes(active.id)) {
-        byId("connection").textContent = "实时连接 · 有新私信";
+        byId("connection").textContent = strings.newDirect;
       }
       refresh();
     });
@@ -248,15 +265,15 @@
     const announcements = pusher.subscribe("private-chat.announcements");
     announcements.bind("chat.message.created", () => {
       if (active.kind === "announcement") refresh();
-      else byId("announcements").textContent = "平台公告 · 有新公告";
+      else byId("announcements").textContent = strings.newAnnouncement;
     });
     announcements.bind("pusher:subscription_succeeded", () => {
       if (active.kind === "announcement") refresh();
     });
   } else {
-    byId("connection").textContent = "定时刷新";
+    byId("connection").textContent = strings.polling;
   }
-  show("platform", user, "平台消息");
+  show("platform", user, strings.platform);
   directory().catch(report);
   setInterval(() => { if (!document.hidden) refresh(); }, 15000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });

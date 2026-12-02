@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "向指定用户发送平台消息",
+      "arguments": {
+        "user": "收件用户 ID",
+        "message": "消息正文"
+      }
+    },
+    "chat:send-all": {
+      "description": "向所有用户发布平台公告",
+      "arguments": {
+        "message": "消息正文"
+      }
+    }
+  }
+}

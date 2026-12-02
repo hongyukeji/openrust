@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "إرسال رسالة من المنصة إلى مستخدم محدد",
+      "arguments": {
+        "user": "معرّف المستخدم المستلم",
+        "message": "نص الرسالة"
+      }
+    },
+    "chat:send-all": {
+      "description": "نشر إعلان لجميع المستخدمين",
+      "arguments": {
+        "message": "نص الرسالة"
+      }
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "Belirli bir kullanıcıya platform mesajı gönder",
+      "arguments": {
+        "user": "Alıcının kullanıcı kimliği",
+        "message": "Mesaj metni"
+      }
+    },
+    "chat:send-all": {
+      "description": "Tüm kullanıcılar için duyuru yayınla",
+      "arguments": {
+        "message": "Mesaj metni"
+      }
+    }
+  }
+}

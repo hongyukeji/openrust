@@ -6,7 +6,7 @@ use openrust::{
     foundation::configuration::Routing,
     http::{HttpError, StatusCode, UserResolver},
     routing::RoutingError,
-    support::facades::{Db, Route, View},
+    support::facades::{App, Db, Lang, Route, View},
     testing::TestApp,
 };
 use openrust_chat::ChatServiceProvider;
@@ -40,6 +40,8 @@ impl Authenticatable for AnnouncementReader {
 fn register_login(path: &str) -> Result<(), RoutingError> {
     Route::get(path, || async { "登录" })?.name("login")?;
     Route::get("/chat-template", || async {
+        let locale = App::current_locale()?;
+        let direction = if locale == "ar" { "rtl" } else { "ltr" };
         Ok::<_, HttpError>(View::render_inline(
             include_str!("../resources/views/chat.blade.html"),
             &[
@@ -52,6 +54,7 @@ fn register_login(path: &str) -> Result<(), RoutingError> {
             ]
             .into_iter()
             .map(|name| (name.into(), "".into()))
+            .chain([("direction".into(), direction.into())])
             .collect(),
         )?)
     })?;
@@ -87,6 +90,15 @@ async fn send_all_persists_one_announcement_when_reverb_is_unavailable() {
     app.artisan(["migrate", "--force"])
         .await
         .assert_successful();
+    app.app().set_locale("ja").await.unwrap();
+    let help = app.artisan(["chat:send", "--help"]).await;
+    help.assert_successful();
+    assert!(
+        help.stdout
+            .contains("指定したユーザーにプラットフォームメッセージを送信"),
+        "{}",
+        help.stdout
+    );
     app.artisan(["chat:send-all", "今晚维护"])
         .await
         .assert_successful();
@@ -128,6 +140,50 @@ async fn send_all_persists_one_announcement_when_reverb_is_unavailable() {
             .assert_json_path("messages.0.body", &json!("今晚维护"))
             .assert_json_count(1, Some("messages"));
     }
+}
+
+#[tokio::test]
+async fn chat_page_renders_every_bundled_locale() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+            })
+            .with_providers(vec![Box::new(ChatServiceProvider)])
+            .with_routing(Routing::default().web(|| register_login("/login")))
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    for locale in [
+        "ar", "de", "en", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pt", "ru", "th", "tr",
+        "vi", "zh-Hans", "zh-Hant",
+    ] {
+        app.app().set_locale(locale).await.unwrap();
+        let expected: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join(format!("lang/{locale}/messages.json")),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let direction = if locale == "ar" { "rtl" } else { "ltr" };
+        let response = app.get("http://example.test/chat-template").await.unwrap();
+        response
+            .assert_ok()
+            .assert_see_html(format!("<html lang=\"{locale}\" dir=\"{direction}\">"))
+            .assert_see(expected["title"].as_str().unwrap(), true)
+            .assert_see(expected["expired"].as_str().unwrap(), true)
+            .assert_dont_see("chat::messages.", false);
+    }
+    app.app()
+        .scope(async {
+            assert_eq!(
+                Lang::get("chat::messages.title", &Default::default(), Some("sv")).unwrap(),
+                "Chat room"
+            );
+        })
+        .await;
 }
 
 #[tokio::test]

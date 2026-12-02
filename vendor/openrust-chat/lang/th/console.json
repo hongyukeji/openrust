@@ -1,0 +1,17 @@
+{
+  "commands": {
+    "chat:send": {
+      "description": "ส่งข้อความจากแพลตฟอร์มถึงผู้ใช้ที่ระบุ",
+      "arguments": {
+        "user": "ID ผู้ใช้ของผู้รับ",
+        "message": "เนื้อหาข้อความ"
+      }
+    },
+    "chat:send-all": {
+      "description": "เผยแพร่ประกาศให้ผู้ใช้ทุกคน",
+      "arguments": {
+        "message": "เนื้อหาข้อความ"
+      }
+    }
+  }
+}
