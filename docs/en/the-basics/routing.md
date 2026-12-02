@@ -105,6 +105,8 @@ Static file responses include `Last-Modified` when the file has a usable modific
 
 Use `with_routing_config(|config| ...)` on the application builder when route declarations depend on configuration supplied by service providers. The callback runs once during application boot, after providers have booted, and returns a `Routing` value. For static declarations, `with_routing(Routing::default()...)` is also available.
 
+Each call to `web`, `api`, or `routes` adds a route file in declaration order. Use `Routing::routes` for endpoints such as signed webhooks that need their own middleware. It applies no default group or API prefix. Add the endpoint's signature verification in the route file. Global middleware still runs.
+
 The `health("/up")` option in `bootstrap/app.rs` registers a health endpoint. A healthy request returns 200. The HTML page shows the application name in the title, “Application up”, and how long the request took to reach rendering. Requests expecting JSON receive `{"status":"up"}`. HEAD sends no body.
 
 The application fails to start if an application or package route registers GET or HEAD at the same path. Use a different path for the health check or the conflicting route. POST can share the health path.

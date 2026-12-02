@@ -17,12 +17,17 @@ pub(super) type ChannelRoutes = fn() -> BroadcastResult<()>;
 pub(in crate::foundation) type RoutingConfigurator =
     Box<dyn FnOnce(&dyn Repository) -> Routing + Send>;
 
+enum RouteFile {
+    Web(RouteRegistration),
+    Api(RouteRegistration),
+    Ungrouped(RouteRegistration),
+}
+
 /// Declares the application's HTTP routes, console routes and health endpoint.
 #[derive(Default)]
 pub struct Routing {
     custom: Option<CustomRoutes>,
-    web: Option<RouteRegistration>,
-    api: Option<RouteRegistration>,
+    files: Vec<RouteFile>,
     api_prefix: Option<String>,
     health: Option<String>,
     channels: Option<ChannelRoutes>,
@@ -37,13 +42,21 @@ impl Routing {
         }
     }
 
+    /// 追加一组使用 `web` 中间件的路由。
     pub fn web(mut self, register: RouteRegistration) -> Self {
-        self.web = Some(register);
+        self.files.push(RouteFile::Web(register));
         self
     }
 
+    /// 追加一组带 API 前缀和 `api` 中间件的路由。
     pub fn api(mut self, register: RouteRegistration) -> Self {
-        self.api = Some(register);
+        self.files.push(RouteFile::Api(register));
+        self
+    }
+
+    /// 追加无默认路由组和前缀的路由，可在路由文件内指定中间件。
+    pub fn routes(mut self, register: RouteRegistration) -> Self {
+        self.files.push(RouteFile::Ungrouped(register));
         self
     }
 
@@ -100,16 +113,21 @@ impl Routing {
             Some(register) => register(app)?,
             None => Router::new(),
         };
-        if let Some(register) = self.api {
-            router.group(
-                RouteGroup::new().prefix(api_prefix).middleware_name("api"),
-                |router| Route::register(router, app, register),
-            )?;
-        }
-        if let Some(register) = self.web {
-            router.group(RouteGroup::new().middleware_name("web"), |router| {
-                Route::register(router, app, register)
-            })?;
+        for file in self.files {
+            match file {
+                RouteFile::Web(register) => {
+                    router.group(RouteGroup::new().middleware_name("web"), |router| {
+                        Route::register(router, app, register)
+                    })?;
+                }
+                RouteFile::Api(register) => {
+                    router.group(
+                        RouteGroup::new().prefix(api_prefix).middleware_name("api"),
+                        |router| Route::register(router, app, register),
+                    )?;
+                }
+                RouteFile::Ungrouped(register) => Route::register(&mut router, app, register)?,
+            }
         }
         #[cfg(feature = "sanctum")]
         crate::sanctum::register_routes(app, &mut router)?;

@@ -18,8 +18,8 @@ pub(crate) fn create_application() -> Result<Application, Box<dyn Error + Send +
         .with_commands(commands::register)
         .with_routing_config(|_| {
             Routing::default()
-                .web(routes::web::register)
                 .api(routes::api::register)
+                .web(routes::web::register)
                 .commands(routes::console::register)
                 .health("/up")
         })

@@ -105,6 +105,8 @@ Route::static_disk("public")?;
 
 路由声明需要读取服务提供者设置的配置时，在应用构建器上使用 `with_routing_config(|config| ...)`。闭包在服务提供者启动后执行一次，并返回 `Routing`。静态声明可使用 `with_routing(Routing::default()...)`。
 
+`web`、`api` 和 `routes` 每次调用都会按声明顺序追加一个路由文件。签名 Webhook 等需要自行指定中间件的入口可使用 `Routing::routes`，它不附加默认路由组或 API 前缀。请在路由文件中配置端点验签。全局中间件仍会执行。
+
 `bootstrap/app.rs` 的 `health("/up")` 注册健康端点。健康时返回 200。HTML 页面的标题显示应用名称，正文显示 “Application up” 和从接收请求到渲染的耗时。期望 JSON 的请求返回 `{"status":"up"}`。HEAD 不发送正文。
 
 应用或扩展在同一路径注册 GET 或 HEAD 时，应用启动会失败。请调整健康检查或冲突路由的路径。POST 可以使用同一路径。

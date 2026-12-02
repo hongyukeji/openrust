@@ -1,6 +1,10 @@
 use openrust::{
-    contracts::http::Kernel as _, foundation::configuration::Routing, support::facades::Route,
-    testing::TestApp,
+    contracts::http::Kernel as _,
+    foundation::{BootstrapError, configuration::Routing},
+    http::{Body, StatusCode},
+    routing::RoutingError,
+    support::facades::Route,
+    testing::{TestApp, TestResponse},
 };
 use serde_json::{Value, json};
 
@@ -47,4 +51,123 @@ async fn booted_http_keeps_routes_available_to_artisan_and_another_kernel() {
     assert!(path.is_file());
     app.artisan(["route:clear"]).await.assert_successful();
     assert!(!path.exists());
+}
+
+async fn post(app: &mut TestApp, path: &str) -> TestResponse {
+    let request = axum::http::Request::post(path).body(Body::empty()).unwrap();
+    app.call(request).await.unwrap()
+}
+
+#[tokio::test]
+async fn route_files_append_in_order_and_apply_only_their_declared_group() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([
+                    (
+                        "app".into(),
+                        json!({
+                            "env": "testing", "locale": "en",
+                            "key": "base64:YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
+                        }),
+                    ),
+                    ("session".into(), json!({"driver": "array"})),
+                ]
+                .into())
+            })
+            .with_routing_config(|_| {
+                Routing::default()
+                    .web(|| {
+                        Route::post("/first-page", || "first-page")?.name("first-page")?;
+                        Ok(())
+                    })
+                    .api(|| {
+                        Route::post("/first-api", || "first-api")?.name("first-api")?;
+                        Ok(())
+                    })
+                    .routes(|| {
+                        Route::post("/callbacks/received", || "received")?.name("callback")?;
+                        Ok(())
+                    })
+                    .web(|| {
+                        Route::post("/second-page", || "second-page")?.name("second-page")?;
+                        Ok(())
+                    })
+                    .api(|| {
+                        Route::post("/second-api", || "second-api")?.name("second-api")?;
+                        Ok(())
+                    })
+                    .api_prefix("/v2/internal/")
+            })
+    })
+    .unwrap();
+
+    for page in ["/first-page", "/second-page"] {
+        assert_eq!(post(&mut app, page).await.status(), 419);
+    }
+    for (path, expected) in [
+        ("/v2/internal/first-api", "first-api"),
+        ("/v2/internal/second-api", "second-api"),
+        ("/callbacks/received", "received"),
+    ] {
+        post(&mut app, path)
+            .await
+            .assert_ok()
+            .assert_content(expected);
+    }
+    assert_eq!(
+        post(&mut app, "/v2/internal/callbacks/received")
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    let output = app
+        .artisan(["route:list", "--json", "--sort=definition"])
+        .await;
+    output.assert_successful();
+    let rows: Vec<Value> = serde_json::from_str(&output.stdout).unwrap();
+    let routes: Vec<_> = rows
+        .iter()
+        .filter_map(|route| {
+            let name = route["name"].as_str()?;
+            [
+                "first-page",
+                "first-api",
+                "callback",
+                "second-page",
+                "second-api",
+            ]
+            .contains(&name)
+            .then(|| (name, route["middleware"][0].as_str()))
+        })
+        .collect();
+    assert_eq!(
+        routes,
+        [
+            ("first-page", Some("web")),
+            ("first-api", Some("api")),
+            ("callback", None),
+            ("second-page", Some("web")),
+            ("second-api", Some("api")),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_failing_route_file_stops_later_route_registration() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(
+            Routing::default()
+                .routes(|| Err(RoutingError::MissingMethods))
+                .web(|| panic!("route registration must stop on error")),
+        )
+    })
+    .unwrap();
+    assert!(matches!(
+        app.boot().await,
+        Err(BootstrapError::RoutingFailed {
+            source: RoutingError::MissingMethods,
+        })
+    ));
 }

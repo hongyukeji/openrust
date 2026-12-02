@@ -1,0 +1,17 @@
+# LR-02 路由公开契约
+
+基准为 Laravel Rust Framework v0.1.3 `7837d40d8508957fd0e48a25d0087c851095fcc9`。沿用 LR-01 的 HTTP、Artisan 和共享路由表证据，按公开入口分批补齐。
+
+## 路由文件与默认路由组
+
+| 上游入口及行为 | 本地裁决 |
+| --- | --- |
+| `Routing::web` 与 `Routing::api` 可反复调用，按声明顺序累加 | 保留现有链式签名及组内注册方式，单槽改为同一有序列表。每个 Web 文件继承 `web`，每个 API 文件继承 `api` 与解析后的 API 前缀。 |
+| `Routing::routes` 注册没有默认组和前缀的文件 | 使用同一列表与现有 Facade 注册作用域。属于端点的中间件由文件显式注册，全局中间件仍生效。已有 `Routing::new` 允许创建自定义 Router，保留其入口与先于路由文件的装配顺序。 |
+| `with_routing` 向配置闭包提供 `Routing` 和配置，路由文件回调接收 `&mut Router` | 本地应用的 `with_routing_config` 已提供装配后的 Repository。此批保留无参文件注册及 `Result` 错误传播，显式 Router 回调的公开签名仍需逐项核对。 |
+
+默认应用明确声明原有的 API、Web 顺序。自定义应用原本依赖两组固定装配顺序时，应按所需顺序声明。重复 URI 的现行替换策略保持原行为，固定上游的重复定义错误归下一簇。套件、广播认证和健康路径保持现有应用装配顺序。
+
+固定依据为 [路由文件源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/files.rs) 和 [路由文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/routing.md#the-default-route-files)。
+
+在 macOS ARM64、Rust 1.95.0 从 `59a570473` 干净归档叠加本簇文件。隔离运行 `cargo test --offline --locked -p openrust --test route_catalog_lifecycle`，默认和 `--features sanctum` 各三项通过。HTTP 内核验收两组 Web 的 CSRF 拒绝、两组 API 的自定义前缀、无组端点的成功及错误前缀 404。实际 Artisan `route:list --json --sort=definition` 验证顺序与路由组。注册错误保留原变体，后续路由回调未执行。三语路由文档、站点及两种路径前缀的浏览器检查通过。定向 Clippy 沿用已证实的三个基线排除项。证据为 `target/tmp/lr02-route-files/{tests,sanctum,clippy,docs}.log`。
