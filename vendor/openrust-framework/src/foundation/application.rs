@@ -62,6 +62,7 @@ pub(super) struct ApplicationState {
     pub(super) lifecycle: Mutex<[Vec<LifecycleCallback>; 3]>,
     pub(super) prefer_json: AtomicBool,
     pub(super) schedule_configurators: Mutex<Vec<ScheduleConfigurator>>,
+    pub(super) service_crates: OnceLock<Vec<&'static str>>,
     public_path: RwLock<Option<PathBuf>>,
     paths: Arc<super::Paths>,
     load_config: ConfigLoader,
@@ -617,6 +618,7 @@ impl Application {
             lifecycle: Mutex::new(Default::default()),
             prefer_json: AtomicBool::new(false),
             schedule_configurators: Mutex::new(Vec::new()),
+            service_crates: OnceLock::new(),
             base_path,
             console_only,
             public_path: RwLock::new(None),
@@ -1142,6 +1144,11 @@ impl Application {
             })?;
             self.mark_as_registered(provider.as_ref());
             boot_positions.push(deferred.registered_count());
+        }
+        if let Some(crates) = self.shared.service_crates.get() {
+            crate::container::discover_services(&self.shared.container, crates)
+                .await
+                .map_err(|source| BootstrapError::ServiceDiscoveryFailed { source })?;
         }
         self.run_lifecycle(0)?;
         self.run_lifecycle(1)?;

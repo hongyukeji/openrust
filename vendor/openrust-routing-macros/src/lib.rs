@@ -8,6 +8,24 @@ use syn::{
     punctuated::Punctuated,
 };
 
+mod service;
+
+/// 声明一个可在启动时发现的共享服务工厂。
+#[proc_macro_attribute]
+pub fn singleton(args: TokenStream, input: TokenStream) -> TokenStream {
+    service::expand(args.into(), parse_macro_input!(input as syn::ItemFn), true)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 声明一个可在启动时发现的瞬态服务工厂。
+#[proc_macro_attribute]
+pub fn bind(args: TokenStream, input: TokenStream) -> TokenStream {
+    service::expand(args.into(), parse_macro_input!(input as syn::ItemFn), false)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
 /// 收集控制器和各动作的中间件属性。
 #[proc_macro_attribute]
 pub fn controller(args: TokenStream, input: TokenStream) -> TokenStream {

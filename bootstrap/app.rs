@@ -12,6 +12,7 @@ pub(crate) fn create_application() -> Result<Application, Box<dyn Error + Send +
         .with_config(config::load)
         .with_packages(super::packages::manifest())
         .with_providers(super::providers::providers())
+        .discover_services(env!("CARGO_CRATE_NAME"))
         .with_migrations(database::migrations::entries())
         .with_seeders(database::seeders::entries())
         .with_commands(commands::register)

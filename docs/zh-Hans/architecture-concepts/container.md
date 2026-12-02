@@ -30,6 +30,8 @@ fn main() -> Result<(), BindingResolutionError> {
 }
 ```
 
+可用 `#[openrust::container::singleton]` 或 `#[openrust::container::bind]` 声明异步工厂。工厂返回 `Result<T, BindingResolutionError>`，以 `Arc<Dependency>` 参数接收依赖。属性中加入 `as = dyn Trait` 可暴露 `T` 实现的 trait。通过 `app.make::<T>().await` 解析服务。骨架使用 `discover_services(env!("CARGO_CRATE_NAME"))` 选择自身 crate。同一 crate 内的两个工厂声明同一类型时，启动失败并报告两处声明。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

@@ -36,6 +36,7 @@ pub struct ApplicationBuilder {
     middleware_configurators: Vec<MiddlewareConfigurator>,
     commands: CommandRegistrar,
     command_types: Vec<crate::foundation::console::command_types::CommandType>,
+    service_crates: Vec<&'static str>,
     grpc: Option<grpc::Registrar>,
     exceptions: Option<Exceptions>,
     runners: Option<RunnerRegistrar>,
@@ -59,6 +60,7 @@ impl ApplicationBuilder {
             middleware_configurators: Vec::new(),
             commands: Box::new(|_, _| Ok(())),
             command_types: Vec::new(),
+            service_crates: Vec::new(),
             grpc: None,
             exceptions: None,
             runners: None,
@@ -70,6 +72,12 @@ impl ApplicationBuilder {
         callback: impl FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync + 'static,
     ) -> Self {
         self.lifecycle[0].push(Box::new(callback));
+        self
+    }
+
+    /// 发现指定 crate 声明的服务工厂。工厂在 Provider 注册后、应用注册回调前装配。
+    pub fn discover_services(mut self, crate_name: &'static str) -> Self {
+        self.service_crates.push(crate_name);
         self
     }
     pub fn booting(
@@ -351,6 +359,7 @@ impl ApplicationBuilder {
             .lock()
             .expect("调度配置锁中毒") = self.schedule_configurators;
         let _ = application.shared.package_manifest.set(self.packages);
+        let _ = application.shared.service_crates.set(self.service_crates);
         let container = &application.shared.container;
         if !self.command_types.is_empty() {
             container.instance(Arc::new(

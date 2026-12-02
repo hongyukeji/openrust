@@ -31,6 +31,9 @@ pub enum BootstrapError {
     CommandRegistrationFailed {
         source: ConsoleError,
     },
+    ServiceDiscoveryFailed {
+        source: Box<dyn Error + Send + Sync>,
+    },
     ProviderRegistrationFailed {
         provider: TypeId,
         name: &'static str,
@@ -67,6 +70,7 @@ impl fmt::Display for BootstrapError {
             Self::CommandRegistrationFailed { source } => {
                 write!(f, "command registration failed: {source}")
             }
+            Self::ServiceDiscoveryFailed { source } => write!(f, "服务工厂发现失败：{source}"),
             Self::ProviderRegistrationFailed { name, source, .. } => {
                 write!(f, "provider {name} failed during register: {source}")
             }
@@ -90,6 +94,7 @@ impl Error for BootstrapError {
             Self::RoutingFailed { source } => Some(source),
             Self::CommandRegistrationFailed { source } => Some(source),
             Self::LifecycleFailed { source }
+            | Self::ServiceDiscoveryFailed { source }
             | Self::ProviderRegistrationFailed { source, .. }
             | Self::GrpcRegistrationFailed { source }
             | Self::ProviderBootFailed { source, .. } => Some(source.as_ref()),
