@@ -13,7 +13,7 @@ use crate::{
 };
 
 use super::{
-    Data, RuleSet, Validate, ValidationError, ValidationException, ValidationFuture,
+    Data, RuleSet, Rules, Validate, ValidationError, ValidationException, ValidationFuture,
     decode_probe::InputProbe, decoded_input, submitted_form,
 };
 
@@ -32,6 +32,17 @@ pub trait ValidatesRequest: Validate {
     ) -> impl Future<Output = Result<RuleSet, HttpError>> + Send {
         let _ = (self, request);
         std::future::ready(Ok(declared))
+    }
+
+    /// 可用流式构造器追加规则，同时保留已有的 RuleSet 请求钩子。
+    fn fluent_rules(
+        &self,
+        request: &mut Request,
+        declared: Rules,
+    ) -> impl Future<Output = Result<Rules, HttpError>> + Send {
+        let rules = RuleSet::try_from(declared);
+        let pending = rules.map(|rules| self.rules(request, rules));
+        async move { Ok(pending?.await?.into()) }
     }
 }
 
@@ -133,7 +144,10 @@ impl Request {
         );
         match input {
             Ok(input) => {
-                let rules = input.rules(self, declared).await?;
+                let rules = input
+                    .fluent_rules(self, declared.into())
+                    .await?
+                    .try_into()?;
                 data.normalize_aliases::<T>();
                 // 规则读取已解码的已提交字段，同时保留确认字段等辅助输入及缺失语义。
                 data.overlay_projection(input.validation_data()?)?;

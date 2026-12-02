@@ -123,6 +123,29 @@ impl ValidatesRequest for StoreOrder {
 }
 ```
 
+### Fluent rules {#fluent-input-rules}
+
+Use `Rules` to assemble rules in declaration order. Calling `field` again adds rules after those already declared for that field. Pass an array or iterator of rules, or a tuple to mix rules with builders. `label` sets the field's display name. Use `nullable` to skip ordinary rules for a null value, or `sometimes` to skip all rules when the key is missing.
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+let rules = Rules::new()
+    .field("name", [Rule::required().message("Enter :attribute.")])
+    .field("name", [Rule::max_length(20)])
+    .label("name", "project name")
+    .field("format", (Rule::required(), Rule::regex(r"/\A[a-z]+\z/")))
+    .nullable("description");
+let input = serde_json::from_value(serde_json::json!({
+    "name": "Example",
+    "format": "text",
+    "description": null
+}))?;
+rules.validate(&input).await?;
+```
+
+For request-dependent rules, implement `ValidatesRequest::fluent_rules(&self, request: &mut Request, rules: Rules)` and return the extended `Rules`. The current request remains available to look up route parameters and models. The existing `ValidatesRequest::rules` hook continues to accept `RuleSet`.
+
 ### Fields a request may leave out {#fields-a-request-may-leave-out}
 
 Use `Sometimes<T>` for partial updates. If a field is left out, it is `Sometimes::Missing` and its rules are skipped, including `required`. A submitted field is `Sometimes::Present(value)`; its rules run normally.

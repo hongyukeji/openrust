@@ -123,6 +123,29 @@ impl ValidatesRequest for StoreOrder {
 }
 ```
 
+### 流式构造规则 {#fluent-input-rules}
+
+用 `Rules` 按声明顺序添加规则。对同一字段再次调用 `field` 会追加规则。可以传入数组、迭代器，也可以用元组混合规则和构造器。`label` 设置显示名。`nullable` 跳过 null 值的普通规则，`sometimes` 在未提交键时跳过全部规则。
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+let rules = Rules::new()
+    .field("name", [Rule::required().message("Enter :attribute.")])
+    .field("name", [Rule::max_length(20)])
+    .label("name", "project name")
+    .field("format", (Rule::required(), Rule::regex(r"/\A[a-z]+\z/")))
+    .nullable("description");
+let input = serde_json::from_value(serde_json::json!({
+    "name": "Example",
+    "format": "text",
+    "description": null
+}))?;
+rules.validate(&input).await?;
+```
+
+规则依赖请求时，实现 `ValidatesRequest::fluent_rules(&self, request: &mut Request, rules: Rules)` 并返回追加后的 `Rules`。当前请求可用于查找路由参数和模型。已有的 `ValidatesRequest::rules` 钩子继续接收 `RuleSet`。
+
 ### 请求可以省略的字段 {#fields-a-request-may-leave-out}
 
 部分更新使用 `Sometimes<T>`。未提交的字段是 `Sometimes::Missing`，包括 `required` 在内的规则都会跳过。提交的字段是 `Sometimes::Present(value)`，按原规则验证。

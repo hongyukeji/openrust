@@ -2129,7 +2129,7 @@ impl Validator {
 
     fn declared_label(&self, pattern: &str, attribute: &str) -> Option<&str> {
         let labels = self.rules.fields.iter().filter_map(|(field, rules)| {
-            rules.iter().find_map(|rule| match &rule.0 {
+            rules.iter().rev().find_map(|rule| match &rule.0 {
                 Kind::DisplayLabel(label) => Some((field.as_str(), label.as_str())),
                 _ => None,
             })

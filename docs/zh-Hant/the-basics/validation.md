@@ -123,6 +123,29 @@ impl ValidatesRequest for StoreOrder {
 }
 ```
 
+### 流式建構規則 {#fluent-input-rules}
+
+用 `Rules` 依宣告順序加入規則。對同一欄位再次呼叫 `field` 會附加規則。可傳入陣列、迭代器，也可用元組混合規則和建構器。`label` 設定顯示名稱。`nullable` 略過 null 值的一般規則，`sometimes` 在未提交鍵時略過全部規則。
+
+```rust
+use openrust::validation::{Rule, Rules};
+
+let rules = Rules::new()
+    .field("name", [Rule::required().message("Enter :attribute.")])
+    .field("name", [Rule::max_length(20)])
+    .label("name", "project name")
+    .field("format", (Rule::required(), Rule::regex(r"/\A[a-z]+\z/")))
+    .nullable("description");
+let input = serde_json::from_value(serde_json::json!({
+    "name": "Example",
+    "format": "text",
+    "description": null
+}))?;
+rules.validate(&input).await?;
+```
+
+規則依賴請求時，實作 `ValidatesRequest::fluent_rules(&self, request: &mut Request, rules: Rules)` 並回傳附加後的 `Rules`。目前的請求可用於查找路由參數和模型。既有的 `ValidatesRequest::rules` 掛鉤繼續接收 `RuleSet`。
+
 ### 請求可以省略的欄位 {#fields-a-request-may-leave-out}
 
 部分更新使用 `Sometimes<T>`。未送出的欄位為 `Sometimes::Missing`，包括 `required` 在內的規則都會略過。送出的欄位為 `Sometimes::Present(value)`，依原本的規則驗證。

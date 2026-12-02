@@ -49,16 +49,24 @@ pub trait Validate {
         async move {
             let data = self.validation_data()?;
             let rules = Self::declared_rules()?;
-            let mut validator = if current_container().is_some() {
-                facade::Validator::make(data, rules)?
-            } else {
-                use crate::contracts::validation::Factory as _;
-                Factory::default().make(data, rules, Default::default(), Default::default())?
-            };
-            validator.validate_with_bag(Self::form()).await?;
-            Ok(())
+            validate_declared(data, rules, Self::form()).await
         }
     }
+}
+
+pub(super) async fn validate_declared(
+    data: Data,
+    rules: RuleSet,
+    form: &str,
+) -> ValidationResult<()> {
+    let mut validator = if current_container().is_some() {
+        facade::Validator::make(data, rules)?
+    } else {
+        use crate::contracts::validation::Factory as _;
+        Factory::default().make(data, rules, Default::default(), Default::default())?
+    };
+    validator.validate_with_bag(form).await?;
+    Ok(())
 }
 
 #[doc(hidden)]
