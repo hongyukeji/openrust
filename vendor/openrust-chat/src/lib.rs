@@ -59,7 +59,8 @@ fn routes() -> Result<(), RoutingError> {
 
 fn asset(_: &mut Request) -> Reply<'_> {
     Box::pin(async {
-        Ok(Response::from(include_str!("../resources/pusher.min.js"))
+        let script = include_str!("../resources/js/vendor/pusher/pusher.min.js");
+        Ok(Response::from(script)
             .header(
                 "content-type".parse().expect("valid header name"),
                 "text/javascript; charset=utf-8".parse()?,
@@ -187,7 +188,7 @@ fn page(request: &mut Request) -> Reply<'_> {
                     .into(),
             ),
         ]);
-        let html = View::render_inline(include_str!("../resources/chat.blade.html"), &data)?;
+        let html = View::render_inline(include_str!("../resources/views/chat.blade.html"), &data)?;
         Ok(Response::from(html).header(
             "cache-control".parse().expect("valid header name"),
             "no-store".parse()?,
