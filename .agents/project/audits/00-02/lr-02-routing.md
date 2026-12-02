@@ -33,3 +33,15 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 对照[固定 Router::on](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/router.rs#L167)，新增 `Router::on` 的标准方法校验。GET 同时注册 HEAD。空列表返回 `MissingMethods`，不受支持的方法返回 `UnsupportedMethod`，混合错误列表整体拒绝。原 `r#match` 和 QUERY 入口继续可用。同 URI 重复定义时的既有替换策略仍待与上游冲突检测统一裁决。
 
 在 `089985849` 归档叠加 `8bfd7df2d` 的回调源码和本批方法源码，Rust 1.95.0 实测 GET、HEAD、POST、TRACE、CONNECT 经 HTTP 内核分发，未注册的 DELETE 返回 405，Artisan 输出实际注册的方法。两项方法测试、三项路由生命周期回归、定向 Clippy 和三语站点浏览器检查通过。最初并发快照切换时 Clippy 复用了旧路由元数据，分开运行并重新编译修改后的框架后通过。日志为 `target/tmp/lr02-router-on/{tests-v2,clippy,clippy-v2,docs}.log`。
+
+## 链式路由组
+
+固定上游的 `Router::prefix`、`domain`、`middleware` 从同一 Router 创建链式路由组。OpenRust 的新入口返回 `RouterGroup<'_>`，沿用原有组栈登记。多次设置前缀按调用顺序拼接，嵌套组继承前缀和中间件，最近的域名设置优先。回调可传播 `RoutingError`。已有 `RouteGroup::new()` 与 `Router::group(settings, callback)` 入口继续可用。
+
+固定依据为[路由组实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/router.rs#L308)及[路由文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/routing.md)。类型化中间件排除、组级模型作用域、无配置裸组签名和 Head 元数据各自跟踪。
+
+在 `a1abeb388` 干净归档叠加本批。首次应用测试的相对 URI 由 `TestApp` 补成应用域名，指定的 Host 无法覆盖绝对 URI 的域名。改用绝对 URI 表达不同域后，实际应用内核和 Artisan 通过。路径前缀、域名覆盖、双层中间件、旧入口、错误恢复均有用例。三语页面和站点浏览器检查通过。证据位于 `target/tmp/lr02-router-groups/`。
+
+根应用 `router_groups`、`router_on` 和 `route_catalog_lifecycle` 共七项通过。框架 `routing_groups` 两项通过，使用真实 TCP 校验三语示例路径和错误域的 404，在 Artisan 路由缓存、清除及损坏回退后再次发请求。首次旧测试夹具返回 500，更新夹具使用真实 transport、测试密钥、内存 Session 和同源请求头后通过，未修改生产错误处理或中间件默认设置。HTTP 与 Artisan 原始日志为 `{tests,tests-v2,tcp,tcp-v2}.log`。
+
+根测试和框架测试的定向 Clippy 通过，沿用此前确认的三种基线 lint 排除项，日志为 `{clippy,clippy-framework}.log`。范围格式及 `git diff --check` 通过。浏览器验收后移除隔离站点的约 90 MiB 构建目录，保留源码、共享 Cargo 缓存和日志。

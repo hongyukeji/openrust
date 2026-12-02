@@ -35,7 +35,7 @@ pub use openrust_routing_macros::controller;
 pub(crate) use resource::ResourceKind;
 pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
 pub use route::{Route, RouteMetadata};
-pub use route_group::RouteGroup;
+pub use route_group::{RouteGroup, RouterGroup};
 pub use router::{IntoRouteHandler, RouteInfo, Router};
 pub use view_controller::{ViewController, ViewRouteOptions};
 

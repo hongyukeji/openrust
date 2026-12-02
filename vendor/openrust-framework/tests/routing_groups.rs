@@ -5,9 +5,10 @@ use openrust::{
     contracts::http::Kernel as _,
     foundation::{Application, configuration::Routing, http::Kernel},
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode},
-    routing::{RouteGroup, RoutingError},
+    routing::{RouteGroup, Router, RoutingError},
     support::facades::Route,
 };
+use serde_json::json;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
 fn report(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -60,12 +61,7 @@ async fn transport(
     State(kernel): State<Arc<Kernel>>,
     incoming: axum::extract::Request,
 ) -> axum::response::Response {
-    let (parts, body) = incoming.into_parts();
-    let (parts, body) = kernel
-        .handle(&mut Request::from_parts(parts, body))
-        .await
-        .into_parts();
-    axum::response::Response::from_parts(parts, body)
+    kernel.handle_transport(incoming).await
 }
 
 async fn send(
@@ -76,14 +72,16 @@ async fn send(
     status: u16,
 ) -> (String, String) {
     let mut socket = tokio::net::TcpStream::connect(address).await.unwrap();
-    let request = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    let request = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nSec-Fetch-Site: same-origin\r\nConnection: close\r\n\r\n"
+    );
     socket.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
     socket.read_to_string(&mut response).await.unwrap();
     let (headers, body) = response.split_once("\r\n\r\n").unwrap();
     assert!(
         headers.starts_with(&format!("HTTP/1.1 {status} ")),
-        "{response}"
+        "{method} {host}{path} expected {status}, got {response}"
     );
     (headers.to_owned(), body.to_owned())
 }
@@ -99,10 +97,7 @@ async fn cached_and_invalid_indexes_preserve_http_routing() {
     let root = tempfile::tempdir().unwrap();
     let cache = root.path().join("storage/framework/cache/routes.json");
     for command in ["route:cache", "route:clear", "route:clear"] {
-        let app = Application::configure(root.path().to_owned())
-            .with_routing(Routing::default().web(register))
-            .create()
-            .unwrap();
+        let app = configure(root.path());
         assert_eq!(
             app.handle_command(&[OsString::from(command)])
                 .await
@@ -124,11 +119,25 @@ async fn cached_and_invalid_indexes_preserve_http_routing() {
     }
 }
 
-async fn check_routes(root: &Path, cached: bool) {
-    let app = Application::configure(root.to_owned())
-        .with_routing(Routing::default().web(register))
+fn configure(root: &Path) -> Application {
+    Application::configure(root.to_owned())
+        .with_config(|_, _| {
+            Ok([
+                (
+                    "app".into(),
+                    json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
+                ),
+                ("session".into(), json!({"driver": "array"})),
+            ]
+            .into())
+        })
+        .with_routing(Routing::default().web(register).routes(register_catalog))
         .create()
-        .unwrap();
+        .unwrap()
+}
+
+async fn check_routes(root: &Path, cached: bool) {
+    let app = configure(root);
     assert_eq!(app.get_cached_routes_path(), None);
     assert!(!app.routes_are_cached());
     let mut kernel = Kernel::new(app);
@@ -148,6 +157,14 @@ async fn check_routes(root: &Path, cached: bool) {
     let service = transport.with_state(Arc::new(kernel)).into_make_service();
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     let host = "demo.example.test";
+    let catalog_path = "/v1/catalog/status";
+    assert_eq!(
+        send(address, "GET", "example.test", catalog_path, 200)
+            .await
+            .1,
+        "catalog"
+    );
+    send(address, "GET", "other.test", catalog_path, 404).await;
     let path = "/admin/reports";
     assert_eq!(send(address, "GET", host, path, 200).await.1, "demo:7");
     assert_eq!(
@@ -185,4 +202,15 @@ async fn check_routes(root: &Path, cached: bool) {
         "dynamic"
     );
     server.abort();
+}
+
+fn register_catalog(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .prefix("/v1")
+        .prefix("/catalog")
+        .domain("example.test")
+        .group(|router| {
+            router.get("/status", || "catalog")?;
+            Ok(())
+        })
 }

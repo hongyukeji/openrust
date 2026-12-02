@@ -201,6 +201,23 @@ fn register() -> Result<(), RoutingError> {
 }
 ```
 
+A route file that receives an explicit Router can also start and chain a group with `prefix`, `domain`, or `middleware`. Nested groups inherit the outer prefix and middleware and can replace its domain.
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn catalog(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .prefix("/v1")
+        .prefix("/catalog")
+        .domain("example.test")
+        .group(|router| {
+            router.get("/status", || "catalog")?;
+            Ok(())
+        })
+}
+```
+
 ## Cross-Origin Resource Sharing (CORS)
 
 Set the paths, origins, methods and headers in `config/cors.rs`. The global `HandleCors` middleware answers matching browser preflights with an empty HTTP 204 and applies the policy to actual responses, including 404 errors. For a denied origin in a dynamic policy, the browser receives no origin grant. A single configured origin may be sent as a fixed value, which only grants that origin.

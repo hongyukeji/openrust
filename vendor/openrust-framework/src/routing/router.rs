@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    BindingContext, MiddlewareEntry, Route, RouteGroup, RoutingError,
+    BindingContext, MiddlewareEntry, Route, RouteGroup, RouterGroup, RoutingError,
     binding::{self, Resolver},
     events::RouteMatched,
     middleware::MiddlewareRegistry,
@@ -446,6 +446,18 @@ impl Router {
         target: &str,
     ) -> Result<&mut Route, RoutingError> {
         self.redirect(uri, target, crate::http::StatusCode::MOVED_PERMANENTLY)
+    }
+
+    pub fn prefix(&mut self, prefix: &str) -> RouterGroup<'_> {
+        RouterGroup::new(self).prefix(prefix)
+    }
+
+    pub fn domain(&mut self, domain: &str) -> RouterGroup<'_> {
+        RouterGroup::new(self).domain(domain)
+    }
+
+    pub fn middleware(&mut self, middleware: impl Into<MiddlewareEntry>) -> RouterGroup<'_> {
+        RouterGroup::new(self).middleware(middleware)
     }
 
     pub fn group(

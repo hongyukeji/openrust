@@ -201,6 +201,23 @@ fn register() -> Result<(), RoutingError> {
 }
 ```
 
+接收显式 Router 的路由文件也可以通过 `prefix`、`domain` 或 `middleware` 开始链式配置组。嵌套组继承外层的前缀和中间件，可以覆盖域名。
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn catalog(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .prefix("/v1")
+        .prefix("/catalog")
+        .domain("example.test")
+        .group(|router| {
+            router.get("/status", || "catalog")?;
+            Ok(())
+        })
+}
+```
+
 ## 跨源资源共享（CORS）
 
 在 `config/cors.rs` 中配置路径、来源、方法和请求头。全局 `HandleCors` 中间件对匹配的浏览器预检返回空正文 HTTP 204，也会为实际响应应用策略，包括 404。在动态策略中，被拒绝的来源不会收到来源许可。只配置一个来源时可发送固定值，浏览器仅允许该来源。

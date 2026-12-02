@@ -12,7 +12,8 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-01 P1 的容器、HTTP／Artisan／Worker 作用域、应用惰性解析及类型化 Registrar 已通过定向验收。惰性启动允许取消单个等待者。显式启动、作用域签名和跨子系统发现的差异留档。[P1 验收](audits/00-02/lr-01-macos-container.md)
 - LR-01 P2 的 macOS 默认骨架已通过实际 HTTP、Artisan、缓存往返、SQLite 迁移与回滚和可选套件启停。应用与测试 Prelude 已接入三语文档，完整上游 Prelude 涉及的各章节入口继续跟踪。[P2 验收](audits/00-02/lr-01-macos-skeleton.md)
 - LR-02 的路由文件支持 Web、API 与无组路由按声明顺序累加，可用显式 `&mut Router` 或原有无参 Facade。默认和 Sanctum 组合均通过 HTTP、Artisan 与三语文档验收。原生签名 Webhook 已在无组入口通过实际 HTTP、Artisan 和独立 SQLite Worker。[路由验收](audits/00-02/lr-02-routing.md)
-- LR-02 的 `Router::on` 已验证标准方法集合、GET 自动提供 HEAD、无效列表原子拒绝以及 Artisan 列表。旧扩展方法兼容保留，重复定义与路由组仍在核对。[多方法路由](audits/00-02/lr-02-routing.md#多方法路由)
+- LR-02 的 `Router::on` 已验证标准方法集合、GET 自动提供 HEAD、无效列表原子拒绝以及 Artisan 列表。旧扩展方法兼容保留，重复定义仍在核对。[多方法路由](audits/00-02/lr-02-routing.md#多方法路由)
+- LR-02 已接通链式路由组的前缀、域名和中间件，保留原有组入口。嵌套继承、域名覆盖、错误恢复、真实 TCP 和 Artisan 路由缓存复验通过。[路由组](audits/00-02/lr-02-routing.md#链式路由组)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)
 - LR-01 的 Artisan 应用装配支持 `with_commands_config`，可读取 Provider 装配后的应用配置并覆盖同名套件命令。应用和套件沿用同一命令表及错误传播入口。[命令注册验收](audits/00-02/lr-01-command-registration.md)

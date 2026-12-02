@@ -1,6 +1,50 @@
 use std::collections::HashMap;
 
-use super::{MiddlewareEntry, RoutingError, route_pattern::constraint};
+use super::{MiddlewareEntry, Router, RoutingError, route_pattern::constraint};
+
+/// 通过 Router 配置一组路由，调用 group 时登记。
+#[must_use = "调用 group 才会登记路由"]
+pub struct RouterGroup<'a> {
+    router: &'a mut Router,
+    settings: RouteGroup,
+}
+
+impl<'a> RouterGroup<'a> {
+    pub(super) fn new(router: &'a mut Router) -> Self {
+        Self {
+            router,
+            settings: RouteGroup::new(),
+        }
+    }
+
+    pub fn prefix(mut self, prefix: &str) -> Self {
+        let prefix = prefix.trim_matches('/');
+        if !prefix.is_empty() {
+            if !self.settings.prefix.is_empty() {
+                self.settings.prefix.push('/');
+            }
+            self.settings.prefix.push_str(prefix);
+        }
+        self
+    }
+
+    pub fn domain(mut self, domain: &str) -> Self {
+        self.settings = self.settings.domain(domain);
+        self
+    }
+
+    pub fn middleware(mut self, middleware: impl Into<MiddlewareEntry>) -> Self {
+        self.settings = self.settings.middleware(middleware);
+        self
+    }
+
+    pub fn group(
+        self,
+        register: impl FnOnce(&mut Router) -> Result<(), RoutingError>,
+    ) -> Result<(), RoutingError> {
+        self.router.group(self.settings, register)
+    }
+}
 
 /// Shared prefix and middleware settings for a group of routes.
 #[derive(Default)]

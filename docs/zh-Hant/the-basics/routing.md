@@ -201,6 +201,23 @@ fn register() -> Result<(), RoutingError> {
 }
 ```
 
+接收顯式 Router 的路由檔案也可以透過 `prefix`、`domain` 或 `middleware` 開始鏈式設定群組。巢狀群組繼承外層的前綴和中介軟體，可以覆寫網域。
+
+```rust
+use openrust::routing::{Router, RoutingError};
+
+fn catalog(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .prefix("/v1")
+        .prefix("/catalog")
+        .domain("example.test")
+        .group(|router| {
+            router.get("/status", || "catalog")?;
+            Ok(())
+        })
+}
+```
+
 ## 跨來源資源共享（CORS）
 
 在 `config/cors.rs` 中設定路徑、來源、方法和請求標頭。全域 `HandleCors` 中介軟體對相符的瀏覽器預檢回傳空本文 HTTP 204，也會為實際回應套用策略，包括 404。在動態策略中，被拒絕的來源不會收到來源許可。只設定一個來源時可傳送固定值，瀏覽器僅允許該來源。
