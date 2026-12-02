@@ -74,6 +74,8 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 The `#[openrust::input]` attribute derives `Deserialize` and `Validate`. You can also derive them explicitly. Validation and error paths use the incoming field names from `#[serde(rename = "...")]` and `#[serde(rename_all = "camelCase")]`. Use `request.parse::<T>().await?` to decode the non-file input without running authorization or declared rules. The Request facade also provides `Request::parse::<T>()`. Use `Valid<T>` when submission requires authorization and rule checks.
 
+In typed requests and queries, a name accepted by `#[serde(alias = "...")]` uses the declared field's rules. Rule references use the declared input name, and error keys use the name the client submitted.
+
 Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authenticated)]` to require a signed-in user. Implement `ValidatesRequest` yourself for application-specific checks. Its `rules` hook receives the original rules and can add request-dependent constraints with `RuleSet::append_field`. In a handler with a request instance, call `request.validate_input::<T>().await?`.
 
 JSON input uses Serde's types. For URL-encoded forms, a field such as `count=2` can decode into an integer and `published=on` into `true`. A string field still receives text. Unsuccessful validation uses the application's JSON errors or Web redirect.

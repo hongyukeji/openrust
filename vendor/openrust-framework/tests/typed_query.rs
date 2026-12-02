@@ -41,9 +41,12 @@ struct Filters {
 
 #[openrust::query]
 struct CountFilter {
+    #[serde(alias = "rows")]
     #[validate(label = "row count", invalid = "Enter a whole :attribute.")]
     count: u32,
     limit: u8,
+    #[serde(alias = "offset")]
+    #[validate(max_value(10))]
     extra: Option<u32>,
 }
 
@@ -152,6 +155,25 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     )
     .await;
     assert_eq!(result, json!({"count":12,"limit":30,"extra":null}));
+    let result = send(
+        address,
+        "GET",
+        "/api/search-count?rows=12&limit=30&offset=99",
+        "",
+        200,
+    )
+    .await;
+    assert_eq!(result, json!({"count":12,"limit":30,"extra":null}));
+    let result = send(
+        address,
+        "GET",
+        "/api/search-count?rows=abc&limit=30&offset=bad",
+        "",
+        400,
+    )
+    .await;
+    assert_eq!(result["errors"]["rows"][0], "Enter a whole row count.");
+    assert!(result["errors"]["offset"].is_null(), "{result}");
     let result = send(
         address,
         "GET",

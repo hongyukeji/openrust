@@ -113,6 +113,7 @@ struct RoleSelection {
 #[openrust::input]
 #[validate(anyone)]
 struct Tickets {
+    #[serde(alias = "ticketCount")]
     #[validate(
         required,
         label = "ticket quantity",
@@ -127,6 +128,7 @@ struct Tickets {
     seats: Option<u32>,
     #[serde(default, deserialize_with = "deserialize_hex")]
     extra: u32,
+    #[serde(alias = "recipient")]
     contact: Option<TicketContact>,
 }
 
@@ -137,6 +139,23 @@ struct TicketContact {
     id: u32,
     #[validate(invalid = "Choose a contact preference.")]
     notify: bool,
+    #[serde(alias = "display")]
+    #[validate(min_length(3))]
+    name: Option<String>,
+}
+
+#[openrust::input]
+struct UploadedDocument {
+    #[serde(alias = "attachment")]
+    #[validate(required, rule(Rule::file().max(1)))]
+    document: Option<String>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct AliasedUpload {
+    #[serde(alias = "payload")]
+    input: UploadedDocument,
 }
 
 fn deserialize_hex<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
@@ -247,9 +266,13 @@ fn ticket_count(input: Tickets) -> Json<Value> {
         response["extra"] = json!(input.extra);
     }
     if let Some(contact) = input.contact {
-        response["contact"] = json!({"id":contact.id,"notify":contact.notify});
+        response["contact"] = json!({"id":contact.id,"notify":contact.notify,"name":contact.name});
     }
     Json(response)
+}
+
+async fn upload(Valid(input): Valid<AliasedUpload>) -> Json<Value> {
+    Json(json!({"text": input.input.document}))
 }
 
 async fn store_post(Valid(input): Valid<StorePost>) -> Json<Value> {
@@ -285,6 +308,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/roles", select_roles)?;
     router.post("/tickets", reserve)?;
     router.post("/tickets-preview", preview)?;
+    router.post("/aliased-upload", upload)?;
     router.post("/posts", store_post)?;
     router.post("/categories/{id}", show_category)?;
     router.post("/category-links/{id}", category_link)?;
@@ -712,6 +736,75 @@ async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
         let bounded = send(address, uri, media, &many, 422).await;
         assert_eq!(bounded["errors"].as_object().unwrap().len(), 32);
     }
+    let alias = send(
+        address,
+        "/api/tickets",
+        media,
+        r#"{"ticketCount":3,"recipient":{"seat-id":1,"notify":true,"display":"Ada"}}"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        alias,
+        json!({"quantity":3,"batches":[],"contact":{"id":1,"notify":true,"name":"Ada"}})
+    );
+    let failure = send(
+        address,
+        "/api/tickets",
+        media,
+        r#"{"ticketCount":3,"recipient":{"seat-id":1,"notify":true,"display":"A"}}"#,
+        422,
+    )
+    .await;
+    assert!(
+        failure["errors"]["recipient.display"].is_array(),
+        "{failure}"
+    );
+    assert!(failure["errors"]["contact.name"].is_null(), "{failure}");
+    let failure = send(
+        address,
+        "/api/tickets",
+        media,
+        r#"{"ticketCount":null}"#,
+        422,
+    )
+    .await;
+    assert!(failure["errors"]["ticketCount"].is_array(), "{failure}");
+    send(
+        address,
+        "/api/tickets",
+        media,
+        r#"{"ticketCount":3,"quantity":4}"#,
+        422,
+    )
+    .await;
+    let multipart = |content: &str| {
+        format!(
+            "--document\r\nContent-Disposition: form-data; name=\"payload[attachment]\"; filename=\"receipt.txt\"\r\nContent-Type: text/plain\r\n\r\n{content}\r\n--document--\r\n"
+        )
+    };
+    let media = "multipart/form-data; boundary=document";
+    let valid = send(
+        address,
+        "/api/aliased-upload",
+        media,
+        &multipart("hello"),
+        200,
+    )
+    .await;
+    assert_eq!(valid, json!({"text":null}));
+    let rejected = send(
+        address,
+        "/api/aliased-upload",
+        media,
+        &multipart(&"x".repeat(1200)),
+        422,
+    )
+    .await;
+    assert!(
+        rejected["errors"]["payload.attachment"].is_array(),
+        "{rejected}"
+    );
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

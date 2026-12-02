@@ -4,13 +4,14 @@ use serde_json::Value;
 
 use crate::http::{HttpError, Request, UploadedFile};
 
-use super::{ValidationError, ValidationResult, path};
+use super::{Validate, ValidationError, ValidationResult, input_aliases::InputAliases, path};
 
 /// Structured request data supplied to a validator.
 #[derive(Clone, Debug)]
 pub struct Data {
     input: Value,
     submitted_counts: BTreeMap<String, usize>,
+    aliases: InputAliases,
     uploads: BTreeMap<String, UploadedFile>,
     upload_shape: Value,
 }
@@ -22,6 +23,7 @@ impl Data {
         Ok(Self {
             input,
             submitted_counts: BTreeMap::new(),
+            aliases: InputAliases::default(),
             uploads: BTreeMap::new(),
             upload_shape: Value::Null,
         })
@@ -56,6 +58,7 @@ impl Data {
         Ok(Self {
             input,
             submitted_counts: BTreeMap::new(),
+            aliases: InputAliases::default(),
             uploads,
             upload_shape,
         })
@@ -65,6 +68,7 @@ impl Data {
     pub fn replace(&mut self, input: Value) -> ValidationResult<()> {
         self.replace_input(input)?;
         self.submitted_counts.clear();
+        self.aliases = InputAliases::default();
         Ok(())
     }
 
@@ -135,6 +139,25 @@ impl Data {
 
     pub(super) fn submitted_count(&self, attribute: &str) -> Option<usize> {
         self.submitted_counts.get(attribute).copied()
+    }
+
+    pub(super) fn normalize_aliases<T: Validate>(&mut self) {
+        if let Some(fields) = self.input.as_object_mut() {
+            T::normalize_input_aliases(fields, &mut self.aliases);
+        }
+        if !self.uploads.is_empty() && self.aliases.has_renames() {
+            self.aliases.rename_shape(&mut self.upload_shape);
+            self.uploads = std::mem::take(&mut self.uploads)
+                .into_iter()
+                .map(|(field, upload)| {
+                    (self.aliases.canonical_key(&field).unwrap_or(field), upload)
+                })
+                .collect();
+        }
+    }
+
+    pub(super) fn error_key(&self, field: &str) -> String {
+        self.aliases.error_key(field)
     }
 
     fn forget_counts(&mut self, attribute: &str) {
@@ -227,6 +250,7 @@ impl Data {
         Ok(Self {
             input,
             submitted_counts,
+            aliases: self.aliases.scoped(relative),
             uploads,
             upload_shape,
         })

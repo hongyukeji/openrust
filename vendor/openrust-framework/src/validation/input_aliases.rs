@@ -1,0 +1,148 @@
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value};
+
+use super::{path, validator::unescape};
+
+/// 将用于规则的规范字段键映射回实际提交键。
+#[derive(Clone, Debug, Default)]
+pub struct InputAliases {
+    renamed: BTreeMap<String, String>,
+    path: Vec<String>,
+}
+
+impl InputAliases {
+    pub fn field(
+        &mut self,
+        fields: &mut Map<String, Value>,
+        name: &str,
+        aliases: &[&str],
+        visit: impl FnOnce(&mut Value, &mut Self),
+    ) {
+        self.path.push(name.to_owned());
+        if !fields.contains_key(name) {
+            let mut submitted = aliases
+                .iter()
+                .copied()
+                .filter(|key| fields.contains_key(*key));
+            if let Some(key) = submitted.next()
+                && submitted.next().is_none()
+                && let Ok(path) = self
+                    .path
+                    .iter()
+                    .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+                && let Some(value) = fields.shift_remove(key)
+            {
+                self.renamed.insert(path, key.to_owned());
+                fields.insert(name.to_owned(), value);
+            }
+        }
+        if let Some(value) = fields.get_mut(name) {
+            visit(value, self);
+        }
+        self.path.pop();
+    }
+
+    pub fn sequence(&mut self, value: &mut Value, visit: impl Fn(&mut Value, &mut Self)) {
+        if let Some(items) = value.as_array_mut() {
+            for (index, item) in items.iter_mut().enumerate() {
+                self.path.push(index.to_string());
+                visit(item, self);
+                self.path.pop();
+            }
+        }
+    }
+
+    pub fn map(&mut self, value: &mut Value, visit: impl Fn(&mut Value, &mut Self)) {
+        if let Some(items) = value.as_object_mut() {
+            for (key, item) in items.iter_mut() {
+                self.path.push(key.clone());
+                visit(item, self);
+                self.path.pop();
+            }
+        }
+    }
+
+    pub(super) fn error_key(&self, attribute: &str) -> String {
+        if self.renamed.is_empty() {
+            return unescape(attribute);
+        }
+        self.submitted_path(attribute)
+            .unwrap_or_else(|| unescape(attribute))
+    }
+
+    pub(super) fn canonical_key(&self, attribute: &str) -> Option<String> {
+        let mut canonical = String::new();
+        for segment in path::parse(attribute).ok()? {
+            let path::Segment::Key(submitted) = segment else {
+                return None;
+            };
+            let mapped = self.renamed.iter().find_map(|(field, alias)| {
+                (alias == &submitted
+                    && path::parent(field).ok()?.as_deref().unwrap_or_default() == canonical)
+                    .then_some(field)
+            });
+            canonical = match mapped {
+                Some(field) => field.clone(),
+                None => path::join(&canonical, &submitted).ok()?,
+            };
+        }
+        Some(canonical)
+    }
+
+    pub(super) fn has_renames(&self) -> bool {
+        !self.renamed.is_empty()
+    }
+
+    pub(super) fn rename_shape(&self, shape: &mut Value) {
+        for (field, alias) in &self.renamed {
+            let Ok(mut segments) = path::parse(field) else {
+                continue;
+            };
+            let Some(path::Segment::Key(name)) = segments.pop() else {
+                continue;
+            };
+            let parent = segments
+                .into_iter()
+                .try_fold(&mut *shape, |value, segment| {
+                    let path::Segment::Key(key) = segment else {
+                        return None;
+                    };
+                    match value {
+                        Value::Object(fields) => fields.get_mut(&key),
+                        Value::Array(items) => items.get_mut(key.parse::<usize>().ok()?),
+                        _ => None,
+                    }
+                });
+            if let Some(Value::Object(fields)) = parent
+                && let Some(value) = fields.shift_remove(alias)
+            {
+                fields.insert(name, value);
+            }
+        }
+    }
+
+    pub(super) fn scoped(&self, relative: impl Fn(&str) -> Option<String>) -> Self {
+        Self {
+            renamed: self
+                .renamed
+                .iter()
+                .filter_map(|(field, alias)| Some((relative(field)?, alias.clone())))
+                .collect(),
+            path: Vec::new(),
+        }
+    }
+
+    fn submitted_path(&self, attribute: &str) -> Option<String> {
+        let mut prefix = String::new();
+        let mut submitted = Vec::new();
+        for segment in path::parse(attribute).ok()? {
+            let path::Segment::Key(key) = segment else {
+                return None;
+            };
+            prefix = path::join(&prefix, &key).ok()?;
+            submitted.push(self.renamed.get(&prefix).cloned().unwrap_or(key));
+        }
+        Some(submitted.join("."))
+    }
+}

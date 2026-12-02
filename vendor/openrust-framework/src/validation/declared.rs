@@ -21,6 +21,18 @@ pub trait Validate {
     ) {
     }
 
+    #[doc(hidden)]
+    fn normalize_input_aliases(
+        _input: &mut __private::Map<String, super::Value>,
+        _aliases: &mut __private::InputAliases,
+    ) {
+    }
+
+    #[doc(hidden)]
+    fn input_aliases() -> &'static [(&'static str, &'static [&'static str])] {
+        &[]
+    }
+
     /// 返回错误所属的表单名称。
     fn form() -> &'static str {
         "default"
@@ -55,6 +67,7 @@ pub mod __private {
         CollectionDistinct, CollectionInput, typed_members,
     };
     pub use super::super::decode_probe::{CheckField, DecodeField, InputProbe};
+    pub use super::super::input_aliases::InputAliases;
     pub use super::super::nested_input::{
         FieldInput, InspectChildren, NestedInput, ScalarField, StructuredField, declared_bail,
         each_rule, nested_rule,

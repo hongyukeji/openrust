@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use super::{
-    __private::{InputPresentation, InputProbe},
+    __private::{InputAliases, InputPresentation, InputProbe},
     Rule, RuleSet, Sometimes, ValidationResult, Value,
 };
 
@@ -20,6 +20,7 @@ pub trait NestedInput {
         None
     }
     fn inspect_nested(_value: &Value, _probe: &mut InputProbe) {}
+    fn normalize_nested_aliases(_value: &mut Value, _aliases: &mut InputAliases) {}
 }
 
 pub fn nested_rule<T: NestedInput>() -> Rule {
@@ -53,6 +54,9 @@ fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync +
 }
 
 impl<T: NestedInput> NestedInput for Option<T> {
+    fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
+        T::normalize_nested_aliases(value, aliases);
+    }
     fn inspect_nested(value: &Value, probe: &mut InputProbe) {
         T::inspect_nested(value, probe);
     }
@@ -74,6 +78,9 @@ impl<T: NestedInput> NestedInput for Option<T> {
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
+    fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
+        T::normalize_nested_aliases(value, aliases);
+    }
     fn inspect_nested(value: &Value, probe: &mut InputProbe) {
         T::inspect_nested(value, probe);
     }
@@ -92,6 +99,9 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
+    fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
+        T::normalize_nested_aliases(value, aliases);
+    }
     fn inspect_nested(value: &Value, probe: &mut InputProbe) {
         T::inspect_nested(value, probe);
     }
@@ -114,6 +124,9 @@ fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
+        aliases.sequence(value, T::normalize_nested_aliases);
+    }
     fn inspect_nested(value: &Value, probe: &mut InputProbe) {
         probe.sequence(value, T::inspect_nested);
     }
@@ -138,6 +151,9 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+            fn normalize_nested_aliases(value: &mut Value, aliases: &mut InputAliases) {
+                aliases.map(value, T::normalize_nested_aliases);
+            }
             fn inspect_nested(value: &Value, probe: &mut InputProbe) {
                 probe.map(value, T::inspect_nested);
             }
@@ -212,14 +228,20 @@ impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
 
 pub trait InspectChildren {
     fn inspect_children(&self, value: &Value, probe: &mut InputProbe);
+    fn normalize_child_aliases(&self, value: &mut Value, aliases: &mut InputAliases);
 }
 
 impl<T: NestedInput> InspectChildren for FieldInput<T> {
     fn inspect_children(&self, value: &Value, probe: &mut InputProbe) {
         T::inspect_nested(value, probe);
     }
+
+    fn normalize_child_aliases(&self, value: &mut Value, aliases: &mut InputAliases) {
+        T::normalize_nested_aliases(value, aliases);
+    }
 }
 
 impl<T> InspectChildren for &FieldInput<T> {
     fn inspect_children(&self, _: &Value, _: &mut InputProbe) {}
+    fn normalize_child_aliases(&self, _: &mut Value, _: &mut InputAliases) {}
 }

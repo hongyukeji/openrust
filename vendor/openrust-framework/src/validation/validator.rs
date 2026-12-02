@@ -575,6 +575,7 @@ impl Validator {
                 if !all_rules.accepts(index, &unescape(&attribute)) {
                     continue;
                 }
+                let error_key = self.data.error_key(&attribute);
                 if !sometimes || value.is_some() {
                     let attribute_for_query = if wildcard {
                         attribute
@@ -632,7 +633,7 @@ impl Validator {
                             }
                         }
                         if matches!(rule, Kind::Exists(_) | Kind::Unique(_))
-                            && errors.has(unescape(&attribute).as_str())
+                            && errors.has(error_key.as_str())
                         {
                             continue;
                         }
@@ -753,7 +754,7 @@ impl Validator {
                         } else {
                             flags
                         };
-                        let stop = after_flags.bail && errors.has(unescape(&attribute).as_str())
+                        let stop = after_flags.bail && errors.has(error_key.as_str())
                             || !failures.is_empty()
                                 && (after_flags.bail
                                     || after_flags.implicit
@@ -786,7 +787,7 @@ impl Validator {
                             } else {
                                 message
                             };
-                            errors.add(unescape(&attribute), message);
+                            errors.add(error_key.clone(), message);
                         }
                         if stop {
                             if bail_descendants && after_flags.bail {
@@ -803,8 +804,12 @@ impl Validator {
         for field in &excluded {
             Arc::make_mut(&mut self.data).forget(field)?;
         }
+        let excluded_keys = excluded
+            .iter()
+            .map(|field| self.data.error_key(field))
+            .collect::<Vec<_>>();
         let retained = |field: &str| {
-            !excluded
+            !excluded_keys
                 .iter()
                 .any(|excluded| field == excluded || field.starts_with(&format!("{excluded}.")))
         };

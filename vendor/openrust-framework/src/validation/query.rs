@@ -85,6 +85,16 @@ impl<T: QueryInput + Send> Query<T> {
             _ => return Err(HttpError::InvalidRequest),
         };
         let lenient = T::lenient_fields();
+        let lenient_input_names = lenient
+            .iter()
+            .copied()
+            .chain(
+                T::input_aliases()
+                    .iter()
+                    .filter(|(field, _)| lenient.contains(field))
+                    .flat_map(|(_, aliases)| aliases.iter().copied()),
+            )
+            .collect::<Vec<_>>();
         values.retain(|_, value| {
             !(value.is_null() || value.as_str().is_some_and(|value| value.trim().is_empty()))
         });
@@ -97,7 +107,7 @@ impl<T: QueryInput + Send> Query<T> {
                 Err(failure) => {
                     if retries > 0
                         && let Some(root) = failure.root()
-                        && lenient.contains(&root)
+                        && lenient_input_names.contains(&root)
                         && values.shift_remove(root).is_some()
                     {
                         retries -= 1;
@@ -107,7 +117,9 @@ impl<T: QueryInput + Send> Query<T> {
                     let failures = InputProbe::collect::<T>(&Value::Object(values), false, failure);
                     for failure in failures {
                         if retries == 0
-                            || !failure.root().is_some_and(|root| lenient.contains(&root))
+                            || !failure
+                                .root()
+                                .is_some_and(|root| lenient_input_names.contains(&root))
                         {
                             failure.append_to(&mut errors);
                         }
@@ -116,14 +128,14 @@ impl<T: QueryInput + Send> Query<T> {
                 }
             };
             let data = project_query(&decoded, &values)?;
-            let rules = query_rules(declared.clone(), &values, lenient)?;
+            let rules = query_rules(declared.clone(), &data, lenient)?;
             match validate_query(data, rules).await {
                 Ok(()) => return Ok(Self(decoded)),
                 Err(ValidationError::Invalid(error)) => {
                     let mut removed = false;
                     if retries > 0 {
                         for key in error.errors().keys() {
-                            if let Some(root) = failed_field(key, lenient) {
+                            if let Some(root) = failed_field(key, &lenient_input_names) {
                                 removed |= values.shift_remove(root).is_some();
                             }
                         }
@@ -157,13 +169,14 @@ fn project_query<T: QueryInput>(
     values: &Map<String, Value>,
 ) -> super::ValidationResult<Data> {
     let mut data = Data::new(Value::Object(values.clone()))?;
+    data.normalize_aliases::<T>();
     data.overlay_projection(decoded.validation_data()?)?;
     Ok(data)
 }
 
 fn query_rules(
     mut rules: RuleSet,
-    values: &Map<String, Value>,
+    data: &Data,
     lenient: &[&str],
 ) -> super::ValidationResult<RuleSet> {
     let fields = std::mem::take(&mut rules.fields);
@@ -171,7 +184,7 @@ fn query_rules(
     for (field, constraints) in fields {
         if let Some(path::Segment::Key(root)) = path::parse(&field)?.first()
             && lenient.contains(&root.as_str())
-            && !values.contains_key(root)
+            && data.as_value().get(root).is_none()
         {
             continue;
         }

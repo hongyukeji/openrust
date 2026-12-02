@@ -123,6 +123,7 @@ impl Request {
         );
         if self.is_precognitive() && self.headers().contains_key("precognition-validate-only") {
             let rules = self.filter_precognitive_rules(declared)?;
+            data.normalize_aliases::<T>();
             run(self, data, rules, &form).await?;
             return Err(Precognition::success().throw_response());
         }
@@ -133,6 +134,7 @@ impl Request {
         match input {
             Ok(input) => {
                 let rules = input.rules(self, declared).await?;
+                data.normalize_aliases::<T>();
                 // 规则读取已解码的已提交字段，同时保留确认字段等辅助输入及缺失语义。
                 data.overlay_projection(input.validation_data()?)?;
                 run(self, data, rules, &form).await?;
@@ -147,6 +149,7 @@ impl Request {
                     self.has_json_content_type(),
                     failure,
                 );
+                data.normalize_aliases::<T>();
                 let mut validator = Validator::make(data, declared)?;
                 let mut errors = match run_validator(self, &mut validator, &form).await {
                     Ok(()) => MessageBag::default(),

@@ -78,6 +78,8 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 JSON 輸入遵循 Serde 的型別。對於 URL 編碼表單，`count=2` 可解碼成整數，`published=on` 可解碼成 `true`，字串欄位仍以文字讀取。驗證失敗時沿用應用程式的 JSON 錯誤或 Web 重新導向。
 
+型別化請求和查詢用 `#[serde(alias = "...")]` 接受別名，仍按宣告欄位執行同一套規則。規則引用使用宣告的輸入名稱，錯誤鍵使用用戶端實際送出的名稱。
+
 ### 請求可以省略的欄位 {#fields-a-request-may-leave-out}
 
 部分更新使用 `Sometimes<T>`。未送出的欄位為 `Sometimes::Missing`，包括 `required` 在內的規則都會略過。送出的欄位為 `Sometimes::Present(value)`，依原本的規則驗證。

@@ -307,6 +307,8 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut data = Vec::new();
     let mut presentations = Vec::new();
     let mut inspections = Vec::new();
+    let mut normalization = Vec::new();
+    let mut aliases_by_field = Vec::new();
     let has_default = serde_attributes(&input.attrs)?
         .iter()
         .any(|attr| attr.path().is_ident("default"));
@@ -327,6 +329,24 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             .iter()
             .any(|name| attr.path().is_ident(name))
         });
+        let accepts_field = !serde.iter().any(|attr| {
+            ["flatten", "skip", "skip_deserializing"]
+                .iter()
+                .any(|name| attr.path().is_ident(name))
+        });
+        if inspect_decode && accepts_field {
+            if !aliases.is_empty() {
+                aliases_by_field.push(quote!((#name, &[#(#aliases),*])));
+            }
+            let child = if can_inspect {
+                quote!(|value, aliases| {
+                    (&::openrust::validation::__private::FieldInput::<#ty>::NEW).normalize_child_aliases(value, aliases);
+                })
+            } else {
+                quote!(|_, _| {})
+            };
+            normalization.push(quote!(aliases.field(input, #name, &[#(#aliases),*], #child);));
+        }
         if inspect_decode && can_inspect {
             let default = has_default || serde.iter().any(|attr| attr.path().is_ident("default"));
             let children = probe_children(ty);
@@ -500,6 +520,19 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
     });
+    let normalize = (!normalization.is_empty()).then(|| quote! {
+        fn normalize_input_aliases(
+            input: &mut ::openrust::validation::__private::Map<String, ::openrust::validation::Value>,
+            aliases: &mut ::openrust::validation::__private::InputAliases,
+        ) {
+            use ::openrust::validation::__private::InspectChildren as _;
+            #(#normalization)*
+        }
+
+        fn input_aliases() -> &'static [(&'static str, &'static [&'static str])] {
+            &[#(#aliases_by_field),*]
+        }
+    });
     Ok(quote! {
         impl #implementation ::openrust::validation::Validate for #name #application #constraints {
             fn declared_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {
@@ -511,6 +544,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
 
             #form
             #inspect
+            #normalize
 
             fn input_presentation(path: &[String]) -> Option<::openrust::validation::__private::InputPresentation> {
                 use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
@@ -529,6 +563,11 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            fn normalize_nested_aliases(value: &mut ::openrust::validation::Value, aliases: &mut ::openrust::validation::__private::InputAliases) {
+                if let Some(fields) = value.as_object_mut() {
+                    <Self as ::openrust::validation::Validate>::normalize_input_aliases(fields, aliases);
+                }
+            }
             fn inspect_nested(value: &::openrust::validation::Value, probe: &mut ::openrust::validation::__private::InputProbe) {
                 if let Some(fields) = value.as_object() {
                     <Self as ::openrust::validation::Validate>::inspect_input(fields, probe);

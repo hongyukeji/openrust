@@ -13,6 +13,7 @@ mod extensions;
 pub(crate) mod facade;
 mod factory;
 mod form_value;
+mod input_aliases;
 mod invalid;
 mod message_catalog;
 mod message_positions;
