@@ -6,10 +6,7 @@ use super::{ConfigError, Environment, Value};
 
 use crate::{
     container::{__ServiceDependency, Container},
-    contracts::{
-        config::Repository,
-        container::{BindingResolutionError, Container as _},
-    },
+    contracts::{config::Repository, container::BindingResolutionError},
 };
 
 /// 将配置仓库中的键关联到可反序列化的类型。
@@ -129,12 +126,18 @@ impl<T> Deref for Section<T> {
 
 impl<T: ConfigSection> __ServiceDependency for Section<T> {
     async fn resolve(container: &Container) -> Result<Self, BindingResolutionError> {
-        let config = container.get::<dyn Repository>("config")?;
+        container.config()?.section::<T>()
+    }
+}
+
+impl dyn Repository + '_ {
+    /// 按配置段声明读取类型化快照。
+    pub fn section<T: ConfigSection>(&self) -> Result<Section<T>, BindingResolutionError> {
         let failure = |source: io::Error| BindingResolutionError::FactoryFailed {
-            service: std::any::type_name::<Self>(),
+            service: std::any::type_name::<Section<T>>(),
             source: Box::new(source),
         };
-        let value = config.get(T::KEY).ok_or_else(|| {
+        let value = self.get(T::KEY).ok_or_else(|| {
             failure(io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("配置段 {} 未设置", T::KEY),
@@ -146,6 +149,6 @@ impl<T: ConfigSection> __ServiceDependency for Section<T> {
                 format!("配置段 {} 与声明的类型不匹配", T::KEY),
             ))
         })?;
-        Ok(Self(Arc::new(section)))
+        Ok(Section(Arc::new(section)))
     }
 }

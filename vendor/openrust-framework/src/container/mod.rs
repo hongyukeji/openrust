@@ -16,6 +16,8 @@ use crate::contracts::container::{self, BindingResolutionError, Container as _};
 mod discovery;
 pub use discovery::Inject;
 pub(crate) use discovery::discover_services;
+mod registrar;
+pub use registrar::Registrar;
 
 /// 在当前应用作用域内异步解析一个类型化服务。
 ///
@@ -354,6 +356,13 @@ impl Drop for Resolution {
 }
 
 impl Container {
+    /// 获取由应用装配的配置仓库。独立容器未注册配置时返回绑定错误。
+    pub fn config(
+        &self,
+    ) -> Result<Arc<dyn crate::contracts::config::Repository>, BindingResolutionError> {
+        self.get("config")
+    }
+
     /// 在此容器中异步解析一个类型化服务，返回可共享的句柄。
     pub async fn resolve<T: ?Sized + Send + Sync + 'static>(
         &self,

@@ -8,7 +8,8 @@
 | `Container::resolve::<T>()` | 原有具体容器上的异步方法，调用同一 `make_async` 解析链，返回 `Result<Arc<T>, BindingResolutionError>`。被借用的具体容器由应用持有，既有工厂继续接收借用。 | Artisan 命令和应用作用域直接调用通过。私有解析栈入口改名，保持循环检测与回调机制。 |
 | `Inject<T>` | 既有共享依赖，解引用至服务并支持与 `Arc<T>` 双向转换。 | HTTP 响应解引用、Artisan 转回 Arc。派生和发现覆盖见 [服务发现](lr-01-service-discovery.md)。 |
 | `Application::resolve::<T>()`、`Application::scope` | `app.resolve::<T>()` 按需启动并返回 `Inject<T>`，启动或解析失败时 panic。已有 `scope(Future)` 继续只建立任务作用域，以保留显式控制启动的调用。 | 惰性解析、并发首次启动和失败回归通过。启动取消兼容差异见下文。 |
-| `Registrar` 和 `ApplicationBuilder::with_services` | 目前实际入口为 `registered`、容器注册和 `discover_services`，支持覆盖。独立的 Registrar 公开契约、类型化配置视图及跨子系统发现继续核对。 | 既有 [应用服务注册](lr-01-container-registration.md)、[服务发现](lr-01-service-discovery.md) 及 [套件发现](lr-01-package-discovery.md)。 |
+| `ApplicationBuilder::with_services`、`Registrar` | 构建器新增正式回调。实例、瞬态、单例及三个 `_as` 入口使用同一应用容器。Provider 可在原注册钩子中调用 `app.register_services`。 | 通过两套应用的 HTTP、Artisan、绑定覆盖及工厂生命周期验收。跨子系统发现与挂载见下文。 |
+| `Registrar::config()`、`Container::config()` | 注册器借用已加载仓库。容器从当前应用取回同一配置绑定并保留绑定错误。两者支持 `section::<T>()` 读取类型化快照。 | Provider 之后的配置条件、直接容器读取及已发现的配置派生均回归通过。 |
 
 固定源码可核对 [作用域解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/mod.rs#L234)、[直接容器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/services.rs#L477)、[应用启动和解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/mod.rs#L145)和 [Registrar](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/container/registrar.rs#L147)。
 
@@ -33,3 +34,13 @@
 - 完整 `console` 与 `startup` 各有一项和两项失败，均在干净旧提交复现。分别为未提供语言配置的视图、旧的 Provider 报错显示断言和未配置语言的 HTML 404 夹具。基线与候选均保留日志。定向 Clippy 沿用上节三个临时命令行排除项后通过。
 
 证据位于 `target/tmp/lr01-p1-application/` 的 `test.log`、`startup.log`、`process.log`、`commands.log`、`baseline-console.log`、`baseline-startup.log`、`clippy.log` 和 `docs.log`。
+
+## 类型化注册
+
+`with_services` 与现有 `registered` 按声明顺序执行，均在 Provider 与服务发现之后、Provider 启动之前。普通实例和异步工厂复用容器的实例覆盖、瞬态与单例策略。Trait 对象从 `Arc<dyn Trait>` 注册，不需要自行管理实现缓存。容器和 Registrar 的 `config` 读同一仓库，类型化配置段与已注册 `Section<T>` 工厂共用解码及错误传播。
+
+上游配置对象为装配阶段稳定的类型区段，工厂收到可克隆的弱容器。本地工厂使用既有借用 `&Container` 和 boxed Future，沿用应用持有的真实容器并保留 `BindingResolutionError`。Provider 原 trait 接收 `&Application`，新增 `Application::register_services` 接入同一个 Registrar，原有 Provider 接口继续可用。
+
+固定上游 `Registrar::discover` 同时接入服务、监听器、命令和调度。当前服务发现仍用 `ApplicationBuilder::discover_services`，事件使用独立编译清单，命令和调度沿用各自注册入口。上游 Registrar 的子系统配置访问器、跨子系统发现入口尚未统一，按后续对应领域核对。已有消费者记录见 [应用服务注册](lr-01-container-registration.md)、[服务发现](lr-01-service-discovery.md) 和 [套件发现](lr-01-package-discovery.md)。
+
+`container_registrar` 两项从独立集成测试 crate 运行。实际 HTTP Kernel 和 Artisan 命令均调用 Registrar 注册的服务。另验证同一应用的共享单例、瞬态工厂、trait 对象、两应用配置隔离及未绑定依赖错误。应用解析三项、容器生命周期七项、服务发现和冲突三项额外通过。定向 Clippy 沿用前三个基线排除，范围格式和三语浏览器检查通过。证据为 `target/tmp/lr01-p1-registrar/test-v3.log` 与 `docs.log`。

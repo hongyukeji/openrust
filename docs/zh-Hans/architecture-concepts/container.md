@@ -64,6 +64,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 ## 解析
 
+使用 `ApplicationBuilder::with_services(|services| { ... })` 在 Provider 与已发现的工厂之后声明类型化实例和工厂。`services.config()` 读取已装配的配置，`services.config().section::<T>()` 返回类型化快照或解析错误，可根据返回值决定注册哪些服务。用 `instance`、`bind`、`singleton` 注册实例或工厂，用对应的 `_as` 方法注册 trait 对象。工厂借用 `&Container` 并返回 boxed Future。同类型按注册顺序覆盖。
+
 持有容器时，用 `container.resolve::<T>().await?` 按类型异步解析。请求、命令或 `Application::scope` 内也可调用 `openrust::resolve::<T>().await?`，它从当前应用容器解析并返回 `Inject<T>`。用 `Arc::from(service)` 保留共享句柄。解析错误照常传播。在应用作用域外等待该帮助函数会 panic，并报告调用位置。
 
 持有 `Application` 时，`app.resolve::<T>().await` 会按需启动应用并返回 `Inject<T>`，启动或解析失败时 panic。需要处理错误时，先调用 `app.boot().await?`，再用 `app.make::<T>().await?`。在启动回调中可用作用域内的助手函数解析当前阶段已经注册的服务。

@@ -1,0 +1,108 @@
+use std::sync::Arc;
+
+use super::{BindingResolutionError, Container, FactoryFuture};
+use crate::{
+    contracts::{config::Repository, container::Container as _},
+    http::HttpFuture,
+    support::ProviderResult,
+};
+
+type Registration = Box<dyn for<'a> FnOnce(&'a Container) -> HttpFuture<'a, ProviderResult> + Send>;
+
+/// 在 Provider 注册后，使用应用配置声明类型化服务。
+///
+/// 声明依次提交给应用容器，沿用容器的生命周期、覆盖顺序和重新绑定通知。
+pub struct Registrar<'a> {
+    config: &'a dyn Repository,
+    registrations: Vec<Registration>,
+}
+
+impl<'a> Registrar<'a> {
+    pub(crate) fn new(config: &'a dyn Repository) -> Self {
+        Self {
+            config,
+            registrations: Vec::new(),
+        }
+    }
+
+    pub fn config(&self) -> &dyn Repository {
+        self.config
+    }
+
+    pub fn instance<T: Send + Sync + 'static>(&mut self, service: T) -> &mut Self {
+        self.instance_as(Arc::new(service))
+    }
+
+    pub fn instance_as<T: ?Sized + Send + Sync + 'static>(&mut self, service: Arc<T>) -> &mut Self {
+        self.registrations.push(Box::new(move |container| {
+            Box::pin(async move {
+                container.instance(service)?;
+                Ok(())
+            })
+        }));
+        self
+    }
+
+    pub fn bind<T, F>(&mut self, factory: F) -> &mut Self
+    where
+        T: Send + Sync + 'static,
+        F: for<'b> Fn(&'b Container) -> HttpFuture<'b, Result<T, BindingResolutionError>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.bind_as(move |container| {
+            let build = factory(container);
+            Box::pin(async move { build.await.map(Arc::new) })
+        })
+    }
+
+    pub fn bind_as<T, F>(&mut self, factory: F) -> &mut Self
+    where
+        T: ?Sized + Send + Sync + 'static,
+        F: for<'b> Fn(&'b Container) -> FactoryFuture<'b, T> + Send + Sync + 'static,
+    {
+        self.registrations.push(Box::new(move |container| {
+            Box::pin(async move {
+                container.bind_async(factory).await?;
+                Ok(())
+            })
+        }));
+        self
+    }
+
+    pub fn singleton<T, F>(&mut self, factory: F) -> &mut Self
+    where
+        T: Send + Sync + 'static,
+        F: for<'b> Fn(&'b Container) -> HttpFuture<'b, Result<T, BindingResolutionError>>
+            + Send
+            + Sync
+            + 'static,
+    {
+        self.singleton_as(move |container| {
+            let build = factory(container);
+            Box::pin(async move { build.await.map(Arc::new) })
+        })
+    }
+
+    pub fn singleton_as<T, F>(&mut self, factory: F) -> &mut Self
+    where
+        T: ?Sized + Send + Sync + 'static,
+        F: for<'b> Fn(&'b Container) -> FactoryFuture<'b, T> + Send + Sync + 'static,
+    {
+        self.registrations.push(Box::new(move |container| {
+            Box::pin(async move {
+                container.singleton_async(factory).await?;
+                Ok(())
+            })
+        }));
+        self
+    }
+
+    pub(crate) async fn register(self, container: &Container) -> ProviderResult {
+        for register in self.registrations {
+            register(container).await?;
+        }
+        Ok(())
+    }
+}

@@ -64,6 +64,8 @@ A direct self-alias is rejected. Alias cycles and factory dependency cycles retu
 
 ## Resolving
 
+Use `ApplicationBuilder::with_services(|services| { ... })` to declare typed instances and factories after providers and discovered services register. `services.config()` reads the loaded configuration. `services.config().section::<T>()` returns a typed snapshot or a resolution error. Use `instance`, `bind`, or `singleton`, and use their `_as` forms for trait objects. Factories receive `&Container` and return a boxed future. Later registrations of the same type take precedence.
+
 For an asynchronous lookup by type through an explicit container, use `container.resolve::<T>().await?`. In a request, command or `Application::scope`, `openrust::resolve::<T>().await?` uses the current application container and returns `Inject<T>`. Use `Arc::from(service)` to retain the shared service. Resolution errors propagate normally. Awaiting the ambient helper outside an application scope panics with the caller location.
 
 When you hold an `Application`, `app.resolve::<T>().await` boots it on demand and returns `Inject<T>`. It panics if startup or resolution fails. Use `app.boot().await?` followed by `app.make::<T>().await?` to handle those errors. Inside a startup callback, use the ambient helper to resolve services already registered for that phase.

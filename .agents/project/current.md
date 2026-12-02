@@ -9,7 +9,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 ## 正在推进与等待条件
 
 - LR-01 P0 在 macOS ARM64、Rust 1.95.0 完成隔离 MySQL 8.4／Redis 8 的 `init:full` 安装与重跑，以及源码和独立制品的 HTTP／Artisan 启停、GET／HEAD 探活和退出码验收。固定 Laravel Rust 的运行入口差异保留在专项。下一批接续 P1 容器公开契约，再验 P2 默认骨架消费者。[P0 验收](audits/00-02/lr-01-health-routing.md#p0-macos-初装与实际进程入口)
-- LR-01 P1 容器、应用作用域和应用惰性解析均已通过定向验收。实际源码和独立制品的 HTTP／Artisan 与 P0 一致。继续核对 Registrar 和默认骨架。[P1 验收](audits/00-02/lr-01-macos-container.md)
+- LR-01 P1 容器、应用作用域、应用惰性解析及类型化 Registrar 已通过定向验收。实际源码和独立制品的 HTTP／Artisan 与 P0 一致。启动兼容与跨子系统发现差异保留记录，继续验默认骨架。[P1 验收](audits/00-02/lr-01-macos-container.md)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)
 - LR-01 的 Artisan 应用装配支持 `with_commands_config`，可读取 Provider 装配后的应用配置并覆盖同名套件命令。应用和套件沿用同一命令表及错误传播入口。[命令注册验收](audits/00-02/lr-01-command-registration.md)

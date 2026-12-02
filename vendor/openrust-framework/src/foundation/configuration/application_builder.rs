@@ -12,7 +12,9 @@ use crate::{
     },
     foundation::{
         Application, BootstrapError, Runner,
-        application::{CommandRegistrar, MiddlewareConfigurator, RunnerRegistrar},
+        application::{
+            CommandRegistrar, LifecycleCallback, MiddlewareConfigurator, RunnerRegistrar,
+        },
         bootstrap::ConfigLoader,
     },
     grpc,
@@ -22,7 +24,7 @@ use crate::{
 /// Collects the configuration used to create an application.
 pub struct ApplicationBuilder {
     base_path: PathBuf,
-    lifecycle: [Vec<super::super::application::LifecycleCallback>; 3],
+    lifecycle: [Vec<LifecycleCallback>; 3],
     schedule_configurators: Vec<super::super::application::ScheduleConfigurator>,
     load_config: ConfigLoader,
     providers: Vec<Box<dyn ServiceProvider>>,
@@ -71,7 +73,16 @@ impl ApplicationBuilder {
         mut self,
         callback: impl FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync + 'static,
     ) -> Self {
-        self.lifecycle[0].push(Box::new(callback));
+        self.lifecycle[0].push(LifecycleCallback::Sync(Box::new(callback)));
+        self
+    }
+
+    /// 在 Provider 与工厂发现后声明服务。与 `registered` 一起按声明顺序执行。
+    pub fn with_services(
+        mut self,
+        configure: impl FnOnce(&mut crate::container::Registrar<'_>) + Send + Sync + 'static,
+    ) -> Self {
+        self.lifecycle[0].push(LifecycleCallback::Services(Box::new(configure)));
         self
     }
 
@@ -84,14 +95,14 @@ impl ApplicationBuilder {
         mut self,
         callback: impl FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync + 'static,
     ) -> Self {
-        self.lifecycle[1].push(Box::new(callback));
+        self.lifecycle[1].push(LifecycleCallback::Sync(Box::new(callback)));
         self
     }
     pub fn booted(
         mut self,
         callback: impl FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync + 'static,
     ) -> Self {
-        self.lifecycle[2].push(Box::new(callback));
+        self.lifecycle[2].push(LifecycleCallback::Sync(Box::new(callback)));
         self
     }
 

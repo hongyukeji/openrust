@@ -38,8 +38,13 @@ use crate::{
     support::ServiceProvider,
 };
 
-pub(super) type LifecycleCallback =
+type SyncLifecycleCallback =
     Box<dyn FnOnce(&Application) -> crate::support::ProviderResult + Send + Sync>;
+type ServicesCallback = Box<dyn FnOnce(&mut crate::container::Registrar<'_>) + Send + Sync>;
+pub(super) enum LifecycleCallback {
+    Sync(SyncLifecycleCallback),
+    Services(ServicesCallback),
+}
 pub(super) type ScheduleConfigurator = Box<
     dyn Fn(&mut crate::console::scheduling::Schedule) -> Result<(), ConsoleError> + Send + Sync,
 >;
@@ -125,11 +130,15 @@ impl Application {
         Self::VERSION
     }
 
-    fn run_lifecycle(&self, phase: usize) -> Result<(), BootstrapError> {
+    async fn run_lifecycle(&self, phase: usize) -> Result<(), BootstrapError> {
         let callbacks =
             std::mem::take(&mut self.shared.lifecycle.lock().expect("应用生命周期锁中毒")[phase]);
         for callback in callbacks {
-            callback(self).map_err(|source| BootstrapError::LifecycleFailed { source })?;
+            match callback {
+                LifecycleCallback::Sync(callback) => callback(self),
+                LifecycleCallback::Services(configure) => self.register_services(configure).await,
+            }
+            .map_err(|source| BootstrapError::LifecycleFailed { source })?;
         }
         Ok(())
     }
@@ -432,9 +441,18 @@ impl Application {
         &self,
     ) -> Result<Arc<dyn config::Repository>, crate::contracts::container::BindingResolutionError>
     {
-        self.shared
-            .container
-            .get::<dyn config::Repository>("config")
+        self.shared.container.config()
+    }
+
+    /// 使用已装配的应用配置注册类型化服务。Provider 可从注册钩子调用。
+    pub async fn register_services(
+        &self,
+        configure: impl FnOnce(&mut crate::container::Registrar<'_>) + Send,
+    ) -> crate::support::ProviderResult {
+        let config = self.configuration_repository()?;
+        let mut registrar = crate::container::Registrar::new(config.as_ref());
+        configure(&mut registrar);
+        registrar.register(&self.shared.container).await
     }
 
     pub(crate) fn exception_handler(
@@ -1196,8 +1214,8 @@ impl Application {
                 .await
                 .map_err(|source| BootstrapError::ServiceDiscoveryFailed { source })?;
         }
-        self.run_lifecycle(0)?;
-        self.run_lifecycle(1)?;
+        self.run_lifecycle(0).await?;
+        self.run_lifecycle(1).await?;
         self.shared.booting_started.store(true, Ordering::Release);
         deferred.boot_prepared().await?;
         let mut previous_position = 0;
@@ -1257,7 +1275,7 @@ impl Application {
             .boot_registered()
             .await?;
         self.shared.state.store(FINALIZING_BOOT, Ordering::Release);
-        self.run_lifecycle(2)?;
+        self.run_lifecycle(2).await?;
         self.shared.state.store(BOOTED, Ordering::Release);
         Ok(())
     }
