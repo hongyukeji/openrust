@@ -45,7 +45,9 @@ impl RuleFlags {
             implicit: contains(rules, |rule| implicit_builtin(rule, extensions)),
             nullable: contains(rules, |rule| matches!(rule, Kind::Nullable)),
             sometimes: contains(rules, |rule| matches!(rule, Kind::Sometimes)),
-            bail: contains(rules, |rule| matches!(rule, Kind::Bail)),
+            bail: contains(rules, |rule| {
+                matches!(rule, Kind::Bail | Kind::DeclaredBail)
+            }),
             numeric: contains(rules, |rule| {
                 matches!(
                     rule,
@@ -514,6 +516,7 @@ impl Validator {
         self.result = None;
         self.errors = MessageBag::default();
         let mut excluded: Vec<String> = Vec::new();
+        let mut stopped_collections: Vec<String> = Vec::new();
         let mut errors = MessageBag::default();
         let mut budget = path::Budget::default();
         let all_rules = self.rules.clone();
@@ -525,6 +528,7 @@ impl Validator {
         'fields: for (index, (declaration, rules)) in all_rules.fields.iter().enumerate() {
             let pattern = all_rules.origin(declaration);
             let flags = RuleFlags::new(rules, &self.extensions);
+            let bail_descendants = contains(rules, |rule| matches!(rule, Kind::DeclaredBail));
             let sometimes = flags.sometimes;
             let presence_rules = contains(rules, |rule| {
                 matches!(rule, Kind::Exists(_) | Kind::Unique(_))
@@ -544,6 +548,13 @@ impl Validator {
                     .iter()
                     .any(|field| attribute == *field || attribute.starts_with(&format!("{field}.")))
                 {
+                    continue;
+                }
+                if stopped_collections.iter().any(|field| {
+                    attribute
+                        .strip_prefix(field)
+                        .is_some_and(|suffix| suffix.starts_with('.'))
+                }) {
                     continue;
                 }
                 if self.stop_on_first_failure && !errors.is_empty() {
@@ -762,6 +773,9 @@ impl Validator {
                             errors.add(unescape(&attribute), message);
                         }
                         if stop {
+                            if bail_descendants && after_flags.bail {
+                                stopped_collections.push(attribute.clone());
+                            }
                             break;
                         }
                     }
@@ -1688,6 +1702,23 @@ impl Validator {
                 return scalar_size(value, flags, kind, &[(kind, bound)], |n| {
                     if minimum { n >= bound } else { n <= bound }
                 });
+            }
+            (Kind::MinItems(bound) | Kind::MaxItems(bound), Some(value)) => {
+                let length = match value {
+                    Value::Array(items) => items.len(),
+                    Value::Object(items) => items.len(),
+                    _ => return Ok(vec![RuleFailure::new("validation.array")]),
+                };
+                let minimum = matches!(rule, Kind::MinItems(_));
+                if (minimum && length < *bound) || (!minimum && length > *bound) {
+                    let parameter = if minimum { "min" } else { "max" };
+                    let mut failure = RuleFailure::new(format!("validation.{parameter}.array"));
+                    failure
+                        .replacements
+                        .insert(parameter.into(), bound.to_string());
+                    return Ok(vec![failure]);
+                }
+                None
             }
             (Kind::MinLength(bound) | Kind::MaxLength(bound), Some(value)) => {
                 if let Some(text) = value.as_str().filter(|_| file.is_none()) {

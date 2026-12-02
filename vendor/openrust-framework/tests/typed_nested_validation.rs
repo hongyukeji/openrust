@@ -2,12 +2,14 @@ use std::{collections::BTreeMap, net::SocketAddr, sync::Arc, time::Duration};
 
 use openrust::{
     contracts::http::Kernel as _,
+    database::DatabaseManager,
     foundation::{
         configuration::{ApplicationBuilder, Routing},
         http::Kernel,
     },
     prelude::*,
     testing::TestApp,
+    validation::Rule,
 };
 use serde_json::{Value, json};
 use tokio::{
@@ -31,6 +33,15 @@ struct Address {
 struct Item {
     #[validate(required, min_length(3))]
     label: String,
+    #[serde(default)]
+    details: Option<Details>,
+}
+
+#[openrust::input]
+struct Details {
+    #[validate(each(min_length(3)))]
+    notes: Vec<String>,
+    contact: Address,
 }
 
 #[openrust::input]
@@ -45,8 +56,34 @@ struct Order {
     translations: BTreeMap<String, Item>,
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct Assignment {
+    #[validate(
+        each(integer, rule(Rule::exists("tags", Some("id")))),
+        bail,
+        min_items(1),
+        max_items(2),
+        list
+    )]
+    tags: Vec<u64>,
+    #[validate(
+        allowed_keys("en", "fr"),
+        required_keys("en"),
+        each(nullable, max_length(5))
+    )]
+    titles: BTreeMap<String, Option<String>>,
+}
+
 async fn order(Valid(input): Valid<Order>) -> Json<Value> {
+    let notes: Vec<_> = input
+        .items
+        .iter()
+        .filter_map(|item| item.details.as_ref())
+        .map(|details| (&details.notes, &details.contact.city))
+        .collect();
     Json(json!({
+        "notes": notes,
         "city": input.shipping.city,
         "country": input.shipping.country,
         "code": input.shipping.code,
@@ -56,28 +93,39 @@ async fn order(Valid(input): Valid<Order>) -> Json<Value> {
     }))
 }
 
+async fn assignment(Valid(input): Valid<Assignment>) -> Json<Value> {
+    Json(json!({"tags": input.tags, "titles": input.titles}))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/orders", order)?;
+    router.post("/assignments", assignment)?;
     Ok(())
 }
 
 fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
     builder
-        .with_config(|_, _| {
-            Ok([(
-                "app".into(),
-                json!({"env": "testing", "locale": "en", "url": "http://localhost"}),
-            )]
-            .into())
+        .with_config(|root, _| {
+            Ok([
+                ("app".into(), json!({"env": "testing", "locale": "en", "url": "http://localhost"})),
+                ("database".into(), json!({
+                    "default": "sqlite",
+                    "connections": {"sqlite": {"driver": "sqlite", "database": root.join("db.sqlite")}}
+                })),
+            ].into())
         })
         .with_routing(Routing::default().api(api))
 }
 
 async fn post(address: SocketAddr, media: &str, body: &str, status: u16) -> Value {
+    send(address, "/api/orders", media, body, status).await
+}
+
+async fn send(address: SocketAddr, uri: &str, media: &str, body: &str, status: u16) -> Value {
     timeout(Duration::from_secs(5), async {
         let mut stream = TcpStream::connect(address).await.unwrap();
         let wire = format!(
-            "POST /api/orders HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "POST {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(wire.as_bytes()).await.unwrap();
@@ -110,7 +158,7 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
         r#"{
         "shipping":{"city":"X","country":"usa","code":"ABC","code_confirmation":"wrong"},
         "billing":null,
-        "items":[{"label":"Widget"},{"label":"N"}],
+        "items":[{"label":"Widget","details":{"notes":["X"],"contact":{"city":"Z","country":"NL","code":"A","code_confirmation":"A"}}},{"label":"N"}],
         "translations":{"fr":{"label":"A"}}
     }"#,
         422,
@@ -121,11 +169,13 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
         "shipping.country",
         "shipping.code",
         "items.1.label",
+        "items.0.details.notes.0",
+        "items.0.details.contact.city",
         "translations.fr.label",
     ] {
         assert!(failure["errors"][key].is_array(), "{key}: {failure}");
     }
-    assert_eq!(failure["errors"].as_object().unwrap().len(), 5);
+    assert_eq!(failure["errors"].as_object().unwrap().len(), 7);
 
     let failure = post(
         address,
@@ -156,7 +206,7 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
         response,
         json!({
             "city":"Utrecht","country":"NL","code":"ABC","billing":"Delft",
-            "items":["Widget"],"translations":{"en-US":"Widget"}
+            "items":["Widget"],"translations":{"en-US":"Widget"},"notes":[]
         })
     );
     let response = post(address, "application/x-www-form-urlencoded",
@@ -171,4 +221,74 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
     let routes = app.artisan(["route:list", "--json"]).await;
     routes.assert_successful();
     assert!(routes.stdout.contains("api/orders"), "{routes:?}");
+    assert!(routes.stdout.contains("api/assignments"), "{routes:?}");
+}
+
+#[tokio::test]
+async fn collection_limits_stop_database_rules_and_maps_validate_each_value() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("db.sqlite")).unwrap();
+    let mut app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let send_json = |body, status| {
+        send(
+            address,
+            "/api/assignments",
+            "application/json",
+            body,
+            status,
+        )
+    };
+    // 表尚未创建。若执行逐项 exists，查询错误会使这次请求返回 500。
+    let failure = send_json(r#"{"tags":[1,2,3],"titles":{"en":null}}"#, 422).await;
+    assert_eq!(failure["errors"].as_object().unwrap().len(), 1);
+    assert!(failure["errors"]["tags"].is_array(), "{failure}");
+    let failure = send_json(r#"{"tags":[],"titles":{"en":null}}"#, 422).await;
+    assert!(failure["errors"]["tags"].is_array(), "{failure}");
+
+    db.statement("CREATE TABLE tags (id INTEGER PRIMARY KEY)", &[])
+        .await
+        .unwrap();
+    db.statement("INSERT INTO tags VALUES (1), (2)", &[])
+        .await
+        .unwrap();
+    let failure = send_json(r#"{"tags":[1,9],"titles":{"fr":"abcdef"}}"#, 422).await;
+    for field in ["tags.1", "titles", "titles.fr"] {
+        assert!(failure["errors"][field].is_array(), "{field}: {failure}");
+    }
+    let failure = send_json(r#"{"tags":[1],"titles":{"en":null,"de":null}}"#, 422).await;
+    assert!(failure["errors"]["titles"].is_array(), "{failure}");
+    let response = send_json(r#"{"tags":[1,2],"titles":{"en":null,"fr":"Texte"}}"#, 200).await;
+    assert_eq!(
+        response,
+        json!({"tags":[1,2],"titles":{"en":null,"fr":"Texte"}})
+    );
+    let response = send(
+        address,
+        "/api/assignments",
+        "application/x-www-form-urlencoded",
+        "tags%5B%5D=2&titles%5Ben%5D=Text",
+        200,
+    )
+    .await;
+    assert_eq!(response, json!({"tags":[2],"titles":{"en":"Text"}}));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }

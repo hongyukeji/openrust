@@ -183,6 +183,27 @@ struct Address {
 
 Clients can submit JSON objects or use bracketed form names such as `shipping[city]`. Validation errors include their location, for example `shipping.city`, `items.1.label`, or `titles.fr.label`. An omitted optional object does not run its child rules.
 
+### Collection rules {#collection-rules}
+
+Declare `min_items`, `max_items`, and `list` on the collection. Put element rules inside `each(...)`. With `bail`, a failed collection rule also stops validation of its descendants. This lets a size limit prevent per-item database lookups.
+
+```rust
+use std::collections::BTreeMap;
+
+use openrust::validation::Rule;
+
+#[openrust::input]
+#[validate(anyone)]
+struct Assignment {
+    #[validate(bail, min_items(1), max_items(20), list, each(rule(Rule::exists("tags", Some("id")))))]
+    tags: Vec<u64>,
+    #[validate(allowed_keys("en", "fr"), required_keys("en"), each(nullable, max_length(120)))]
+    titles: BTreeMap<String, Option<String>>,
+}
+```
+
+`required_keys` checks that a key exists, including when its value is null. Invalid elements are reported at their own paths, such as `tags.2` or `titles.fr`.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

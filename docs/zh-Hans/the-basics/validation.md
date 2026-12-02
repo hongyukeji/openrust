@@ -183,6 +183,27 @@ struct Address {
 
 客户端可提交 JSON 对象，表单可用 `shipping[city]` 这样的名称。验证错误会带位置，例如 `shipping.city`、`items.1.label` 或 `titles.fr.label`。省略可选对象时不会执行其子字段规则。
 
+### 集合规则 {#collection-rules}
+
+在集合字段声明 `min_items`、`max_items` 和 `list`，在 `each(...)` 中声明逐项规则。使用 `bail` 时，集合规则失败会跳过其下的验证，因此可以用数量上限阻止逐项查询数据库。
+
+```rust
+use std::collections::BTreeMap;
+
+use openrust::validation::Rule;
+
+#[openrust::input]
+#[validate(anyone)]
+struct Assignment {
+    #[validate(bail, min_items(1), max_items(20), list, each(rule(Rule::exists("tags", Some("id")))))]
+    tags: Vec<u64>,
+    #[validate(allowed_keys("en", "fr"), required_keys("en"), each(nullable, max_length(120)))]
+    titles: BTreeMap<String, Option<String>>,
+}
+```
+
+`required_keys` 检查键是否存在，值可以为 null。逐项错误显示在具体路径上，例如 `tags.2` 或 `titles.fr`。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

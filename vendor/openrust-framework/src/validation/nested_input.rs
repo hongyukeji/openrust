@@ -15,9 +15,28 @@ pub trait NestedInput {
 }
 
 pub fn nested_rule<T: NestedInput>() -> Rule {
-    Rule::for_each(|value, _| {
+    collection_rule(T::nested_rules as fn() -> ValidationResult<RuleSet>)
+}
+
+pub fn declared_bail() -> Rule {
+    Rule::new(super::rule::Kind::DeclaredBail)
+}
+
+pub fn each_rule(rules: Vec<Rule>) -> Rule {
+    collection_rule(move || RuleSet::new().field("*", rules.clone()))
+}
+
+fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync + 'static) -> Rule {
+    Rule::for_each_context(move |context| {
+        // 声明规则使用原输入的实际路径。旧 ForEach 仍保留其字面键与扁平作用域。
+        let value = context
+            .data
+            .attributes(context.attribute)?
+            .into_iter()
+            .next()
+            .and_then(|(_, value)| value);
         if value.is_some_and(|value| value.is_object() || value.is_array()) {
-            T::nested_rules()
+            rules()
         } else {
             Ok(RuleSet::new())
         }

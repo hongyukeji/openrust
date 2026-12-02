@@ -294,6 +294,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let name = decoded_field_name(field, rename_all.as_ref())?;
         let ty = &field.ty;
         let mut declared = Vec::new();
+        let mut each = Vec::new();
         let sometimes = first_generic(&field.ty, "Sometimes");
         let mut nested = false;
         for attr in field
@@ -309,35 +310,20 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 continue;
             }
             let count = declared.len();
+            let each_count = each.len();
             attr.parse_nested_meta(|meta| {
-                let rule = meta.path.get_ident().ok_or_else(|| meta.error("规则需要名称"))?;
-                let expression = match rule.to_string().as_str() {
-                    "required" | "present" | "nullable" | "sometimes" | "bail" | "email"
-                    | "string" | "integer" | "boolean" | "array" | "confirmed" => {
-                        quote!(::openrust::validation::Rule::#rule())
-                    }
-                    "min_length" | "max_length" | "rule" => {
-                        let content;
-                        syn::parenthesized!(content in meta.input);
-                        let argument = content.parse::<Expr>()?;
-                        if !content.is_empty() {
-                            return Err(content.error("规则只接收一个参数"));
-                        }
-                        if rule == "rule" {
-                            quote!(::core::convert::Into::<::openrust::validation::Rule>::into(#argument))
-                        } else {
-                            quote!(::openrust::validation::Rule::#rule(#argument))
-                        }
-                    }
-                    _ => return Err(meta.error("无法解析此验证规则，可使用 rule(表达式)")),
-                };
-                declared.push(expression);
+                if meta.path.is_ident("each") {
+                    each.push(each_rule(meta)?);
+                } else {
+                    declared.push(declared_rule(meta)?);
+                }
                 Ok(())
             })?;
-            if declared.len() == count {
+            if declared.len() == count && each.len() == each_count {
                 return Err(Error::new_spanned(attr, "请为字段声明验证规则"));
             }
         }
+        declared.extend(each);
         let projected = if nested {
             generics.make_where_clause().predicates.push(parse_quote!(
                 #ty: ::openrust::validation::__private::NestedInput
@@ -444,6 +430,70 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         }
         #request_validation
     })
+}
+
+fn each_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
+    let mut items = Vec::new();
+    let mut descendants = Vec::new();
+    meta.parse_nested_meta(|item| {
+        if item.path.is_ident("each") {
+            descendants.push(each_rule(item)?);
+        } else {
+            items.push(declared_rule(item)?);
+        }
+        Ok(())
+    })?;
+    if items.is_empty() && descendants.is_empty() {
+        return Err(meta.error("each 至少需要一条规则"));
+    }
+    // 内层集合也先验证自身规则，再将规则展开到元素。
+    items.extend(descendants);
+    Ok(quote!(::openrust::validation::__private::each_rule(
+        vec![#(#items),*]
+    )))
+}
+
+fn declared_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
+    let rule = meta
+        .path
+        .get_ident()
+        .ok_or_else(|| meta.error("规则需要名称"))?;
+    let expression = match rule.to_string().as_str() {
+        "required" | "present" | "nullable" | "sometimes" | "email" | "string" | "integer"
+        | "boolean" | "array" | "confirmed" | "list" => {
+            quote!(::openrust::validation::Rule::#rule())
+        }
+        "bail" => quote!(::openrust::validation::__private::declared_bail()),
+        "min_length" | "max_length" | "min_items" | "max_items" | "rule" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let argument = content.parse::<Expr>()?;
+            if !content.is_empty() {
+                return Err(content.error("规则只接收一个参数"));
+            }
+            if rule == "rule" {
+                quote!(::core::convert::Into::<::openrust::validation::Rule>::into(#argument))
+            } else {
+                quote!(::openrust::validation::Rule::#rule(#argument))
+            }
+        }
+        "allowed_keys" | "required_keys" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let keys = content.parse_terminated(|input| input.parse::<LitStr>(), Token![,])?;
+            if keys.is_empty() {
+                return Err(content.error("请声明至少一个键"));
+            }
+            let keys = keys.iter();
+            if rule == "allowed_keys" {
+                quote!(::openrust::validation::Rule::array_keys([#(#keys),*]).into())
+            } else {
+                quote!(::openrust::validation::Rule::required_array_keys([#(#keys),*]).into())
+            }
+        }
+        _ => return Err(meta.error("无法解析此验证规则，可使用 rule(表达式)")),
+    };
+    Ok(expression)
 }
 
 fn mentions_generic(tokens: TokenStream, names: &[&syn::Ident]) -> bool {

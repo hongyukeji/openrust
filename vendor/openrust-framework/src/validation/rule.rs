@@ -32,6 +32,7 @@ pub(super) enum Kind {
     Sometimes,
     Nullable,
     Bail,
+    DeclaredBail,
     String,
     Scalar(super::scalar_rules::ScalarRule),
     Integer,
@@ -76,6 +77,8 @@ pub(super) enum Kind {
     Max(bigdecimal::BigDecimal),
     MinLength(usize),
     MaxLength(usize),
+    MinItems(usize),
+    MaxItems(usize),
     Size(bigdecimal::BigDecimal),
     Between(bigdecimal::BigDecimal, bigdecimal::BigDecimal),
     File(File),
@@ -98,7 +101,7 @@ impl Rule {
             Kind::Present => Some(("present", Vec::new())),
             Kind::Sometimes => Some(("sometimes", Vec::new())),
             Kind::Nullable => Some(("nullable", Vec::new())),
-            Kind::Bail => Some(("bail", Vec::new())),
+            Kind::Bail | Kind::DeclaredBail => Some(("bail", Vec::new())),
             Kind::String => Some(("string", Vec::new())),
             Kind::Integer => Some(("integer", Vec::new())),
             Kind::Boolean => Some(("boolean", Vec::new())),
@@ -490,6 +493,14 @@ impl Rule {
     /// 检查字符串最多包含多少个 Unicode 字符。
     pub fn max_length(bound: usize) -> Self {
         Self::new(Kind::MaxLength(bound))
+    }
+    /// 检查数组或映射的最少元素数。
+    pub fn min_items(bound: usize) -> Self {
+        Self::new(Kind::MinItems(bound))
+    }
+    /// 检查数组或映射的最多元素数。
+    pub fn max_items(bound: usize) -> Self {
+        Self::new(Kind::MaxItems(bound))
     }
     pub fn dimensions() -> Dimensions {
         Dimensions::default()

@@ -135,3 +135,13 @@
 实际 TCP 验证 JSON 和括号编码表单、嵌套大小写转换和确认字段，以及对象、数组、映射和可选字段的 422 路径；实际 Artisan 路由列表一起验证。15 项定向及旧入口回归通过，三语正文、构建、对应锚点和 12 项浏览器检查通过。标量集合的 `each(...)`、集合边界、子规则短路和键限制另行核验。
 
 原始证据保存在 `target/tmp/lr02-nested-validation/`。
+
+## 集合的逐项规则与数量限制
+
+对照固定教程 “Database records”、“Nested objects” 和 “Validating lists”，以及框架 `crates/http/src/validation/{mod,collections}.rs`。输入声明支持 `each(...)`、`min_items`、`max_items`、`list`、`allowed_keys` 和 `required_keys`。错误继续走现有验证字典，数量和键规则分别复用数组大小及数组键译文。类型化 `bail` 在父规则失败时跳过逐项规则，原有手写 `Rule::bail()` 继续按单字段执行。必需键可以提交 null。
+
+用实际 SQLite 和 HTTP 验证超限时目标表尚未创建仍返回 422；创建表后确认逐项查询、合法及不存在的 ID、映射缺键及非法键、null、括号表单和错误路径。新增深层反例先失败，修复后正确验证第三层对象与其中的集合，既有 ForEach 回调语义由原回归覆盖。11 项消费者通过，含实际 Artisan 路由列表。三语正文、构建、对应锚点和 12 项浏览器检查通过。
+
+集合成员比较、逐项消息和标签、形状错误合并及稀疏数字表单索引另行核验。
+
+原始证据保存在 `target/tmp/lr02-collection-validation/`。

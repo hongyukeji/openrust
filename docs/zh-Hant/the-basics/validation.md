@@ -183,6 +183,27 @@ struct Address {
 
 用戶端可送出 JSON 物件，表單可用 `shipping[city]` 這類名稱。驗證錯誤會附上位置，例如 `shipping.city`、`items.1.label` 或 `titles.fr.label`。省略選用物件時不會執行其子欄位規則。
 
+### 集合規則 {#collection-rules}
+
+在集合欄位宣告 `min_items`、`max_items` 和 `list`，在 `each(...)` 中宣告逐項規則。使用 `bail` 時，集合規則失敗會略過其下的驗證，因此可以用數量上限阻止逐項查詢資料庫。
+
+```rust
+use std::collections::BTreeMap;
+
+use openrust::validation::Rule;
+
+#[openrust::input]
+#[validate(anyone)]
+struct Assignment {
+    #[validate(bail, min_items(1), max_items(20), list, each(rule(Rule::exists("tags", Some("id")))))]
+    tags: Vec<u64>,
+    #[validate(allowed_keys("en", "fr"), required_keys("en"), each(nullable, max_length(120)))]
+    titles: BTreeMap<String, Option<String>>,
+}
+```
+
+`required_keys` 檢查鍵是否存在，值可以為 null。逐項錯誤顯示在具體路徑上，例如 `tags.2` 或 `titles.fr`。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

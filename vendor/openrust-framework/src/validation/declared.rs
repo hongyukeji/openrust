@@ -40,7 +40,8 @@ pub trait Validate {
 #[doc(hidden)]
 pub mod __private {
     pub use super::super::nested_input::{
-        FieldInput, NestedInput, ScalarField, StructuredField, nested_rule,
+        FieldInput, NestedInput, ScalarField, StructuredField, declared_bail, each_rule,
+        nested_rule,
     };
     pub use serde;
     pub use serde::Serialize;
