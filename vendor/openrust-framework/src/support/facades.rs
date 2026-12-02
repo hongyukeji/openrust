@@ -900,6 +900,21 @@ impl Artisan {
         .await
     }
 
+    /// 仅按注册时的完整名称调用命令。
+    pub async fn call_exact(
+        command: &str,
+        arguments: &[OsString],
+        output: &mut (impl crate::console::AsOutput + ?Sized),
+    ) -> Result<i32, ConsoleError> {
+        Box::pin(foundation::console::call_with_output(
+            foundation::console::CommandTarget::ExactName(command),
+            crate::console::command_arguments::CommandArguments::Tokens(arguments),
+            output.as_output(),
+            crate::console::CommandExecution::Application,
+        ))
+        .await
+    }
+
     /// 通过已注册的具体命令类型调用同一 Artisan 实例。
     pub async fn call_type<C: crate::console::Command + 'static>(
         arguments: &[OsString],

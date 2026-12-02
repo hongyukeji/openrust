@@ -1,17 +1,50 @@
 //! 通过 Artisan 启动应用配置的 Evcxr 会话。
 
-use std::path::PathBuf;
+use std::{ffi::OsString, path::PathBuf};
 
 use clap::{Arg, ArgAction, Command as Syntax, value_parser};
 use openrust::{
-    console::{Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
+    console::{AsOutput, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input, Output},
     contracts::foundation::Application as _,
     foundation::Application,
     http::HttpFuture,
-    support::{ProviderResult, ServiceProvider, facades::Artisan},
+    support::{
+        ProviderResult, ServiceProvider,
+        facades::{Artisan, Config},
+    },
 };
 
 mod workspace;
+
+const DEFAULT_COMMANDS: &[&str] = &[
+    "clear-compiled",
+    "down",
+    "env",
+    "inspire",
+    "migrate",
+    "migrate:install",
+    "optimize",
+    "up",
+];
+
+/// 在当前应用作用域内运行 Tinker 允许的 Artisan 命令。
+pub async fn call_artisan(
+    command: &str,
+    arguments: &[OsString],
+    output: &mut (impl AsOutput + ?Sized),
+) -> Result<i32, ConsoleError> {
+    if !DEFAULT_COMMANDS.contains(&command) {
+        let configured = Config::deserialize_or::<Vec<String>>("tinker.commands", Vec::new())
+            .map_err(ConsoleError::from_source)?;
+        if !configured.iter().any(|name| name == command) {
+            return Err(ConsoleError::new(format!(
+                "Tinker 未允许 Artisan 命令：{command}"
+            )));
+        }
+    }
+
+    Artisan::call_exact(command, arguments, output).await
+}
 
 pub struct TinkerServiceProvider;
 

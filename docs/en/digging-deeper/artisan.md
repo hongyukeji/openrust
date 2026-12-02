@@ -46,7 +46,9 @@ Enable the optional `tinker` feature to open an Evcxr session. Supply the execut
 cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 ```
 
-The default session reads Evcxr startup files and stores command history in `storage/framework/tinker`. Run one default session at a time for an application. To use your own workspace, pass `--workspace` with a directory containing a `Cargo.toml` that lists `eval` as a member, plus `eval` and `config` directories. Use `--plain` for line-based standard input. Application model integration, command allowlists and type aliases remain planned.
+The default session reads Evcxr startup files and stores command history in `storage/framework/tinker`. Run one default session at a time for an application. To use your own workspace, pass `--workspace` with a directory containing a `Cargo.toml` that lists `eval` as a member, plus `eval` and `config` directories. Use `--plain` for line-based standard input.
+
+From Rust code running in a booted application's scope, use `openrust_tinker::call_artisan("env", &[], &mut output).await`. The helper returns the command's exit status and writes to the supplied console output. The default allowlist covers the registered commands among `clear-compiled`, `down`, `env`, `inspire`, `migrate`, `migrate:install`, `optimize`, and `up`. Add full registered names to the `tinker.commands` configuration array to allow more commands. The helper rejects abbreviations and aliases. The allowlist applies to this helper. Rust code evaluated by Tinker runs with your local permissions. Application model integration and type aliases remain planned.
 
 Use `--execute '21 * 2'` to evaluate once and return the engine's exit status. This option requires an Evcxr build that supports `--execute` and cannot be combined with `--plain`.
 

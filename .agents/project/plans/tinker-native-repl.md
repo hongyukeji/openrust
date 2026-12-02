@@ -146,7 +146,23 @@ Linux AMD64 Debian Bookworm 容器从固定提交 `4e25597f6` 使用 Rust 1.95.0
 
 ## 正式交付与验收
 
+Windows 原生补验使用 `207a65eb9` 的隔离快照和当前命令允许清单改动，Rust 1.95.0 以低优化 Release 构建 Artisan。构建中触及 32 GB 停线，守卫以状态 75 退出。清理复查仍检测到其他 Cargo 进程，需等其退出后由守卫持锁清理，再复跑。证据见 `target/tmp/tinker-allowlist-win/` 的 `revision.txt`、`artisan-build.log` 与 `disk-recovery.log`。
+
 默认工作区模型事务的[复跑入口](../../../vendor/openrust-tinker/tests/README.md)已纳入扩展。用仓库内脚本和适配层从同一 Linux AMD64 Release 制品复跑通过。证据位于 `target/tmp/tinker-linux-default-4e25597f6/tracked-model-evidence/`，包含 Artisan 输出和 SQLite 审计数据库。
+
+命令允许清单候选沿用固定 Laravel Tinker 的默认项和追加配置，以 Rust 的注册名称替代 PHP 类引用。候选通过 `call_artisan` 在当前应用内派发，以完整注册名称核对清单和命令表。三语站点构建与 12 组浏览器检查通过。Linux 实际求值在 Docker BuildKit RPC 断开后退出 1，未导出夹具退出码与 SQLite 证据。同一时段 C 盘可用 0 字节，D 盘约 32.89 GB。恢复 Docker 后复跑 `target/tmp/tinker-linux-default-4e25597f6/` 中的 `tracked-model.Dockerfile`，核对 `command-evidence` 的退出码、输出及数据库，本批待验收后提交。 [Laravel Tinker 固定命令实现](https://github.com/laravel/tinker/blob/v3.2.0/src/Console/TinkerCommand.php)
+
+复查时 C 盘仍为 0 字节，Docker Engine 的版本接口返回 HTTP 500。夹具已补 `cache:table` 对照，普通 Artisan 应能按别名读取 `make:cache-table` 的帮助，Tinker 应拒绝同一别名，即使配置误将其列入。夹具已同步到隔离快照，Rust 格式和 Python 语法检查通过，运行结果待 Docker 恢复后确认。
+
+用现存 Windows x64 Artisan 调用 `artisan cache:table --help`，返回 0 并显示完整命令 `artisan make:cache-table`，确认该别名可作为正常派发的对照。日志见 `target/tmp/tinker-linux-default-4e25597f6/windows-alias-baseline.log`。Tinker 的拒绝路径仍待候选构建后的实际求值。
+
+命令夹具补齐配置类型错误、`--raw --quiet` 的输出抑制及不存在命名空间时的标准错误与退出码 1。已用现存 Windows Artisan 复核后两条常规命令行为，见 `target/tmp/tinker-linux-default-4e25597f6/windows-command-forwarding-baseline.log`。隔离快照与候选代码通过 SHA-256 核对。当前 Docker Engine 仍返回 HTTP 500，C 盘可用为 0 字节，候选入口的实测待恢复。
+
+Docker 重装期间，在 Windows 原生隔离快照启动了 Tinker 命令夹具。构建触及 D 盘 32 GB 停线，守卫以状态 75 退出。RustRover 的 Cargo 检查仍持有项目构建资源，守卫复查时暂时无法持锁清理。待相关进程退出后用守卫清理，再复跑命令夹具和默认工作区验收。构建日志见 `target/tmp/commit-review-48d8d6dbb/tinker-command.log`。
+
+磁盘空间恢复后，Windows x64 使用 Rust 1.95.0 成功构建启用 Tinker 的 Artisan。命令夹具独立在原生应用进程中执行通过，覆盖允许清单、配置错误、别名和缩写拒绝、参数、输出及退出码转发。通过真实 Artisan 和 Evcxr 0.21.1 运行默认工作区时，容器单例保持同一身份且 SQLite 写入提交后读回 `draft`，但 `call_artisan("env", …)` 在引导时因缺少 Artisan 注册作用域而失败，完整脚本未通过。将闭包注册访问移到非泛型函数后复跑仍有同一错误，已撤回该试验修改。待定位求值进程的注册作用域差异并复跑。证据见 `target/tmp/commit-review-48d8d6dbb/model-evidence/` 与 `model-fixed-evidence/`。
+
+Artisan 现由应用创建时绑定的入口派发命令，使跨片段求值时的命令注册与应用回调使用同一动态库中的作用域。Windows x64 原生回归和真实 Evcxr 0.21.1 默认工作区验收均通过。夹具验证了默认命令和应用闭包命令、完整注册名称及别名限制、配置错误、输出和退出码转发。跨片段单例和 SQLite 事务通过，独立只读连接确认完整性为 `ok`，模型和审计表各写入一条记录，退出后临时工作区已清理。日志见 `target/tmp/commit-review-48d8d6dbb/` 下的 `tinker-command-dispatch.log`、`tinker-model-dispatch.log` 与 `model-dispatch-evidence/`。
 
 1. 用独立可选包接入 Artisan 注册与配置。应用提供最小的可导入模型、服务和启动入口，保持现有二进制入口职责。无须自建 Rust 求值器、反射系统或第二套容器。
 2. 用真实 `./artisan tinker` 验证安装、进入和退出、用户 Rust 代码、会话变量、实库模型读写、跨片段单例与 Facade 身份、历史写入次数、命令允许清单和别名排除。允许清单限制控制台命令入口，任意 Rust 代码按本地开发者权限运行。

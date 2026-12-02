@@ -61,7 +61,7 @@ use std::{
 use crate::{
     console::{
         Application as Artisan, Command, CommandDefinition, ConsoleError, ConsoleFuture, Input,
-        Output, scheduling,
+        Output, command_arguments::CommandArguments, scheduling,
     },
     contracts::{console, container::Container as _},
     support::facades,
@@ -73,9 +73,18 @@ use super::{
 };
 use tokio::sync::OnceCell;
 
+type DispatchCommand = for<'a> fn(
+    Application,
+    CommandTarget<'a>,
+    CommandArguments<'a>,
+    &'a mut Output,
+    crate::console::CommandExecution,
+) -> ConsoleFuture<'a, Result<i32, ConsoleError>>;
+
 struct ConsoleApplication {
     application: Weak<ApplicationState>,
     commands: OnceCell<RegisteredCommands>,
+    dispatch: DispatchCommand,
 }
 struct RegisteredCommands {
     artisan: Artisan,
@@ -89,12 +98,23 @@ pub(super) fn bind_application(application: &Arc<ApplicationState>) {
         .instance(Arc::new(ConsoleApplication {
             application: Arc::downgrade(application),
             commands: OnceCell::new(),
+            // Evcxr 可在多次求值间加载不同动态库。命令与注册作用域应在创建应用的库内运行。
+            dispatch: |application, command, arguments, output, execution| {
+                Box::pin(dispatch_in_application(
+                    application,
+                    command,
+                    arguments,
+                    output,
+                    execution,
+                ))
+            },
         }))
         .expect("Artisan application is initially unbound");
 }
 
 pub(crate) enum CommandTarget<'a> {
     Name(&'a str),
+    ExactName(&'a str),
     Type(std::any::TypeId, &'static str),
 }
 
@@ -149,19 +169,23 @@ pub(crate) async fn call_with_output(
     result.and_then(|code| replay.map(|()| code))
 }
 
-fn current_kernel() -> Result<Kernel, ConsoleError> {
-    let shared = facades::current_container()
+fn current_console() -> Result<(Arc<ConsoleApplication>, Application), ConsoleError> {
+    let console = facades::current_container()
         .and_then(|container| container.make::<ConsoleApplication>().ok())
-        .and_then(|application| application.application.upgrade())
         .ok_or_else(|| ConsoleError::new("No active Artisan application."))?;
-    Ok(Kernel::for_artisan(Application { shared }))
+    let shared = console
+        .application
+        .upgrade()
+        .ok_or_else(|| ConsoleError::new("No active Artisan application."))?;
+    Ok((console, Application { shared }))
 }
 
 pub(crate) async fn queued_named_tokens(
     command: &str,
     arguments: &[(&str, serde_json::Value)],
 ) -> Result<Vec<OsString>, ConsoleError> {
-    let mut kernel = current_kernel()?;
+    let (_, application) = current_console()?;
+    let mut kernel = Kernel::for_artisan(application);
     facades::scope(kernel.application.container_handle(), async {
         kernel
             .bootstrap_with_environment(None)
@@ -176,11 +200,22 @@ pub(crate) async fn queued_named_tokens(
 
 pub(crate) async fn call_in_application(
     command: CommandTarget<'_>,
-    arguments: crate::console::command_arguments::CommandArguments<'_>,
+    arguments: CommandArguments<'_>,
     output: &mut Output,
     execution: crate::console::CommandExecution,
 ) -> Result<i32, ConsoleError> {
-    let mut kernel = current_kernel()?;
+    let (console, application) = current_console()?;
+    (console.dispatch)(application, command, arguments, output, execution).await
+}
+
+async fn dispatch_in_application(
+    application: Application,
+    command: CommandTarget<'_>,
+    arguments: CommandArguments<'_>,
+    output: &mut Output,
+    execution: crate::console::CommandExecution,
+) -> Result<i32, ConsoleError> {
+    let mut kernel = Kernel::for_artisan(application);
     facades::scope(kernel.application.container_handle(), async {
         let custom = match execution {
             crate::console::CommandExecution::Child => custom_artisan(&kernel.application),
@@ -196,6 +231,10 @@ pub(crate) async fn call_in_application(
         let artisan = custom.as_deref().unwrap_or(&kernel.artisan);
         let command = match command {
             CommandTarget::Name(name) => name,
+            CommandTarget::ExactName(name) if artisan.has_exact_name(name) => name,
+            CommandTarget::ExactName(name) => {
+                return Err(ConsoleError::new(format!("未注册 Artisan 命令：{name}")));
+            }
             CommandTarget::Type(id, type_name) => artisan.resolve_command_type(id, type_name)?,
         };
         within_console_lifecycle(

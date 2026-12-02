@@ -32,7 +32,7 @@ def verify(artisan, engine, app, stage):
             BEGIN INSERT INTO audit VALUES ('insert', new.title); END;
         """)
     (config / "init.evcxr").write_text(
-        f':dep tinker_application_probe = {{ package = "openrust", path = {json.dumps(app.as_posix(), ensure_ascii=False)} }}\n',
+        f':dep tinker_application_probe = {{ package = "openrust", path = {json.dumps(app.as_posix(), ensure_ascii=False)}, features = ["tinker"] }}\n',
         encoding="utf-8",
     )
     (config / "prelude.rs").write_text(
@@ -58,6 +58,7 @@ def verify(artisan, engine, app, stage):
     expressions = [
         'println!("SINGLETON={}", session.increment());',
         'println!("SINGLETON={}", session.increment());',
+        'session.verify_commands(); println!("ARTISAN_COMMANDS");',
         'let mut transaction: Transaction = session.evaluate(|| async { Db::begin_transaction().await.unwrap() }); println!("BEGIN");',
         'session.evaluate({ let connection = &mut transaction; || async move { let mut row = NotebookEntry::new_instance([("title".into(), Value::Text("draft".into()))].into()).unwrap(); assert!(row.save_in_transaction(connection).await.unwrap()); } }); println!("INSERT");',
         'session.evaluate({ let connection = &mut transaction; || async move { connection.commit().await.unwrap(); } }); println!("COMMIT");',
@@ -73,7 +74,7 @@ def verify(artisan, engine, app, stage):
         )
     assert result.returncode == 0, (result.returncode, stderr)
     output = stdout.read_text(encoding="utf-8")
-    for expected in ('SINGLETON=1', 'SINGLETON=2', 'BEGIN', 'INSERT', 'COMMIT', 'AFTER=Some(Text("draft"))'):
+    for expected in ('SINGLETON=1', 'SINGLETON=2', 'ARTISAN_COMMANDS', 'BEGIN', 'INSERT', 'COMMIT', 'AFTER=Some(Text("draft"))'):
         assert any(line.rstrip().endswith(expected) for line in output.splitlines()), (expected, stdout)
     with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as connection:
         assert connection.execute("pragma integrity_check").fetchone() == ("ok",)

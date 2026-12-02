@@ -46,7 +46,9 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm --no-deps a
 cargo run --features tinker --bin main -- artisan tinker --engine /path/to/evcxr
 ```
 
-默认会话从 `storage/framework/tinker` 读取 Evcxr 启动文件，并将命令历史保存到该目录。同一个应用一次可运行一个默认会话。使用自定义工作区时，通过 `--workspace` 指向包含 `eval` 和 `config` 目录的工作区，并在该工作区的 `Cargo.toml` 中将 `eval` 登记为成员。从标准输入逐行执行时使用 `--plain`。应用模型接入、命令允许列表和类型别名仍在计划中。
+默认会话从 `storage/framework/tinker` 读取 Evcxr 启动文件，并将命令历史保存到该目录。同一个应用一次可运行一个默认会话。使用自定义工作区时，通过 `--workspace` 指向包含 `eval` 和 `config` 目录的工作区，并在该工作区的 `Cargo.toml` 中将 `eval` 登记为成员。从标准输入逐行执行时使用 `--plain`。
+
+在已启动应用的作用域内执行 Rust 代码时，可以调用 `openrust_tinker::call_artisan("env", &[], &mut output).await`。该函数返回命令退出码，并将内容写入传入的控制台输出。默认允许列表覆盖 `clear-compiled`、`down`、`env`、`inspire`、`migrate`、`migrate:install`、`optimize` 和 `up` 中已注册的命令。在配置数组 `tinker.commands` 中加入完整注册名称即可放行更多命令。该函数拒绝缩写和别名。允许列表适用于该函数。Tinker 求值的 Rust 代码以当前本地用户的权限运行。应用模型接入和类型别名仍在计划中。
 
 使用 `--execute '21 * 2'` 执行一次求值并返回引擎退出状态。此选项需要支持 `--execute` 的 Evcxr 构建，与 `--plain` 互斥。
 

@@ -292,6 +292,10 @@ impl Application {
         self.commands.values().map(Entry::definition).collect()
     }
 
+    pub(crate) fn has_exact_name(&self, name: &str) -> bool {
+        self.commands.contains_key(name)
+    }
+
     pub(super) fn is_implemented(&self, name: &str) -> bool {
         !matches!(self.commands.get(name), Some(Entry::Planned(_)))
     }
