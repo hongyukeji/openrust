@@ -23,6 +23,7 @@ impl From<In> for Rule {
         Self(
             Kind::In(rule.values.clone()),
             Some(("in".into(), rule.values)),
+            None,
         )
     }
 }
@@ -49,6 +50,7 @@ impl From<NotIn> for Rule {
         Self(
             Kind::NotIn(rule.values.clone()),
             Some(("not_in".into(), rule.values)),
+            None,
         )
     }
 }

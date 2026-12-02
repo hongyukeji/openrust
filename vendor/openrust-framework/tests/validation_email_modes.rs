@@ -201,6 +201,13 @@ async fn serve(
     use axum::handler::Handler as _;
     let root = tempfile::tempdir().unwrap();
     let mut app = Application::configure(root.path().to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"locale": "en", "supported_locales": []}),
+            )]
+            .into())
+        })
         .with_middleware(|middleware| {
             middleware.skip_trim_strings_when(|_| true);
             middleware.convert_empty_strings_to_null(|_| true);

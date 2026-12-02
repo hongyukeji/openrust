@@ -296,6 +296,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let type_tokens = quote!(#ty);
         let mut declared = Vec::new();
         let mut each = Vec::new();
+        let mut label = None;
         let sometimes = first_generic(&field.ty, "Sometimes");
         let mut nested = false;
         for attr in field
@@ -313,17 +314,24 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             let count = declared.len();
             let each_count = each.len();
             attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("each") {
+                if meta.path.is_ident("label") {
+                    if label.is_some() {
+                        return Err(meta.error("字段只能声明一个标签"));
+                    }
+                    label = Some(meta.value()?.parse::<LitStr>()?);
+                } else if meta.path.is_ident("each") {
                     each.push(each_rule(meta, &type_tokens)?);
                 } else {
                     declared.push(declared_rule(meta, &type_tokens)?);
                 }
                 Ok(())
             })?;
-            if declared.len() == count && each.len() == each_count {
+            if declared.len() == count && each.len() == each_count && label.is_none() {
                 return Err(Error::new_spanned(attr, "请为字段声明验证规则"));
             }
         }
+        let label =
+            label.map(|label| quote!(::openrust::validation::__private::display_label(#label),));
         declared.extend(each);
         let projected = if nested {
             generics.make_where_clause().predicates.push(parse_quote!(
@@ -357,11 +365,14 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             let rules = {
                 let child = #child;
                 let field_rules = [#(#declared),*];
-                if child.is_some() || !field_rules.is_empty() {
-                    let flags = [#skip_missing #nullable];
-                    rules.field(#field_path, flags.into_iter().chain(field_rules).chain(child))?
-                } else {
+                let labels = [#label];
+                if child.is_none() && field_rules.is_empty() && labels.is_empty() {
                     rules
+                } else {
+                    let flags = [#skip_missing #nullable];
+                    let has_rules = child.is_some() || !field_rules.is_empty();
+                    rules.field(#field_path, flags.into_iter().filter(|_| has_rules)
+                        .chain(field_rules).chain(child).chain(labels))?
                 }
             };
         });
@@ -448,6 +459,9 @@ fn each_rule(meta: syn::meta::ParseNestedMeta<'_>, ty: &TokenStream) -> syn::Res
     if items.is_empty() && descendants.is_empty() {
         return Err(meta.error("each 至少需要一条规则"));
     }
+    if let Some(label) = validation_suffix(&meta, "label")? {
+        items.push(quote!(::openrust::validation::__private::display_label(#label)));
+    }
     // 内层集合也先验证自身规则，再将规则展开到元素。
     items.extend(descendants);
     Ok(quote!(::openrust::validation::__private::each_rule(
@@ -512,7 +526,34 @@ fn declared_rule(
         }
         _ => return Err(meta.error("无法解析此验证规则，可使用 rule(表达式)")),
     };
-    Ok(expression)
+    Ok(match validation_suffix(&meta, "message")? {
+        Some(template) => quote!(::openrust::validation::Rule::message(#expression, #template)),
+        None => expression,
+    })
+}
+
+fn validation_suffix(
+    meta: &syn::meta::ParseNestedMeta<'_>,
+    expected: &str,
+) -> syn::Result<Option<LitStr>> {
+    if !meta.input.peek(Token![.]) {
+        return Ok(None);
+    }
+    meta.input.parse::<Token![.]>()?;
+    let method = meta.input.parse::<syn::Ident>()?;
+    if method != expected {
+        return Err(Error::new_spanned(
+            method,
+            format!("支持 .{expected}(字符串)"),
+        ));
+    }
+    let content;
+    syn::parenthesized!(content in meta.input);
+    let value = content.parse::<LitStr>()?;
+    if !content.is_empty() {
+        return Err(content.error("只接受一个字符串"));
+    }
+    Ok(Some(value))
 }
 
 fn mentions_generic(tokens: TokenStream, names: &[&syn::Ident]) -> bool {

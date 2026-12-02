@@ -216,6 +216,25 @@ struct UpdateRoles {
 
 文字比較區分大小寫。比較參數按宣告的成員型別解析，因此 `contains("1")` 能比對 `Vec<u64>` 中解碼後的整數。原始 JSON 成員仍區分字串 `"1"` 和數字 `1`。
 
+### 自訂訊息和標籤 {#custom-messages-and-labels}
+
+用 `label = "..."` 設定訊息中的欄位名稱，也可為 `each(...)` 串接 `.label(...)` 替每個元素設定名稱。為單條規則串接 `.message(...)` 可覆寫該條提示。錯誤鍵仍採用送出的欄位路徑。
+
+```rust
+#[openrust::input]
+struct UpdateRoles {
+    #[validate(
+        max_items(10).message("最多選擇 :max 個:attribute。"),
+        label = "帳戶角色",
+        each(max_length(50).message("第 :position 個:attribute不能超過 :max 個字元。"))
+            .label("角色"),
+    )]
+    roles: Vec<String>,
+}
+```
+
+訊息可用 `:attribute`、`:Attribute` 或 `:ATTRIBUTE` 讀取標籤、用 `:max` 等規則參數，以及用 `:index` 或 `:position` 表示清單位置。首項索引為 0，位置為 1。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

@@ -48,7 +48,7 @@ pub mod __private {
     pub use serde::Serialize;
     pub use serde_json::Map;
 
-    use super::super::{ValidationError, ValidationResult, Value};
+    use super::super::{Rule, ValidationError, ValidationResult, Value};
 
     pub fn field_value(value: &impl Serialize) -> ValidationResult<Value> {
         serde_json::to_value(value).map_err(|source| ValidationError::Execution {
@@ -58,5 +58,9 @@ pub mod __private {
 
     pub fn data_value(data: super::super::Data) -> Value {
         data.into_parts().0
+    }
+
+    pub fn display_label(label: impl Into<String>) -> Rule {
+        Rule::new(super::super::rule::Kind::DisplayLabel(label.into()))
     }
 }

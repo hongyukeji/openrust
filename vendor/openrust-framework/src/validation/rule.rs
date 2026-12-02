@@ -9,7 +9,11 @@ use super::{
 
 /// A fluent validation rule or application-defined rule.
 #[derive(Clone)]
-pub struct Rule(pub(super) Kind, pub(super) Option<(String, Vec<String>)>);
+pub struct Rule(
+    pub(super) Kind,
+    pub(super) Option<(String, Vec<String>)>,
+    pub(super) Option<Arc<str>>,
+);
 
 #[derive(Clone)]
 pub(super) enum Kind {
@@ -33,6 +37,7 @@ pub(super) enum Kind {
     Nullable,
     Bail,
     DeclaredBail,
+    DisplayLabel(String),
     String,
     Scalar(super::scalar_rules::ScalarRule),
     Integer,
@@ -122,7 +127,13 @@ impl Rule {
             _ => None,
         }
         .map(|(name, parameters)| (name.to_owned(), parameters));
-        Self(kind, declaration)
+        Self(kind, declaration, None)
+    }
+
+    /// 为此规则设置提示模板，沿用规则原有的参数占位符。
+    pub fn message(mut self, template: impl Into<Arc<str>>) -> Self {
+        self.2 = Some(template.into());
+        self
     }
 
     pub(super) fn map_email(
@@ -130,7 +141,11 @@ impl Rule {
         configure: impl FnOnce(super::rules::Email) -> super::rules::Email,
     ) -> Self {
         match self.0 {
-            Kind::Email(email) => configure(email).into(),
+            Kind::Email(email) => {
+                let mut rule: Self = configure(email).into();
+                rule.2 = self.2;
+                rule
+            }
             _ => Self::new(Kind::Chained(vec![
                 self,
                 configure(super::rules::Email::new()).into(),

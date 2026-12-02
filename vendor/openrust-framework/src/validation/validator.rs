@@ -573,7 +573,7 @@ impl Validator {
                     } else {
                         &attribute
                     };
-                    for Rule(rule, metadata) in rules {
+                    for Rule(rule, metadata, template) in rules {
                         let rules_before = has_aware.then(|| self.rules.clone());
                         let flags = if has_aware && !Arc::ptr_eq(&all_rules, &self.rules) {
                             match self.active_flags(&attribute) {
@@ -747,6 +747,10 @@ impl Validator {
                                     || after_flags.implicit
                                         && implicit_builtin(rule, &self.extensions));
                         for mut failure in failures {
+                            if let Some(template) = template {
+                                failure.message = template.to_string();
+                                failure.translated = true;
+                            }
                             if metadata.as_ref().is_some_and(|(name, _)| {
                                 self.extensions.replacers.contains_key(name)
                             }) {
@@ -828,6 +832,7 @@ impl Validator {
             .collect();
         let fields = rules
             .iter()
+            .filter(|(_, rules)| !matches!(rules.as_slice(), [Rule(Kind::DisplayLabel(_), _, _)]))
             .map(|(field, _)| {
                 Ok((
                     field.clone(),
@@ -1411,7 +1416,7 @@ impl Validator {
                             .iter()
                             .any(|(actual, _)| actual == field)
                         {
-                            for Rule(rule, _) in rules {
+                            for Rule(rule, _, _) in rules {
                                 if let Kind::Scalar(super::scalar_rules::ScalarRule::DateFormat(
                                     formats,
                                 )) = rule
@@ -1949,6 +1954,12 @@ impl Validator {
     }
 
     fn display_attribute(&self, pattern: &str, attribute: &str) -> String {
+        if let Some(label) = self.declared_label(pattern, attribute) {
+            return super::message_catalog::attribute(&self.attributes, attribute)
+                .or_else(|| super::message_catalog::attribute(&self.attributes, pattern))
+                .unwrap_or(label)
+                .to_owned();
+        }
         let translated = self
             .localizer
             .as_ref()
@@ -1973,6 +1984,31 @@ impl Validator {
         } else {
             crate::support::Str::snake(attribute, "_").replace('_', " ")
         }
+    }
+
+    fn declared_label(&self, pattern: &str, attribute: &str) -> Option<&str> {
+        let labels = self.rules.fields.iter().filter_map(|(field, rules)| {
+            rules.iter().find_map(|rule| match &rule.0 {
+                Kind::DisplayLabel(label) => Some((field.as_str(), label.as_str())),
+                _ => None,
+            })
+        });
+        let mut wildcard = None;
+        for (field, label) in labels {
+            if field == attribute
+                || field == pattern
+                || field.contains('\\') && unescape(field) == attribute
+            {
+                return Some(label);
+            }
+            if wildcard.is_none()
+                && field.contains('*')
+                && super::message_positions::matches(field, attribute)
+            {
+                wildcard = Some(label);
+            }
+        }
+        wildcard
     }
 
     fn display_value(&self, field: &str, value: Option<&Value>) -> String {
@@ -2122,7 +2158,7 @@ impl Contract for Validator {
 }
 
 fn contains(rules: &[Rule], test: impl Fn(&Kind) -> bool) -> bool {
-    rules.iter().any(|Rule(rule, _)| test(rule))
+    rules.iter().any(|Rule(rule, _, _)| test(rule))
 }
 
 fn same_size_type(first: &Value, second: &Value) -> bool {

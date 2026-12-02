@@ -216,6 +216,25 @@ struct UpdateRoles {
 
 Text comparison is case-sensitive. Comparison arguments use the declared member type, so `contains("1")` matches a decoded integer in a `Vec<u64>`. For raw JSON members, the text `"1"` and the number `1` are distinct.
 
+### Custom messages and labels {#custom-messages-and-labels}
+
+Use `label = "..."` for the field name shown in messages, or `.label(...)` on `each(...)` to label each element. Chain `.message(...)` onto an individual rule to override its message. Error keys still use the submitted field path.
+
+```rust
+#[openrust::input]
+struct UpdateRoles {
+    #[validate(
+        max_items(10).message("Choose at most :max :attribute."),
+        label = "account roles",
+        each(max_length(50).message(":Attribute #:position must be at most :max characters."))
+            .label("role"),
+    )]
+    roles: Vec<String>,
+}
+```
+
+Messages can use the field label with `:attribute`, `:Attribute` or `:ATTRIBUTE`, the rule's parameters such as `:max`, and list positions with `:index` or `:position`. The first element has index 0 and position 1.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

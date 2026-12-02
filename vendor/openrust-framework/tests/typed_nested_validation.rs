@@ -20,7 +20,7 @@ use tokio::{
 
 #[openrust::input]
 struct Address {
-    #[validate(required, min_length(2))]
+    #[validate(required, min_length(2), label = "city name")]
     city: String,
     #[transform(uppercase)]
     #[validate(min_length(2), max_length(2))]
@@ -60,11 +60,12 @@ struct Order {
 #[validate(anyone)]
 struct Assignment {
     #[validate(
-        each(integer, rule(Rule::exists("tags", Some("id")))),
+        each(integer, rule(Rule::exists("tags", Some("id"))).message("Unknown tag at :position.")).label("tag"),
         bail,
         min_items(1),
-        max_items(2),
-        list
+        max_items(2).message("Choose at most :max :attribute."),
+        list,
+        label = "tags",
     )]
     tags: Vec<u64>,
     #[validate(
@@ -78,7 +79,14 @@ struct Assignment {
 #[openrust::input]
 #[validate(anyone)]
 struct RoleSelection {
-    #[validate(required, contains("member", "01"), doesnt_contain("owner"), distinct)]
+    #[validate(
+        required,
+        contains("member", "01").message("Pick the required :attribute."),
+        doesnt_contain("owner"),
+        distinct,
+        label = "account roles",
+        each(max_length(8).message(":Attribute #:position exceeds :max characters.")).label("role"),
+    )]
     roles: Vec<String>,
     #[validate(contains("1"), doesnt_contain("2"), distinct)]
     priorities: Vec<u64>,
@@ -88,6 +96,13 @@ struct RoleSelection {
     raw: Vec<Value>,
     #[validate(each(contains("yes")))]
     toggles: BTreeMap<String, Vec<bool>>,
+    #[validate(label = "primary role")]
+    primary: Option<String>,
+    #[validate(
+        label = "confirmed role",
+        rule(Rule::parse("same:primary").unwrap()).message(":Attribute must match :other."),
+    )]
+    confirmation: Option<String>,
 }
 
 async fn order(Valid(input): Valid<Order>) -> Json<Value> {
@@ -113,13 +128,20 @@ async fn assignment(Valid(input): Valid<Assignment>) -> Json<Value> {
 }
 
 async fn select_roles(Valid(input): Valid<RoleSelection>) -> Json<Value> {
-    Json(json!({
+    let mut value = json!({
         "roles": input.roles,
         "priorities": input.priorities,
         "flags": input.flags,
         "raw": input.raw,
         "toggles": input.toggles,
-    }))
+    });
+    if let Some(primary) = input.primary {
+        value["primary"] = json!(primary);
+    }
+    if let Some(confirmation) = input.confirmation {
+        value["confirmation"] = json!(confirmation);
+    }
+    Json(value)
 }
 
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
@@ -202,6 +224,12 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
         assert!(failure["errors"][key].is_array(), "{key}: {failure}");
     }
     assert_eq!(failure["errors"].as_object().unwrap().len(), 7);
+    assert!(
+        failure["errors"]["items.0.details.contact.city"][0]
+            .as_str()
+            .unwrap()
+            .contains("city name")
+    );
 
     let failure = post(
         address,
@@ -282,6 +310,26 @@ async fn collection_members_use_declared_types_and_preserve_strict_json_values()
     }
     assert_eq!(rejected["errors"]["roles"].as_array().unwrap().len(), 2);
     assert_eq!(
+        rejected["errors"]["roles"][0],
+        "Pick the required account roles."
+    );
+    let too_long = send_json(
+        r#"{"roles":["member","01","Contributor"],"priorities":[1],"flags":{"en":true},"raw":[1],"toggles":{}}"#,
+        422,
+    ).await;
+    assert_eq!(
+        too_long["errors"]["roles.2"][0],
+        "Role #3 exceeds 8 characters."
+    );
+    let mismatch = send_json(
+        r#"{"roles":["member","01"],"priorities":[1],"flags":{"en":true},"raw":[1],"toggles":{},"primary":"editor","confirmation":"author"}"#,
+        422,
+    ).await;
+    assert_eq!(
+        mismatch["errors"]["confirmation"][0],
+        "Confirmed role must match primary role."
+    );
+    assert_eq!(
         rejected["errors"]["priorities"].as_array().unwrap().len(),
         2
     );
@@ -301,6 +349,33 @@ async fn collection_members_use_declared_types_and_preserve_strict_json_values()
     assert!(rejected["errors"]["toggles"].is_null(), "{rejected}");
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn label_only_fields_are_excluded_from_validated_data() {
+    use openrust::{
+        contracts::validation::{Factory as _, Validator as _},
+        validation::{Data, Factory, Validate},
+    };
+
+    #[derive(Validate, serde::Serialize)]
+    struct Account {
+        #[validate(required)]
+        name: String,
+        #[validate(label = "internal note")]
+        note: Option<String>,
+    }
+
+    let mut validator = Factory::default()
+        .make(
+            Data::new(json!({"name":"Ada","note":"private"})).unwrap(),
+            Account::declared_rules().unwrap(),
+            Default::default(),
+            Default::default(),
+        )
+        .unwrap();
+    let validated = validator.validate().await.unwrap().into_value();
+    assert_eq!(validated, json!({"name":"Ada"}));
 }
 
 #[tokio::test]
@@ -339,6 +414,7 @@ async fn collection_limits_stop_database_rules_and_maps_validate_each_value() {
     let failure = send_json(r#"{"tags":[1,2,3],"titles":{"en":null}}"#, 422).await;
     assert_eq!(failure["errors"].as_object().unwrap().len(), 1);
     assert!(failure["errors"]["tags"].is_array(), "{failure}");
+    assert_eq!(failure["errors"]["tags"][0], "Choose at most 2 tags.");
     let failure = send_json(r#"{"tags":[],"titles":{"en":null}}"#, 422).await;
     assert!(failure["errors"]["tags"].is_array(), "{failure}");
 
@@ -352,6 +428,7 @@ async fn collection_limits_stop_database_rules_and_maps_validate_each_value() {
     for field in ["tags.1", "titles", "titles.fr"] {
         assert!(failure["errors"][field].is_array(), "{field}: {failure}");
     }
+    assert_eq!(failure["errors"]["tags.1"][0], "Unknown tag at 2.");
     let failure = send_json(r#"{"tags":[1],"titles":{"en":null,"de":null}}"#, 422).await;
     assert!(failure["errors"]["titles"].is_array(), "{failure}");
     let response = send_json(r#"{"tags":[1,2],"titles":{"en":null,"fr":"Texte"}}"#, 200).await;

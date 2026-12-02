@@ -171,8 +171,15 @@ impl Compiler<'_> {
         {
             let mut resolved = Vec::new();
             for rule in rules {
-                if let Kind::ConditionalRules(rule) = &rule.0 {
-                    resolved.extend_from_slice(rule.resolve(master)?);
+                if let Kind::ConditionalRules(conditional) = &rule.0 {
+                    resolved.extend(conditional.resolve(master)?.iter().cloned().map(
+                        |mut resolved| {
+                            if let Some(template) = &rule.2 {
+                                resolved.2 = Some(template.clone());
+                            }
+                            resolved
+                        },
+                    ));
                 } else {
                     resolved.push(rule.clone());
                 }
@@ -243,6 +250,17 @@ impl Compiler<'_> {
                         Some(Data::new(path::from_flat(&flat)?)?)
                     } else {
                         None
+                    };
+                    let customized;
+                    let child_rules = if let Some(template) = &rule.2 {
+                        customized = child_rules
+                            .iter()
+                            .cloned()
+                            .map(|rule| rule.message(template.clone()))
+                            .collect::<Vec<_>>();
+                        &customized
+                    } else {
+                        child_rules
                     };
                     self.field(
                         child,
