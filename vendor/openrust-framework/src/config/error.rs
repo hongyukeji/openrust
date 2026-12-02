@@ -15,6 +15,7 @@ pub enum ConfigError {
         expected: &'static str,
     },
     UnknownMacro(String),
+    DuplicateSection(&'static str),
     MacroType {
         name: String,
         expected: &'static str,
@@ -41,6 +42,7 @@ impl fmt::Display for ConfigError {
             Self::InvalidKey { key } => write!(f, "invalid configuration key {key}"),
             Self::InvalidType { key, expected } => write!(f, "{key} must be {expected}"),
             Self::UnknownMacro(name) => write!(f, "配置宏 {name} 未注册"),
+            Self::DuplicateSection(key) => write!(f, "配置段 {key} 重复声明"),
             Self::MacroType {
                 name,
                 expected,

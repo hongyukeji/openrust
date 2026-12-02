@@ -40,6 +40,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 为可通过 Serde 反序列化的类型实现 `openrust::config::ConfigSection`，将 `KEY` 设为配置仓库中的键。服务工厂和异步路由处理器可声明 `Section<T>`，异步路由可同时声明 `Inject<U>`。解析时读取当前应用的配置仓库。配置缺失或无法反序列化时，依赖解析失败。
 
+用 `#[derive(Section, serde::Deserialize)]` 和 `#[section(key = "display")]` 声明配置键。若需在启动时加载默认值，再派生 `serde::Serialize`，并在属性中加入 `load = load_display`。加载函数接收 `&Environment` 并返回 `Result<Self, ConfigError>`。应用从 `discover_services` 选中的 crate 发现加载函数。显式配置值优先，使用配置缓存时读取已保存的值。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

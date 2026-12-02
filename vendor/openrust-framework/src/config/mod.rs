@@ -11,6 +11,12 @@ pub(crate) mod typed;
 pub use key::ConfigKey;
 mod repository;
 mod section;
+#[doc(hidden)]
+pub use inventory as __inventory;
+pub use openrust_routing_macros::Section;
+pub(crate) use section::load_sections;
+#[doc(hidden)]
+pub use section::{__SectionRegistration, __serialize_section};
 pub use section::{ConfigSection, Section};
 
 pub use environment::Environment;

@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use openrust::{
-    config::{ConfigSection, Section},
+    config::{ConfigError, Environment, Section},
     container::{Inject, bind, singleton},
     contracts::{
         container::{BindingResolutionError, Container as _},
@@ -14,12 +14,18 @@ use openrust::{
 };
 
 struct Word(&'static str);
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, serde::Serialize, Section)]
+#[section(key = "display", load = display_settings)]
 struct DisplaySettings {
     prefix: String,
 }
-impl ConfigSection for DisplaySettings {
-    const KEY: &'static str = "display";
+fn display_settings(environment: &Environment) -> Result<DisplaySettings, ConfigError> {
+    Ok(DisplaySettings {
+        prefix: environment
+            .get_utf8("TEST_DISPLAY_PREFIX")?
+            .unwrap_or("draft")
+            .to_owned(),
+    })
 }
 
 #[bind]
@@ -71,15 +77,12 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
-                Ok([
-                    (
-                        "app".into(),
-                        serde_json::json!({
-                            "locale": "en", "fallback_locale": "en"
-                        }),
-                    ),
-                    ("display".into(), serde_json::json!({"prefix": "draft"})),
-                ]
+                Ok([(
+                    "app".into(),
+                    serde_json::json!({
+                        "locale": "en", "fallback_locale": "en"
+                    }),
+                )]
                 .into())
             })
             .discover_services(env!("CARGO_CRATE_NAME"))
@@ -156,12 +159,17 @@ async fn discovery_respects_crate_selection_and_factory_lifetimes() {
         .unwrap();
     app.boot().await.unwrap();
     assert!(!app.container().bound::<Word>());
+    assert!(!app.config().unwrap().has("display"));
 
     let mut app = Application::configure(root.path().to_path_buf())
         .discover_services(env!("CARGO_CRATE_NAME"))
+        .with_config(|_, _| {
+            Ok([("display".into(), serde_json::json!({"prefix":"configured"}))].into())
+        })
         .create()
         .unwrap();
     app.boot().await.unwrap();
+    assert_eq!(app.make::<Caption>().await.unwrap().0, "configured");
     let first = app.make::<Label>().await.unwrap();
     let second = app.make::<Label>().await.unwrap();
     assert!(!Arc::ptr_eq(&first, &second));

@@ -1043,12 +1043,19 @@ impl Application {
         self.shared.container.instance(grpc_options.clone())?;
         let loaded = match cached {
             Some(values) => Repository::new(values),
-            None => LoadConfiguration::bootstrap(
-                &self.shared.base_path,
-                &environment,
-                self.shared.load_config,
-            )
-            .map_err(configuration_failed)?,
+            None => {
+                let repository = LoadConfiguration::bootstrap(
+                    &self.shared.base_path,
+                    &environment,
+                    self.shared.load_config,
+                )
+                .map_err(configuration_failed)?;
+                if let Some(crates) = self.shared.service_crates.get() {
+                    crate::config::load_sections(&repository, &environment, crates)
+                        .map_err(configuration_failed)?;
+                }
+                repository
+            }
         };
         config.replace_with(loaded);
         self.shared

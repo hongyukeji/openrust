@@ -1,6 +1,8 @@
 use std::{io, ops::Deref, sync::Arc};
 
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
+
+use super::{ConfigError, Environment, Value};
 
 use crate::{
     container::{__ServiceDependency, Container},
@@ -13,6 +15,41 @@ use crate::{
 /// 将配置仓库中的键关联到可反序列化的类型。
 pub trait ConfigSection: DeserializeOwned + Send + Sync + 'static {
     const KEY: &'static str;
+}
+
+pub struct __SectionRegistration {
+    pub crate_name: &'static str,
+    pub key: &'static str,
+    pub load: fn(&Environment) -> Result<Value, ConfigError>,
+}
+
+inventory::collect!(__SectionRegistration);
+
+pub fn __serialize_section(key: &str, section: impl Serialize) -> Result<Value, ConfigError> {
+    serde_json::to_value(section).map_err(|_| super::typed::invalid(key, "serializable"))
+}
+
+pub(crate) fn load_sections(
+    repository: &dyn Repository,
+    environment: &Environment,
+    crates: &[&str],
+) -> Result<(), ConfigError> {
+    let mut sections: Vec<_> = inventory::iter::<__SectionRegistration>
+        .into_iter()
+        .filter(|entry| crates.contains(&entry.crate_name))
+        .collect();
+    sections.sort_unstable_by_key(|entry| entry.key);
+    for pair in sections.windows(2) {
+        if pair[0].key == pair[1].key {
+            return Err(ConfigError::DuplicateSection(pair[0].key));
+        }
+    }
+    for section in sections {
+        if !repository.has(section.key) {
+            repository.set(section.key, (section.load)(environment)?)?;
+        }
+    }
+    Ok(())
 }
 
 /// 当前应用配置段的类型化快照。

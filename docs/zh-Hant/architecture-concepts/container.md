@@ -40,6 +40,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 為可透過 Serde 反序列化的型別實作 `openrust::config::ConfigSection`，將 `KEY` 設為設定儲存庫中的鍵。服務工廠與非同步路由處理器可宣告 `Section<T>`，非同步路由可同時宣告 `Inject<U>`。解析時會讀取目前應用程式的設定儲存庫。設定缺失或無法反序列化時，相依服務解析失敗。
 
+用 `#[derive(Section, serde::Deserialize)]` 和 `#[section(key = "display")]` 宣告設定鍵。若需在啟動時載入預設值，再衍生 `serde::Serialize`，並在屬性中加入 `load = load_display`。載入函式接收 `&Environment` 並回傳 `Result<Self, ConfigError>`。應用程式從 `discover_services` 選取的 crate 探索載入函式。明確設定值優先，使用設定快取時讀取已儲存的值。
+
 ### 命名綁定與別名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 註冊命名項。這些是同一操作的命名形式，因為 Rust 不能按參數數量多載方法。`get::<T>(name)` 解析命名項，在呼叫工廠前驗證輸出類型。類型鍵與命名鍵相互獨立，即使顯示名稱相同也不會混淆。
