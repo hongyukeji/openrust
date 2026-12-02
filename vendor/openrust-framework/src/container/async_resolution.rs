@@ -318,7 +318,7 @@ impl Container {
     ) -> Result<T, BindingResolutionError> {
         let mut future = std::pin::pin!(future);
         poll_fn(move |cx| {
-            let _frame = match self.resolve(key, recipe) {
+            let _frame = match self.enter_resolution(key, recipe) {
                 Ok(frame) => frame,
                 Err(error) => return Poll::Ready(Err(error)),
             };
@@ -447,7 +447,7 @@ impl Container {
                             .await?;
                         let value = if attributes {
                             self.after_class(&entry, &value.value)?;
-                            let _resolution = self.resolve(&key, recipe)?;
+                            let _resolution = self.enter_resolution(&key, recipe)?;
                             value.decorate(|value| self.decorate(&key, value, None))?
                         } else {
                             value
@@ -558,7 +558,7 @@ impl Container {
                         let value = if attributes {
                             let finish = || {
                                 self.after_class(&entry, &value.value)?;
-                                let _resolution = self.resolve(&key, recipe)?;
+                                let _resolution = self.enter_resolution(&key, recipe)?;
                                 value.decorate(|value| {
                                     self.decorate(&key, value, Some((state, &entry, owner.clone())))
                                 })

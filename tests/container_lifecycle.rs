@@ -7,7 +7,7 @@ use std::{
 };
 
 use openrust::{
-    console::{ConsoleError, Output},
+    console::{AsyncCommandCallback, ConsoleError, Output},
     container::ServiceKey,
     contracts::{
         console::Kernel as _,
@@ -116,6 +116,7 @@ fn test_config(
 fn web() -> Result<(), RoutingError> {
     openrust::support::facades::Route::get("/probe", probe)?;
     openrust::support::facades::Route::get("/cache", cache)?;
+    openrust::support::facades::Route::get("/resolve", resolve)?;
     Ok(())
 }
 fn commands() -> Result<(), ConsoleError> {
@@ -127,7 +128,33 @@ fn commands() -> Result<(), ConsoleError> {
             .stdout
             .push_str(&format!("{}:{}", first.name, first.sequence));
     })?;
+    Artisan::command_with(
+        "resolve-probe",
+        AsyncCommandCallback::new(|app, _, output| {
+            Box::pin(async move {
+                let direct = app
+                    .container()
+                    .resolve::<Message>()
+                    .await
+                    .map_err(ConsoleError::from_source)?;
+                let ambient: Arc<Message> = openrust::resolve::<Message>()
+                    .await
+                    .map_err(ConsoleError::from_source)?
+                    .into();
+                assert_eq!(direct.name, ambient.name);
+                output.stdout.push_str(ambient.name);
+                Ok(0)
+            })
+        }),
+    )?;
     Ok(())
+}
+fn resolve(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async {
+        tokio::task::yield_now().await;
+        let service = openrust::resolve::<Message>().await?;
+        Ok(Response::new(StatusCode::OK, Body::from(service.name)))
+    })
 }
 fn probe(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async {
@@ -245,6 +272,12 @@ async fn providers_and_facades_isolate_real_http_requests_and_clear_the_cache() 
         .await
         .unwrap();
     assert_eq!(body, "cache controls work");
+    let (first_body, second_body) = tokio::join!(
+        tokio::task::spawn_blocking(move || send(a, "/resolve")),
+        tokio::task::spawn_blocking(move || send(b, "/resolve")),
+    );
+    assert_eq!(first_body.unwrap(), "A");
+    assert_eq!(second_body.unwrap(), "B");
     first.abort();
     second.abort();
     assert!(matches!(
@@ -267,10 +300,38 @@ async fn artisan_facades_use_their_application_and_start_a_fresh_command_scope()
     let mut next = Output::default();
     assert_eq!(a.handle(&args, &mut next).await, 0);
     assert_eq!(next.stdout, "CLI-A:2");
+    let mut resolved = Output::default();
+    assert_eq!(a.handle(&["resolve-probe".into()], &mut resolved).await, 0);
+    assert_eq!(resolved.stdout, "CLI-A");
     assert!(matches!(
         Messages::get_facade_root(),
         Err(BindingResolutionError::FacadeNotSet)
     ));
+}
+
+#[tokio::test]
+async fn resolve_uses_the_explicit_application_scope_and_preserves_missing_binding_errors() {
+    #[derive(Debug)]
+    struct Missing;
+    let mut a = application("A");
+    let mut b = application("B");
+    a.boot().await.unwrap();
+    b.boot().await.unwrap();
+    let (first, second) = tokio::join!(
+        a.scope(openrust::container::resolve::<Message>()),
+        b.scope(openrust::resolve::<Message>()),
+    );
+    assert_eq!(first.unwrap().name, "A");
+    assert_eq!(second.unwrap().name, "B");
+    let scoped = a.scope(openrust::resolve::<Missing>()).await.unwrap_err();
+    let direct = a.container().resolve::<Missing>().await.unwrap_err();
+    assert_eq!(scoped.to_string(), direct.to_string());
+}
+
+#[tokio::test]
+#[should_panic(expected = "openrust::resolve() 只能在应用作用域内调用")]
+async fn resolve_without_an_application_scope_reports_the_caller() {
+    let _ = openrust::resolve::<Message>().await;
 }
 
 struct EmptyProvider;

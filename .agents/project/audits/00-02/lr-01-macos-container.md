@@ -1,0 +1,23 @@
+# LR-01 P1 macOS 容器公开契约
+
+以 OpenRust `ff2c6b520`、Laravel Rust 框架 `7837d40d8508957fd0e48a25d0087c851095fcc9` 为核对起点。环境为 macOS ARM64、Rust 和 Cargo 1.95.0。三种解析入口分别核对，避免以直接容器调用替代作用域入口。
+
+| 固定上游入口 | 本地入口及语义 | 状态与证据 |
+| --- | --- | --- |
+| 根 `resolve::<T>()` | `openrust::resolve::<T>()` 及 `container::resolve::<T>()`，在等待时取当前应用容器，返回 `Result<Inject<T>, BindingResolutionError>`。没有作用域时 panic 并附调用位置。 | 真实 TCP、Artisan、两个独立应用的显式作用域，以及无作用域和未绑定反例通过。 |
+| `Container::resolve::<T>()` | 原有具体容器上的异步方法，调用同一 `make_async` 解析链，返回 `Result<Arc<T>, BindingResolutionError>`。被借用的具体容器由应用持有，既有工厂继续接收借用。 | Artisan 命令和应用作用域直接调用通过。私有解析栈入口改名，保持循环检测与回调机制。 |
+| `Inject<T>` | 既有共享依赖，解引用至服务并支持与 `Arc<T>` 双向转换。 | HTTP 响应解引用、Artisan 转回 Arc。派生和发现覆盖见 [服务发现](lr-01-service-discovery.md)。 |
+| `Application::resolve::<T>()`、`Application::scope` | 应用启动时机、并发和失败契约另行核对。`scope` 目前只建立任务作用域。 | 待完成惰性启动验收。 |
+| `Registrar` 和 `ApplicationBuilder::with_services` | 目前实际入口为 `registered`、容器注册和 `discover_services`，支持覆盖。独立的 Registrar 公开契约、类型化配置视图及跨子系统发现继续核对。 | 既有 [应用服务注册](lr-01-container-registration.md)、[服务发现](lr-01-service-discovery.md) 及 [套件发现](lr-01-package-discovery.md)。 |
+
+固定源码可核对 [作用域解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/mod.rs#L234)、[直接容器](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/container/services.rs#L477)、[应用启动和解析](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/mod.rs#L145)和 [Registrar](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/container/registrar.rs#L147)。
+
+## 作用域与直接容器解析
+
+`cargo test --locked --offline -p openrust --test container_lifecycle` 七项通过。现有真实 TCP 夹具新增两个独立容器的 `GET /resolve`，Artisan 新增 `resolve-probe`，验证直接容器解析与当前作用域解析。缺失绑定保持原错误变体，作用域外验证 panic。初次编译失败为私有解析栈方法重名，已调整为 `enter_resolution` 并完成重跑。
+
+服务发现两项、发现冲突一项、应用构建器两项额外通过。完整 `alignment_services` 组另有一项既有翻译夹具缺少 `app.locale`，在未改动的 `ff2c6b520` 隔离源码复现同一 `FactoryFailed / InvalidLocale`。Redis 专属条目未运行，本批没有改动驱动。
+
+三语容器指南在隔离站点构建，保留原章节路径。三语内容、两种站点挂载路径的桌面和移动浏览器检查及全部导航页访问通过。范围 Rust 格式和 Git 空白校验通过。全仓格式检查报告的 34 个 AI 扩展文件逐个与基线字节一致。全仓严格 Clippy 首先报告框架的七条既有诊断，框架干净基线重现相同诊断。限定 `container_lifecycle`，通过命令行排除这三个已确认的既有 lint 类别（`nonminimal_bool`、`type_complexity`、`too_many_arguments`）后通过 Clippy，源码未加豁免。
+
+验收证据位于 `target/tmp/lr01-p1-container/`，干净基线对照日志位于 `target/tmp/lr01-p1-application/baseline-*.log`。

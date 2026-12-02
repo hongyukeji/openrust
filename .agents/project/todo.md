@@ -16,6 +16,8 @@
 - [ ] **P1 容器公开契约（当前）**。依赖 P0 的基准入口。逐项核对公开导入、绑定／解析、工厂、实例及请求或任务作用域、覆盖顺序、Provider 装配与包发现。用独立消费 crate 编译公开调用，经 HTTP 与 Artisan 验证实际解析、失败传播和跨应用隔离；涉及任务作用域时加 Worker。复用已有[容器注册](audits/00-02/lr-01-container-registration.md)、[服务发现](audits/00-02/lr-01-service-discovery.md)和[套件发现](audits/00-02/lr-01-package-discovery.md)证据。
 - [ ] **P2 默认骨架与实际消费者**。依赖 P1 涉及的公开装配链。核对干净骨架的配置、Prelude、路由／中间件、Provider、命令及迁移入口，逐项裁决 P0 留下的启动差异。验证默认可选包关闭、显式启用及资源发布、缓存前后配置与路由、迁移与必要回滚、探活和正常关停；保留已有 Artisan 调用与退出语义的回归。
 
+P1 的根作用域解析、直接容器解析和 `Inject` 已完成 macOS 实际消费者验收。惰性应用解析、Registrar 和默认骨架继续接续。[公开契约与验收](audits/00-02/lr-01-macos-container.md)
+
 ### 2. LR-02 HTTP、认证、验证与测试
 
 - [ ] **依赖与范围**。先用 LR-01 已验的路由装配、内核和服务解析。核对路由处理器及参数绑定、URL 与重定向、中间件、请求／响应、Cookie、Session、CSRF、认证与授权、Validation、`TestResponse`；旧验证及断言余项按固定 Rust 源码和测试重新裁决。

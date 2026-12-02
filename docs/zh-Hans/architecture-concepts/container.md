@@ -64,6 +64,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 ## 解析
 
+持有容器时，用 `container.resolve::<T>().await?` 按类型异步解析。请求、命令或 `Application::scope` 内也可调用 `openrust::resolve::<T>().await?`，它从当前应用容器解析并返回 `Inject<T>`。用 `Arc::from(service)` 保留共享句柄。解析错误照常传播。在应用作用域外等待该帮助函数会 panic，并报告调用位置。
+
 使用 `make::<T>()` 按 Rust 类型解析，使用 `get::<T>(key)` 按名称或显式键解析。引导时，配置仓储绑定为 `config`，`dyn openrust::contracts::config::Repository` 是其类型别名。每个应用拥有自己的容器，绑定和实例不是进程全局状态。
 
 用 `make_with` 显式传入构造参数。遇到延迟 Provider 或异步工厂提供的依赖时，用 `make_async` 等待就绪。见[参数覆盖](#参数覆盖)和 [Service Provider](./providers.md)。

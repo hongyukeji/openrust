@@ -301,7 +301,8 @@ impl Container {
             )
         };
 
-        let _resolution = self.resolve(key, std::ptr::from_ref(&BINDING_ATTRIBUTE_FRAME).addr())?;
+        let _resolution =
+            self.enter_resolution(key, std::ptr::from_ref(&BINDING_ATTRIBUTE_FRAME).addr())?;
         let evaluation = EvaluationGuard::enter(registry_id, key.clone());
         let mut fallback = None;
         let mut selected = None;

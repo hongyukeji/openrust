@@ -16,6 +16,25 @@ use crate::contracts::container::{self, BindingResolutionError, Container as _};
 mod discovery;
 pub use discovery::Inject;
 pub(crate) use discovery::discover_services;
+
+/// 在当前应用作用域内异步解析一个类型化服务。
+///
+/// 未绑定、依赖循环与工厂错误由容器返回。
+///
+/// # Panics
+///
+/// 在应用作用域外等待此结果会 panic。
+#[track_caller]
+pub fn resolve<T: ?Sized + Send + Sync + 'static>()
+-> impl std::future::Future<Output = Result<Inject<T>, BindingResolutionError>> + Send {
+    let caller = std::panic::Location::caller();
+    async move {
+        let container = crate::support::facades::current_container().unwrap_or_else(|| {
+            panic!("openrust::resolve() 只能在应用作用域内调用，调用位置：{caller}");
+        });
+        container.resolve::<T>().await.map(Inject::from)
+    }
+}
 #[doc(hidden)]
 pub use discovery::{__ServiceDependency, __ServiceRegistration};
 #[doc(hidden)]
@@ -335,6 +354,13 @@ impl Drop for Resolution {
 }
 
 impl Container {
+    /// 在此容器中异步解析一个类型化服务，返回可共享的句柄。
+    pub async fn resolve<T: ?Sized + Send + Sync + 'static>(
+        &self,
+    ) -> Result<Arc<T>, BindingResolutionError> {
+        self.make_async::<T>().await
+    }
+
     pub(crate) fn instance_key<T: ?Sized + Send + Sync + 'static>(
         &self,
         key: ServiceKey,
@@ -655,7 +681,7 @@ impl Container {
         })
     }
 
-    fn resolve(
+    fn enter_resolution(
         &self,
         key: &ServiceKey,
         recipe: usize,
@@ -1698,7 +1724,7 @@ impl Container {
         if let Binding::Instance { state, ready, .. } = binding {
             return self.read_instance(&key, state, ready);
         }
-        let resolution = self.resolve(&key, Arc::as_ptr(&entry.version).addr())?;
+        let resolution = self.enter_resolution(&key, Arc::as_ptr(&entry.version).addr())?;
         match binding {
             Binding::AsyncFactory(_) => {
                 Err(BindingResolutionError::AsyncResolutionRequired { service: key })
@@ -1718,7 +1744,7 @@ impl Container {
                 let resolution = if entry.class_attributes.is_some() {
                     drop(resolution);
                     self.after_class(&entry, &value.value)?;
-                    self.resolve(&key, Arc::as_ptr(&entry.version).addr())?
+                    self.enter_resolution(&key, Arc::as_ptr(&entry.version).addr())?
                 } else {
                     resolution
                 };
@@ -1777,7 +1803,8 @@ impl Container {
                     if entry.class_attributes.is_some() {
                         drop(resolution.take());
                         self.after_class(&entry, &value.value)?;
-                        resolution = Some(self.resolve(&key, Arc::as_ptr(&entry.version).addr())?);
+                        resolution =
+                            Some(self.enter_resolution(&key, Arc::as_ptr(&entry.version).addr())?);
                     }
                     value.decorate(|value| {
                         self.decorate(&key, value, Some((state, &entry, caller.clone())))

@@ -681,7 +681,7 @@ impl Container {
         scope::check_open(self)?;
         let key = ServiceKey::typed::<T>();
         let entry = self.constructor(&key, false)?;
-        let frame = self.resolve(&key, Arc::as_ptr(&entry.version).addr())?;
+        let frame = self.enter_resolution(&key, Arc::as_ptr(&entry.version).addr())?;
         let value = match entry.value.downcast_ref::<Binding<T>>() {
             Some(Binding::Factory(factory)) => factory(self).map(|output| output.value),
             Some(Binding::AsyncFactory(_)) => {
