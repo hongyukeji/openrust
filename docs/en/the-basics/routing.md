@@ -109,7 +109,7 @@ The `health("/up")` option in `bootstrap/app.rs` registers a health endpoint. A 
 
 The application fails to start if an application or package route registers GET or HEAD at the same path. Use a different path for the health check or the conflicting route. POST can share the health path.
 
-GET and HEAD at the configured health path bypass application middleware after request path and origin validation. The HTTP kernel returns 503 if asked to handle a request before it is ready.
+GET and HEAD at the configured health path bypass application middleware after request path and origin validation. During normal standalone startup, the process opens its HTTP listener after the application boots. If startup fails, the process exits with an error. An HTTP kernel called directly before it is ready returns 503.
 
 ```sh
 curl -i http://localhost:8000/up

@@ -54,3 +54,19 @@ node docs/tests/check_content.mjs
 ```
 
 日志为 `target/tmp/lr-01/health-lifecycle.log` 和 `target/tmp/lr-01/health-skeleton.log`。固定源码与用例见 [Laravel Rust Kernel](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/kernel.rs) 与 [服务器测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/server.rs)。
+
+## 独立进程启动与关停
+
+基于 OpenRust `d376fe512` 的 `master` 在 Windows x64 接续。固定上游 `Application::serve` 先检查认证页面并等待应用引导，再绑定 TCP。上游 `an_app_that_cant_boot_is_down` 直接对 `into_router()` 发请求并验证 503。前次将该 503 视为独立进程待对齐项的判断已更正。OpenRust 的常规独立启动和直接调用未就绪 HTTP Kernel 分别遵循这两条链路。预渲染维护页面沿用独立启动分支。[上游 Console 入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/console.rs#L192) · [上游测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/server.rs#L42)
+
+Rust 1.95.0 构建的 standalone 制品实测无效 `APP_LOCALE` 和 `APP_PORT` 均显示配置诊断并以 1 退出。有效配置下通过环回 TCP 发送 GET `/up` 得到 200 和 `{"status":"up"}`，HEAD 得到 200 和空正文。发送 Windows `CTRL_BREAK_EVENT` 后，进程以 0 退出，原端口拒绝连接。此证据覆盖 Windows 下的基本关停，运行中任务排空和各平台发布关停仍按 REL-V01 验收。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.95.0'
+$env:CARGO_PROFILE_DEV_DEBUG = '0'
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo build --locked --offline --bin main --features standalone --jobs 3
+py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B target/tmp/lr-01/startup-boundary.py
+node docs/tests/check_content.mjs
+```
+
+本地脚本及 `startup-boundary-build.log`、`startup-boundary.log`、`startup-boundary-server.log` 位于 `target/tmp/lr-01/`。
