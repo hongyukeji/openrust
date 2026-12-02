@@ -123,6 +123,7 @@ def main():
     assert root.parent.parent.parent.name == "target", "请从项目 target/tmp 的隔离源码运行"
     target = Path(os.environ["CARGO_TARGET_DIR"])
     executable = target / "debug" / ("main.exe" if os.name == "nt" else "main")
+    bootstrap_executable = executable
     env_file = root / ".env"
     event_log = root.parent / "init-full-commands.log"
     assert not env_file.exists(), "验收需要干净的应用源码"
@@ -165,7 +166,11 @@ def main():
         env["PATH"] = str(traps) + os.pathsep + env["PATH"]
 
     def cli(*args, status=0, changes=None, source_entry=False):
-        prefix = [str(root / "artisan")] if source_entry and os.name != "nt" else [str(executable), "artisan"]
+        if source_entry and os.name != "nt":
+            prefix = [str(root / "artisan")]
+        else:
+            binary = bootstrap_executable if args[0] == "init:full" else executable
+            prefix = [str(binary), "artisan"]
         command = [*prefix, *args]
         output = subprocess.run(command, cwd=root, env=env | (changes or {}), stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, timeout=900)
@@ -192,19 +197,26 @@ def main():
     assert not env_file.exists() and before == manifest.read_bytes()
 
     assert "完整初始化通过" in cli("init:full", source_entry=True)
+    if os.name == "nt":
+        executable = root / "target" / "artisan-rebuild" / "debug" / "main.exe"
+        assert executable.is_file(), executable
     completed = env_file.read_bytes()
     assert database_url.encode() not in completed
     for config in [b"DB_CONNECTION=mysql", b"CACHE_STORE=redis", b"SESSION_DRIVER=redis", b"QUEUE_CONNECTION=redis"]:
         assert config in completed, config
     assert re.search(rb"^APP_KEY=.+$", completed, re.M)
     installed = manifest.read_bytes()
-    declared_features = tomllib.loads(before.decode())["features"]
-    official_features = {
-        feature for feature, links in declared_features.items()
-        if any(link.startswith("dep:openrust-") for link in links)
-    } | {"sanctum"}
+    preset_features = {
+        "activitylog", "cashier", "fortify", "horizon", "localization-database",
+        "new-relic", "oidc", "pail", "passport", "pay", "pennant", "pulse",
+        "reverb", "sanctum", "scout", "settings", "socialite", "telescope",
+        "translate", "webhook-client", "webhook-server",
+    }
+    original_features = set(tomllib.loads(before.decode())["features"].get("default", []))
     enabled_features = set(tomllib.loads(installed.decode())["features"]["default"])
-    assert not (official_features - enabled_features), official_features - enabled_features
+    assert enabled_features == original_features | preset_features, (
+        enabled_features ^ (original_features | preset_features)
+    )
     assert "translate" in enabled_features and b"TRANSLATE_DRIVER=" not in completed
     cli("init-full-test:translate")
     migration_files = sorted((root / "database/migrations").glob("*.rs"))
