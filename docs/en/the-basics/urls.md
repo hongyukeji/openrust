@@ -18,6 +18,22 @@ fn article_link(article: &impl Model) -> UrlResult<String> {
 }
 ```
 
+## URLs by Handler
+
+Use `route!` from the prelude or `url::route` to link to a registered handler directly. Links follow the registered URI when it changes.
+
+```rust
+use openrust::{prelude::*, url};
+
+let archive_url = route!(archive, 2026, None::<u8>)?;
+let month_url = url::route(archive, (2026_u16, 10_u8))?;
+let report_url = route!(report, tenant = "acme", id = 7, "utm-source" = "reports")?;
+```
+
+Position values fill domain placeholders first, followed by path placeholders. A required value or domain label must be supplied. Trailing optional values can be omitted or passed as `None`. Additional named arguments become the query string.
+
+Pass a model by reference to use its route key or the field in a placeholder such as `{post:slug}`. Custom values can implement `url::RouteParam`. Generation fails when the handler is unregistered, points to different paths or domains, receives too many positional arguments, or skips an optional value before a later value.
+
 ## Signed URLs
 
 Use `Url::signed_route` for a persistent link or `Url::temporary_signed_route` with a `SystemTime` deadline. Attach `signed` or `signed:relative` to the destination route to match the signing mode. A modified or expired link receives HTTP 403. Signing uses `APP_KEY` as configured. `APP_PREVIOUS_KEYS` allows existing links to survive key rotation.

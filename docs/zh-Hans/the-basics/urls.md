@@ -18,6 +18,22 @@ fn article_link(article: &impl Model) -> UrlResult<String> {
 }
 ```
 
+## 按处理器生成 URL
+
+使用 Prelude 的 `route!` 或 `url::route` 直接引用已登记的处理器。路由 URI 调整后，链接会随登记位置更新。
+
+```rust
+use openrust::{prelude::*, url};
+
+let archive_url = route!(archive, 2026, None::<u8>)?;
+let month_url = url::route(archive, (2026_u16, 10_u8))?;
+let report_url = route!(report, tenant = "acme", id = 7, "utm-source" = "reports")?;
+```
+
+位置参数先填充域名，再填充路径。必需参数或域名标签要显式传入。末尾的可选参数可以省略或传入 `None`。额外的具名参数作为查询字符串。
+
+传入模型引用会使用模型的路由键，或 `{post:slug}` 这类占位符指定的字段。自定义类型可实现 `url::RouteParam`。处理器未登记、对应不同域名或路径、位置参数过多，或跳过前面的可选参数再为后面的参数赋值时，URL 生成会返回错误。
+
 ## 签名 URL
 
 用 `Url::signed_route` 生成长期链接，或用 `Url::temporary_signed_route` 和 `SystemTime` 设置到期时间。为目标路由挂载与签名模式对应的 `signed` 或 `signed:relative` 中间件。篡改或过期的链接返回 HTTP 403。签名按配置原样使用 `APP_KEY`，轮换时可以通过 `APP_PREVIOUS_KEYS` 保留旧链接。

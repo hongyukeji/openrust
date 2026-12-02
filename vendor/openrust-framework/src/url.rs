@@ -1,0 +1,265 @@
+//! 以已登记的 Rust 处理器生成路由链接。
+
+use crate::{
+    contracts::routing::UrlRoutable,
+    routing::{HandlerId, RouteHandler, RouteParameter, UrlResult, UrlValue},
+    support::facades::Url,
+};
+
+/// 返回处理器对应路由的绝对 URL。
+pub fn route<H, Arguments>(handler: H, parameters: impl RouteParams) -> UrlResult<String>
+where
+    H: RouteHandler<Arguments>,
+{
+    route_to(HandlerId::of(handler), parameters)
+}
+
+/// 使用处理器类型标识生成 URL。
+pub fn route_to(handler: HandlerId, parameters: impl RouteParams) -> UrlResult<String> {
+    Url::generator()?.route_handler(handler, &parameters.into_params().0)
+}
+
+/// 可放入路由路径、域名或查询字符串的值。
+pub trait RouteParam {
+    fn to_route_param(&self) -> String;
+
+    #[doc(hidden)]
+    fn as_url_value(&self) -> UrlValue<'_> {
+        UrlValue::String(self.to_route_param())
+    }
+
+    #[doc(hidden)]
+    fn into_url_value<'a>(self) -> UrlValue<'a>
+    where
+        Self: 'a + Sized,
+    {
+        UrlValue::String(self.to_route_param())
+    }
+}
+
+macro_rules! display_parameters {
+    ($($kind:ty),+ $(,)?) => {
+        $(
+            impl RouteParam for $kind {
+                fn to_route_param(&self) -> String { self.to_string() }
+            }
+            impl RouteParam for &$kind {
+                fn to_route_param(&self) -> String { (*self).to_string() }
+            }
+        )+
+    };
+}
+
+display_parameters!(
+    str,
+    String,
+    i8,
+    i16,
+    i32,
+    i64,
+    i128,
+    isize,
+    u8,
+    u16,
+    u32,
+    u64,
+    u128,
+    usize,
+    uuid::Uuid,
+    ulid::Ulid,
+);
+
+impl<T: RouteParam> RouteParam for Option<T> {
+    fn to_route_param(&self) -> String {
+        self.as_ref().map(T::to_route_param).unwrap_or_default()
+    }
+
+    fn as_url_value(&self) -> UrlValue<'_> {
+        self.as_ref()
+            .map_or(UrlValue::Null, RouteParam::as_url_value)
+    }
+
+    fn into_url_value<'a>(self) -> UrlValue<'a>
+    where
+        Self: 'a,
+    {
+        self.map_or(UrlValue::Null, RouteParam::into_url_value)
+    }
+}
+
+impl<M: UrlRoutable> RouteParam for &M {
+    fn to_route_param(&self) -> String {
+        self.get_route_key()
+            .ok()
+            .flatten()
+            .and_then(|key| key.scalar().ok().flatten())
+            .unwrap_or_default()
+    }
+
+    fn as_url_value(&self) -> UrlValue<'_> {
+        UrlValue::Model(*self)
+    }
+
+    fn into_url_value<'a>(self) -> UrlValue<'a>
+    where
+        Self: 'a,
+    {
+        UrlValue::Model(self)
+    }
+}
+
+/// 构造路由 URL 时使用的具名参数与位置参数。
+#[derive(Debug, Default)]
+pub struct Params<'a>(Vec<RouteParameter<'a>>);
+
+/// 接受单个值、元组、具名参数列表或空元组。
+pub trait RouteParams {
+    #[doc(hidden)]
+    fn into_params<'a>(self) -> Params<'a>
+    where
+        Self: 'a;
+}
+
+impl RouteParams for () {
+    fn into_params<'a>(self) -> Params<'a> {
+        Params::default()
+    }
+}
+
+impl RouteParams for Params<'_> {
+    fn into_params<'a>(self) -> Params<'a>
+    where
+        Self: 'a,
+    {
+        self
+    }
+}
+
+impl<T: RouteParam> RouteParams for T {
+    fn into_params<'a>(self) -> Params<'a>
+    where
+        Self: 'a,
+    {
+        Params(vec![RouteParameter::positional(self.into_url_value())])
+    }
+}
+
+macro_rules! tuple_parameters {
+    ($($kind:ident: $value:ident),+) => {
+        impl<$($kind: RouteParam),+> RouteParams for ($($kind,)+) {
+            fn into_params<'a>(self) -> Params<'a>
+            where
+                Self: 'a,
+            {
+                let ($($value,)+) = self;
+                Params(vec![$(RouteParameter::positional($value.into_url_value())),+])
+            }
+        }
+    };
+}
+
+tuple_parameters!(A: a, B: b);
+tuple_parameters!(A: a, B: b, C: c);
+tuple_parameters!(A: a, B: b, C: c, D: d);
+
+fn named_parameters<'a, K: AsRef<str>, V: RouteParam + 'a>(
+    values: impl IntoIterator<Item = (K, V)>,
+) -> Params<'a> {
+    Params(
+        values
+            .into_iter()
+            .map(|(key, value)| RouteParameter::named(key.as_ref(), value.into_url_value()))
+            .collect(),
+    )
+}
+
+impl<K: AsRef<str>, V: RouteParam, const N: usize> RouteParams for [(K, V); N] {
+    fn into_params<'a>(self) -> Params<'a>
+    where
+        Self: 'a,
+    {
+        named_parameters(self)
+    }
+}
+
+impl<K: AsRef<str>, V: RouteParam> RouteParams for Vec<(K, V)> {
+    fn into_params<'a>(self) -> Params<'a>
+    where
+        Self: 'a,
+    {
+        named_parameters(self)
+    }
+}
+
+impl<K: AsRef<str>, V: RouteParam> RouteParams for &[(K, V)] {
+    fn into_params<'a>(self) -> Params<'a>
+    where
+        Self: 'a,
+    {
+        Params(
+            self.iter()
+                .map(|(key, value)| RouteParameter::named(key.as_ref(), value.as_url_value()))
+                .collect(),
+        )
+    }
+}
+
+impl<K: AsRef<str>, V: RouteParam, const N: usize> RouteParams for &[(K, V); N] {
+    fn into_params<'a>(self) -> Params<'a>
+    where
+        Self: 'a,
+    {
+        self.as_slice().into_params()
+    }
+}
+
+impl<K: AsRef<str>, V: RouteParam> RouteParams for &Vec<(K, V)> {
+    fn into_params<'a>(self) -> Params<'a>
+    where
+        Self: 'a,
+    {
+        self.as_slice().into_params()
+    }
+}
+
+#[doc(hidden)]
+pub mod __private {
+    use super::{Params, RouteParam};
+    use crate::routing::RouteParameter;
+
+    pub fn name(identifier: &str) -> &str {
+        identifier.strip_prefix("r#").unwrap_or(identifier)
+    }
+
+    pub fn positional<'a, T: RouteParam + 'a>(value: T) -> RouteParameter<'a> {
+        RouteParameter::positional(value.into_url_value())
+    }
+
+    pub fn named<'a, T: RouteParam + 'a>(key: &str, value: T) -> RouteParameter<'a> {
+        RouteParameter::named(key, value.into_url_value())
+    }
+
+    pub fn params(parameters: Vec<RouteParameter<'_>>) -> Params<'_> {
+        Params(parameters)
+    }
+}
+
+/// 以处理器生成 URL，支持位置参数或具名参数。
+#[macro_export]
+macro_rules! route {
+    (@key $name:ident) => { $crate::url::__private::name(stringify!($name)) };
+    (@key $name:literal) => { $name };
+    ($handler:expr $(,)?) => {
+        $crate::url::route($handler, ())
+    };
+    ($handler:expr, $($name:tt = $value:expr),+ $(,)?) => {
+        $crate::url::route($handler, $crate::url::__private::params(vec![
+            $($crate::url::__private::named($crate::route!(@key $name), $value)),+
+        ]))
+    };
+    ($handler:expr, $($value:expr),+ $(,)?) => {
+        $crate::url::route($handler, $crate::url::__private::params(vec![
+            $($crate::url::__private::positional($value)),+
+        ]))
+    };
+}

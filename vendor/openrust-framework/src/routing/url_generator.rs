@@ -18,12 +18,18 @@ use crate::{
     http::{HttpError, Request, Uri},
 };
 
-use super::RouteUrlGenerator;
+use super::{HandlerId, RouteUrlGenerator};
 
 #[derive(Default)]
 pub(crate) struct UrlRoutes {
     pub(super) named: HashMap<String, RouteUrlGenerator>,
     pub(super) actions: HashMap<String, RouteUrlGenerator>,
+    pub(super) handlers: HashMap<HandlerId, HandlerDestination>,
+}
+
+pub(super) enum HandlerDestination {
+    Unique(RouteUrlGenerator),
+    Ambiguous,
 }
 
 type UrlFormatter = dyn Fn(&str, Option<&RouteUrlGenerator>) -> String + Send + Sync;
@@ -131,6 +137,8 @@ pub type UrlResult<T> = Result<T, UrlError>;
 pub enum UrlError {
     MissingRoute,
     MissingAction,
+    MissingHandler,
+    AmbiguousHandler,
     MissingParameter,
     InvalidParameter,
     InvalidOrigin,
@@ -146,6 +154,8 @@ impl fmt::Display for UrlError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::MissingAction => "Controller action is not defined.",
+            Self::MissingHandler => "处理器没有登记到可分发的路由。",
+            Self::AmbiguousHandler => "处理器登记了多个不同域名或路径的路由。",
             Self::MissingRoute => "Named route is not defined.",
             Self::MissingParameter => "Required route parameter is missing.",
             Self::InvalidParameter => "Invalid URL parameter.",
@@ -207,7 +217,7 @@ impl From<bool> for UrlValue<'_> {
 }
 
 impl UrlValue<'_> {
-    pub(super) fn scalar(&self) -> UrlResult<Option<String>> {
+    pub(crate) fn scalar(&self) -> UrlResult<Option<String>> {
         Ok(match self {
             Self::Null | Self::Array(_) => None,
             Self::Model(model) => {
@@ -303,6 +313,19 @@ impl UrlGenerator {
 
     pub fn get_default_parameters(&self) -> &HashMap<String, String> {
         &self.defaults
+    }
+
+    pub(crate) fn route_handler(
+        &self,
+        handler: HandlerId,
+        parameters: &[RouteParameter],
+    ) -> UrlResult<String> {
+        let target = match self.routes.handlers.get(&handler) {
+            Some(HandlerDestination::Unique(route)) => route,
+            Some(HandlerDestination::Ambiguous) => return Err(UrlError::AmbiguousHandler),
+            None => return Err(UrlError::MissingHandler),
+        };
+        target.to_handler(&self.root(None)?, parameters, self)
     }
 
     pub fn secure_asset(&self, path: &str) -> UrlResult<String> {

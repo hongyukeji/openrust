@@ -143,13 +143,28 @@ impl Router {
     pub(crate) fn url_routes(&self) -> super::url_generator::UrlRoutes {
         let active: HashSet<_> = self.by_method.values().flatten().copied().collect();
         let mut urls = super::url_generator::UrlRoutes::default();
+        use super::url_generator::HandlerDestination;
         for (index, route) in self.routes.iter().enumerate() {
-            if active.contains(&index)
-                && let Some(name) = route.get_name()
-            {
+            if !active.contains(&index) {
+                continue;
+            }
+            if let Some(name) = route.get_name() {
                 urls.named
                     .entry(name.to_owned())
                     .or_insert_with(|| route.url_pattern());
+            }
+            if let Some(handler) = route.handler_id {
+                let target = route.url_pattern();
+                urls.handlers
+                    .entry(handler)
+                    .and_modify(|existing| {
+                        if let HandlerDestination::Unique(previous) = existing
+                            && !previous.same_path(&target)
+                        {
+                            *existing = HandlerDestination::Ambiguous;
+                        }
+                    })
+                    .or_insert(HandlerDestination::Unique(target));
             }
         }
         // the framework rebuilds the action lookup with domain routes first.

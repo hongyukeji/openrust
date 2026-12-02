@@ -41,5 +41,6 @@ mod sanctum_service_provider;
 pub mod session;
 pub mod support;
 pub mod testing;
+pub mod url;
 pub mod validation;
 pub mod view;

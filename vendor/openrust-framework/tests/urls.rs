@@ -226,7 +226,15 @@ fn redirect_same_origin(
 async fn redirect_origin_uses_the_effective_trusted_proxy_origin() {
     use openrust::{http::TrustedProxyHeaders, support::facades::Route};
 
-    let app = Application::configure(std::env::temp_dir())
+    let directory = tempfile::tempdir().unwrap();
+    let app = Application::configure(directory.path().to_owned())
+        .with_config(|_, _| {
+            Ok([
+                ("app".into(), json!({"locale":"en","key":"a".repeat(32)})),
+                ("session".into(), json!({"driver":"array"})),
+            ]
+            .into())
+        })
         .with_middleware(|middleware| {
             middleware
                 .trust_proxies(&["127.0.0.1"], TrustedProxyHeaders::DEFAULT)
@@ -336,7 +344,7 @@ fn make() -> Application {
         .with_config(|_, _| {
             Ok([(
                 "app".into(),
-                json!({"url":"https://example.test","key":REFERENCE_KEY}),
+                json!({"url":"https://example.test","key":REFERENCE_KEY,"locale":"en"}),
             )]
             .into())
         })
@@ -836,7 +844,8 @@ async fn serves_private_local_files_only_with_the_matching_temporary_method() {
     std::fs::write(root.join("public/storage/public.txt"), b"public data").unwrap();
     let app = Application::configure(root)
         .with_config(|_, _| Ok([
-            ("app".into(), json!({"url":"https://example.test","key":REFERENCE_KEY})),
+            ("app".into(), json!({"url":"https://example.test","key":"a".repeat(32),"locale":"en"})),
+            ("session".into(), json!({"driver":"array"})),
             ("filesystems".into(), json!({"default":"local","disks":{"local":{"driver":"local","root":"private","serve":true},"custom":{"driver":"local","root":"custom"}}})),
         ].into()))
         .with_routing(Routing::default().web(|| {
@@ -988,7 +997,7 @@ async fn redirects_preserve_intended_and_flash_data_in_the_encrypted_http_sessio
             Ok([
                 (
                     "app".into(),
-                    json!({"url":"https://example.test","key":"a".repeat(32)}),
+                    json!({"url":"https://example.test","key":"a".repeat(32),"locale":"en"}),
                 ),
                 (
                     "session".into(),

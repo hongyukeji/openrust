@@ -1,0 +1,186 @@
+use std::sync::Arc;
+
+use openrust::{
+    console::{Application as Console, ConsoleError},
+    contracts::{http::Kernel as _, routing::UrlRoutable},
+    foundation::{configuration::Routing, http::Kernel},
+    prelude::*,
+    routing::{BindingContext, HandlerId, RouteParameter, RoutingError, UrlError, UrlValue},
+    support::facades::Url,
+    testing::TestApp,
+    url::{self, RouteParam},
+};
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+};
+
+async fn archive() -> &'static str {
+    "archive"
+}
+async fn report() -> &'static str {
+    "report"
+}
+async fn article() -> &'static str {
+    "article"
+}
+async fn ambiguous() -> &'static str {
+    "ambiguous"
+}
+async fn missing() -> &'static str {
+    "missing"
+}
+
+struct Article;
+impl UrlRoutable for Article {
+    fn get_route_key(&self) -> Result<Option<UrlValue<'static>>, UrlError> {
+        Ok(Some(42_u64.into()))
+    }
+
+    fn route_url_attribute(&self, field: &str) -> Result<Option<UrlValue<'static>>, UrlError> {
+        Ok((field == "slug").then(|| "the article".into()))
+    }
+
+    fn resolve_route_binding(
+        _binding: BindingContext<'_>,
+    ) -> HttpFuture<'_, Result<Option<Self>, HttpError>> {
+        Box::pin(async { Ok(Some(Self)) })
+    }
+}
+
+struct Tab;
+impl RouteParam for Tab {
+    fn to_route_param(&self) -> String {
+        "reports".into()
+    }
+}
+
+fn register(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .get("/archive/{year?}/{month?}", archive)?
+        .name("archive");
+    router.post("/archive/{year?}/{month?}", archive)?;
+    router.domain("{tenant}.example.test").group(|router| {
+        router.get("/reports/{id}", report)?;
+        Ok(())
+    })?;
+    router.get("/articles/{post:slug}", article)?;
+    router.get("/a", ambiguous)?;
+    router.get("/b", ambiguous)?;
+    router.get("/links", links)?;
+    Ok(())
+}
+
+async fn links() -> Result<Value, HttpError> {
+    let model = Article;
+    let parameters: &[(&str, &Article)] = &[("post", &model)];
+    Ok(json!({
+        "plain": route!(archive)?,
+        "tuple": url::route(archive, (2026_u16, 10_u8))?,
+        "optional": route!(archive, 2026, None::<u8>)?,
+        "domain": route!(report, tenant = "acme", id = 7, "utm-source" = Tab)?,
+        "model": url::route_to(HandlerId::of(article), parameters)?,
+        "legacy": Url::route("archive", &[RouteParameter::named("month", 10)], true)?,
+        "unknown": matches!(route!(missing), Err(UrlError::MissingHandler)),
+        "ambiguous": matches!(route!(ambiguous), Err(UrlError::AmbiguousHandler)),
+        "gap": matches!(route!(archive, None::<u16>, 10), Err(UrlError::InvalidParameter)),
+        "extra": matches!(route!(archive, 2026, 10, 9), Err(UrlError::InvalidParameter)),
+        "bad_domain": matches!(route!(report, "x.y", 7), Err(UrlError::InvalidParameter)),
+        "no_tenant": matches!(route!(report, id = 7), Err(UrlError::MissingParameter)),
+    }))
+}
+
+fn register_console(artisan: &mut Console) -> Result<(), ConsoleError> {
+    artisan.command("url:handler-probe", |output| {
+        output.comment(&route!(archive, 2026).unwrap());
+    })?;
+    Ok(())
+}
+
+fn build(
+    builder: openrust::foundation::configuration::ApplicationBuilder,
+) -> openrust::foundation::configuration::ApplicationBuilder {
+    builder
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                json!({"env": "testing", "locale": "en", "url": "http://localhost:9200"}),
+            )]
+            .into())
+        })
+        .with_commands(register_console)
+        .with_routing(Routing::default().routes(register))
+}
+
+async fn send(address: std::net::SocketAddr, host: &str, path: &str) -> String {
+    let mut socket = TcpStream::connect(address).await.unwrap();
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    socket.write_all(request.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    socket.read_to_string(&mut response).await.unwrap();
+    assert!(response.starts_with("HTTP/1.1 200 "), "{response}");
+    response.split_once("\r\n\r\n").unwrap().1.to_owned()
+}
+
+#[tokio::test]
+async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
+    let directory = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(directory.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let actual = send(address, "example.test:8300", "/links").await;
+    let actual: Value = serde_json::from_str(&actual).unwrap();
+    for (key, expected) in [
+        ("plain", "http://example.test:8300/archive"),
+        ("tuple", "http://example.test:8300/archive/2026/10"),
+        ("optional", "http://example.test:8300/archive/2026"),
+        (
+            "domain",
+            "http://acme.example.test:8300/reports/7?utm-source=reports",
+        ),
+        ("model", "http://example.test:8300/articles/the%20article"),
+        ("legacy", "http://example.test:8300/archive/10"),
+    ] {
+        assert_eq!(actual[key], expected, "{key}");
+    }
+    for key in [
+        "unknown",
+        "ambiguous",
+        "gap",
+        "extra",
+        "bad_domain",
+        "no_tenant",
+    ] {
+        assert_eq!(actual[key], true, "{key}");
+    }
+    assert_eq!(
+        send(
+            address,
+            "acme.example.test:8300",
+            "/reports/7?utm-source=reports"
+        )
+        .await,
+        "report"
+    );
+    assert_eq!(
+        send(address, "example.test:8300", "/articles/the%20article").await,
+        "article"
+    );
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+
+    let mut app = TestApp::create(build).unwrap();
+    let output = app.artisan(["url:handler-probe"]).await;
+    output.assert_successful();
+    assert!(output.stdout.contains("http://localhost:9200/archive/2026"));
+}

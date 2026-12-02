@@ -18,6 +18,22 @@ fn article_link(article: &impl Model) -> UrlResult<String> {
 }
 ```
 
+## 依處理器產生 URL
+
+使用 Prelude 的 `route!` 或 `url::route` 直接參照已登記的處理器。路由 URI 調整後，連結會隨登記位置更新。
+
+```rust
+use openrust::{prelude::*, url};
+
+let archive_url = route!(archive, 2026, None::<u8>)?;
+let month_url = url::route(archive, (2026_u16, 10_u8))?;
+let report_url = route!(report, tenant = "acme", id = 7, "utm-source" = "reports")?;
+```
+
+位置參數先填入網域，再填入路徑。必要參數或網域標籤要明確傳入。尾端的選用參數可以省略或傳入 `None`。額外的具名參數會成為查詢字串。
+
+傳入模型參照會使用模型的路由鍵，或 `{post:slug}` 這類預留位置指定的欄位。自訂型別可實作 `url::RouteParam`。處理器未登記、對應不同網域或路徑、位置參數過多，或省略前面的選用參數卻為後面的參數賦值時，URL 產生會回傳錯誤。
+
 ## 簽名 URL
 
 使用 `Url::signed_route` 產生長期連結，或使用 `Url::temporary_signed_route` 和 `SystemTime` 設定到期時間。在目的路由掛載與簽名模式對應的 `signed` 或 `signed:relative` 中介軟體。遭竄改或已到期的連結會傳回 HTTP 403。簽名依設定原樣使用 `APP_KEY`，輪替時可以透過 `APP_PREVIOUS_KEYS` 保留舊連結。

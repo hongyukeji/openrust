@@ -22,6 +22,18 @@ const ROUTE_ENCODE: &AsciiSet = &CONTROLS
     .add(b'{')
     .add(b'}');
 
+const SEGMENT_ENCODE: &AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Parameters {
+    NamedRoute,
+    Handler,
+}
+
 /// Generates a URL from a registered route pattern and defaults.
 pub struct RouteUrlGenerator {
     path: String,
@@ -50,6 +62,45 @@ impl RouteUrlGenerator {
         defaults: &HashMap<String, String>,
         formatter: Option<&super::UrlGenerator>,
     ) -> UrlResult<String> {
+        self.build(
+            root,
+            parameters,
+            absolute,
+            defaults,
+            formatter,
+            Parameters::NamedRoute,
+        )
+    }
+
+    pub(super) fn to_handler(
+        &self,
+        root: &::url::Url,
+        parameters: &[RouteParameter],
+        formatter: &super::UrlGenerator,
+    ) -> UrlResult<String> {
+        self.build(
+            root,
+            parameters,
+            true,
+            &HashMap::new(),
+            Some(formatter),
+            Parameters::Handler,
+        )
+    }
+
+    pub(super) fn same_path(&self, other: &Self) -> bool {
+        self.path == other.path && self.domain == other.domain
+    }
+
+    fn build(
+        &self,
+        root: &::url::Url,
+        parameters: &[RouteParameter],
+        absolute: bool,
+        defaults: &HashMap<String, String>,
+        formatter: Option<&super::UrlGenerator>,
+        mode: Parameters,
+    ) -> UrlResult<String> {
         let mut remaining = parameters.to_vec();
         if !defaults.is_empty() {
             self.map_positional_defaults(&mut remaining, defaults);
@@ -57,9 +108,16 @@ impl RouteUrlGenerator {
         let domain = self
             .domain
             .as_deref()
-            .map(|domain| self.substitute(domain, &mut remaining, defaults, true))
+            .map(|domain| self.substitute(domain, &mut remaining, defaults, true, mode))
             .transpose()?;
-        let path = self.substitute(&self.path, &mut remaining, defaults, false)?;
+        let path = self.substitute(&self.path, &mut remaining, defaults, false, mode)?;
+        if mode == Parameters::Handler
+            && remaining
+                .iter()
+                .any(|item| matches!(item, RouteParameter::Positional(_)))
+        {
+            return Err(UrlError::InvalidParameter);
+        }
         let root_text = if let Some(domain) = domain {
             let mut origin = root.clone();
             origin
@@ -174,8 +232,10 @@ impl RouteUrlGenerator {
         parameters: &mut Vec<RouteParameter>,
         defaults: &HashMap<String, String>,
         host: bool,
+        mode: Parameters,
     ) -> UrlResult<String> {
         let mut output = String::new();
+        let mut skipped = false;
         while let Some((literal, tail)) = pattern.split_once('{') {
             let (placeholder, rest) = tail.split_once('}').ok_or(UrlError::InvalidParameter)?;
             let (key, optional) = placeholder
@@ -186,16 +246,20 @@ impl RouteUrlGenerator {
                 .split_once(':')
                 .map_or((key, None), |(key, field)| (key, Some(field)));
             let named = parameters.iter().position(|parameter| {
-                matches!(parameter, RouteParameter::Named(name, value) if name == key && !value.empty())
+                matches!(parameter, RouteParameter::Named(name, value) if name == key && (mode == Parameters::Handler || !value.empty()))
             });
             let value = if let Some(index) = named {
                 let RouteParameter::Named(_, value) = parameters.remove(index) else {
                     unreachable!()
                 };
                 Some(value)
-            } else if let Some(default) =
-                defaults.get(default_key).or_else(|| self.defaults.get(key))
-            {
+            } else if let Some(default) = defaults.get(default_key).or_else(|| {
+                if mode == Parameters::NamedRoute {
+                    self.defaults.get(key)
+                } else {
+                    None
+                }
+            }) {
                 Some(UrlValue::String(default.clone()))
             } else if let Some(index) = parameters
                 .iter()
@@ -215,6 +279,9 @@ impl RouteUrlGenerator {
             };
             if let Some(value) = value.filter(|value| !value.empty()) {
                 let value = value.scalar()?.ok_or(UrlError::InvalidParameter)?;
+                if skipped && mode == Parameters::Handler {
+                    return Err(UrlError::InvalidParameter);
+                }
                 if host
                     && (value.is_empty()
                         || !value
@@ -228,6 +295,12 @@ impl RouteUrlGenerator {
                 output.push_str(literal);
                 if host {
                     output.push_str(&value);
+                } else if mode == Parameters::Handler {
+                    match value.as_str() {
+                        "." => output.push_str("%2E"),
+                        ".." => output.push_str("%2E%2E"),
+                        _ => output.extend(utf8_percent_encode(&value, SEGMENT_ENCODE)),
+                    }
                 } else {
                     output.push_str(
                         &value
@@ -237,6 +310,7 @@ impl RouteUrlGenerator {
                     );
                 }
             } else if optional {
+                skipped = true;
                 output.push_str(literal.strip_suffix('/').unwrap_or(literal));
             } else {
                 return Err(UrlError::MissingParameter);

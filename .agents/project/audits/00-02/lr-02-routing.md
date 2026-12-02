@@ -81,3 +81,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 对照固定 [`Application::routes`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/mod.rs#L276) 和 [`RouteTable`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L164)。应用在启动装配完成时发布借用只读表，未启动和仅控制台应用返回空表。提供 `iter`、`len`、`is_empty`、`handled_by`，使用同一个 Router 的活动方法索引，后备放末尾。保留现有 `RouteInfo` 字段和 Artisan JSON 格式。公开表使用未展开的路由中间件名称，已有 `route:list -vv` 提供展开结果。原有覆盖策略仍生效，按处理器生成 URL 及固定上游的字段形状继续核对。
 
 以 `0894297c5` 为父快照。根应用和框架定向八项通过，包含两项实际 TCP 及 Artisan 缓存。验证应用表只包含实际分发的方法，替换 GET／HEAD 不移除同 URI 的 POST，表尾的后备路由仍能接收未匹配请求。Artisan 的原有登记排序和 JSON 保持兼容。Sanctum 组合四项通过，实际表包含其额外路由。定向 Clippy、三语站点和浏览器检查通过。已清理隔离站点生成目录。原始日志为 `target/tmp/lr02-route-table/{final-tests,final-clippy,sanctum,docs}.log`。
+
+## 按处理器生成 URL
+
+固定 [URL 生成文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/urls.md)及 [`url::route`、`RouteParam` 与 `RouteParams`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/url.rs)。`route!`、`url::route`、`route_to` 通过活动方法地址按处理器身份查找，允许同域同路径有多个方法，遇到不同目标返回歧义错误。实现域名标签、具名查询、位置参数、显式空值、模型路由键、占位符指定字段和分段编码。旧按名链接保留应用的参数默认值与既有行为。两类链接共用已有 URL 服务和可信 HTTP 来源。生成器仍遵守项目显式 APP_URL 优先设置。跨段通配符、按处理器签名和重定向入口继续核对。既有单段动态路由对编码斜杠返回 404，单独保留在路径匹配对账。
+
+以 `d73911e41` 为父快照。新公开消费者使用真实 TCP 获取域名和模型字段链接，再用对应 Host 访问生成链接。实际 Artisan `url:handler-probe` 使用非默认应用端口。借用参数、同地址多方法、未知处理器、歧义、可选段留空、额外位置参数及非法域名均有用例。额外旧 URL 套件首次四项 HTTP 返回 500，父提交隔离快照复现。夹具补齐应用语言、符合长度的 Web 加密键和内存会话后七项通过，保留旧签名输出与安全断言。最终共十四项通过。范围格式、定向 Clippy、三语内容、站点和浏览器检查通过，并清理站点产物。日志为 `target/tmp/lr02-handler-urls/{baseline-urls,tests-v3,clippy-v3,docs}.log`。
