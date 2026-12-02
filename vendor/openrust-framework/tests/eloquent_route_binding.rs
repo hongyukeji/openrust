@@ -23,7 +23,7 @@ use openrust::{
     http::{HttpError, HttpFuture, Next, Request, Response, StatusCode},
     routing::{
         BindingContext, ResourceAction, ResourceController, ResourceRegistration, RouteParameter,
-        RoutingError, SignatureMode, UrlError,
+        Router, RoutingError, SignatureMode, UrlError,
     },
     support::facades::{Route, Url},
 };
@@ -281,6 +281,43 @@ impl Middleware for RequiresBoundPost {
             Ok(next.run(request).await)
         })
     }
+}
+
+fn binding_groups(router: &mut Router) -> Result<(), RoutingError> {
+    router
+        .scope_bindings()
+        .prefix("/group-models")
+        .group(|router| {
+            router
+                .get("/accounts/{account}/posts/{post}", lookup)?
+                .model::<Account>("account")?
+                .model::<Post>("post")?;
+            router
+                .get("/override/{account}/{post:slug}", lookup)?
+                .model::<Account>("account")?
+                .model::<Post>("post")?
+                .without_scoped_bindings();
+            router
+                .without_scoped_bindings()
+                .prefix("/unscoped")
+                .group(|router| {
+                    router
+                        .get("/{account}/{post:slug}", lookup)?
+                        .model::<Account>("account")?
+                        .model::<Post>("post")?;
+                    router
+                        .get("/override/{account}/{post}", lookup)?
+                        .model::<Account>("account")?
+                        .model::<Post>("post")?
+                        .scope_bindings();
+                    Ok(())
+                })
+        })?;
+    router
+        .get("/group-sibling/{account}/{post}", lookup)?
+        .model::<Account>("account")?
+        .model::<Post>("post")?;
+    Ok(())
 }
 
 fn lookup(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
@@ -734,7 +771,7 @@ async fn verify(config: Value) {
                 .into())
             })
             .with_providers(vec![Box::new(ResourceProvider)])
-            .with_routing(Routing::default().api(api).web(web))
+            .with_routing(Routing::default().api(api).api(binding_groups).web(web))
             .create()
             .unwrap()
     };
@@ -845,6 +882,10 @@ async fn verify(config: Value) {
         ("/api/accounts/1/posts/first", "first"),
         ("/api/unscoped/1/second", "second"),
         ("/api/scoped/2/second", "second"),
+        ("/api/group-models/accounts/2/posts/second", "second"),
+        ("/api/group-models/unscoped/1/second", "second"),
+        ("/api/group-models/override/1/second", "second"),
+        ("/api/group-sibling/1/second", "second"),
         ("/api/trashed/deleted", "deleted"),
     ] {
         let response = request(address, path, 200).await;
@@ -930,6 +971,8 @@ async fn verify(config: Value) {
         "/api/accounts/1/posts/second",
         "/api/accounts/42/posts/first",
         "/api/scoped/1/second",
+        "/api/group-models/accounts/1/posts/second",
+        "/api/group-models/unscoped/override/1/second",
     ] {
         request(address, path, 404).await;
     }

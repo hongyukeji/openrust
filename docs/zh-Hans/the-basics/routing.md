@@ -297,6 +297,18 @@ fn upload(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 模型默认按主键查询。可覆盖 `get_route_key_name` 使用 slug，也可为单条路由指定 `{post:slug}`。嵌套的自定义键通过前一个已绑定的模型限定查询范围。使用 `scope_bindings` 为默认键开启作用域，或通过 `without_scoped_bindings` 关闭。子模型通过 `resolve_child_route_binding` 选择类型化关系。`with_trashed` 可包含软删除记录。默认 `web` 和 `api` 组在处理器前执行绑定。
 
+使用 `Router::scope_bindings()` 让整组通过父模型解析子模型，包括默认键绑定。嵌套组可调用 `without_scoped_bindings()`，关闭默认键和自定义键的父模型作用域。单条路由显式设置时优先生效，同级路由保持各自的设置。
+
+```rust
+router.scope_bindings().prefix("/group-models").group(|router| {
+    router
+        .get("/accounts/{account}/posts/{post}", lookup)?
+        .model::<Account>("account")?
+        .model::<Post>("post")?;
+    Ok(())
+})?;
+```
+
 ## 重定向路由
 
 使用 `Route::redirect` 注册重定向并指定 HTTP 状态。`Route::permanent_redirect` 返回 301。`/articles/{id}` 这样的目标可以复用匹配路由的参数。

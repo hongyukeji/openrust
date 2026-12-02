@@ -51,3 +51,11 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 固定上游 [`Router::without_middleware` 和 `RouteGroup::without_middleware`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/router.rs#L346) 接收具体类型，作用于子组和继承的 Web／API 路由中间件。OpenRust 通过现有中间件注册表解析后筛选同一类型。HTTP 预解析、无预解析时的分发与 Artisan 展开列表共用此路径。全局管线保持独立。单条路由用 `without_middleware_type::<M>()`；已有 `Route::without_middleware(name)` 的按名调用继续可用。两种入口可组合。
 
 在 `fc20ac35e` 隔离快照使用 Rust 1.95.0，根应用的两组测试共六项通过。嵌套回调组和单条排除路由接收无 CSRF token 的 POST，未排除路由返回 419。Artisan `route:list --json -vv` 的四条路由均保留 `StartSession`，仅普通路由保留 `PreventRequestForgery`。框架两项真实 TCP 测试通过，覆盖无 token 的 POST、正常路由 419、路由缓存、损坏回退及清除。定向 Clippy、三语站点构建与浏览器检查通过。原始日志为 `target/tmp/lr02-routing-middleware/{tests,tcp,clippy,docs}.log`。移除本批约 90 MiB 站点输出，保留日志及复用 Cargo 缓存。
+
+## 组级模型绑定
+
+固定上游 [`Router::scope_bindings` 与 `Router::without_scoped_bindings`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/router.rs#L353) 将设置传给子组及其路由。OpenRust 用最近的组配置给现有路由绑定设置赋值，单条路由可继续覆盖。组的默认状态沿用原有规则，自定义键会请求父模型作用域，默认键按原行为解析。模型加载、软删除及绑定错误复用现有 Eloquent 管线。
+
+以 `16f038e82` 为父快照。实际 TCP 通过 SQLite 与 MySQL 8.4.13，在 Artisan `route:cache` 后验证父子匹配返回 200、错误父模型返回 404，以及子组关闭父作用域、单条路由双向覆盖和同级路由隔离。SQLite 基础命令中的 MySQL 测试由无凭据条件跳过其实际场景。随后 `tests/mysql_acceptance.py` 注入独占数据库，严格要求实际 MySQL 路径，独立一项通过。框架另两项 TCP 路由及缓存回退通过。MySQL 专用容器按本批标签复查已删除。日志位于 `target/tmp/lr02-route-group-binding/{sqlite,mysql,docs,clippy}.log`。
+
+定向 Clippy、范围格式、三语内容、站点及浏览器均通过。移除隔离站点生成目录约 90 MiB，保留验收日志、源码和复用缓存。

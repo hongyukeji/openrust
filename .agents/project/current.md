@@ -15,6 +15,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 `Router::on` 已验证标准方法集合、GET 自动提供 HEAD、无效列表原子拒绝以及 Artisan 列表。旧扩展方法兼容保留，重复定义仍在核对。[多方法路由](audits/00-02/lr-02-routing.md#多方法路由)
 - LR-02 已接通链式路由组的前缀、域名和中间件，保留原有组入口。嵌套继承、域名覆盖、错误恢复、真实 TCP 和 Artisan 路由缓存复验通过。[路由组](audits/00-02/lr-02-routing.md#链式路由组)
 - LR-02 路由组和单条路由可以按类型排除中间件。真实 TCP 验证普通 Web 路由仍校验 CSRF，Artisan 对照确认 Session 保留。[中间件排除](audits/00-02/lr-02-routing.md#按类型排除路由中间件)
+- LR-02 组级模型绑定已通过实际 TCP、SQLite、MySQL 8.4.13 和 Artisan 路由缓存验收。覆盖组继承、子组与单条路由覆盖、同级隔离及关联错误 404。[组级模型绑定](audits/00-02/lr-02-routing.md#组级模型绑定)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)
 - LR-01 的 Artisan 应用装配支持 `with_commands_config`，可读取 Provider 装配后的应用配置并覆盖同名套件命令。应用和套件沿用同一命令表及错误传播入口。[命令注册验收](audits/00-02/lr-01-command-registration.md)

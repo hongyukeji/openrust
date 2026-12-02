@@ -46,6 +46,18 @@ impl<'a> RouterGroup<'a> {
         self
     }
 
+    /// 让组内的子模型通过父模型解析，包括使用默认字段的绑定。
+    pub fn scope_bindings(mut self) -> Self {
+        self.settings.scoped_bindings = Some(true);
+        self
+    }
+
+    /// 关闭从外层继承的模型作用域，包括使用自定义字段的绑定。
+    pub fn without_scoped_bindings(mut self) -> Self {
+        self.settings.scoped_bindings = Some(false);
+        self
+    }
+
     pub fn group(
         self,
         register: impl FnOnce(&mut Router) -> Result<(), RoutingError>,
@@ -64,6 +76,7 @@ pub struct RouteGroup {
     pub(super) middleware: Vec<MiddlewareEntry>,
     pub(super) excluded_middleware: Vec<String>,
     pub(super) excluded_middleware_types: Vec<std::any::TypeId>,
+    pub(super) scoped_bindings: Option<bool>,
 }
 
 impl RouteGroup {

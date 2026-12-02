@@ -297,6 +297,18 @@ Use `Route::model::<Post>("post")?` to register an explicit binding in the appli
 
 The model defaults to its primary key. Override `get_route_key_name` for a slug or use `{post:slug}` for one route. A nested custom-key binding scopes through the preceding bound model. Use `scope_bindings` to require that scope for default keys or `without_scoped_bindings` to disable it. Implement the child model’s `resolve_child_route_binding` with a typed relationship. Use `with_trashed` to include soft-deleted records. The default `web` and `api` groups run bindings before the handler.
 
+Use `Router::scope_bindings()` to require parent scoping throughout a group, including bindings that use the default key. Call `without_scoped_bindings()` on a nested group to disable scoping even for custom keys. An explicit setting on a route takes precedence. Sibling routes keep their own settings.
+
+```rust
+router.scope_bindings().prefix("/group-models").group(|router| {
+    router
+        .get("/accounts/{account}/posts/{post}", lookup)?
+        .model::<Account>("account")?
+        .model::<Post>("post")?;
+    Ok(())
+})?;
+```
+
 ## Redirect routes
 
 Use `Route::redirect` to register a redirect with an explicit HTTP status. `Route::permanent_redirect` sends 301. A redirect destination such as `/articles/{id}` can reuse a parameter from the matched route.

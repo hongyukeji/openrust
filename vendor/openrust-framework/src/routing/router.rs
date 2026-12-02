@@ -465,6 +465,14 @@ impl Router {
         RouterGroup::new(self).without_middleware::<M>()
     }
 
+    pub fn scope_bindings(&mut self) -> RouterGroup<'_> {
+        RouterGroup::new(self).scope_bindings()
+    }
+
+    pub fn without_scoped_bindings(&mut self) -> RouterGroup<'_> {
+        RouterGroup::new(self).without_scoped_bindings()
+    }
+
     pub fn group(
         &mut self,
         group: RouteGroup,
@@ -1026,6 +1034,20 @@ impl Router {
             constraints.extend(group.constraints.clone());
         }
         let mut route = Route::new(uri, domain, handler, middleware, constraints)?;
+        match self
+            .groups
+            .iter()
+            .rev()
+            .find_map(|group| group.scoped_bindings)
+        {
+            Some(true) => {
+                route.scope_bindings();
+            }
+            Some(false) => {
+                route.without_scoped_bindings();
+            }
+            None => {}
+        }
         route.name = self
             .groups
             .iter()

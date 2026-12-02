@@ -297,6 +297,18 @@ fn upload(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
 
 模型預設按主鍵查詢。可覆寫 `get_route_key_name` 使用 slug，也可為單條路由指定 `{post:slug}`。巢狀的自訂鍵透過前一個已繫結的模型限定查詢範圍。使用 `scope_bindings` 為預設鍵啟用作用域，或透過 `without_scoped_bindings` 關閉。子模型透過 `resolve_child_route_binding` 選擇型別化關聯。`with_trashed` 可包含軟刪除記錄。預設 `web` 和 `api` 群組在處理器前執行繫結。
 
+使用 `Router::scope_bindings()` 讓整組透過父模型解析子模型，包括預設鍵綁定。巢狀群組可呼叫 `without_scoped_bindings()`，關閉預設鍵和自訂鍵的父模型作用域。單一路由明確設定時優先套用，同層路由保留自己的設定。
+
+```rust
+router.scope_bindings().prefix("/group-models").group(|router| {
+    router
+        .get("/accounts/{account}/posts/{post}", lookup)?
+        .model::<Account>("account")?
+        .model::<Post>("post")?;
+    Ok(())
+})?;
+```
+
 ## 重新導向路由
 
 使用 `Route::redirect` 註冊重新導向並指定 HTTP 狀態。`Route::permanent_redirect` 傳回 301。`/articles/{id}` 這類目的地可以沿用符合的路由參數。
