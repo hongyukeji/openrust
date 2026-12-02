@@ -83,3 +83,17 @@ py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B target/tmp/lr-
 ```
 
 日志为 `target/tmp/lr-01/standalone-init-cache.log` 和 `target/tmp/lr-01/standalone-init-startup.log`。
+
+## 根应用三库迁移
+
+在 `2955684d9` 对应的 Windows x64 源码上，用 Rust 1.95.0 和 `standalone` feature 运行根应用 Artisan。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的真实迁移账本均通过，覆盖预览、正式迁移、状态和回滚。SQLite 另通过缺失库文件创建保护及 Schema 导出恢复，共 5 项。服务端数据库由项目验收脚本提供独立容器。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.95.0'
+$env:CARGO_PROFILE_TEST_DEBUG = '0'
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust --features standalone --test migrations --jobs 3 sqlite
+py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/mysql_acceptance.py -- cargo test --locked --offline -p openrust --features standalone --test migrations --jobs 3 artisan_migrations_use_a_real_mysql_ledger
+py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/postgres_acceptance.py -- cargo test --locked --offline -p openrust --features standalone --test migrations --jobs 3 artisan_migrations_use_a_real_postgres_ledger
+```
+
+日志位于 `target/tmp/lr-01/` 的 `standalone-sqlite.log`、`standalone-mysql.log` 和 `standalone-postgres.log`。完整 `init:full` 安装和发布组合仍待实测。

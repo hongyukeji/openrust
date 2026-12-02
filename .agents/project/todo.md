@@ -27,7 +27,7 @@ LR-01 的套件发现与资源发布已通过启用和关闭的独立宿主验�
 
 LR-01 已支持 Form Request 混合注入、派生配置段、内建配置段替换及缓存往返、工厂容器借用和 HTTP 错误状态派生。[服务工厂发现验收](audits/00-02/lr-01-service-discovery.md)
 
-LR-01 根应用独立制品已通过配置缓存、初始化预检和启动边界复验。完整安装和迁移继续以实际应用消费验收。[根应用独立制品复验](audits/00-02/lr-01-health-routing.md#根应用独立制品回归)
+LR-01 根应用独立制品已通过配置缓存、初始化预检、启动边界及三库迁移复验。完整 `init:full` 安装和发布组合仍待实测。[根应用独立制品复验](audits/00-02/lr-01-health-routing.md#根应用独立制品回归)
 
 历史平台验收可按固定源码、依赖与制品追溯。Windows 原生构建守卫曾在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上通过 PostgreSQL／MySQL 生命周期、失败码、CTRL+BREAK 和并行实例隔离检查。Webhook、Telescope 与组合制品的目标验收见[顺序 2–10 交接](#webhook-recovery-handoff)及[观测扩展交接](#observability-handoff)。
 
