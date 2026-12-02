@@ -1,0 +1,189 @@
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::SocketAddr,
+    sync::Arc,
+    time::Duration,
+};
+
+use openrust::{
+    contracts::http::Kernel as _,
+    database::DatabaseManager,
+    foundation::{
+        configuration::{ApplicationBuilder, Routing},
+        http::Kernel,
+    },
+    prelude::*,
+    testing::TestApp,
+    validation::Rule,
+};
+use serde::Serialize;
+use serde_json::{Value, json};
+use tokio::{
+    io::{AsyncReadExt as _, AsyncWriteExt as _},
+    net::{TcpListener, TcpStream},
+    time::timeout,
+};
+
+fn fallback_country() -> String {
+    "gb".into()
+}
+
+#[openrust::input]
+#[derive(Serialize)]
+#[validate(anyone)]
+struct Registration {
+    #[transform(lowercase)]
+    #[validate(required, email, rule(Rule::unique("accounts", Some("email"))))]
+    email: String,
+    #[transform(uppercase)]
+    #[serde(default = "fallback_country")]
+    country: String,
+    #[transform(uppercase)]
+    #[serde(default)]
+    tags: Vec<String>,
+    #[transform(uppercase)]
+    #[serde(default)]
+    flags: BTreeSet<String>,
+    #[transform(lowercase)]
+    #[serde(default)]
+    aliases: BTreeMap<String, Option<String>>,
+}
+
+async fn register(Valid(record): Valid<Registration>) -> Json<Registration> {
+    Json(record)
+}
+
+fn parse(request: &mut Request) -> HttpFuture<'_, Result<Json<Registration>, HttpError>> {
+    Box::pin(async move { Ok(Json(request.parse().await?)) })
+}
+
+async fn raw(Json(records): Json<Vec<Registration>>) -> Json<Vec<Registration>> {
+    Json(records)
+}
+
+fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
+    router.post("/register", register)?;
+    router.post("/preview", parse)?;
+    router.post("/batch", raw)?;
+    Ok(())
+}
+
+fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder
+        .with_config(|root, _| {
+            Ok([
+                ("app".into(), json!({"env": "testing", "locale": "en", "url": "http://localhost"})),
+                ("database".into(), json!({
+                    "default": "sqlite",
+                    "connections": {"sqlite": {"driver": "sqlite", "database": root.join("db.sqlite")}}
+                })),
+            ].into())
+        })
+        .with_routing(Routing::default().api(api))
+}
+
+async fn post(address: SocketAddr, uri: &str, media: &str, body: &str, status: u16) -> Value {
+    timeout(Duration::from_secs(5), async {
+        let mut stream = TcpStream::connect(address).await.unwrap();
+        let request = format!(
+            "POST {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).await.unwrap();
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.unwrap();
+        assert!(response.starts_with(&format!("HTTP/1.1 {status} ")), "{uri}: {response}");
+        serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+    }).await.unwrap()
+}
+
+#[tokio::test]
+async fn field_transforms_run_before_rules_and_decoding_consumers() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("db.sqlite")).unwrap();
+    let mut app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement(
+        "CREATE TABLE accounts (email TEXT COLLATE BINARY PRIMARY KEY)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement("INSERT INTO accounts VALUES ('used@example.test')", &[])
+        .await
+        .unwrap();
+
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let media = "application/json";
+    let invalid = post(
+        address,
+        "/api/register",
+        media,
+        r#"{"email":"Used@EXAMPLE.test"}"#,
+        422,
+    )
+    .await;
+    assert!(
+        invalid["errors"]["email"].as_array().unwrap()[0]
+            .as_str()
+            .unwrap()
+            .contains("taken")
+    );
+
+    let valid = post(address, "/api/register", media,
+        r#"{"email":"New@EXAMPLE.test","tags":["Straße","Gold"],"flags":["a","A"],"aliases":{"KeepKey":"HELLO","absent":null}}"#,
+        200).await;
+    assert_eq!(
+        valid,
+        json!({
+            "email":"new@example.test", "country":"GB", "tags":["STRASSE","GOLD"],
+            "flags":["A"], "aliases":{"KeepKey":"hello","absent":null}
+        })
+    );
+
+    let parsed = post(
+        address,
+        "/api/preview",
+        "application/x-www-form-urlencoded",
+        "email=Used%40EXAMPLE.test&country=de",
+        200,
+    )
+    .await;
+    assert_eq!(parsed["email"], "used@example.test");
+    assert_eq!(parsed["country"], "DE");
+
+    let batch = post(
+        address,
+        "/api/batch",
+        media,
+        r#"[{"email":"Used@EXAMPLE.test"},{"email":"Other@EXAMPLE.test"}]"#,
+        200,
+    )
+    .await;
+    assert_eq!(batch[0]["email"], "used@example.test");
+    assert_eq!(batch[1]["email"], "other@example.test");
+
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+
+    let mut app = TestApp::create(build).unwrap();
+    let routes = app.artisan(["route:list", "--json"]).await;
+    routes.assert_successful();
+    assert!(routes.stdout.contains("api/register"), "{routes:?}");
+}

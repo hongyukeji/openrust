@@ -30,6 +30,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的 `ValidRequest<'_, T>` 保留对实际请求的独占借用，动作修改的输入可在响应阶段读回。Request 门面的类型化读取也已通过 TCP 验收。[请求上下文验收](audits/00-02/lr-02-validation.md#已验证输入与原请求同用)
 - LR-02 输入声明宏和 `Request::parse` 已接入，规则与字段错误使用 Serde 输入名称。继续处理输入变换、模型填充和完整错误汇总。[输入声明验收](audits/00-02/lr-02-validation.md#输入声明与类型化解析)
 - LR-02 的 `invalid!` 和提交表单名已经过真实 Web 会话与 API 验收。规则错误和业务错误使用同一表单实例，旧输入与敏感字段沿用原行为。[命名表单验收](audits/00-02/lr-02-validation.md#业务验证错误与命名表单)
+- LR-02 基础输入宏已支持字段大小写转换，实际 SQLite 唯一规则读取转换后的值，Web 回填保留原始值。[输入转换验收](audits/00-02/lr-02-validation.md#输入字段大小写转换)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)
 - LR-01 的 Artisan 应用装配支持 `with_commands_config`，可读取 Provider 装配后的应用配置并覆盖同名套件命令。应用和套件沿用同一命令表及错误传播入口。[命令注册验收](audits/00-02/lr-01-command-registration.md)

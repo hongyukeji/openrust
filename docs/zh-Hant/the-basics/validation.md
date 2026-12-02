@@ -78,6 +78,26 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 JSON 輸入遵循 Serde 的型別。對於 URL 編碼表單，`count=2` 可解碼成整數，`published=on` 可解碼成 `true`，字串欄位仍以文字讀取。驗證失敗時沿用應用程式的 JSON 錯誤或 Web 重新導向。
 
+### 轉換輸入欄位 {#transforming-input-fields}
+
+在具體的 `#[openrust::input]` 結構體欄位上宣告 `#[transform(lowercase)]` 或 `#[transform(uppercase)]`。大小寫轉換依循 Unicode，可用於字串，以及選用值、清單、集合和映射值中的字串。映射鍵保留原值。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct RegisterUser {
+    #[transform(lowercase)]
+    #[validate(required, email)]
+    email: String,
+
+    #[transform(uppercase)]
+    #[validate(required, min_length(2), max_length(2))]
+    country: String,
+}
+```
+
+型別化請求解碼時會執行轉換，驗證、請求規則及處理器都讀取轉換後的值。預設值、`Request::parse` 和 `Json<T>` 本文解碼也會執行轉換。Web 表單失敗後仍依原始輸入回填。
+
 ### 和已驗證輸入一起使用請求 {#retaining-the-validated-request}
 
 處理器同時需要目前請求和已驗證資料時，將 `ValidRequest<'_, T>` 放在最後一個參數。處理器可獨佔借用中介層和回應呈現所使用的同一個請求。

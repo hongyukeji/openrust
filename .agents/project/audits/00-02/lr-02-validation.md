@@ -85,3 +85,13 @@
 独立 `InvalidInput` 类型及其全部 API 后续继续核对。本地的前述响应由既有 `ValidationException` 提供。
 
 原始证据保存在 `target/tmp/lr02-typed-form-errors/`。
+
+## 输入字段大小写转换
+
+核对固定文档 “Transforming input fields”、`crates/http/src/validation/decoded.rs`、`macros/validation/src/validation/mod.rs` 与 `tests/validation_transforms.rs`。具体 `#[openrust::input]` 类型可为字段声明 `lowercase` 或 `uppercase`。按 Unicode 处理字符串，集合元素及映射值可递归转换，映射键不变。支持使用 `TransformText` 为应用的新类型定义转换。
+
+固定源码转换已构造字段。本仓通过 Serde 远程定义复用全部解码选项，在得到结构体后立即转换，且只改变类型化输入。这样 `Valid`、`ValidRequest`、`Request::parse` 和 `Json` 可共享同一反序列化，既有请求输入与表单闪存保留原值。泛型标注、独立派生值投影的转换、`Sometimes` 和 `Query` 的转换仍待核对。
+
+实际 TCP 与 SQLite 二进制排序规则验证 `Used@EXAMPLE.test` 经转换后命中已存小写地址，唯一规则返回 422。验证成功时处理器得到小写地址、转换后的默认值、Unicode 大写、集合去重和保持映射键。直接解析 URL 编码表单与 JSON 批量正文也通过。Web 会话回归确认失败仍闪存原始小写输入。实际 Artisan 路由列表通过。7 项回归及三语文档正文、构建和 12 项浏览器检查通过。
+
+原始证据保存在 `target/tmp/lr02-input-transforms/`。

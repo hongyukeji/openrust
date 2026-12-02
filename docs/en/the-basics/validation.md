@@ -78,6 +78,26 @@ Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authentica
 
 JSON input uses Serde's types. For URL-encoded forms, a field such as `count=2` can decode into an integer and `published=on` into `true`. A string field still receives text. Unsuccessful validation uses the application's JSON errors or Web redirect.
 
+### Transforming input fields {#transforming-input-fields}
+
+On a field of a concrete `#[openrust::input]` struct, declare `#[transform(lowercase)]` or `#[transform(uppercase)]`. Casing follows Unicode. The transformation applies to strings, including strings in optional values, lists, sets and map values. Map keys retain their original values.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct RegisterUser {
+    #[transform(lowercase)]
+    #[validate(required, email)]
+    email: String,
+
+    #[transform(uppercase)]
+    #[validate(required, min_length(2), max_length(2))]
+    country: String,
+}
+```
+
+Typed request decoding applies the transformation before validation, request rules and the handler read the value. It also applies when decoding defaults, using `Request::parse` or reading a `Json<T>` body. A failed Web submission still flashes the original input.
+
 ### Keeping the request with validated input {#retaining-the-validated-request}
 
 Use `ValidRequest<'_, T>` as the last handler argument when the handler needs the request as well as the validated data. It gives the handler a mutable borrow of the same request used by middleware and response rendering.

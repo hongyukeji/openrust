@@ -21,12 +21,13 @@ use tokio::{
 #[openrust::input]
 #[validate(anyone, form = "booking")]
 struct Booking {
+    #[transform(uppercase)]
     #[validate(required)]
     starts_on: String,
 }
 
 async fn book(Valid(input): Valid<Booking>) -> Result<Json<Value>, HttpError> {
-    if input.starts_on == "taken" {
+    if input.starts_on == "TAKEN" {
         let index = 0;
         openrust::validation::invalid!(
             starts_on => ["Room is unavailable.", "Choose another day."],

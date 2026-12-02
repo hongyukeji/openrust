@@ -5,16 +5,134 @@ use syn::{
     ext::IdentExt as _, parse_quote, punctuated::Punctuated,
 };
 
-pub(super) fn expand_input(input: ItemStruct) -> syn::Result<TokenStream> {
+pub(super) fn expand_input(mut input: ItemStruct) -> syn::Result<TokenStream> {
+    if let Some(attribute) = input
+        .attrs
+        .iter()
+        .find(|attr| attr.path().is_ident("transform"))
+    {
+        return Err(Error::new_spanned(attribute, "请在字段上声明 transform"));
+    }
     let custom_serde_crate = serde_attributes(&input.attrs)?
         .iter()
         .any(|attribute| attribute.path().is_ident("crate"));
     let serde_crate = (!custom_serde_crate)
         .then(|| quote!(#[serde(crate = "openrust::validation::__private::serde")]));
+    let transforms = take_transforms(&mut input.fields)?;
+    if transforms.is_empty() {
+        return Ok(quote! {
+            #[derive(::openrust::validation::__private::serde::Deserialize, ::openrust::validation::Validate)]
+            #serde_crate
+            #input
+        });
+    }
+    expand_transformed_input(input, serde_crate, transforms)
+}
+
+fn take_transforms(fields: &mut Fields) -> syn::Result<Vec<TokenStream>> {
+    let Fields::Named(fields) = fields else {
+        return Err(Error::new_spanned(fields, "input 需要具名字段结构体"));
+    };
+    let mut transforms = Vec::new();
+    for field in &mut fields.named {
+        let mut attributes = field
+            .attrs
+            .iter()
+            .filter(|attr| attr.path().is_ident("transform"));
+        let Some(attribute) = attributes.next() else {
+            continue;
+        };
+        if let Some(duplicate) = attributes.next() {
+            return Err(Error::new_spanned(duplicate, "字段只能声明一次 transform"));
+        }
+        let mode = attribute.parse_args::<syn::Ident>()?;
+        let direction = match mode.to_string().as_str() {
+            "lowercase" => quote!(Lowercase),
+            "uppercase" => quote!(Uppercase),
+            _ => {
+                return Err(Error::new_spanned(
+                    mode,
+                    "transform 支持 lowercase 或 uppercase",
+                ));
+            }
+        };
+        if serde_attributes(&field.attrs)?.iter().any(|attribute| {
+            attribute.path().is_ident("skip") || attribute.path().is_ident("skip_deserializing")
+        }) {
+            return Err(Error::new_spanned(
+                attribute,
+                "跳过输入的字段不能声明 transform",
+            ));
+        }
+        let member = field.ident.as_ref().expect("named struct field");
+        let cfg = field
+            .attrs
+            .iter()
+            .filter(|attr| attr.path().is_ident("cfg"));
+        transforms.push(quote! {
+            #(#cfg)*
+            ::openrust::validation::TransformText::transform_text(
+                &mut value.#member, ::openrust::validation::TextTransform::#direction,
+            );
+        });
+        field
+            .attrs
+            .retain(|attr| !attr.path().is_ident("transform"));
+    }
+    Ok(transforms)
+}
+
+fn expand_transformed_input(
+    input: ItemStruct,
+    serde_crate: Option<TokenStream>,
+    transforms: Vec<TokenStream>,
+) -> syn::Result<TokenStream> {
+    if !input.generics.params.is_empty() {
+        return Err(Error::new_spanned(
+            &input.generics,
+            "当前字段转换需要具体输入类型",
+        ));
+    }
+    let name = &input.ident;
+    let remote = LitStr::new(&name.to_string(), name.span());
+    let container_serde = input
+        .attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("serde"));
+    let cfg = input
+        .attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("cfg"));
+    let mut fields = input.fields.clone();
+    for field in &mut fields {
+        field
+            .attrs
+            .retain(|attr| attr.path().is_ident("serde") || attr.path().is_ident("cfg"));
+    }
     Ok(quote! {
-        #[derive(::openrust::validation::__private::serde::Deserialize, ::openrust::validation::Validate)]
+        #[derive(::openrust::validation::Validate)]
         #serde_crate
         #input
+
+        #(#cfg)*
+        const _: () = {
+            #[derive(::openrust::validation::__private::serde::Deserialize)]
+            #serde_crate
+            #[serde(remote = #remote)]
+            #(#container_serde)*
+            struct __InputDefinition #fields
+
+            impl<'de> ::openrust::validation::__private::serde::Deserialize<'de> for #name {
+                fn deserialize<D>(deserializer: D) -> ::core::result::Result<Self, D::Error>
+                where
+                    D: ::openrust::validation::__private::serde::Deserializer<'de>,
+                {
+                    let mut value = __InputDefinition::deserialize(deserializer)?;
+                    #(#transforms)*
+                    Ok(value)
+                }
+            }
+        };
     })
 }
 
