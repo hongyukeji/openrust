@@ -6,12 +6,15 @@
 
 登录用户可以创建和搜索公共房间、群聊、私信及查阅历史。平台使用 `artisan chat:send <用户ID> "<消息>"` 发送定向消息。群聊和私信均先写入数据库，WebSocket 消息用于提醒客户端刷新。断线重连后客户端查询数据库历史。多节点共用数据库、会话、Reverb 凭据和 Redis。
 
+使用 `artisan chat:send-all "系统今晚 23:00 维护"` 发布全员公告。每条公告写入数据库一次，所有登录用户都可以从「平台公告」查看历史。在线用户通过私有 WebSocket 频道收到刷新提醒，离线用户下次登录也能查阅。
+
 | 入口 | 用途 |
 | --- | --- |
 | `GET /chat` | 聊天室页面 |
 | `GET /chat/directory?q=...` | 搜索用户和房间 |
 | `POST /chat/rooms` | 用 JSON 字段 `name` 创建房间 |
 | `GET /chat/messages/{kind}/{id}?before=...` | 分页读取 `room`、`direct` 或 `platform` 消息 |
+| `GET /chat/messages/announcement/all?before=...` | 登录后分页查阅全员公告 |
 | `POST /chat/messages/{kind}/{id}` | 用 JSON 字段 `body` 发送群聊或私信 |
 | `POST /chat/broadcasting/auth` | 为已登录用户签发对应聊天私有频道的订阅授权 |
 

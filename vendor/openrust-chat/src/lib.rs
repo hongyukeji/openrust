@@ -94,7 +94,9 @@ fn authorize_channel(request: &mut Request) -> Reply<'_> {
             .filter(|socket| valid_socket_id(socket))
             .ok_or(HttpError::InvalidRequest)?;
 
-        let allowed = if let Some(id) = channel.strip_prefix("private-chat.users.") {
+        let allowed = if channel == "private-chat.announcements" {
+            true
+        } else if let Some(id) = channel.strip_prefix("private-chat.users.") {
             id == user.to_string()
         } else if let Some(id) = channel.strip_prefix("private-chat.rooms.") {
             match parse_id(id).filter(|value| value.to_string() == id) {
@@ -292,6 +294,7 @@ enum Conversation {
     Room(i64),
     Direct(i64, i64),
     Platform(i64),
+    Announcement,
 }
 
 impl Conversation {
@@ -302,6 +305,7 @@ impl Conversation {
                 format!("direct:{}:{}", first.min(second), first.max(second))
             }
             Self::Platform(id) => format!("platform:{id}"),
+            Self::Announcement => "announcement".into(),
         }
     }
 
@@ -314,6 +318,7 @@ impl Conversation {
                 channel(format!("chat.users.{second}")),
             ],
             Self::Platform(id) => vec![channel(format!("chat.users.{id}"))],
+            Self::Announcement => vec![channel("chat.announcements".into())],
         }
     }
 }
@@ -331,6 +336,9 @@ async fn require_record(table: &str, id: i64) -> Result<(), HttpError> {
 }
 
 async fn conversation(request: &mut Request, current: i64) -> Result<Conversation, HttpError> {
+    if request.route("kind") == Some("announcement") && request.route("id") == Some("all") {
+        return Ok(Conversation::Announcement);
+    }
     let id = request
         .route("id")
         .and_then(parse_id)
@@ -395,7 +403,10 @@ fn send(request: &mut Request) -> Reply<'_> {
     Box::pin(async move {
         let user = current_user(request).await?;
         let conversation = conversation(request, user).await?;
-        if matches!(conversation, Conversation::Platform(_)) {
+        if matches!(
+            conversation,
+            Conversation::Platform(_) | Conversation::Announcement
+        ) {
             return Err(HttpError::NotFound);
         }
         let input = request.get_payload().await?;
@@ -452,19 +463,37 @@ async fn store_message(
 }
 
 fn register_command() -> Result<(), ConsoleError> {
-    ArtisanFacade::add(Box::new(PlatformMessage(CommandDefinition::new(
+    ArtisanFacade::add(Box::new(PlatformMessage::new(
         clap::Command::new("chat:send")
             .about("向指定用户发送平台消息")
-            .arg(clap::Arg::new("user").required(true))
-            .arg(clap::Arg::new("message").required(true)),
-    ))))
+            .arg(clap::Arg::new("user").required(true)),
+        false,
+    )))?;
+    ArtisanFacade::add(Box::new(PlatformMessage::new(
+        clap::Command::new("chat:send-all").about("向所有用户发布平台公告"),
+        true,
+    )))
 }
 
-struct PlatformMessage(CommandDefinition);
+struct PlatformMessage {
+    definition: CommandDefinition,
+    announcement: bool,
+}
+
+impl PlatformMessage {
+    fn new(command: clap::Command, announcement: bool) -> Self {
+        Self {
+            definition: CommandDefinition::new(
+                command.arg(clap::Arg::new("message").required(true)),
+            ),
+            announcement,
+        }
+    }
+}
 
 impl Command for PlatformMessage {
     fn definition(&self) -> &CommandDefinition {
-        &self.0
+        &self.definition
     }
 
     fn handle<'a>(
@@ -474,17 +503,22 @@ impl Command for PlatformMessage {
         output: &'a mut Output,
     ) -> ConsoleFuture<'a, Result<i32, ConsoleError>> {
         Box::pin(async move {
-            let user = input
-                .argument("user")
-                .and_then(|id| id.as_str().and_then(parse_id))
-                .ok_or_else(|| ConsoleError::new("请输入有效的用户 ID"))?;
-            require_record("users", user)
-                .await
-                .map_err(|_| ConsoleError::new("无法读取指定用户"))?;
+            let conversation = if self.announcement {
+                Conversation::Announcement
+            } else {
+                let user = input
+                    .argument("user")
+                    .and_then(|id| id.as_str().and_then(parse_id))
+                    .ok_or_else(|| ConsoleError::new("请输入有效的用户 ID"))?;
+                require_record("users", user)
+                    .await
+                    .map_err(|_| ConsoleError::new("无法读取指定用户"))?;
+                Conversation::Platform(user)
+            };
             let message = input.argument("message").unwrap_or_default();
             let body = bounded_text(message.as_str().unwrap_or_default(), 2000)
                 .map_err(|_| ConsoleError::new("请输入 1 至 2000 个字符的消息"))?;
-            let message = store_message(Conversation::Platform(user), None, body)
+            let message = store_message(conversation, None, body)
                 .await
                 .map_err(|error| ConsoleError::new(error.to_string()))?;
             let id = message["id"].as_str().unwrap_or_default();

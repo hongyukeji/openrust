@@ -43,6 +43,7 @@
 <main>
   <aside>
     <button id="platform" type="button">平台消息</button>
+    <button id="announcements" type="button" data-chat="announcement:all">平台公告</button>
     <h2>房间</h2>
     <form id="create-room"><input name="name" aria-label="房间名称" placeholder="新房间名称" maxlength="80" required><button type="submit">创建</button></form>
     <ul id="rooms"></ul>
@@ -150,7 +151,8 @@
     byId("older").hidden = true;
     byId("title").textContent = name;
     byId("error").textContent = "";
-    composer.hidden = kind === "platform";
+    composer.hidden = kind === "platform" || kind === "announcement";
+    if (kind === "announcement") byId("announcements").textContent = "平台公告";
     for (const button of document.querySelectorAll("[data-chat]")) {
       button.setAttribute("aria-current", String(button.dataset.chat === kind + ":" + id));
     }
@@ -215,6 +217,7 @@
   submit(byId("search"), async (data) => directory(data.get("q")));
   byId("platform").dataset.chat = "platform:" + user;
   byId("platform").addEventListener("click", () => show("platform", user, "平台消息"));
+  byId("announcements").addEventListener("click", () => show("announcement", "all", "平台公告"));
   byId("older").addEventListener("click", () => loadHistory(true).catch(report));
 
   if (key && window.Pusher) {
@@ -242,6 +245,14 @@
       refresh();
     });
     personal.bind("pusher:subscription_succeeded", refresh);
+    const announcements = pusher.subscribe("private-chat.announcements");
+    announcements.bind("chat.message.created", () => {
+      if (active.kind === "announcement") refresh();
+      else byId("announcements").textContent = "平台公告 · 有新公告";
+    });
+    announcements.bind("pusher:subscription_succeeded", () => {
+      if (active.kind === "announcement") refresh();
+    });
   } else {
     byId("connection").textContent = "定时刷新";
   }
