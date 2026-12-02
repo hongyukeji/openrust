@@ -1,8 +1,12 @@
-use proc_macro2::TokenStream;
+use proc_macro2::{Delimiter, Group, TokenStream, TokenTree};
 use quote::{format_ident, quote, quote_spanned};
 use syn::{
     Attribute, Data, DeriveInput, Error, Expr, Fields, GenericArgument, ItemStruct, Lit, LitStr,
-    Meta, PathArguments, Token, Type, ext::IdentExt as _, parse_quote, punctuated::Punctuated,
+    Meta, PathArguments, Token, Type,
+    ext::IdentExt as _,
+    parse::{ParseStream, Parser, discouraged::Speculative},
+    parse_quote,
+    punctuated::Punctuated,
 };
 
 pub(super) fn expand_input(
@@ -401,7 +405,8 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 continue;
             }
             let mut has_declaration = false;
-            attr.parse_nested_meta(|meta| {
+            let entries = normalize_validation_entries(attr.meta.require_list()?.tokens.clone())?;
+            syn::meta::parser(|meta| {
                 has_declaration = true;
                 if meta.path.is_ident("label") {
                     if label.is_some() {
@@ -424,7 +429,8 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     declared.push(declared_rule(meta, &type_tokens, ident, true)?);
                 }
                 Ok(())
-            })?;
+            })
+            .parse2(entries)?;
             if !has_declaration {
                 return Err(Error::new_spanned(attr, "请为字段声明验证规则"));
             }
@@ -1480,10 +1486,14 @@ fn custom_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream>
     let path = &meta.path;
     let mut suffix = TokenStream::new();
     while !meta.input.is_empty() && !meta.input.peek(Token![,]) {
-        suffix.extend([meta.input.parse::<proc_macro2::TokenTree>()?]);
+        suffix.extend([meta.input.parse::<TokenTree>()?]);
     }
     let expression: Expr = syn::parse2(quote!(#path #suffix))?;
-    if let Expr::MethodCall(call) = &expression
+    custom_expression(&expression)
+}
+
+fn custom_expression(expression: &Expr) -> syn::Result<TokenStream> {
+    if let Expr::MethodCall(call) = expression
         && call.method == "message"
     {
         let Some(template) = call.args.first().filter(|_| call.args.len() == 1) else {
@@ -1493,6 +1503,66 @@ fn custom_rule(meta: syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream>
         return Ok(quote!(::openrust::validation::Rule::custom(#rule).message(#template)));
     }
     Ok(quote!(::openrust::validation::Rule::custom(#expression)))
+}
+
+// Rust 表达式可能有内层逗号或以路径以外的符号开头。先保留完整表达式，
+// 再交给已有 rule(...) 入口；内置规则继续用各自的参数语法检查。
+fn normalize_validation_entries(tokens: TokenStream) -> syn::Result<TokenStream> {
+    (|input: ParseStream<'_>| {
+        let mut output = TokenStream::new();
+        while !input.is_empty() {
+            let lookahead = input.fork();
+            if let Ok(expression) = lookahead.parse::<Expr>()
+                && (lookahead.is_empty() || lookahead.peek(Token![,]))
+                && !meta_rule_expression(&expression)
+            {
+                let custom = custom_expression(&expression)?;
+                input.advance_to(&lookahead);
+                output.extend(quote!(rule(#custom)));
+            } else {
+                let mut entry = Vec::new();
+                while !input.is_empty() && !input.peek(Token![,]) {
+                    entry.push(input.parse::<TokenTree>()?);
+                }
+                if let [TokenTree::Ident(name), TokenTree::Group(arguments), ..] =
+                    entry.as_mut_slice()
+                    && name == "each"
+                    && arguments.delimiter() == Delimiter::Parenthesis
+                {
+                    let mut nested = Group::new(
+                        Delimiter::Parenthesis,
+                        normalize_validation_entries(arguments.stream())?,
+                    );
+                    nested.set_span(arguments.span());
+                    *arguments = nested;
+                }
+                output.extend(entry);
+            }
+            if !input.is_empty() {
+                let comma = input.parse::<Token![,]>()?;
+                output.extend(quote!(#comma));
+            }
+        }
+        Ok(output)
+    })
+    .parse2(tokens)
+}
+
+fn meta_rule_expression(expression: &Expr) -> bool {
+    match expression {
+        Expr::Path(path) => {
+            path.qself.is_none()
+                && path
+                    .path
+                    .segments
+                    .iter()
+                    .all(|part| part.arguments.is_empty())
+        }
+        Expr::Call(call) => meta_rule_expression(&call.func),
+        Expr::MethodCall(call) => call.turbofish.is_none() && meta_rule_expression(&call.receiver),
+        Expr::Assign(assignment) => meta_rule_expression(&assignment.left),
+        _ => false,
+    }
 }
 
 fn validation_suffix(

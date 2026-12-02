@@ -1148,7 +1148,7 @@ fn store_zone(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
 ## Custom rules for typed input {#native-custom-rules}
 
-Implement `validation::ValidationRule` and reference the rule by its Rust name in `#[validate(...)]`. Registration is unnecessary. You can also use `Rule::custom(Slug)` in a rule set.
+Implement `validation::ValidationRule` and reference the rule by its Rust name in `#[validate(...)]`. Registration is unnecessary. You can also use `Rule::custom(Slug)` in a rule set. A declaration accepts Rust expressions such as `Slug`, `checks::Slug::new()`, or a constructor with generic arguments. The same expressions work inside `each(...)`.
 
 ```rust
 use openrust::validation::{Field, RuleError, ValidationRule};

@@ -1148,7 +1148,7 @@ fn store_zone(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpErro
 
 ## 类型化输入的自定义规则 {#native-custom-rules}
 
-实现 `validation::ValidationRule`，在 `#[validate(...)]` 中引用规则的 Rust 名称即可。也可以在规则集中使用 `Rule::custom(Slug)`。
+实现 `validation::ValidationRule`，在 `#[validate(...)]` 中引用规则的 Rust 名称即可。也可以在规则集中使用 `Rule::custom(Slug)`。 规则声明可以使用 Rust 表达式，例如 `Slug`、`checks::Slug::new()` 或带泛型参数的构造表达式。逐项规则 `each(...)` 同样支持这些写法。
 
 ```rust
 use openrust::validation::{Field, RuleError, ValidationRule};

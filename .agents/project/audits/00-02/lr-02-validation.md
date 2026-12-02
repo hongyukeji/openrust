@@ -473,3 +473,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 默认 51 项、Sanctum 3 项及 MySQL 8.4.13、PostgreSQL 18.7 各 1 项通过。测试覆盖嵌套标签、同一字段同时返回字面和模板错误、带 Retry-After 的 503、验证容量错误 413、数据库异常与旧规则。临时库已回收。三语正文、站点锚点与 12 项浏览器检查、范围格式及目标 Clippy（现有基线例外）通过。根应用 Artisan 列出 6 条路由，GET/HEAD `/up` 返回 200，SIGINT 退出 0。
 
 工作区全量格式检查在干净父提交也命中相同的 34 个 AI／Gateway 源文件；候选额外三处仅为隔离的文档夹具。工作区严格 Clippy 报告原有 7 处 lint，涉及认证表达式、容器类型、Application 构造参数和验证器的集合表达式，本批未改对应行。两项全量检查未计为通过。首次缺失的旧 trait 导入已恢复，取消的中间候选及其守卫退出未计为通过。最终证据位于 `target/tmp/lr02-custom-rule-messages/`。
+
+## 自定义规则的 Rust 表达式声明
+
+对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Validation「Custom rules」及 `macros/validation/src/validation/entries.rs`。字段和 `each(...)` 可以直接使用带泛型参数的规则表达式、全限定调用和返回规则的代码块。先按 Rust 语法识别完整表达式，再交给已有规则入口。内置比较、数据库条件、关键字、逐项标签和消息保留原有解析。
+
+默认 26 项回归、MySQL 8.4.13 和 PostgreSQL 18.7 各 3 项通过。实际 HTTP 覆盖泛型逗号、全限定调用、逐项代码块和错误路径、早停、自定义占位符，以及现有候选、数据库、条件、时间与模型填充声明。首次定向 Clippy 发现夹具的同类型转换，改用实际 trait 工厂并复验。根应用 Artisan 和 GET／HEAD `/up`、SIGINT 退出 0、范围格式、宏全目标严格 Clippy、框架目标 Clippy（既有基线例外）、三语示例、站点锚点及 12 项浏览器检查通过。临时库已回收。证据位于 `target/tmp/lr02-custom-rule-expressions/`。

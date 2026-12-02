@@ -158,6 +158,56 @@ async fn article(Valid(input): Valid<StoreArticle>) -> Json<Value> {
     Json(json!({"slug":input.slug}))
 }
 
+struct SlugLength<const MIN: usize, const MAX: usize>;
+
+trait RuleFactory {
+    fn rule() -> Slug;
+}
+
+impl RuleFactory for Slug {
+    fn rule() -> Slug {
+        Slug
+    }
+}
+
+impl<const MIN: usize, const MAX: usize> ValidationRule for SlugLength<MIN, MAX> {
+    async fn validate(&self, field: &Field<'_>) -> Result<(), RuleError> {
+        let count = field
+            .value
+            .and_then(|value| value.as_str())
+            .map_or(0, |text| text.len());
+        if (MIN..=MAX).contains(&count) {
+            return Ok(());
+        }
+        Err(field.reject(
+            Message::new(":attribute needs :min to :max characters.")
+                .with("min", MIN)
+                .with("max", MAX),
+        ))
+    }
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct SlugBatch {
+    #[validate(
+        bail,
+        required,
+        <Slug as RuleFactory>::rule(),
+        SlugLength::<2, 8>.message("Choose :min to :max characters for :attribute.")
+    )]
+    slug: String,
+    #[validate(each({
+        const CHECK: Slug = Slug;
+        CHECK
+    }).label("tag"))]
+    tags: Vec<String>,
+}
+
+async fn syntax(Valid(input): Valid<SlugBatch>) -> Json<Value> {
+    Json(json!({"slug":input.slug,"tags":input.tags}))
+}
+
 #[openrust::input]
 struct Address {
     #[validate(label = "destination country")]
@@ -228,6 +278,7 @@ fn configure(
     })
     .with_routing(Routing::default().api(|router: &mut Router| {
         router.post("/article", article)?;
+        router.post("/syntax", syntax)?;
         router.post("/shipment", shipment)?;
         router.post("/upload", upload)?;
         router.post("/subscriber", subscriber)?;
@@ -345,6 +396,35 @@ async fn field_rules_run_over_http_and_reuse_the_validator() {
             "Reserved token :attribute / :position.",
         ])
     );
+    for (input, expected, field, message) in [
+        (json!({"slug":"sample","tags":["one","two"]}), 200, "", ""),
+        (
+            json!({"slug":"A","tags":["okay"]}),
+            422,
+            "slug",
+            "The slug field must be a slug.",
+        ),
+        (
+            json!({"slug":"a","tags":["okay"]}),
+            422,
+            "slug",
+            "Choose 2 to 8 characters for slug.",
+        ),
+        (
+            json!({"slug":"sample","tags":["okay","BAD"]}),
+            422,
+            "tags.1",
+            "The tag field must be a slug.",
+        ),
+    ] {
+        let result = post("syntax").json(&input).send().await.unwrap();
+        let actual = result.status();
+        let body: Value = result.json().await.unwrap();
+        assert_eq!(actual, expected, "{body}");
+        if expected == 422 {
+            assert_eq!(body["errors"][field], json!([message]), "{body}");
+        }
+    }
     connection
         .statement(
             "CREATE TABLE native_rule_domains (domain VARCHAR(120) PRIMARY KEY)",
