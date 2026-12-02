@@ -1997,3 +1997,69 @@ async fn redirect_back_with_errors_uses_real_session_and_named_bags() {
         response.assert_session_has_errors(&serde_json::json!(["email"]), None, bag);
     }
 }
+
+#[tokio::test]
+async fn native_session_and_errors_read_real_response_snapshots() {
+    use serde_json::json;
+
+    let mut app = app();
+    let flashed = app.get("/flash").await.unwrap();
+    assert_eq!(
+        flashed.session("_old_input.profile.name"),
+        Some(&json!("Ada"))
+    );
+    assert_eq!(flashed.session("_old_input.nullable"), Some(&json!(null)));
+    assert_eq!(flashed.session("missing"), None);
+    flashed
+        .assert_session_present("_old_input.profile")
+        .assert_session_where("_old_input.email", |email: String| {
+            email.ends_with("@example.test")
+        })
+        .assert_session_where("_old_input.nullable", |value: Option<String>| {
+            value.is_none()
+        })
+        .assert_invalid_in("login", &["email", "0"])
+        .assert_invalid_in("login", &[]);
+    fails(&flashed, |response| {
+        response.assert_session_present("_old_input.nullable");
+    });
+    fails(&flashed, |response| {
+        response.assert_session_where("missing", |_: Option<String>| true);
+    });
+    fails(&flashed, |response| {
+        response.assert_session_where("_old_input.email", |_: u32| true);
+    });
+    fails(&flashed, |response| {
+        response.assert_invalid_in("default", &[]);
+    });
+    fails(&flashed, |response| {
+        response.assert_invalid_in("login", &["missing"]);
+    });
+
+    let named = app.get("/redirect-errors/default").await.unwrap();
+    named.assert_invalid_messages(&[("email", "无效")]);
+    let json_errors = app.get("/json-errors").await.unwrap();
+    json_errors.assert_invalid_messages(&[("email", "无效")]);
+    fails(&json_errors, |response| {
+        response.assert_invalid_messages(&[("email", "expected")]);
+    });
+
+    let fixture = json!({
+        "body":json!({"errors":{"email":["from JSON"]}}).to_string(),
+        "content_type":"application/json",
+        "session":{"errors":{"default":{"email":["from session"],"name":["name is required"]}}},
+    });
+    let merged = app
+        .call(
+            ::http::Request::post("/fixture")
+                .header("content-type", "application/json")
+                .body(axum::body::Body::from(fixture.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    merged.assert_invalid_messages(&[("email", "from JSON"), ("name", "required")]);
+    fails(&merged, |response| {
+        response.assert_invalid_messages(&[("email", "from session")]);
+    });
+}

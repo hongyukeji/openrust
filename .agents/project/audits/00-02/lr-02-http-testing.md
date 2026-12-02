@@ -21,3 +21,9 @@
 对照固定 Laravel Rust v0.1.3 Testing「Redirect assertions」「Header and download assertions」「Inspecting responses directly」及 `TestResponse`。新增 `header`、`text`、`cookie`、`assert_header_present`、`assert_cookie_present`、`assert_json_count_at` 和 `assert_redirect_to`。严格点路径读取数组或对象，旧通配路径入口保留。相对 Location 以当前请求路径为基准，预期的路径按请求来源解析。新断言检查 3xx 状态和 Location，兼容保留旧 `assert_redirect` 可接受的其他状态。未绑定请求的基础响应仅能比较绝对地址。
 
 真实 HTTP 内核测试验证相对及跨源重定向、非文本头、加密和明文 Cookie、删除指令以及响应时间与测试时钟的区别。独立探针验证空路径计数、缺失路径、非集合值、无效 UTF-8 替换及通配符拒绝。61 项回归通过，包括直接提取执行的三语健康路由消费者。实际隔离根二进制 GET 和 HEAD `/up` 均为 200，JSON 正文及 HEAD 空正文通过，SIGINT 后退出 0。实际 Artisan 路由列表、范围格式、目标 Clippy（沿用既有基线例外）、三语正文、站点构建、页面锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-accessors/`。
+
+## 会话与验证错误断言
+
+对照固定 Laravel Rust v0.1.3 Testing「Cookies and sessions」「Validation assertions」及 `TestResponse`。新增 `session`、`assert_session_present`、`assert_session_where`、`assert_invalid_in` 和 `assert_invalid_messages`。点路径读取实际捕获的快照，区分缺失和 null。类型谓词只对能够解码的值执行。命名错误包需要至少一项实际错误。片段检查使用默认错误包及 JSON 同名字段优先顺序。现有宽松 Session 比较和旧验证断言的签名保持。
+
+真实 HTTP 内核覆盖实际 Web Session、闪存、嵌套路径、空值、命名错误包、JSON 及错误字段覆盖。61 项测试通过，含编译执行的三语教程 3 项。Web 验证四项最初因旧夹具缺少 locale 返回 500，为夹具显式配置英语后通过。四项另在实际 MySQL 8.4.13 会话驱动串行复验并回收容器。隔离根二进制 GET 和 HEAD `/up` 返回 200，SIGINT 退出 0。实际 Artisan、范围格式、目标 Clippy（沿用既有基线例外）、三语正文、站点锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-session/`。

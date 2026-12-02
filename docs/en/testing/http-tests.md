@@ -115,6 +115,21 @@ For exact messages, numbers and numeric strings are distinct. `assert_session_ha
 
 `assert_json_validation_errors(&["email"])` checks standard JSON field errors. Use `assert_json_validation_errors_at(&errors, response_key)` for message expectations or another errors path, `assert_json_validation_error_for` for one field, `assert_only_json_validation_errors` for an exclusive field set, and `assert_json_missing_validation_errors` for absent errors. Assertions inspect the captured session snapshot; they do not consume flashed values. Dynamic PHP closures and serialized PHP objects are not accepted.
 
+### Typed session values and validation messages {#native-session-assertions}
+
+Use `session(key)` to read a value from the session snapshot, including flashed values. An explicit null is returned as a value, and a missing key returns `None`. `assert_session_present` requires a non-null value. `assert_session_where` deserializes a value into the type declared by the closure and fails on a missing key or type error.
+
+```rust
+let response = app.get("/login/check").await?;
+response
+    .assert_session_present("attempts")
+    .assert_session_where("attempts", |attempts: u32| attempts > 0)
+    .assert_invalid_in("login", &["email"]);
+assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
+```
+
+`assert_invalid_in` selects a named form in the session. An empty field list checks that the form has at least one error. `assert_invalid_messages` checks message substrings in JSON or the default form. A field in the JSON errors takes precedence over the same session field.
+
 ## Configuring body capture
 
 Each `TestApp` starts with a 1 MiB body limit and a five-second capture timeout. Override these for large or slow responses with `with_response_capture`; settings apply to subsequent requests and stay local to that test application. A limit or timeout error drops the body stream and the application can serve later requests.

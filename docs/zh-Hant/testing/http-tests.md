@@ -115,6 +115,21 @@ response.assert_see_text_in_order(["Ada", "Bob"], false);
 
 `assert_json_validation_errors(&["email"])` 檢查標準 JSON 錯誤欄位。訊息預期或其他錯誤路徑使用 `assert_json_validation_errors_at(&errors, response_key)`；單欄位使用 `assert_json_validation_error_for`；排他欄位集合使用 `assert_only_json_validation_errors`；無錯誤檢查使用 `assert_json_missing_validation_errors`。斷言讀取已擷取的工作階段快照，不消耗快閃值。不接受動態 PHP 閉包和 PHP 序列化物件。
 
+### 型別化工作階段值和驗證訊息 {#native-session-assertions}
+
+用 `session(key)` 讀取工作階段快照的值，包含暫存值。明確的 null 保留為值，缺少鍵時回傳 `None`。`assert_session_present` 要求非空值。`assert_session_where` 依閉包參數型別讀取工作階段值，缺少鍵或型別錯誤都會讓斷言失敗。
+
+```rust
+let response = app.get("/login/check").await?;
+response
+    .assert_session_present("attempts")
+    .assert_session_where("attempts", |attempts: u32| attempts > 0)
+    .assert_invalid_in("login", &["email"]);
+assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
+```
+
+`assert_invalid_in` 檢查工作階段中的具名表單。傳入空欄位清單時，要求表單至少有一項錯誤。`assert_invalid_messages` 在 JSON 或預設表單中檢查訊息片段。同名欄位優先採用 JSON 中的錯誤。
+
 ## 設定正文擷取
 
 每個 `TestApp` 預設使用 1 MiB 正文上限與五秒擷取逾時。大回應或慢回應可透過 `with_response_capture` 覆寫，後續請求立即生效，且只影響目前測試應用。超限或逾時會丟棄正文串流，應用仍可處理後續請求。

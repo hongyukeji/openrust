@@ -15,6 +15,95 @@ pub enum SessionExpectation<'a> {
 }
 
 impl TestResponse {
+    /// 读取这次请求结束时的会话快照，包括为下一次请求闪存的值。
+    pub fn session(&self, key: &str) -> Option<&Value> {
+        let (root, tail) = key.split_once('.').unwrap_or((key, ""));
+        super::json_assertions::value_at_path(self.session.get(root)?, tail)
+    }
+
+    #[track_caller]
+    pub fn assert_session_present(&self, key: &str) -> &Self {
+        assert!(
+            self.session(key).is_some_and(|value| !value.is_null()),
+            "Session 缺少 {key}{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_session_where<T: serde::de::DeserializeOwned>(
+        &self,
+        key: &str,
+        check: impl FnOnce(T) -> bool,
+    ) -> &Self {
+        let value = self
+            .session(key)
+            .unwrap_or_else(|| panic!("Session 缺少 {key}{}", self.response_diagnostic()));
+        let value = T::deserialize(value).unwrap_or_else(|error| {
+            panic!(
+                "Session 字段 {key} 无法转换，{error}{}",
+                self.response_diagnostic()
+            )
+        });
+        assert!(
+            check(value),
+            "Session 字段 {key} 未满足断言条件{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    /// 断言命名表单至少有一项错误，并覆盖指定字段。
+    #[track_caller]
+    pub fn assert_invalid_in(&self, form: &str, fields: &[&str]) -> &Self {
+        let bags = self.error_bags();
+        let messages = bags.get_bag(form).get_messages();
+        assert!(
+            !messages.is_empty(),
+            "表单 {form} 没有验证错误{}",
+            self.response_diagnostic()
+        );
+        for field in fields {
+            assert!(
+                messages.contains_key(*field),
+                "表单 {form} 缺少字段 {field} 的验证错误{}",
+                self.response_diagnostic()
+            );
+        }
+        self
+    }
+
+    /// 断言默认表单或 JSON 正文的验证文案含有指定文本。
+    #[track_caller]
+    pub fn assert_invalid_messages(&self, expected: &[(&str, &str)]) -> &Self {
+        let json = self
+            .decode_response_json()
+            .ok()
+            .and_then(|body| body.get("errors"));
+        let bags = self.error_bags();
+        let session = bags.get_bag("default").get_messages();
+        for &(field, text) in expected {
+            let found = match json.and_then(|errors| errors.get(field)) {
+                Some(messages) => messages.as_array().is_some_and(|messages| {
+                    messages
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .any(|message| message.contains(text))
+                }),
+                None => session
+                    .get(field)
+                    .is_some_and(|messages| messages.iter().any(|message| message.contains(text))),
+            };
+            assert!(
+                found,
+                "字段 {field} 缺少包含 {text:?} 的验证错误{}",
+                self.response_diagnostic()
+            );
+        }
+        self
+    }
+
     fn error_bags(&self) -> ViewErrorBag {
         let value = Arr::get(&self.session, "errors")
             .cloned()

@@ -183,7 +183,7 @@ async fn start(root: PathBuf) -> (SocketAddr, TestServer) {
             let mysql = std::env::var("TEST_SESSION_MYSQL_URL").ok();
             let driver = if mysql.is_some() { "database" } else { "array" };
             let mut config = std::collections::BTreeMap::from([
-                ("app".into(), json!({"key":"a".repeat(32)})),
+                ("app".into(), json!({"key":"a".repeat(32),"locale":"en","supported_locales":[]})),
                 ("session".into(), json!({"driver":driver,"table":session_table(base),"cookie":"form_session","lottery":[0,100]})),
             ]);
             if let Some(url) = &mysql {
