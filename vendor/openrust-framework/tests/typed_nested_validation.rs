@@ -119,6 +119,38 @@ struct Tickets {
     batches: Vec<BTreeMap<String, u32>>,
 }
 
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+enum Visibility {
+    Draft,
+    #[serde(alias = "live")]
+    Published,
+    TeamOnly,
+}
+
+#[derive(serde::Deserialize, Newtype)]
+struct CategoryId(i64);
+
+#[derive(serde::Deserialize, Newtype)]
+struct PostTitle(String);
+
+#[openrust::input]
+#[validate(anyone)]
+struct StorePost {
+    #[validate(one_of("published", "team_only"))]
+    visibility: Visibility,
+    #[validate(min_value(1), max_value(100))]
+    category_id: CategoryId,
+    #[validate(distinct, each(min_value(1)))]
+    related: Vec<CategoryId>,
+    #[serde(default)]
+    #[validate(distinct)]
+    history: Vec<Visibility>,
+    #[transform(uppercase)]
+    #[validate(min_length(2))]
+    title: Option<PostTitle>,
+}
+
 async fn order(Valid(input): Valid<Order>) -> Json<Value> {
     let notes: Vec<_> = input
         .items
@@ -170,12 +202,38 @@ fn ticket_count(input: Tickets) -> Json<Value> {
     Json(json!({"quantity": input.quantity, "batches": input.batches}))
 }
 
+async fn store_post(Valid(input): Valid<StorePost>) -> Json<Value> {
+    let mut value = json!({
+        "visibility": input.visibility,
+        "category": input.category_id.0,
+        "related": input.related.iter().map(|id| id.0).collect::<Vec<_>>()
+    });
+    if let Some(title) = input.title {
+        value["title"] = json!(title.0);
+    }
+    if !input.history.is_empty() {
+        value["history"] = json!(input.history);
+    }
+    Json(value)
+}
+
+async fn show_category(Params(id): Params<CategoryId>) -> Json<Value> {
+    Json(json!(id.0))
+}
+
+async fn category_link(Params(id): Params<CategoryId>) -> Json<Value> {
+    Json(json!(openrust::url::route(show_category, id).unwrap()))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
     router.post("/roles", select_roles)?;
     router.post("/tickets", reserve)?;
     router.post("/tickets-preview", preview)?;
+    router.post("/posts", store_post)?;
+    router.post("/categories/{id}", show_category)?;
+    router.post("/category-links/{id}", category_link)?;
     Ok(())
 }
 
@@ -306,6 +364,7 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
     assert!(routes.stdout.contains("api/assignments"), "{routes:?}");
     assert!(routes.stdout.contains("api/roles"), "{routes:?}");
     assert!(routes.stdout.contains("api/tickets"), "{routes:?}");
+    assert!(routes.stdout.contains("api/categories/{id}"), "{routes:?}");
 }
 
 #[tokio::test]
@@ -538,6 +597,91 @@ async fn wrong_types_use_declared_messages_for_validation_and_parsing() {
         .await;
         assert_eq!(success, json!({"quantity":2,"batches":[{"fr":5}]}));
     }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn scalar_enum_and_newtype_follow_serde_and_validate_the_backing_value() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let media = "application/json";
+    let post = |body, status| send(address, "/api/posts", media, body, status);
+
+    let result = post(
+        r#"{"visibility":"live","category_id":12,"related":[2,3]}"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        result,
+        json!({"visibility":"published","category":12,"related":[2,3]})
+    );
+    let result = post(
+        r#"{"visibility":"draft","category_id":0,"related":[0,0]}"#,
+        422,
+    )
+    .await;
+    for field in [
+        "visibility",
+        "category_id",
+        "related",
+        "related.0",
+        "related.1",
+    ] {
+        assert!(result["errors"][field].is_array(), "{field}: {result}");
+    }
+    let result = post(
+        r#"{"visibility":"team_only","category_id":123,"related":[]}"#,
+        422,
+    )
+    .await;
+    assert!(result["errors"]["category_id"].is_array(), "{result}");
+    assert!(result["errors"]["visibility"].is_null(), "{result}");
+    let result = post(
+        r#"{"visibility":"TeamOnly","category_id":10,"related":[]}"#,
+        422,
+    )
+    .await;
+    assert!(result["errors"]["visibility"].is_array(), "{result}");
+    let result = post(
+        r#"{"visibility":"published","category_id":1,"related":[],"history":["live","published"]}"#,
+        422,
+    )
+    .await;
+    assert!(result["errors"]["history"].is_array(), "{result}");
+
+    let result = send(
+        address,
+        "/api/posts",
+        "application/x-www-form-urlencoded",
+        "visibility=team_only&category_id=12&related%5B%5D=20&title=%C3%9F",
+        200,
+    )
+    .await;
+    assert_eq!(
+        result,
+        json!({"visibility":"team_only","category":12,"related":[20],"title":"SS"})
+    );
+    assert_eq!(
+        send(address, "/api/categories/34", media, "{}", 200).await,
+        34
+    );
+    let link = send(address, "/api/category-links/34", media, "{}", 200).await;
+    assert!(
+        link.as_str().unwrap().ends_with("/api/categories/34"),
+        "{link}"
+    );
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 }

@@ -38,6 +38,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 已验收列表和映射的成员检查及去重规则，覆盖类型化数值、布尔值、原始 JSON 和表单输入。[成员比较](audits/00-02/lr-02-validation.md#类型化集合成员比较)
 - LR-02 的字段标签、逐项标签和规则消息通过实际 HTTP 及三语教程示例。字段错误键和 `validated()` 的有效选择保持兼容。[消息与标签](audits/00-02/lr-02-validation.md#声明式规则消息与字段标签)
 - LR-02 的字段与逐项 `invalid` 消息通过类型化请求、显式解析、查询及三语教程验收。集合短路同时过滤子项解码错误。[类型错误提示](audits/00-02/lr-02-validation.md#类型不匹配的消息)
+- LR-02 的 `Enum` 与 `Newtype` 已通过输入和路由验收，覆盖别名、类型化 ID 的边界、链接生成和包装的文本转换。[枚举和类型化 ID](audits/00-02/lr-02-validation.md#枚举和类型化-id)
 - LR-02 的公开 `InvalidInput` 可累积字段错误并返回或随重定向闪存，已通过实际 Web、API、序列化和 Artisan 验收。[字段错误验收](audits/00-02/lr-02-validation.md#可累积字段错误与显式重定向)
 
 - LR-01 Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续。根骨架通过配置闭包装配 HTTP 和 Artisan 路由。探活 GET 和 HEAD 在路径与来源校验后跳过业务中间件，直接调用启动失败的 HTTP Kernel 得到 503。固定上游的独立进程也在应用引导后绑定 TCP。Rust 1.95.0 standalone 制品通过配置失败退出、TCP 探活和 Windows 关停实测。继续核对应用装配、公开容器和包发现契约。[LR-01 验收](audits/00-02/lr-01-health-routing.md)

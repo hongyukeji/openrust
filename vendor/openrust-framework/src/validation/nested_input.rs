@@ -10,6 +10,7 @@ use super::{__private::InputPresentation, Rule, RuleSet, Sometimes, ValidationRe
 
 /// 供派生结构体和容器提供子字段规则及投影。
 pub trait NestedInput {
+    const HAS_CHILD_RULES: bool = true;
     fn nested_rules() -> ValidationResult<RuleSet>;
     fn nested_value(&self) -> ValidationResult<Option<Value>>;
     fn nested_presentation(_path: &[String]) -> Option<InputPresentation> {
@@ -48,6 +49,7 @@ fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync +
 }
 
 impl<T: NestedInput> NestedInput for Option<T> {
+    const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
         T::nested_rules()
     }
@@ -65,6 +67,7 @@ impl<T: NestedInput> NestedInput for Option<T> {
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
+    const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
         T::nested_rules()
     }
@@ -79,6 +82,7 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
+    const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
         T::nested_rules()
     }
@@ -97,6 +101,7 @@ fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
+    const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
     fn nested_rules() -> ValidationResult<RuleSet> {
         item_rules::<T>()
     }
@@ -117,6 +122,7 @@ impl<T: NestedInput> NestedInput for Vec<T> {
 macro_rules! nested_map_values {
     ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
         impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+            const HAS_CHILD_RULES: bool = T::HAS_CHILD_RULES;
             fn nested_rules() -> ValidationResult<RuleSet> {
                 item_rules::<T>()
             }
@@ -152,7 +158,7 @@ pub trait StructuredField<T> {
 
 impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
     fn child_rule(&self) -> Option<Rule> {
-        Some(nested_rule::<T>())
+        T::HAS_CHILD_RULES.then(nested_rule::<T>)
     }
 
     fn field_value(&self, value: &T) -> ValidationResult<Option<Value>> {

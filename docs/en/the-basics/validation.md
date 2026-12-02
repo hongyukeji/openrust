@@ -162,6 +162,36 @@ An API client receives 422 and field errors. A browser with a session returns to
 
 To collect errors before returning, create an `InvalidInput` from `openrust::validation`, call `add(field, message)` for each problem, then return `Err(errors.into())` when it contains messages. For a specific destination, return `Redirect::to("/cart").with_errors(errors)`. Use `errors.for_form("booking")` to choose an explicit bag for either path.
 
+### Enum and ID fields {#enum-and-id-fields}
+
+Derive `Enum` for a fieldless enum and declare its input names with Serde. Rules such as `one_of` compare the decoded variant by its serialized name. Derive `Newtype` for a single-field struct to validate the wrapped value while keeping the distinct Rust type in the handler.
+
+```rust
+use openrust::prelude::{Enum, Newtype};
+
+#[derive(serde::Serialize, serde::Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+enum Visibility {
+    Draft,
+    Published,
+    TeamOnly,
+}
+
+#[derive(serde::Deserialize, Newtype)]
+struct CategoryId(i64);
+
+#[openrust::input]
+#[validate(anyone)]
+struct StorePost {
+    #[validate(one_of("published", "team_only"))]
+    visibility: Visibility,
+    #[validate(min_value(1))]
+    category_id: CategoryId,
+}
+```
+
+`min_value` and `max_value` compare numeric values. A tuple newtype such as `CategoryId` can be read through `Params<CategoryId>` and passed to the route URL helper. On a newtype over a string, `#[transform(uppercase)]` or `#[transform(lowercase)]` changes the wrapped text.
+
 ### Nested input objects {#nested-objects}
 
 Give each nested object its own `#[openrust::input]` type. The containing input also uses the rules on a nested object, including objects inside lists and maps. Only the outer request type declares submission authorization.

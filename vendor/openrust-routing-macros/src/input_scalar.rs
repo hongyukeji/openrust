@@ -1,0 +1,83 @@
+use proc_macro2::TokenStream;
+use quote::quote;
+use syn::{Data, DeriveInput, Error, Fields};
+
+pub(super) fn expand_enum(input: DeriveInput) -> syn::Result<TokenStream> {
+    let Data::Enum(data) = &input.data else {
+        return Err(Error::new_spanned(&input.ident, "Enum 需要无字段的枚举"));
+    };
+    for variant in &data.variants {
+        if !matches!(variant.fields, Fields::Unit) {
+            return Err(Error::new_spanned(variant, "Enum 的变体不能携带字段"));
+        }
+    }
+    Ok(scalar_projection(
+        input,
+        quote!(::openrust::validation::__private::field_value(self).map(Some)),
+    ))
+}
+
+pub(super) fn expand_newtype(input: DeriveInput) -> syn::Result<TokenStream> {
+    if !input.generics.params.is_empty() {
+        return Err(Error::new_spanned(&input.generics, "Newtype 需要具体类型"));
+    }
+    let Data::Struct(data) = &input.data else {
+        return Err(Error::new_spanned(&input.ident, "Newtype 需要单字段结构体"));
+    };
+    let Some(field) = data.fields.iter().next().filter(|_| data.fields.len() == 1) else {
+        return Err(Error::new_spanned(&input.ident, "Newtype 需要单字段结构体"));
+    };
+    let member = field
+        .ident
+        .as_ref()
+        .map_or_else(|| quote!(0), |name| quote!(#name));
+    let name = &input.ident;
+    let ty = &field.ty;
+    let forward = quote! {
+        impl ::openrust::validation::TransformText for #name
+        where for<'__input> #ty: ::openrust::validation::TransformText {
+            fn transform_text(&mut self, transform: ::openrust::validation::TextTransform) {
+                ::openrust::validation::TransformText::transform_text(&mut self.#member, transform);
+            }
+        }
+
+        impl ::openrust::url::RouteParam for #name
+        where for<'__input> #ty: ::openrust::url::RouteParam {
+            fn to_route_param(&self) -> ::std::string::String {
+                ::openrust::url::RouteParam::to_route_param(&self.#member)
+            }
+
+            fn as_url_value(&self) -> ::openrust::routing::UrlValue<'_> {
+                ::openrust::url::RouteParam::as_url_value(&self.#member)
+            }
+
+            fn into_url_value<'__route>(self) -> ::openrust::routing::UrlValue<'__route>
+            where Self: '__route {
+                ::openrust::url::RouteParam::into_url_value(self.#member)
+            }
+        }
+    };
+    let projection = scalar_projection(
+        input,
+        quote!(::openrust::validation::__private::field_value(&self.#member).map(Some)),
+    );
+    Ok(quote!(#projection #forward))
+}
+
+fn scalar_projection(input: DeriveInput, body: TokenStream) -> TokenStream {
+    let name = input.ident;
+    let (implementation, parameters, constraints) = input.generics.split_for_impl();
+    quote! {
+        impl #implementation ::openrust::validation::__private::NestedInput for #name #parameters #constraints {
+            const HAS_CHILD_RULES: bool = false;
+
+            fn nested_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {
+                Ok(::openrust::validation::RuleSet::new())
+            }
+
+            fn nested_value(&self) -> ::openrust::validation::ValidationResult<Option<::openrust::validation::Value>> {
+                #body
+            }
+        }
+    }
+}

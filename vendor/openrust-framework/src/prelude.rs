@@ -13,4 +13,4 @@ pub use crate::validation::{
     Query, Sometimes, Valid, ValidRequest, Validate, ValidatesRequest, invalid,
 };
 pub use crate::view::{View, view};
-pub use crate::{redirect, route};
+pub use crate::{Enum, Newtype, redirect, route};

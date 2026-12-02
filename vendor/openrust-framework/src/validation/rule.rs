@@ -62,6 +62,7 @@ pub(super) enum Kind {
     UuidVersion(String),
     In(Vec<String>),
     NotIn(Vec<String>),
+    OneOf(Vec<Value>),
     InArray(String),
     Distinct {
         strict: bool,
@@ -85,6 +86,8 @@ pub(super) enum Kind {
     Array,
     Min(bigdecimal::BigDecimal),
     Max(bigdecimal::BigDecimal),
+    MinValue(bigdecimal::BigDecimal),
+    MaxValue(bigdecimal::BigDecimal),
     MinLength(usize),
     MaxLength(usize),
     MinItems(usize),
@@ -202,6 +205,10 @@ impl Rule {
     }
     pub fn r#in<T: Into<Value>>(values: impl IntoIterator<Item = T>) -> super::rules::In {
         super::rules::In::new(values)
+    }
+    /// 接受与允许值类型和值一致的已解码字段。
+    pub fn one_of<T: Into<Value>>(values: impl IntoIterator<Item = T>) -> Self {
+        Self::new(Kind::OneOf(values.into_iter().map(Into::into).collect()))
     }
     pub fn not_in<T: Into<Value>>(values: impl IntoIterator<Item = T>) -> super::rules::NotIn {
         super::rules::NotIn::new(values)
@@ -509,6 +516,14 @@ impl Rule {
     }
     pub fn max(bound: impl Into<bigdecimal::BigDecimal>) -> Self {
         Self::new(Kind::Max(bound.into()))
+    }
+    /// 检查数值是否至少达到指定下限。
+    pub fn min_value(bound: impl Into<bigdecimal::BigDecimal>) -> Self {
+        Self::new(Kind::MinValue(bound.into()))
+    }
+    /// 检查数值是否不超过指定上限。
+    pub fn max_value(bound: impl Into<bigdecimal::BigDecimal>) -> Self {
+        Self::new(Kind::MaxValue(bound.into()))
     }
     /// 检查字符串最少包含多少个 Unicode 字符。
     pub fn min_length(bound: usize) -> Self {

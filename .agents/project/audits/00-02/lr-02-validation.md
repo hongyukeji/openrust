@@ -175,3 +175,13 @@ ForEach 的数据库用例以独占 MySQL 8.4.13 运行，复验实际通配字�
 目前 Serde 仍只报告第一个解码错误。多字段恢复、Serde 别名的路径映射及完整字段类型规则继续核对。通用 `Json<T>` 仍接受任意 `DeserializeOwned`，保留自己的正文解码入口。
 
 原始证据保存在 `target/tmp/lr02-input-shape-messages/`。
+
+## 枚举和类型化 ID
+
+对照固定教程 “Enum and ID fields” 和 `macros/database/src/binding.rs`。根入口及 Prelude 导出 `Enum` 和 `Newtype`。无字段枚举使用 Serde 序列化名称投影，接入 `one_of` 和集合去重；单字段包装使用内部值投影，支持 `min_value`、`max_value`、文本转换和现有路由参数。类型化比较复用现有数值解析及消息字典。
+
+真实 TCP 验证枚举别名、无效名称、值不在候选项、别名解码后重复、上下界、元组 ID 框架抽取和实际链接。括号表单验证 Unicode 文本转换。12 项测试通过，其中一项直接编译并执行与三语正文一致的代码。隔离根骨架 `./artisan route:list --json` 退出 0。范围格式、目标 Clippy（既有基线例外）、宏全目标严格 Clippy、三语正文、构建、同名锚点和 12 项浏览器检查通过。
+
+本批覆盖已解码值的精确选择。类型化数字及日期的字符串选项解析、浮点区间构造和代码生成的数据库读写适配继续分别在完整规则及 LR-03 验收。
+
+原始证据保存在 `target/tmp/lr02-validation-scalar-types/`。

@@ -162,6 +162,36 @@ API 用戶端會收到 422 和欄位錯誤。有工作階段的瀏覽器會回�
 
 需要先收集多則錯誤時，從 `openrust::validation` 匯入 `InvalidInput`，對每個問題呼叫 `add(field, message)`。有錯誤時用 `Err(errors.into())` 回傳。要跳轉至指定位置，可回傳 `Redirect::to("/cart").with_errors(errors)`。兩種方式皆可用 `errors.for_form("booking")` 指定錯誤袋。
 
+### 列舉和 ID 欄位 {#enum-and-id-fields}
+
+為無欄位列舉衍生 `Enum`，使用 Serde 宣告輸入名稱。`one_of` 等規則按解碼後列舉的序列化名稱比對。為單欄位結構體衍生 `Newtype`，可驗證內部值，處理器仍接收獨立的 Rust 型別。
+
+```rust
+use openrust::prelude::{Enum, Newtype};
+
+#[derive(serde::Serialize, serde::Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+enum Visibility {
+    Draft,
+    Published,
+    TeamOnly,
+}
+
+#[derive(serde::Deserialize, Newtype)]
+struct CategoryId(i64);
+
+#[openrust::input]
+#[validate(anyone)]
+struct StorePost {
+    #[validate(one_of("published", "team_only"))]
+    visibility: Visibility,
+    #[validate(min_value(1))]
+    category_id: CategoryId,
+}
+```
+
+`min_value` 和 `max_value` 按數值比對。像 `CategoryId` 這類元組包裝型別，可以透過 `Params<CategoryId>` 讀取路由參數，也可以傳給路由連結產生函式。字串包裝型別可用 `#[transform(uppercase)]` 或 `#[transform(lowercase)]` 轉換內部文字。
+
 ### 巢狀輸入物件 {#nested-objects}
 
 為每個巢狀物件定義自己的 `#[openrust::input]` 型別。外層輸入也會執行巢狀物件的規則，包括清單及映射中的物件。只有接收請求的外層型別需要宣告提交授權。

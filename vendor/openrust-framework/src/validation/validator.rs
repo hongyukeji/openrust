@@ -1764,6 +1764,31 @@ impl Validator {
                     if minimum { n >= bound } else { n <= bound }
                 });
             }
+            (Kind::MinValue(bound) | Kind::MaxValue(bound), Some(value)) => {
+                let Some(number) = super::standard_rules::number(value).filter(|_| file.is_none())
+                else {
+                    return Ok(vec![RuleFailure::new("validation.numeric")]);
+                };
+                let minimum = matches!(rule, Kind::MinValue(_));
+                if (minimum && number >= *bound) || (!minimum && number <= *bound) {
+                    return Ok(Vec::new());
+                }
+                let key = if minimum { "min" } else { "max" };
+                let mut failure = RuleFailure::new(format!("validation.{key}.numeric"));
+                failure.replacements.insert(key.into(), bound.to_string());
+                return Ok(vec![failure]);
+            }
+            (Kind::OneOf(values), Some(value)) if !values.contains(value) => {
+                let mut failure = RuleFailure::new("validation.in");
+                let choices = values
+                    .iter()
+                    .map(|value| self.display_value(attribute, Some(value)))
+                    .collect::<Vec<_>>();
+                failure
+                    .replacements
+                    .extend(message_cases("values", &choices, ", "));
+                return Ok(vec![failure]);
+            }
             (Kind::MinItems(bound) | Kind::MaxItems(bound), Some(value)) => {
                 let length = match value {
                     Value::Array(items) => items.len(),

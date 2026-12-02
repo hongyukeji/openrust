@@ -8,6 +8,7 @@ use syn::{
     punctuated::Punctuated,
 };
 
+mod input_scalar;
 mod section;
 mod service;
 mod status;
@@ -17,6 +18,22 @@ mod validation;
 #[proc_macro_derive(Validate, attributes(validate, serde))]
 pub fn derive_validate(input: TokenStream) -> TokenStream {
     validation::expand(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 验证时按 Serde 声明的名称比较无字段枚举。
+#[proc_macro_derive(Enum)]
+pub fn derive_enum(input: TokenStream) -> TokenStream {
+    input_scalar::expand_enum(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
+
+/// 验证时使用单字段包装类型的内部值。
+#[proc_macro_derive(Newtype)]
+pub fn derive_newtype(input: TokenStream) -> TokenStream {
+    input_scalar::expand_newtype(parse_macro_input!(input as syn::DeriveInput))
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

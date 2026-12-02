@@ -596,6 +596,18 @@ fn declared_rule(
         }
         "bail" => quote!(::openrust::validation::__private::declared_bail()),
         "distinct" => quote!(::openrust::validation::Rule::distinct_items()),
+        "one_of" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let choices = content.parse_terminated(|input| input.parse::<Expr>(), Token![,])?;
+            if choices.is_empty() {
+                return Err(content.error("one_of 至少需要一个候选值"));
+            }
+            let choices = choices.iter();
+            quote!(::openrust::validation::Rule::one_of([
+                #(::openrust::validation::Value::from(#choices)),*
+            ]))
+        }
         "contains" | "doesnt_contain" => {
             let content;
             syn::parenthesized!(content in meta.input);
@@ -609,7 +621,8 @@ fn declared_rule(
                 vec![#(::openrust::validation::Value::from(#items)),*], #contains
             ))
         }
-        "min_length" | "max_length" | "min_items" | "max_items" | "rule" => {
+        "min_length" | "max_length" | "min_items" | "max_items" | "min_value" | "max_value"
+        | "rule" => {
             let content;
             syn::parenthesized!(content in meta.input);
             let argument = content.parse::<Expr>()?;

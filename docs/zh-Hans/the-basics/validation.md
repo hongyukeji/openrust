@@ -162,6 +162,36 @@ API 客户端收到 422 和字段错误。使用会话的浏览器会回到表�
 
 需要先汇总多条错误时，从 `openrust::validation` 引入 `InvalidInput`，对每个问题调用 `add(field, message)`。有错误时用 `Err(errors.into())` 返回。要跳转到指定位置，可返回 `Redirect::to("/cart").with_errors(errors)`。两种方式都可以用 `errors.for_form("booking")` 指定错误袋。
 
+### 枚举和 ID 字段 {#enum-and-id-fields}
+
+为无字段枚举派生 `Enum`，使用 Serde 声明输入名称。`one_of` 等规则按解码后枚举的序列化名称比较。为单字段结构体派生 `Newtype`，可验证内部值，处理器仍接收独立的 Rust 类型。
+
+```rust
+use openrust::prelude::{Enum, Newtype};
+
+#[derive(serde::Serialize, serde::Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+enum Visibility {
+    Draft,
+    Published,
+    TeamOnly,
+}
+
+#[derive(serde::Deserialize, Newtype)]
+struct CategoryId(i64);
+
+#[openrust::input]
+#[validate(anyone)]
+struct StorePost {
+    #[validate(one_of("published", "team_only"))]
+    visibility: Visibility,
+    #[validate(min_value(1))]
+    category_id: CategoryId,
+}
+```
+
+`min_value` 和 `max_value` 按数值比较。像 `CategoryId` 这样的元组包装类型，可以通过 `Params<CategoryId>` 读取路由参数，也可以传给路由链接生成函数。字符串包装类型可用 `#[transform(uppercase)]` 或 `#[transform(lowercase)]` 转换内部文本。
+
 ### 嵌套输入对象 {#nested-objects}
 
 为每个嵌套对象定义自己的 `#[openrust::input]` 类型。外层输入也会执行嵌套对象的规则，包括列表和映射中的对象。只有接收请求的外层类型需要声明提交授权。
