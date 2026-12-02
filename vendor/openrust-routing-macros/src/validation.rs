@@ -754,6 +754,62 @@ fn declared_rule(
         | "ascii" | "lowercase" | "uppercase" => {
             quote!(::openrust::validation::Rule::#rule())
         }
+        "ulid" | "ipv4" | "ipv6" | "mac_address" | "hex_color" | "json" | "base64" => {
+            quote!(::openrust::validation::Rule::#rule())
+        }
+        "ip" => quote!(::core::convert::Into::<::openrust::validation::Rule>::into(
+            ::openrust::validation::Rule::ip()
+        )),
+        "url" if !meta.input.peek(syn::token::Paren) => {
+            quote!(::openrust::validation::Rule::url_schemes(["http", "https"]))
+        }
+        "url" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let schemes = content.parse_terminated(|input| input.parse::<Expr>(), Token![,])?;
+            if schemes.is_empty() {
+                return Err(content.error("请提供至少一种 URL 方案"));
+            }
+            let schemes = schemes.iter();
+            quote!(::openrust::validation::Rule::url_schemes([#(#schemes),*]))
+        }
+        "uuid" if !meta.input.peek(syn::token::Paren) => {
+            quote!(::openrust::validation::Rule::uuid_version(
+                ::core::option::Option::<u8>::None
+            ))
+        }
+        "uuid" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let version = content.parse::<Expr>()?;
+            if !content.is_empty() {
+                return Err(content.error("请提供一个 UUID 版本"));
+            }
+            quote!(::openrust::validation::Rule::uuid_version(#version))
+        }
+        "regex" | "not_regex" => {
+            let content;
+            syn::parenthesized!(content in meta.input);
+            let pattern = content.parse::<LitStr>()?;
+            if !content.is_empty() {
+                return Err(content.error("请提供一个正则表达式字符串"));
+            }
+            regex::Regex::new(&pattern.value())
+                .map_err(|error| Error::new(pattern.span(), error.to_string()))?;
+            let constructor = if rule == "regex" {
+                quote!(rust_regex)
+            } else {
+                quote!(rust_not_regex)
+            };
+            quote!({
+                static RULE: ::std::sync::OnceLock<::openrust::validation::Rule> =
+                    ::std::sync::OnceLock::new();
+                RULE.get_or_init(|| {
+                    ::openrust::validation::Rule::#constructor(#pattern)
+                        .expect("正则表达式已在编译期检查")
+                }).clone()
+            })
+        }
         "date" => quote!(::openrust::validation::Rule::calendar_date()),
         "timezone" => quote!(::openrust::validation::Rule::iana_timezone()),
         "datetime" | "after_today" | "today_or_after" | "before_today" | "today_or_before" => {

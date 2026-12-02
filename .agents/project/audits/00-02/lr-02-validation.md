@@ -277,3 +277,11 @@ ForEach 的独占 MySQL 8.4.13 用例通过并清理容器。三语正文、站�
 复现了 `jiff::Timestamp` 解码将闰秒归整并被原规则放行的问题。类型化投影现在保留拼写已改变的原提交字符串供格式敏感规则读取，使用别名规范后的路径，在子验证器中同步作用域。字段替换、排除和重置都会清理对应投影记录。真实 TCP 验证闰年、偏移换算、纳秒、非法闰秒、时区、严格本地格式、原始别名和嵌套数组。冻结应用时钟实测 UTC 跨日。76 项回归全部通过，含直接提取编译运行的三语示例、原 PHP 规则、目录消息和变更验证器消费者。新增消息提供三种维护语言，其他语言使用现有回退机制。
 
 MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应用和夹具的 Artisan、范围格式、目标 Clippy（既有基线例外）、宏包全目标严格 Clippy、三语构建和 12 项浏览器检查通过。本入口需显式日期规则，固定上游时间值类型的自动格式检查及集合重排中的格式检查仍待对账。日志位于 `target/tmp/lr02-temporal-rules/`。
+
+## 声明式地址、标识符与正则格式
+
+对照固定 Laravel Rust v0.1.3 Validation「Formats」「Regular expressions」及 `validation/{addresses,text,rules}.rs`。声明支持默认 HTTP/HTTPS 与自定义 URL 方案、带连字符 UUID 及版本、ULID、各 IP 家族、MAC、颜色、JSON、Base64 和 Rust 正则。URL 与 UUID 使用原提交文本，经类型化解析归整后仍检查原始格式。原生正则编译期校验字面量并复用已编译规则。启用既有 URL 与 UUID 依赖的 Serde 支持，宏使用已锁定版本的 regex。
+
+真实 TCP 核对 JSON、表单、绝对 URL、非法方案和修复候选、UUID 直接解码及别名、非法地址、正反正则和自定义消息。62 项相关回归通过，包括三语示例 3 项、既有 PCRE 和邮件模式。独立 rustdoc 编译失败示例通过，实际 Cargo 负例在对应字面量报告不支持环视。实际 MySQL 8.4.13 写连接复验通过并回收容器。Artisan、范围格式、目标 Clippy（既有基线例外）、宏包全目标严格 Clippy、三语构建和 12 项浏览器检查通过。
+
+程序化的 `url_schemes`、`uuid_version`、`rust_regex` 与 `rust_not_regex` 保留原有 `Rule::url()`、`Rule::uuid()` 及 PCRE builder 的调用方式。省略显式规则时，固定原生 UUID、ULID、IP 等类型的自动错误语义仍待核对。本批验证已有邮件扩展模式，固定 Rust 的邮件默认选择单独核对。证据保存在 `target/tmp/lr02-format-rules/`。

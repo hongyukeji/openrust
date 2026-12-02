@@ -384,6 +384,25 @@ struct Appointment {
 }
 ```
 
+### URL、識別碼與規則運算式 {#typed-format-rules}
+
+`url` 接受 HTTP 和 HTTPS 絕對網址，可用 `url("https")` 等限制協定。用 `uuid` 驗證帶連字號的 UUID，或用 `uuid(7)` 限制版本。欄位宣告中的規則運算式使用 Rust 語法，無需分隔符號，格式無效會回報編譯錯誤。在程式碼中附加相同規則可用 `Rule::url_schemes`、`Rule::uuid_version`、`Rule::rust_regex` 和 `Rule::rust_not_regex`。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct RegisterDevice {
+    #[validate(required, uuid(7))]
+    device_id: String,
+    #[validate(ipv6)]
+    address: String,
+    #[validate(url("https"))]
+    callback: String,
+    #[validate(regex(r"\A[A-Z]{3}-[0-9]{4}\z"))]
+    code: String,
+}
+```
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

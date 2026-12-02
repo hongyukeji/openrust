@@ -43,6 +43,7 @@ pub(super) enum Kind {
     Scalar(super::scalar_rules::ScalarRule),
     NumericRule(super::numeric_rule::NumericRule),
     Temporal(super::temporal_rule::TemporalRule),
+    Format(super::format_rule::FormatRule),
     Integer,
     StrictInteger,
     StrictBoolean,

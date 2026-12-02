@@ -384,6 +384,25 @@ struct Appointment {
 }
 ```
 
+### URLs, identifiers, and regular expressions {#typed-format-rules}
+
+The `url` rule accepts absolute HTTP and HTTPS URLs. Supply a scheme list to restrict it, such as `url("https")`. Use `uuid` for a hyphenated UUID or `uuid(7)` to require version 7. Regular expressions on input fields use Rust syntax without delimiters. An invalid pattern in a field declaration is a compile error. To add the same rules in code, use `Rule::url_schemes`, `Rule::uuid_version`, `Rule::rust_regex` and `Rule::rust_not_regex`.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct RegisterDevice {
+    #[validate(required, uuid(7))]
+    device_id: String,
+    #[validate(ipv6)]
+    address: String,
+    #[validate(url("https"))]
+    callback: String,
+    #[validate(regex(r"\A[A-Z]{3}-[0-9]{4}\z"))]
+    code: String,
+}
+```
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

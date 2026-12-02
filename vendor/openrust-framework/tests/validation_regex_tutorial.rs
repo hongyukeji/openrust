@@ -122,6 +122,7 @@ async fn regex_and_not_regex_modifiers_execute_through_real_http() {
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
         Application::configure(root.path().into())
+            .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale":"en"}))].into()))
             .with_routing(Routing::default().api(|| {
                 Route::post("/regex/{index}", check)?;
                 Ok(())

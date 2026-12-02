@@ -182,6 +182,7 @@ impl Error for ValidationError {
     }
 }
 
+mod format_rule;
 mod numeric_rule;
 pub use numeric_rule::Number;
 #[doc(hidden)]

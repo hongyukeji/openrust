@@ -1841,6 +1841,14 @@ impl Validator {
                 };
                 return Ok(rule.failure(value, other, &label).into_iter().collect());
             }
+            (Kind::Format(rule), Some(value)) => {
+                let value = if rule.uses_submitted_text() {
+                    self.data.submitted_text(attribute).unwrap_or(value)
+                } else {
+                    value
+                };
+                (!rule.passes(value)).then(|| rule.name())
+            }
             (Kind::OneOf(values) | Kind::NotOneOf(values), Some(value))
                 if values.contains(value) == matches!(rule, Kind::NotOneOf(_)) =>
             {
