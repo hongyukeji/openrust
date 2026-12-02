@@ -50,7 +50,7 @@ pub(super) fn default_response(
     let sources =
         (status.is_server_error() && !matches!(error, Some(HttpError::Aborted { .. })) && debug)
             .then(|| debug_sources(exception));
-    if request.is_api_request() || (json && request.wraps_json_errors()) {
+    if json && (request.is_api_request() || request.wraps_json_errors()) {
         let message = json_message(error, status, message, sources.as_deref());
         let code = if matches!(error, Some(HttpError::InvalidSignature)) {
             "invalid_signature"

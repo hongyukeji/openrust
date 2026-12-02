@@ -128,6 +128,7 @@ async fn type_methods_run_on_the_real_exception_before_global_callbacks_and_keep
     let root = tempfile::tempdir().unwrap();
     let state = Arc::new(State::default());
     let app = Application::configure(root.path().into())
+        .with_config(|_, _| Ok([("app".into(), serde_json::json!({"locale":"en"}))].into()))
         .with_exceptions(|exceptions| {
             exceptions
                 .report::<Failure>(|e| {

@@ -134,7 +134,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## 将异常渲染为 JSON
 
-默认处理器将 API 路由及生效 API 前缀下的异常渲染为 [`ApiResult`](./responses.md#business-responses)。其他路由默认根据请求对 JSON 的偏好选择响应，可用 `should_render_json_when` 配置。
+默认处理器将 API 路由及生效 API 前缀下的异常渲染为 [`ApiResult`](./responses.md#business-responses)。其他路由根据请求对 JSON 的偏好选择响应。显式注册的 `should_render_json_when` 回调决定所有路由的响应格式。返回 `false` 选择 HTML，使用 `request.is_api_request() || request.expects_json()` 则保留默认的 API 行为。
 
 生产环境设为 `APP_DEBUG=false`。通用 500 的默认 JSON 消息为 `Server Error`，默认 HTML 页面省略异常来源。调试模式下，内置服务端错误响应包含有数量及长度上限的来源消息，输出到 HTML 时会转义。自定义回调负责控制所返回的响应内容。
 

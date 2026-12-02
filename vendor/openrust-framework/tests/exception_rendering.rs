@@ -103,14 +103,14 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
 fn production_config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     Ok(BTreeMap::from([(
         "app".into(),
-        json!({"env":"production","debug":false}),
+        json!({"env":"production","locale":"en","debug":false}),
     )]))
 }
 
 fn debug_config(_: &Path, _: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
     Ok(BTreeMap::from([(
         "app".into(),
-        json!({"env":"local","debug":true}),
+        json!({"env":"local","locale":"en","debug":true}),
     )]))
 }
 

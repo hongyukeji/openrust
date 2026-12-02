@@ -134,7 +134,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## 將例外轉譯為 JSON
 
-預設處理器將 API 路由及生效 API 前綴下的例外呈現為 [`ApiResult`](./responses.md#business-responses)。其他路由預設依請求對 JSON 的偏好選擇回應，可用 `should_render_json_when` 設定。
+預設處理器將 API 路由及生效 API 前綴下的例外呈現為 [`ApiResult`](./responses.md#business-responses)。其他路由依請求對 JSON 的偏好選擇回應。明確註冊的 `should_render_json_when` 回呼決定所有路由的回應格式。回傳 `false` 選擇 HTML，使用 `request.is_api_request() || request.expects_json()` 則保留預設的 API 行為。
 
 正式環境設為 `APP_DEBUG=false`。通用 500 的預設 JSON 訊息為 `Server Error`，預設 HTML 頁面省略例外來源。偵錯模式下，內建伺服器錯誤回應包含有數量及長度上限的來源訊息，輸出為 HTML 時會逸出。自訂回呼負責控制所傳回的回應內容。
 

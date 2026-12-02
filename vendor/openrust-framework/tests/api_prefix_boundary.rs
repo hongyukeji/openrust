@@ -84,7 +84,7 @@ async fn exact_api_prefix_and_children_render_api_results() {
                 .with_config(configuration)
                 .with_exceptions(|exceptions| {
                     exceptions.should_render_json_when(|request, _| {
-                        request.is_api_path() || request.expects_json()
+                        request.is_api_request() || request.expects_json()
                     });
                 })
                 .with_routing(Routing::default().api(|| {
@@ -149,7 +149,7 @@ async fn empty_api_prefix_does_not_classify_all_paths_as_api() {
         .with_config(configuration)
         .with_exceptions(|exceptions| {
             exceptions.should_render_json_when(|request, _| {
-                request.is_api_path() || request.expects_json()
+                request.is_api_request() || request.expects_json()
             });
         })
         .with_routing(Routing::default().api(|| {
@@ -190,4 +190,78 @@ async fn empty_api_prefix_does_not_classify_all_paths_as_api() {
     server.abort();
     let _ = server.await;
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[tokio::test]
+async fn explicit_exception_representation_is_respected_on_matched_and_missing_api_routes() {
+    for explicit in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let mut builder = Application::configure(root.path().to_owned())
+            .with_config(configuration)
+            .prefers_json_responses(true)
+            .with_routing(Routing::default().api(|| {
+                Route::get("/child", unauthenticated)?;
+                Route::get("/invalid", invalid_with_session)?.middleware("web")?;
+                Ok(())
+            }));
+        if explicit {
+            builder = builder.with_exceptions(|exceptions| {
+                exceptions.should_render_json_when(|request, _| {
+                    request.header("accept").ok().flatten() == Some("application/json")
+                });
+            });
+        }
+        let mut kernel = Kernel::new(builder.create().unwrap());
+        kernel.bootstrap().await.unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let service = transport.with_state(Arc::new(kernel)).into_make_service();
+        let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+        for (path, status) in [("/api/child", 401), ("/api/missing", 404)] {
+            for accept in ["application/json", "text/html"] {
+                let (headers, body) = tokio::time::timeout(
+                    std::time::Duration::from_secs(5),
+                    send(address, path, accept),
+                )
+                .await
+                .unwrap();
+                assert!(
+                    headers.starts_with(&format!("HTTP/1.1 {status} ")),
+                    "{headers}"
+                );
+                let json = !explicit || accept == "application/json";
+                if json {
+                    assert!(
+                        headers.contains("content-type: application/json"),
+                        "{headers}"
+                    );
+                    let payload: Value = serde_json::from_str(&body).unwrap();
+                    assert_eq!(payload["success"], false);
+                } else {
+                    assert!(headers.contains("content-type: text/html"), "{headers}");
+                    assert!(serde_json::from_str::<Value>(&body).is_err());
+                }
+            }
+        }
+        let (headers, body) = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            send(address, "/api/invalid", "text/html"),
+        )
+        .await
+        .unwrap();
+        assert!(headers.contains("set-cookie: prefix_session="), "{headers}");
+        if explicit {
+            assert!(headers.starts_with("HTTP/1.1 302 "), "{headers}");
+            assert!(headers.contains("location: /"), "{headers}");
+        } else {
+            assert!(headers.starts_with("HTTP/1.1 422 "), "{headers}");
+            assert_eq!(
+                serde_json::from_str::<Value>(&body).unwrap()["code"],
+                "validation_failed"
+            );
+        }
+        server.abort();
+        assert!(server.await.unwrap_err().is_cancelled());
+    }
 }

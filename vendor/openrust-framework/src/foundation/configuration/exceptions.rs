@@ -529,7 +529,7 @@ impl Exceptions {
 
     pub(crate) fn renders_json(&self, request: &Request, exception: &Exception<'_>) -> bool {
         self.json_policy.as_ref().map_or_else(
-            || request.expects_json(),
+            || request.is_api_request() || request.expects_json(),
             |policy| policy(request, exception),
         )
     }

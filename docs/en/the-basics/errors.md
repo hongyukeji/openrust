@@ -134,7 +134,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 ## Rendering Exceptions as JSON
 
-The default handler renders exceptions on API routes and under the effective API prefix as [`ApiResult`](./responses.md#business-responses). It uses the request's JSON preference for other routes, where `should_render_json_when` can configure the policy.
+The default handler renders API exceptions as [`ApiResult`](./responses.md#business-responses) on API routes and under the effective API prefix. Other routes follow the request's JSON preference. An explicit `should_render_json_when` callback chooses the response format for every route. Return `false` to select HTML, or use `request.is_api_request() || request.expects_json()` to retain the default API behavior.
 
 Set `APP_DEBUG=false` in production. The default JSON response uses `Server Error` for a generic 500, and the default HTML page omits exception sources. In debug mode, built-in server-error responses include a bounded list of source messages, escaped when displayed as HTML. Custom callbacks control the contents of responses they return.
 
