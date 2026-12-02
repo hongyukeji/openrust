@@ -107,3 +107,13 @@
 `Sometimes<T>`、Serde 别名在宽松字段中的映射、与直接借用请求参数的多参数调用，以及完整结构形状错误收集继续核对。正文读取的默认与既有查询 API 不变。
 
 原始证据保存在 `target/tmp/lr02-typed-query/`。
+
+## 三态字段与可空输入
+
+核对固定教程 “Optional fields” 和 “Fields a request may leave out”，以及 `crates/core/src/validation/sometimes.rs`。公开 `Sometimes<T>` 提供 `Missing`、`Present(T)`、`present()`、`is_missing()` 与 `Sometimes<Option<T>>::is_null()`。基础输入和查询宏自动给三态字段补 Serde 缺省值。手写 Serde 反序列化时仍需给该字段声明 `#[serde(default)]`，与当前常规 Serde 解析共享同一机制。
+
+省略的三态字段不进入投影，规则复用已有 `sometimes` 调度。显式 null 和提交值保留。类型上的 `Option` 与 `Sometimes<Option<_>>` 复用现有 nullable 语义，隐式 `required` 仍可拒绝空值。三态字段可参与大小写转换，查询无效值可回退到 `Missing`。
+
+真实 HTTP PATCH 验证了省略、显式 null、空字符串、无效邮箱、合法值和转换，确认可空资料能清空而省略保留缺失语义。静态构造验证、查询回退、SQLite 转换、Web 错误回归及 Artisan 注册共 8 项测试通过。三语站点、相同锚点、12 项浏览器检查、范围格式与 Clippy 通过。未接通的模型填充跳过列语义继续在对应批次验收。
+
+原始证据保存在 `target/tmp/lr02-sometimes/`。

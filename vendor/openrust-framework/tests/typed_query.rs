@@ -31,6 +31,8 @@ struct Filters {
     #[validate(integer, rule(openrust::validation::Rule::max(100)))]
     limit: u8,
     active: Option<bool>,
+    #[serde(skip_serializing_if = "Sometimes::is_missing")]
+    maybe_page: Sometimes<u8>,
     #[serde(default)]
     #[transform(uppercase)]
     country: String,
@@ -119,7 +121,7 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     let result = send(
         address,
         "GET",
-        "/api/search?q=Rust&pageNumber=no&active=unset&keyword=%20&limit=200",
+        "/api/search?q=Rust&pageNumber=no&active=unset&keyword=%20&limit=200&maybePage=no",
         "",
         200,
     )
@@ -132,13 +134,14 @@ async fn typed_query_uses_only_the_query_string_and_aggregates_optional_fallback
     let result = send(
         address,
         "GET",
-        "/api/search-explicit?q=Rust&active=on&country=nl",
+        "/api/search-explicit?q=Rust&active=on&country=nl&maybePage=4",
         "",
         200,
     )
     .await;
     assert_eq!(result["active"], true);
     assert_eq!(result["country"], "NL");
+    assert_eq!(result["maybePage"], 4);
     let result = send(address, "GET", "/api/search-facade?q=Rust", "", 200).await;
     assert_eq!(result, fallback);
 

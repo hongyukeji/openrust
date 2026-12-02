@@ -1,8 +1,8 @@
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::{
-    Attribute, Data, DeriveInput, Error, Expr, Fields, ItemStruct, Lit, LitStr, Meta, Token, Type,
-    ext::IdentExt as _, parse_quote, punctuated::Punctuated,
+    Attribute, Data, DeriveInput, Error, Expr, Fields, GenericArgument, ItemStruct, Lit, LitStr,
+    Meta, PathArguments, Token, Type, ext::IdentExt as _, parse_quote, punctuated::Punctuated,
 };
 
 pub(super) fn expand_input(mut input: ItemStruct) -> syn::Result<TokenStream> {
@@ -18,6 +18,15 @@ pub(super) fn expand_input(mut input: ItemStruct) -> syn::Result<TokenStream> {
         .any(|attribute| attribute.path().is_ident("crate"));
     let serde_crate = (!custom_serde_crate)
         .then(|| quote!(#[serde(crate = "openrust::validation::__private::serde")]));
+    for field in &mut input.fields {
+        if first_generic(&field.ty, "Sometimes").is_some()
+            && !serde_attributes(&field.attrs)?
+                .iter()
+                .any(|attribute| attribute.path().is_ident("default"))
+        {
+            field.attrs.push(parse_quote!(#[serde(default)]));
+        }
+    }
     let transforms = take_transforms(&mut input.fields)?;
     if transforms.is_empty() {
         return Ok(quote! {
@@ -89,7 +98,11 @@ pub(super) fn expand_query(mut input: ItemStruct) -> syn::Result<TokenStream> {
                 .attrs
                 .retain(|attribute| !attribute.path().is_ident("default"));
             field.attrs.push(replacement);
-        } else if serde_default || container_default || is_optional(&field.ty) {
+        } else if serde_default
+            || container_default
+            || is_optional(&field.ty)
+            || first_generic(&field.ty, "Sometimes").is_some()
+        {
             lenient.push(field_name);
         }
     }
@@ -270,6 +283,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         let ident = field.ident.as_ref().expect("named struct field");
         let name = decoded_field_name(field, rename_all.as_ref())?;
         let mut declared = Vec::new();
+        let sometimes = first_generic(&field.ty, "Sometimes");
         for attr in field
             .attrs
             .iter()
@@ -306,6 +320,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
         }
         if !declared.is_empty() {
+            let skip_missing =
+                sometimes.map(|_| quote!(::openrust::validation::Rule::sometimes(),));
+            let nullable = (is_optional(&field.ty) || sometimes.is_some_and(is_optional))
+                .then(|| quote!(::openrust::validation::Rule::nullable(),));
             let mut field_path = String::new();
             for character in name.chars() {
                 if matches!(character, '.' | '*' | '\\') {
@@ -313,7 +331,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 }
                 field_path.push(character);
             }
-            rules.push(quote!(let rules = rules.field(#field_path, [#(#declared),*])?;));
+            rules.push(quote!(let rules = rules.field(#field_path, [#skip_missing #nullable #(#declared),*])?;));
         }
         let ty = &field.ty;
         generics.make_where_clause().predicates.push(parse_quote!(
@@ -323,7 +341,9 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             data.insert(#name.to_owned(), ::openrust::validation::__private::field_value(&self.#ident)?);
         };
         // 可选字段的 None 表示缺失，其他类型仍可投影为明确的 null。
-        data.push(if is_optional(ty) {
+        data.push(if sometimes.is_some() {
+            quote!(if !self.#ident.is_missing() { #insert })
+        } else if is_optional(ty) {
             quote!(if self.#ident.is_some() { #insert })
         } else {
             insert
@@ -372,7 +392,24 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
 }
 
 fn is_optional(ty: &Type) -> bool {
-    matches!(ty, Type::Path(ty) if ty.path.segments.last().is_some_and(|segment| segment.ident == "Option"))
+    first_generic(ty, "Option").is_some()
+}
+
+fn first_generic<'a>(ty: &'a Type, name: &str) -> Option<&'a Type> {
+    let Type::Path(ty) = ty else {
+        return None;
+    };
+    let segment = ty.path.segments.last()?;
+    if segment.ident != name {
+        return None;
+    }
+    let PathArguments::AngleBracketed(arguments) = &segment.arguments else {
+        return None;
+    };
+    match arguments.args.first()? {
+        GenericArgument::Type(ty) => Some(ty),
+        _ => None,
+    }
 }
 
 fn decoded_field_name(field: &syn::Field, rename_all: Option<&LitStr>) -> syn::Result<String> {

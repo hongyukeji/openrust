@@ -146,6 +146,31 @@ async fn profile(input: Valid<Profile>) -> String {
     input.into_inner().name
 }
 
+#[openrust::input]
+#[validate(anyone)]
+struct EditProfile {
+    #[validate(required, min_length(2))]
+    name: Sometimes<String>,
+    #[validate(max_length(10))]
+    bio: Sometimes<Option<String>>,
+    #[validate(email)]
+    email: Option<String>,
+    #[transform(lowercase)]
+    contact: Sometimes<Option<String>>,
+}
+
+async fn edit(Valid(input): Valid<EditProfile>) -> Json<Value> {
+    Json(json!({
+        "name": input.name.present(),
+        "name_missing": input.name.is_missing(),
+        "bio": input.bio.present(),
+        "bio_missing": input.bio.is_missing(),
+        "bio_clear": input.bio.is_null(),
+        "email": input.email,
+        "contact": input.contact.present(),
+    }))
+}
+
 struct SignedInUser;
 
 impl Authenticatable for SignedInUser {
@@ -184,6 +209,7 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
         .middleware_name("precognitive");
     router.post("/teams", rename)?;
     router.post("/profile", profile)?;
+    router.patch("/profile/edit", edit)?;
     Ok(())
 }
 
@@ -206,10 +232,22 @@ async fn post(
     headers: &str,
     status: u16,
 ) -> String {
+    send(address, "POST", uri, medium, headers, body, status).await
+}
+
+async fn send(
+    address: SocketAddr,
+    method: &str,
+    uri: &str,
+    medium: &str,
+    headers: &str,
+    body: &str,
+    status: u16,
+) -> String {
     timeout(Duration::from_secs(5), async {
         let mut stream = TcpStream::connect(address).await.unwrap();
         let request = format!(
-            "POST {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: {medium}\r\nContent-Length: {}\r\n{headers}Connection: close\r\n\r\n{body}",
+            "{method} {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: {medium}\r\nContent-Length: {}\r\n{headers}Connection: close\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(request.as_bytes()).await.unwrap();
@@ -249,6 +287,49 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
         .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
     let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
     let media = "application/json";
+
+    let omitted = send(address, "PATCH", "/api/profile/edit", media, "", "{}", 200).await;
+    let decoded = json_body(&omitted);
+    assert_eq!(decoded["name_missing"], true);
+    assert_eq!(decoded["bio_missing"], true);
+    assert_eq!(decoded["bio_clear"], false);
+    let declared = send(
+        address,
+        "PATCH",
+        "/api/profile/edit",
+        media,
+        "",
+        r#"{"name":"Ada","bio":null,"email":null,"contact":"MiXeD"}"#,
+        200,
+    )
+    .await;
+    let decoded = json_body(&declared);
+    assert_eq!(decoded["name"], "Ada");
+    assert_eq!(decoded["bio_missing"], false);
+    assert_eq!(decoded["bio_clear"], true);
+    assert_eq!(decoded["email"], Value::Null);
+    assert_eq!(decoded["contact"], "mixed");
+    for body in [r#"{"name":null}"#, r#"{"name":""}"#, r#"{"name":"A"}"#] {
+        let rejected = send(address, "PATCH", "/api/profile/edit", media, "", body, 422).await;
+        assert!(
+            json_body(&rejected)["errors"]["name"].is_array(),
+            "{rejected}"
+        );
+    }
+    let rejected = send(
+        address,
+        "PATCH",
+        "/api/profile/edit",
+        media,
+        "",
+        r#"{"email":"invalid"}"#,
+        422,
+    )
+    .await;
+    assert!(
+        json_body(&rejected)["errors"]["email"].is_array(),
+        "{rejected}"
+    );
 
     let reply = post(
         address,
@@ -466,4 +547,21 @@ async fn typed_input_checks_authorization_rules_and_shape_over_real_tcp() {
     let routes = app.artisan(["route:list", "--json"]).await;
     routes.assert_successful();
     assert!(routes.stdout.contains("api/posts/{id}"), "{routes:?}");
+}
+
+#[tokio::test]
+async fn standalone_validation_skips_only_missing_sometimes_fields() {
+    let mut edit = EditProfile {
+        name: Sometimes::Missing,
+        bio: Sometimes::Present(None),
+        email: None,
+        contact: Sometimes::Missing,
+    };
+    assert!(edit.validate().await.is_ok());
+    assert_eq!(
+        edit.validation_data().unwrap().as_value(),
+        &json!({"bio":null})
+    );
+    edit.name = Sometimes::Present(String::new());
+    assert!(edit.validate().await.is_err());
 }

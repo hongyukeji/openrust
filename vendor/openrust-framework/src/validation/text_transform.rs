@@ -38,6 +38,14 @@ impl<T: TransformText> TransformText for Option<T> {
     }
 }
 
+impl<T: TransformText> TransformText for super::Sometimes<T> {
+    fn transform_text(&mut self, transform: TextTransform) {
+        if let Self::Present(value) = self {
+            value.transform_text(transform);
+        }
+    }
+}
+
 impl<T: TransformText + ?Sized> TransformText for Box<T> {
     fn transform_text(&mut self, transform: TextTransform) {
         self.as_mut().transform_text(transform);

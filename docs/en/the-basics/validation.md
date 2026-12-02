@@ -78,6 +78,26 @@ Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authentica
 
 JSON input uses Serde's types. For URL-encoded forms, a field such as `count=2` can decode into an integer and `published=on` into `true`. A string field still receives text. Unsuccessful validation uses the application's JSON errors or Web redirect.
 
+### Fields a request may leave out {#fields-a-request-may-leave-out}
+
+Use `Sometimes<T>` for partial updates. If a field is left out, it is `Sometimes::Missing` and its rules are skipped, including `required`. A submitted field is `Sometimes::Present(value)`; its rules run normally.
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[validate(anyone)]
+struct EditProfile {
+    #[validate(required, max_length(255))]
+    name: Sometimes<String>,
+
+    #[validate(max_length(1000))]
+    bio: Sometimes<Option<String>>,
+}
+```
+
+A submitted null in `Sometimes<Option<T>>` is `Present(None)`. Use `is_missing()` to keep a previous value, `is_null()` to clear a nullable field, and `present()` to read the submitted value. The input and query macros supply the missing-field default. When deriving Serde deserialization yourself, add `#[serde(default)]` to a `Sometimes` field.
+
 ### Transforming input fields {#transforming-input-fields}
 
 On a field of a concrete `#[openrust::input]` struct, declare `#[transform(lowercase)]` or `#[transform(uppercase)]`. Casing follows Unicode. The transformation applies to strings, including strings in optional values, lists, sets and map values. Map keys retain their original values.

@@ -78,6 +78,26 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 JSON 输入遵循 Serde 的类型。对于 URL 编码表单，`count=2` 可以解码为整数，`published=on` 可以解码为 `true`，字符串字段仍按文本读取。验证失败时沿用应用的 JSON 错误或 Web 重定向。
 
+### 请求可以省略的字段 {#fields-a-request-may-leave-out}
+
+部分更新使用 `Sometimes<T>`。未提交的字段是 `Sometimes::Missing`，包括 `required` 在内的规则都会跳过。提交的字段是 `Sometimes::Present(value)`，按原规则验证。
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[validate(anyone)]
+struct EditProfile {
+    #[validate(required, max_length(255))]
+    name: Sometimes<String>,
+
+    #[validate(max_length(1000))]
+    bio: Sometimes<Option<String>>,
+}
+```
+
+`Sometimes<Option<T>>` 收到显式 null 时得到 `Present(None)`。用 `is_missing()` 判断是否保留原值，用 `is_null()` 判断是否清空可空字段，用 `present()` 读取已提交的值。输入和查询宏会补上缺省值。手动派生 Serde 反序列化时，给 `Sometimes` 字段加 `#[serde(default)]`。
+
 ### 转换输入字段 {#transforming-input-fields}
 
 在具体的 `#[openrust::input]` 结构体字段上声明 `#[transform(lowercase)]` 或 `#[transform(uppercase)]`。大小写转换遵循 Unicode，可用于字符串，以及可选值、列表、集合和映射值中的字符串。映射键保留原值。

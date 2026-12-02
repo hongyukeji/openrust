@@ -78,6 +78,26 @@ async fn store(Valid(post): Valid<StorePost>) -> Json<StorePost> {
 
 JSON 輸入遵循 Serde 的型別。對於 URL 編碼表單，`count=2` 可解碼成整數，`published=on` 可解碼成 `true`，字串欄位仍以文字讀取。驗證失敗時沿用應用程式的 JSON 錯誤或 Web 重新導向。
 
+### 請求可以省略的欄位 {#fields-a-request-may-leave-out}
+
+部分更新使用 `Sometimes<T>`。未送出的欄位為 `Sometimes::Missing`，包括 `required` 在內的規則都會略過。送出的欄位為 `Sometimes::Present(value)`，依原本的規則驗證。
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[validate(anyone)]
+struct EditProfile {
+    #[validate(required, max_length(255))]
+    name: Sometimes<String>,
+
+    #[validate(max_length(1000))]
+    bio: Sometimes<Option<String>>,
+}
+```
+
+`Sometimes<Option<T>>` 收到明確的 null 時會得到 `Present(None)`。用 `is_missing()` 判斷是否保留原值，用 `is_null()` 判斷是否清空可空欄位，用 `present()` 讀取已送出的值。輸入和查詢巨集會補上預設值。手動衍生 Serde 反序列化時，為 `Sometimes` 欄位加上 `#[serde(default)]`。
+
 ### 轉換輸入欄位 {#transforming-input-fields}
 
 在具體的 `#[openrust::input]` 結構體欄位上宣告 `#[transform(lowercase)]` 或 `#[transform(uppercase)]`。大小寫轉換依循 Unicode，可用於字串，以及選用值、清單、集合和映射值中的字串。映射鍵保留原值。
