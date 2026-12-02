@@ -54,6 +54,8 @@ py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/mysql_ac
 
 ## 类型化配置段
 
+从 `e6839bf9b` 接续实现标量字段环境属性。派生段支持必填、可选、默认值及按声明顺序选择环境变量。首个存在的变量类型无效时启动失败。Windows x64、Rust 1.95.0 的 `config_section_env` 验证真实应用读取临时项目的环境文件、默认值、无效值和缺失变量。服务发现相关 3 项回归也通过。测试经构建守卫运行，见 `target/tmp/lr-01/config-section-env-consumer.log` 和 `config-section-env.log`。上游的列表、时长和自定义字段读取仍待对齐。
+
 从 `5b4603003` 接续实现配置段派生发现。OpenRust 的 `#[derive(Section)]` 使用 `#[section(key = "...", load = ...)]` 将显式环境加载函数接到现有配置仓库。应用只发现已选 crate，显式配置优先，缓存启动复用已保存的配置。上游的逐字段环境属性与内建配置段替换继续核对。Windows x64、Rust 1.95.0 的 `service_discovery` 和 `service_discovery_conflict` 共 3 项通过，验证 HTTP 读取派生段、未选择 crate 时不加载及显式覆盖。日志为 `target/tmp/lr-01/config-section-derive.log`。[上游派生实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/core/src/section.rs)
 
 从 `8a42f4f9a` 接续。固定上游将 `Section<T>` 用于服务依赖和 HTTP 参数。OpenRust 通过 `ConfigSection::KEY` 将 Serde 类型关联到现行配置仓库。每次解析读取当前应用的配置，缺失和类型不匹配交由现有依赖错误机制处理。上游的配置段派生注册和其他消费入口继续核对。[固定上游源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/config/section.rs)

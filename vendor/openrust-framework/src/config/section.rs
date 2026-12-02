@@ -25,6 +25,21 @@ pub struct __SectionRegistration {
 
 inventory::collect!(__SectionRegistration);
 
+pub fn __read_section_env<T: std::str::FromStr>(
+    environment: &Environment,
+    keys: &[&str],
+) -> Result<Option<T>, ConfigError> {
+    for key in keys {
+        if let Some(value) = environment.get_utf8(key)? {
+            return value
+                .parse()
+                .map(Some)
+                .map_err(|_| super::typed::invalid(key, std::any::type_name::<T>()));
+        }
+    }
+    Ok(None)
+}
+
 pub fn __serialize_section(key: &str, section: impl Serialize) -> Result<Value, ConfigError> {
     serde_json::to_value(section).map_err(|_| super::typed::invalid(key, "serializable"))
 }

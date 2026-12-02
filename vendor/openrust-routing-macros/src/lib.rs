@@ -12,7 +12,7 @@ mod section;
 mod service;
 
 /// 将结构体关联到应用配置键，并可声明一个启动加载函数。
-#[proc_macro_derive(Section, attributes(section))]
+#[proc_macro_derive(Section, attributes(section, env))]
 pub fn section(input: TokenStream) -> TokenStream {
     section::expand(parse_macro_input!(input as syn::DeriveInput))
         .unwrap_or_else(Error::into_compile_error)

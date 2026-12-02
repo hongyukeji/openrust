@@ -16,6 +16,7 @@ pub enum ConfigError {
     },
     UnknownMacro(String),
     DuplicateSection(&'static str),
+    MissingEnvironment(&'static str),
     MacroType {
         name: String,
         expected: &'static str,
@@ -43,6 +44,7 @@ impl fmt::Display for ConfigError {
             Self::InvalidType { key, expected } => write!(f, "{key} must be {expected}"),
             Self::UnknownMacro(name) => write!(f, "配置宏 {name} 未注册"),
             Self::DuplicateSection(key) => write!(f, "配置段 {key} 重复声明"),
+            Self::MissingEnvironment(key) => write!(f, "缺少必填环境变量 {key}"),
             Self::MacroType {
                 name,
                 expected,

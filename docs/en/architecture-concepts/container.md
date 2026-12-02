@@ -42,6 +42,8 @@ Implement `openrust::config::ConfigSection` for a Serde-deserializable type and 
 
 Use `#[derive(Section, serde::Deserialize)]` with `#[section(key = "display")]` to declare the key. To load a default at startup, also derive `serde::Serialize` and add `load = load_display` to the attribute. The loader takes `&Environment` and returns `Result<Self, ConfigError>`. The application discovers loaders in crates selected with `discover_services`. An explicit configuration value takes precedence, and cached configuration supplies its saved value.
 
+A derived section can declare scalar environment inputs with `#[env("PORT", "FALLBACK_PORT", default = 8000)]`. The first present variable is parsed, and an invalid value fails startup. Use `#[env("TOKEN", required)]` for a required value, `Option<T>` for an optional value, and `#[section(default = ...)]` to declare a field default. Field attributes and a section-level `load` callback are mutually exclusive.
+
 ### Named Bindings and Aliases
 
 Use `bind_named::<T, _>(name, factory)`, `singleton_named::<T, _>(name, factory)` or `instance_named::<T>(name, instance)` for named entries. These are the named forms of the same operations: Rust cannot overload a method by its argument count. `get::<T>(name)` resolves a named entry and checks its output type before invoking the factory. Typed and named entries remain distinct even when their displayed names match.
