@@ -247,3 +247,96 @@ impl IntoIterator for Password {
         (&self).into_iter()
     }
 }
+
+/// 应用可注册的新密码复杂度规则。规则和已有密码策略使用同一验证器。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PasswordRule {
+    min: usize,
+    max: Option<usize>,
+    letters: bool,
+    mixed_case: bool,
+    numbers: bool,
+    symbols: bool,
+}
+
+impl Default for PasswordRule {
+    fn default() -> Self {
+        Self::min(8)
+    }
+}
+
+impl PasswordRule {
+    /// 密码至少需要指定数量的字符。
+    #[must_use]
+    pub const fn min(min: usize) -> Self {
+        Self {
+            min: if min == 0 { 1 } else { min },
+            max: None,
+            letters: false,
+            mixed_case: false,
+            numbers: false,
+            symbols: false,
+        }
+    }
+
+    /// 限制密码最多包含指定数量的字符。
+    #[must_use]
+    pub const fn max(mut self, max: usize) -> Self {
+        self.max = Some(max);
+        self
+    }
+
+    /// 要求至少一个字母。
+    #[must_use]
+    pub const fn letters(mut self) -> Self {
+        self.letters = true;
+        self
+    }
+
+    /// 要求同时包含大写与小写字母。
+    #[must_use]
+    pub const fn mixed_case(mut self) -> Self {
+        self.mixed_case = true;
+        self
+    }
+
+    /// 要求至少一个数字。
+    #[must_use]
+    pub const fn numbers(mut self) -> Self {
+        self.numbers = true;
+        self
+    }
+
+    /// 要求至少一个符号，例如标点或空格。
+    #[must_use]
+    pub const fn symbols(mut self) -> Self {
+        self.symbols = true;
+        self
+    }
+
+    /// 给此策略设置自定义验证消息。
+    pub fn message(self, message: impl Into<String>) -> Rule {
+        let message: String = message.into();
+        Rule::from(self).message(message)
+    }
+
+    pub(in crate::validation) fn into_policy(self) -> Password {
+        let mut policy = Password::min(self.min);
+        policy.maximum = self.max;
+        policy.letters = self.letters;
+        policy.mixed_case = self.mixed_case;
+        policy.numbers = self.numbers;
+        policy.symbols = self.symbols;
+        if self.max == Some(0) {
+            // 既有构建器的零长度上限表示无限制。此规则按字面值核对上限。
+            policy.custom_rules.push(Rule::max(0_u64));
+        }
+        policy
+    }
+}
+
+impl From<PasswordRule> for Rule {
+    fn from(rule: PasswordRule) -> Self {
+        Self::from(rule.into_policy())
+    }
+}

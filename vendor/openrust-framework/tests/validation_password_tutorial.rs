@@ -135,6 +135,12 @@ fn routes(
     router.get("/defaults", defaults_response)?;
     Ok(router)
 }
+fn app_config(
+    _: &std::path::Path,
+    _: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, Value>, openrust::config::ConfigError> {
+    Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+}
 async fn transport(
     axum::extract::State(kernel): axum::extract::State<Arc<openrust::foundation::http::Kernel>>,
     request: axum::extract::Request,
@@ -153,6 +159,7 @@ async fn password_rules_run_through_real_http() {
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
         Application::configure(root.path().to_owned())
+            .with_config(app_config)
             .with_routing(Routing::new(routes))
             .with_middleware(|middleware| {
                 middleware.skip_trim_strings_when(|_| true);
@@ -266,6 +273,7 @@ async fn configured_defaults_are_app_local_and_run_in_artisan() {
     for (root, min) in roots.iter().zip([8, 12]) {
         let mut kernel = Kernel::new(
             Application::configure(root.path().to_owned())
+                .with_config(app_config)
                 .with_providers(vec![Box::new(Defaults(min))])
                 .with_routing(Routing::new(routes))
                 .create()
@@ -320,6 +328,7 @@ async fn configured_defaults_are_app_local_and_run_in_artisan() {
     }
     let root = tempfile::tempdir().unwrap();
     let app = Application::configure(root.path().to_owned())
+        .with_config(app_config)
         .with_providers(vec![Box::new(Defaults(12))])
         .with_commands(commands)
         .create()

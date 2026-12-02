@@ -67,13 +67,22 @@ impl Factory {
             .password_defaults = Some(Arc::new(callback));
     }
     pub fn password_defaults(&self) -> super::rules::Password {
+        use crate::contracts::container::Container as _;
         let callback = self
             .registrations
             .read()
             .expect("验证器注册锁损坏")
             .password_defaults
             .clone();
-        callback.map_or_else(|| super::rules::Password::min(8), |callback| callback())
+        if let Some(callback) = callback {
+            return callback();
+        }
+        let policy = self
+            .owner
+            .upgrade()
+            .and_then(|owner| owner.make::<super::PasswordRule>().ok())
+            .map_or_else(super::PasswordRule::default, |policy| *policy);
+        policy.into_policy()
     }
     pub fn set_uncompromised_verifier(
         &self,

@@ -1516,9 +1516,33 @@ impl ServiceProvider for PasswordServiceProvider {
 fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let rule = Password::defaults()?.symbols().rules([Rule::max(64)]);
-        let data = request.validate(RuleSet::new().field("password", [rule.into()])?).await?;
-        Response::json(StatusCode::CREATED, data)
+        request.validate(RuleSet::new().field("password", [rule.into()])?).await?;
+        Ok(Response::empty(StatusCode::CREATED))
     })
+}
+```
+
+### 宣告密碼策略 {#native-password-policy}
+
+在 `with_services` 中註冊型別化的 `PasswordRule`，為 `#[validate(password)]` 和 `Rule::password()` 設定預設規則。預設需要至少八個字元。能依欄位指定獨立策略。用 `current_password` 核對目前登入使用者的密碼。
+
+```rust
+use openrust::{
+    foundation::configuration::ApplicationBuilder,
+    validation::PasswordRule,
+};
+
+fn register_password_policy(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_services(|app| {
+        app.instance(PasswordRule::min(12).letters().mixed_case().numbers());
+    })
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ResetPassword {
+    #[validate(required, password(min = 12, symbols), confirmed)]
+    password: String,
 }
 ```
 

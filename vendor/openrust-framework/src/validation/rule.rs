@@ -116,6 +116,7 @@ pub(super) enum Kind {
     Email(super::rules::Email),
     Confirmed(Option<String>),
     CurrentPassword(Option<String>),
+    DefaultPassword,
     Password(Password),
     Array,
     Min(bigdecimal::BigDecimal),
@@ -154,6 +155,7 @@ impl Rule {
             Kind::Email(rule) => Some(("email", rule.parameters())),
             Kind::NativeEmail => Some(("email", Vec::new())),
             Kind::Array => Some(("array", Vec::new())),
+            Kind::DefaultPassword => Some(("password", Vec::new())),
             Kind::CurrentPassword(guard) => {
                 Some(("current_password", guard.iter().cloned().collect()))
             }
@@ -538,6 +540,10 @@ impl Rule {
     /// 使用国际化地址语法检查。DNS 和其他扩展检查可另行选择。
     pub fn email_address() -> Self {
         Self::new(Kind::NativeEmail)
+    }
+    /// 检查验证器所属应用的默认新密码策略。
+    pub fn password() -> Self {
+        Self::new(Kind::DefaultPassword)
     }
     pub fn current_password(guard: Option<&str>) -> Self {
         Self::new(Kind::CurrentPassword(guard.map(str::to_owned)))

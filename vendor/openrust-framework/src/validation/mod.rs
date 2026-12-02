@@ -59,6 +59,7 @@ pub use parsed::FromInput;
 pub use query::{Query, QueryInput};
 pub use rule::Rule;
 pub use rule_set::RuleSet;
+pub use rules::PasswordRule;
 pub use sometimes::Sometimes;
 pub use text_transform::{TextTransform, TransformText};
 pub use valid::{Valid, ValidRequest, ValidatesRequest};

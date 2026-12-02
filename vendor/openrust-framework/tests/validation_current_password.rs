@@ -47,6 +47,13 @@ impl Authenticatable for User {
         "remember_token"
     }
 }
+#[openrust::input]
+#[validate(anyone)]
+struct TypedCurrentPassword {
+    #[validate(required, current_password)]
+    current_password: String,
+}
+
 struct CurrentForm;
 impl FormRequest for CurrentForm {
     fn rules(&self) -> openrust::validation::ValidationResult<RuleSet> {
@@ -81,7 +88,10 @@ fn submit(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> 
     Box::pin(async move {
         let selected = request.header("x-default")?.unwrap_or("web").to_owned();
         Auth::should_use(request, &selected)?;
-        if request.header("x-resolver")? == Some("yes") {
+        if request.header("x-declared")? == Some("yes") {
+            let form: TypedCurrentPassword = request.validate_input().await?;
+            drop(form.current_password);
+        } else if request.header("x-resolver")? == Some("yes") {
             let user = Auth::user(request).await?;
             let mut validator = Validator::make(
                 Data::from_request(request).await?,
@@ -129,7 +139,7 @@ async fn current_password_matches_php_with_real_named_guards_and_hasher() {
     ));
     std::fs::create_dir_all(&root).unwrap();
     let mut app=Application::configure(root.clone()).with_config(|_,_|Ok([
-        ("app".into(),json!({"debug":false,"key":"a".repeat(32)})),
+        ("app".into(),json!({"debug":false,"locale":"en","fallback_locale":"en","key":"a".repeat(32)})),
         ("hashing".into(),json!({"driver":"bcrypt","bcrypt":{"rounds":4}})),
         ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"current-web"},"admin":{"driver":"current-admin"}}})),
     ].into())).with_routing(Routing::default().api(routes)).create().unwrap();
@@ -167,6 +177,18 @@ async fn current_password_matches_php_with_real_named_guards_and_hasher() {
         .await
         .unwrap()
     });
+    for (guard, password, expected) in [
+        ("web", "correct-password", 200),
+        ("web", "incorrect-password", 422),
+        ("admin", "correct-password", 422),
+    ] {
+        let headers = format!("X-Default: {guard}\r\nX-Declared: yes\r\n");
+        let (status, body) = send(address, json!({"current_password":password}), &headers).await;
+        assert_eq!(status, expected, "{body}");
+        if expected == 422 {
+            assert!(body["errors"]["current_password"].is_array());
+        }
+    }
     let fixture: Value = serde_json::from_str(include_str!(
         "../../../.agents/project/audits/api-f01/fixtures/current_password.json"
     ))

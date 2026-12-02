@@ -82,6 +82,9 @@ async fn breach_range_transport_and_failure_reporting_match_fixed_reference() {
     let root = tempfile::tempdir().unwrap();
     let mut kernel = Kernel::new(
         Application::configure(root.path().into())
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+            })
             .with_routing(Routing::new(routes))
             .with_middleware(|middleware| {
                 middleware.skip_trim_strings_when(|_| true);
@@ -230,6 +233,9 @@ async fn provider_contract_uses_pooled_http_and_resolves_rebinding_at_verificati
     });
     let root = tempfile::tempdir().unwrap();
     let mut app = Application::configure(root.path().into())
+        .with_config(|_, _| {
+            Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+        })
         .with_routing(Routing::new(|_| {
             let mut router = openrust::routing::Router::new();
             router.post("/production/{mode}", production)?;

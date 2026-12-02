@@ -1234,6 +1234,15 @@ impl Validator {
             rules.extend(email.custom_rules.iter().cloned());
             return self.evaluate_nested(attribute, rules).await;
         }
+        if matches!(rule, Kind::DefaultPassword) {
+            let policy = self.factory.as_ref().map_or_else(
+                || super::PasswordRule::default().into_policy(),
+                super::Factory::password_defaults,
+            );
+            return self
+                .evaluate_password(attribute, &policy, value, nullable)
+                .await;
+        }
         if let Kind::Password(password) = rule {
             return self
                 .evaluate_password(attribute, password, value, nullable)

@@ -1516,9 +1516,33 @@ impl ServiceProvider for PasswordServiceProvider {
 fn store_password(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         let rule = Password::defaults()?.symbols().rules([Rule::max(64)]);
-        let data = request.validate(RuleSet::new().field("password", [rule.into()])?).await?;
-        Response::json(StatusCode::CREATED, data)
+        request.validate(RuleSet::new().field("password", [rule.into()])?).await?;
+        Ok(Response::empty(StatusCode::CREATED))
     })
+}
+```
+
+### Declaring a password policy {#native-password-policy}
+
+Register a typed `PasswordRule` with `with_services` to set the default for `#[validate(password)]` and `Rule::password()`. The default is at least eight characters. Per-field options set a separate policy. Use `current_password` to check the current authenticated user's password.
+
+```rust
+use openrust::{
+    foundation::configuration::ApplicationBuilder,
+    validation::PasswordRule,
+};
+
+fn register_password_policy(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_services(|app| {
+        app.instance(PasswordRule::min(12).letters().mixed_case().numbers());
+    })
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ResetPassword {
+    #[validate(required, password(min = 12, symbols), confirmed)]
+    password: String,
 }
 ```
 

@@ -363,3 +363,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 真实 TCP 的同一用例分别使用独立 SQLite 文件、PostgreSQL 18.7、MySQL 8.4.13。核对 JSON、括号表单、别名与默认列名、有效和归档行、重复值、逐项查找和错误键。SQLite 另验 `main` 限定表。独占数据库容器均已回收。41 项回归通过，含从三语正文提取并经实际 HTTP 运行的 3 项。隔离根应用 Artisan、范围格式、目标 Clippy（沿用既有基线例外）、宏包全目标严格 Clippy、三语站点锚点和 12 项浏览器检查通过。
 
 本批 `filter` 接收现有查询构造器的 `Conditions`。固定类型化模型列、依赖请求的过滤、忽略用户和路由模型、`DatabaseRules` 泛型构造与上游列组合表达式仍待对账。证据位于 `target/tmp/lr02-db-literals/`。
+
+## 类型化密码策略声明
+
+对照固定 Laravel Rust v0.1.3 Validation「Passwords」「Current password」及 `PasswordRule`、`Rule::password()`、宏内 `password(...)` 与 `current_password`。新增可复制的类型化策略，经 `with_services` 注册到当前应用。在执行规则时解析策略，独立验证使用八字符默认。字段选项独立，包括字面零的最大长度。重复选项会在实际宏编译中拒绝。复用既有复杂度、错误提示、命名守卫与验证器；原有密码策略回调优先级和扩展能力保留。旧分支没有可直接复用的类型化策略声明。
+
+真实 TCP 的两个应用同时使用不同默认策略，验证单字段覆盖、长度、符号、确认和空成功响应。真实登录身份的命名请求守卫及 bcrypt 覆盖当前密码正确、错误和访客。17 项通过，含三语示例 3 项、原密码验证、泄漏服务本地回环、Artisan 密码策略及有效的应用语言夹具。实际根 Artisan、GET/HEAD `/up` 与 SIGINT 退出 0、范围格式、目标 Clippy（沿用既有例外）、宏包全目标严格 Clippy、三语锚点和 12 项浏览器检查均通过。证据位于 `target/tmp/lr02-password-policy/`。明文敏感类型、字节限制与按字段去除旧输入单列接续。

@@ -833,6 +833,47 @@ fn check_db_identifier(name: &LitStr) -> syn::Result<()> {
     Ok(())
 }
 
+fn declared_password(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<TokenStream> {
+    if !meta.input.peek(syn::token::Paren) {
+        return Ok(quote!(::openrust::validation::Rule::password()));
+    }
+    let mut minimum = 8;
+    let mut options = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    meta.parse_nested_meta(|option| {
+        let ident = option
+            .path
+            .get_ident()
+            .ok_or_else(|| option.error("需要密码规则选项"))?;
+        let name = ident.to_string();
+        if !seen.insert(name.clone()) {
+            return Err(option.error("密码规则选项已声明"));
+        }
+        match name.as_str() {
+            "min" | "max" => {
+                let length: syn::LitInt = option.value()?.parse()?;
+                let length = length.base10_parse::<usize>()?;
+                if name == "min" {
+                    minimum = length;
+                } else {
+                    options.push(quote!(.max(#length)));
+                }
+            }
+            "letters" | "mixed_case" | "numbers" | "symbols" => {
+                options.push(quote!(.#ident()));
+            }
+            _ => return Err(option.error("支持 min、max、letters、mixed_case、numbers 和 symbols")),
+        }
+        Ok(())
+    })?;
+    if seen.is_empty() {
+        return Err(meta.error("需要至少一项密码规则设置，默认策略使用 password"));
+    }
+    Ok(quote!(::openrust::validation::Rule::from(
+        ::openrust::validation::PasswordRule::min(#minimum) #(#options)*
+    )))
+}
+
 fn declared_rule(
     meta: syn::meta::ParseNestedMeta<'_>,
     ty: &TokenStream,
@@ -888,6 +929,8 @@ fn declared_rule(
             ))
         }
         "email" => quote!(::openrust::validation::Rule::email_address()),
+        "password" => declared_password(&meta)?,
+        "current_password" => quote!(::openrust::validation::Rule::current_password(None)),
         "accepted" | "declined" | "filled" | "missing" | "prohibited" => {
             quote!(::openrust::validation::Rule::#rule())
         }
