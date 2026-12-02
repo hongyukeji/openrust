@@ -27,3 +27,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 在 `089985849` 干净归档叠加本批文件。已有无参函数继续使用原登记作用域。带 `&mut Router` 的函数复用同一组装配及路由表，可以捕获从配置读取的值。三语路由配置示例的具名 `api_routes` 函数直接在公开测试消费者注册，HTTP 验证自定义前缀下的响应。测试混用两种签名，验证早期返回错误、附加中间件和实际 Artisan 顺序。
 
 `route_catalog_lifecycle` 三项和 `application_prelude` 一项通过，Sanctum 的路由组装三项通过。定向 Clippy、三语构建及浏览器检查通过。首次测试误将底层 Router 的 `name` 返回值当作 `Result`，修正消费者后重新执行。日志为 `target/tmp/lr02-router-callbacks/{tests,tests-v2,sanctum,clippy,docs}.log`。
+
+## 多方法路由
+
+对照[固定 Router::on](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/router.rs#L167)，新增 `Router::on` 的标准方法校验。GET 同时注册 HEAD。空列表返回 `MissingMethods`，不受支持的方法返回 `UnsupportedMethod`，混合错误列表整体拒绝。原 `r#match` 和 QUERY 入口继续可用。同 URI 重复定义时的既有替换策略仍待与上游冲突检测统一裁决。
+
+在 `089985849` 归档叠加 `8bfd7df2d` 的回调源码和本批方法源码，Rust 1.95.0 实测 GET、HEAD、POST、TRACE、CONNECT 经 HTTP 内核分发，未注册的 DELETE 返回 405，Artisan 输出实际注册的方法。两项方法测试、三项路由生命周期回归、定向 Clippy 和三语站点浏览器检查通过。最初并发快照切换时 Clippy 复用了旧路由元数据，分开运行并重新编译修改后的框架后通过。日志为 `target/tmp/lr02-router-on/{tests-v2,clippy,clippy-v2,docs}.log`。

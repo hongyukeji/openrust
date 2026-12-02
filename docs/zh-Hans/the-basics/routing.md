@@ -16,6 +16,8 @@
 
 ## HTTP 方法
 
+直接使用 `Router` 时，`router.on(&[Method::GET, Method::POST], "/multi", || "multi")?` 可一次注册多个标准方法，GET 同时注册 HEAD。方法列表为空或包含不支持的方法时，注册返回错误。QUERY 等扩展方法沿用 `r#match` 或 `query`。
+
 单一方法使用 `get`、`post`、`put`、`patch`、`delete`、`options` 或 `query`。`Route` 和 `Router` 均提供这些入口，`get` 同时接受 HEAD。门面返回可在当前注册作用域内配置路由的句柄。在注册回调中，每条声明以 `?;` 结束，最后返回 `Ok(())`。
 
 ```rust

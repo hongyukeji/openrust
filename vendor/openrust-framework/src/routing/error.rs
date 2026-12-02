@@ -31,6 +31,9 @@ pub enum RoutingError {
         source: ConfigError,
     },
     MissingMethods,
+    UnsupportedMethod {
+        method: crate::http::Method,
+    },
     MissingResourceAction {
         resource: String,
         action: &'static str,
@@ -63,6 +66,7 @@ pub enum RoutingError {
 impl fmt::Display for RoutingError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::UnsupportedMethod { method } => write!(f, "路由不支持 HTTP 方法 {method}"),
             Self::ExtensionRegistration { source } => write!(f, "路由扩展注册失败：{source}"),
             Self::ContainerFailed { .. } => {
                 f.write_str("service container failed during route registration")

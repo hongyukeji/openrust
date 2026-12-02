@@ -16,6 +16,8 @@ Matching uses the UTF-8 percent-decoded path and ignores the query string. Inval
 
 ## HTTP Methods
 
+When using a `Router` directly, `router.on(&[Method::GET, Method::POST], "/multi", || "multi")?` registers several standard methods at once. GET also registers HEAD. An empty list or an unsupported method returns a registration error before any route is added. For extension methods such as QUERY, use the existing `r#match` or `query` entry point.
+
 Use `get`, `post`, `put`, `patch`, `delete`, `options`, or `query` for a single method. Both `Route` and `Router` provide these methods, and `get` also accepts HEAD. Facade registrations return a handle for configuring the route in the current registration scope. In a registration callback, end each declaration with `?;` and return `Ok(())` after the last declaration.
 
 ```rust

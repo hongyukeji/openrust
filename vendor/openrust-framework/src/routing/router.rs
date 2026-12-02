@@ -357,6 +357,35 @@ impl Router {
         self.get(uri, super::ViewController::new(view, options))
     }
 
+    /// 为指定的标准 HTTP 方法注册路由。GET 仍自动提供 HEAD。
+    #[track_caller]
+    pub fn on<Arguments>(
+        &mut self,
+        methods: &[Method],
+        uri: &str,
+        handler: impl IntoRouteHandler<Arguments>,
+    ) -> Result<&mut Route, RoutingError> {
+        if let Some(method) = methods.iter().find(|method| {
+            !matches!(
+                method.as_str(),
+                "GET"
+                    | "HEAD"
+                    | "POST"
+                    | "PUT"
+                    | "PATCH"
+                    | "DELETE"
+                    | "OPTIONS"
+                    | "TRACE"
+                    | "CONNECT"
+            )
+        }) {
+            return Err(RoutingError::UnsupportedMethod {
+                method: method.clone(),
+            });
+        }
+        self.r#match(methods, uri, handler)
+    }
+
     #[track_caller]
     pub fn r#match<Arguments>(
         &mut self,
