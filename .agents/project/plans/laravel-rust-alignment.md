@@ -6,11 +6,11 @@
 
 ## 核心功能首轮核对
 
-Windows x64 从 `master` 的 `bd980e1c4ae0c2959503fa99fcdcca0121b6491c` 接续 LR-01，开工时与 `origin/master` 一致。固定框架及骨架已在项目内取得，并核对实际 SHA。受影响的本地契约、消费者验收和后续装配差异见 [LR-01 健康检查路由](../audits/00-02/lr-01-health-routing.md)。
+日常开发和首轮本机验收使用 macOS。生产验收使用 Linux 64 位，Windows 原生实测留到发布阶段。已有 Windows x64 结果按原快照保留。受影响的本地契约、消费者验收和后续装配差异见 [LR-01 健康检查路由](../audits/00-02/lr-01-health-routing.md)。
 
 | 顺序 | 范围 | 上游入口与本地接手点 | 交付验收 |
 | --- | --- | --- | --- |
-| LR-01 | 骨架、配置、装配、容器、包发现、启动和 Console | 上游 `rust/src/app.rs` 与 `foundation::ApplicationBuilder` 的 `with_routing` 接收配置闭包，本地 `bootstrap/app.rs` 与 `foundation/configuration` 使用 `Routing` 值。对照迁移／Schema 装配、Web／API／频道、Provider 注册、请求生命周期、Prelude 和 Console 命令注册。沿用现有 `init`／`init:full`、包发现和独立制品。 | 新建应用、默认关闭可选扩展、显式启用与发布资源，实测 HTTP `/up`、命令帮助与退出码、配置缓存、迁移和关停。对既有入口差异记录兼容裁决。 |
+| LR-01 | 骨架、配置、装配、容器、包发现、启动和 Console | 上游 `rust/src/app.rs` 与 `foundation::ApplicationBuilder` 的 `with_routing` 接收配置闭包，本地骨架使用 `with_routing_config`，构建器也支持按值传入 `Routing`。对照迁移／Schema 装配、Web／API／频道、Provider 注册、请求生命周期、Prelude 和 Console 命令注册。沿用现有 `init`／`init:full`、包发现和独立制品。 | 新建应用、默认关闭可选扩展、显式启用与发布资源，实测 HTTP `/up`、命令帮助与退出码、配置缓存、迁移和关停。对既有入口差异记录兼容裁决。 |
 | LR-02 | HTTP、认证、验证与测试支持 | 对照上游 `routing`、`http`、`auth`、`validation`、`testing::TestResponse`。本地路由、控制器、请求响应、Cookie、Session、CSRF、URL、权限和测试入口已存在。优先逐项核对参数绑定与重定向、验证错误和 `TestResponse` 断言。上游 `assert_redirect_to_route` 使用 handler 与路由参数，应核对实际签名与行为差异。 | 用实际应用和独立消费者验证 HTTP 正反例、身份与会话隔离、验证／JSON／Cookie／重定向断言，与入门认证和控制器已有回归交叉验证。 |
 | LR-03 | 数据库、Redis、模型和搜索 | 上游 `db`、`model`、`pagination`、`redis` 与模型宏对应本地 `database`、`pagination`、`redis`，以及应用模型、Repository 和 Service。优先核对 Query、Schema、事务、迁移、种子、模型关系／工厂／类型映射、分页。上游 `search` 走数据库模型索引并导出 `Document`，与 Scout 一并裁决。 | 从公开 Query、Schema 和模型入口验证 SQL、真实事务／锁、模型关系／持久化、分页、迁移回滚及搜索索引。按受影响驱动覆盖三库及 Redis，保留业务分层。 |
 | LR-04 | 应用服务、异步执行和渲染 | 对照 `cache`、`storage`、`event`、`queue`、`schedule`、`broadcast`、邮件／通知／Slack／SMS、客户端／进程／任务、哈希／加密、日期／字符串／Lottery、错误／日志／Tracing、视图／模板。对上游有单独入口的 `context`、`task`、`workflow`、`inertia`、`head` 优先做职责与消费者映射。本地 Context 在日志和容器已有相关类型，工作流与前端入口仍需追踪对应实现。 | 实测缓存和存储驱动、事件事务边界、独立 Worker／Scheduler、重试与失败恢复、应用和任务上下文隔离、渲染与错误传播。工作流查持久化、暂停恢复和重复执行，前端查视图响应与协议。 |

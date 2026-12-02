@@ -97,3 +97,15 @@ py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/postgres
 ```
 
 日志位于 `target/tmp/lr-01/` 的 `standalone-sqlite.log`、`standalone-mysql.log` 和 `standalone-postgres.log`。完整 `init:full` 安装和发布组合仍待实测。
+
+## P0 macOS 初装与实际进程入口
+
+在 OpenRust `3b3db70bb512c7b8873962a5f91bae683da82985` 的独立干净源码上，以 macOS ARM64、Rust／Cargo 1.95.0 验收。Linux 64 位生产制品矩阵与 Windows 发布复验留在各自验收范围。
+
+- 隔离 MySQL 8.4.13 和 Redis 8.10.3 的 `init:full` 首次安装与幂等重跑均通过。实际覆盖帮助、预览、不接 Docker 的应用安装器、失败预检、单机注册登录、两个副本共享 Redis 会话、Worker 强杀恢复、迁移互斥和调度去重。缺失或错误配置的预检退出 1，竞争中的 `migrate --isolated=12` 返回 12，释放锁后迁移及重跑返回 0。两批服务夹具均已退出且无该批标签的容器残留。
+- 另一份未注入测试命令的干净源码通过 `./artisan list --format=json`、`help route:list` 和 `route:list --json`。以 `standalone` 构建并复制的 `main` 也从不同工作目录通过 `main artisan` 的同一组命令。两者对不存在的 Artisan 命令都退出 1。无效 `APP_PORT` 和 `APP_LOCALE` 都产生明确诊断并退出 1。
+- 默认无参数启动经环回 TCP 实测，源码和独立制品的 JSON GET `/up` 均返回 200 和 `{"status":"up"}`，HEAD 返回 200 和空正文。源码进程收到 SIGINT、独立制品收到 SIGTERM 后均以 0 退出，端口随即拒绝连接。本批用 SQLite 配置及 `sync` 队列隔离 HTTP 启停，Redis Worker 与调度由上面的初始化夹具覆盖。
+
+构建与初始化由 `python3 -B tests/build_guard.py --workflow lr01-p0-macos --target-dir <项目内独占目录> -- sh <批次>/run-init.sh <干净源码>` 执行。进程入口用同一构建缓存和守卫执行 `python3 -B <批次>/process-check/verify.py all`。源码构建与独立制品构建均使用 Rust 1.95.0，独立制品采用 `cargo build --locked --offline --bin main --features standalone` 的 dev profile。原始证据见 `target/tmp/lr01-p0-macos/` 的 `init-full.log`、`init-full-commands.log`、`process-check/verification.log` 和 `process-check/commands.log`。进程脚本前两轮对诊断的大小写和配置键预期不符，失败日志保留，修正后全组重跑通过。
+
+固定 Rust 骨架由同步 `main` 调用 `Application::run`。上游在创建多线程 Tokio runtime 前向进程环境导出 dotenv，空参数进入内建 `serve`，并直接接收 `route:list` 等命令。本地由 Tokio 入口交给 `run_application`，空参数进入应用 Runner，公开 CLI 使用显式 `artisan`；实测直接传 `route:list` 或未知模式仍以 2 返回用法。P0 记录该兼容边界。后续若接入上游运行入口，须保留已验的 Artisan 调用及相应退出语义，另核对 dotenv 的进程级传播、日志初始化时序和任务排空。[固定骨架入口](https://github.com/laravel/rust/blob/d72b9cec3a1ee5917950983e35148fff3f471321/src/main.rs) · [固定框架 Console 入口](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/console.rs)

@@ -6,11 +6,11 @@
 
 ## Laravel Rust 对齐开发与接续
 
-本轮按[对齐开发方案](plans/laravel-rust-alignment.md)实施。Windows 可接续本地开发与原生验收，从最新已提交基线开工，并确认包含本方案提交。登记实际 SHA、承接范围和分支，已有专项负责人继续原范围。Windows 构建使用项目[构建守卫](conventions.md#构建产物管理)的 `py -3 -B` 入口。
+本轮按[对齐开发方案](plans/laravel-rust-alignment.md)实施。macOS 用于当前开发及本机验收，Linux 64 位用于生产验收，Windows 原生实测放到发布阶段。各批登记实际 SHA、承接范围和平台，已有专项沿各自范围推进。
 
 | 顺序 | 未完成任务 | 接续条件与验收 |
 | --- | --- | --- |
-| 1 | **LR-01 骨架、容器和运行入口** | 核对 Rust 骨架、ApplicationBuilder、配置／包发现、独立 Console 与 HTTP。已有 ART-01、初始化、控制器证据按影响复用。 |
+| 1 | **LR-01 骨架、容器和运行入口** | P0 已完成 macOS 隔离 MySQL／Redis 完整初始化和 HTTP／Artisan 进程矩阵。接续 P1 容器公开契约、P2 默认骨架实际消费者。见[验收记录](audits/00-02/lr-01-health-routing.md#p0-macos-初装与实际进程入口)。 |
 | 2 | **LR-02 HTTP、认证、Validation 和 TestResponse** | 以 Rust 所属类型和实际测试起步，逐项处理确认差异，复验公开消费者与关键失败路径。 |
 | 3 | **LR-03 Query、Schema、ORM、Redis 和搜索** | 追踪实际类型、宏和驱动，从迁移、事务、分页、模型、搜索消费者复验。 |
 | 4 | **LR-04 核心服务与运行生命周期** | 队列、调度、通知、缓存、存储、日志与渲染按新上游复核，优先追踪 Context、Task、Workflow、Inertia 和 Head 的本地对应情况。 |
