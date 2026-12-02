@@ -2,6 +2,8 @@
 
 ## Binding
 
+Register application-specific overrides with `ApplicationBuilder::registered`. The callback runs after eager providers register and before they boot. Return binding errors from the callback so startup can report them. `with_bindings`, `with_singletons`, and `with_scoped_singletons` register one typed factory at the same stage.
+
 Register services in a provider's `register` method through `app.container()`. `bind::<T, _>` invokes its factory on every resolution, `singleton::<T, _>` shares the first successful result, and `instance::<T>` supplies an existing `Arc<T>`. Factories receive the same container so they can resolve dependencies explicitly.
 
 Rust does not provide PHP constructor reflection. Bind a trait as `dyn Trait` and return a concrete implementation from its factory. Rust verifies the interface implementation at compilation, while container failures are returned as `BindingResolutionError`. A type without a binding or compiled constructor metadata is not implicitly constructed.

@@ -21,6 +21,8 @@ LR-01 已在 Windows x64 核对健康路径冲突、路由配置闭包、探活�
 
 LR-01 的配置驱动命令注册已接入 Artisan，按上游顺序支持应用命令覆盖同名套件命令。[命令注册验收](audits/00-02/lr-01-command-registration.md)
 
+LR-01 的应用服务注册顺序和同类型覆盖已通过 HTTP、Artisan 与构建器生命周期回归。继续核对编译期发现及套件装配。[应用服务注册验收](audits/00-02/lr-01-container-registration.md)
+
 历史平台验收可按固定源码、依赖与制品追溯。Windows 原生构建守卫曾在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上通过 PostgreSQL／MySQL 生命周期、失败码、CTRL+BREAK 和并行实例隔离检查。Webhook、Telescope 与组合制品的目标验收见[顺序 2–10 交接](#webhook-recovery-handoff)及[观测扩展交接](#observability-handoff)。
 
 ## 待认领的缺口

@@ -2,6 +2,8 @@
 
 ## 綁定
 
+應用程式需要覆寫服務綁定時，使用 `ApplicationBuilder::registered`。回呼在非延遲 Provider 註冊後、啟動前執行。從回呼回傳綁定錯誤，啟動流程即可回報錯誤。`with_bindings`、`with_singletons` 和 `with_scoped_singletons` 在同一階段註冊一個指定型別的工廠。
+
 在 Provider 的 `register` 中透過 `app.container()` 註冊服務。`bind::<T, _>` 每次解析都會呼叫工廠，`singleton::<T, _>` 共用首次成功結果，`instance::<T>` 提供已有的 `Arc<T>`。工廠接收同一個容器，可顯式解析依賴。
 
 Rust 沒有 PHP 的建構函式反射。將介面綁定為 `dyn Trait`，由工廠回傳具體實作。Rust 在編譯時驗證介面實作，容器失敗透過 `BindingResolutionError` 回傳。沒有綁定或編譯建構中繼資料的型別不會自動建構。

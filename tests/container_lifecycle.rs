@@ -97,10 +97,21 @@ impl ServiceProvider for Services {
 
 fn application(name: &'static str) -> Application {
     Application::configure(std::env::current_dir().unwrap())
+        .with_config(test_config)
         .with_providers(vec![Box::new(Services(name))])
         .with_routing(Routing::default().web(web).commands(commands))
         .create()
         .unwrap()
+}
+fn test_config(
+    _: &std::path::Path,
+    _: &openrust::config::Environment,
+) -> Result<std::collections::BTreeMap<String, serde_json::Value>, openrust::config::ConfigError> {
+    Ok([(
+        "app".into(),
+        serde_json::json!({"env":"testing","locale":"en","fallback_locale":"en"}),
+    )]
+    .into())
 }
 fn web() -> Result<(), RoutingError> {
     openrust::support::facades::Route::get("/probe", probe)?;
@@ -264,6 +275,62 @@ async fn artisan_facades_use_their_application_and_start_a_fresh_command_scope()
 
 struct EmptyProvider;
 impl ServiceProvider for EmptyProvider {}
+
+#[tokio::test]
+async fn application_registration_replaces_provider_binding_for_http_and_artisan() {
+    struct DefaultMessage;
+    impl ServiceProvider for DefaultMessage {
+        fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(async move {
+                app.container().instance(Arc::new(Message {
+                    name: "provider",
+                    sequence: 1,
+                }))?;
+                app.container()
+                    .alias(ServiceKey::typed::<Message>(), "message")?;
+                Ok(())
+            })
+        }
+    }
+
+    let application = || {
+        Application::configure(std::env::current_dir().unwrap())
+            .with_config(test_config)
+            .with_providers(vec![Box::new(DefaultMessage)])
+            .registered(|app| {
+                assert_eq!(app.container().make::<Message>()?.name, "provider");
+                app.container().singleton::<Message, _>(|_| {
+                    Ok(Arc::new(Message {
+                        name: "application",
+                        sequence: 1,
+                    }))
+                })?;
+                Ok(())
+            })
+            .with_routing(Routing::default().api(web).commands(commands))
+            .create()
+            .unwrap()
+    };
+    let mut http = Kernel::new(application());
+    http.bootstrap().await.unwrap();
+    let mut output = Output::default();
+    let mut console = console::Kernel::new(application(), openrust::console::Application::new());
+    assert_eq!(console.handle(&["probe".into()], &mut output).await, 0);
+    assert_eq!(output.stdout, "application:1");
+
+    let incoming = axum::http::Request::builder()
+        .uri("/api/probe")
+        .body(Body::empty())
+        .unwrap();
+    let mut request = Request::from(incoming);
+    let response = http.handle(&mut request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_parts().1, 4096)
+        .await
+        .unwrap();
+    assert_eq!(body.as_ref(), b"application:1");
+}
+
 #[tokio::test]
 async fn providers_may_omit_both_hooks_and_configuration_keeps_its_contract_alias() {
     let mut app = Application::configure(std::env::current_dir().unwrap())
@@ -305,7 +372,7 @@ async fn failed_provider_registration_stops_boot_and_preserves_the_error_source(
         failure,
         openrust::foundation::BootstrapError::ProviderRegistrationFailed { .. }
     ));
-    assert!(!failure.to_string().contains("private provider detail"));
+    assert!(failure.to_string().contains("failed during register"));
     assert!(
         std::error::Error::source(&failure)
             .unwrap()

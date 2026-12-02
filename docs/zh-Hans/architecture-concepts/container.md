@@ -2,6 +2,8 @@
 
 ## 绑定
 
+应用需要覆盖服务绑定时，使用 `ApplicationBuilder::registered`。回调在非延迟 Provider 注册后、启动前运行。将绑定错误从回调返回，启动流程即可报告错误。`with_bindings`、`with_singletons` 和 `with_scoped_singletons` 在同一阶段注册一个指定类型的工厂。
+
 在 Provider 的 `register` 中通过 `app.container()` 注册服务。`bind::<T, _>` 每次解析都会调用工厂，`singleton::<T, _>` 共享首次成功结果，`instance::<T>` 提供已有的 `Arc<T>`。工厂接收同一个容器，可显式解析依赖。
 
 Rust 没有 PHP 的构造函数反射。将接口绑定为 `dyn Trait`，由工厂返回具体实现。Rust 在编译时校验接口实现，容器失败通过 `BindingResolutionError` 返回。没有绑定或编译构造元数据的类型不会自动构造。
