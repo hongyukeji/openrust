@@ -1836,6 +1836,8 @@ def main():
    routes=json.loads(command(binary,current,"route:list","--json"))
    package=[r for r in routes if "WebhookController::invoke" in r["action"]]
    assert package and not any("must-not-register" in r["uri"] for r in routes)
+   callback,=[r for r in package if r["uri"]=="callbacks/webhook"]
+   assert callback["middleware"]==[],callback
    for route in package:
     if phase=="unique":assert re.fullmatch(r"(?:(?:team|domain)\.)?webhook-client-[a-z-]+\.[A-Za-z0-9]{8}",route["name"]),route
     else:assert route["name"].startswith(("webhook-client-","team.webhook-client-","domain.webhook-client-")),route
@@ -1918,6 +1920,9 @@ def main():
       else:assert record["exception"]=={"code":0,"message":"Webhook 处理任务派发失败"}
       assert sql("SELECT COUNT(*) FROM jobs")=="0"
       return record
+     send("/callbacks/webhook",b"ungrouped",expected_name="spatie")
+     send("/callbacks/webhook",b"wrong-signature",valid=False,status=500,stored=False)
+     send("/api/callbacks/webhook",b"wrong-prefix",status=404,stored=False)
      send("/api/package/default",b"default",expected_name="default")
      send("/api/package/atomic",b"atomic-receipt",expected_name="atomic")
      send("/api/package/atomic-null",b"atomic-null",status=500,stored=False)

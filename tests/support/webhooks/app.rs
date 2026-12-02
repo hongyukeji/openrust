@@ -1453,6 +1453,12 @@ fn web_routes() -> Result<(), openrust::routing::RoutingError> {
     Route::post("/webhook-web/ordinary", ordinary)?;
     Ok(())
 }
+
+fn ungrouped_routes() -> Result<(), openrust::routing::RoutingError> {
+    use openrust_webhook_client::{WebhookRouteOptions as Options, WebhookRoutes};
+    Route::webhooks("/callbacks/webhook", Options::new().name("spatie"))
+}
+
 fn ordinary(_: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async { Response::json(StatusCode::OK, json!({"ordinary":true})) })
 }
@@ -1791,7 +1797,7 @@ async fn run() -> ExitCode {
         }).with_packages(packages::manifest()).with_providers(vec![Box::new(FixtureProvider)]).with_commands(commands).with_migrations(migrations::entries())
         .with_middleware(|middleware| { middleware.prevent_request_forgery(["webhook-web/except"],false,false); })
         .with_schedule(outbound::schedule)
-        .with_routing(Routing::default().api(api_routes).web(web_routes))
+        .with_routing(Routing::default().api(api_routes).web(web_routes).routes(ungrouped_routes))
         .create().map_err(Into::into)
     }).await
 }

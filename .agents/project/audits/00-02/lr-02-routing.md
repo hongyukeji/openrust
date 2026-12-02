@@ -15,3 +15,9 @@
 固定依据为 [路由文件源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/files.rs) 和 [路由文档](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/routing.md#the-default-route-files)。
 
 在 macOS ARM64、Rust 1.95.0 从 `59a570473` 干净归档叠加本簇文件。隔离运行 `cargo test --offline --locked -p openrust --test route_catalog_lifecycle`，默认和 `--features sanctum` 各三项通过。HTTP 内核验收两组 Web 的 CSRF 拒绝、两组 API 的自定义前缀、无组端点的成功及错误前缀 404。实际 Artisan `route:list --json --sort=definition` 验证顺序与路由组。注册错误保留原变体，后续路由回调未执行。三语路由文档、站点及两种路径前缀的浏览器检查通过。定向 Clippy 沿用已证实的三个基线排除项。证据为 `target/tmp/lr02-route-files/{tests,sanctum,clippy,docs}.log`。
+
+### 无组路由的签名 Webhook 消费者
+
+以 `adb706d4a` 归档叠加 `a7bf88b67` 的路由装配代码和两份夹具改动。用 `cargo test --no-run --offline --locked -p openrust --test webhooks_app --features webhook-client,webhook-server` 构建实际二进制，在 SQLite 运行 `tests/webhooks_routes_acceptance.py`。原生 `Route::webhooks` 通过 `Routing::routes` 挂载到 `/callbacks/webhook`。在普通、配置和路由缓存、唯一名称三种组合，实际验证正确签名持久化并由独立 Worker 消费，错误签名保持既有拒绝状态且不产生记录或任务，带 API 前缀的同一路径返回 404，Artisan 显示路由没有默认组。
+
+SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、89 个独立 Worker。共享后端与多节点专项仍引用 Webhook 独立账本。证据为 `target/tmp/lr02-webhook-ungrouped/{build,consumer}.log`。
