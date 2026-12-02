@@ -1,4 +1,8 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
+    sync::Arc,
+    time::Duration,
+};
 
 use openrust::{
     contracts::{http::Kernel as _, validation::Factory as _},
@@ -7,8 +11,10 @@ use openrust::{
         http::Kernel,
     },
     prelude::*,
+    str::{Ulid, Uuid},
     support::{Date, DateTimezone},
     testing::TestApp,
+    time::{Timestamp, civil::Date as CalendarDate},
     validation::{Data, Factory, Rule, RuleSet},
 };
 use serde_json::{Value, json};
@@ -56,6 +62,36 @@ struct ClockEvent {
     at: jiff::Timestamp,
     #[validate(after(at))]
     end: jiff::Timestamp,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct ConnectionWindow {
+    #[validate(label = "active date", invalid = ":Attribute must be a calendar date.")]
+    active_on: CalendarDate,
+    expires_at: Timestamp,
+    address: IpAddr,
+    previous: Option<Ipv4Addr>,
+    fallback: Ipv6Addr,
+    history: Vec<Option<CalendarDate>>,
+    record: Uuid,
+    #[validate(uuid(7))]
+    revision: Uuid,
+    key: Ulid,
+}
+
+async fn connection_window(Valid(input): Valid<ConnectionWindow>) -> Json<Value> {
+    Json(json!({
+        "active_on": input.active_on,
+        "expires_at": input.expires_at,
+        "address": input.address,
+        "previous": input.previous,
+        "fallback": input.fallback,
+        "history": input.history,
+        "record": input.record,
+        "revision": input.revision,
+        "key": input.key,
+    }))
 }
 
 async fn event(Valid(event): Valid<ClockEvent>) -> Json<Value> {
@@ -108,6 +144,7 @@ fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
             router.post("/range", observe)?;
             router.post("/clock", event)?;
             router.post("/clocks", batch)?;
+            router.post("/connection-window", connection_window)?;
             Ok(())
         }))
 }
@@ -212,6 +249,88 @@ async fn typed_date_rules_match_formats_and_compare_instants_over_tcp() {
     assert_eq!(rejected.status(), 422);
     let body: Value = rejected.json().await.unwrap();
     assert!(body["errors"]["events.0.stamp"].is_array(), "{body}");
+
+    let submit_window = || {
+        client
+            .post(format!("{origin}/api/connection-window"))
+            .header("accept", "application/json")
+    };
+    let valid = json!({
+        "active_on":"2024-02-29",
+        "expires_at":"2024-02-29T10:00:00Z",
+        "address":"192.0.2.1",
+        "previous":null,
+        "fallback":"2001:db8::1",
+        "history":[null,"2024-02-28"],
+        "record":"018f6b9e-4c3a-4b2d-9e1f-0a1b2c3d4e5f",
+        "revision":"018f6b9e-4c3a-7b2d-9e1f-0a1b2c3d4e5f",
+        "key":"01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    });
+    let response = submit_window().json(&valid).send().await.unwrap();
+    let status = response.status();
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body, valid);
+
+    let form = [
+        ("active_on", "2024-02-29"),
+        ("expires_at", "2024-02-29T10:00:00Z"),
+        ("address", "2001:db8::1"),
+        ("previous", "192.0.2.1"),
+        ("fallback", "::1"),
+        ("history[0]", "2024-02-28"),
+        ("record", "018f6b9e-4c3a-4b2d-9e1f-0a1b2c3d4e5f"),
+        ("revision", "018f6b9e-4c3a-7b2d-9e1f-0a1b2c3d4e5f"),
+        ("key", "01ARZ3NDEKTSV4RRFFQ69G5FAV"),
+    ];
+    let response = submit_window().form(&form).send().await.unwrap();
+    let status = response.status();
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["previous"], "192.0.2.1");
+
+    let response = submit_window()
+        .json(&json!({
+            "active_on":"2024-02-30",
+            "expires_at":"2024-02-29T10:00:60Z",
+            "address":"nowhere",
+            "previous":"::1",
+            "fallback":"192.0.2.1",
+            "history":[null,"2024-02-31"],
+            "record":"018f6b9e4c3a4b2d9e1f0a1b2c3d4e5f",
+            "revision":"018f6b9e-4c3a-4b2d-9e1f-0a1b2c3d4e5f",
+            "key":"invalid",
+        }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    let errors = &body["errors"];
+    assert_eq!(
+        errors["active_on"],
+        json!(["Active date must be a calendar date."])
+    );
+    for (field, message) in [
+        ("expires_at", "RFC 3339 timestamp"),
+        ("address", "valid IP address"),
+        ("previous", "valid IPv4 address"),
+        ("fallback", "valid IPv6 address"),
+        ("history.1", "valid date"),
+        ("record", "valid UUID"),
+        ("revision", "valid UUID"),
+        ("key", "valid ULID"),
+    ] {
+        let messages = errors[field]
+            .as_array()
+            .unwrap_or_else(|| panic!("{field}: {body}"));
+        assert_eq!(messages.len(), 1, "{body}");
+        assert!(
+            messages[0].as_str().unwrap().contains(message),
+            "{field}: {body}"
+        );
+    }
+    assert!(errors["history.0"].is_null(), "{body}");
 
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

@@ -487,16 +487,19 @@ struct ProductPrice {
 
 ### Dates and timestamps {#typed-temporal-rules}
 
-Use `date` for a calendar date in `YYYY-MM-DD` and `datetime` for an RFC 3339 timestamp with seconds and an explicit offset. Rules such as `after` compare timestamps by instant and calendar dates by day. They reference a field in the same object. The today rules use the application clock in UTC. Use `date_format` with strftime patterns for dates and local times supplied in a different format. For a typed timestamp field, use `jiff::Timestamp` and keep the `datetime` rule. The rule checks the submitted timestamp before normalization can hide a leap second or another format error.
+Use `date` for a calendar date in `YYYY-MM-DD` and `datetime` for an RFC 3339 timestamp with seconds and an explicit offset. Rules such as `after` compare timestamps by instant and calendar dates by day. They reference a field in the same object. The today rules use the application clock in UTC. Use `date_format` with strftime patterns for dates and local times supplied in a different format. A `time::civil::Date` or `time::Timestamp` field applies the corresponding format check automatically. The timestamp check uses the submitted text, preserving errors such as leap seconds.
 
 ```rust
+use openrust::time::{Timestamp, civil::Date};
+
 #[openrust::input]
 #[validate(anyone)]
 struct Appointment {
-    #[validate(required, datetime)]
-    starts_at: String,
-    #[validate(required, datetime, after(starts_at))]
-    ends_at: String,
+    starts_on: Date,
+    #[validate(required)]
+    starts_at: Timestamp,
+    #[validate(required, after(starts_at))]
+    ends_at: Timestamp,
     #[validate(date_format("%d/%m/%Y"))]
     booked_on: String,
     #[validate(timezone)]
@@ -508,14 +511,20 @@ struct Appointment {
 
 The `url` rule accepts absolute HTTP and HTTPS URLs. Supply a scheme list to restrict it, such as `url("https")`. Use `uuid` for a hyphenated UUID or `uuid(7)` to require version 7. Regular expressions on input fields use Rust syntax without delimiters. An invalid pattern in a field declaration is a compile error. To add the same rules in code, use `Rule::url_schemes`, `Rule::uuid_version`, `Rule::rust_regex` and `Rule::rust_not_regex`.
 
+Use `str::Uuid`, `str::Ulid` or a standard library IP address type to receive parsed values and apply the corresponding format rule automatically.
+
 ```rust
+use std::net::Ipv6Addr;
+
+use openrust::str::{Ulid, Uuid};
+
 #[openrust::input]
 #[validate(anyone)]
 struct RegisterDevice {
     #[validate(required, uuid(7))]
-    device_id: String,
-    #[validate(ipv6)]
-    address: String,
+    device_id: Uuid,
+    key: Ulid,
+    address: Ipv6Addr,
     #[validate(url("https"))]
     callback: String,
     #[validate(regex(r"\A[A-Z]{3}-[0-9]{4}\z"))]

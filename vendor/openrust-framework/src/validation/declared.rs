@@ -118,6 +118,45 @@ pub mod __private {
 
     use super::super::{Rule, ValidationError, ValidationResult, Value};
 
+    /// 显式格式规则优先；隐式规则使用字段声明的类型错误提示。
+    pub fn declared_child_rule(
+        child: Option<Rule>,
+        explicit: &[Rule],
+        infer_format: bool,
+        invalid: Option<&str>,
+    ) -> Option<Rule> {
+        let rule = child?;
+        let Some(format) = native_format(&rule) else {
+            return Some(rule);
+        };
+        if !infer_format
+            || explicit
+                .iter()
+                .any(|rule| native_format(rule) == Some(format))
+        {
+            return None;
+        }
+        Some(match invalid {
+            Some(template) => rule.message(template),
+            None => rule,
+        })
+    }
+
+    fn native_format(rule: &Rule) -> Option<&'static str> {
+        use super::super::{
+            format_rule::FormatRule, rule::Kind, scalar_rules::ScalarRule,
+            temporal_rule::TemporalRule,
+        };
+        match &rule.0 {
+            Kind::Temporal(TemporalRule::CalendarDate) => Some("date"),
+            Kind::Temporal(TemporalRule::DateTime) => Some("datetime"),
+            Kind::Scalar(ScalarRule::Ip(name)) => Some(name),
+            Kind::Scalar(ScalarRule::Ulid) => Some("ulid"),
+            Kind::Format(FormatRule::Uuid(_)) => Some("uuid"),
+            _ => None,
+        }
+    }
+
     /// 给派生的字段导航器提供类型信息，无需实例化输入值。
     pub struct FieldNav<T: ?Sized>(PhantomData<fn() -> *const T>);
 

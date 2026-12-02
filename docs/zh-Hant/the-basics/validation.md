@@ -487,16 +487,19 @@ struct ProductPrice {
 
 ### 日期和時間戳 {#typed-temporal-rules}
 
-用 `date` 驗證 `YYYY-MM-DD` 日曆日期，用 `datetime` 驗證帶秒和明確偏移的 RFC 3339 時間戳。`after` 等規則按實際時刻比較時間戳，按日期比較日曆值。規則引用同一物件的欄位。以「今天」為邊界的規則使用應用程式時鐘的 UTC 日期。其他格式的日期和本地時間可用 `date_format` 與 strftime 格式。 欄位可使用 `jiff::Timestamp` 接收型別化時間戳，並保留 `datetime` 規則。規則檢查提交的時間戳，即使解碼已將閏秒等格式錯誤正規化。
+用 `date` 驗證 `YYYY-MM-DD` 日曆日期，用 `datetime` 驗證帶秒和明確偏移的 RFC 3339 時間戳。`after` 等規則按實際時刻比較時間戳，按日期比較日曆值。規則引用同一物件的欄位。以「今天」為邊界的規則使用應用程式時鐘的 UTC 日期。其他格式的日期和本地時間可用 `date_format` 與 strftime 格式。`time::civil::Date` 與 `time::Timestamp` 欄位會自動檢查對應格式。時間戳規則檢查提交文字，避免解碼的正規化掩蓋閏秒等格式錯誤。
 
 ```rust
+use openrust::time::{Timestamp, civil::Date};
+
 #[openrust::input]
 #[validate(anyone)]
 struct Appointment {
-    #[validate(required, datetime)]
-    starts_at: String,
-    #[validate(required, datetime, after(starts_at))]
-    ends_at: String,
+    starts_on: Date,
+    #[validate(required)]
+    starts_at: Timestamp,
+    #[validate(required, after(starts_at))]
+    ends_at: Timestamp,
     #[validate(date_format("%d/%m/%Y"))]
     booked_on: String,
     #[validate(timezone)]
@@ -508,14 +511,20 @@ struct Appointment {
 
 `url` 接受 HTTP 和 HTTPS 絕對網址，可用 `url("https")` 等限制協定。用 `uuid` 驗證帶連字號的 UUID，或用 `uuid(7)` 限制版本。欄位宣告中的規則運算式使用 Rust 語法，無需分隔符號，格式無效會回報編譯錯誤。在程式碼中附加相同規則可用 `Rule::url_schemes`、`Rule::uuid_version`、`Rule::rust_regex` 和 `Rule::rust_not_regex`。
 
+使用 `str::Uuid`、`str::Ulid` 或標準函式庫的 IP 位址型別可以接收解析後的值，並自動套用對應的格式規則。
+
 ```rust
+use std::net::Ipv6Addr;
+
+use openrust::str::{Ulid, Uuid};
+
 #[openrust::input]
 #[validate(anyone)]
 struct RegisterDevice {
     #[validate(required, uuid(7))]
-    device_id: String,
-    #[validate(ipv6)]
-    address: String,
+    device_id: Uuid,
+    key: Ulid,
+    address: Ipv6Addr,
     #[validate(url("https"))]
     callback: String,
     #[validate(regex(r"\A[A-Z]{3}-[0-9]{4}\z"))]

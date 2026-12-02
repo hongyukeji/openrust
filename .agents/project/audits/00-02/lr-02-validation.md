@@ -439,3 +439,9 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 71 项回归通过，含独立编译并运行的三语示例、真实 TCP 金额运算、相同二进制近似值的显式改写、多次出现的 JSON 键、尾零、指数写法以及普通 `f64`。隔离根应用 `./artisan route:list --json` 退出 0 并列出 6 条路由；GET/HEAD `/up` 均为 200，SIGINT 后退出 0。范围格式、框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、三语正文、站点锚点和 12 项浏览器检查通过。初轮三语提取夹具的重复导入和缺失处理器已修复；该轮未计入通过。证据位于 `target/tmp/lr02-json-decimal-input/`。
 
 普通 JSON 正文仍沿用现有有限数值范围。超出范围时可提交 JSON 字符串；固定上游的超范围 JSON 数字、其他直接 JSON 解码入口、复杂 Serde 投影和数据库精确写入继续单列对账。
+
+## 日期、地址与标识符的类型格式规则
+
+对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）Validation「Dates and times」「URLs and identifiers」、`macros/validation/src/validation/entries.rs` 和原测试 `typed_fields_check_their_format_without_a_rule`。`time::{civil::Date, Timestamp}`、`str::{Uuid, Ulid}` 及三种标准库 IP 地址类型通过现有规则树自动检查格式。通过实际 Rust 类型选择规则，支持类型别名同时避免对同名业务类型误判。兼容显式规则、字段标签和类型错误文案，并保留可空列表项。内置 RFC 3339 错误仍使用现有的时间戳专用翻译；固定上游的英文文案使用通用日期提示。此批仅引入对应验证类型，完整 `time` 与字符串服务另按各自章节核对。
+
+默认 67 项及 Sanctum 组合 8 项通过，包括三语教程示例直接编译运行。真实 TCP 同时覆盖 JSON、表单、无效日历日期、闰秒、IP 版本、UUID 格式及版本、ULID 和带空值的日期列表。初轮测试的时间戳提示预期已按现有翻译修正。框架目标 Clippy（现有基线例外）、宏全目标严格 Clippy、范围格式、三语正文、页面锚点和 12 项浏览器检查通过。独立根应用 `./artisan route:list --json` 退出 0 并列出 6 条路由，GET/HEAD `/up` 返回 200，SIGINT 退出 0。证据位于 `target/tmp/lr02-native-type-formats/`。

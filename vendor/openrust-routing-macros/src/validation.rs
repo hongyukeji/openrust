@@ -437,6 +437,9 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 });
             });
         }
+        let implicit_invalid = invalid
+            .as_ref()
+            .map_or_else(|| quote!(None), |template| quote!(Some(#template)));
         if let Some(invalid) = invalid {
             item_presentations.push(InputMessage {
                 depth: 0,
@@ -510,8 +513,10 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         }
         rules.push(quote! {
             let rules = {
-                let child = #child;
                 let field_rules = [#(#declared),*];
+                let child = ::openrust::validation::__private::declared_child_rule(
+                    #child, &field_rules, #can_inspect, #implicit_invalid,
+                );
                 let labels = [#label];
                 if child.is_none() && field_rules.is_empty() && labels.is_empty() {
                     rules
@@ -1213,9 +1218,7 @@ fn declared_rule(
         "ulid" | "ipv4" | "ipv6" | "mac_address" | "hex_color" | "json" | "base64" => {
             quote!(::openrust::validation::Rule::#rule())
         }
-        "ip" => quote!(::core::convert::Into::<::openrust::validation::Rule>::into(
-            ::openrust::validation::Rule::ip()
-        )),
+        "ip" => quote!(::openrust::validation::Rule::parse("ip")?),
         "url" if !meta.input.peek(syn::token::Paren) => {
             quote!(::openrust::validation::Rule::url_schemes(["http", "https"]))
         }

@@ -14,6 +14,7 @@ use super::{
 /// 供派生结构体和容器提供子字段规则及投影。
 pub trait NestedInput {
     const HAS_CHILD_RULES: bool = true;
+    const NULLABLE_ITEM: bool = false;
     fn field_rule() -> Option<Rule>
     where
         Self: Sized,
@@ -71,6 +72,7 @@ fn collection_rule(rules: impl Fn() -> ValidationResult<RuleSet> + Send + Sync +
 }
 
 impl<T: NestedInput> NestedInput for Option<T> {
+    const NULLABLE_ITEM: bool = true;
     fn accepts_decimal(path: &[String]) -> bool {
         T::accepts_decimal(path)
     }
@@ -113,6 +115,7 @@ impl<T: NestedInput> NestedInput for Option<T> {
 }
 
 impl<T: NestedInput> NestedInput for Sometimes<T> {
+    const NULLABLE_ITEM: bool = T::NULLABLE_ITEM;
     fn accepts_decimal(path: &[String]) -> bool {
         T::accepts_decimal(path)
     }
@@ -153,6 +156,7 @@ impl<T: NestedInput> NestedInput for Sometimes<T> {
 }
 
 impl<T: NestedInput> NestedInput for Box<T> {
+    const NULLABLE_ITEM: bool = T::NULLABLE_ITEM;
     fn accepts_decimal(path: &[String]) -> bool {
         T::accepts_decimal(path)
     }
@@ -192,7 +196,16 @@ impl<T: NestedInput> NestedInput for Box<T> {
 }
 
 fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
-    RuleSet::new().field("*", T::field_rule())
+    let Some(rule) = T::field_rule() else {
+        return Ok(RuleSet::new());
+    };
+    RuleSet::new().field(
+        "*",
+        T::NULLABLE_ITEM
+            .then(Rule::nullable)
+            .into_iter()
+            .chain([rule]),
+    )
 }
 
 impl<T: NestedInput> NestedInput for Vec<T> {
@@ -295,6 +308,34 @@ macro_rules! nested_map_values {
 }
 
 nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
+
+macro_rules! scalar_format {
+    ($($ty:ty => $rule:expr),+ $(,)?) => {$(
+        impl NestedInput for $ty {
+            fn field_rule() -> Option<Rule> {
+                Some($rule)
+            }
+
+            fn nested_rules() -> ValidationResult<RuleSet> {
+                Ok(RuleSet::new())
+            }
+
+            fn nested_value(&self) -> ValidationResult<Option<Value>> {
+                Ok(Some(Value::String(self.to_string())))
+            }
+        }
+    )+};
+}
+
+scalar_format!(
+    jiff::civil::Date => Rule::calendar_date(),
+    jiff::Timestamp => Rule::datetime(),
+    std::net::IpAddr => Rule::parse("ip").expect("固定 IP 规则"),
+    std::net::Ipv4Addr => Rule::ipv4(),
+    std::net::Ipv6Addr => Rule::ipv6(),
+    uuid::Uuid => Rule::uuid_version(None),
+    ulid::Ulid => Rule::ulid(),
+);
 
 impl NestedInput for crate::numeric::Decimal {
     const HAS_CHILD_RULES: bool = false;
