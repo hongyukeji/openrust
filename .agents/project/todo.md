@@ -4,46 +4,32 @@
 
 2026-12-02 起，接续任务优先按 Laravel Rust 核对应用骨架、框架接口和可观察行为，并以 Laravel PHP 补充 Rust 上游未覆盖或未定义的部分。历史验收以各批次记录当时的来源为准。 [上游参考](conventions.md#上游参考)
 
-## Windows 接续顺序（2026-11-27）
+## Laravel Rust 对齐开发与接续
 
-全部待办由另一台 Windows 开发电脑接续，覆盖开发、验收和发布条件跟进。开发与验收分成两个阶段，由 Windows 按同一批次推进。涉及 macOS、Linux 和真实供应商的验收，由 Windows 负责排期并在对应目标环境取得证据。下表按已有候选和实际依赖排序，独立批次可并行。历史交接仍作为证据入口。
+本轮按[对齐开发方案](plans/laravel-rust-alignment.md)实施。Windows 可接续本地开发与原生验收，从最新已提交基线开工，并确认包含本方案提交。登记实际 SHA、承接范围和分支，已有专项负责人继续原范围。Windows 构建使用项目[构建守卫](conventions.md#构建产物管理)的 `py -3 -B` 入口。
 
-Windows 从 `origin/master` 已推送的提交接续，开工前记录完整 SHA 并对照各主题最新记录。本机未提交改动、隔离源码和日志须核对归属并完成交接，Windows 才能使用。本机未找到历史记录中的 `tinker-integration/` 和 `controller-singleton-source/`，仍有 `target/tmp/logging-tutorial-20261124/source/`。先核对原接手记录和可恢复的候选，核对不上时按已提交源码和固定上游重建对应批次，其他可独立推进的任务继续。Windows 构建使用项目[构建守卫](conventions.md#构建产物管理)的 `py -3 -B` 入口。
-
-### 开发顺序
-
-| 顺序 | 待开发任务 | 接续条件与依赖 |
+| 顺序 | 未完成任务 | 接续条件与验收 |
 | --- | --- | --- |
-| 1 | 接续 [Artisan 与 Controllers](#artisan-controllers-handoff)。先核对可选 Tinker 候选，能恢复则完成该批。Controllers 固定教程 30 节已通过 Windows 验收，见[控制器账本](audits/controllers-tutorial/README.md)。 | 两项分批。Tinker 候选暂不可用时，Controllers 可从账本和已提交基线先做。原快照及旧工具链证据需按当前源码和 Rust 1.95.0 重验。 |
-| 2 | 推进[全仓 Laravel 对齐](#laravel-对齐后续边界)。核对并补齐 Validation、TestResponse、Query 和 ORM 剩余公开契约。 | 按统一裁决队列逐项核对固定上游和旧版。下游批次实际依赖的接口先固定，独立组件可与教程并行。PCRE2 补丁迁移等待上游提供等价接口。 |
-| 3 | 接续 [Webhook 收发](#webhook独立扩展持续实施中完整收发未闭合)。按逐类型账本处理确认存在的源码缺口。 | 优先固定供内容审核回调复用的接收契约；已实现的恢复、拓扑和代理路径按账本进入验收。 |
-| 4 | 接续[内容审核](#内容安全与内容审核实施中)。按 CM 计划处理四家视频审核的剩余模态、回调和恢复契约。 | 回调联调依赖 Webhook 的可靠接收契约；独立驱动及模态核对可先行。实际供应商账号和样本作为验收输入。 |
-| 5 | 接续[观测扩展](#observability-handoff)。按账本推进 Pulse Recorder／Livewire 和 Telescope Watcher 剩余公开契约。 | 不涉及同一共享接口的批次可并行。已提交的 Telescope 调度诊断、Horizon 集群及平台项目进入验收队列。 |
-| 6 | 跟踪 [E07 AI SDK 与模型网关专项](#e07-ai-handoff)及其项目级依赖。 | E07 由独立对话按专项账本推进，项目总账维护索引、跨模块依赖及最终交付组合。 |
+| 1 | **LR-01 骨架、容器和运行入口** | 核对 Rust 骨架、ApplicationBuilder、配置／包发现、独立 Console 与 HTTP。已有 ART-01、初始化、控制器证据按影响复用。 |
+| 2 | **LR-02 HTTP、认证、Validation 和 TestResponse** | 以 Rust 所属类型和实际测试起步，逐项处理确认差异，复验公开消费者与关键失败路径。 |
+| 3 | **LR-03 Query、Schema、ORM、Redis 和搜索** | 追踪实际类型、宏和驱动，从迁移、事务、分页、模型、搜索消费者复验。 |
+| 4 | **LR-04 核心服务与运行生命周期** | 队列、调度、通知、缓存、存储、日志与渲染按新上游复核，优先追踪 Context、Task、Workflow、Inertia 和 Head 的本地对应情况。 |
+| 5 | **LR-05 可选扩展** | 先核对 Reverb、Scout、Pennant、Socialite。其余专项见本页，Webhook 接收契约先于内容审核回调联调，E07 与观测按当前账本推进。 |
+| 6 | **LR-06 三语与最终交付** | 以 Rust 章节为主对照三语及真实教程入口。固定交付快照后执行 [REL-V01](#平台与发布条件)，外部条件按[真实服务验收](#external-acceptance)跟进。 |
 
-### 验收顺序
-
-Windows 原生验收入口已在基线 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上修复并复验。Docker Desktop 4.100.1 下，PostgreSQL 18.7 和 MySQL 8.4.13 分别通过 `py -3 -B tests/build_guard.py --workflow controllers-win -- python -B <隔离快照>/tests/<数据库>_acceptance_lifecycle.py -v` 的正常退出、失败码传递、CTRL+BREAK 取消及并行实例隔离检查。业务级跨库验收按下表继续。
-
-| 顺序 | 验收任务 | 输入和通过条件 |
-| --- | --- | --- |
-| 1 | 核对固定提交的跨后端证据，接续目标环境验收。 | Windows x64 已补验 Webhook 恢复事件的 PostgreSQL／MySQL、数据库／Redis 队列及双 Scheduler，见[恢复事件记录](#webhook-recovery-handoff)。Telescope 调度诊断已补验 Windows 原生 PostgreSQL／MySQL，Linux AMD64 Debian 容器已实测前后台调度身份、Redis 锁和环境切换，见[调度验收](audits/telescope/README.md#linux-后台调度用户与-redis-锁)。冻结的较新 Linux ARM64 镜像已在 Docker 仿真中完成组合回归，见[发行验收记录](audits/extension-release-licenses.md#较新-linux-arm64-镜像完整复验)。接续各项记录中的目标环境缺口和最终快照验收。 |
-| 2 | 每完成一批开发，在固定提交上执行相关验收。 | 记录提交 SHA、改动范围、feature、测试命令、工具链、实际平台和服务版本。Tinker 及 Controllers 沿用各自交接的 PTY、独立命令、真实 HTTP、`route:list` 和三语验收。其余按专项账本从实际消费者验收。失败回原批次修正，并用新 SHA 复验。 |
-| 3 | 固定最终交付组合，执行 [REL-V01 与平台矩阵](#平台与发布条件)。 | 核对源码、依赖、feature、平台和制品。按目标环境运行组合回归、迁移、启动关停及许可核对，旧制品证据只适用于当时的快照。 |
-| 4 | 跟进[真实供应商与部署验收](#external-acceptance)。 | 在授权账号、实际端点或目标平台齐备后按项执行，可与本地批次并行。最终分发按用户授权办理。 |
+历史平台验收可按固定源码、依赖与制品追溯。Windows 原生构建守卫曾在 `4140038ae8402813d2e28b069480fbf51a7cc57e` 上通过 PostgreSQL／MySQL 生命周期、失败码、CTRL+BREAK 和并行实例隔离检查。Webhook、Telescope 与组合制品的目标验收见[顺序 2–10 交接](#webhook-recovery-handoff)及[观测扩展交接](#observability-handoff)。
 
 ## 待认领的缺口
 
-2026-11-26 核对本机 Codex 对话后，以下范围尚未确认有对话负责。认领前先核对当前交接、最新源码和相关对话，避免重复进行已验收或正在执行的批次。认领后在对应条目记录对话名称、承接范围和外部条件，完成后补验收证据。
+以下项目尚未在项目账本确认承接记录。接手前核对[当前交接](current.md)与专项负责人，认领后登记承接范围及外部条件。
 
-| 待认领范围 | 接手入口与完成条件 |
+| 待认领范围 | 接手入口 |
 | --- | --- |
-| 全仓 Laravel 对齐收口 | 从 [Laravel 对齐后续边界](#laravel-对齐后续边界)的统一账本和公开 API 裁决队列开始，复核 Validation 的 PHP 规则、PCRE 与日期行为，以及 TestResponse、Query 和 ORM 剩余入口，逐项记录裁决及实际消费者结果。PCRE2 补丁等上游提供等价入口后再做迁移复验。`ART-01` 已由 `OpenRust · Framework` 推进。 |
-| 最终交付快照与发布回归 | 接手 [REL-V01 和最终分发批准](#平台与发布条件)。选定交付组合后固定源码、依赖和目标平台，对该快照跑全量及业务端到端回归，核对依赖许可和升级说明。打 tag、推送、发布及部署按当次授权执行。 |
-| 最终平台与正式部署 | 接手 [最终 Windows 矩阵](#平台与发布条件)中的 Windows x64、实际 Docker Desktop／Compose／Buildx，以及[正式 HTTPS 与文档地址](#真实服务验收等待条件不纳入本轮本地收尾)。按交付制品验证启动、关停、反向代理和文档链接。当前九扩展 Windows ARM64 制品由 `OpenRust · Plan · Webhook ...` 推进，最终快照仍需复验。 |
-| 其余真实供应商验收 | 从[真实服务验收](#真实服务验收等待条件不纳入本轮本地收尾)接手支付与订阅、邮件／短信／Slack、AWS 与对象存储、托管 Pusher，以及[供应商专用能力](#供应商专用能力)的 New Relic 摄取、NRQL 和页面实测。授权账号、资源及目标端点具备后，按各驱动验收并记录结果。 |
+| 新上游全仓对齐与三语对照 | [LR-01 至 LR-06](plans/laravel-rust-alignment.md)，已有专项按各自承接范围继续。 |
+| 最终快照、发布回归与目标平台 | [REL-V01、Windows 矩阵与分发](#平台与发布条件)，结合已验制品确认剩余真机路径。 |
+| 剩余真实供应商及正式部署条件 | [真实服务验收](#external-acceptance)与[供应商专用能力](#供应商专用能力)，按授权身份、目标环境及协议逐项复验。 |
 
-业务容量、跨主机性能压测、数据库与 Redis 集群扩容性能及 Laravel／Loco 性能对比按用户决定暂缓。现有功能回归和故障恢复验收照常按各自条目执行。
+业务容量、跨主机性能压测、数据库与 Redis 集群扩容性能及 Laravel／Loco 性能对比按用户决定暂缓。现有功能回归和故障恢复验收按各自条目执行。
 
 ## 用户认证入门套件
 
@@ -55,12 +41,9 @@ Windows 原生验收入口已在基线 `4140038ae8402813d2e28b069480fbf51a7cc57e
 
 ## Laravel 对齐后续边界
 
-- [ ] **全仓对齐实施计划（2026-11-22，按完整对话重做）**：接续入口为[开发计划](plans/framework-parity-remediation-2026-11-22.md)（含26条需求对照、调研、核对记录及历史审计全文）和[统一数据](plans/framework-parity-data-2026-11-22.json)（193条任务、14张原始审计表及快照）；原188行方法映射保留，覆盖完整API裁决、38模块、19包与R／X／E差异。保留用户扩展；BCP 47本地迁移已实施，交付组合继续验证全新安装。用户已授权接手全部差异，正在实施；已补基础类型、部分manager/锁/进程/URL/译器接口并分批验收。实际结果与未完成项见开发计划“当前实施与验收”和统一数据，不能以本批部分通过代替全量关闭。已失效的Agent提示词按用户要求删除；任务及验收全部完成后统一归档本批材料。
+- [ ] **LR-01 至 LR-06 对齐收口**。依据[开发方案](plans/laravel-rust-alignment.md)，分批完成公开入口、运行时行为、扩展装配、消费者及三语验收。原 PHP 优先的候选账本已归档，保留已有证据和用户确认的专项要求。旧 Validation／PCRE／日期、TestResponse、Query／ORM 余项归入 LR-02／LR-03，先按 Rust 源码与测试重新裁决，Rust 未定义的部分再核对适用的 PHP 契约。
+- [ ] **Tinker 正式应用适配入口及 Windows x64 标准 Release**。Artisan 核心 43 节、Controllers 30 节保留已有证据。Tinker 从 `41925919f` 后的最新源码接续，普通表达式单次求值、命令允许清单、应用闭包命令和 SQLite 模型事务已有 Windows 实测。余项见[接续计划](plans/tinker-native-repl.md#正式交付与验收)与[当前交接](current.md)。
 
-L01–L22本批实现和实际验收见[审计修复节](audits/laravel-code-audit-2026-11-21.md#2026-11-21-修复与重新验收)。以下不混入已完成结论，不重开历史扩展R1–R6。
-
-- [ ] **完整API候选核对**：以[全仓声明裁决队列（audit_tables.api_review_queue）](plans/framework-parity-data-2026-11-22.json)及[原名候选（audit_tables.api_candidates）](plans/framework-parity-data-2026-11-22.json)接续初审，按固定Framework v13.40.0核对所属类型、签名、生命周期、已有原名、宏、trait和Rust适配；Validation的PHP规则／全部PCRE选项与日期语法、完整TestResponse、其余Query／ORM接口逐项裁决，不能以关键词扫描认定缺陷或全部支持。原始计数属于旧快照，当前结论须重新核对。
-- [ ] **ART-01 Artisan 固定教程**。核心 43 节按已确认范围完成，逐项证据见[48 节清单](audits/artisan-tutorial/section-map.json)及[逐簇验收](audits/artisan-tutorial/README.md)。Windows x64 的命令信号已通过真实 Ctrl+C 和 Ctrl+Break 验收。可选 Tinker 五节继续跟进 [Windows 应用共享库和交付条件](plans/tinker-native-repl.md)，Sail 归入 PHP 生态边界。发布目标环境仍按最终平台矩阵复验。
 - [x] **Reverb 用户登录协议**：`userRoutes`／`authenticateUser` 与 `pusher:signin`、套接字身份、定向投递及重连已通过真实 HTTP、Artisan、Echo、HTTPS 和两节点 Redis 验收。托管 Pusher 实例另按发布范围核对。[验收记录](audits/08-02/README.md#user-sign-in)
 - [x] **Fortify 偶发 Session 失败复现**：旧 HTTP 测试夹具在共享 MySQL schema 删建固定会话表，复现了缺表 `1146 / 42S02` 和 HTTP 500。改用每个应用独占的 schema，三个相关测试组及跨进程回归均通过。[复现与验收](audits/laravel-code-audit-2026-11-21.md#fortify-session-夹具隔离)
 - [ ] **PCRE2 补丁上游跟进**。截至 2026-11-28，crates.io 最新仍为 0.2.11。固定上游源码还缺本地补丁提供的 anchored、caseless_restrict、dollar_endonly、duplicate_names、never_backslash_c、no_auto_capture 和 ungreedy。待上游提供等价接口后移除补丁，复验全部受影响选项及三语支持矩阵。分发时复核 MIT／Unlicense 选择和 notice。[固定上游 RegexBuilder](https://github.com/BurntSushi/rust-pcre2/blob/9f269262a71d88605c67bd3fcc8633970aa6ad81/src/bytes.rs)
@@ -174,11 +157,7 @@ L01–L22本批实现和实际验收见[审计修复节](audits/laravel-code-aud
 
 ## 固定教程逐章对齐交接（2026-11-26，Artisan REPL 与 Controllers）
 
-- **已收口并本地提交**。Artisan 核心 43 节见[逐节对账](audits/artisan-tutorial/section-map.json)，`212a55c2c` 记录可选 REPL 单列。Controllers 的 Windows 教程账本已有 30 节通过，最后一批控制器属性提交为 `2f4bff909`。固定教程范围及验收边界见[控制器账本](audits/controllers-tutorial/section-map.json)。
-- **恢复时优先完成可选 Tinker**。保留已随 `64c37b98f` 提交的[接续计划](plans/tinker-native-repl.md)和 `target/tmp/artisan-tutorial-20261125/tinker-integration/` 源码快照。该快照的 `Cargo.toml`、`Cargo.lock`、`vendor/openrust/tinker/`、三语 Artisan 正文及 `docs/tests/check_artisan_tutorial.mjs` 属于此单元。它包含最后调整的 IDE 求值退出码和本地 CLI 限制。另保留同级 `tinker-artisan-acceptance.py`、证据日志和 `tinker-integration-base.txt`，以及 `target/tmp/logging-tutorial-20261124/source/` 已验证交互消费者的隔离副本。两处快照切勿全量覆盖活跃工作区。
-- **Tinker 已有证据与余项**。固定 Evcxr 0.21.1、Rust 1.94.0、macOS ARM64 的真实 `./artisan tinker` 通过了预载、交互持久状态、三语使用示例、容器与 Facade 同一实例、命令允许清单、别名排除后恢复及正常退出清理。SQLite 独立审计恰好一次 INSERT 和一次 UPDATE。启用扩展的实际独立 Artisan、`/up`、首页和 SIGTERM 通过。三语站点及 12 组浏览器检查通过。相关日志为 `tinker-artisan-live.log`、`tinker-http-smoke-enabled.log`、`tinker-artisan-docs-exact.log`。固定引擎的小型 PTY 与 IDE 状态反例通过，不能代替完整应用验收。完整应用 PTY 和最后版单次求值按停止指令取消，默认关闭与独立部署调用仍待验。恢复时用 `tests/build_guard.py` 包装 `tinker-artisan-acceptance.py --source <项目内隔离副本> --engine <项目内 Evcxr 0.21.1> --phase terminal|execute|disabled`，核对真实 Ctrl+C、panic 后可用、临时目录回收、单次求值成功或失败的退出码，以及格式化 panic 前的数据库写入仅一次。再跑最新候选 `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --features tinker --locked -- -D warnings` 和默认部署烟测。通过后更新三语、Artisan 五节账本并单独本地提交。Linux／Windows 动态装载和真机终端随发布核对。既有 `tinker-integration-gates.log` 早于最后两处命令调整。
-- **Windows 接续状态**。当前工作区缺少原 `tinker-integration` 与 `controller-singleton-source` 快照。Controllers 已从提交复建并完成固定教程验收。Tinker 可复用 `target/tmp/tinker-windows/` 的 Evcxr 0.21.1、探针和日志。真实应用共享库在 Rust 1.95.0 下产生 665589 个导出，超过 PE 上限 65535。正式实现仍需解决任意片段的链接，再执行完整 Artisan 终端验收。见 [Tinker Windows 复验](plans/tinker-native-repl.md#windows-引擎与共享库复验)。
-- **安全接手**。本次停手只追加此条账本。两批候选均未暂存、未提交。候选源码、独立测试脚本、日志和引擎证据须在清理时保留，可清理归属已确认的编译产物。本对话的终端、求值、Cargo 守卫和计时已停止。推送及编译产物清理由汇总对话统一接手。
+Artisan 核心 43 节、Controllers 30 节的历史验收分别见[命令逐节账本](audits/artisan-tutorial/section-map.json)和[控制器逐节账本](audits/controllers-tutorial/section-map.json)。旧隔离快照、原生终端、引擎和应用接线证据留在[Tinker 专项](plans/tinker-native-repl.md)及[当前交接](current.md)。后续开发从已提交实现及上方 Tinker 待办接续。
 
 ## Vendor 目录统一
 

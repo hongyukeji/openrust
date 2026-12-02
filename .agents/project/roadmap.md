@@ -1,4 +1,6 @@
-# 正式版开发路线图
+# 正式版历史阶段索引
+
+当前开发顺序和关闭条件见[Laravel Rust 对齐方案](plans/laravel-rust-alignment.md)与[待办](todo.md)。以下阶段用于追溯既有交付编号。
 
 | 阶段 | 交付目标 |
 | --- | --- |
