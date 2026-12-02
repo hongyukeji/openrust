@@ -46,6 +46,8 @@ A derived section can declare scalar environment inputs with `#[env("PORT", "FAL
 
 Use `separator = "|"` for a list of strings. The parser trims whitespace and omits empty items. Use `seconds` or `minutes` for `Duration` fields. Numeric defaults use the same unit as the environment value. Use `#[env(with = load_region, default = "local")]` to read a field with a function that takes `&Environment` and returns `Option<T>`.
 
+An async service factory can take `&openrust::container::Container` to resolve dependencies explicitly. The reference belongs to the current resolution, so a lookup from an HTTP request uses the same request scope as the handler.
+
 ### Named Bindings and Aliases
 
 Use `bind_named::<T, _>(name, factory)`, `singleton_named::<T, _>(name, factory)` or `instance_named::<T>(name, instance)` for named entries. These are the named forms of the same operations: Rust cannot overload a method by its argument count. `get::<T>(name)` resolves a named entry and checks its output type before invoking the factory. Typed and named entries remain distinct even when their displayed names match.

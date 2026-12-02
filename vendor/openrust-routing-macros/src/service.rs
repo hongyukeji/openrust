@@ -66,6 +66,12 @@ fn expand_function(item: ItemFn, contracts: &[Type], singleton: bool) -> syn::Re
         .inputs
         .iter()
         .map(|input| match input {
+            // 工厂接收当前解析使用的容器借用，具体类型由编译器检查。
+            FnArg::Typed(argument)
+                if matches!(argument.ty.as_ref(), Type::Reference(ty) if ty.mutability.is_none()) =>
+            {
+                Ok(quote_spanned!(argument.ty.span()=> container))
+            }
             FnArg::Typed(argument) => Ok(dependency(&argument.ty)),
             FnArg::Receiver(_) => Err(Error::new_spanned(input, "服务工厂不能使用 self 参数")),
         })

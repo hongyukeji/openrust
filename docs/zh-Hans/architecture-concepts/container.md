@@ -46,6 +46,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 字符串列表使用 `separator = "|"`，解析时修剪空白并跳过空项。`Duration` 字段可用 `seconds` 或 `minutes`，数值默认值与环境输入使用同一单位。也可用 `#[env(with = load_region, default = "local")]` 指定接收 `&Environment` 并返回 `Option<T>` 的字段读取函数。
 
+异步服务工厂可以接收 `&openrust::container::Container`，用于显式解析依赖。该借用来自当前解析过程，因此处理 HTTP 请求时，工厂与处理器使用同一个请求作用域。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

@@ -12,7 +12,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-01 的 Artisan 应用装配支持 `with_commands_config`，可读取 Provider 装配后的应用配置并覆盖同名套件命令。应用和套件沿用同一命令表及错误传播入口。[命令注册验收](audits/00-02/lr-01-command-registration.md)
 - LR-01 已通过 HTTP 和 Artisan 验证 `ApplicationBuilder::registered` 覆盖 Provider 服务绑定，构建器工厂及作用域回归通过。编译期发现和套件装配继续核对。[应用服务注册验收](audits/00-02/lr-01-container-registration.md)
 - LR-01 的套件发现与发布已使用独立 Windows 宿主验证启用和关闭。HTTP、Artisan、清单、资源覆盖和 SQLite 迁移回滚通过。服务工厂的编译期发现仍单独核对。[套件发现验收](audits/00-02/lr-01-package-discovery.md)
-- LR-01 的派生配置段已支持标量、分隔列表、秒和分钟时长及自定义字段读取，真实应用启动回归通过。内建配置段替换、容器参数与错误状态映射继续核对。[服务工厂发现验收](audits/00-02/lr-01-service-discovery.md)
+- LR-01 的服务工厂可接收当前 `&Container`，HTTP 用例验证工厂与处理器共享请求作用域。内建配置段替换和错误状态映射继续核对。[服务工厂发现验收](audits/00-02/lr-01-service-discovery.md)
 
 - Windows x64 Docker Desktop 已使用 `ae9daeff4` 的 Linux ARM64 九扩展 Release 复验内嵌 Worker 断连重试。Redis 异常退出期间 HTTP 持续响应，同一 Worker 在 Redis 恢复后实际处理了一条内容审核恢复任务。[Compose 复验](audits/extension-goal-gates.md#内嵌-worker-断连重试)
 

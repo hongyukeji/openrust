@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use openrust::{
     config::{ConfigError, Environment, Section},
-    container::{Inject, bind, singleton},
+    container::{Container, Inject, bind, singleton},
     contracts::{
         container::{BindingResolutionError, Container as _},
         foundation::Application as _,
@@ -33,6 +33,13 @@ async fn caption(settings: Section<DisplaySettings>) -> Result<Caption, BindingR
     Ok(Caption(settings.prefix.clone()))
 }
 struct Caption(String);
+
+struct ScopedLookup(Arc<usize>);
+
+#[bind]
+async fn scoped_lookup(container: &Container) -> Result<ScopedLookup, BindingResolutionError> {
+    Ok(ScopedLookup(container.make_async().await?))
+}
 struct Label(Arc<Word>);
 trait DisplayLabel: Send + Sync {
     fn label(&self) -> &str;
@@ -93,6 +100,14 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
             })
             .with_scoped_singletons::<usize, _>(|_| Ok(Arc::new(12)))
             .with_routing(Routing::default().api(|| {
+                Route::get(
+                    "/scope-lookup",
+                    |lookup: Inject<ScopedLookup>, direct: Inject<usize>| async move {
+                        let direct: Arc<usize> = direct.into();
+                        assert!(Arc::ptr_eq(&lookup.0, &direct));
+                        lookup.0.to_string()
+                    },
+                )?;
                 Route::get("/discovery", |page: Inject<Page>| async move {
                     format!("{}:{}", page.label.label(), page.count)
                 })?;
@@ -130,6 +145,10 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
         .unwrap()
         .assert_see("override", false);
     app.get("/api/scope").await.unwrap().assert_ok();
+    app.get("/api/scope-lookup")
+        .await
+        .unwrap()
+        .assert_see("12", false);
     let fake = app.fake_exceptions(&[]).await.unwrap();
     app.get("/api/missing")
         .await
