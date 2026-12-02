@@ -101,6 +101,32 @@ impl std::error::Error for LookupDenied {}
 
 struct Denied;
 
+#[derive(Debug, openrust::errors::Status)]
+#[status(503)]
+enum ServiceStatus {
+    #[status(StatusCode::CONFLICT)]
+    Conflict,
+    Unavailable,
+}
+
+impl std::fmt::Display for ServiceStatus {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{self:?}")
+    }
+}
+
+impl std::error::Error for ServiceStatus {}
+
+struct ConflictingLookup;
+
+#[bind]
+async fn conflicting_lookup() -> Result<ConflictingLookup, BindingResolutionError> {
+    Err(BindingResolutionError::FactoryFailed {
+        service: "ConflictingLookup",
+        source: Box::new(ServiceStatus::Conflict),
+    })
+}
+
 #[bind]
 async fn denied() -> Result<Denied, BindingResolutionError> {
     Err(BindingResolutionError::FactoryFailed {
@@ -141,6 +167,14 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
                 });
             })
             .with_routing(Routing::default().api(|| {
+                Route::get("/conflict", |_: Inject<ConflictingLookup>| async {
+                    "unreachable"
+                })?;
+                Route::get("/derived-default", || async {
+                    Err::<String, _>(HttpError::Internal {
+                        source: Box::new(ServiceStatus::Unavailable),
+                    })
+                })?;
                 Route::get("/unavailable", |_: Inject<Unavailable>| async {
                     "unreachable"
                 })?;
@@ -200,6 +234,14 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
         .unwrap()
         .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
     fake.assert_reported::<HttpError>();
+    app.get("/api/conflict")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::CONFLICT);
+    app.get("/api/derived-default")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::SERVICE_UNAVAILABLE);
     app.get("/api/unavailable")
         .await
         .unwrap()

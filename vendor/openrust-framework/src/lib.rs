@@ -12,6 +12,7 @@ pub mod contracts;
 pub mod cookie;
 pub mod database;
 pub mod encryption;
+pub mod errors;
 pub mod events;
 pub mod filesystem;
 pub mod foundation;

@@ -52,6 +52,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 用 `#[openrust::config::section(key = "api")]` 标记同步函数，可替换配置仓库的整个配置段。函数可接收 `&Environment`，并返回可序列化类型的 `Result<T, ConfigError>`。OpenRust 在应用的 `with_config` 加载后、Provider 注册前执行替换。使用配置缓存启动时读取已保存的配置。
 
+派生 `openrust::errors::Status` 并添加 `#[status(503)]`，可为错误声明 HTTP 状态码。枚举可声明默认状态，并在具体变体上覆盖。默认 HTTP 渲染器会读取内部错误的状态声明，包括服务工厂返回的错误。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

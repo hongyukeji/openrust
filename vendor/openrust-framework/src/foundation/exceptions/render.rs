@@ -21,7 +21,12 @@ pub(super) fn default_response(
     json: bool,
     debug: impl FnOnce() -> bool,
 ) -> Response {
-    let status = error.map_or(StatusCode::INTERNAL_SERVER_ERROR, HttpError::status);
+    let status = match error {
+        None | Some(HttpError::Internal { .. }) => {
+            crate::errors::derived_status(exception).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR)
+        }
+        Some(error) => error.status(),
+    };
     let message = match error {
         #[cfg(feature = "sanctum")]
         Some(HttpError::MissingAbility(_)) => crate::sanctum::MissingAbilityException::MESSAGE,

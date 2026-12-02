@@ -10,6 +10,15 @@ use syn::{
 
 mod section;
 mod service;
+mod status;
+
+/// 声明错误类型的 HTTP 响应状态。
+#[proc_macro_derive(Status, attributes(status))]
+pub fn derive_status(input: TokenStream) -> TokenStream {
+    status::expand(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 将结构体关联到应用配置键，并可声明一个启动加载函数。
 #[proc_macro_derive(Section, attributes(section, env))]
