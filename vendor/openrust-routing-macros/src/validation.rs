@@ -645,7 +645,10 @@ fn declared_rule(
             quote!(::openrust::validation::Rule::#rule())
         }
         "bail" => quote!(::openrust::validation::__private::declared_bail()),
-        "distinct" => quote!(::openrust::validation::Rule::distinct_items()),
+        "distinct" => quote!({
+            use ::openrust::validation::__private::CollectionDistinct as _;
+            (&::openrust::validation::__private::FieldInput::<#ty>::NEW).distinct_rule()
+        }),
         "one_of" => {
             let content;
             syn::parenthesized!(content in meta.input);

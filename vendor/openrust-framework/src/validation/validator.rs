@@ -236,7 +236,7 @@ impl Validator {
         data.forget_files(attribute)?;
         let mut input = data.as_value().clone();
         path::set(&mut input, &path::parse(attribute)?, value)?;
-        data.replace(input)?;
+        data.replace_field(input, attribute)?;
         self.data = Arc::new(data);
         self.invalidate();
         Ok(())
@@ -1537,7 +1537,15 @@ impl Validator {
                     vec![failure]
                 });
             }
-            (Kind::CollectionDistinct, Some(value)) => {
+            (Kind::CollectionDistinct { set: true }, Some(Value::Array(items)))
+                if self
+                    .data
+                    .submitted_count(attribute)
+                    .is_some_and(|count| count > items.len()) =>
+            {
+                Some("distinct")
+            }
+            (Kind::CollectionDistinct { .. }, Some(value)) => {
                 match super::collection_members::members(value) {
                     Some(mut items) => {
                         let mut seen =
@@ -1765,6 +1773,9 @@ impl Validator {
                 });
             }
             (Kind::MinValue(bound) | Kind::MaxValue(bound), Some(value)) => {
+                if super::standard_rules::check_exponent(value).is_err() {
+                    return Ok(vec![RuleFailure::new("validation.numeric")]);
+                }
                 let Some(number) = super::standard_rules::number(value).filter(|_| file.is_none())
                 else {
                     return Ok(vec![RuleFailure::new("validation.numeric")]);
@@ -1796,6 +1807,11 @@ impl Validator {
                     _ => return Ok(vec![RuleFailure::new("validation.array")]),
                 };
                 let minimum = matches!(rule, Kind::MinItems(_));
+                let length = if minimum {
+                    length
+                } else {
+                    self.data.submitted_count(attribute).unwrap_or(length)
+                };
                 if (minimum && length < *bound) || (!minimum && length > *bound) {
                     let parameter = if minimum { "min" } else { "max" };
                     let mut failure = RuleFailure::new(format!("validation.{parameter}.array"));

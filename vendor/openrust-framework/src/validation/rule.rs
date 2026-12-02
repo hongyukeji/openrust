@@ -68,7 +68,9 @@ pub(super) enum Kind {
         strict: bool,
         ignore_case: bool,
     },
-    CollectionDistinct,
+    CollectionDistinct {
+        set: bool,
+    },
     TypedMembers {
         expected: Vec<Option<Value>>,
         contains: bool,
@@ -254,7 +256,7 @@ impl Rule {
     }
     /// 检查列表或映射中是否存在相同的元素。
     pub fn distinct_items() -> Self {
-        Self::new(Kind::CollectionDistinct)
+        Self::new(Kind::CollectionDistinct { set: false })
     }
     pub fn timezone(
         arguments: impl IntoIterator<Item = impl Into<String>>,

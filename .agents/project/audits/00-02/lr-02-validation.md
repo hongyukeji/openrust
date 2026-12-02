@@ -195,3 +195,13 @@ ForEach 的数据库用例以独占 MySQL 8.4.13 运行，复验实际通配字�
 本批覆盖可独立读取的声明字段。单个子对象或集合内部的多项错误收集、`flatten` 和自定义反序列化继续逐项核对。既有手写 `Validate` 实现保留原解码入口。
 
 原始证据保存在 `target/tmp/lr02-input-sibling-errors/`。
+
+## 去重集合的原始数量
+
+对照固定 `crates/http/src/validation/collections.rs`。`max_items` 在集合去重后仍按提交数量检查，`min_items` 按解码后的数量检查。集合的 `distinct` 比较两种数量以识别在解码或文本转换中合并的重复项。仅保留发生数量变化的路径，新数据与字段替换清理相应计数，子验证器继承对应作用域。显式数值上下界也复用现有指数上限。
+
+24 项回归通过。真实 HTTP 验证嵌套 `BTreeSet` 的 JSON 和表单、大小写转换后重复、原始上限与解码下限。已有输入投影、文件、动态错误和验证器上下文回归通过。隔离根骨架 `./artisan route:list --json` 退出 0。范围格式、目标 Clippy（既有基线例外）、宏全目标严格 Clippy、三语文档构建和 12 项浏览器检查通过。
+
+独占 MySQL 8.4.13 的 ForEach 数据库用例通过，临时容器已回收。
+
+原始证据保存在 `target/tmp/lr02-collection-submitted-counts/`。

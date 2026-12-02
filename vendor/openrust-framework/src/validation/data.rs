@@ -10,6 +10,7 @@ use super::{ValidationError, ValidationResult, path};
 #[derive(Clone, Debug)]
 pub struct Data {
     input: Value,
+    submitted_counts: BTreeMap<String, usize>,
     uploads: BTreeMap<String, UploadedFile>,
     upload_shape: Value,
 }
@@ -20,6 +21,7 @@ impl Data {
         check(&input)?;
         Ok(Self {
             input,
+            submitted_counts: BTreeMap::new(),
             uploads: BTreeMap::new(),
             upload_shape: Value::Null,
         })
@@ -53,13 +55,26 @@ impl Data {
         check(&input)?;
         Ok(Self {
             input,
+            submitted_counts: BTreeMap::new(),
             uploads,
             upload_shape,
         })
     }
 
     /// Replaces the scalar input while retaining uploaded files for validation.
-    pub fn replace(&mut self, mut input: Value) -> ValidationResult<()> {
+    pub fn replace(&mut self, input: Value) -> ValidationResult<()> {
+        self.replace_input(input)?;
+        self.submitted_counts.clear();
+        Ok(())
+    }
+
+    pub(super) fn replace_field(&mut self, input: Value, attribute: &str) -> ValidationResult<()> {
+        self.replace_input(input)?;
+        self.forget_counts(attribute);
+        Ok(())
+    }
+
+    fn replace_input(&mut self, mut input: Value) -> ValidationResult<()> {
         check(&input)?;
         if !self.uploads.is_empty() {
             merge_uploads(&mut input, &self.upload_shape);
@@ -70,19 +85,38 @@ impl Data {
     }
 
     pub(super) fn overlay_projection(&mut self, projection: Data) -> ValidationResult<()> {
-        fn merge(raw: &mut Value, projected: Value) {
+        fn merge(
+            raw: &mut Value,
+            projected: Value,
+            path: &mut Vec<String>,
+            counts: &mut BTreeMap<String, usize>,
+        ) {
             match (raw, projected) {
                 (Value::Object(raw), Value::Object(projected)) => {
                     for (key, value) in projected {
                         if let Some(submitted) = raw.get_mut(&key) {
-                            merge(submitted, value);
+                            path.push(key);
+                            merge(submitted, value, path, counts);
+                            path.pop();
                         }
                     }
                 }
                 (Value::Array(raw), Value::Array(projected)) if raw.len() == projected.len() => {
-                    for (submitted, value) in raw.iter_mut().zip(projected) {
-                        merge(submitted, value);
+                    for (index, (submitted, value)) in raw.iter_mut().zip(projected).enumerate() {
+                        path.push(index.to_string());
+                        merge(submitted, value, path, counts);
+                        path.pop();
                     }
+                }
+                (raw @ Value::Array(_), Value::Array(projected)) => {
+                    if let Some(submitted) = raw.as_array()
+                        && let Ok(field) = path
+                            .iter()
+                            .try_fold(String::new(), |prefix, key| path::join(&prefix, key))
+                    {
+                        counts.insert(field, submitted.len());
+                    }
+                    *raw = Value::Array(projected);
                 }
                 (raw, projected) => *raw = projected,
             }
@@ -92,14 +126,32 @@ impl Data {
         }
         // 保留未投影的原始值，如嵌套对象中的确认字段。
         let mut updated = self.input.clone();
-        merge(&mut updated, projection.input);
-        self.replace(updated)
+        let mut counts = BTreeMap::new();
+        merge(&mut updated, projection.input, &mut Vec::new(), &mut counts);
+        self.replace_input(updated)?;
+        self.submitted_counts = counts;
+        Ok(())
+    }
+
+    pub(super) fn submitted_count(&self, attribute: &str) -> Option<usize> {
+        self.submitted_counts.get(attribute).copied()
+    }
+
+    fn forget_counts(&mut self, attribute: &str) {
+        let is_child = |path: &str, parent: &str| {
+            path.strip_prefix(parent)
+                .is_some_and(|suffix| suffix.starts_with('.'))
+        };
+        self.submitted_counts.retain(|field, _| {
+            field != attribute && !is_child(field, attribute) && !is_child(attribute, field)
+        });
     }
 
     /// 排除字段时同步移除上传文件及其形状，避免再次合并恢复已排除的数据。
     pub(super) fn forget(&mut self, attribute: &str) -> ValidationResult<()> {
         let segments = path::parse(attribute)?;
         path::forget(&mut self.input, &segments)?;
+        self.forget_counts(attribute);
         self.forget_files(attribute)
     }
 
@@ -131,26 +183,31 @@ impl Data {
     ) -> ValidationResult<Self> {
         check(&input)?;
         let prefix = format!("{attribute}.");
+        let relative = |path: &str| {
+            let key = if path == attribute {
+                ""
+            } else {
+                path.strip_prefix(&prefix)?
+            };
+            Some(if wrapped {
+                if key.is_empty() {
+                    "0".to_owned()
+                } else {
+                    format!("0.{key}")
+                }
+            } else {
+                key.to_owned()
+            })
+        };
         let uploads = self
             .uploads
             .iter()
-            .filter_map(|(path, file)| {
-                let relative = if path == attribute {
-                    ""
-                } else {
-                    path.strip_prefix(&prefix)?
-                };
-                let path = if wrapped {
-                    if relative.is_empty() {
-                        "0".to_owned()
-                    } else {
-                        format!("0.{relative}")
-                    }
-                } else {
-                    relative.to_owned()
-                };
-                Some((path, file.clone()))
-            })
+            .filter_map(|(path, file)| Some((relative(path)?, file.clone())))
+            .collect();
+        let submitted_counts = self
+            .submitted_counts
+            .iter()
+            .filter_map(|(path, count)| Some((relative(path)?, *count)))
             .collect();
         let shape = path::expand(
             &self.upload_shape,
@@ -169,6 +226,7 @@ impl Data {
         };
         Ok(Self {
             input,
+            submitted_counts,
             uploads,
             upload_shape,
         })

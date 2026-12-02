@@ -246,6 +246,8 @@ struct UpdateRoles {
 
 Text comparison is case-sensitive. Comparison arguments use the declared member type, so `contains("1")` matches a decoded integer in a `Vec<u64>`. For raw JSON members, the text `"1"` and the number `1` are distinct.
 
+For a set such as `BTreeSet`, `max_items` counts the submitted items, and `min_items` counts the decoded members. `distinct` rejects repetitions that collapse during decoding or a field transform.
+
 ### Custom messages and labels {#custom-messages-and-labels}
 
 Use `label = "..."` for the field name shown in messages, or `.label(...)` on `each(...)` to label each element. Chain `.message(...)` onto an individual rule to override its message. Error keys still use the submitted field path.

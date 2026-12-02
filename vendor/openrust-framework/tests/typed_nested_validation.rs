@@ -1,4 +1,9 @@
-use std::{collections::BTreeMap, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    net::SocketAddr,
+    sync::Arc,
+    time::Duration,
+};
 
 use openrust::{
     contracts::http::Kernel as _,
@@ -161,6 +166,21 @@ struct StorePost {
     title: Option<PostTitle>,
 }
 
+#[openrust::input]
+struct TagGroup {
+    #[transform(lowercase)]
+    #[validate(max_items(2).message("Submit at most :max tags."), distinct.message("Tags must be distinct."))]
+    tags: BTreeSet<String>,
+}
+
+#[openrust::input]
+#[validate(anyone)]
+struct SetSelection {
+    group: TagGroup,
+    #[validate(min_items(2))]
+    options: BTreeSet<u32>,
+}
+
 async fn order(Valid(input): Valid<Order>) -> Json<Value> {
     let notes: Vec<_> = input
         .items
@@ -242,6 +262,10 @@ async fn category_link(Params(id): Params<CategoryId>) -> Json<Value> {
     Json(json!(openrust::url::route(show_category, id).unwrap()))
 }
 
+async fn save_set(Valid(input): Valid<SetSelection>) -> Json<Value> {
+    Json(json!({"tags": input.group.tags, "options": input.options}))
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
@@ -251,6 +275,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/posts", store_post)?;
     router.post("/categories/{id}", show_category)?;
     router.post("/category-links/{id}", category_link)?;
+    router.post("/sets", save_set)?;
     Ok(())
 }
 
@@ -382,6 +407,7 @@ async fn typed_children_validate_json_form_lists_and_maps_without_serializing_th
     assert!(routes.stdout.contains("api/roles"), "{routes:?}");
     assert!(routes.stdout.contains("api/tickets"), "{routes:?}");
     assert!(routes.stdout.contains("api/categories/{id}"), "{routes:?}");
+    assert!(routes.stdout.contains("api/sets"), "{routes:?}");
 }
 
 #[tokio::test]
@@ -733,4 +759,78 @@ async fn scalar_enum_and_newtype_follow_serde_and_validate_the_backing_value() {
     );
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn set_limits_compare_submitted_count_and_duplicates_compare_decoded_count() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    let rejected = send(
+        address,
+        "/api/sets",
+        "application/json",
+        r#"{"group":{"tags":["Red","red","BLUE"]},"options":[1,1]}"#,
+        422,
+    )
+    .await;
+    assert_eq!(
+        rejected["errors"]["group.tags"],
+        json!(["Submit at most 2 tags.", "Tags must be distinct."])
+    );
+    assert!(rejected["errors"]["options"].is_array(), "{rejected}");
+    let rejected = send(
+        address,
+        "/api/sets",
+        "application/x-www-form-urlencoded",
+        "group%5Btags%5D%5B%5D=Red&group%5Btags%5D%5B%5D=red&options%5B%5D=1&options%5B%5D=2",
+        422,
+    )
+    .await;
+    assert_eq!(
+        rejected["errors"]["group.tags"],
+        json!(["Tags must be distinct."])
+    );
+    let success = send(
+        address,
+        "/api/sets",
+        "application/json",
+        r#"{"group":{"tags":["Red","BLUE"]},"options":[1,2]}"#,
+        200,
+    )
+    .await;
+    assert_eq!(success, json!({"tags":["blue","red"],"options":[1,2]}));
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[tokio::test]
+async fn explicit_numeric_bounds_use_the_existing_exponent_limit() {
+    use openrust::{
+        contracts::validation::{Factory as _, Validator as _},
+        validation::{Data, Factory, RuleSet, ValidationError},
+    };
+
+    let mut validator = Factory::default()
+        .make(
+            Data::new(json!({"value":"1e1001"})).unwrap(),
+            RuleSet::new().field("value", [Rule::min_value(1)]).unwrap(),
+            Default::default(),
+            Default::default(),
+        )
+        .unwrap();
+    let ValidationError::Invalid(error) = validator.validate().await.unwrap_err() else {
+        panic!("expected a validation error");
+    };
+    assert!(error.errors().has("value"));
 }

@@ -246,6 +246,8 @@ struct UpdateRoles {
 
 文字比較區分大小寫。比較參數按宣告的成員型別解析，因此 `contains("1")` 能比對 `Vec<u64>` 中解碼後的整數。原始 JSON 成員仍區分字串 `"1"` 和數字 `1`。
 
+對於 `BTreeSet` 等集合，`max_items` 檢查原始送出數量，`min_items` 檢查解碼後的成員數量。`distinct` 會拒絕在解碼或欄位轉換時合併的重複項。
+
 ### 自訂訊息和標籤 {#custom-messages-and-labels}
 
 用 `label = "..."` 設定訊息中的欄位名稱，也可為 `each(...)` 串接 `.label(...)` 替每個元素設定名稱。為單條規則串接 `.message(...)` 可覆寫該條提示。錯誤鍵仍採用送出的欄位路徑。
