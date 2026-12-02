@@ -227,6 +227,27 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 When building its URL, `route!` encodes each segment of the value and keeps the separators. A value such as `archive/../manual page` yields `/files/archive/%2E%2E/manual%20page`.
 
+Declare `Params<T>` alongside `Inject<S>` and `Section<C>` when the same async handler needs route parameters, an application service and typed configuration. They are resolved in the order of the handler arguments.
+
+```rust
+use openrust::{
+    config::Section,
+    contracts::config::Repository,
+    prelude::*,
+};
+
+async fn composed(
+    repository: Inject<dyn Repository>,
+    Params(id): Params<u64>,
+    options: Section<RouteOptions>,
+) -> String {
+    let locale = repository.get("app.locale").unwrap();
+    format!("{}:{id}:{}", options.label, locale.as_str().unwrap())
+}
+```
+
+`RouteOptions` is the application's type implementing `ConfigSection` for the options used by the handler.
+
 ## Route Groups
 
 Groups share URI prefixes, name prefixes, domains, middleware and constraints. Register specific domain routes before a host-independent route with the same path. A domain placeholder is available through `request.route`, just like a path placeholder.

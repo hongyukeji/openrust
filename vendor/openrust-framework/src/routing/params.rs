@@ -22,11 +22,15 @@ pub struct Params<T>(pub T);
 pub(crate) struct MatchedParameters(pub(crate) Arc<[(String, String)]>);
 
 impl<T: DeserializeOwned> Params<T> {
-    pub(super) fn extract(parts: &Parts) -> Result<Self, HttpError> {
-        let parameters = parts
-            .extensions
-            .get::<MatchedParameters>()
-            .ok_or_else(|| parameter_error("只能在匹配路由后提取 Params"))?;
+    fn extract(parts: &Parts) -> Result<Self, HttpError> {
+        Self::extract_matched(parts.extensions.get::<MatchedParameters>())
+    }
+
+    pub(super) fn extract_matched(
+        parameters: Option<&MatchedParameters>,
+    ) -> Result<Self, HttpError> {
+        let parameters =
+            parameters.ok_or_else(|| parameter_error("只能在匹配路由后提取 Params"))?;
         parse(&parameters.0, |error| {
             format!("路由参数与处理器的 Params 声明不匹配：{error}")
         })

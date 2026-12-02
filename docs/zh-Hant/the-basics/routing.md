@@ -227,6 +227,27 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 用 `route!` 產生連結時，會逐段編碼值並保留分隔符號。傳入 `archive/../manual page` 會得到 `/files/archive/%2E%2E/manual%20page`。
 
+同一個非同步處理器需要路由參數、應用程式服務和型別化設定時，可同時宣告 `Params<T>`、`Inject<S>` 和 `Section<C>`，依參數宣告順序解析。
+
+```rust
+use openrust::{
+    config::Section,
+    contracts::config::Repository,
+    prelude::*,
+};
+
+async fn composed(
+    repository: Inject<dyn Repository>,
+    Params(id): Params<u64>,
+    options: Section<RouteOptions>,
+) -> String {
+    let locale = repository.get("app.locale").unwrap();
+    format!("{}:{id}:{}", options.label, locale.as_str().unwrap())
+}
+```
+
+`RouteOptions` 是應用程式中實作了 `ConfigSection` 的型別，用於讀取處理器所需的設定區段。
+
 ## 路由群組
 
 群組共用 URI 前綴、名稱前綴、網域、中介層和限制。限定網域的路由應先於相同路徑的不限網域路由註冊。網域與路徑的預留位置都可透過 `request.route` 讀取。

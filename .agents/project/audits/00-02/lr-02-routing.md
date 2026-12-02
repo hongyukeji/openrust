@@ -107,3 +107,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 按名和按处理器链接共用逐段编码，保留路径分隔、点路径编码。通配符重定向在路径保留斜杠，查询按单值编码。展开相对目标时固定站内路径方向，沿用原 Location 校验。首次组合复验发现相对链接解析会归一化已编码的点段，通配符改用 HTTP URI 提取原始路径后通过。
 
 以 `4c559ee40` 为父快照。实际 Artisan 路由列表与缓存、重启装载缓存及真实 TCP 成功。验证非法模板、普通路由优先、缺失段 404、按名相对和按处理器绝对 URL 回访、重定向路径和查询。专项两项及路由、旧 URL、签名／重定向消费者共十二项通过。定向 Clippy、范围格式、三语站点和浏览器通过。证据位于 `target/tmp/lr02-wildcard-routes/{tests,tests-v2,clippy-v2,docs-v2}.log`。隔离站点生成目录已清理。
+
+## 路由参数与服务抽取组合
+
+固定 [处理器抽取顺序](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/handler.rs) 支持把请求部件抽取器与容器依赖同用。把 `Params<T>` 合入现有处理器参数适配，按声明参数顺序解析 `Params<T>`、`Inject<T>`、`Section<T>`。只根据实际参数类型取得容器或参数快照，单独 Params 保留无应用容器的直接 Router 入口。请求正文末位抽取器与自定义抽取器契约继续核对。
+
+以 `2b14d325f` 为父快照。真实 TCP 调用三参数异步处理器，收到当前应用配置仓库、路由数值和类型化配置段，非法数值仍返回 404。直接无应用容器的 Router、已验签名／重定向／通配符、应用服务发现和 Artisan 列表／缓存回归合计九项通过。首次新增测试用了框架未直接依赖的 BodyExt，改用现有 Axum 正文读取辅助函数后复验。定向 Clippy、范围格式、三语站点和浏览器通过，清理隔离站点生成目录。证据位于 `target/tmp/lr02-extractor-composition/{final-tests-v2,final-clippy-v2,docs}.log`。

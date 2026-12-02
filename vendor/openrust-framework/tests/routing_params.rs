@@ -1,7 +1,11 @@
 use std::sync::Arc;
 
 use openrust::{
-    contracts::http::{Kernel as _, Middleware},
+    config::{ConfigSection, Section},
+    contracts::{
+        config::Repository,
+        http::{Kernel as _, Middleware},
+    },
     foundation::{configuration::Routing, http::Kernel},
     prelude::*,
     routing::{HandlerId, RoutingError},
@@ -29,6 +33,24 @@ async fn comment(Params((site, post, comment)): Params<(String, u64, Option<u64>
 
 async fn authored_mismatch(Params(id): Params<u64>) -> String {
     id.to_string()
+}
+
+#[derive(Deserialize)]
+struct RouteOptions {
+    label: String,
+}
+
+impl ConfigSection for RouteOptions {
+    const KEY: &'static str = "route_options";
+}
+
+async fn composed(
+    repository: Inject<dyn Repository>,
+    Params(id): Params<u64>,
+    options: Section<RouteOptions>,
+) -> String {
+    let locale = repository.get("app.locale").unwrap();
+    format!("{}:{id}:{}", options.label, locale.as_str().unwrap())
 }
 
 struct BeforeRouting;
@@ -111,6 +133,7 @@ fn routes(router: &mut Router) -> Result<(), RoutingError> {
     router.get("/named/{id}/{page?}", named)?;
     router.get("/missing", missing)?;
     router.get("/parts/{id}", through_parts)?;
+    router.get("/composed/{id}", composed)?;
     Ok(())
 }
 
@@ -152,22 +175,40 @@ async fn parameter_extraction_requires_a_match_or_an_explicit_route_resolver() {
 }
 
 #[tokio::test]
+async fn params_only_routes_work_without_an_application_container() {
+    let mut router = Router::new();
+    router.get("/archive/{year}", archive).unwrap();
+    let mut request = Request::from(
+        axum::http::Request::get("/archive/2026")
+            .body(Body::empty())
+            .unwrap(),
+    );
+    let response = router.dispatch(&mut request).await.unwrap();
+    let (_, body) = response.into_parts();
+    assert_eq!(axum::body::to_bytes(body, 64).await.unwrap(), "2026:None");
+}
+
+#[tokio::test]
 async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
     let root = tempfile::tempdir().unwrap();
-    let app = Application::configure(root.path().to_owned())
-        .with_config(|_, _| {
-            Ok([(
-                "app".into(),
-                serde_json::json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
-            )]
+    let app =
+        Application::configure(root.path().to_owned())
+            .with_config(|_, _| {
+                Ok([
+                (
+                    "app".into(),
+                    serde_json::json!({"env": "testing", "key": "a".repeat(32), "locale": "en"}),
+                ),
+                ("route_options".into(), serde_json::json!({"label": "report"})),
+            ]
             .into())
-        })
-        .with_middleware(|middleware| {
-            middleware.append(Arc::new(BeforeRouting));
-        })
-        .with_routing(Routing::default().routes(routes).routes(facade_routes))
-        .create()
-        .unwrap();
+            })
+            .with_middleware(|middleware| {
+                middleware.append(Arc::new(BeforeRouting));
+            })
+            .with_routing(Routing::default().routes(routes).routes(facade_routes))
+            .create()
+            .unwrap();
     let mut kernel = Kernel::new(app);
     kernel.bootstrap().await.unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -200,6 +241,8 @@ async fn typed_params_use_real_http_and_do_not_change_the_route_catalog() {
         ("localhost", "/named/overflow", 404, ""),
         ("localhost", "/missing", 500, ""),
         ("localhost", "/parts/91", 200, "91"),
+        ("localhost", "/composed/12", 200, "report:12:en"),
+        ("localhost", "/composed/wrong", 404, ""),
         ("localhost", "/ids/92", 200, "92"),
     ] {
         let mut socket = TcpStream::connect(address).await.unwrap();

@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     config::{ConfigSection, Section},
-    container::{__ServiceDependency, Inject},
+    container::{__ServiceDependency, Container, Inject},
     contracts::container::BindingResolutionError,
     contracts::{routing::Handler, support::Responsable},
     http::{HttpError, HttpFuture, RedirectResponse, Request, Response},
@@ -19,16 +19,13 @@ use crate::{
     support::{Collection, Fluent, Stringable},
 };
 
-use super::{HandlerId, IntoRouteHandler, Params};
+use super::{HandlerId, IntoRouteHandler, Params, params::MatchedParameters};
 
 #[doc(hidden)]
 pub struct AdaptedResponse;
 
 #[doc(hidden)]
 pub struct InjectedResponse;
-
-#[doc(hidden)]
-pub struct ParameterResponse;
 
 // Keeps fallible borrowed handlers returning Response on their original path.
 trait DirectOutput: Responsable {}
@@ -121,51 +118,55 @@ where
     }
 }
 
-struct ParameterOutputHandler<F, T>(F, PhantomData<fn() -> T>);
-
-impl<F, Fut, T, P> IntoRouteHandler<(ParameterResponse, P, Fut, T)> for F
-where
-    F: Fn(Params<P>) -> Fut + Send + Sync + 'static,
-    Fut: Future<Output = T> + Send,
-    T: Output,
-    P: DeserializeOwned + Send + 'static,
-{
-    fn routing_identity(&self) -> Option<HandlerId> {
-        Some(HandlerId::of_type::<Self>())
-    }
-
-    fn into_route_handler(self) -> Arc<dyn Handler> {
-        Arc::new(ParameterOutputHandler(self, PhantomData))
-    }
-}
-
-impl<F, Fut, T, P> Handler for ParameterOutputHandler<F, P>
-where
-    F: Fn(Params<P>) -> Fut + Send + Sync,
-    Fut: Future<Output = T> + Send,
-    T: Output,
-    P: DeserializeOwned + Send,
-{
-    fn handle<'a>(
-        &'a self,
-        request: &'a mut Request,
-    ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        Box::pin(async {
-            let parameters = Params::<P>::extract(request.parts())?;
-            let output = request
-                .with_container(async { (self.0)(parameters).await })
-                .await;
-            output.respond(request).await
-        })
-    }
-}
-
 struct InjectedOutputHandler<F, Services>(F, PhantomData<fn() -> Services>);
 
-trait RouteDependency: __ServiceDependency + Send + 'static {}
+struct RouteDependencies {
+    container: Option<Arc<Container>>,
+    parameters: Option<MatchedParameters>,
+}
 
-impl<T: ?Sized + Send + Sync + 'static> RouteDependency for Inject<T> {}
-impl<T: ConfigSection> RouteDependency for Section<T> {}
+trait RouteDependency: Send + Sized + 'static {
+    const NEEDS_CONTAINER: bool = false;
+    const NEEDS_PARAMETERS: bool = false;
+
+    fn resolve(
+        dependencies: &RouteDependencies,
+    ) -> impl Future<Output = Result<Self, HttpError>> + Send;
+}
+
+async fn resolve_service<T: __ServiceDependency>(
+    dependencies: &RouteDependencies,
+) -> Result<T, HttpError> {
+    let container = dependencies
+        .container
+        .as_deref()
+        .ok_or(BindingResolutionError::FacadeNotSet)?;
+    Ok(T::resolve(container).await?)
+}
+
+impl<T: ?Sized + Send + Sync + 'static> RouteDependency for Inject<T> {
+    const NEEDS_CONTAINER: bool = true;
+
+    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
+        resolve_service(dependencies).await
+    }
+}
+
+impl<T: ConfigSection> RouteDependency for Section<T> {
+    const NEEDS_CONTAINER: bool = true;
+
+    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
+        resolve_service(dependencies).await
+    }
+}
+
+impl<T: DeserializeOwned + Send + 'static> RouteDependency for Params<T> {
+    const NEEDS_PARAMETERS: bool = true;
+
+    async fn resolve(dependencies: &RouteDependencies) -> Result<Self, HttpError> {
+        Self::extract_matched(dependencies.parameters.as_ref())
+    }
+}
 
 macro_rules! injected_handlers {
     ($(($($service:ident),+)),+ $(,)?) => {$(
@@ -197,9 +198,21 @@ macro_rules! injected_handlers {
                 request: &'a mut Request,
             ) -> HttpFuture<'a, Result<Response, HttpError>> {
                 Box::pin(async {
+                    let parameters = if $($service::NEEDS_PARAMETERS)||+ {
+                        request.extensions().get::<MatchedParameters>().cloned()
+                    } else {
+                        None
+                    };
                     let output = request.with_container(async {
-                        let container = current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
-                        let result = (self.0)($($service::resolve(&container).await?),+).await;
+                        let dependencies = RouteDependencies {
+                            container: if $($service::NEEDS_CONTAINER)||+ {
+                                current_container()
+                            } else {
+                                None
+                            },
+                            parameters,
+                        };
+                        let result = (self.0)($($service::resolve(&dependencies).await?),+).await;
                         Ok::<_, HttpError>(result)
                     }).await?;
                     output.respond(request).await
