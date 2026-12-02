@@ -36,7 +36,7 @@ A service attribute also accepts a named, tuple, or unit struct. Mark a field wi
 
 An async route handler can receive one or more `Inject<T>` parameters. The router resolves them inside the active request scope before calling the handler. A missing binding reaches the application’s HTTP exception handler.
 
-A handler can combine `ValidatedFormRequest<F>` and one `Inject<T>` in either order. The router validates the form first. A validation failure or successful Precognition request ends the request before the service is resolved.
+A handler can combine one `ValidatedFormRequest<F>` and up to 15 `Inject<T>` parameters. The form may appear in any position. The router validates the form first, then resolves services in their declared order. A validation failure or successful Precognition request ends the request before service resolution.
 
 ### Named Bindings and Aliases
 

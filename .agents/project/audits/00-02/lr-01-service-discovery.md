@@ -39,6 +39,8 @@ Windows x64、Rust 1.95.0 共 7 项通过。HTTP 用例覆盖结构体、trait�
 
 ## Form Request 与 HTTP 服务注入
 
+在 `1b87c9b25` 的基础上，混合签名现在支持最多 16 个参数，其中一个是 `ValidatedFormRequest<F>`，其余是 `Inject<T>`。表单可在任意位置，仍先校验表单并处理 Precognition，再按签名顺序解析服务。TCP 回归覆盖两个注入参数夹住表单、同一服务的实例共享，以及缺失首个服务时的 422、204 和 500。Windows x64、Rust 1.95.0 下按下方本地命令通过 14 项，日志为 `target/tmp/lr-01/service-discovery-multiple.log`。MySQL 和 Chromium 本批未重跑。
+
 从 `55c02853e` 接续。上游 `Valid<T>` 使用请求体提取器，`Inject<T>` 使用请求元数据提取器。OpenRust 在同一处理器中支持一个 `ValidatedFormRequest<F>` 和一个 `Inject<T>`，实参顺序不限。沿用现有 Form Request 的验证及 Precognition 短路，先验证再解析业务服务。旧版提取器定义见 `origin/v0.x:vendor/openrust/framework/src/http/extract.rs`。
 
 Windows x64、Rust 1.95.0 的 TCP 用例覆盖有效表单和服务、无效表单 422、有效 Precognition 204 及普通请求缺失服务 500。既有 Precognition 测试夹具补齐语言配置，定向本地回归 14 项与 MySQL 8.4.13 的写入隔离用例均通过。日志分别为 `target/tmp/lr-01/service-discovery-mixed-local.log` 和 `target/tmp/lr-01/service-discovery-mixed-mysql.log`。浏览器用例沿用独立夹具。

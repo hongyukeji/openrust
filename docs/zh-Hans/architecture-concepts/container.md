@@ -36,7 +36,7 @@ fn main() -> Result<(), BindingResolutionError> {
 
 异步路由处理器可以声明一个或多个 `Inject<T>` 参数。路由在当前请求作用域中解析依赖，再调用处理器。绑定缺失时，错误由应用的 HTTP 异常处理器处理。
 
-处理器可同时声明 `ValidatedFormRequest<F>` 和一个 `Inject<T>`，参数顺序不限。路由先验证表单。验证失败或 Precognition 验证成功时，请求在服务解析前结束。
+处理器可声明一个 `ValidatedFormRequest<F>` 和最多 15 个 `Inject<T>`。表单可放在任意参数位置。路由先验证表单，再按声明顺序解析服务。验证失败或 Precognition 验证成功时，请求在服务解析前结束。
 
 ### 命名绑定与别名
 

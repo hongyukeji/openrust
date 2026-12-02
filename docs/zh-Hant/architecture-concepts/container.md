@@ -36,7 +36,7 @@ fn main() -> Result<(), BindingResolutionError> {
 
 非同步路由處理器可以宣告一個或多個 `Inject<T>` 參數。路由會在目前的請求作用域內解析相依服務，再呼叫處理器。綁定缺失時，錯誤由應用程式的 HTTP 例外處理器處理。
 
-處理器可同時宣告 `ValidatedFormRequest<F>` 和一個 `Inject<T>`，參數順序不限。路由會先驗證表單。驗證失敗或 Precognition 驗證成功時，請求會在服務解析前結束。
+處理器可宣告一個 `ValidatedFormRequest<F>` 和最多 15 個 `Inject<T>`。表單可放在任意參數位置。路由會先驗證表單，再依宣告順序解析服務。驗證失敗或 Precognition 驗證成功時，請求會在服務解析前結束。
 
 ### 命名綁定與別名
 

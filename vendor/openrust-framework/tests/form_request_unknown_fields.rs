@@ -117,16 +117,21 @@ async fn start(reject: bool) -> (tempfile::TempDir, SocketAddr, tokio::task::Joi
                 .middleware_name("web");
             r.post(
                 "/mixed",
-                |form: ValidatedFormRequest<Article<1>>, service: Inject<String>| async move {
+                |first: Inject<String>,
+                 form: ValidatedFormRequest<Article<1>>,
+                 second: Inject<String>| async move {
+                    assert!(Arc::<String>::ptr_eq(&first.clone().into(), &second.into()));
                     Ok::<_, HttpError>(json!({
                         "title": form.validated().all()["title"],
-                        "service": service.as_str()
+                        "service": first.as_str()
                     }))
                 },
             )?;
             r.post(
                 "/mixed-precognitive",
-                |_: Inject<MissingService>, _: ValidatedFormRequest<Article<1>>| async {
+                |_: Inject<MissingService>,
+                 _: Inject<String>,
+                 _: ValidatedFormRequest<Article<1>>| async {
                     Ok::<_, HttpError>("unexpected handler")
                 },
             )?

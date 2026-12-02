@@ -57,74 +57,91 @@ where
     }
 }
 
-struct InjectedFormRequestHandler<H, F, S: ?Sized> {
+struct InjectedFormRequestHandler<H, Arguments> {
     action: H,
-    arguments: PhantomData<fn() -> (ValidatedFormRequest<F>, Inject<S>)>,
+    arguments: PhantomData<fn() -> Arguments>,
 }
 
-impl<H, F, S, Fut, T> IntoRouteHandler<(ValidatedFormRequest<F>, Inject<S>, Fut)> for H
-where
-    H: Fn(ValidatedFormRequest<F>, Inject<S>) -> Fut + Send + Sync + 'static,
-    F: FormRequest + Default + 'static,
-    S: ?Sized + Send + Sync + 'static,
-    Fut: Future<Output = Result<T, HttpError>> + Send,
-    T: Responsable,
-{
-    fn into_route_handler(self) -> Arc<dyn Handler> {
-        Arc::new(InjectedFormRequestHandler {
-            action: self,
-            arguments: PhantomData,
-        })
-    }
-}
-
-impl<H, F, S, Fut, T> IntoRouteHandler<(Inject<S>, ValidatedFormRequest<F>, Fut)> for H
-where
-    H: Fn(Inject<S>, ValidatedFormRequest<F>) -> Fut + Send + Sync + 'static,
-    F: FormRequest + Default + 'static,
-    S: ?Sized + Send + Sync + 'static,
-    Fut: Future<Output = Result<T, HttpError>> + Send,
-    T: Responsable,
-{
-    fn into_route_handler(self) -> Arc<dyn Handler> {
-        Arc::new(InjectedFormRequestHandler {
-            action: move |form, service| self(service, form),
-            arguments: PhantomData,
-        })
-    }
-}
-
-impl<H, F, S, Fut, T> Handler for InjectedFormRequestHandler<H, F, S>
-where
-    H: Fn(ValidatedFormRequest<F>, Inject<S>) -> Fut + Send + Sync,
-    F: FormRequest + Default + 'static,
-    S: ?Sized + Send + Sync + 'static,
-    Fut: Future<Output = Result<T, HttpError>> + Send,
-    T: Responsable,
-{
-    fn handle<'a>(
-        &'a self,
-        request: &'a mut Request,
-    ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        Box::pin(async {
-            let form = ValidatedFormRequest::resolve(request).await?;
-            crate::foundation::Precognition::abort(request)?;
-            let output = request
-                .with_container(async {
-                    let container =
-                        current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
-                    let service = Inject::resolve(&container).await?;
-                    (self.action)(form, service).await
+macro_rules! form_with_services {
+    (@positions [$($before:ident: $left:ident),*] [$($after:ident: $right:ident),*]) => {
+        impl<H, F, Fut, T, $($before,)* $($after,)*>
+            IntoRouteHandler<($(Inject<$before>,)* ValidatedFormRequest<F>, $(Inject<$after>,)* Fut)> for H
+        where
+            H: Fn($(Inject<$before>,)* ValidatedFormRequest<F>, $(Inject<$after>),*)
+                -> Fut + Send + Sync + 'static,
+            F: FormRequest + Default + 'static,
+            Fut: Future<Output = Result<T, HttpError>> + Send,
+            T: Responsable,
+            $($before: ?Sized + Send + Sync + 'static,)*
+            $($after: ?Sized + Send + Sync + 'static,)*
+        {
+            fn into_route_handler(self) -> Arc<dyn Handler> {
+                Arc::new(InjectedFormRequestHandler {
+                    action: move |form, $($left,)* $($right,)*| self($($left,)* form, $($right),*),
+                    arguments: PhantomData,
                 })
-                .await?;
-            output.to_response(request).await
-        })
-    }
+            }
+        }
+    };
+    (@split [$($before:ident: $left:ident),*] [$next:ident: $name:ident $(, $after:ident: $right:ident)*]) => {
+        form_with_services!(@positions [$($before: $left),*] [$next: $name $(, $after: $right)*]);
+        form_with_services!(@split [$($before: $left,)* $next: $name] [$($after: $right),*]);
+    };
+    (@split [$($before:ident: $left:ident),*] []) => {
+        form_with_services!(@positions [$($before: $left),*] []);
+    };
+    ($(($($service:ident: $name:ident),+)),+ $(,)?) => {$(
+        form_with_services!(@split [] [$($service: $name),+]);
 
-    fn handle_precognitive<'a>(
-        &'a self,
-        request: &'a mut Request,
-    ) -> HttpFuture<'a, Result<Response, HttpError>> {
-        self.handle(request)
-    }
+        impl<H, F, Fut, T, $($service),+> Handler
+            for InjectedFormRequestHandler<H, (ValidatedFormRequest<F>, $(Inject<$service>,)+)>
+        where
+            H: Fn(ValidatedFormRequest<F>, $(Inject<$service>),+) -> Fut + Send + Sync,
+            F: FormRequest + Default + 'static,
+            Fut: Future<Output = Result<T, HttpError>> + Send,
+            T: Responsable,
+            $($service: ?Sized + Send + Sync + 'static),+
+        {
+            fn handle<'a>(
+                &'a self,
+                request: &'a mut Request,
+            ) -> HttpFuture<'a, Result<Response, HttpError>> {
+                Box::pin(async {
+                    let form = ValidatedFormRequest::resolve(request).await?;
+                    crate::foundation::Precognition::abort(request)?;
+                    let output = request.with_container(async {
+                        let container = current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
+                        $(let $name = Inject::<$service>::resolve(&container).await?;)+
+                        (self.action)(form, $($name),+).await
+                    }).await?;
+                    output.to_response(request).await
+                })
+            }
+
+            fn handle_precognitive<'a>(
+                &'a self,
+                request: &'a mut Request,
+            ) -> HttpFuture<'a, Result<Response, HttpError>> {
+                self.handle(request)
+            }
+        }
+    )+};
 }
+
+form_with_services!(
+    (S1: service1),
+    (S1: service1, S2: service2),
+    (S1: service1, S2: service2, S3: service3),
+    (S1: service1, S2: service2, S3: service3, S4: service4),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7, S8: service8),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7, S8: service8, S9: service9),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7, S8: service8, S9: service9, S10: service10),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7, S8: service8, S9: service9, S10: service10, S11: service11),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7, S8: service8, S9: service9, S10: service10, S11: service11, S12: service12),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7, S8: service8, S9: service9, S10: service10, S11: service11, S12: service12, S13: service13),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7, S8: service8, S9: service9, S10: service10, S11: service11, S12: service12, S13: service13, S14: service14),
+    (S1: service1, S2: service2, S3: service3, S4: service4, S5: service5, S6: service6, S7: service7, S8: service8, S9: service9, S10: service10, S11: service11, S12: service12, S13: service13, S14: service14, S15: service15),
+);
