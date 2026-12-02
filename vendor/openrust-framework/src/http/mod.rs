@@ -16,6 +16,7 @@ pub mod middleware;
 mod next;
 pub use method_override::MethodOverride;
 mod proxy;
+mod redirect;
 mod redirect_response;
 mod request;
 mod request_macros;
@@ -45,6 +46,7 @@ pub use http_response_exception::HttpResponseException;
 pub use next::Next;
 pub(crate) use proxy::{ProxyPolicy, ProxyRequest};
 pub use proxy::{RequestSecurity, TrustedProxyHeaders};
+pub use redirect::Redirect;
 pub use redirect_response::RedirectResponse;
 pub(crate) use request::context as request_context;
 pub use request::{

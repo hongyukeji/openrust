@@ -6470,6 +6470,7 @@ dependencies = [
  "serde",
  "serde-save",
  "serde_json",
+ "serde_urlencoded",
  "shlex",
  "sqlx",
  "sqlx-core",

@@ -507,6 +507,24 @@ fn sparse_item_response() -> Result<Response, HttpError> {
 
 路由级重定向可使用 `Router::redirect` 或 `Router::permanent_redirect`，把来源参数代入目标路径。目标中的可选段（如 `/articles/{slug?}`）没有对应值时会省略。`destination` 和 `status` 是保留的来源参数名。
 
+### 重定向到处理器 {#redirecting-to-routes}
+
+在异步处理器中返回 `redirect!(handler, ...)` 或 `http::Redirect::route(handler, params)`，使用和 `route!` 相同的路由参数，默认返回 302。URL 无法生成时，由应用异常处理器渲染错误。
+
+```rust
+use openrust::prelude::*;
+
+async fn jump() -> Redirect {
+    redirect!(archive, 2026)
+        .status(StatusCode::SEE_OTHER)
+        .with_query([("tab", "new entries")])
+        .with_fragment("results")
+        .with("notice", "Saved")
+}
+```
+
+使用 `status(StatusCode)` 设置状态，也可用 `permanent()` 返回 301。在 Web 路由中，`with` 将可序列化为 JSON 的数据闪存到会话，供下一次请求读取。
+
 ### 重定向 URL 片段 {#redirect-url-fragments}
 
 用 `with_fragment("details")` 替换当前片段，或用 `without_fragment()` 移除片段。两者都保留 URL 路径和查询参数，并同步更新 `Location` 响应头与 HTML 跳转链接。方法返回 `Result`，以便处理无效的重定向目标。

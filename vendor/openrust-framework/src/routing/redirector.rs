@@ -13,6 +13,7 @@ pub struct Redirector {
 }
 
 /// Response settings for a redirect.
+#[derive(Debug)]
 pub struct RedirectOptions {
     pub status: StatusCode,
     pub headers: HeaderMap,

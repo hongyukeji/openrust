@@ -5,8 +5,11 @@ use std::{
 
 use openrust::{
     console::{Application as Console, ConsoleError},
-    contracts::{http::Kernel as _, routing::UrlRoutable},
-    foundation::{configuration::Routing, http::Kernel},
+    contracts::{http::Kernel as _, routing::UrlRoutable, session::Session as _},
+    foundation::{
+        configuration::{ApplicationBuilder, Routing},
+        http::Kernel,
+    },
     prelude::*,
     routing::{BindingContext, HandlerId, RouteParameter, RoutingError, UrlError, UrlValue},
     support::{Date, DateFactory, facades::Url},
@@ -63,6 +66,39 @@ impl RouteParam for Tab {
     }
 }
 
+async fn jump() -> Redirect {
+    redirect!(archive, 2026)
+        .status(StatusCode::SEE_OTHER)
+        .with_query([("tab", "new entries")])
+        .with_fragment("results")
+        .header(
+            axum::http::HeaderName::from_static("x-redirect-mode"),
+            axum::http::HeaderValue::from_static("typed"),
+        )
+        .with("notice", "Saved")
+}
+
+async fn jump_direct() -> Redirect {
+    Redirect::route(archive, 2026).permanent()
+}
+
+async fn invalid_jump() -> Redirect {
+    redirect!(missing)
+}
+
+fn notice(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let value = request.session()?.get("notice").cloned();
+        Response::json(StatusCode::OK, json!({ "notice": value }))
+    })
+}
+
+fn web_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/jump", jump)?;
+    router.get("/notice", notice)?;
+    Ok(())
+}
+
 fn register(router: &mut Router) -> Result<(), RoutingError> {
     router
         .get("/archive/{year?}/{month?}", archive)?
@@ -76,6 +112,8 @@ fn register(router: &mut Router) -> Result<(), RoutingError> {
     router
         .get("/secure/{id}", secured)?
         .middleware_name("signed");
+    router.get("/jump-direct", jump_direct)?;
+    router.get("/invalid-jump", invalid_jump)?;
     router.get("/a", ambiguous)?;
     router.get("/b", ambiguous)?;
     router.get("/links", links)?;
@@ -116,19 +154,16 @@ fn register_console(artisan: &mut Console) -> Result<(), ConsoleError> {
     Ok(())
 }
 
-fn build(
-    builder: openrust::foundation::configuration::ApplicationBuilder,
-) -> openrust::foundation::configuration::ApplicationBuilder {
+fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
     builder
         .with_config(|_, _| {
-            Ok([(
-                "app".into(),
-                json!({"env": "testing", "locale": "en", "url": "http://localhost:9200", "key": "a".repeat(32)}),
-            )]
-            .into())
+            Ok([
+                ("app".into(), json!({"env": "testing", "locale": "en", "url": "http://localhost:9200", "key": "a".repeat(32)})),
+                ("session".into(), json!({"driver":"array", "cookie":"typed_redirect_session", "lottery":[0,100]})),
+            ].into())
         })
         .with_commands(register_console)
-        .with_routing(Routing::default().routes(register))
+        .with_routing(Routing::default().routes(register).web(web_routes))
 }
 
 async fn send(address: std::net::SocketAddr, host: &str, path: &str) -> String {
@@ -136,8 +171,24 @@ async fn send(address: std::net::SocketAddr, host: &str, path: &str) -> String {
 }
 
 async fn exchange(address: std::net::SocketAddr, host: &str, path: &str, status: u16) -> String {
+    exchange_raw(address, host, path, "", status)
+        .await
+        .split_once("\r\n\r\n")
+        .unwrap()
+        .1
+        .to_owned()
+}
+
+async fn exchange_raw(
+    address: std::net::SocketAddr,
+    host: &str,
+    path: &str,
+    headers: &str,
+    status: u16,
+) -> String {
     let mut socket = TcpStream::connect(address).await.unwrap();
-    let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
+    let request =
+        format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{headers}Connection: close\r\n\r\n");
     socket.write_all(request.as_bytes()).await.unwrap();
     let mut response = String::new();
     socket.read_to_string(&mut response).await.unwrap();
@@ -145,7 +196,7 @@ async fn exchange(address: std::net::SocketAddr, host: &str, path: &str, status:
         response.starts_with(&format!("HTTP/1.1 {status} ")),
         "{response}"
     );
-    response.split_once("\r\n\r\n").unwrap().1.to_owned()
+    response
 }
 
 #[tokio::test]
@@ -242,6 +293,28 @@ async fn typed_links_round_trip_in_http_and_use_app_origin_in_artisan() {
     )));
     exchange(address, "example.test:8300", temporary, 403).await;
     assert_eq!(send(address, "example.test:8300", signed).await, "secured");
+    let first = exchange_raw(address, "example.test:8300", "/jump", "", 303).await;
+    assert!(first.contains(
+        "\r\nlocation: http://example.test:8300/archive/2026?tab=new+entries#results\r\n"
+    ));
+    assert!(first.contains("\r\nx-redirect-mode: typed\r\n"));
+    let cookie = first
+        .lines()
+        .find_map(|line| {
+            let cookie = line.strip_prefix("set-cookie: ")?;
+            cookie
+                .starts_with("typed_redirect_session=")
+                .then(|| cookie.split(';').next().unwrap())
+        })
+        .unwrap();
+    let headers = format!("Cookie: {cookie}\r\n");
+    let second = exchange_raw(address, "example.test:8300", "/notice", &headers, 200).await;
+    assert!(second.ends_with(r#"{"notice":"Saved"}"#));
+    let third = exchange_raw(address, "example.test:8300", "/notice", &headers, 200).await;
+    assert!(third.ends_with(r#"{"notice":null}"#));
+    let direct = exchange_raw(address, "example.test:8300", "/jump-direct", "", 301).await;
+    assert!(direct.contains("\r\nlocation: http://example.test:8300/archive/2026\r\n"));
+    exchange(address, "example.test:8300", "/invalid-jump", 500).await;
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
 

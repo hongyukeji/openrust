@@ -507,6 +507,24 @@ fn sparse_item_response() -> Result<Response, HttpError> {
 
 路由層級的重新導向可使用 `Router::redirect` 或 `Router::permanent_redirect`，將來源參數代入目的地路徑。目的地的選用區段（例如 `/articles/{slug?}`）若無對應值就會省略。`destination` 和 `status` 是保留的來源參數名稱。
 
+### 重新導向至處理器 {#redirecting-to-routes}
+
+在非同步處理器中回傳 `redirect!(handler, ...)` 或 `http::Redirect::route(handler, params)`，使用和 `route!` 相同的路由參數，預設回傳 302。URL 無法產生時，由應用程式的例外處理器呈現錯誤。
+
+```rust
+use openrust::prelude::*;
+
+async fn jump() -> Redirect {
+    redirect!(archive, 2026)
+        .status(StatusCode::SEE_OTHER)
+        .with_query([("tab", "new entries")])
+        .with_fragment("results")
+        .with("notice", "Saved")
+}
+```
+
+使用 `status(StatusCode)` 設定狀態，也可以用 `permanent()` 回傳 301。在 Web 路由中，`with` 將可序列化為 JSON 的資料快閃至工作階段，供下一次請求讀取。
+
 ### 重新導向 URL 片段 {#redirect-url-fragments}
 
 呼叫 `with_fragment("details")` 取代目前的片段，或用 `without_fragment()` 移除片段。兩者皆保留 URL 路徑與查詢參數，並同步更新 `Location` 回應標頭與 HTML 跳轉連結。方法回傳 `Result`，以便處理無效的重新導向目標。

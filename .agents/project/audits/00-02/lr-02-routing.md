@@ -93,3 +93,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 对照固定 [签名链接实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/signed.rs)。`url::signed_route`、`temporary_signed_route` 和 `temporary_signed_route_to` 使用处理器身份生成绝对链接。时间参数接收原生 `SystemTime` 和 `Duration`，相对时长从已有应用时钟计算。复用原签名键、HMAC 和请求验证；新入口按具名查询传入顺序签名，旧入口保持既有排序、绝对及相对选项。保留 `expires`、`signature` 参数限制。
 
 以 `9a7737f25` 为父快照。真实 TCP 验证永久与临时链接访问成功，修改查询或更换实际 Host 后 403，推进应用时钟后临时链接 403，永久链接仍可用。直接传入绝对时刻与相同应用时钟的 60 秒时长结果一致。既有 URL 七项及新消费者一项全部通过，覆盖 Artisan 命令、旧签名、上一个密钥、重定向和 Storage 签名回归。定向 Clippy、三语内容、站点和浏览器检查通过。原始证据为 `target/tmp/lr02-handler-signatures/{final-tests,final-clippy,docs}.log`，隔离站点生成目录已清理。
+
+## 按处理器重定向
+
+对照固定 [响应文档的路由重定向和闪存](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/responses.md#redirecting-to-routes)。增加 Prelude 的 `redirect!` 和 `http::Redirect::route`，复用按处理器生成 URL，并用现有 `RedirectResponse` 与请求响应转换生成状态、Location、响应头和闪存。查询用锁中已存在的 `serde_urlencoded`，增加直接依赖边。状态沿用现有 `StatusCode` 和重定向状态校验。保持旧 Facade／`RedirectResponse` 的立即构造入口。新类型的其他非路由入口与通用响应契约后续核对。
+
+以 `9885732e6` 为父快照。真实 TCP 验证 303 的 Location 带查询与片段、自定义响应头、加密会话 Cookie 往返与闪存仅供下一请求读取、301 入口、无处理器时走默认错误响应 500。既有 URL 七项、专项一项、根应用 Prelude 与路由四项共十三项通过。三语内容、站点、浏览器、定向 Clippy 和范围格式通过。首次快照缺少新增依赖边的锁文件，补入实际锁文件后复验。日志为 `target/tmp/lr02-handler-redirects/{tests,tests-v2,application,clippy,docs}.log`，隔离站点生成目录已清理。

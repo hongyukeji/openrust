@@ -507,6 +507,24 @@ Use `Redirect::refresh` to redirect to the current path without its query, and `
 
 For a route-level redirect, `Router::redirect` and `Router::permanent_redirect` can substitute source parameters in the destination. A missing optional destination segment such as `/articles/{slug?}` is omitted. The source parameter names `destination` and `status` are reserved.
 
+### Redirecting to a handler {#redirecting-to-routes}
+
+Return `redirect!(handler, ...)` or `http::Redirect::route(handler, params)` from an async handler. It uses the same route parameters as `route!` and sends 302 by default. If the URL cannot be built, the application's exception handler renders the error.
+
+```rust
+use openrust::prelude::*;
+
+async fn jump() -> Redirect {
+    redirect!(archive, 2026)
+        .status(StatusCode::SEE_OTHER)
+        .with_query([("tab", "new entries")])
+        .with_fragment("results")
+        .with("notice", "Saved")
+}
+```
+
+Set a different status with `status(StatusCode)`, or use `permanent()` for 301. In Web routes, `with` flashes JSON-serializable data to the session for the next request.
+
 ### Redirect URL fragments {#redirect-url-fragments}
 
 Call `with_fragment("details")` to replace the current fragment, or `without_fragment()` to remove it. Both keep the URL path and query, and update the `Location` header and the HTML fallback together. Each returns a `Result` so an invalid redirect target can be handled.
