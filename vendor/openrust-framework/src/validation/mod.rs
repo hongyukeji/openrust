@@ -5,6 +5,7 @@ mod current_password;
 mod data;
 mod database_presence_verifier;
 mod date_rules;
+mod declared;
 mod extensions;
 pub(crate) mod facade;
 mod factory;
@@ -28,9 +29,13 @@ use std::{error::Error, future::Future, pin::Pin};
 
 pub use data::Data;
 pub use database_presence_verifier::DatabasePresenceVerifier;
+#[doc(hidden)]
+pub use declared::__private;
+pub use declared::Validate;
 pub use extensions::{ValidationExtension, ValidationReplacer, ValidatorResolver};
 pub use factory::Factory;
 pub use nested_rules::{NestedRuleContext, NestedRuleSet, NestedRules};
+pub use openrust_routing_macros::Validate;
 pub use rule::Rule;
 pub use rule_set::RuleSet;
 pub use validated_input::{ValidatedInput, ValidatedInputIter};

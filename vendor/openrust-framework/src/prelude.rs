@@ -9,5 +9,6 @@ pub use crate::http::{
 pub use crate::routing::{Params, Router};
 pub use crate::session::Session;
 pub use crate::support::facades::Route;
+pub use crate::validation::Validate;
 pub use crate::view::{View, view};
 pub use crate::{redirect, route};

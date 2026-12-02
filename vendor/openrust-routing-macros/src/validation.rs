@@ -1,0 +1,110 @@
+use proc_macro2::TokenStream;
+use quote::quote;
+use syn::{Data, DeriveInput, Error, Expr, Fields, LitStr, Type, ext::IdentExt as _, parse_quote};
+
+pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
+    let Data::Struct(structure) = &input.data else {
+        return Err(Error::new_spanned(input, "Validate 需要具名字段结构体"));
+    };
+    let Fields::Named(fields) = &structure.fields else {
+        return Err(Error::new_spanned(input, "Validate 需要具名字段结构体"));
+    };
+    let mut form: Option<LitStr> = None;
+    for attr in input
+        .attrs
+        .iter()
+        .filter(|attr| attr.path().is_ident("validate"))
+    {
+        attr.parse_nested_meta(|meta| {
+            if !meta.path.is_ident("form") || form.is_some() {
+                return Err(meta.error("结构体的 Validate 声明仅支持一次 form = \"name\""));
+            }
+            let value = meta.value()?.parse::<LitStr>()?;
+            if value.value().trim().is_empty() {
+                return Err(Error::new(value.span(), "表单名不能为空"));
+            }
+            form = Some(value);
+            Ok(())
+        })?;
+    }
+    let mut generics = input.generics.clone();
+    let mut rules = Vec::new();
+    let mut data = Vec::new();
+    for field in &fields.named {
+        let ident = field.ident.as_ref().expect("named struct field");
+        let name = ident.unraw().to_string();
+        let mut declared = Vec::new();
+        for attr in field
+            .attrs
+            .iter()
+            .filter(|attr| attr.path().is_ident("validate"))
+        {
+            let count = declared.len();
+            attr.parse_nested_meta(|meta| {
+                let rule = meta.path.get_ident().ok_or_else(|| meta.error("规则需要名称"))?;
+                let expression = match rule.to_string().as_str() {
+                    "required" | "present" | "nullable" | "sometimes" | "bail" | "email"
+                    | "string" | "integer" | "boolean" | "array" | "confirmed" => {
+                        quote!(::openrust::validation::Rule::#rule())
+                    }
+                    "min_length" | "max_length" | "rule" => {
+                        let content;
+                        syn::parenthesized!(content in meta.input);
+                        let argument = content.parse::<Expr>()?;
+                        if !content.is_empty() {
+                            return Err(content.error("规则只接收一个参数"));
+                        }
+                        if rule == "rule" {
+                            quote!(::core::convert::Into::<::openrust::validation::Rule>::into(#argument))
+                        } else {
+                            quote!(::openrust::validation::Rule::#rule(#argument))
+                        }
+                    }
+                    _ => return Err(meta.error("无法解析此验证规则，可使用 rule(表达式)")),
+                };
+                declared.push(expression);
+                Ok(())
+            })?;
+            if declared.len() == count {
+                return Err(Error::new_spanned(attr, "请为字段声明验证规则"));
+            }
+        }
+        if !declared.is_empty() {
+            rules.push(quote!(let rules = rules.field(#name, [#(#declared),*])?;));
+        }
+        let ty = &field.ty;
+        generics.make_where_clause().predicates.push(parse_quote!(
+            #ty: ::openrust::validation::__private::Serialize
+        ));
+        let insert = quote! {
+            data.insert(#name.to_owned(), ::openrust::validation::__private::field_value(&self.#ident)?);
+        };
+        // 可选字段的 None 表示缺失，其他类型仍可投影为明确的 null。
+        let optional = matches!(ty, Type::Path(ty) if ty.path.segments.last().is_some_and(|segment| segment.ident == "Option"));
+        data.push(if optional {
+            quote!(if self.#ident.is_some() { #insert })
+        } else {
+            insert
+        });
+    }
+    let name = input.ident;
+    let (implementation, application, constraints) = generics.split_for_impl();
+    let form = form.map(|form| quote!(fn form() -> &'static str { #form }));
+    Ok(quote! {
+        impl #implementation ::openrust::validation::Validate for #name #application #constraints {
+            fn declared_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {
+                let rules = ::openrust::validation::RuleSet::new();
+                #(#rules)*
+                Ok(rules)
+            }
+
+            #form
+
+            fn validation_data(&self) -> ::openrust::validation::ValidationResult<::openrust::validation::Data> {
+                let mut data = ::openrust::validation::__private::Map::new();
+                #(#data)*
+                ::openrust::validation::Data::new(::openrust::validation::Value::Object(data))
+            }
+        }
+    })
+}

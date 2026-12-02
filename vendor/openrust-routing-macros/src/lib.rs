@@ -11,6 +11,15 @@ use syn::{
 mod section;
 mod service;
 mod status;
+mod validation;
+
+/// 为结构体声明独立于 HTTP 的验证规则。
+#[proc_macro_derive(Validate, attributes(validate))]
+pub fn derive_validate(input: TokenStream) -> TokenStream {
+    validation::expand(parse_macro_input!(input as syn::DeriveInput))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 声明错误类型的 HTTP 响应状态。
 #[proc_macro_derive(Status, attributes(status))]

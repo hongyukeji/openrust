@@ -1,5 +1,29 @@
 # Validation
 
+## Validating a constructed value {#validating-a-constructed-value}
+
+Derive `Validate` to validate an already constructed record in a command, an import job, or a service.
+
+```rust
+use openrust::validation::{Validate, ValidationResult};
+
+#[derive(Validate)]
+struct ImportedPost {
+    #[validate(required, max_length(255))]
+    title: String,
+    #[validate(required)]
+    body: String,
+}
+
+async fn check(post: &ImportedPost) -> ValidationResult<()> {
+    post.validate().await
+}
+```
+
+Rules run in declaration order. `min_length` and `max_length` count Unicode characters in text. An `Option::None` field is absent, so `required` rejects it. In an application, validation uses the registered validator and its rules, including extensions supplied with `#[validate(rule(expression))]`. Standalone calls use the built-in validator. `#[validate(form = "post")]` names the error bag.
+
+The derive projects field values by their Rust names. Each field must implement `Serialize`. The record itself needs only `Validate` for this example.
+
 ## Manually Creating Validators
 
 Create a validator with `Validator::make` and call `validate().await`. The returned input contains the validated fields. Use dot paths and `*` to select nested elements. Use `nullable` to allow an explicit null and `sometimes` to apply rules only when a key is present.

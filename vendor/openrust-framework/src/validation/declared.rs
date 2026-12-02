@@ -1,0 +1,52 @@
+use std::future::Future;
+
+use crate::support::facades::current_container;
+
+use super::{Data, Factory, RuleSet, ValidationResult, facade};
+
+/// 为已经构造的值声明并执行验证规则。
+pub trait Validate {
+    /// 按声明顺序构造规则。
+    fn declared_rules() -> ValidationResult<RuleSet>;
+
+    /// 返回错误所属的表单名称。
+    fn form() -> &'static str {
+        "default"
+    }
+
+    /// 返回供验证器检查的结构化字段。
+    fn validation_data(&self) -> ValidationResult<Data>;
+
+    /// 使用当前应用的验证服务，独立调用时使用内置规则。
+    fn validate(&self) -> impl Future<Output = ValidationResult<()>> + Send
+    where
+        Self: Sync,
+    {
+        async move {
+            let data = self.validation_data()?;
+            let rules = Self::declared_rules()?;
+            let mut validator = if current_container().is_some() {
+                facade::Validator::make(data, rules)?
+            } else {
+                use crate::contracts::validation::Factory as _;
+                Factory::default().make(data, rules, Default::default(), Default::default())?
+            };
+            validator.validate_with_bag(Self::form()).await?;
+            Ok(())
+        }
+    }
+}
+
+#[doc(hidden)]
+pub mod __private {
+    pub use serde::Serialize;
+    pub use serde_json::Map;
+
+    use super::super::{ValidationError, ValidationResult, Value};
+
+    pub fn field_value(value: &impl Serialize) -> ValidationResult<Value> {
+        serde_json::to_value(value).map_err(|source| ValidationError::Execution {
+            source: Box::new(source),
+        })
+    }
+}

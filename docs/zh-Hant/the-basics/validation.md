@@ -1,5 +1,29 @@
 # 驗證
 
+## 驗證已建構的值 {#validating-a-constructed-value}
+
+為結構體衍生 `Validate`，即可在命令、匯入任務或服務中驗證已建構的記錄。
+
+```rust
+use openrust::validation::{Validate, ValidationResult};
+
+#[derive(Validate)]
+struct ImportedPost {
+    #[validate(required, max_length(255))]
+    title: String,
+    #[validate(required)]
+    body: String,
+}
+
+async fn check(post: &ImportedPost) -> ValidationResult<()> {
+    post.validate().await
+}
+```
+
+規則依宣告順序執行。`min_length` 和 `max_length` 依 Unicode 字元計算文字長度。`Option::None` 表示欄位缺失，`required` 會拒絕該欄位。應用程式內使用已註冊的驗證器，可透過 `#[validate(rule(運算式))]` 使用擴充規則。獨立呼叫使用內建驗證器。用 `#[validate(form = "post")]` 指定錯誤袋名稱。
+
+衍生巨集依 Rust 欄位名稱投影欄位值。每個欄位須實作 `Serialize`。範例中的記錄本身只需衍生 `Validate`。
+
 ## 手動建立驗證器
 
 用 `Validator::make` 建立驗證器，再呼叫 `validate().await`。回傳值包含通過驗證的欄位。用點路徑和 `*` 選擇巢狀元素。用 `nullable` 允許明確的 null，用 `sometimes` 在欄位存在時才執行規則。

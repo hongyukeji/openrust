@@ -141,6 +141,7 @@ async fn email_form_request_runs_over_real_tcp() {
     let root = std::env::temp_dir().join(format!("openrust-email-{:016x}", fastrand::u64(..)));
     std::fs::create_dir_all(&root).unwrap();
     let app = Application::configure(root.clone())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_routing(Routing::default().api(routes))
         .create()
         .unwrap();

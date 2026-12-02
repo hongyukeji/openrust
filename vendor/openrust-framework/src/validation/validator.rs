@@ -1689,6 +1689,32 @@ impl Validator {
                     if minimum { n >= bound } else { n <= bound }
                 });
             }
+            (Kind::MinLength(bound) | Kind::MaxLength(bound), Some(value)) => {
+                if let Some(text) = value.as_str().filter(|_| file.is_none()) {
+                    let minimum = matches!(rule, Kind::MinLength(_));
+                    let passes = if minimum {
+                        text.chars().count() >= *bound
+                    } else {
+                        text.chars().count() <= *bound
+                    };
+                    let (key, parameter) = if minimum {
+                        ("validation.min.string", "min")
+                    } else {
+                        ("validation.max.string", "max")
+                    };
+                    return Ok((!passes)
+                        .then(|| {
+                            let mut failure = RuleFailure::new(key);
+                            failure
+                                .replacements
+                                .insert(parameter.into(), bound.to_string());
+                            failure
+                        })
+                        .into_iter()
+                        .collect());
+                }
+                Some("string")
+            }
             (Kind::Exists(_), Some(_)) if file.is_some() => Some("exists"),
             (Kind::Unique(_), Some(_)) if file.is_some() => Some("unique"),
             (Kind::Exists(rule), Some(value)) => {

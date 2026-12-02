@@ -86,7 +86,7 @@ async fn validation_quickstart_errors_and_old_helpers_render_in_real_web_request
     std::fs::write(root.path().join("resources/views/form.blade.html"),"@if($errors->any())<ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>@else<p>clean</p>@endif @error('title')<p class=\"default\">{{ $message }}</p>@enderror @error('title', 'login')<p class=\"login\">{{ $message }}</p>@enderror <input value=\"{{ old('title', 'fallback') }}\"> <b>{{ $errors->login->first('title') }}</b> @foreach($errors->login->title ?? [] as $error)<i>{{ $error }}</i>@endforeach").unwrap();
     std::fs::write(root.path().join("resources/views/read-bags.blade.html"),r#"<b>{{ $errors->first('email') }}</b> @if($errors->has('email'))<mark>has-email</mark>@endif @foreach($errors->get('files.*') as $messages)@foreach($messages as $message)<p>{{ $message }}</p>@endforeach
 @endforeach @error('files.*')<strong>{{ $message }}</strong>@enderror <i>{{ $errors->getBag('login')->first('title') }}</i> <em>{{ old('subtitle', 'fallback') }}</em> <script id="errors" type="application/json">{{ Js::from($errors) }}</script>"#).unwrap();
-    let mut kernel=Kernel::new(Application::configure(root.path().into()).with_config(|_,_|Ok(std::collections::BTreeMap::from([("app".into(),serde_json::json!({"key":"a".repeat(32)})),("session".into(),serde_json::json!({"driver":"array","cookie":"view_session","lottery":[0,100]}))]))).with_exceptions(|exceptions|{exceptions.report::<openrust::view::ViewError>(|error|{eprintln!("View tutorial error: {error:?}");openrust::foundation::configuration::ReportDecision::Stop});}).with_routing(Routing::default().web(web)).create().unwrap());
+    let mut kernel=Kernel::new(Application::configure(root.path().into()).with_config(|_,_|Ok(std::collections::BTreeMap::from([("app".into(),serde_json::json!({"key":"a".repeat(32),"locale":"en"})),("session".into(),serde_json::json!({"driver":"array","cookie":"view_session","lottery":[0,100]}))]))).with_exceptions(|exceptions|{exceptions.report::<openrust::view::ViewError>(|error|{eprintln!("View tutorial error: {error:?}");openrust::foundation::configuration::ReportDecision::Stop});}).with_routing(Routing::default().web(web)).create().unwrap());
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
@@ -318,7 +318,7 @@ async fn three_language_validation_pages_use_the_actual_blade_examples() {
         )
         .unwrap();
     }
-    let mut kernel=Kernel::new(Application::configure(root.path().into()).with_config(|_,_|Ok(std::collections::BTreeMap::from([("app".into(),serde_json::json!({"key":"a".repeat(32)})),("session".into(),serde_json::json!({"driver":"array","cookie":"view_session","lottery":[0,100]}))]))).with_routing(Routing::default().web(||{Route::get("/docs/{language}",doc)?;Route::post("/save/{bag}",save)?;Ok(())})).create().unwrap());
+    let mut kernel=Kernel::new(Application::configure(root.path().into()).with_config(|_,_|Ok(std::collections::BTreeMap::from([("app".into(),serde_json::json!({"key":"a".repeat(32),"locale":"en"})),("session".into(),serde_json::json!({"driver":"array","cookie":"view_session","lottery":[0,100]}))]))).with_routing(Routing::default().web(||{Route::get("/docs/{language}",doc)?;Route::post("/save/{bag}",save)?;Ok(())})).create().unwrap());
     kernel.bootstrap().await.unwrap();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

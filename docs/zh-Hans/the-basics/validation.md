@@ -1,5 +1,29 @@
 # 验证
 
+## 验证已构造的值 {#validating-a-constructed-value}
+
+为结构体派生 `Validate`，即可在命令、导入任务或服务中验证已经构造的记录。
+
+```rust
+use openrust::validation::{Validate, ValidationResult};
+
+#[derive(Validate)]
+struct ImportedPost {
+    #[validate(required, max_length(255))]
+    title: String,
+    #[validate(required)]
+    body: String,
+}
+
+async fn check(post: &ImportedPost) -> ValidationResult<()> {
+    post.validate().await
+}
+```
+
+规则按声明顺序执行。`min_length` 和 `max_length` 按 Unicode 字符计算文本长度。`Option::None` 表示字段缺失，`required` 会拒绝该字段。应用内使用已注册的验证器，可通过 `#[validate(rule(表达式))]` 使用扩展规则。独立调用使用内置验证器。用 `#[validate(form = "post")]` 指定错误袋名称。
+
+派生宏按 Rust 字段名投影字段值。每个字段须实现 `Serialize`。示例中的记录本身只需派生 `Validate`。
+
 ## 手动创建验证器
 
 用 `Validator::make` 创建验证器，再调用 `validate().await`。返回值包含通过验证的字段。用点路径和 `*` 选择嵌套元素。用 `nullable` 允许显式 null，用 `sometimes` 在字段存在时才运行规则。

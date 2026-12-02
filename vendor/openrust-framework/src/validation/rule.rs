@@ -74,6 +74,8 @@ pub(super) enum Kind {
     Array,
     Min(bigdecimal::BigDecimal),
     Max(bigdecimal::BigDecimal),
+    MinLength(usize),
+    MaxLength(usize),
     Size(bigdecimal::BigDecimal),
     Between(bigdecimal::BigDecimal, bigdecimal::BigDecimal),
     File(File),
@@ -480,6 +482,14 @@ impl Rule {
     }
     pub fn max(bound: impl Into<bigdecimal::BigDecimal>) -> Self {
         Self::new(Kind::Max(bound.into()))
+    }
+    /// 检查字符串最少包含多少个 Unicode 字符。
+    pub fn min_length(bound: usize) -> Self {
+        Self::new(Kind::MinLength(bound))
+    }
+    /// 检查字符串最多包含多少个 Unicode 字符。
+    pub fn max_length(bound: usize) -> Self {
+        Self::new(Kind::MaxLength(bound))
     }
     pub fn dimensions() -> Dimensions {
         Dimensions::default()
