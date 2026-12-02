@@ -19,6 +19,7 @@ mod route;
 pub(crate) mod route_cache;
 mod route_group;
 mod route_pattern;
+mod route_table;
 mod route_url_generator;
 mod router;
 mod static_mount;
@@ -41,6 +42,7 @@ pub(crate) use resource::ResourceKind;
 pub use resource::{ResourceAction, ResourceController, ResourceRegistration};
 pub use route::{Route, RouteMetadata};
 pub use route_group::{RouteGroup, RouterGroup};
+pub use route_table::RouteTable;
 pub use router::{IntoRouteHandler, RouteInfo, Router};
 pub use view_controller::{ViewController, ViewRouteOptions};
 

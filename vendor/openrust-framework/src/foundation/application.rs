@@ -6,7 +6,7 @@ use std::{
     io,
     path::{Path, PathBuf},
     sync::{
-        Arc, Mutex, OnceLock, RwLock,
+        Arc, LazyLock, Mutex, OnceLock, RwLock,
         atomic::{AtomicBool, AtomicU8, Ordering},
     },
 };
@@ -34,7 +34,7 @@ use crate::{
         foundation,
     },
     grpc,
-    routing::{Router, route_cache::RouteCache},
+    routing::{RouteTable, Router, route_cache::RouteCache},
     support::ServiceProvider,
 };
 
@@ -100,6 +100,7 @@ pub(super) struct ApplicationState {
     pub(super) commands: CommandRegistrar,
     pub(super) command_routes: OnceLock<Option<CommandRoutes>>,
     routes: Mutex<ApplicationRoutes>,
+    route_table: OnceLock<RouteTable>,
 }
 
 #[derive(Default)]
@@ -385,6 +386,12 @@ impl Application {
             }
         }
         tasks
+    }
+
+    /// 返回启动时装配的应用路由。启动前与仅控制台应用返回空表。
+    pub fn routes(&self) -> &RouteTable {
+        static EMPTY: LazyLock<RouteTable> = LazyLock::new(RouteTable::default);
+        self.shared.route_table.get().unwrap_or(&EMPTY)
     }
 
     pub(crate) fn route_info(
@@ -707,6 +714,7 @@ impl Application {
             commands,
             command_routes,
             routes: Mutex::default(),
+            route_table: OnceLock::new(),
         });
         let owner = Arc::downgrade(&shared);
         shared
@@ -1396,6 +1404,7 @@ impl Application {
         self.shared
             .container
             .alias("url", ServiceKey::typed::<crate::routing::UrlGenerator>())?;
+        let route_table = routes.route_table();
         self.shared
             .routes
             .lock()
@@ -1417,6 +1426,11 @@ impl Application {
                 grpc_options,
             )));
         }
+
+        self.shared
+            .route_table
+            .set(route_table)
+            .expect("应用路由表只装配一次");
 
         Ok(())
     }

@@ -75,3 +75,9 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 `Request::route_is` 接受原始处理器函数或现有的借用名称模式列表，后者保留自定义路由解析器。使用了自定义解引用包装的旧代码可先转换到 `&[&str]`。函数项和闭包按具体类型区分，事先强制转换为同签名函数指针会共享类型，应传入原函数项。
 
 以 `fb9733ef9` 为父快照。真实 TCP 验证全局中间件看不到当前路由、路由中间件收到域名和顺序正确的参数、按真实处理器和旧名称模式识别，以及 Artisan 输出保持原有条目。处理器标识区分显示名相同的闭包。专项三项、命名路由三项、Request Facade 十七项通过。定向 Clippy、范围格式、三语内容、站点构建和浏览器检查通过。最终日志为 `target/tmp/lr02-current-route/{tests-v2,clippy-v2,docs}.log`。隔离站点生成目录已清理。
+
+## 应用路由表
+
+对照固定 [`Application::routes`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/mod.rs#L276) 和 [`RouteTable`](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/routing/table.rs#L164)。应用在启动装配完成时发布借用只读表，未启动和仅控制台应用返回空表。提供 `iter`、`len`、`is_empty`、`handled_by`，使用同一个 Router 的活动方法索引，后备放末尾。保留现有 `RouteInfo` 字段和 Artisan JSON 格式。公开表使用未展开的路由中间件名称，已有 `route:list -vv` 提供展开结果。原有覆盖策略仍生效，按处理器生成 URL 及固定上游的字段形状继续核对。
+
+以 `0894297c5` 为父快照。根应用和框架定向八项通过，包含两项实际 TCP 及 Artisan 缓存。验证应用表只包含实际分发的方法，替换 GET／HEAD 不移除同 URI 的 POST，表尾的后备路由仍能接收未匹配请求。Artisan 的原有登记排序和 JSON 保持兼容。Sanctum 组合四项通过，实际表包含其额外路由。定向 Clippy、三语站点和浏览器检查通过。已清理隔离站点生成目录。原始日志为 `target/tmp/lr02-route-table/{final-tests,final-clippy,sanctum,docs}.log`。

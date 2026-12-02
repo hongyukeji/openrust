@@ -159,6 +159,14 @@ curl -i -H 'Accept: application/json' http://localhost:8000/up
 ./artisan route:list --domain=example.test --action=PostController --json
 ```
 
+應用程式啟動後，可透過 `app.routes()` 查看組裝好的路由。`iter()` 遍歷路由表，`handled_by(handler)` 查找仍會分派給指定函式的路由。後備路由列在普通路由之後。若要展開中介層名稱，使用 `./artisan route:list -vv`。
+
+```rust
+for route in app.routes().handled_by(show_report) {
+    println!("{} {}", route.method, route.uri);
+}
+```
+
 ## 路由快取 {#route-caching}
 
 使用 `route:cache` 為部署後的應用程式產生比對索引。

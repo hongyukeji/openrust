@@ -168,6 +168,16 @@ impl Router {
         urls
     }
 
+    pub(crate) fn route_table(&self) -> super::RouteTable {
+        let mut records = self.routes_with_info().collect::<Vec<_>>();
+        records.sort_by_key(|(route, _)| route.is_fallback);
+        let mut table = super::RouteTable::default();
+        for (route, info) in records {
+            table.record(info, route.handler_id);
+        }
+        table
+    }
+
     pub fn get_routes(&self) -> Vec<RouteInfo> {
         self.routes_with_info().map(|(_, info)| info).collect()
     }

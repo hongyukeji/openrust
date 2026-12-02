@@ -186,3 +186,82 @@ async fn a_failing_route_file_stops_later_route_registration() {
         })
     ));
 }
+
+async fn shared_handler() -> &'static str {
+    "shared"
+}
+
+async fn replacement_handler() -> &'static str {
+    "replacement"
+}
+
+async fn fallback_handler() -> &'static str {
+    "fallback"
+}
+
+#[tokio::test]
+async fn application_exposes_the_same_active_routes_by_handler_identity() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"env": "testing", "locale": "en"}))].into())
+            })
+            .with_routing(Routing::default().routes(|router: &mut Router| {
+                router.fallback(fallback_handler)?;
+                router.get("/overlap", shared_handler)?;
+                router.post("/overlap", shared_handler)?;
+                router.get("/second", shared_handler)?;
+                router.get("/overlap", replacement_handler)?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    assert!(app.app().routes().is_empty());
+    app.boot().await.unwrap();
+    let table = app.app().routes();
+    assert_eq!(table.len(), 4 + usize::from(cfg!(feature = "sanctum")));
+    assert_eq!(table.iter().last().unwrap().uri, "{fallbackPlaceholder}");
+    assert_eq!(
+        table
+            .handled_by(shared_handler)
+            .map(|info| (info.uri.as_str(), info.method.as_str()))
+            .collect::<Vec<_>>(),
+        [("overlap", "POST"), ("second", "GET|HEAD")]
+    );
+    assert_eq!(table.handled_by(replacement_handler).count(), 1);
+
+    for (method, path, body) in [
+        ("POST", "/overlap", "shared"),
+        ("GET", "/overlap", "replacement"),
+        ("GET", "/second", "shared"),
+        ("GET", "/not-registered", "fallback"),
+    ] {
+        let request = axum::http::Request::builder()
+            .method(method)
+            .uri(path)
+            .body(Body::empty())
+            .unwrap();
+        app.call(request)
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content(body);
+    }
+
+    let commands = app
+        .artisan(["route:list", "--json", "--sort=definition"])
+        .await;
+    commands.assert_successful();
+    let rows: Vec<serde_json::Value> = serde_json::from_str(&commands.stdout).unwrap();
+    assert_eq!(rows.len(), app.app().routes().len());
+    assert_eq!(rows[0]["uri"], "{fallbackPlaceholder}");
+    assert!(rows.iter().any(|row| {
+        row["uri"] == "overlap"
+            && row["method"] == "GET|HEAD"
+            && row["action"]
+                .as_str()
+                .unwrap()
+                .ends_with("::replacement_handler")
+    }));
+}

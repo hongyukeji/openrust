@@ -159,6 +159,14 @@ The route list preserves binding fields such as `{post:slug}`, optional markers 
 ./artisan route:list --domain=example.test --action=PostController --json
 ```
 
+After bootstrap, inspect the application’s registered routes with `app.routes()`. Use `iter()` for the full table and `handled_by(handler)` to find the active routes for a function. The table lists fallback routes after ordinary routes. For expanded middleware names, run `./artisan route:list -vv`.
+
+```rust
+for route in app.routes().handled_by(show_report) {
+    println!("{} {}", route.method, route.uri);
+}
+```
+
 ## Route Caching {#route-caching}
 
 Use `route:cache` to store a matching index for the deployed application.
