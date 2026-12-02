@@ -15,6 +15,8 @@ pub mod middleware;
 mod model_class;
 pub mod notifications;
 pub mod passwords;
+#[doc(hidden)]
+pub mod policy_method;
 mod request_guard;
 pub(crate) mod session_fingerprint;
 mod session_guard;
@@ -33,6 +35,7 @@ pub use eloquent_user_provider::EloquentUserProvider;
 pub use inventory as __inventory;
 #[doc(hidden)]
 pub use model_class::ModelClass as __ModelClass;
+pub use policy_method::{Ability, Access, Authorizable, Decision};
 pub use request_guard::RequestGuard;
 pub use session_guard::SessionGuard;
 pub use token_guard::TokenGuard;

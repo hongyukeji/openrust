@@ -1,8 +1,19 @@
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 
 use openrust::{
     auth::{AuthIdentifier, AuthManager},
     contracts::{auth::Authenticatable, http::Kernel as _, support::Responsable},
+    database::{
+        DatabaseManager, Value as SqlValue,
+        eloquent::{Model, ModelMetadata, ModelState},
+    },
     foundation::{
         configuration::{ApplicationBuilder, Routing},
         http::Kernel,
@@ -195,6 +206,104 @@ impl Authenticatable for SignedInUser {
     }
 }
 
+struct PolicyPost {
+    state: ModelState,
+    checked: AtomicBool,
+}
+
+impl Model for PolicyPost {
+    fn metadata() -> &'static ModelMetadata {
+        static META: ModelMetadata = ModelMetadata::new("policy_posts").timestamps(None, None);
+        &META
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self {
+            state,
+            checked: AtomicBool::new(false),
+        }
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.state
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.state
+    }
+}
+
+struct PostPolicy;
+
+impl PostPolicy {
+    async fn update(user: &SignedInUser, post: &PolicyPost) -> Result<Access, HttpError> {
+        tokio::task::yield_now().await;
+        Ok(match post.get_attribute("owner") {
+            Some(SqlValue::Text(owner)) if owner == "hidden" => Access::deny_as_not_found(),
+            Some(SqlValue::Text(owner))
+                if AuthIdentifier::from(owner.as_str()) == user.get_auth_identifier() =>
+            {
+                post.checked.store(true, Ordering::Release);
+                Access::allow()
+            }
+            _ => Access::deny("此文章由其他用户管理。"),
+        })
+    }
+
+    async fn browse(user: Option<&SignedInUser>) -> bool {
+        tokio::task::yield_now().await;
+        user.is_none()
+    }
+
+    fn compare(_: &SignedInUser, a: &PolicyPost, b: &PolicyPost, c: &PolicyPost) -> bool {
+        a.get_attribute("id") != b.get_attribute("id")
+            && b.get_attribute("id") != c.get_attribute("id")
+    }
+
+    fn create(_: &SignedInUser) -> bool {
+        true
+    }
+}
+
+#[openrust::input]
+#[validate(authorize(PostPolicy::update, route("post")))]
+struct UpdateArticle {
+    #[validate(required, min_length(2))]
+    title: String,
+}
+
+#[openrust::input]
+#[validate(authorize(PostPolicy::browse))]
+struct PublicArticle {
+    title: String,
+}
+
+#[openrust::input]
+#[validate(authorize(PostPolicy::compare, route("first"), route("second"), route("third")))]
+struct CompareArticles {
+    title: String,
+}
+
+fn update_article(input: ValidRequest<'_, UpdateArticle>) -> HttpFuture<'_, Json<Value>> {
+    Box::pin(async move {
+        let (article, request) = input.into_parts();
+        let bound = request.route_model::<PolicyPost>("post").unwrap();
+        Json(json!({"title": article.title, "checked": bound.checked.load(Ordering::Acquire)}))
+    })
+}
+
+async fn public_article(Valid(input): Valid<PublicArticle>) -> Json<Value> {
+    Json(json!({"title":input.title}))
+}
+
+async fn compare_articles(Valid(input): Valid<CompareArticles>) -> Json<Value> {
+    Json(json!({"title":input.title}))
+}
+
+fn can_create(request: &mut Request) -> HttpFuture<'_, Result<Json<Value>, HttpError>> {
+    Box::pin(async move { Ok(Json(json!(request.can(PostPolicy::create, ()).await?))) })
+}
+
 fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router
         .post("/posts/{id}", store)?
@@ -210,16 +319,31 @@ fn routes(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/teams", rename)?;
     router.post("/profile", profile)?;
     router.patch("/profile/edit", edit)?;
+    router
+        .post("/policy/{post}", update_article)?
+        .model::<PolicyPost>("post")?;
+    router.post("/policy-public", public_article)?;
+    router.post("/policy-can", can_create)?;
+    router
+        .post("/policy-compare/{first}/{second}/{third}", compare_articles)?
+        .model::<PolicyPost>("first")?
+        .model::<PolicyPost>("second")?
+        .model::<PolicyPost>("third")?;
     Ok(())
 }
 
 fn build(builder: ApplicationBuilder) -> ApplicationBuilder {
     builder
-        .with_config(|_, _| {
+        .with_config(|root, _| {
             Ok([
                 ("app".into(), json!({"env": "testing", "locale": "en", "url": "http://localhost"})),
                 ("auth".into(), json!({"defaults": {"guard": "test"}, "guards": {"test": {"driver": "typed-test"}}})),
+                ("database".into(), json!({"default":"sqlite","connections":{"sqlite":{"driver":"sqlite","database":root.join("policy.sqlite")}}})),
             ].into())
+        })
+        .with_middleware(|middleware| {
+            middleware.skip_trim_strings_when(|request| request.uri().path().starts_with("/api/policy"));
+            middleware.convert_empty_strings_to_null(|request| request.uri().path().starts_with("/api/policy"));
         })
         .with_routing(Routing::default().api(routes))
 }
@@ -260,6 +384,105 @@ async fn send(
 
 fn json_body(response: &str) -> Value {
     serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+#[tokio::test]
+async fn policy_annotations_run_before_input_validation_and_share_bound_models() {
+    assert!(SignedInUser.can(PostPolicy::create, ()).await.unwrap());
+    let root = tempfile::tempdir().unwrap();
+    std::fs::File::create(root.path().join("policy.sqlite")).unwrap();
+    let mut app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    app.make::<AuthManager>()
+        .await
+        .unwrap()
+        .via_request("typed-test", |request| {
+            Box::pin(async move {
+                Ok((request.bearer_token()? == Some("fixture"))
+                    .then(|| Box::new(SignedInUser) as Box<dyn Authenticatable>))
+            })
+        });
+    let db = app
+        .make::<DatabaseManager>()
+        .await
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    db.statement(
+        "CREATE TABLE policy_posts (id INTEGER PRIMARY KEY, owner TEXT NOT NULL)",
+        &[],
+    )
+    .await
+    .unwrap();
+    db.statement(
+        "INSERT INTO policy_posts VALUES (1, 'test-user'), (2, 'other'), (3, 'hidden')",
+        &[],
+    )
+    .await
+    .unwrap();
+
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+    let media = "application/json";
+    let signed_in = "Authorization: Bearer fixture\r\n";
+
+    let body = r#"{"title":"Article"}"#;
+    let accepted = post(address, "/api/policy/1", media, body, signed_in, 200).await;
+    assert_eq!(
+        json_body(&accepted),
+        json!({"title":"Article","checked":true})
+    );
+    let unauthorized = post(address, "/api/policy/2", media, "{", signed_in, 403).await;
+    assert_eq!(
+        json_body(&unauthorized)["message"],
+        "此文章由其他用户管理。"
+    );
+    post(address, "/api/policy/1", media, "{", "", 403).await;
+    post(address, "/api/policy/1", media, "{}", signed_in, 422).await;
+    post(address, "/api/policy/3", media, "{", signed_in, 404).await;
+    post(address, "/api/policy/99", media, "{", signed_in, 404).await;
+    post(address, "/api/policy-public", media, body, "", 200).await;
+    post(address, "/api/policy-public", media, "{", signed_in, 403).await;
+    post(
+        address,
+        "/api/policy-compare/1/2/3",
+        media,
+        body,
+        signed_in,
+        200,
+    )
+    .await;
+    post(
+        address,
+        "/api/policy-compare/1/1/3",
+        media,
+        "{",
+        signed_in,
+        403,
+    )
+    .await;
+    assert_eq!(
+        json_body(&post(address, "/api/policy-can", media, "{}", "", 200).await),
+        false
+    );
+    assert_eq!(
+        json_body(&post(address, "/api/policy-can", media, "{}", signed_in, 200).await),
+        true
+    );
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+    let mut artisan = TestApp::create(build).unwrap();
+    let routes = artisan.artisan(["route:list", "--json"]).await;
+    routes.assert_successful();
+    assert!(routes.stdout.contains("api/policy/{post}"), "{routes:?}");
 }
 
 #[tokio::test]

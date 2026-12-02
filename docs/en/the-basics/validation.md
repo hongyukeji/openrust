@@ -80,6 +80,21 @@ Use `#[validate(anyone)]` to allow public submissions, or `#[validate(authentica
 
 JSON input uses Serde's types. For URL-encoded forms, a field such as `count=2` can decode into an integer and `published=on` into `true`. A string field still receives text. Unsuccessful validation uses the application's JSON errors or Web redirect.
 
+### Authorizing with a policy {#authorizing-with-a-policy}
+
+Use a policy method to authorize the form before validating input. Register the model with `.model::<Post>("post")` on the route. The policy and handler share the resolved model. Policy methods can be synchronous or asynchronous and accept `&User` for signed-in users or `Option<&User>` to decide for guests. Return a boolean, an `Access` decision, or either inside a `Result`. A policy with no route arguments can use `authorize(PostPolicy::create)`.
+
+```rust
+use crate::policies::PostPolicy;
+
+#[openrust::input]
+#[validate(authorize(PostPolicy::update, route("post")))]
+struct UpdatePost {
+    #[validate(required, max_length(255))]
+    title: String,
+}
+```
+
 ### Fields a request may leave out {#fields-a-request-may-leave-out}
 
 Use `Sometimes<T>` for partial updates. If a field is left out, it is `Sometimes::Missing` and its rules are skipped, including `required`. A submitted field is `Sometimes::Present(value)`; its rules run normally.

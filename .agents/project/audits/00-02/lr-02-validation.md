@@ -229,3 +229,13 @@ ForEach 的独占 MySQL 8.4.13 用例通过并清理容器。三语正文、站�
 扁平字段和自定义容器解码的类型诊断仍列为后续对账。
 
 原始证据保存在 `target/tmp/lr02-input-aliases/`。
+
+## 表单的类型化策略授权
+
+固定 Laravel Rust v0.1.3 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 Validation「Authorizing with a policy」、`auth/policy.rs` 和输入宏 `validation/settings.rs`。接通 `#[validate(authorize(PostPolicy::update, route("post")))]`、`Request::can/authorize`、`Authorizable` 和 `Access`。保留原动态 Gate 和授权响应，策略可同步或异步、接收登录用户或可选用户，以及零到三个路由参数。
+
+真实 TCP 经 Guard 和 SQLite 模型绑定验证以下行为。未登录和策略拒绝在输入解码前返回 403，公开原因保留。策略可隐藏记录并返回 404，绑定时找不到记录也返回 404。通过授权后才执行验证并返回 422 或进入处理器。策略与动作读取同一模型实例。另行覆盖允许访客的异步策略和多模型同步策略。
+
+15 项定向测试通过，独占 MySQL 8.4.13 与 SQLite 绑定消费者各复验通过，临时容器已回收。隔离根应用 `./artisan route:list --json` 退出 0。已检查范围格式、目标 Clippy 及宏包全目标严格 Clippy。目标 Clippy 沿用既有三个框架 lint 例外。三语文档内容、构建、策略小节锚点和 12 项浏览器检查通过。
+
+本批策略路由参数使用已显式注册的模型绑定，复用原实例且允许无 Clone 的 Eloquent 模型。固定基线的隐式 `Request::model`／`Bound`、策略声明宏以及依赖隐式模型的动态请求规则仍待对账。证据保存在 `target/tmp/lr02-form-policies/`。

@@ -273,15 +273,24 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 inspect_decode = true;
                 return Ok(());
             }
-            if meta.path.is_ident("anyone") || meta.path.is_ident("authenticated") {
+            let authorization_method = if meta.path.is_ident("anyone") {
+                Some(FormAuthorization::Anyone)
+            } else if meta.path.is_ident("authenticated") {
+                Some(FormAuthorization::Authenticated)
+            } else if meta.path.is_ident("authorize") {
+                Some(FormAuthorization::parse(&meta)?)
+            } else {
+                None
+            };
+            if let Some(method) = authorization_method {
                 if authorization.is_some() {
                     return Err(meta.error("只能声明一种提交授权"));
                 }
-                authorization = Some(meta.path.is_ident("authenticated"));
+                authorization = Some(method);
                 return Ok(());
             }
             if !meta.path.is_ident("form") || form.is_some() {
-                return Err(meta.error("结构体支持 form = \"name\"、anyone 或 authenticated"));
+                return Err(meta.error("结构体支持 form、anyone、authenticated 或 authorize(...)"));
             }
             let value = meta.value()?.parse::<LitStr>()?;
             if value.value().trim().is_empty() {
@@ -501,16 +510,8 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             #(#inspections)*
         }
     });
-    let request_validation = authorization.map(|requires_user| {
-        let authorize = if requires_user {
-            quote! {
-                if request.user(None).await?.is_none() {
-                    return Err(::openrust::http::HttpError::Unauthenticated);
-                }
-            }
-        } else {
-            quote!(let _ = request;)
-        };
+    let request_validation = authorization.map(|method| {
+        let authorize = method.authorize();
         quote! {
             impl #implementation ::openrust::validation::ValidatesRequest for #name #application #constraints {
                 async fn authorize(request: &mut ::openrust::http::Request) -> Result<bool, ::openrust::http::HttpError> {
@@ -587,6 +588,69 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         }
         #request_validation
     })
+}
+
+enum FormAuthorization {
+    Anyone,
+    Authenticated,
+    Policy {
+        method: syn::Path,
+        parameters: Vec<LitStr>,
+    },
+}
+
+impl FormAuthorization {
+    fn parse(meta: &syn::meta::ParseNestedMeta<'_>) -> syn::Result<Self> {
+        let content;
+        syn::parenthesized!(content in meta.input);
+        let method = content.parse()?;
+        let mut parameters = Vec::new();
+        while !content.is_empty() {
+            content.parse::<Token![,]>()?;
+            if content.is_empty() {
+                break;
+            }
+            let route = content.parse::<syn::Ident>()?;
+            if route != "route" || parameters.len() == 3 {
+                return Err(Error::new_spanned(
+                    route,
+                    "策略最多接收三个 route(路由参数名)",
+                ));
+            }
+            let parameter;
+            syn::parenthesized!(parameter in content);
+            parameters.push(parameter.parse::<LitStr>()?);
+            if !parameter.is_empty() {
+                return Err(parameter.error("route 只接收一个参数名称"));
+            }
+        }
+        Ok(Self::Policy { method, parameters })
+    }
+
+    fn authorize(self) -> TokenStream {
+        match self {
+            Self::Anyone => quote!(let _ = request;),
+            Self::Authenticated => quote! {
+                if request.user(None).await?.is_none() {
+                    return Err(::openrust::http::HttpError::Unauthenticated);
+                }
+            },
+            Self::Policy { method, parameters } => {
+                let bindings: Vec<_> = (0..parameters.len())
+                    .map(|index| format_ident!("__policy_model_{index}"))
+                    .collect();
+                let arguments = match bindings.as_slice() {
+                    [] => quote!(()),
+                    [binding] => quote!(&*#binding),
+                    _ => quote!((#(&*#bindings),*)),
+                };
+                quote! {
+                    #(let #bindings = ::openrust::auth::policy_method::route_record(request, #parameters)?;)*
+                    request.authorize(#method, #arguments).await?;
+                }
+            }
+        }
+    }
 }
 
 struct InputMessage {

@@ -80,6 +80,21 @@ JSON 輸入遵循 Serde 的型別。對於 URL 編碼表單，`count=2` 可解�
 
 型別化請求和查詢用 `#[serde(alias = "...")]` 接受別名，仍按宣告欄位執行同一套規則。規則引用使用宣告的輸入名稱，錯誤鍵使用用戶端實際送出的名稱。
 
+### 透過策略授權 {#authorizing-with-a-policy}
+
+表單可以在驗證輸入前呼叫策略方法。請在路由上用 `.model::<Post>("post")` 綁定模型，策略與處理器共享解析出的實例。策略方法可以是同步或非同步函式，接收 `&User` 時要求登入，接收 `Option<&User>` 時可自行判斷訪客權限。可回傳布林值或 `Access`，也可透過 `Result` 回傳兩種結果。策略無需路由參數時可寫 `authorize(PostPolicy::create)`。
+
+```rust
+use crate::policies::PostPolicy;
+
+#[openrust::input]
+#[validate(authorize(PostPolicy::update, route("post")))]
+struct UpdatePost {
+    #[validate(required, max_length(255))]
+    title: String,
+}
+```
+
 ### 請求可以省略的欄位 {#fields-a-request-may-leave-out}
 
 部分更新使用 `Sometimes<T>`。未送出的欄位為 `Sometimes::Missing`，包括 `required` 在內的規則都會略過。送出的欄位為 `Sometimes::Present(value)`，依原本的規則驗證。

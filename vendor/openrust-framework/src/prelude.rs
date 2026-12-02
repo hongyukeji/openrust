@@ -1,5 +1,6 @@
 //! 应用路由和处理器常用的类型与函数。
 
+pub use crate::auth::{Access, Authorizable};
 pub use crate::container::Inject;
 pub use crate::foundation::Application;
 pub use crate::http::{
