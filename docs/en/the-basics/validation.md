@@ -350,7 +350,7 @@ struct UserProfile {
 
 ### Numeric limits and decimal places {#typed-numeric-rules}
 
-Numeric rules use decimal comparisons. `gt`, `gte`, `lt` and `lte` name another field in the same object. `decimal(2)` requires two decimal places and `decimal(2, 4)` accepts a range. Send a decimal as text and receive it as a `String` to retain the submitted trailing zeros. `multiple_of` compares exact decimal values.
+Numeric rules use decimal comparisons. `gt`, `gte`, `lt` and `lte` name another field in the same object. `decimal(2)` requires two decimal places and `decimal(2, 4)` accepts a range. Send a decimal as text and receive it as a `String` to retain the submitted trailing zeros. `multiple_of` compares exact decimal values. JSON floating-point input is rounded to the closest representable `f64` value. An integer field retains its integer precision.
 
 ```rust
 #[openrust::input]

@@ -91,7 +91,7 @@ async fn typed_numeric_rules_distinguish_place_value_over_http() {
         "version": u64::MAX,
         "previous_rating": 1.0,
         "high_rating": 1.0000000000000002,
-        "low_rating": 0.999999999999999,
+        "low_rating": 0.9999999999999999,
         "range": {"minimum": 3, "maximum": 3},
     });
     let form = [
@@ -101,7 +101,7 @@ async fn typed_numeric_rules_distinguish_place_value_over_http() {
         ("version", u64::MAX.to_string()),
         ("previous_rating", "1".into()),
         ("high_rating", "1.0000000000000002".into()),
-        ("low_rating", "0.999999999999999".into()),
+        ("low_rating", "0.9999999999999999".into()),
         ("range[minimum]", "3".into()),
         ("range[maximum]", "3".into()),
     ];

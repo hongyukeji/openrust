@@ -350,7 +350,7 @@ struct UserProfile {
 
 ### 數值範圍與小數位數 {#typed-numeric-rules}
 
-數值規則使用十進位比較。`gt`、`gte`、`lt` 和 `lte` 引用同一物件內的另一欄位。`decimal(2)` 要求兩位小數，`decimal(2, 4)` 接受一個範圍。要保留提交值的尾零，請傳送十進位字串並用 `String` 接收。`multiple_of` 使用精確的十進位值進行比較。
+數值規則使用十進位比較。`gt`、`gte`、`lt` 和 `lte` 引用同一物件內的另一欄位。`decimal(2)` 要求兩位小數，`decimal(2, 4)` 接受一個範圍。要保留提交值的尾零，請傳送十進位字串並用 `String` 接收。`multiple_of` 使用精確的十進位值進行比較。 JSON 浮點輸入使用最接近的可表示 `f64` 值。整數欄位保留整數精度。
 
 ```rust
 #[openrust::input]

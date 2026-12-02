@@ -22,6 +22,17 @@ struct Post {
     title: String,
 }
 
+#[derive(Deserialize, Serialize)]
+struct FloatPayload {
+    below: f64,
+    above: f64,
+    exact: u64,
+}
+
+async fn numbers(Json(input): Json<FloatPayload>) -> Json<FloatPayload> {
+    Json(input)
+}
+
 struct Prefix(&'static str);
 
 async fn typed(
@@ -55,6 +66,7 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/posts/{id}", typed)?;
     router.post("/batch", typed_batch)?;
     router.post("/scalar", scalar)?;
+    router.post("/numbers", numbers)?;
     router.post("/direct", direct)?;
     router.get("/broken", || async { Json(BTreeMap::from([((1, 2), 3)])) })?;
     Ok(())
@@ -188,6 +200,19 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     )
     .await;
     assert_eq!(json_body(&reply), json!({"number": 17}));
+    let values =
+        r#"{"below":0.9999999999999999,"above":1.0000000000000002,"exact":18446744073709551615}"#;
+    let reply = post(address, "/api/numbers", "application/json", values, 200).await;
+    let wire_body = reply.split_once("\r\n\r\n").unwrap().1;
+    assert_eq!(wire_body, values);
+    post(
+        address,
+        "/api/numbers",
+        "application/json",
+        r#"{"below":0,"above":1e400,"exact":1}"#,
+        400,
+    )
+    .await;
     post(address, "/api/batch", "application/json", "{not json", 400).await;
     post(address, "/api/scalar", "application/json", "", 400).await;
     post(
