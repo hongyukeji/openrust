@@ -96,6 +96,30 @@ fn store(
 
 Read the input through the wrapper, inspect the request with `request()`, or modify it with `request_mut()`. `into_parts()` returns the typed input and the borrowed request. Use `HttpFuture` to tie the handler's future to that borrow. In a handler using the Request facade, `Request::validate_input::<T>().await?` and `Request::json_as::<T>().await?` delegate to the current request.
 
+### Returning business validation errors {#adding-errors-after-validation}
+
+Use `invalid!` to return field errors after the input has passed validation. It accepts identifiers, quoted paths such as `"items.0.code"`, or string expressions. Pass a list for several messages on one field.
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[validate(anyone, form = "booking")]
+struct Booking {
+    #[validate(required)]
+    starts_on: String,
+}
+
+async fn book(Valid(input): Valid<Booking>) -> Result<&'static str, HttpError> {
+    if input.starts_on == "taken" {
+        invalid!(starts_on => ["The room is unavailable.", "Choose another day."]);
+    }
+    Ok("Booked")
+}
+```
+
+An API client receives 422 and field errors. A browser with a session returns to the form and sees those errors and the old input. Use `#[validate(form = "booking")]` to name the error bag. A nonempty submitted `_form` value selects a specific form instance and applies to declared rules and later business errors. For explicit error placement, set `ValidationException::for_form`.
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

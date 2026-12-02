@@ -101,6 +101,12 @@ impl<T: ValidatesRequest> DerefMut for ValidRequest<'_, T> {
 }
 
 impl Request {
+    pub(crate) fn validated_form(&self) -> Option<&str> {
+        self.extensions()
+            .get::<ValidatedForm>()
+            .map(|form| form.0.as_str())
+    }
+
     /// 先授权，再从当前请求解码并验证类型声明的输入。
     pub async fn validate_input<T: DeserializeOwned + ValidatesRequest + Send>(
         &mut self,
@@ -109,11 +115,21 @@ impl Request {
             return Err(HttpError::AuthorizationDenied(String::new()));
         }
         let declared = T::declared_rules()?;
+        let mut data = Data::from_request(self).await?;
+        let form = data
+            .as_value()
+            .get("_form")
+            .and_then(serde_json::Value::as_str)
+            .filter(|form| !form.is_empty())
+            .map_or_else(
+                || Cow::Borrowed(T::form()),
+                |form| Cow::Owned(form.to_owned()),
+            );
         if self.is_precognitive() && self.headers().contains_key("precognition-validate-only") {
-            self.validate_with_bag(T::form(), declared).await?;
+            let rules = self.filter_precognitive_rules(declared)?;
+            run(self, data, rules, &form).await?;
             return Err(Precognition::success().throw_response());
         }
-        let mut data = Data::from_request(self).await?;
         let input: Result<T, MessageBag> = decoded_input::decode_request(
             Cow::Borrowed(data.as_value()),
             self.has_json_content_type(),
@@ -134,12 +150,14 @@ impl Request {
                         data.replace(serde_json::Value::Object(values))?;
                     }
                 }
-                run(self, data, rules, T::form()).await?;
+                run(self, data, rules, &form).await?;
                 Precognition::abort(self)?;
+                self.extensions_mut()
+                    .insert(ValidatedForm(form.into_owned()));
                 Ok(input)
             }
             Err(errors) => {
-                let mut output = match run(self, data, declared, T::form()).await {
+                let mut output = match run(self, data, declared, &form).await {
                     Ok(()) => MessageBag::default(),
                     Err(HttpError::Validation(error)) => error.errors().clone(),
                     Err(error) => return Err(error),
@@ -151,13 +169,15 @@ impl Request {
                         }
                     }
                 }
-                let mut error = ValidationException::new(output);
-                error.error_bag(T::form());
+                let error = ValidationException::new(output).for_form(form);
                 Err(HttpError::Validation(Box::new(error)))
             }
         }
     }
 }
+
+#[derive(Clone)]
+struct ValidatedForm(String);
 
 async fn run(
     request: &mut Request,

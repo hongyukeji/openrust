@@ -41,7 +41,9 @@ pub(super) async fn response(
     let bag = input
         .get("_error_bag")
         .and_then(Value::as_str)
-        .unwrap_or_else(|| exception.selected_error_bag())
+        .or_else(|| exception.selected_error_bag())
+        .or_else(|| request.validated_form())
+        .unwrap_or("default")
         .to_owned();
     remove_sensitive(&mut input);
     if let Some(config) = config {

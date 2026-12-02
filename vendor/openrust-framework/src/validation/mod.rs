@@ -11,6 +11,7 @@ mod extensions;
 pub(crate) mod facade;
 mod factory;
 mod form_value;
+mod invalid;
 mod message_catalog;
 mod message_positions;
 mod nested_rules;
@@ -31,6 +32,7 @@ mod validator;
 
 use std::{error::Error, future::Future, pin::Pin};
 
+pub use crate::invalid;
 pub use data::Data;
 pub use database_presence_verifier::DatabasePresenceVerifier;
 #[doc(hidden)]

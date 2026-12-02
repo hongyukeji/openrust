@@ -59,13 +59,19 @@ impl ValidationException {
         self
     }
 
+    /// 显式指定错误所属的表单。
+    pub fn for_form(mut self, name: impl Into<String>) -> Self {
+        self.error_bag(name);
+        self
+    }
+
     pub fn redirect_to(&mut self, path: impl Into<String>) -> &mut Self {
         self.redirect_target = Some(path.into());
         self
     }
 
-    pub(crate) fn selected_error_bag(&self) -> &str {
-        self.error_bag.as_deref().unwrap_or("default")
+    pub(crate) fn selected_error_bag(&self) -> Option<&str> {
+        self.error_bag.as_deref()
     }
 
     pub(crate) fn redirect_target(&self) -> Option<&str> {

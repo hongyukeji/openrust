@@ -96,6 +96,30 @@ fn store(
 
 透過包裝型別讀取輸入，用 `request()` 查看請求，或用 `request_mut()` 修改請求。`into_parts()` 回傳型別化輸入與借用的請求。用 `HttpFuture` 將處理器的非同步執行繫結到此借用。使用 Request 門面的處理器，可用 `Request::validate_input::<T>().await?` 和 `Request::json_as::<T>().await?` 委派目前的請求。
 
+### 回傳業務驗證錯誤 {#adding-errors-after-validation}
+
+輸入通過宣告規則後，用 `invalid!` 回傳業務驗證的欄位錯誤。欄位可寫識別字、`"items.0.code"` 這類路徑或字串運算式。同一欄位有多則訊息時，傳入清單。
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[validate(anyone, form = "booking")]
+struct Booking {
+    #[validate(required)]
+    starts_on: String,
+}
+
+async fn book(Valid(input): Valid<Booking>) -> Result<&'static str, HttpError> {
+    if input.starts_on == "taken" {
+        invalid!(starts_on => ["The room is unavailable.", "Choose another day."]);
+    }
+    Ok("Booked")
+}
+```
+
+API 用戶端會收到 422 和欄位錯誤。有工作階段的瀏覽器會回到表單並顯示錯誤及舊輸入。用 `#[validate(form = "booking")]` 為錯誤袋命名。送出非空的 `_form` 可指定某個表單實例，宣告規則和後續業務錯誤都使用該實例。若需明確指定錯誤位置，用 `ValidationException::for_form`。
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

@@ -96,6 +96,30 @@ fn store(
 
 通过包装类型读取输入，用 `request()` 查看请求，或用 `request_mut()` 修改请求。`into_parts()` 返回类型化输入和借用的请求。用 `HttpFuture` 将处理器的异步执行绑定到该借用。使用 Request 门面的处理器，可用 `Request::validate_input::<T>().await?` 和 `Request::json_as::<T>().await?` 委托当前请求。
 
+### 返回业务验证错误 {#adding-errors-after-validation}
+
+输入通过声明规则后，用 `invalid!` 返回业务校验的字段错误。字段可写标识符、`"items.0.code"` 这样的路径或字符串表达式。同一个字段有多条消息时，传入列表。
+
+```rust
+use openrust::prelude::*;
+
+#[openrust::input]
+#[validate(anyone, form = "booking")]
+struct Booking {
+    #[validate(required)]
+    starts_on: String,
+}
+
+async fn book(Valid(input): Valid<Booking>) -> Result<&'static str, HttpError> {
+    if input.starts_on == "taken" {
+        invalid!(starts_on => ["The room is unavailable.", "Choose another day."]);
+    }
+    Ok("Booked")
+}
+```
+
+API 客户端收到 422 和字段错误。使用会话的浏览器会回到表单并显示错误和旧输入。用 `#[validate(form = "booking")]` 为错误袋命名。提交非空 `_form` 可指定某个表单实例，声明规则和后续业务错误都使用该实例。若需显式指定错误位置，用 `ValidationException::for_form`。
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

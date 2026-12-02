@@ -73,3 +73,15 @@
 实际 TCP 验收了宏生成输入在 `Valid<T>` 中的提交、构造普通 JSON 响应、直接解析未通过声明规则的资料、门面表单解码、默认字段，以及大小写和字面点号错误路径。实际 Artisan 路由列表通过。12 项相关回归通过，含独立验证、类型化 JSON、旧验证和三语 Blade 示例。三语站点正文、构建和 12 项浏览器检查通过。
 
 原始证据保存在 `target/tmp/lr02-input-macro/`。
+
+## 业务验证错误与命名表单
+
+对照固定验证教程的 “Scoping handler errors” 和 “Adding errors after validation”，核对 `crates/http/src/validation/invalid_input.rs` 的 `invalid!`、提交表单名和请求作用域。应用可从 Prelude 或 `validation` 使用 `invalid!`。字段名、路径文字、表达式、列表及重复字段通过原 `MessageBag` 收集并保序。
+
+类型化请求选择非空 `_form`，缺少时使用 `#[validate(form = "...")]`。同一个表单实例用于声明规则错误和成功验证之后的业务错误。成功作用域绑定请求扩展，其他并行请求和后续请求独立。显式 `ValidationException::for_form` 仍可选袋，旧的 `_error_bag` 保持既有最高优先级。复用原重定向、会话闪存、敏感字段移除和 API 错误格式。
+
+真实 TCP 验证规则失败和业务失败均重定向至原页面、命名错误袋和旧输入正确回读、密码不闪存。覆盖提交实例名、显式错误袋、旧覆盖键和普通请求默认袋。API 返回 422，保留同字段多条消息的顺序及嵌套键。实际 Artisan 路由列表通过。最终验证入口、旧请求验证和三语 Blade 示例共 9 项通过。三语站点正文、构建、新锚点和 12 项浏览器检查通过。
+
+独立 `InvalidInput` 类型及其全部 API 后续继续核对。本地的前述响应由既有 `ValidationException` 提供。
+
+原始证据保存在 `target/tmp/lr02-typed-form-errors/`。
