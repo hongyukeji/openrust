@@ -51,3 +51,9 @@ $env:CARGO_PROFILE_TEST_DEBUG = '0'
 py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust-framework --test form_request_unknown_fields --test service_discovery --test precognition_http --jobs 3 -- --skip precognition_does_not_persist_controller_writes_on_mysql_8_4
 py -3 -B tests/build_guard.py --workflow lr-01-health -- py -3 -B tests/mysql_acceptance.py -- cargo test --locked --offline -p openrust-framework --test precognition_http --jobs 3 precognition_does_not_persist_controller_writes_on_mysql_8_4
 ```
+
+## 类型化配置段
+
+从 `8a42f4f9a` 接续。固定上游将 `Section<T>` 用于服务依赖和 HTTP 参数。OpenRust 通过 `ConfigSection::KEY` 将 Serde 类型关联到现行配置仓库。每次解析读取当前应用的配置，缺失和类型不匹配交由现有依赖错误机制处理。上游的配置段派生注册和其他消费入口继续核对。[固定上游源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/config/section.rs)
+
+Windows x64、Rust 1.95.0 下 7 项通过。HTTP 用例同时声明配置段和依赖该配置段的服务，验证两者均得到应用值，并在配置值类型错误时返回 500。既有 Form Request 回归和三语文档检查通过。构建守卫命令为 `py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust-framework --test service_discovery --test form_request_unknown_fields --jobs 3`，日志为 `target/tmp/lr-01/config-section.log`。

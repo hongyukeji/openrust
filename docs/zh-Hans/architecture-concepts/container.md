@@ -38,6 +38,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 处理器可声明一个 `ValidatedFormRequest<F>` 和最多 15 个 `Inject<T>`。表单可放在任意参数位置。路由先验证表单，再按声明顺序解析服务。验证失败或 Precognition 验证成功时，请求在服务解析前结束。
 
+为可通过 Serde 反序列化的类型实现 `openrust::config::ConfigSection`，将 `KEY` 设为配置仓库中的键。服务工厂和异步路由处理器可声明 `Section<T>`，异步路由可同时声明 `Inject<U>`。解析时读取当前应用的配置仓库。配置缺失或无法反序列化时，依赖解析失败。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use openrust::{
+    config::{ConfigSection, Section},
     container::{Inject, bind, singleton},
     contracts::{
         container::{BindingResolutionError, Container as _},
@@ -13,6 +14,19 @@ use openrust::{
 };
 
 struct Word(&'static str);
+#[derive(serde::Deserialize)]
+struct DisplaySettings {
+    prefix: String,
+}
+impl ConfigSection for DisplaySettings {
+    const KEY: &'static str = "display";
+}
+
+#[bind]
+async fn caption(settings: Section<DisplaySettings>) -> Result<Caption, BindingResolutionError> {
+    Ok(Caption(settings.prefix.clone()))
+}
+struct Caption(String);
 struct Label(Arc<Word>);
 trait DisplayLabel: Send + Sync {
     fn label(&self) -> &str;
@@ -57,12 +71,15 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
     let mut app = TestApp::create(|builder| {
         builder
             .with_config(|_, _| {
-                Ok([(
-                    "app".into(),
-                    serde_json::json!({
-                        "locale": "en", "fallback_locale": "en"
-                    }),
-                )]
+                Ok([
+                    (
+                        "app".into(),
+                        serde_json::json!({
+                            "locale": "en", "fallback_locale": "en"
+                        }),
+                    ),
+                    ("display".into(), serde_json::json!({"prefix": "draft"})),
+                ]
                 .into())
             })
             .discover_services(env!("CARGO_CRATE_NAME"))
@@ -76,6 +93,12 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
                 Route::get("/discovery", |page: Inject<Page>| async move {
                     format!("{}:{}", page.label.label(), page.count)
                 })?;
+                Route::get(
+                    "/section",
+                    |settings: Section<DisplaySettings>, caption: Inject<Caption>| async move {
+                        format!("{}:{}", settings.prefix, caption.0)
+                    },
+                )?;
                 Route::get("/trait", |label: Inject<dyn DisplayLabel>| async move {
                     Ok::<_, HttpError>(label.label().to_owned())
                 })?;
@@ -110,6 +133,18 @@ async fn application_discovers_factories_for_http_and_allows_explicit_override()
         .unwrap()
         .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
     fake.assert_reported::<HttpError>();
+    app.get("/api/section")
+        .await
+        .unwrap()
+        .assert_see("draft:draft", false);
+    let repository = app.app().config().unwrap();
+    repository
+        .set("display", serde_json::json!({"prefix":3}))
+        .unwrap();
+    app.get("/api/section")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
 }
 
 #[tokio::test]

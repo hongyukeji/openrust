@@ -38,6 +38,8 @@ An async route handler can receive one or more `Inject<T>` parameters. The route
 
 A handler can combine one `ValidatedFormRequest<F>` and up to 15 `Inject<T>` parameters. The form may appear in any position. The router validates the form first, then resolves services in their declared order. A validation failure or successful Precognition request ends the request before service resolution.
 
+Implement `openrust::config::ConfigSection` for a Serde-deserializable type and set `KEY` to its configuration repository key. Request `Section<T>` from a service factory or an async route handler. An async route can declare both `Section<T>` and `Inject<U>`. Section resolution reads the active application's repository. Missing sections or values that cannot be deserialized fail dependency resolution.
+
 ### Named Bindings and Aliases
 
 Use `bind_named::<T, _>(name, factory)`, `singleton_named::<T, _>(name, factory)` or `instance_named::<T>(name, instance)` for named entries. These are the named forms of the same operations: Rust cannot overload a method by its argument count. `get::<T>(name)` resolves a named entry and checks its output type before invoking the factory. Typed and named entries remain distinct even when their displayed names match.

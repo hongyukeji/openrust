@@ -10,6 +10,8 @@ pub use macros::{ConfigMacro, ConfigMacroArguments, ConfigMacroOutput, ConfigMac
 pub(crate) mod typed;
 pub use key::ConfigKey;
 mod repository;
+mod section;
+pub use section::{ConfigSection, Section};
 
 pub use environment::Environment;
 pub(crate) use environment_file::render_environment;

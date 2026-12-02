@@ -10,7 +10,8 @@ use serde::Serialize;
 use serde_json::{Map, Value};
 
 use crate::{
-    container::{__ServiceDependency as _, Inject},
+    config::{ConfigSection, Section},
+    container::{__ServiceDependency, Inject},
     contracts::container::BindingResolutionError,
     contracts::{routing::Handler, support::Responsable},
     http::{HttpError, HttpFuture, RedirectResponse, Request, Response},
@@ -111,26 +112,31 @@ where
 
 struct InjectedOutputHandler<F, Services>(F, PhantomData<fn() -> Services>);
 
+trait RouteDependency: __ServiceDependency + Send + 'static {}
+
+impl<T: ?Sized + Send + Sync + 'static> RouteDependency for Inject<T> {}
+impl<T: ConfigSection> RouteDependency for Section<T> {}
+
 macro_rules! injected_handlers {
     ($(($($service:ident),+)),+ $(,)?) => {$(
-        impl<Action, Fut, T, $($service),+> IntoRouteHandler<(InjectedResponse, ($(Inject<$service>,)+), Fut, T)> for Action
+        impl<Action, Fut, T, $($service),+> IntoRouteHandler<(InjectedResponse, ($($service,)+), Fut, T)> for Action
         where
-            Action: Fn($(Inject<$service>),+) -> Fut + Send + Sync + 'static,
+            Action: Fn($($service),+) -> Fut + Send + Sync + 'static,
             Fut: Future<Output = T> + Send,
             T: Output,
-            $($service: ?Sized + Send + Sync + 'static),+
+            $($service: RouteDependency),+
         {
             fn into_route_handler(self) -> Arc<dyn Handler> {
-                Arc::new(InjectedOutputHandler::<Action, ($(Inject<$service>,)+)>(self, PhantomData))
+                Arc::new(InjectedOutputHandler::<Action, ($($service,)+)>(self, PhantomData))
             }
         }
 
-        impl<Action, Fut, T, $($service),+> Handler for InjectedOutputHandler<Action, ($(Inject<$service>,)+)>
+        impl<Action, Fut, T, $($service),+> Handler for InjectedOutputHandler<Action, ($($service,)+)>
         where
-            Action: Fn($(Inject<$service>),+) -> Fut + Send + Sync,
+            Action: Fn($($service),+) -> Fut + Send + Sync,
             Fut: Future<Output = T> + Send,
             T: Output,
-            $($service: ?Sized + Send + Sync + 'static),+
+            $($service: RouteDependency),+
         {
             fn handle<'a>(
                 &'a self,
@@ -139,7 +145,7 @@ macro_rules! injected_handlers {
                 Box::pin(async {
                     let output = request.with_container(async {
                         let container = current_container().ok_or(BindingResolutionError::FacadeNotSet)?;
-                        let result = (self.0)($(Inject::<$service>::resolve(&container).await?),+).await;
+                        let result = (self.0)($($service::resolve(&container).await?),+).await;
                         Ok::<_, HttpError>(result)
                     }).await?;
                     output.respond(request).await
