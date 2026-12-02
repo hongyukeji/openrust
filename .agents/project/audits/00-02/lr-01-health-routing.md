@@ -38,3 +38,19 @@ node docs/tests/check_content.mjs
 ```
 
 日志位于 `target/tmp/lr-01/` 的 `routing-config.log`、`routing-skeleton.log`、`routing-smoke.log` 和 `routing-server.log`。健康检查分派顺序、启动失败返回 503、正式关停仍按 LR-01 和 REL-V01 分项验证。
+
+## 健康检查分派
+
+固定 Laravel Rust 为健康路径的 GET 和 HEAD 单独分派，避免业务中间件拦截负载均衡探活。OpenRust 在既有请求路径、代理来源与可信主机校验后直接调用健康处理器，跳过业务中间件及其终止阶段。保留诊断事件、HTML／JSON 协商及预渲染维护状态中的健康路径配置。同路径 POST 和其他路径沿用常规处理链。可信主机校验是与固定上游的兼容差异。
+
+Windows x64、Rust 1.95.0 的 `health_routing` 四项集成测试通过。固定的全局拦截中间件拒绝同路径 POST 与其他路径 GET，探活 GET 和 HEAD 仍返回 200。测试同时核对参数化业务路由不能抢占探活、HEAD 无正文，以及启动发生路由冲突后直接调用 HTTP Kernel 得到 503。根骨架 `health` 测试也通过，覆盖内容协商、HEAD 空正文和两个独立应用的隔离。独立进程启动失败仍由现有启动流程退出，该测试只覆盖直接调用内核的契约。
+
+```powershell
+$env:RUSTUP_TOOLCHAIN = '1.95.0'
+$env:CARGO_PROFILE_TEST_DEBUG = '0'
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust-framework --test health_routing --jobs 3
+py -3 -B tests/build_guard.py --workflow lr-01-health -- cargo test --locked --offline -p openrust --test health --jobs 3
+node docs/tests/check_content.mjs
+```
+
+日志为 `target/tmp/lr-01/health-lifecycle.log` 和 `target/tmp/lr-01/health-skeleton.log`。固定源码与用例见 [Laravel Rust Kernel](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/foundation/kernel.rs) 与 [服务器测试](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/server.rs)。

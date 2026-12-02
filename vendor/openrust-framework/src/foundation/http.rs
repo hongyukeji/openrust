@@ -34,7 +34,9 @@ use axum::body::HttpBody as _;
 use super::{Application, BootstrapError, configuration::Middleware};
 use crate::{
     concurrency::DeferredCallbacks,
-    contracts::{container::Container as _, foundation::Application as _, http},
+    contracts::{
+        container::Container as _, foundation::Application as _, http, routing::Handler as _,
+    },
     http::{
         HttpFuture, Method, Next, Request, RequestParts, Response, ResponseParts, StatusCode,
         middleware::{ValidatePathEncoding, ValidatePostSize},
@@ -436,6 +438,13 @@ impl http::Kernel for Kernel {
                         .clone(),
                 );
                 let head = request.method() == Method::HEAD;
+                let health = matches!(*request.get_real_method(), Method::GET | Method::HEAD)
+                    && self
+                        .application
+                        .shared
+                        .health_path
+                        .get()
+                        .is_some_and(|path| path == request.get_path_info());
                 crate::auth::reset_request(request);
                 #[cfg(feature = "sanctum")]
                 crate::auth::AuthManager::apply_test_identity(request);
@@ -468,6 +477,15 @@ impl http::Kernel for Kernel {
                                 .request_received(events::RequestReceived::new(request))
                                 .await
                             {
+                                Ok(()) if health => {
+                                    match HealthCheck::new(self.application.container_handle())
+                                        .handle(request)
+                                        .await
+                                    {
+                                        Ok(response) => response,
+                                        Err(error) => self.render_exception(request, error).await,
+                                    }
+                                }
                                 Ok(()) => {
                                     Next::new(
                                         &self.middleware.global,
@@ -498,13 +516,15 @@ impl http::Kernel for Kernel {
                 request.exceptions = previous_exceptions;
                 request.api_prefix = previous_api_prefix;
                 let mut middleware = std::mem::take(&mut request.route_terminators);
-                middleware.extend(
-                    self.middleware
-                        .global
-                        .iter()
-                        .filter(|middleware| middleware.terminable().is_some())
-                        .cloned(),
-                );
+                if !health {
+                    middleware.extend(
+                        self.middleware
+                            .global
+                            .iter()
+                            .filter(|middleware| middleware.terminable().is_some())
+                            .cloned(),
+                    );
+                }
                 let extensions = request.extensions_mut();
                 if deferred.is_empty() {
                     extensions.remove::<DeferredCallbacks>();

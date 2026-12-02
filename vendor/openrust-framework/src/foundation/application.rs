@@ -75,7 +75,7 @@ pub(super) struct ApplicationState {
     booting_started: AtomicBool,
     routing: Mutex<Option<Routing>>,
     pub(super) routing_configurator: Mutex<Option<RoutingConfigurator>>,
-    deferred_health_path: OnceLock<String>,
+    pub(super) health_path: OnceLock<String>,
     pub(super) api_prefix: OnceLock<Arc<str>>,
     pub(super) grpc_registrar: Mutex<Option<grpc::Registrar>>,
     package_routes: Mutex<Option<Vec<PackageRoutes>>>,
@@ -632,7 +632,7 @@ impl Application {
             booting_started: AtomicBool::new(false),
             routing: Mutex::new(routing),
             routing_configurator: Mutex::new(None),
-            deferred_health_path: OnceLock::new(),
+            health_path: OnceLock::new(),
             api_prefix: OnceLock::new(),
             grpc_registrar: Mutex::new(None),
             package_routes: Mutex::new(Some(Vec::new())),
@@ -855,10 +855,15 @@ impl Application {
     }
 
     pub(super) fn include_configured_health_path(&self, exceptions: &mut Vec<String>) {
-        if let Some(path) = self.shared.deferred_health_path.get()
-            && !exceptions.contains(path)
-        {
-            exceptions.push(path.clone());
+        if let Some(path) = self.shared.health_path.get() {
+            let path = if path == "/" {
+                "/"
+            } else {
+                path.trim_matches('/')
+            };
+            if !exceptions.iter().any(|exception| exception == path) {
+                exceptions.push(path.to_owned());
+            }
         }
     }
 
@@ -1172,14 +1177,6 @@ impl Application {
         if let Some(configure) = configure {
             let config = self.configuration_repository()?;
             let routing = configure(config.as_ref());
-            if let Some(path) = routing.health_path() {
-                let path = path.trim_matches('/');
-                let path = if path.is_empty() { "/" } else { path };
-                self.shared
-                    .deferred_health_path
-                    .set(path.to_owned())
-                    .expect("健康路径只配置一次");
-            }
             self.shared
                 .command_routes
                 .set(routing.command_routes)
@@ -1262,6 +1259,10 @@ impl Application {
             routes
                 .get(&uri, super::http::HealthCheck::new(self.container_handle()))
                 .map_err(routing_failed)?;
+            self.shared
+                .health_path
+                .set(uri)
+                .expect("健康路径只配置一次");
         }
         let loaded = routes.load_cache(&route_cache_path);
         self.shared

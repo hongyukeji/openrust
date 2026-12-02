@@ -1,6 +1,7 @@
 use openrust::{
-    foundation::{Application, BootstrapError, configuration::Routing},
-    http::{Body, Method},
+    contracts::http::{Kernel as _, Middleware},
+    foundation::{Application, BootstrapError, configuration::Routing, http::Kernel},
+    http::{Body, HttpError, HttpFuture, Method, Next, Request, Response, StatusCode},
     routing::RoutingError,
     support::{
         ProviderResult, ServiceProvider,
@@ -9,6 +10,7 @@ use openrust::{
     testing::TestApp,
 };
 use serde_json::json;
+use std::sync::Arc;
 
 struct PackageHealthRoute;
 
@@ -108,6 +110,19 @@ async fn health_rejects_application_and_package_routes_on_the_same_path() {
             }) if uri == "/up"
         ));
     }
+    let failed = Application::configure(package.root().to_owned())
+        .with_providers(vec![Box::new(PackageHealthRoute)])
+        .with_routing(Routing::default().health("/up"))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(failed);
+    assert!(kernel.bootstrap().await.is_err());
+    let request = http::Request::get("/up").body(Body::empty()).unwrap();
+    let mut request = Request::from(request);
+    assert_eq!(
+        kernel.handle(&mut request).await.status(),
+        StatusCode::SERVICE_UNAVAILABLE
+    );
 }
 
 #[tokio::test]
@@ -141,6 +156,60 @@ async fn health_get_and_head_share_the_path_with_application_post() {
         response.assert_ok();
         if method == Method::POST {
             assert_eq!(response.body(), b"application");
+        }
+    }
+}
+
+struct RejectRequests;
+
+impl Middleware for RejectRequests {
+    fn handle<'a>(
+        &'a self,
+        _: &'a mut Request,
+        _: Next<'a>,
+    ) -> HttpFuture<'a, Result<Response, HttpError>> {
+        Box::pin(async { Ok(Response::empty(StatusCode::FORBIDDEN)) })
+    }
+}
+
+#[tokio::test]
+async fn health_probes_bypass_global_middleware_only_for_get_and_head() {
+    let mut app = TestApp::create(|builder| {
+        builder
+            .with_config(|_, _| {
+                Ok([("app".into(), json!({"locale":"en","fallback_locale":"en"}))].into())
+            })
+            .with_middleware(|middleware| {
+                middleware.prepend(Arc::new(RejectRequests));
+            })
+            .with_routing_config(|_| {
+                Routing::default().health("/ready").web(|| {
+                    Route::get("/{page}", || async { "application" })?;
+                    Ok(())
+                })
+            })
+    })
+    .unwrap();
+    for (method, path, expected) in [
+        (Method::GET, "/ready", StatusCode::OK),
+        (Method::HEAD, "/ready", StatusCode::OK),
+        (Method::POST, "/ready", StatusCode::FORBIDDEN),
+        (Method::GET, "/other", StatusCode::FORBIDDEN),
+    ] {
+        let head = method == Method::HEAD;
+        let request = http::Request::builder()
+            .method(method)
+            .uri(format!("http://example.test{path}"))
+            .header("accept", "application/json")
+            .body(Body::empty())
+            .unwrap();
+        let response = app.call(request).await.unwrap();
+        response.assert_status(expected);
+        if head {
+            assert!(response.body().is_empty());
+        }
+        if expected == StatusCode::OK && !head {
+            assert_eq!(response.body(), br#"{"status":"up"}"#);
         }
     }
 }

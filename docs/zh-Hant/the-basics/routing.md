@@ -109,6 +109,8 @@ Route::static_disk("public")?;
 
 應用程式或擴充套件在同一路徑註冊 GET 或 HEAD 時，應用程式啟動會失敗。請調整健康檢查或衝突路由的路徑。POST 可以使用同一路徑。
 
+健康路徑的 GET 和 HEAD 在通過請求路徑及來源驗證後，直接執行健康檢查。HTTP 核心尚未就緒時，交給核心處理的請求會回傳 503。
+
 ```sh
 curl -i http://localhost:8000/up
 curl -i -H 'Accept: application/json' http://localhost:8000/up

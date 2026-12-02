@@ -109,6 +109,8 @@ Route::static_disk("public")?;
 
 应用或扩展在同一路径注册 GET 或 HEAD 时，应用启动会失败。请调整健康检查或冲突路由的路径。POST 可以使用同一路径。
 
+健康路径的 GET 和 HEAD 在通过请求路径和来源校验后，直接执行健康检查。HTTP 内核尚未就绪时，交给内核处理的请求返回 503。
+
 ```sh
 curl -i http://localhost:8000/up
 curl -i -H 'Accept: application/json' http://localhost:8000/up
