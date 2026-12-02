@@ -403,6 +403,26 @@ struct RegisterDevice {
 }
 ```
 
+### 欄位存在與接受確認 {#typed-presence-rules}
+
+`required` 要求提交非空值，整數可以為零，布林值可以為 false。`present` 要求提交鍵，`missing` 要求省略鍵，`filled` 要求已提交的選用鍵有值。`prohibited` 只接受空值或省略。`accepted` 和 `declined` 驗證核取方塊。HTML 表單會省略未勾選的核取方塊，可用 Serde 預設值接收選用布林欄位。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct RegisterTerms {
+    #[serde(default)]
+    #[validate(accepted)]
+    terms: bool,
+    #[serde(default)]
+    newsletter: bool,
+    #[validate(present)]
+    memo: Option<String>,
+    #[validate(filled)]
+    nickname: Option<String>,
+}
+```
+
 ## 驗證傳入請求 {#validating-incoming-requests}
 
 在處理器中直接呼叫 `request.validate(rules).await?`。它使用應用程式驗證器和目前請求，只傳回通過驗證的輸入。失敗走正常的 JSON 422 或 Web 重新導向／Session 錯誤管線。

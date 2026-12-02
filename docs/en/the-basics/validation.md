@@ -403,6 +403,26 @@ struct RegisterDevice {
 }
 ```
 
+### Presence and acceptance {#typed-presence-rules}
+
+Use `required` for a submitted value that cannot be empty. A required integer can be zero and a required boolean can be false. Use `present` when a client must include the key, `missing` when it must omit the key, and `filled` when an optional key must have a value if supplied. Use `prohibited` to accept only an empty or omitted value. `accepted` and `declined` check checkbox values. An unchecked HTML checkbox is omitted, so give optional boolean fields a Serde default.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct RegisterTerms {
+    #[serde(default)]
+    #[validate(accepted)]
+    terms: bool,
+    #[serde(default)]
+    newsletter: bool,
+    #[validate(present)]
+    memo: Option<String>,
+    #[validate(filled)]
+    nickname: Option<String>,
+}
+```
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

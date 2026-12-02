@@ -754,6 +754,9 @@ fn declared_rule(
         | "ascii" | "lowercase" | "uppercase" => {
             quote!(::openrust::validation::Rule::#rule())
         }
+        "accepted" | "declined" | "filled" | "missing" | "prohibited" => {
+            quote!(::openrust::validation::Rule::#rule())
+        }
         "ulid" | "ipv4" | "ipv6" | "mac_address" | "hex_color" | "json" | "base64" => {
             quote!(::openrust::validation::Rule::#rule())
         }
