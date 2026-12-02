@@ -121,6 +121,7 @@ mod acceptance {
         }
     }
 
+    struct WorkerRoot(PathBuf);
     struct Probe(PathBuf, bool);
     impl JobHandler for Probe {
         fn unique_job(&self, payload: &Payload) -> Option<UniqueJob> {
@@ -153,6 +154,10 @@ mod acceptance {
             payload: &'a Payload,
         ) -> QueueFuture<'a, QueueResult<()>> {
             Box::pin(async move {
+                let root = openrust::resolve::<WorkerRoot>()
+                    .await
+                    .map_err(QueueError::execution)?;
+                assert_eq!(root.0, self.0);
                 let kind = payload.data().as_str().unwrap_or_else(|| {
                     assert_eq!(payload.data()["body"].as_str().unwrap().len(), 1024 * 1024);
                     "sqs-overflow"
@@ -203,6 +208,7 @@ mod acceptance {
                     | "maintenance-probe"
                     | "callback-follow-up"
                     | "runtime-next"
+                    | "isolated-scope-probe"
                     | "bus-now"
                     | "bus-sync"
                     | "bus-after-response"
@@ -580,6 +586,12 @@ mod acceptance {
 
     struct Provider(PathBuf);
     impl ServiceProvider for Provider {
+        fn register<'a>(&'a mut self, app: &'a Application) -> HttpFuture<'a, ProviderResult> {
+            Box::pin(app.register_services(move |services| {
+                services.instance(WorkerRoot(self.0.clone()));
+            }))
+        }
+
         fn boot<'a>(&'a mut self, _: &'a Application) -> HttpFuture<'a, ProviderResult> {
             Box::pin(async move {
                 Queue::manager()?.register_deduplicator("chain-fifo", |body, url| {
@@ -3126,6 +3138,32 @@ mod acceptance {
             .unwrap();
         let manager = app.container().make::<QueueManager>().unwrap();
         let queue = manager.connection(None).unwrap();
+        if std::env::var_os("TEST_CONTAINER_SCOPE_ONLY").is_some() {
+            verify_bus_dispatch(&root.0).await;
+            manager
+                .dispatch(
+                    Payload::new("hard-timeout-probe", "isolated-scope-probe")
+                        .unwrap()
+                        .with_options(JobOptions {
+                            hard_timeout: true,
+                            timeout: Some(Duration::from_secs(10)),
+                            ..Default::default()
+                        }),
+                    DispatchOptions::default(),
+                    None,
+                )
+                .await
+                .unwrap();
+            let (status, lines) = artisan(&root.0, &["--once"], false).await;
+            assert_eq!(status, Some(0), "{lines:?}");
+            assert!(
+                lines.iter().any(|line| line["status"] == "success"),
+                "{lines:?}"
+            );
+            assert!(root.0.join("isolated-scope-probe.pid").is_file());
+            eprintln!("Worker and isolated worker container resolution passed on {backend}");
+            return;
+        }
         if let Ok(destination) = std::env::var("TEST_SQS_FIFO_CHAIN_URL") {
             if backend == "sqlite" {
                 request_probe(&root.0, "/external-chain/sqs-fifo").await;

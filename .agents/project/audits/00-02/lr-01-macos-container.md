@@ -44,3 +44,9 @@
 固定上游 `Registrar::discover` 同时接入服务、监听器、命令和调度。当前服务发现仍用 `ApplicationBuilder::discover_services`，事件使用独立编译清单，命令和调度沿用各自注册入口。上游 Registrar 的子系统配置访问器、跨子系统发现入口尚未统一，按后续对应领域核对。已有消费者记录见 [应用服务注册](lr-01-container-registration.md)、[服务发现](lr-01-service-discovery.md) 和 [套件发现](lr-01-package-discovery.md)。
 
 `container_registrar` 两项从独立集成测试 crate 运行。实际 HTTP Kernel 和 Artisan 命令均调用 Registrar 注册的服务。另验证同一应用的共享单例、瞬态工厂、trait 对象、两应用配置隔离及未绑定依赖错误。应用解析三项、容器生命周期七项、服务发现和冲突三项额外通过。定向 Clippy 沿用前三个基线排除，范围格式和三语浏览器检查通过。证据为 `target/tmp/lr01-p1-registrar/test-v3.log` 与 `docs.log`。
+
+## Worker 实际作用域
+
+在 `e42f580af` 的独立应用快照运行 `TEST_CONTAINER_SCOPE_ONLY=1 cargo test --offline --locked -p openrust --test queue_hard_timeout`。测试 Provider 通过 Registrar 注册当前应用根目录。实际 HTTP Bus 消费者、SQLite 上的 `queue:work` 和硬隔离作业执行器都用 `openrust::resolve::<WorkerRoot>()` 读取注册结果，并与该处理器所属的应用根目录逐次比对。两个 Worker 模式正常结束，已执行作业的进程标记存在。定向 Clippy 与范围格式检查通过。
+
+完整 Worker 用例在本批候选及未修改的 `e42f580af` 均停在同一个失败记录旧断言。实际记录为 `queue job execution failed: original probe error`，旧断言期望无源错误的文本。该队列诊断差异不计为 Worker 套件通过，另依队列批次复核；本批明确验证容器与作用域。原始证据为 `target/tmp/lr01-p1-worker/{worker.log,worker-scope.log,baseline-full.log}`。
