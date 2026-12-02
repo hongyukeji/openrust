@@ -39,6 +39,9 @@ pub trait Validate {
 
 #[doc(hidden)]
 pub mod __private {
+    pub use super::super::nested_input::{
+        FieldInput, NestedInput, ScalarField, StructuredField, nested_rule,
+    };
     pub use serde;
     pub use serde::Serialize;
     pub use serde_json::Map;
@@ -49,5 +52,9 @@ pub mod __private {
         serde_json::to_value(value).map_err(|source| ValidationError::Execution {
             source: Box::new(source),
         })
+    }
+
+    pub fn data_value(data: super::super::Data) -> Value {
+        data.into_parts().0
     }
 }

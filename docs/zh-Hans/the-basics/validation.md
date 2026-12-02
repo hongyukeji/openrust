@@ -22,7 +22,7 @@ async fn check(post: &ImportedPost) -> ValidationResult<()> {
 
 规则按声明顺序执行。`min_length` 和 `max_length` 按 Unicode 字符计算文本长度。`Option::None` 表示字段缺失，`required` 会拒绝该字段。应用内使用已注册的验证器，可通过 `#[validate(rule(表达式))]` 使用扩展规则。独立调用使用内置验证器。用 `#[validate(form = "post")]` 指定错误袋名称。
 
-派生宏默认使用 Rust 字段名，也支持 Serde 输入重命名。每个字段须实现 `Serialize`。示例中的记录本身只需派生 `Validate`。
+派生宏默认使用 Rust 字段名，也支持 Serde 输入重命名。普通字段须实现 `Serialize`，嵌套输入类型使用自己的结构体投影。示例中的记录本身只需派生 `Validate`。
 
 ## 手动创建验证器
 
@@ -161,6 +161,27 @@ async fn book(Valid(input): Valid<Booking>) -> Result<&'static str, HttpError> {
 API 客户端收到 422 和字段错误。使用会话的浏览器会回到表单并显示错误和旧输入。用 `#[validate(form = "booking")]` 为错误袋命名。提交非空 `_form` 可指定某个表单实例，声明规则和后续业务错误都使用该实例。若需显式指定错误位置，用 `ValidationException::for_form`。
 
 需要先汇总多条错误时，从 `openrust::validation` 引入 `InvalidInput`，对每个问题调用 `add(field, message)`。有错误时用 `Err(errors.into())` 返回。要跳转到指定位置，可返回 `Redirect::to("/cart").with_errors(errors)`。两种方式都可以用 `errors.for_form("booking")` 指定错误袋。
+
+### 嵌套输入对象 {#nested-objects}
+
+为每个嵌套对象定义自己的 `#[openrust::input]` 类型。外层输入也会执行嵌套对象的规则，包括列表和映射中的对象。只有接收请求的外层类型需要声明提交授权。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct StoreOrder {
+    shipping: Address,
+    billing: Option<Address>,
+}
+
+#[openrust::input]
+struct Address {
+    #[validate(required, max_length(255))]
+    city: String,
+}
+```
+
+客户端可提交 JSON 对象，表单可用 `shipping[city]` 这样的名称。验证错误会带位置，例如 `shipping.city`、`items.1.label` 或 `titles.fr.label`。省略可选对象时不会执行其子字段规则。
 
 ## 验证传入请求 {#validating-incoming-requests}
 

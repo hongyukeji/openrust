@@ -14,6 +14,7 @@ mod form_value;
 mod invalid;
 mod message_catalog;
 mod message_positions;
+mod nested_input;
 mod nested_rules;
 mod parsed;
 mod path;

@@ -134,18 +134,7 @@ impl Request {
             Ok(input) => {
                 let rules = input.rules(self, declared).await?;
                 // 规则读取已解码的已提交字段，同时保留确认字段等辅助输入及缺失语义。
-                if let Some(submitted) = data.as_value().as_object() {
-                    let projection = input.validation_data()?;
-                    if let Some(fields) = projection.as_value().as_object() {
-                        let mut values = submitted.clone();
-                        for (key, value) in fields {
-                            if let Some(submitted) = values.get_mut(key) {
-                                *submitted = value.clone();
-                            }
-                        }
-                        data.replace(serde_json::Value::Object(values))?;
-                    }
-                }
+                data.overlay_projection(input.validation_data()?)?;
                 run(self, data, rules, &form).await?;
                 Precognition::abort(self)?;
                 self.extensions_mut()

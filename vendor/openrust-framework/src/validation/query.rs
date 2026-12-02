@@ -144,16 +144,9 @@ fn project_query<T: QueryInput>(
     decoded: &T,
     values: &Map<String, Value>,
 ) -> super::ValidationResult<Data> {
-    let projection = decoded.validation_data()?;
-    let mut values = values.clone();
-    if let Some(fields) = projection.as_value().as_object() {
-        for (key, value) in fields {
-            if let Some(submitted) = values.get_mut(key) {
-                *submitted = value.clone();
-            }
-        }
-    }
-    Data::new(Value::Object(values))
+    let mut data = Data::new(Value::Object(values.clone()))?;
+    data.overlay_projection(decoded.validation_data()?)?;
+    Ok(data)
 }
 
 fn query_rules(

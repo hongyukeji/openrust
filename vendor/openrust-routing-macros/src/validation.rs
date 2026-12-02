@@ -276,19 +276,38 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
         })?;
     }
     let mut generics = input.generics.clone();
+    let generic_names: Vec<_> = input
+        .generics
+        .params
+        .iter()
+        .map(|parameter| match parameter {
+            syn::GenericParam::Lifetime(parameter) => &parameter.lifetime.ident,
+            syn::GenericParam::Type(parameter) => &parameter.ident,
+            syn::GenericParam::Const(parameter) => &parameter.ident,
+        })
+        .collect();
     let rename_all = input_name(&input.attrs, "rename_all")?;
     let mut rules = Vec::new();
     let mut data = Vec::new();
     for field in &fields.named {
         let ident = field.ident.as_ref().expect("named struct field");
         let name = decoded_field_name(field, rename_all.as_ref())?;
+        let ty = &field.ty;
         let mut declared = Vec::new();
         let sometimes = first_generic(&field.ty, "Sometimes");
+        let mut nested = false;
         for attr in field
             .attrs
             .iter()
             .filter(|attr| attr.path().is_ident("validate"))
         {
+            if matches!(attr.meta, Meta::Path(_)) {
+                if nested {
+                    return Err(Error::new_spanned(attr, "只需声明一次嵌套验证"));
+                }
+                nested = true;
+                continue;
+            }
             let count = declared.len();
             attr.parse_nested_meta(|meta| {
                 let rule = meta.path.get_ident().ok_or_else(|| meta.error("规则需要名称"))?;
@@ -319,26 +338,50 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 return Err(Error::new_spanned(attr, "请为字段声明验证规则"));
             }
         }
-        if !declared.is_empty() {
-            let skip_missing =
-                sometimes.map(|_| quote!(::openrust::validation::Rule::sometimes(),));
-            let nullable = (is_optional(&field.ty) || sometimes.is_some_and(is_optional))
-                .then(|| quote!(::openrust::validation::Rule::nullable(),));
-            let mut field_path = String::new();
-            for character in name.chars() {
-                if matches!(character, '.' | '*' | '\\') {
-                    field_path.push('\\');
-                }
-                field_path.push(character);
+        let projected = if nested {
+            generics.make_where_clause().predicates.push(parse_quote!(
+                #ty: ::openrust::validation::__private::NestedInput
+            ));
+            quote!(::openrust::validation::__private::NestedInput::nested_value(&self.#ident)?)
+        } else {
+            if mentions_generic(quote!(#ty), &generic_names) {
+                generics.make_where_clause().predicates.push(parse_quote!(
+                    #ty: ::openrust::validation::__private::Serialize
+                ));
             }
-            rules.push(quote!(let rules = rules.field(#field_path, [#skip_missing #nullable #(#declared),*])?;));
+            quote!((&::openrust::validation::__private::FieldInput::<#ty>::NEW).field_value(&self.#ident)?)
+        };
+        let nullable = (is_optional(&field.ty) || sometimes.is_some_and(is_optional))
+            .then(|| quote!(::openrust::validation::Rule::nullable(),));
+        let skip_missing = sometimes.map(|_| quote!(::openrust::validation::Rule::sometimes(),));
+        let child = if nested {
+            quote!(Some(::openrust::validation::__private::nested_rule::<#ty>()))
+        } else {
+            quote!((&::openrust::validation::__private::FieldInput::<#ty>::NEW).child_rule())
+        };
+        let mut field_path = String::new();
+        for character in name.chars() {
+            if matches!(character, '.' | '*' | '\\') {
+                field_path.push('\\');
+            }
+            field_path.push(character);
         }
-        let ty = &field.ty;
-        generics.make_where_clause().predicates.push(parse_quote!(
-            #ty: ::openrust::validation::__private::Serialize
-        ));
+        rules.push(quote! {
+            let rules = {
+                let child = #child;
+                let field_rules = [#(#declared),*];
+                if child.is_some() || !field_rules.is_empty() {
+                    let flags = [#skip_missing #nullable];
+                    rules.field(#field_path, flags.into_iter().chain(field_rules).chain(child))?
+                } else {
+                    rules
+                }
+            };
+        });
         let insert = quote! {
-            data.insert(#name.to_owned(), ::openrust::validation::__private::field_value(&self.#ident)?);
+            if let Some(value) = #projected {
+                data.insert(#name.to_owned(), value);
+            }
         };
         // 可选字段的 None 表示缺失，其他类型仍可投影为明确的 null。
         data.push(if sometimes.is_some() {
@@ -374,6 +417,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     Ok(quote! {
         impl #implementation ::openrust::validation::Validate for #name #application #constraints {
             fn declared_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {
+                use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
                 let rules = ::openrust::validation::RuleSet::new();
                 #(#rules)*
                 Ok(rules)
@@ -382,12 +426,31 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             #form
 
             fn validation_data(&self) -> ::openrust::validation::ValidationResult<::openrust::validation::Data> {
+                use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
                 let mut data = ::openrust::validation::__private::Map::new();
                 #(#data)*
                 ::openrust::validation::Data::new(::openrust::validation::Value::Object(data))
             }
         }
+        impl #implementation ::openrust::validation::__private::NestedInput for #name #application #constraints {
+            fn nested_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {
+                <Self as ::openrust::validation::Validate>::declared_rules()
+            }
+
+            fn nested_value(&self) -> ::openrust::validation::ValidationResult<::core::option::Option<::openrust::validation::Value>> {
+                let data = <Self as ::openrust::validation::Validate>::validation_data(self)?;
+                Ok(Some(::openrust::validation::__private::data_value(data)))
+            }
+        }
         #request_validation
+    })
+}
+
+fn mentions_generic(tokens: TokenStream, names: &[&syn::Ident]) -> bool {
+    tokens.into_iter().any(|token| match token {
+        proc_macro2::TokenTree::Ident(ident) => names.contains(&&ident),
+        proc_macro2::TokenTree::Group(group) => mentions_generic(group.stream(), names),
+        _ => false,
     })
 }
 

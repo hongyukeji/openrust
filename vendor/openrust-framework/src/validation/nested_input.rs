@@ -1,0 +1,134 @@
+use std::{
+    collections::{BTreeMap, HashMap},
+    marker::PhantomData,
+};
+
+use indexmap::IndexMap;
+use serde::Serialize;
+
+use super::{Rule, RuleSet, Sometimes, ValidationResult, Value};
+
+/// 供派生结构体和容器提供子字段规则及投影。
+pub trait NestedInput {
+    fn nested_rules() -> ValidationResult<RuleSet>;
+    fn nested_value(&self) -> ValidationResult<Option<Value>>;
+}
+
+pub fn nested_rule<T: NestedInput>() -> Rule {
+    Rule::for_each(|value, _| {
+        if value.is_some_and(|value| value.is_object() || value.is_array()) {
+            T::nested_rules()
+        } else {
+            Ok(RuleSet::new())
+        }
+    })
+    .into()
+}
+
+impl<T: NestedInput> NestedInput for Option<T> {
+    fn nested_rules() -> ValidationResult<RuleSet> {
+        T::nested_rules()
+    }
+
+    fn nested_value(&self) -> ValidationResult<Option<Value>> {
+        match self {
+            Some(value) => value.nested_value(),
+            None => Ok(Some(Value::Null)),
+        }
+    }
+}
+
+impl<T: NestedInput> NestedInput for Sometimes<T> {
+    fn nested_rules() -> ValidationResult<RuleSet> {
+        T::nested_rules()
+    }
+
+    fn nested_value(&self) -> ValidationResult<Option<Value>> {
+        self.present().map_or(Ok(None), NestedInput::nested_value)
+    }
+}
+
+impl<T: NestedInput> NestedInput for Box<T> {
+    fn nested_rules() -> ValidationResult<RuleSet> {
+        T::nested_rules()
+    }
+
+    fn nested_value(&self) -> ValidationResult<Option<Value>> {
+        self.as_ref().nested_value()
+    }
+}
+
+fn item_rules<T: NestedInput>() -> ValidationResult<RuleSet> {
+    RuleSet::new().field("*", [nested_rule::<T>()])
+}
+
+impl<T: NestedInput> NestedInput for Vec<T> {
+    fn nested_rules() -> ValidationResult<RuleSet> {
+        item_rules::<T>()
+    }
+
+    fn nested_value(&self) -> ValidationResult<Option<Value>> {
+        let values = self
+            .iter()
+            .map(|value| value.nested_value().map(Option::unwrap_or_default))
+            .collect::<ValidationResult<_>>()?;
+        Ok(Some(Value::Array(values)))
+    }
+}
+
+macro_rules! nested_map_values {
+    ($(($map:ident $(, $hasher:ident)?)),+ $(,)?) => {$(
+        impl<T: NestedInput $(, $hasher)?> NestedInput for $map<String, T $(, $hasher)?> {
+            fn nested_rules() -> ValidationResult<RuleSet> {
+                item_rules::<T>()
+            }
+
+            fn nested_value(&self) -> ValidationResult<Option<Value>> {
+                let values = self.iter()
+                    .map(|(key, value)| value.nested_value().map(|value| (key.clone(), value.unwrap_or_default())))
+                    .collect::<ValidationResult<_>>()?;
+                Ok(Some(Value::Object(values)))
+            }
+        }
+    )+};
+}
+
+nested_map_values!((BTreeMap), (HashMap, S), (IndexMap, S));
+
+pub struct FieldInput<T>(PhantomData<fn() -> T>);
+
+impl<T> FieldInput<T> {
+    pub const NEW: Self = Self(PhantomData);
+}
+
+/// 派生宏优先使用具备子字段规则的类型。
+pub trait StructuredField<T> {
+    fn child_rule(&self) -> Option<Rule>;
+    fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
+}
+
+impl<T: NestedInput> StructuredField<T> for FieldInput<T> {
+    fn child_rule(&self) -> Option<Rule> {
+        Some(nested_rule::<T>())
+    }
+
+    fn field_value(&self, value: &T) -> ValidationResult<Option<Value>> {
+        value.nested_value()
+    }
+}
+
+/// 普通可序列化字段继续使用既有投影。
+pub trait ScalarField<T> {
+    fn child_rule(&self) -> Option<Rule>;
+    fn field_value(&self, value: &T) -> ValidationResult<Option<Value>>;
+}
+
+impl<T: Serialize> ScalarField<T> for &FieldInput<T> {
+    fn child_rule(&self) -> Option<Rule> {
+        None
+    }
+
+    fn field_value(&self, value: &T) -> ValidationResult<Option<Value>> {
+        super::__private::field_value(value).map(Some)
+    }
+}

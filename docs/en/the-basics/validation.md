@@ -22,7 +22,7 @@ async fn check(post: &ImportedPost) -> ValidationResult<()> {
 
 Rules run in declaration order. `min_length` and `max_length` count Unicode characters in text. An `Option::None` field is absent, so `required` rejects it. In an application, validation uses the registered validator and its rules, including extensions supplied with `#[validate(rule(expression))]`. Standalone calls use the built-in validator. `#[validate(form = "post")]` names the error bag.
 
-The derive uses Rust field names by default. Serde input renaming also applies to the projected values. Each field must implement `Serialize`. The record itself needs only `Validate` for this example.
+The derive uses Rust field names by default. Serde input renaming also applies to the projected values. Ordinary fields implement `Serialize`. Nested input types use their own struct projection. The record itself needs only `Validate` for this example.
 
 ## Manually Creating Validators
 
@@ -161,6 +161,27 @@ async fn book(Valid(input): Valid<Booking>) -> Result<&'static str, HttpError> {
 An API client receives 422 and field errors. A browser with a session returns to the form and sees those errors and the old input. Use `#[validate(form = "booking")]` to name the error bag. A nonempty submitted `_form` value selects a specific form instance and applies to declared rules and later business errors. For explicit error placement, set `ValidationException::for_form`.
 
 To collect errors before returning, create an `InvalidInput` from `openrust::validation`, call `add(field, message)` for each problem, then return `Err(errors.into())` when it contains messages. For a specific destination, return `Redirect::to("/cart").with_errors(errors)`. Use `errors.for_form("booking")` to choose an explicit bag for either path.
+
+### Nested input objects {#nested-objects}
+
+Give each nested object its own `#[openrust::input]` type. The containing input also uses the rules on a nested object, including objects inside lists and maps. Only the outer request type declares submission authorization.
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct StoreOrder {
+    shipping: Address,
+    billing: Option<Address>,
+}
+
+#[openrust::input]
+struct Address {
+    #[validate(required, max_length(255))]
+    city: String,
+}
+```
+
+Clients can submit JSON objects or use bracketed form names such as `shipping[city]`. Validation errors include their location, for example `shipping.city`, `items.1.label`, or `titles.fr.label`. An omitted optional object does not run its child rules.
 
 ## Validating incoming requests {#validating-incoming-requests}
 

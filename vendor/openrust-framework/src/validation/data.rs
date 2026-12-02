@@ -69,6 +69,33 @@ impl Data {
         Ok(())
     }
 
+    pub(super) fn overlay_projection(&mut self, projection: Data) -> ValidationResult<()> {
+        fn merge(raw: &mut Value, projected: Value) {
+            match (raw, projected) {
+                (Value::Object(raw), Value::Object(projected)) => {
+                    for (key, value) in projected {
+                        if let Some(submitted) = raw.get_mut(&key) {
+                            merge(submitted, value);
+                        }
+                    }
+                }
+                (Value::Array(raw), Value::Array(projected)) if raw.len() == projected.len() => {
+                    for (submitted, value) in raw.iter_mut().zip(projected) {
+                        merge(submitted, value);
+                    }
+                }
+                (raw, projected) => *raw = projected,
+            }
+        }
+        if !(self.input.is_object() && projection.input.is_object()) {
+            return Ok(());
+        }
+        // 保留未投影的原始值，如嵌套对象中的确认字段。
+        let mut updated = self.input.clone();
+        merge(&mut updated, projection.input);
+        self.replace(updated)
+    }
+
     /// 排除字段时同步移除上传文件及其形状，避免再次合并恢复已排除的数据。
     pub(super) fn forget(&mut self, attribute: &str) -> ValidationResult<()> {
         let segments = path::parse(attribute)?;

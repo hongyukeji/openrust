@@ -22,7 +22,7 @@ async fn check(post: &ImportedPost) -> ValidationResult<()> {
 
 規則依宣告順序執行。`min_length` 和 `max_length` 依 Unicode 字元計算文字長度。`Option::None` 表示欄位缺失，`required` 會拒絕該欄位。應用程式內使用已註冊的驗證器，可透過 `#[validate(rule(運算式))]` 使用擴充規則。獨立呼叫使用內建驗證器。用 `#[validate(form = "post")]` 指定錯誤袋名稱。
 
-衍生巨集預設使用 Rust 欄位名稱，也支援 Serde 輸入重新命名。每個欄位須實作 `Serialize`。範例中的記錄本身只需衍生 `Validate`。
+衍生巨集預設使用 Rust 欄位名稱，也支援 Serde 輸入重新命名。一般欄位須實作 `Serialize`，巢狀輸入型別使用自己的結構體投影。範例中的記錄本身只需衍生 `Validate`。
 
 ## 手動建立驗證器
 
@@ -161,6 +161,27 @@ async fn book(Valid(input): Valid<Booking>) -> Result<&'static str, HttpError> {
 API 用戶端會收到 422 和欄位錯誤。有工作階段的瀏覽器會回到表單並顯示錯誤及舊輸入。用 `#[validate(form = "booking")]` 為錯誤袋命名。送出非空的 `_form` 可指定某個表單實例，宣告規則和後續業務錯誤都使用該實例。若需明確指定錯誤位置，用 `ValidationException::for_form`。
 
 需要先收集多則錯誤時，從 `openrust::validation` 匯入 `InvalidInput`，對每個問題呼叫 `add(field, message)`。有錯誤時用 `Err(errors.into())` 回傳。要跳轉至指定位置，可回傳 `Redirect::to("/cart").with_errors(errors)`。兩種方式皆可用 `errors.for_form("booking")` 指定錯誤袋。
+
+### 巢狀輸入物件 {#nested-objects}
+
+為每個巢狀物件定義自己的 `#[openrust::input]` 型別。外層輸入也會執行巢狀物件的規則，包括清單及映射中的物件。只有接收請求的外層型別需要宣告提交授權。
+
+```rust
+#[openrust::input]
+#[validate(anyone)]
+struct StoreOrder {
+    shipping: Address,
+    billing: Option<Address>,
+}
+
+#[openrust::input]
+struct Address {
+    #[validate(required, max_length(255))]
+    city: String,
+}
+```
+
+用戶端可送出 JSON 物件，表單可用 `shipping[city]` 這類名稱。驗證錯誤會附上位置，例如 `shipping.city`、`items.1.label` 或 `titles.fr.label`。省略選用物件時不會執行其子欄位規則。
 
 ## 驗證傳入請求 {#validating-incoming-requests}
 
