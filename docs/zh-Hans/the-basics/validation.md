@@ -423,6 +423,21 @@ struct RegisterTerms {
 }
 ```
 
+### 引用其他字段 {#typed-rule-field-references}
+
+在比较规则中可写 Rust 字段名或点号连接的 Rust 字段路径。输入宏检查字段是否存在，并解析为 Serde 名称。带引号的字符串直接表示序列化路径。列表中的每个对象分别解析自己的引用。
+
+```rust
+#[openrust::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+struct QuantityRange {
+    min_units: u64,
+    #[validate(gte(min_units))]
+    max_units: u64,
+}
+```
+
 ## 验证传入请求 {#validating-incoming-requests}
 
 在处理器中直接调用 `request.validate(rules).await?`。它使用应用验证器和当前请求，只返回通过验证的输入。失败走正常的 JSON 422 或 Web 重定向／Session 错误管线。

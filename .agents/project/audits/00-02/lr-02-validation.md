@@ -291,3 +291,11 @@ MySQL 8.4.13 真实 HTTP 写连接复验通过，容器已回收。隔离根应�
 对照固定 Laravel Rust v0.1.3 Validation「Presence and acceptance」与规则调度。补齐 `#[validate(filled, missing, prohibited, accepted, declined)]` 的声明入口，复用已验证的内置构造器和存在规则调度。`required`、`present` 沿用原入口。真实 HTTP 覆盖未提交、显式 null、空字符串、必填 0／false、选中与未选中复选框。隐式失败阻止同字段后继规则，`prohibited` 与后继格式失败分别报告。JSON 仍按声明的 Serde 类型解码，标量接受规则本身沿用现有语义。
 
 57 项相关回归通过，含三语示例直接编译运行 3 项、原固定 PHP 调度与旧 HTTP 消费者。实际 MySQL 8.4.13 数据库验证写连接通过并回收容器。隔离 Artisan 路由列表、范围格式、目标 Clippy（既有基线例外）、宏包严格 Clippy、三语正文、站点构建和 12 项浏览器检查通过。依赖字段的条件及按 Rust 字段名解析序列化路径继续核对。证据位于 `target/tmp/lr02-presence-rules/`。
+
+## 类型化规则字段引用
+
+对照固定 Laravel Rust v0.1.3 Validation「Conditional rules」的同对象字段引用及宏的 `FieldNav`。关系、数值和时间比较规则可直接引用 Rust 字段。宏生成类型化导航，检查路径每一段，并按 Serde 输入名构造路径，对点、星号和反斜杠转义。导航支持 `Option`、`Box` 和 `Sometimes`。动态规则及声明中显式传入的字符串仍采用序列化字段路径。类型导航生成方法带有内部前缀，规避与 Rust 关键字冲突，编译器诊断仍指向出错的路径段。条件规则所用的入口另行核对。
+
+真实 TCP 请求验证 JSON、表单、别名、驼峰、包含字面点号的 Serde 名、`Option<Box<Address>>`、列表对象内独立引用及准确的 422 字段。独立 Cargo 负例在 `address.contry` 的路径段报 E0599，拒绝拼错字段。最终快照 35 项测试通过，其中三语示例 3 项直接提取编译运行。实际 MySQL 8.4.13 写连接验证通过，测试容器已回收。日志位于 `target/tmp/lr02-field-references/final/`，三语站点和浏览器检查日志位于同批上一级目录。
+
+隔离根应用及夹具 Artisan 路由列表、目标 Clippy（沿用既有基线例外）、宏包全目标严格 Clippy、范围格式和差异检查通过。三语正文、站点构建、三个教程锚点与 12 项浏览器检查通过。

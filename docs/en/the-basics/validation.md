@@ -423,6 +423,21 @@ struct RegisterTerms {
 }
 ```
 
+### Referencing another field {#typed-rule-field-references}
+
+Write a Rust field name or a dotted Rust field path in a comparison rule. The input macro checks that the field exists and resolves its Serde name. A quoted string names the serialized path directly. Each object in a list resolves its own references.
+
+```rust
+#[openrust::input]
+#[serde(rename_all = "camelCase")]
+#[validate(anyone)]
+struct QuantityRange {
+    min_units: u64,
+    #[validate(gte(min_units))]
+    max_units: u64,
+}
+```
+
 ## Validating incoming requests {#validating-incoming-requests}
 
 Call `request.validate(rules).await?` directly in a handler. It uses the application validator and the current request, returning only validated input. Validation failures use the normal JSON 422 or Web redirect/session error pipeline.

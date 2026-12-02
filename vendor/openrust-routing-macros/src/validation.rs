@@ -1,5 +1,5 @@
 use proc_macro2::TokenStream;
-use quote::{format_ident, quote};
+use quote::{format_ident, quote, quote_spanned};
 use syn::{
     Attribute, Data, DeriveInput, Error, Expr, Fields, GenericArgument, ItemStruct, Lit, LitStr,
     Meta, PathArguments, Token, Type, ext::IdentExt as _, parse_quote, punctuated::Punctuated,
@@ -318,6 +318,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
     let mut inspections = Vec::new();
     let mut normalization = Vec::new();
     let mut aliases_by_field = Vec::new();
+    let mut field_methods = Vec::new();
     let has_default = serde_attributes(&input.attrs)?
         .iter()
         .any(|attr| attr.path().is_ident("default"));
@@ -402,7 +403,7 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                     each.push(declaration.rule);
                     item_presentations.extend(declaration.presentations);
                 } else {
-                    declared.push(declared_rule(meta, &type_tokens)?);
+                    declared.push(declared_rule(meta, &type_tokens, true)?);
                 }
                 Ok(())
             })?;
@@ -469,6 +470,18 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             }
             field_path.push(character);
         }
+        if accepts_field {
+            let method = validation_field_method(ident);
+            field_methods.push(quote! {
+                pub fn #method(
+                    self,
+                    path: &mut ::std::vec::Vec<&'static str>,
+                ) -> ::openrust::validation::__private::FieldNav<#ty> {
+                    path.push(#field_path);
+                    ::openrust::validation::__private::FieldNav::NEW
+                }
+            });
+        }
         rules.push(quote! {
             let rules = {
                 let child = #child;
@@ -534,7 +547,24 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
             &[#(#aliases_by_field),*]
         }
     });
+    let visibility = &input.vis;
     Ok(quote! {
+        const _: () = {
+            #visibility struct InputFields<T>(::core::marker::PhantomData<fn() -> T>);
+            impl #implementation InputFields<#name #application> #constraints {
+                #(#field_methods)*
+            }
+            impl #implementation ::openrust::validation::__private::ValidateFields
+                for #name #application #constraints
+            {
+                type Fields = InputFields<Self>;
+
+                fn fields() -> Self::Fields {
+                    InputFields(::core::marker::PhantomData)
+                }
+            }
+        };
+
         impl #implementation ::openrust::validation::Validate for #name #application #constraints {
             fn declared_rules() -> ::openrust::validation::ValidationResult<::openrust::validation::RuleSet> {
                 use ::openrust::validation::__private::{ScalarField as _, StructuredField as _};
@@ -698,7 +728,7 @@ fn each_rule(
             }
             presentations.extend(child.presentations);
         } else {
-            items.push(declared_rule(item, &item_type)?);
+            items.push(declared_rule(item, &item_type, false)?);
         }
         Ok(())
     })?;
@@ -740,9 +770,51 @@ fn each_rule(
     })
 }
 
+fn rule_field_path(
+    input: syn::parse::ParseStream<'_>,
+    on_struct: bool,
+) -> syn::Result<TokenStream> {
+    if input.peek(LitStr) {
+        let name = input.parse::<LitStr>()?;
+        return Ok(quote!(#name));
+    }
+
+    let mut fields = vec![input.call(syn::Ident::parse_any)?];
+    while input.peek(Token![.]) {
+        input.parse::<Token![.]>()?;
+        fields.push(input.call(syn::Ident::parse_any)?);
+    }
+    if !on_struct {
+        let name = fields
+            .iter()
+            .map(|field| field.unraw().to_string())
+            .collect::<Vec<_>>()
+            .join(".");
+        return Ok(quote!(#name));
+    }
+    let steps = fields.iter().map(|field| {
+        let method = validation_field_method(field);
+        quote_spanned!(field.span()=>
+            let field = field.next().#method(&mut path);
+        )
+    });
+    Ok(quote!({
+        let mut path = ::std::vec::Vec::new();
+        let field = ::openrust::validation::__private::FieldNav::<Self>::NEW;
+        #(#steps)*
+        let _ = field;
+        path.join(".")
+    }))
+}
+
+fn validation_field_method(field: &syn::Ident) -> syn::Ident {
+    format_ident!("__field_{}", field.unraw())
+}
+
 fn declared_rule(
     meta: syn::meta::ParseNestedMeta<'_>,
     ty: &TokenStream,
+    on_struct: bool,
 ) -> syn::Result<TokenStream> {
     let rule = meta
         .path
@@ -849,12 +921,7 @@ fn declared_rule(
         | "before" | "before_or_equal" | "date_equals" => {
             let content;
             syn::parenthesized!(content in meta.input);
-            let name = if content.peek(LitStr) {
-                content.parse::<LitStr>()?
-            } else {
-                let field = content.call(syn::Ident::parse_any)?;
-                LitStr::new(&field.unraw().to_string(), field.span())
-            };
+            let name = rule_field_path(&content, on_struct)?;
             if !content.is_empty() {
                 return Err(content.error("请提供一个字段名称"));
             }

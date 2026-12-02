@@ -72,11 +72,52 @@ pub mod __private {
         FieldInput, InspectChildren, NestedInput, ScalarField, StructuredField, declared_bail,
         each_rule, nested_rule,
     };
+    use std::marker::PhantomData;
+
     pub use serde;
     pub use serde::Serialize;
     pub use serde_json::Map;
 
     use super::super::{Rule, ValidationError, ValidationResult, Value};
+
+    /// 给派生的字段导航器提供类型信息，无需实例化输入值。
+    pub struct FieldNav<T: ?Sized>(PhantomData<fn() -> *const T>);
+
+    impl<T: ?Sized> FieldNav<T> {
+        pub const NEW: Self = Self(PhantomData);
+    }
+
+    impl<T: ValidateFields + ?Sized> FieldNav<T> {
+        pub fn next(self) -> T::Fields {
+            T::fields()
+        }
+    }
+
+    pub trait ValidateFields {
+        type Fields;
+        fn fields() -> Self::Fields;
+    }
+
+    impl<T: ValidateFields> ValidateFields for Option<T> {
+        type Fields = T::Fields;
+        fn fields() -> Self::Fields {
+            T::fields()
+        }
+    }
+
+    impl<T: ValidateFields> ValidateFields for super::super::Sometimes<T> {
+        type Fields = T::Fields;
+        fn fields() -> Self::Fields {
+            T::fields()
+        }
+    }
+
+    impl<T: ValidateFields + ?Sized> ValidateFields for Box<T> {
+        type Fields = T::Fields;
+        fn fields() -> Self::Fields {
+            T::fields()
+        }
+    }
 
     /// 只读解码提示，查询它不执行规则或授权。
     pub struct InputPresentation {
