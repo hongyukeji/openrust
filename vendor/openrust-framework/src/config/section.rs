@@ -29,12 +29,53 @@ pub fn __read_section_env<T: std::str::FromStr>(
     environment: &Environment,
     keys: &[&str],
 ) -> Result<Option<T>, ConfigError> {
+    read_env(environment, keys, std::any::type_name::<T>(), |value| {
+        value.parse().ok()
+    })
+}
+
+pub fn __read_section_list(
+    environment: &Environment,
+    keys: &[&str],
+    separator: &str,
+) -> Result<Option<Vec<String>>, ConfigError> {
+    read_env(environment, keys, "a list", |value| {
+        Some(
+            value
+                .split(separator)
+                .map(str::trim)
+                .filter(|item| !item.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        )
+    })
+}
+
+pub fn __read_section_duration(
+    environment: &Environment,
+    keys: &[&str],
+    multiplier: u64,
+) -> Result<Option<std::time::Duration>, ConfigError> {
+    read_env(environment, keys, "a non-negative duration", |value| {
+        value
+            .parse::<u64>()
+            .ok()?
+            .checked_mul(multiplier)
+            .map(std::time::Duration::from_secs)
+    })
+}
+
+fn read_env<T>(
+    environment: &Environment,
+    keys: &[&str],
+    expected: &'static str,
+    parse: impl FnOnce(&str) -> Option<T>,
+) -> Result<Option<T>, ConfigError> {
     for key in keys {
         if let Some(value) = environment.get_utf8(key)? {
-            return value
-                .parse()
+            return parse(value)
                 .map(Some)
-                .map_err(|_| super::typed::invalid(key, std::any::type_name::<T>()));
+                .ok_or_else(|| super::typed::invalid(key, expected));
         }
     }
     Ok(None)

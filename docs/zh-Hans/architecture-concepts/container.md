@@ -44,6 +44,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 派生配置段可通过 `#[env("PORT", "FALLBACK_PORT", default = 8000)]` 声明标量环境变量。应用解析第一个存在的变量，值不合法时启动失败。用 `#[env("TOKEN", required)]` 声明必填值，`Option<T>` 声明可选值，`#[section(default = ...)]` 声明字段默认值。字段属性与配置段的 `load` 回调互斥。
 
+字符串列表使用 `separator = "|"`，解析时修剪空白并跳过空项。`Duration` 字段可用 `seconds` 或 `minutes`，数值默认值与环境输入使用同一单位。也可用 `#[env(with = load_region, default = "local")]` 指定接收 `&Environment` 并返回 `Option<T>` 的字段读取函数。
+
 ### 命名绑定与别名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 注册命名项。这些是同一操作的命名形式，因为 Rust 不能按参数数量重载方法。`get::<T>(name)` 解析命名项，在调用工厂前校验输出类型。类型键与命名键相互独立，即使显示名称相同也不会混淆。

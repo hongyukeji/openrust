@@ -44,6 +44,8 @@ Use `#[derive(Section, serde::Deserialize)]` with `#[section(key = "display")]` 
 
 A derived section can declare scalar environment inputs with `#[env("PORT", "FALLBACK_PORT", default = 8000)]`. The first present variable is parsed, and an invalid value fails startup. Use `#[env("TOKEN", required)]` for a required value, `Option<T>` for an optional value, and `#[section(default = ...)]` to declare a field default. Field attributes and a section-level `load` callback are mutually exclusive.
 
+Use `separator = "|"` for a list of strings. The parser trims whitespace and omits empty items. Use `seconds` or `minutes` for `Duration` fields. Numeric defaults use the same unit as the environment value. Use `#[env(with = load_region, default = "local")]` to read a field with a function that takes `&Environment` and returns `Option<T>`.
+
 ### Named Bindings and Aliases
 
 Use `bind_named::<T, _>(name, factory)`, `singleton_named::<T, _>(name, factory)` or `instance_named::<T>(name, instance)` for named entries. These are the named forms of the same operations: Rust cannot overload a method by its argument count. `get::<T>(name)` resolves a named entry and checks its output type before invoking the factory. Typed and named entries remain distinct even when their displayed names match.

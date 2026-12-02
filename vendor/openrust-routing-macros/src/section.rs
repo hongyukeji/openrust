@@ -88,36 +88,52 @@ fn field_value(field: &Field) -> syn::Result<TokenStream> {
     let mut keys = Vec::<LitStr>::new();
     let mut required = false;
     let mut default = None::<Expr>;
+    let mut format = None;
     for attr in &field.attrs {
         if attr.path().is_ident("env") {
-            if !keys.is_empty() {
+            if !keys.is_empty() || format.is_some() {
                 return Err(Error::new_spanned(attr, "字段仅接受一个 #[env]"));
             }
             attr.parse_args_with(|input: ParseStream<'_>| {
-                keys.push(input.parse()?);
                 while !input.is_empty() {
-                    input.parse::<Token![,]>()?;
-                    if input.is_empty() {
-                        break;
-                    }
                     if input.peek(LitStr) {
                         keys.push(input.parse()?);
-                        continue;
-                    }
-                    let option: Ident = input.parse()?;
-                    match option.to_string().as_str() {
-                        "required" if !required => required = true,
-                        "default" if default.is_none() => {
-                            input.parse::<Token![=]>()?;
-                            default = Some(input.parse()?);
+                    } else {
+                        let option: Ident = input.parse()?;
+                        match option.to_string().as_str() {
+                            "seconds" if format.is_none() => format = Some(EnvFormat::Duration(1)),
+                            "minutes" if format.is_none() => format = Some(EnvFormat::Duration(60)),
+                            "separator" if format.is_none() => {
+                                input.parse::<Token![=]>()?;
+                                let separator: LitStr = input.parse()?;
+                                if separator.value().is_empty() {
+                                    return Err(Error::new_spanned(
+                                        separator,
+                                        "列表分隔符不能为空",
+                                    ));
+                                }
+                                format = Some(EnvFormat::List(separator));
+                            }
+                            "with" if format.is_none() => {
+                                input.parse::<Token![=]>()?;
+                                format = Some(EnvFormat::Custom(input.parse()?));
+                            }
+                            "required" if !required => required = true,
+                            "default" if default.is_none() => {
+                                input.parse::<Token![=]>()?;
+                                default = Some(input.parse()?);
+                            }
+                            _ => {
+                                return Err(Error::new_spanned(option, "环境变量选项无效或重复"));
+                            }
                         }
-                        _ => {
-                            return Err(Error::new_spanned(
-                                option,
-                                "预期 required 或 default = 表达式",
-                            ));
-                        }
                     }
+                    if !input.is_empty() {
+                        input.parse::<Token![,]>()?;
+                    }
+                }
+                if keys.is_empty() && !matches!(format, Some(EnvFormat::Custom(_))) {
+                    return Err(input.error("预期环境变量名或 with = 函数"));
                 }
                 Ok(())
             })?;
@@ -139,7 +155,10 @@ fn field_value(field: &Field) -> syn::Result<TokenStream> {
             .is_some_and(|segment| segment.ident == "Option"),
         _ => false,
     };
-    if required && (optional || default.is_some() || keys.len() != 1) {
+    if matches!(format, Some(EnvFormat::Custom(_))) && !keys.is_empty() {
+        return Err(Error::new_spanned(field, "with 不能与环境变量名同用"));
+    }
+    if required && (optional || default.is_some() || keys.len() != 1 || format.is_some()) {
         return Err(Error::new_spanned(
             field,
             "必填字段须绑定单个环境变量且不能声明 Option 或默认值",
@@ -148,7 +167,13 @@ fn field_value(field: &Field) -> syn::Result<TokenStream> {
     let fallback = default.map_or_else(
         || quote!(::core::default::Default::default()),
         |expr| {
-            let value = if matches!(&expr, Expr::Lit(lit) if matches!(lit.lit, Lit::Str(_))) {
+            let value = if let Some(EnvFormat::Duration(multiplier)) = &format {
+                if *multiplier == 1 {
+                    quote!(::std::time::Duration::from_secs(#expr))
+                } else {
+                    quote!(::std::time::Duration::from_mins(#expr))
+                }
+            } else if matches!(&expr, Expr::Lit(lit) if matches!(lit.lit, Lit::Str(_))) {
                 quote!(::core::convert::Into::into(#expr))
             } else {
                 quote!(#expr)
@@ -160,10 +185,19 @@ fn field_value(field: &Field) -> syn::Result<TokenStream> {
             }
         },
     );
-    let value = if keys.is_empty() {
+    let value = if keys.is_empty() && format.is_none() {
         fallback
     } else {
-        let read = quote!(::openrust::config::__read_section_env(environment, &[#(#keys),*])?);
+        let read = match format {
+            None => quote!(::openrust::config::__read_section_env(environment, &[#(#keys),*])?),
+            Some(EnvFormat::List(separator)) => quote!(
+                ::openrust::config::__read_section_list(environment, &[#(#keys),*], #separator)?
+            ),
+            Some(EnvFormat::Duration(multiplier)) => quote!(
+                ::openrust::config::__read_section_duration(environment, &[#(#keys),*], #multiplier)?
+            ),
+            Some(EnvFormat::Custom(function)) => quote!(#function(environment)),
+        };
         if required {
             let key = &keys[0];
             quote!(#read.ok_or_else(|| ::openrust::config::ConfigError::MissingEnvironment(#key))?)
@@ -178,4 +212,10 @@ fn field_value(field: &Field) -> syn::Result<TokenStream> {
         .iter()
         .filter(|attr| attr.path().is_ident("cfg"));
     Ok(quote!(#(#cfg)* #name: #value))
+}
+
+enum EnvFormat {
+    List(LitStr),
+    Duration(u64),
+    Custom(Path),
 }

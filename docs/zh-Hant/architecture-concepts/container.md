@@ -44,6 +44,8 @@ fn main() -> Result<(), BindingResolutionError> {
 
 衍生設定段可透過 `#[env("PORT", "FALLBACK_PORT", default = 8000)]` 宣告純量環境變數。應用程式解析第一個存在的變數，值無效時啟動失敗。用 `#[env("TOKEN", required)]` 宣告必填值，`Option<T>` 宣告選用值，`#[section(default = ...)]` 宣告欄位預設值。欄位屬性與設定段的 `load` 回呼互斥。
 
+字串清單使用 `separator = "|"`，解析時修剪空白並跳過空項。`Duration` 欄位可用 `seconds` 或 `minutes`，數值預設值與環境輸入使用相同單位。也可用 `#[env(with = load_region, default = "local")]` 指定接收 `&Environment` 並回傳 `Option<T>` 的欄位讀取函式。
+
 ### 命名綁定與別名
 
 使用 `bind_named::<T, _>(name, factory)`、`singleton_named::<T, _>(name, factory)` 或 `instance_named::<T>(name, instance)` 註冊命名項。這些是同一操作的命名形式，因為 Rust 不能按參數數量多載方法。`get::<T>(name)` 解析命名項，在呼叫工廠前驗證輸出類型。類型鍵與命名鍵相互獨立，即使顯示名稱相同也不會混淆。

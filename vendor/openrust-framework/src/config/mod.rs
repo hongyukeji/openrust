@@ -16,7 +16,10 @@ pub use inventory as __inventory;
 pub use openrust_routing_macros::Section;
 pub(crate) use section::load_sections;
 #[doc(hidden)]
-pub use section::{__SectionRegistration, __read_section_env, __serialize_section};
+pub use section::{
+    __SectionRegistration, __read_section_duration, __read_section_env, __read_section_list,
+    __serialize_section,
+};
 pub use section::{ConfigSection, Section};
 
 pub use environment::Environment;
