@@ -63,12 +63,7 @@ impl Kernel {
     ) -> Response {
         match self.application.exception_handler() {
             Ok(handler) => {
-                let error = Arc::new(error);
-                super::exceptions::view_exception::scope(
-                    error.clone(),
-                    handler.handle_http(request, error),
-                )
-                .await
+                super::exceptions::handle_http_error(handler.as_ref(), request, error).await
             }
             Err(source) => crate::http::HttpError::from(source).bare_response(),
         }

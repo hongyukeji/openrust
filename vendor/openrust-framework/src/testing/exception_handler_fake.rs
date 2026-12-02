@@ -21,6 +21,21 @@ tokio::task_local! {
     static RESPONSE_EXCEPTIONS: Mutex<Vec<SharedException>>;
 }
 
+#[derive(Clone)]
+pub(crate) struct HandledResponseError(pub(crate) Arc<HttpError>);
+
+pub(crate) fn capture_handled_error(mut response: Response, error: Arc<HttpError>) -> Response {
+    let _ = RESPONSE_EXCEPTIONS.try_with(|_| {
+        if !matches!(error.as_ref(), HttpError::DumpAndDie(_)) {
+            response
+                .parts_mut()
+                .extensions
+                .insert(HandledResponseError(error));
+        }
+    });
+    response
+}
+
 pub(crate) async fn collect_response_exceptions<T>(
     future: impl Future<Output = T>,
 ) -> (T, Vec<SharedException>) {

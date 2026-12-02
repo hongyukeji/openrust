@@ -130,6 +130,17 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` 检查会话中的具名表单。传入空字段列表时，要求表单至少有一项错误。`assert_invalid_messages` 在 JSON 或默认表单中检查消息片段。同名字段优先使用 JSON 中的错误。
 
+### 已渲染的异常和异常报告 {#native-response-errors}
+
+用 `error` 读取内核渲染响应时处理的异常。`assert_error` 检查类型，`assert_error_where` 检查该类型异常的具体值。断言沿异常来源链查找。用 `assert_reported` 和 `assert_not_reported` 检查请求期间的异常报告。请求可以报告异常后继续成功返回，渲染的异常也可以按配置省略报告。
+
+```rust
+let response = app.get("/api/checkout").await?;
+response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
+    .assert_error_where(|error: &PaymentFailed| error.0 == 17)
+    .assert_reported::<PaymentFailed>();
+```
+
 ## 配置正文捕获
 
 每个 `TestApp` 默认使用 1 MiB 正文上限与五秒捕获超时。大响应或慢响应可通过 `with_response_capture` 覆盖，后续请求立即生效，且只影响当前测试应用。超限或超时会丢弃正文流，应用仍可处理后续请求。

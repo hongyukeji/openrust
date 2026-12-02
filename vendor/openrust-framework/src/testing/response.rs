@@ -1,12 +1,16 @@
 use std::{
     convert::Infallible,
+    error::Error,
     io::{self, Write},
     sync::OnceLock,
 };
 
 use axum::body::Bytes;
 
-use crate::http::{Body, HeaderMap, HttpError, Response, StatusCode};
+use crate::{
+    contracts::debug::Exception,
+    http::{Body, HeaderMap, HttpError, Response, StatusCode},
+};
 
 use super::ResponseCaptureOptions;
 
@@ -17,6 +21,7 @@ pub struct TestResponse {
     pub(super) body: Bytes,
     decoded_json: OnceLock<serde_json::Value>,
     exceptions: Vec<crate::contracts::debug::SharedException>,
+    handled: Option<std::sync::Arc<HttpError>>,
     pub(super) session: serde_json::Value,
     pub(super) response_kind: Option<crate::http::ResponseKind>,
     pub(super) original_view: Option<std::sync::Arc<crate::view::RenderedView>>,
@@ -59,12 +64,17 @@ impl TestResponse {
             .extensions
             .get::<std::sync::Arc<crate::view::RenderedView>>()
             .cloned();
+        let handled = parts
+            .extensions
+            .get::<super::exception_handler_fake::HandledResponseError>()
+            .map(|handled| handled.0.clone());
         Self {
             status: parts.status,
             headers: parts.headers,
             body,
             decoded_json: OnceLock::new(),
             exceptions: Vec::new(),
+            handled,
             session: serde_json::Value::Null,
             response_kind: kind,
             original_view: view,
@@ -355,6 +365,73 @@ impl TestResponse {
     /// 返回与此测试响应关联的异常。
     pub fn exceptions(&self) -> &[crate::contracts::debug::SharedException] {
         &self.exceptions
+    }
+
+    /// 返回内核渲染此响应时处理的异常。
+    pub fn error(&self) -> Option<&HttpError> {
+        self.handled.as_deref()
+    }
+
+    #[track_caller]
+    pub fn assert_error<E: Error + Send + Sync + 'static>(&self) -> &Self {
+        self.assert_error_where(|_: &E| true)
+    }
+
+    #[track_caller]
+    pub fn assert_error_where<E: Error + Send + Sync + 'static>(
+        &self,
+        check: impl FnOnce(&E) -> bool,
+    ) -> &Self {
+        let kind = std::any::type_name::<E>();
+        let exception = self.error().map(Exception::Http);
+        let error = exception
+            .as_ref()
+            .and_then(Exception::downcast_chain_ref::<E>)
+            .unwrap_or_else(|| panic!("响应没有处理 {kind} 异常{}", self.response_diagnostic()));
+        assert!(
+            check(error),
+            "响应的 {kind} 异常未满足条件{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_reported<E: Error + Send + Sync + 'static>(&self) -> &Self {
+        assert!(
+            self.reported::<E>(),
+            "没有报告 {} 异常{}",
+            std::any::type_name::<E>(),
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_not_reported<E: Error + Send + Sync + 'static>(&self) -> &Self {
+        assert!(
+            !self.reported::<E>(),
+            "报告了 {} 异常{}",
+            std::any::type_name::<E>(),
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    #[track_caller]
+    pub fn assert_nothing_reported(&self) -> &Self {
+        assert!(
+            self.exceptions.is_empty(),
+            "响应期间报告了异常{}",
+            self.response_diagnostic()
+        );
+        self
+    }
+
+    fn reported<E: Error + Send + Sync + 'static>(&self) -> bool {
+        self.exceptions
+            .iter()
+            .any(|error| Exception::Error(error).downcast_chain_ref::<E>().is_some())
     }
 
     pub fn json<T: serde::de::DeserializeOwned>(&self) -> Result<T, serde_json::Error> {

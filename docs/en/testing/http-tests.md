@@ -130,6 +130,17 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` selects a named form in the session. An empty field list checks that the form has at least one error. `assert_invalid_messages` checks message substrings in JSON or the default form. A field in the JSON errors takes precedence over the same session field.
 
+### Rendered errors and reports {#native-response-errors}
+
+Use `error` to inspect the error the HTTP kernel rendered. `assert_error` checks its type, and `assert_error_where` inspects an error of that type. These assertions follow the error source chain. Use `assert_reported` and `assert_not_reported` to check reports during the request. A request can report an error and still return successfully, and a configured reporting rule can suppress an error that was rendered.
+
+```rust
+let response = app.get("/api/checkout").await?;
+response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
+    .assert_error_where(|error: &PaymentFailed| error.0 == 17)
+    .assert_reported::<PaymentFailed>();
+```
+
 ## Configuring body capture
 
 Each `TestApp` starts with a 1 MiB body limit and a five-second capture timeout. Override these for large or slow responses with `with_response_capture`; settings apply to subsequent requests and stay local to that test application. A limit or timeout error drops the body stream and the application can serve later requests.

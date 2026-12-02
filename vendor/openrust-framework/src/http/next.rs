@@ -47,10 +47,10 @@ impl<'a> Next<'a> {
                     use crate::contracts::container::Container as _;
                     match container.make::<dyn crate::contracts::debug::ExceptionHandler>() {
                         Ok(handler) => {
-                            let error = Arc::new(error);
-                            crate::foundation::exceptions::view_exception::scope(
-                                error.clone(),
-                                handler.handle_http(request, error),
+                            crate::foundation::exceptions::handle_http_error(
+                                handler.as_ref(),
+                                request,
+                                error,
                             )
                             .await
                         }

@@ -130,6 +130,17 @@ assert_eq!(response.session("attempts"), Some(&serde_json::json!(1)));
 
 `assert_invalid_in` 檢查工作階段中的具名表單。傳入空欄位清單時，要求表單至少有一項錯誤。`assert_invalid_messages` 在 JSON 或預設表單中檢查訊息片段。同名欄位優先採用 JSON 中的錯誤。
 
+### 已渲染的例外和例外報告 {#native-response-errors}
+
+用 `error` 讀取核心轉譯回應時處理的例外。`assert_error` 檢查型別，`assert_error_where` 檢查該型別例外的具體值。斷言沿例外來源鏈尋找。用 `assert_reported` 和 `assert_not_reported` 檢查請求期間的例外報告。請求可以報告例外後繼續成功回傳，轉譯的例外也可以依設定省略報告。
+
+```rust
+let response = app.get("/api/checkout").await?;
+response.assert_status(openrust::http::StatusCode::INTERNAL_SERVER_ERROR)
+    .assert_error_where(|error: &PaymentFailed| error.0 == 17)
+    .assert_reported::<PaymentFailed>();
+```
+
 ## 設定正文擷取
 
 每個 `TestApp` 預設使用 1 MiB 正文上限與五秒擷取逾時。大回應或慢回應可透過 `with_response_capture` 覆寫，後續請求立即生效，且只影響目前測試應用。超限或逾時會丟棄正文串流，應用仍可處理後續請求。

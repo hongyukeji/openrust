@@ -27,3 +27,11 @@
 对照固定 Laravel Rust v0.1.3 Testing「Cookies and sessions」「Validation assertions」及 `TestResponse`。新增 `session`、`assert_session_present`、`assert_session_where`、`assert_invalid_in` 和 `assert_invalid_messages`。点路径读取实际捕获的快照，区分缺失和 null。类型谓词只对能够解码的值执行。命名错误包需要至少一项实际错误。片段检查使用默认错误包及 JSON 同名字段优先顺序。现有宽松 Session 比较和旧验证断言的签名保持。
 
 真实 HTTP 内核覆盖实际 Web Session、闪存、嵌套路径、空值、命名错误包、JSON 及错误字段覆盖。61 项测试通过，含编译执行的三语教程 3 项。Web 验证四项最初因旧夹具缺少 locale 返回 500，为夹具显式配置英语后通过。四项另在实际 MySQL 8.4.13 会话驱动串行复验并回收容器。隔离根二进制 GET 和 HEAD `/up` 返回 200，SIGINT 退出 0。实际 Artisan、范围格式、目标 Clippy（沿用既有基线例外）、三语正文、站点锚点及 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-session/`。
+
+## 渲染异常与报告断言
+
+对照固定 Laravel Rust v0.1.3「Testing errors」和 `TestResponse::error/assert_error/assert_error_where/assert_reported/assert_not_reported/assert_nothing_reported`。内核前置错误和路由中间件经过同一 HTTP 异常装配。测试调用内将原始 `Arc<HttpError>` 附于已渲染响应，源链使用现有有界类型查找。报告继续复用现有请求范围的捕获，保留其筛选与停止行为。生产请求不附加测试错误元数据。旧分支的 TestResponse 没有这些异常入口。
+
+真实 HTTP 内核覆盖包装的付款错误、类型谓词、同一错误的报告、抑制报告仍渲染、成功响应独立报告和仅返回 500 状态。早期回归暴露了路由错误走 Next 的第二入口，新共享函数让两条路径使用同一个捕获边界。默认 44 项通过，含三语示例 3 项与原异常 Fake 回归。实际根应用 Artisan、GET 和 HEAD `/up` 及 SIGINT 退出 0、范围格式、目标 Clippy（沿用既有基线例外）、三语正文、站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-response-exceptions/`。
+
+启用 Sanctum 后另复验 HTTP 对齐和类型异常断言 9 项，均通过。
