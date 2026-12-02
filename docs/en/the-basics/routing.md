@@ -101,11 +101,26 @@ The `web` and `public` disks are configured in `config/filesystems.rs`. Their de
 
 Static file responses include `Last-Modified` when the file has a usable modification time. Send that value in `If-Modified-Since` with GET or HEAD to revalidate the file. If it has not changed, the response is `304 Not Modified` with an empty body.
 
-## Health Check
+## Routing Configuration
 
 Use `with_routing_config(|config| ...)` on the application builder when route declarations depend on configuration supplied by service providers. The callback runs once during application boot, after providers have booted, and returns a `Routing` value. For static declarations, `with_routing(Routing::default()...)` is also available.
 
 Each call to `web`, `api`, or `routes` adds a route file in declaration order. Use `Routing::routes` for endpoints such as signed webhooks that need their own middleware. It applies no default group or API prefix. Add the endpoint's signature verification in the route file. Global middleware still runs.
+
+Route files may receive `&mut Router` and register handlers directly. Pass `api_routes` to `.api(api_routes)`.
+
+```rust
+use openrust::{prelude::Router, routing::RoutingError};
+
+fn api_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/status", || "ready")?;
+    Ok(())
+}
+```
+
+Existing no-argument registration functions can keep using the `Route` facade.
+
+## Health Check
 
 The `health("/up")` option in `bootstrap/app.rs` registers a health endpoint. A healthy request returns 200. The HTML page shows the application name in the title, “Application up”, and how long the request took to reach rendering. Requests expecting JSON receive `{"status":"up"}`. HEAD sends no body.
 

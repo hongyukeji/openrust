@@ -101,11 +101,26 @@ Route::static_disk("public")?;
 
 靜態檔案有可用的修改時間時，回應會帶上 `Last-Modified`。GET 或 HEAD 請求可將該值放入 `If-Modified-Since` 重新驗證檔案。檔案未修改時傳回 `304 Not Modified`，回應本文為空。
 
-## 健康檢查
+## 路由組裝
 
 路由宣告需要讀取服務提供者設定的組態時，在應用程式建構器上使用 `with_routing_config(|config| ...)`。閉包會在服務提供者啟動後執行一次，並回傳 `Routing`。靜態宣告可使用 `with_routing(Routing::default()...)`。
 
 `web`、`api` 和 `routes` 每次呼叫都會依宣告順序追加一個路由檔案。簽名 Webhook 等需要自行指定中介層的端點可使用 `Routing::routes`，它不附加預設路由群組或 API 前綴。請在路由檔案中設定端點驗簽。全域中介層仍會執行。
+
+路由檔案可以接收 `&mut Router` 並直接註冊處理器。以下函式透過 `.api(api_routes)` 註冊。
+
+```rust
+use openrust::{prelude::Router, routing::RoutingError};
+
+fn api_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/status", || "ready")?;
+    Ok(())
+}
+```
+
+既有的無參數註冊函式仍可使用 `Route` 門面。
+
+## 健康檢查
 
 `bootstrap/app.rs` 的 `health("/up")` 註冊健康端點。健康時回傳 200。HTML 頁面的標題顯示應用程式名稱，本文顯示「Application up」和從收到請求到算繪的時間。期望 JSON 的請求回傳 `{"status":"up"}`。HEAD 不傳送本文。
 

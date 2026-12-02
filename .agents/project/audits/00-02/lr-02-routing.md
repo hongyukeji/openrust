@@ -8,7 +8,7 @@
 | --- | --- |
 | `Routing::web` 与 `Routing::api` 可反复调用，按声明顺序累加 | 保留现有链式签名及组内注册方式，单槽改为同一有序列表。每个 Web 文件继承 `web`，每个 API 文件继承 `api` 与解析后的 API 前缀。 |
 | `Routing::routes` 注册没有默认组和前缀的文件 | 使用同一列表与现有 Facade 注册作用域。属于端点的中间件由文件显式注册，全局中间件仍生效。已有 `Routing::new` 允许创建自定义 Router，保留其入口与先于路由文件的装配顺序。 |
-| `with_routing` 向配置闭包提供 `Routing` 和配置，路由文件回调接收 `&mut Router` | 本地应用的 `with_routing_config` 已提供装配后的 Repository。此批保留无参文件注册及 `Result` 错误传播，显式 Router 回调的公开签名仍需逐项核对。 |
+| `with_routing` 向配置闭包提供 `Routing` 和配置，路由文件回调接收 `&mut Router` | 本地 `with_routing_config` 提供装配后的 Repository。`web`、`api`、`routes` 支持显式 Router 回调并兼容已有无参文件。回调接收 `&mut Router` 或使用原有 Facade，注册错误用 `Result` 传播。 |
 
 默认应用明确声明原有的 API、Web 顺序。自定义应用原本依赖两组固定装配顺序时，应按所需顺序声明。重复 URI 的现行替换策略保持原行为，固定上游的重复定义错误归下一簇。套件、广播认证和健康路径保持现有应用装配顺序。
 
@@ -21,3 +21,9 @@
 以 `adb706d4a` 归档叠加 `a7bf88b67` 的路由装配代码和两份夹具改动。用 `cargo test --no-run --offline --locked -p openrust --test webhooks_app --features webhook-client,webhook-server` 构建实际二进制，在 SQLite 运行 `tests/webhooks_routes_acceptance.py`。原生 `Route::webhooks` 通过 `Routing::routes` 挂载到 `/callbacks/webhook`。在普通、配置和路由缓存、唯一名称三种组合，实际验证正确签名持久化并由独立 Worker 消费，错误签名保持既有拒绝状态且不产生记录或任务，带 API 前缀的同一路径返回 404，Artisan 显示路由没有默认组。
 
 SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、89 个独立 Worker。共享后端与多节点专项仍引用 Webhook 独立账本。证据为 `target/tmp/lr02-webhook-ungrouped/{build,consumer}.log`。
+
+### 显式 Router 回调与兼容签名
+
+在 `089985849` 干净归档叠加本批文件。已有无参函数继续使用原登记作用域。带 `&mut Router` 的函数复用同一组装配及路由表，可以捕获从配置读取的值。三语路由配置示例的具名 `api_routes` 函数直接在公开测试消费者注册，HTTP 验证自定义前缀下的响应。测试混用两种签名，验证早期返回错误、附加中间件和实际 Artisan 顺序。
+
+`route_catalog_lifecycle` 三项和 `application_prelude` 一项通过，Sanctum 的路由组装三项通过。定向 Clippy、三语构建及浏览器检查通过。首次测试误将底层 Router 的 `name` 返回值当作 `Result`，修正消费者后重新执行。日志为 `target/tmp/lr02-router-callbacks/{tests,tests-v2,sanctum,clippy,docs}.log`。

@@ -814,7 +814,7 @@ impl Route {
     pub(crate) fn register(
         router: &mut Router,
         application: &foundation::Application,
-        register: fn() -> Result<(), RoutingError>,
+        register: impl FnOnce() -> Result<(), RoutingError>,
     ) -> Result<(), RoutingError> {
         let scope = Rc::new(RouteRegistration {
             router: RefCell::new(std::mem::take(router)),

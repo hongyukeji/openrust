@@ -2,7 +2,7 @@ use openrust::{
     contracts::http::Kernel as _,
     foundation::{BootstrapError, configuration::Routing},
     http::{Body, StatusCode},
-    routing::RoutingError,
+    routing::{Router, RoutingError},
     support::facades::Route,
     testing::{TestApp, TestResponse},
 };
@@ -58,6 +58,11 @@ async fn post(app: &mut TestApp, path: &str) -> TestResponse {
     app.call(request).await.unwrap()
 }
 
+fn api_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/status", || "ready")?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn route_files_append_in_order_and_apply_only_their_declared_group() {
     let mut app = TestApp::create(|builder| {
@@ -72,21 +77,26 @@ async fn route_files_append_in_order_and_apply_only_their_declared_group() {
                         }),
                     ),
                     ("session".into(), json!({"driver": "array"})),
+                    ("fixture".into(), json!({"body": "received"})),
                 ]
                 .into())
             })
-            .with_routing_config(|_| {
+            .with_routing_config(|config| {
+                let body = config.string("fixture.body").unwrap();
                 Routing::default()
                     .web(|| {
                         Route::post("/first-page", || "first-page")?.name("first-page")?;
                         Ok(())
                     })
-                    .api(|| {
-                        Route::post("/first-api", || "first-api")?.name("first-api")?;
+                    .api(api_routes)
+                    .api(|router: &mut Router| {
+                        router.post("/first-api", || "first-api")?.name("first-api");
                         Ok(())
                     })
-                    .routes(|| {
-                        Route::post("/callbacks/received", || "received")?.name("callback")?;
+                    .routes(move |router: &mut Router| {
+                        router
+                            .post("/callbacks/received", move || body.clone())?
+                            .name("callback");
                         Ok(())
                     })
                     .web(|| {
@@ -115,6 +125,11 @@ async fn route_files_append_in_order_and_apply_only_their_declared_group() {
             .assert_ok()
             .assert_content(expected);
     }
+    app.get("/v2/internal/status")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_content("ready");
     assert_eq!(
         post(&mut app, "/v2/internal/callbacks/received")
             .await

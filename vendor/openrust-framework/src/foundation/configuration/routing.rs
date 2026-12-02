@@ -11,23 +11,48 @@ use crate::{
 };
 
 type CustomRoutes = fn(&Application) -> Result<Router, RoutingError>;
-type RouteRegistration = fn() -> Result<(), RoutingError>;
+type RouteRegistration =
+    Box<dyn FnOnce(&mut Router, &Application) -> Result<(), RoutingError> + Send>;
 pub(in crate::foundation) type CommandRoutes = fn() -> Result<(), ConsoleError>;
 pub(super) type ChannelRoutes = fn() -> BroadcastResult<()>;
 pub(in crate::foundation) type RoutingConfigurator =
     Box<dyn FnOnce(&dyn Repository) -> Routing + Send>;
 
 enum RouteFile {
-    Web(RouteRegistration),
-    Api(RouteRegistration),
-    Ungrouped(RouteRegistration),
+    Web,
+    Api,
+    Ungrouped,
+}
+
+/// 适配显式 Router 回调及已有的无参路由文件。
+#[doc(hidden)]
+pub trait RouteFileRegistration<Arguments>: Send + 'static {
+    fn register(self, router: &mut Router, application: &Application) -> Result<(), RoutingError>;
+}
+
+impl<F> RouteFileRegistration<()> for F
+where
+    F: FnOnce() -> Result<(), RoutingError> + Send + 'static,
+{
+    fn register(self, router: &mut Router, application: &Application) -> Result<(), RoutingError> {
+        Route::register(router, application, self)
+    }
+}
+
+impl<F> RouteFileRegistration<(Router,)> for F
+where
+    F: FnOnce(&mut Router) -> Result<(), RoutingError> + Send + 'static,
+{
+    fn register(self, router: &mut Router, _: &Application) -> Result<(), RoutingError> {
+        self(router)
+    }
 }
 
 /// Declares the application's HTTP routes, console routes and health endpoint.
 #[derive(Default)]
 pub struct Routing {
     custom: Option<CustomRoutes>,
-    files: Vec<RouteFile>,
+    files: Vec<(RouteFile, RouteRegistration)>,
     api_prefix: Option<String>,
     health: Option<String>,
     channels: Option<ChannelRoutes>,
@@ -43,20 +68,25 @@ impl Routing {
     }
 
     /// 追加一组使用 `web` 中间件的路由。
-    pub fn web(mut self, register: RouteRegistration) -> Self {
-        self.files.push(RouteFile::Web(register));
-        self
+    pub fn web<A>(self, register: impl RouteFileRegistration<A>) -> Self {
+        self.add(RouteFile::Web, register)
     }
 
     /// 追加一组带 API 前缀和 `api` 中间件的路由。
-    pub fn api(mut self, register: RouteRegistration) -> Self {
-        self.files.push(RouteFile::Api(register));
-        self
+    pub fn api<A>(self, register: impl RouteFileRegistration<A>) -> Self {
+        self.add(RouteFile::Api, register)
     }
 
     /// 追加无默认路由组和前缀的路由，可在路由文件内指定中间件。
-    pub fn routes(mut self, register: RouteRegistration) -> Self {
-        self.files.push(RouteFile::Ungrouped(register));
+    pub fn routes<A>(self, register: impl RouteFileRegistration<A>) -> Self {
+        self.add(RouteFile::Ungrouped, register)
+    }
+
+    fn add<A>(mut self, file: RouteFile, register: impl RouteFileRegistration<A>) -> Self {
+        self.files.push((
+            file,
+            Box::new(move |router, application| register.register(router, application)),
+        ));
         self
     }
 
@@ -113,20 +143,20 @@ impl Routing {
             Some(register) => register(app)?,
             None => Router::new(),
         };
-        for file in self.files {
+        for (file, register) in self.files {
             match file {
-                RouteFile::Web(register) => {
+                RouteFile::Web => {
                     router.group(RouteGroup::new().middleware_name("web"), |router| {
-                        Route::register(router, app, register)
+                        register(router, app)
                     })?;
                 }
-                RouteFile::Api(register) => {
+                RouteFile::Api => {
                     router.group(
                         RouteGroup::new().prefix(api_prefix).middleware_name("api"),
-                        |router| Route::register(router, app, register),
+                        |router| register(router, app),
                     )?;
                 }
-                RouteFile::Ungrouped(register) => Route::register(&mut router, app, register)?,
+                RouteFile::Ungrouped => register(&mut router, app)?,
             }
         }
         #[cfg(feature = "sanctum")]

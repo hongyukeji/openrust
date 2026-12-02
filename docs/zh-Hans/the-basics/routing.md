@@ -101,11 +101,26 @@ Route::static_disk("public")?;
 
 静态文件有可用的修改时间时，响应会携带 `Last-Modified`。GET 或 HEAD 请求可以把该值放入 `If-Modified-Since` 重新验证文件。文件未修改时返回 `304 Not Modified`，响应体为空。
 
-## 健康检查
+## 路由装配
 
 路由声明需要读取服务提供者设置的配置时，在应用构建器上使用 `with_routing_config(|config| ...)`。闭包在服务提供者启动后执行一次，并返回 `Routing`。静态声明可使用 `with_routing(Routing::default()...)`。
 
 `web`、`api` 和 `routes` 每次调用都会按声明顺序追加一个路由文件。签名 Webhook 等需要自行指定中间件的入口可使用 `Routing::routes`，它不附加默认路由组或 API 前缀。请在路由文件中配置端点验签。全局中间件仍会执行。
+
+路由文件可以接收 `&mut Router` 并直接注册处理器。以下函数通过 `.api(api_routes)` 注册。
+
+```rust
+use openrust::{prelude::Router, routing::RoutingError};
+
+fn api_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/status", || "ready")?;
+    Ok(())
+}
+```
+
+已有的无参注册函数仍可使用 `Route` 门面。
+
+## 健康检查
 
 `bootstrap/app.rs` 的 `health("/up")` 注册健康端点。健康时返回 200。HTML 页面的标题显示应用名称，正文显示 “Application up” 和从接收请求到渲染的耗时。期望 JSON 的请求返回 `{"status":"up"}`。HEAD 不发送正文。
 
