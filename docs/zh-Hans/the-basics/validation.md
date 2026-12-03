@@ -420,6 +420,8 @@ struct StorePost {
 
 `min_value` 和 `max_value` 按数值比较。像 `CategoryId` 这样的元组包装类型，可以通过 `Params<CategoryId>` 读取路由参数，也可以传给路由链接生成函数。字符串包装类型可用 `#[transform(uppercase)]` 或 `#[transform(lowercase)]` 转换内部文本。
 
+无法识别的 Serde 枚举成员名使用提交字段的标准枚举验证消息，缺少必填字段使用必填消息。响应报告字段名，不回显被拒绝的值或 Serde 的枚举列表。可用 `#[validate(invalid = "请选择可见性。")]` 自定义字段无法解码时的消息。
+
 ### 嵌套输入对象 {#nested-objects}
 
 为每个嵌套对象定义自己的 `#[openrust::input]` 类型。外层输入也会执行嵌套对象的规则，包括列表和映射中的对象。只有接收请求的外层类型需要声明提交授权。

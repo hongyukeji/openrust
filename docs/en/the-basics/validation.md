@@ -420,6 +420,8 @@ struct StorePost {
 
 `min_value` and `max_value` compare numeric values. A tuple newtype such as `CategoryId` can be read through `Params<CategoryId>` and passed to the route URL helper. On a newtype over a string, `#[transform(uppercase)]` or `#[transform(lowercase)]` changes the wrapped text.
 
+An unrecognized Serde variant name produces the standard enum validation message for the submitted field. A missing required field uses the required message. The response reports the field and omits the rejected value and Serde’s list of variants. Use `#[validate(invalid = "Choose a visibility.")]` to customize the message for a field that cannot be decoded.
+
 ### Nested input objects {#nested-objects}
 
 Give each nested object its own `#[openrust::input]` type. The containing input also uses the rules on a nested object, including objects inside lists and maps. Only the outer request type declares submission authorization.

@@ -54,6 +54,7 @@ pub(super) struct DecodeFailure {
 enum FailureKind {
     Missing,
     UnknownField,
+    UnknownVariant,
     Invalid,
 }
 
@@ -80,6 +81,18 @@ impl DecodeFailure {
 
     pub(super) fn is_unknown_field(&self) -> bool {
         self.kind == FailureKind::UnknownField
+    }
+
+    pub(super) fn message_rule(&self) -> Option<&'static str> {
+        if self.message.is_some() {
+            return None;
+        }
+        match self.kind {
+            FailureKind::Missing => Some("required"),
+            FailureKind::UnknownField => Some("prohibited"),
+            FailureKind::UnknownVariant => Some("enum"),
+            FailureKind::Invalid => None,
+        }
     }
 
     pub(super) fn set_message(&mut self, message: String) {
@@ -110,7 +123,10 @@ impl DecodeFailure {
 
     pub(super) fn with_presentation<T: Validate>(mut self) -> Self {
         if self.message.is_none()
-            && self.kind == FailureKind::Invalid
+            && matches!(
+                self.kind,
+                FailureKind::Invalid | FailureKind::UnknownVariant
+            )
             && let Some(presentation) = T::input_presentation(&self.path)
         {
             let key = self.path.join(".");
@@ -145,19 +161,16 @@ impl DecodeFailure {
         if errors.has(key.as_str()) {
             return;
         }
-        let message = self.message.clone().unwrap_or_else(|| match self.kind {
-            FailureKind::Missing => format!("{key} 字段不能为空。"),
-            FailureKind::Invalid => format!("{key} 字段不符合预期类型。"),
-            FailureKind::UnknownField => {
-                let rule = "validation.prohibited";
-                let attributes = [("attribute".to_owned(), key.clone())].into();
-                crate::localization::Lang::get(rule, &attributes, None)
-                    .ok()
-                    .filter(|message| message != rule)
-                    .unwrap_or_else(|| {
-                        validator::replace(validator::fallback("prohibited"), &attributes)
-                    })
-            }
+        let message = self.message.clone().unwrap_or_else(|| {
+            let Some(rule) = self.message_rule() else {
+                return format!("{key} 字段不符合预期类型。");
+            };
+            let translation = format!("validation.{rule}");
+            let replacements = [("attribute".to_owned(), key.clone())].into();
+            crate::localization::Lang::get(&translation, &replacements, None)
+                .ok()
+                .filter(|message| message != &translation)
+                .unwrap_or_else(|| validator::replace(validator::fallback(rule), &replacements))
         });
         errors.add(key, message);
     }
@@ -215,6 +228,8 @@ fn failed_decode(value: &serde_path_to_error::Path, message: &str) -> DecodeFail
             FailureKind::Missing
         } else if unknown.is_some() {
             FailureKind::UnknownField
+        } else if message.starts_with("unknown variant `") {
+            FailureKind::UnknownVariant
         } else {
             FailureKind::Invalid
         },

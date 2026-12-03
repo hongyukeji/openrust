@@ -300,7 +300,10 @@ async fn json_is_also_a_native_axum_request_extractor() {
         .await
         .unwrap();
     let body: Value = serde_json::from_slice(&bytes).unwrap();
-    assert!(body["errors"]["0.title"].is_array(), "{body}");
+    assert_eq!(
+        body["errors"]["0.title"][0], "The 0.title field is required.",
+        "{body}"
+    );
     assert!(body["errors"]["1.title"].is_array(), "{body}");
 
     let request = http::Request::post("/")

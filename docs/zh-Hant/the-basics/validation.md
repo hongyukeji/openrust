@@ -420,6 +420,8 @@ struct StorePost {
 
 `min_value` 和 `max_value` 按數值比對。像 `CategoryId` 這類元組包裝型別，可以透過 `Params<CategoryId>` 讀取路由參數，也可以傳給路由連結產生函式。字串包裝型別可用 `#[transform(uppercase)]` 或 `#[transform(lowercase)]` 轉換內部文字。
 
+無法辨識的 Serde 列舉成員名稱使用送出欄位的標準列舉驗證訊息，缺少必填欄位則使用必填訊息。回應會指出欄位名稱，省略被拒絕的值及 Serde 的列舉清單。可用 `#[validate(invalid = "請選擇可見性。")]` 自訂欄位無法解碼時的訊息。
+
 ### 巢狀輸入物件 {#nested-objects}
 
 為每個巢狀物件定義自己的 `#[openrust::input]` 型別。外層輸入也會執行巢狀物件的規則，包括清單及映射中的物件。只有接收請求的外層型別需要宣告提交授權。

@@ -1266,7 +1266,23 @@ async fn scalar_enum_and_newtype_follow_serde_and_validate_the_backing_value() {
         422,
     )
     .await;
-    assert!(result["errors"]["visibility"].is_array(), "{result}");
+    assert_eq!(
+        result["errors"]["visibility"][0], "The selected visibility is invalid.",
+        "{result}"
+    );
+    let result = send(
+        address,
+        "/api/posts",
+        "application/x-www-form-urlencoded",
+        "visibility=bad-choice&category_id=12&related%5B%5D=20",
+        422,
+    )
+    .await;
+    assert_eq!(
+        result["errors"]["visibility"][0], "The selected visibility is invalid.",
+        "{result}"
+    );
+    assert!(!result.to_string().contains("bad-choice"), "{result}");
     let result = post(
         r#"{"visibility":"published","category_id":1,"related":[],"history":["live","published"]}"#,
         422,

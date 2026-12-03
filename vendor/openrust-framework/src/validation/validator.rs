@@ -189,13 +189,13 @@ impl Validator {
             .into_iter()
             .filter(|failure| !self.skips_decode_failure(failure))
         {
-            if failure.is_unknown_field()
+            if let Some(rule) = failure.message_rule()
                 && let Some(field) = failure.field_path()
             {
                 failure.set_message(self.format_message(
                     &field,
                     &field,
-                    RuleFailure::new("validation.prohibited"),
+                    RuleFailure::new(format!("validation.{rule}")),
                 ));
             }
             failure.append_to(errors);
@@ -2750,7 +2750,7 @@ pub(super) fn fallback(rule: &str) -> &str {
         "timezone" => "The :attribute field must be a valid timezone.",
         "ulid" => "The :attribute field must be a valid ULID.",
         "multiple_of" => "The :attribute field must be a multiple of :value.",
-        "in" => "The selected :attribute is invalid.",
+        "in" | "enum" => "The selected :attribute is invalid.",
         "in_array" => "The :attribute field must exist in :other.",
         "distinct" => "The :attribute field has a duplicate value.",
         "regex" => "The :attribute field format is invalid.",
