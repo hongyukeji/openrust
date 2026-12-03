@@ -25,7 +25,7 @@ The automatic migration uses the default in-memory SQLite connection in the test
 
 ### Use a file-backed SQLite database {#automatic-file-sqlite-refresh}
 
-Set the default SQLite connection to a file when the application test needs file-backed storage. During boot, `refresh_database()` creates a writable test file and runs the registered migrations there. The configured source file supplies the storage mode. Application tests release their test files after rollback.
+For file-backed SQLite, the test application uses a writable file independent of the configured database. It can reuse the test file when the registered migrations have compiled build identifiers and no provider has already resolved the connection. The framework holds an exclusive file lock while the slot is in use. Changes to the migrations, selected schema snapshot or database settings rebuild the slot. A slot that is missing its completed baseline is rebuilt before it serves a test. The original configured database file stays untouched.
 
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::{Db, Schema}}, testing::MakesHttpRequests};

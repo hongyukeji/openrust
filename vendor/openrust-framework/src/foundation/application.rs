@@ -1313,7 +1313,7 @@ impl Application {
         if !self.shared.console_only {
             use crate::database::DatabaseServiceProvider;
 
-            Box::pin(crate::testing::RefreshDatabase::prepare(self))
+            crate::testing::RefreshDatabase::prepare(self)
                 .await
                 .map_err(|source| BootstrapError::ProviderBootFailed {
                     provider: TypeId::of::<DatabaseServiceProvider>(),

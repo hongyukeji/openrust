@@ -20,6 +20,19 @@ mod status;
 mod testing;
 mod validation;
 
+#[doc(hidden)]
+#[proc_macro]
+pub fn __migration_build(input: TokenStream) -> TokenStream {
+    let _: syn::parse::Nothing = parse_macro_input!(input as syn::parse::Nothing);
+    let time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("编译时间早于 Unix 纪元");
+    let build = time.as_secs().rotate_left(32)
+        ^ u64::from(time.subsec_nanos())
+        ^ u64::from(std::process::id());
+    quote!(#build).into()
+}
+
 /// 编译嵌入指定目录的连接 Schema 快照。
 #[proc_macro]
 pub fn schema(input: TokenStream) -> TokenStream {

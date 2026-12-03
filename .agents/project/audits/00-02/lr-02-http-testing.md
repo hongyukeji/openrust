@@ -390,3 +390,10 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分�
 固定 Laravel Rust 通过 Registrar 将迁移交给统一注册表，再刷新测试库。本地既有包可以在 Provider 的 `boot` 中调用 `load_migrations_from`。保留早期独立测试库分配及环境校验，在已启动的普通与延迟 Provider 完成后统一执行迁移和 `seed_once`，然后装配路由和运行 `booted` 回调。保留生产环境拒绝、配置库所有权、数据库连接验证、独立数据库的回收及测试事务。 [固定测试刷新](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/migrations/refresh.rs) [固定数据库 Provider](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/db/provider.rs)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。旧版真实应用测试复现包表缺失使基线播种失败。新测试在 SQLite、MySQL 8.4.13、PostgreSQL 18.7 上核对实际连接驱动、两条迁移、HTTP 数据和测试事务，SQLite 另以真实 TCP 访问刚启动的应用。默认回归 41 项、Inertia／Sanctum 加三库组合 23 项，最终驱动断言、实际 Artisan 骨架测试、目标严格 Clippy、根格式和三语站点浏览器均复验。移入应用启动后显式装箱异步准备，解决默认异步布局查询深度限制。32 GB 停线清理后复验剩余门禁。证据见 `target/tmp/lr02-late-package-migrations/`。
+
+### SQLite 持久测试槽位
+
+- 固定基线 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 `crates/database/src/db/migrations/refresh.rs` 与编译迁移宏以文件锁租用测试槽位，用构建指纹判断重建，测试事务结尾回滚。编译标记接入现有应用和包迁移，指纹覆盖有效迁移、配置、排除项和快照字节。租用限于可确认编译标记且尚未解析连接池的文件型 SQLite。原数据库文件、手工无标记迁移、已解析连接及服务器独立库沿用原隔离路径。
+- 实测同槽复用、并发独立、状态缺失及快照或构建变化后重建、已打开连接回退、异常丢弃和强杀真实子进程后的事务恢复。源 SQLite 文件哨兵保持完整。
+- Rust 1.95.0/macOS ARM64 通过默认 53 项回归、可选 HTTP 功能及实际 MySQL 8.4.13 和 PostgreSQL 18.7 回归 28 项。三语教程提取编译执行及应用编译登记消费者共 4 项，骨架 Artisan／HTTP 另 3 项。独立二进制实测 GET 和 HEAD /up、JSON 404、Artisan route:list、SIGINT 退出 0。格式、目标严格 Clippy、三语站点、三页锚点及 12 项浏览器检查通过。
+- 中间失败为调用链 Send 类型推导、临时教程夹具依赖未声明，以及磁盘停线。分别通过既有 HttpFuture 边界、现有应用依赖和守卫清理后复验；失败批未计为通过。原始记录见 `target/tmp/lr02-test-slots/` 的 regression-final、optional-final、artisan、http-artifact、clippy-final 与 docs 日志。服务器持久槽位和 Linux、Windows 目标复验仍待对应批次。

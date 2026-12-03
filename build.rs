@@ -110,7 +110,7 @@ fn generate_migrations(root: &Path, output: &Path) -> io::Result<()> {
         writeln!(modules, "#[path = {source:?}]\nmod migration_{stem};").unwrap();
         writeln!(
             entries,
-            "        MigrationEntry::new({relative:?}, &migration_{stem}::Definition),"
+            "        MigrationEntry::new({relative:?}, &migration_{stem}::Definition).__with_build(BUILD),"
         )
         .unwrap();
     }
@@ -119,7 +119,7 @@ fn generate_migrations(root: &Path, output: &Path) -> io::Result<()> {
     fs::write(
         output.join("migration_entries.rs"),
         format!(
-            "{{\n    static ENTRIES: &[MigrationEntry] = &[\n{entries}    ];\n    ENTRIES\n}}\n"
+            "{{\n    const BUILD: u64 = openrust::database::migrations::__migration_build!();\n    static ENTRIES: &[MigrationEntry] = &[\n{entries}    ];\n    ENTRIES\n}}\n"
         ),
     )
 }

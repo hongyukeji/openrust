@@ -25,6 +25,7 @@ pub mod json;
 mod json_assertions;
 mod redirect_assertions;
 mod refresh_database;
+mod sqlite_test_slot;
 pub(crate) use refresh_database::{RefreshDatabase, TestSeeder, TestSeeders};
 mod request;
 mod request_cookies;

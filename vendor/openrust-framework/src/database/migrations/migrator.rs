@@ -5,6 +5,9 @@ use std::{
     sync::{Arc, RwLock},
 };
 
+use aws_lc_rs::digest::{Context, SHA256};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+
 use crate::database::{
     Connection, DatabaseError, DatabaseManager, DatabaseResult,
     events::{
@@ -16,7 +19,7 @@ use crate::database::{
 
 use super::{
     DatabaseMigrationRepository, MigrationContext, MigrationEntry, MigrationRegistry,
-    MigrationRepositoryInterface, MigrationResult, SchemaDumps,
+    MigrationRepositoryInterface, MigrationResult, SchemaDumps, SchemaFile,
     database_creation::MissingDatabase,
     database_migration_repository::LedgerChange,
     schema_dump::{self, SchemaInput},
@@ -47,6 +50,16 @@ struct PackageMigration {
 struct ResolvedMigration {
     entry: &'static MigrationEntry,
     package: Option<PackageMigration>,
+}
+
+pub(crate) struct TestMigrationBuild {
+    pub(crate) fingerprint: String,
+    snapshot: Option<SchemaFile>,
+}
+
+enum MigrationSchema<'a> {
+    Application(Option<&'a Path>),
+    Captured(Option<&'a SchemaFile>),
 }
 
 impl ResolvedMigration {
@@ -151,6 +164,83 @@ impl Migrator {
 
     pub(crate) fn migration_table(&self) -> &str {
         &self.table
+    }
+
+    pub(crate) fn test_build(
+        &self,
+        connection: &str,
+    ) -> DatabaseResult<Option<TestMigrationBuild>> {
+        let mut entries = Vec::new();
+        for (name, migration) in self.files(&[])? {
+            let rules = migration.rules();
+            let (Some(build), Some(rules_build)) = (migration.entry.build, rules.build) else {
+                return Ok(None);
+            };
+            entries.push((
+                name,
+                migration.entry.path,
+                build,
+                rules.path,
+                rules_build,
+                rules.covered_by,
+                rules.requires_history,
+                migration.package.is_none_or(|package| package.enabled),
+            ));
+        }
+        let excluded = self
+            .migrations_to_skip
+            .read()
+            .expect("migration exclusions lock poisoned");
+        let mut config = self.manager.configuration().all();
+        if let Some(serde_json::Value::Object(connections)) = config
+            .get_mut("database")
+            .and_then(|database| database.get_mut("connections"))
+            && let Some(serde_json::Value::Object(settings)) = connections.get_mut(connection)
+        {
+            // 测试文件路径属于租约，不参与迁移和播种结果的指纹。
+            settings.remove("database");
+        }
+        let settings = serde_json::to_vec(&(&self.table, connection, entries, &*excluded, config))
+            .map_err(|_| DatabaseError::InvalidConfiguration("test database fingerprint"))?;
+        let mut fingerprint = Context::new(&SHA256);
+        fingerprint.update(b"test-database-v1");
+        fingerprint.update(&settings.len().to_le_bytes());
+        fingerprint.update(&settings);
+        let snapshot = self.schema_dumps.for_connection(connection, &self.root)?;
+        if let Some(snapshot) = &snapshot {
+            if let Some(extension) = snapshot.path.extension() {
+                let extension = extension.as_encoded_bytes();
+                fingerprint.update(&extension.len().to_le_bytes());
+                fingerprint.update(extension);
+            }
+            fingerprint.update(&snapshot.contents().len().to_le_bytes());
+            fingerprint.update(snapshot.contents());
+        }
+        Ok(Some(TestMigrationBuild {
+            fingerprint: URL_SAFE_NO_PAD.encode(fingerprint.finish().as_ref()),
+            snapshot,
+        }))
+    }
+
+    pub(crate) async fn rebuild_test_slot(&self, build: &TestMigrationBuild) -> DatabaseResult<()> {
+        let _guard = self.execution.lock().await;
+        Self::wipe_schema(
+            &self.resolve_connection(None)?,
+            WipeOptions {
+                drop_views: true,
+                ..WipeOptions::default()
+            },
+        )
+        .await?;
+        self.run_pending(
+            None,
+            &[],
+            RunOptions::default(),
+            MigrationSchema::Captured(build.snapshot.as_ref()),
+            None,
+        )
+        .await?;
+        Ok(())
     }
 
     /// Resolves a migration connection, preferring a configured PostgreSQL direct endpoint.
@@ -344,8 +434,14 @@ impl Migrator {
         confirm_create: Option<ConfirmDatabaseCreation<'_>>,
     ) -> DatabaseResult<(Vec<MigrationOutcome>, bool)> {
         let _guard = self.execution.lock().await;
-        self.run_pending(database, paths, options, schema_path, confirm_create)
-            .await
+        self.run_pending(
+            database,
+            paths,
+            options,
+            MigrationSchema::Application(schema_path),
+            confirm_create,
+        )
+        .await
     }
 
     async fn run_pending(
@@ -353,7 +449,7 @@ impl Migrator {
         database: Option<&str>,
         paths: &[PathBuf],
         options: RunOptions,
-        schema_path: Option<&Path>,
+        schema: MigrationSchema<'_>,
         confirm_create: Option<ConfirmDatabaseCreation<'_>>,
     ) -> DatabaseResult<(Vec<MigrationOutcome>, bool)> {
         let files = self.files(paths)?;
@@ -385,9 +481,13 @@ impl Migrator {
         let mut loaded = false;
         if ran.is_empty() && !options.pretend {
             let connection = self.resolve_connection(database)?;
-            if let Some(snapshot) =
-                self.schema_to_load(schema_connection_name(&connection), schema_path)?
-            {
+            let snapshot = match schema {
+                MigrationSchema::Application(path) => {
+                    self.schema_to_load(schema_connection_name(&connection), path)?
+                }
+                MigrationSchema::Captured(snapshot) => snapshot.map(SchemaInput::Embedded),
+            };
+            if let Some(snapshot) = snapshot {
                 schema_state::ensure_supported(&connection)?;
                 if installed && !connection.is_sqlite() {
                     repository.delete_repository().await?;
@@ -734,7 +834,13 @@ impl Migrator {
             )
             .await?;
         let (up, loaded) = self
-            .run_pending(database, paths, RunOptions::default(), None, None)
+            .run_pending(
+                database,
+                paths,
+                RunOptions::default(),
+                MigrationSchema::Application(None),
+                None,
+            )
             .await?;
         Ok(RefreshOutcome { down, up, loaded })
     }
@@ -896,7 +1002,7 @@ impl Migrator {
                 pretend: false,
                 step,
             },
-            schema_path,
+            MigrationSchema::Application(schema_path),
             confirm_create,
         )
         .await

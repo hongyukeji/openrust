@@ -10,13 +10,15 @@ mod migrator;
 mod schema_dump;
 mod schema_state;
 
-pub(crate) use migrator::WipeOptions;
+pub(crate) use migrator::{TestMigrationBuild, WipeOptions};
 pub(super) use schema_state::SchemaCredentials;
 
 pub use database_migration_repository::DatabaseMigrationRepository;
 pub use migration::{
     Migration, MigrationContext, MigrationDefinition, MigrationEntry, MigrationRegistry,
 };
+#[doc(hidden)]
+pub use openrust_routing_macros::__migration_build;
 
 /// 注册一个 `async fn migrate`，可显式提供撤销函数。
 #[macro_export]
@@ -43,11 +45,12 @@ macro_rules! migration {
 #[macro_export]
 macro_rules! compiled_migration_assets {
     ($package:literal; $($file:literal => $module:ident),+ $(,)?) => {
+        const MIGRATION_BUILD: u64 = $crate::database::migrations::__migration_build!();
         const MIGRATION_ENTRIES: &[$crate::database::migrations::MigrationEntry] = &[
             $( $crate::database::migrations::MigrationEntry::new(
                 concat!("vendor/openrust-", $package, "/database/migrations/", $file),
                 &$module::MIGRATION,
-            ), )+
+            ).__with_build(MIGRATION_BUILD), )+
         ];
         const MIGRATION_SOURCES: &[(&str, &[u8])] = &[
             $( (

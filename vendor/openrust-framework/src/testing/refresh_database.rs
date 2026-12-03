@@ -14,7 +14,7 @@ use crate::{
     database::{
         Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult,
         connectors::{TestDatabaseConfiguration, test_database_configuration},
-        migrations::{Migrator, RunOptions},
+        migrations::{Migrator, RunOptions, TestMigrationBuild},
         seeder::{
             __CompiledSeeder, SeedGraph, run_compiled_seeder, run_seed_graph, running_seed_graph,
         },
@@ -26,9 +26,12 @@ use crate::{
     support::ProviderResult,
 };
 
+use super::sqlite_test_slot::SqliteSlot;
+
 pub(crate) struct RefreshDatabase {
     seeder: Option<&'static __CompiledSeeder>,
     baseline: OnceLock<SeedGraph>,
+    sqlite_slot_ready: OnceLock<()>,
     owned: Mutex<Option<OwnedDatabase>>,
 }
 
@@ -38,7 +41,9 @@ enum OwnedDatabase {
     Sqlite {
         directory: tempfile::TempDir,
         path: PathBuf,
+        namespace: String,
     },
+    SqliteSlot(SqliteSlot),
 }
 
 pub(crate) type TestSeeder = Box<dyn FnOnce() -> DatabaseFuture<'static, ProviderResult> + Send>;
@@ -54,6 +59,7 @@ impl RefreshDatabase {
         Self {
             seeder,
             baseline: OnceLock::new(),
+            sqlite_slot_ready: OnceLock::new(),
             owned: Mutex::new(None),
         }
     }
@@ -105,6 +111,8 @@ impl RefreshDatabase {
                 )
             }
             TestDatabaseConfiguration::Sqlite(mut source) => {
+                let namespace =
+                    SqliteSlot::namespace(application.base_path(), &name, &source, refresh.seeder)?;
                 let directory = tempfile::Builder::new().prefix("test-sqlite-").tempdir()?;
                 let path = directory.path().canonicalize()?.join("database.sqlite");
                 std::fs::File::options()
@@ -115,7 +123,15 @@ impl RefreshDatabase {
                     "database path encoding",
                 ))?;
                 source.insert("database".into(), filename.into());
-                (source, OwnedDatabase::Sqlite { directory, path }, None)
+                (
+                    source,
+                    OwnedDatabase::Sqlite {
+                        directory,
+                        path,
+                        namespace,
+                    },
+                    None,
+                )
             }
         };
         *refresh.owned.lock().expect("独立测试库锁中毒") = Some(owned);
@@ -127,8 +143,13 @@ impl RefreshDatabase {
     }
 
     pub(crate) fn owns_sqlite(&self, connection: &Connection) -> bool {
-        matches!(self.owned.lock().expect("独立测试库锁中毒").as_ref(),
-            Some(OwnedDatabase::Sqlite { path, .. }) if Path::new(connection.get_database_name()) == path)
+        let owned = self.owned.lock().expect("独立测试库锁中毒");
+        let path = match owned.as_ref() {
+            Some(OwnedDatabase::Sqlite { path, .. }) => path.as_path(),
+            Some(OwnedDatabase::SqliteSlot(slot)) => slot.path(),
+            _ => return false,
+        };
+        Path::new(connection.get_database_name()) == path
     }
 
     pub(crate) async fn release(application: &Application) -> ProviderResult {
@@ -139,7 +160,9 @@ impl RefreshDatabase {
             match owned {
                 Some(OwnedDatabase::Mysql(database)) => database.close().await?,
                 Some(OwnedDatabase::Postgres(database)) => database.close().await?,
-                Some(OwnedDatabase::Sqlite { directory, path }) => {
+                Some(OwnedDatabase::Sqlite {
+                    directory, path, ..
+                }) => {
                     if container.bound::<DatabaseManager>()
                         && let Err(error) = container
                             .make::<DatabaseManager>()?
@@ -154,6 +177,16 @@ impl RefreshDatabase {
                         .into());
                     }
                     directory.close()?;
+                }
+                Some(OwnedDatabase::SqliteSlot(mut slot)) => {
+                    container
+                        .make::<DatabaseManager>()?
+                        .close_test_sqlite(slot.path())
+                        .await?;
+                    if refresh.sqlite_slot_ready.get().is_none() {
+                        slot.discard()?;
+                    }
+                    slot.release();
                 }
                 None => {}
             }
@@ -182,24 +215,77 @@ impl RefreshDatabase {
         Ok(true)
     }
 
-    pub(crate) async fn prepare(application: &Application) -> DatabaseResult<()> {
-        if !Self::validate(application)? {
-            return Ok(());
+    pub(crate) fn prepare(
+        application: &Application,
+    ) -> crate::http::HttpFuture<'_, DatabaseResult<()>> {
+        Box::pin(async move {
+            if !Self::validate(application)? {
+                return Ok(());
+            }
+            let container = application.container();
+            let migrator = container
+                .make::<Migrator>()
+                .map_err(DatabaseError::Unavailable)?;
+            let refresh = container
+                .make::<Self>()
+                .map_err(DatabaseError::Unavailable)?;
+            let manager = container
+                .make::<DatabaseManager>()
+                .map_err(DatabaseError::Unavailable)?;
+            let build = refresh.select_sqlite_slot(&manager, &migrator)?;
+            let connection = Self::connection(application)?;
+            if let Some(build) = &build {
+                if let Some(seeds) =
+                    SqliteSlot::previous_baseline(&connection, &build.fingerprint).await?
+                {
+                    let _ = refresh.baseline.set(seeds);
+                    let _ = refresh.sqlite_slot_ready.set(());
+                    return Ok(());
+                }
+                migrator.rebuild_test_slot(build).await?;
+            } else {
+                migrator.run(None, &[], RunOptions::default()).await?;
+            }
+            let seeds = match refresh.seeder {
+                Some(seeder) => run_compiled_seeder(connection.clone(), seeder).await?,
+                None => SeedGraph::new(),
+            };
+            if let Some(build) = build {
+                SqliteSlot::record(&connection, build.fingerprint, &seeds).await?;
+                let _ = refresh.sqlite_slot_ready.set(());
+            }
+            let _ = refresh.baseline.set(seeds);
+            Ok(())
+        })
+    }
+
+    fn select_sqlite_slot(
+        &self,
+        manager: &DatabaseManager,
+        migrator: &Migrator,
+    ) -> DatabaseResult<Option<TestMigrationBuild>> {
+        let mut owned = self.owned.lock().expect("独立测试库锁中毒");
+        let Some(OwnedDatabase::Sqlite {
+            path, namespace, ..
+        }) = owned.as_ref()
+        else {
+            return Ok(None);
+        };
+        let connection = manager.get_default_connection()?;
+        let Some(build) = migrator.test_build(&connection)? else {
+            return Ok(None);
+        };
+        let mut slot = SqliteSlot::acquire(namespace).map_err(DatabaseError::SchemaIo)?;
+        if !manager.use_test_sqlite_slot(path, slot.path())? {
+            return Ok(None);
         }
-        let container = application.container();
-        let connection = Self::connection(application)?;
-        let migrator = container
-            .make::<Migrator>()
-            .map_err(DatabaseError::Unavailable)?;
-        migrator.run(None, &[], RunOptions::default()).await?;
-        let refresh = container
-            .make::<Self>()
-            .map_err(DatabaseError::Unavailable)?;
-        if let Some(seeder) = refresh.seeder {
-            let seeded = run_compiled_seeder(connection, seeder).await?;
-            let _ = refresh.baseline.set(seeded);
+        slot.activate();
+        if let Some(OwnedDatabase::Sqlite { directory, .. }) =
+            owned.replace(OwnedDatabase::SqliteSlot(slot))
+        {
+            directory.close().map_err(DatabaseError::SchemaIo)?;
         }
-        Ok(())
+        Ok(Some(build))
     }
 
     pub(crate) async fn run<T>(
@@ -210,13 +296,19 @@ impl RefreshDatabase {
             return Ok(test.await);
         }
         let connection = Self::connection(application)?;
-        let work = Self::in_transaction(application, test);
+        let refresh = application.container().make::<Self>()?;
+        let work = async {
+            if refresh.sqlite_slot_ready.get().is_some() {
+                SqliteSlot::claim(&connection).await?;
+            }
+            Self::in_transaction(application, test).await
+        };
         if connection.is_sqlite() {
-            test_transaction::run_sqlite(connection, work).await?
+            test_transaction::run_sqlite(connection.clone(), work).await?
         } else if connection.get_driver_name() == "pgsql" {
-            test_transaction::run_postgres(connection, work).await?
+            test_transaction::run_postgres(connection.clone(), work).await?
         } else {
-            test_transaction::run(vec![connection], work).await?
+            test_transaction::run(vec![connection.clone()], work).await?
         }
     }
 

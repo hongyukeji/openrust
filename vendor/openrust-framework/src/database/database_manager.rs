@@ -40,6 +40,7 @@ pub struct DatabaseManager {
     config: Arc<dyn Repository>,
     root: PathBuf,
     connections: Mutex<HashMap<String, Connection>>,
+    test_sqlite_slot_selected: AtomicBool,
     container: Weak<Container>,
     schema_defaults: Arc<RwLock<SchemaDefaults>>,
     destructive_commands_prohibited: AtomicBool,
@@ -53,6 +54,7 @@ impl DatabaseManager {
             config,
             root: root.into(),
             connections: Mutex::default(),
+            test_sqlite_slot_selected: AtomicBool::new(false),
             container: Weak::new(),
             schema_defaults: Arc::default(),
             destructive_commands_prohibited: AtomicBool::new(false),
@@ -248,6 +250,51 @@ impl DatabaseManager {
         Ok(())
     }
 
+    pub(crate) fn use_test_sqlite_slot(
+        &self,
+        original: &Path,
+        replacement: &Path,
+    ) -> DatabaseResult<bool> {
+        let name = self.get_default_connection()?;
+        let connections = self.connections();
+        if self.test_sqlite_slot_selected.load(Ordering::Relaxed)
+            || connections.keys().any(|key| {
+                key == &name
+                    || key
+                        .strip_prefix(name.as_str())
+                        .is_some_and(|tail| tail.starts_with("::"))
+            })
+        {
+            return Ok(false);
+        }
+        let Some(Value::Object(mut sources)) = self.config.get("database.connections") else {
+            return Ok(false);
+        };
+        let Some(Value::Object(source)) = sources.get_mut(&name) else {
+            return Ok(false);
+        };
+        if source
+            .get("database")
+            .and_then(Value::as_str)
+            .map(Path::new)
+            != Some(original)
+        {
+            return Ok(false);
+        }
+        let replacement = replacement
+            .to_str()
+            .ok_or(DatabaseError::InvalidConfiguration(
+                "database path encoding",
+            ))?;
+        source.insert("database".into(), replacement.into());
+        self.config
+            .set("database.connections", Value::Object(sources))
+            .map_err(|_| DatabaseError::InvalidConfiguration("database.connections"))?;
+        self.test_sqlite_slot_selected
+            .store(true, Ordering::Relaxed);
+        Ok(true)
+    }
+
     pub(super) fn migration_connection(&self, name: Option<&str>) -> DatabaseResult<Connection> {
         let connection = self.connection(name)?;
         if self
@@ -268,9 +315,13 @@ impl DatabaseManager {
     }
 
     fn connection_named(&self, name: &str) -> DatabaseResult<Connection> {
-        if let Some(connection) = self.connections().get(name).cloned() {
-            return Ok(connection);
-        }
+        let slot_selected = {
+            let connections = self.connections();
+            if let Some(connection) = connections.get(name).cloned() {
+                return Ok(connection);
+            }
+            self.test_sqlite_slot_selected.load(Ordering::Relaxed)
+        };
         let (base, role) = if let Some(base) = name.strip_suffix("::read") {
             (base, Some(QueryRole::Read))
         } else if let Some(base) = name.strip_suffix("::write") {
@@ -325,8 +376,13 @@ impl DatabaseManager {
                 .map_err(|_| DatabaseError::InvalidConfiguration("app.timezone"))?,
             _ => return Err(DatabaseError::InvalidConfiguration("app.timezone")),
         };
-        Ok(self
-            .connections()
+        let mut connections = self.connections();
+        if slot_selected != self.test_sqlite_slot_selected.load(Ordering::Relaxed) {
+            // 连接构建期间测试库已换成槽位，重新读取配置。
+            drop(connections);
+            return self.connection_named(name);
+        }
+        Ok(connections
             .entry(name.to_owned())
             .or_insert(connection)
             .clone())

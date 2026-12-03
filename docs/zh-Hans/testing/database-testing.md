@@ -25,7 +25,7 @@ async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn st
 
 ### 使用文件型 SQLite 测试库 {#automatic-file-sqlite-refresh}
 
-应用测试需要文件存储时，将默认 SQLite 连接设为文件。`refresh_database()` 在引导时创建可写的独立测试文件，并在其中执行已注册的迁移。配置中的源文件用于选择存储模式。应用测试在事务回滚后回收测试文件。
+文件型 SQLite 的测试应用使用独立的可写文件。迁移有编译标识且 Provider 尚未解析连接时，框架可复用该测试文件，并在使用期间持有独占文件锁。迁移、所选 Schema 快照或数据库配置变更时重建测试库。槽位缺少已完成的基线记录时会先重建，再运行测试。原配置指向的数据库文件保持原样。
 
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::{Db, Schema}}, testing::MakesHttpRequests};

@@ -209,6 +209,7 @@ pub struct MigrationEntry {
     pub migration: &'static dyn Migration,
     pub(super) covered_by: Option<&'static str>,
     pub(super) requires_history: Option<&'static str>,
+    pub(crate) build: Option<u64>,
 }
 
 impl MigrationEntry {
@@ -218,7 +219,14 @@ impl MigrationEntry {
             migration,
             covered_by: None,
             requires_history: None,
+            build: None,
         }
+    }
+
+    #[doc(hidden)]
+    pub const fn __with_build(mut self, build: u64) -> Self {
+        self.build = Some(build);
+        self
     }
 
     /// 已记账的合并迁移覆盖当前表结构，沿用其批次而无需重复执行。

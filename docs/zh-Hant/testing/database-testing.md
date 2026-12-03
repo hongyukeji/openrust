@@ -25,7 +25,7 @@ async fn starts_with_the_users_table(_app: Application) -> Result<(), Box<dyn st
 
 ### 使用檔案型 SQLite 測試資料庫 {#automatic-file-sqlite-refresh}
 
-應用程式測試需要檔案儲存時，將預設 SQLite 連線設為檔案。`refresh_database()` 在引導時建立可寫入的獨立測試檔案，並在其中執行已註冊的遷移。設定中的來源檔案用於選擇儲存模式。應用程式測試在交易回復後回收測試檔案。
+檔案型 SQLite 的測試應用程式使用獨立的可寫入檔案。遷移具有編譯識別，且 Provider 尚未解析連線時，框架可重複使用該測試檔案，並在使用期間持有獨佔檔案鎖。遷移、選定的 Schema 快照或資料庫設定變更時重建測試資料庫。槽位缺少已完成的基準記錄時會先重建，再執行測試。原設定指向的資料庫檔案維持原樣。
 
 ```rust
 use openrust::{Application, support::{ProviderResult, facades::{Db, Schema}}, testing::MakesHttpRequests};
