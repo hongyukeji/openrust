@@ -231,3 +231,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖，Inertia 实际内核测试 2 项通�
 对照固定框架的 `share_head`、`RootPage::head` 和 `HeadConfig::inertia_prop`。同一套 Head 渲染器生成普通 Blade 标签或带 `data-inertia` 的标签。键使用既有合并身份，图片子字段沿用父键前缀。初次 Blade 从已经解析的页面属性复用标记，无需再次渲染。局部重载通过上游 lazy 属性选择，只在客户端要求时传送。保留其他 SSR 标签并过滤同键和重复标题，SSR 网关启动与回退仍待验。应用定义可通过 `HeadConfig::inertia_prop` 覆盖属性名，页面和共享属性试图写入保留路径时归入现有错误边界。
 
 macOS ARM64、Rust 1.95.0。Inertia 组合下内核 9 项、Inertia 与 Sanctum 组合 4 项、关闭功能的普通 Head 5 项全通过。实际二进制的三语示例组合通过 Artisan 3 项，真实 TCP 覆盖首屏、协议 JSON、局部重载中的同一稳定标题、Vite 版本和来源校验，SIGINT 退出 0。首次测试固定应用名自动附在标题后，调整验收预期保留该行为。TCP 的部分数据响应还保留上游强制共享的空错误包，按实际协议验证。范围格式、定向 Clippy（沿用三类基线排除）、六个三语锚点和 12 项浏览器检查通过。快照临时模板、清单和站点产物已清理。证据位于 `target/tmp/lr02-inertia-head/`。协议 JSON 的 `assert_head` 及 `assert_inertia` 自动重载继续核对。
+
+## 协议包和宏包命名
+
+将两份本地派生包迁至 `vendor/openrust-inertia` 和 `vendor/openrust-inertia-macros`。保留上游 0.1.1／0.1.0 版本、固定归档校验和来源链接，两份 MIT 许可逐字一致。源代码差异限于过程宏的包引用和重导出，应用继续通过 `openrust::inertia` 导入 `props!`。两个包从应用工作区成员中排除，锁文件仅迁移本地包名及依赖边。启用 feature 时依赖树包含两个包，默认组合均不包含。
+
+macOS ARM64、Rust 1.95.0、`--locked`。启用组合 4 项真实内核回归，三语示例经实际 Artisan 3 项通过，`route:list --json` 成功。TCP 首屏、JSON、局部头部属性、版本冲突和 SIGINT 退出 0 均通过。默认组合普通 Head 5 项通过，实际二进制 Artisan `list`、GET `/`、GET／HEAD `/up` 和 SIGINT 退出 0 均通过。证据位于 `target/tmp/lr02-inertia-packages/`，隔离临时清单、视图和重复目录已清理。

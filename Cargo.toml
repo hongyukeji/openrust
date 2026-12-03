@@ -11,7 +11,7 @@ publish = false
 
 [workspace]
 members = ["vendor/openrust-*"]
-exclude = ["vendor/reqwest", "vendor/pcre2", "vendor/sqlx-mysql", "vendor/crypto-glue", "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/imgalifier-avif", "vendor/inertia-laravel-rust", "vendor/inertia-laravel-rust-macros"]
+exclude = ["vendor/reqwest", "vendor/pcre2", "vendor/sqlx-mysql", "vendor/crypto-glue", "vendor/sqlx-sqlite", "vendor/rav1e", "vendor/imgalifier-avif", "vendor/openrust-inertia", "vendor/openrust-inertia-macros"]
 default-members = ["."]
 resolver = "3"
 

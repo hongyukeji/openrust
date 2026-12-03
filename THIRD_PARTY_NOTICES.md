@@ -7566,9 +7566,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
-## vendor/inertia-laravel-rust and vendor/inertia-laravel-rust-macros
+## vendor/openrust-inertia and vendor/openrust-inertia-macros
 
-Inertia protocol and macros, versions 0.1.1 and 0.1.0 respectively. The license below is included in each package.
+Derived from `inertia-laravel-rust` 0.1.1 and `inertia-laravel-rust-macros` 0.1.0 respectively. The license below is included in each package.
 
 The MIT License (MIT)
 

@@ -4865,34 +4865,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inertia-laravel-rust"
-version = "0.1.1"
-dependencies = [
- "axum",
- "futures-util",
- "http",
- "http-body",
- "indexmap 2.14.2",
- "inertia-laravel-rust-macros",
- "jiff 1.0.1",
- "reqwest",
- "serde",
- "serde_json",
- "tower-layer",
- "tower-service",
- "tracing",
-]
-
-[[package]]
-name = "inertia-laravel-rust-macros"
-version = "0.1.0"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
 name = "infer"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6459,7 +6431,6 @@ dependencies = [
  "image",
  "imgalifier-avif",
  "indexmap 2.14.2",
- "inertia-laravel-rust",
  "infer",
  "intl",
  "inventory",
@@ -6477,6 +6448,7 @@ dependencies = [
  "mime_guess",
  "multer",
  "openrust-blade-compiler",
+ "openrust-inertia",
  "openrust-routing-macros",
  "oxideav-heif",
  "oxideav-jpegxl",
@@ -6544,6 +6516,34 @@ dependencies = [
  "tokio",
  "tokio-util",
  "uuid 1.29.2",
+]
+
+[[package]]
+name = "openrust-inertia"
+version = "0.1.1"
+dependencies = [
+ "axum",
+ "futures-util",
+ "http",
+ "http-body",
+ "indexmap 2.14.2",
+ "jiff 1.0.1",
+ "openrust-inertia-macros",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tower-layer",
+ "tower-service",
+ "tracing",
+]
+
+[[package]]
+name = "openrust-inertia-macros"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

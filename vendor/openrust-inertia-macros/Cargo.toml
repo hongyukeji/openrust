@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.95"
 publish = false
-name = "inertia-laravel-rust-macros"
+name = "openrust-inertia-macros"
 version = "0.1.0"
 build = false
 autolib = false
@@ -21,7 +21,7 @@ autobins = false
 autoexamples = false
 autotests = false
 autobenches = false
-description = "The procedural macros of `inertia-laravel-rust`, re-exported by it"
+description = "The procedural macros of `openrust-inertia`, re-exported by it"
 homepage = "https://inertiajs.com"
 documentation = "https://docs.rs/inertia-laravel-rust"
 readme = "README.md"
@@ -29,7 +29,7 @@ license = "MIT"
 repository = "https://github.com/inertiajs/inertia-laravel-rust"
 
 [lib]
-name = "inertia_laravel_rust_macros"
+name = "openrust_inertia_macros"
 path = "src/lib.rs"
 proc-macro = true
 

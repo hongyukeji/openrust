@@ -13,7 +13,7 @@
 edition = "2024"
 rust-version = "1.95"
 publish = false
-name = "inertia-laravel-rust"
+name = "openrust-inertia"
 version = "0.1.1"
 build = false
 exclude = ["macros"]
@@ -111,8 +111,8 @@ optional = true
 version = "2"
 features = ["serde"]
 
-[dependencies.inertia-laravel-rust-macros]
-path = "../inertia-laravel-rust-macros"
+[dependencies.openrust-inertia-macros]
+path = "../openrust-inertia-macros"
 version = "=0.1.0"
 
 [dependencies.jiff]
