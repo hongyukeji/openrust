@@ -226,3 +226,23 @@ async fn redirect_replays_the_test_actor_but_does_not_reseed_the_session() {
         .assert_json_path("cart", &json!({"quantity":3}));
     assert!(response.session("cart.item").is_none());
 }
+
+#[tokio::test]
+async fn cloned_requests_preserve_the_test_actor_with_independent_session_presets() {
+    let fixture = fixture().await;
+    let request = MakesHttpRequests::get(fixture.app(), "/identity/consume")
+        .acting_as(&member(17))
+        .with_session(json!({"cart.item":"seed","cart.quantity":3}))
+        .follow_redirects();
+    let variant = request.clone().with_session(json!({"cart.quantity":4}));
+    let (first, second) = tokio::join!(request.send(), variant.send());
+    for (response, quantity) in [(first, 3), (second, 4)] {
+        let response = response.unwrap();
+        response
+            .assert_ok()
+            .assert_guest()
+            .assert_json_path("id", &json!(17))
+            .assert_json_path("cart", &json!({"quantity":quantity}));
+        assert!(response.session("cart.item").is_none());
+    }
+}

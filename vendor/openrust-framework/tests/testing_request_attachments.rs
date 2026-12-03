@@ -82,7 +82,7 @@ fn fixture() -> TestApp {
 #[tokio::test]
 async fn multipart_uploads_use_real_files_fields_and_preserve_the_request_on_redirect() {
     let fixture = fixture();
-    let response = fixture
+    let request = fixture
         .app()
         .post("/upload/preserve")
         .form([("title", "Ada & Lin")])
@@ -94,9 +94,17 @@ async fn multipart_uploads_use_real_files_fields_and_preserve_the_request_on_red
                 .named("报告.bin")
                 .mime("application/octet-stream"),
         )
-        .follow_redirects()
-        .await;
+        .follow_redirects();
+    let variant = request.clone().form([("title", "Other title")]);
+    let (response, variant) = tokio::join!(request.send(), variant.send());
+    variant
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("title", &json!("Other title"))
+        .assert_json_path("avatar.detected", &json!("png"))
+        .assert_json_path("files.1.body", &json!(b"root\0file".as_slice()));
     response
+        .unwrap()
         .assert_ok()
         .assert_json_path("title", &json!("Ada & Lin"))
         .assert_json_path("method", &json!("POST"))

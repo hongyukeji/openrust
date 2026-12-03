@@ -1,6 +1,7 @@
 //! 用应用的真实 HTTP 内核发送测试请求。
 use std::{
     error::Error,
+    fmt,
     future::{Future, IntoFuture},
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -91,6 +92,38 @@ pub struct TestRequest {
     attachments: Vec<(String, Attachment)>,
     extensions: http::Extensions,
     follow_redirects: bool,
+}
+
+impl Clone for TestRequest {
+    fn clone(&self) -> Self {
+        Self {
+            application: self.application.share(),
+            method: self.method.clone(),
+            uri: self.uri.clone(),
+            headers: self.headers.clone(),
+            body: self.body.clone(),
+            ip: self.ip,
+            referer: self.referer.clone(),
+            cookies: self.cookies.clone(),
+            session: self.session.clone(),
+            attachments: self.attachments.clone(),
+            extensions: self.extensions.clone(),
+            follow_redirects: self.follow_redirects,
+        }
+    }
+}
+
+impl fmt::Debug for TestRequest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("TestRequest")
+            .field("method", &self.method)
+            .field("header_count", &self.headers.len())
+            .field("body_len", &self.body.len())
+            .field("attachment_count", &self.attachments.len())
+            .field("follow_redirects", &self.follow_redirects)
+            .finish_non_exhaustive()
+    }
 }
 
 impl TestRequest {

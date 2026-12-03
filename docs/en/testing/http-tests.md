@@ -109,6 +109,21 @@ pub async fn upload_avatar(app: &Application) {
 }
 ```
 
+### Reusing a request {#clone-test-request}
+
+Clone a prepared `TestRequest` to vary headers, cookies, session values, or the payload. Both requests use the same application, but each has its own request configuration. Its debug representation reports metadata such as the method and body length without printing request values.
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+#[openrust::test]
+async fn probes_the_same_application_twice(app: Application) {
+    let request = MakesHttpRequests::get(&app, "/up");
+    request.clone().header("x-test-probe", "first").await.assert_ok();
+    request.header("x-test-probe", "second").await.assert_ok();
+}
+```
+
 ## Inspecting responses
 
 The returned `TestResponse` exposes status, headers, and body. Chain `assert_status`, `assert_header`, `assert_content`, or `assert_exact_json` to check them. Body capture has a 1 MiB limit and a five-second timeout. Use a running listener and an HTTP client to test transport behavior such as connection metadata.

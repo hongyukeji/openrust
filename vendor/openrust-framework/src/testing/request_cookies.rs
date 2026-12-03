@@ -35,13 +35,14 @@ impl ResponseCookie {
 #[derive(Clone)]
 pub(crate) struct PlaintextRequestCookies(pub(crate) HashSet<String>);
 
+#[derive(Clone)]
 struct RequestCookie {
     wire: String,
     expires: Option<SystemTime>,
     plaintext: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct RequestCookies(BTreeMap<String, RequestCookie>);
 
 impl RequestCookies {

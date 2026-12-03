@@ -119,11 +119,30 @@ async fn request_builder_uses_the_app_origin_and_preserves_explicit_transport_va
         .assert_ok()
         .assert_content("");
 
-    let left = MakesHttpRequests::get(app, "/request-info").with_ip([203, 0, 113, 8]);
-    let right = MakesHttpRequests::get(app, "/request-info").with_ip([203, 0, 113, 9]);
+    let left = MakesHttpRequests::get(app, "/request-info?probe=1")
+        .with_ip([203, 0, 113, 8])
+        .from("/original")
+        .token("original");
+    let right = left
+        .clone()
+        .with_ip([203, 0, 113, 9])
+        .from("/variant")
+        .token("variant");
     let (left, right) = tokio::join!(left.send(), right.send());
-    left.unwrap().assert_json_path("ip", &json!("203.0.113.8"));
-    right.unwrap().assert_json_path("ip", &json!("203.0.113.9"));
+    for (response, ip, name) in [
+        (left, "203.0.113.8", "original"),
+        (right, "203.0.113.9", "variant"),
+    ] {
+        response
+            .unwrap()
+            .assert_json_path("ip", &json!(ip))
+            .assert_json_path(
+                "referer",
+                &json!(format!("https://example.test:8843/{name}")),
+            )
+            .assert_json_path("uri", &json!("/request-info?probe=1"))
+            .assert_json_path("token", &json!(name));
+    }
     fixture
         .get("/request-info")
         .await

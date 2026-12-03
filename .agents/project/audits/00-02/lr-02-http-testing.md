@@ -181,3 +181,13 @@ Sanctum 组合 11 项通过，其中 MySQL 条件用例沿用同一批独立真�
 macOS ARM64、Rust 1.95.0、锁定依赖。默认框架和 Sanctum 各 13 项、根骨架 3 项通过。已验实际内核请求读取播种前置数据和测试内新增数据、多个夹具次序、同一作用域服务、错误回滚以及拒绝外库后文件未创建。真实 TCP 对照应用启动可见迁移但没有任何种子或未提交写入。实际 `./artisan test` 直接运行三语教程提取的 6 个示例，`./artisan route:list --json` 返回 6 条路由。目标 Clippy 沿用三个基线排除。三语站点、三个锚点、12 项浏览器检查及范围格式通过。工作区格式检查发现已有 `openrust-ai` 与 `openrust-ai-gateway` 文件差异，本批不包含这些文件。证据位于 `target/tmp/lr02-test-seeders/`，隔离教程探针和站点产物已移除。
 
 实际 `./artisan migrate --seed --force` 使用独立 SQLite 文件执行四项迁移并写入一条默认用户，外部只读查询核对成功。MySQL 8.4.13 命名播种及 PostgreSQL 18.7 迁移回滚各通过一项，临时容器已回收。服务端数据库运行的是现有路径的回归，新的自动刷新和测试播种仍限定 SQLite 内存库。工作区严格 Clippy 在未改动的 `auth/auth_manager.rs`、`container/discovery.rs`、`foundation/application.rs` 分别报告布尔简化、类型复杂度和参数数量的基线问题。
+
+工作区严格 Clippy 的同批日志还记录了 `validation/validator.rs` 中四处布尔表达式简化，合计七个诊断。相关文件均未纳入播种提交。
+
+## 克隆测试请求与调试输出
+
+对照固定 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [TestRequest 公开类型](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/src/testing/request.rs)。`TestRequest` 实现 `Clone` 和 `Debug`。克隆复用应用与其容器，复制请求配置、待回传 Cookie、会话预设、身份扩展、文件配置和重定向标记。实际发送仍走现有请求构建器。与上游派生调试输出有一处有意差异，本仓只报告方法、计数、正文长度和重定向标记，避免把带签名的 URI、认证值、会话或文件内容写入诊断。
+
+macOS ARM64、Rust 1.95.0，默认和 Sanctum 各 11 项通过。实际 HTTP 内核覆盖原始正文与表单分支、IP、请求头和来源覆写、加密及明文 Cookie、307／308 后保留方法与文件、并发会话预设及认证身份。调试负例确认签名、令牌、来源、Cookie、正文和会话值均不输出。MySQL 8.4.13 与 PostgreSQL 18.7 各 3 项会话／身份回归通过，验收容器已回收。
+
+真正的 `./artisan test` 执行三语教程提取的 3 项，`./artisan route:list --json` 成功。根二进制 TCP 验证 GET `/`、GET `/api`、GET／HEAD `/up` 与 SIGINT 退出 0。定向 Clippy 沿用三个基线 lint 排除，范围格式、三个文档锚点和 12 项浏览器检查通过。文档探针与隔离站点产物已移除。证据位于 `target/tmp/lr02-test-request-clone/`。

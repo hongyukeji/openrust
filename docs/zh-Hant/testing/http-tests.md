@@ -109,6 +109,21 @@ pub async fn upload_avatar(app: &Application) {
 }
 ```
 
+### 重複使用測試請求 {#clone-test-request}
+
+複製已設定的 `TestRequest`，可以為每次請求分別設定標頭、Cookie、工作階段值或本文。每個請求有獨立的設定，並使用同一個應用程式。偵錯輸出只顯示方法、本文長度等中繼資料，請求值不會出現在輸出中。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+#[openrust::test]
+async fn probes_the_same_application_twice(app: Application) {
+    let request = MakesHttpRequests::get(&app, "/up");
+    request.clone().header("x-test-probe", "first").await.assert_ok();
+    request.header("x-test-probe", "second").await.assert_ok();
+}
+```
+
 ## 檢查回應
 
 `TestResponse` 提供狀態、回應標頭與內容。使用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 斷言。內容擷取限制為 1 MiB，逾時為五秒。驗證連線中繼資料等傳輸行為時，啟動監聽器並使用 HTTP 用戶端。

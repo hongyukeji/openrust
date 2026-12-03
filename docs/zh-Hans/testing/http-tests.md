@@ -109,6 +109,21 @@ pub async fn upload_avatar(app: &Application) {
 }
 ```
 
+### 复用测试请求 {#clone-test-request}
+
+克隆已配置的 `TestRequest`，可以为每次请求分别设置头部、Cookie、会话值或正文。每个请求有独立的配置，并使用同一个应用。调试输出只显示方法、正文长度等元数据，请求值不会出现在输出中。
+
+```rust
+use openrust::{Application, testing::MakesHttpRequests};
+
+#[openrust::test]
+async fn probes_the_same_application_twice(app: Application) {
+    let request = MakesHttpRequests::get(&app, "/up");
+    request.clone().header("x-test-probe", "first").await.assert_ok();
+    request.header("x-test-probe", "second").await.assert_ok();
+}
+```
+
 ## 检查响应
 
 `TestResponse` 提供状态、响应头和正文。用 `assert_status`、`assert_header`、`assert_content` 或 `assert_exact_json` 断言。正文捕获限制为 1 MiB，超时为五秒。验证连接元数据等传输行为时，启动监听器并使用 HTTP 客户端。

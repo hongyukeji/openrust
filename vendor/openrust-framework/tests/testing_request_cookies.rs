@@ -216,3 +216,49 @@ async fn redirect_following_keeps_cookies_and_methods_and_stops_at_another_origi
     };
     assert!(error.to_string().contains("十次重定向"));
 }
+
+#[tokio::test]
+async fn cloned_requests_follow_redirects_with_independent_cookie_and_body_overrides() {
+    let fixture = app();
+    let app = fixture.app();
+    let response = MakesHttpRequests::get(app, "/cookies/issue").await;
+    let request = app
+        .post("/cookies/keep?signature=private-query")
+        .token("private-token")
+        .from("/private-origin")
+        .with_cookies_from(&response)
+        .with_session(json!({"note": "private-session"}))
+        .body("private-body")
+        .follow_redirects();
+    let debug = format!("{request:?}");
+    assert!(debug.contains("TestRequest"));
+    assert!(debug.contains("POST"));
+    for value in [
+        "private-query",
+        "private-token",
+        "private-origin",
+        "private-session",
+        "private-body",
+        "stored",
+        "authorization",
+    ] {
+        assert!(!debug.contains(value), "{debug}");
+    }
+    let modified = request
+        .clone()
+        .cookie("theme", "overridden")
+        .body("changed");
+    let (original, modified) = tokio::join!(request.send(), modified.send());
+    original
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("theme", &json!("stored"))
+        .assert_json_path("method", &json!("POST"))
+        .assert_json_path("bytes", &json!(b"private-body".as_slice()));
+    modified
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("theme", &json!("overridden"))
+        .assert_json_path("method", &json!("POST"))
+        .assert_json_path("bytes", &json!(b"changed".as_slice()));
+}
