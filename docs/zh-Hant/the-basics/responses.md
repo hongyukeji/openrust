@@ -699,6 +699,28 @@ async fn after_login() -> Redirect {
 
 HTTP Kernel 在回應中介層後處理單一位元組區間。`If-Range` 可比對強 ETag 或檔案的 `Last-Modified`。HEAD 回傳完整檔案的中繼資料，本文為空。需要快取重新驗證及 `304 Not Modified` 時，為路由設定 `cache.headers`。格式無效或含多個區間的請求會回傳完整檔案。
 
+### 型別化檔案回應 {#typed-file-responses}
+
+用 `File::new` 在瀏覽器中顯示檔案，用 `File::download` 傳送附件。相對路徑從應用程式根目錄解析，應由應用程式選擇路徑或從可信記錄取得。檔案不存在或目標為目錄時傳回 404。檔案回應支援依修改時間判定的條件式請求及單一位元組範圍。
+
+```rust
+use openrust::http::File;
+
+async fn show_report() -> File {
+    File::new("storage/reports/quarterly.txt")
+        .with_header("cache-control", "private, no-store")
+}
+
+async fn download_report() -> File {
+    File::download("storage/reports/quarterly.txt")
+        .name("Quarterly Report.txt")
+        .content_type("text/plain")
+        .with_header("cache-control", "private, no-store")
+}
+```
+
+用 `name` 設定瀏覽器顯示的檔名，用 `content_type` 覆寫推斷的媒體類型。透過 `with_header` 或 `with_headers` 設定快取策略。
+
 ## 串流回應 {#streamed-responses}
 
 使用 `Response::stream` 傳送原始資料區塊時，回應會帶上 `X-Accel-Buffering: no`。

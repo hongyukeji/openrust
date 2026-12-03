@@ -699,6 +699,28 @@ async fn after_login() -> Redirect {
 
 HTTP Kernel 在响应中间件后处理单个字节区间。`If-Range` 可匹配强 ETag 或文件的 `Last-Modified`。HEAD 返回完整文件的元数据，正文为空。需要缓存重新验证和 `304 Not Modified` 时，为路由配置 `cache.headers`。格式无效或含多个区间的请求返回完整文件。
 
+### 类型化文件响应 {#typed-file-responses}
+
+用 `File::new` 在浏览器中展示文件，用 `File::download` 发送附件。相对路径从应用根目录解析，应由应用选择路径或从可信记录获取。文件缺失或目标为目录时返回 404。文件响应支持基于修改时间的条件请求和单个字节范围。
+
+```rust
+use openrust::http::File;
+
+async fn show_report() -> File {
+    File::new("storage/reports/quarterly.txt")
+        .with_header("cache-control", "private, no-store")
+}
+
+async fn download_report() -> File {
+    File::download("storage/reports/quarterly.txt")
+        .name("Quarterly Report.txt")
+        .content_type("text/plain")
+        .with_header("cache-control", "private, no-store")
+}
+```
+
+用 `name` 设置浏览器显示的文件名，用 `content_type` 覆盖推断的媒体类型。通过 `with_header` 或 `with_headers` 配置缓存策略。
+
 ## 流式响应 {#streamed-responses}
 
 使用 `Response::stream` 发送原始数据块时，响应会带上 `X-Accel-Buffering: no`。

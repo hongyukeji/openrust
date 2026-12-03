@@ -5,7 +5,7 @@ use http::{
     HeaderMap, HeaderName, HeaderValue, Method,
     header::{
         ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG,
-        IF_RANGE, LAST_MODIFIED, RANGE, TRANSFER_ENCODING,
+        IF_MODIFIED_SINCE, IF_RANGE, IF_UNMODIFIED_SINCE, LAST_MODIFIED, RANGE, TRANSFER_ENCODING,
     },
 };
 use tokio::{
@@ -18,15 +18,22 @@ use super::{
     Body, HttpError, Response, StatusCode, filename_header, middleware::set_public_cache_control,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum FileMode {
+    Legacy,
+    Typed,
+}
+
 pub(super) struct BinaryFile {
     file: File,
     length: u64,
+    mode: FileMode,
 }
 
 impl Response {
     /// Streams a regular local file from a path chosen by the application.
     pub async fn file(path: impl AsRef<Path>, headers: HeaderMap) -> Result<Self, HttpError> {
-        BinaryFile::open(path.as_ref(), headers).await
+        BinaryFile::open(path.as_ref(), headers, FileMode::Legacy).await
     }
 
     /// Streams a local file with a download name and `attachment` or `inline` disposition.
@@ -43,11 +50,16 @@ impl Response {
             .or(default.as_deref())
             .ok_or(HttpError::InvalidRequest)?;
         headers.insert(CONTENT_DISPOSITION, filename_header(disposition, name)?);
-        BinaryFile::open(path, headers).await
+        BinaryFile::open(path, headers, FileMode::Legacy).await
     }
 
     pub(crate) fn prepare_binary_file(&mut self, method: &Method, request: &HeaderMap) {
-        let Some(BinaryFile { mut file, length }) = self.binary_file.take() else {
+        let Some(BinaryFile {
+            mut file,
+            length,
+            mode,
+        }) = self.binary_file.take()
+        else {
             return;
         };
         self.content = None;
@@ -63,12 +75,24 @@ impl Response {
             HeaderValue::from_static(if method.is_safe() { "bytes" } else { "none" })
         });
 
+        let safe_file_method = matches!(*method, Method::GET | Method::HEAD);
+        if mode == FileMode::Typed
+            && safe_file_method
+            && let Some(status) = date_precondition(request, headers)
+        {
+            parts.status = status;
+            headers.remove(CONTENT_LENGTH);
+            return;
+        }
         let mut selection = 0..length;
-        if method == Method::GET
+        if (method == Method::GET || mode == FileMode::Typed && method == Method::HEAD)
             && if_range_matches(request, headers)
             && let Some(range) = single_header(request, &RANGE)
                 .and_then(|value| value.to_str().ok())
-                .and_then(|value| byte_range(value, length))
+                .and_then(|value| {
+                    byte_range(value, length)
+                        .or_else(|| (mode == FileMode::Typed).then_some(ByteRange::Unsatisfiable))
+                })
         {
             match range {
                 ByteRange::Unsatisfiable => {
@@ -77,7 +101,7 @@ impl Response {
                     headers.insert(CONTENT_RANGE, header_value(&format!("bytes */{length}")));
                     return;
                 }
-                ByteRange::Selection(range) if range != selection => {
+                ByteRange::Selection(range) if mode == FileMode::Typed || range != selection => {
                     parts.status = StatusCode::PARTIAL_CONTENT;
                     headers.insert(
                         CONTENT_RANGE,
@@ -105,18 +129,37 @@ impl Response {
 }
 
 impl BinaryFile {
-    async fn open(path: &Path, mut headers: HeaderMap) -> Result<Response, HttpError> {
+    pub(super) async fn open(
+        path: &Path,
+        mut headers: HeaderMap,
+        mode: FileMode,
+    ) -> Result<Response, HttpError> {
         let mut options = OpenOptions::new();
         options.read(true);
         // Opening a FIFO on Unix must not block before the regular-file check.
         #[cfg(unix)]
         options.custom_flags(libc::O_NONBLOCK);
-        let file = options.open(path).await?;
+        let file = options.open(path).await.map_err(|error| {
+            if mode == FileMode::Typed
+                && matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+                )
+            {
+                HttpError::NotFound
+            } else {
+                error.into()
+            }
+        })?;
         let metadata = file.metadata().await?;
         if !metadata.is_file() {
-            return Err(HttpError::from(io::Error::other(
-                "HTTP file response requires a regular file",
-            )));
+            return Err(if mode == FileMode::Typed {
+                HttpError::NotFound
+            } else {
+                HttpError::from(io::Error::other(
+                    "HTTP file response requires a regular file",
+                ))
+            });
         }
         if let Ok(modified) = metadata.modified()
             && modified
@@ -135,13 +178,16 @@ impl BinaryFile {
                     .essence_str(),
             )
         });
-        if let Ok(value) = content_type.to_str()
+        if mode == FileMode::Legacy
+            && let Ok(value) = content_type.to_str()
             && value.to_ascii_lowercase().starts_with("text/")
             && !value.to_ascii_lowercase().contains("charset")
         {
             *content_type = header_value(&format!("{value}; charset=utf-8"));
         }
-        set_public_cache_control(&mut headers);
+        if mode == FileMode::Legacy {
+            set_public_cache_control(&mut headers);
+        }
         let mut response = Response::empty(StatusCode::OK).with_headers(headers);
         response
             .parts_mut()
@@ -150,9 +196,23 @@ impl BinaryFile {
         response.binary_file = Some(Self {
             file,
             length: metadata.len(),
+            mode,
         });
         Ok(response)
     }
+}
+
+fn date_precondition(request: &HeaderMap, response: &HeaderMap) -> Option<StatusCode> {
+    let date = |headers: &HeaderMap, name| {
+        httpdate::parse_http_date(headers.get(name)?.to_str().ok()?).ok()
+    };
+    let modified = date(response, LAST_MODIFIED)?;
+    if date(request, IF_UNMODIFIED_SINCE).is_some_and(|deadline| modified > deadline) {
+        return Some(StatusCode::PRECONDITION_FAILED);
+    }
+    date(request, IF_MODIFIED_SINCE)
+        .is_some_and(|since| modified <= since)
+        .then_some(StatusCode::NOT_MODIFIED)
 }
 
 enum ByteRange {

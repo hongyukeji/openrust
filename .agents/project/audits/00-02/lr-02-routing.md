@@ -434,3 +434,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 27 项、inertia＋sanctum 20 项�
 实际内核测试覆盖 Unicode 文件名、媒体类型覆盖、成功分块、无效头部、失败后不发送剩余内容及同应用只报告一次；SSE 同一报告路径也复验。三语教程编入实际二进制，用 HTTP 验证内存和流式 CSV、HEAD、客户端实际读到的部分正文、传输错误以及应用进程仅记录一次源错误。Artisan 路由列表、后续探活与 SIGINT 退出 0 通过。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 55 项、inertia＋sanctum 53 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-generated-download/`。
+
+## 类型化本地文件响应
+
+对照固定 Laravel Rust `7837d40d8` 的响应教程、`http/file.rs` 及实际文件消费者。公开 `File::new`、`download`、`name`、`content_type` 及附件响应头入口。相对路径取应用根目录，找不到文件或目标为非普通文件时返回 404。复用现有文件正文、范围解析和 Unicode 附件名称。类型化响应按文件修改时间检查 GET／HEAD 的条件和单区间，在普通文件响应中保留现有 `If-Range` 机制。调用者可设置缓存策略，类型化文件不主动声明公用缓存。原有 Response::file／download 调用继续使用其原路径、范围和缓存默认。临时文件发送结束及断开清理的 `delete_after_send` 单独验收。
+
+实际 HTTP 三语教程覆盖应用根相对文件、200 内联与附件、304／412 修改时间条件、GET／HEAD 206、416、404 和缓存头。内核消费者还有格式无效的多区间请求、目录、Unicode 附件与媒体类型覆盖。实际 Artisan 列出示例路由，真实二进制通过探活和 SIGINT 退出 0。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 59 项、inertia＋sanctum 52 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-native-file/`。

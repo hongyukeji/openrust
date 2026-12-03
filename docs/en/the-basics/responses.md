@@ -699,6 +699,28 @@ Use `Response::file(path, headers).await` to serve a local file with its content
 
 The HTTP kernel prepares a single byte range after response middleware. A matching `If-Range` can use a strong ETag or the file's `Last-Modified` header. HEAD sends the full file's metadata without a body. Apply `cache.headers` when a route needs cache revalidation and `304 Not Modified` responses. Malformed and multi-range requests receive the full file.
 
+### Typed File Responses {#typed-file-responses}
+
+Use `File::new` to show a file in the browser and `File::download` to send it as an attachment. Relative paths start at the application base path. Use a path chosen by the application or resolved from a trusted record. A missing file or a directory returns 404. These responses support conditional requests using the file's modification time and a single byte range.
+
+```rust
+use openrust::http::File;
+
+async fn show_report() -> File {
+    File::new("storage/reports/quarterly.txt")
+        .with_header("cache-control", "private, no-store")
+}
+
+async fn download_report() -> File {
+    File::download("storage/reports/quarterly.txt")
+        .name("Quarterly Report.txt")
+        .content_type("text/plain")
+        .with_header("cache-control", "private, no-store")
+}
+```
+
+Use `name` to set the displayed filename and `content_type` to override the inferred media type. Use `with_header` or `with_headers` to choose the cache policy.
+
 ## Streamed Responses {#streamed-responses}
 
 For a stream of raw chunks, `Response::stream` sends `X-Accel-Buffering: no`.
