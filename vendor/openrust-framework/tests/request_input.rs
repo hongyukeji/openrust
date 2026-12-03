@@ -2017,6 +2017,155 @@ fn multipart_upload_count(named: usize, extra: &[u8]) -> Vec<u8> {
 }
 
 #[tokio::test]
+async fn real_http_limits_ordinary_form_fields_without_counting_files() {
+    let (address, server) = start("form-field-limit").await;
+    let urlencoded = "application/x-www-form-urlencoded";
+    send(
+        address,
+        "POST",
+        "/input",
+        urlencoded,
+        &b"tag[]=a&".repeat(1000),
+        200,
+    )
+    .await;
+    send(
+        address,
+        "POST",
+        "/input",
+        urlencoded,
+        &b"tag[]=a&".repeat(1001),
+        413,
+    )
+    .await;
+
+    let field = b"--limit\r\nContent-Disposition: form-data; name=\"tag\"\r\n\r\ntext\r\n";
+    for (count, status) in [(1000, 200), (1001, 413)] {
+        let mut body = field.repeat(count);
+        body.extend_from_slice(&multipart_upload_count(20, b""));
+        let (_, response) = send(
+            address,
+            "POST",
+            "/upload-count",
+            "multipart/form-data; boundary=limit",
+            &body,
+            status,
+        )
+        .await;
+        if status == 200 {
+            assert_eq!(serde_json::from_str::<Value>(&response).unwrap(), 20);
+        }
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn configured_form_limit_leaves_query_and_json_independent() {
+    let (address, server) = start_with("configured-form-limit", std::env::temp_dir(), |builder| {
+        builder.registered(|app| {
+            app.config()?.set("server.max_input_vars", json!(0))?;
+            Ok(())
+        })
+    })
+    .await;
+    send(
+        address,
+        "POST",
+        "/input?tag=a",
+        "application/x-www-form-urlencoded",
+        b"",
+        200,
+    )
+    .await;
+    send(
+        address,
+        "POST",
+        "/input",
+        "application/x-www-form-urlencoded",
+        b"tag=a",
+        413,
+    )
+    .await;
+    send(
+        address,
+        "POST",
+        "/input",
+        "application/json",
+        br#"{"a":1,"b":2}"#,
+        200,
+    )
+    .await;
+    send(
+        address,
+        "POST",
+        "/upload-count",
+        "multipart/form-data; boundary=limit",
+        &multipart_upload_count(1, b""),
+        200,
+    )
+    .await;
+    server.abort();
+}
+
+#[tokio::test]
+async fn raising_both_limits_accepts_more_than_the_old_default() {
+    let (address, server) = start_with("raised-form-limit", std::env::temp_dir(), |builder| {
+        builder.registered(|app| {
+            app.config()?.set("server.max_input_vars", json!(1200))?;
+            app.config()?.set("app.request_field_limit", json!(1250))?;
+            Ok(())
+        })
+    })
+    .await;
+    for (count, status) in [(1200, 200), (1201, 413)] {
+        send(
+            address,
+            "POST",
+            "/input",
+            "application/x-www-form-urlencoded",
+            &b"tag[]=a&".repeat(count),
+            status,
+        )
+        .await;
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn cached_form_input_counts_original_fields_despite_duplicate_names_and_edits() {
+    let mut app = openrust::testing::TestApp::create(|builder| {
+        builder
+            .registered(|app| {
+                app.config()?.set("server.max_input_vars", json!(1))?;
+                Ok(())
+            })
+            .with_routing(Routing::default().api(|router: &mut Router| {
+                router.post("/fields", |mut request: Request| async move {
+                    request.input(Some("tag")).await.map(openrust::http::Json)
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+
+    for (body, accepted) in [("tag=1&tag=2", false), ("tag=1", true)] {
+        let request = http::Request::post("/api/fields")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(Body::from(body))
+            .unwrap();
+        let mut request = Request::from_http(request);
+        request.load_input().await.unwrap();
+        request.merge(json!({"tag":"retained"})).await.unwrap();
+        let response = app.call(request.into_http()).await.unwrap();
+        if accepted {
+            response.assert_ok().assert_json_exact("retained");
+        } else {
+            response.assert_status(StatusCode::PAYLOAD_TOO_LARGE);
+        }
+    }
+}
+
+#[tokio::test]
 async fn real_http_rejects_the_twenty_first_upload() {
     let (address, server) = start("upload-count").await;
     let (_, response) = send(

@@ -18,8 +18,9 @@ use super::{query, variables::VariableBag};
 mod mutation;
 
 pub(super) const DEFAULT_BODY_BYTES: usize = 8 * 1024 * 1024;
-pub(super) const DEFAULT_MULTIPART_TEXT_BYTES: usize = 1024 * 1024;
-pub(super) const DEFAULT_MULTIPART_FILES: usize = 20;
+const DEFAULT_FORM_FIELDS: usize = 1000;
+const DEFAULT_MULTIPART_TEXT_BYTES: usize = 1024 * 1024;
+const DEFAULT_MULTIPART_FILES: usize = 20;
 
 type InputTransform = dyn Fn(&mut Value) -> Result<(), HttpError> + Send + Sync;
 
@@ -84,11 +85,38 @@ pub(crate) struct JsonDecodeInput<'a> {
     pub(crate) original: Option<(&'a [u8], &'a [Vec<String>])>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct FormLimits {
+    pub(super) parts: usize,
+    fields: usize,
+    files: usize,
+    text_bytes_per_part: usize,
+}
+
+impl Default for FormLimits {
+    fn default() -> Self {
+        Self {
+            parts: query::DEFAULT_FIELD_LIMIT,
+            fields: DEFAULT_FORM_FIELDS,
+            files: DEFAULT_MULTIPART_FILES,
+            text_bytes_per_part: DEFAULT_MULTIPART_TEXT_BYTES,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct FormCounts {
+    parts: usize,
+    fields: usize,
+    largest_text_part: usize,
+}
+
 #[derive(Clone)]
 pub(super) struct Payload {
     fields: Value,
     file_indices: Value,
     files: Vec<UploadedFile>,
+    counts: FormCounts,
 }
 
 #[derive(Clone, Copy)]
@@ -99,12 +127,24 @@ enum InputSource {
 }
 
 impl Payload {
-    fn fields(fields: Value) -> Self {
+    fn fields(fields: Value, count: usize) -> Self {
         Self {
             fields,
             file_indices: Value::Array(Vec::new()),
             files: Vec::new(),
+            counts: FormCounts {
+                fields: count,
+                parts: count,
+                ..FormCounts::default()
+            },
         }
+    }
+
+    fn fits(&self, limits: FormLimits) -> bool {
+        self.counts.fields <= limits.fields
+            && self.counts.parts <= limits.parts
+            && self.files.len() <= limits.files
+            && self.counts.largest_text_part <= limits.text_bytes_per_part
     }
 }
 
@@ -903,35 +943,34 @@ impl Request {
         self.declared_body_exceeds(self.streaming_body_limit.unwrap_or(self.body_limit))
     }
 
-    pub(crate) fn configure_input_limits(
-        &mut self,
-        config: Option<Value>,
-        max_file_uploads: Option<Value>,
-    ) {
-        let limit = |name, default| {
-            config
-                .as_ref()
-                .and_then(|config| config.get(name))
+    pub(crate) fn configure_input_limits(&mut self, config: Option<Value>, server: Option<Value>) {
+        let limit = |section: Option<&Value>, name, default| {
+            section
+                .and_then(|section| section.get(name))
                 .and_then(Value::as_u64)
                 .and_then(|value| usize::try_from(value).ok())
                 .unwrap_or(default)
         };
-        self.body_limit = limit("request_body_limit", DEFAULT_BODY_BYTES);
-        let fields = limit("request_field_limit", query::DEFAULT_FIELD_LIMIT);
-        if fields != self.field_limit {
+        let config = config.as_ref();
+        let server = server.as_ref();
+        self.body_limit = limit(config, "request_body_limit", DEFAULT_BODY_BYTES);
+        let limits = FormLimits {
+            parts: limit(config, "request_field_limit", query::DEFAULT_FIELD_LIMIT),
+            fields: limit(server, "max_input_vars", DEFAULT_FORM_FIELDS),
+            files: limit(server, "max_file_uploads", DEFAULT_MULTIPART_FILES),
+            text_bytes_per_part: limit(
+                config,
+                "request_multipart_text_limit",
+                DEFAULT_MULTIPART_TEXT_BYTES,
+            ),
+        };
+        if limits.parts != self.form_limits.parts {
             self.query_cache.take();
         }
-        self.field_limit = fields;
-        self.multipart_text_limit =
-            limit("request_multipart_text_limit", DEFAULT_MULTIPART_TEXT_BYTES);
-        let files = max_file_uploads
-            .and_then(|value| value.as_u64())
-            .and_then(|value| usize::try_from(value).ok())
-            .unwrap_or(DEFAULT_MULTIPART_FILES);
-        if files != self.multipart_file_limit {
-            self.multipart_file_limit = files;
+        if limits != self.form_limits {
+            self.form_limits = limits;
             match self.payload_input.as_ref() {
-                Some(Ok(payload)) if payload.files.len() <= files => {}
+                Some(Ok(payload)) if payload.fits(limits) => {}
                 Some(Ok(_)) => {
                     self.payload_input = Some(Err(InputFailure::Limit));
                     self.form_input.take();
@@ -1107,33 +1146,27 @@ impl Request {
         let media = self.media_type()?;
         if is_json_media(&media) {
             self.json_values().await?;
-            return Ok(Payload::fields(empty()));
+            return Ok(Payload::fields(empty(), 0));
         }
         if matches!(*self.get_real_method(), Method::GET | Method::HEAD) {
-            return Ok(Payload::fields(empty()));
+            return Ok(Payload::fields(empty(), 0));
         }
         match media.as_str() {
             "application/x-www-form-urlencoded" => {
                 let bytes = self.body_bytes().await?;
                 let raw = std::str::from_utf8(&bytes).map_err(|_| InputFailure::Invalid)?;
-                let fields = query::parse_form_with_limit(raw, self.field_limit)?;
-                Ok(Payload::fields(fields))
+                let limit = self.form_limits.fields.min(self.form_limits.parts);
+                let (fields, count) = query::parse_counted_form(raw, limit)?;
+                Ok(Payload::fields(fields, count))
             }
             "multipart/form-data" => {
                 let bytes = self.body_bytes().await?;
                 let boundary =
                     multer::parse_boundary(self.header("content-type")?.unwrap_or_default())
                         .map_err(multipart_error)?;
-                parse_multipart(
-                    bytes,
-                    &boundary,
-                    self.field_limit,
-                    self.multipart_text_limit,
-                    self.multipart_file_limit,
-                )
-                .await
+                parse_multipart(bytes, &boundary, self.form_limits).await
             }
-            _ => Ok(Payload::fields(empty())),
+            _ => Ok(Payload::fields(empty(), 0)),
         }
     }
 }
@@ -1191,9 +1224,7 @@ fn parse_json(raw: &[u8]) -> Result<JsonDocument, InputFailure> {
 async fn parse_multipart(
     bytes: Bytes,
     boundary: &str,
-    field_limit: usize,
-    text_limit: usize,
-    file_limit: usize,
+    limits: FormLimits,
 ) -> Result<Payload, InputFailure> {
     let stream = stream::once(async move { Ok::<_, std::io::Error>(bytes) });
     let mut multipart = multer::Multipart::new(stream, boundary);
@@ -1201,14 +1232,20 @@ async fn parse_multipart(
     let mut file_indices = VariableBag::default();
     let mut files = Vec::new();
     let mut has_empty_upload = false;
-    let mut count = 0;
+    let mut counts = FormCounts::default();
     while let Some(field) = multipart.next_field().await.map_err(multipart_error)? {
-        count += 1;
-        if count > field_limit {
+        if counts.parts == limits.parts {
             return Err(InputFailure::Limit);
         }
+        counts.parts += 1;
         let name = field.name().ok_or(InputFailure::Invalid)?.to_owned();
         let filename = field.file_name().map(str::to_owned);
+        if filename.is_none() {
+            if counts.fields == limits.fields {
+                return Err(InputFailure::Limit);
+            }
+            counts.fields += 1;
+        }
         let media = field.content_type().map(ToString::to_string);
         let bytes = field.bytes().await.map_err(multipart_error)?;
         if let Some(filename) = filename {
@@ -1216,16 +1253,17 @@ async fn parse_multipart(
                 has_empty_upload = true;
                 file_indices.insert(&name, String::new())?;
             } else {
-                if files.len() >= file_limit {
+                if files.len() >= limits.files {
                     return Err(InputFailure::Limit);
                 }
                 file_indices.insert(&name, files.len().to_string())?;
                 files.push(UploadedFile::from_bytes(filename, media, bytes));
             }
         } else {
-            if bytes.len() > text_limit {
+            if bytes.len() > limits.text_bytes_per_part {
                 return Err(InputFailure::Limit);
             }
+            counts.largest_text_part = counts.largest_text_part.max(bytes.len());
             let value = String::from_utf8(bytes.to_vec()).map_err(|_| InputFailure::Invalid)?;
             fields.insert(&name, value)?;
         }
@@ -1240,6 +1278,7 @@ async fn parse_multipart(
         fields: fields.into_value(),
         file_indices,
         files,
+        counts,
     })
 }
 

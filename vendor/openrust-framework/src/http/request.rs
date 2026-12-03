@@ -76,9 +76,7 @@ pub struct Request {
     session: session_lease::SessionLease,
     raw_input: input::RawBody,
     pub(crate) body_limit: usize,
-    field_limit: usize,
-    multipart_text_limit: usize,
-    multipart_file_limit: usize,
+    form_limits: input::FormLimits,
     pub(crate) streaming_body_limit: Option<usize>,
     payload_input: Option<Result<input::Payload, input::InputFailure>>,
     form_input: Option<serde_json::Value>,
@@ -162,9 +160,7 @@ impl Request {
             session: session_lease::SessionLease::default(),
             raw_input: input::RawBody::Unread,
             body_limit: input::DEFAULT_BODY_BYTES,
-            field_limit: query::DEFAULT_FIELD_LIMIT,
-            multipart_text_limit: input::DEFAULT_MULTIPART_TEXT_BYTES,
-            multipart_file_limit: input::DEFAULT_MULTIPART_FILES,
+            form_limits: input::FormLimits::default(),
             streaming_body_limit: None,
             payload_input: None,
             form_input: None,
@@ -265,7 +261,7 @@ impl Request {
             .get_or_init(|| {
                 let mut parsed = query::parse_with_limit(
                     self.uri().query().unwrap_or_default(),
-                    self.field_limit,
+                    self.form_limits.parts,
                 )?;
                 self.apply_parameter_transforms(&mut parsed)?;
                 Ok(parsed)

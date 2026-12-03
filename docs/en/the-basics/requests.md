@@ -402,6 +402,18 @@ Each multipart request can upload up to 20 files by default. Set `SERVER_MAX_FIL
 SERVER_MAX_FILE_UPLOADS=10 ./artisan config:show server.max_file_uploads
 ```
 
+### Form field limit {#form-field-limit}
+
+URL-encoded and multipart forms accept up to 1,000 ordinary fields per request by default. Repeated names count separately. Multipart file parts do not count toward this limit, and query strings and JSON bodies are unaffected. To set a different limit, use `SERVER_MAX_INPUT_VARS` (`server.max_input_vars`):
+
+```sh
+SERVER_MAX_INPUT_VARS=50 ./artisan config:show server.max_input_vars
+```
+
+The existing `APP_REQUEST_FIELD_LIMIT` still caps query pairs and total form parts. Raise it as well if the required total number of form parts exceeds that cap. Exceeding either limit produces HTTP 413.
+
+The cap applies when the framework reads request input, including its validation extractors. A separately wrapped Axum form extractor uses Axum's own form parsing.
+
 ## Configuring Trusted Proxies {#configuring-trusted-proxies}
 
 Configure trusted proxy addresses during application assembly. Forwarding headers from an untrusted peer have no effect. The policy accepts exact IP addresses and CIDRs for IPv4 and IPv6. The header mask selects which fields the proxy can set.

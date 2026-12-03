@@ -22,7 +22,7 @@ pub(crate) fn parse_uri(raw: &str) -> Result<Value, HttpError> {
     if raw.len() > MAX_QUERY_BYTES {
         return Err(HttpError::PayloadTooLarge);
     }
-    parse_pairs(raw, QueryMode::Uri, DEFAULT_FIELD_LIMIT)
+    parse_pairs(raw, QueryMode::Uri, DEFAULT_FIELD_LIMIT).map(|(value, _)| value)
 }
 
 pub(crate) fn parse_form(raw: &str) -> Result<Value, HttpError> {
@@ -30,6 +30,13 @@ pub(crate) fn parse_form(raw: &str) -> Result<Value, HttpError> {
 }
 
 pub(super) fn parse_form_with_limit(raw: &str, field_limit: usize) -> Result<Value, HttpError> {
+    parse_counted_form(raw, field_limit).map(|(value, _)| value)
+}
+
+pub(super) fn parse_counted_form(
+    raw: &str,
+    field_limit: usize,
+) -> Result<(Value, usize), HttpError> {
     parse_pairs(raw, QueryMode::Form, field_limit)
 }
 
@@ -37,7 +44,7 @@ pub(super) fn parse_canonical(raw: &str) -> Result<Value, HttpError> {
     if raw.len() > MAX_QUERY_BYTES {
         return Err(HttpError::PayloadTooLarge);
     }
-    parse_pairs(raw, QueryMode::Canonical, DEFAULT_FIELD_LIMIT)
+    parse_pairs(raw, QueryMode::Canonical, DEFAULT_FIELD_LIMIT).map(|(value, _)| value)
 }
 
 enum QueryMode {
@@ -46,13 +53,19 @@ enum QueryMode {
     Canonical,
 }
 
-fn parse_pairs(raw: &str, mode: QueryMode, field_limit: usize) -> Result<Value, HttpError> {
+fn parse_pairs(
+    raw: &str,
+    mode: QueryMode,
+    field_limit: usize,
+) -> Result<(Value, usize), HttpError> {
     let form_encoding = !matches!(mode, QueryMode::Uri);
     let mut bag = VariableBag::default();
-    for (count, pair) in raw.split('&').filter(|pair| !pair.is_empty()).enumerate() {
+    let mut count = 0;
+    for pair in raw.split('&').filter(|pair| !pair.is_empty()) {
         if count >= field_limit {
             return Err(HttpError::PayloadTooLarge);
         }
+        count += 1;
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
         let key = decode(key, form_encoding, matches!(mode, QueryMode::Canonical))?;
         let value = decode(value, form_encoding, false)?;
@@ -62,7 +75,7 @@ fn parse_pairs(raw: &str, mode: QueryMode, field_limit: usize) -> Result<Value, 
             QueryMode::Canonical => bag.insert_uri(key.trim_start_matches(' '), value)?,
         }
     }
-    Ok(bag.into_value())
+    Ok((bag.into_value(), count))
 }
 
 fn decode(value: &str, form: bool, truncate_at_nul: bool) -> Result<String, HttpError> {

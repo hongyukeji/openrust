@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use crate::http::{Body, FromRequest, HttpError, Request};
 
-use super::input::{InputFailure, JsonDocument, Payload, RawBody};
+use super::input::{FormLimits, InputFailure, JsonDocument, Payload, RawBody};
 
 #[derive(Clone)]
 struct TransportInput {
@@ -17,9 +17,7 @@ struct TransportInput {
     form_input: Option<Value>,
     json_input: Option<Result<JsonDocument, InputFailure>>,
     body_limit: usize,
-    field_limit: usize,
-    multipart_text_limit: usize,
-    multipart_file_limit: usize,
+    form_limits: FormLimits,
     streaming_body_limit: Option<usize>,
     real_method: Option<Method>,
 }
@@ -57,9 +55,7 @@ impl FromRequest for Request {
             session: request.session.lend()?,
             raw_input,
             body_limit: request.body_limit,
-            field_limit: request.field_limit,
-            multipart_text_limit: request.multipart_text_limit,
-            multipart_file_limit: request.multipart_file_limit,
+            form_limits: request.form_limits,
             streaming_body_limit: request.streaming_body_limit,
             payload_input: request.payload_input.clone(),
             form_input: request.form_input.clone(),
@@ -98,9 +94,7 @@ impl Request {
             request.form_input = input.form_input;
             request.json_input = input.json_input;
             request.body_limit = input.body_limit;
-            request.field_limit = input.field_limit;
-            request.multipart_text_limit = input.multipart_text_limit;
-            request.multipart_file_limit = input.multipart_file_limit;
+            request.form_limits = input.form_limits;
             request.streaming_body_limit = input.streaming_body_limit;
             request.real_method = input.real_method;
         }
@@ -127,9 +121,7 @@ impl Request {
             form_input: self.form_input.take(),
             json_input: self.json_input.take(),
             body_limit: self.body_limit,
-            field_limit: self.field_limit,
-            multipart_text_limit: self.multipart_text_limit,
-            multipart_file_limit: self.multipart_file_limit,
+            form_limits: self.form_limits,
             streaming_body_limit: self.streaming_body_limit,
             real_method: self.real_method.take(),
         };

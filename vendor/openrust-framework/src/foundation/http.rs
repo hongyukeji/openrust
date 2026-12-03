@@ -412,9 +412,7 @@ impl http::Kernel for Kernel {
                 let config = self.application.config().ok();
                 request.configure_input_limits(
                     config.as_ref().and_then(|config| config.get("app")),
-                    config
-                        .as_ref()
-                        .and_then(|config| config.get("server.max_file_uploads")),
+                    config.as_ref().and_then(|config| config.get("server")),
                 );
                 if let Some(router) = &self.routes {
                     router.prepare_streaming_body(request);

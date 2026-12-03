@@ -402,6 +402,18 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 SERVER_MAX_FILE_UPLOADS=10 ./artisan config:show server.max_file_uploads
 ```
 
+### 表單欄位上限 {#form-field-limit}
+
+URL 編碼表單和 multipart 表單每個請求預設最多接收 1000 個一般欄位。同名欄位分別計數。multipart 檔案部分不計入此上限，查詢字串和 JSON 內容也不受此上限影響。使用 `SERVER_MAX_INPUT_VARS`（`server.max_input_vars`）調整上限。
+
+```sh
+SERVER_MAX_INPUT_VARS=50 ./artisan config:show server.max_input_vars
+```
+
+現有 `APP_REQUEST_FIELD_LIMIT` 仍限制查詢參數項數及表單總項數。表單所需總項數超過該上限時，需要同時提高它。超出任一上限都會傳回 HTTP 413。
+
+框架讀取請求輸入時套用此上限，包括框架本身的驗證擷取器。單獨接入的 Axum Form 擷取器沿用 Axum 的表單解析。
+
 ## 設定可信任代理 {#configuring-trusted-proxies}
 
 在應用程式裝配時設定可信任的代理位址。來自非可信任對端的轉送標頭不會生效。策略接受 IPv4 與 IPv6 的確切位址和 CIDR。標頭遮罩指定允許代理設定的欄位。

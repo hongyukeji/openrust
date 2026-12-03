@@ -402,6 +402,18 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 SERVER_MAX_FILE_UPLOADS=10 ./artisan config:show server.max_file_uploads
 ```
 
+### 表单字段上限 {#form-field-limit}
+
+URL 编码表单和 multipart 表单每个请求默认最多接收 1000 个普通字段。同名字段分别计数。multipart 文件部分不计入此上限，查询字符串和 JSON 正文也不受此上限影响。用 `SERVER_MAX_INPUT_VARS`（`server.max_input_vars`）调整上限。
+
+```sh
+SERVER_MAX_INPUT_VARS=50 ./artisan config:show server.max_input_vars
+```
+
+现有 `APP_REQUEST_FIELD_LIMIT` 仍限制查询参数项数及表单总项数。表单所需总项数超过该上限时，需要同时提高它。超出任一上限都返回 HTTP 413。
+
+框架读取请求输入时执行此上限，包括框架自身的验证提取器。单独接入的 Axum Form 提取器沿用 Axum 的表单解析。
+
 ## 配置可信代理 {#configuring-trusted-proxies}
 
 在应用装配时配置可信代理地址。来自非可信对端的转发头不会生效。策略接受 IPv4 和 IPv6 的精确地址与 CIDR。头部掩码指定允许代理设置的字段。

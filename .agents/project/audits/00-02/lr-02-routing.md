@@ -324,3 +324,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 51 项、inertia＋sanctum 41 项�
 回归先用未修改的框架通过 TCP 复现第 21 个文件仍返回 200，修复后默认第 20 个通过、第 21 个返回 413。实测 0 和 2 的应用覆盖、匿名占位、具名空文件及已解析请求。实际 main 二进制先通过探活，在限额为 2 时连续请求 2、3、2 个文件得到 200、413、200，SIGINT 退出 0。实际 Artisan 确認默认值 20、非法负值退出 1，并直接执行三语教程的命令验证覆盖为 10。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 47 项、inertia＋sanctum 44 项和三语 Artisan 示例 3 条通过。全工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-upload-count/`。字节级上传／正文限制、普通输入字段上限、临时文件及存储 Builder 继续单列。
+
+## 普通表单字段数量
+
+对照固定 Laravel Rust `7837d40d8` 的 `docs/middleware.md#body-size`、`crates/core/src/config/server.rs`、URL 编码解析和 multipart 上传入口。应用由 `server.max_input_vars` 配置，环境变量 `SERVER_MAX_INPUT_VARS` 默认 1000。URL 编码和 multipart 普通字段计数均包含重复名称，multipart 文件不计入这一上限。请求转交时保留原始传输计数，已有字段变更无法掩盖超限，合规变更保留。原有查询／总表单项、单文本 part 字节限额和文件数独立生效。由于保留对旧总项配置的支持，提到总项上限以上时需要同时配置 `APP_REQUEST_FIELD_LIMIT`。第三方 Axum Form 保留原生抽取器行为。
+
+旧版本实际 TCP 接受 1001 项 URL 编码表单（HTTP 200）。修复后，默认 1000 个普通字段通过，1001 个返回 413。multipart 中加入 20 个文件仍允许 1000 个普通字段。也实测 0 上限、同时提高两个配置到 1200／1250、查询和 JSON 独立、已解析请求的同名字段和合法变更。实际 main 二进制探活通过，发入 2、3、2 个普通字段和 1 个文件，得到 200、413、200，SIGINT 退出 0。真实 Artisan 输出默认 1000、非法配置退出 1，三语教程的直接配置消费者均显示 50。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 59 项、inertia＋sanctum 56 项和三语 Artisan 示例 3 条通过。全工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-form-field-count/`。
