@@ -319,3 +319,12 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照实际公开消费者编译�
 固定版 `Head::paginated` 通过 `Paginated` 接受带总数、简单和游标分页器，并以当前请求的分页查询键生成规范地址。本框架为现有 `CursorPaginator` 实现同一契约，复用游标查询名和链接生成器。分页器原有可失败的编码 API 保持；Head 采用固定的可选链接语义，超过编码上限仅省略对应链接，可用的另一方向链接和规范地址仍渲染。 [固定 Paginated 契约](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/http/mod.rs) [固定游标实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/pagination/cursor.rs#L175)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分页器未实现 `Paginated` 而编译失败。修复后真实 HTTP 内核和 Blade 渲染验证首屏、下一页、上一页、非默认游标名、去除无关查询字段，以及超长游标保留另一链接。实际二进制通过 TCP 返回 200，核对规范地址和前后链接并以 SIGINT 退出 0。实际 Artisan 的路由列表和三语示例 3 项通过。初次文档夹具未进入 HTTP 作用域，补齐真实路由后通过。默认 6 项和 Inertia＋Sanctum 组合 11 项通过。定向 Clippy（既有三个基线排除）、三语锚点和 12 项浏览器检查见 `target/tmp/lr02-head-cursor/`。隔离启动探针和临时视图已复原清理。
+
+## 编译期播种函数及命令入口
+
+- 固定对照 Laravel Rust 框架 v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `macros/database/src/seeder.rs`、`crates/database/src/db/seeders.rs`、`docs/seeding.md` 和 `tests/seeders.rs`。旧版 v0.x 的生成命令提供显式 Seeder 类，没有可复用的编译期函数注册。
+- `openrust::database::seeder` 支持无参数异步函数、`default` 与 `without_events`。`ApplicationBuilder::discover_services` 限定命令候选的 crate，创建应用时检查重名和重复默认。`db:seed` 可选默认函数、位置名称或 `--class`，保留原类入口、连接选项和类输出。注册包装兼容现有 `ProviderResult` 与可转换的错误类型。
+- 编译期函数的同一次命令调用共享事务与去重范围。使用现有连接作用域、SQL 保护和模型事件作用域。当前接线要求在所选连接执行支持事务的预处理语句。其他连接、另开非事务会话以及不安全语句受现有保护限制。
+- macOS ARM64、Rust 1.95.0。隔离源码编译三语教程的同一段代码，实际 `main artisan migrate --force`、无名称播种和指定名称播种均退出 0；指定失败函数退出 1 并报告根错误。SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 的真实 HTTP `/up`、`/seed-probe` 均返回 200，后者确认两次成功命令共两行、嵌套重复调用去重、失败写入未提交。三个 HTTP 进程收到 SIGINT 均退出 0。两个服务端夹具自动删除。
+- `testing_refresh_database` 默认和 `inertia,sanctum` 组合各 6 项通过，含模型事件静默与恢复、旧测试事务及失败回滚。`database_testing` 使用实际 MySQL 的 15 项回归全部通过。初轮两个旧夹具覆盖配置时遗漏必需的 `app.locale`，补齐为 `en` 后复验通过。传统 SQLite 和真实 MySQL Artisan 播种各 1 项通过，夹具同样补齐 locale。宏包全目标严格 Clippy、框架定向 Clippy（沿用既有三项全局约束豁免）、改动文件格式、三语文档构建、三个章节锚点和 12 个浏览器场景通过。
+- 测试默认播种 `seed_once`、跨测试调用图、自动刷新服务器数据库、编译期函数的逐项 Artisan 进度及对应生成器继续单列。没有把显式 MySQL 测试夹具算作自动服务器刷新。命令和原始输出位于 `target/tmp/lr02-compiled-seeder/`。

@@ -87,6 +87,7 @@ impl<T> DatabaseCursorExt<T> for DatabaseCursor<'_, T> {
 pub type DatabaseResult<T> = Result<T, DatabaseError>;
 
 pub use facade::Db;
+pub use openrust_routing_macros::seeder;
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use value::{Row, Value};
 
@@ -105,6 +106,10 @@ pub enum DatabaseError {
     SeederFailed {
         seeder: String,
         source: Box<DatabaseError>,
+    },
+    CompiledSeederFailed {
+        seeder: String,
+        source: Box<dyn std::error::Error + Send + Sync>,
     },
     InvalidMigration(&'static str),
     MigrationEvent(Box<crate::events::EventError>),
@@ -238,6 +243,9 @@ impl std::fmt::Display for DatabaseError {
             Self::UnknownSeeder(name) => write!(formatter, "seeder {name:?} is not registered"),
             Self::InvalidSeeder(part) => write!(formatter, "invalid seeder {part}"),
             Self::SeederFailed { seeder, source } => write!(formatter, "{seeder}: {source}"),
+            Self::CompiledSeederFailed { seeder, source } => {
+                write!(formatter, "播种函数 {seeder} 失败：{source}")
+            }
             Self::InvalidMigration(part) => write!(formatter, "invalid migration {part}"),
             Self::MigrationEvent(_) => formatter.write_str("migration event listener failed"),
             Self::MigrationFailed { migration, source } => {
@@ -319,6 +327,7 @@ impl std::error::Error for DatabaseError {
             Self::MigrationFailed { source, .. } | Self::SeederFailed { source, .. } => {
                 Some(source.as_ref())
             }
+            Self::CompiledSeederFailed { source, .. } => Some(source.as_ref()),
             Self::Driver { source, .. } => Some(source),
             Self::SqlServer { source, .. } => Some(source),
             Self::FakerIo(source) => Some(source),

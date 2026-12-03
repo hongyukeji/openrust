@@ -12,6 +12,7 @@ mod authenticatable;
 mod input_scalar;
 mod model_fill;
 mod section;
+mod seeder;
 mod service;
 mod status;
 mod testing;
@@ -128,6 +129,14 @@ fn plain_async_handler(signature: &syn::Signature) -> bool {
         && signature.receiver().is_none()
         && signature.generics.params.is_empty()
         && signature.generics.where_clause.is_none()
+}
+
+/// 登记可由 Artisan 调用的播种函数。
+#[proc_macro_attribute]
+pub fn seeder(args: TokenStream, input: TokenStream) -> TokenStream {
+    seeder::expand(args.into(), parse_macro_input!(input as syn::ItemFn))
+        .unwrap_or_else(syn::Error::into_compile_error)
+        .into()
 }
 
 /// 为结构体声明独立于 HTTP 的验证规则。

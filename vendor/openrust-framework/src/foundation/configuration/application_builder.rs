@@ -15,7 +15,7 @@ use crate::{
     contracts::container::Container as _,
     database::{
         migrations::{MigrationEntry, MigrationRegistry},
-        seeder::{SeederEntry, SeederRegistry},
+        seeder::{CompiledSeeders, SeederEntry, SeederRegistry},
     },
     foundation::{
         Application, BootstrapError, Runner,
@@ -461,8 +461,16 @@ impl ApplicationBuilder {
             .lock()
             .expect("调度配置锁中毒") = self.schedule_configurators;
         let _ = application.shared.package_manifest.set(self.packages);
+        let compiled =
+            CompiledSeeders::discover(&self.service_crates, self.seeders.unwrap_or_default())
+                .map_err(|source| BootstrapError::ServiceDiscoveryFailed {
+                    source: Box::new(source),
+                })?;
         let _ = application.shared.service_crates.set(self.service_crates);
         let container = &application.shared.container;
+        if let Some(compiled) = compiled {
+            container.instance(Arc::new(compiled))?;
+        }
         if !self.command_types.is_empty() {
             container.instance(Arc::new(
                 crate::foundation::console::command_types::CommandTypeCatalog(self.command_types),

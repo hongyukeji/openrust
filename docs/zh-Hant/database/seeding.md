@@ -77,9 +77,32 @@ impl Seeder for DatabaseSeeder {
 }
 ```
 
+## 編譯期播種函式 {#compiled-seeders}
+
+在無參數、無泛型的安全非同步函式上加入 `#[seeder]`。函式所在的 crate 需要透過 `ApplicationBuilder::discover_services` 組裝，專案骨架已接入應用程式 crate。用 `#[seeder(default)]` 標記一個預設函式，也可用位置參數或 `--class` 指定已註冊的函式名稱。
+
+```rust
+use openrust::{database::seeder, support::{ProviderResult, facades::Db}};
+
+#[seeder]
+async fn roles() -> ProviderResult {
+    Db::connection(None)?
+        .statement("INSERT INTO roles (name) VALUES (?)", &["viewer".into()])
+        .await?;
+    Ok(())
+}
+
+#[seeder(default)]
+async fn initial_data() -> ProviderResult {
+    roles().await
+}
+```
+
+先遷移播種所需的資料表。Artisan 在選定連線的交易內執行編譯期播種函式。在所選連線上使用支援交易的預備陳述式。同一次命令呼叫的子播種函式只執行一次，失敗會回復。加入 `without_events` 可以靜默該函式及巢狀呼叫的模型事件。
+
 ## 執行 Seeder
 
-用 `db:seed` 執行預設的 `DatabaseSeeder`，由它明確呼叫其他 Seeder。用 `--class` 或位置參數指定類別。以 `Admin/CatalogSeeder` 產生的 Seeder 可用 `--class='Admin\CatalogSeeder'` 執行。用 `--database` 選擇連線。Seeder 內透過 `Db` 門面存取時預設使用所選連線，其他工作各自保留自己的連線選擇。
+未註冊預設編譯期播種函式時，`db:seed` 執行 `DatabaseSeeder` 類別。用 `--class` 或位置參數指定類別。以 `Admin/CatalogSeeder` 產生的 Seeder 可用 `--class='Admin\CatalogSeeder'` 執行。用 `--database` 選擇連線。Seeder 內透過 `Db` 門面存取時預設使用所選連線，其他工作各自保留自己的連線選擇。
 
 ```sh
 ./artisan db:seed

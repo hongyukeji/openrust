@@ -77,9 +77,32 @@ impl Seeder for DatabaseSeeder {
 }
 ```
 
+## Compiled seeder functions {#compiled-seeders}
+
+Use `#[seeder]` on a safe, non-generic async function with no arguments. Its crate must be included in `ApplicationBuilder::discover_services`. The application skeleton already includes the application crate. Mark one function `#[seeder(default)]` to select it for `db:seed`. Select any registered function by name with the positional argument or `--class`.
+
+```rust
+use openrust::{database::seeder, support::{ProviderResult, facades::Db}};
+
+#[seeder]
+async fn roles() -> ProviderResult {
+    Db::connection(None)?
+        .statement("INSERT INTO roles (name) VALUES (?)", &["viewer".into()])
+        .await?;
+    Ok(())
+}
+
+#[seeder(default)]
+async fn initial_data() -> ProviderResult {
+    roles().await
+}
+```
+
+Run the migrations for the required tables before seeding. Artisan runs compiled seeder functions in a transaction on the selected connection. Use prepared transactional statements on that connection. Each nested seeder function runs once per invocation. A failure rolls back the run. Add `without_events` to the attribute to mute model events for that function and its nested calls.
+
 ## Running Seeders
 
-Use `db:seed` to run `DatabaseSeeder`, which can call other seeders explicitly. Specify a class with `--class` or the positional class argument. For a seeder generated as `Admin/CatalogSeeder`, use `--class='Admin\CatalogSeeder'`. Use `--database` to select a connection. Within the seeder, `Db` resolves that connection by default without changing other tasks' connection selection.
+Without a default compiled seeder, `db:seed` runs the `DatabaseSeeder` class. Specify a class with `--class` or the positional class argument. For a seeder generated as `Admin/CatalogSeeder`, use `--class='Admin\CatalogSeeder'`. Use `--database` to select a connection. Within the seeder, `Db` resolves that connection by default without changing other tasks' connection selection.
 
 ```sh
 ./artisan db:seed

@@ -275,7 +275,7 @@ async fn migrations_and_seeders_only_change_their_own_sqlite_fixture()
         builder
             .with_config(|_, _| {
                 Ok([
-                    ("app".into(), json!({"env": "testing"})),
+                    ("app".into(), json!({"env": "testing", "locale": "en"})),
                     (
                         "database".into(),
                         json!({
@@ -358,12 +358,15 @@ async fn mysql_test_transaction_shares_http_artisan_and_nested_writes()
         builder
             .with_config(|_, _| {
                 let url = std::env::var("TEST_MYSQL_URL").unwrap();
-                Ok([(
-                    "database".into(),
-                    json!({
-                        "default": "mysql", "connections": {"mysql": {"url": url}},
-                    }),
-                )]
+                Ok([
+                    ("app".into(), json!({"env": "testing", "locale": "en"})),
+                    (
+                        "database".into(),
+                        json!({
+                            "default": "mysql", "connections": {"mysql": {"url": url}},
+                        }),
+                    ),
+                ]
                 .into())
             })
             .with_providers(vec![Box::new(InventoryProvider)])

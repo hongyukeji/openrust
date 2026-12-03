@@ -1882,7 +1882,7 @@ fn load(_: &Path, _: &Environment) -> Result<BTreeMap<String, Json>, ConfigError
     Ok(BTreeMap::from([
         (
             "app".into(),
-            json!({"env":environment,"faker_locale":"zh-hant","timezone":"Asia/Taipei"}),
+            json!({"env":environment,"locale":"en","faker_locale":"zh-hant","timezone":"Asia/Taipei"}),
         ),
         (
             "database".into(),

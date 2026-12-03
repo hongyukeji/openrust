@@ -77,9 +77,32 @@ impl Seeder for DatabaseSeeder {
 }
 ```
 
+## 编译期播种函数 {#compiled-seeders}
+
+在无参数、无泛型的安全异步函数上添加 `#[seeder]`。函数所在的 crate 需要通过 `ApplicationBuilder::discover_services` 装配，项目骨架已接入应用 crate。用 `#[seeder(default)]` 标记一个默认函数，也可以用位置参数或 `--class` 指定已注册的函数名。
+
+```rust
+use openrust::{database::seeder, support::{ProviderResult, facades::Db}};
+
+#[seeder]
+async fn roles() -> ProviderResult {
+    Db::connection(None)?
+        .statement("INSERT INTO roles (name) VALUES (?)", &["viewer".into()])
+        .await?;
+    Ok(())
+}
+
+#[seeder(default)]
+async fn initial_data() -> ProviderResult {
+    roles().await
+}
+```
+
+先迁移播种所需的表。Artisan 在选中连接的事务内执行编译期播种函数。在所选连接上使用支持事务的预处理语句。同一次命令调用的子播种函数只执行一次，失败会回滚。属性参数添加 `without_events` 可以静默该函数及其嵌套调用的模型事件。
+
 ## 运行 Seeder
 
-用 `db:seed` 运行默认的 `DatabaseSeeder`，由它显式调用其他 Seeder。用 `--class` 或位置参数指定类。用 `Admin/CatalogSeeder` 生成的 Seeder 可通过 `--class='Admin\CatalogSeeder'` 执行。用 `--database` 选择连接。Seeder 内通过 `Db` 门面访问时默认使用所选连接，其他任务各自保留自己的连接选择。
+未注册默认编译期播种函数时，`db:seed` 运行 `DatabaseSeeder` 类。用 `--class` 或位置参数指定类。用 `Admin/CatalogSeeder` 生成的 Seeder 可通过 `--class='Admin\CatalogSeeder'` 执行。用 `--database` 选择连接。Seeder 内通过 `Db` 门面访问时默认使用所选连接，其他任务各自保留自己的连接选择。
 
 ```sh
 ./artisan db:seed

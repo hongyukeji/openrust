@@ -1,14 +1,106 @@
-use std::{collections::BTreeSet, fmt::Write as _, sync::Arc};
+use std::{
+    cell::RefCell,
+    collections::{BTreeMap, BTreeSet},
+    fmt::Write as _,
+    future::Future,
+    sync::Arc,
+};
 
 use crate::{
     console::Output,
     contracts::{container::Container as _, foundation::Application as _},
     foundation::Application,
+    support::ProviderResult,
 };
 
 use super::{
     Connection, DatabaseError, DatabaseFuture, DatabaseManager, DatabaseResult, query::Record,
+    test_transaction,
 };
+
+#[doc(hidden)]
+pub use inventory as __inventory;
+
+#[doc(hidden)]
+pub struct __CompiledSeeder {
+    pub crate_name: &'static str,
+    pub name: &'static str,
+    pub default: bool,
+    pub run: fn() -> DatabaseFuture<'static, ProviderResult>,
+}
+
+inventory::collect!(__CompiledSeeder);
+
+pub(crate) struct CompiledSeeders {
+    named: BTreeMap<&'static str, &'static __CompiledSeeder>,
+    default: Option<&'static __CompiledSeeder>,
+}
+
+impl CompiledSeeders {
+    pub(crate) fn discover(
+        crates: &[&str],
+        legacy: &[SeederEntry],
+    ) -> std::io::Result<Option<Self>> {
+        let mut result = Self {
+            named: BTreeMap::new(),
+            default: None,
+        };
+        for entry in inventory::iter::<__CompiledSeeder> {
+            if !crates.contains(&entry.crate_name) {
+                continue;
+            }
+            if result.named.insert(entry.name, entry).is_some()
+                || legacy
+                    .iter()
+                    .any(|previous| normalize(previous.name) == entry.name)
+            {
+                return Err(std::io::Error::other(format!(
+                    "播种函数 {:?} 重复登记",
+                    entry.name
+                )));
+            }
+            if entry.default
+                && let Some(first) = result.default.replace(entry)
+            {
+                return Err(std::io::Error::other(format!(
+                    "默认播种函数重复登记：{} 和 {}",
+                    first.name, entry.name
+                )));
+            }
+        }
+        Ok((!result.named.is_empty()).then_some(result))
+    }
+
+    fn find(&self, requested: Option<&str>) -> Option<&'static __CompiledSeeder> {
+        match requested {
+            Some(name) => self.named.get(name).copied(),
+            None => self.default,
+        }
+    }
+}
+
+tokio::task_local! {
+    static COMPILED_SEED_RUN: RefCell<BTreeSet<&'static str>>;
+}
+
+#[doc(hidden)]
+pub async fn __run_compiled<E>(
+    name: &'static str,
+    without_events: bool,
+    work: impl Future<Output = Result<(), E>>,
+) -> Result<(), E> {
+    if COMPILED_SEED_RUN
+        .try_with(|run| !run.borrow_mut().insert(name))
+        .unwrap_or(false)
+    {
+        return Ok(());
+    }
+    if without_events {
+        super::eloquent::concerns::without_events(work).await
+    } else {
+        work.await
+    }
+}
 
 /// A compiled database seeder.
 pub trait Seeder: Send + Sync {
@@ -203,16 +295,38 @@ pub(crate) async fn run(
     output: &mut Output,
 ) -> DatabaseResult<()> {
     let manager = application.container().get::<DatabaseManager>("db")?;
-    let registry = application
-        .container()
-        .get::<SeederRegistry>(crate::container::ServiceKey::typed::<SeederRegistry>())?;
-    let name = name.unwrap_or(DEFAULT);
     let selected = match database.filter(|name| !name.is_empty()) {
         Some(database) => database.to_owned(),
         None => manager.get_default_connection()?,
     };
     let connection = manager.connection(Some(&selected))?;
     output.info("Seeding database.");
+    let container = application.container();
+    if container.bound::<CompiledSeeders>()
+        && let Some(seeder) = container.make::<CompiledSeeders>()?.find(name)
+    {
+        let work = async {
+            COMPILED_SEED_RUN
+                .scope(
+                    RefCell::default(),
+                    super::eloquent::concerns::unguarded((seeder.run)()),
+                )
+                .await
+                .map_err(|source| DatabaseError::CompiledSeederFailed {
+                    seeder: seeder.name.to_owned(),
+                    source,
+                })
+        };
+        return manager
+            .using_connection(
+                &selected,
+                test_transaction::run_seeder_transaction(connection, work),
+            )
+            .await;
+    }
+    let registry =
+        container.get::<SeederRegistry>(crate::container::ServiceKey::typed::<SeederRegistry>())?;
+    let name = name.unwrap_or(DEFAULT);
     let mut called = BTreeSet::new();
     let parameters = Record::new();
     let mut context = SeederContext {

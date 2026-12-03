@@ -18,12 +18,12 @@ struct Session {
 }
 
 impl Session {
-    async fn start(connection: Connection) -> DatabaseResult<Self> {
+    async fn start(connection: Connection, description: &'static str) -> DatabaseResult<Self> {
         let mut physical = connection.acquire(false).await?;
         // Keep test-session settings out of the application's pooled connections.
         physical.retire_on_drop(true);
         physical
-            .control("begin test transaction", TransactionCommand::Begin)
+            .control(description, TransactionCommand::Begin)
             .await?;
         Ok(Self {
             connection,
@@ -32,15 +32,22 @@ impl Session {
     }
 
     async fn rollback(self) -> DatabaseResult<()> {
+        self.finish("roll back test transaction", TransactionCommand::RollBack)
+            .await
+    }
+
+    async fn finish(
+        self,
+        description: &'static str,
+        command: TransactionCommand,
+    ) -> DatabaseResult<()> {
         let mut physical = self
             .physical
             .try_lock()
             .map_err(|_| DatabaseError::UnsupportedOperation("test database session is in use"))?
             .take()
             .ok_or(DatabaseError::TransactionInterrupted)?;
-        physical
-            .control("roll back test transaction", TransactionCommand::RollBack)
-            .await?;
+        physical.control(description, command).await?;
         if is_private_sqlite(&self.connection) {
             // 保留内存库的连接和已迁移的表。取消或回滚失败仍会关闭连接。
             physical.retire_on_drop(false);
@@ -157,13 +164,36 @@ pub(crate) async fn run_private_sqlite<T>(
     run_validated(vec![connection], test).await
 }
 
+/// 批量执行播种函数，让它们通过普通查询入口共享选中的事务。
+pub(super) async fn run_seeder_transaction<T>(
+    connection: Connection,
+    work: impl Future<Output = DatabaseResult<T>>,
+) -> DatabaseResult<T> {
+    let session = Session::start(connection.clone(), "begin seeder transaction").await?;
+    let mut sessions = SESSIONS.try_with(Clone::clone).unwrap_or_default();
+    sessions.push(session.clone());
+    let result = SESSIONS
+        .scope(sessions, SEED_CONNECTION.scope(connection, work))
+        .await;
+    if result.is_ok() {
+        session
+            .finish("commit seeder transaction", TransactionCommand::Commit)
+            .await?;
+    } else {
+        session
+            .finish("roll back seeder transaction", TransactionCommand::RollBack)
+            .await?;
+    }
+    result
+}
+
 async fn run_validated<T>(
     connections: Vec<Connection>,
     test: impl Future<Output = T>,
 ) -> DatabaseResult<T> {
     let mut started = Vec::with_capacity(connections.len());
     for connection in connections {
-        match Session::start(connection).await {
+        match Session::start(connection, "begin test transaction").await {
             Ok(session) => started.push(session),
             Err(error) => {
                 let _ = rollback(started).await;

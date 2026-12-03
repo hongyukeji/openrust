@@ -3,7 +3,7 @@ use std::{
     path::Path,
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -13,6 +13,11 @@ use openrust::{
     contracts::{container::Container as _, foundation::Application as _, http::Kernel as _},
     database::{
         Connection, DatabaseFuture, DatabaseManager, DatabaseResult,
+        eloquent::{
+            Attributes, Model, ModelMetadata, ModelState,
+            concerns::{ModelEvent, ModelEventListener, ModelEventResponse},
+            factories::Factory,
+        },
         migrations::{Migration, MigrationContext, MigrationEntry},
     },
     foundation::{
@@ -332,4 +337,127 @@ async fn failed_seed_rolls_back_before_the_test_body_runs() {
     assert!(error.to_string().contains("测试播种失败"));
     assert_eq!(conn.table("test_records").count("*").await.unwrap(), 0);
     assert_eq!(conn.table("migrations").count("*").await.unwrap(), 1);
+}
+#[openrust::database::seeder]
+async fn compiled_child() -> openrust::support::ProviderResult {
+    Db::connection(None)?
+        .statement("INSERT INTO test_records (id) VALUES (?)", &[42_i64.into()])
+        .await?;
+    Ok(())
+}
+
+#[openrust::database::seeder(default)]
+async fn compiled_default() -> openrust::support::ProviderResult {
+    compiled_child().await?;
+    compiled_child().await
+}
+
+#[openrust::database::seeder]
+async fn compiled_failure() -> openrust::support::ProviderResult {
+    Db::connection(None)?
+        .statement("INSERT INTO test_records (id) VALUES (?)", &[43_i64.into()])
+        .await?;
+    Err(std::io::Error::other("探针播种失败").into())
+}
+
+struct SeedRecord(ModelState);
+
+impl Model for SeedRecord {
+    fn metadata() -> &'static ModelMetadata {
+        static METADATA: ModelMetadata = ModelMetadata::new("test_records").timestamps(None, None);
+        &METADATA
+    }
+
+    fn from_state(state: ModelState) -> Self {
+        Self(state)
+    }
+
+    fn state(&self) -> &ModelState {
+        &self.0
+    }
+
+    fn state_mut(&mut self) -> &mut ModelState {
+        &mut self.0
+    }
+}
+
+struct ObserveCreating(Arc<AtomicUsize>);
+
+impl ModelEventListener<SeedRecord> for ObserveCreating {
+    fn handle<'a>(
+        &'a self,
+        _: ModelEvent,
+        _: &'a mut SeedRecord,
+        _: &'a Connection,
+    ) -> DatabaseFuture<'a, DatabaseResult<ModelEventResponse>> {
+        Box::pin(async move {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(ModelEventResponse::Continue)
+        })
+    }
+}
+
+#[openrust::database::seeder(without_events)]
+async fn compiled_silent() -> DatabaseResult<()> {
+    compiled_observed().await
+}
+
+#[openrust::database::seeder]
+async fn compiled_observed() -> DatabaseResult<()> {
+    Factory::<SeedRecord>::new(Attributes::new).create().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn compiled_seeders_are_discovered_by_artisan_and_rollback_failure() {
+    let creating = Arc::new(AtomicUsize::new(0));
+    let recorded = creating.clone();
+    let mut app = openrust::testing::TestApp::create(move |builder| {
+        builder
+            .with_config(load)
+            .with_migrations(MIGRATIONS)
+            .discover_services(env!("CARGO_CRATE_NAME"))
+            .registered(move |app| {
+                SeedRecord::register_model_event(
+                    app,
+                    ModelEvent::Creating,
+                    ObserveCreating(recorded),
+                )?;
+                Ok(())
+            })
+            .with_routing(Routing::default().routes(|router: &mut Router| {
+                router.get("/records", || async {
+                    Ok::<_, openrust::http::HttpError>(Json(
+                        Db::connection(None)?
+                            .table("test_records")
+                            .count("*")
+                            .await?,
+                    ))
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    app.artisan(["migrate", "--force"])
+        .await
+        .assert_successful();
+    app.artisan(["db:seed", "--force"])
+        .await
+        .assert_successful();
+    app.get("/records").await.unwrap().assert_json_exact(1);
+    let failure = app
+        .artisan(["db:seed", "compiled_failure", "--force"])
+        .await;
+    failure.assert_exit_code(1);
+    assert!(failure.stderr.contains("探针播种失败"));
+    app.get("/records").await.unwrap().assert_json_exact(1);
+    app.artisan(["db:seed", "compiled_silent", "--force"])
+        .await
+        .assert_successful();
+    assert_eq!(creating.load(Ordering::Relaxed), 0);
+    app.artisan(["db:seed", "--class=compiled_observed", "--force"])
+        .await
+        .assert_successful();
+    assert_eq!(creating.load(Ordering::Relaxed), 1);
+    app.get("/records").await.unwrap().assert_json_exact(3);
 }
