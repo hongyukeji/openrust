@@ -102,6 +102,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize)]
 struct Post {
     title: String,
+    published: bool,
 }
 
 async fn store(Json(post): Json<Post>) -> Json<Post> {
@@ -109,7 +110,7 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 }
 ```
 
-`Json<T>` accepts `application/json` and media types ending in `+json`. An absent or malformed JSON body returns 400, an oversized body returns 413, and an unsupported media type returns 415. If the body does not fit `T`, the first decoding error returns as 422 with its field path when available. Use `request.json_as::<T>().await?` to read the JSON body directly from a request. Both entry points support objects, arrays and scalar values without merging query parameters.
+`Json<T>` accepts `application/json` and media types ending in `+json`. An absent or malformed JSON body returns 400, an oversized body returns 413, and an unsupported media type returns 415. If the body does not fit `T`, the response is 422 with the field paths of the decoding errors that can be identified. For example, `{"title":false}` reports errors for `title` and the missing `published` field. Use `request.json_as::<T>().await?` to read the JSON body directly from a request. Both entry points support objects, arrays and scalar values without merging query parameters.
 
 ### Typed Input Values
 

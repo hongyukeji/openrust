@@ -102,6 +102,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize, Serialize)]
 struct Post {
     title: String,
+    published: bool,
 }
 
 async fn store(Json(post): Json<Post>) -> Json<Post> {
@@ -109,7 +110,7 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 }
 ```
 
-`Json<T>` 接受 `application/json` 和以 `+json` 结尾的媒体类型。JSON 正文缺失或语法无效返回 400，大小超限返回 413，媒体类型不支持返回 415。正文与 `T` 不匹配时，返回 422 和首个解析错误，能定位时会带上字段路径。已有请求对象时，可用 `request.json_as::<T>().await?` 直接读取 JSON 正文。两个入口均支持对象、数组和标量值，且读取时不合并查询参数。
+`Json<T>` 接受 `application/json` 和以 `+json` 结尾的媒体类型。JSON 正文缺失或语法无效返回 400，大小超限返回 413，媒体类型不支持返回 415。正文与 `T` 不匹配时返回 422，并按字段路径报告可定位的解码错误。例如提交 `{"title":false}` 时，会报告 `title` 类型错误以及缺少 `published` 字段。已有请求对象时，可用 `request.json_as::<T>().await?` 直接读取 JSON 正文。两个入口均支持对象、数组和标量值，且读取时不合并查询参数。
 
 ### 类型化输入
 

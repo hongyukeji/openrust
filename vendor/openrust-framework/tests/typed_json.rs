@@ -241,6 +241,21 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     )
     .await;
     assert!(json_body(&reply)["errors"]["1.title"].is_array(), "{reply}");
+    let reply = post(
+        address,
+        "/api/batch",
+        "application/json",
+        r#"[{"title":false},{},{"title":[]}]"#,
+        422,
+    )
+    .await;
+    let body = json_body(&reply);
+    let errors = body["errors"].as_object().unwrap();
+    assert_eq!(
+        errors.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["0.title", "1.title", "2.title"],
+        "{reply}"
+    );
     let reply = post(address, "/api/posts/7", "application/json", "{}", 422).await;
     assert!(json_body(&reply)["errors"]["title"].is_array(), "{reply}");
     let reply = post(address, "/web", "application/json", "[{}]", 422).await;
@@ -273,11 +288,17 @@ async fn json_is_also_a_native_axum_request_extractor() {
     assert_eq!(response.status(), StatusCode::OK);
     let request = http::Request::post("/")
         .header("content-type", "application/json")
-        .body(Body::from("{}"))
+        .body(Body::from(r#"[{},{"title":false}]"#))
         .unwrap();
-    let rejection = Json::<Post>::from_request(request, &())
+    let rejection = Json::<Vec<Post>>::from_request(request, &())
         .await
         .err()
         .unwrap();
     assert_eq!(rejection.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let bytes = axum::body::to_bytes(rejection.into_body(), 4096)
+        .await
+        .unwrap();
+    let body: Value = serde_json::from_slice(&bytes).unwrap();
+    assert!(body["errors"]["0.title"].is_array(), "{body}");
+    assert!(body["errors"]["1.title"].is_array(), "{body}");
 }

@@ -612,3 +612,8 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）`crates/http/src/validation/mod.rs` 的 `Field::value`、`Field::input`，以及 `http/input.rs` 的上传值。应用可用 `field.submitted_value()` 读取当前字段原值，或 `field.input.submitted()` 读取完整解析输入。原始视图以提交键访问并保留上传文件句柄；正文经过既有中间件及输入准备。已有 `field.value`、`field.get` 和 `field.input` 的默认投影供现有消费者继续使用。原始快照共享不可变输入值及上传句柄，别名、点路径和分支定位复用现有实现。未调整 HTTP 解析和线上的数据格式。
 - macOS ARM64／Rust 1.95.0。真实 TCP 验证 multipart 文件与原始文本、带字面点号的 JSON 别名，以及大小写转换前后视图。默认 34 项通过，含 Decimal、类型化查询、AnyOf 和正文上限。MySQL 8.4.13 的 Inertia／Sanctum 组合 27 项和 PostgreSQL 的原生规则消费者 2 项通过。实际 Artisan 运行三语上传示例，验证成功和错误路径。真实制品通过 HTTP 探活、JSON 404 和 SIGINT；三语构建、章节锚点和 12 项浏览器检查通过。最低工具链格式检查及 stable 工作区全目标严格 Clippy 通过。
 - 第一轮编译发现 `Request::parse` 亦使用 Decimal，复用同一入口后重验。其后磁盘守卫以 75 停止一轮并释放 28,034,428,928 字节，该轮未计入通过。原始证据见 `target/tmp/lr02-submitted-rule-input/`。
+
+## 类型化 JSON 正文的多字段解码错误
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `crates/http/src/http/json.rs`、`crates/http/src/validation/typed.rs` 和 `tests/http.rs`。`Json<T>`、请求实例和门面的 `json_as<T>()` 共用原正文解析和异常渲染。第一次解码失败后复用既有有界恢复过程，记录可定位的后续失败字段；恢复出的占位值无法进入处理器。工作量受原有 256 次及 32 MiB 重读估算上限约束。无法定位独立字段或无法恢复结构时保留已定位的错误。保持正常解码只有一次，正文大小、媒体类型、语法错误和响应格式继续沿用原路径。
+- macOS ARM64／Rust 1.95.0。父提交的真实 TCP 和 Axum 消费者均复现只返回第一项。修复后同一 422 覆盖变形、缺失及多个数组成员；默认 36 项、MySQL 8.4.13 环境 Inertia／Sanctum 组合 24 项、PostgreSQL 环境的 JSON 回归 2 项通过。实际 Artisan 运行三语请求文档示例，覆盖抽取器、请求实例及门面的正常响应和多个错误，3 项通过。实际二进制 GET／HEAD 探活、API JSON 404 和 SIGINT 退出 0。范围内格式、工作区全目标严格 Clippy、三语站点、三处正文锚点和 12 项浏览器检查通过。原始证据在 `target/tmp/lr02-json-decode-errors/`；本站构建产物已清理。

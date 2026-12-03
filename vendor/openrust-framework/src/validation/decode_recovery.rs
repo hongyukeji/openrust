@@ -38,24 +38,45 @@ impl<T: Validate> Recovered<T> {
 pub(super) fn recover<T: DeserializeOwned + Validate>(
     data: &Data,
     json: bool,
+    path: Vec<String>,
+) -> Option<Recovered<T>> {
+    recover_with(
+        data.as_value(),
+        path,
+        |input| decode_input::<T>(input, json, Some(data.uploaded_files())),
+        |_| {},
+    )
+}
+
+pub(super) fn recover_with<T>(
+    source: &Value,
     mut path: Vec<String>,
+    mut decode: impl FnMut(&Value) -> Result<T, DecodeFailure>,
+    mut report: impl FnMut(DecodeFailure),
 ) -> Option<Recovered<T>> {
     if path.is_empty() {
         return None;
     }
-    let mut reads = (MAX_READ_BYTES / input_cost(data.as_value())).min(MAX_READS);
-    let mut input = data.as_value().clone();
+    let mut reads = (MAX_READ_BYTES / input_cost(source)).min(MAX_READS);
+    if reads == 0 {
+        return None;
+    }
+    let mut input = source.clone();
     let mut replaced = HashSet::new();
     while replaced.insert(path.clone()) {
         let mut next_path = None;
         for value in candidates() {
             reads = reads.checked_sub(1)?;
             set(&mut input, &path, value)?;
-            match decode_input::<T>(&input, json, Some(data.uploaded_files())) {
+            match decode(&input) {
                 Ok(value) => return Some(Recovered { value, replaced }),
                 Err(next) if next.path().is_empty() => continue,
                 Err(next) if !next.matches_path(&path) => {
+                    if replaced.contains(next.path()) {
+                        continue;
+                    }
                     next_path = Some(next.path().to_vec());
+                    report(next);
                     break;
                 }
                 Err(_) => {}

@@ -84,7 +84,7 @@ impl Request {
     /// 从 JSON 正文反序列化一个值，不合并查询参数。
     pub async fn json_as<T: DeserializeOwned>(&mut self) -> Result<T, HttpError> {
         let value = self.json_body_value().await?;
-        decoded_input::decode(value).map_err(|errors| {
+        decoded_input::decode_json(value).map_err(|errors| {
             HttpError::Validation(Box::new(ValidationException::new(errors).render_inline()))
         })
     }

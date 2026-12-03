@@ -26,12 +26,21 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
     result.map_err(DecodeFailure::with_presentation::<T>)
 }
 
-pub(crate) fn decode<'de, T, D>(source: D) -> std::result::Result<T, MessageBag>
-where
-    T: DeserializeOwned,
-    D: de::Deserializer<'de>,
-{
-    decode_detailed(source).map_err(DecodeFailure::into_errors)
+pub(crate) fn decode_json<T: DeserializeOwned>(source: &Value) -> Result<T, MessageBag> {
+    let first = match decode_detailed::<T, _>(source) {
+        Ok(value) => return Ok(value),
+        Err(failure) => failure,
+    };
+    let path = first.path().to_vec();
+    let mut errors = first.into_errors();
+    // 占位值只用来找出其他字段的解码错误。返回给处理器的值必须来自第一次成功解码。
+    let _ = super::decode_recovery::recover_with(
+        source,
+        path,
+        |input| decode_detailed::<T, _>(input),
+        |failure| failure.append_to(&mut errors),
+    );
+    Err(errors)
 }
 
 pub(super) struct DecodeFailure {
