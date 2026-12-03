@@ -23,9 +23,10 @@ use crate::{
     },
     cookie::{CookieOptions, facade::Cookie},
     events::{Dispatcher, EventContext},
+    hashing::{HashOptions, Password},
     http::Request,
     session::PASSWORD_CONFIRMED_AT,
-    support::facades::{Facade as _, RateLimiter},
+    support::facades::{Facade as _, Hash, RateLimiter},
 };
 
 use super::{AuthError, AuthFuture, AuthIdentifier, AuthResult, Credentials};
@@ -251,8 +252,7 @@ impl<'a> SessionGuard<'a> {
             return Err(AuthError::InvalidIdentity);
         }
         let id = user.get_auth_identifier();
-        self.update_session(&id).await?;
-        self.store_login_fingerprint(user.as_ref())?;
+        self.refresh_session(user.as_ref()).await?;
         if (id != *previous || user.get_remember_token().is_none())
             && self.request.cookie_is_protected(&self.recaller)
         {
@@ -400,6 +400,11 @@ impl<'a> SessionGuard<'a> {
         session.regenerate(true).await?;
         session.forget(&[&password_key, PASSWORD_CONFIRMED_AT]);
         session.put(&key, value).map_err(AuthError::backend)
+    }
+
+    async fn refresh_session(&mut self, user: &dyn Authenticatable) -> AuthResult<()> {
+        self.update_session(&user.get_auth_identifier()).await?;
+        self.store_login_fingerprint(user)
     }
 
     async fn additional_session_is_valid(
@@ -833,6 +838,70 @@ impl<'a> SessionGuard<'a> {
             let cookie = self.remember_cookie(id, token.to_owned(), changed)?;
             Cookie::queue(cookie)?;
         }
+        AuthContext::set_shared(self.request, &self.name, Some(user.clone()), remembered);
+        self.emit(
+            OtherDeviceLogout {
+                guard: self.name.clone(),
+                user,
+            },
+            &[],
+        )
+        .await
+    }
+
+    pub(super) async fn update_password<U: Authenticatable>(
+        &mut self,
+        password: &Password,
+    ) -> AuthResult<()> {
+        self.session()?;
+        self.resolve().await?;
+        let state = self
+            .state()
+            .ok_or(crate::http::HttpError::Unauthenticated)?;
+        let user = state
+            .user
+            .clone()
+            .ok_or(crate::http::HttpError::Unauthenticated)?;
+        super::authenticated::typed_user::<U>(user.as_ref())?;
+        if !self.fingerprint_on_login {
+            return Err(AuthError::Configuration("密码更新需要会话凭据指纹"));
+        }
+        let remembered = state.via_remember;
+        let refresh_cookie = self.request.cookie_is_protected(&self.recaller)
+            && (self.request.cookie(Some(&self.recaller))?.is_some()
+                || Cookie::has_queued(&self.recaller, None)?);
+        let hash = Hash::make(password, &HashOptions::default())
+            .await
+            .map_err(AuthError::backend)?;
+        if user.get_auth_password() == Some(hash.as_str()) {
+            return Err(AuthError::Configuration("密码哈希未更新，无法撤销其他设备"));
+        }
+        let refreshed = self
+            .provider
+            .update_password_hash(user.as_ref(), &hash)
+            .await?;
+        let Some(refreshed) =
+            refreshed.filter(|user| user.get_auth_password() == Some(hash.as_str()))
+        else {
+            self.clear_device()?;
+            AuthContext::set(self.request, &self.name, None, false);
+            return Err(crate::http::HttpError::Unauthenticated.into());
+        };
+        super::authenticated::typed_user::<U>(refreshed.as_ref())?;
+        let id = refreshed.get_auth_identifier();
+        if !super::providers::same_identity(&id, &user.get_auth_identifier()) {
+            return Err(AuthError::InvalidIdentity);
+        }
+        self.refresh_session(refreshed.as_ref()).await?;
+        if refresh_cookie
+            && let Some(token) = refreshed
+                .get_remember_token()
+                .filter(|token| !token.is_empty())
+        {
+            let changed = fingerprint(refreshed.as_ref()).ok_or(AuthError::InvalidIdentity)?;
+            Cookie::queue(self.remember_cookie(id, token.to_owned(), changed)?)?;
+        }
+        let user: Arc<dyn Authenticatable> = refreshed.into();
         AuthContext::set_shared(self.request, &self.name, Some(user.clone()), remembered);
         self.emit(
             OtherDeviceLogout {

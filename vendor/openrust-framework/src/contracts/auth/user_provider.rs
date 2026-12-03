@@ -1,4 +1,4 @@
-use crate::auth::{AuthFuture, AuthIdentifier, AuthResult, Credentials};
+use crate::auth::{AuthError, AuthFuture, AuthIdentifier, AuthResult, Credentials};
 
 use super::{Authenticatable, UserModels};
 
@@ -59,4 +59,13 @@ pub trait UserProvider: Send + Sync {
         credentials: &'a Credentials,
         force: bool,
     ) -> AuthFuture<'a, AuthResult<()>>;
+
+    /// 按当前凭据条件更新密码哈希，并从写入源返回刷新后的用户。
+    fn update_password_hash<'a>(
+        &'a self,
+        _user: &'a dyn Authenticatable,
+        _hash: &'a str,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
+        Box::pin(async { Err(AuthError::Configuration("用户提供器未实现密码更新")) })
+    }
 }

@@ -24,6 +24,8 @@ use super::{
 
 type ProviderFactory =
     dyn Fn(&Container, &Value) -> AuthResult<Arc<dyn UserProvider>> + Send + Sync;
+type ModelProviderFactory =
+    dyn Fn(&Container, &Value, bool) -> AuthResult<Arc<dyn UserProvider>> + Send + Sync;
 type ConfiguredResolver =
     dyn for<'a> Fn(&'a mut Request, &'a str, &'a Value) -> AuthFutureConfigured<'a> + Send + Sync;
 type AuthFutureConfigured<'a> = super::AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>>;
@@ -46,7 +48,7 @@ struct Extensions {
     user_resolver: Option<UserResolver>,
     session_validators: Vec<(String, Arc<SessionValidator>)>,
     providers: HashMap<String, Arc<ProviderFactory>>,
-    models: HashMap<String, (&'static str, Arc<ProviderFactory>)>,
+    models: HashMap<String, (&'static str, Arc<ModelProviderFactory>)>,
     model_serializers: HashMap<std::any::TypeId, ModelSerializer>,
     model_morph_classes: HashMap<std::any::TypeId, ModelMorphClass>,
     model_classes: HashMap<std::any::TypeId, &'static str>,
@@ -206,7 +208,7 @@ impl AuthManager {
             name.into(),
             (
                 std::any::type_name::<M>(),
-                Arc::new(|container, config| {
+                Arc::new(|container, config, read_primary| {
                     let manager = container.make::<DatabaseManager>()?;
                     let prototype = M::from_state(Default::default());
                     let name = config
@@ -215,7 +217,10 @@ impl AuthManager {
                         .or_else(|| prototype.get_connection_name());
                     let connection = manager.connection(name)?;
                     let hasher = container.make::<dyn Hasher>()?;
-                    Ok(Arc::new(EloquentUserProvider::<M>::new(connection, hasher)))
+                    Ok(Arc::new(
+                        EloquentUserProvider::<M>::new(connection, hasher)
+                            .with_primary_reads(read_primary),
+                    ))
                 }),
             ),
         );
@@ -591,7 +596,6 @@ impl AuthManager {
         name: String,
         config: &Value,
     ) -> AuthResult<SessionGuard<'a>> {
-        let provider = self.create_user_provider(text(config, "provider")?)?;
         let minutes = config
             .get("remember_duration")
             .and_then(Value::as_i64)
@@ -620,6 +624,7 @@ impl AuthManager {
         };
         let fingerprint_on_login = fingerprint_on_login
             && super::credential_scope::guard_applies(self.config.as_ref(), &name)?;
+        let provider = self.user_provider(text(config, "provider")?, fingerprint_on_login)?;
         AuthContext::mutable(request).has_resolved_guards = true;
         Ok(SessionGuard::new(name, provider, request).configure(
             minutes,
@@ -630,6 +635,10 @@ impl AuthManager {
     }
 
     pub fn create_user_provider(&self, name: &str) -> AuthResult<Arc<dyn UserProvider>> {
+        self.user_provider(name, false)
+    }
+
+    fn user_provider(&self, name: &str, read_primary: bool) -> AuthResult<Arc<dyn UserProvider>> {
         let config = self
             .config
             .get(&format!("auth.providers.{name}"))
@@ -662,7 +671,7 @@ impl AuthManager {
                         .map(|(_, factory)| factory.clone())
                         .ok_or(AuthError::Configuration("compiled Eloquent model"))?
                 };
-                factory(&container, &config)
+                factory(&container, &config, read_primary)
             }
             "database" => {
                 let manager = container.make::<DatabaseManager>()?;
@@ -684,7 +693,7 @@ impl AuthManager {
                             .and_then(Value::as_str)
                             .unwrap_or("remember_token"),
                     );
-                Ok(Arc::new(provider))
+                Ok(Arc::new(provider.with_primary_reads(read_primary)))
             }
             _ => Err(AuthError::Configuration("user provider driver")),
         }

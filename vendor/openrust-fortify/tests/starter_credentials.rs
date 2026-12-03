@@ -123,7 +123,7 @@ async fn application(root: &std::path::Path) -> Application {
         let database=serde_json::from_slice(&std::fs::read(root.join("database.json")).unwrap()).unwrap();
         Ok([
             ("database".into(),database),
-            ("app".into(),json!({"key":"a".repeat(32),"debug":true,"timezone":"Asia/Shanghai"})),
+            ("app".into(),json!({"key":"a".repeat(32),"debug":true,"timezone":"Asia/Shanghai","locale":"en","fallback_locale":"en"})),
             ("session".into(),json!({"driver":"file","files":root.join("sessions"),"cookie":"credentials","lottery":[0,100]})),
             ("auth".into(),json!({"defaults":{"guard":"web"},"guards":{"web":{"driver":"session","provider":"users"}},"providers":{"users":{"driver":"eloquent","model":openrust::auth::model!(User,"credential-users",sanctum)}},"session_fingerprint_on_login":true,"session_credential_version_attribute":"credential_version"})),
             ("sanctum".into(),json!({"guard":[]})),

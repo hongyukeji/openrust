@@ -18,13 +18,14 @@ pub struct DatabaseUserProvider {
     pub(super) identifier: String,
     password: String,
     remember: String,
+    read_primary: bool,
 }
 
 impl DatabaseUserProvider {
     fn query(&self) -> AuthResult<Builder<'static>> {
         let query = self.connection.table(&self.table);
         Ok(
-            if providers::requires_primary(&self.connection, &self.table)? {
+            if self.read_primary || providers::requires_primary(&self.connection, &self.table)? {
                 query.use_write_pdo()
             } else {
                 query
@@ -40,7 +41,13 @@ impl DatabaseUserProvider {
             identifier: "id".into(),
             password: "password".into(),
             remember: "remember_token".into(),
+            read_primary: false,
         }
+    }
+
+    pub(super) fn with_primary_reads(mut self, enabled: bool) -> Self {
+        self.read_primary = enabled;
+        self
     }
 
     #[must_use]
@@ -173,6 +180,27 @@ impl UserProvider for DatabaseUserProvider {
             credentials,
             force,
         ))
+    }
+
+    fn update_password_hash<'a>(
+        &'a self,
+        user: &'a dyn Authenticatable,
+        hash: &'a str,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
+        Box::pin(async move {
+            if !providers::replace_password_hash(&self.connection, &self.table, user, hash).await? {
+                return Err(crate::http::HttpError::Unauthenticated.into());
+            }
+            let id = user.get_auth_identifier();
+            let refreshed = self
+                .first(self.query()?.use_write_pdo().r#where(
+                    &self.identifier,
+                    "=",
+                    Value::from(id.clone()),
+                ))
+                .await?;
+            Ok(refreshed.filter(|user| providers::same_identity(&id, &user.get_auth_identifier())))
+        })
     }
 }
 

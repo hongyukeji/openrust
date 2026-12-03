@@ -103,6 +103,29 @@ Override `Authenticatable::username_field` on the model to use a login field oth
 
 Use `auth.check_password(&password).await?` to check the current password. It returns `false` for a guest or a user without a password. To require recent confirmation, use the [password confirmation flow](#password-confirmation).
 
+### Changing a password {#changing-a-password}
+
+Use `update_password` from an authenticated Web handler. Validate the current password and the new password before calling it. The guard updates the stored hash and rotates this device's session ID and CSRF token. It also refreshes any existing remember cookie. Other devices presenting the old session or remember cookie lose authentication. This requires the session credential fingerprint enabled by `with_auth`.
+
+```rust
+use crate::app::models::User;
+use openrust::{auth::guard::Auth, hash::Password, http::HttpError, prelude::*};
+
+#[openrust::input]
+#[validate(authenticated)]
+pub struct ChangePassword {
+    #[validate(required, current_password)]
+    current_password: Password,
+    #[validate(required, password, confirmed)]
+    password: Password,
+}
+
+pub async fn update(auth: Auth<User>, Valid(form): Valid<ChangePassword>) -> Result<Response, HttpError> {
+    auth.update_password(&form.password).await?;
+    Ok(Response::no_content())
+}
+```
+
 ## Manually Authenticating Users
 
 Build `Credentials` from application-selected lookup columns and a password. `attempt` verifies credentials, rehashes the password when configured, and rotates the session ID and CSRF token on success. Use `attempt_throttled` in a login handler and supply a key derived from the normalized account identifier and a trusted client address. The limiter atomically charges attempts, returns 429 with `Retry-After` when exhausted, and clears the counter after verification.

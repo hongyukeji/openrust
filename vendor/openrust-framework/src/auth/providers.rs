@@ -91,26 +91,7 @@ pub(super) async fn rehash(
     let new = hasher
         .make(credentials.password().as_bytes(), &options)
         .await?;
-    let field = user.get_auth_password_name();
-    let affected = guard_credentials(
-        connection
-            .table(table)
-            .r#where(
-                user.get_auth_identifier_name(),
-                "=",
-                Value::from(user.get_auth_identifier()),
-            )
-            .r#where(field, "=", old),
-        connection,
-        user,
-        table,
-    )?
-    .update(std::collections::BTreeMap::from([(
-        field.to_owned(),
-        Value::Text(new),
-    )]))
-    .await?;
-    if affected == 0 {
+    if !replace_password_hash(connection, table, user, &new).await? {
         return Err(if requires_primary(connection, table)? {
             crate::http::HttpError::Unauthenticated.into()
         } else {
@@ -118,6 +99,35 @@ pub(super) async fn rehash(
         });
     }
     Ok(())
+}
+
+/// 比对原密码和已配置的凭据版本，防止较慢的请求覆盖后续更新。
+pub(super) async fn replace_password_hash(
+    connection: &Connection,
+    table: &str,
+    user: &dyn Authenticatable,
+    hash: &str,
+) -> AuthResult<bool> {
+    let field = user.get_auth_password_name();
+    if field.is_empty() {
+        return Err(AuthError::Configuration("密码字段"));
+    }
+    let query = connection.table(table).r#where(
+        user.get_auth_identifier_name(),
+        "=",
+        Value::from(user.get_auth_identifier()),
+    );
+    let query = match user.get_auth_password() {
+        Some(old) => query.r#where(field, "=", old),
+        None => query.where_null(field),
+    };
+    let affected = guard_credentials(query, connection, user, table)?
+        .update(std::collections::BTreeMap::from([(
+            field.to_owned(),
+            Value::from(hash),
+        )]))
+        .await?;
+    Ok(affected != 0)
 }
 
 /// MySQL compares textual parameters against numeric columns with coercion. Recheck

@@ -103,6 +103,29 @@ pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> Result
 
 通过 `auth.check_password(&password).await?` 核对当前密码。访客和未设置密码的用户返回 `false`。需要记录最近一次确认时，使用[密码确认流程](#password-confirmation)。
 
+### 修改密码 {#changing-a-password}
+
+在已认证的 Web 处理器中调用 `update_password`。调用前验证当前密码和新密码。守卫更新数据库哈希，并轮换当前设备的会话 ID 和 CSRF 令牌，并刷新已有的记住登录 Cookie。其他设备再次提交旧会话或旧 Cookie 时失去认证。该入口依赖 `with_auth` 启用的会话凭据指纹。
+
+```rust
+use crate::app::models::User;
+use openrust::{auth::guard::Auth, hash::Password, http::HttpError, prelude::*};
+
+#[openrust::input]
+#[validate(authenticated)]
+pub struct ChangePassword {
+    #[validate(required, current_password)]
+    current_password: Password,
+    #[validate(required, password, confirmed)]
+    password: Password,
+}
+
+pub async fn update(auth: Auth<User>, Valid(form): Valid<ChangePassword>) -> Result<Response, HttpError> {
+    auth.update_password(&form.password).await?;
+    Ok(Response::no_content())
+}
+```
+
 ## 手动认证用户
 
 用应用选定的查询列和密码创建 `Credentials`。`attempt` 验证凭据，按配置升级密码哈希，成功后轮换 Session ID 和 CSRF 令牌。登录处理器可使用 `attempt_throttled`，限流键由规范化账号和可信客户端地址生成。限流器原子记账，达到上限返回带 `Retry-After` 的 429，验证通过后清除计数。

@@ -27,11 +27,32 @@ use user::User;
 struct Credentials {
     email: String,
     password: Password,
+    #[serde(default)]
+    remember: bool,
 }
 
 async fn login(auth: Auth<User>, Valid(form): Valid<Credentials>) -> Result<Json<bool>, HttpError> {
-    auth.attempt(&form.email, &form.password).await?;
+    auth.attempt(&form.email, &form.password)
+        .remember(form.remember)
+        .await?;
     Ok(Json(auth.check().await?))
+}
+
+#[openrust::input]
+#[validate(authenticated)]
+struct PasswordChange {
+    #[validate(required, current_password)]
+    current_password: Password,
+    #[validate(required, password, confirmed)]
+    password: Password,
+}
+
+async fn update_password(
+    auth: Auth<User>,
+    Valid(form): Valid<PasswordChange>,
+) -> Result<Json<bool>, HttpError> {
+    auth.update_password(&form.password).await?;
+    Ok(Json(auth.check_password(&form.password).await?))
 }
 
 async fn identity(auth: Auth<User>) -> Result<Json<serde_json::Value>, HttpError> {
@@ -49,12 +70,16 @@ fn legacy_login(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpEr
 }
 
 fn session_cookie(response: &TestResponse) -> &str {
+    cookie(response, "auth_session")
+}
+
+fn cookie<'a>(response: &'a TestResponse, name: &str) -> &'a str {
     response
         .headers()
         .get_all("set-cookie")
         .iter()
         .filter_map(|line| line.to_str().ok())
-        .find(|line| line.starts_with("auth_session="))
+        .find(|line| line.split_once('=').is_some_and(|(key, _)| key == name))
         .unwrap()
         .split(';')
         .next()
@@ -107,6 +132,7 @@ fn base(builder: ApplicationBuilder) -> ApplicationBuilder {
         })
         .with_routing(Routing::default().web(|router: &mut Router| {
             router.post("/login", login)?;
+            router.post("/password", update_password)?;
             router.get("/account", identity)?.middleware_name("auth");
             router.post("/legacy/login", legacy_login)?;
             router
@@ -114,6 +140,236 @@ fn base(builder: ApplicationBuilder) -> ApplicationBuilder {
                 .middleware_name("auth:legacy");
             Ok(())
         }))
+}
+
+#[tokio::test]
+async fn password_changes_keep_the_current_device_and_revoke_the_other_device() {
+    let mut app = TestApp::create(configure).unwrap();
+    app.boot().await.unwrap();
+    let container = app.app().container();
+    let connection = container
+        .make::<DatabaseManager>()
+        .unwrap()
+        .connection(None)
+        .unwrap();
+    connection.statement(
+        "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128))",
+        &[],
+    ).await.unwrap();
+    let hasher = container.make::<dyn Hasher>().unwrap();
+    let old_hash = hasher
+        .make(b"fixture-original", &HashOptions::default())
+        .await
+        .unwrap();
+    connection
+        .statement(
+            "INSERT INTO users (id, email, password) VALUES (7, 'member@example.test', ?)",
+            &[Value::from(old_hash)],
+        )
+        .await
+        .unwrap();
+
+    let provider = container
+        .make::<AuthManager>()
+        .unwrap()
+        .create_user_provider("users")
+        .unwrap();
+
+    let post = |path, cookies: &str, data: serde_json::Value| {
+        axum::http::Request::post(path)
+            .header("sec-fetch-site", "same-origin")
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .header("cookie", cookies)
+            .body(Body::from(data.to_string()))
+            .unwrap()
+    };
+    let login_request = |password: &str| {
+        post(
+            "/login",
+            "",
+            json!({
+                "email":"member@example.test", "password":password, "remember":true
+            }),
+        )
+    };
+    let first = app.call(login_request("fixture-original")).await.unwrap();
+    first.assert_ok().assert_authenticated();
+    let second = app.call(login_request("fixture-original")).await.unwrap();
+    second.assert_ok().assert_authenticated();
+    let browser = |response: &TestResponse| {
+        format!(
+            "{}; {}",
+            session_cookie(response),
+            cookie(response, "remember_web")
+        )
+    };
+    let first_cookies = browser(&first);
+    let change = |current: &str| {
+        post(
+            "/password",
+            &first_cookies,
+            json!({
+                "current_password":current, "password":"fixture-replacement",
+                "password_confirmation":"fixture-replacement"
+            }),
+        )
+    };
+    app.call(change("incorrect"))
+        .await
+        .unwrap()
+        .assert_status(422)
+        .assert_json_validation_errors(&["current_password"]);
+    let updated = app.call(change("fixture-original")).await.unwrap();
+    updated
+        .assert_ok()
+        .assert_authenticated()
+        .assert_exact_json(&json!(true));
+    assert_ne!(updated.session("_token"), first.session("_token"));
+    assert_ne!(session_cookie(&updated), session_cookie(&first));
+    assert_ne!(
+        cookie(&updated, "remember_web"),
+        cookie(&first, "remember_web")
+    );
+
+    let account = |cookies: &str| {
+        axum::http::Request::get("/account")
+            .header("accept", "application/json")
+            .header("cookie", cookies)
+            .body(Body::empty())
+            .unwrap()
+    };
+    app.call(account(&browser(&updated)))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(account(cookie(&updated, "remember_web")))
+        .await
+        .unwrap()
+        .assert_ok();
+    app.call(account(&browser(&second)))
+        .await
+        .unwrap()
+        .assert_status(401);
+    app.call(account(cookie(&second, "remember_web")))
+        .await
+        .unwrap()
+        .assert_status(401);
+    app.call(login_request("fixture-original"))
+        .await
+        .unwrap()
+        .assert_status(422);
+    let relogin = app
+        .call(login_request("fixture-replacement"))
+        .await
+        .unwrap();
+    relogin.assert_ok();
+
+    // 相同明文也必须生成新哈希并撤销早先的凭据。
+    let current_cookies = browser(&relogin);
+    app.call(post(
+        "/password",
+        &current_cookies,
+        json!({
+            "current_password":"fixture-replacement", "password":"fixture-replacement",
+            "password_confirmation":"fixture-replacement"
+        }),
+    ))
+    .await
+    .unwrap()
+    .assert_ok();
+    app.call(account(cookie(&updated, "remember_web")))
+        .await
+        .unwrap()
+        .assert_status(401);
+
+    let id = 7_u64.into();
+    let current = provider.retrieve_by_id(&id).await.unwrap().unwrap();
+    let first_hash = hasher
+        .make(b"first writer", &HashOptions::default())
+        .await
+        .unwrap();
+    let second_hash = hasher
+        .make(b"second writer", &HashOptions::default())
+        .await
+        .unwrap();
+    let (first, second) = tokio::join!(
+        provider.update_password_hash(current.as_ref(), &first_hash),
+        provider.update_password_hash(current.as_ref(), &second_hash),
+    );
+    let (fail, expected) = match (first, second) {
+        (Ok(Some(_)), Err(error)) => (error, first_hash),
+        (Err(error), Ok(Some(_))) => (error, second_hash),
+        _ => panic!("旧凭据只允许一次并发更新"),
+    };
+    assert!(matches!(HttpError::from(fail), HttpError::Unauthenticated));
+    let updated = provider.retrieve_by_id(&id).await.unwrap().unwrap();
+    assert_eq!(updated.get_auth_password(), Some(expected.as_str()));
+}
+
+#[tokio::test]
+async fn typed_guard_ignores_a_stale_password_on_the_read_replica() {
+    let mut app = TestApp::create(|builder| {
+        configure(builder).registered(|app| {
+            let database = app.base_path().join("database");
+            std::fs::create_dir_all(&database)?;
+            std::fs::File::create_new(database.join("writer.sqlite"))?;
+            std::fs::File::create_new(database.join("reader.sqlite"))?;
+            app.config()?.set(
+                "database.connections",
+                json!({
+                    "fixture":{
+                        "driver":"sqlite","database":"database/writer.sqlite",
+                        "read":{"database":"database/reader.sqlite"}, "sticky":false
+                    },
+                    "reader":{"driver":"sqlite","database":"database/reader.sqlite"}
+                }),
+            )?;
+            Ok(())
+        })
+    })
+    .unwrap();
+    app.boot().await.unwrap();
+    let container = app.app().container();
+    let connections = container.make::<DatabaseManager>().unwrap();
+    let hasher = container.make::<dyn Hasher>().unwrap();
+    for (name, password) in [("fixture", "writer-secret"), ("reader", "reader-secret")] {
+        let connection = connections.connection(Some(name)).unwrap();
+        connection.statement(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(191), password VARCHAR(128), remember_token VARCHAR(128))",
+            &[],
+        ).await.unwrap();
+        let hash = hasher
+            .make(password.as_bytes(), &HashOptions::default())
+            .await
+            .unwrap();
+        connection
+            .statement(
+                "INSERT INTO users (id, email, password) VALUES (7, 'member@example.test', ?)",
+                &[Value::from(hash)],
+            )
+            .await
+            .unwrap();
+    }
+    let login = |password| {
+        axum::http::Request::post("/login")
+            .header("sec-fetch-site", "same-origin")
+            .header("content-type", "application/json")
+            .header("accept", "application/json")
+            .body(Body::from(
+                json!({"email":"member@example.test","password":password}).to_string(),
+            ))
+            .unwrap()
+    };
+    app.call(login("reader-secret"))
+        .await
+        .unwrap()
+        .assert_status(422);
+    app.call(login("writer-secret"))
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_authenticated();
 }
 
 #[tokio::test]

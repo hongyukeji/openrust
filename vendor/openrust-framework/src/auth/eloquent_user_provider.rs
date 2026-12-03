@@ -20,6 +20,7 @@ pub struct EloquentUserProvider<M> {
     identifier: String,
     password: String,
     remember: String,
+    read_primary: bool,
     model: PhantomData<fn() -> M>,
 }
 
@@ -27,10 +28,12 @@ impl<M: Model + Authenticatable> EloquentUserProvider<M> {
     fn query(&self) -> AuthResult<crate::database::eloquent::Builder<'static, M>> {
         let query = M::query_on(&self.connection);
         Ok(
-            if providers::requires_primary(
-                &self.connection,
-                M::from_state(ModelState::default()).get_table(),
-            )? {
+            if self.read_primary
+                || providers::requires_primary(
+                    &self.connection,
+                    M::from_state(ModelState::default()).get_table(),
+                )?
+            {
                 query.use_write_pdo()
             } else {
                 query
@@ -63,8 +66,14 @@ impl<M: Model + Authenticatable> EloquentUserProvider<M> {
             identifier: prototype.get_auth_identifier_name().into(),
             password: prototype.get_auth_password_name().into(),
             remember: prototype.get_remember_token_name().into(),
+            read_primary: false,
             model: PhantomData,
         }
+    }
+
+    pub(super) fn with_primary_reads(mut self, enabled: bool) -> Self {
+        self.read_primary = enabled;
+        self
     }
 }
 
@@ -186,6 +195,29 @@ impl<M: Model + Authenticatable> UserProvider for EloquentUserProvider<M> {
                 force,
             )
             .await
+        })
+    }
+
+    fn update_password_hash<'a>(
+        &'a self,
+        user: &'a dyn Authenticatable,
+        hash: &'a str,
+    ) -> AuthFuture<'a, AuthResult<Option<Box<dyn Authenticatable>>>> {
+        Box::pin(async move {
+            let model = M::from_state(ModelState::default());
+            if !providers::replace_password_hash(&self.connection, model.get_table(), user, hash)
+                .await?
+            {
+                return Err(crate::http::HttpError::Unauthenticated.into());
+            }
+            let id = user.get_auth_identifier();
+            let mut query = self.query()?.use_write_pdo();
+            query.r#where(&self.identifier, "=", Value::from(id.clone()));
+            Ok(query
+                .first()
+                .await?
+                .filter(|user| providers::same_identity(&id, &user.get_auth_identifier()))
+                .map(erase))
         })
     }
 }

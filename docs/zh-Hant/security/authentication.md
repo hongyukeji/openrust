@@ -103,6 +103,29 @@ pub(crate) async fn login(auth: Auth<User>, Valid(form): Valid<Login>) -> Result
 
 透過 `auth.check_password(&password).await?` 核對目前密碼。訪客和未設定密碼的使用者回傳 `false`。需要記錄最近一次確認時，使用[密碼確認流程](#password-confirmation)。
 
+### 變更密碼 {#changing-a-password}
+
+在已驗證的 Web 處理器中呼叫 `update_password`。呼叫前驗證目前密碼和新密碼。守衛更新資料庫雜湊，並輪替目前裝置的工作階段 ID 和 CSRF 權杖，並更新已有的記住登入 Cookie。其他裝置再次送出舊工作階段或舊 Cookie 時失去驗證。此入口依賴 `with_auth` 啟用的工作階段憑證指紋。
+
+```rust
+use crate::app::models::User;
+use openrust::{auth::guard::Auth, hash::Password, http::HttpError, prelude::*};
+
+#[openrust::input]
+#[validate(authenticated)]
+pub struct ChangePassword {
+    #[validate(required, current_password)]
+    current_password: Password,
+    #[validate(required, password, confirmed)]
+    password: Password,
+}
+
+pub async fn update(auth: Auth<User>, Valid(form): Valid<ChangePassword>) -> Result<Response, HttpError> {
+    auth.update_password(&form.password).await?;
+    Ok(Response::no_content())
+}
+```
+
 ## 手動驗證使用者
 
 用應用程式選定的查詢欄位與密碼建立 `Credentials`。`attempt` 驗證憑證，依設定升級密碼雜湊，成功後輪換 Session ID 和 CSRF 權杖。登入處理器可使用 `attempt_throttled`，限流鍵由正規化帳號與可信用戶端位址產生。限流器原子記帳，達到上限回傳帶有 `Retry-After` 的 429，驗證通過後清除計數。

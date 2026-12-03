@@ -83,6 +83,21 @@ impl<U: Authenticatable + Clone> Auth<U> {
             .map_err(AuthError::backend)?)
     }
 
+    /// 更新当前用户的密码，并为当前设备更新会话凭据。
+    pub async fn update_password(&self, password: &Password) -> Result<(), HttpError> {
+        let password = password.clone();
+        self.request
+            .with_async(move |request| {
+                Box::pin(async move {
+                    Facade::session_guard(request, None)?
+                        .update_password::<U>(&password)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .await
+    }
+
     async fn read<T: 'static>(&self, read: fn(Option<&U>) -> T) -> Result<T, HttpError> {
         self.request
             .with_async(move |request| {
