@@ -66,7 +66,7 @@ use openrust::support::facades::Route;
 Route::fallback(NotFoundController::show)?;
 ```
 
-一般路由始終優先，即使後備路由先宣告。多個後備路由可符合時按註冊順序選擇；同一方法、網域與註冊路徑的後宣告覆蓋先宣告。未符合的 POST 在後備路由符合其路徑時傳回 405 和 `Allow: GET, HEAD`；自動 OPTIONS 傳回 200。後備路由也是已註冊路由，優先於下文的靜態檔案掛載。
+一般路由始終優先，即使後備路由先宣告。多個後備路由可符合時先比較網域和路徑，同等優先順序依註冊順序選擇；同一方法、網域與註冊路徑的後宣告覆蓋先宣告。未符合的 POST 在後備路由符合其路徑時傳回 405 和 `Allow: GET, HEAD`；自動 OPTIONS 傳回 200。後備路由也是已註冊路由，優先於下文的靜態檔案掛載。
 
 用 `Route::fallback(handler)?.name("missing")?;` 為備援路由命名。 `Router::fallback` 傳回可變路由；`route.fallback()` 可標記既有路由，`route.set_fallback(false)` 取消標記。路由快取保持該優先順序。
 
@@ -176,7 +176,7 @@ for route in app.routes().handled_by(show_report) {
 ./artisan route:clear
 ```
 
-快取依 HTTP 方法和路徑首段儲存候選項目。Rust 仍在啟動時註冊處理器、模型繫結和中介層。比對索引保留原註冊順序。索引遺失、無法讀取或與目前路由結構不符時，使用一般比對。路由變更後重新執行 `route:cache`，用 `route:clear` 移除索引。
+快取依 HTTP 方法和路徑首段儲存候選項目。Rust 仍在啟動時註冊處理器、模型繫結和中介層。索引按註冊順序儲存候選項目。載入索引與否皆使用相同的路由比對優先順序。索引遺失、無法讀取或與目前路由結構不符時，使用一般比對。路由變更後重新執行 `route:cache`，用 `route:clear` 移除索引。
 
 預設路徑為 `storage/framework/cache/routes.json`。用 `APP_ROUTES_CACHE` 指定絕對路徑或相對於應用程式根目錄的路徑。使用設定快取時，將這個值設為服務的程序環境變數，因為啟動時可能略過 `.env`。
 
@@ -210,7 +210,7 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 值無法解析時，直接回傳 404。處理器宣告與路由不符時回傳 500，例如用單一值接收兩個參數，或缺少必要參數。如果處理器已有請求物件，可用 `request.route_as::<T>("year")?` 讀取單一參數，錯誤處理規則相同。
 
-使用 `/files/{*path}` 這樣的尾端萬用字元擷取 URI 中剩餘的非空路徑，包括斜線。萬用字元應占用最後一個完整路徑區段，不能寫成選用參數或指定模型綁定欄位。一般相符路由優先於萬用字元。
+使用 `/files/{*path}` 這樣的尾端萬用字元擷取 URI 中剩餘的非空路徑，包括斜線。萬用字元應占用最後一個完整路徑區段，不能寫成選用參數或指定模型綁定欄位。
 
 ```rust
 use openrust::prelude::*;
@@ -247,6 +247,10 @@ async fn composed(
 ```
 
 `RouteOptions` 是應用程式中實作了 `ConfigSection` 的型別，用於讀取處理器所需的設定區段。
+
+### 路由比對優先順序 {#route-specificity}
+
+同一網域內按路徑逐段選擇，固定路徑段優先於參數，參數優先於萬用字元。例如，即使先註冊 `/users/{user}`，`/users/create` 也會命中固定路由。已設定網域的符合路由優先於未設定網域的路由。多個網域群組可符合時，取第一個符合群組；同一群組內同等特異性的路由依註冊順序選擇。
 
 ### 診斷路由處理器 {#debug-handler}
 

@@ -32,6 +32,13 @@ fn routes(app: &Application) -> Result<Router, RoutingError> {
 }
 fn app(root: &Path) -> Application {
     Application::configure(root.to_path_buf())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"env":"testing","locale":"en"}),
+            )]
+            .into())
+        })
         .with_routing(Routing::new(routes))
         .create()
         .unwrap()
@@ -106,7 +113,14 @@ async fn all_sizes_and_shapes_preserve_native_http_and_artisan_cache() {
                 let service = transport.with_state(Arc::new(kernel)).into_make_service();
                 let server =
                     tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
-                for (path, expected) in workload::queries(shape, count) {
+                for (path, registered_first) in workload::queries(shape, count) {
+                    let expected = registered_first.map(|index| {
+                        if shape == "overlap" && workload::path(shape, index) != path {
+                            index + 1
+                        } else {
+                            index
+                        }
+                    });
                     let response = client.get(format!("{base}{path}")).send().await.unwrap();
                     assert_eq!(
                         response.status(),
@@ -172,7 +186,7 @@ fn edge_routes(reverse: bool) -> Result<Router, RoutingError> {
     Ok(router)
 }
 #[tokio::test]
-async fn prefix_buckets_preserve_order_and_boundaries_over_http_and_artisan() {
+async fn prefix_buckets_preserve_path_priority_and_boundaries_over_http_and_artisan() {
     let directory = tempfile::tempdir().unwrap();
     let client = reqwest::Client::builder()
         .pool_max_idle_per_host(0)
@@ -204,11 +218,7 @@ async fn prefix_buckets_preserve_order_and_boundaries_over_http_and_artisan() {
             let service = transport.with_state(Arc::new(kernel)).into_make_service();
             let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
             for (path, host, body) in [
-                (
-                    "/a/b/fixed",
-                    "localhost",
-                    if reverse { "shorter" } else { "longer" },
-                ),
+                ("/a/b/fixed", "localhost", "longer"),
                 ("/file", "localhost", "optional"),
                 ("/%E6%96%87/a", "localhost", "fallback"),
                 ("/caf%C3%A9/42", "localhost", "unicode"),

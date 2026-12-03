@@ -81,6 +81,13 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
 
 fn application(root: &Path) -> Application {
     Application::configure(root.to_path_buf())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"env":"testing","locale":"en"}),
+            )]
+            .into())
+        })
         .with_routing(Routing::new(routes))
         .create()
         .unwrap()
@@ -135,7 +142,7 @@ async fn literal_paths_preserve_http_defaults_order_domains_and_cached_registrat
             ("/encoded%257B", 200, "encoded"),
             ("/encoded%7B", 404, ""),
             ("/defaults", 200, "preset:"),
-            ("/earlier/fixed", 200, "dynamic-first"),
+            ("/earlier/fixed", 200, "literal-later"),
             ("/later/fixed", 200, "literal-first"),
             ("/duplicate", 200, "replacement"),
             ("/num/123", 200, "number"),

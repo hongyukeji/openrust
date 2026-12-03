@@ -66,7 +66,7 @@ use openrust::support::facades::Route;
 Route::fallback(NotFoundController::show)?;
 ```
 
-普通路由始终优先，即使后备路由先声明。多个后备路由可匹配时按注册顺序选择；同一方法、域名和注册路径的后声明覆盖先声明。未匹配的 POST 在后备路由匹配其路径时返回 405 和 `Allow: GET, HEAD`；自动 OPTIONS 返回 200。后备路由也是已注册路由，优先于下文的静态文件挂载。
+普通路由始终优先，即使后备路由先声明。多个后备路由可匹配时先比较域名和路径，同等优先级按注册顺序选择；同一方法、域名和注册路径的后声明覆盖先声明。未匹配的 POST 在后备路由匹配其路径时返回 405 和 `Allow: GET, HEAD`；自动 OPTIONS 返回 200。后备路由也是已注册路由，优先于下文的静态文件挂载。
 
 用 `Route::fallback(handler)?.name("missing")?;` 命名后备路由。 `Router::fallback` 返回可变路由；`route.fallback()` 可标记已有路由，`route.set_fallback(false)` 取消标记。路由缓存保持该优先级。
 
@@ -176,7 +176,7 @@ for route in app.routes().handled_by(show_report) {
 ./artisan route:clear
 ```
 
-缓存按 HTTP 方法和路径首段保存候选项。Rust 仍在启动时注册处理器、模型绑定和中间件。匹配索引保留原注册顺序。索引缺失、不可读或与当前路由结构不匹配时，使用常规匹配。路由改变后重新运行 `route:cache`，用 `route:clear` 移除索引。
+缓存按 HTTP 方法和路径首段保存候选项。Rust 仍在启动时注册处理器、模型绑定和中间件。索引按注册顺序保存候选项。是否加载索引都使用相同的路由匹配优先级。索引缺失、不可读或与当前路由结构不匹配时，使用常规匹配。路由改变后重新运行 `route:cache`，用 `route:clear` 移除索引。
 
 默认路径为 `storage/framework/cache/routes.json`。用 `APP_ROUTES_CACHE` 指定绝对路径或相对应用根目录的路径。使用配置缓存时，将此项设为服务的进程环境变量，因为启动时可能跳过 `.env`。
 
@@ -210,7 +210,7 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 值无法解析时，直接返回 404。处理器声明与路由不匹配时返回 500，例如用单个值接收两个参数，或缺少必需参数。如果处理器已有请求对象，可用 `request.route_as::<T>("year")?` 读取单个参数，错误处理规则相同。
 
-使用 `/files/{*path}` 这样的末尾通配符捕获 URI 中剩余的非空路径，包括斜杠。通配符应占用最后一个完整路径段，不能写成可选参数或指定模型绑定字段。普通匹配路由优先于通配符。
+使用 `/files/{*path}` 这样的末尾通配符捕获 URI 中剩余的非空路径，包括斜杠。通配符应占用最后一个完整路径段，不能写成可选参数或指定模型绑定字段。
 
 ```rust
 use openrust::prelude::*;
@@ -247,6 +247,10 @@ async fn composed(
 ```
 
 `RouteOptions` 是应用中实现了 `ConfigSection` 的类型，用于读取处理器所需的配置段。
+
+### 路由匹配优先级 {#route-specificity}
+
+同一域名内按路径逐段选择，字面段优先于参数，参数优先于通配符。例如，即使先注册 `/users/{user}`，`/users/create` 也会命中字面路由。配置了域名的匹配路由优先于未配置域名的路由。多个域名组可匹配时，取第一个匹配组；同一组内特异性相同的路由按注册顺序选择。
 
 ### 诊断路由处理器 {#debug-handler}
 

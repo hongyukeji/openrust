@@ -1,4 +1,4 @@
-use std::{collections::HashMap, panic::Location, sync::Arc};
+use std::{cmp::Ordering, collections::HashMap, panic::Location, sync::Arc};
 
 use crate::contracts::{
     http::Middleware,
@@ -11,6 +11,26 @@ use super::{
     middleware::MiddlewareStack,
     route_pattern::{RoutePattern, constraint},
 };
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum SegmentSpecificity {
+    Wildcard,
+    Parameter { prefix_len: usize, required: bool },
+    Literal,
+}
+
+impl From<&str> for SegmentSpecificity {
+    fn from(segment: &str) -> Self {
+        match segment.split_once('{') {
+            Some((_, placeholder)) if placeholder.starts_with('*') => Self::Wildcard,
+            Some((prefix, placeholder)) => Self::Parameter {
+                prefix_len: prefix.len(),
+                required: !placeholder.ends_with("?}"),
+            },
+            None => Self::Literal,
+        }
+    }
+}
 
 /// Immutable metadata for the route selected by the router.
 #[derive(Clone, Debug)]
@@ -45,6 +65,7 @@ pub struct Route {
     constraints: HashMap<String, String>,
     defaults: HashMap<String, String>,
     pattern: RoutePattern,
+    specificity: Box<[SegmentSpecificity]>,
     models: HashMap<String, Resolver>,
     scope_bindings: Option<bool>,
     with_trashed_bindings: bool,
@@ -62,6 +83,14 @@ impl Route {
         constraints: HashMap<String, String>,
     ) -> Result<Self, RoutingError> {
         let pattern = RoutePattern::compile(&uri, &constraints)?;
+        let specificity = if uri.contains('{') {
+            uri.trim_matches('/')
+                .split('/')
+                .map(SegmentSpecificity::from)
+                .collect()
+        } else {
+            Box::default()
+        };
         let host_pattern = domain
             .as_deref()
             .map(|host| RoutePattern::compile_host(host, &constraints))
@@ -87,6 +116,7 @@ impl Route {
             constraints,
             defaults: HashMap::new(),
             pattern,
+            specificity,
             models: HashMap::new(),
             scope_bindings: None,
             with_trashed_bindings: false,
@@ -95,8 +125,24 @@ impl Route {
         })
     }
 
-    pub(super) fn has_wildcard(&self) -> bool {
-        self.pattern.wildcard
+    pub(super) fn is_literal(&self) -> bool {
+        self.specificity.is_empty()
+    }
+
+    pub(super) fn is_more_specific_than(&self, other: &Self) -> bool {
+        if self.is_literal() || other.is_literal() {
+            return self.is_literal() && !other.is_literal();
+        }
+        match self
+            .specificity
+            .iter()
+            .zip(&other.specificity)
+            .map(|(left, right)| left.cmp(right))
+            .find(|&ordering| ordering != Ordering::Equal)
+        {
+            Some(ordering) => ordering == Ordering::Greater,
+            None => self.specificity.len() < other.specificity.len(),
+        }
     }
 
     pub(super) fn registration_uri(&self) -> &str {

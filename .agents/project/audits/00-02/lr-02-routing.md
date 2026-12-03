@@ -127,3 +127,13 @@ SQLite 全套路由进程验收通过，主路由套件为 148 次实际 HTTP、
 对照固定 Laravel Rust v0.1.3 的「When a function can't handle requests」、`macros/http/src/debug_handler.rs` 和 `crates/http/src/routing/handler.rs`。新增 `routing::debug_handler`，用正常注册时的 `IntoRouteHandler` 在异步函数定义处检查签名，额外让编译器定位跨 `.await` 的非 Send 值。检查仅由不执行的函数项触发，路由处理器及类型标识保持原样。固定上游为 Axum 的前置参数、最后参数和输出分别生成检查，本实现使用实际注册约束给出整体签名诊断，覆盖项目已有的多种响应适配方式。前置参数的单独定位、通用 Axum 自定义提取器和拥有型请求仍有差异。
 
 默认路由及验证回归 12 项通过，涵盖真实 TCP 的正反例。Sanctum 组合 11 项、三语文档提取的 HTTP 内核示例 3 项均通过。5 个独立失败编辑样例核对了参数顺序、未知参数、非法响应、跨 await 的非 Send 值与同步函数诊断，均按预期编译失败。宏 crate 严格 Clippy、框架目标 Clippy（沿用既有基线例外）、范围格式、三语锚点、12 项浏览器检查、实际 Artisan 路由清单、根进程 GET 和 HEAD `/up` 及 SIGINT 退出 0 均通过。证据位于 `target/tmp/lr02-debug-handler/`。
+
+## 同一方法的逐段路由优先级
+
+对照固定版 `7837d40d8508957fd0e48a25d0087c851095fcc9` 的 [Route parameters](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/routing.md#route-parameters)、`crates/http/src/routing/dispatch.rs` 及 `tests/routing.rs`。同一 HTTP 方法的候选先按域名范围，再按路径从首段比较。字面段优先于参数，带较长固定前缀的参数优先于普通参数，同一位置的参数优先于通配符。具有域名的匹配路由优先于无域名路由；多个域名组均能匹配时以先匹配的组为准。普通路由全部不匹配后，按相同规则选后备，因此带前缀的 API 后备优先于根后备。路径、域名同等优先级及相同 URI 覆盖继续沿用注册规则。
+
+真实 TCP 在修改前复现 `/users/create` 被先注册的 `/users/{user}` 接走。默认组合 26 项通过，包括带缓存／无缓存、10,000 条路由的匹配矩阵、动态约束、前缀参数、后备、路由列表与 405。历史 PHP 路由用例中采用注册顺序的预期已切换到固定 Rust 规则；隔离补齐既有回归夹具的默认语言，保留错误分支验证。实际根二进制借助 Artisan 的 `route:list --json`、`route:cache` 和 `route:clear` 验证了两次启动；GET、HEAD、域名与路径优先级及 `/up` 通过，SIGINT 均退出 0，隔离缓存已清除。现有缓存格式 v1 与候选顺序保持，已验证反复生成字节一致。
+
+旧的同形规则继续支持自定义匹配约束。方法间选择、普通参数的编码斜杠、原始路径边界及有冲突的上游模板处理继续单独核对。当前交叠域名组以首次匹配为准，固定实现按各组最优路径对应方法的注册位置裁决；同一域名分次注册且交叠域名夹在中间的组合留在跨域分发复验。未执行性能基准。证据位于 `target/tmp/lr02-routing-specificity/`。
+
+Sanctum 组合 6 项、目标 Clippy（沿用已有三个基线例外）、范围格式、三语站点锚点和 12 项浏览器检查通过。隔离探针和站点产物已复原或移除。

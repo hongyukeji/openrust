@@ -24,6 +24,7 @@ Git 默认流程已于 2026-11-23 更新：已授权任务完成并通过相关�
 - LR-02 的处理器签名链接通过真实 HTTP，验证正常访问、来源或查询变化、应用时钟到期和旧签名回归。[签名链接](audits/00-02/lr-02-routing.md#按处理器生成签名链接)
 - LR-02 的 `redirect!` 与 `http::Redirect::route` 已通过真实 TCP，覆盖状态、查询、片段、重定向后的会话闪存及异常回退。[按处理器重定向](audits/00-02/lr-02-routing.md#按处理器重定向)
 - LR-02 的跨段通配符已通过实际 TCP 与 Artisan 缓存验收，覆盖链接回访、相对 URL 的路径编码、重定向与普通路由优先。[跨段通配符](audits/00-02/lr-02-routing.md#跨段通配符)
+- LR-02 同一方法的逐段路由优先级已通过实际 HTTP、Artisan 缓存和后备回归。[路由优先级](audits/00-02/lr-02-routing.md#同一方法的逐段路由优先级)
 - LR-02 的 `Params<T>` 可与 `Inject<T>`、`Section<T>` 在同一异步处理器组合，已验真实 TCP、无容器直接分发和服务发现。[抽取组合](audits/00-02/lr-02-routing.md#路由参数与服务抽取组合)
 - LR-02 的独立 `Validate` 可在已构造的 Rust 结构体上声明和执行规则。真实 TCP 验证 200／422，Artisan 消费者验证应用注册的扩展规则。类型化请求解码与授权继续核对。[验证验收](audits/00-02/lr-02-validation.md)
 - LR-02 接入 `Json<T>` 和 `Request::json_as<T>()`，覆盖对象、数组、标量正文和正文错误的真实 HTTP 消费者。[类型化 JSON 验收](audits/00-02/lr-02-validation.md#类型化-json-正文)

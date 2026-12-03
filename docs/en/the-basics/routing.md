@@ -66,7 +66,7 @@ use openrust::support::facades::Route;
 Route::fallback(NotFoundController::show)?;
 ```
 
-Ordinary routes take precedence even when the fallback was declared earlier. Among matching fallbacks, registration order applies; a later declaration for the same method, domain and registered URI replaces the earlier one. An unmatched POST returns 405 with `Allow: GET, HEAD` when the fallback matches its path; automatic OPTIONS returns 200. A fallback is a registered route, so it takes precedence over the static file mounts described below.
+Ordinary routes take precedence even when the fallback was declared earlier. Matching fallbacks use the same domain and path priorities, then registration order for ties; a later declaration for the same method, domain and registered URI replaces the earlier one. An unmatched POST returns 405 with `Allow: GET, HEAD` when the fallback matches its path; automatic OPTIONS returns 200. A fallback is a registered route, so it takes precedence over the static file mounts described below.
 
 Use `Route::fallback(handler)?.name("missing")?;` to name the fallback. `Router::fallback` returns a mutable route; `route.fallback()` marks an existing route, and `route.set_fallback(false)` removes the marker. Routing cache preserves this precedence.
 
@@ -176,7 +176,7 @@ Use `route:cache` to store a matching index for the deployed application.
 ./artisan route:clear
 ```
 
-The cache stores candidates by HTTP method and first path segment. Rust still registers handlers, model bindings and middleware at startup. The index preserves registration order. Missing, unreadable or incompatible indexes fall back to the normal matcher. Run `route:cache` again after changing routes, and use `route:clear` to remove the index.
+The cache stores candidates by HTTP method and first path segment. Rust still registers handlers, model bindings and middleware at startup. The index stores candidates in registration order. Cached and uncached dispatch apply the same path priorities. Missing, unreadable or incompatible indexes fall back to the normal matcher. Run `route:cache` again after changing routes, and use `route:clear` to remove the index.
 
 The default path is `storage/framework/cache/routes.json`. Set `APP_ROUTES_CACHE` to an absolute path or a path relative to the application root. Export it in the service environment when using cached configuration, because that startup can skip loading `.env`.
 
@@ -210,7 +210,7 @@ fn register(router: &mut Router) -> Result<(), openrust::routing::RoutingError> 
 
 A value that cannot be parsed returns 404 before the handler runs. A declaration that does not fit the route, such as one scalar for two parameters or a missing required parameter, returns 500. In a handler that already has a request, use `request.route_as::<T>("year")?` to read one parameter with the same error handling.
 
-Use a final wildcard such as `/files/{*path}` to capture a nonempty remainder of the URI, including slashes. Put it in the last full segment. A wildcard cannot use an optional marker or a model binding field. Ordinary matching routes are checked before the wildcard.
+Use a final wildcard such as `/files/{*path}` to capture a nonempty remainder of the URI, including slashes. Put it in the last full segment. A wildcard cannot use an optional marker or a model binding field.
 
 ```rust
 use openrust::prelude::*;
@@ -247,6 +247,10 @@ async fn composed(
 ```
 
 `RouteOptions` is the application's type implementing `ConfigSection` for the options used by the handler.
+
+### Route matching priority {#route-specificity}
+
+Within the same domain, matching starts at the first path segment and prefers a literal over a parameter, then a parameter over a wildcard. For example, `/users/create` wins over `/users/{user}` even when the parameter route was registered first. An explicit domain takes precedence over routes with no domain. When several domains match, the first matching domain group takes precedence. Routes of equal specificity in that group follow registration order.
 
 ### Diagnosing a route handler {#debug-handler}
 

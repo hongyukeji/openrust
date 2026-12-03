@@ -43,7 +43,10 @@ async fn public_group_append_keeps_native_sessions_deduplicates_and_honors_group
     let app = Application::configure(std::env::temp_dir())
         .with_config(|_, _| {
             Ok([
-                ("app".into(), serde_json::json!({"key":"k".repeat(32)})),
+                (
+                    "app".into(),
+                    serde_json::json!({"key":"k".repeat(32),"locale":"en"}),
+                ),
                 (
                     "session".into(),
                     serde_json::json!({"driver":"array","lottery":[0,100]}),

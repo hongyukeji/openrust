@@ -96,6 +96,13 @@ fn facade_routes() -> Result<(), RoutingError> {
 
 fn application(root: &std::path::Path) -> Application {
     Application::configure(root.to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"env":"testing","locale":"en"}),
+            )]
+            .into())
+        })
         .with_routing(Routing::new(router_routes).api(facade_routes))
         .create()
         .unwrap()
@@ -219,7 +226,7 @@ async fn method_dispatch_and_registration_order_survive_route_cache() {
             ("GET", "match-first", "first"),
             ("POST", "match-last", "last"),
             ("GET", "match-last", "last"),
-            ("POST", "literal/overlap", "first"),
+            ("POST", "literal/overlap", "last"),
             ("GET", "match/42", "GET:42"),
             ("POST", "match/42", "POST:42"),
         ] {

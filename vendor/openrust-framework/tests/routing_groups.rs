@@ -224,7 +224,7 @@ async fn check_routes(root: &Path, cached: bool) {
         send(address, "GET", "example.test", "/literal/overlap", 200)
             .await
             .1,
-        "dynamic"
+        "literal"
     );
     server.abort();
 }

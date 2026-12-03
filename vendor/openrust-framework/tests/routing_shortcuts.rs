@@ -190,6 +190,13 @@ impl ServiceProvider for Views {
 
 fn application(root: &Path) -> Application {
     Application::configure(root.to_owned())
+        .with_config(|_, _| {
+            Ok([(
+                "app".into(),
+                serde_json::json!({"env":"testing","locale":"en"}),
+            )]
+            .into())
+        })
         .with_providers(vec![Box::new(Views)])
         .with_routing(
             Routing::new(router_routes)

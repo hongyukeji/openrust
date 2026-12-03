@@ -88,19 +88,21 @@ async fn transport(
 }
 
 fn configure(builder: ApplicationBuilder) -> ApplicationBuilder {
-    builder
-        .with_config(|_, _| {
-            Ok([(
-                "app".into(),
-                json!({
-                    "env": "testing",
-                    "locale": "en",
-                    "url": "http://example.test:8400"
-                }),
-            )]
-            .into())
-        })
-        .with_routing(Routing::default().routes(routes))
+    configure_test_origin(builder).with_routing(Routing::default().routes(routes))
+}
+
+fn configure_test_origin(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_config(|_, _| {
+        Ok([(
+            "app".into(),
+            json!({
+                "env": "testing",
+                "locale": "en",
+                "url": "http://example.test:8400"
+            }),
+        )]
+        .into())
+    })
 }
 
 #[tokio::test]
@@ -147,4 +149,72 @@ async fn wildcard_parameters_links_and_redirects_round_trip_with_route_cache() {
     assert!(headers.contains("\r\nlocation: /search?target=chapter%2Fone#top"));
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());
+}
+
+fn specific_routes(router: &mut Router) -> Result<(), RoutingError> {
+    router.get("/{*path}", || "catch-all")?;
+    router.get("/users/{user}", || "user")?;
+    router.get("/users/create", || "create")?;
+    router.get("/files/{name}/info", || "later literal")?;
+    router.get("/files/images/{name}", || "earlier literal")?;
+    router.get("/files/images/{*path}", || "scoped wildcard")?;
+    router.get("/files/{name}", || "generic file")?;
+    router.get("/files/post-{id}", || "prefixed parameter")?;
+    router.get("/ids/{name}", || "name")?;
+    router.get("/ids/{id}", || "id")?.where_number("id")?;
+    router.get("/archive/{year?}", || "archive optional")?;
+    router.get("/archive", || "archive index")?;
+    router.get("/tenant/fixed", || "generic fixed")?;
+    router.domain("{account}.test").group(|router| {
+        router.get("/tenant/{path}", || "pattern host")?;
+        router.get("/tenant/fixed", || "pattern host fixed")?;
+        Ok(())
+    })?;
+    router.domain("example.test").group(|router| {
+        router.get("/tenant/fixed", || "literal host")?;
+        Ok(())
+    })?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn real_http_selects_route_specificity_before_registration_order() {
+    let mut app = TestApp::create(|builder| {
+        configure_test_origin(builder).with_routing(Routing::default().routes(specific_routes))
+    })
+    .unwrap();
+
+    for cached in [false, true] {
+        if cached {
+            app.artisan(["route:cache"]).await.assert_successful();
+        }
+        let fresh = configure_test_origin(Application::configure(app.app().base_path().to_owned()))
+            .with_routing(Routing::default().routes(specific_routes))
+            .create()
+            .unwrap();
+        let mut kernel = Kernel::new(fresh);
+        kernel.bootstrap().await.unwrap();
+        assert_eq!(kernel.get_application().routes_are_cached(), cached);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let service = transport.with_state(Arc::new(kernel)).into_make_service();
+        let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+        for (path, expected) in [
+            ("/users/create", "create"),
+            ("/users/7", "user"),
+            ("/files/images/info", "earlier literal"),
+            ("/files/images/2026/thumb.png", "scoped wildcard"),
+            ("/files/post-7", "prefixed parameter"),
+            ("/ids/joe", "name"),
+            ("/ids/7", "name"),
+            ("/archive", "archive index"),
+            ("/archive/2026", "archive optional"),
+            ("/tenant/fixed", "pattern host fixed"),
+            ("/elsewhere", "catch-all"),
+        ] {
+            assert_eq!(send(address, path, 200).await.1, expected, "{path}");
+        }
+        server.abort();
+        assert!(server.await.unwrap_err().is_cancelled());
+    }
 }

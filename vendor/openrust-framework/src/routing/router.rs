@@ -658,34 +658,41 @@ impl Router {
 
     fn matched(&self, method: &Method, host: &str, path: &str) -> Option<&Route> {
         let routes = self.by_method.get(method)?;
-        let matches = |&index: &usize| self.routes[index].matches(host, path);
         let mut fallback = None;
-        let mut wildcard = None;
-        let mut select = |index| {
-            if !matches(&index) {
-                return false;
-            }
-            if self.routes[index].is_fallback {
-                fallback.get_or_insert(index);
-                return false;
-            }
-            if self.routes[index].has_wildcard() {
-                wildcard.get_or_insert(index);
-                return false;
-            }
-            true
+        let mut selected: Option<&Route> = None;
+        // 同一个域名组先比较路径。多个域名均命中时保留先匹配的域名组。
+        let takes_precedence = |route: &Route, previous: Option<&Route>| {
+            previous.is_none_or(|previous| {
+                if route.domain == previous.domain {
+                    route.is_more_specific_than(previous)
+                } else {
+                    previous.domain.is_none()
+                }
+            })
         };
-        let index = if let Some(cache) = &self.route_cache {
+        let mut select = |index: usize| {
+            let route = &self.routes[index];
+            if route.is_fallback {
+                if takes_precedence(route, fallback) && route.matches(host, path) {
+                    fallback = Some(route);
+                }
+                return false;
+            }
+            if !takes_precedence(route, selected) || !route.matches(host, path) {
+                return false;
+            }
+            selected = Some(route);
+            route.is_literal() && (!self.has_domains || route.domain.is_some())
+        };
+        if let Some(cache) = &self.route_cache {
             cache
                 .candidates(method, path)
                 .map(|position| routes[position])
-                .find(|&index| select(index))
+                .any(&mut select);
         } else {
-            routes.iter().copied().find(|&index| select(index))
+            routes.iter().copied().any(&mut select);
         }
-        .or(wildcard)
-        .or(fallback)?;
-        Some(&self.routes[index])
+        selected.or(fallback)
     }
 
     pub async fn dispatch(&self, request: &mut Request) -> Result<Response, HttpError> {

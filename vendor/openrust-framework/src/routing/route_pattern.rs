@@ -48,7 +48,6 @@ pub(super) struct RoutePattern {
     matcher: Matcher,
     parameters: Arc<[(String, Option<String>)]>,
     uri_without_binding_fields: Option<String>,
-    pub(super) wildcard: bool,
 }
 
 impl RoutePattern {
@@ -93,13 +92,11 @@ impl RoutePattern {
                 matcher: Matcher::Literal(uri.into()),
                 parameters: Arc::default(),
                 uri_without_binding_fields: None,
-                wildcard: false,
             });
         }
         let mut parameters = Vec::new();
         let mut tokens = Vec::new();
         let mut remaining = uri;
-        let mut has_wildcard = false;
         while let Some((literal, tail)) = remaining.split_once('{') {
             let (placeholder, rest) = tail.split_once('}').ok_or_else(invalid)?;
             let (placeholder, optional) = placeholder
@@ -143,7 +140,6 @@ impl RoutePattern {
                 optional,
                 wildcard,
             });
-            has_wildcard |= wildcard;
             parameters.push((name, field));
             remaining = rest;
         }
@@ -259,7 +255,6 @@ impl RoutePattern {
         Ok(Self {
             matcher,
             uri_without_binding_fields,
-            wildcard: has_wildcard,
             parameters: parameters
                 .into_iter()
                 .map(|(name, field)| (name.to_owned(), field.map(str::to_owned)))
