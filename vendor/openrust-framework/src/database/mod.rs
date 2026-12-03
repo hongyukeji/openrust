@@ -89,7 +89,8 @@ impl<T> DatabaseCursorExt<T> for DatabaseCursor<'_, T> {
 pub type DatabaseResult<T> = Result<T, DatabaseError>;
 
 pub use facade::Db;
-pub use openrust_routing_macros::seeder;
+pub use migrations::{SchemaDumps, SchemaFile};
+pub use openrust_routing_macros::{schema, seeder};
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
 pub use seeder::Seeders;
 pub use value::{Row, Value};

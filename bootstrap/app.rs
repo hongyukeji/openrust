@@ -21,6 +21,7 @@ pub(crate) fn configure(base_path: PathBuf) -> ApplicationBuilder {
         .with_providers(super::providers::providers())
         .discover_services(env!("CARGO_CRATE_NAME"))
         .with_migrations(database::migrations::entries())
+        .with_schema(openrust::database::schema!("database/schema"))
         .with_seeders(database::seeders::entries())
         .with_commands(commands::register)
         .with_routing_config(|_| {

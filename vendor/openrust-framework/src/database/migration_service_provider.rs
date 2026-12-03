@@ -8,7 +8,7 @@ use crate::{
 };
 
 use super::{
-    DatabaseManager,
+    DatabaseManager, SchemaDumps,
     migrations::{MigrationRegistry, Migrator},
 };
 
@@ -23,6 +23,7 @@ impl ServiceProvider for MigrationServiceProvider {
             container.singleton_if::<MigrationRegistry, _>(|_| {
                 Ok(Arc::new(MigrationRegistry::default()))
             })?;
+            container.singleton_if::<SchemaDumps, _>(|_| Ok(Arc::default()))?;
             container.singleton_named("migrator", move |container| {
                 let manager = container.get::<DatabaseManager>("db")?;
                 let config = container.get::<dyn crate::contracts::config::Repository>("config")?;
@@ -39,12 +40,11 @@ impl ServiceProvider for MigrationServiceProvider {
                     })
                     .and_then(|value| value.as_str().map(str::to_owned))
                     .unwrap_or_else(|| "migrations".to_owned());
-                Ok(Arc::new(Migrator::new(
-                    manager,
-                    registry,
-                    table,
-                    root.clone(),
-                )))
+                let dumps = container
+                    .get::<SchemaDumps>(crate::container::ServiceKey::typed::<SchemaDumps>())?;
+                Ok(Arc::new(
+                    Migrator::new(manager, registry, table, root.clone()).with_schema(dumps),
+                ))
             })?;
             container.alias(
                 "migrator",

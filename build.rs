@@ -8,6 +8,7 @@ use std::{
 const COMMANDS: &[&str] = &["app/console/commands"];
 const FACTORIES: &str = "database/factories";
 const MIGRATIONS: &str = "database/migrations";
+const SCHEMA: &str = "database/schema";
 const SEEDERS: &str = "database/seeders";
 
 fn main() -> io::Result<()> {
@@ -19,6 +20,7 @@ fn main() -> io::Result<()> {
     }
     println!("cargo:rerun-if-changed={FACTORIES}");
     println!("cargo:rerun-if-changed={MIGRATIONS}");
+    println!("cargo:rerun-if-changed={SCHEMA}");
     println!("cargo:rerun-if-changed={SEEDERS}");
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo manifest directory"));
     let output = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo build output directory"));

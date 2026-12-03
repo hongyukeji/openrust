@@ -922,3 +922,101 @@ async fn mysql_artisan_dispatches_migration_and_schema_lifecycle_events() {
     );
     assert_eq!(take().last().unwrap(), "refresh:default:true");
 }
+
+#[tokio::test]
+async fn compiled_schema_is_resolved_by_the_application_before_the_disk_snapshot() {
+    use openrust::{
+        contracts::{container::Container as _, foundation::Application as _},
+        database::{SchemaDumps, Value},
+        foundation::Application,
+    };
+    use std::{fs, path::Path};
+
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("database/schema");
+    fs::create_dir_all(&directory).unwrap();
+    fs::File::create(root.path().join("state.sqlite")).unwrap();
+    fs::write(
+        directory.join("sqlite-schema.dump"),
+        "CREATE TABLE compiled_snapshot (id INTEGER PRIMARY KEY, label TEXT NOT NULL);\n\
+         INSERT INTO compiled_snapshot (id, label) VALUES (1, 'disk');",
+    )
+    .unwrap();
+
+    let snapshot = openrust::database::schema!("tests/fixtures/schema-dumps");
+    let file = snapshot
+        .for_connection("sqlite", root.path())
+        .unwrap()
+        .unwrap();
+    let logical_path = Path::new("database/schema/sqlite-schema.sql");
+    assert_eq!(file.path, logical_path);
+    assert_eq!(
+        file.display_path(root.path()),
+        logical_path.to_string_lossy()
+    );
+    assert_eq!(
+        file.contents(),
+        include_bytes!("fixtures/schema-dumps/sqlite-schema.sql")
+    );
+
+    let missing = openrust::database::schema!("tests/fixtures/absent-schema-dumps");
+    let disk = missing
+        .for_connection("sqlite", root.path())
+        .unwrap()
+        .unwrap();
+    assert_eq!(disk.path, directory.join("sqlite-schema.dump"));
+    assert!(
+        missing
+            .for_connection("missing", root.path())
+            .unwrap()
+            .is_none()
+    );
+
+    let mut app = Application::configure(root.path().to_path_buf())
+        .with_config(|base, _| {
+            Ok(BTreeMap::from([
+                migration_fixture_locale(),
+                (
+                    "database".into(),
+                    json!({
+                        "default": "sqlite",
+                        "connections": {"sqlite": {
+                            "driver": "sqlite",
+                            "database": base.join("state.sqlite"),
+                        }}
+                    }),
+                ),
+            ]))
+        })
+        .with_schema(snapshot)
+        .create()
+        .unwrap();
+    app.boot().await.unwrap();
+    assert_eq!(
+        app.container()
+            .make::<SchemaDumps>()
+            .unwrap()
+            .for_connection("sqlite", root.path())
+            .unwrap()
+            .unwrap()
+            .path,
+        logical_path,
+    );
+    let migrator = app.container().make_async::<Migrator>().await.unwrap();
+    assert!(
+        migrator
+            .run(None, &[], RunOptions::default())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let manager = app.container().make::<DatabaseManager>().unwrap();
+    let rows = manager
+        .connection(None)
+        .unwrap()
+        .select("SELECT label FROM compiled_snapshot", &[])
+        .await
+        .unwrap();
+    assert_eq!(rows[0].get("label"), Some(&Value::Text("embedded".into())));
+}

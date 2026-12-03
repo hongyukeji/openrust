@@ -186,3 +186,9 @@ macOS arm64、Rust 1.94.0。隔离副本 `/private/tmp/openrust-02-06.UCKIPa` �
 - 真实 MySQL 环境下，根应用 Artisan 账本回归一项和框架迁移回归 6 项通过。Rust 1.94.0 全仓格式与严格 Clippy、三语站点构建、两种部署路径下 12 项通用和 6 项章节浏览器检查通过。日志保留于 `/private/tmp/openrust-02-06-prohibit.MBG1V0Iv`。
 - 对照当前计划的核心验收条件。空库迁移、状态、回滚、预演与生产确认见[首批实测](#验收)及本批。编译期清单、隔离执行和失败重试见[自动发现](#编译时自动发现复验)、[跨进程隔离](#跨进程迁移隔离)和[失败警告与继续退出](#迁移失败警告与继续退出)。默认回滚选取最新批次、失败账本与连接事务见[默认回滚](#默认回滚与迁移账本读取)、[整条迁移事务](#整条迁移的事务与显式退出)和[真实 SQL Server 回滚](#真实-sql-server-迁移失败回滚)。Seeder 选项及事件顺序已经接通，独立填充见 [02-07](../02-07/README.md) 和[数据库刷新事件](#迁移与-schema-生命周期事件)。
 - 02-06 核心范围闭合。SQLite、MySQL、MariaDB、PostgreSQL 已有原生快照验收，完整数据库版本及 SQL Server 原生 Linux x86_64 继续由[发布验收](../database-dialects.md#发布验收)跟踪。项目卷净增 7.87 GB（7.33 GiB），剩余 100.88 GB（93.96 GiB）。周额度剩余 39%，第二窗口无读数。
+
+## 编译嵌入数据库 Schema
+
+对照固定 Laravel Rust v0.1.3 的 `schema!`、`SchemaDumps`、`SchemaFile`、`ApplicationBuilder::with_schema` 和迁移加载顺序。默认骨架追踪 `database/schema` 的增删和内容变更。应用可经类型化容器读取快照。显式 `--schema-path` 优先，默认先用嵌入快照，再查磁盘，同来源内归档优先。沿用连接与账本选择、预演和历史跳过机制。SQLite 借用快照文本并沿用原事务；MySQL 和 PostgreSQL 原生客户端读取匿名临时文件，磁盘快照仍直接打开原文件。此单元提供持久测试槽位所需的快照来源，槽位复用与迁移构建指纹另行验收。 [固定 Schema 文件和优先级](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/database/src/db/migrations/schema_dump.rs) [固定教程](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/docs/migrations.md#squashing-migrations)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。SQLite、MySQL 8.4.13、PostgreSQL 18.7 使用实际二进制，移除原编译源文件后在独立运行目录执行 Artisan 恢复，HTTP 读到各自嵌入数据。PostgreSQL 使用真实 `pg_dump` 归档和 `pg_restore`，归档优先于编译 SQL。MySQL 原生 8.4 客户端运行在隔离测试容器，包装器核对框架选择的测试地址及端口后才将标准输入转交同一服务。本机 MariaDB 客户端的失败记录保留。SQLite 另验预演跳过、显式文件覆盖及相同库再次运行不重复恢复。四次 HTTP 启停均经 SIGINT 正常退出。另从无快照开始依次新增、编辑和删除文件，不改 Rust 源码，验证四次 Cargo 产物的真实迁移结果。三库框架回归 31 项、根骨架注册 2 项、原有 SQLite 快照恢复 1 项通过。框架／宏全目标严格 Clippy、主程序严格 Clippy、工作区格式、三语构建、三个锚点和浏览器 12 项通过。32 GB 停线清理后复跑未完成项，临时容器已清理。证据见 `target/tmp/lr03-embedded-schema/`。

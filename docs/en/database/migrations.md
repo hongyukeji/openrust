@@ -29,6 +29,17 @@ For SQLite, run `./artisan schema:dump --database=sqlite`. The snapshot preserve
 
 The default file is `database/schema/<connection>-schema.sql`. Use `--database` to choose a connection and `--path` to write to a different file. `migrate` loads the snapshot when the ledger has no migration records and then runs pending compiled migrations. `--schema-path` selects a different input file. Pretend mode skips loading.
 
+The default application embeds its schema snapshots when Cargo builds the binary. In a custom application, register the same directory in the application builder.
+
+```rust
+use openrust::{database::schema, foundation::Application};
+
+let builder = Application::configure(base_path)
+    .with_schema(schema!("database/schema"));
+```
+
+Cargo tracks the snapshot files and the default application's build script tracks the directory, including additions and removals. In a custom app, emit `cargo:rerun-if-changed=database/schema` from `build.rs`. Rebuild after writing a new snapshot. At runtime the compiled snapshot takes precedence over the default file on disk. A `.dump` takes precedence over a `.sql` within the same source. Pass an explicit `--schema-path` to restore a specific file.
+
 `--without-migration-data` exports only definitions, including the ledger table definition. Keep the ledger data when squashing migrations so the migrator can skip the migrations represented by the snapshot. `--prune` deletes compiled application migration source files from `database/migrations/` after the dump is written. Rebuild the application after pruning.
 
 ## Migration Structure

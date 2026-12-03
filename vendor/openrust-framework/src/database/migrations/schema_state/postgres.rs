@@ -5,7 +5,7 @@ use tokio::process::Command;
 
 use crate::database::{Connection, DatabaseError, DatabaseResult, Value, schema::SchemaFallback};
 
-use super::{SchemaCredentials, run, run_dump};
+use super::{SchemaCredentials, SchemaInput, run, run_dump};
 
 pub(super) async fn dump(
     connection: &Connection,
@@ -55,11 +55,11 @@ async fn ledger_pattern(connection: &Connection, reference: &str) -> DatabaseRes
 pub(super) async fn load(
     pool: &PgPool,
     credentials: &SchemaCredentials,
-    path: &Path,
+    source: &SchemaInput<'_>,
 ) -> DatabaseResult<()> {
     let options = pool.connect_options();
-    let (program, mut command) = restore_command(&options, credentials, path)?;
-    let file = File::open(path).map_err(DatabaseError::SchemaIo)?;
+    let (program, mut command) = restore_command(&options, credentials, source.path())?;
+    let file = source.open()?;
     command.stdin(file).stdout(Stdio::null());
     run(command, program).await
 }

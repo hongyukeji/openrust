@@ -1,10 +1,12 @@
 use std::{
-    fs::{self, File},
+    fs::File,
     io::{self, Write as _},
     path::{Path, PathBuf},
 };
 
 use crate::database::{Connection, DatabaseError, DatabaseResult, Value};
+
+use super::SchemaInput;
 
 const OBJECTS: &str = "select sql from main.sqlite_schema as objects
     where sql is not null and substr(name, 1, 7) <> 'sqlite_'
@@ -54,10 +56,10 @@ pub(super) async fn dump(
 
 pub(super) async fn load(
     connection: &Connection,
-    path: &Path,
+    source: &SchemaInput<'_>,
     empty_ledger: Option<&str>,
 ) -> DatabaseResult<()> {
-    let sql = fs::read_to_string(path).map_err(DatabaseError::SchemaIo)?;
+    let sql = source.sql()?;
     let ledger = empty_ledger
         .map(|table| connection.grammar.table(table))
         .transpose()?;

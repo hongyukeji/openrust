@@ -29,6 +29,17 @@ OpenRust 在建置時自動探索 `database/migrations/` 中的 Rust 遷移。�
 
 預設檔案是 `database/schema/<connection>-schema.sql`。用 `--database` 選取連線，用 `--path` 指定輸出檔案。帳本沒有遷移紀錄時，`migrate` 先載入快照，再執行待處理的編譯期遷移。`--schema-path` 可指定輸入檔案，預演模式略過載入。
 
+預設應用程式在 Cargo 建置執行檔時嵌入 Schema 快照。自訂應用程式可在應用程式建置器中登記同一個目錄。
+
+```rust
+use openrust::{database::schema, foundation::Application};
+
+let builder = Application::configure(base_path)
+    .with_schema(schema!("database/schema"));
+```
+
+Cargo 追蹤快照檔案，預設應用程式的建置指令碼也追蹤目錄內的新增與刪除。自訂應用程式在 `build.rs` 中輸出 `cargo:rerun-if-changed=database/schema`。寫入新快照後重新建置。執行時優先使用編譯嵌入的快照，其次尋找預設磁碟檔案。同一來源中 `.dump` 優先於 `.sql`。要還原指定檔案，請用 `--schema-path` 明確傳入路徑。
+
 `--without-migration-data` 只匯出定義，包括帳本資料表定義。壓縮遷移時保留帳本資料，遷移器才能略過快照涵蓋的遷移。`--prune` 在傾印寫入後移除 `database/migrations/` 中已編譯的應用遷移原始碼檔案。清理後重新建置應用程式。
 
 ## 遷移結構

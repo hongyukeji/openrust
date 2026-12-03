@@ -14,6 +14,7 @@ use crate::{
     contracts::config::Repository,
     contracts::container::Container as _,
     database::{
+        SchemaDumps,
         migrations::{MigrationEntry, MigrationRegistry},
         seeder::{__CompiledSeeder, CompiledSeeders, SeederEntry, SeederRegistry, compiled_seeder},
     },
@@ -40,6 +41,7 @@ pub struct ApplicationBuilder {
     console_only: bool,
     packages: crate::foundation::PackageManifest,
     migrations: Option<&'static [MigrationEntry]>,
+    schema_dumps: Option<SchemaDumps>,
     seeders: Option<&'static [SeederEntry]>,
     refresh_database: bool,
     seed_once: Option<&'static __CompiledSeeder>,
@@ -68,6 +70,7 @@ impl ApplicationBuilder {
             console_only: false,
             packages: Default::default(),
             migrations: None,
+            schema_dumps: None,
             seeders: None,
             refresh_database: false,
             seed_once: None,
@@ -317,6 +320,12 @@ impl ApplicationBuilder {
         self
     }
 
+    /// 为当前应用登记编译嵌入的 Schema 快照。
+    pub fn with_schema(mut self, dumps: SchemaDumps) -> Self {
+        self.schema_dumps = Some(dumps);
+        self
+    }
+
     /// Registers the application's compiled seeder entries for Artisan.
     pub fn with_seeders(mut self, entries: &'static [SeederEntry]) -> Self {
         self.seeders = Some(entries);
@@ -522,6 +531,9 @@ impl ApplicationBuilder {
         }
         if let Some(entries) = self.migrations {
             container.instance(Arc::new(MigrationRegistry(entries)))?;
+        }
+        if let Some(dumps) = self.schema_dumps {
+            container.instance(Arc::new(dumps))?;
         }
         if let Some(entries) = self.seeders {
             container.instance(Arc::new(SeederRegistry(entries)))?;

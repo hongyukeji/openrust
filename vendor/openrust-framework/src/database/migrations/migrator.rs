@@ -16,8 +16,11 @@ use crate::database::{
 
 use super::{
     DatabaseMigrationRepository, MigrationContext, MigrationEntry, MigrationRegistry,
-    MigrationRepositoryInterface, MigrationResult, database_creation::MissingDatabase,
-    database_migration_repository::LedgerChange, schema_state,
+    MigrationRepositoryInterface, MigrationResult, SchemaDumps,
+    database_creation::MissingDatabase,
+    database_migration_repository::LedgerChange,
+    schema_dump::{self, SchemaInput},
+    schema_state,
 };
 
 type ConfirmDatabaseCreation<'a> = &'a (dyn Fn(&Connection) -> DatabaseResult<bool> + Send + Sync);
@@ -26,6 +29,7 @@ type ConfirmDatabaseCreation<'a> = &'a (dyn Fn(&Connection) -> DatabaseResult<bo
 pub struct Migrator {
     manager: Arc<DatabaseManager>,
     registry: Arc<MigrationRegistry>,
+    schema_dumps: Arc<SchemaDumps>,
     packages: RwLock<Vec<PackageMigration>>,
     migrations_to_skip: RwLock<BTreeSet<String>>,
     table: String,
@@ -102,12 +106,18 @@ impl Migrator {
         Self {
             manager,
             registry,
+            schema_dumps: Arc::default(),
             packages: RwLock::default(),
             migrations_to_skip: RwLock::default(),
             table,
             root,
             execution: tokio::sync::Mutex::new(()),
         }
+    }
+
+    pub(crate) fn with_schema(mut self, dumps: Arc<SchemaDumps>) -> Self {
+        self.schema_dumps = dumps;
+        self
     }
 
     /// Replaces the pending migrations excluded by this application.
@@ -375,14 +385,15 @@ impl Migrator {
         let mut loaded = false;
         if ran.is_empty() && !options.pretend {
             let connection = self.resolve_connection(database)?;
-            if let Some(path) =
+            if let Some(snapshot) =
                 self.schema_to_load(schema_connection_name(&connection), schema_path)?
             {
                 schema_state::ensure_supported(&connection)?;
                 if installed && !connection.is_sqlite() {
                     repository.delete_repository().await?;
                 }
-                schema_state::load(&connection, &path, installed.then_some(&self.table)).await?;
+                schema_state::load(&connection, &snapshot, installed.then_some(&self.table))
+                    .await?;
                 installed = repository.repository_exists().await?;
                 if installed {
                     ran = repository.get_ran().await?;
@@ -391,7 +402,7 @@ impl Migrator {
                     .dispatch_migration_event(SchemaLoaded {
                         connection_name: connection.get_name().to_owned(),
                         connection,
-                        path,
+                        path: snapshot.path().to_path_buf(),
                     })
                     .await?;
                 loaded = true;
@@ -586,7 +597,9 @@ impl Migrator {
         let connection = self.resolve_connection(database)?;
         let path = match path {
             Some(path) => self.root.join(path),
-            None => self.default_schema_path(schema_connection_name(&connection), "sql")?,
+            None => {
+                schema_dump::default_path(&self.root, schema_connection_name(&connection), "sql")?
+            }
         };
         if prune
             && self
@@ -626,37 +639,16 @@ impl Migrator {
         Ok(())
     }
 
-    fn default_schema_path(&self, connection: &str, extension: &str) -> DatabaseResult<PathBuf> {
-        if connection.is_empty() || connection.contains(['/', '\\']) {
-            return Err(DatabaseError::InvalidSchema("snapshot connection name"));
-        }
-        Ok(self
-            .root
-            .join("database/schema")
-            .join(format!("{connection}-schema.{extension}")))
-    }
-
     fn schema_to_load(
         &self,
         connection: &str,
         override_path: Option<&Path>,
-    ) -> DatabaseResult<Option<PathBuf>> {
-        let paths = match override_path {
-            Some(path) => vec![self.root.join(path)],
-            None => vec![
-                self.default_schema_path(connection, "dump")?,
-                self.default_schema_path(connection, "sql")?,
-            ],
-        };
-        for path in paths {
-            match fs::metadata(&path) {
-                Ok(metadata) if metadata.is_file() => return Ok(Some(path)),
-                Ok(_) => continue,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                Err(error) => return Err(DatabaseError::SchemaIo(error)),
-            }
+    ) -> DatabaseResult<Option<SchemaInput<'_>>> {
+        if let Some(override_path) = override_path {
+            let path = self.root.join(override_path);
+            return Ok(schema_dump::is_file(&path)?.then_some(SchemaInput::File(path)));
         }
-        Ok(None)
+        self.schema_dumps.source(connection, &self.root)
     }
 
     fn prune_migration_sources(&self) -> DatabaseResult<()> {

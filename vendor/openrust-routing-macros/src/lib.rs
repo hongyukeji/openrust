@@ -12,12 +12,21 @@ mod authenticatable;
 mod input_scalar;
 mod middleware;
 mod model_fill;
+mod schema;
 mod section;
 mod seeder;
 mod service;
 mod status;
 mod testing;
 mod validation;
+
+/// 编译嵌入指定目录的连接 Schema 快照。
+#[proc_macro]
+pub fn schema(input: TokenStream) -> TokenStream {
+    schema::expand(parse_macro_input!(input as LitStr))
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
+}
 
 /// 声明独立单元测试或在应用作用域中运行的测试。
 #[proc_macro_attribute]

@@ -11,6 +11,8 @@ use tokio::process::Command;
 
 use crate::database::{Connection, DatabaseError, DatabaseResult, connection::Pool};
 
+use super::schema_dump::SchemaInput;
+
 mod postgres;
 mod sqlite;
 
@@ -123,22 +125,22 @@ async fn dump_mysql(
 
 pub(super) async fn load(
     connection: &Connection,
-    path: &Path,
+    source: &SchemaInput<'_>,
     empty_ledger: Option<&str>,
 ) -> DatabaseResult<()> {
     if connection.is_sqlite() {
-        return sqlite::load(connection, path, empty_ledger).await;
+        return sqlite::load(connection, source, empty_ledger).await;
     }
     let generation = connection.pools.generation()?;
     let credentials = generation.schema_credentials.as_ref().ok_or(UNSUPPORTED)?;
     if let Pool::Postgres(pool, _) = &generation.writer {
-        return postgres::load(pool, credentials, path).await;
+        return postgres::load(pool, credentials, source).await;
     }
     let state =
         SchemaState::resolve(&generation.writer, credentials, connection.is_mariadb()).await?;
     let program = if state.mariadb { "mariadb" } else { "mysql" };
     state.check_client(program).await?;
-    let file = File::open(path).map_err(DatabaseError::SchemaIo)?;
+    let file = source.open()?;
     let mut command = state.command(program);
     command
         .args(["--binary-mode", "--local-infile=0"])
