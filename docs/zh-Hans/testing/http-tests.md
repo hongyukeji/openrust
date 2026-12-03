@@ -336,6 +336,26 @@ let signed = app.get("/api/redirect/handler-signed").await?;
 signed.assert_redirect_to_signed_handler(handler_target, "a b");
 ```
 
+### Inertia 重载 {#inertia-reloads}
+
+启用 `inertia` feature 后，`assert_inertia()` 可以通过同一个测试应用执行完整或局部重载。重载沿用初始请求的请求头和浏览器 Cookie。若存在 `resources/js/pages`，`component` 还会检查相应组件文件。
+
+```rust
+use openrust::{foundation::Application, testing::MakesHttpRequests};
+
+pub async fn check_page(app: &Application) {
+    let response = MakesHttpRequests::get(app, "/pages").await;
+    let page = response.assert_ok().assert_inertia();
+    page.component("Pages/Index").equals("name", "Ada");
+
+    page.reload_only(&["name"])
+        .await
+        .equals("name", "Ada");
+}
+```
+
+首屏 HTML 和包含头部属性的 JSON 响应都支持 `assert_head()`。局部重载须请求该属性，才能断言页面头部。
+
 ### HTML 头部断言 {#html-head-assertions}
 
 使用 `assert_head()` 检查渲染后的 HTML 标题、元数据、链接和 JSON-LD。可运行示例见 [Head 断言](../packages/head.md#available-entry-points)。

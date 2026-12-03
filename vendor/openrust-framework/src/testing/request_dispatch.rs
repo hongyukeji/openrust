@@ -134,6 +134,17 @@ pub(super) async fn dispatch(
                 .with_session(session, session_login_key)
                 .with_encrypter(encrypter);
             response.test_request_uri = test_request_uri;
+            #[cfg(feature = "inertia")]
+            if response.header("x-inertia") == Some("true")
+                && app.container().bound::<crate::head::HeadConfig>()
+            {
+                response.inertia_head_prop = Some(
+                    app.container()
+                        .make::<crate::head::HeadConfig>()?
+                        .inertia_prop_name()
+                        .to_owned(),
+                );
+            }
             Ok::<_, Box<dyn Error + Send + Sync>>(response)
         })
         .await;

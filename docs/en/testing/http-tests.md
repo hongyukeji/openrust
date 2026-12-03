@@ -336,6 +336,26 @@ let signed = app.get("/api/redirect/handler-signed").await?;
 signed.assert_redirect_to_signed_handler(handler_target, "a b");
 ```
 
+### Inertia reloads {#inertia-reloads}
+
+With the `inertia` feature enabled, `assert_inertia()` can send a full or partial reload through the same test application. Reloads retain the request’s headers and browser cookies. If `resources/js/pages` exists, `component` also checks the corresponding page file.
+
+```rust
+use openrust::{foundation::Application, testing::MakesHttpRequests};
+
+pub async fn check_page(app: &Application) {
+    let response = MakesHttpRequests::get(app, "/pages").await;
+    let page = response.assert_ok().assert_inertia();
+    page.component("Pages/Index").equals("name", "Ada");
+
+    page.reload_only(&["name"])
+        .await
+        .equals("name", "Ada");
+}
+```
+
+Use `assert_head()` on either the first HTML response or a JSON response that includes the configured Head prop. A partial reload that omits the prop has no head to assert.
+
 ### HTML head assertions {#html-head-assertions}
 
 Use `assert_head()` to check titles, metadata, links and JSON-LD in a rendered HTML response. See [Head assertions](../packages/head.md#available-entry-points) for a runnable example.

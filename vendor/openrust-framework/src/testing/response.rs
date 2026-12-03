@@ -30,6 +30,10 @@ pub struct TestResponse {
     pub(super) urls: Option<crate::routing::UrlGenerator>,
     pub(super) response_time: std::time::SystemTime,
     pub(super) test_request_uri: Option<http::Uri>,
+    #[cfg(feature = "inertia")]
+    pub(super) inertia_client: Option<Box<super::TestRequest>>,
+    #[cfg(feature = "inertia")]
+    pub(super) inertia_head_prop: Option<String>,
     pub(super) earlier_cookies: Vec<super::request_cookies::ResponseCookie>,
     pub(super) clock: std::sync::Arc<crate::support::TestClock>,
     pub(super) encrypter: Option<std::sync::Arc<dyn crate::contracts::encryption::Encrypter>>,
@@ -87,6 +91,10 @@ impl TestResponse {
             urls: None,
             response_time,
             test_request_uri: None,
+            #[cfg(feature = "inertia")]
+            inertia_client: None,
+            #[cfg(feature = "inertia")]
+            inertia_head_prop: None,
             earlier_cookies: Vec::new(),
             clock: std::sync::Arc::new(crate::support::TestClock::default()),
             encrypter: None,
@@ -401,9 +409,36 @@ impl TestResponse {
         &self.body
     }
 
-    /// 检查 HTML 响应的页面头部。
+    /// 检查 HTML 或 Inertia 页面响应的页面头部。
     #[track_caller]
     pub fn assert_head(&self) -> crate::head::AssertableHead {
+        assert!(
+            self.body_failure.is_none(),
+            "页面头部断言需要完整的响应正文{}",
+            self.response_diagnostic()
+        );
+        #[cfg(feature = "inertia")]
+        if self.header("x-inertia") == Some("true") {
+            let name = self.inertia_head_prop.as_deref().unwrap_or("head");
+            let markup = self
+                .assert_inertia()
+                .prop(name)
+                .and_then(serde_json::Value::as_array)
+                .and_then(|items| {
+                    items
+                        .iter()
+                        .map(serde_json::Value::as_str)
+                        .collect::<Option<Vec<_>>>()
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "Inertia 页面缺少头部属性 {name}{}",
+                        self.response_diagnostic()
+                    )
+                })
+                .join("\n");
+            return crate::head::AssertableHead::from_markup(&markup);
+        }
         assert!(
             self.header("content-type")
                 .and_then(|value| value.split(';').next())
@@ -411,12 +446,32 @@ impl TestResponse {
             "页面头部断言需要 HTML 响应{}",
             self.response_diagnostic()
         );
-        assert!(
-            self.body_failure.is_none(),
-            "页面头部断言需要完整的响应正文{}",
-            self.response_diagnostic()
-        );
         crate::head::AssertableHead::from_markup(&self.text())
+    }
+
+    #[cfg(feature = "inertia")]
+    fn inertia_payload(&self) -> Option<&str> {
+        let body = std::str::from_utf8(&self.body).ok()?;
+        if self.header("x-inertia") == Some("true") {
+            return Some(body);
+        }
+        let media_type = self.header("content-type")?.split(';').next()?;
+        if !media_type.trim().eq_ignore_ascii_case("text/html") {
+            return None;
+        }
+        // 仅提取协议生成的页面数据脚本，避开根视图中其他 JSON 脚本。
+        for (start, _) in body.match_indices("<script data-page=\"") {
+            let (tag, inner) = body[start..].split_once('>')?;
+            if tag.ends_with(" type=\"application/json\"") {
+                return inner.split_once("</script>").map(|(payload, _)| payload);
+            }
+        }
+        None
+    }
+
+    #[cfg(feature = "inertia")]
+    pub(super) fn has_inertia_payload(&self) -> bool {
+        self.body_failure.is_none() && self.inertia_payload().is_some()
     }
 
     /// 读取初次 HTML 响应或后续 Inertia JSON 响应的页面数据。
@@ -428,7 +483,32 @@ impl TestResponse {
             "Inertia 断言需要完整的响应正文{}",
             self.response_diagnostic()
         );
-        crate::inertia::AssertablePage::from_body(&self.text())
+        let payload = self
+            .inertia_payload()
+            .unwrap_or_else(|| panic!("需要 Inertia 页面响应{}", self.response_diagnostic()));
+        let mut page = crate::inertia::AssertablePage::from_body(payload);
+        if let (Some(client), Some(uri)) = (&self.inertia_client, &self.test_request_uri) {
+            let pages = client.inertia_pages();
+            if pages.is_dir() {
+                page = page.pages_in(pages);
+            }
+            let client = client.as_ref().clone();
+            let uri = uri.clone();
+            page = page.reloads_with(move |reload| {
+                let request = client.clone().inertia_reload(&uri, &reload);
+                async move {
+                    let response = request.await;
+                    assert!(
+                        response.has_inertia_payload(),
+                        "Inertia 页面重载未返回页面{}，调用位置 {}",
+                        response.response_diagnostic(),
+                        reload.location()
+                    );
+                    response.assert_inertia()
+                }
+            });
+        }
+        page
     }
 
     /// 为响应附加已捕获的异常，保留异常对象及顺序。

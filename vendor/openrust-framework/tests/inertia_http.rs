@@ -1,10 +1,13 @@
 #![cfg(feature = "inertia")]
 
 use openrust::{
-    contracts::{foundation::Application as _, http::Middleware as HttpMiddleware},
+    contracts::{
+        foundation::Application as _, http::Middleware as HttpMiddleware, session::Session as _,
+        support::Responsable as _,
+    },
     foundation::configuration::Routing,
     head::{self, Head, Link, OgImage},
-    http::{HttpError, Response, StatusCode},
+    http::{HttpError, HttpFuture, Request, Response, StatusCode},
     inertia::{self, Middleware, Page, Props, props},
     routing::Router,
     testing::{MakesHttpRequests, TestApp},
@@ -22,6 +25,35 @@ impl Middleware for Pages {
     async fn share(&self, _: &mut openrust::http::Request) -> Result<Props, HttpError> {
         Ok(props! { shared => "site" })
     }
+}
+
+fn visits(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let supplied = request
+            .headers()
+            .get("x-test-source")
+            .and_then(|header| header.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        let session = request.session_mut().unwrap();
+        let count = session
+            .get("visits")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0)
+            + 1;
+        session.put("visits", json!(count)).unwrap();
+        inertia::render(
+            "Pages/Visits",
+            props! {
+                count,
+                supplied,
+                deferred => inertia::defer(|| async { "done" }),
+            },
+        )
+        .with_view_data("heading", "Example layout")
+        .to_response(request)
+        .await
+    })
 }
 
 async fn visit() -> Page {
@@ -65,6 +97,7 @@ fn fixture_with_head(name: &'static str) -> TestApp {
                 let middleware: Arc<dyn HttpMiddleware> = inertia::middleware(Pages);
                 router.get("/pages", visit)?.middleware(middleware.clone());
                 router.get("/without", visit)?;
+                router.get("/visits", visits)?.middleware(middleware.clone());
                 router.get("/conflict", || async {
                     inertia::render("Pages/Conflict", props! { "head.value" => "shadow" })
                 })?.middleware(middleware.clone());
@@ -85,7 +118,7 @@ fn fixture_with_head(name: &'static str) -> TestApp {
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(
         root.join("app.blade.html"),
-        "<!doctype html><html><head>{!! $inertia_head !!}</head><body><main data-heading=\"{{ $heading }}\">{!! $inertia !!}</main></body></html>",
+        "<!doctype html><html><head>{!! $inertia_head !!}<script type=\"application/json\">{\"unrelated\":true}</script></head><body><main data-heading=\"{{ $heading }}\">{!! $inertia !!}</main></body></html>",
     )
     .unwrap();
     app
@@ -186,6 +219,10 @@ async fn first_visit_and_partial_head_share_the_same_stable_tags() {
         .await;
     partial
         .assert_ok()
+        .assert_head()
+        .title("Visits & pages · Example")
+        .meta("description", "Page metadata");
+    partial
         .assert_inertia()
         .contains("_metadata", title)
         .missing("user");
@@ -211,4 +248,36 @@ async fn reserved_nested_head_prop_fails_the_render() {
     MakesHttpRequests::get(fixture.app(), "/conflict")
         .await
         .assert_status(500);
+}
+
+#[tokio::test]
+async fn native_inertia_reloads_share_app_headers_and_persisted_session() {
+    let fixture = fixture();
+    let app = fixture.app();
+    let pages = app.base_path().join("resources/js/pages/Pages");
+    std::fs::create_dir_all(&pages).unwrap();
+    std::fs::write(pages.join("Visits.tsx"), "").unwrap();
+    let visit = MakesHttpRequests::get(app, "/visits?filter=recent")
+        .header("x-test-source", "browser")
+        .await;
+    let page = visit.assert_ok().assert_inertia();
+    page.component("Pages/Visits")
+        .url("/visits?filter=recent")
+        .equals("count", 1)
+        .equals("supplied", "browser")
+        .missing("deferred");
+    let next = page.reload_only(&["count", "supplied"]).await;
+    next.equals("count", 2)
+        .equals("supplied", "browser")
+        .missing("head");
+    let next = next.reload_except(&["head", "supplied"]).await;
+    next.equals("count", 3).missing("supplied").missing("head");
+    let deferred = page.load_deferred_props().await;
+    deferred.equals("deferred", "done").missing("count");
+
+    std::fs::remove_file(pages.join("Visits.tsx")).unwrap();
+    let checked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        page.component("Pages/Visits");
+    }));
+    assert!(checked.is_err(), "组件断言应检查实际页面文件");
 }

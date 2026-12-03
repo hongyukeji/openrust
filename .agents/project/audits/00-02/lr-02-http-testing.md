@@ -237,3 +237,9 @@ macOS ARM64、Rust 1.95.0。Inertia 组合下内核 9 项、Inertia 与 Sanctum 
 将两份本地派生包迁至 `vendor/openrust-inertia` 和 `vendor/openrust-inertia-macros`。保留上游 0.1.1／0.1.0 版本、固定归档校验和来源链接，两份 MIT 许可逐字一致。源代码差异限于过程宏的包引用和重导出，应用继续通过 `openrust::inertia` 导入 `props!`。两个包从应用工作区成员中排除，锁文件仅迁移本地包名及依赖边。启用 feature 时依赖树包含两个包，默认组合均不包含。
 
 macOS ARM64、Rust 1.95.0、`--locked`。启用组合 4 项真实内核回归，三语示例经实际 Artisan 3 项通过，`route:list --json` 成功。TCP 首屏、JSON、局部头部属性、版本冲突和 SIGINT 退出 0 均通过。默认组合普通 Head 5 项通过，实际二进制 Artisan `list`、GET `/`、GET／HEAD `/up` 和 SIGINT 退出 0 均通过。证据位于 `target/tmp/lr02-inertia-packages/`，隔离临时清单、视图和重复目录已清理。
+
+## Inertia 测试重载与协议 Head 断言
+
+补齐固定 Testing 与 Inertia 教程的 `assert_inertia`、`reload`、`reload_only`、`reload_except`、`load_deferred_props` 及协议 JSON `assert_head`。协议断言解析首屏的页面数据脚本，忽略根视图里的其他 JSON。自动重载复用同一个测试应用、客户端请求头、IP 和响应 Cookie，以同源 GET 重发，替换旧协议头并清除旧正文。浏览器会话在连续重载中保留。应用拥有 `resources/js/pages` 时，组件断言也检查相应文件。测试占用的会话和应用状态随测试客户端释放。协议 JSON 的 Head 断言读取应用配置的属性名；局部响应缺少该属性时按断言失败处理。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 专项 5 项，Inertia 与 Sanctum 组合 13 项，默认功能回归 13 项均通过。首次借用式测试处理器改为既有 `HttpFuture<Result<Response, HttpError>>` 后通过。实际 Artisan 运行三语文档拼装的 3 项消费者，检验配置、HTML、协议 JSON 和自动局部重载。二进制 TCP 回归覆盖启动、探活、首屏、协议标签、版本冲突和 SIGINT 退出 0。范围格式、定向 Clippy（沿用基线的三类排除）、三语站点、三个锚点和 12 项浏览器检查通过。日志位于 `target/tmp/lr02-inertia-testing/`。

@@ -273,7 +273,53 @@ impl TestRequest {
             next.inherit_redirect_metadata(&mut response);
             response = next;
         }
+        #[cfg(feature = "inertia")]
+        if response.has_inertia_payload() {
+            // 以最终请求为起点，保留客户端上下文和沿途收到的 Cookie。
+            self.cookies.receive(&response, true);
+            self.body = Bytes::new();
+            self.attachments.clear();
+            response.inertia_client = Some(Box::new(self));
+        }
         Ok(response)
+    }
+
+    #[cfg(feature = "inertia")]
+    pub(super) fn inertia_pages(&self) -> std::path::PathBuf {
+        self.application.base_path().join("resources/js/pages")
+    }
+
+    #[cfg(feature = "inertia")]
+    pub(super) fn inertia_reload(
+        mut self,
+        original: &::http::Uri,
+        reload: &::inertia::testing::ReloadRequest,
+    ) -> Self {
+        let source = ::url::Url::parse(&original.to_string()).expect("测试请求需要完整地址");
+        let mut target = source.join(reload.url()).expect("Inertia 页面重载地址无效");
+        assert_eq!(
+            source.origin(),
+            target.origin(),
+            "Inertia 页面重载需要使用同源地址"
+        );
+        target.set_fragment(None);
+        self.uri = target.as_str().parse().expect("Inertia 页面重载地址无效");
+        let stale = self
+            .headers
+            .keys()
+            .filter(|name| name.as_str().starts_with("x-inertia"))
+            .cloned()
+            .collect::<Vec<_>>();
+        for header in stale.into_iter().chain([
+            header::CONTENT_TYPE,
+            header::CONTENT_LENGTH,
+            header::TRANSFER_ENCODING,
+        ]) {
+            self.headers.remove(header);
+        }
+        self.headers.extend(reload.headers().clone());
+        self.method = Method::GET;
+        self
     }
 
     async fn prepare_multipart(&mut self) -> Result<(), Box<dyn Error + Send + Sync>> {
