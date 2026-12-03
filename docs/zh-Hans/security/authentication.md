@@ -19,6 +19,20 @@ let builder = builder.with_auth(|auth, _config| {
 
 这会配置 `web` 守卫和 `users` 提供器，保留其他守卫和提供器选项。已显式配置的默认守卫仍然生效。类型化守卫签发的会话默认与用户当前的凭据指纹关联。现有应用启用后，尚未关联凭据的旧 `web` 会话需要重新登录。
 
+### 注册自定义用户提供器 {#registering-a-custom-user-provider}
+
+应用可在容器服务上实现 `auth::UserProvider`，然后通过 `auth.session::<Members>()` 选择该服务。返回的 `User` 可使用 `Authenticatable` 派生。守卫在首次需要用户时解析服务。
+
+```rust
+use crate::app::auth::Members;
+
+let builder = builder.with_auth(|auth, _| {
+    auth.session::<Members>();
+});
+```
+
+用 `find` 决定哪些用户可恢复会话，用 `find_for_login` 决定哪些用户可登录。保存密码哈希时，将传入用户的旧凭据作为更新条件，防止较早的请求覆盖已更新的密码。会话守卫也用该提供器存储记住登录令牌。
+
 ## 读取类型化用户 {#retrieving-a-typed-user}
 
 处理器要求用户已登录时，使用 `Authenticated<User>`。当前守卫会在处理器运行前解析身份，访客收到应用的未认证响应。声明的模型应与守卫返回的模型一致，类型不匹配时返回服务端错误。

@@ -19,6 +19,20 @@ let builder = builder.with_auth(|auth, _config| {
 
 This configures the `web` guard and the `users` provider. It preserves other guards and provider options. An explicit default guard remains selected. By default, sessions issued by the typed guard are bound to the user’s current credential fingerprint. Enabling this on an existing application requires users with older unbound `web` sessions to sign in again.
 
+### Registering a custom user provider {#registering-a-custom-user-provider}
+
+Implement `auth::UserProvider` on a service in the application container and select it with `auth.session::<Members>()`. Its `User` can use the `Authenticatable` derive. The guard resolves the service when it first needs a user.
+
+```rust
+use crate::app::auth::Members;
+
+let builder = builder.with_auth(|auth, _| {
+    auth.session::<Members>();
+});
+```
+
+Use `find` to decide which users can resume a session, and `find_for_login` to decide which users can sign in. Store the password hash using the old credentials on the supplied user as the write condition, so a stale request cannot replace a newer password. The session guard uses the same provider to save remember tokens.
+
 ## Retrieving a typed user {#retrieving-a-typed-user}
 
 Use `Authenticated<User>` when the handler requires a signed-in user. The current guard resolves the user before the handler runs. A guest gets the application's unauthenticated response. Use the model returned by your guard. A model mismatch is a server error.

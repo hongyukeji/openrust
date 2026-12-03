@@ -77,7 +77,7 @@ impl ApplicationBuilder {
         self
     }
 
-    /// 按编译期用户模型配置应用的会话认证。
+    /// 按编译期用户提供器配置应用的会话认证。
     pub fn with_auth(
         self,
         configure: impl FnOnce(&mut crate::auth::AuthConfig, &dyn Repository) + Send + Sync + 'static,

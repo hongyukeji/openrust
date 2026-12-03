@@ -20,6 +20,7 @@ pub mod listeners;
 pub mod middleware;
 mod model_class;
 mod native_authenticatable;
+mod native_provider;
 pub mod notifications;
 pub(crate) mod pages;
 pub mod passwords;
@@ -47,6 +48,7 @@ pub use inventory as __inventory;
 #[doc(hidden)]
 pub use model_class::ModelClass as __ModelClass;
 pub use native_authenticatable::Authenticatable;
+pub use native_provider::{Provider, UserProvider};
 pub use openrust_routing_macros::Authenticatable;
 pub use openrust_routing_macros::auth_page as page;
 #[doc(hidden)]

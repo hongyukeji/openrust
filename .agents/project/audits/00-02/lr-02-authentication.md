@@ -108,3 +108,13 @@ SQLite 的 bcrypt 与 Argon2id 分别通过实际 HTTP 创建、类型化模型�
 在原生入口保留字段的实际标识类型。现有守卫的身份兼容层保留 64 位以内整数的符号，字符串保持原值，UUID、ULID 使用文本形式。现有会话格式不增加复合标识。重复标记、缺字段和凭据类型错误由派生或编译器报告。通用类型化用户提供器和邮箱验证派生继续单独验收。
 
 默认 12 项、Sanctum 组合 8 项通过。既有 PostgreSQL SPA 专项沿用忽略标记。验证惯例字段、重命名字段、可空凭据、凭据写回、泛型 UUID／ULID 及真实内核中的 `Authenticated<U>` 和 `Auth<U>`。编译负例覆盖缺字段、重复字段标记、无效角色、错误凭据类型和复合标识。三语文档的 `Member` 各通过实际请求守卫。访客 401，已认证 200，标识保留前导零。真实 Artisan 路由清单、GET／HEAD `/up` 200、SIGINT 退出 0。宏严格 Clippy、框架目标 Clippy（沿用既有基线例外）、范围格式、三语文档锚点与 12 项浏览器通过。隔离夹具和站点产物已回收，日志保留于 `target/tmp/lr02-native-auth-derive/`。
+
+## 类型化用户提供器服务
+
+对照固定版 `crates/http/src/auth/mod.rs` 的 `UserProvider`、`Provider<U>` 和类型化会话配置。应用可将自定义异步容器服务传给 `auth.session::<Members>()`。既有 `model::Users<M>` 与 `contracts::auth::UserProvider` 入口保持。只有守卫实际读取用户时才解析服务。原生服务可通过分别实现 `find` 和 `find_for_login` 决定现有会话和新登录的资格，通过 `update_password` 和 `update_remember_token` 写入凭据。兼容层只接受约定的登录字段，对返回身份重新做精确核对，并复用已有哈希、记住登录和会话撤销机制。
+
+当前提供器的 `User` 实现原生和既有身份契约，`Authenticatable` 派生会生成两者。直接实现 `SessionUsers` 的适配器需补充隐藏的注册方法，以明确使用模型工厂或自定义容器服务。邮箱验证回调已定义，自动接入邮箱验证守卫等派生继续跟踪。
+
+实际 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 各通过 1 个类型化服务消费者，覆盖延迟容器解析、具名登录字段、保留前导零的标识、读取会话、旧哈希升级、记住登录、密码修改及旧快照拒绝。禁用账户后，实际回访返回 401。默认骨架与 Eloquent 认证 6 项、Sanctum 组合 16 项通过，既有 PostgreSQL SPA 定向测试沿用忽略标记。
+
+三语配置在隔离应用分别通过真实 Artisan `config:cache`、`route:list --json` 和 `config:clear`。实际 HTTP 核对配置缓存下登录、记住登录恢复、错误密码 422、修改成功后当前设备可用、旧记住登录凭据 401 和新密码重新登录。GET／HEAD `/up` 200，SIGINT 退出 0。范围格式、目标 Clippy（沿用既有例外）、三语锚点与 12 项浏览器通过。首轮实际应用夹具把签名里的用户和表单类型留为私有，修正夹具可见性后重跑。测试 SQLite 文件、配置缓存、临时容器和站点产物已清理。证据保留于 `target/tmp/lr02-native-user-provider/`。

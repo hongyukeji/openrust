@@ -13,15 +13,56 @@ use crate::{
     support::ProviderResult,
 };
 
-use super::{AuthError, AuthManager, AuthResult, EloquentUserProvider};
+use super::{
+    AuthError, AuthManager, AuthResult, EloquentUserProvider, UserProvider,
+    native_provider::NativeProvider,
+};
 
-/// 用于声明会话守卫所属的 Eloquent 用户模型。
+/// 声明会话守卫使用的用户提供器。
 pub trait SessionUsers {
-    type User: Model + Authenticatable;
+    type User: Authenticatable;
+
+    #[doc(hidden)]
+    fn register(
+        app: &Application,
+        manager: &AuthManager,
+        settings: &mut Map<String, Value>,
+    ) -> ProviderResult;
 }
 
 impl<M: Model + Authenticatable> SessionUsers for EloquentUserProvider<M> {
     type User = M;
+
+    fn register(
+        _: &Application,
+        manager: &AuthManager,
+        settings: &mut Map<String, Value>,
+    ) -> ProviderResult {
+        let model = std::any::type_name::<M>();
+        manager.register_model::<M>(model);
+        settings.insert("driver".into(), Value::from("eloquent"));
+        settings.insert("model".into(), Value::from(model));
+        Ok(())
+    }
+}
+
+impl<P: UserProvider> SessionUsers for P {
+    type User = P::User;
+
+    fn register(
+        app: &Application,
+        manager: &AuthManager,
+        settings: &mut Map<String, Value>,
+    ) -> ProviderResult {
+        let driver = std::any::type_name::<P>();
+        let owner = Arc::downgrade(&app.container_handle());
+        manager.provider(driver, move |_, _| {
+            Ok(Arc::new(NativeProvider::<P>::new(owner.clone())))
+        });
+        settings.insert("driver".into(), Value::from(driver));
+        settings.remove("model");
+        Ok(())
+    }
 }
 
 /// 应用的类型化认证配置。
@@ -32,10 +73,8 @@ pub struct AuthConfig {
     page_crates: BTreeSet<String>,
 }
 
-struct SessionRegistration {
-    model: &'static str,
-    register: fn(&AuthManager, &'static str),
-}
+type SessionRegistration =
+    fn(&Application, &AuthManager, &mut Map<String, Value>) -> ProviderResult;
 
 pub(super) struct SessionConfigured;
 
@@ -49,13 +88,10 @@ impl AuthPageCrates {
 }
 
 impl AuthConfig {
-    /// 使用已编译的模型配置 `web` 会话守卫和 `users` 提供器。
+    /// 为 `web` 会话守卫配置用户模型或应用内注册的类型化提供器。
     pub fn session<P: SessionUsers>(&mut self) -> &mut Self {
         self.duplicate_session |= self.session.is_some();
-        self.session = Some(SessionRegistration {
-            model: std::any::type_name::<P::User>(),
-            register: |auth, name| auth.register_model::<P::User>(name),
-        });
+        self.session = Some(P::register);
         self
     }
 
@@ -98,11 +134,9 @@ impl AuthConfig {
 
         let providers = section(settings_map, "providers")?;
         let users = section(providers, "users")?;
-        users.insert("driver".into(), Value::from("eloquent"));
-        users.insert("model".into(), Value::from(registration.model));
         let manager = container.make::<AuthManager>()?;
+        registration(app, &manager, users)?;
         config.set("auth", settings)?;
-        (registration.register)(&manager, registration.model);
         container.instance(Arc::new(SessionConfigured))?;
         Ok(())
     }

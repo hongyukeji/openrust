@@ -19,6 +19,20 @@ let builder = builder.with_auth(|auth, _config| {
 
 這會設定 `web` 守衛和 `users` 提供器，保留其他守衛和提供器選項。已明確設定的預設守衛仍然生效。型別化守衛簽發的工作階段預設與使用者目前的憑證指紋關聯。既有應用程式啟用後，尚未關聯憑證的舊 `web` 工作階段需要重新登入。
 
+### 註冊自訂使用者提供器 {#registering-a-custom-user-provider}
+
+應用程式可在容器服務上實作 `auth::UserProvider`，然後透過 `auth.session::<Members>()` 選取該服務。回傳的 `User` 可使用 `Authenticatable` 衍生。守衛在首次需要使用者時解析服務。
+
+```rust
+use crate::app::auth::Members;
+
+let builder = builder.with_auth(|auth, _| {
+    auth.session::<Members>();
+});
+```
+
+用 `find` 決定哪些使用者可恢復工作階段，用 `find_for_login` 決定哪些使用者可登入。儲存密碼雜湊時，將傳入使用者的舊憑證作為更新條件，避免較早的請求覆蓋已更新的密碼。工作階段守衛也用該提供器儲存記住登入權杖。
+
 ## 讀取型別化使用者 {#retrieving-a-typed-user}
 
 處理器要求使用者已登入時，使用 `Authenticated<User>`。目前的守衛會在處理器執行前解析身分，訪客收到應用程式的未驗證回應。宣告的模型應與守衛回傳的模型一致，型別不符時回傳伺服器錯誤。
