@@ -75,12 +75,13 @@ impl RequestAttributes {
 
 pub(crate) type RouteParameters = Arc<[(String, String)]>;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct RouteValues {
     parameters: RouteParameters,
     models: RouteModels,
 }
 
+#[derive(Clone)]
 struct Metadata {
     uri: crate::http::Uri,
     host: Option<::http::HeaderValue>,
@@ -248,6 +249,24 @@ pub(crate) fn set_route_head(head: Option<Arc<crate::head::Head>>) {
             state.lock().expect("请求 Head 锁中毒").route = head;
         }
     });
+}
+
+/// 将只读请求数据交给响应流任务，不借出原请求正文或会话写入权。
+pub(crate) fn stream_scope<F: Future>(future: F) -> impl Future<Output = F::Output> {
+    let snapshot = with_context(|context| RequestContext {
+        container: Arc::clone(&context.container),
+        metadata: Mutex::new(context.metadata.lock().expect("请求元数据锁已损坏").clone()),
+        identity: OnceLock::new(),
+        session_cache: Mutex::default(),
+        route: Mutex::new(context.route.lock().expect("路由参数锁已损坏").clone()),
+        page_head: OnceLock::new(),
+    });
+    async move {
+        match snapshot {
+            Some(snapshot) => CURRENT.scope(snapshot, future).await,
+            None => future.await,
+        }
+    }
 }
 
 pub(crate) fn with_uri<T>(get: impl FnOnce(&crate::http::Uri) -> T) -> Option<T> {

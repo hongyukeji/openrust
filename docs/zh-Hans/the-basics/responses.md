@@ -758,6 +758,27 @@ async fn deliver_export() -> File {
 
 使用 `Response::stream` 发送原始数据块时，响应会带上 `X-Accel-Buffering: no`。
 
+### 返回 Streamed 响应 {#typed-streamed-response}
+
+已有不会失败的分块流时使用 `Streamed::new`。异步生产者使用 `Streamed::channel`，通过 `sender.send` 等待可用的通道容量。客户端断开时返回 `ClientGone`，生产者可用 `?` 结束执行。其他生产者错误会被报告并终止响应。默认媒体类型为 `text/plain; charset=utf-8`。
+
+```rust
+use openrust::{http::Streamed, stream};
+
+async fn report_progress() -> Streamed {
+    Streamed::channel(async |sender| {
+        sender.send("Preparing report\n").await?;
+        sender.send("Ready\n").await?;
+        Ok(())
+    })
+}
+
+async fn report_lines() -> Streamed {
+    Streamed::new(stream::iter(["Heading\n", "Detail\n"]))
+        .content_type("text/markdown")
+}
+```
+
 ### 在浏览器中消费流式响应 {#consuming-streamed-responses}
 
 使用 Fetch 的正文读取器可以逐块读取内容。对于流式 JSON 文档，可累积文本，在流结束后解析。

@@ -758,6 +758,27 @@ async fn deliver_export() -> File {
 
 使用 `Response::stream` 傳送原始資料區塊時，回應會帶上 `X-Accel-Buffering: no`。
 
+### 傳回 Streamed 回應 {#typed-streamed-response}
+
+已有不會失敗的分塊串流時使用 `Streamed::new`。非同步生產者使用 `Streamed::channel`，透過 `sender.send` 等待可用的通道容量。用戶端中斷連線時傳回 `ClientGone`，生產者可用 `?` 結束執行。其他生產者錯誤會被回報並終止回應。預設媒體類型為 `text/plain; charset=utf-8`。
+
+```rust
+use openrust::{http::Streamed, stream};
+
+async fn report_progress() -> Streamed {
+    Streamed::channel(async |sender| {
+        sender.send("Preparing report\n").await?;
+        sender.send("Ready\n").await?;
+        Ok(())
+    })
+}
+
+async fn report_lines() -> Streamed {
+    Streamed::new(stream::iter(["Heading\n", "Detail\n"]))
+        .content_type("text/markdown")
+}
+```
+
 ### 在瀏覽器中讀取串流回應 {#consuming-streamed-responses}
 
 使用 Fetch 的本文讀取器可以逐段讀取內容。對於串流 JSON 文件，可累積文字，在串流結束後解析。

@@ -758,6 +758,27 @@ async fn deliver_export() -> File {
 
 For a stream of raw chunks, `Response::stream` sends `X-Accel-Buffering: no`.
 
+### Returning a Streamed response {#typed-streamed-response}
+
+Use `Streamed::new` for an infallible stream of chunks. Use `Streamed::channel` for an async producer, with `sender.send` to wait for room in the channel. A client disconnect returns a `ClientGone` error and stops a producer that propagates it with `?`. Other producer failures are reported and end the response. The default content type is `text/plain; charset=utf-8`.
+
+```rust
+use openrust::{http::Streamed, stream};
+
+async fn report_progress() -> Streamed {
+    Streamed::channel(async |sender| {
+        sender.send("Preparing report\n").await?;
+        sender.send("Ready\n").await?;
+        Ok(())
+    })
+}
+
+async fn report_lines() -> Streamed {
+    Streamed::new(stream::iter(["Heading\n", "Detail\n"]))
+        .content_type("text/markdown")
+}
+```
+
 ### Consuming Streamed Responses {#consuming-streamed-responses}
 
 Use the Fetch body reader to read chunks as they arrive. For a streamed JSON document, accumulate the text and parse it when the stream completes.

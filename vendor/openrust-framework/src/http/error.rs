@@ -40,6 +40,7 @@ pub enum HttpError {
     Response(Box<HttpResponseException>),
     DumpAndDie(String),
     TimedOut(super::middleware::TimedOut),
+    ClientGone(super::ClientGone),
     Internal {
         source: Box<dyn Error + Send + Sync>,
     },
@@ -109,6 +110,7 @@ impl HttpError {
             Self::Aborted { status, .. } => *status,
             Self::Response(error) => error.status(),
             Self::TimedOut(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::ClientGone(_) => StatusCode::from_u16(499).expect("valid HTTP status"),
             Self::DumpAndDie(_) | Self::Internal { .. } => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -149,6 +151,7 @@ impl Error for HttpError {
         match self {
             Self::Internal { source } => Some(source.as_ref()),
             Self::TimedOut(source) => Some(source),
+            Self::ClientGone(source) => Some(source),
             Self::InvalidVerificationLink(source) => Some(source),
             Self::Validation(source) => Some(source.as_ref()),
             Self::Response(source) => Some(source.as_ref()),
@@ -158,6 +161,12 @@ impl Error for HttpError {
             Self::MissingScope(source) => Some(source),
             _ => None,
         }
+    }
+}
+
+impl From<super::ClientGone> for HttpError {
+    fn from(source: super::ClientGone) -> Self {
+        Self::ClientGone(source)
     }
 }
 
