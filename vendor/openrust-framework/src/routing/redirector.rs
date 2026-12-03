@@ -127,13 +127,16 @@ impl Redirector {
         options: RedirectOptions,
     ) -> UrlResult<RedirectResponse> {
         let urls = self.urls.for_request(request);
-        let session = request.session_mut().map_err(UrlError::Session)?;
-        let target = session
-            .get("url.intended")
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned);
-        session.forget(&["url.intended"]);
+        let target = Self::pull_intended_url(request)?;
         Self::new(urls).to(target.as_deref().unwrap_or(fallback), options)
+    }
+
+    pub(crate) fn pull_intended_url(request: &mut Request) -> UrlResult<Option<String>> {
+        Ok(request
+            .session_mut()
+            .map_err(UrlError::Session)?
+            .pull("url.intended")
+            .and_then(|value| value.as_str().map(str::to_owned)))
     }
 
     pub fn get_intended_url<'a>(&self, request: &'a Request) -> UrlResult<Option<&'a str>> {

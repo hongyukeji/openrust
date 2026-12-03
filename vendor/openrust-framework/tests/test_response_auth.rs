@@ -153,6 +153,10 @@ async fn second_login_page() -> &'static str {
     "Other sign in"
 }
 
+async fn typed_resume(_: Request) -> openrust::http::Redirect {
+    openrust::http::Redirect::intended(home_page, ())
+}
+
 fn resume(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
     Box::pin(async move {
         Ok(openrust::support::facades::Redirect::intended(
@@ -205,6 +209,7 @@ fn app(marked_pages: bool) -> TestApp {
                             Route::get("/sign-in", login_page)?.middleware_name("guest")?;
                             Route::get("/dashboard", home_page)?.middleware_name("auth")?;
                             Route::get("/resume", resume)?;
+                        Route::get("/typed-resume", typed_resume)?;
                             Route::get("/legacy-private", || "private")?.middleware(
                                 std::sync::Arc::new(
                                     openrust::auth::middleware::Authenticate::default()
@@ -496,7 +501,8 @@ async fn annotated_pages_redirect_and_preserve_only_the_browser_get_target() {
         .unwrap();
     let cookie = session_cookie(&login);
     for (uri, target) in [
-        ("/resume", protected),
+        ("/typed-resume", protected),
+        ("/typed-resume", "http://example.test/dashboard"),
         ("/resume", "http://example.test/dashboard"),
         ("/sign-in", "http://example.test/dashboard"),
     ] {

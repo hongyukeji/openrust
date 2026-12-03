@@ -647,6 +647,28 @@ fn save_profile(request: &mut Request) -> HttpFuture<'_, Result<RedirectResponse
 
 ## 其他回應類型 {#other-response-types}
 
+### 返回上一頁或登入前目標 {#back-and-intended-redirects}
+
+用 `Redirect::back()` 返回上一頁，也可同時暫存狀態訊息。目標依序取同源 Referer、工作階段記錄的上一頁及應用程式根位址。`status` 接收 `303` 等數字或 `StatusCode`。
+
+```rust
+use openrust::http::Redirect;
+
+async fn update_contact() -> Redirect {
+    Redirect::back().status(303).with("notice", "Contact updated")
+}
+
+async fn dashboard() -> &'static str {
+    "Dashboard"
+}
+
+async fn after_login() -> Redirect {
+    Redirect::intended(dashboard, ())
+}
+```
+
+登入後可用 `Redirect::intended(handler, parameters)` 返回原目標，該位址只會被讀取一次。沒有已記錄的位址時，用傳入的處理器及參數產生目標。
+
 ### 視圖回應 {#view-responses}
 
 用 `Response::view` 渲染已準備好的視圖，並指定狀態碼與回應標頭。可傳入 `view("name")`，也能用 `View::first` 門面選取第一個可用的範本。渲染保留目前請求的上下文。

@@ -647,6 +647,28 @@ Pass `None` to `with_input` to read form or JSON fields and query parameters fro
 
 ## Other Response Types {#other-response-types}
 
+### Returning to the Previous or Intended Page {#back-and-intended-redirects}
+
+Use `Redirect::back()` to return to the previous page and optionally flash a status message. It chooses a same-origin referrer, then the session's previous URL, then the application root. Pass a number such as `303` or a `StatusCode` to `status`.
+
+```rust
+use openrust::http::Redirect;
+
+async fn update_contact() -> Redirect {
+    Redirect::back().status(303).with("notice", "Contact updated")
+}
+
+async fn dashboard() -> &'static str {
+    "Dashboard"
+}
+
+async fn after_login() -> Redirect {
+    Redirect::intended(dashboard, ())
+}
+```
+
+Use `Redirect::intended(handler, parameters)` after signing in. It consumes the remembered URL once. If it is absent, the supplied handler and parameters determine the destination.
+
 ### View Responses {#view-responses}
 
 Use `Response::view` to render a prepared view with a status and headers. Pass a view from `view("name")` or select the first available template with the `View::first` facade. Rendering preserves the current request context.

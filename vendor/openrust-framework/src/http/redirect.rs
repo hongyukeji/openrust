@@ -3,23 +3,32 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::{
-    contracts::support::Responsable,
+    contracts::{routing::UrlGenerator as _, support::Responsable},
     log::{Level, Log},
-    routing::{RedirectOptions, RouteHandler, UrlError, UrlResult, redirect_response},
+    routing::{RedirectOptions, Redirector, RouteHandler, UrlError, UrlResult, redirect_response},
+    support::facades::Url,
     url::{self, RouteParams},
     validation::InvalidInput,
 };
 
-use super::{HeaderMap, HttpError, Request, Response, StatusCode};
+use super::{HeaderMap, HttpError, IntoStatusCode, Request, Response, StatusCode};
 
 /// 在返回响应时构建重定向，并将待写数据闪存到当前会话。
 #[derive(Debug)]
 #[must_use = "返回重定向才会发送响应"]
 pub struct Redirect {
-    target: UrlResult<String>,
+    target: Target,
     options: RedirectOptions,
+    query: String,
     fragment: Option<String>,
     flash: Vec<Flash>,
+}
+
+#[derive(Debug)]
+enum Target {
+    Built(UrlResult<String>),
+    Back,
+    Intended(UrlResult<String>),
 }
 
 #[derive(Debug)]
@@ -35,12 +44,30 @@ impl Redirect {
 
     #[doc(hidden)]
     pub fn to_built(target: UrlResult<String>) -> Self {
+        Self::new(Target::Built(target))
+    }
+
+    fn new(target: Target) -> Self {
         Self {
             target,
             options: RedirectOptions::default(),
+            query: String::new(),
             fragment: None,
             flash: Vec::new(),
         }
+    }
+
+    /// 从当前请求回到同源上一页，无记录时回到应用根路径。
+    pub fn back() -> Self {
+        Self::new(Target::Back)
+    }
+
+    /// 跳转到登录前记录的目标，只消费一次；没有目标时按处理器生成 URL。
+    pub fn intended<H, Arguments>(fallback: H, parameters: impl RouteParams) -> Self
+    where
+        H: RouteHandler<Arguments>,
+    {
+        Self::new(Target::Intended(url::route(fallback, parameters)))
     }
 
     pub fn route<H, Arguments>(handler: H, parameters: impl RouteParams) -> Self
@@ -50,8 +77,9 @@ impl Redirect {
         Self::to_built(url::route(handler, parameters))
     }
 
-    pub fn status(mut self, status: StatusCode) -> Self {
-        self.options.status = status;
+    #[track_caller]
+    pub fn status(mut self, status: impl IntoStatusCode) -> Self {
+        self.options.status = status.into_status_code();
         self
     }
 
@@ -82,16 +110,16 @@ impl Redirect {
     }
 
     pub fn with_query(mut self, query: impl Serialize) -> Self {
-        if let Ok(target) = &mut self.target {
+        if !matches!(self.target, Target::Built(Err(_))) {
             match serde_urlencoded::to_string(query) {
                 Ok(query) if query.is_empty() => {}
                 Ok(query) => {
-                    let suffix = target.split_off(target.find('#').unwrap_or(target.len()));
-                    target.push(if target.contains('?') { '&' } else { '?' });
-                    target.push_str(&query);
-                    target.push_str(&suffix);
+                    if !self.query.is_empty() {
+                        self.query.push('&');
+                    }
+                    self.query.push_str(&query);
                 }
-                Err(_) => self.target = Err(UrlError::InvalidParameter),
+                Err(_) => self.target = Target::Built(Err(UrlError::InvalidParameter)),
             }
         }
         self
@@ -105,7 +133,32 @@ impl Redirect {
 
 impl Responsable for Redirect {
     async fn to_response(self, request: &mut Request) -> Result<Response, HttpError> {
-        let mut response = redirect_response(&self.target?, self.options)?;
+        let mut target = match self.target {
+            Target::Built(target) => target?,
+            Target::Back => {
+                let urls = Url::for_request(request)?;
+                let root = format!("{}/", urls.to("/", &[], None)?.trim_end_matches('/'));
+                urls.previous(Some(&root))?
+            }
+            Target::Intended(fallback) => {
+                let target = if request.has_session() {
+                    Redirector::pull_intended_url(request)?
+                } else {
+                    None
+                };
+                match target {
+                    Some(target) => Url::for_request(request)?.to(&target, &[], None)?,
+                    None => fallback?,
+                }
+            }
+        };
+        if !self.query.is_empty() {
+            let fragment = target.split_off(target.find('#').unwrap_or(target.len()));
+            target.push(if target.contains('?') { '&' } else { '?' });
+            target.push_str(&self.query);
+            target.push_str(&fragment);
+        }
+        let mut response = redirect_response(&target, self.options)?;
         if let Some(fragment) = self.fragment {
             response = response.with_fragment(&fragment)?;
         }

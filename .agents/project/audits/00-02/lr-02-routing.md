@@ -418,3 +418,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 32 项、inertia＋sanctum 24 项�
 无法转换的名称、值或响应载荷通过所在应用的异常处理，只执行一次。异常渲染自己的响应构造失败时回落到相应错误状态。内核消费者覆盖响应头替换、重复 Cookie、业务 201 与 Location、自定义响应渲染及失败回落。实际二进制编译三语教程路由，HTTP 获得 JSON 201＋Location／缓存头、字符串 202 和应用 JSON 500。Artisan 路由列表、探活及 SIGINT 退出 0 通过。
 
 macOS ARM64／Rust 1.95 隔离验收。默认 40 项、inertia＋sanctum 32 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 1 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-response-headers/`。
+
+## 类型化返回与预期地址重定向
+
+对照固定 Laravel Rust `7837d40d8` 的响应教程、`session/redirect.rs`、`auth/redirect.rs` 和 `http/redirect.rs`。公开 `Redirect::back()`、`Redirect::intended(handler, parameters)` 与数字状态设置。复用当前请求 URL 解析和应用会话；返回上一页保留本项目既有同源策略。登录前地址使用既有键并只消费一次；没有已记录的目标时走已注册的处理器链接。框架在构造 HTTP 响应时读取已归还的会话，因此按值 Request 的处理器也能正常使用。查询参数和片段仍可以与两种入口一起构造。
+
+实际内核回归中走认证中间件、登录、真实同一 Cookie、受保护页面和处理器后备，旧重定向门面仍可用。额外覆盖无登录记录、同源 Referer、跨站 Referer 回退、查询与片段和状态闪存。三语正式示例编入真二进制，实测数值 303、跨站回退、同一会话只消费一次及路由后备，Artisan 列出所有示例，进程探活和 SIGINT 退出 0。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 27 项、inertia＋sanctum 20 项、全工作区格式及严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。仅本次 Clippy 依照资源压力关闭增量，正常测试及构建仍使用默认增量。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-typed-redirect/`。
