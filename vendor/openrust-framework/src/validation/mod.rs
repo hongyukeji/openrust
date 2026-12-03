@@ -21,7 +21,9 @@ mod form_value;
 mod input_aliases;
 mod invalid;
 mod json_decimal;
-pub(crate) use json_decimal::has_wide_json_numbers;
+pub(crate) use json_decimal::{
+    decode_exact_json, has_wide_json_numbers, project_wide_json_numbers,
+};
 mod message_catalog;
 mod message_positions;
 mod nested_input;

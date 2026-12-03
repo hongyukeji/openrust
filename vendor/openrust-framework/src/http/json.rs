@@ -1,9 +1,12 @@
 use std::ops::{Deref, DerefMut};
 
-use crate::validation::{ValidationException, decoded_input};
+use crate::validation::decode_exact_json;
 use serde::{Serialize, de::DeserializeOwned};
 
 use super::{Body, HeaderMap, HttpError, Request, Response, ResponseOutput, StatusCode, abort};
+
+mod literal;
+pub(crate) use literal::parse_json_value;
 
 /// 类型化 JSON 正文，也可作为路由的 JSON 响应。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -83,9 +86,7 @@ pub(crate) fn native_rejection(error: HttpError) -> axum::response::Response {
 impl Request {
     /// 从 JSON 正文反序列化一个值，不合并查询参数。
     pub async fn json_as<T: DeserializeOwned>(&mut self) -> Result<T, HttpError> {
-        let value = self.json_body_value().await?;
-        decoded_input::decode_json(value).map_err(|errors| {
-            HttpError::Validation(Box::new(ValidationException::new(errors).render_inline()))
-        })
+        let input = self.json_decode_input().await?;
+        decode_exact_json(&input.value, input.original)
     }
 }

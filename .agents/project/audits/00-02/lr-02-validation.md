@@ -658,3 +658,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `numeric::Decimal`、类型化数字读取及范围规则。基线实际 TCP 中，`1e400` 在输入类型识别前返回 400。新实现仅在常规 JSON 解码失败时，用 Serde 校验整个 JSON 语法，再复用现有数字字面量路径遍历。声明为 Decimal 的越界数以原文投影，保留别名、嵌套数组与字面点号键。其他类型由原 JSON 解析器判定。未全局启用 arbitrary_precision，正常数字及 Decimal 字符串序列化机制保持。
 - 已实际 HTTP 验收 `Valid<T>` 和借用 Request 的 `parse`，包含 `1e400`、`1.250e-400`、`1.25e1000`、小数尾零和嵌套别名。超出 Decimal 指数界限为字段 422，非 Decimal 字段飞出范围和无效 JSON 仍返回 400。通用 Json 抽取器、按值 Request 的预读和数据库写入分别由相应契约继续核对。 [固定 Decimal 源码](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/core/src/numeric.rs)
 - macOS ARM64、Rust 1.95.0 默认 24 项、`inertia,sanctum` 16 项、实际 Artisan 三语示例 3 项通过。格式、全工作区严格 Clippy、三语站点、3 个锚点、12 项浏览器检查通过。Clippy 首次触线，守卫持锁回收 19,841,110,016 字节，恢复后完整通过。已回收临时教程和站点产物，证据保留在 `target/tmp/lr02-wide-decimal-input/`。
+
+### 通用 Json 与直接 json_as 的精确十进制
+
+对照固定 Laravel Rust `7837d40d8` 的 `crates/http/src/http/request.rs` 原始 JSON 解码及 `crates/core/src/numeric.rs` 的 Decimal。固定版使用 serde_json 的全局任意精度特性。本轮利用既有 RawValue 支持在 Decimal 解码时读取原始合法数字，并将精确字面量恢复限定在通用 JSON 请求解码。标准 Value 和应用改写输入的表示维持原样。只有未被显式修改且仍匹配原数值的字段使用原文。对象重复键以最后一项为准，真正提交的字符串仍按字符串解码。对于普通 f64 超范围和非法 JSON 继续返回 400；Decimal 自身超出允许指数时返回对应字段的 422。已编译的表单输入转换与类型化验证原逻辑继续使用。
+
+基线真实 HTTP 将 `9007199254740993.250` 舍入成 `9007199254740994`。修复后，无需要求 DTO 实现额外验证 Trait，`Json<T>`、`Request::json_as` 和原生 Axum 抽取器都能接收精确有限值和 `1.25e400`。实测保留标签规范化、明确合并覆盖、重复键和字段路径。保留 JSON 正文对象中普通的 serde 私有标记键，避免将带转义标记的客户端对象解释成 Decimal；编码前的实测反例会把该对象解释为 `123`，修复后返回 422。本批证据限定在原生 HTTP 读取与 Decimal 解码，数据库写入精度和外部自定义 Serde 实现继续按所属契约核对。
+
+macOS ARM64、Rust 1.95 默认 57 项、inertia＋sanctum 49 项、Request 门面回归 17 项、实际 Artisan 三语通用 Json 教程 3 项通过。严格 Clippy、全工作区格式、三语站点构建、12 项浏览器检查和三语锚点均通过。构建守卫 2 次触及磁盘停线，清理后重跑，通过数只计最终退出 0 的运行。证据见 `target/tmp/lr02-generic-json-decimal/`。

@@ -1,4 +1,7 @@
-use std::sync::{Arc, OnceLock};
+use std::{
+    borrow::Cow,
+    sync::{Arc, OnceLock},
+};
 
 use axum::body::Bytes;
 use futures_util::{StreamExt as _, stream};
@@ -75,6 +78,11 @@ impl JsonDocument {
     }
 }
 
+pub(crate) struct JsonDecodeInput<'a> {
+    pub(crate) value: Cow<'a, Value>,
+    pub(crate) original: Option<(&'a [u8], &'a [Vec<String>])>,
+}
+
 #[derive(Clone)]
 pub(super) struct Payload {
     fields: Value,
@@ -131,7 +139,7 @@ impl Request {
         if bytes.is_empty() {
             return Ok(Value::Array(Vec::new()));
         }
-        let value: Value = serde_json::from_slice(&bytes).map_err(|_| HttpError::InvalidRequest)?;
+        let value = crate::http::parse_json_value(&bytes).map_err(|_| HttpError::InvalidRequest)?;
         if !value.is_object() && !value.is_array() {
             return Err(HttpError::InvalidRequest);
         }
@@ -688,10 +696,32 @@ impl Request {
         }
     }
 
-    pub(crate) async fn json_body_value(&mut self) -> Result<&Value, HttpError> {
-        match self.json_document().await? {
-            JsonDocument::Value(value, _) => Ok(value),
-            JsonDocument::Empty => Err(HttpError::InvalidRequest),
+    pub(crate) async fn json_decode_input(&mut self) -> Result<JsonDecodeInput<'_>, HttpError> {
+        match self.json_document().await {
+            Ok(JsonDocument::Value(..)) => {
+                let Some(Ok(JsonDocument::Value(value, _))) = &self.json_input else {
+                    unreachable!("已读取 JSON 缓存");
+                };
+                Ok(JsonDecodeInput {
+                    value: Cow::Borrowed(value),
+                    original: self.original_json(),
+                })
+            }
+            Ok(JsonDocument::Empty) => Err(HttpError::InvalidRequest),
+            Err(HttpError::InvalidRequest) => {
+                let bytes = self.body_bytes().await?;
+                let mut value = crate::validation::project_wide_json_numbers(&bytes)
+                    .ok_or(HttpError::InvalidRequest)?;
+                self.apply_input_transforms(&mut value)?;
+                let RawBody::Ready(raw) = &self.raw_input else {
+                    unreachable!("已读取原始正文");
+                };
+                Ok(JsonDecodeInput {
+                    value: Cow::Owned(value),
+                    original: Some((raw, &[])),
+                })
+            }
+            Err(error) => Err(error),
         }
     }
 
@@ -1129,7 +1159,7 @@ fn parse_json(raw: &[u8]) -> Result<JsonDocument, InputFailure> {
     if raw.iter().all(u8::is_ascii_whitespace) {
         return Ok(JsonDocument::Empty);
     }
-    serde_json::from_slice(raw)
+    crate::http::parse_json_value(raw)
         .map(|value| JsonDocument::Value(value, Some(Vec::new())))
         .map_err(|_| InputFailure::Invalid)
 }

@@ -141,6 +141,24 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 
 `Json<T>` accepts `application/json` and media types ending in `+json`. An absent or malformed JSON body returns 400, an oversized body returns 413, and an unsupported media type returns 415. If the body does not fit `T`, the response is 422 with the field paths of the decoding errors that can be identified. For example, `{"title":false}` reports errors for `title` and the missing `published` field. Use `request.json_as::<T>().await?` to read the JSON body directly from a request. Both entry points support objects, arrays and scalar values without merging query parameters.
 
+#### Decimal JSON numbers {#decimal-json-numbers}
+
+A field typed as `Decimal` preserves the submitted numeric text, including trailing zeros and exponents outside the finite floating-point range. The same applies to `request.json_as::<T>()`. A field typed as `f64` still requires a finite value.
+
+```rust
+use openrust::{http::Json, numeric::Decimal};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Price {
+    amount: Decimal,
+}
+
+async fn quote(Json(price): Json<Price>) -> Json<Decimal> {
+    Json(price.amount)
+}
+```
+
 ### Typed Input Values
 
 Use `request.integer("page").await?`, `request.float("price").await?`, `request.boolean("remember").await?`, or `request.string("name").await?`. Missing values use `0`, `0.0`, `false`, and an empty string respectively. Custom defaults use `integer_or("page", 1)`, `float_or("price", 1.25)`, `boolean_or("remember", true)`, or `string_or("name", "Guest")`, followed by `.await?`. Defaults do not replace explicit null; ordinary conversions still apply to present values.

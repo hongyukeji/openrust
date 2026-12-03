@@ -141,6 +141,24 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 
 `Json<T>` 接受 `application/json` 和以 `+json` 結尾的媒體型別。JSON 本文缺少或語法無效會回傳 400，大小超出上限會回傳 413，媒體型別不支援會回傳 415。本文與 `T` 不相符時會回傳 422，並依欄位路徑回報可定位的解碼錯誤。例如送出 `{"title":false}` 時，會回報 `title` 型別錯誤及缺少 `published` 欄位。已有請求物件時，可用 `request.json_as::<T>().await?` 直接讀取 JSON 本文。兩個入口都支援物件、陣列和純量值，且讀取時不合併查詢參數。
 
+#### JSON 十進位數字 {#decimal-json-numbers}
+
+`Decimal` 欄位保留送出的數字原文，包括小數尾零和超出有限浮點範圍的指數。`request.json_as::<T>()` 也支援這種解碼。`f64` 欄位仍要求有限數值。
+
+```rust
+use openrust::{http::Json, numeric::Decimal};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Price {
+    amount: Decimal,
+}
+
+async fn quote(Json(price): Json<Price>) -> Json<Decimal> {
+    Json(price.amount)
+}
+```
+
 ### 型別化輸入
 
 用 `request.integer("page").await?`、`request.float("price").await?`、`request.boolean("remember").await?` 或 `request.string("name").await?` 讀取。缺少值時分別使用 `0`、`0.0`、`false` 和空字串。自訂預設值用 `integer_or("page", 1)`、`float_or("price", 1.25)`、`boolean_or("remember", true)` 或 `string_or("name", "訪客")`，再加 `.await?`。明確的 null 不會被一般預設值取代，而是依原有規則轉換。

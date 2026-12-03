@@ -153,9 +153,9 @@ impl Serialize for Decimal {
 
 impl<'de> Deserialize<'de> for Decimal {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct DecimalVisitor;
+        struct DecimalVisitor<const RAW_JSON: bool>;
 
-        impl de::Visitor<'_> for DecimalVisitor {
+        impl<'de, const RAW_JSON: bool> de::Visitor<'de> for DecimalVisitor<RAW_JSON> {
             type Value = Decimal;
 
             fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -185,9 +185,36 @@ impl<'de> Deserialize<'de> for Decimal {
             fn visit_f64<E: de::Error>(self, value: f64) -> Result<Self::Value, E> {
                 Decimal::try_from(value).map_err(E::custom)
             }
+
+            fn visit_newtype_struct<D: Deserializer<'de>>(
+                self,
+                deserializer: D,
+            ) -> Result<Self::Value, D::Error> {
+                deserializer.deserialize_any(DecimalVisitor::<false>)
+            }
+
+            fn visit_map<A: de::MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                if !RAW_JSON {
+                    return Err(de::Error::invalid_type(de::Unexpected::Map, &self));
+                }
+                let raw = Box::<serde_json::value::RawValue>::deserialize(
+                    de::value::MapAccessDeserializer::new(map),
+                )?;
+                let text = raw.get().trim();
+                if text.starts_with('"') {
+                    let value: String = serde_json::from_str(text).map_err(de::Error::custom)?;
+                    return self.visit_str(&value);
+                }
+                if text.starts_with(|c: char| c == '-' || c.is_ascii_digit()) {
+                    return self.visit_str(text);
+                }
+                Err(de::Error::custom("十进制值必须是数字或字符串"))
+            }
         }
 
-        deserializer.deserialize_any(DecimalVisitor)
+        // 与锁定版本 RawValue 的透明新类型约定一致，直接读取 JSON 数字原文。
+        deserializer
+            .deserialize_newtype_struct("$serde_json::private::RawValue", DecimalVisitor::<true>)
     }
 }
 

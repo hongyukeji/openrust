@@ -6,6 +6,7 @@ use openrust::{
         configuration::{ApplicationBuilder, Routing},
         http::Kernel,
     },
+    numeric::Decimal,
     prelude::*,
     testing::TestApp,
 };
@@ -32,6 +33,32 @@ struct FloatPayload {
 
 async fn numbers(Json(input): Json<FloatPayload>) -> Json<FloatPayload> {
     Json(input)
+}
+
+#[derive(Deserialize, Serialize)]
+struct DecimalPayload {
+    #[serde(alias = "charge")]
+    amount: Decimal,
+    label: String,
+}
+
+async fn decimal(Json(input): Json<DecimalPayload>) -> Json<DecimalPayload> {
+    Json(input)
+}
+
+fn direct_decimal(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Json<DecimalPayload>, HttpError>> {
+    Box::pin(async move { request.json_as().await.map(Json) })
+}
+
+fn replaced_decimal(
+    request: &mut Request,
+) -> HttpFuture<'_, Result<Json<DecimalPayload>, HttpError>> {
+    Box::pin(async move {
+        request.merge(json!({"charge":"2.30"})).await?;
+        request.json_as().await.map(Json)
+    })
 }
 
 struct Prefix(&'static str);
@@ -68,6 +95,9 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/batch", typed_batch)?;
     router.post("/scalar", scalar)?;
     router.post("/numbers", numbers)?;
+    router.post("/decimals", decimal)?;
+    router.post("/direct-decimals", direct_decimal)?;
+    router.post("/replaced-decimals", replaced_decimal)?;
     router.post("/direct", direct)?;
     router.get("/broken", || async { Json(BTreeMap::from([((1, 2), 3)])) })?;
     Ok(())
@@ -201,6 +231,57 @@ async fn typed_json_uses_the_application_pipeline_and_real_transport() {
     )
     .await;
     assert_eq!(json_body(&reply), json!({"number": 17}));
+    for path in ["/api/decimals", "/api/direct-decimals"] {
+        for number in ["9007199254740993.250", "1.25e400"] {
+            let payload = format!(r#"{{"charge":{number},"label":"  fee  "}}"#);
+            let reply = post(address, path, "application/json", &payload, 200).await;
+            let expected = number.parse::<Decimal>().unwrap().to_string();
+            assert_eq!(
+                json_body(&reply),
+                json!({"amount":expected,"label":"fee"}),
+                "{path}"
+            );
+        }
+    }
+    let replaced = post(
+        address,
+        "/api/replaced-decimals",
+        "application/json",
+        r#"{"charge":9007199254740993.250,"label":"fee"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&replaced)["amount"], "2.30");
+    let out_of_range = post(
+        address,
+        "/api/decimals",
+        "application/json",
+        r#"{"charge":1e1001,"label":"fee"}"#,
+        422,
+    )
+    .await;
+    assert!(json_body(&out_of_range)["errors"]["charge"].is_array());
+    let duplicate = post(
+        address,
+        "/api/posts/7",
+        "application/json",
+        r#"{"title":1e400,"title":"Kept"}"#,
+        200,
+    )
+    .await;
+    assert_eq!(json_body(&duplicate)["title"], "Post: Kept");
+    let object = post(
+        address,
+        "/api/decimals",
+        "application/json",
+        r#"{"charge":{"\u0024serde_json::private::RawValue":"123"},"label":"fee"}"#,
+        422,
+    )
+    .await;
+    assert!(
+        json_body(&object)["errors"]["amount"].is_array()
+            || json_body(&object)["errors"]["charge"].is_array()
+    );
     let values =
         r#"{"below":0.9999999999999999,"above":1.0000000000000002,"exact":18446744073709551615}"#;
     let reply = post(address, "/api/numbers", "application/json", values, 200).await;
@@ -287,6 +368,16 @@ async fn json_is_also_a_native_axum_request_extractor() {
     assert_eq!(posts[0].title, "One");
     let response = axum::response::IntoResponse::into_response(Json(posts));
     assert_eq!(response.status(), StatusCode::OK);
+
+    let request = http::Request::post("/")
+        .header("content-type", "application/json")
+        .body(Body::from(r#"{"charge":1.25e400,"label":"fee"}"#))
+        .unwrap();
+    let Json(exact) = Json::<DecimalPayload>::from_request(request, &())
+        .await
+        .unwrap();
+    assert_eq!(exact.amount, "1.25e400".parse::<Decimal>().unwrap());
+
     let request = http::Request::post("/")
         .header("content-type", "application/json")
         .body(Body::from(r#"[{},{"title":false}]"#))

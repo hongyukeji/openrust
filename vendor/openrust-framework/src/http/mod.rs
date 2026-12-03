@@ -51,6 +51,7 @@ pub use extract::{AxumBody, AxumParts, FromRequest, FromRequestParts};
 pub use http_response_exception::HttpResponseException;
 pub use json::Json;
 pub(crate) use json::native_rejection;
+pub(crate) use json::parse_json_value;
 pub use next::Next;
 pub use openrust_routing_macros::middleware;
 pub(crate) use proxy::{ProxyPolicy, ProxyRequest};

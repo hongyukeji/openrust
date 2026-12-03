@@ -4,7 +4,10 @@ use serde::de::{self, DeserializeOwned};
 use serde_json::Value;
 use serde_path_to_error::Segment;
 
-use crate::{http::UploadedFile, support::MessageBag};
+use crate::{
+    http::{HttpError, UploadedFile},
+    support::MessageBag,
+};
 
 use super::{Validate, form_value::FormValue, path, validator};
 
@@ -26,21 +29,55 @@ pub(super) fn decode_input<T: DeserializeOwned + Validate>(
     result.map_err(DecodeFailure::with_presentation::<T>)
 }
 
-pub(crate) fn decode_json<T: DeserializeOwned>(source: &Value) -> Result<T, MessageBag> {
+pub(super) fn decode_json<T: DeserializeOwned>(source: &Value) -> Result<T, HttpError> {
     let first = match decode_detailed::<T, _>(source) {
         Ok(value) => return Ok(value),
         Err(failure) => failure,
     };
+    Err(json_decode_error(source, first, |candidate| {
+        decode_detailed::<T, _>(candidate)
+    }))
+}
+
+pub(super) fn decode_json_losslessly<T: DeserializeOwned>(
+    source: &Value,
+    encode: impl Fn(&Value) -> String,
+) -> Result<T, HttpError> {
+    let decode = |candidate: &Value| {
+        let json = encode(candidate);
+        let mut decoder = serde_json::Deserializer::from_str(&json);
+        serde_path_to_error::deserialize(&mut decoder).map_err(|error| {
+            let inner = error.inner();
+            let message = inner.to_string();
+            let suffix = format!(" at line {} column {}", inner.line(), inner.column());
+            let message = message.strip_suffix(&suffix).unwrap_or(&message);
+            (failed_decode(error.path(), message), inner.is_syntax())
+        })
+    };
+    let first = match decode(source) {
+        Ok(value) => return Ok(value),
+        Err((_, true)) => return Err(HttpError::InvalidRequest),
+        Err((failure, false)) => failure,
+    };
+    Err(json_decode_error(source, first, |candidate| {
+        decode(candidate).map_err(|(failure, _)| failure)
+    }))
+}
+
+fn json_decode_error<T>(
+    source: &Value,
+    first: DecodeFailure,
+    decode: impl FnMut(&Value) -> Result<T, DecodeFailure>,
+) -> HttpError {
     let mut errors = MessageBag::default();
     first.append_to(&mut errors);
-    // 占位值只用来找出其他字段的解码错误。返回给处理器的值必须来自第一次成功解码。
-    let _ = super::decode_recovery::recover_with(
-        source,
-        &first,
-        |input| decode_detailed::<T, _>(input),
-        |failure| failure.append_to(&mut errors),
-    );
-    Err(errors)
+    // 占位值只用于诊断其他字段，实际处理器仍只接收首次正常解码成功的结果。
+    let _ = super::decode_recovery::recover_with(source, &first, decode, |failure| {
+        failure.append_to(&mut errors)
+    });
+    HttpError::Validation(Box::new(
+        super::ValidationException::new(errors).render_inline(),
+    ))
 }
 
 #[derive(Clone)]

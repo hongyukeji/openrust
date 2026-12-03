@@ -141,6 +141,24 @@ async fn store(Json(post): Json<Post>) -> Json<Post> {
 
 `Json<T>` 接受 `application/json` 和以 `+json` 结尾的媒体类型。JSON 正文缺失或语法无效返回 400，大小超限返回 413，媒体类型不支持返回 415。正文与 `T` 不匹配时返回 422，并按字段路径报告可定位的解码错误。例如提交 `{"title":false}` 时，会报告 `title` 类型错误以及缺少 `published` 字段。已有请求对象时，可用 `request.json_as::<T>().await?` 直接读取 JSON 正文。两个入口均支持对象、数组和标量值，且读取时不合并查询参数。
 
+#### JSON 十进制数字 {#decimal-json-numbers}
+
+`Decimal` 字段保留提交的数字原文，包括小数尾零和超出有限浮点范围的指数。`request.json_as::<T>()` 也支持这种解码。`f64` 字段仍要求有限数值。
+
+```rust
+use openrust::{http::Json, numeric::Decimal};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Price {
+    amount: Decimal,
+}
+
+async fn quote(Json(price): Json<Price>) -> Json<Decimal> {
+    Json(price.amount)
+}
+```
+
 ### 类型化输入
 
 用 `request.integer("page").await?`、`request.float("price").await?`、`request.boolean("remember").await?` 或 `request.string("name").await?` 读取。缺失时分别使用 `0`、`0.0`、`false` 和空字符串。自定义默认值用 `integer_or("page", 1)`、`float_or("price", 1.25)`、`boolean_or("remember", true)` 或 `string_or("name", "访客")`，再加 `.await?`。显式 null 不会被普通默认值替换，而是按原有规则转换。
