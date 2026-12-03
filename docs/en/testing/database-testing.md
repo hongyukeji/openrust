@@ -241,6 +241,29 @@ async fn recover_test_schema(admin_url: &str, receipt: &Path) -> std::io::Result
 }
 ```
 
+## PostgreSQL application tests {#application-tests-postgres}
+
+Configure PostgreSQL as the test application’s default connection, with a URL that names the source database. The connection needs permissions to create and manage a test database. Each test application gets a separate database on this server. The framework verifies ownership when connecting and before dropping the database after the test.
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};
+
+fn postgres_test_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_CONNECTION", "pgsql")
+        .with_env("DB_URL", std::env::var("TEST_POSTGRES_URL").unwrap())
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = postgres_test_application)]
+async fn starts_from_a_separate_postgres_database(app: Application) -> ProviderResult {
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ## Refreshing the database {#refreshing-the-database}
 
 Use `refresh_database` with a managed MySQL fixture. It runs `migrate:fresh` before the first callback and reuses the migrated baseline for later callbacks with the same options. Each callback runs in its own rollback transaction. A named seeder takes precedence over `seed`.

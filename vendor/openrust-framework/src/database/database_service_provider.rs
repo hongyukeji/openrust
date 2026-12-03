@@ -8,7 +8,7 @@ use crate::{
 };
 
 use super::{
-    ConnectionResolverInterface, DatabaseManager, test_mysql::MySqlTestOwners,
+    ConnectionResolverInterface, DatabaseManager, test_owners::ServerTestOwners,
     test_query_counts::TestQueryCounts,
 };
 
@@ -24,9 +24,9 @@ impl ServiceProvider for DatabaseServiceProvider {
             crate::testing::RefreshDatabase::provision(application).await?;
             container.singleton_named("db", move |container| {
                 let config = container.get::<dyn crate::contracts::config::Repository>("config")?;
-                let key = crate::container::ServiceKey::typed::<MySqlTestOwners>();
-                let mysql_test_owners = if container.has(key.clone()) {
-                    Some(container.get::<MySqlTestOwners>(key)?)
+                let key = crate::container::ServiceKey::typed::<ServerTestOwners>();
+                let server_test_owners = if container.has(key.clone()) {
+                    Some(container.get::<ServerTestOwners>(key)?)
                 } else {
                     None
                 };
@@ -39,7 +39,7 @@ impl ServiceProvider for DatabaseServiceProvider {
                 Ok(Arc::new(
                     DatabaseManager::new(config, root.clone())
                         .with_container(owner.clone())
-                        .with_test_services(mysql_test_owners, counts),
+                        .with_test_services(server_test_owners, counts),
                 ))
             })?;
             container.alias(

@@ -241,6 +241,29 @@ async fn recover_test_schema(admin_url: &str, receipt: &Path) -> std::io::Result
 }
 ```
 
+## PostgreSQL 应用测试 {#application-tests-postgres}
+
+将 PostgreSQL 设为测试应用的默认连接，并提供带数据库名的 URL。连接需要创建和管理测试库的权限。每个测试应用在所选服务器上使用独立数据库。框架在连接建立和最终删除测试库前核对所有权。
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};
+
+fn postgres_test_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_CONNECTION", "pgsql")
+        .with_env("DB_URL", std::env::var("TEST_POSTGRES_URL").unwrap())
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = postgres_test_application)]
+async fn starts_from_a_separate_postgres_database(app: Application) -> ProviderResult {
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ## 刷新数据库 {#refreshing-the-database}
 
 在托管 MySQL 夹具上调用 `refresh_database`。它在首次回调前运行 `migrate:fresh`，后续回调沿用同一组选项时复用迁移后的基线。每次回调都有独立的回滚事务。具名 Seeder 优先于 `seed`。

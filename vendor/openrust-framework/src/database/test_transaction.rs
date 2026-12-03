@@ -208,6 +208,18 @@ pub(crate) async fn run_sqlite<T>(
     run_validated(vec![connection], test).await
 }
 
+pub(crate) async fn run_postgres<T>(
+    connection: Connection,
+    test: impl Future<Output = T>,
+) -> DatabaseResult<T> {
+    if !connection.grammar.is_postgres() || active(&connection) {
+        return Err(DatabaseError::UnsupportedOperation(
+            "测试刷新需要未被占用的 PostgreSQL 连接",
+        ));
+    }
+    run_validated(vec![connection], test).await
+}
+
 /// 批量执行播种函数，让它们通过普通查询入口共享选中的事务。
 pub(crate) async fn run_seeder_transaction<T, E: From<DatabaseError>>(
     connection: Connection,

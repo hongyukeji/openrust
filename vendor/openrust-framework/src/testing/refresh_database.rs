@@ -18,7 +18,9 @@ use crate::{
         seeder::{
             __CompiledSeeder, SeedGraph, run_compiled_seeder, run_seed_graph, running_seed_graph,
         },
-        test_mysql::{MySqlTestDatabase, MySqlTestOwners},
+        test_mysql::MySqlTestDatabase,
+        test_owners::{ServerTestOwner, ServerTestOwners},
+        test_postgres::PostgresTestDatabase,
         test_transaction,
     },
     support::ProviderResult,
@@ -32,6 +34,7 @@ pub(crate) struct RefreshDatabase {
 
 enum OwnedDatabase {
     Mysql(Box<MySqlTestDatabase>),
+    Postgres(Box<PostgresTestDatabase>),
     Sqlite {
         directory: tempfile::TempDir,
         path: PathBuf,
@@ -58,7 +61,7 @@ impl RefreshDatabase {
     pub(crate) async fn provision(application: &Application) -> ProviderResult {
         let container = application.container();
         if !container.bound::<Self>()
-            || container.bound::<MySqlTestOwners>()
+            || container.bound::<ServerTestOwners>()
             || !application.running_unit_tests()?
         {
             return Ok(());
@@ -82,11 +85,22 @@ impl RefreshDatabase {
             TestDatabaseConfiguration::Mysql(mut source, options) => {
                 let database = MySqlTestDatabase::create_from_options(*options).await?;
                 source.insert("database".into(), database.name().into());
-                let owners =
-                    MySqlTestOwners(BTreeMap::from([(name.clone(), database.owner.clone())]));
+                let owner = ServerTestOwner::Mysql(database.owner.clone());
+                let owners = ServerTestOwners(BTreeMap::from([(name.clone(), owner)]));
                 (
                     source,
                     OwnedDatabase::Mysql(Box::new(database)),
+                    Some(owners),
+                )
+            }
+            TestDatabaseConfiguration::Postgres(mut source, options) => {
+                let database = PostgresTestDatabase::create(*options).await?;
+                source.insert("database".into(), database.name().into());
+                let owner = ServerTestOwner::Postgres(database.owner.clone());
+                let owners = ServerTestOwners(BTreeMap::from([(name.clone(), owner)]));
+                (
+                    source,
+                    OwnedDatabase::Postgres(Box::new(database)),
                     Some(owners),
                 )
             }
@@ -124,6 +138,7 @@ impl RefreshDatabase {
             let owned = refresh.owned.lock().expect("独立测试库锁中毒").take();
             match owned {
                 Some(OwnedDatabase::Mysql(database)) => database.close().await?,
+                Some(OwnedDatabase::Postgres(database)) => database.close().await?,
                 Some(OwnedDatabase::Sqlite { directory, path }) => {
                     if container.bound::<DatabaseManager>()
                         && let Err(error) = container
@@ -190,6 +205,8 @@ impl RefreshDatabase {
         let work = Self::in_transaction(application, test);
         if connection.is_sqlite() {
             test_transaction::run_sqlite(connection, work).await?
+        } else if connection.get_driver_name() == "pgsql" {
+            test_transaction::run_postgres(connection, work).await?
         } else {
             test_transaction::run(vec![connection], work).await?
         }

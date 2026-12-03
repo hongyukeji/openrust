@@ -41,6 +41,8 @@ pub mod seeder;
 mod sql_server;
 pub(crate) mod test_events;
 pub(crate) mod test_mysql;
+pub(crate) mod test_owners;
+pub(crate) mod test_postgres;
 pub(crate) mod test_query_counts;
 pub(crate) mod test_transaction;
 mod transaction;

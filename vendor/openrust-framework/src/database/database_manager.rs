@@ -27,7 +27,7 @@ use super::{
     connectors::ConnectionFactory,
     events::QueryRole,
     schema::{MorphKeyType, SchemaDefaults},
-    test_mysql::MySqlTestOwners,
+    test_owners::ServerTestOwners,
     test_query_counts::TestQueryCounts,
 };
 
@@ -43,7 +43,7 @@ pub struct DatabaseManager {
     container: Weak<Container>,
     schema_defaults: Arc<RwLock<SchemaDefaults>>,
     destructive_commands_prohibited: AtomicBool,
-    mysql_test_owners: Option<Arc<MySqlTestOwners>>,
+    server_test_owners: Option<Arc<ServerTestOwners>>,
     test_query_counts: Option<Weak<TestQueryCounts>>,
 }
 
@@ -56,7 +56,7 @@ impl DatabaseManager {
             container: Weak::new(),
             schema_defaults: Arc::default(),
             destructive_commands_prohibited: AtomicBool::new(false),
-            mysql_test_owners: None,
+            server_test_owners: None,
             test_query_counts: None,
         }
     }
@@ -99,10 +99,10 @@ impl DatabaseManager {
 
     pub(super) fn with_test_services(
         mut self,
-        owners: Option<Arc<MySqlTestOwners>>,
+        owners: Option<Arc<ServerTestOwners>>,
         query_counts: Option<Weak<TestQueryCounts>>,
     ) -> Self {
-        self.mysql_test_owners = owners;
+        self.server_test_owners = owners;
         self.test_query_counts = query_counts;
         self
     }
@@ -215,7 +215,7 @@ impl DatabaseManager {
         }
         if super::test_transaction::is_private_sqlite(connection)
             || self
-                .mysql_test_owners
+                .server_test_owners
                 .as_ref()
                 .is_some_and(|owners| owners.owns(connection))
         {
@@ -288,8 +288,8 @@ impl DatabaseManager {
         let config = self.config.clone();
         let base_name = base.to_owned();
         let resolved_name = name.to_owned();
-        let mysql_test_owner = self
-            .mysql_test_owners
+        let server_test_owner = self
+            .server_test_owners
             .as_ref()
             .map(|owners| {
                 owners
@@ -303,7 +303,7 @@ impl DatabaseManager {
             connection_name,
             &self.root,
             role,
-            mysql_test_owner,
+            server_test_owner,
             move || {
                 match config.get("database.connections") {
                     Some(Value::Object(connections)) => connections.get(&base_name).cloned(),

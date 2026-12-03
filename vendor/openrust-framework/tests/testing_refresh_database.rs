@@ -936,3 +936,197 @@ async fn automatic_mysql_cleanup_runs_on_boot_failure_and_test_panic() {
         assert!(!schema_exists(&mut db, recorded.get().unwrap()).await);
     }
 }
+
+fn postgres_source(_: &Path, env: &Environment) -> Result<BTreeMap<String, Value>, ConfigError> {
+    let url = std::env::var("TEST_POSTGRES_URL").unwrap();
+    Ok([
+        (
+            "app".into(),
+            json!({"env":env.get_utf8("APP_ENV")?, "locale":"en"}),
+        ),
+        (
+            "database".into(),
+            json!({"default":"pgsql", "connections":{"pgsql":{
+                "url":url,
+                "acquire_timeout":2,
+                "read":{"host":"unreachable.invalid"},
+                "write":{"host":"unreachable.invalid"},
+                "direct":{"host":"unreachable.invalid"},
+            }}}),
+        ),
+    ]
+    .into())
+}
+
+async fn postgres_database_exists(db: &mut sqlx::PgConnection, name: &str) -> bool {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_database WHERE datname = $1)")
+        .bind(name)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn automatic_refresh_isolates_postgres_and_checks_reconnections() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    use sqlx::Connection as _;
+    let mut db = sqlx::PgConnection::connect(&url).await.unwrap();
+    let original: String = sqlx::query_scalar("SELECT current_database()")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    let original_table = || {
+        sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'test_records')",
+        )
+    };
+    let existed = original_table().fetch_one(&mut db).await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+
+    let app = configure(root.path())
+        .with_config(postgres_source)
+        .refresh_database()
+        .seed_once(compiled_default)
+        .create()
+        .unwrap();
+    let owned = __with_application(app, "auto_postgres", async |app| {
+        let owned = connection(&app).get_database_name().to_owned();
+        assert_ne!(owned, original);
+        assert!(postgres_database_exists(&mut db, &owned).await);
+        MakesHttpRequests::get(&app, "/records")
+            .await
+            .assert_json_exact(1);
+        app.seed(test_only_extra).await.unwrap();
+        app.seed(compiled_default).await.unwrap();
+        MakesHttpRequests::get(&app, "/records")
+            .await
+            .assert_json_exact(2);
+        assert_eq!(
+            app.handle_command(&["migrate:status".into()])
+                .await
+                .unwrap(),
+            0
+        );
+        owned
+    })
+    .await;
+    assert!(!postgres_database_exists(&mut db, &owned).await);
+    assert_eq!(original_table().fetch_one(&mut db).await.unwrap(), existed);
+
+    let mut fixture = openrust::testing::TestApp::create(|builder| {
+        builder
+            .with_config(postgres_source)
+            .with_migrations(MIGRATIONS)
+            .refresh_database()
+            .with_routing(Routing::default().routes(|router: &mut Router| {
+                router.get("/records", || async {
+                    Ok::<_, openrust::http::HttpError>(Json(
+                        Db::connection(None)?
+                            .table("test_records")
+                            .count("*")
+                            .await?,
+                    ))
+                })?;
+                Ok(())
+            }))
+    })
+    .unwrap();
+    assert_eq!(served_records(fixture.http_kernel()).await, "0");
+    let connection = fixture.database().await.unwrap();
+    let name = connection.get_database_name().to_owned();
+    let config = fixture.app().config().unwrap();
+    config
+        .set(
+            "database.connections.pgsql.database",
+            original.clone().into(),
+        )
+        .unwrap();
+    connection.disconnect();
+    assert!(
+        connection
+            .select("SELECT current_database()", &[])
+            .await
+            .is_err()
+    );
+    config
+        .set("database.connections.pgsql.database", name.clone().into())
+        .unwrap();
+    let marker: String = sqlx::query_scalar(
+        "SELECT pg_catalog.shobj_description(oid, 'pg_database') FROM pg_catalog.pg_database WHERE datname = $1",
+    )
+    .bind(&name)
+    .fetch_one(&mut db)
+    .await
+    .unwrap();
+    assert!(name.strip_prefix("test_db_").is_some_and(|suffix| {
+        suffix.len() == 32 && suffix.bytes().all(|byte| byte.is_ascii_hexdigit())
+    }));
+    assert!(marker.len() == 32 && marker.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "COMMENT ON DATABASE \"{name}\" IS 'different ownership marker'"
+    )))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    connection.disconnect();
+    assert!(
+        connection
+            .select("SELECT current_database()", &[])
+            .await
+            .is_err()
+    );
+    sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
+        "COMMENT ON DATABASE \"{name}\" IS '{marker}'"
+    )))
+    .execute(&mut db)
+    .await
+    .unwrap();
+    connection.disconnect();
+    assert!(
+        connection
+            .select("SELECT current_database()", &[])
+            .await
+            .is_ok()
+    );
+    fixture.close().await.unwrap();
+    assert!(!postgres_database_exists(&mut db, &name).await);
+}
+
+#[tokio::test]
+async fn automatic_postgres_cleanup_runs_when_baseline_seeding_fails() {
+    let Ok(url) = std::env::var("TEST_POSTGRES_URL") else {
+        assert!(std::env::var_os("REQUIRE_POSTGRES").is_none());
+        return;
+    };
+    use sqlx::Connection as _;
+    let mut db = sqlx::PgConnection::connect(&url).await.unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let name = Arc::new(std::sync::OnceLock::new());
+    let output = name.clone();
+    let app = configure(root.path())
+        .with_config(postgres_source)
+        .refresh_database()
+        .seed_once(compiled_failure)
+        .registered(move |app| {
+            output
+                .set(connection(app).get_database_name().to_owned())
+                .unwrap();
+            Ok(())
+        })
+        .create()
+        .unwrap();
+    let failure = tokio::spawn(__with_application(
+        app,
+        "auto_postgres_failure",
+        async |_| {
+            panic!("基线失败后不应执行测试");
+        },
+    ))
+    .await
+    .unwrap_err();
+    assert!(failure.to_string().contains("探针播种失败"));
+    assert!(!postgres_database_exists(&mut db, name.get().unwrap()).await);
+}

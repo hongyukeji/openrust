@@ -376,3 +376,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分�
 - macOS ARM64、Rust 1.95.0。通过框架的公开应用测试和数据库入口复验文件存在、基线一行、测试内临时播种两行、回收后文件消失及源文件字节保留。实际应用二进制在隔离启动快照使用文件配置，环回 `/up` 和业务查询返回 200，SIGINT 退出 0 后独立文件已回收。首轮真实请求的临时目录断言引用了错误目录，改用构建守卫传入的 TMPDIR 后通过。
 - 默认数据库及应用测试回归 34 项、`inertia,sanctum` 组合 19 项、根骨架默认内存 SQLite 3 项，以及真实 `main artisan test` 的三语章节示例 3 项均通过。MySQL 专项使用 8.4.13。格式与范围差异检查、定向 Clippy（沿用三项基线排除）、三语站点、三个锚点和 12 个浏览器场景通过。证据在 `target/tmp/lr02-file-sqlite/`。
 - 当前文件副本按应用建立和回收，固定上游跨应用槽位重用、指纹刷新和 PostgreSQL 自动配置继续核对。现有手动 `TestApp::sqlite` 夹具无需改变用法，和构建器刷新混用的生命周期另行核对。
+
+## 由应用测试配置分配独立 PostgreSQL 库
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `crates/database/src/db/migrations/refresh.rs`、`ApplicationBuilder::refresh_database` 和 `docs/testing.md`。通过同一引导与事务契约支持 PostgreSQL。复用源连接的配置解析、TLS 和搜索路径，明确使用基础连接为测试库分配独立名称。测试不会沿用读、写和 direct 端点覆盖。
+- 为生成的库登记所有权标记。新连接验证当前库名、数据库 OID 和标记，回收同样验证 OID 与标记后执行。清理先关闭本测试应用的连接池，保留原数据库配置来源的表和内容。复用原有 SQLite 和 MySQL 测试工作流。
+- macOS ARM64、Rust 1.95.0、PostgreSQL 18.7 和 MySQL 8.4.13。真实 PostgreSQL 应用测试验证独立建库、迁移、基线播种与回滚、真实 HTTP 和 Artisan。改到原库的连接被拒绝，同一名字下改变所有权标记也被拒绝，恢复标记可重连。正常结束与基线播种失败后，由独立管理连接核对测试库均已删除。原库表目录保持。
+- 默认三库回归 37 项，含用独占夹具显式运行的 PostgreSQL 时间绑定专项 1 项。`inertia,sanctum` 组合 21 项、根骨架默认 SQLite 3 项、实际 `main artisan test --offline --locked --test lr02_auto_postgres_tutorial` 的三语示例、定向 Clippy（沿用三项基线排除）、范围格式、三语站点、三个锚点和 12 个浏览器场景通过。验收日志位于 `target/tmp/lr02-auto-postgres/`。
+- 自动配置覆盖 SQLite 内存／文件、MySQL、PostgreSQL。仍需复用固定上游按构建和种子分组的持久槽位、指纹改变后的重建、被强制终止后的恢复。该范围涉及迁移嵌入和构建指纹，已保留在测试数据库与迁移账本。

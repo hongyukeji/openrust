@@ -6,7 +6,7 @@ use std::{
 
 use tokio::sync::OnceCell;
 
-use super::{DatabaseError, DatabaseResult, connection::Pool, test_mysql::MySqlTestOwner};
+use super::{DatabaseError, DatabaseResult, connection::Pool, test_owners::ServerTestOwner};
 
 /// The physical pools for one generation of a logical connection.
 pub(super) struct PoolGeneration {
@@ -64,31 +64,27 @@ impl PoolGeneration {
 pub(super) struct ConnectionPools {
     current: Mutex<Option<Arc<PoolGeneration>>>,
     resolve: Box<dyn Fn() -> DatabaseResult<PoolGeneration> + Send + Sync>,
-    mysql_test_owner: Option<Arc<MySqlTestOwner>>,
+    server_test_owner: Option<ServerTestOwner>,
 }
 
 impl ConnectionPools {
     pub(super) fn new(
         initial: PoolGeneration,
-        mysql_test_owner: Option<Arc<MySqlTestOwner>>,
+        server_test_owner: Option<ServerTestOwner>,
         resolve: impl Fn() -> DatabaseResult<PoolGeneration> + Send + Sync + 'static,
     ) -> Self {
         Self {
             current: Mutex::new(Some(Arc::new(initial))),
             resolve: Box::new(resolve),
-            mysql_test_owner,
+            server_test_owner,
         }
     }
 
     pub(super) fn generation(&self) -> DatabaseResult<Arc<PoolGeneration>> {
-        if self
-            .mysql_test_owner
-            .as_ref()
-            .is_some_and(|owner| !owner.active())
+        if let Some(owner) = &self.server_test_owner
+            && !owner.active()
         {
-            return Err(DatabaseError::InvalidConfiguration(
-                "closed MySQL test schema",
-            ));
+            return Err(DatabaseError::InvalidConfiguration(owner.closed_message()));
         }
         let mut current = self
             .current

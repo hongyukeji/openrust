@@ -241,6 +241,29 @@ async fn recover_test_schema(admin_url: &str, receipt: &Path) -> std::io::Result
 }
 ```
 
+## PostgreSQL 應用程式測試 {#application-tests-postgres}
+
+將 PostgreSQL 設為測試應用程式的預設連線，並提供包含資料庫名稱的 URL。連線需要建立和管理測試資料庫的權限。每個測試應用程式在所選伺服器使用獨立資料庫。框架在連線建立與最終刪除測試資料庫前核對所有權。
+
+```rust
+use openrust::{Application, support::{ProviderResult, facades::Schema}, testing::MakesHttpRequests};
+
+fn postgres_test_application() -> Application {
+    app::testing::configure()
+        .with_env("DB_CONNECTION", "pgsql")
+        .with_env("DB_URL", std::env::var("TEST_POSTGRES_URL").unwrap())
+        .create()
+        .unwrap()
+}
+
+#[openrust::test(app = postgres_test_application)]
+async fn starts_from_a_separate_postgres_database(app: Application) -> ProviderResult {
+    assert!(Schema::has_table("users").await?);
+    MakesHttpRequests::get(&app, "/up").await.assert_ok();
+    Ok(())
+}
+```
+
 ## 更新資料庫 {#refreshing-the-database}
 
 在受管 MySQL 夾具上呼叫 `refresh_database`。它在首次回呼前執行 `migrate:fresh`，後續回呼使用同一組選項時沿用遷移後的基線。每次回呼都有獨立的復原交易。具名 Seeder 優先於 `seed`。

@@ -13,7 +13,8 @@ use crate::{
     contracts::{container::Container as _, foundation::Application as _},
     database::{
         Connection, DatabaseFuture, DatabaseManager, DatabaseResult, seeder,
-        test_mysql::{MySqlTestDatabase, MySqlTestOwners},
+        test_mysql::MySqlTestDatabase,
+        test_owners::{ServerTestOwner, ServerTestOwners},
         test_transaction,
     },
     foundation::{Application, configuration::ApplicationBuilder},
@@ -174,7 +175,10 @@ impl TestApp {
                 }
             };
             configs.insert(name.to_owned(), json!({"url": url, "acquire_timeout": 2}));
-            owners.insert(name.to_owned(), database.owner.clone());
+            owners.insert(
+                name.to_owned(),
+                ServerTestOwner::Mysql(database.owner.clone()),
+            );
             databases.push(database);
         }
         let provider = Box::new(Mysql {
@@ -192,7 +196,7 @@ impl TestApp {
         fixture
             .app()
             .container()
-            .instance(Arc::new(MySqlTestOwners(owners)))?;
+            .instance(Arc::new(ServerTestOwners(owners)))?;
         fixture.mysql = databases;
         Ok(fixture)
     }
@@ -389,7 +393,7 @@ impl TestApp {
         let owners = self
             .app()
             .container()
-            .make::<MySqlTestOwners>()
+            .make::<ServerTestOwners>()
             .map_err(crate::database::DatabaseError::Unavailable)?;
         Ok(owners.owns(connection))
     }

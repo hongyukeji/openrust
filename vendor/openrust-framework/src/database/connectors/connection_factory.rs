@@ -21,6 +21,8 @@ use super::super::{
     query::grammars::Grammar,
     schema::{SqliteJsonTypes, TableOptions},
     test_mysql::MySqlTestOwner,
+    test_owners::ServerTestOwner,
+    test_postgres::PostgresTestOwner,
 };
 
 /// Creates logical connections from configuration and driver connectors.
@@ -36,10 +38,10 @@ impl ConnectionFactory {
         name: &str,
         root: &Path,
         role: Option<QueryRole>,
-        mysql_test_owner: Option<Arc<MySqlTestOwner>>,
+        server_test_owner: Option<ServerTestOwner>,
         reload: impl Fn() -> DatabaseResult<Value> + Send + Sync + 'static,
     ) -> DatabaseResult<Connection> {
-        let options = resolve(reload()?, root, role, mysql_test_owner.as_ref())?;
+        let options = resolve(reload()?, root, role, server_test_owner.as_ref())?;
         let sqlite = matches!(options.pools.writer, Pool::Sqlite(_));
         let root = root.to_owned();
         Ok(Connection {
@@ -54,9 +56,9 @@ impl ConnectionFactory {
             database: options.database,
             pools: Arc::new(ConnectionPools::new(
                 options.pools,
-                mysql_test_owner.clone(),
+                server_test_owner.clone(),
                 move || {
-                    let fresh = resolve(reload()?, &root, role, mysql_test_owner.as_ref())?.pools;
+                    let fresh = resolve(reload()?, &root, role, server_test_owner.as_ref())?.pools;
                     if matches!(fresh.writer, Pool::Sqlite(_)) != sqlite {
                         return Err(invalid("reconnecting with a different database driver"));
                     }
@@ -98,7 +100,7 @@ fn resolve(
     config: Value,
     root: &Path,
     role: Option<QueryRole>,
-    mysql_test_owner: Option<&Arc<MySqlTestOwner>>,
+    server_test_owner: Option<&ServerTestOwner>,
 ) -> DatabaseResult<ConnectionOptions> {
     tokio::runtime::Handle::try_current().map_err(|_| invalid("Tokio runtime"))?;
     let mut base = configuration_url_parser::parse(config)?;
@@ -133,14 +135,14 @@ fn resolve(
     } else {
         merge(&base, write, "write")?
     };
-    let (mut database, mut writer) = make_pool(&write_options, root, mysql_test_owner)?;
+    let (mut database, mut writer) = make_pool(&write_options, root, server_test_owner)?;
     let read_options = read
         .filter(|value| !value.is_null() && role != Some(QueryRole::Direct))
         .map(|read| merge(&base, Some(read), "read"))
         .transpose()?;
     let mut reader = read_options
         .as_ref()
-        .map(|options| make_pool(options, root, mysql_test_owner))
+        .map(|options| make_pool(options, root, server_test_owner))
         .transpose()?;
     let prefix = write_options.string("prefix", "")?;
     let grammar = match &writer {
@@ -302,11 +304,16 @@ fn merge(
 fn make_pool(
     config: &Options,
     root: &Path,
-    mysql_test_owner: Option<&Arc<MySqlTestOwner>>,
+    server_test_owner: Option<&ServerTestOwner>,
 ) -> DatabaseResult<(String, Pool)> {
     let driver = config.string("driver", "")?;
-    if mysql_test_owner.is_some_and(|owner| driver != "mysql" || !owner.active()) {
-        return Err(invalid("inactive or invalid MySQL test schema"));
+    if let Some(owner) = server_test_owner {
+        if !owner.active() {
+            return Err(invalid(owner.closed_message()));
+        }
+        if owner.driver() != driver {
+            return Err(invalid("测试库连接驱动与所有权不一致"));
+        }
     }
     let max = u32::try_from(config.integer("max_connections", 10)?)
         .ok()
@@ -319,8 +326,20 @@ fn make_pool(
     let timeout = Duration::from_secs(timeout);
     match driver {
         "sqlite" => sqlite(config, root, max, timeout),
-        "mysql" | "mariadb" => mysql(config, root, max, timeout, mysql_test_owner),
-        "pgsql" => postgres(config, root, max, timeout),
+        "mysql" | "mariadb" => {
+            let owner = match server_test_owner {
+                Some(ServerTestOwner::Mysql(owner)) => Some(owner),
+                _ => None,
+            };
+            mysql(config, root, max, timeout, owner)
+        }
+        "pgsql" => {
+            let owner = match server_test_owner {
+                Some(ServerTestOwner::Postgres(owner)) => Some(owner),
+                _ => None,
+            };
+            postgres(config, root, max, timeout, owner)
+        }
         "sqlsrv" => sql_server(config, root, max, timeout),
         _ => Err(DatabaseError::UnsupportedDriver),
     }
@@ -393,7 +412,37 @@ fn postgres(
     root: &Path,
     max: u32,
     timeout: Duration,
+    owner: Option<&Arc<PostgresTestOwner>>,
 ) -> DatabaseResult<(String, Pool)> {
+    let (options, emulate) = postgres_connect_options(config, root)?;
+    let database = config.string("database", "openrust")?.to_owned();
+    let mut pool = PgPoolOptions::new()
+        .max_connections(max)
+        .acquire_timeout(timeout);
+    if let Some(owner) = owner {
+        let verify = owner.clone();
+        let active = owner.clone();
+        pool = pool
+            .after_connect(move |connection, _| {
+                let owner = verify.clone();
+                Box::pin(async move { owner.verify_pool(connection).await })
+            })
+            .before_acquire(move |_, _| {
+                let active = active.active();
+                Box::pin(async move { Ok(active) })
+            });
+    }
+    let pool = pool.connect_lazy_with(options);
+    if let Some(owner) = owner {
+        owner.attach(&pool);
+    }
+    Ok((database, Pool::Postgres(pool, emulate)))
+}
+
+fn postgres_connect_options(
+    config: &Options,
+    root: &Path,
+) -> DatabaseResult<(PgConnectOptions, bool)> {
     let emulate = config.boolean("emulate_prepares", config.boolean("pooled", false)?)?;
     let database = config.string("database", "openrust")?;
     let host = config.string("host", "127.0.0.1")?;
@@ -424,11 +473,7 @@ fn postgres(
             .disable_statement_logging()
             .statement_cache_capacity(0);
     }
-    let pool = PgPoolOptions::new()
-        .max_connections(max)
-        .acquire_timeout(timeout)
-        .connect_lazy_with(options);
-    Ok((database.to_owned(), Pool::Postgres(pool, emulate)))
+    Ok((options, emulate))
 }
 
 fn postgres_search_path(options: &Options) -> DatabaseResult<Vec<String>> {
@@ -731,6 +776,7 @@ fn mysql_connect_options(config: &Options, root: &Path) -> DatabaseResult<MySqlC
 pub(crate) enum TestDatabaseConfiguration {
     Sqlite(Map<String, Value>),
     Mysql(Map<String, Value>, Box<MySqlConnectOptions>),
+    Postgres(Map<String, Value>, Box<PgConnectOptions>),
 }
 
 pub(crate) fn test_database_configuration(
@@ -739,10 +785,11 @@ pub(crate) fn test_database_configuration(
 ) -> DatabaseResult<Option<TestDatabaseConfiguration>> {
     let mut source = configuration_url_parser::parse(value)?;
     let driver = source.get("driver").and_then(Value::as_str);
-    if !matches!(driver, Some("mysql" | "sqlite")) {
+    if !matches!(driver, Some("mysql" | "pgsql" | "sqlite")) {
         return Ok(None);
     }
     let sqlite = driver == Some("sqlite");
+    let postgres = driver == Some("pgsql");
     // 测试从主配置选择单一服务器，读写端点覆盖不进入测试库。
     for key in ["read", "write", "direct"] {
         source.remove(key);
@@ -760,6 +807,16 @@ pub(crate) fn test_database_configuration(
         let Options(mut source) = config;
         source.remove("sqlite_url");
         return Ok(Some(TestDatabaseConfiguration::Sqlite(source)));
+    }
+    if postgres {
+        if config.string("database", "")?.is_empty() {
+            return Err(invalid("database"));
+        }
+        let (options, _) = postgres_connect_options(&config, root)?;
+        return Ok(Some(TestDatabaseConfiguration::Postgres(
+            config.0,
+            Box::new(options),
+        )));
     }
     let host = mysql_hosts(&config)?[0];
     let options = mysql_connect_options(&config, root)?.host(host);
