@@ -344,3 +344,11 @@ macOS ARM64、Rust 1.95.0、锁定依赖。旧快照公开消费者因游标分�
 - macOS ARM64、Rust 1.95.0。真正的 `main artisan` 在 SQLite、MySQL 8.4.13 和 PostgreSQL 18.7 上复验成功迁移播种、按连接调用、空名称沿用默认种子、子函数在父函数仍运行时从 stderr 读到一条进度、失败退出 1、未知种子拒绝清库。通过真实 HTTP GET `/up` 和 `/seed-probe` 查到三条已提交记录，证明失败写入回滚且非法清库没有删除业务表；SIGINT 均退出 0。三语种子范例直接取自文档，内容相同。
 - 真实 MySQL 托管数据库与测试刷新回归合计 28 项通过；传统 SQLite 和 MySQL Artisan 各 1 项通过；`inertia,sanctum` 实际命令回归 1 项通过。定向 Clippy（沿用三项基线豁免）、范围格式、三语站点构建、三个锚点和 12 个浏览器场景通过。夹具容器与隔离注入文件均清理，原始证据位于 `target/tmp/lr02-seeder-progress/`。
 - 固定 Rust 的源码、测试和两处骨架中未提供 `make:seeder` 函数生成器。继续保留现有 PHP 对照的类生成入口，函数使用 `#[seeder]` 声明。应用目前通过 `discover_services` 限定函数发现；固定版独立的 `Seeders` 配置入口及服务器测试副本仍单列。
+
+## 按最终配置发现编译期播种器
+
+- 对照固定 Laravel Rust v0.1.3（`7837d40d8508957fd0e48a25d0087c851095fcc9`）的 `ApplicationBuilder::with_seeders`、`db::Seeders::discover` 和 `tests/seeders.rs`。新增公开 `database::Seeders` 与 `ApplicationBuilder::with_compiled_seeders`。在 Provider 注册后用最终仓库值执行回调。重复发现同一 crate 去重，多次回调合并，并保留 `discover_services` 已发现的函数。冲突错误包含函数路径，固定顺序诊断重名和重复默认。旧的类入口及用法保留。
+- 以 Rust 1.95.0 用真实编译检测同名入口同时接受切片和闭包的候选。无类型注解的闭包报 E0282，已有数组调用还需要额外兼容实现。因此使用独立的闭包入口，保留两种消费者的常用写法。原错误位于 `overload.log`；新增能力的基线在 `baseline.log` 确认缺方法。
+- macOS ARM64、Rust 1.95.0。把三语文档原样的发现函数装入隔离根骨架，移除该隔离应用的自动发现，从而仅通过公开回调注册。SQLite、MySQL 8.4.13、PostgreSQL 18.7 的实际二进制中，测试环境可运行具名播种，local 环境同名命令退出 1。验证三库的覆盖及否定路径、错误迁移预检、GET `/up` 与 `/seed-probe` 200、已提交 3 行及 SIGINT 退出 0。仓库实际骨架的注册配置保持。
+- 真实 MySQL 的数据库回归及应用测试 30 项通过，包含最终配置、两次回调、重复 crate 和函数／旧类冲突。旧类 Artisan 在 SQLite 和 MySQL 上各 1 项通过。`inertia,sanctum` 的配置回调消费者 1 项通过。定向 Clippy（沿用三项基线豁免）、范围格式、三语站点和三个锚点、12 个浏览器场景通过。原始日志在 `target/tmp/lr02-seeder-registry/`。
+- 服务器测试副本和跨应用基线重用继续按 LR-02／LR-03 的测试数据库范围处理。

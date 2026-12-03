@@ -89,6 +89,7 @@ pub type DatabaseResult<T> = Result<T, DatabaseError>;
 pub use facade::Db;
 pub use openrust_routing_macros::seeder;
 pub use query_log::{QueryLogEntry, RawQueryLogEntry};
+pub use seeder::Seeders;
 pub use value::{Row, Value};
 
 /// A configuration, connection, or SQL execution failure.

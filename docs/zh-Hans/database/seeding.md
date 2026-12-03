@@ -102,6 +102,22 @@ async fn initial_data() -> ProviderResult {
 
 Artisan 在每个编译期函数结束时显示名称和耗时，事务提交后显示完成。用 `migrate --seeder=initial_data` 在迁移后运行具名播种器。名称无效时，Artisan 会列出已注册的名称，并在执行迁移或删除表前拒绝命令。
 
+### 配置函数发现 {#compiled-seeder-discovery}
+
+`with_compiled_seeders` 在 Provider 注册后读取最终配置。可用它发现其他已链接 crate 的播种函数，或按配置选择 crate。重复调用 `Seeders::discover` 只登记一次。多次声明构建器回调会合并发现的范围。现有 `with_seeders` 继续接收类注册清单。
+
+```rust
+use openrust::foundation::configuration::ApplicationBuilder;
+
+fn discover_fixtures(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_compiled_seeders(|seeders, config| {
+        if config.get("app.env").is_some_and(|env| env == "testing") {
+            seeders.discover(env!("CARGO_CRATE_NAME"));
+        }
+    })
+}
+```
+
 ## 运行 Seeder
 
 未注册默认编译期播种函数时，`db:seed` 运行 `DatabaseSeeder` 类。用 `--class` 或位置参数指定类。用 `Admin/CatalogSeeder` 生成的 Seeder 可通过 `--class='Admin\CatalogSeeder'` 执行。用 `--database` 选择连接。Seeder 内通过 `Db` 门面访问时默认使用所选连接，其他任务各自保留自己的连接选择。

@@ -640,3 +640,70 @@ async fn compiled_artisan_seeding_uses_a_savepoint_in_an_owned_mysql_transaction
     app.assert_database_count("test_records", 0).await.unwrap();
     app.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn compiled_seeders_can_be_discovered_with_final_configuration() {
+    for enabled in [false, true] {
+        let mut app = openrust::testing::TestApp::create(move |builder| {
+            builder
+                .with_config(load)
+                .with_migrations(MIGRATIONS)
+                .registered(move |app| {
+                    app.config()?
+                        .set("fixtures.install_compiled", json!(enabled))?;
+                    Ok(())
+                })
+                .with_compiled_seeders(|seeders, config| {
+                    seeders.discover("empty_fixture_package");
+                    if config.get("fixtures.install_compiled") == Some(json!(true)) {
+                        seeders
+                            .discover(env!("CARGO_CRATE_NAME"))
+                            .discover(env!("CARGO_CRATE_NAME"));
+                    }
+                })
+                .with_compiled_seeders(|seeders, _| {
+                    seeders.discover("another_empty_fixture_package");
+                })
+        })
+        .unwrap();
+        app.artisan(["migrate"]).await.assert_successful();
+        let result = app.artisan(["db:seed", "compiled_child"]).await;
+        if enabled {
+            result.assert_successful();
+            app.assert_database_count("test_records", 1).await.unwrap();
+        } else {
+            result.assert_exit_code(1);
+            assert!(result.stderr.contains("compiled_child"));
+            app.assert_database_count("test_records", 0).await.unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn configured_compiled_seeder_cannot_shadow_an_existing_class() {
+    use openrust::database::seeder::{Seeder, SeederContext, SeederEntry};
+
+    struct ExistingClass;
+
+    impl Seeder for ExistingClass {
+        fn run<'a>(
+            &'a self,
+            _: &'a mut SeederContext<'_>,
+        ) -> DatabaseFuture<'a, DatabaseResult<()>> {
+            panic!("冲突的播种器不应执行")
+        }
+    }
+
+    static CLASSES: &[SeederEntry] = &[SeederEntry::new("compiled_child", &ExistingClass)];
+    let root = tempfile::tempdir().unwrap();
+    let mut app = configure(root.path())
+        .with_seeders(CLASSES)
+        .with_compiled_seeders(|seeders, _| {
+            seeders.discover(env!("CARGO_CRATE_NAME"));
+        })
+        .create()
+        .unwrap();
+    let error = app.boot().await.unwrap_err();
+    let cause = std::error::Error::source(&error).unwrap().to_string();
+    assert!(cause.contains("compiled_child") && cause.contains("同名 Seeder 类冲突"));
+}

@@ -322,6 +322,19 @@ impl ApplicationBuilder {
         self
     }
 
+    /// 在服务提供者注册后使用最终配置发现编译期播种函数。
+    pub fn with_compiled_seeders(
+        self,
+        configure: impl FnOnce(&mut crate::database::Seeders, &dyn Repository) + Send + Sync + 'static,
+    ) -> Self {
+        self.registered(move |app| {
+            let mut seeders = crate::database::Seeders::default();
+            let config = app.configuration_repository()?;
+            configure(&mut seeders, config.as_ref());
+            seeders.install(app)
+        })
+    }
+
     /// Adds a compiled manifest of event listeners to application boot.
     pub fn with_events(mut self, manifest: crate::foundation::events::DiscoverEvents) -> Self {
         self.providers.push(Box::new(

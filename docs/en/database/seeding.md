@@ -102,6 +102,22 @@ Run the migrations for the required tables before seeding. Artisan runs compiled
 
 Artisan displays each compiled function and its elapsed time as it finishes. The command prints its completion message after the transaction commits. Use `migrate --seeder=initial_data` to run a named seeder after migration. If the seeder name is unknown, Artisan lists the registered names and rejects the command before applying migrations or dropping tables.
 
+### Configure function discovery {#compiled-seeder-discovery}
+
+`with_compiled_seeders` receives the final configuration after the providers register. Use it to discover functions in another linked crate or to select the crates from configuration. Calling `Seeders::discover` again with the same crate keeps one registration. Repeated builder callbacks add to the selection. The existing `with_seeders` call still accepts class entries.
+
+```rust
+use openrust::foundation::configuration::ApplicationBuilder;
+
+fn discover_fixtures(builder: ApplicationBuilder) -> ApplicationBuilder {
+    builder.with_compiled_seeders(|seeders, config| {
+        if config.get("app.env").is_some_and(|env| env == "testing") {
+            seeders.discover(env!("CARGO_CRATE_NAME"));
+        }
+    })
+}
+```
+
 ## Running Seeders
 
 Without a default compiled seeder, `db:seed` runs the `DatabaseSeeder` class. Specify a class with `--class` or the positional class argument. For a seeder generated as `Admin/CatalogSeeder`, use `--class='Admin\CatalogSeeder'`. Use `--database` to select a connection. Within the seeder, `Db` resolves that connection by default without changing other tasks' connection selection.

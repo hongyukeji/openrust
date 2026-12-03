@@ -44,6 +44,43 @@ pub(crate) fn compiled_seeder<S>(_: &S) -> Option<&'static __CompiledSeeder> {
         .find(|entry| (entry.path)() == path)
 }
 
+/// 配置可由 Artisan 按名称运行的编译期播种器。
+#[derive(Debug, Default)]
+pub struct Seeders {
+    crates: BTreeSet<String>,
+}
+
+impl Seeders {
+    /// 发现给定 crate 中使用 `#[seeder]` 登记的函数。同一 crate 只登记一次。
+    pub fn discover(&mut self, crate_name: &str) -> &mut Self {
+        self.crates.insert(crate_name.to_owned());
+        self
+    }
+
+    pub(crate) fn install(self, application: &Application) -> ProviderResult {
+        let container = application.container();
+        let previous = container
+            .bound::<CompiledSeeders>()
+            .then(|| container.make::<CompiledSeeders>())
+            .transpose()?;
+        let crates = self
+            .crates
+            .iter()
+            .map(String::as_str)
+            .chain(
+                previous
+                    .iter()
+                    .flat_map(|seeders| seeders.named.values().map(|entry| entry.crate_name)),
+            )
+            .collect::<Vec<_>>();
+        let legacy = container.make::<SeederRegistry>()?;
+        if let Some(compiled) = CompiledSeeders::discover(&crates, legacy.0)? {
+            container.instance(Arc::new(compiled))?;
+        }
+        Ok(())
+    }
+}
+
 pub(crate) struct CompiledSeeders {
     named: BTreeMap<&'static str, &'static __CompiledSeeder>,
     default: Option<&'static __CompiledSeeder>,
@@ -58,18 +95,28 @@ impl CompiledSeeders {
             named: BTreeMap::new(),
             default: None,
         };
-        for entry in inventory::iter::<__CompiledSeeder> {
-            if !crates.contains(&entry.crate_name) {
-                continue;
+        let mut entries: Vec<_> = inventory::iter::<__CompiledSeeder>
+            .into_iter()
+            .filter(|entry| crates.contains(&entry.crate_name))
+            .collect();
+        entries.sort_unstable_by_key(|entry| (entry.path)());
+        for entry in entries {
+            if let Some(previous) = result.named.insert(entry.name, entry) {
+                return Err(std::io::Error::other(format!(
+                    "播种函数 {:?} 同时由 {} 和 {} 登记",
+                    entry.name,
+                    (previous.path)(),
+                    (entry.path)()
+                )));
             }
-            if result.named.insert(entry.name, entry).is_some()
-                || legacy
-                    .iter()
-                    .any(|previous| normalize(previous.name) == entry.name)
+            if legacy
+                .iter()
+                .any(|previous| normalize(previous.name) == entry.name)
             {
                 return Err(std::io::Error::other(format!(
-                    "播种函数 {:?} 重复登记",
-                    entry.name
+                    "播种函数 {:?} 与已登记的同名 Seeder 类冲突：{}",
+                    entry.name,
+                    (entry.path)()
                 )));
             }
             if entry.default
@@ -77,7 +124,8 @@ impl CompiledSeeders {
             {
                 return Err(std::io::Error::other(format!(
                     "默认播种函数重复登记：{} 和 {}",
-                    first.name, entry.name
+                    (first.path)(),
+                    (entry.path)()
                 )));
             }
         }
