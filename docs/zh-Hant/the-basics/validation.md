@@ -239,7 +239,7 @@ struct EditProfile {
 
 ### 轉換輸入欄位 {#transforming-input-fields}
 
-在具體的 `#[openrust::input]` 結構體欄位上宣告 `#[transform(lowercase)]` 或 `#[transform(uppercase)]`。大小寫轉換依循 Unicode，可用於字串，以及選用值、清單、集合和映射值中的字串。映射鍵保留原值。
+在 `#[openrust::input]` 或 `#[openrust::query]` 結構體欄位上宣告 `#[transform(lowercase)]` 或 `#[transform(uppercase)]`。大小寫轉換依循 Unicode，可用於字串，以及選用值、清單、集合和映射值中的字串。映射鍵保留原值。泛型欄位的型別支援 `TransformText` 時，也可使用相同宣告。
 
 ```rust
 #[openrust::input]

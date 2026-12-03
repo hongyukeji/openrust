@@ -14,7 +14,7 @@ use openrust::{
     },
     prelude::*,
     testing::TestApp,
-    validation::Rule,
+    validation::{Query, Rule},
 };
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -131,11 +131,68 @@ async fn confirmation_of_a_transformed_field_uses_the_same_normalization() {
         .assert_json_path("codes", &json!(["BR"]));
 }
 
+#[openrust::input]
+#[derive(Serialize)]
+#[validate(anyone)]
+struct GenericCase<T>
+where
+    T: openrust::validation::TransformText + Serialize,
+{
+    #[transform(uppercase)]
+    #[validate(required, confirmed)]
+    value: T,
+    #[serde(default)]
+    children: Vec<GenericCase<T>>,
+}
+
+#[openrust::query]
+#[serde(bound(deserialize = "T: serde::Deserialize<'de>"))]
+struct SearchFilters<T>
+where
+    T: openrust::validation::TransformText + Serialize,
+{
+    #[transform(lowercase)]
+    query: T,
+}
+
+async fn generic_case(Valid(input): Valid<GenericCase<String>>) -> Json<Value> {
+    Json(json!(input))
+}
+
+async fn search_query(Query(input): Query<SearchFilters<String>>) -> Json<Value> {
+    Json(json!({"query":input.query}))
+}
+
+#[tokio::test]
+async fn generic_transform_types_bind_in_real_request_consumers() {
+    let mut app = TestApp::create(build).unwrap();
+    let submit = http::Request::post("/api/generic-confirm")
+        .header("content-type", "application/json")
+        .header("accept", "application/json")
+        .body(openrust::http::Body::from(
+            r#"{"value":"Öa","value_confirmation":"öA","children":[{"value":"ßb","value_confirmation":"SSB"}]}"#,
+        ))
+        .unwrap();
+    app.call(submit)
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("value", &json!("ÖA"))
+        .assert_json_path("children.0.value", &json!("SSB"));
+    app.get("/api/search-query?query=OPEN")
+        .await
+        .unwrap()
+        .assert_ok()
+        .assert_json_path("query", &json!("open"));
+}
+
 fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/register", register)?;
     router.post("/preview", parse)?;
     router.post("/batch", raw)?;
     router.post("/confirm", confirm)?;
+    router.post("/generic-confirm", generic_case)?;
+    router.get("/search-query", search_query)?;
     Ok(())
 }
 
@@ -268,6 +325,30 @@ async fn field_transforms_run_before_rules_and_decoding_consumers() {
     )
     .await;
     assert!(rejected["errors"]["email"].is_array());
+
+    let generic = post(
+        address,
+        "/api/generic-confirm",
+        media,
+        r#"{"value":"Öa","value_confirmation":"öA","children":[{"value":"ßb","value_confirmation":"SSB"}]}"#,
+        200,
+    )
+    .await;
+    assert_eq!(
+        generic,
+        json!({"value": "ÖA", "children": [{"value": "SSB", "children": []}]})
+    );
+    let query = reqwest::Client::new()
+        .get(format!("http://{address}/api/search-query?query=OPEN"))
+        .header("accept", "application/json")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(query.status(), 200);
+    assert_eq!(
+        query.json::<Value>().await.unwrap(),
+        json!({"query":"open"})
+    );
 
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

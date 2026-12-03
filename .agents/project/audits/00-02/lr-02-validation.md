@@ -491,3 +491,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。父快照用真实 TCP 复现回跳�
 固定教程在 `#[transform(...)]` 与 `#[validate(confirmed)]` 同时使用时，将确认值按字段类型解码并套用同一转换。OpenRust 继续复用类型化数据投影和已提交参数名，不修改请求输入。确认值在规则内部解析，支持字符串、可选字符串新类型与集合，集合比较不依赖迭代顺序。输入别名仍通过规范字段名寻找确认值。未带声明转换的规则保持既有严格比较。动态规则、嵌套无序集合及不具备 Serde 投影的自定义类型仍按剩余公开契约跟踪。 [固定转换确认实现](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/validation/decoded.rs#L347) [固定教程消费者](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/tests/validation_transforms.rs#L176)
 
 macOS ARM64、Rust 1.95.0、锁定依赖。父快照对仅大小写不同的确认值返回 422。修复后 JSON 及 URL 编码表单、字段别名、Unicode、新类型无序集合去重和真正不同的确认值均通过。默认消费者 35 项通过，含实际 SQLite 排序规则下的 HTTP 验证、类型化 Query／声明规则和旧输入边界。实际二进制 Artisan 读取路由列表和执行三语文档示例 3 项，Inertia＋Sanctum 组合 7 项通过。追加 TCP 验证确认成功与失败，分别在默认和可选组合复验；三语站点锚点与 12 项浏览器检查通过。定向框架 Clippy（既有三个 lint 排除）和宏包全目标严格 Clippy 通过。具体默认和可选组合日志保留于 `target/tmp/lr02-transformed-confirmation/`。
+
+## 泛型输入与查询字段转换
+
+沿用固定版将大小写转换应用于已解码类型值的机制。本框架继续使用已有 Serde 远程定义，在泛型结构体上共用源类型参数、解码范围和字段类型约束。泛型 `#[input]`、`#[query]` 与同名属性共用入口，声明式确认从实际字段类型解码。当前支持的类型由 `TransformText` 约定，原始输入保持。复杂自定义容器反序列化、独立派生值投影、`Sometimes` 的组合及动态确认另项跟踪。 [固定类型化转换宏](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/macros/validation/src/validation/mod.rs)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。旧快照拒绝泛型输入和查询两个公开声明。最终真实 TCP 验证带 Unicode、确认值和默认列表的递归泛型输入，以及显式 Serde 反序列化约束的类型化查询。默认 36 项消费者通过，含既有 SQLite 转换和验证 HTTP。实际 Artisan 路由清单及三语文档例子 3 项通过，Inertia＋Sanctum 组合 8 项通过，框架定向 Clippy（沿用三个既有 lint 排除）、宏包全目标严格 Clippy、三语站点锚点及 12 项浏览器检查通过。功能组合证据与命令日志保存在 `target/tmp/lr02-generic-input-transforms/`。

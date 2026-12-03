@@ -222,13 +222,24 @@ fn expand_transformed_input(
     serde_crate: Option<TokenStream>,
     transforms: Vec<TokenStream>,
 ) -> syn::Result<TokenStream> {
-    if !input.generics.params.is_empty() {
-        return Err(Error::new_spanned(
-            &input.generics,
-            "当前字段转换需要具体输入类型",
-        ));
-    }
     let name = &input.ident;
+    let source_generics = &input.generics;
+    let (_, type_generics, source_where) = source_generics.split_for_impl();
+    let (bounds, serde_bound) = transformed_input_bounds(&input)?;
+    let mut decoder_generics = source_generics.clone();
+    decoder_generics.params.insert(0, parse_quote!('de));
+    decoder_generics
+        .make_where_clause()
+        .predicates
+        .extend(bounds);
+    for parameter in source_generics.lifetimes() {
+        let lifetime = &parameter.lifetime;
+        decoder_generics
+            .make_where_clause()
+            .predicates
+            .push(parse_quote!('de: #lifetime));
+    }
+    let (decoder_impl, _, decoder_where) = decoder_generics.split_for_impl();
     let remote = LitStr::new(&name.to_string(), name.span());
     let container_serde = input
         .attrs
@@ -255,9 +266,12 @@ fn expand_transformed_input(
             #serde_crate
             #[serde(remote = #remote)]
             #(#container_serde)*
-            struct __InputDefinition #fields
+            #serde_bound
+            struct __InputDefinition #source_generics #source_where #fields
 
-            impl<'de> ::openrust::validation::__private::serde::Deserialize<'de> for #name {
+            impl #decoder_impl ::openrust::validation::__private::serde::Deserialize<'de>
+                for #name #type_generics #decoder_where
+            {
                 fn deserialize<D>(deserializer: D) -> ::core::result::Result<Self, D::Error>
                 where
                     D: ::openrust::validation::__private::serde::Deserializer<'de>,
@@ -269,6 +283,113 @@ fn expand_transformed_input(
             }
         };
     })
+}
+
+fn transformed_input_bounds(
+    input: &ItemStruct,
+) -> syn::Result<(Vec<syn::WherePredicate>, Option<TokenStream>)> {
+    if input.generics.params.is_empty() {
+        return Ok((Vec::new(), None));
+    }
+    let container = serde_attributes(&input.attrs)?;
+    let explicit = deserialize_bound(&container)?;
+    let mut inferred = Vec::new();
+    let mut fields = Vec::new();
+    if explicit.is_none() && has_bare_default(&container) {
+        let name = &input.ident;
+        let (_, arguments, _) = input.generics.split_for_impl();
+        inferred.push(parse_quote!(#name #arguments: ::core::default::Default));
+    }
+    for field in &input.fields {
+        let ty = &field.ty;
+        let attrs = serde_attributes(&field.attrs)?;
+        let bound = deserialize_bound(&attrs)?;
+        if bound.is_none() && explicit.is_none() {
+            let skip = attrs.iter().any(|attr| {
+                attr.path().is_ident("skip") || attr.path().is_ident("skip_deserializing")
+            });
+            let custom = attrs.iter().any(|attr| {
+                attr.path().is_ident("deserialize_with") || attr.path().is_ident("with")
+            });
+            if !skip && !custom {
+                let name = &input.ident;
+                let receiver = syn::Ident::new("Self", name.span());
+                if mentions_generic(quote!(#ty), &[name, &receiver]) {
+                    // 递归字段由本实现解码，只从其类型参数引入约束。
+                    for parameter in input.generics.type_params() {
+                        let name = &parameter.ident;
+                        if mentions_generic(quote!(#ty), &[name]) {
+                            inferred.push(parse_quote!(
+                                #name: ::openrust::validation::__private::serde::Deserialize<'de>
+                            ));
+                        }
+                    }
+                } else {
+                    inferred.push(parse_quote!(
+                        #ty: ::openrust::validation::__private::serde::Deserialize<'de>
+                    ));
+                }
+            }
+            if has_bare_default(&attrs)
+                || (skip && !attrs.iter().any(|attr| attr.path().is_ident("default")))
+            {
+                inferred.push(parse_quote!(#ty: ::core::default::Default));
+            }
+        }
+        fields.extend(bound.into_iter().flatten());
+    }
+    let serde_bound = explicit.is_none().then(|| {
+        let bounds = LitStr::new(&quote!(#(#inferred),*).to_string(), input.ident.span());
+        quote!(#[serde(bound(deserialize = #bounds))])
+    });
+    fields.extend(explicit.unwrap_or(inferred));
+    for field in &input.fields {
+        if field
+            .attrs
+            .iter()
+            .any(|attr| attr.path().is_ident("__openrust_transform"))
+        {
+            let ty = &field.ty;
+            fields.push(parse_quote!(#ty: ::openrust::validation::TransformText));
+        }
+    }
+    Ok((fields, serde_bound))
+}
+
+fn has_bare_default(attrs: &[Meta]) -> bool {
+    attrs
+        .iter()
+        .any(|attr| matches!(attr, Meta::Path(path) if path.is_ident("default")))
+}
+
+fn deserialize_bound(attrs: &[Meta]) -> syn::Result<Option<Vec<syn::WherePredicate>>> {
+    for attribute in attrs.iter().filter(|attr| attr.path().is_ident("bound")) {
+        let bound = match attribute {
+            Meta::NameValue(bound) => bound.value.clone(),
+            Meta::List(bound) => {
+                let options =
+                    bound.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)?;
+                let Some(Meta::NameValue(deserialize)) = options
+                    .into_iter()
+                    .find(|option| option.path().is_ident("deserialize"))
+                else {
+                    continue;
+                };
+                deserialize.value
+            }
+            _ => return Err(Error::new_spanned(attribute, "serde bound 需要字符串")),
+        };
+        let Expr::Lit(bound) = bound else {
+            return Err(Error::new_spanned(bound, "serde bound 需要字符串"));
+        };
+        let Lit::Str(bound) = bound.lit else {
+            return Err(Error::new_spanned(bound, "serde bound 需要字符串"));
+        };
+        return bound
+            .parse_with(Punctuated::<syn::WherePredicate, Token![,]>::parse_terminated)
+            .map(|bounds| Some(bounds.into_iter().collect()));
+    }
+    Ok(None)
 }
 
 pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
@@ -437,6 +558,13 @@ pub(super) fn expand(input: DeriveInput) -> syn::Result<TokenStream> {
                 } else if meta.path.is_ident("confirmed")
                     && let Some(transform) = &transform
                 {
+                    if mentions_generic(type_tokens.clone(), &generic_names) {
+                        generics.make_where_clause().predicates.push(parse_quote!(
+                            #ty: ::openrust::validation::__private::serde::de::DeserializeOwned
+                                + ::openrust::validation::TransformText
+                                + ::openrust::validation::__private::Serialize
+                        ));
+                    }
                     declared.push(quote! {{
                         use ::openrust::validation::__private::{
                             ConfirmationCollection as _, ConfirmationRule as _, FieldInput,

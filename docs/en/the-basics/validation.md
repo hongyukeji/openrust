@@ -239,7 +239,7 @@ A submitted null in `Sometimes<Option<T>>` is `Present(None)`. Use `is_missing()
 
 ### Transforming input fields {#transforming-input-fields}
 
-On a field of a concrete `#[openrust::input]` struct, declare `#[transform(lowercase)]` or `#[transform(uppercase)]`. Casing follows Unicode. The transformation applies to strings, including strings in optional values, lists, sets and map values. Map keys retain their original values.
+On a field of an `#[openrust::input]` or `#[openrust::query]` struct, declare `#[transform(lowercase)]` or `#[transform(uppercase)]`. Casing follows Unicode. The transformation applies to strings, including strings in optional values, lists, sets and map values. Map keys retain their original values. Generic fields use the same attribute when the field type supports `TransformText`.
 
 ```rust
 #[openrust::input]
