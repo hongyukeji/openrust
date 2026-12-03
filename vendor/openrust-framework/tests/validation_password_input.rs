@@ -8,7 +8,7 @@ use openrust::{
     http::{HttpError, HttpFuture, Request, Response, StatusCode},
     routing::RedirectOptions,
     support::facades::{Hash, Redirect, Route, Validator},
-    validation::{Data, PasswordRule, Rule, Rules, Valid},
+    validation::{Data, PasswordRule, Rule, Rules, Valid, ValidatesRequest},
 };
 use serde_json::{Value, json};
 
@@ -125,6 +125,47 @@ fn dynamic_update(request: &mut Request) -> HttpFuture<'_, Result<Response, Http
     })
 }
 
+#[openrust::input]
+struct RecoveryInput {
+    quantity: u32,
+    access: Option<String>,
+    mode: String,
+}
+
+impl ValidatesRequest for RecoveryInput {
+    async fn authorize(_: &mut Request) -> Result<bool, HttpError> {
+        Ok(true)
+    }
+
+    async fn fluent_rules(&self, _: &mut Request, rules: Rules) -> Result<Rules, HttpError> {
+        if self.mode == "service-error" {
+            return Err(openrust::http::abort(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "rules unavailable",
+                Default::default(),
+            ));
+        }
+        if self.mode == "protected" {
+            Ok(rules
+                .field("access", [Rule::password()])
+                .alias("access", "alias_access")
+                .field("computed", [Rule::required()]))
+        } else {
+            Ok(rules)
+        }
+    }
+}
+
+async fn recovery(input: Valid<RecoveryInput>) -> Result<Response, HttpError> {
+    let RecoveryInput {
+        quantity, access, ..
+    } = input.into_inner();
+    Response::json(
+        StatusCode::OK,
+        json!({"quantity": quantity, "has_access": access.is_some()}),
+    )
+}
+
 fn mark_accepted(response: Response) -> Response {
     response.header(
         http::HeaderName::from_static("x-validator-accepted"),
@@ -191,6 +232,7 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
                     Route::get("/form", form)?;
                     Route::post("/update/{mode}", update)?;
                     Route::post("/dynamic/{mode}", dynamic_update)?;
+                    Route::post("/typed-recovery", recovery)?;
                     Ok(())
                 })
                 .api(|| {
@@ -372,6 +414,116 @@ async fn typed_passwords_reach_hashing_and_never_enter_old_input() {
             assert_eq!(old, &dynamic);
         }
     }
+
+    for (body, status, hide_secret) in [
+        (
+            json!({"quantity":"invalid","alias_access":"fixture-value",
+               "alias_access_confirmation":"fixture-value","mode":"protected"}),
+            302,
+            true,
+        ),
+        (
+            json!({"alias_access":"fixture-value",
+               "alias_access_confirmation":"fixture-value","mode":"protected"}),
+            302,
+            true,
+        ),
+        (
+            json!({"quantity":"invalid","alias_access":"fixture-value","mode":"plain"}),
+            302,
+            false,
+        ),
+        (
+            json!({"quantity":"invalid","mode":"service-error"}),
+            302,
+            false,
+        ),
+        (json!({"quantity":5,"mode":"service-error"}), 503, false),
+    ] {
+        let (cookie, form) = get_form(&client, &base, None).await;
+        let response = client
+            .post(format!("{base}/typed-recovery"))
+            .header("accept", "text/html")
+            .header("referer", format!("{base}/form"))
+            .header("cookie", &cookie)
+            .header("x-csrf-token", form["token"].as_str().unwrap())
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), status);
+        if status == 302 {
+            let cookie = session_cookie(&response);
+            let (_, form) = get_form(&client, &base, Some(&cookie)).await;
+            let old = form["old"].as_object().unwrap();
+            assert_eq!(old.get("mode"), body.get("mode"));
+            assert_eq!(old.get("quantity"), body.get("quantity"));
+            if body["alias_access"].is_string() {
+                assert_eq!(old.contains_key("alias_access"), !hide_secret);
+            }
+            if hide_secret {
+                assert!(!old.contains_key("alias_access_confirmation"));
+            }
+        }
+    }
+
+    let (cookie, form) = get_form(&client, &base, None).await;
+    let response = client
+        .post(format!("{base}/typed-recovery"))
+        .header("accept", "text/html")
+        .header("referer", format!("{base}/form"))
+        .header("cookie", &cookie)
+        .header("x-csrf-token", form["token"].as_str().unwrap())
+        .form(&[
+            ("quantity", "invalid"),
+            ("mode", "protected"),
+            ("alias_access", "fixture-value"),
+            ("alias_access_confirmation", "fixture-value"),
+        ])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FOUND);
+    let cookie = session_cookie(&response);
+    let (_, form) = get_form(&client, &base, Some(&cookie)).await;
+    assert_eq!(
+        form["old"],
+        json!({"quantity":"invalid","mode":"protected"})
+    );
+
+    let (cookie, form) = get_form(&client, &base, None).await;
+    let endpoint = format!("{base}/typed-recovery");
+    let submit_json = |input: Value| {
+        client
+            .post(&endpoint)
+            .header("accept", "application/json")
+            .header("cookie", &cookie)
+            .header("x-csrf-token", form["token"].as_str().unwrap())
+            .json(&input)
+    };
+    let response = submit_json(json!({"quantity":"invalid","mode":"protected"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let invalid = response.json::<Value>().await.unwrap();
+    assert_eq!(
+        invalid["errors"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .collect::<Vec<_>>(),
+        ["quantity"]
+    );
+    let response = submit_json(json!({"quantity":5,"mode":"protected","computed":"yes"}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.json::<Value>().await.unwrap(),
+        json!({"quantity":5,"has_access":false})
+    );
 
     server.abort();
     assert!(server.await.unwrap_err().is_cancelled());

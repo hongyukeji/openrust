@@ -10,6 +10,7 @@ mod database_request;
 mod date_rules;
 mod declared;
 mod decode_probe;
+mod decode_recovery;
 pub(crate) mod decoded_input;
 mod email_address;
 mod extensions;

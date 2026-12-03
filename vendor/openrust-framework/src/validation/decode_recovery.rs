@@ -1,0 +1,108 @@
+use std::collections::HashSet;
+
+use serde::de::DeserializeOwned;
+use serde_json::{Map, Value};
+
+use super::{
+    Data, Validate,
+    decoded_input::{DecodeFailure, decode_input},
+};
+
+// 补齐普通字段的替代值时，限制整棵输入树的累计重读成本。
+const MAX_READS: usize = 256;
+const MAX_READ_BYTES: usize = 32 * 1024 * 1024;
+
+pub(super) fn recover<T: DeserializeOwned + Validate>(
+    data: &Data,
+    json: bool,
+    first: &DecodeFailure,
+) -> Option<T> {
+    if first.path().is_empty() {
+        return None;
+    }
+    let mut reads = (MAX_READ_BYTES / input_cost(data.as_value())).min(MAX_READS);
+    let mut input = data.as_value().clone();
+    let mut path = first.path().to_vec();
+    let mut replaced = HashSet::new();
+    while replaced.insert(path.clone()) {
+        let mut next_path = None;
+        for value in candidates() {
+            reads = reads.checked_sub(1)?;
+            set(&mut input, &path, value)?;
+            match decode_input::<T>(&input, json, Some(data.uploaded_files())) {
+                Ok(input) => return Some(input),
+                Err(next) if next.path().is_empty() => continue,
+                Err(next) if !next.matches_path(&path) => {
+                    next_path = Some(next.path().to_vec());
+                    break;
+                }
+                Err(_) => {}
+            }
+        }
+        path = next_path?;
+    }
+    None
+}
+
+fn candidates() -> impl Iterator<Item = Value> {
+    // 按输入类型提供零值，包括固定基线使用的日期、标识符和地址。
+    [
+        Value::Null,
+        Value::from(0),
+        Value::from(false),
+        Value::Array(Vec::new()),
+        Value::Object(Map::new()),
+        Value::from(1),
+    ]
+    .into_iter()
+    .chain(
+        [
+            "",
+            "0",
+            "1970-01-01",
+            "1970-01-01T00:00:00Z",
+            "00:00:00",
+            "1970-01-01T00:00:00",
+            "00000000-0000-0000-0000-000000000000",
+            "00000000000000000000000000",
+            "0.0.0.0",
+            "::",
+            "PT0S",
+        ]
+        .into_iter()
+        .map(Value::from),
+    )
+}
+
+fn set(input: &mut Value, path: &[String], value: Value) -> Option<()> {
+    let (field, parent) = path.split_last()?;
+    let mut input = input;
+    for part in parent {
+        input = match input {
+            Value::Object(fields) => fields.get_mut(part)?,
+            Value::Array(items) => items.get_mut(part.parse::<usize>().ok()?)?,
+            _ => return None,
+        };
+    }
+    match input {
+        Value::Object(fields) => {
+            fields.insert(field.clone(), value);
+        }
+        Value::Array(items) => *items.get_mut(field.parse::<usize>().ok()?)? = value,
+        _ => return None,
+    }
+    Some(())
+}
+
+fn input_cost(input: &Value) -> usize {
+    let children = match input {
+        Value::Object(fields) => fields
+            .iter()
+            .map(|(key, child)| key.len() + input_cost(child))
+            .sum(),
+        Value::Array(items) => items.iter().map(input_cost).sum(),
+        Value::String(value) => value.len(),
+        _ => 0,
+    };
+    std::mem::size_of::<Value>() + children
+}

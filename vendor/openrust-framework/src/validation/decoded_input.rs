@@ -41,6 +41,10 @@ pub(super) struct DecodeFailure {
 }
 
 impl DecodeFailure {
+    pub(super) fn path(&self) -> &[String] {
+        &self.path
+    }
+
     pub(super) fn missing_field(name: &str) -> Self {
         Self {
             path: vec![name.to_owned()],

@@ -14,7 +14,7 @@ use crate::{
 
 use super::{
     Data, RuleSet, Rules, Validate, ValidationError, ValidationException, ValidationFuture,
-    decode_probe::InputProbe, decoded_input, submitted_form,
+    decode_probe::InputProbe, decode_recovery, decoded_input, submitted_form,
 };
 
 /// 声明哪些请求可以提交当前输入，及需要根据请求追加的规则。
@@ -161,6 +161,7 @@ impl Request {
                 Ok(input)
             }
             Err(failure) => {
+                let partial = decode_recovery::recover::<T>(&data, json, &failure);
                 let failures = InputProbe::collect::<T>(
                     data.as_value(),
                     json,
@@ -168,6 +169,13 @@ impl Request {
                     Some(data.uploaded_files()),
                 );
                 data.normalize_aliases::<T>();
+                // 替代值只用于识别敏感字段，验证仍使用声明规则和原始输入。
+                if let Some(partial) = partial
+                    && let Ok(rules) = partial.fluent_rules(self, declared.clone().into()).await
+                    && let Ok(rules) = RuleSet::try_from(rules)
+                {
+                    let _ = super::secret_paths::remember_rule_secrets(self, &rules, &data);
+                }
                 let mut validator = Validator::make(data, declared)?;
                 let mut errors = match run_validator(self, &mut validator, &form).await {
                     Ok(()) => MessageBag::default(),

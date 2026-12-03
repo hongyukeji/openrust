@@ -1791,6 +1791,8 @@ Register a typed `PasswordRule` with `with_services` to set the default for `#[v
 
 Use `hash::Password` for a password field. It reads a string, redacts its debug output and can be passed directly to the hash facade. Typed validation accepts at most 72 UTF-8 bytes. For old input, password and confirmation values are omitted after typed request validation or parsing, including values under submitted aliases and nested collection keys.
 
+When typed decoding fails, the framework can reconstruct a temporary value using placeholders for failed fields. If it can build that value, it calls `ValidatesRequest::fluent_rules` to discover password paths, including aliases and confirmation fields. The original input still fails decoding and uses the declared rules. The hook's validation rules and errors do not override that failure. Declare sensitive fields with `hash::Password` or a static password rule when redaction must apply even to inputs that cannot be reconstructed.
+
 Password rules resolved by the request validator also protect their submitted values when old input is flashed. Their confirmation fields and declared aliases are omitted, including when the validator stops on an earlier field.
 
 ```rust
