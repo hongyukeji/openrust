@@ -83,6 +83,45 @@ pub fn directory(users: LengthAwarePaginator<String>) -> Page {
 }
 ```
 
+## 实时属性 {#live-props}
+
+使用 `inertia::on(&event)` 订阅事件声明的所有频道，采用实际广播使用的事件名。无需构造事件即可指定频道时，实现 `BroadcastName` 并使用 `on_channel`。广播该事件时使用同一固定名称。本地开发时，配置 Reverb 广播连接并运行 `./artisan reverb:start`。在前端客户端配置订阅，收到事件后请求局部重载。
+
+```rust
+use openrust::{
+    contracts::{broadcasting::ShouldBroadcast, events::Event},
+    broadcasting::BroadcastChannel,
+    http::HttpError,
+    inertia::{self, BroadcastName, Page, props},
+};
+
+pub struct OrderUpdated;
+
+impl Event for OrderUpdated {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+}
+
+impl ShouldBroadcast for OrderUpdated {
+    fn broadcast_on(&self) -> Vec<BroadcastChannel> {
+        vec!["orders".into()]
+    }
+}
+
+impl BroadcastName for OrderUpdated {
+    const NAME: &'static str = "OrderUpdated";
+}
+
+pub fn orders() -> Result<Page, HttpError> {
+    Ok(inertia::render("Orders/Show", props! {
+        order => inertia::live("shipped", inertia::on(&OrderUpdated)?),
+        metrics => inertia::lazy(|| async { 42 })
+            .live(inertia::on_channel::<OrderUpdated>("orders")),
+    }))
+}
+```
+
 ## 验证错误 {#validation-errors}
 
 表单请求使用现有 Web 验证流程。验证失败重定向后，错误进入 Inertia 页面属性 `errors`。`X-Inertia-Error-Bag` 可为默认错误包指定作用域，具名表单错误包保留原名称。默认每个字段返回第一条消息。在 `Middleware::configure` 中调用 `config.all_errors(true)` 可返回全部消息。

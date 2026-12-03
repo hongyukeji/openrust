@@ -83,6 +83,45 @@ pub fn directory(users: LengthAwarePaginator<String>) -> Page {
 }
 ```
 
+## Live props {#live-props}
+
+Use `inertia::on(&event)` to subscribe to all channels declared by an event, including its runtime broadcast name. To select a channel without constructing an event, implement `BroadcastName` and use `on_channel`. Use the same fixed name when broadcasting the event. For local development, configure the Reverb broadcast connection and run `./artisan reverb:start`. Configure your frontend client to subscribe and request a partial reload when the event arrives.
+
+```rust
+use openrust::{
+    contracts::{broadcasting::ShouldBroadcast, events::Event},
+    broadcasting::BroadcastChannel,
+    http::HttpError,
+    inertia::{self, BroadcastName, Page, props},
+};
+
+pub struct OrderUpdated;
+
+impl Event for OrderUpdated {
+    fn name(&self) -> &str {
+        Self::NAME
+    }
+}
+
+impl ShouldBroadcast for OrderUpdated {
+    fn broadcast_on(&self) -> Vec<BroadcastChannel> {
+        vec!["orders".into()]
+    }
+}
+
+impl BroadcastName for OrderUpdated {
+    const NAME: &'static str = "OrderUpdated";
+}
+
+pub fn orders() -> Result<Page, HttpError> {
+    Ok(inertia::render("Orders/Show", props! {
+        order => inertia::live("shipped", inertia::on(&OrderUpdated)?),
+        metrics => inertia::lazy(|| async { 42 })
+            .live(inertia::on_channel::<OrderUpdated>("orders")),
+    }))
+}
+```
+
 ## Validation errors {#validation-errors}
 
 Use the normal Web validation pipeline for form requests. Redirected validation errors become the Inertia page’s `errors` prop. Incoming `X-Inertia-Error-Bag` can scope the default bag, and named form bags retain their names. The default sends the first message per field. Use `config.all_errors(true)` in `Middleware::configure` to receive every message.

@@ -281,3 +281,9 @@ macOS ARM64、Rust 1.95.0。专项 2 项、Inertia 和 Sanctum 组合 7 项、�
 固定上游以 `scroll`／`scroll_with` 附加导航和合并元数据。通过 `ProvidesScrollMetadata` 接入原生 `LengthAwarePaginator`、`Paginator` 和 `CursorPaginator`。页码来自原分页器，游标沿用原生编码。原生游标编码可失败，通过新增的可失败元数据入口让错误走属性异常响应。已有第三方分页器的无错误 trait 实现继续有效。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。滚动专项 2 项和 Sanctum 组合 4 项通过，包含当前游标、前后页、自定义参数和追加／前插元数据，以及超限游标失败。真实 TCP 的局部页用实际分页器返回合并元数据，已有表单、探活和异常路径继续通过，SIGINT 退出 0。真实 Artisan 三语示例 3 项通过。关闭功能的 SQLite 分页及实际 TCP 回归在分页夹具显式配置 `app.locale` 后通过，首轮失败原因为翻译服务要求该字段。范围格式、定向 Clippy（沿用基线三类排除）、三语锚点及 12 项文档浏览器检查通过。日志在 `target/tmp/lr02-inertia-scroll/`。MySQL／PostgreSQL 分页未在本批重跑。
+
+## Inertia 实时属性
+
+对照固定实时属性文档及 `on`／`on_channel`。复用实际广播事件的频道和别名。公共、私有和成员频道共享原生类型，协议元数据以频道类型区分访问权限，频道名称保持原始名称。`on_channel` 使用公开 `BroadcastName` 得到静态名称，避免从可能与实际广播不一致的 Rust 类型名推断。运行期别名使用 `on(&event)`。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。原生内核通过公共、私有、成员频道、别名、空频道失败、静态名称及限频元数据。实际 `main` 与 `main artisan reverb:start` 在独立回环端口运行。独立 WebSocket 消费者按真实页面元数据订阅公共频道，HTTP 触发应用事件，经原生广播收到相同频道和事件名，随后实际局部重载仅返回目标属性。两个进程 SIGINT 退出 0。Artisan 执行三语示例 3 项，Inertia＋Sanctum 组合 5 项，范围格式、定向 Clippy（基线三类排除）、三语三个锚点和 12 项文档浏览器检查通过。证据在 `target/tmp/lr02-inertia-live/`。本批未引入 SPA SDK，正式浏览器自动订阅及私有／成员授权集成留在对应扩展组合验收。
