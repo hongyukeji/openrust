@@ -39,6 +39,33 @@ Put `{!! $inertia_head !!}` in the document head and `{!! $inertia !!}` in the b
 
 The root Blade layout uses the active Web request, including query parameters and flashed input. Use `@csrf` when the layout includes a regular HTML form.
 
+## Direct pages and prop modifiers {#page-props}
+
+Use `Router::inertia` for GET and HEAD pages that need only shared props. To control how props are included, use `always` for every response, `once` for a value the client can reuse, and `deep_merge` for a nested value that should merge on partial reloads. Use `null` to send an explicit null.
+
+```rust
+use openrust::{
+    inertia::{self, Page, props},
+    routing::{Router, RoutingError},
+};
+
+pub fn extra_pages(router: &mut Router) -> Result<(), RoutingError> {
+    let middleware = inertia::middleware(Pages);
+    router.inertia("/about", "Pages/About")?.middleware(middleware.clone());
+    router.get("/dashboard", dashboard)?.middleware(middleware);
+    Ok(())
+}
+
+async fn dashboard() -> Page {
+    inertia::render("Pages/Dashboard", props! {
+        alerts => inertia::always(5),
+        name => inertia::once(|| async { "Ada" }),
+        layout => inertia::deep_merge(serde_json::json!({"columns": 2})),
+        note => inertia::null(),
+    })
+}
+```
+
 ## Validation errors {#validation-errors}
 
 Use the normal Web validation pipeline for form requests. Redirected validation errors become the Inertia page’s `errors` prop. Incoming `X-Inertia-Error-Bag` can scope the default bag, and named form bags retain their names. The default sends the first message per field. Use `config.all_errors(true)` in `Middleware::configure` to receive every message.

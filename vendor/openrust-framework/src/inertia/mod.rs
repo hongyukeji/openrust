@@ -18,8 +18,8 @@ use ::inertia::{
 };
 
 pub use ::inertia::{
-    Config, IntoProp, IntoProps, Page as PageObject, Prop, Props, ValidationErrors, always, defer,
-    lazy, merge, optional, props, testing::AssertablePage, try_lazy,
+    Config, IntoProp, IntoProps, Page as PageObject, Prop, Props, ValidationErrors, always,
+    deep_merge, defer, lazy, merge, null, once, optional, props, testing::AssertablePage, try_lazy,
 };
 
 use crate::{

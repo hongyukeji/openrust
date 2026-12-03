@@ -272,7 +272,7 @@ impl Router {
                         action: route
                             .controller_action
                             .as_deref()
-                            .unwrap_or(route.action)
+                            .unwrap_or(route.action.as_ref())
                             .to_owned(),
                         path: format!("{file}:{}", route.definition.line()),
                         vendor,
@@ -399,6 +399,17 @@ impl Router {
         self.get(uri, super::ViewController::new(view, options))
     }
 
+    /// 注册仅接收共享属性的 Inertia 页面，接受 GET 和 HEAD。
+    #[cfg(feature = "inertia")]
+    #[track_caller]
+    pub fn inertia(&mut self, uri: &str, component: &str) -> Result<&mut Route, RoutingError> {
+        let page = component.to_owned();
+        let route = self.get(uri, move || crate::inertia::render(page.clone(), ()))?;
+        route.action = format!("inertia {component}").into();
+        route.handler_id = None;
+        Ok(route)
+    }
+
     /// 为指定的标准 HTTP 方法注册路由。GET 仍自动提供 HEAD。
     #[track_caller]
     pub fn on<Arguments>(
@@ -451,7 +462,7 @@ impl Router {
         route.definition = definition;
         route.handler_id = identity;
         if !action.contains("{{closure}}") {
-            route.action = action;
+            route.action = action.into();
         }
         Ok(route)
     }
@@ -876,7 +887,7 @@ impl Router {
             action: route
                 .controller_action
                 .clone()
-                .unwrap_or_else(|| route.action.into()),
+                .unwrap_or_else(|| route.action.to_string()),
             middleware: Vec::new(),
         });
         request.matched_route = true;

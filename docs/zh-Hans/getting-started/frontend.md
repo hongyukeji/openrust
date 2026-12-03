@@ -39,6 +39,33 @@ pub fn register() -> Result<(), RoutingError> {
 
 根 Blade 布局可以读取当前 Web 请求的查询参数和闪存输入。布局包含普通 HTML 表单时，使用 `@csrf` 生成令牌字段。
 
+## 直接页面和属性修饰器 {#page-props}
+
+只需要共享属性的页面可以用 `Router::inertia` 注册 GET 和 HEAD。用 `always` 让属性出现在每次响应中，用 `once` 让客户端复用属性，用 `deep_merge` 在局部重载时合并嵌套值。需要传递显式空值时使用 `null`。
+
+```rust
+use openrust::{
+    inertia::{self, Page, props},
+    routing::{Router, RoutingError},
+};
+
+pub fn extra_pages(router: &mut Router) -> Result<(), RoutingError> {
+    let middleware = inertia::middleware(Pages);
+    router.inertia("/about", "Pages/About")?.middleware(middleware.clone());
+    router.get("/dashboard", dashboard)?.middleware(middleware);
+    Ok(())
+}
+
+async fn dashboard() -> Page {
+    inertia::render("Pages/Dashboard", props! {
+        alerts => inertia::always(5),
+        name => inertia::once(|| async { "Ada" }),
+        layout => inertia::deep_merge(serde_json::json!({"columns": 2})),
+        note => inertia::null(),
+    })
+}
+```
+
 ## 验证错误 {#validation-errors}
 
 表单请求使用现有 Web 验证流程。验证失败重定向后，错误进入 Inertia 页面属性 `errors`。`X-Inertia-Error-Bag` 可为默认错误包指定作用域，具名表单错误包保留原名称。默认每个字段返回第一条消息。在 `Middleware::configure` 中调用 `config.all_errors(true)` 可返回全部消息。

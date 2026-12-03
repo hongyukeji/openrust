@@ -269,3 +269,9 @@ macOS ARM64、Rust 1.95.0。异常页与验证内核 5 项、Inertia 和 Sanctum
 以真实 HTTP 在根 Blade 的 `@csrf` 复现 500，定位为初版 Inertia 根模板经同步视图工厂直接渲染，未携带 HTTP 请求数据。保持 `Middleware::root_view` 的同步应用接口，协议包添加默认兼容的异步根视图接线。首次页面将已有页面数据按所有权传给原生 Blade 工作者，无需重新克隆页面属性或请求正文。普通 Blade 和 Inertia 根模板共用已存在的请求查询通道和上下文快照。实际验证 `@csrf` 使用真实会话令牌，查询和旧输入来自对应请求。JSON 页仍走协议 JSON，SSR 和异常根页复用同一渲染。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 组合 12 项、Sanctum 组合 12 项、默认 Blade 与 Head 回归 12 项均通过。三语实例经实际 Artisan 3 项。真实 TCP 使用根模板生成的令牌及真实 Cookie 通过表单 POST、302、版本冲突、错误读取与闪存老化，额外验证普通和协议 404、JSON 协商及 SIGINT 退出 0。范围格式、定向 Clippy（既有三类基线排除）、三语三个锚点及 12 项浏览器验收通过。正式源码没有首轮派生包的文档缺失警告。证据位于 `target/tmp/lr02-inertia-root-view/`，临时应用文件及站点产物已清理。
+
+## Inertia 直接页面与属性修饰器
+
+对照固定 `Router::inertia` 和 Inertia 的属性修饰器段。直接页面注册 GET／HEAD，使用共享属性，标注 `inertia <组件>` 动作，无处理器身份。沿用原路由注册和缓存，Rust 入口返回与现有路由注册一致的 `Result`。补齐 `deep_merge`、`once` 和 `null` 的公开重导出，使用原协议的惰性、局部选择、常驻、一次性缓存、合并和显式空值机制。
+
+macOS ARM64、Rust 1.95.0。专项 2 项、Inertia 和 Sanctum 组合 7 项、关闭功能时的路由方法、分组和快捷路由 7 项通过。实际 Artisan 运行三语示例 3 项，路由列表与 `route:cache`／`route:clear` 成功。真实二进制在冷启动和加载路由缓存后均验证直接 GET／HEAD、局部响应的属性合并、既有异常和表单路径，均以 SIGINT 退出 0。首轮修正测试对路由清单 URI 的预期，沿用清单中无前导斜杠的形式。范围格式、定向 Clippy（基线三类排除）、三语三个锚点和 12 项浏览器检查均通过。日志位于 `target/tmp/lr02-inertia-props/`，应用探针和站点产物已清理。
