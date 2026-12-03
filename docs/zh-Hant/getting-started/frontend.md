@@ -66,6 +66,23 @@ async fn dashboard() -> Page {
 }
 ```
 
+## 無限捲動 {#infinite-scroll}
+
+將框架分頁器傳給 `inertia::scroll`。若資料應在請求該屬性時才載入，請使用 `scroll_with`。含總數、簡單和游標三種分頁會保留各自的查詢參數名，並向用戶端提供上一頁及下一頁的識別值。
+
+```rust
+use openrust::{
+    inertia::{self, Page, props},
+    pagination::LengthAwarePaginator,
+};
+
+pub fn directory(users: LengthAwarePaginator<String>) -> Page {
+    inertia::render("Pages/Directory", props! {
+        users => inertia::scroll(users),
+    })
+}
+```
+
 ## 驗證錯誤 {#validation-errors}
 
 表單請求沿用既有 Web 驗證流程。驗證失敗重新導向後，錯誤會進入 Inertia 頁面屬性 `errors`。`X-Inertia-Error-Bag` 可為預設錯誤包指定範圍，具名表單錯誤包會保留原名。預設每個欄位會回傳第一則訊息。在 `Middleware::configure` 中呼叫 `config.all_errors(true)` 即可回傳所有訊息。

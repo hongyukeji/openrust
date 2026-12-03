@@ -275,3 +275,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。Inertia 组合 12 项、Sanctum 组�
 对照固定 `Router::inertia` 和 Inertia 的属性修饰器段。直接页面注册 GET／HEAD，使用共享属性，标注 `inertia <组件>` 动作，无处理器身份。沿用原路由注册和缓存，Rust 入口返回与现有路由注册一致的 `Result`。补齐 `deep_merge`、`once` 和 `null` 的公开重导出，使用原协议的惰性、局部选择、常驻、一次性缓存、合并和显式空值机制。
 
 macOS ARM64、Rust 1.95.0。专项 2 项、Inertia 和 Sanctum 组合 7 项、关闭功能时的路由方法、分组和快捷路由 7 项通过。实际 Artisan 运行三语示例 3 项，路由列表与 `route:cache`／`route:clear` 成功。真实二进制在冷启动和加载路由缓存后均验证直接 GET／HEAD、局部响应的属性合并、既有异常和表单路径，均以 SIGINT 退出 0。首轮修正测试对路由清单 URI 的预期，沿用清单中无前导斜杠的形式。范围格式、定向 Clippy（基线三类排除）、三语三个锚点和 12 项浏览器检查均通过。日志位于 `target/tmp/lr02-inertia-props/`，应用探针和站点产物已清理。
+
+## Inertia 滚动分页
+
+固定上游以 `scroll`／`scroll_with` 附加导航和合并元数据。通过 `ProvidesScrollMetadata` 接入原生 `LengthAwarePaginator`、`Paginator` 和 `CursorPaginator`。页码来自原分页器，游标沿用原生编码。原生游标编码可失败，通过新增的可失败元数据入口让错误走属性异常响应。已有第三方分页器的无错误 trait 实现继续有效。
+
+macOS ARM64、Rust 1.95.0、锁定依赖。滚动专项 2 项和 Sanctum 组合 4 项通过，包含当前游标、前后页、自定义参数和追加／前插元数据，以及超限游标失败。真实 TCP 的局部页用实际分页器返回合并元数据，已有表单、探活和异常路径继续通过，SIGINT 退出 0。真实 Artisan 三语示例 3 项通过。关闭功能的 SQLite 分页及实际 TCP 回归在分页夹具显式配置 `app.locale` 后通过，首轮失败原因为翻译服务要求该字段。范围格式、定向 Clippy（沿用基线三类排除）、三语锚点及 12 项文档浏览器检查通过。日志在 `target/tmp/lr02-inertia-scroll/`。MySQL／PostgreSQL 分页未在本批重跑。

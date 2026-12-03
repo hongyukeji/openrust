@@ -2769,6 +2769,7 @@ async fn verify(config: Json) -> DatabaseResult<()> {
         r#"{{ $title }}:{{ $paginator->total }} @foreach ($elements as $element){{ $element->label }}@endforeach"#
     ).unwrap();
     let mut app = Application::configure(base.path().to_path_buf())
+        .with_config(|_, _| Ok([("app".into(), json!({"locale": "en"}))].into()))
         .with_routing(Routing::default().api(routes))
         .create()
         .unwrap();

@@ -3,6 +3,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::PropError;
+
 /// The pagination metadata the client's `<InfiniteScroll>` component uses to
 /// request the previous and next pages.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -51,6 +53,11 @@ impl ScrollMetadata {
 pub trait ProvidesScrollMetadata {
     /// Get the pagination metadata.
     fn scroll_metadata(&self) -> ScrollMetadata;
+
+    /// 用于需要检查游标或其他页标识的适配器，失败按属性求值错误处理。
+    fn try_scroll_metadata(&self) -> Result<ScrollMetadata, PropError> {
+        Ok(self.scroll_metadata())
+    }
 }
 
 impl ProvidesScrollMetadata for ScrollMetadata {

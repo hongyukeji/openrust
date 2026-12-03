@@ -12,6 +12,6 @@
 | `ValidationErrors`、默认与具名错误、`Config::all_errors` | 原生验证错误回跳、命名、多个错误、版本冲突后保留及一次性会话回传已验；请求句柄的显式错误入口见专项。 |
 | `AssertablePage`、`assert_inertia`、`assert_head`、局部及延迟重载 | 首屏、JSON、配置的 Head 属性、组件文件存在性以及同应用会话自动重载已验。 |
 | `IntoProp/IntoProps`、`PageObject`、`Prop/Props`、`props!` | 已接固定协议类型，基础 props、共享属性和可选属性通过应用、命令和实际 HTTP。更多序列化形式及 modifier 消费者需补验。 |
-| `always/deep_merge/defer/lazy/live/merge/null/once/optional/scroll/scroll_with/try_lazy`、`ProvidesScrollMetadata/ScrollMetadata` | `defer/optional` 已验，lazy Head 已验。常驻、一次性缓存、合并、深度合并、显式空值和局部属性选择已验。滚动与广播继续核对。 |
+| `always/deep_merge/defer/lazy/live/merge/null/once/optional/scroll/scroll_with/try_lazy`、`ProvidesScrollMetadata/ScrollMetadata` | `defer/optional` 已验，lazy Head 已验。常驻、一次性缓存、合并、深度合并、显式空值和局部属性选择已验。滚动分页、三个原生分页器与游标异常已验。实时广播继续核对。 |
 | `ChannelType/LiveChannel/LiveListener`、`on/on_channel` | 需验证原生广播事件、频道鉴权和 Inertia 客户端更新，涉及 LR-04 的广播契约。 |
 | `Router::inertia`、Web 后备错误页、应用模板 | 后备错误页见异常专项。直接页面 GET／HEAD、路径动作和路由缓存已验。应用骨架仍由开发者选用。 |

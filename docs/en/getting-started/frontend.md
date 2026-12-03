@@ -66,6 +66,23 @@ async fn dashboard() -> Page {
 }
 ```
 
+## Infinite scroll {#infinite-scroll}
+
+Pass a native paginator to `inertia::scroll`. Use `scroll_with` if loading the page should wait until the prop is requested. Length-aware, simple, and cursor pagination retain their query parameter names and supply the previous and next page markers to the client.
+
+```rust
+use openrust::{
+    inertia::{self, Page, props},
+    pagination::LengthAwarePaginator,
+};
+
+pub fn directory(users: LengthAwarePaginator<String>) -> Page {
+    inertia::render("Pages/Directory", props! {
+        users => inertia::scroll(users),
+    })
+}
+```
+
 ## Validation errors {#validation-errors}
 
 Use the normal Web validation pipeline for form requests. Redirected validation errors become the Inertia page’s `errors` prop. Incoming `X-Inertia-Error-Bag` can scope the default bag, and named form bags retain their names. The default sends the first message per field. Use `config.all_errors(true)` in `Middleware::configure` to receive every message.

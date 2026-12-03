@@ -1,5 +1,6 @@
 //! 将 Inertia 页面协议接入框架的 HTTP、Blade 与会话机制。
 
+mod pagination;
 mod request;
 mod session;
 
@@ -18,8 +19,9 @@ use ::inertia::{
 };
 
 pub use ::inertia::{
-    Config, IntoProp, IntoProps, Page as PageObject, Prop, Props, ValidationErrors, always,
-    deep_merge, defer, lazy, merge, null, once, optional, props, testing::AssertablePage, try_lazy,
+    Config, IntoProp, IntoProps, Page as PageObject, Prop, Props, ProvidesScrollMetadata,
+    ScrollMetadata, ValidationErrors, always, deep_merge, defer, lazy, merge, null, once, optional,
+    props, scroll, scroll_with, testing::AssertablePage, try_lazy,
 };
 
 use crate::{

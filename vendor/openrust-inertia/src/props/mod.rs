@@ -439,9 +439,10 @@ pub fn scroll<P>(page: P) -> Prop
 where
     P: ProvidesScrollMetadata + Serialize,
 {
-    let metadata = page.scroll_metadata();
-
-    scrollable(Prop::value(page), Some(metadata))
+    match page.try_scroll_metadata() {
+        Ok(metadata) => scrollable(Prop::value(page), Some(metadata)),
+        Err(error) => scrollable(Prop::from_source(Source::Failed(error)), None),
+    }
 }
 
 /// A page of items that a [`scroll_with`] callback returns: a value with
@@ -459,7 +460,7 @@ pub trait LoadedPage<M> {
 
 impl<P: ProvidesScrollMetadata + Serialize> LoadedPage<Plain> for P {
     fn into_page(self) -> Result<(Value, ScrollMetadata), PropError> {
-        let metadata = self.scroll_metadata();
+        let metadata = self.try_scroll_metadata()?;
 
         Ok((serde_json::to_value(self)?, metadata))
     }
