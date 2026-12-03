@@ -739,6 +739,21 @@ async fn download_report() -> File {
 
 Use `name` to set the displayed filename and `content_type` to override the inferred media type. Use `with_header` or `with_headers` to choose the cache policy.
 
+#### Reusing file response settings {#reusing-file-response-settings}
+
+Clone a `File` to reuse its path and response headers with a different filename. Both responses open the file when they are served.
+
+```rust
+use openrust::http::File;
+
+fn report_downloads() -> (File, File) {
+    let report = File::download("storage/reports/quarterly.txt")
+        .with_header("cache-control", "private, no-store");
+
+    (report.clone().name("Summary.txt"), report.name("Quarterly Report.txt"))
+}
+```
+
 ### Removing a Temporary File After Download {#delete-after-send}
 
 Use `delete_after_send()` for a file created exclusively for one response. A successful GET deletes it after sending the body. If the client disconnects mid-transfer, the file is removed after the body is dropped. HEAD, conditional 304 responses and HTTP errors keep the file. Use a unique, application-controlled path for each export.

@@ -10,17 +10,19 @@ use crate::{contracts::support::Responsable, support::facades::App};
 use super::{
     HttpError, Request, Response,
     binary_file_response::{BinaryFile, FileMode},
-    filename_header, parse_response_header,
+    filename_header,
+    response::{InvalidResponseHeader, pending_header},
 };
 
 /// 从应用指定的可信路径发送本地文件，支持条件请求与字节范围。
 #[must_use]
+#[derive(Clone, Debug)]
 pub struct File {
     path: PathBuf,
     download: bool,
     delete_after_send: bool,
     name: Option<String>,
-    headers: Result<HeaderMap, HttpError>,
+    headers: Result<HeaderMap, InvalidResponseHeader>,
 }
 
 impl File {
@@ -67,7 +69,7 @@ impl File {
         V: TryInto<HeaderValue>,
     {
         self.headers = self.headers.and_then(|mut headers| {
-            let (name, value) = parse_response_header(name, value)?;
+            let (name, value) = pending_header(name, value)?;
             headers.insert(name, value);
             Ok(headers)
         });
@@ -94,7 +96,9 @@ impl Responsable for File {
         } else {
             App::base_path("")?.join(self.path)
         };
-        let mut headers = self.headers?;
+        let mut headers = self
+            .headers
+            .map_err(InvalidResponseHeader::into_http_error)?;
         let natural_name = if self.download {
             path.file_name().map(|name| name.to_string_lossy())
         } else {

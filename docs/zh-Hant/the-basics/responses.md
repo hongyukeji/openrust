@@ -739,6 +739,21 @@ async fn download_report() -> File {
 
 用 `name` 設定瀏覽器顯示的檔名，用 `content_type` 覆寫推斷的媒體類型。透過 `with_header` 或 `with_headers` 設定快取策略。
 
+#### 重用檔案回應設定 {#reusing-file-response-settings}
+
+可複製 `File`，在保留路徑與回應標頭的同時為下載設定不同的檔名。每次回應都在傳送時開啟檔案。
+
+```rust
+use openrust::http::File;
+
+fn report_downloads() -> (File, File) {
+    let report = File::download("storage/reports/quarterly.txt")
+        .with_header("cache-control", "private, no-store");
+
+    (report.clone().name("Summary.txt"), report.name("Quarterly Report.txt"))
+}
+```
+
 ### 下載後刪除暫存檔案 {#delete-after-send}
 
 為單次回應專門產生的檔案可使用 `delete_after_send()`。GET 成功後刪除檔案，用戶端中途斷線時在回應本文釋放後刪除。HEAD、條件式請求的 304 和 HTTP 錯誤會保留檔案。每次匯出應使用獨立且由應用程式控制的路徑。

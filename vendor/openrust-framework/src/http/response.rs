@@ -601,12 +601,39 @@ where
     K: TryInto<HeaderName>,
     V: TryInto<HeaderValue>,
 {
-    let name = name.try_into().map_err(|_| HttpError::Internal {
-        source: io::Error::other("响应头名称无效").into(),
-    })?;
-    let value = value.try_into().map_err(|_| HttpError::Internal {
-        source: io::Error::other(format!("响应头 {name} 的值无效")).into(),
-    })?;
+    pending_header(name, value).map_err(InvalidResponseHeader::into_http_error)
+}
+
+#[derive(Clone, Debug)]
+pub(super) enum InvalidResponseHeader {
+    Name,
+    Value(HeaderName),
+}
+
+impl InvalidResponseHeader {
+    pub(super) fn into_http_error(self) -> HttpError {
+        let message = match self {
+            Self::Name => "响应头名称无效".into(),
+            Self::Value(name) => format!("响应头 {name} 的值无效"),
+        };
+        HttpError::Internal {
+            source: io::Error::other(message).into(),
+        }
+    }
+}
+
+pub(super) fn pending_header<K, V>(
+    name: K,
+    value: V,
+) -> Result<(HeaderName, HeaderValue), InvalidResponseHeader>
+where
+    K: TryInto<HeaderName>,
+    V: TryInto<HeaderValue>,
+{
+    let name = name.try_into().map_err(|_| InvalidResponseHeader::Name)?;
+    let value = value
+        .try_into()
+        .map_err(|_| InvalidResponseHeader::Value(name.clone()))?;
     Ok((name, value))
 }
 

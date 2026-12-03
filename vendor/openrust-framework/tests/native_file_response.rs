@@ -95,3 +95,38 @@ async fn typed_file_serves_application_relative_files_conditions_ranges_and_miss
             .assert_status(StatusCode::NOT_FOUND);
     }
 }
+
+#[tokio::test]
+async fn cloned_file_builders_keep_settings_and_header_errors() {
+    let mut app = TestApp::create(|builder| {
+        builder.with_routing(Routing::default().api(|| {
+            let report = File::download("report.txt").with_header("cache-control", "no-store");
+            let named = report.clone().name("duplicate.txt");
+            let invalid = report.clone().with_header("not a header", "discarded");
+            assert!(format!("{invalid:?}").contains("File"));
+            Route::get("/report", move || report.clone())?;
+            Route::get("/duplicate", move || named.clone())?;
+            Route::get("/invalid", move || invalid.clone())?;
+            Ok(())
+        }))
+    })
+    .unwrap();
+    std::fs::write(app.app().base_path().join("report.txt"), "ready").unwrap();
+
+    for (path, filename) in [
+        ("/api/report", "report.txt"),
+        ("/api/duplicate", "duplicate.txt"),
+    ] {
+        app.get(path)
+            .await
+            .unwrap()
+            .assert_ok()
+            .assert_content("ready")
+            .assert_download(filename)
+            .assert_header("cache-control", "no-store");
+    }
+    app.get("/api/invalid")
+        .await
+        .unwrap()
+        .assert_status(StatusCode::INTERNAL_SERVER_ERROR);
+}
