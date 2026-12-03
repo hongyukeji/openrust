@@ -34,6 +34,39 @@ Send `Precognition-Validate-Only: name,email` to validate selected fields. Wildc
 
 The middleware adds `Precognition: true` to attempted requests and appends `Precognition` to `Vary` for every response, including ordinary requests and validation or authorization failures. Middleware that returns an early response keeps its original status; it does not become a successful validation response.
 
+## Partial validation for typed input {#typed-partial-validation}
+
+On a route using `Valid<T>` or `ValidRequest<'_, T>`, the field selector uses the declared serialized names. Selected fields run their JSON or form decoders and declared validation rules. Decode errors use the submitted names, including Serde aliases. Select a collection field to check its shape or use a wildcard to select its individual elements.
+
+```rust
+use openrust::{routing::RoutingError, support::facades::Route, validation::Valid};
+
+#[openrust::input]
+#[validate(anyone)]
+struct UpdateDevice {
+    #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
+    #[validate(invalid = "Enter a hexadecimal device ID.")]
+    device_id: u32,
+    label: String,
+}
+
+fn decode_hex<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
+    let text = <String as serde::Deserialize>::deserialize(input)?;
+    u32::from_str_radix(&text, 16).map_err(serde::de::Error::custom)
+}
+
+fn register() -> Result<(), RoutingError> {
+    Route::post("/devices", update_device)?.middleware_name("precognitive")?;
+    Ok(())
+}
+
+async fn update_device(Valid(device): Valid<UpdateDevice>) -> String {
+    format!("{}:{}", device.device_id, device.label)
+}
+```
+
+Send `Precognition: true` and `Precognition-Validate-Only: device_id` with `{"legacyId":"ff"}` to get 204 without submitting `label`. An invalid code returns 422 under `legacyId`. Partial validation does not construct the complete input, invoke its dynamic rules, or run the action.
+
 ## Request lifecycle and side effects
 
 Middleware, controller construction, form construction, input preparation and authorization still run. A successful injected form request stops before the action executes. With `Precognition-Validate-Only`, the success hook also stops before `passed_validation`; without that header, `passed_validation` runs before dispatch stops. Keep these hooks and dependency factories free of unintended writes.

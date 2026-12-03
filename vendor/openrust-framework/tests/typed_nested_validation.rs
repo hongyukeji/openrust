@@ -164,6 +164,7 @@ struct AliasedUpload {
 
 fn deserialize_hex<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
     let value = <String as serde::Deserialize>::deserialize(input)?;
+    assert_ne!(value, "unselected-decoder-sentinel");
     u32::from_str_radix(&value, 16).map_err(serde::de::Error::custom)
 }
 
@@ -316,7 +317,9 @@ fn api(router: &mut Router) -> Result<(), openrust::routing::RoutingError> {
     router.post("/orders", order)?;
     router.post("/assignments", assignment)?;
     router.post("/roles", select_roles)?;
-    router.post("/tickets", reserve)?;
+    router
+        .post("/tickets", reserve)?
+        .middleware_name("precognitive");
     router.post("/tickets-preview", preview)?;
     router.post("/aliased-upload", upload)?;
     router.post("/posts", store_post)?;
@@ -345,18 +348,90 @@ async fn post(address: SocketAddr, media: &str, body: &str, status: u16) -> Valu
 }
 
 async fn send(address: SocketAddr, uri: &str, media: &str, body: &str, status: u16) -> Value {
+    let response = send_with_headers(address, uri, media, body, "", status).await;
+    serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+}
+
+async fn send_with_headers(
+    address: SocketAddr,
+    uri: &str,
+    media: &str,
+    body: &str,
+    headers: &str,
+    status: u16,
+) -> String {
     timeout(Duration::from_secs(5), async {
         let mut stream = TcpStream::connect(address).await.unwrap();
         let wire = format!(
-            "POST {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "POST {uri} HTTP/1.1\r\nHost: {address}\r\nAccept: application/json\r\nContent-Type: {media}\r\nContent-Length: {}\r\nConnection: close\r\n{headers}\r\n{body}",
             body.len()
         );
         stream.write_all(wire.as_bytes()).await.unwrap();
         let mut response = String::new();
         stream.read_to_string(&mut response).await.unwrap();
         assert!(response.starts_with(&format!("HTTP/1.1 {status} ")), "{response}");
-        serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap()
+        response
     }).await.unwrap()
+}
+
+#[tokio::test]
+async fn typed_precognition_decodes_only_selected_input() {
+    let root = tempfile::tempdir().unwrap();
+    let app = build(Application::configure(root.path().to_owned()))
+        .create()
+        .unwrap();
+    let mut kernel = Kernel::new(app);
+    kernel.bootstrap().await.unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let kernel = Arc::new(kernel);
+    let service = axum::Router::new()
+        .fallback(move |request: axum::extract::Request| kernel.clone().handle_transport(request));
+    let server = tokio::spawn(async move { axum::serve(listener, service).await.unwrap() });
+
+    for (media, bad, good) in [
+        (
+            "application/json",
+            r#"{"extra":"unselected-decoder-sentinel","second-extra":"xz","recipient":{"seat-id":"bad"},"batches":[{"fr":"many"}]}"#,
+            r#"{"extra":"unselected-decoder-sentinel","second-extra":"1f","recipient":{"seat-id":8},"batches":[{"fr":3}]}"#,
+        ),
+        (
+            "application/x-www-form-urlencoded",
+            "extra=unselected-decoder-sentinel&second-extra=xz&recipient[seat-id]=bad&batches[0][fr]=many",
+            "extra=unselected-decoder-sentinel&second-extra=1f&recipient[seat-id]=8&batches[0][fr]=3",
+        ),
+    ] {
+        let headers = "Precognition: true\r\nPrecognition-Validate-Only: extra_alt,contact.id,batches.*.fr\r\n";
+        let response = send_with_headers(address, "/api/tickets", media, bad, headers, 422).await;
+        let reply: Value =
+            serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(
+            reply["errors"],
+            json!({
+                "second-extra": ["Enter a hexadecimal second value."],
+                "recipient.seat-id": ["Enter a whole seat identifier."],
+                "batches.0.fr": ["Count in batch 1 is invalid."]
+            })
+        );
+        assert!(!response.contains("precognition-success:"), "{response}");
+
+        let response = send_with_headers(address, "/api/tickets", media, good, headers, 204).await;
+        assert!(
+            response.contains("precognition-success: true"),
+            "{response}"
+        );
+        assert_eq!(response.split_once("\r\n\r\n").unwrap().1, "");
+
+        let headers = "Precognition: true\r\nPrecognition-Validate-Only:\r\n";
+        let response = send_with_headers(address, "/api/tickets", media, bad, headers, 204).await;
+        assert!(
+            response.contains("precognition-success: true"),
+            "{response}"
+        );
+    }
+
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
 }
 
 #[tokio::test]

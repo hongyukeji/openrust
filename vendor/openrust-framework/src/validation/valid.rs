@@ -14,7 +14,10 @@ use crate::{
 
 use super::{
     Data, RuleSet, Rules, Validate, ValidationError, ValidationException, ValidationFuture,
-    decode_probe::InputProbe, decode_recovery, decoded_input, submitted_form,
+    decode_probe::InputProbe,
+    decode_recovery,
+    decoded_input::{self, DecodeFailure},
+    submitted_form,
 };
 
 /// 声明哪些请求可以提交当前输入，及需要根据请求追加的规则。
@@ -140,8 +143,18 @@ impl Request {
         );
         if self.is_precognitive() && self.headers().contains_key("precognition-validate-only") {
             let rules = self.filter_precognitive_rules(declared)?;
+            let failures = match rules.precognitive.last() {
+                Some((_, patterns)) => {
+                    InputProbe::collect_selected::<T>(&data, json, patterns.clone())?
+                }
+                None => Vec::new(),
+            };
             data.normalize_aliases::<T>();
-            run(self, data, rules, &form).await?;
+            let errors = decode_errors(self, data, rules, &form, failures).await?;
+            if !errors.is_empty() {
+                let error = ValidationException::new(errors).for_form(form);
+                return Err(HttpError::Validation(Box::new(error)));
+            }
             return Err(Precognition::success().throw_response());
         }
         let input =
@@ -185,18 +198,7 @@ impl Request {
                 {
                     let _ = super::secret_paths::remember_rule_secrets(self, &rules, &data);
                 }
-                let mut validator = Validator::make(data, declared)?;
-                let mut errors = match run_validator(self, &mut validator, &form).await {
-                    Ok(()) => MessageBag::default(),
-                    Err(HttpError::Validation(error)) => error.errors().clone(),
-                    Err(error) => return Err(error),
-                };
-                for failure in failures
-                    .into_iter()
-                    .filter(|failure| !validator.skips_decode_failure(failure))
-                {
-                    failure.append_to(&mut errors);
-                }
+                let errors = decode_errors(self, data, declared, &form, failures).await?;
                 let error = ValidationException::new(errors).for_form(form);
                 Err(HttpError::Validation(Box::new(error)))
             }
@@ -206,6 +208,28 @@ impl Request {
 
 #[derive(Clone)]
 struct ValidatedForm(String);
+
+async fn decode_errors(
+    request: &mut Request,
+    data: Data,
+    rules: RuleSet,
+    form: &str,
+    failures: Vec<DecodeFailure>,
+) -> Result<MessageBag, HttpError> {
+    let mut validator = Validator::make(data, rules)?;
+    let mut errors = match run_validator(request, &mut validator, form).await {
+        Ok(()) => MessageBag::default(),
+        Err(HttpError::Validation(error)) => error.errors().clone(),
+        Err(error) => return Err(error),
+    };
+    for failure in failures
+        .into_iter()
+        .filter(|failure| !validator.skips_decode_failure(failure))
+    {
+        failure.append_to(&mut errors);
+    }
+    Ok(errors)
+}
 
 async fn run(
     request: &mut Request,

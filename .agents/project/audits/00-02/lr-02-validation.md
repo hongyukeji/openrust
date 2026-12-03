@@ -536,3 +536,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。失败基线确认数字表单返回 
 - 对照固定 Rust 的类型化输入、字段别名和逐字段诊断。接通现有 InputProbe 对 Serde `deserialize_with` 与 `with` 的探查。主解码失败后，使用同一个声明的解码器分别检查尚未定位错误的独立字段，沿用 JSON／表单的原生反序列化路径、上传位置和探查预算。失败字段使用实际提交名和声明的 `invalid` 消息。Serde 默认值仍允许缺键，带自定义解码器的字段缺键时由 Serde 原语义判定。
 - 实际 TCP 在 `Valid<T>` 和 `request.parse::<T>()` 两个入口覆盖普通字段和两个自定义字段同时失败、JSON／表单、别名、正确的十六进制输入，以及省略可选字段。动态规则的替代值调用及其脱敏行为保持现状。固定版测试 `request_rules_never_read_a_field_that_failed_to_decode` 要求解码失败后不调用动态规则，本仓旧验收依赖这个调用识别临时密码别名，兼容裁决单列。
 - macOS ARM64 / Rust 1.95.0，默认 18 项及 Inertia／Sanctum 组合 21 项通过，包含动态规则及现有旧输入脱敏回归。实际 Artisan 编译运行三语教程 3 项，真实主二进制 GET／HEAD /up、JSON 404 及 SIGINT 退出 0。Rust 1.100.0 全工作区严格 Clippy、根格式、站点、三个目标锚点及 12 项浏览器检查通过。已清理临时教程和文档构建产物，保留可复用编译缓存与 `target/tmp/lr02-custom-decoders/` 下的日志。Linux／Windows 复验归发布阶段。
+
+## 类型化字段的局部预验证
+
+- 固定 Rust v0.1.3 未定义 Precognition。选字段和成功短路对照固定 PHP 13.40.0 的 `CanBePrecognitive` 与 `FormRequest`，沿用已经验收的选择器。类型化入口在选定字段上复用 JSON／表单解码探查，新增对只有类型约束或自定义解码器的字段的诊断。选择器使用声明名称，错误与上传路径使用提交名称。局部请求不构造完整结构，不执行动态输入钩子或处理器。
+- 本机真实 TCP 覆盖 JSON 与表单、嵌套别名、集合通配符、三个并列错误、无关解码器未执行、空选择、成功的空 204 与响应头。默认组合 28 项通过，其中 MySQL 验收夹具使用 8.4.13。固定 JavaScript 帮助包 2.0.0 的真实 Chrome 测试单独通过；覆盖 204／422、正常提交及客户端文件选择。Inertia／Sanctum 可选组合 22 项通过。
+- macOS ARM64 / Rust 1.95.0 的实际 Artisan 从三语页面提取并运行 3 个消费者，检查别名 422、局部 204 和正常提交。真实主二进制 GET／HEAD /up、JSON 404 和 SIGINT 退出 0。根格式、Rust 1.100.0 全工作区严格 Clippy、三语站点三个锚点及 12 项浏览器检查通过。首次默认运行缺 MySQL 夹具和教程断言参数的记录保留，均以最终通过日志为准。已回收隔离文档、浏览器依赖和临时教程，保留可复用编译缓存及 `target/tmp/lr02-precognitive-decode/` 验收证据。

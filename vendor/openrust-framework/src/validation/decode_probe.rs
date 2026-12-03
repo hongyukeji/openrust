@@ -6,7 +6,7 @@ use serde_json::{Map, Value};
 use crate::http::UploadedFile;
 
 use super::{
-    Validate,
+    Data, Validate, ValidationError, ValidationResult,
     decoded_input::{DecodeFailure, decode_custom, decode_detailed},
     form_value::{FormValue, UploadTarget},
     path,
@@ -20,9 +20,16 @@ pub struct InputProbe {
     json: bool,
     failures: Vec<DecodeFailure>,
     prefix: Vec<String>,
+    selection: Option<Selection>,
     remaining: usize,
     uploads: BTreeMap<String, UploadedFile>,
     upload_target: UploadTarget,
+}
+
+struct Selection {
+    patterns: regex::bytes::RegexSet,
+    prefix: String,
+    limited: bool,
 }
 
 impl InputProbe {
@@ -33,19 +40,52 @@ impl InputProbe {
         uploads: Option<&BTreeMap<String, UploadedFile>>,
     ) -> Vec<DecodeFailure> {
         let inspect = first.root().is_some();
-        let mut probe = Self {
-            json,
-            failures: vec![first],
-            prefix: Vec::new(),
-            remaining: MAX_PROBE_VALUES,
-            uploads: uploads.cloned().unwrap_or_default(),
-            upload_target: T::accepts_upload,
-        };
+        let mut probe = Self::new::<T>(json, uploads);
+        probe.failures.push(first);
         if inspect && let Some(fields) = input.as_object() {
             T::inspect_input(fields, &mut probe);
         }
-        probe
-            .failures
+        probe.present::<T>()
+    }
+
+    pub(super) fn collect_selected<T: Validate>(
+        data: &Data,
+        json: bool,
+        patterns: regex::bytes::RegexSet,
+    ) -> ValidationResult<Vec<DecodeFailure>> {
+        let mut probe = Self::new::<T>(json, Some(data.uploaded_files()));
+        probe.selection = Some(Selection {
+            patterns,
+            prefix: String::new(),
+            limited: false,
+        });
+        if let Some(fields) = data.as_value().as_object() {
+            T::inspect_input(fields, &mut probe);
+        }
+        if probe
+            .selection
+            .as_ref()
+            .is_some_and(|selection| selection.limited)
+        {
+            return Err(ValidationError::LimitsExceeded);
+        }
+        Ok(probe.present::<T>())
+    }
+
+    fn new<T: Validate>(json: bool, uploads: Option<&BTreeMap<String, UploadedFile>>) -> Self {
+        Self {
+            json,
+            failures: Vec::new(),
+            prefix: Vec::new(),
+            selection: None,
+            remaining: MAX_PROBE_VALUES,
+            uploads: uploads.cloned().unwrap_or_default(),
+            upload_target: T::accepts_upload,
+        }
+    }
+
+    fn present<T: Validate>(self) -> Vec<DecodeFailure> {
+        self.failures
             .into_iter()
             .map(DecodeFailure::with_presentation::<T>)
             .collect()
@@ -62,19 +102,19 @@ impl InputProbe {
         if !self.available() {
             return;
         }
-        let submitted = submitted_field(fields, name, aliases);
-        let Some((key, value)) = submitted else {
-            if !default && T::deserialize(MissingField).is_err() {
-                let mut failure = DecodeFailure::missing_field(name);
-                failure.prepend(&self.prefix);
-                self.push(failure);
+        match submitted_field(fields, name, aliases) {
+            Some((key, value)) => self.at_field(key, name, |probe| {
+                probe.collect_value::<T>(value, children);
+            }),
+            None => {
+                self.remaining -= 1;
+                if !default && self.selects(Some(name)) && T::deserialize(MissingField).is_err() {
+                    let mut failure = DecodeFailure::missing_field(name);
+                    failure.prepend(&self.prefix);
+                    self.push(failure);
+                }
             }
-            self.remaining -= 1;
-            return;
-        };
-        self.prefix.push(key.to_owned());
-        self.collect_value::<T>(value, children);
-        self.prefix.pop();
+        }
     }
 
     fn collect_value<T: DeserializeOwned>(
@@ -91,6 +131,10 @@ impl InputProbe {
             return;
         }
         self.remaining -= 1;
+        if !self.selects(None) {
+            children(value, self);
+            return;
+        }
         let found = self
             .failures
             .iter()
@@ -147,7 +191,7 @@ impl InputProbe {
             serde_path_to_error::Deserializer<'_, '_, FormValue<'_>>,
         ) -> Result<(), de::value::Error>,
     ) {
-        if !self.available() {
+        if !self.available() || !self.selects(Some(name)) {
             return;
         }
         self.remaining -= 1;
@@ -160,23 +204,23 @@ impl InputProbe {
             }
             return;
         };
-        self.prefix.push(key.to_owned());
-        if !self
-            .failures
-            .iter()
-            .any(|failure| failure.starts_with(&self.prefix))
-        {
-            let result = if self.json {
-                decode_custom(value, json_decoder)
-            } else {
-                decode_custom(self.form_input(value), form_decoder)
-            };
-            if let Err(mut failure) = result {
-                failure.prepend(&self.prefix);
-                self.push(failure);
+        self.at_field(key, name, |probe| {
+            if !probe
+                .failures
+                .iter()
+                .any(|failure| failure.starts_with(&probe.prefix))
+            {
+                let result = if probe.json {
+                    decode_custom(value, json_decoder)
+                } else {
+                    decode_custom(probe.form_input(value), form_decoder)
+                };
+                if let Err(mut failure) = result {
+                    failure.prepend(&probe.prefix);
+                    probe.push(failure);
+                }
             }
-        }
-        self.prefix.pop();
+        });
     }
 
     pub fn sequence(&mut self, value: &Value, inspect: impl Fn(&Value, &mut Self)) {
@@ -186,9 +230,8 @@ impl InputProbe {
                     break;
                 }
                 self.remaining -= 1;
-                self.prefix.push(index.to_string());
-                inspect(item, self);
-                self.prefix.pop();
+                let index = index.to_string();
+                self.at_field(&index, &index, |probe| inspect(item, probe));
             }
         }
     }
@@ -200,15 +243,61 @@ impl InputProbe {
                     break;
                 }
                 self.remaining -= 1;
-                self.prefix.push(key.clone());
-                inspect(item, self);
-                self.prefix.pop();
+                self.at_field(key, key, |probe| inspect(item, probe));
             }
         }
     }
 
-    fn available(&self) -> bool {
-        self.remaining > 0 && self.failures.len() < MAX_DECODE_ERRORS && self.prefix.len() < 64
+    fn at_field(&mut self, submitted: &str, canonical: &str, inspect: impl FnOnce(&mut Self)) {
+        let previous = if let Some(selection) = &mut self.selection {
+            match path::join(&selection.prefix, canonical) {
+                Ok(prefix) => Some(std::mem::replace(&mut selection.prefix, prefix)),
+                Err(_) => {
+                    selection.limited = true;
+                    return;
+                }
+            }
+        } else {
+            None
+        };
+        self.prefix.push(submitted.to_owned());
+        inspect(self);
+        self.prefix.pop();
+        if let Some(previous) = previous
+            && let Some(selection) = &mut self.selection
+        {
+            selection.prefix = previous;
+        }
+    }
+
+    fn selects(&mut self, child: Option<&str>) -> bool {
+        let Some(selection) = &mut self.selection else {
+            return true;
+        };
+        if let Some(child) = child {
+            match path::join(&selection.prefix, child) {
+                Ok(path) => selection.patterns.is_match(path.as_bytes()),
+                Err(_) => {
+                    selection.limited = true;
+                    false
+                }
+            }
+        } else {
+            selection.patterns.is_match(selection.prefix.as_bytes())
+        }
+    }
+
+    fn available(&mut self) -> bool {
+        if self.failures.len() >= MAX_DECODE_ERRORS {
+            return false;
+        }
+        if self.remaining == 0 || self.prefix.len() >= 64 {
+            if let Some(selection) = &mut self.selection {
+                selection.limited = true;
+            }
+            return false;
+        }
+        true
     }
 
     fn push(&mut self, failure: DecodeFailure) {

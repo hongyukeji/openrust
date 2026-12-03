@@ -34,6 +34,39 @@ fn routes() -> Result<(), RoutingError> {
 
 对尝试预验证的请求，中间件添加 `Precognition: true` 响应头；所有响应（包括普通请求、验证失败和授权失败）均向 `Vary` 追加 `Precognition`。其他中间件提前返回时保留原状态，不会被改成验证成功。
 
+## 类型化输入的局部验证 {#typed-partial-validation}
+
+使用 `Valid<T>` 或 `ValidRequest<'_, T>` 的路由按声明的序列化名称选择字段。选中的字段执行 JSON 或表单解码及声明规则，解码错误使用实际提交的名称，包括 Serde 别名。选中整个集合可检查其形状，也可以用通配符选择集合中的元素。
+
+```rust
+use openrust::{routing::RoutingError, support::facades::Route, validation::Valid};
+
+#[openrust::input]
+#[validate(anyone)]
+struct UpdateDevice {
+    #[serde(alias = "legacyId", deserialize_with = "decode_hex")]
+    #[validate(invalid = "Enter a hexadecimal device ID.")]
+    device_id: u32,
+    label: String,
+}
+
+fn decode_hex<'de, D: serde::Deserializer<'de>>(input: D) -> Result<u32, D::Error> {
+    let text = <String as serde::Deserialize>::deserialize(input)?;
+    u32::from_str_radix(&text, 16).map_err(serde::de::Error::custom)
+}
+
+fn register() -> Result<(), RoutingError> {
+    Route::post("/devices", update_device)?.middleware_name("precognitive")?;
+    Ok(())
+}
+
+async fn update_device(Valid(device): Valid<UpdateDevice>) -> String {
+    format!("{}:{}", device.device_id, device.label)
+}
+```
+
+发送 `Precognition: true` 和 `Precognition-Validate-Only: device_id`，请求体为 `{"legacyId":"ff"}` 时，无需提交 `label` 即可得到 204。无效的设备编号在 `legacyId` 下返回 422。局部预验证不会构造完整输入、调用其动态规则或执行路由处理器。
+
 ## 请求生命周期与副作用
 
 中间件、控制器构造、表单构造、输入准备与授权仍会执行。注入式表单验证成功后，在动作执行前短路。存在 `Precognition-Validate-Only` 时，成功钩子还会跳过 `passed_validation`；未发送该头时，先执行 `passed_validation` 再停止分发。避免在这些钩子和依赖工厂中进行非预期写入。
