@@ -396,6 +396,22 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 }
 ```
 
+### 上傳暫存路徑 {#upload-temporary-path}
+
+檔案處理函式庫需要路徑時，使用 `path().await?`。首次呼叫將受限額控管的上傳內容寫入受管暫存檔案。上傳物件的複本共用該檔案，最後一個上傳物件釋放後刪除暫存檔案。
+
+```rust
+use openrust::http::UploadedFile;
+
+async fn count_lines(file: &UploadedFile) -> std::io::Result<usize> {
+    let path = file.path().await?;
+    let contents = tokio::fs::read_to_string(path).await?;
+    Ok(contents.lines().count())
+}
+```
+
+讀取路徑時保留一個擁有它的上傳物件。需要在請求結束後保留內容時，將上傳儲存到已設定的磁碟。
+
 ### 上傳檔案數量限制 {#upload-count-limit}
 
 每個 multipart 請求預設最多上傳 20 個檔案。用 `SERVER_MAX_FILE_UPLOADS` 設定 `server.max_file_uploads`。檔案數超過上限時，即使本文大小仍在位元組限制內，HTTP 核心也會傳回 413。設定為 `0` 可禁止上傳檔案。

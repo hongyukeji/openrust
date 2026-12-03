@@ -396,6 +396,22 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 }
 ```
 
+### Temporary upload paths {#upload-temporary-path}
+
+When a library needs a filesystem path, use `path().await?`. The first call writes the bounded upload to a managed temporary file. Clones share that file, and it is removed after the last upload object is dropped.
+
+```rust
+use openrust::http::UploadedFile;
+
+async fn count_lines(file: &UploadedFile) -> std::io::Result<usize> {
+    let path = file.path().await?;
+    let contents = tokio::fs::read_to_string(path).await?;
+    Ok(contents.lines().count())
+}
+```
+
+Use this path for reading while an upload object owns it. To keep the contents after the request, store the upload on a configured disk.
+
 ### Upload count limit {#upload-count-limit}
 
 Each multipart request can upload up to 20 files by default. Set `SERVER_MAX_FILE_UPLOADS` to configure `server.max_file_uploads`. The kernel returns HTTP 413 when the request exceeds this count, even when the body stays within its byte limit. Use `0` to disallow file uploads.

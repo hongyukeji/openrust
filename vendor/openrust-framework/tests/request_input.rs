@@ -833,6 +833,7 @@ async fn start_with(
             Route::r#match(&[Method::POST], "/uploads", uploads)?;
             Route::post("/upload-metadata", upload_metadata)?;
             Route::post("/upload-count", upload_count)?;
+            Route::post("/upload-path", upload_path)?;
             Route::r#match(&[Method::GET, Method::POST], "/all-input", all_input)?;
             Route::r#match(
                 &[Method::GET, Method::POST, Method::PATCH],
@@ -1997,6 +1998,63 @@ async fn real_http_upload_metadata_separates_client_claims_from_file_content() {
     }
     server.abort();
 }
+async fn upload_path(mut request: Request) -> Result<openrust::http::Json<Value>, HttpError> {
+    let file = request
+        .file("file")
+        .await?
+        .ok_or(HttpError::InvalidRequest)?;
+    let clone = file.clone();
+    let (one, two) = tokio::try_join!(file.path(), clone.path())?;
+    assert_eq!(one, two);
+    let result = json!({
+        "path":one,
+        "size":tokio::fs::metadata(one).await?.len(),
+        "contents":tokio::fs::read_to_string(two).await?,
+    });
+    Ok(openrust::http::Json(result))
+}
+
+#[tokio::test]
+async fn real_http_exposes_temporary_upload_path_and_cleans_it_after_request() {
+    let (address, server) = start("upload-path").await;
+    let body = b"--probe\r\nContent-Disposition: form-data; name=\"file\"; filename=\"client-file.txt\"\r\n\r\nactual upload\r\n--probe--\r\n";
+    let (_, response) = send(
+        address,
+        "POST",
+        "/upload-path",
+        "multipart/form-data; boundary=probe",
+        body,
+        200,
+    )
+    .await;
+    let result: Value = serde_json::from_str(&response).unwrap();
+    let path = std::path::Path::new(result["path"].as_str().unwrap());
+    assert!(path.is_absolute());
+    assert_ne!(path.file_name().unwrap(), "client-file.txt");
+    assert_eq!(result["size"], 13);
+    assert_eq!(result["contents"], "actual upload");
+    assert!(!path.exists(), "{path:?}");
+    server.abort();
+}
+
+#[tokio::test]
+async fn upload_clones_keep_one_temporary_path_until_the_last_owner_drops() {
+    let file = openrust::http::UploadedFile::from_bytes(
+        "fields.csv".to_owned(),
+        None,
+        axum::body::Bytes::from_static(b"first,last\n"),
+    );
+    let clone = file.clone();
+    let (initial, repeated) = tokio::try_join!(file.path(), clone.path()).unwrap();
+    assert_eq!(initial, repeated);
+    let path = initial.to_owned();
+    drop(file);
+    assert_eq!(tokio::fs::read(&path).await.unwrap(), b"first,last\n");
+    assert_eq!(clone.path().await.unwrap(), path.as_path());
+    drop(clone);
+    assert!(!path.exists(), "{path:?}");
+}
+
 async fn upload_count(mut request: Request) -> Result<openrust::http::Json<usize>, HttpError> {
     let count = match request.file_value("files").await? {
         Some(UploadedFileValue::Files(files)) => files.len(),

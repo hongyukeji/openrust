@@ -396,6 +396,22 @@ async fn describe(file: &UploadedFile) -> std::io::Result<Value> {
 }
 ```
 
+### 上传临时路径 {#upload-temporary-path}
+
+文件处理库需要路径时，使用 `path().await?`。首次调用将有界的上传内容写入受管临时文件。上传对象的克隆共享该文件，最后一个上传对象释放后删除临时文件。
+
+```rust
+use openrust::http::UploadedFile;
+
+async fn count_lines(file: &UploadedFile) -> std::io::Result<usize> {
+    let path = file.path().await?;
+    let contents = tokio::fs::read_to_string(path).await?;
+    Ok(contents.lines().count())
+}
+```
+
+读取路径时保留一个拥有它的上传对象。需要在请求结束后留存内容时，将上传保存到已配置的磁盘。
+
 ### 上传文件数量限制 {#upload-count-limit}
 
 每个 multipart 请求默认最多上传 20 个文件。用 `SERVER_MAX_FILE_UPLOADS` 配置 `server.max_file_uploads`。文件数超限时，HTTP 内核返回 413，即使正文大小还在字节上限之内。设置为 `0` 可禁止上传文件。

@@ -1,5 +1,7 @@
 use std::{
-    fmt, io,
+    fmt,
+    io::{self, Write as _},
+    path::Path,
     sync::{Arc, OnceLock},
 };
 
@@ -30,6 +32,7 @@ struct UploadMetadata {
     detected_type: OnceLock<Option<(&'static str, &'static str)>>,
     signature: OnceLock<Option<(&'static str, &'static str)>>,
     hash_name: OnceLock<String>,
+    temporary: tokio::sync::OnceCell<tempfile::TempPath>,
 }
 
 impl fmt::Debug for UploadedFile {
@@ -96,6 +99,28 @@ impl UploadedFile {
     /// 读取本次上传的完整字节。
     pub async fn bytes(&self) -> io::Result<Vec<u8>> {
         Ok(self.content.to_vec())
+    }
+
+    /// 为需要路径的文件处理库准备受管暂存文件。
+    ///
+    /// 克隆复用同一文件，最后一个上传对象释放后删除暂存文件。
+    /// 路径仅供读取，不应移动暂存文件。
+    pub async fn path(&self) -> io::Result<&Path> {
+        let path = self
+            .metadata
+            .temporary
+            .get_or_try_init(|| async {
+                let content = self.content.clone();
+                tokio::task::spawn_blocking(move || -> io::Result<tempfile::TempPath> {
+                    let mut file = tempfile::NamedTempFile::new()?;
+                    file.write_all(&content)?;
+                    Ok(file.into_temp_path())
+                })
+                .await
+                .map_err(io::Error::other)?
+            })
+            .await?;
+        Ok(path.as_ref())
     }
 
     pub fn get_size(&self) -> usize {

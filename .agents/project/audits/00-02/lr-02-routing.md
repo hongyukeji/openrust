@@ -362,3 +362,11 @@ macOS ARM64／Rust 1.95 隔离验收。默认 79 项、inertia＋sanctum 58 项�
 实测 main 二进制普通正文 2 MiB 通过、再多一字节返回 413、上传 3 MiB 可读取。三语请求中间件示例、实际 Artisan 配置和路由列表、探活与 SIGINT 退出 0 通过。使用仓库配置的 Nginx 容器语法检查退出 0。本批原始应用 HTTP 从本机运行，代理端到端及实机平台组合归发布复验。multipart 临时文件及流式落盘继续单列。
 
 macOS ARM64／Rust 1.95 隔离验收。核心默认 69 项、inertia＋sanctum 54 项、Webhook 17 项、Gemini 1 项通过。全工作区格式和严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 3 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-default-input-limits/`。
+
+## 上传文件的受管临时路径
+
+对照固定 Laravel Rust `7837d40d8` 的 `UploadedFile::path`、请求教程及 v0.x `request/uploaded_file.rs` 的 `TempPath` 所有权和后台写入处理。公开异步 `path().await`，返回 `io::Result<&Path>`。首次访问将现有有界正文中的上传字节写入唯一暂存文件，失败以 I/O 错误传播。Rust 适配把额外 I/O 延迟到路径消费者。受管路径由上传对象的克隆共享，最后一个所有者释放时清理。保留既有 `from_bytes` 和零拷贝 `get` 入口。流式 multipart 落盘和原生存储 Builder 继续单列。
+
+实际 TCP 上传请求用同一文件的两个克隆 并发取得路径、按路径读取字节并在请求完成后核对删除。独立上传对象验证保留最后一份克隆期间路径仍可读取。用三语教程提取实际 Rust 代码构建应用，Artisan 看到新消费者，真实 HTTP 数出两个有效行。无效临时目录使该请求返回 500，探活仍成功。正常运行的暂存目录在请求完成后为空，SIGINT 退出 0。
+
+macOS ARM64／Rust 1.95 隔离验收。默认 61 项、inertia＋sanctum 48 项通过。全工作区格式、严格 all-targets Clippy、站点构建、12 项浏览器检查与三语锚点通过。构建守卫 2 次触及磁盘停线，清理后重跑。只计最终退出 0 的运行。证据见 `target/tmp/lr02-upload-path/`。
