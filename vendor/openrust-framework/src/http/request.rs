@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    fmt,
     sync::{Arc, OnceLock, Weak},
     time::Instant,
 };
@@ -89,6 +90,43 @@ pub struct Request {
     pub(crate) route_name: Option<String>,
     pub(crate) session_block: Option<crate::session::RouteBlock>,
     pub(crate) route_terminators: Vec<Arc<dyn crate::contracts::http::Middleware>>,
+}
+
+impl fmt::Debug for Request {
+    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let input = self
+            .input_snapshot()
+            .or_else(|| self.query(None).ok().flatten())
+            .map(|mut value| {
+                self.redact_diagnostic_input(&mut value);
+                value
+            });
+        output
+            .debug_struct("Request")
+            .field("method", self.method())
+            .field("path", &self.uri().path())
+            .field("headers", &DiagnosticHeaders(self.headers()))
+            .field("input", &input)
+            .finish_non_exhaustive()
+    }
+}
+
+struct DiagnosticHeaders<'a>(&'a HeaderMap);
+
+impl fmt::Debug for DiagnosticHeaders<'_> {
+    fn fmt(&self, output: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use ::http::header::{AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION};
+
+        let mut headers = output.debug_map();
+        for (name, value) in self.0 {
+            if [AUTHORIZATION, COOKIE, PROXY_AUTHORIZATION].contains(name) {
+                headers.entry(name, &"[redacted]");
+            } else {
+                headers.entry(name, value);
+            }
+        }
+        headers.finish()
+    }
 }
 
 impl Request {

@@ -25,7 +25,7 @@ pub struct RequestHandled {
     pub ip_address: Option<IpAddr>,
     /// 已加载的会话快照。观察者应自行脱敏后再持久化。
     pub session: Option<serde_json::Value>,
-    /// 从现有正文缓存和上传元数据构造的输入快照。
+    /// 从现有正文缓存和上传元数据构造的输入快照，已遮蔽识别的密码字段。
     pub payload: Option<serde_json::Value>,
     /// Unix milliseconds captured when the kernel begins handling the request.
     pub request_started_at: i64,
@@ -56,6 +56,10 @@ impl RequestHandled {
     ) -> Self {
         let mut parts = request.parts().clone();
         parts.uri = request.uri().clone();
+        let payload = request.observed_input_snapshot().map(|mut input| {
+            request.redact_diagnostic_input(&mut input);
+            input
+        });
         Self {
             request: parts,
             response: response.parts().clone(),
@@ -68,7 +72,7 @@ impl RequestHandled {
                 .session()
                 .ok()
                 .map(|session| serde_json::to_value(session.all()).expect("会话数据可序列化")),
-            payload: request.observed_input_snapshot(),
+            payload,
             request_started_at,
             duration,
         }

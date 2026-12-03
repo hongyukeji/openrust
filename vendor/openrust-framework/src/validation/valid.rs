@@ -123,6 +123,7 @@ impl Request {
     pub async fn validate_input<T: DeserializeOwned + ValidatesRequest + Send>(
         &mut self,
     ) -> Result<T, HttpError> {
+        super::secret_paths::inspect_secrets_for::<T>(self);
         if !T::authorize(self).await? {
             return Err(HttpError::AuthorizationDenied(String::new()));
         }

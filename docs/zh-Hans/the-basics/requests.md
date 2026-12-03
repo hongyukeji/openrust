@@ -61,6 +61,10 @@ OpenRust 成功读取正文后保留原始字节，供后续读取。默认上�
 
 `APP_REQUEST_FIELD_LIMIT` 默认 1024，分别限制查询字符串、URL 编码表单和 multipart 表单中的字段数。multipart 文件部分计入字段数。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 默认每个 multipart 文本部分 1 MiB，以字节计。超限时返回 HTTP 413。对应的应用配置键为 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 
+### 请求诊断 {#request-diagnostics}
+
+`format!("{request:?}")` 显示方法、路径、请求头和已取得的输入。它遮蔽 `Cookie`、`Authorization` 和 `Proxy-Authorization`，以及标准密码键与验证识别的密码字段。查询参数只显示在输入快照中。格式化使用已有的正文缓存，不读取尚未消费的正文。`RequestHandled::payload` 的诊断快照也会遮蔽密码。应用显式调用 `request.input(...)` 仍能读取提交值。
+
 ### 类型化查询参数 {#query-string-input}
 
 用 `#[openrust::query]` 声明查询类型，在处理器中接收 `Query<T>`。它只读取 URL 查询字符串。同一个处理器仍可接收路由参数和类型化正文。

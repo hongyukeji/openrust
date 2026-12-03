@@ -61,6 +61,10 @@ OpenRust 成功讀取本文後會保留原始位元組，供後續讀取。預�
 
 `APP_REQUEST_FIELD_LIMIT` 預設為 1024，分別限制查詢字串、URL 編碼表單和 multipart 表單中的欄位數。multipart 檔案部分計入欄位數。`APP_REQUEST_MULTIPART_TEXT_LIMIT` 預設每個 multipart 文字部分為 1 MiB，以位元組計。超出上限會傳回 HTTP 413。對應的應用程式設定鍵為 `app.request_field_limit` 和 `app.request_multipart_text_limit`。
 
+### 請求診斷 {#request-diagnostics}
+
+`format!("{request:?}")` 顯示方法、路徑、請求標頭及已取得的輸入。它遮蔽 `Cookie`、`Authorization` 和 `Proxy-Authorization`，以及標準密碼鍵與驗證辨識的密碼欄位。查詢參數只顯示在輸入快照中。格式化使用已有的本文快取，未讀取的本文會保留原狀。`RequestHandled::payload` 的診斷快照也會遮蔽密碼。應用程式明確呼叫 `request.input(...)` 仍能讀取提交值。
+
 ### 型別化查詢參數 {#query-string-input}
 
 用 `#[openrust::query]` 宣告查詢型別，在處理器中接收 `Query<T>`。它只讀取 URL 查詢字串。同一個處理器仍可接收路由參數與型別化本文。

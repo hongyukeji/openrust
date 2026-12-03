@@ -106,9 +106,49 @@ pub(super) fn remember_input_secrets<T: Validate>(request: &mut Request, input: 
     }
 }
 
+type SecretInspector = fn(&Map<String, Value>, &mut SecretPaths);
+
+#[derive(Clone, Default)]
+struct SecretInspectors(Vec<SecretInspector>);
+
+pub(super) fn inspect_secrets_for<T: Validate>(request: &mut Request) {
+    let inspect: SecretInspector = T::inspect_input_secrets;
+    let inspectors = request
+        .extensions_mut()
+        .get_or_insert_default::<SecretInspectors>();
+    if !inspectors
+        .0
+        .iter()
+        .any(|known| std::ptr::fn_addr_eq(*known, inspect))
+    {
+        inspectors.0.push(inspect);
+    }
+}
+
 impl Request {
     /// 在持久化旧输入前清除已识别的类型化密码字段。
     pub(crate) fn remove_validation_secrets(&self, input: &mut Value) {
+        self.apply_validation_secrets(input, forget);
+    }
+
+    /// 在诊断副本内遮蔽密码，不读取正文流或修改原始输入。
+    pub(crate) fn redact_diagnostic_input(&self, input: &mut Value) {
+        if let Some(fields) = input.as_object()
+            && let Some(inspectors) = self.extensions().get::<SecretInspectors>()
+        {
+            let mut secrets = SecretPaths::default();
+            for inspect in &inspectors.0 {
+                inspect(fields, &mut secrets);
+            }
+            for path in secrets.paths {
+                mask(input, &path);
+            }
+        }
+        self.apply_validation_secrets(input, mask);
+        mask_default_fields(input);
+    }
+
+    fn apply_validation_secrets(&self, input: &mut Value, replace: fn(&mut Value, &[String])) {
         if let Some(secrets) = self.extensions().get::<SecretPaths>() {
             let mut matched = SecretPaths::default();
             for rules in &secrets.rules {
@@ -118,7 +158,7 @@ impl Request {
                 }
             }
             for path in secrets.paths.iter().chain(&matched.paths) {
-                forget(input, path);
+                replace(input, path);
             }
         }
     }
@@ -228,14 +268,7 @@ fn forget(value: &mut Value, path: &[String]) {
     let Some((last, parents)) = path.split_last() else {
         return;
     };
-    let Some(parent) = parents.iter().try_fold(value, |node, key| match node {
-        Value::Object(fields) => fields.get_mut(key),
-        Value::Array(items) => key
-            .parse::<usize>()
-            .ok()
-            .and_then(|index| items.get_mut(index)),
-        _ => None,
-    }) else {
+    let Some(parent) = value_at(value, parents) else {
         return;
     };
     match parent {
@@ -253,4 +286,37 @@ fn forget(value: &mut Value, path: &[String]) {
         }
         _ => {}
     }
+}
+
+fn mask(value: &mut Value, path: &[String]) {
+    if let Some(target) = value_at(value, path) {
+        *target = Value::from("[redacted]");
+    }
+}
+
+fn mask_default_fields(input: &mut Value) {
+    match input {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                if matches!(
+                    key.as_str(),
+                    "password" | "password_confirmation" | "current_password"
+                ) {
+                    *value = Value::from("[redacted]");
+                } else {
+                    mask_default_fields(value);
+                }
+            }
+        }
+        Value::Array(items) => items.iter_mut().for_each(mask_default_fields),
+        _ => {}
+    }
+}
+
+fn value_at<'a>(value: &'a mut Value, path: &[String]) -> Option<&'a mut Value> {
+    path.iter().try_fold(value, |node, key| match node {
+        Value::Object(fields) => fields.get_mut(key),
+        Value::Array(items) => items.get_mut(key.parse::<usize>().ok()?),
+        _ => None,
+    })
 }

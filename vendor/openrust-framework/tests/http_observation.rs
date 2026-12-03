@@ -14,6 +14,7 @@ use openrust::{
     },
     http::{Body, HttpError, HttpFuture, Request, Response, StatusCode},
     routing::{Router, RoutingError, events::RouteMatched},
+    validation::{Rule, Rules, ValidatesRequest},
 };
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -64,7 +65,158 @@ fn routes(_: &Application) -> Result<Router, RoutingError> {
     router.get("/error", error)?;
     router.get("/stream", stream)?;
     router.get("/slow", slow)?;
+    router.post("/diagnostic", diagnostic)?;
     Ok(router)
+}
+
+#[openrust::input]
+struct DiagnosticInput {
+    count: u32,
+    #[serde(alias = "typed_alias")]
+    passphrase: openrust::hash::Password,
+}
+
+impl ValidatesRequest for DiagnosticInput {
+    async fn authorize(request: &mut Request) -> Result<bool, HttpError> {
+        request.input(None).await?;
+        request.attributes().insert(
+            "authorize_debug",
+            ParameterValue::new(format!("{request:?}")),
+        );
+        Ok(!request.headers().contains_key("deny-validation"))
+    }
+
+    async fn fluent_rules(&self, _: &mut Request, rules: Rules) -> Result<Rules, HttpError> {
+        Ok(rules.field("token_code", [Rule::password()]))
+    }
+}
+
+fn diagnostic(request: &mut Request) -> HttpFuture<'_, Result<Response, HttpError>> {
+    Box::pin(async move {
+        let input = request.validate_input::<DiagnosticInput>().await;
+        request
+            .attributes()
+            .insert("handler_debug", ParameterValue::new(format!("{request:?}")));
+        let input = input?;
+        assert_eq!(input.passphrase.as_str(), "fixture-typed");
+        Response::json(StatusCode::OK, serde_json::json!({"count": input.count}))
+    })
+}
+
+#[tokio::test]
+async fn request_debug_and_observed_payload_mask_validation_credentials() {
+    use axum::{extract::State, handler::Handler as _};
+    use serde_json::json;
+
+    async fn transport(
+        State(kernel): State<Arc<Kernel>>,
+        request: axum::extract::Request,
+    ) -> axum::response::Response {
+        kernel.handle_transport(request).await
+    }
+    let (kernel, dispatcher) = kernel().await;
+    let fake = dispatcher.fake(&[HANDLED]);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!(
+        "http://{}/diagnostic?query_label=fixture-label&current_password=fixture-query",
+        listener.local_addr().unwrap()
+    );
+    let server = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            transport.with_state(Arc::new(kernel)).into_make_service(),
+        )
+        .await
+        .unwrap();
+    });
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(4))
+        .build()
+        .unwrap();
+    for (index, denied, count, status) in [
+        (0, true, json!(3), StatusCode::FORBIDDEN),
+        (1, false, json!("invalid"), StatusCode::UNPROCESSABLE_ENTITY),
+        (2, false, json!(3), StatusCode::OK),
+    ] {
+        let mut pending = client
+            .post(&url)
+            .header("accept", "application/json")
+            .header("authorization", "Bearer fixture-auth")
+            .header("proxy-authorization", "fixture-proxy")
+            .header("cookie", "item=fixture-cookie")
+            .header("x-demo-label", "fixture-header")
+            .json(&json!({
+                "count": count,
+                "typed_alias": "fixture-typed",
+                "typed_alias_confirmation": "fixture-confirm",
+                "token_code": "fixture-dynamic-123",
+                "nested": {"password":"fixture-password"}
+            }));
+        if denied {
+            pending = pending.header("deny-validation", "yes");
+        }
+        let response = pending.send().await.unwrap();
+        assert_eq!(response.status(), status);
+        if status == StatusCode::OK {
+            assert_eq!(
+                response.json::<serde_json::Value>().await.unwrap(),
+                json!({"count":3})
+            );
+        }
+        let dispatches = fake.dispatched(HANDLED);
+        let event = dispatches[index].downcast_ref::<RequestHandled>().unwrap();
+        let payload = event.payload.as_ref().unwrap();
+        assert_eq!(payload["query_label"], "fixture-label");
+        assert_eq!(payload["count"], count);
+        assert_eq!(payload["typed_alias"], "[redacted]");
+        assert_eq!(payload["typed_alias_confirmation"], "[redacted]");
+        assert_eq!(payload["current_password"], "[redacted]");
+        assert_eq!(payload["nested"]["password"], "[redacted]");
+        for attribute in ["authorize_debug", "handler_debug"] {
+            let text = event.attributes[attribute].downcast::<String>().unwrap();
+            assert!(text.contains("fixture-label"));
+            assert!(text.contains("fixture-header"));
+            assert!(!text.contains("query_label="));
+            assert!(text.contains("[redacted]"));
+            for secret in [
+                "fixture-auth",
+                "fixture-proxy",
+                "fixture-cookie",
+                "fixture-query",
+                "fixture-typed",
+                "fixture-confirm",
+                "fixture-password",
+            ] {
+                assert!(!text.contains(secret));
+            }
+        }
+        if !denied {
+            assert_eq!(payload["token_code"], "[redacted]");
+            let text = event.attributes["handler_debug"]
+                .downcast::<String>()
+                .unwrap();
+            assert!(!text.contains("fixture-dynamic-123"));
+        }
+    }
+    server.abort();
+    assert!(server.await.unwrap_err().is_cancelled());
+}
+
+#[test]
+fn request_debug_does_not_poll_an_unread_body() {
+    async fn unread_body() -> Result<&'static str, std::io::Error> {
+        panic!("格式化诊断时不得读取正文");
+    }
+
+    let request = Request::from(
+        http::Request::post("/diagnostic?name=visible")
+            .header("content-type", "application/json")
+            .body(Body::from_stream(futures_util::stream::once(unread_body())))
+            .unwrap(),
+    );
+    let debug = format!("{request:?}");
+    assert!(debug.contains("visible"));
+    assert!(!debug.contains("name=visible"));
 }
 async fn kernel() -> (Kernel, Arc<Dispatcher>) {
     let app = Application::configure(std::env::temp_dir())

@@ -61,6 +61,10 @@ The kernel rejects a path with invalid UTF-8 after percent decoding with HTTP 40
 
 `APP_REQUEST_FIELD_LIMIT` defaults to 1024 fields and applies separately to the query string, URL-encoded form, and multipart form. Multipart file parts count toward the field limit. `APP_REQUEST_MULTIPART_TEXT_LIMIT` defaults to 1 MiB per multipart text part and measures bytes. Both limits return HTTP 413 when exceeded. Their application keys are `app.request_field_limit` and `app.request_multipart_text_limit`.
 
+### Request diagnostics {#request-diagnostics}
+
+`format!("{request:?}")` shows the method, path, headers, and available input. It masks `Cookie`, `Authorization`, and `Proxy-Authorization`, as well as standard password keys and password fields recognized by validation. Query values appear only in the input snapshot. Formatting uses cached body data and leaves unread bodies untouched. `RequestHandled::payload` applies the same password masking to its diagnostic snapshot. Explicit application reads through `request.input(...)` still return the submitted values.
+
 ### Typed query string input {#query-string-input}
 
 Declare a query type with `#[openrust::query]` and take `Query<T>` in a handler. It reads only the URL query string. Route parameters and a typed body can appear in the same handler.

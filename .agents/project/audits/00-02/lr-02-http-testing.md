@@ -307,3 +307,9 @@ macOS ARM64、Rust 1.95.0、锁定依赖。原生广播及 Inertia 专项 5 项�
 实际消费者核对 `RootPage` 自定义布局和视图数据仅限 HTML，嵌套属性的追加、反向合并与匹配键、一次性属性有效期及强制刷新、历史标志、Page 闪存、作用域断言与分组重载。Artisan 使用三语文档示例运行实际应用请求，不另外复制断言行为。
 
 macOS ARM64、Rust 1.95.0、锁定依赖。默认和启用 Inertia 的 Vite 套件各 12 项通过，浏览器夹具强制启用并实际生成资源标签。Inertia 专项的资源版本、自定义根模板、直接页面、属性行为和 SSR 回归通过。真实二进制分别以生产和调试模式启动，验证根 HTML 资源、版本更新、409 整页重载、局部合并字段、页级标志及 SIGINT 退出 0。实际 Artisan 三语消费者 3 项，Clippy（既有三类排除）、范围格式、三语锚点及 12 项文档浏览器验证通过。早期尝试失败的语言夹具、请求版本头和磁盘中断日志均保留。守卫清理后补齐验收，证据在 `target/tmp/lr02-inertia-inventory/`。
+
+## 请求调试与诊断快照的凭据遮蔽
+
+固定 Rust `Request: Debug` 公开契约显示方法、路径、请求头和输入；遮蔽三种凭据头以及验证识别的密码和确认字段。本框架格式化只读取现有正文缓存和查询值，查询字符串不写入路径展示。类型化验证在授权前登记字段检查器，授权代码即使自行读取正文，格式化仍会遮蔽由输入类型声明的密码与别名。同一遮蔽作用于 `RequestHandled::payload` 的诊断副本。公开请求及事件原始 URI、显式输入读取和会话旧输入的现有语义保持。未运行动态规则的拒绝请求只能依据已知字段遮蔽。 [固定 Request Debug](https://github.com/laravel/rust-framework/blob/7837d40d8508957fd0e48a25d0087c851095fcc9/crates/http/src/http/request.rs#L73)
+
+macOS ARM64、Rust 1.95.0、锁定依赖。旧快照实际公开消费者编译报 `Request` 未实现 `Debug`。最终 TCP 覆盖 403、422、200，在同一进程实查密码别名、确认字段、动态密码、Cookie／Authorization／Proxy-Authorization、查询值、常规字段及验证后类型自身保留值。未读流断言和旧输入回归通过。41 项默认消费者、Telescope 实际请求和上传快照 2 项、Inertia＋Sanctum 13 项通过。实际二进制 Artisan 路由清单和 8 项消费者通过。范围格式、定向 Clippy（三个既有 lint 排除）、三语站点锚点和 12 项浏览器检查通过。证据位于 `target/tmp/lr02-request-diagnostics/`。
